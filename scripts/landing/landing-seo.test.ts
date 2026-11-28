@@ -774,6 +774,10 @@ describe("enterprise proposal deck (ja / en)", () => {
         lang === "ja" ? ["50万円", "150万円", "600万円〜"] : ["¥500K", "¥1.5M", "¥6M+"],
       );
       expect(doc.querySelector('a[href="https://forms.gle/djVprYmq3hFgJA7P9"]')).not.toBeNull();
+      // Every price stays marked as tax-exclusive, as in the sales deck.
+      expect(appendix.querySelector("h2")?.textContent).toContain(
+        lang === "ja" ? "税別" : "excluding tax",
+      );
       // Draft decks mark unfilled fields as [担当者名] / [Email]; the published copy has none.
       expect(doc.body.textContent).not.toContain("[");
     }
@@ -782,7 +786,7 @@ describe("enterprise proposal deck (ja / en)", () => {
   it("should show the exercise before the partnership ask in both locales", () => {
     for (const [lang, html] of Object.entries(pages)) {
       const doc = new JSDOM(html).window.document;
-      expect(doc.querySelector("#slide-1 .pp-shot img")?.getAttribute("src")).toBe(
+      expect(doc.querySelector("#slide-3 .pp-shot img")?.getAttribute("src")).toBe(
         "../assets/lp-motion/participant.jpg",
       );
       expect(doc.querySelectorAll("#slide-2 .pp-example li")).toHaveLength(3);
