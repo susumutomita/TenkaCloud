@@ -507,7 +507,7 @@ describe("enterprise proposal deck (ja / en)", () => {
   it("should show the exercise before the partnership ask in both locales", () => {
     for (const [lang, html] of Object.entries(pages)) {
       const doc = new JSDOM(html).window.document;
-      expect(doc.querySelector("#slide-1 .pp-shot img")?.getAttribute("src")).toBe(
+      expect(doc.querySelector("#slide-3 .pp-shot img")?.getAttribute("src")).toBe(
         "../assets/lp-motion/participant.jpg",
       );
       expect(doc.querySelectorAll("#slide-2 .pp-example li")).toHaveLength(3);
