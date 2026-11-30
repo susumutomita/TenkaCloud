@@ -184,6 +184,7 @@ describe("team-specific practice is visible before individual incident examples"
       expect(doc.querySelector(".hero-secondary a")?.getAttribute("href")).toBe(
         "https://youtu.be/k3087kMJmgI",
       );
+      expect(doc.querySelector('[data-cta="sales-deck"]')?.getAttribute("href")).toBe("./sales/");
       expect(doc.querySelector(".platform-film a")?.textContent).toMatch(
         locale === "ja" ? /YouTube で見る/ : /Watch on YouTube/,
       );

@@ -1,0 +1,337 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><title>TenkaCloud｜クラウド演習のご提案</title><meta name="description" content="TenkaCloudのクラウド障害対応演習。スライド、紹介動画、ミニ演習、料金と導入案。"><link rel="icon" href="https://tenkacloud.com/assets/favicon.svg"><style>
+:root{--ink:#07111f;--ink-2:#263241;--ink-3:#5d6877;--blue:#0969da;--line:#d9dee8;--line-soft:#edf0f5;--paper:#fff;--paper-2:#fbfcfe;--paper-3:#f5f7fb;--radius:10px;
+--font:"Inter","Noto Sans JP",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
+*,*::before,*::after{box-sizing:border-box}html{scroll-padding-top:78px}body{margin:0;background:radial-gradient(circle at 50% 0%,#f3f6fb,#fff0 440px),var(--paper);color:var(--ink);font-family:var(--font);line-height:1.7;overflow-wrap:anywhere}
+a{color:#075ebf;text-underline-offset:.22em}img,video,iframe{display:block;width:100%}button,input{font:inherit}button{cursor:pointer}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #0969da;outline-offset:4px}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-weight:800;letter-spacing:-.035em;line-height:1.19}h1{font-size:clamp(41px,6.9vw,88px)}h2{font-size:clamp(33px,4.3vw,54px)}h3{font-size:clamp(19px,2vw,24px)}p{color:var(--ink-2)}
+.wrap{width:min(calc(100% - 64px),1200px);margin-inline:auto}.slim{width:min(calc(100% - 64px),970px);margin-inline:auto}.section{padding:clamp(62px,8.5vw,112px) 0}.quiet{background:var(--paper-3)}.lede{font-size:clamp(16px,1.85vw,20px);max-width:48em;margin-top:16px}.center{text-align:center}.center .lede{margin-inline:auto}
+.nav{position:sticky;top:0;z-index:15;background:#ffffffed;backdrop-filter:blur(18px);border-bottom:1px solid var(--line-soft)}.nav-inner{display:flex;justify-content:space-between;align-items:center;gap:18px;min-height:63px}.brand{display:inline-flex;align-items:center;gap:8px;color:var(--ink);font-size:21px;font-weight:800;letter-spacing:-.035em;text-decoration:none;white-space:nowrap}.brand svg{width:22px;height:22px;flex:none}.links{display:flex;align-items:center;justify-content:flex-end;gap:clamp(13px,3vw,30px);white-space:nowrap}.links a{font-weight:700;font-size:13px;text-decoration:none;color:var(--ink-2)}.links a:hover{color:var(--blue)}
+.hero{padding:clamp(65px,10vw,135px) 0 0}.hero .lede{max-width:39em}.kicker{font-size:12px;font-weight:700;letter-spacing:.07em;color:var(--ink-3);margin-bottom:15px}.word{display:inline-block}.actions{display:flex;align-items:center;gap:11px 15px;flex-wrap:wrap;margin-top:26px}.center .actions{justify-content:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:45px;border:1px solid transparent;border-radius:8px;padding:.55em 1.05em;color:var(--paper);background:var(--blue);font-weight:700;text-decoration:none;font-size:15px}.btn:hover{background:#075bbd}.btn.secondary{border-color:var(--line);background:#fff;color:var(--ink)}.btn.secondary:hover{background:#eef5ff}.btn.dark{background:var(--ink)}.btn.dark:hover{background:#172c45}
+.scene{position:relative;isolation:isolate;margin:50px auto 0;overflow:hidden;border-radius:14px 14px 0 0;border:1px solid #17263a;min-height:clamp(250px,37vw,450px);background:#07111f;display:grid;place-items:center;padding:clamp(22px,5vw,60px)}
+.scene::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#07111f 6%,#07111fa8 53%,#07111f13),url("../assets/lp-motion/film.jpg") 70% center/cover;z-index:-1}
+.scene-inner{width:min(100%,890px);display:grid;grid-template-columns:.9fr 1.1fr;gap:clamp(20px,5vw,65px);align-items:center;text-align:left}.scene h2{font-size:clamp(24px,3.2vw,40px);color:#fff}.scene p{color:#d0dbea}.scene .kicker{color:#9fc3ff}.frame{margin:0;border:1px solid #b8c0cc;border-radius:var(--radius);overflow:hidden;background:var(--paper);box-shadow:0 16px 45px #07111f1d}.frame-cap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 15px;background:var(--ink);color:#fff;font-size:12px;font-weight:700}.frame-cap span{color:#c1d5ef;font-weight:500}.scene img{aspect-ratio:1060/600;object-fit:cover}
+.rulegrid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:39px;text-align:left}.rulegrid article{border-top:1px solid var(--line);padding-top:18px}.step-no{font:600 13px/1 var(--mono);color:#075ebf;margin-bottom:14px;display:block}.rulegrid p,.twocol p{margin-top:9px}
+.twocol{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:32px}.twocol article{border:1px solid var(--line);border-radius:var(--radius);padding:clamp(19px,3vw,30px);background:var(--paper)}
+.caption{font-size:13px;color:var(--ink-3);margin-top:15px}.v-frame{margin-top:31px;background:#07111f;border-color:#07111f}.v-frame video{aspect-ratio:16/9;background:#07111f;object-fit:contain}.media-links{display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;margin-top:14px;font-size:14px}.media-links .caption{margin:0}
+.game-layout{display:grid;grid-template-columns:.84fr 1.16fr;gap:clamp(24px,6vw,76px);align-items:start}.game-intro .lede{font-size:17px}.game-intro .caption{margin-top:18px}
+.game-body{padding:clamp(17px,3.2vw,29px)}.game-title{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:13px}.game-title h3{font-size:23px}.game-score{font:700 26px/1 var(--mono);color:var(--blue);white-space:nowrap}.game-score small{font-size:13px}.checklist{list-style:none;margin:15px 0;padding:0}.checklist li{display:flex;justify-content:space-between;gap:9px;border-bottom:1px solid var(--line-soft);padding:8px 0;font-size:14px}.tag{color:#465568;background:#f1f4f8;padding:1px 8px;border-radius:999px;font-weight:700}.tag.good{color:#12573d;background:#e7f5ed}.game-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.game-choices .btn{font-size:13px;min-height:44px}.game-choices .btn:disabled{cursor:default;opacity:.62;background:var(--paper-3);color:var(--ink-3);border-color:var(--line)}
+.status{min-height:3em;margin-top:12px;padding:10px 12px;background:#f0f6ff;border-left:3px solid #0969da;font-size:14px}.text-btn{margin-top:12px;padding:5px 0;background:none;border:0;color:#075ebf;text-decoration:underline;text-underline-offset:3px;font-size:14px}
+.demo-embed{margin-top:20px}.demo-embed summary{cursor:pointer;font-weight:700;color:#075ebf;min-height:36px}.demo-embed iframe{height:570px;border:1px solid var(--line);border-radius:var(--radius);background:white;margin-top:10px}
+.rows{margin:35px 0 0;border-top:1px solid var(--line)}.rows div{display:grid;grid-template-columns:minmax(145px,1fr) 2.5fr;gap:14px 26px;padding:22px 0;border-bottom:1px solid var(--line)}.rows dt{font-size:17px;font-weight:800}.rows dd{margin:0;color:var(--ink-2)}
+.callout{background:var(--ink);color:#fff;padding:clamp(25px,5.5vw,65px);border-radius:14px}.callout p{color:#d2deeb}.callout .btn.secondary{color:var(--ink)}footer{padding:28px 0;background:var(--paper-3);font-size:13px}footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.reference{margin-top:30px;padding:clamp(18px,3.4vw,31px);border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:var(--radius);background:var(--paper-2)}.reference .kicker{margin-bottom:7px}.reference h3+p{margin-top:11px}.reference blockquote{font-weight:800;margin:15px 0 0;color:var(--ink)}.reference .caption{margin-top:6px}.price-rows dd{display:grid;grid-template-columns:minmax(125px,1fr) 2.35fr;gap:8px 20px}.price-rows dd strong{color:var(--ink);white-space:nowrap}@media(max-width:720px){.price-rows dd{grid-template-columns:1fr}}
+[hidden]{display:none!important}
+@media(max-width:720px){.wrap,.slim{width:calc(100% - 36px)}.links .optional{display:none}.links{gap:12px}.links a{font-size:12px}.nav-inner{gap:8px;min-height:55px}.brand{font-size:18px;gap:4px}.brand svg{width:18px;height:18px}.rulegrid,.game-layout,.scene-inner,.twocol{grid-template-columns:1fr;gap:20px}.rulegrid{margin-top:28px}.rows div{grid-template-columns:1fr;gap:4px;padding:15px 0}.scene{margin-top:30px;min-height:0;padding:22px 16px}.scene::before{background-position:right center}.scene p.kicker{margin-bottom:5px}.lede{margin-top:12px}.demo-embed iframe{height:500px}.v-frame{margin-top:22px}}
+@media(print){.nav{position:static}.section{padding:32px 0}.scene{display:none}.callout{color:var(--ink);background:white;border:1px solid var(--line)}.callout p{color:var(--ink-2)}.demo-embed{display:none}}
+/* A document on one 16:9 stage; print reveals the entire deck in slide order. */
+html,body{height:100%;scroll-padding-top:0}
+body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;background:#eff3f8}
+.deck-toolbar,.deck-controls{background:#fff;display:flex;align-items:center;z-index:2;gap:12px;padding:8px clamp(12px,2.5vw,34px)}
+.deck-toolbar{justify-content:space-between;border-bottom:1px solid var(--line);min-height:55px}.deck-controls{justify-content:center;border-top:1px solid var(--line);min-height:54px}
+.deck-tools{display:flex;gap:8px;align-items:center}.deck-tools select,.deck-toolbar button,.deck-controls button{border:1px solid var(--line);border-radius:7px;padding:6px 10px;color:var(--ink);background:#fff;font-size:13px;font-weight:700;min-height:34px}.deck-tools select{font-family:inherit;max-width:min(33vw,260px)}.deck-controls button:disabled{opacity:.42;cursor:default}.deck-controls #next:not(:disabled){background:var(--blue);color:#fff;border-color:var(--blue)}.deck-controls #position{min-width:82px;text-align:center;color:var(--ink-2);font-size:14px;font-family:var(--mono)}
+#viewport{display:flex;align-items:center;justify-content:center;min-height:0;padding:10px;overflow:hidden}#stage{position:relative;flex:none;width:var(--actual-w,1280px);height:var(--actual-h,720px);background:white;box-shadow:0 10px 36px #07111f19}
+#stage>.slide{position:absolute;inset:0 auto auto 0;width:1280px;height:720px;transform:scale(var(--scale,1));transform-origin:top left;overflow:hidden;padding:70px 72px;background:white;display:flex;align-items:center;outline:none}
+#stage>.slide[hidden]{display:none!important}
+#stage .slide.quiet{background:#f5f7fb}
+#stage .slide>.slim,#stage .slide>.wrap{width:100%;max-width:none;margin:0}
+#stage .slide h1{font-size:77px}#stage .slide h2{font-size:55px}#stage .slide h3{font-size:25px}
+#stage .lede{font-size:23px}.slide .rows{margin-top:28px}.slide .rows div{padding:17px 0}.slide .rows dt{font-size:21px}.slide .rows dd,.slide .rulegrid p{font-size:19px}
+#stage .slide-meta{position:absolute;bottom:27px;left:72px;right:72px;display:flex;justify-content:space-between;gap:16px;font:600 12px/1.5 var(--mono);color:var(--ink-3);border-top:1px solid var(--line);padding-top:10px}
+#stage #cover{background:radial-gradient(ellipse at 72% 37%,#edf4fd,#fff 74%)}
+#stage #cover .lede{max-width:680px}
+#stage #cover .scene{margin-top:30px;min-height:215px;max-height:239px;padding:17px 29px;border-radius:12px}
+#stage #cover .scene h2{font-size:36px}
+#stage #cover .scene-inner{width:100%;grid-template-columns:1fr 360px;gap:26px}
+#stage #cover .scene img{height:155px;object-fit:cover;object-position:center 57%}
+#stage #gameday-reference .reference{margin:12px 0 0;padding:26px 31px}#stage .reference h2+p{font-size:21px;margin-top:16px}
+#stage #gameday-reference blockquote{font-size:30px;margin:17px 0 2px}
+.definition{margin:30px 0 12px;padding:11px 25px;border-left:3px solid var(--blue);font-size:33px;line-height:1.55;color:var(--ink);font-weight:700}#definition .lede{margin-top:31px}
+.film-grid{display:grid;grid-template-columns:.7fr 1.3fr;align-items:center;gap:44px}#stage #film .v-frame{margin-top:0}#stage #film .film-copy h2{font-size:48px}
+#stage #play .game-layout{grid-template-columns:.85fr 1.15fr;gap:48px;align-items:center}
+#stage #play .demo-embed iframe{height:300px}
+#stage #play .demo-embed[open]{position:absolute;inset:55px 72px 65px;z-index:1;border:1px solid var(--line);background:#fff;padding:20px;box-shadow:0 0 0 100vmax #07111f58;overflow:auto;margin:0}
+#stage #play .demo-embed[open] iframe{height:405px}
+#stage #pricing .price-rows dd strong{font-size:21px}
+#stage #contact .callout{padding:45px 50px}
+.print-only{display:none}
+@media screen and (max-width:700px) and (orientation:portrait){
+ body{grid-template-rows:auto minmax(0,1fr) auto}#viewport{display:block;padding:0;overflow:auto;background:#fff}#stage{width:100%;height:auto;box-shadow:none}
+ #stage>.slide{position:relative;inset:auto;width:100%;height:auto;min-height:100%;transform:none;overflow:visible;padding:30px 20px 28px;display:block}
+ #stage .slide h1{font-size:clamp(35px,10vw,55px)}#stage .slide h2{font-size:clamp(30px,7.8vw,42px)}#stage .slide h3{font-size:20px}#stage .lede{font-size:17px}
+ #stage .slide-meta{position:static;margin-top:28px;direction:ltr}.deck-toolbar{padding:7px 9px;gap:4px}.deck-tools{gap:4px}.deck-tools select{max-width:29vw}.deck-tools select,.deck-toolbar button{font-size:11px;padding:4px 6px}.deck-toolbar #fullscreen{display:none}.brand{font-size:16px}
+ #stage #cover .scene{max-height:none}#stage #cover .scene-inner,#stage #play .game-layout,.film-grid{grid-template-columns:1fr;gap:20px}
+ #stage #cover .scene h2,#stage #film .film-copy h2{font-size:30px}
+ #stage #play .demo-embed[open]{position:static;padding:0;border:0;box-shadow:none;overflow:visible;margin-top:16px}
+ #stage #play .demo-embed[open] iframe{height:500px}
+ #stage #gameday-reference .reference{padding:15px 18px}#stage #gameday-reference blockquote,.definition{font-size:23px}
+ #stage #contact .callout{padding:23px 19px}
+}
+@media print{
+ @page{size:1280px 720px;margin:0}
+ html,body{display:block;height:auto;overflow:visible!important;background:#fff}
+ .deck-toolbar,.deck-controls,.demo-embed,.game-choices,#reset,.game-body .status,.media-links,#film-player,#short-source,#attempts{display:none!important}
+ #viewport,#stage{display:block;width:1280px;height:auto;overflow:visible;padding:0;box-shadow:none}
+ #stage>.slide,#stage>.slide[hidden]{display:flex!important;position:relative;inset:auto;width:1280px;height:720px;transform:none;overflow:hidden;padding:70px 72px;break-after:page;page-break-after:always;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ #stage>.slide:last-child{break-after:auto;page-break-after:auto}
+ #stage #cover .scene{display:grid!important}
+ .print-only{display:block}.film-print{background:#07111f;color:#fff}.film-print span{display:block;padding:9px 18px}.film-print img{max-height:370px;object-fit:contain}
+ #stage #contact .callout{background:var(--ink);color:#fff}#stage #contact .callout p{color:#d2deeb}
+}
+@media print{.game-score,.game-body .checklist{display:none!important}}
+
+/* Opening slide: video, not a separate title card. */
+#stage #film{padding:40px 72px 62px;background:radial-gradient(ellipse at 50% 43%,#edf4fd,#fff 79%)}
+#stage #film .film-grid{display:block;max-width:795px;margin:auto}
+#stage #film .film-copy{text-align:center;margin-bottom:14px}
+#stage #film .film-copy h1{font-size:43px;letter-spacing:-.045em}
+#stage #film .film-copy .lede{margin:7px auto 0;font-size:18px}
+#stage #film .v-frame{margin:0 auto}
+#stage #film .v-frame video{max-height:413px}
+#stage #film .media-links{justify-content:center;margin-top:7px}
+#stage #film .media-links .text-btn{margin-top:0}
+@media screen and (max-width:700px) and (orientation:portrait){
+ #stage #film{padding:26px 20px 28px}#stage #film .film-copy h1{font-size:clamp(28px,8.1vw,43px)}
+ #stage #film .film-copy .lede{font-size:15px}#stage #film .media-links{font-size:13px}
+}
+@media print{#stage #film .film-print img{max-height:400px}}
+</style></head><body>
+<header class="deck-toolbar" aria-label="スライド操作">
+<a class="brand" href="#film" aria-label="最初のスライド"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="26" y="24" width="68" height="12" rx="6" fill="currentColor"/><path d="M26 90 60 48 94 90" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>TenkaCloud</a>
+<div class="deck-tools">
+<select id="slide-picker" aria-label="目次"><option value="1">01　1分の紹介動画</option><option value="2">02　ミニ演習</option><option value="3">03　解決したい課題</option><option value="4">04　解決策</option><option value="5">05　AWSの推奨</option><option value="6">06　ゲームデーとは</option><option value="7">07　演習の流れ</option><option value="8">08　自社開催の準備</option><option value="9">09　TenkaCloudでできること</option><option value="10">10　具体的な活用例</option><option value="11">11　初回の開催例</option><option value="12">12　費用</option><option value="13">13　導入スケジュール</option><option value="14">14　ご相談</option></select>
+<button id="print" type="button" title="印刷画面でPDFとして保存">PDFに保存</button>
+<button id="fullscreen" type="button">全画面</button>
+</div></header>
+<main id="viewport"><div id="stage"><section id="film" class="slide section center" data-slide="1" aria-label="紹介動画" tabindex="-1"><div class="wrap film-grid"><div class="film-copy">
+<h1>TenkaCloud</h1>
+<p class="lede">クラウド演習の紹介動画（1分）</p>
+</div><div class="film-content"><figure class="frame v-frame"><video id="film-player" controls playsinline preload="none" aria-label="TenkaCloudの1分紹介動画" poster="../assets/lp-motion/film.jpg" src="../videos/lp/tenkacloud-60s.mp4?v=54d2534496"></video><a class="print-only film-print" href="https://youtu.be/k3087kMJmgI"><img src="../assets/lp-motion/film.jpg" alt="TenkaCloud紹介動画の表紙"><span>1分の紹介動画を見る ↗</span></a></figure>
+<div class="media-links"><a href="https://youtu.be/k3087kMJmgI" target="_blank" rel="noopener noreferrer">YouTubeで見る ↗</a><span class="caption">音楽・効果音付き</span><button class="text-btn" id="short-film" type="button">約30秒の短縮版</button><span class="caption" id="video-status" role="status"></span></div>
+<template id="short-source" data-video="../videos/lp/tenkacloud-30s.mp4"></template>
+</div></div><div class="slide-meta"><span>TenkaCloud</span><span>01 / 14</span></div></section><section id="play" class="slide section quiet" data-slide="2" aria-label="ミニ演習" tabindex="-1"><div class="wrap game-layout">
+<div class="game-intro"><p class="kicker">サンプル問題 / ブラウザー体験</p><h2>注文サイト</h2>
+<p class="lede">注文が通らず、確認メールも届きません。注文を受け付けられることと、メールが届くことを別々に確かめます。</p>
+<p class="caption">この資料用のミニ体験です。架空の環境を使い、AWSには接続しません。</p><noscript><p class="caption">ミニ体験にはJavaScriptが必要です。</p></noscript></div>
+<div>
+<div class="frame"><div class="frame-cap">TenkaCloud <span>資料内のミニ体験</span></div>
+<div class="game-body">
+<div class="game-title"><h3>注文サイトの復旧</h3><output class="game-score" id="score" aria-label="復旧した項目">0 / 2</output></div>
+<p id="attempts">復旧した項目</p>
+<ul class="checklist"><li>注文ができる <span id="checkout-state" class="tag">停止中</span></li><li>確認メールが届く <span id="mail-state" class="tag">未確認</span></li></ul>
+<div class="game-choices"><button class="btn secondary" data-action="diagnose" type="button">ログを調べる</button><button class="btn secondary" data-action="checkout" type="button">注文を復旧する</button><button class="btn secondary" data-action="mail" type="button">メール設定を直す</button></div>
+<p id="game-status" class="status" role="status" aria-live="polite">まず何をしますか？</p>
+<button id="reset" class="text-btn" type="button">最初からやり直す</button>
+</div></div>
+<div class="print-only"><p class="caption">HTML版では、操作を選んで、復旧の確認を体験できます。</p><p class="caption"><a href="https://tenkacloud.com/portal-demo/?demo=1&amp;goto=start">TenkaCloudの参加画面デモ ↗</a></p></div><details class="demo-embed"><summary>公式の参加画面デモをここで開く</summary>
+<p class="caption">ブラウザー内で表示されないときは、<a href="https://tenkacloud.com/portal-demo/?demo=1&amp;goto=start" target="_blank" rel="noopener noreferrer">公式デモを別タブで開く ↗</a></p>
+<iframe id="official-frame" title="TenkaCloud公式の参加画面デモ" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" data-src="https://tenkacloud.com/portal-demo/?demo=1&amp;goto=start"></iframe>
+</details>
+</div>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>02 / 14</span></div></section><section id="problem" class="slide section quiet" data-slide="3" aria-label="解決したい課題" tabindex="-1"><div class="slim">
+<p class="kicker">解決したい課題</p>
+<h2>課題</h2>
+<p class="lede">障害が起きて初めて、誰が調査を始めるか、どこで別チームに頼むか、何をもって復旧とするかが曖昧だとわかる。運用を引き継ぐ前に、その抜けを見つけたい。</p>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>03 / 14</span></div></section><section id="solution" class="slide section" data-slide="4" aria-label="解決策" tabindex="-1"><div class="slim">
+<p class="kicker">解決策</p>
+<h2>障害訓練</h2>
+<p class="lede">実際に運用する人が、練習環境で調査、連携、復旧確認まで行います。迷った判断や足りなかった手順を持ち帰り、次の訓練で確かめます。</p>
+
+</div><div class="slide-meta"><span>TenkaCloud</span><span>04 / 14</span></div></section><section class="slide section" id="gameday-reference" data-slide="5" aria-label="AWSの推奨" tabindex="-1"><div class="slim"><p class="kicker">なぜ定期的に練習するのか</p><aside class="reference" aria-labelledby="aws-guide">
+
+<h2 id="aws-guide">AWS Well-Architected Framework</h2>
+<p>クラウドの設計と運用を評価し、改善するためのAWSの指針です。「信頼性の柱」では、実際に本番対応を担うチームで障害を模擬し、対応を定期的に練習することを勧めています。</p>
+<blockquote>「定期的にゲームデーを実施する」</blockquote>
+<p class="caption"><a href="https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_testing_resiliency_game_days_resiliency.html" target="_blank" rel="noopener noreferrer">出典：AWS Well-Architected Framework 信頼性の柱（REL12-BP05）↗</a></p>
+</aside></div><div class="slide-meta"><span>TenkaCloud</span><span>05 / 14</span></div></section><section id="definition" class="slide section" data-slide="6" aria-label="ゲームデーとは" tabindex="-1"><div class="slim"><p class="kicker">AWSの定義</p><h2>ゲームデーとは</h2>
+<blockquote class="definition" cite="https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_testing_resiliency_game_days_resiliency.html">「ゲームデーは、本番稼働のような環境でのイベントをシミュレートして、システム、プロセス、チームの応答をテストします。」</blockquote>
+<p class="caption"><a href="https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_testing_resiliency_game_days_resiliency.html" target="_blank" rel="noopener noreferrer">引用元：AWS Well-Architected Framework 信頼性の柱（REL12-BP05）↗</a></p>
+<p class="lede">TenkaCloudでは、これを制限時間と得点のあるチーム演習としても開催できます。</p></div><div class="slide-meta"><span>TenkaCloud</span><span>06 / 14</span></div></section><section id="gameday" class="slide section quiet" data-slide="7" aria-label="演習の流れ" tabindex="-1"><div class="slim">
+<h2>当日の流れ</h2>
+<p class="lede">まずチームでどこから調べるかを決めます。競技形式では、得点や残り時間を見て次の一手を考えます。</p>
+<div class="rulegrid">
+<article><span class="step-no">01</span><h3>問題を受け取る</h3><p>制限時間と「直った」の条件を確認します。</p></article>
+<article><span class="step-no">02</span><h3>手分けして直す</h3><p>どこから調べるかは、チームで決めます。</p></article>
+<article><span class="step-no">03</span><h3>復旧を確かめ、振り返る</h3><p>復旧条件を確かめます。チームごとの判断を比べ、手順に反映します。</p></article>
+</div>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>07 / 14</span></div></section><section class="slide section" id="requirements" data-slide="8" aria-label="自社開催の準備" tabindex="-1"><div class="slim">
+<h2>開催準備</h2>
+<dl class="rows">
+<div><dt>シナリオと成功条件</dt><dd>止まると困る業務を一つ選び、「どの機能が戻れば復旧か」を決めます。</dd></div>
+<div><dt>演習用の環境</dt><dd>本番から分離した環境とテストデータを用意し、操作できる範囲と終了後の片付けを決めます。</dd></div>
+<div><dt>参加者と進行</dt><dd>実際の対応担当者、進行役、振り返りの時間を確保します。</dd></div>
+</dl>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>08 / 14</span></div></section><section class="slide section quiet" id="product" data-slide="9" aria-label="TenkaCloudでできること" tabindex="-1"><div class="slim">
+<p class="kicker">TenkaCloudで実現できること</p>
+<h2>開催機能</h2>
+<p class="lede">シナリオと復旧条件は自社で決める。TenkaCloudは、問題の配布から回答・採点までを受け持つOSSの開催基盤です。</p>
+<dl class="rows">
+<div><dt>問題を用意する</dt><dd>既存の問題を選ぶか、自社の手順や復旧条件に合わせて問題を作れます。</dd></div>
+<div><dt>環境を用意する</dt><dd>問題に応じてPC上または演習専用AWS環境で開催。参加チームと問題を主催者画面で管理します。</dd></div>
+<div><dt>結果を見比べる</dt><dd>回答と得点を記録し、当日の進み具合や終了後の振り返りに使えます。</dd></div>
+</dl>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>09 / 14</span></div></section><section class="slide section" id="use-cases" data-slide="10" aria-label="具体的な活用例" tabindex="-1"><div class="slim">
+<h2>活用例</h2>
+<dl class="rows">
+<div><dt>運用を引き継ぐ前</dt><dd>新しい当番が、障害通知を受けて調査を始め、必要な担当に引き継げるかを確かめる。</dd></div>
+<div><dt>開発と運用の合同訓練</dt><dd>注文サイトの障害を題材に、注文再開と確認メールの復旧を別々に確認する。</dd></div>
+<div><dt>公開前のセキュリティ演習</dt><dd>取引先向けアプリで、他社のデータは見えず、自社のデータは引き続き見えることを確認する。</dd></div>
+</dl>
+<p class="caption">シナリオの例です。自社向けの問題は、対象業務と成功条件に合わせて設計します。</p>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>10 / 14</span></div></section><section class="slide section quiet" id="plan" data-slide="11" aria-label="初回の開催例" tabindex="-1"><div class="slim">
+<h2>初回の演習</h2>
+<p class="lede">運用引き継ぎを想定した、60分の開催例です。</p>
+<div class="rulegrid">
+<article><span class="step-no">10 分</span><h3>説明</h3><p>役割と採点条件を確認。</p></article>
+<article><span class="step-no">35 分</span><h3>演習</h3><p>チームで調べ、復旧を確認。</p></article>
+<article><span class="step-no">15 分</span><h3>振り返り</h3><p>判断に迷った場面を比べ、手順書の改善を1つ決めます。</p></article>
+</div>
+<div class="twocol">
+<article><h3>ローカルで開催</h3><p>対応する問題をPCで実行。AWSアカウントなしで始められます。</p></article>
+<article><h3>AWSで開催</h3><p>本番から分離した演習専用環境を用意し、実際のAWSサービスを操作します。</p></article>
+</div>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>11 / 14</span></div></section><section class="slide section" id="pricing" data-slide="12" aria-label="費用" tabindex="-1"><div class="slim">
+<h2>費用</h2>
+<p class="lede">OSSを使って自社で開催するなら、ソフトウェアの利用料はかかりません。開催を任せたい場合は、次のプランを用意しています。</p>
+<dl class="rows price-rows">
+<div><dt>Starter</dt><dd><strong>50万円／回</strong><span>2チームまでの初回開催を運営代行。</span></dd></div>
+<div><dt>Hosted Event</dt><dd><strong>150万円／回</strong><span>5チーム（約20人）まで。環境の準備から当日の進行・事後レポートまで。</span></dd></div>
+<div><dt>Annual Arena</dt><dd><strong>600万円〜／年</strong><span>年4回の開催代行と、段階別の演習計画・事後レポート。</span></dd></div>
+</dl>
+<p class="caption">表示価格は税別。AWS利用料は別途。オリジナル問題の制作は個別見積もりです。<br><a href="https://tenkacloud.com/pricing.html" target="_blank" rel="noopener noreferrer">公式の料金と提供範囲 ↗</a></p>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>12 / 14</span></div></section><section class="slide section quiet" id="rollout" data-slide="13" aria-label="導入スケジュール" tabindex="-1"><div class="slim">
+<h2>導入の進め方</h2>
+<p class="lede">まず4週間で1問を試し、振り返ってから対象を広げます。</p>
+<dl class="rows">
+<div><dt>第1週｜題材を決める</dt><dd>30分の打ち合わせで、対象業務、参加者、復旧条件を一つずつ決めます。</dd></div>
+<div><dt>第2〜3週｜準備する</dt><dd>既存問題を選び、環境と採点を事前に確認。独自の作問が必要なら、ここで範囲と日程を見直します。</dd></div>
+<div><dt>第4週｜試行する</dt><dd>2チームで60分。得点に加え、判断が止まった場面を振り返り、手順書の改善を1つ決めます。</dd></div>
+<div><dt>試行後｜対象を広げる</dt><dd>改善を次回の演習で確認できると判断したら、別チームや別の障害シナリオへ。必要に応じて定期開催へ移行します。</dd></div>
+</dl>
+<p class="caption">既存問題を使う場合の目安です。環境の準備や独自の作問にかかる期間は別途確認します。</p>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>13 / 14</span></div></section><section id="contact" class="slide section" data-slide="14" aria-label="ご相談" tabindex="-1"><div class="slim callout">
+<h2>ご相談</h2>
+<p class="lede">対象チームと、止まると困る業務を一つ教えてください。既存の問題で試せるか、開催方法とあわせてご提案します。</p>
+<div class="actions"><a class="btn" href="https://forms.gle/djVprYmq3hFgJA7P9" target="_blank" rel="noopener noreferrer">開催について相談する ↗</a><a class="btn secondary" href="https://tenkacloud.com/?lang=ja" target="_blank" rel="noopener noreferrer">公式サイト ↗</a></div>
+<p class="caption">TenkaCloudは独立したサービスです。AWSによる提供・後援・承認を受けたものではありません。</p></div><div class="slide-meta"><span>TenkaCloud</span><span>14 / 14</span></div></section></div></main>
+<footer class="deck-controls" aria-label="スライド送り">
+<button id="prev" type="button" aria-label="前のスライド">← <span>前へ</span></button>
+<span id="position" aria-live="polite"></span>
+<button id="next" type="button" aria-label="次のスライド"><span>次へ</span> →</button>
+</footer>
+<script>
+(() => {
+  const get = (id) => document.getElementById(id);
+  const buttons = [...document.querySelectorAll("[data-action]")];
+  const score = get("score"), attempts = get("attempts"), status = get("game-status");
+  let state;
+  const setTag = (id, active, inactive) => {
+    const e = get(id);
+    e.textContent = active ? "復旧" : inactive;
+    e.classList.toggle("good", active);
+  };
+  function display(message) {
+    const restored = (+state.checkout + +state.mail);
+    score.textContent = restored + " / 2";
+    setTag("checkout-state", state.checkout, "停止中");
+    setTag("mail-state", state.mail, "未確認");
+    buttons.forEach(b => b.disabled = Boolean(state[b.dataset.action]));
+    status.textContent = message + (restored === 2 ? " 両方の復旧を確認しました。" : "");
+  }
+  function reset() {
+    state = { diagnose:false, checkout:false, mail:false };
+    display("まず何をしますか？");
+  }
+  function act(key) {
+    if (state[key]) return;
+    if (key === "diagnose") {
+      state.diagnose = true;
+      display("ログにメール設定のエラーがありました。設定を直して試せます。");
+    } else if (key === "checkout") {
+      state.checkout = true;
+      display("テスト注文を受け付けました。");
+    } else if (key === "mail") {
+      if (!state.diagnose) {
+        display("原因がわかりません。先に送信ログを確認します。");
+      } else {
+        state.mail = true;
+        display("テスト用の確認メールが届きました。");
+      }
+    }
+  }
+  buttons.forEach(b => b.addEventListener("click", () => act(b.dataset.action)));
+  get("reset").addEventListener("click", () => { reset(); buttons[0].focus(); });
+  reset();
+  const frame=get("official-frame");
+  frame.parentElement.addEventListener("toggle", () => {
+    if(frame.parentElement.open && !frame.hasAttribute("src")) frame.src=frame.dataset.src;
+  });
+  const vid=get("film-player"), shortButton=get("short-film"), videoStatus=get("video-status");
+  const full=vid.getAttribute("src");
+  const shortSource=get("short-source").dataset.video;
+  let shortOn=false;
+  vid.addEventListener("error", () => {
+    if(!shortOn) videoStatus.textContent="1分版を読み込めない場合は、「約30秒の短縮版」を再生できます。";
+  });
+  shortButton.addEventListener("click", () => {
+    shortOn=!shortOn;
+    vid.src=shortOn ? shortSource : full;
+    vid.setAttribute("aria-label",shortOn ? "TenkaCloudの短縮版動画" : "TenkaCloudの1分紹介動画");
+    shortButton.textContent=shortOn ? "1分版に戻す" : "約30秒の短縮版";
+    videoStatus.textContent=shortOn ? "別収録の約30秒版を表示中。" : "1分版を表示中。";
+    const result=vid.play();
+    if(result && result.catch) result.catch(() => {});
+  });
+})();
+;(() => {
+ const all=[...document.querySelectorAll('.slide')], viewport=document.querySelector('#viewport'), stage=document.querySelector('#stage');
+ const picker=document.querySelector('#slide-picker'), prev=document.querySelector('#prev'), next=document.querySelector('#next');
+ let current=0, restoredPrintState=null;
+ const hashIndex=()=>{const h=location.hash.slice(1);if(/^slide-[0-9]+$/.test(h))return Number(h.slice(6))-1;return Math.max(0,all.findIndex(s=>s.id===h));};
+ const updateSize=()=>{
+  const fit=Math.min(Math.max(0,viewport.clientWidth-20)/1280,Math.max(0,viewport.clientHeight-20)/720);
+  const v=fit || 1;
+  stage.style.setProperty('--scale',v);
+  stage.style.setProperty('--actual-w',(1280*v)+'px');
+  stage.style.setProperty('--actual-h',(720*v)+'px');
+ };
+ function show(n,{focus=false,write=true}={}){
+  const i=Math.max(0,Math.min(all.length-1,n));
+  if(i!==current){
+   const before=all[current];
+   before.querySelectorAll('video').forEach(v=>{if(!v.paused)v.pause()});
+   const embed=before.querySelector('.demo-embed');if(embed)embed.open=false;
+  }
+  current=i;
+  all.forEach((el,j)=>el.hidden=j!==i);
+  picker.value=String(i+1);
+  prev.disabled=i===0;next.disabled=i===all.length-1;
+  document.querySelector('#position').textContent=''+(i+1)+' / '+all.length;
+  if(write&&location.hash!=='#'+all[i].id){try{history.replaceState(null,'','#'+all[i].id)}catch{location.hash=all[i].id}}
+  if(focus){all[i].focus({preventScroll:true});viewport.scrollTop=0;}
+ }
+ picker.addEventListener('change',()=>show(Number(picker.value)-1,{focus:true}));
+ prev.addEventListener('click',()=>show(current-1,{focus:true}));
+ next.addEventListener('click',()=>show(current+1,{focus:true}));
+ window.addEventListener('hashchange',()=>show(hashIndex(),{focus:true,write:false}));
+ document.addEventListener('click',e=>{
+  const a=e.target.closest('a[href^="#"]');if(!a)return;
+  const d=all.findIndex(s=>s.id===a.getAttribute('href').slice(1));if(d<0)return;
+  e.preventDefault();show(d,{focus:true});
+ });
+ document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.target.closest?.('a,button,select,input,textarea,summary,video,[contenteditable]'))return;
+  const mapped={ArrowRight:current+1,PageDown:current+1,' ':current+1,ArrowLeft:current-1,PageUp:current-1,Home:0,End:all.length-1};
+  if(Object.hasOwn(mapped,e.key)){e.preventDefault();show(mapped[e.key],{focus:true});}
+ });
+ document.querySelector('#print').addEventListener('click',()=>window.print());
+ const fs=document.querySelector('#fullscreen');
+ fs.hidden=!document.documentElement.requestFullscreen;
+ fs.addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}});
+ document.addEventListener('fullscreenchange',()=>fs.textContent=document.fullscreenElement?'全画面を終了':'全画面');
+ window.addEventListener('beforeprint',()=>{restoredPrintState=current;all.forEach(el=>el.hidden=false)});
+ window.addEventListener('afterprint',()=>{if(restoredPrintState!==null){show(restoredPrintState,{write:false});restoredPrintState=null}});
+ if(window.ResizeObserver)new ResizeObserver(updateSize).observe(viewport);else window.addEventListener('resize',updateSize);
+ updateSize();show(hashIndex(),{write:false});
+})();
+</script></body></html>
