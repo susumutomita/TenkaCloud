@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><title>TenkaCloud｜クラウド演習のご提案</title><meta name="description" content="TenkaCloudのクラウド障害対応演習。スライド、紹介動画、ミニ演習、料金と導入案。"><link rel="icon" href="https://tenkacloud.com/assets/favicon.svg"><style>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><title>TenkaCloud｜クラウド演習のご提案</title><meta name="description" content="TenkaCloudのクラウド障害対応演習。スライド、紹介動画、料金と導入案。"><link rel="icon" href="https://tenkacloud.com/assets/favicon.svg"><style>
 :root{--ink:#07111f;--ink-2:#263241;--ink-3:#5d6877;--blue:#0969da;--line:#d9dee8;--line-soft:#edf0f5;--paper:#fff;--paper-2:#fbfcfe;--paper-3:#f5f7fb;--radius:10px;
 --font:"Inter","Noto Sans JP",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
 *,*::before,*::after{box-sizing:border-box}html{scroll-padding-top:78px}body{margin:0;background:radial-gradient(circle at 50% 0%,#f3f6fb,#fff0 440px),var(--paper);color:var(--ink);font-family:var(--font);line-height:1.7;overflow-wrap:anywhere}
@@ -95,58 +95,62 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;bac
  #stage #film .film-copy .lede{font-size:15px}#stage #film .media-links{font-size:13px}
 }
 @media print{#stage #film .film-print img{max-height:400px}}
+
+/* Branded cover with the product video still above the fold. */
+#stage #film{padding:64px 72px 69px}
+#stage #film .film-grid{display:grid;grid-template-columns:1fr 1.88fr;gap:42px;max-width:none;align-items:center}
+#stage #film .film-copy{text-align:left;margin:0}
+#stage #film .film-copy h1{font-size:54px;line-height:1.13;white-space:nowrap}
+#stage #film .film-copy .lede{margin:18px 0 0;font-size:22px}
+#stage #film .v-frame video{max-height:none}
+@media screen and (max-width:700px) and (orientation:portrait){
+#stage #film{padding:38px 20px 28px}
+#stage #film .film-grid{grid-template-columns:1fr;gap:21px}
+#stage #film .film-copy h1{font-size:clamp(42px,11vw,56px)}
+#stage #film .film-copy .lede{margin-top:10px;font-size:17px}
+}
 </style></head><body>
 <header class="deck-toolbar" aria-label="スライド操作">
 <a class="brand" href="#film" aria-label="最初のスライド"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="26" y="24" width="68" height="12" rx="6" fill="currentColor"/><path d="M26 90 60 48 94 90" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>TenkaCloud</a>
 <div class="deck-tools">
-<select id="slide-picker" aria-label="目次"><option value="1">01　1分の紹介動画</option><option value="2">02　ミニ演習</option><option value="3">03　解決したい課題</option><option value="4">04　解決策</option><option value="5">05　AWSの推奨</option><option value="6">06　ゲームデーとは</option><option value="7">07　演習の流れ</option><option value="8">08　自社開催の準備</option><option value="9">09　TenkaCloudでできること</option><option value="10">10　具体的な活用例</option><option value="11">11　初回の開催例</option><option value="12">12　費用</option><option value="13">13　導入スケジュール</option><option value="14">14　ご相談</option></select>
+<select id="slide-picker" aria-label="目次"><option value="1">01　表紙</option><option value="2">02　できること</option><option value="3">03　課題</option><option value="4">04　障害訓練</option><option value="5">05　AWSの推奨</option><option value="6">06　ゲームデーとは</option><option value="7">07　当日の流れ</option><option value="8">08　開催準備</option><option value="9">09　活用例</option><option value="10">10　初回の演習</option><option value="11">11　費用</option><option value="12">12　導入</option><option value="13">13　ご相談</option></select>
 <button id="print" type="button" title="印刷画面でPDFとして保存">PDFに保存</button>
 <button id="fullscreen" type="button">全画面</button>
 </div></header>
-<main id="viewport"><div id="stage"><section id="film" class="slide section center" data-slide="1" aria-label="紹介動画" tabindex="-1"><div class="wrap film-grid"><div class="film-copy">
-<h1>TenkaCloud</h1>
-<p class="lede">クラウド演習の紹介動画（1分）</p>
+<main id="viewport"><div id="stage"><section id="film" class="slide section center" data-slide="1" aria-label="表紙" tabindex="-1"><div class="wrap film-grid"><div class="film-copy">
+<p class="kicker">TenkaCloud 導入資料</p><h1>クラウド演習</h1>
+<p class="lede">本番を使わずに<br>チームで障害対応を練習する</p>
 </div><div class="film-content"><figure class="frame v-frame"><video id="film-player" controls playsinline preload="none" aria-label="TenkaCloudの1分紹介動画" poster="../assets/lp-motion/film.jpg" src="../videos/lp/tenkacloud-60s.mp4?v=54d2534496"></video><a class="print-only film-print" href="https://youtu.be/k3087kMJmgI"><img src="../assets/lp-motion/film.jpg" alt="TenkaCloud紹介動画の表紙"><span>1分の紹介動画を見る ↗</span></a></figure>
-<div class="media-links"><a href="https://youtu.be/k3087kMJmgI" target="_blank" rel="noopener noreferrer">YouTubeで見る ↗</a><span class="caption">音楽・効果音付き</span><button class="text-btn" id="short-film" type="button">約30秒の短縮版</button><span class="caption" id="video-status" role="status"></span></div>
+<div class="media-links"><a href="https://youtu.be/k3087kMJmgI" target="_blank" rel="noopener noreferrer">YouTubeで見る ↗</a><span class="caption">製品紹介・1分</span><button class="text-btn" id="short-film" type="button">約30秒の短縮版</button><span class="caption" id="video-status" role="status"></span></div>
 <template id="short-source" data-video="../videos/lp/tenkacloud-30s.mp4"></template>
-</div></div><div class="slide-meta"><span>TenkaCloud</span><span>01 / 14</span></div></section><section id="play" class="slide section quiet" data-slide="2" aria-label="ミニ演習" tabindex="-1"><div class="wrap game-layout">
-<div class="game-intro"><p class="kicker">サンプル問題 / ブラウザー体験</p><h2>注文サイト</h2>
-<p class="lede">注文が通らず、確認メールも届きません。注文を受け付けられることと、メールが届くことを別々に確かめます。</p>
-<p class="caption">この資料用のミニ体験です。架空の環境を使い、AWSには接続しません。</p><noscript><p class="caption">ミニ体験にはJavaScriptが必要です。</p></noscript></div>
-<div>
-<div class="frame"><div class="frame-cap">TenkaCloud <span>資料内のミニ体験</span></div>
-<div class="game-body">
-<div class="game-title"><h3>注文サイトの復旧</h3><output class="game-score" id="score" aria-label="復旧した項目">0 / 2</output></div>
-<p id="attempts">復旧した項目</p>
-<ul class="checklist"><li>注文ができる <span id="checkout-state" class="tag">停止中</span></li><li>確認メールが届く <span id="mail-state" class="tag">未確認</span></li></ul>
-<div class="game-choices"><button class="btn secondary" data-action="diagnose" type="button">ログを調べる</button><button class="btn secondary" data-action="checkout" type="button">注文を復旧する</button><button class="btn secondary" data-action="mail" type="button">メール設定を直す</button></div>
-<p id="game-status" class="status" role="status" aria-live="polite">まず何をしますか？</p>
-<button id="reset" class="text-btn" type="button">最初からやり直す</button>
-</div></div>
-<div class="print-only"><p class="caption">HTML版では、操作を選んで、復旧の確認を体験できます。</p><p class="caption"><a href="https://tenkacloud.com/portal-demo/?demo=1&amp;goto=start">TenkaCloudの参加画面デモ ↗</a></p></div><details class="demo-embed"><summary>公式の参加画面デモをここで開く</summary>
-<p class="caption">ブラウザー内で表示されないときは、<a href="https://tenkacloud.com/portal-demo/?demo=1&amp;goto=start" target="_blank" rel="noopener noreferrer">公式デモを別タブで開く ↗</a></p>
-<iframe id="official-frame" title="TenkaCloud公式の参加画面デモ" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" data-src="https://tenkacloud.com/portal-demo/?demo=1&amp;goto=start"></iframe>
-</details>
-</div>
-</div><div class="slide-meta"><span>TenkaCloud</span><span>02 / 14</span></div></section><section id="problem" class="slide section quiet" data-slide="3" aria-label="解決したい課題" tabindex="-1"><div class="slim">
+</div></div><div class="slide-meta"><span>TenkaCloud</span><span>01 / 13</span></div></section><section class="slide section quiet" id="product" data-slide="2" aria-label="できること" tabindex="-1"><div class="slim">
+
+<h2>できること</h2>
+<p class="lede">TenkaCloudは、社内のクラウド演習を準備し、開催するためのオープンソース基盤です。</p>
+<dl class="rows">
+<div><dt>問題を用意する</dt><dd>既存の問題を選ぶか、自社の手順や復旧条件に合わせて問題を作れます。</dd></div>
+<div><dt>環境を用意する</dt><dd>問題に応じてPC上または演習専用AWS環境で開催。参加チームと問題を主催者画面で管理します。</dd></div>
+<div><dt>結果を見比べる</dt><dd>回答と得点を記録し、当日の進み具合や終了後の振り返りに使えます。</dd></div>
+</dl>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>02 / 13</span></div></section><section id="problem" class="slide section quiet" data-slide="3" aria-label="課題" tabindex="-1"><div class="slim">
 <p class="kicker">解決したい課題</p>
 <h2>課題</h2>
 <p class="lede">障害が起きて初めて、誰が調査を始めるか、どこで別チームに頼むか、何をもって復旧とするかが曖昧だとわかる。運用を引き継ぐ前に、その抜けを見つけたい。</p>
-</div><div class="slide-meta"><span>TenkaCloud</span><span>03 / 14</span></div></section><section id="solution" class="slide section" data-slide="4" aria-label="解決策" tabindex="-1"><div class="slim">
+</div><div class="slide-meta"><span>TenkaCloud</span><span>03 / 13</span></div></section><section id="solution" class="slide section" data-slide="4" aria-label="障害訓練" tabindex="-1"><div class="slim">
 <p class="kicker">解決策</p>
 <h2>障害訓練</h2>
 <p class="lede">実際に運用する人が、練習環境で調査、連携、復旧確認まで行います。迷った判断や足りなかった手順を持ち帰り、次の訓練で確かめます。</p>
 
-</div><div class="slide-meta"><span>TenkaCloud</span><span>04 / 14</span></div></section><section class="slide section" id="gameday-reference" data-slide="5" aria-label="AWSの推奨" tabindex="-1"><div class="slim"><p class="kicker">なぜ定期的に練習するのか</p><aside class="reference" aria-labelledby="aws-guide">
+</div><div class="slide-meta"><span>TenkaCloud</span><span>04 / 13</span></div></section><section class="slide section" id="gameday-reference" data-slide="5" aria-label="AWSの推奨" tabindex="-1"><div class="slim"><p class="kicker">なぜ定期的に練習するのか</p><aside class="reference" aria-labelledby="aws-guide">
 
 <h2 id="aws-guide">AWS Well-Architected Framework</h2>
 <p>クラウドの設計と運用を評価し、改善するためのAWSの指針です。「信頼性の柱」では、実際に本番対応を担うチームで障害を模擬し、対応を定期的に練習することを勧めています。</p>
 <blockquote>「定期的にゲームデーを実施する」</blockquote>
 <p class="caption"><a href="https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_testing_resiliency_game_days_resiliency.html" target="_blank" rel="noopener noreferrer">出典：AWS Well-Architected Framework 信頼性の柱（REL12-BP05）↗</a></p>
-</aside></div><div class="slide-meta"><span>TenkaCloud</span><span>05 / 14</span></div></section><section id="definition" class="slide section" data-slide="6" aria-label="ゲームデーとは" tabindex="-1"><div class="slim"><p class="kicker">AWSの定義</p><h2>ゲームデーとは</h2>
+</aside></div><div class="slide-meta"><span>TenkaCloud</span><span>05 / 13</span></div></section><section id="definition" class="slide section" data-slide="6" aria-label="ゲームデーとは" tabindex="-1"><div class="slim"><p class="kicker">AWSの定義</p><h2>ゲームデーとは</h2>
 <blockquote class="definition" cite="https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_testing_resiliency_game_days_resiliency.html">「ゲームデーは、本番稼働のような環境でのイベントをシミュレートして、システム、プロセス、チームの応答をテストします。」</blockquote>
 <p class="caption"><a href="https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_testing_resiliency_game_days_resiliency.html" target="_blank" rel="noopener noreferrer">引用元：AWS Well-Architected Framework 信頼性の柱（REL12-BP05）↗</a></p>
-<p class="lede">TenkaCloudでは、これを制限時間と得点のあるチーム演習としても開催できます。</p></div><div class="slide-meta"><span>TenkaCloud</span><span>06 / 14</span></div></section><section id="gameday" class="slide section quiet" data-slide="7" aria-label="演習の流れ" tabindex="-1"><div class="slim">
+<p class="lede">TenkaCloudでは、これを制限時間と得点のあるチーム演習としても開催できます。</p></div><div class="slide-meta"><span>TenkaCloud</span><span>06 / 13</span></div></section><section id="gameday" class="slide section quiet" data-slide="7" aria-label="当日の流れ" tabindex="-1"><div class="slim">
 <h2>当日の流れ</h2>
 <p class="lede">まずチームでどこから調べるかを決めます。競技形式では、得点や残り時間を見て次の一手を考えます。</p>
 <div class="rulegrid">
@@ -154,31 +158,22 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;bac
 <article><span class="step-no">02</span><h3>手分けして直す</h3><p>どこから調べるかは、チームで決めます。</p></article>
 <article><span class="step-no">03</span><h3>復旧を確かめ、振り返る</h3><p>復旧条件を確かめます。チームごとの判断を比べ、手順に反映します。</p></article>
 </div>
-</div><div class="slide-meta"><span>TenkaCloud</span><span>07 / 14</span></div></section><section class="slide section" id="requirements" data-slide="8" aria-label="自社開催の準備" tabindex="-1"><div class="slim">
+</div><div class="slide-meta"><span>TenkaCloud</span><span>07 / 13</span></div></section><section class="slide section" id="requirements" data-slide="8" aria-label="開催準備" tabindex="-1"><div class="slim">
 <h2>開催準備</h2>
 <dl class="rows">
 <div><dt>シナリオと成功条件</dt><dd>止まると困る業務を一つ選び、「どの機能が戻れば復旧か」を決めます。</dd></div>
 <div><dt>演習用の環境</dt><dd>本番から分離した環境とテストデータを用意し、操作できる範囲と終了後の片付けを決めます。</dd></div>
 <div><dt>参加者と進行</dt><dd>実際の対応担当者、進行役、振り返りの時間を確保します。</dd></div>
 </dl>
-</div><div class="slide-meta"><span>TenkaCloud</span><span>08 / 14</span></div></section><section class="slide section quiet" id="product" data-slide="9" aria-label="TenkaCloudでできること" tabindex="-1"><div class="slim">
-<p class="kicker">TenkaCloudで実現できること</p>
-<h2>開催機能</h2>
-<p class="lede">シナリオと復旧条件は自社で決める。TenkaCloudは、問題の配布から回答・採点までを受け持つOSSの開催基盤です。</p>
-<dl class="rows">
-<div><dt>問題を用意する</dt><dd>既存の問題を選ぶか、自社の手順や復旧条件に合わせて問題を作れます。</dd></div>
-<div><dt>環境を用意する</dt><dd>問題に応じてPC上または演習専用AWS環境で開催。参加チームと問題を主催者画面で管理します。</dd></div>
-<div><dt>結果を見比べる</dt><dd>回答と得点を記録し、当日の進み具合や終了後の振り返りに使えます。</dd></div>
-</dl>
-</div><div class="slide-meta"><span>TenkaCloud</span><span>09 / 14</span></div></section><section class="slide section" id="use-cases" data-slide="10" aria-label="具体的な活用例" tabindex="-1"><div class="slim">
+</div><div class="slide-meta"><span>TenkaCloud</span><span>08 / 13</span></div></section><section class="slide section" id="use-cases" data-slide="9" aria-label="活用例" tabindex="-1"><div class="slim">
 <h2>活用例</h2>
 <dl class="rows">
 <div><dt>運用を引き継ぐ前</dt><dd>新しい当番が、障害通知を受けて調査を始め、必要な担当に引き継げるかを確かめる。</dd></div>
-<div><dt>開発と運用の合同訓練</dt><dd>注文サイトの障害を題材に、注文再開と確認メールの復旧を別々に確認する。</dd></div>
-<div><dt>公開前のセキュリティ演習</dt><dd>取引先向けアプリで、他社のデータは見えず、自社のデータは引き続き見えることを確認する。</dd></div>
+<div><dt>開発と運用の合同訓練</dt><dd>障害時に、影響範囲の共有、復旧作業、利用者への報告を分担できるかを確認する。</dd></div>
+<div><dt>公開前のセキュリティ演習</dt><dd>新しい社内サービスで、許可した人だけが利用できることを確かめる。</dd></div>
 </dl>
 <p class="caption">シナリオの例です。自社向けの問題は、対象業務と成功条件に合わせて設計します。</p>
-</div><div class="slide-meta"><span>TenkaCloud</span><span>10 / 14</span></div></section><section class="slide section quiet" id="plan" data-slide="11" aria-label="初回の開催例" tabindex="-1"><div class="slim">
+</div><div class="slide-meta"><span>TenkaCloud</span><span>09 / 13</span></div></section><section class="slide section quiet" id="plan" data-slide="10" aria-label="初回の演習" tabindex="-1"><div class="slim">
 <h2>初回の演習</h2>
 <p class="lede">運用引き継ぎを想定した、60分の開催例です。</p>
 <div class="rulegrid">
@@ -190,7 +185,7 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;bac
 <article><h3>ローカルで開催</h3><p>対応する問題をPCで実行。AWSアカウントなしで始められます。</p></article>
 <article><h3>AWSで開催</h3><p>本番から分離した演習専用環境を用意し、実際のAWSサービスを操作します。</p></article>
 </div>
-</div><div class="slide-meta"><span>TenkaCloud</span><span>11 / 14</span></div></section><section class="slide section" id="pricing" data-slide="12" aria-label="費用" tabindex="-1"><div class="slim">
+</div><div class="slide-meta"><span>TenkaCloud</span><span>10 / 13</span></div></section><section class="slide section" id="pricing" data-slide="11" aria-label="費用" tabindex="-1"><div class="slim">
 <h2>費用</h2>
 <p class="lede">OSSを使って自社で開催するなら、ソフトウェアの利用料はかかりません。開催を任せたい場合は、次のプランを用意しています。</p>
 <dl class="rows price-rows">
@@ -199,7 +194,7 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;bac
 <div><dt>Annual Arena</dt><dd><strong>600万円〜／年</strong><span>年4回の開催代行と、段階別の演習計画・事後レポート。</span></dd></div>
 </dl>
 <p class="caption">表示価格は税別。AWS利用料は別途。オリジナル問題の制作は個別見積もりです。<br><a href="https://tenkacloud.com/pricing.html" target="_blank" rel="noopener noreferrer">公式の料金と提供範囲 ↗</a></p>
-</div><div class="slide-meta"><span>TenkaCloud</span><span>12 / 14</span></div></section><section class="slide section quiet" id="rollout" data-slide="13" aria-label="導入スケジュール" tabindex="-1"><div class="slim">
+</div><div class="slide-meta"><span>TenkaCloud</span><span>11 / 13</span></div></section><section class="slide section quiet" id="rollout" data-slide="12" aria-label="導入" tabindex="-1"><div class="slim">
 <h2>導入の進め方</h2>
 <p class="lede">まず4週間で1問を試し、振り返ってから対象を広げます。</p>
 <dl class="rows">
@@ -209,11 +204,11 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;bac
 <div><dt>試行後｜対象を広げる</dt><dd>改善を次回の演習で確認できると判断したら、別チームや別の障害シナリオへ。必要に応じて定期開催へ移行します。</dd></div>
 </dl>
 <p class="caption">既存問題を使う場合の目安です。環境の準備や独自の作問にかかる期間は別途確認します。</p>
-</div><div class="slide-meta"><span>TenkaCloud</span><span>13 / 14</span></div></section><section id="contact" class="slide section" data-slide="14" aria-label="ご相談" tabindex="-1"><div class="slim callout">
+</div><div class="slide-meta"><span>TenkaCloud</span><span>12 / 13</span></div></section><section id="contact" class="slide section" data-slide="13" aria-label="ご相談" tabindex="-1"><div class="slim callout">
 <h2>ご相談</h2>
 <p class="lede">対象チームと、止まると困る業務を一つ教えてください。既存の問題で試せるか、開催方法とあわせてご提案します。</p>
 <div class="actions"><a class="btn" href="https://forms.gle/djVprYmq3hFgJA7P9" target="_blank" rel="noopener noreferrer">開催について相談する ↗</a><a class="btn secondary" href="https://tenkacloud.com/?lang=ja" target="_blank" rel="noopener noreferrer">公式サイト ↗</a></div>
-<p class="caption">TenkaCloudは独立したサービスです。AWSによる提供・後援・承認を受けたものではありません。</p></div><div class="slide-meta"><span>TenkaCloud</span><span>14 / 14</span></div></section></div></main>
+<p class="caption">TenkaCloudは独立したサービスです。AWSによる提供・後援・承認を受けたものではありません。</p></div><div class="slide-meta"><span>TenkaCloud</span><span>13 / 13</span></div></section></div></main>
 <footer class="deck-controls" aria-label="スライド送り">
 <button id="prev" type="button" aria-label="前のスライド">← <span>前へ</span></button>
 <span id="position" aria-live="polite"></span>
@@ -222,50 +217,6 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;bac
 <script>
 (() => {
   const get = (id) => document.getElementById(id);
-  const buttons = [...document.querySelectorAll("[data-action]")];
-  const score = get("score"), attempts = get("attempts"), status = get("game-status");
-  let state;
-  const setTag = (id, active, inactive) => {
-    const e = get(id);
-    e.textContent = active ? "復旧" : inactive;
-    e.classList.toggle("good", active);
-  };
-  function display(message) {
-    const restored = (+state.checkout + +state.mail);
-    score.textContent = restored + " / 2";
-    setTag("checkout-state", state.checkout, "停止中");
-    setTag("mail-state", state.mail, "未確認");
-    buttons.forEach(b => b.disabled = Boolean(state[b.dataset.action]));
-    status.textContent = message + (restored === 2 ? " 両方の復旧を確認しました。" : "");
-  }
-  function reset() {
-    state = { diagnose:false, checkout:false, mail:false };
-    display("まず何をしますか？");
-  }
-  function act(key) {
-    if (state[key]) return;
-    if (key === "diagnose") {
-      state.diagnose = true;
-      display("ログにメール設定のエラーがありました。設定を直して試せます。");
-    } else if (key === "checkout") {
-      state.checkout = true;
-      display("テスト注文を受け付けました。");
-    } else if (key === "mail") {
-      if (!state.diagnose) {
-        display("原因がわかりません。先に送信ログを確認します。");
-      } else {
-        state.mail = true;
-        display("テスト用の確認メールが届きました。");
-      }
-    }
-  }
-  buttons.forEach(b => b.addEventListener("click", () => act(b.dataset.action)));
-  get("reset").addEventListener("click", () => { reset(); buttons[0].focus(); });
-  reset();
-  const frame=get("official-frame");
-  frame.parentElement.addEventListener("toggle", () => {
-    if(frame.parentElement.open && !frame.hasAttribute("src")) frame.src=frame.dataset.src;
-  });
   const vid=get("film-player"), shortButton=get("short-film"), videoStatus=get("video-status");
   const full=vid.getAttribute("src");
   const shortSource=get("short-source").dataset.video;
