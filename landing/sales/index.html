@@ -98,15 +98,15 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;bac
 
 /* Branded cover with the product video still above the fold. */
 #stage #film{padding:64px 72px 69px}
-#stage #film .film-grid{display:grid;grid-template-columns:1fr 1.88fr;gap:42px;max-width:none;align-items:center}
+#stage #film .film-grid{display:grid;grid-template-columns:1fr 1.27fr;gap:42px;max-width:none;align-items:center}
 #stage #film .film-copy{text-align:left;margin:0}
-#stage #film .film-copy h1{font-size:54px;line-height:1.13;white-space:nowrap}
+#stage #film .film-copy h1{font-size:44px;line-height:1.23;white-space:nowrap}#stage #film .film-copy h1 span{display:block}
 #stage #film .film-copy .lede{margin:18px 0 0;font-size:22px}
 #stage #film .v-frame video{max-height:none}
 @media screen and (max-width:700px) and (orientation:portrait){
 #stage #film{padding:38px 20px 28px}
 #stage #film .film-grid{grid-template-columns:1fr;gap:21px}
-#stage #film .film-copy h1{font-size:clamp(42px,11vw,56px)}
+#stage #film .film-copy h1{font-size:clamp(25px,7.4vw,41px)}
 #stage #film .film-copy .lede{margin-top:10px;font-size:17px}
 }
 </style></head><body>
@@ -118,8 +118,8 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;bac
 <button id="fullscreen" type="button">全画面</button>
 </div></header>
 <main id="viewport"><div id="stage"><section id="film" class="slide section center" data-slide="1" aria-label="表紙" tabindex="-1"><div class="wrap film-grid"><div class="film-copy">
-<p class="kicker">TenkaCloud 導入資料</p><h1>クラウド演習</h1>
-<p class="lede">本番を使わずに<br>チームで障害対応を練習する</p>
+<p class="kicker">TenkaCloud 導入資料</p><h1><span>本番を使わず、</span><span>障害対応をリハーサル。</span></h1>
+
 </div><div class="film-content"><figure class="frame v-frame"><video id="film-player" controls playsinline preload="none" aria-label="TenkaCloudの1分紹介動画" poster="../assets/lp-motion/film.jpg" src="../videos/lp/tenkacloud-60s.mp4?v=54d2534496"></video><a class="print-only film-print" href="https://youtu.be/k3087kMJmgI"><img src="../assets/lp-motion/film.jpg" alt="TenkaCloud紹介動画の表紙"><span>1分の紹介動画を見る ↗</span></a></figure>
 <div class="media-links"><a href="https://youtu.be/k3087kMJmgI" target="_blank" rel="noopener noreferrer">YouTubeで見る ↗</a><span class="caption">製品紹介・1分</span><button class="text-btn" id="short-film" type="button">約30秒の短縮版</button><span class="caption" id="video-status" role="status"></span></div>
 <template id="short-source" data-video="../videos/lp/tenkacloud-30s.mp4"></template>
