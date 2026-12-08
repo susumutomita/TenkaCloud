@@ -7,12 +7,15 @@ export function secondsRemaining(tick) {
 export function roundSummary(s) {
   if (s.phase !== "win" && s.phase !== "fail") return null;
   const win = s.phase === "win";
-  const cold =
-    s.verified && s.mode === "open" && !s.awaitingSample && s.temp <= COLD && s.freezer <= -12;
-  const empty = cold && s.stock < 3;
+  const recovered =
+    s.verified &&
+    s.mode === "open" &&
+    !s.awaitingSample &&
+    (s.twoRounds ? s.target === 4 : s.temp <= COLD && s.freezer <= -12);
+  const empty = recovered && s.stock < 3;
   const failedTitle = empty ? "冷却は復旧、営業は再開できない" : "復旧が間に合わなかった";
   const failedMessage = empty
-    ? "温度も監視も戻りましたが、出せる食材が残っていません。"
+    ? "冷却と監視は戻りましたが、出せる食材が足りません。"
     : "冷却、厨房の監視、正規の遠隔操作がすべて戻ると復旧です。";
   return {
     title: win ? "営業を守った" : failedTitle,
@@ -31,7 +34,7 @@ export function roundSummary(s) {
             ["閲覧担当からの設定変更を止めた", s.appPolicy === "restricted"],
             ["運用の一時的な許可を解除した", s.opsPolicy === "scoped"],
           ]),
-      ["監視・冷却を戻し、正規操作を確認した", cold],
+      ["監視・冷却を戻し、正規操作を確認した", recovered],
       ["提供できる食材を3食分以上残した", s.stock >= 3],
     ],
   };

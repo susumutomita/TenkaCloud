@@ -9,15 +9,15 @@
 <main id="arena">
  <header class="match-head">
   <div><div class="eyebrow">TENKACLOUD BATTLE / 防御演習</div><h1>冷蔵庫を守れ</h1></div>
-  <div class="match-metrics"><div aria-label="演習の残り時間"><span aria-hidden="true">⏱</span><strong id="timer">02:15</strong></div><button id="start" class="primary" hidden>やり直す</button></div>
+  <div class="match-metrics" id="matchMetrics" hidden><div aria-label="演習の残り時間"><span aria-hidden="true">⏱</span><strong id="timer">02:15</strong></div><button id="start" class="primary" hidden>やり直す</button></div>
  </header>
  <section id="openingStory" class="opening-story" aria-label="イントロ">
   <div class="sushi-scene" aria-hidden="true"><span class="reservation-seats">◉　◉　◉</span><span class="sushi-counter">🍣　🍨　🍫</span><span class="kitchen-call">👨‍🍳</span><span class="hot-fridge">🧊 <b>4° → 70°</b></span></div>
-  <div class="opening-action"><p>「お客さん、もう来てる。このままじゃ寿司が出せない。冷蔵庫、見てきてくれる？」</p><button id="startStory" class="primary">冷蔵庫を見に行く</button></div>
+  <div class="opening-action"><p>「冷蔵庫の設定温度が70℃になってる。このままだと寿司ネタがダメになる。冷蔵庫、見てきてくれる？」</p><p>「冷蔵庫はクラウドから設定温度を変えられるぞ！」</p><button id="startStory" class="primary">冷蔵庫を見に行く</button></div>
  </section>
  <section id="fridgeReadout" class="fridge-readout" aria-label="冷蔵庫の温度" tabindex="-1" hidden>
-  <div><span>⚙ 設定</span><strong id="fridgeSetPoint">4℃</strong></div>
-  <div><span>🌡 庫内</span><strong id="localTemperature">4.7℃</strong></div>
+  <div class="fridge-current"><span>🌡 庫内</span><div class="fridge-digits"><strong id="localTemperature">4.7℃</strong><span id="temperatureTrend" role="img" aria-label="横ばい">→</span></div></div>
+  <div class="fridge-setting"><span>⚙ 設定</span><strong id="fridgeSetPoint">4℃</strong></div>
   <button id="coolTerminal" type="button" aria-label="冷却用ターミナルを開く">❄ <span>端末へ</span></button>
  </section>
  <nav class="tools action-rail" id="actionRail" aria-label="競技ツール" hidden>
@@ -25,6 +25,7 @@
   <button type="button" id="focusTerminal" data-surface="terminal"><span aria-hidden="true">⌕</span> ログ</button>
   <button type="button" data-panel="cloud" data-surface="cloud" aria-pressed="false"><span aria-hidden="true">☁</span> AWS</button>
  </nav>
+ <div id="playDeck" class="play-deck" hidden>
    <section id="kitchenHud" class="kitchen" hidden aria-labelledby="kitchen-title">
     <h2 id="kitchen-title" class="visually-hidden">厨房</h2>
     <div class="kitchen-display">
@@ -43,6 +44,32 @@
      </div>
     </div>
    </section>
+ <section class="terminal" id="termPanel" aria-label="調査ターミナル">
+  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm">パネルを移動</button></div>
+  <div class="terminal-guide"><span id="investigationHint">まず <code>logs</code> で設定変更の記録を探す。ログの場所は <code>ls</code>。</span></div>
+  <button type="button" id="sendCold" class="terminal-cool" aria-label="冷却コマンドを実行" hidden><code>❯ fridge cool 4</code><span>実行 ↵</span></button>
+  <nav class="log-shortcuts" aria-label="ログの場所">
+   <button type="button" data-read-log="logs" aria-pressed="false">最近の記録</button>
+   <button type="button" data-read-log="cat logs/app.log" aria-pressed="false">管理アプリ</button>
+   <button type="button" data-read-log="cat logs/aws-changes.log" aria-pressed="false">運用の変更履歴</button>
+  </nav>
+  <button type="button" id="editApp" hidden><code>app/query.js</code> を開く</button>
+  <button type="button" id="quickCloud" hidden>AWS演習コンソールで対応</button>
+  <div id="output" tabindex="-1" role="log" aria-label="ターミナルの出力"></div>
+  <button type="button" id="commandToggle" aria-expanded="false" aria-controls="consoleForm">コマンドを入力</button>
+  <form id="consoleForm"><label for="consoleInput">❯</label><input id="consoleInput" aria-label="調査コマンド" aria-controls="completions" aria-autocomplete="list" placeholder="help" autocomplete="off" spellcheck="false" autocapitalize="off"><button type="submit">実行</button></form>
+  <div id="completions" class="completions" role="group" aria-label="コマンド候補" hidden></div>
+  <section id="sourceWorkspace" class="source-workspace" hidden aria-label="アプリのコード">
+   <label for="sourceEditor"><code>app/query.js</code> <small>在庫検索</small></label>
+   <textarea id="sourceEditor" rows="6" spellcheck="false" autocapitalize="off"></textarea>
+   <div class="source-actions">
+    <button type="button" id="chooseBound">修正案を入れる</button>
+    <button type="button" id="deployFile"><code>./deploy.sh</code> を実行</button>
+   </div>
+  </section>
+
+ </section>
+ </div>
  <div class="workspace">
   <section class="scene" aria-label="模擬通信マップ">
    <div class="scene-top"><span><i></i>通信マップ</span><small>シミュレーション</small></div>
@@ -81,10 +108,10 @@
     <div id="cloudControls" hidden>
      <p id="investigationStatus">ターミナルで調査すると対応先を絞れます。</p>
      <div class="controls">
-      <button type="button" id="cloudFile" hidden>アプリの設定を編集</button>
+      <button type="button" id="cloudFile" hidden>アプリのコードを開く</button>
       <button type="button" data-act="bucket-private" hidden>S3 バケットを非公開にする</button>
       <button type="button" data-act="ops-fix" id="fixOps" hidden>漏れたデプロイ用キーを無効にする</button>
-      <button type="button" data-act="check">本復旧を確認する</button>
+      <button type="button" data-act="check">本復旧を完了する</button>
      </div>
     </div>
    </section>
@@ -93,30 +120,6 @@
    </section>
   </aside>
  </div>
- <section class="terminal" id="termPanel" aria-label="調査ターミナル">
-  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm">パネルを移動</button></div>
-  <div class="terminal-guide"><span id="investigationHint">まず <code>logs</code> で設定変更の記録を探す。ログの場所は <code>ls</code>。</span></div>
-  <button type="button" id="sendCold" class="terminal-cool" aria-label="冷却コマンドを実行" hidden><code>❯ fridge cool 4</code><span>実行 ↵</span></button>
-  <nav class="log-shortcuts" aria-label="ログの場所">
-   <button type="button" data-read-log="logs" aria-pressed="false">最近の記録</button>
-   <button type="button" data-read-log="cat logs/app.log" aria-pressed="false">管理アプリ</button>
-   <button type="button" data-read-log="cat logs/aws-changes.log" aria-pressed="false">運用の変更履歴</button>
-  </nav>
-  <button type="button" id="quickCloud" hidden>AWS演習コンソールで対応</button>
-  <div id="output" tabindex="-1" role="log" aria-label="ターミナルの出力"></div>
-  <button type="button" id="commandToggle" aria-expanded="false" aria-controls="consoleForm">コマンドを入力</button>
-  <form id="consoleForm"><label for="consoleInput">❯</label><input id="consoleInput" aria-label="調査コマンド" aria-controls="completions" aria-autocomplete="list" placeholder="help" autocomplete="off" spellcheck="false" autocapitalize="off"><button type="submit">実行</button></form>
-  <div id="completions" class="completions" role="group" aria-label="コマンド候補" hidden></div>
-  <section id="sourceWorkspace" class="source-workspace" hidden aria-label="アプリの設定ファイル">
-   <label for="sourceEditor"><code>app/query.js</code> <small>演習用の設定コード</small></label>
-   <textarea id="sourceEditor" rows="3" spellcheck="false" autocapitalize="off"></textarea>
-   <div class="source-actions">
-    <button type="button" id="chooseBound">パラメータを分離する</button>
-    <button type="button" id="deployFile"><code>./deploy.sh</code> を実行</button>
-   </div>
-  </section>
-
- </section>
  <dialog id="roundResult" aria-labelledby="roundResultTitle">
   <div class="eyebrow">演習結果</div>
   <h2 id="roundResultTitle"></h2>
