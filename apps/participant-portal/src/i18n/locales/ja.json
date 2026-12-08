@@ -755,6 +755,10 @@
       "title": "APIの番人（Cloud Master）",
       "description": "不審なAPIリクエストを見抜いて、タップで止める。"
     },
+    "keep-it-cold": {
+      "title": "冷蔵庫を守れ",
+      "description": "温度の異変を調べて、寿司屋の食材を守ろう。"
+    },
     "page_title": "問題一覧",
     "page_description": "ブラウザですぐ遊ぶ問題と、実践する問題を探す。",
     "competition_title": "実践問題の一覧",

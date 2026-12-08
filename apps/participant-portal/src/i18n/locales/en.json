@@ -755,6 +755,10 @@
       "title": "API Guardian (Cloud Master)",
       "description": "Spot suspicious API requests and stop them with a tap."
     },
+    "keep-it-cold": {
+      "title": "Keep It Cold (Japanese)",
+      "description": "Investigate a temperature spike and save the sushi restaurant’s ingredients."
+    },
     "page_title": "Problems",
     "page_description": "Find problems to play in your browser and exercises to put into practice.",
     "competition_title": "Hands-on problems",

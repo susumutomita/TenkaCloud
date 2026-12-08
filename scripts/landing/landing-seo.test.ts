@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import {
@@ -8,6 +9,7 @@ import {
   MEDIA_PAGES,
   STAMPED_ASSETS,
   STAMPED_MEDIA,
+  stageKeepItCold,
   stampHtml,
   stampMedia,
 } from "./stamp-asset-versions";
@@ -371,6 +373,24 @@ describe("portal demo runtime config (Issue #2828)", () => {
       "scripts/ops/participant-portal-runtime-config.ts --cloud-mode mock",
     );
     expect(buildPages).toContain("--out landing/portal-demo/runtime-config.json");
+  });
+  it("should stage Keep It Cold and version its local dependencies", () => {
+    const destination = mkdtempSync(join(tmpdir(), "keep-it-cold-pages-"));
+    try {
+      stageKeepItCold(destination);
+      const html = readFileSync(join(destination, "index.html"), "utf8");
+      expect(html).toContain("冷蔵庫を守れ");
+      const version = html.match(/app\.js\?v=([a-f0-9]{10})/)?.[1];
+      expect(version).toBeDefined();
+      expect(html).toContain(`./style.css?v=${version}`);
+      const app = readFileSync(join(destination, "app.js"), "utf8");
+      expect(app).toContain(`./engine.js?v=${version}`);
+      expect(app).toContain(`./worker.js?v=${version}`);
+      expect(existsSync(join(destination, "worker.js"))).toBe(true);
+      expect(existsSync(join(destination, "README.md"))).toBe(false);
+    } finally {
+      rmSync(destination, { recursive: true, force: true });
+    }
   });
 });
 

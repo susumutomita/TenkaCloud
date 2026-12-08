@@ -1098,16 +1098,21 @@ it("integrates browser games into the existing filtered cards without replacing 
     "href",
     "/cloud-master/?lang=ja",
   );
+  expect(screen.getByRole("link", { name: "冷蔵庫を守れ" })).toHaveAttribute(
+    "href",
+    "/keep-it-cold/?lang=ja",
+  );
   expect(
     screen.getByRole("heading", { name: "foundation_games.competition_title" }),
   ).toBeInTheDocument();
   expect(screen.getByText("foundation_games.competition_description")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Existing event problem" })).toBeInTheDocument();
-  expect(screen.getAllByText(/quests\.filter_all \(3\)/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/quests\.filter_all \(4\)/).length).toBeGreaterThan(0);
   fireEvent.change(screen.getByLabelText("quests.search_label"), { target: { value: "email" } });
   expect(screen.getByRole("link", { name: "メールの間違いさがし。" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "APIの番人（Cloud Master）" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Existing event problem" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "冷蔵庫を守れ" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("quests.search_label"), {
     target: { value: "Existing event" },
   });

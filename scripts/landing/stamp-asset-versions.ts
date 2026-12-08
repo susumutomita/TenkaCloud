@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, posix } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
 
 /**
  * landing の HTML が参照する `./styles/main.css?v=…` / `./app.js?v=…` の
@@ -148,12 +148,27 @@ function stampCloudMaster(directory: string) {
   }
 }
 
+// Build the same browser-only game from its canonical source; do not ship tests or fixtures.
+export function stageKeepItCold(destination: string) {
+  const source = join(root, "examples/keep-it-cold/web");
+  const files = cloudMasterFiles(source);
+  const version = cloudMasterVersion(files);
+  const targets = { ...files, "index.html": readFileSync(join(source, "index.html"), "utf8") };
+  mkdirSync(destination, { recursive: true });
+  for (const [name, content] of Object.entries(targets)) {
+    const path = join(destination, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, stampCloudMasterFile(content, name, files, version));
+  }
+}
+
 function main() {
   // Version the entire module graph, not just its entry: cached dependencies can otherwise
   // mix incompatible releases. Normalize generated versions before hashing to stay idempotent.
   stampCloudMaster(join(landing, "cloud-master"));
   stampCloudMaster(join(landing, "mail-detective"));
   stampCloudMaster(join(landing, "work-dm"));
+  stageKeepItCold(join(landing, "keep-it-cold"));
   const mediaVersions = currentMediaVersions();
   for (const name of MEDIA_PAGES) {
     const path = join(landing, name);

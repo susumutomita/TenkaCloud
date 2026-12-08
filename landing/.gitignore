@@ -3,3 +3,6 @@
 # + 2.6 MB のバイナリ blob で repo history を汚さない)。
 portal-demo/
 admin-demo/
+
+# Generated from the canonical browser example by stamp:landing-assets.
+keep-it-cold/
