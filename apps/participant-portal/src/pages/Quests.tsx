@@ -43,6 +43,7 @@ import {
   isGateAwaitingCompletion,
   isPrerequisiteLocked,
 } from "../lib/progression";
+import { AiProblemAuthor } from "./Quests.ai-author";
 import {
   awsOnlyBadge,
   categoryBadge,
@@ -384,6 +385,8 @@ export function QuestsPage() {
       >
         {t(isPublicDemo ? "foundation_games.page_title" : "quests.header")}
       </Header>
+
+      {isPublicDemo && <AiProblemAuthor />}
 
       {error && (
         <Alert type="error" header={t("app.fetch_status_failed")}>
