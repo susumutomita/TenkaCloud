@@ -1,8 +1,8 @@
-import { DELIVERY_TICKS, TICK_MS } from "./engine.js";
-import { foodHot, MENU, ORDER_MARGIN, PORTIONS as TRAY } from "./menu.js";
+import { deliveriesFor, TICK_MS } from "./engine.js";
+import { foodHot, menuFor, ORDER_MARGIN, PORTIONS as TRAY } from "./menu.js";
 
 export function kitchenView(s) {
-  const foods = MENU.map((x) => {
+  const foods = menuFor(s).map((x) => {
     const b = s.food[x.id];
     const warming = b.stock >= TRAY && foodHot(s, x);
     return {
@@ -49,26 +49,32 @@ export function serviceUpdates(s) {
 }
 
 export function lunchLoss(s) {
-  const disposal = MENU.reduce((amount, item) => amount + s.food[item.id].lost * item.cost, 0);
+  const disposal = menuFor(s).reduce(
+    (amount, item) => amount + s.food[item.id].lost * item.cost,
+    0,
+  );
   const cancelledMargin = s.missed * ORDER_MARGIN;
   return { disposal, cancelledMargin, total: disposal + cancelledMargin };
 }
 
-export const MAX_LOSS =
-  MENU.reduce((sum, food) => sum + food.stock * food.cost, 0) +
-  DELIVERY_TICKS.length * TRAY * ORDER_MARGIN;
+const maxLossFor = (s) =>
+  menuFor(s).reduce((sum, food) => sum + food.stock * food.cost, 0) +
+  deliveriesFor(s).length * TRAY * ORDER_MARGIN;
+export const MAX_LOSS = maxLossFor({ twoRounds: true });
 
 export function kitchenHud(s) {
   const k = kitchenView(s),
-    { total } = lunchLoss(s);
+    { total } = lunchLoss(s),
+    maxLoss = s.twoRounds ? MAX_LOSS : maxLossFor(s);
   return {
     total,
+    maxLoss,
     wallet: Array.from({ length: 8 }, (_, i) =>
-      Math.max(0, Math.min(1, (1 - total / MAX_LOSS) * 8 - i)),
+      Math.max(0, Math.min(1, (1 - total / maxLoss) * 8 - i)),
     ),
     rows: k.foods.map((food, i) => ({
       ...food,
-      slots: Array.from({ length: MENU[i].stock / TRAY }, (_, i) => {
+      slots: Array.from({ length: menuFor(s)[i].stock / TRAY }, (_, i) => {
         if (i < food.lost / TRAY) return "waste";
         return i >= (food.lost + food.stock) / TRAY ? "served" : "stock";
       }),

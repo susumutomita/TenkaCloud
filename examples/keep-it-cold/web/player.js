@@ -1,4 +1,5 @@
 import { advance } from "./engine.js";
+import { freshFood, menuFor } from "./menu.js";
 
 export const SOURCE_FILE = "app/query.js";
 export const originalSource = [
@@ -33,15 +34,19 @@ export function sourceMode(source) {
   return null;
 }
 export function advanceGame(state, action) {
-  if (action === "start")
+  if (action === "start") {
+    const menu = menuFor({ twoRounds: true });
     return {
       ...advance(state, "start"),
       twoRounds: true,
+      food: freshFood(menu),
+      stock: menu.reduce((sum, item) => sum + item.stock, 0),
       opsDue: null,
       localReset: false,
       bucketPrivate: false,
       lambdaDrift: false,
     };
+  }
   if (state.phase !== "running") return advance(state, action);
   const second = state.checkpoints.some((x) => x.stage === "automation");
   if (action === "bucket-private") {

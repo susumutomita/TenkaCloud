@@ -9,7 +9,7 @@
 <main id="arena">
  <header class="match-head">
   <div><div class="eyebrow">TENKACLOUD BATTLE / 防御演習</div><h1>冷蔵庫を守れ</h1></div>
-  <div class="match-metrics" id="matchMetrics" hidden><div aria-label="演習の残り時間"><span aria-hidden="true">⏱</span><strong id="timer">02:15</strong></div><button id="start" class="primary" hidden>やり直す</button></div>
+  <div class="match-metrics" id="matchMetrics" hidden><div aria-label="演習の残り時間"><span aria-hidden="true">⏱</span><strong id="timer">03:00</strong></div><button id="start" class="primary" hidden>やり直す</button></div>
  </header>
  <section id="openingStory" class="opening-story" aria-label="イントロ">
   <div class="sushi-scene" aria-hidden="true"><span class="reservation-seats">◉　◉　◉</span><span class="sushi-counter">🍣　🍨　🍫</span><span class="kitchen-call">👨‍🍳</span><span class="hot-fridge">🧊 <b>4° → 70°</b></span></div>
@@ -95,7 +95,7 @@
 
   </section>
   <aside class="match-sidebar" aria-label="競技操作">
-   <section class="sidebar-panel">
+   <section class="sidebar-panel" id="operationsStatus" hidden>
     <div class="panel-title"><h2>稼働状況</h2><span id="stageTag" class="tag">待機中</span><span id="statusTag" class="tag" hidden></span></div>
     <div class="readout">
       <div><span>厨房が受信した温度</span><strong id="kitchenTemperature">4.7℃</strong><small id="kitchenEffect">受信中</small></div>
@@ -131,7 +131,8 @@
    <div><dt aria-label="注文取消">🧾 ✕</dt><dd id="roundCancelled"></dd></div>
   </dl>
   <ul id="roundChecks"></ul>
-  <div class="outcome-actions"><form method="dialog"><button type="submit">盤面を見る</button></form><button id="playAgain" class="primary" type="button">もう一度遊ぶ</button></div>
+  <p class="outcome-next">次は実際のAWSで。同じ事件を、AWSの設定を直しながら学ぶ演習は準備中です。</p>
+  <div class="outcome-actions"><a id="shareFridgeResult" class="outcome-share" target="_blank" rel="noopener noreferrer">Xで共有</a><form method="dialog"><button type="submit">盤面を見る</button></form><button id="playAgain" class="primary" type="button">もう一度遊ぶ</button></div>
  </dialog>
  <output id="packetStatus" class="visually-hidden" aria-live="polite"></output>
 </main>

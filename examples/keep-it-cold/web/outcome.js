@@ -17,11 +17,12 @@ export function roundSummary(s) {
   const failedMessage = empty
     ? "冷却と監視は戻りましたが、出せる食材が足りません。"
     : "冷却、厨房の監視、正規の遠隔操作がすべて戻ると復旧です。";
+  const failure = s.twoRounds
+    ? `${failedMessage} 大将「……グラタンだけは、こんがりしてうまかった。」`
+    : failedMessage;
   return {
     title: win ? "営業を守った" : failedTitle,
-    message: win
-      ? "厨房へ温度が届き、正規の担当者だけが操作できる状態に戻しました。"
-      : failedMessage,
+    message: win ? "厨房へ温度が届き、正規の担当者だけが操作できる状態に戻しました。" : failure,
     points: win ? s.score : 0,
     checks: [
       ...(s.twoRounds
@@ -52,4 +53,14 @@ export function connectionReadout(s) {
     setPoint: `${s.target}℃`,
     sampleLabel: monitoring ? "受信中" : waitingLabel,
   };
+}
+
+export function resultShareUrl(s, points) {
+  if (s.phase !== "win" && s.phase !== "fail") return null;
+  const intent = new URL("https://x.com/intent/tweet");
+  const result =
+    s.phase === "win" ? `営業を守った！ (${points}点)` : "営業を守れなかった。次は間に合わせたい。";
+  intent.searchParams.set("text", `TenkaCloud「冷蔵庫を守れ」｜${result} #TenkaCloud`);
+  intent.searchParams.set("url", "https://tenkacloud.com/keep-it-cold/?lang=ja");
+  return intent.href;
 }

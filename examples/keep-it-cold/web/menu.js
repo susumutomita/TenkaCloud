@@ -34,11 +34,27 @@ export const MENU = [
     cost: 600,
   },
 ];
+const browserLossTicks = { ice: 14, tuna: 27, choc: 21 };
+const BROWSER_MENU = [
+  ...MENU.map((item) => ({ ...item, ticks: browserLossTicks[item.id] })),
+  {
+    id: "gratin",
+    name: "グラタン",
+    icon: "🥘",
+    damage: "提供分を廃棄",
+    zone: "fridge",
+    threshold: 18,
+    ticks: 43,
+    stock: 6,
+    cost: 800,
+  },
+];
+export const menuFor = ({ twoRounds } = {}) => (twoRounds ? BROWSER_MENU : MENU);
 export const PORTIONS = 3;
 export const MENU_PRICE = 6500;
 export const ORDER_MARGIN = 2500;
-export const freshFood = () =>
-  Object.fromEntries(MENU.map((x) => [x.id, { stock: x.stock, lost: 0, served: 0, stress: 0 }]));
+export const freshFood = (menu = MENU) =>
+  Object.fromEntries(menu.map((x) => [x.id, { stock: x.stock, lost: 0, served: 0, stress: 0 }]));
 export function foodHot(s, item) {
   return (item.zone === "freezer" ? s.freezer : s.temp) > item.threshold;
 }
