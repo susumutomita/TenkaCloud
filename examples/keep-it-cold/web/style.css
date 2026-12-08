@@ -113,3 +113,5 @@ button{border:1px solid #355267;border-radius:5px;background:#142431;color:var(-
  .play-deck #kitchenHud .fridge-hud{min-height:clamp(132px,29vw,185px)}
  .play-deck #kitchenHud .kitchen-display{grid-template-columns:minmax(0,1fr) minmax(85px,.46fr)}
 }
+
+.outcome-next{font-size:.875rem;color:var(--muted)}.outcome-actions{flex-wrap:wrap;align-items:center}.outcome-share{display:inline-flex;align-items:center;min-height:44px;padding:0 .65rem;color:var(--fg);text-underline-offset:.2em}

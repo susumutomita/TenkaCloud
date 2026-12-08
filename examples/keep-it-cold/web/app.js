@@ -1,9 +1,9 @@
 import { COLD, fresh, inspect, latestWrite, TICK_MS } from "./engine.js";
 import { mountHeatMap } from "./heat-map.js";
 import { teamMessages } from "./incident-feed.js";
-import { kitchenHud, lunchLoss, MAX_LOSS } from "./kitchen.js";
+import { kitchenHud, lunchLoss } from "./kitchen.js";
 import { acceptsInGame, completions, inquiry, mayAct, newLab } from "./lab-workflow.js";
-import { connectionReadout, roundSummary, secondsRemaining } from "./outcome.js";
+import { connectionReadout, resultShareUrl, roundSummary, secondsRemaining } from "./outcome.js";
 import { nextSurface } from "./play-cue.js";
 import { advanceGame, originalSource, patchedSource, sourceMode } from "./player.js";
 import { mountWorld } from "./world.js";
@@ -140,8 +140,8 @@ function renderKitchen(s) {
   [...meter.children].forEach((el, i) => {
     el.style.setProperty("--fund", Math.round(hud.wallet[i] * 100) + "%");
   });
-  meter.setAttribute("aria-valuemax", MAX_LOSS);
-  meter.setAttribute("aria-valuenow", Math.max(0, MAX_LOSS - hud.total));
+  meter.setAttribute("aria-valuemax", hud.maxLoss);
+  meter.setAttribute("aria-valuenow", Math.max(0, hud.maxLoss - hud.total));
   tag("cashLoss", "−" + yen(hud.total), hud.total ? "bad" : "");
   q("cashLoss").setAttribute("aria-label", "損失 " + hud.total.toLocaleString("ja-JP") + "円");
   q("impactIcons").hidden = !(hud.missed || hud.mentions || hud.supplier);
@@ -241,6 +241,7 @@ function render(s) {
   const idle = s.phase === "idle";
   q("openingStory").hidden = !idle;
   q("matchMetrics").hidden = idle;
+  q("operationsStatus").hidden = idle;
   q("playDeck").hidden = idle;
   q("kitchenHud").hidden = s.phase === "idle";
   q("fridgeReadout").hidden = s.phase === "idle";
@@ -642,6 +643,7 @@ function showResult(s) {
       return n;
     }),
   );
+  q("shareFridgeResult").href = resultShareUrl(s, info.points);
   if (!result.open) result.showModal();
 }
 let floating = false,

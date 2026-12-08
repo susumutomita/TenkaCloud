@@ -8,7 +8,7 @@ export function teamMessages(s) {
       key: "first",
       icon: "🧑‍🍳",
       name: "厨房",
-      text: "設定が70℃に。開店まで2分、冷やし直せる？",
+      text: "設定が70℃に。開店まで3分、冷やし直せる？",
       event: "EVT-00",
     },
   ];

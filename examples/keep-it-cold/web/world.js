@@ -170,14 +170,15 @@ export function mountWorld(world, streams, getState, { compact = false } = {}) {
       bottom: 0.37,
       top: 1.07,
       shelves: [
-        { id: "tuna", y: 0.86 },
-        { id: "choc", y: 0.55 },
+        { id: "tuna", y: 0.94 },
+        { id: "choc", y: 0.73 },
+        { id: "gratin", y: 0.52 },
       ],
     },
   };
   function drawFoodSlot({ id, status, x, py, font, icon }) {
     if (status === "waste") {
-      if (id !== "tuna")
+      if (id === "ice" || id === "choc")
         line(
           ctx,
           [
@@ -218,6 +219,7 @@ export function mountWorld(world, streams, getState, { compact = false } = {}) {
       const row = hud.rows.find((x) => x.id === id),
         font = Math.max(13, scale * 0.26),
         xs = [-0.27, 0.11, 0.49];
+      if (!row) continue;
       line(
         ctx,
         [

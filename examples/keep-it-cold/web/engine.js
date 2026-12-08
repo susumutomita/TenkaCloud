@@ -1,9 +1,14 @@
-import { foodHot, freshFood, MENU, PORTIONS } from "./menu.js";
-export const LIMIT = 75;
+import { foodHot, freshFood, menuFor, PORTIONS } from "./menu.js";
+
+const LEGACY_LIMIT = 75;
+export const LIMIT = 100;
 export const COLD = 8;
 export const TICK_MS = 1800;
 export const UNSAFE_SETPOINT = 70;
-export const DELIVERY_TICKS = Object.freeze([16, 29, 42, 55, 68]);
+const LEGACY_DELIVERY_TICKS = Object.freeze([16, 29, 42, 55, 68]);
+const BROWSER_DELIVERY_TICKS = Object.freeze([25, 42, 59, 76, 93]);
+export const deliveriesFor = ({ twoRounds } = {}) =>
+  twoRounds ? BROWSER_DELIVERY_TICKS : LEGACY_DELIVERY_TICKS;
 const clock = (t) => {
   const sec = Math.floor((t * TICK_MS) / 1000);
   return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
@@ -280,7 +285,7 @@ function updateTemperature(s) {
   }
 }
 function ageStock(s) {
-  for (const item of MENU) {
+  for (const item of menuFor(s)) {
     const batch = s.food[item.id];
     batch.stress = foodHot(s, item) ? batch.stress + 1 : 0;
     if (batch.stress >= item.ticks && batch.stock >= PORTIONS && s.stock >= PORTIONS) {
@@ -295,7 +300,7 @@ function ageStock(s) {
   }
 }
 function serveOrder(s) {
-  const ready = MENU.filter((item) => !foodHot(s, item) && s.food[item.id].stock >= PORTIONS);
+  const ready = menuFor(s).filter((item) => !foodHot(s, item) && s.food[item.id].stock >= PORTIONS);
   if (ready.length && s.mode !== "offline" && !s.awaitingSample && s.stock >= PORTIONS) {
     const item = ready.find((x) => x.id === "tuna") ?? ready[0];
     const batch = s.food[item.id];
@@ -325,7 +330,7 @@ function assessOutcome(s) {
   if (s.t >= 18 && s.stable >= 5 && s.stock >= 3) {
     s.phase = "win";
     incident(s, "冷却・監視・正規の遠隔操作を確認。営業を続けられる。", "good");
-  } else if (s.t >= LIMIT) {
+  } else if (s.t >= (s.twoRounds ? LIMIT : LEGACY_LIMIT)) {
     s.phase = "fail";
     incident(s, "時間切れ。復旧できたものと、間に合わなかったものを確認しよう。", "bad");
   }
@@ -338,7 +343,7 @@ function tick(s) {
   if (stage) applyIncident(s, stage);
   updateTemperature(s);
   ageStock(s);
-  if (DELIVERY_TICKS.includes(s.t)) serveOrder(s);
+  if (deliveriesFor(s).includes(s.t)) serveOrder(s);
   assessOutcome(s);
 }
 export function advance(previous, command) {

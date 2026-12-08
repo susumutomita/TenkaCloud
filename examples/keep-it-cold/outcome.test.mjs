@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {advance,fresh} from './web/engine.js';
-import {connectionReadout,roundSummary,secondsRemaining} from './web/outcome.js';
+import {advance,fresh,LIMIT} from './web/engine.js';
+import {connectionReadout,resultShareUrl,roundSummary,secondsRemaining} from './web/outcome.js';
+import {advanceGame} from './web/player.js';
 const tick=(s,n)=>{for(let i=0;i<n;i++){s=advance(s,'tick');}return s;};
 const play=(...steps)=>steps.reduce(advance,fresh());
 
-test('clock runs for 2:15 and stops at zero',()=>{
- assert.equal(secondsRemaining(0),135);
- assert.equal(secondsRemaining(75),0);
+test('clock runs for 3:00 and stops at zero',()=>{
+ assert.equal(secondsRemaining(0),180);
+ assert.equal(secondsRemaining(99),2);
  assert.equal(secondsRemaining(100),0);
 });
 test('outcome requires verified operations and reports zero qualifying points on timeout',()=>{
@@ -30,4 +31,23 @@ test('restoring both cold zones after losing all stock is not a business recover
  const end=tick(['app-fix','ops-fix','cool','check'].reduce(advance,late),75);
  assert.equal(end.phase,'fail');assert.equal(end.stock,0);
  assert.equal(roundSummary(end).title,'冷却は復旧、営業は再開できない');
+});
+
+test('the fictional gratin punchline is limited to failing the browser exercise',()=>{
+ let s=advanceGame(fresh(),'start');
+ for(let i=0;i<LIMIT;i++)s=advanceGame(s,'tick');
+ assert.match(roundSummary(s).message,/グラタンだけは、こんがりしてうまかった/);
+ assert.doesNotMatch(roundSummary({...s,phase:'win'}).message,/グラタン/);
+ assert.doesNotMatch(roundSummary(tick(play('start'),75)).message,/グラタン/);
+});
+
+test('X share offers only a fixed game URL and public result copy after finishing',()=>{
+ assert.equal(resultShareUrl(fresh(),100),null);
+ const u=new URL(resultShareUrl({phase:'win',trace:['not shared']},80));
+ assert.equal(u.origin+u.pathname,'https://x.com/intent/tweet');
+ assert.equal(u.searchParams.get('url'),'https://tenkacloud.com/keep-it-cold/?lang=ja');
+ assert.match(u.searchParams.get('text'),/80点/);
+ assert.doesNotMatch(u.href,/not.shared/);
+ const failed=new URL(resultShareUrl({phase:'fail'},0));
+ assert.match(failed.searchParams.get('text'),/次は間に合わせたい/);
 });
