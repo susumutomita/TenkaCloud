@@ -3,7 +3,8 @@ import en from "../i18n/locales/en.json";
 import ja from "../i18n/locales/ja.json";
 import type { QuestFilterState } from "./Quests.filters";
 
-export type BrowserGameId = "mail-detective" | "cloud-master";
+const BROWSER_GAME_IDS = ["keep-it-cold", "mail-detective", "cloud-master"] as const;
+export type BrowserGameId = (typeof BROWSER_GAME_IDS)[number];
 /** Display-only entries: never added to an event, API response, or scoring catalog. */
 export interface BrowserProblem {
   readonly browserGame: BrowserGameId;
@@ -14,10 +15,11 @@ export interface BrowserProblem {
 }
 export function foundationGameHref(base: string, game: BrowserGameId, locale: LocaleCode): string {
   const target = new URL(`../${game}/`, new URL(base, "https://preview.invalid"));
-  return `${target.pathname}?lang=${locale}`;
+  const gameLocale = game === "keep-it-cold" ? "ja" : locale;
+  return `${target.pathname}?lang=${gameLocale}`;
 }
 export function browserProblems(base: string, locale: LocaleCode): BrowserProblem[] {
-  return (["mail-detective", "cloud-master"] as const).map((browserGame) => ({
+  return BROWSER_GAME_IDS.map((browserGame) => ({
     browserGame,
     name: (locale === "en" ? en : ja).foundation_games[browserGame].title,
     href: foundationGameHref(base, browserGame, locale),
