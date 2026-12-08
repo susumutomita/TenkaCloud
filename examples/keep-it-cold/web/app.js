@@ -53,6 +53,7 @@ function controls() {
   q("labLogin").disabled = !playing();
   q("cloudFile").hidden =
     !playing() || !lab.app || (state.appPolicy === "restricted" && !state.lambdaDrift);
+  q("editApp").hidden = q("cloudFile").hidden;
   q("quickCloud").hidden = !(lab.app || lab.ops) || !playing();
   tag("labSession", lab.login ? "模擬セッション" : "未ログイン", lab.login ? "good" : "");
   renderCue();
@@ -221,18 +222,32 @@ function renderWrite(s) {
     q("mapWrite").dataset.tone = write.blocked ? "good" : "bad";
   }
 }
+function renderTemperature(previous, current) {
+  const displayed = current.temp.toFixed(1);
+  const delta = Number(displayed) - Number(previous.temp.toFixed(1));
+  let direction = ["→", "横ばい", ""];
+  if (delta > 0) direction = ["↑", "上昇中", "bad"];
+  else if (delta < 0) direction = ["↓", "下降中", "good"];
+  const tone = current.temp > COLD ? "bad" : "good";
+  tag("localTemperature", `${displayed}℃`, tone);
+  tag("temperatureTrend", direction[0], direction[2]);
+  q("temperatureTrend").setAttribute("aria-label", direction[1]);
+  tag("terminalDegrees", `🌡 ${displayed}℃`, tone);
+}
 function render(s) {
   const was = state;
   state = s;
   tag("stageTag", stageLabel(s));
-  q("openingStory").hidden = s.phase !== "idle";
+  const idle = s.phase === "idle";
+  q("openingStory").hidden = !idle;
+  q("matchMetrics").hidden = idle;
+  q("playDeck").hidden = idle;
   q("kitchenHud").hidden = s.phase === "idle";
   q("fridgeReadout").hidden = s.phase === "idle";
   if (was.phase !== "running" && s.phase === "running") showFridge();
   const x = connectionReadout(s);
   tag("fridgeSetPoint", x.setPoint, s.target !== 4 ? "bad" : "");
-  tag("localTemperature", `${s.temp.toFixed(1)}℃`, s.temp > COLD ? "bad" : "good");
-  tag("terminalDegrees", `🌡 ${s.temp.toFixed(1)}℃`, s.temp > COLD ? "bad" : "good");
+  renderTemperature(was, s);
   tag("kitchenTemperature", x.kitchen, x.monitoring ? "good" : "bad");
   tag("kitchenEffect", x.sampleLabel, x.monitoring ? "good" : "bad");
   tag("timer", clock(secondsRemaining(s.t)));
@@ -411,6 +426,7 @@ function editSource() {
   q("sourceWorkspace").scrollIntoView({ block: "nearest" });
 }
 q("cloudFile").addEventListener("click", editSource);
+q("editApp").addEventListener("click", editSource);
 q("chooseBound").addEventListener("click", () => {
   q("sourceEditor").value = patchedSource;
 });
@@ -464,7 +480,7 @@ function commandDeploy() {
     return;
   }
   if (sourceMode(q("sourceEditor").value) !== "bound-parameters") {
-    print("反映できません。app/query.js の設定を修正してください。", "bad");
+    print("反映できません。SQLの本文と検索語を別々に渡してください。", "bad");
     return;
   }
   if (state.appPolicy === "restricted" && !state.lambdaDrift) {
@@ -473,16 +489,19 @@ function commandDeploy() {
   }
   send("app-fix");
   q("sourceWorkspace").hidden = true;
-  print("AWS演習環境のLambdaを更新しました。冷蔵庫の温度を確認してください。", "good");
+  print("Lambdaを更新しました（模擬）", "good");
 }
 function commandEvent(raw) {
   const id = raw.trim().split(/\s+/).at(-1).toUpperCase();
   const checkpoint = state.checkpoints.find((x) => "EVT-" + String(x.t).padStart(2, "0") === id);
   const source = checkpoint?.stage === "automation" ? "ops" : "app";
-  const row =
-    (checkpoint || id === "EVT-00") && inspect(state, source).find((line) => line.startsWith(id));
-  print(row || "この通信の記録は見つかりませんでした。");
-  if (row)
+  const rows =
+    checkpoint || id === "EVT-00"
+      ? inspect(state, source).filter((line) => line.startsWith(id + " "))
+      : [];
+  if (!rows.length) print("この通信の記録は見つかりませんでした。");
+  for (const row of rows) print(row);
+  if (rows.length)
     print(
       "出典：" +
         (source === "ops" ? "logs/aws-changes.log" : "logs/app.log") +
@@ -525,8 +544,6 @@ function commandEvidence(command) {
   for (const row of inspect(state, command)) print(row);
   lab[command] = true;
   controls();
-  if (command === "app" && state.appPolicy !== "restricted")
-    print("管理アプリはLambdaで動作。SQLへの入力を分離してから、./deploy.sh でLambdaを更新。");
   tag(
     "investigationHint",
     lab.app && lab.ops
@@ -550,13 +567,13 @@ function runCommand(raw, replace = false) {
 
     case "help":
       print(
-        "fridge cool 4   冷蔵庫を4℃に戻す\nls   作業ファイル｜logs   直近の記録\ncat logs/app.log   管理アプリのログ\ncat app/query.js   設定コード｜edit app/query.js   編集\n./deploy.sh   演習環境に反映",
+        "fridge cool 4   冷蔵庫を4℃に戻す\nls   作業ファイル｜logs   直近の記録\ncat logs/app.log   管理アプリのログ\ncat app/query.js   アプリコード｜edit app/query.js   編集\n./deploy.sh   演習環境に反映",
       );
       break;
 
     case "root":
       print(
-        "app/   アプリの設定コード\nlogs/  アプリとAWSの調査ログ\ndeploy.sh  演習環境へのデプロイ",
+        "app/   アプリのアプリコード\nlogs/  アプリとAWSの調査ログ\ndeploy.sh  演習環境へのデプロイ",
       );
       break;
 
@@ -570,7 +587,7 @@ function runCommand(raw, replace = false) {
 
     case "source":
       print(q("sourceEditor").value || originalSource);
-      print("queryMode は legacy または bound-parameters。変更するには edit app/query.js。");
+      print("変更するには edit app/query.js。");
       break;
 
     case "edit":
@@ -578,7 +595,7 @@ function runCommand(raw, replace = false) {
       return;
 
     case "script":
-      print("演習専用 deploy.sh：設定を検査して模擬環境に反映します。実AWSには接続しません。");
+      print("演習専用 deploy.sh：修正内容を検査して模擬環境に反映します。実AWSには接続しません。");
       break;
 
     case "deploy":

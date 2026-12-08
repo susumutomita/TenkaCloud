@@ -1,12 +1,36 @@
 import { advance } from "./engine.js";
 
 export const SOURCE_FILE = "app/query.js";
-const PREFIX = "export const queryMode = ";
-export const originalSource = PREFIX + '"legacy";\n';
-export const patchedSource = PREFIX + '"bound-parameters";\n';
+export const originalSource = [
+  "function searchStock(db, name) {",
+  "  // 検索語をそのままSQLの一部にしている",
+  "  return db.all(legacySql(name));",
+  "}",
+].join("\n");
+export const patchedSource = [
+  "function searchStock(db, name) {",
+  "  return db.all(",
+  '    "SELECT name FROM stock WHERE name = ?",',
+  "    [name]",
+  "  );",
+  "}",
+].join("\n");
+
+// The editor contains a fixed exercise, not a JavaScript or SQL runtime.
 export function sourceMode(source) {
-  const matched = /^export const queryMode = "(legacy|bound-parameters)";$/.exec(source.trim());
-  return matched?.[1] ?? null;
+  if (source.length > 1024) return null;
+  const text = source
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("//"))
+    .join("\n");
+  const signature = "function searchStock(db, name) {";
+  if (!text.startsWith(signature) || !text.endsWith("}")) return null;
+  const body = text.slice(signature.length, -1).trim();
+  if (body === "return db.all(legacySql(name));") return "legacy";
+  if (/^return db\.all\(\s*"SELECT name FROM stock WHERE name = \?",\s*\[name\]\s*\);$/.test(body))
+    return "bound-parameters";
+  return null;
 }
 export function advanceGame(state, action) {
   if (action === "start")

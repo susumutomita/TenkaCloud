@@ -36,8 +36,8 @@ button{border:1px solid #355267;border-radius:5px;background:#142431;color:var(-
 
 .service-feed{border-top:1px solid #5e4545;padding-top:.35rem}.service-feed ol{margin:.35rem 0;padding-left:1.23rem;color:#d7e5ea}.service-feed li{margin:.32rem 0}.service-feed li strong{display:block;color:#ffd29b;font-size:.83rem}
 
-.incident-tools{display:flex;gap:.45rem;flex-wrap:wrap;padding:0 .75rem .6rem}.incident-tools[hidden]{display:none}.incident-tools button,#quickCloud{padding:.4rem .6rem;font-size:.86rem}.incident-tools button:first-child{background:#174356;border-color:#4691a8;color:#d2f6ff}#quickCloud{margin:.4rem .65rem}#output{scroll-margin-top:.4rem}
-@media(max-width:850px), (hover:none) and (pointer:coarse){#linuxOpen,#linuxPane,.terminal #floatTerm{display:none}#commandToggle{display:inline-block;margin:.4rem .65rem;min-height:44px}.terminal:not([data-command-open=true]) #consoleForm,.terminal:not([data-command-open=true]) .completions{display:none}.log-shortcuts button,.completions button,#consoleForm button,.incident-tools button,#quickCloud{min-height:44px}#consoleForm input{font-size:16px;min-height:44px}}
+.incident-tools{display:flex;gap:.45rem;flex-wrap:wrap;padding:0 .75rem .6rem}.incident-tools[hidden]{display:none}.incident-tools button,#editApp,#quickCloud{padding:.4rem .6rem;font-size:.86rem}.incident-tools button:first-child{background:#174356;border-color:#4691a8;color:#d2f6ff}#editApp,#quickCloud{margin:.4rem .65rem}#output{scroll-margin-top:.4rem}
+@media(max-width:850px), (hover:none) and (pointer:coarse){#linuxOpen,#linuxPane,.terminal #floatTerm{display:none}#commandToggle{display:inline-block;margin:.4rem .65rem;min-height:44px}.terminal:not([data-command-open=true]) #consoleForm,.terminal:not([data-command-open=true]) .completions{display:none}.log-shortcuts button,.completions button,#consoleForm button,.incident-tools button,#editApp,#quickCloud{min-height:44px}#consoleForm input{font-size:16px;min-height:44px}}
 
 #cashLoss{white-space:nowrap}#cashLoss[data-tone=bad]{color:#ff9a99}.cash-breakdown{color:#cae1ec}.cash-breakdown p{margin:.3rem 0}
 
@@ -86,12 +86,30 @@ button{border:1px solid #355267;border-radius:5px;background:#142431;color:var(-
 .fridge-cool[data-cue=true]{background:#176679;box-shadow:0 0 0 3px #69ddee37}
 @media(max-width:375px){#kitchenHud .kitchen-display{grid-template-columns:minmax(0,1fr) 90px}#kitchenHud .fridge-hud{min-height:212px}}
 
-.fridge-readout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:center;gap:.35rem;background:#101c28;border:1px solid #36576d;border-radius:10px;padding:.5rem .6rem;scroll-margin-top:8px}
+.fridge-readout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto;align-items:center;gap:.35rem;background:#101c28;border:1px solid #36576d;border-radius:10px;padding:.5rem .6rem;scroll-margin-top:8px}
 .fridge-readout>div{display:grid;gap:.08rem;padding:0 .5rem;min-width:0}
 .fridge-readout>div+div{border-left:1px solid #36576d}
 .fridge-readout span{font-size:.84rem;color:#b7cedc}.fridge-readout strong{font:800 clamp(1.4rem,6.5vw,2.5rem)/1.12 var(--mono);color:#adf4ff;white-space:nowrap}
 .fridge-readout strong[data-tone=bad],#terminalDegrees[data-tone=bad]{color:#ffad88}
+.fridge-digits{display:flex;align-items:baseline;gap:.18rem;white-space:nowrap}
+.fridge-digits strong{font-size:clamp(1.6rem,7vw,3.2rem);font-variant-numeric:tabular-nums}
+.fridge-readout .fridge-setting strong{font-size:clamp(1.05rem,4.25vw,1.65rem)}
+#temperatureTrend{font:700 clamp(.9rem,3vw,1.45rem) var(--mono)}
+#temperatureTrend[data-tone=bad]{color:#ffad88}
+#temperatureTrend[data-tone=good]{color:#a9efd5}
 .fridge-readout button{min-height:44px;border-color:#72cbda;color:#dffbff;background:#153c4b;padding:.3rem .55rem;white-space:nowrap}
 .fridge-readout button span{color:inherit}
 .terminal-cool{display:flex;justify-content:space-between;align-items:center;gap:.6rem;width:calc(100% - 1.3rem);margin:.45rem .65rem;min-height:44px;border-color:#78d3e1;background:#173e4c;color:#dcfcff}
 .terminal-cool code{font-size:1rem}.terminal-cool span{font-size:.8rem}
+
+
+.play-deck{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:.65rem;align-items:start;margin-bottom:.65rem}
+.play-deck #kitchenHud{margin:0;padding:.5rem}
+.play-deck #kitchenHud .fridge-hud{min-height:clamp(168px,23vw,255px)}
+.play-deck #kitchenHud .kitchen-display{grid-template-columns:minmax(0,1fr) minmax(100px,.54fr);gap:.45rem}
+.play-deck #output{height:clamp(90px,14vh,140px)}
+@media(max-width:850px){
+ .play-deck{grid-template-columns:minmax(0,1fr);gap:.45rem}
+ .play-deck #kitchenHud .fridge-hud{min-height:clamp(132px,29vw,185px)}
+ .play-deck #kitchenHud .kitchen-display{grid-template-columns:minmax(0,1fr) minmax(85px,.46fr)}
+}

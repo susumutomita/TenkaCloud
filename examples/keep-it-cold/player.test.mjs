@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fresh,inspect} from './web/engine.js';
+import {COLD,fresh,inspect} from './web/engine.js';
 import {advanceGame,originalSource,patchedSource,sourceMode} from './web/player.js';
+import {roundSummary} from './web/outcome.js';
 import {acceptsInGame,inquiry,mayAct,newLab} from './web/lab-workflow.js';
 const cmd=(s,...actions)=>actions.reduce(advanceGame,s);
 const tick=(s,n)=>cmd(s,...Array(n).fill('tick'));
 test('first deployment only stops the app path; a delayed cloud path needs separate remediation',()=>{
  const first=cmd(fresh(),'start','local-cool');
  assert.equal(first.target,4);
- assert.match(inspect(first,'app').join('\n'),/SQLインジェクションを検知/);
+ const trail=inspect(first,'app').filter(row=>row.startsWith('EVT-00 '));
+ assert.match(trail.join('\n'),/在庫検索 → app\/query\.js[\s\S]*在庫検索なのに設定を更新：4℃ → 70℃/);
  const recurrence=tick(first,9);
  assert.equal(recurrence.target,70);
  assert.equal(cmd(recurrence,'ops-fix'),recurrence);
@@ -23,13 +25,21 @@ test('first deployment only stops the app path; a delayed cloud path needs separ
  assert.equal(cmd(second,'bucket-private','local-cool','check').verified,false);
  assert.equal(tick(cmd(second,'bucket-private','local-cool'),9).target,70);
  assert.equal(cmd(second,'ops-fix','local-cool','check').verified,false);
- const repaired=cmd(second,'bucket-private','ops-fix','app-fix','local-cool','check');
- const restored=tick(repaired,40);
+ const repaired=cmd({...second,temp:12,freezer:-5},'bucket-private','ops-fix','app-fix','local-cool');
+ assert.equal(repaired.phase,'running');
+ const restored=cmd(repaired,'check');
  assert.equal(restored.phase,'win');
+ assert.equal(restored.t,repaired.t);
  assert.equal(restored.target,4);
- assert.ok(restored.sample.t>16);
+ assert.ok(restored.temp>COLD);
+ assert.ok(roundSummary(restored).checks.every(([,ok])=>ok));
+ assert.equal(tick(restored,40),restored);
+ assert.equal(cmd({...repaired,awaitingSample:true},'check').phase,'running');
+ const noStock=cmd({...repaired,stock:0},'check');
+ assert.equal(noStock.phase,'fail');
+ assert.equal(roundSummary(noStock).title,'冷却は復旧、営業は再開できない');
 });
-test('terminal deploy validates only inert settings and never executes pasted code',()=>{
+test('terminal deploy accepts a bound query in an inert editor and never executes pasted code',()=>{
  assert.equal(inquiry('ls'),'root');
  assert.equal(inquiry('cat app/query.js'),'source');
  assert.equal(inquiry('./deploy.sh'),'deploy');
@@ -37,6 +47,10 @@ test('terminal deploy validates only inert settings and never executes pasted co
  assert.equal(sourceMode(originalSource),'legacy');
  assert.equal(sourceMode(patchedSource),'bound-parameters');
  assert.equal(sourceMode(patchedSource+'console.log(1);'),null);
+ assert.equal(sourceMode(patchedSource+' '.repeat(1100)),null);
+ assert.equal(sourceMode(patchedSource.replace('[name]','[]')),null);
+ assert.equal(sourceMode(patchedSource.replace('WHERE name = ?','WHERE name = name')),null);
+ assert.equal(sourceMode(patchedSource.replaceAll('\n','\r\n')),'bound-parameters');
  assert.equal(acceptsInGame('./deploy.sh'),false);
  assert.equal(mayAct({...newLab(),login:true},'app-fix'),false);
  assert.equal(mayAct({...newLab(),login:true,ops:true},'ops-fix'),true);

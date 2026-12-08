@@ -68,7 +68,8 @@ function inspectApp(s) {
     "開店準備｜厨房担当｜4℃に設定",
     ...(s.twoRounds && s.phase !== "idle"
       ? [
-          "EVT-00 00:00｜管理アプリ（Lambda）｜SQLインジェクションを検知（入力は非表示）｜想定外の設定更新：4℃ → 70℃",
+          "EVT-00 00:00｜管理アプリ｜在庫検索 → app/query.js",
+          "EVT-00 00:00｜データベース｜SQLインジェクションを検知（入力は非表示）｜在庫検索なのに設定を更新：4℃ → 70℃",
         ]
       : []),
     ...(s.phase === "idle" ? [] : ["EVT-00 00:00｜閲覧担当｜70℃の指示｜本体に反映"]),
@@ -119,6 +120,25 @@ export function inspect(s, kind) {
 function invalidate(s) {
   s.verified = false;
   s.stable = 0;
+}
+function completeRecovery(s) {
+  s.appTarget = 4;
+  s.verified = true;
+  if (!s.twoRounds) {
+    incident(
+      s,
+      "厨房担当の指示は通った。閲覧担当と特別な自動設定は通らない。冷却を見守る。",
+      "good",
+    );
+    return;
+  }
+  if (s.stock >= PORTIONS) {
+    s.phase = "win";
+    incident(s, "冷却と監視が復旧。営業を守った。", "good");
+  } else {
+    s.phase = "fail";
+    incident(s, "冷却は復旧したが、食材が足りない。", "bad");
+  }
 }
 const actions = Object.freeze({
   verified(s) {
@@ -203,15 +223,7 @@ const actions = Object.freeze({
       incident(s, "閲覧担当か運用の自動設定に、まだ不要な変更権限が残っている。", "bad");
     else if (s.target !== 4)
       incident(s, "書き換え元は止めました。本体の設定を4℃に戻してから確認してください。", "bad");
-    else {
-      s.appTarget = 4;
-      s.verified = true;
-      incident(
-        s,
-        "厨房担当の指示は通った。閲覧担当と特別な自動設定は通らない。冷却を見守る。",
-        "good",
-      );
-    }
+    else completeRecovery(s);
   },
 });
 function dueStage(s) {
