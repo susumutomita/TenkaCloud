@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fresh} from './web/engine.js';
+import {advanceGame} from './web/player.js';
+import {nextSurface} from './web/play-cue.js';
+test('visual cue follows the terminal, investigation, AWS and return to the terminal without changing the game state',()=>{
+ const lab={ops:false};const s=advanceGame(fresh(),'start');
+ assert.equal(nextSurface(s,lab),'terminal');
+ const cool=advanceGame(s,'local-cool');
+ assert.equal(cool.target,4);
+ assert.equal(nextSurface(cool,lab),'terminal');
+ const patched=advanceGame(cool,'app-fix');
+ assert.equal(nextSurface(patched,lab),null);
+ let next=patched;for(let i=0;i<7;i++)next=advanceGame(next,'tick');
+ assert.equal(next.target,70);
+ assert.equal(nextSurface(next,lab),'terminal');
+ assert.equal(nextSurface(next,{ops:true}),'cloud');
+ const fixed=['ops-fix','bucket-private','app-fix'].reduce(advanceGame,next);
+ assert.equal(nextSurface(fixed,{ops:true}),'terminal');
+ assert.equal(nextSurface(advanceGame(fixed,'local-cool'),{ops:true}),'cloud');
+});

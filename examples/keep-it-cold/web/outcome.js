@@ -1,0 +1,52 @@
+import { COLD, LIMIT, TICK_MS } from "./engine.js";
+
+export function secondsRemaining(tick) {
+  return Math.ceil((Math.max(0, LIMIT - tick) * TICK_MS) / 1000);
+}
+
+export function roundSummary(s) {
+  if (s.phase !== "win" && s.phase !== "fail") return null;
+  const win = s.phase === "win";
+  const cold =
+    s.verified && s.mode === "open" && !s.awaitingSample && s.temp <= COLD && s.freezer <= -12;
+  const empty = cold && s.stock < 3;
+  const failedTitle = empty ? "冷却は復旧、営業は再開できない" : "復旧が間に合わなかった";
+  const failedMessage = empty
+    ? "温度も監視も戻りましたが、出せる食材が残っていません。"
+    : "冷却、厨房の監視、正規の遠隔操作がすべて戻ると復旧です。";
+  return {
+    title: win ? "営業を守った" : failedTitle,
+    message: win
+      ? "厨房へ温度が届き、正規の担当者だけが操作できる状態に戻しました。"
+      : failedMessage,
+    points: win ? s.score : 0,
+    checks: [
+      ...(s.twoRounds
+        ? [
+            ["Lambdaを修正版に戻した", s.appPolicy === "restricted" && !s.lambdaDrift],
+            ["S3の公開を止めた", s.bucketPrivate],
+            ["漏れたキーを無効にした", s.opsPolicy === "scoped"],
+          ]
+        : [
+            ["閲覧担当からの設定変更を止めた", s.appPolicy === "restricted"],
+            ["運用の一時的な許可を解除した", s.opsPolicy === "scoped"],
+          ]),
+      ["監視・冷却を戻し、正規操作を確認した", cold],
+      ["提供できる食材を3食分以上残した", s.stock >= 3],
+    ],
+  };
+}
+
+export function connectionReadout(s) {
+  const monitoring = s.mode !== "offline" && !s.awaitingSample;
+  const age = Math.floor(((s.t - s.sample.t) * TICK_MS) / 1000);
+  const waitingLabel =
+    s.mode === "offline" ? `最終受信・更新停止（${age}秒前）` : "前回の値・新しい温度を受信待ち";
+  return {
+    monitoring,
+    kitchen: `${s.sample.temp.toFixed(1)}℃`,
+    cloud: `${s.appTarget}℃`,
+    setPoint: `${s.target}℃`,
+    sampleLabel: monitoring ? "受信中" : waitingLabel,
+  };
+}

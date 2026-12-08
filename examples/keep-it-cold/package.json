@@ -1,0 +1,8 @@
+{
+  "name": "tenkacloud-keep-it-cold",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
