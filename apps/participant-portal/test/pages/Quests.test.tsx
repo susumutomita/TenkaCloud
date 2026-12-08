@@ -1082,6 +1082,12 @@ it("integrates browser games into the existing filtered cards without replacing 
   });
   render(<QuestsPage />);
   expect(screen.getByRole("heading", { name: "foundation_games.page_title" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "ai_problem_author.title" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "ai_problem_author.copy" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "ai_problem_author.manual" })).toHaveAttribute(
+    "href",
+    "https://tenkacloud.com/docs/manual/problem-author/",
+  );
   expect(screen.queryByTestId("foundation-games")).not.toBeInTheDocument();
   expect(screen.queryByTestId("practice-catalog")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "メールの間違いさがし。" })).toHaveAttribute(
@@ -1124,6 +1130,9 @@ it("keeps the real event heading and catalog without the public game/demo sectio
     error: null,
   });
   render(<QuestsPage />);
+  expect(
+    screen.queryByRole("heading", { name: "ai_problem_author.title" }),
+  ).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "quests.header" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Invited competition problem" })).toBeInTheDocument();
   expect(screen.queryByTestId("foundation-games")).not.toBeInTheDocument();

@@ -736,6 +736,16 @@
     "check": "Check result: {name}",
     "error": "Submission failed. Retry retains the same operation key."
   },
+  "ai_problem_author": {
+    "title": "Create a problem with AI",
+    "summary": "Copy this authoring prompt into a coding agent such as Codex or Claude Code. Pick a topic and build one exercise you can run locally.",
+    "copy": "Copy the authoring prompt",
+    "copied": "Copied",
+    "copy_error": "Couldn't copy. Open the prompt and select its text.",
+    "manual": "Problem author manual",
+    "preview": "View the prompt",
+    "prompt": "Help me author one TenkaCloud exercise and run it locally.\n\nProblem repository: {catalog}\nAuthor manual: {manual}\n\nClone the problem repository in the available environment and read AGENTS.md and the manual. If you cannot fetch the URLs, ask me to paste the relevant sections. Ask what I want to practice; if I don't have a topic, propose a defensive or operational drill such as restoring a service from a backup.\n\nState the initial symptom, participant goal, and scoring conditions before implementing with fictional data. Run the problem's own tests and make agent-gate. Explain how to start, verify, and stop it locally, and list anything you couldn't verify. Do not deploy to real AWS, publish, or push unless I explicitly ask."
+  },
   "foundation_games": {
     "mail-detective": {
       "title": "Spot the risky email difference",
