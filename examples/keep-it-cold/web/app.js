@@ -1,3 +1,4 @@
+import { beginnerStep } from "./beginner-guide.js";
 import { COLD, fresh, inspect, latestWrite, TICK_MS } from "./engine.js";
 import { mountHeatMap } from "./heat-map.js";
 import { teamMessages } from "./incident-feed.js";
@@ -6,12 +7,16 @@ import { acceptsInGame, completions, inquiry, mayAct, newLab } from "./lab-workf
 import { connectionReadout, resultShareUrl, roundSummary, secondsRemaining } from "./outcome.js";
 import { nextSurface } from "./play-cue.js";
 import { advanceGame, originalSource, patchedSource, sourceMode } from "./player.js";
+import { practiceHref } from "./practice-config.js";
 import { mountWorld } from "./world.js";
 
 const q = (id) => document.getElementById(id);
 const start = q("start"),
   terminal = q("termPanel"),
   result = q("roundResult");
+const practiceMode =
+  practiceHref !== null && new URL(location.href).searchParams.get("mode") === "practice";
+let practiceSession, practiceWork, practiceTimer;
 const buttons = [...document.querySelectorAll("[data-act]")];
 const draw = mountHeatMap(q("heatMap"));
 const yen = (n) => "¥" + n.toLocaleString("ja-JP");
@@ -48,6 +53,10 @@ function actionDisabled(action) {
   return applied[action] === true;
 }
 function controls() {
+  if (practiceMode) {
+    q("beginnerAction").hidden = true;
+    return;
+  }
   q("labSignIn").hidden = lab.login;
   q("cloudControls").hidden = !lab.login;
   q("labLogin").disabled = !playing();
@@ -64,6 +73,7 @@ function controls() {
       : "権限を変更する前に、ターミナルで履歴を調査してください。",
   );
   renderActionButtons();
+  renderGuide();
 }
 function renderActionButtons() {
   for (const b of buttons) {
@@ -75,8 +85,6 @@ function renderActionButtons() {
 }
 function renderCue() {
   const cue = nextSurface(state, lab);
-  q("actionRail").hidden = state.phase === "idle";
-  q("actionRail").dataset.cue = cue ?? "";
   const canCool = playing() && state.target !== 4;
   q("coolTerminal").hidden = !canCool;
   q("sendCold").hidden = !canCool;
@@ -88,14 +96,34 @@ function renderCue() {
     (state.appPolicy === "restricted" && write.stage === "ingress");
   q("mapThreat").dataset.cue = String(cue === "terminal");
 }
+function guideStep() {
+  return beginnerStep(state, lab, {
+    consoleOpen: !q("cloudPanel").hidden,
+    editorOpen: !q("sourceWorkspace").hidden,
+    sourceReady: sourceMode(q("sourceEditor").value) === "bound-parameters",
+  });
+}
+function renderGuide() {
+  const step = practiceMode ? null : guideStep();
+  q("beginnerAction").hidden = !step;
+  if (step) tag("guidedAction", step[1]);
+}
+q("guidedAction").addEventListener("click", () => {
+  const step = guideStep();
+  if (!step) return;
+  const control = document.querySelector(step[0]);
+  if (!control || control.disabled || control.closest("[hidden]")) return;
+  control.click();
+  renderGuide();
+});
 function openPanel(which) {
   for (const [id, key] of [
     ["cloudPanel", "cloud"],
     ["devicePanel", "device"],
   ])
     q(id).hidden = which !== key;
-  for (const n of document.querySelectorAll("[data-panel]"))
-    n.setAttribute("aria-pressed", String(n.dataset.panel === which));
+  if (practiceMode && which === "cloud") practiceSession?.openConsole();
+  renderGuide();
   if (matchMedia("(max-width:850px)").matches)
     q(which + "Panel").scrollIntoView({ block: "nearest" });
 }
@@ -239,7 +267,8 @@ function render(s) {
   state = s;
   tag("stageTag", stageLabel(s));
   const idle = s.phase === "idle";
-  q("openingStory").hidden = !idle;
+  q("reopenStory").hidden = !idle;
+  if (!idle && q("openingStory").open) q("openingStory").close();
   q("matchMetrics").hidden = idle;
   q("operationsStatus").hidden = idle;
   q("playDeck").hidden = idle;
@@ -293,6 +322,10 @@ try {
   localClock();
 }
 function launch() {
+  if (practiceMode) {
+    void launchPractice();
+    return;
+  }
   q("teamChatMessages").dataset.expanded = "false";
   q("chatHistory").setAttribute("aria-expanded", "false");
   q("sourceEditor").value = originalSource;
@@ -308,27 +341,116 @@ function launch() {
   tag("investigationHint", "❄ 冷蔵庫を4℃に戻す");
   if (result.open) result.close();
   for (const k of ["cloud", "device"]) q(k + "Panel").hidden = true;
-  for (const n of document.querySelectorAll("[data-panel]"))
-    n.setAttribute("aria-pressed", "false");
   controls();
   send("start");
 }
 start.addEventListener("click", launch);
 q("startStory").addEventListener("click", launch);
+function openStory() {
+  const story = q("openingStory");
+  if (!story.open && state.phase === "idle") story.showModal();
+}
+q("reopenStory").addEventListener("click", openStory);
 q("playAgain").addEventListener("click", launch);
+function updatePracticeSetpoint(snapshot) {
+  if (snapshot.Setpoint !== "4" && snapshot.Setpoint !== "70") return;
+  const target = Number(snapshot.Setpoint);
+  if (target !== state.target) render({ ...state, target, appTarget: target });
+}
+
+async function launchPractice() {
+  if (practiceWork) return;
+  const button = q("startStory");
+  button.disabled = true;
+  button.textContent = "Linuxを起動中…";
+  practiceWork = true;
+  let sampleInFlight = false;
+  try {
+    if (practiceSession) {
+      clearInterval(practiceTimer);
+      await practiceSession.stop();
+      practiceSession = undefined;
+    }
+    const path = new URL("shared-practice.mjs", new URL(practiceHref, location.href));
+    const runtime = await import(path.href);
+    practiceSession = await runtime.startSharedPractice(
+      document,
+      async () => {
+        if (practiceWork || state.phase !== "running") return;
+        practiceWork = true;
+        try {
+          applyPracticeEvidence(await practiceSession.verify());
+        } catch {
+          tag("practiceEvidence", "実測を確認できませんでした。");
+        } finally {
+          practiceWork = false;
+        }
+      },
+      (message) => {
+        button.textContent = message;
+      },
+    );
+    if (result.open) result.close();
+    render({ ...advanceGame(fresh(), "start"), practice: true, awaitingSample: true });
+    const pulse = async () => {
+      if (practiceWork || state.phase !== "running") return;
+      render(advanceGame(state, "tick"));
+      if (
+        sampleInFlight ||
+        state.t % 3 !== 0 ||
+        !q("cloudPanel").hidden ||
+        state.phase !== "running"
+      )
+        return;
+      const session = practiceSession;
+      sampleInFlight = true;
+      try {
+        const snapshot = await session.read();
+        if (session !== practiceSession || practiceWork || state.phase !== "running") return;
+        updatePracticeSetpoint(snapshot);
+      } catch {
+        // No fresh reading: retain the prior state, never infer a repair.
+      } finally {
+        sampleInFlight = false;
+      }
+    };
+    practiceTimer = setInterval(() => void pulse(), TICK_MS);
+    q("cloudPanel").hidden = true;
+    q("practiceLinuxTerminal").focus({ preventScroll: true });
+  } catch {
+    button.textContent = "起動できませんでした。もう一度試す";
+  } finally {
+    button.disabled = false;
+    practiceWork = false;
+  }
+}
+function applyPracticeEvidence(evidence) {
+  const title = evidence.message;
+  tag("practiceEvidence", title);
+  if (!evidence.progress) return;
+  const { app, storage, permissions, service } = evidence.progress;
+  const next = {
+    ...state,
+    target: evidence.target,
+    appTarget: evidence.target,
+    appPolicy: app ? "restricted" : "legacy",
+    opsPolicy: permissions ? "scoped" : "exception",
+    bucketPrivate: storage,
+    awaitingSample: !app,
+    verified: service,
+    sample: app ? { temp: evidence.sample, t: state.t } : state.sample,
+    incident: { title, kind: service ? "good" : "info" },
+  };
+  if (service && next.stock >= 3) {
+    next.phase = "win";
+    clearInterval(practiceTimer);
+  }
+  render(next);
+}
 function showFridge() {
   q("fridgeReadout").focus({ preventScroll: true });
   q("fridgeReadout").scrollIntoView({ block: "start" });
 }
-for (const n of document.querySelectorAll("[data-panel]"))
-  n.addEventListener("click", () => {
-    if (n.dataset.panel === "device" && playing()) {
-      showFridge();
-      return;
-    }
-    openPanel(n.dataset.panel);
-    q(n.dataset.panel + "Panel").scrollIntoView({ block: "nearest" });
-  });
 q("mapCloud").addEventListener("click", () => openPanel("cloud"));
 q("mapDevice").addEventListener("click", () => {
   if (playing()) {
@@ -340,7 +462,7 @@ q("mapDevice").addEventListener("click", () => {
 });
 q("coolTerminal").addEventListener("click", () => {
   terminal.scrollIntoView({ block: "start" });
-  q("sendCold").focus({ preventScroll: true });
+  (practiceMode ? q("practiceLinuxTerminal") : q("sendCold"))?.focus({ preventScroll: true });
 });
 q("sendCold").addEventListener("click", () => {
   runCommand("fridge cool 4");
@@ -353,10 +475,6 @@ q("chatHistory").addEventListener("click", () => {
   list.dataset.expanded = String(expanded);
   q("chatHistory").setAttribute("aria-expanded", String(expanded));
   if (expanded) list.scrollTop = 0;
-});
-q("focusTerminal").addEventListener("click", () => {
-  terminal.scrollIntoView({ block: "start" });
-  if (!compactKeyboard.matches) q("consoleInput").focus({ preventScroll: true });
 });
 q("labLogin").addEventListener("click", () => {
   if (!playing()) return;
@@ -416,6 +534,11 @@ commandInput.addEventListener("keydown", (event) => {
   }
 });
 function jumpToLogs(eventKey) {
+  if (practiceMode) {
+    terminal.scrollIntoView({ block: "start" });
+    q("practiceLinuxTerminal")?.focus({ preventScroll: true });
+    return;
+  }
   if (compactKeyboard.matches) showCommand(false);
   runCommand(typeof eventKey === "string" ? "logs " + eventKey : "logs", true);
   terminal.scrollIntoView({ block: "start" });
@@ -425,12 +548,15 @@ q("mapWriteLogs").addEventListener("click", () => jumpToLogs(latestWrite(state)?
 function editSource() {
   q("sourceWorkspace").hidden = false;
   q("sourceWorkspace").scrollIntoView({ block: "nearest" });
+  renderGuide();
 }
 q("cloudFile").addEventListener("click", editSource);
 q("editApp").addEventListener("click", editSource);
 q("chooseBound").addEventListener("click", () => {
   q("sourceEditor").value = patchedSource;
+  renderGuide();
 });
+q("sourceEditor").addEventListener("input", renderGuide);
 q("deployFile").addEventListener("click", () => runCommand("./deploy.sh"));
 q("quickCloud").addEventListener("click", () => {
   openPanel("cloud");
@@ -490,6 +616,7 @@ function commandDeploy() {
   }
   send("app-fix");
   q("sourceWorkspace").hidden = true;
+  renderGuide();
   print("Lambdaを更新しました（模擬）", "good");
 }
 function commandEvent(raw) {
@@ -644,6 +771,12 @@ function showResult(s) {
     }),
   );
   q("shareFridgeResult").href = resultShareUrl(s, info.points);
+  const practice = q("openPractice");
+  const unlocked =
+    !practiceMode && s.phase === "win" && info.points === 100 && practiceHref !== null;
+  practice.hidden = !unlocked;
+  if (unlocked) practice.href = "./?mode=practice";
+  else practice.removeAttribute("href");
   if (!result.open) result.showModal();
 }
 let floating = false,
@@ -696,4 +829,18 @@ grip.addEventListener("keydown", (e) => {
 });
 print("上のログの場所を選ぶか、コマンドを入力。");
 render(state);
+openStory();
 mountWorld(q("world"), q("streams"), () => state, { compact: true });
+if (practiceMode) {
+  document.body.dataset.playMode = "practice";
+  q("openingDescription").lastElementChild.textContent =
+    "上級では実Linuxのログと演習用AWSコンソールを使います。";
+  window.addEventListener(
+    "pagehide",
+    () => {
+      clearInterval(practiceTimer);
+      practiceSession?.stop().catch(() => undefined);
+    },
+    { once: true },
+  );
+}

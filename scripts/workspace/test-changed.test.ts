@@ -251,13 +251,17 @@ describe("planChangedTests on this repository", () => {
   const root = join(import.meta.dir, "../..");
   const repoWorkspaces = readWorkspaceNodes(root);
   const repoFiles = repositoryFiles(root);
+  const presentFiles = new Set(repoFiles);
+  const references = readReferenceIndex(root, repoWorkspaces, repoFiles, []);
 
   function repoPlan(paths: string[], files = repoFiles) {
-    const plan = planChangedTests(
-      paths,
-      repoWorkspaces,
-      readReferenceIndex(root, repoWorkspaces, files, paths),
-    );
+    // Use the same index for paths already present. A deletion or a new path must
+    // still be indexed against its own file list to exercise that behavior.
+    const index =
+      files === repoFiles && paths.every((path) => presentFiles.has(path))
+        ? references
+        : readReferenceIndex(root, repoWorkspaces, files, paths);
+    const plan = planChangedTests(paths, repoWorkspaces, index);
     return plan.kind === "all"
       ? { all: plan.reason, suites: [], workspaces: [] }
       : { all: undefined, suites: plan.suites, workspaces: plan.workspaces };

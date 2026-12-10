@@ -25,6 +25,7 @@ async function withStart(
     retained: (string | null)[];
     retain: (unit: string | null) => void;
   }) => Promise<void>,
+  readOccupiedSubnets: () => readonly string[] = () => [],
 ) {
   const data = mkdtempSync(join(tmpdir(), "tenka-start-rollback-synthetic-"));
   const bin = join(data, "bin");
@@ -69,6 +70,10 @@ async function withStart(
       async (_unit, action) => {
         calls.push(`compose-${action}`);
       },
+      undefined,
+      undefined,
+      undefined,
+      readOccupiedSubnets,
     );
     const job: Job = {
       jobId,
@@ -103,6 +108,23 @@ async function withStart(
     rmSync(data, { recursive: true, force: true });
   }
 }
+
+test("a host inventory failure refuses start without retaining or mutating the runtime", async () => {
+  await withStart(
+    "inventory-unavailable",
+    () => ({}),
+    async ({ engine, job, calls, retained, retain }) => {
+      await expect(engine.start(job, retain)).rejects.toThrow("Host inventory unavailable");
+      expect(retained).toEqual([]);
+      expect(job.unit).toBeNull();
+      expect(calls).not.toContain("install");
+      expect(calls).not.toContain("compose-up");
+    },
+    () => {
+      throw new Error("Host inventory unavailable");
+    },
+  );
+});
 
 test("an isolated start whose secret preparation fails retains no ownership, reservation or guard", async () => {
   await withStart(

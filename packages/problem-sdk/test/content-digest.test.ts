@@ -1,6 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -70,21 +70,15 @@ describe("canonical catalog content identity", () => {
     },
   );
 
-  it("rejects special filesystem entries instead of silently giving them an identity", async () => {
+  it("rejects special filesystem entries instead of silently giving them an identity", () => {
     const root = temporary();
-    const socket = createServer();
-    await new Promise<void>((resolve, reject) => {
-      socket.once("error", reject);
-      socket.listen(join(root, "runtime.sock"), resolve);
-    });
-    try {
-      expect(collectPackFiles(root)).toEqual([]);
-      expect(() => computeContentDigest(root, true)).toThrow("Unsupported catalog file");
-    } finally {
-      await new Promise<void>((resolve, reject) =>
-        socket.close((error) => (error ? reject(error) : resolve())),
-      );
-    }
+    const fifo = join(root, "runtime.fifo");
+    // A real FIFO exercises unsupported inode handling without opening a listener.
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- fixed system utility for a local POSIX fixture
+    execFileSync("mkfifo", [fifo], { timeout: 1_000 });
+    expect(lstatSync(fifo).isFIFO()).toBe(true);
+    expect(collectPackFiles(root)).toEqual([]);
+    expect(() => computeContentDigest(root, true)).toThrow("Unsupported catalog file");
   });
 
   it("preserves the documented empty identity for a missing root or a non-directory root", () => {

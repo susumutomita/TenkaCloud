@@ -1,8 +1,18 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { JSDOM } from "jsdom";
+import { practiceFiles } from "./keep-it-cold-practice";
 import {
   currentMediaVersions,
   currentVersions,
@@ -359,6 +369,65 @@ describe("demo deep-link reload recovery (Cloudflare implicit SPA fallback)", ()
     expect(html).toContain("Page not found");
     expect(html).toContain('href="/"');
     expect(html).toContain('name="robots" content="noindex"');
+  });
+});
+
+describe("Keep It Cold practice build output", () => {
+  function fixture(root: string) {
+    const source = join(root, "pack");
+    const hashes: Record<string, string> = {};
+    for (const name of practiceFiles) {
+      const path = join(source, name);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, name);
+      hashes[name] = createHash("sha256").update(name).digest("hex");
+    }
+    writeFileSync(join(source, "manifest.json"), JSON.stringify(hashes));
+    writeFileSync(join(source, "fixture-only.bin"), "must never ship");
+    writeFileSync(join(source, "index.html"), "old standalone QA page");
+    return source;
+  }
+
+  it("stages exactly the verified pack at the generated result URL", () => {
+    const root = mkdtempSync(join(tmpdir(), "keep-it-cold-pack-"));
+    try {
+      const source = fixture(root);
+      const destination = join(root, "destination");
+      stageKeepItCold(destination, source);
+      const config = readFileSync(join(destination, "practice-config.js"), "utf8");
+      const prefix = "export const practiceHref = ";
+      expect(config.startsWith(prefix)).toBe(true);
+      const href: unknown = JSON.parse(config.trim().slice(prefix.length, -1));
+      expect(href).toMatch(/^\.\/practice\/[0-9a-f]{20}\/$/);
+      if (typeof href !== "string") throw new Error("missing practice destination");
+      expect(existsSync(join(destination, href, "index.html"))).toBe(false);
+      expect(readFileSync(join(destination, href, "shared-practice.mjs"), "utf8")).toBe(
+        "shared-practice.mjs",
+      );
+      expect(readFileSync(join(destination, href, "python.wasm.gz"), "utf8")).toBe(
+        "python.wasm.gz",
+      );
+      expect(existsSync(join(destination, href, "fixture-only.bin"))).toBe(false);
+      expect(existsSync(join(destination, href, "manifest.json"))).toBe(false);
+      stageKeepItCold(destination, join(root, "missing-pack"));
+      expect(readFileSync(join(destination, "practice-config.js"), "utf8")).toContain(" = null;");
+      expect(existsSync(join(destination, href, "shared-practice.mjs"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails the build before linking a tampered or incomplete practice pack", () => {
+    const root = mkdtempSync(join(tmpdir(), "keep-it-cold-badpack-"));
+    try {
+      const source = fixture(root);
+      writeFileSync(join(source, "v86.wasm"), "wrong bytes");
+      const destination = join(root, "destination");
+      expect(() => stageKeepItCold(destination, source)).toThrow(/integrity/);
+      expect(existsSync(join(destination, "practice-config.js"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
