@@ -141,12 +141,13 @@ body[data-play-mode=beginner] #termPanel #output{display:none}
 #openingStory::backdrop{background:#050910cf}
 #openingStory .opening-story{margin:0}
 
-.practice-linux{display:block;width:calc(100% - 1.3rem);height:clamp(180px,29vh,315px);margin:.55rem .65rem;background:#07121b;color:#b6d8e5;font: .88rem/1.5 var(--mono);border:1px solid var(--line);border-radius:4px;padding:.45rem;resize:vertical}
-#practiceSimulatorConsole{padding:.42rem;overflow:auto}
+.practice-linux{display:block;width:calc(100% - 1.3rem);height:clamp(120px,24vh,240px);margin:.45rem .65rem .65rem;background:#07121b;color:#b6d8e5;font: .88rem/1.5 var(--mono);border:1px solid var(--line);border-radius:4px;padding:.45rem;resize:vertical;overscroll-behavior:auto}
+#practiceSimulatorConsole{color-scheme:light;background:#f2f5f8;color:#0f141a;margin:.55rem .6rem 0;border-radius:6px;padding:.75rem;min-width:0;overflow:visible}
 body[data-play-mode=practice] .workspace:has(#cloudPanel:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
 @media(max-width:850px){body[data-play-mode=practice] .workspace:has(#cloudPanel:not([hidden])){grid-template-columns:minmax(0,1fr)}}
 
 .practice-shell-form{display:flex;align-items:center;gap:.4rem;margin:.45rem .65rem}
+.practice-shell-form button{flex:none;white-space:nowrap;min-height:44px}
 .practice-shell-form input{width:100%;min-width:0;background:#0a1620;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:.42rem;font:1rem var(--mono)}
 
 .surface-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;padding:.35rem;border:1px solid var(--line);border-radius:9px;background:var(--panel)}

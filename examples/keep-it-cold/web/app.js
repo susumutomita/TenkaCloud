@@ -511,6 +511,12 @@ async function launchPractice() {
         button.textContent = message;
       },
     );
+    const commandInput = q("practiceCommand");
+    const transcript = q("practiceLinuxTerminal");
+    if (commandInput?.form && transcript) {
+      commandInput.placeholder = "コマンドを入力（例: ls）";
+      transcript.before(commandInput.form);
+    }
     if (result.open) result.close();
     render({ ...advanceGame(fresh(), "start"), practice: true, awaitingSample: true });
     const pulse = async () => {
