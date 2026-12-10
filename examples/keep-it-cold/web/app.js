@@ -916,6 +916,16 @@ function showResult(s) {
   const unlocked =
     !practiceMode && s.phase === "win" && info.points === 100 && practiceHref !== null;
   practice.hidden = !unlocked;
+  const next = q("practiceNext");
+  next.hidden = practiceMode;
+  if (!next.hidden) {
+    next.textContent = "上級編は準備中です。";
+    if (practiceHref !== null) {
+      next.textContent = unlocked
+        ? "次は上級編。同じ盤面で、Linuxと演習用AWSコンソールを操作します。"
+        : "初級で100点を取ると、上級編に進めます。";
+    }
+  }
   if (unlocked) practice.href = "./?mode=practice";
   else practice.removeAttribute("href");
   if (!result.open) result.showModal();

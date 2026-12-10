@@ -15,13 +15,17 @@ test("practice mounts reuse the beginner terminal and cloud panel, not the HUD",
     };
   }
   for(const m of markup.matchAll(/\bid="([^"]+)"/g))elements[m[1]]=createElement();
-  elements.beginnerAction ??= createElement();
   const document={createElement,getElementById:(id)=>elements[id]};
   const view=mountPracticeTools(document);
   assert.equal(view.terminal.readOnly, true);
   assert.deepEqual(elements.termPanel.children,[view.terminal]);
   assert.deepEqual(elements.cloudPanel.children,[view.consoleRoot]);
-  assert.equal(elements.beginnerAction.hidden,true);
+  assert.equal(elements.cloudControls.hidden, true);
+  assert.equal(elements.logFeedback.hidden, true);
+  assert.equal(elements.incidentRecord.hidden, true);
+  assert.equal(elements.sendCold.hidden, true);
+  assert.equal(elements.editApp, undefined);
+  assert.equal(elements.quickCloud, undefined);
   assert.equal(elements.world.hidden,undefined);
   assert.equal(elements.matchMetrics.hidden,undefined);
 });
