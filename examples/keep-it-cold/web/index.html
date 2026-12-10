@@ -11,20 +11,30 @@
   <div><div class="eyebrow">TENKACLOUD BATTLE / 防御演習</div><h1>冷蔵庫を守れ</h1></div>
   <div class="match-metrics" id="matchMetrics" hidden><div aria-label="演習の残り時間"><span aria-hidden="true">⏱</span><strong id="timer">03:00</strong></div><button id="start" class="primary" hidden>やり直す</button></div>
  </header>
- <section id="openingStory" class="opening-story" aria-label="イントロ">
-  <div class="sushi-scene" aria-hidden="true"><span class="reservation-seats">◉　◉　◉</span><span class="sushi-counter">🍣　🍨　🍫</span><span class="kitchen-call">👨‍🍳</span><span class="hot-fridge">🧊 <b>4° → 70°</b></span></div>
-  <div class="opening-action"><p>「冷蔵庫の設定温度が70℃になってる。このままだと寿司ネタがダメになる。冷蔵庫、見てきてくれる？」</p><p>「冷蔵庫はクラウドから設定温度を変えられるぞ！」</p><button id="startStory" class="primary">冷蔵庫を見に行く</button></div>
- </section>
+ <button id="reopenStory" class="primary" type="button">演習の説明を開く</button>
+ <dialog id="openingStory" aria-labelledby="openingTitle" aria-describedby="openingDescription">
+  <section class="opening-story">
+   <div class="sushi-scene" aria-hidden="true"><span class="reservation-seats">◉　◉　◉</span><span class="sushi-counter">🍣　🍨　🍫</span><span class="kitchen-call">👨‍🍳</span><span class="hot-fridge">🧊 <b>4° → 70°</b></span></div>
+   <div class="opening-action">
+    <h2 id="openingTitle">寿司ネタを守って！</h2>
+    <div id="openingDescription">
+     <p>冷蔵庫の設定温度が<strong>70℃</strong>になってる。</p>
+     <p>このままだと寿司ネタがダメになる。冷蔵庫、見てきてくれる？</p>
+     <p>冷蔵庫はクラウドから設定温度を変えられるぞ！</p>
+     <p>初めてなら、光るボタンを順に押すだけ。文字入力は不要です。</p>
+    </div>
+    <button id="startStory" class="primary" type="button" autofocus>冷蔵庫を見に行く</button>
+   </div>
+  </section>
+ </dialog>
  <section id="fridgeReadout" class="fridge-readout" aria-label="冷蔵庫の温度" tabindex="-1" hidden>
   <div class="fridge-current"><span>🌡 庫内</span><div class="fridge-digits"><strong id="localTemperature">4.7℃</strong><span id="temperatureTrend" role="img" aria-label="横ばい">→</span></div></div>
   <div class="fridge-setting"><span>⚙ 設定</span><strong id="fridgeSetPoint">4℃</strong></div>
   <button id="coolTerminal" type="button" aria-label="冷却用ターミナルを開く">❄ <span>端末へ</span></button>
  </section>
- <nav class="tools action-rail" id="actionRail" aria-label="競技ツール" hidden>
-  <button type="button" data-panel="device" data-surface="device" aria-pressed="false"><span aria-hidden="true">🧊</span> 冷蔵庫</button>
-  <button type="button" id="focusTerminal" data-surface="terminal"><span aria-hidden="true">⌕</span> ログ</button>
-  <button type="button" data-panel="cloud" data-surface="cloud" aria-pressed="false"><span aria-hidden="true">☁</span> AWS</button>
- </nav>
+ <div class="beginner-action" id="beginnerAction" hidden>
+  <button id="guidedAction" type="button" class="primary"></button>
+ </div>
  <div id="playDeck" class="play-deck" hidden>
    <section id="kitchenHud" class="kitchen" hidden aria-labelledby="kitchen-title">
     <h2 id="kitchen-title" class="visually-hidden">厨房</h2>
@@ -132,7 +142,7 @@
   </dl>
   <ul id="roundChecks"></ul>
   <p class="outcome-next">次は実際のAWSで。同じ事件を、AWSの設定を直しながら学ぶ演習は準備中です。</p>
-  <div class="outcome-actions"><a id="shareFridgeResult" class="outcome-share" target="_blank" rel="noopener noreferrer">Xで共有</a><form method="dialog"><button type="submit">盤面を見る</button></form><button id="playAgain" class="primary" type="button">もう一度遊ぶ</button></div>
+  <div class="outcome-actions"><a id="openPractice" class="outcome-share" hidden>実践モードへ</a><a id="shareFridgeResult" class="outcome-share" target="_blank" rel="noopener noreferrer">Xで共有</a><form method="dialog"><button type="submit">盤面を見る</button></form><button id="playAgain" class="primary" type="button">もう一度遊ぶ</button></div>
  </dialog>
  <output id="packetStatus" class="visually-hidden" aria-live="polite"></output>
 </main>

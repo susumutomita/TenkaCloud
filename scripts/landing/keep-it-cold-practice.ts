@@ -1,0 +1,90 @@
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+// Only modules mounted by the shared game may ship. QA entry pages are excluded.
+export const practiceFiles = [
+  "shared-practice.mjs",
+  "shared-mounts.mjs",
+  "serial-display.mjs",
+  "parity.mjs",
+  "console-ui.js",
+  "console-ui.css",
+  "console-ui.js.LEGAL.txt",
+  "console-ui.css.LEGAL.txt",
+  "console-contract.mjs",
+  "console-mailbox.mjs",
+  "recovery-runtime.mjs",
+  "recovery-worker.mjs",
+  "buildroot-bzimage68.bin",
+  "v86.wasm",
+  "libv86.mjs",
+  "seabios.bin",
+  "vgabios.bin",
+  "simulator-386.gz",
+  "guest-health",
+  "guest-seed",
+  "starter-controller.py",
+  "console-op-386",
+  "python-files.json.gz",
+  "python.wasm.gz",
+  "PYTHON-NOTICES.txt",
+  "package/LICENSE-APACHE",
+  "package/LICENSE-MIT",
+  "package/dist/debug.js",
+  "package/dist/fd.js",
+  "package/dist/fs_mem.js",
+  "package/dist/fs_opfs.js",
+  "package/dist/index.js",
+  "package/dist/strace.js",
+  "package/dist/wasi.js",
+  "package/dist/wasi_defs.js",
+  "THIRD_PARTY_NOTICES.txt",
+] as const;
+const maxAssetBytes = 25 * 1024 * 1024;
+const maxPackBytes = 96 * 1024 * 1024;
+const maxManifestBytes = 16 * 1024;
+const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+function readRegular(directory: string, name: string, max: number): Buffer {
+  const path = join(directory, name);
+  const info = lstatSync(path);
+  if (!info.isFile() || info.size < 1 || info.size > max || realpathSync(path) !== path) {
+    throw new Error(`Keep It Cold practice file is not an in-pack regular asset: ${name}`);
+  }
+  const result = readFileSync(path);
+  if (result.length !== info.size)
+    throw new Error(`Practice asset changed during staging: ${name}`);
+  return result;
+}
+
+export function readPracticePack(dir: string) {
+  if (!existsSync(dir)) return null;
+  const directory = resolve(dir);
+  if (realpathSync(directory) !== directory) throw new Error("Practice pack must not use symlinks");
+  const manifest: unknown = JSON.parse(
+    readRegular(directory, "manifest.json", maxManifestBytes).toString("utf8"),
+  );
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    throw new Error("Practice pack requires a hash manifest");
+  }
+  const hashes = manifest as Record<string, unknown>;
+  if (
+    Object.keys(hashes).length !== practiceFiles.length ||
+    !practiceFiles.every((name) => typeof hashes[name] === "string")
+  ) {
+    throw new Error("Practice pack manifest must pin exactly the supported files");
+  }
+  let total = 0;
+  const entries = practiceFiles.map((name) => {
+    const bytes = readRegular(directory, name, maxAssetBytes);
+    total += bytes.length;
+    if (total > maxPackBytes || hashes[name] !== sha256(bytes)) {
+      throw new Error(`Practice pack failed size or integrity check: ${name}`);
+    }
+    return [name, bytes] as const;
+  });
+  const fingerprint = createHash("sha256");
+  for (const name of practiceFiles) fingerprint.update(`${name}: ${String(hashes[name])}\n`);
+  return { entries, id: fingerprint.digest("hex").slice(0, 20) };
+}

@@ -1,0 +1,138 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+)
+
+//go:embed controller.py
+var starter []byte
+
+func main() {
+	raw, err := os.ReadFile("/tmp/keep-token")
+	if err != nil {
+		os.Exit(1)
+	}
+	c := &http.Client{Timeout: 70 * time.Second, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: time.Second}).DialContext}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	send := func(method, path, target string, body any, want int) {
+		input, e := json.Marshal(body)
+		if e != nil {
+			os.Exit(2)
+		}
+		req, _ := http.NewRequest(method, "http://127.0.0.1:4566"+path, bytes.NewReader(input))
+		req.Header.Set("X-Simulator-Token", strings.TrimSpace(string(raw)))
+		req.Header.Set("X-Simulator-Service", "lambda")
+		req.Header.Set("Content-Type", "application/json")
+		if target != "" {
+			req.Header.Set("X-Amz-Target", target)
+			req.Header.Set("Content-Type", "application/x-amz-json-1.1")
+			req.Header.Del("X-Simulator-Service")
+		}
+		resp, e := c.Do(req)
+		if e != nil {
+			fmt.Fprintln(os.Stderr, "Training simulator did not respond")
+			os.Exit(2)
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 16384))
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			fmt.Fprintf(os.Stderr, "Training simulator returned HTTP %d (%s %s)\n", resp.StatusCode, method, path)
+			os.Exit(3)
+		}
+	}
+	const bucket = "/tc-keep-it-cold-defense-browser-retained"
+	const role = "tc-keep-it-cold-operations"
+	const grant = "practice-temporary-grant"
+	token := strings.TrimSpace(string(raw))
+	wire := func(service, method, path, ctype, body string, want int) {
+		req, e := http.NewRequest(method, "http://127.0.0.1:4566"+path, strings.NewReader(body))
+		if e != nil {
+			os.Exit(8)
+		}
+		req.Header.Set("X-Simulator-Token", token)
+		req.Header.Set("X-Simulator-Service", service)
+		req.Header.Set("Content-Type", ctype)
+		res, e := c.Do(req)
+		if e != nil {
+			fmt.Println("演習用Simulatorに接続できません。")
+			os.Exit(8)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != want {
+			fmt.Printf("演習用Simulator: HTTP %d (%s)\n", res.StatusCode, service)
+			os.Exit(8)
+		}
+	}
+	iam := func(action string, values url.Values) {
+		values.Set("Action", action)
+		values.Set("Version", "2010-05-08")
+		wire("iam", "POST", "/", "application/x-www-form-urlencoded", values.Encode(), 200)
+	}
+	const setpoint = "/tc-keep-it-cold-defense-browser/setpoint"
+	const mode = "/tc-keep-it-cold-defense-browser/operations-mode"
+	put := func(name, value string) {
+		send("POST", "/", "AmazonSSM.PutParameter", map[string]any{"Name": name, "Type": "String", "Value": value, "Overwrite": true}, 200)
+	}
+	if len(os.Args) == 2 {
+		if os.Args[1] == "protect-storage" {
+			wire("s3", "PUT", bucket+"?publicAccessBlock", "application/xml", `<PublicAccessBlockConfiguration><BlockPublicAcls>true</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>true</RestrictPublicBuckets></PublicAccessBlockConfiguration>`, 200)
+			fmt.Println("演習バケットのパブリックアクセスをブロックしました。")
+			return
+		}
+		if os.Args[1] == "remove-temporary-grant" {
+			iam("DeleteRolePolicy", url.Values{"RoleName": {role}, "PolicyName": {grant}})
+			fmt.Println("演習用ロールの一時ポリシーを削除しました。")
+			return
+		}
+		if os.Args[1] == "cool" {
+			put(setpoint, "4")
+			fmt.Println("設定温度: 4℃")
+			return
+		}
+		if os.Args[1] == "reopen" {
+			put(mode, "kitchen-service")
+			fmt.Println("運用モード: 営業")
+			return
+		}
+		fmt.Fprintln(os.Stderr, "Unsupported training action")
+		os.Exit(7)
+	}
+	// This bucket is empty and private. A missing block is a hardening exercise,
+	// not an exposed object or a vulnerable endpoint. The unattached IAM role
+	// policy is an inert, deny-only fixture and contains no credential.
+	wire("s3", "PUT", bucket, "application/xml", "", 200)
+	// Require a native configuration change even on complete-by-default S3.
+	// Existing objects and public policies are absent; public ACLs are ignored
+	// and public bucket policies remain blocked and restricted.
+	wire("s3", "PUT", bucket+"?publicAccessBlock", "application/xml", `<PublicAccessBlockConfiguration><BlockPublicAcls>false</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>true</RestrictPublicBuckets></PublicAccessBlockConfiguration>`, 200)
+	iam("CreateRole", url.Values{"RoleName": {role}, "AssumeRolePolicyDocument": {`{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`}})
+	iam("PutRolePolicy", url.Values{"RoleName": {role}, "PolicyName": {grant}, "PolicyDocument": {`{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"ssm:GetParameter","Resource":"arn:aws:ssm:us-east-1:000000000000:parameter/practice-unused"}]}`}})
+	put(setpoint, "70")
+	put(mode, "maintenance")
+	policy := map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow", "Action": "ssm:GetParameter", "Resource": []string{"arn:aws:ssm:us-east-1:000000000000:parameter" + setpoint, "arn:aws:ssm:us-east-1:000000000000:parameter" + mode}}}}
+	send("PUT", "/_simulator/v1/iam/principals/executor/policy", "", policy, 200)
+	var payload bytes.Buffer
+	z := zip.NewWriter(&payload)
+	f, err := z.Create("index.py")
+	if err != nil {
+		os.Exit(4)
+	}
+	if _, err = f.Write(starter); err != nil {
+		os.Exit(4)
+	}
+	if err = z.Close(); err != nil {
+		os.Exit(4)
+	}
+	send("POST", "/2015-03-31/functions", "", map[string]any{"FunctionName": "keep-it-cold-controller", "Runtime": "python3.12", "Handler": "index.handler", "Role": "arn:aws:iam::000000000000:role/executor", "Timeout": 30, "Environment": map[string]any{"Variables": map[string]string{"SETPOINT_PARAMETER": setpoint, "MODE_PARAMETER": mode}}, "Code": map[string]any{"ZipFile": payload.Bytes()}}, 201)
+	fmt.Println("Training fixtures ready")
+}

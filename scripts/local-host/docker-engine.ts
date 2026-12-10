@@ -516,6 +516,7 @@ export class DockerHostingEngine implements RuntimeEngine {
     private readonly guardNow: () => number = Date.now,
     private readonly catalogLoader: typeof loadDockerCatalog = loadDockerCatalog,
     private readonly composeUnitRunning: typeof isComposeUnitRunning = isComposeUnitRunning,
+    private readonly readOccupiedSubnets: () => readonly string[] = occupiedDockerSubnets,
   ) {}
   catalog(): readonly Problem[] {
     this.problems ??= this.catalogLoader(this.repositoryRoot);
@@ -619,7 +620,7 @@ export class DockerHostingEngine implements RuntimeEngine {
         ),
         this.networkPool,
         [
-          ...occupiedDockerSubnets(),
+          ...this.readOccupiedSubnets(),
           ...(this.isolationRequired(job)
             ? this.networkGuard.occupiedRoutes().filter((cidr) => !cidr.includes(":"))
             : []),

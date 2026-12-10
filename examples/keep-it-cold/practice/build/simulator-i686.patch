@@ -1,0 +1,15 @@
+diff --git a/internal/workload/probeclock/clock_linux.go b/internal/workload/probeclock/clock_linux.go
+index 7693e9d..757b3b1 100644
+--- a/internal/workload/probeclock/clock_linux.go
++++ b/internal/workload/probeclock/clock_linux.go
+@@ -18,8 +18,8 @@ func New() (*Clock, error) {
+ 	if time.Since(anchor) > time.Millisecond {
+ 		return nil, ErrClock
+ 	}
+-	if ts.Sec < 0 || ts.Sec > (1<<53-1)/1000 || ts.Nsec < 0 || ts.Nsec >= 1_000_000_000 {
++	if ts.Sec < 0 || int64(ts.Sec) > (1<<53-1)/1000 || ts.Nsec < 0 || ts.Nsec >= 1_000_000_000 {
+ 		return nil, ErrClock
+ 	}
+-	return newClock(anchor, ts.Sec*1000+ts.Nsec/1_000_000, randomSource)
++	return newClock(anchor, int64(ts.Sec)*1000+int64(ts.Nsec)/1_000_000, randomSource)
+ }

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
+import { readPracticePack } from "./keep-it-cold-practice";
 
 /**
  * landing の HTML が参照する `./styles/main.css?v=…` / `./app.js?v=…` の
@@ -149,9 +150,17 @@ function stampCloudMaster(directory: string) {
 }
 
 // Build the same browser-only game from its canonical source; do not ship tests or fixtures.
-export function stageKeepItCold(destination: string) {
+export function stageKeepItCold(
+  destination: string,
+  packDirectory = join(root, "examples/keep-it-cold/practice/release"),
+) {
+  const pack = readPracticePack(packDirectory);
+  const practiceHref = pack ? `./practice/${pack.id}/` : null;
   const source = join(root, "examples/keep-it-cold/web");
-  const files = cloudMasterFiles(source);
+  const files = {
+    ...cloudMasterFiles(source),
+    "practice-config.js": `export const practiceHref = ${JSON.stringify(practiceHref)};\n`,
+  };
   const version = cloudMasterVersion(files);
   const targets = { ...files, "index.html": readFileSync(join(source, "index.html"), "utf8") };
   mkdirSync(destination, { recursive: true });
@@ -159,6 +168,14 @@ export function stageKeepItCold(destination: string) {
     const path = join(destination, name);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, stampCloudMasterFile(content, name, files, version));
+  }
+  const practiceTarget = join(destination, "practice");
+  rmSync(practiceTarget, { recursive: true, force: true });
+  if (!pack) return;
+  for (const [name, bytes] of pack.entries) {
+    const path = join(practiceTarget, pack.id, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, bytes);
   }
 }
 

@@ -4,14 +4,15 @@ export function secondsRemaining(tick) {
   return Math.ceil((Math.max(0, LIMIT - tick) * TICK_MS) / 1000);
 }
 
+function recoveredService(s) {
+  const measured = s.twoRounds ? s.target === 4 : s.temp <= COLD && s.freezer <= -12;
+  return s.verified && s.mode === "open" && !s.awaitingSample && measured;
+}
+
 export function roundSummary(s) {
   if (s.phase !== "win" && s.phase !== "fail") return null;
   const win = s.phase === "win";
-  const recovered =
-    s.verified &&
-    s.mode === "open" &&
-    !s.awaitingSample &&
-    (s.twoRounds ? s.target === 4 : s.temp <= COLD && s.freezer <= -12);
+  const recovered = recoveredService(s);
   const empty = recovered && s.stock < 3;
   const failedTitle = empty ? "冷却は復旧、営業は再開できない" : "復旧が間に合わなかった";
   const failedMessage = empty
@@ -29,7 +30,10 @@ export function roundSummary(s) {
         ? [
             ["Lambdaを修正版に戻した", s.appPolicy === "restricted" && !s.lambdaDrift],
             ["S3の公開を止めた", s.bucketPrivate],
-            ["漏れたキーを無効にした", s.opsPolicy === "scoped"],
+            [
+              s.practice ? "一時ポリシーを解除した" : "漏れたキーを無効にした",
+              s.opsPolicy === "scoped",
+            ],
           ]
         : [
             ["閲覧担当からの設定変更を止めた", s.appPolicy === "restricted"],

@@ -278,7 +278,7 @@ function updateTemperature(s) {
   s.temp += ((cooling ? 4 : 33) - s.temp) * (cooling ? 0.16 : 0.09);
   s.freezer += ((cooling ? -18 : 33) - s.freezer) * (cooling ? 0.17 : 0.055);
   s.trace.push(s.temp);
-  if (s.mode !== "offline") {
+  if (!s.practice && s.mode !== "offline") {
     s.sample = { temp: s.temp, t: s.t };
     if (s.awaitingSample) incident(s, "厨房「温度、こっちでも確認できた」", "good");
     s.awaitingSample = false;
@@ -339,12 +339,17 @@ function tick(s) {
   s.t++;
   if (s.twoRounds && s.opsDue === null && s.appPolicy === "restricted" && s.target === 4)
     s.opsDue = s.t + 6;
-  const stage = dueStage(s);
+  const stage = s.practice ? null : dueStage(s);
   if (stage) applyIncident(s, stage);
   updateTemperature(s);
   ageStock(s);
   if (deliveriesFor(s).includes(s.t)) serveOrder(s);
-  assessOutcome(s);
+  if (s.practice) {
+    if (s.t >= LIMIT) {
+      s.phase = "fail";
+      incident(s, "時間切れ。復旧できたものを確認しよう。", "bad");
+    }
+  } else assessOutcome(s);
 }
 export function advance(previous, command) {
   if (command === "start") {

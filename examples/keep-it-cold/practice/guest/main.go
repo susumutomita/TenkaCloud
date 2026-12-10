@@ -1,0 +1,193 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+)
+
+const (
+	endpoint     = "http://127.0.0.1:4566"
+	functionName = "keep-it-cold-controller"
+	functions    = "/2015-03-31/functions"
+	sourcePath   = "/_simulator/v1/lambda/" + functionName + "/source"
+	maxMessage   = 16 << 10
+	maxResponse  = 128 << 10
+	starterHash  = "2308b0c5c134e0bcdd1f1f0abb4b5bea04cb7ef117a27272dd0dbef0730c0914"
+	repairedHash = "4349e236c9204ebda3c2a942deecd239244cc2d4444f9235778ca3667788f426"
+)
+
+var revision = regexp.MustCompile("^[A-Za-z0-9_-]{1,128}$")
+var errOperation = errors.New("unsupported practice operation")
+
+type operation struct {
+	Kind     string `json:"kind"`
+	Revision string `json:"revision,omitempty"`
+	Source   string `json:"source,omitempty"`
+}
+
+func operationRequest(o operation) (string, string, []byte, error) {
+	switch o.Kind {
+	case "list", "configuration", "source", "recovery-snapshot", "defense-readback":
+		if o.Revision != "" || o.Source != "" {
+			return "", "", nil, errOperation
+		}
+		switch o.Kind {
+		case "list":
+			return http.MethodGet, functions, nil, nil
+		case "configuration":
+			return http.MethodGet, functions + "/" + functionName + "/configuration", nil, nil
+		default:
+			return http.MethodGet, sourcePath, nil, nil
+		}
+	case "replace-source":
+		hash := sha256.Sum256([]byte(o.Source))
+		if len(o.Source) > maxMessage || !revision.MatchString(o.Revision) ||
+			!allowedSource(hex.EncodeToString(hash[:])) {
+			return "", "", nil, errOperation
+		}
+		body, err := json.Marshal(map[string]string{"Source": o.Source, "RevisionId": o.Revision})
+		return http.MethodPut, sourcePath, body, err
+	default:
+		return "", "", nil, errOperation
+	}
+}
+
+func allowedSource(hash string) bool {
+	return hash == starterHash || hash == repairedHash
+}
+
+func decodeOperation(reader io.Reader) (operation, error) {
+	data, err := io.ReadAll(io.LimitReader(reader, maxMessage+1))
+	if err != nil || len(data) > maxMessage {
+		return operation{}, errOperation
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var o operation
+	if err := dec.Decode(&o); err != nil {
+		return operation{}, errOperation
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return operation{}, errOperation
+	}
+	return o, nil
+}
+
+func allowOnlyPracticeFunction(data []byte) ([]byte, error) {
+	var list struct{ Functions []json.RawMessage }
+	if err := json.Unmarshal(data, &list); err != nil {
+		return nil, err
+	}
+	out := struct{ Functions []json.RawMessage }{Functions: []json.RawMessage{}}
+	for _, row := range list.Functions {
+		var item struct{ FunctionName string }
+		if err := json.Unmarshal(row, &item); err != nil {
+			return nil, err
+		}
+		if item.FunctionName == functionName {
+			out.Functions = append(out.Functions, row)
+		}
+	}
+	return json.Marshal(out)
+}
+
+func perform(o operation, client *http.Client, token string) (int, []byte, error) {
+	if o.Kind == "defense-readback" {
+		if _, _, _, err := operationRequest(o); err != nil {
+			return 400, nil, err
+		}
+		return defenseReadback(client, token)
+	}
+	if o.Kind == "recovery-snapshot" {
+		if _, _, _, err := operationRequest(o); err != nil {
+			return 400, nil, err
+		}
+		return recoverySnapshot(client, token)
+	}
+	method, path, body, err := operationRequest(o)
+	if err != nil {
+		return 400, nil, err
+	}
+	req, err := http.NewRequest(method, endpoint+path, bytes.NewReader(body))
+	if err != nil {
+		return 500, nil, err
+	}
+	req.Header.Set("X-Simulator-Token", token)
+	req.Header.Set("X-Simulator-Service", "lambda")
+	req.Header.Set("Content-Type", "application/json")
+	res, err := client.Do(req)
+	if err != nil {
+		return 502, nil, errors.New("practice simulator unavailable")
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponse+1))
+	if err != nil || len(data) > maxResponse || !json.Valid(data) {
+		return 502, nil, errors.New("invalid practice simulator response")
+	}
+	if o.Kind == "list" && res.StatusCode == 200 {
+		data, err = allowOnlyPracticeFunction(data)
+		if err != nil {
+			return 502, nil, err
+		}
+	}
+	return res.StatusCode, data, nil
+}
+
+type reply struct {
+	Status int             `json:"status"`
+	Body   json.RawMessage `json:"body"`
+}
+
+func replyFor(reader io.Reader, client *http.Client, token func() (string, error)) reply {
+	o, err := decodeOperation(reader)
+	status := 400
+	var value []byte
+	if err == nil {
+		if _, _, _, err = operationRequest(o); err == nil {
+			var auth string
+			auth, err = token()
+			if err != nil {
+				status = 503
+			} else {
+				status, value, err = perform(o, client, auth)
+			}
+		}
+	}
+	if err != nil {
+		value = []byte(`{"message":"Practice operation was not accepted."}`)
+	}
+	return reply{status, value}
+}
+
+func main() {
+	client := &http.Client{
+		Timeout:       4 * time.Second,
+		Transport:     &http.Transport{DialContext: (&net.Dialer{Timeout: time.Second}).DialContext},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	token := func() (string, error) {
+		// Ephemeral guest-only simulator token, never emitted or shared.
+		auth, err := os.ReadFile("/tmp/keep-token")
+		return strings.TrimSpace(string(auth)), err
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--mailbox" {
+		if err := serveMailbox("/mnt", client, token); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) != 1 {
+		os.Exit(2)
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(replyFor(os.Stdin, client, token))
+}
