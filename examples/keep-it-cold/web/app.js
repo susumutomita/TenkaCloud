@@ -138,8 +138,25 @@ function guideStep() {
 }
 function renderGuide() {
   const step = practiceMode ? null : guideStep();
+  const firstCooling = step?.[0] === "#sendCold" && !state.localReset;
+  const firstInvestigation = Boolean(step) && !firstCooling && !lab.app;
+  const beforeRecurrence =
+    !practiceMode &&
+    state.phase === "running" &&
+    !state.checkpoints.some((entry) => entry.stage === "automation");
+  const arena = q("arena");
+  arena.toggleAttribute("data-first-cooling", firstCooling);
+  arena.toggleAttribute("data-first-investigation", firstInvestigation);
+  arena.toggleAttribute("data-before-recurrence", beforeRecurrence);
   q("beginnerAction").hidden = !step;
-  if (step) tag("guidedAction", step[1]);
+  q("guideIcon").hidden = !firstCooling && !firstInvestigation;
+  if (step) {
+    tag("guideIcon", firstCooling ? "❄" : "⌕");
+    let label = step[1];
+    if (firstCooling) label = "冷蔵庫を冷やす";
+    else if (firstInvestigation) label = "温度が変わった記録を見る";
+    tag("guideLabel", label);
+  }
 }
 q("guidedAction").addEventListener("click", () => {
   const step = guideStep();

@@ -59,3 +59,25 @@ test("the start briefing is separate from the idle terminal and game clock", () 
   assert.match(markup, /id="playDeck" class="play-deck" hidden/);
   assert.match(markup, /id="matchMetrics" hidden/);
 });
+
+test("the temperature panel contains the emphasized cooling control without a written cue", () => {
+  const markup = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("./web/style.css", import.meta.url), "utf8");
+  assert.doesNotMatch(markup, /光るボタンを押して/);
+  assert.match(markup, /id="fridgeReadout"[\s\S]*id="guidedAction"[\s\S]*id="guideIcon"[\s\S]*id="guideLabel"[\s\S]*<\/section>\s*<div id="playDeck"/);
+  assert.match(styles, /#arena\[data-first-cooling\] #guidedAction\{[^}]*background:/);
+  assert.match(styles, /(?:^|\n)#guidedAction\{[^}]*box-shadow:/);
+  assert.match(styles, /@media\(prefers-reduced-motion:no-preference\)\{#guidedAction\{animation:/);
+});
+
+test("first cooling hides competing actions only before the guided recovery", () => {
+  const app = readFileSync(new URL("./web/app.js", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("./web/style.css", import.meta.url), "utf8");
+  assert.match(app, /const step = practiceMode \? null : guideStep\(\)/);
+  assert.match(app, /const firstCooling = step\?\.\[0\] === "#sendCold" && !state\.localReset/);
+  assert.match(app, /toggleAttribute\("data-first-cooling", firstCooling\)/);
+  assert.match(app, /toggleAttribute\("data-first-investigation", firstInvestigation\)/);
+  assert.match(app, /toggleAttribute\("data-before-recurrence", beforeRecurrence\)/);
+  assert.match(styles, /#arena\[data-before-recurrence\] \.workspace\{display:none\}/);
+  assert.match(styles, /#arena\[data-first-cooling\] :is\(#surfaceTabs,#coolTerminal,#start,\.workspace,\.wallet-hud\)\{display:none\}/);
+});

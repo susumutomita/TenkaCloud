@@ -28,7 +28,10 @@ test('showing the kitchen never needs unfolding food or cash descriptions',()=>{
  const html=readFileSync(new URL('./web/index.html',import.meta.url),'utf8');
  assert.doesNotMatch(html,/食材の内訳|営業損失の内訳|世界の通信に、赤い一筋|12:00 OPEN/);
  assert.match(html,/冷蔵庫を見に行く/);
- const hud=html.slice(html.indexOf('id="kitchenHud"'),html.indexOf('class="workspace"'));
+ const start=html.indexOf('id="kitchenHud"');
+ const end=html.indexOf('</section>', start);
+ assert.ok(start>=0 && end>start);
+ const hud=html.slice(start,end);
  assert.doesNotMatch(hud,/<details|<p>/);
  assert.match(hud,/foodBoard/);
  assert.match(hud,/walletMeter/);
