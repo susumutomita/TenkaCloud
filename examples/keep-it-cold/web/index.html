@@ -36,7 +36,12 @@
   <button id="guidedAction" type="button" class="primary"></button>
  </div>
  <div id="playDeck" class="play-deck" hidden>
-   <section id="kitchenHud" class="kitchen" hidden aria-labelledby="kitchen-title">
+  <div id="surfaceTabs" class="surface-tabs" role="tablist" aria-label="競技画面">
+   <button id="fridgeTab" data-surface="fridge" type="button" role="tab" aria-controls="kitchenHud" aria-selected="true"><span aria-hidden="true">🧊</span> 冷蔵庫</button>
+   <button id="logsTab" data-surface="logs" type="button" role="tab" aria-controls="termPanel" aria-selected="false" tabindex="-1"><span aria-hidden="true">⌕</span> ログ</button>
+   <button id="awsTab" data-surface="aws" type="button" role="tab" aria-controls="cloudPanel" aria-selected="false" tabindex="-1"><span aria-hidden="true">☁</span> AWS</button>
+  </div>
+   <section id="kitchenHud" class="kitchen" role="tabpanel" aria-labelledby="fridgeTab">
     <h2 id="kitchen-title" class="visually-hidden">厨房</h2>
     <div class="kitchen-display">
      <div class="fridge-hud">
@@ -54,7 +59,7 @@
      </div>
     </div>
    </section>
- <section class="terminal" id="termPanel" aria-label="調査ターミナル">
+ <section class="terminal" id="termPanel" role="tabpanel" aria-labelledby="logsTab" hidden>
   <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm">パネルを移動</button></div>
   <div class="terminal-guide"><span id="investigationHint">まず <code>logs</code> で設定変更の記録を探す。ログの場所は <code>ls</code>。</span></div>
   <button type="button" id="sendCold" class="terminal-cool" aria-label="冷却コマンドを実行" hidden><code>❯ fridge cool 4</code><span>実行 ↵</span></button>
@@ -79,6 +84,19 @@
   </section>
 
  </section>
+   <section class="sidebar-panel instrument" id="cloudPanel" role="tabpanel" aria-labelledby="awsTab" hidden>
+    <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span></div>
+    <div id="labSignIn"><p>競技チームに割り当てられた模擬環境です。実AWSの資格情報は使いません。</p><button type="button" class="primary" id="labLogin">演習アカウントでログイン</button></div>
+    <div id="cloudControls" hidden>
+     <p id="investigationStatus">ターミナルで調査すると対応先を絞れます。</p>
+     <div class="controls">
+      <button type="button" id="cloudFile" hidden>アプリのコードを開く</button>
+      <button type="button" data-act="bucket-private" hidden>S3 バケットを非公開にする</button>
+      <button type="button" data-act="ops-fix" id="fixOps" hidden>漏れたデプロイ用キーを無効にする</button>
+      <button type="button" data-act="check">本復旧を完了する</button>
+     </div>
+    </div>
+   </section>
  </div>
  <div class="workspace">
   <section class="scene" aria-label="模擬通信マップ">
@@ -111,19 +129,6 @@
       <div><span>厨房が受信した温度</span><strong id="kitchenTemperature">4.7℃</strong><small id="kitchenEffect">受信中</small></div>
     </div>
 
-   </section>
-   <section class="sidebar-panel instrument" id="cloudPanel" hidden>
-    <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span></div>
-    <div id="labSignIn"><p>競技チームに割り当てられた模擬環境です。実AWSの資格情報は使いません。</p><button type="button" class="primary" id="labLogin">演習アカウントでログイン</button></div>
-    <div id="cloudControls" hidden>
-     <p id="investigationStatus">ターミナルで調査すると対応先を絞れます。</p>
-     <div class="controls">
-      <button type="button" id="cloudFile" hidden>アプリのコードを開く</button>
-      <button type="button" data-act="bucket-private" hidden>S3 バケットを非公開にする</button>
-      <button type="button" data-act="ops-fix" id="fixOps" hidden>漏れたデプロイ用キーを無効にする</button>
-      <button type="button" data-act="check">本復旧を完了する</button>
-     </div>
-    </div>
    </section>
    <section class="sidebar-panel instrument" id="devicePanel" hidden>
     <div class="panel-title"><h2 id="deviceTitle">冷蔵庫の現地パネル</h2><span class="tag" id="mcuState">設定 4°C</span></div>

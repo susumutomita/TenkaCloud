@@ -38,9 +38,14 @@ test("guided controls cover both rounds without text entry or a scoring shortcut
   assert.equal(beginnerStep(s, lab, ui), null);
 });
 
-test("the initial layout has one guide control and direct map shortcuts, not a tab row", () => {
+test("the three tabs select panels inside the same play deck", () => {
   const markup = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
-  assert.doesNotMatch(markup, /id="actionRail"|data-surface=/);
+  const deck = markup.slice(markup.indexOf('id="playDeck"'), markup.indexOf('class="workspace"'));
+  assert.match(deck, /role="tablist"/);
+  for (const [tab, panel] of [["fridgeTab", "kitchenHud"], ["logsTab", "termPanel"], ["awsTab", "cloudPanel"]]) {
+    assert.match(deck, new RegExp(`<button id="${tab}"[^>]*role="tab" aria-controls="${panel}"`));
+    assert.match(deck, new RegExp(`id="${panel}"[^>]*role="tabpanel" aria-labelledby="${tab}"`));
+  }
   assert.match(markup, /id="beginnerAction" hidden/);
   for (const id of ["guidedAction", "mapCloud", "mapDevice", "mapThreat"]) {
     assert.match(markup, new RegExp(`id="${id}"`));

@@ -103,7 +103,7 @@ button{border:1px solid #355267;border-radius:5px;background:#142431;color:var(-
 .terminal-cool code{font-size:1rem}.terminal-cool span{font-size:.8rem}
 
 
-.play-deck{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:.65rem;align-items:start;margin-bottom:.65rem}
+.play-deck{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;align-items:start;margin-bottom:.65rem}
 .play-deck #kitchenHud{margin:0;padding:.5rem}
 .play-deck #kitchenHud .fridge-hud{min-height:clamp(168px,23vw,255px)}
 .play-deck #kitchenHud .kitchen-display{grid-template-columns:minmax(0,1fr) minmax(100px,.54fr);gap:.45rem}
@@ -130,3 +130,8 @@ body[data-play-mode=practice] .workspace:has(#cloudPanel:not([hidden])){grid-tem
 
 .practice-shell-form{display:flex;align-items:center;gap:.4rem;margin:.45rem .65rem}
 .practice-shell-form input{width:100%;min-width:0;background:#0a1620;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:.42rem;font:1rem var(--mono)}
+
+.surface-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;padding:.35rem;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
+.surface-tabs button{min-height:44px;padding:.35rem .15rem;white-space:nowrap}
+.surface-tabs [aria-selected=true]{border-color:var(--cyan);background:#153a49;color:#c9fbff}
+.play-deck .terminal{grid-row:auto}
