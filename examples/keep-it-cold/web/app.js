@@ -16,7 +16,40 @@ const start = q("start"),
   result = q("roundResult");
 const practiceMode =
   practiceHref !== null && new URL(location.href).searchParams.get("mode") === "practice";
-let practiceSession, practiceWork, practiceTimer;
+let practiceSession,
+  practiceWork,
+  practiceTimer,
+  cloudVisited = false;
+const surfaceTabs = [...q("surfaceTabs").querySelectorAll('[role="tab"]')];
+function selectSurface(name, focus = false) {
+  for (const tab of surfaceTabs) {
+    const selected = tab.dataset.surface === name;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    q(tab.getAttribute("aria-controls")).hidden = !selected;
+    if (selected && focus) tab.focus({ preventScroll: true });
+  }
+  if (name === "aws") {
+    cloudVisited = true;
+    if (practiceMode) practiceSession?.openConsole();
+  }
+  renderGuide();
+}
+for (const [index, tab] of surfaceTabs.entries()) {
+  tab.addEventListener("click", () => selectSurface(tab.dataset.surface));
+  tab.addEventListener("keydown", (event) => {
+    const last = surfaceTabs.length - 1;
+    const next = {
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowLeft: index === 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    selectSurface(surfaceTabs[next].dataset.surface, true);
+  });
+}
 const buttons = [...document.querySelectorAll("[data-act]")];
 const draw = mountHeatMap(q("heatMap"));
 const yen = (n) => "¥" + n.toLocaleString("ja-JP");
@@ -98,7 +131,7 @@ function renderCue() {
 }
 function guideStep() {
   return beginnerStep(state, lab, {
-    consoleOpen: !q("cloudPanel").hidden,
+    consoleOpen: cloudVisited,
     editorOpen: !q("sourceWorkspace").hidden,
     sourceReady: sourceMode(q("sourceEditor").value) === "bound-parameters",
   });
@@ -112,20 +145,18 @@ q("guidedAction").addEventListener("click", () => {
   const step = guideStep();
   if (!step) return;
   const control = document.querySelector(step[0]);
-  if (!control || control.disabled || control.closest("[hidden]")) return;
+  if (!control || control.disabled) return;
+  const panel = control.closest('[role="tabpanel"]');
+  if (panel?.hidden) {
+    const tab = surfaceTabs.find((item) => item.getAttribute("aria-controls") === panel.id);
+    if (tab) selectSurface(tab.dataset.surface);
+  }
+  if (control.closest("[hidden]")) return;
   control.click();
   renderGuide();
 });
 function openPanel(which) {
-  for (const [id, key] of [
-    ["cloudPanel", "cloud"],
-    ["devicePanel", "device"],
-  ])
-    q(id).hidden = which !== key;
-  if (practiceMode && which === "cloud") practiceSession?.openConsole();
-  renderGuide();
-  if (matchMedia("(max-width:850px)").matches)
-    q(which + "Panel").scrollIntoView({ block: "nearest" });
+  selectSurface(which === "cloud" ? "aws" : "fridge");
 }
 function renderKitchen(s) {
   const hud = kitchenHud(s),
@@ -272,7 +303,6 @@ function render(s) {
   q("matchMetrics").hidden = idle;
   q("operationsStatus").hidden = idle;
   q("playDeck").hidden = idle;
-  q("kitchenHud").hidden = s.phase === "idle";
   q("fridgeReadout").hidden = s.phase === "idle";
   if (was.phase !== "running" && s.phase === "running") showFridge();
   const x = connectionReadout(s);
@@ -340,7 +370,8 @@ function launch() {
   q("output").replaceChildren();
   tag("investigationHint", "❄ 冷蔵庫を4℃に戻す");
   if (result.open) result.close();
-  for (const k of ["cloud", "device"]) q(k + "Panel").hidden = true;
+  cloudVisited = false;
+  selectSurface("fridge");
   controls();
   send("start");
 }
@@ -415,8 +446,8 @@ async function launchPractice() {
       }
     };
     practiceTimer = setInterval(() => void pulse(), TICK_MS);
-    q("cloudPanel").hidden = true;
-    q("practiceLinuxTerminal").focus({ preventScroll: true });
+    cloudVisited = false;
+    selectSurface("fridge");
   } catch {
     button.textContent = "起動できませんでした。もう一度試す";
   } finally {
@@ -448,22 +479,11 @@ function applyPracticeEvidence(evidence) {
   render(next);
 }
 function showFridge() {
-  q("fridgeReadout").focus({ preventScroll: true });
-  q("fridgeReadout").scrollIntoView({ block: "start" });
+  selectSurface("fridge");
 }
-q("mapCloud").addEventListener("click", () => openPanel("cloud"));
-q("mapDevice").addEventListener("click", () => {
-  if (playing()) {
-    showFridge();
-    return;
-  }
-  openPanel("device");
-  q("devicePanel").scrollIntoView({ block: "nearest" });
-});
-q("coolTerminal").addEventListener("click", () => {
-  terminal.scrollIntoView({ block: "start" });
-  (practiceMode ? q("practiceLinuxTerminal") : q("sendCold"))?.focus({ preventScroll: true });
-});
+q("mapCloud").addEventListener("click", () => selectSurface("aws", true));
+q("mapDevice").addEventListener("click", () => selectSurface("fridge", true));
+q("coolTerminal").addEventListener("click", () => selectSurface("logs", true));
 q("sendCold").addEventListener("click", () => {
   runCommand("fridge cool 4");
   q("output").focus({ preventScroll: true });
@@ -534,6 +554,7 @@ commandInput.addEventListener("keydown", (event) => {
   }
 });
 function jumpToLogs(eventKey) {
+  selectSurface("logs", true);
   if (practiceMode) {
     terminal.scrollIntoView({ block: "start" });
     q("practiceLinuxTerminal")?.focus({ preventScroll: true });
@@ -546,8 +567,8 @@ function jumpToLogs(eventKey) {
 }
 q("mapWriteLogs").addEventListener("click", () => jumpToLogs(latestWrite(state)?.id));
 function editSource() {
+  selectSurface("logs", true);
   q("sourceWorkspace").hidden = false;
-  q("sourceWorkspace").scrollIntoView({ block: "nearest" });
   renderGuide();
 }
 q("cloudFile").addEventListener("click", editSource);
@@ -560,7 +581,6 @@ q("sourceEditor").addEventListener("input", renderGuide);
 q("deployFile").addEventListener("click", () => runCommand("./deploy.sh"));
 q("quickCloud").addEventListener("click", () => {
   openPanel("cloud");
-  q("cloudPanel").scrollIntoView({ block: "nearest" });
 });
 for (const button of document.querySelectorAll("[data-read-log]")) {
   button.addEventListener("click", () => {
@@ -602,7 +622,6 @@ function commandDeploy() {
   }
   if (!lab.login) {
     openPanel("cloud");
-    q("cloudPanel").scrollIntoView({ block: "nearest" });
     print("AWS演習アカウントへログインしてから、もう一度実行してください。", "bad");
     return;
   }
