@@ -8,6 +8,7 @@ import { connectionReadout, resultShareUrl, roundSummary, secondsRemaining } fro
 import { nextSurface } from "./play-cue.js";
 import { advanceGame, originalSource, patchedSource, sourceMode } from "./player.js";
 import { practiceHref } from "./practice-config.js";
+import { showPracticeStartup } from "./practice-startup.js";
 import { mountWorld } from "./world.js";
 
 const q = (id) => document.getElementById(id);
@@ -483,7 +484,9 @@ async function launchPractice() {
   if (practiceWork) return;
   const button = q("startStory");
   button.disabled = true;
-  button.textContent = "Linuxを起動中…";
+  button.textContent = "環境を立ち上げています…";
+  const startup = showPracticeStartup(document);
+  startup.log("起動を開始", "演習環境を読み込んでいます");
   practiceWork = true;
   let sampleInFlight = false;
   try {
@@ -507,9 +510,7 @@ async function launchPractice() {
           practiceWork = false;
         }
       },
-      (message) => {
-        button.textContent = message;
-      },
+      (message, waiting) => startup.log(message, waiting),
     );
     const commandInput = q("practiceCommand");
     const transcript = q("practiceLinuxTerminal");
@@ -542,10 +543,13 @@ async function launchPractice() {
       }
     };
     practiceTimer = setInterval(() => void pulse(), TICK_MS);
+    startup.finish(true);
     cloudVisited = false;
     selectSurface("fridge");
   } catch {
-    button.textContent = "起動できませんでした。もう一度試す";
+    startup.log("環境を準備できませんでした", "起動できませんでした");
+    startup.finish(false);
+    button.textContent = "もう一度試す";
   } finally {
     button.disabled = false;
     practiceWork = false;

@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { showPracticeStartup } from "./web/practice-startup.js";
+
+const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+const app = read("./web/app.js");
+const runtime = read("./practice/shared-practice.mjs");
+
+function element() {
+  return {
+    hidden: true,
+    textContent: "",
+    children: [],
+    replaceChildren() {
+      this.children.length = 0;
+    },
+    append(...children) {
+      this.children.push(...children);
+    },
+    get firstElementChild() {
+      return { remove: () => this.children.shift() };
+    },
+  };
+}
+
+test("the startup log shows bounded real events, elapsed time, and retry state", () => {
+  const panel = element();
+  const status = element();
+  const time = element();
+  const log = element();
+  const fields = {
+    practiceStartup: panel,
+    practiceStartupStatus: status,
+    practiceStartupTime: time,
+    practiceStartupLog: log,
+  };
+  let now = 0;
+  let tick;
+  let stopped = 0;
+  const document = { getElementById: (id) => fields[id], createElement: element };
+  const timers = {
+    performance: { now: () => now },
+    setInterval(callback) {
+      tick = callback;
+      return 1;
+    },
+    clearInterval() {
+      stopped++;
+    },
+  };
+  const show = () => showPracticeStartup(document, timers);
+
+  const startup = show();
+  assert.equal(panel.hidden, false);
+  for (let i = 0; i < 6; i++) {
+    now = i * 1000;
+    startup.log(`event ${i}`, "waiting");
+  }
+  tick();
+  assert.equal(time.textContent, "経過 0:05");
+  assert.equal(status.textContent, "waiting");
+  assert.equal(log.children.length, 5);
+  assert.equal(log.children[0].children[1], "event 1");
+  assert.equal(log.children[4].children[0].textContent, "0:05");
+  startup.finish(false);
+  assert.equal(panel.hidden, false);
+  assert.equal(stopped, 1);
+  const retry = show();
+  assert.equal(log.children.length, 0);
+  assert.equal(time.textContent, "経過 0:00");
+  retry.finish(true);
+  assert.equal(panel.hidden, true);
+  assert.equal(stopped, 2);
+});
+
+test("the runtime reports only fixed, recognised startup milestones", () => {
+  for (const [name, label] of [
+    ["PRACTICE_ASSETS_COPIED", "演習ファイルの準備が完了"],
+    ["PRACTICE_SIM_WAIT", "シミュレーターの応答を再確認"],
+    ["PRACTICE_SIM_RESPONDED", "シミュレーターの応答を確認"],
+  ]) {
+    assert.ok(runtime.includes(name));
+    assert.ok(runtime.includes(`progress("${label}",`));
+  }
+  assert.match(runtime, /i % 5/);
+  assert.match(app, /環境を立ち上げています/);
+  assert.match(read("./web/index.html"), /id="practiceStartupStatus" role="status"/);
+});

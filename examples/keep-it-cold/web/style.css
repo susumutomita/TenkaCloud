@@ -140,6 +140,14 @@ body[data-play-mode=beginner] #termPanel #output{display:none}
 #openingStory{width:min(660px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;border:0;border-radius:12px;color:var(--fg);background:#181b20;box-shadow:0 20px 70px #000b}
 #openingStory::backdrop{background:#050910cf}
 #openingStory .opening-story{margin:0}
+.practice-startup{margin:.65rem 0 0;padding:.6rem .75rem;border:1px solid var(--line);border-radius:6px;background:#0d151e;font-size:.86rem}
+.practice-startup-status{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.25rem .7rem}
+.practice-startup-time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.practice-startup ol{margin:.35rem 0 0;padding:0;list-style:none;color:var(--muted)}
+.practice-startup li{margin:.22rem 0;line-height:1.35}
+.practice-startup li:last-child{color:var(--fg)}
+.practice-startup time{font-variant-numeric:tabular-nums;margin-inline-end:.45em}
+
 
 .practice-linux{display:block;width:calc(100% - 1.3rem);height:clamp(120px,24vh,240px);margin:.45rem .65rem .65rem;background:#07121b;color:#b6d8e5;font: .88rem/1.5 var(--mono);border:1px solid var(--line);border-radius:4px;padding:.45rem;resize:vertical;overscroll-behavior:auto}
 #practiceSimulatorConsole{color-scheme:light;background:#f2f5f8;color:#0f141a;margin:.55rem .6rem 0;border-radius:6px;padding:.75rem;min-width:0;overflow:visible}
