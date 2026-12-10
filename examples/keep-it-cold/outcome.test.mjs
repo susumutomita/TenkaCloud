@@ -43,11 +43,19 @@ test('the fictional gratin punchline is limited to failing the browser exercise'
 
 test('X share offers only a fixed game URL and public result copy after finishing',()=>{
  assert.equal(resultShareUrl(fresh(),100),null);
- const u=new URL(resultShareUrl({phase:'win',trace:['not shared']},80));
+ const u=new URL(resultShareUrl({phase:'win',t:37,trace:['not shared']},80));
  assert.equal(u.origin+u.pathname,'https://x.com/intent/tweet');
  assert.equal(u.searchParams.get('url'),'https://tenkacloud.com/keep-it-cold/?lang=ja');
- assert.match(u.searchParams.get('text'),/80点/);
+ assert.match(u.searchParams.get('text'),/80点｜クリアタイム 1分06秒/);
  assert.doesNotMatch(u.href,/not.shared/);
  const failed=new URL(resultShareUrl({phase:'fail'},0));
- assert.match(failed.searchParams.get('text'),/次は間に合わせたい/);
+ assert.match(failed.searchParams.get('text'),/0点.*次は間に合わせたい/);
+ assert.doesNotMatch(failed.searchParams.get('text'),/クリアタイム/);
+});
+
+test('clear time comes from the completed run, not the remaining clock',()=>{
+ const s={...fresh(),t:37,phase:'win',score:80};
+ assert.equal(roundSummary(s).clearTime,'1分06秒');
+ assert.equal(roundSummary({...s,t:0}).clearTime,'0分00秒');
+ assert.equal(roundSummary({...s,phase:'fail'}).clearTime,null);
 });
