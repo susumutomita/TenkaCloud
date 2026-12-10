@@ -215,7 +215,20 @@ function main() {
   stampCloudMaster(join(landing, "cloud-master"));
   stampCloudMaster(join(landing, "mail-detective"));
   stampCloudMaster(join(landing, "work-dm"));
-  stageKeepItColdProduction(join(landing, "keep-it-cold"));
+  const pagesInput = process.env.KEEP_IT_COLD_PAGES_INPUT;
+  if (pagesInput) {
+    const packDirectory = join(pagesInput, "release");
+    if (!existsSync(packDirectory)) {
+      throw new Error("Keep It Cold Pages practice archive is missing");
+    }
+    stageKeepItColdProduction(
+      join(landing, "keep-it-cold"),
+      packDirectory,
+      join(pagesInput, "release-sources"),
+    );
+  } else {
+    stageKeepItColdProduction(join(landing, "keep-it-cold"));
+  }
   const mediaVersions = currentMediaVersions();
   for (const name of MEDIA_PAGES) {
     const path = join(landing, name);
