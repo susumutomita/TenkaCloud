@@ -20,6 +20,7 @@ import {
   STAMPED_ASSETS,
   STAMPED_MEDIA,
   stageKeepItCold,
+  stageKeepItColdProduction,
   stampHtml,
   stampMedia,
 } from "./stamp-asset-versions";
@@ -412,6 +413,61 @@ describe("Keep It Cold practice build output", () => {
       stageKeepItCold(destination, join(root, "missing-pack"));
       expect(readFileSync(join(destination, "practice-config.js"), "utf8")).toContain(" = null;");
       expect(existsSync(join(destination, href, "shared-practice.mjs"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("only publishes a runtime with staged, matching corresponding sources", () => {
+    const root = mkdtempSync(join(tmpdir(), "keep-it-cold-release-"));
+    try {
+      const pack = fixture(root);
+      const sources = join(root, "sources");
+      const destination = join(root, "destination");
+      expect(() => stageKeepItColdProduction(destination, pack, sources)).toThrow(/corresponding/);
+      expect(existsSync(join(destination, "practice-config.js"))).toBe(false);
+
+      mkdirSync(sources);
+      const digest = (content: string) => createHash("sha256").update(content).digest("hex");
+      const parts = ["first", "second"];
+      for (const [index, part] of parts.entries()) {
+        writeFileSync(join(sources, `corresponding-sources.part-0${index}`), part);
+      }
+      writeFileSync(
+        join(sources, "SHA256SUMS.parts"),
+        parts
+          .map((part, index) => `${digest(part)}  corresponding-sources.part-0${index}\n`)
+          .join(""),
+      );
+      const sourceHash = digest(parts.join(""));
+      writeFileSync(
+        join(sources, "SHA256SUMS.archive"),
+        `${sourceHash}  corresponding-sources.tar.gz\n`,
+      );
+      const notice = `Corresponding sources: ../../sources/\nSource archive SHA-256: ${sourceHash}\n`;
+      const manifestPath = join(pack, "manifest.json");
+      const hashes: Record<string, string> = JSON.parse(readFileSync(manifestPath, "utf8"));
+      hashes["THIRD_PARTY_NOTICES.txt"] = digest(notice);
+      writeFileSync(join(pack, "THIRD_PARTY_NOTICES.txt"), notice);
+      writeFileSync(manifestPath, JSON.stringify(hashes));
+
+      writeFileSync(join(sources, "corresponding-sources.part-01"), "tampered");
+      expect(() => stageKeepItColdProduction(destination, pack, sources)).toThrow(
+        /checksum mismatch/,
+      );
+      expect(existsSync(join(destination, "practice-config.js"))).toBe(false);
+      writeFileSync(join(sources, "corresponding-sources.part-01"), parts[1] ?? "");
+      stageKeepItColdProduction(destination, pack, sources);
+      expect(readFileSync(join(destination, "practice-config.js"), "utf8")).toContain(
+        "./practice/",
+      );
+      expect(readFileSync(join(destination, "sources", "index.html"), "utf8")).toContain("part-01");
+      expect(
+        readFileSync(join(destination, "sources", "corresponding-sources.part-01"), "utf8"),
+      ).toBe("second");
+      stageKeepItColdProduction(destination, join(root, "absent"), sources);
+      expect(existsSync(join(destination, "sources"))).toBe(false);
+      expect(readFileSync(join(destination, "practice-config.js"), "utf8")).toContain(" = null;");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

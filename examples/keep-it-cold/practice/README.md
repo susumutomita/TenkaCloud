@@ -4,6 +4,27 @@ Practice uses the same kitchen, timer, temperature, and AWS/terminal panels as t
 
 The terminal contains the start-of-incident copy of the controller at `app/index.py` and the exercise logs under `logs/`. Changes are made in the Lambda console, and recovery checks the current revision, the maintained 4°C setpoint, the forwarded measurement, and native defensive settings. This fixture uses a deny-only temporary IAM role policy, not a real or simulated leaked secret. It does not recreate any compromise.
 
+## Production Pages input
+
+The production build reads the verified runtime from `practice/release/` (including its
+`manifest.json`) and the related source archive from `practice/release-sources/`. If the
+runtime is absent, Pages builds the guided mode only. If the runtime is present and its
+source archive or notices are missing or mismatched, the build fails instead of showing
+a broken Practice entry.
+
+For an already verified corresponding-source archive named
+`corresponding-sources.tar.gz`, split it in order into 20 MiB parts named
+`corresponding-sources.part-00`, `corresponding-sources.part-01`, and so on. In the source
+directory, `SHA256SUMS.parts` must list the exact part digests in order and
+`SHA256SUMS.archive` must pin the complete archive. The runtime's
+`THIRD_PARTY_NOTICES.txt` must have the lines `Corresponding sources: ../../sources/`
+and `Source archive SHA-256: <digest>` with the verified full archive digest.
+
+The build serves the checksums, parts and instructions at `/keep-it-cold/sources/` so
+reviewers can reconstruct and check the same archive. Verify the archive contents and
+licences separately before adding the final notices. Checksums do not establish that
+the supplied source is complete.
+
 ## Build and acceptance
 
 - Build the 32-bit guest tools with Go 1.26.3 via `build/build-guest-tools.sh ASSET_DIRECTORY`. The only source of the starter is `guest/seed/controller.py`; the binary and the terminal file come from that same file.

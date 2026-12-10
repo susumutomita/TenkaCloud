@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { readPracticePack } from "./keep-it-cold-practice";
+import { readPracticeSources, writePracticeSources } from "./keep-it-cold-release";
 
 /**
  * landing の HTML が参照する `./styles/main.css?v=…` / `./app.js?v=…` の
@@ -179,13 +180,42 @@ export function stageKeepItCold(
   }
 }
 
+export function stageKeepItColdProduction(
+  destination: string,
+  packDirectory = join(root, "examples/keep-it-cold/practice/release"),
+  sourceDirectory = join(root, "examples/keep-it-cold/practice/release-sources"),
+) {
+  if (!existsSync(packDirectory)) {
+    stageKeepItCold(destination, packDirectory);
+    rmSync(join(destination, "sources"), { recursive: true, force: true });
+    return;
+  }
+  const sources = readPracticeSources(sourceDirectory);
+  const pack = readPracticePack(packDirectory);
+  const notices = pack?.entries.find(([name]) => name === "THIRD_PARTY_NOTICES.txt")?.[1];
+  const notice = notices?.toString("utf8") ?? "";
+  if (
+    notice.includes("not a distribution package") ||
+    notice.includes("Private QA only") ||
+    !notice.split("\n").includes("Corresponding sources: ../../sources/") ||
+    !notice.split("\n").includes(`Source archive SHA-256: ${sources.sha256}`)
+  ) {
+    throw new Error(
+      "Keep It Cold production notices must pin and link to the staged corresponding sources",
+    );
+  }
+  stageKeepItCold(destination, packDirectory);
+  rmSync(join(destination, "sources"), { recursive: true, force: true });
+  writePracticeSources(join(destination, "sources"), sources);
+}
+
 function main() {
   // Version the entire module graph, not just its entry: cached dependencies can otherwise
   // mix incompatible releases. Normalize generated versions before hashing to stay idempotent.
   stampCloudMaster(join(landing, "cloud-master"));
   stampCloudMaster(join(landing, "mail-detective"));
   stampCloudMaster(join(landing, "work-dm"));
-  stageKeepItCold(join(landing, "keep-it-cold"));
+  stageKeepItColdProduction(join(landing, "keep-it-cold"));
   const mediaVersions = currentMediaVersions();
   for (const name of MEDIA_PAGES) {
     const path = join(landing, name);
