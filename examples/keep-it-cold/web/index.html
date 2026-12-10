@@ -18,10 +18,7 @@
    <div class="opening-action">
     <h2 id="openingTitle">寿司ネタを守って！</h2>
     <div id="openingDescription">
-     <p>冷蔵庫の設定温度が<strong>70℃</strong>になってる。</p>
-     <p>このままだと寿司ネタがダメになる。冷蔵庫、見てきてくれる？</p>
-     <p>冷蔵庫はクラウドから設定温度を変えられるぞ！</p>
-     <p>初めてなら、光るボタンを順に押すだけ。文字入力は不要です。</p>
+     <p>冷蔵庫の設定が<strong>70℃</strong>。このままだと寿司ネタがダメになっちゃう！</p>
     </div>
     <button id="startStory" class="primary" type="button" autofocus>冷蔵庫を見に行く</button>
    </div>
@@ -31,10 +28,10 @@
   <div class="fridge-current"><span>🌡 庫内</span><div class="fridge-digits"><strong id="localTemperature">4.7℃</strong><span id="temperatureTrend" role="img" aria-label="横ばい">→</span></div></div>
   <div class="fridge-setting"><span>⚙ 設定</span><strong id="fridgeSetPoint">4℃</strong></div>
   <button id="coolTerminal" type="button" aria-label="冷却用ターミナルを開く">❄ <span>端末へ</span></button>
+  <div class="beginner-action" id="beginnerAction" hidden>
+   <button id="guidedAction" type="button" class="primary"><span id="guideIcon" aria-hidden="true" hidden>❄</span><span id="guideLabel"></span></button>
+  </div>
  </section>
- <div class="beginner-action" id="beginnerAction" hidden>
-  <button id="guidedAction" type="button" class="primary"></button>
- </div>
  <div id="playDeck" class="play-deck" hidden>
   <div id="surfaceTabs" class="surface-tabs" role="tablist" aria-label="競技画面">
    <button id="fridgeTab" data-surface="fridge" type="button" role="tab" aria-controls="kitchenHud" aria-selected="true"><span aria-hidden="true">🧊</span> 冷蔵庫</button>
