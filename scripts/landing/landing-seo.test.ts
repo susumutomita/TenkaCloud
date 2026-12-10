@@ -461,6 +461,20 @@ describe("Keep It Cold practice build output", () => {
       expect(readFileSync(join(destination, "practice-config.js"), "utf8")).toContain(
         "./practice/",
       );
+      const staged = readFileSync(join(destination, "practice-config.js"), "utf8");
+      const candidate = /.\/practice\/[0-9a-f]{20}\//.exec(staged)?.[0];
+      if (!candidate) throw new Error("missing production practice destination");
+      expect(readFileSync(join(destination, candidate, "shared-practice.mjs"), "utf8")).toBe(
+        readFileSync(
+          join(import.meta.dir, "../../examples/keep-it-cold/practice/shared-practice.mjs"),
+          "utf8",
+        ),
+      );
+      expect(readFileSync(join(destination, candidate, "v86.wasm"), "utf8")).toBe("v86.wasm");
+      expect(readFileSync(join(pack, "shared-practice.mjs"), "utf8")).toBe("shared-practice.mjs");
+      writeFileSync(join(pack, "shared-practice.mjs"), "tampered in the pack");
+      expect(() => stageKeepItColdProduction(destination, pack, sources)).toThrow(/integrity/);
+      expect(readFileSync(join(destination, "practice-config.js"), "utf8")).toBe(staged);
       expect(readFileSync(join(destination, "sources", "index.html"), "utf8")).toContain("part-01");
       expect(
         readFileSync(join(destination, "sources", "corresponding-sources.part-01"), "utf8"),
