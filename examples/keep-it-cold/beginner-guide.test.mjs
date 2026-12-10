@@ -46,8 +46,7 @@ test("the three tabs select panels inside the same play deck", () => {
     assert.match(deck, new RegExp(`<button id="${tab}"[^>]*role="tab" aria-controls="${panel}"`));
     assert.match(deck, new RegExp(`id="${panel}"[^>]*role="tabpanel" aria-labelledby="${tab}"`));
   }
-  assert.match(markup, /id="beginnerAction" hidden/);
-  for (const id of ["guidedAction", "mapCloud", "mapDevice", "mapThreat"]) {
+  for (const id of ["sendCold", "mapCloud", "mapDevice", "mapThreat"]) {
     assert.match(markup, new RegExp(`id="${id}"`));
   }
 });
@@ -60,14 +59,16 @@ test("the start briefing is separate from the idle terminal and game clock", () 
   assert.match(markup, /id="matchMetrics" hidden/);
 });
 
-test("the temperature panel contains the emphasized cooling control without a written cue", () => {
+test("the readout is passive and the kitchen owns the one cooling control", () => {
   const markup = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
   const styles = readFileSync(new URL("./web/style.css", import.meta.url), "utf8");
   assert.doesNotMatch(markup, /光るボタンを押して/);
-  assert.match(markup, /id="fridgeReadout"[\s\S]*id="guidedAction"[\s\S]*id="guideIcon"[\s\S]*id="guideLabel"[\s\S]*<\/section>\s*<div id="playDeck"/);
-  assert.match(styles, /#arena\[data-first-cooling\] #guidedAction\{[^}]*background:/);
-  assert.match(styles, /(?:^|\n)#guidedAction\{[^}]*box-shadow:/);
-  assert.match(styles, /@media\(prefers-reduced-motion:no-preference\)\{#guidedAction\{animation:/);
+  const readout = markup.slice(markup.indexOf('id="fridgeReadout"'), markup.indexOf('id="playDeck"'));
+  const kitchen = markup.slice(markup.indexOf('id="kitchenHud"'), markup.indexOf('id="termPanel"'));
+  assert.doesNotMatch(readout, /<button/);
+  assert.match(kitchen, /id="sendCold"[^>]*>[\s\S]*4℃に戻す/);
+  assert.equal(markup.match(/id="sendCold"/g)?.length, 1);
+  assert.match(styles, /#arena\[data-first-cooling\] #sendCold\{[^}]*background:/);
 });
 
 test("first cooling hides competing actions only before the guided recovery", () => {
@@ -79,5 +80,57 @@ test("first cooling hides competing actions only before the guided recovery", ()
   assert.match(app, /toggleAttribute\("data-first-investigation", firstInvestigation\)/);
   assert.match(app, /toggleAttribute\("data-before-recurrence", beforeRecurrence\)/);
   assert.match(styles, /#arena\[data-before-recurrence\] \.workspace\{display:none\}/);
-  assert.match(styles, /#arena\[data-first-cooling\] :is\(#surfaceTabs,#coolTerminal,#start,\.workspace,\.wallet-hud\)\{display:none\}/);
+  assert.match(styles, /#arena\[data-first-cooling\] :is\(#surfaceTabs,#start,\.workspace,\.wallet-hud\)\{display:none\}/);
+});
+
+test("the incident summary shows what changed without disclosing the source", () => {
+  const markup = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("./web/app.js", import.meta.url), "utf8");
+  assert.match(markup, /id="incidentRecord"[\s\S]*?4℃ [\s\S]*?70℃/);
+  assert.doesNotMatch(markup, /sourceClue|→ 🧊/);
+  assert.match(app, /function renderIncidentRecord[\s\S]*?record\.dataset\.incident !== incidentKey/);
+  assert.match(app, /runCommand\(button\.dataset\.readLog, true\);[\s\S]*?renderLogFeedback/);
+  assert.match(app, /isApp \? !repeated && lab\.app : repeated && lab\.ops/);
+});
+
+test("native control ownership works without a flashing proxy button", () => {
+  const app = readFileSync(new URL("./web/app.js", import.meta.url), "utf8");
+  assert.match(app, /q\("sendCold"\)\.hidden = !canCool/);
+  assert.match(app, /selector === "#mapCloud"\) return q\("awsTab"\)/);
+  assert.match(app, /return surfaceTabs\.find\(\(tab\) => tab\.getAttribute\("aria-controls"\) === panel\.id\)/);
+  assert.match(app, /target\?\.setAttribute\("data-guide-target", ""\)/);
+  assert.doesNotMatch(app, /control\.click\(\)|guidedAction|data-guide-cue/);
+});
+
+test("beginner logs have investigation controls only and code repair stays in AWS", () => {
+  const markup = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("./web/app.js", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("./web/style.css", import.meta.url), "utf8");
+  const logs = markup.slice(markup.indexOf('id="termPanel"'), markup.indexOf('id="cloudPanel"'));
+  assert.doesNotMatch(logs, /id="(?:sendCold|editApp|quickCloud)"/);
+  assert.match(styles, /data-play-mode=beginner[^\n]*\.terminal-guide[^\n]*#commandToggle[^\n]*display:none/);
+  assert.match(app, /q\("cloudControls"\)\.append\(q\("sourceWorkspace"\)\)/);
+  assert.match(markup, /id="incidentRecord"/);
+  assert.match(markup, /data-read-log="cat logs\/app\.log"/);
+  assert.match(markup, /data-read-log="cat logs\/aws-changes\.log"/);
+});
+
+test("the beginner presents one alternate zone and avoids duplicate map navigation", () => {
+  const app = readFileSync(new URL("./web/app.js", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("./web/style.css", import.meta.url), "utf8");
+  assert.match(app, /tab\.hidden = tab !== active && tab\.dataset\.surface !== nextByZone\[selection\]/);
+  assert.match(styles, /data-play-mode=beginner[^\n]*#mapCloud,#mapDevice,#mapThreat[^\n]*display:none/);
+  assert.match(styles, /data-needs-containment[^\n]*#cloudFile\{display:none\}/);
+});
+
+test("the two-stage debrief belongs to results and marks incidents not reached", () => {
+  const markup = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("./web/app.js", import.meta.url), "utf8");
+  const outcome = markup.slice(markup.indexOf('<dialog id="roundResult"'));
+  assert.match(outcome, /id="roundDebrief"[^>]* hidden/);
+  assert.match(outcome, /アプリの履歴[\s\S]*AWSの履歴[\s\S]*応急処置/);
+  assert.match(outcome, /id="debriefNotReached"[^>]* hidden>今回は未到達/);
+  const result = app.slice(app.indexOf("function showResult(s)"));
+  assert.match(result, /q\("roundDebrief"\)\.hidden = practiceMode/);
+  assert.match(result, /q\("debriefNotReached"\)\.hidden = s\.checkpoints\.some/);
 });

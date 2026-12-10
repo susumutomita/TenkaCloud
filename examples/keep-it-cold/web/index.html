@@ -27,19 +27,17 @@
  <section id="fridgeReadout" class="fridge-readout" aria-label="冷蔵庫の温度" tabindex="-1" hidden>
   <div class="fridge-current"><span>🌡 庫内</span><div class="fridge-digits"><strong id="localTemperature">4.7℃</strong><span id="temperatureTrend" role="img" aria-label="横ばい">→</span></div></div>
   <div class="fridge-setting"><span>⚙ 設定</span><strong id="fridgeSetPoint">4℃</strong></div>
-  <button id="coolTerminal" type="button" aria-label="冷却用ターミナルを開く">❄ <span>端末へ</span></button>
-  <div class="beginner-action" id="beginnerAction" hidden>
-   <button id="guidedAction" type="button" class="primary"><span id="guideIcon" aria-hidden="true" hidden>❄</span><span id="guideLabel"></span></button>
-  </div>
  </section>
  <div id="playDeck" class="play-deck" hidden>
   <div id="surfaceTabs" class="surface-tabs" role="tablist" aria-label="競技画面">
    <button id="fridgeTab" data-surface="fridge" type="button" role="tab" aria-controls="kitchenHud" aria-selected="true"><span aria-hidden="true">🧊</span> 冷蔵庫</button>
-   <button id="logsTab" data-surface="logs" type="button" role="tab" aria-controls="termPanel" aria-selected="false" tabindex="-1"><span aria-hidden="true">⌕</span> ログ</button>
+   <button id="logsTab" data-surface="logs" type="button" role="tab" aria-controls="termPanel" aria-selected="false" tabindex="-1"><span aria-hidden="true">⌕</span> ログ<span id="newLogSignal" aria-label="新しい記録" hidden>●</span></button>
    <button id="awsTab" data-surface="aws" type="button" role="tab" aria-controls="cloudPanel" aria-selected="false" tabindex="-1"><span aria-hidden="true">☁</span> AWS</button>
   </div>
    <section id="kitchenHud" class="kitchen" role="tabpanel" aria-labelledby="fridgeTab">
     <h2 id="kitchen-title" class="visually-hidden">厨房</h2>
+    <button type="button" id="sendCold" class="primary fridge-cool" hidden><span aria-hidden="true">❄</span> 冷蔵庫を4℃に戻す</button>
+    <p id="fridgeFeedback" class="action-feedback" role="status" hidden></p>
     <div class="kitchen-display">
      <div class="fridge-hud">
       <canvas id="world" aria-hidden="true"></canvas><canvas id="streams" hidden aria-hidden="true"></canvas>
@@ -59,14 +57,16 @@
  <section class="terminal" id="termPanel" role="tabpanel" aria-labelledby="logsTab" hidden>
   <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm">パネルを移動</button></div>
   <div class="terminal-guide"><span id="investigationHint">まず <code>logs</code> で設定変更の記録を探す。ログの場所は <code>ls</code>。</span></div>
-  <button type="button" id="sendCold" class="terminal-cool" aria-label="冷却コマンドを実行" hidden><code>❯ fridge cool 4</code><span>実行 ↵</span></button>
+  <div id="incidentRecord" class="incident-record" hidden>
+   <div><span id="incidentTime"></span> <span>設定温度</span></div>
+   <strong>4℃ <span aria-label="から">→</span> <b>70℃</b></strong>
+  </div>
   <nav class="log-shortcuts" aria-label="ログの場所">
    <button type="button" data-read-log="logs" aria-pressed="false">最近の記録</button>
-   <button type="button" data-read-log="cat logs/app.log" aria-pressed="false">管理アプリ</button>
-   <button type="button" data-read-log="cat logs/aws-changes.log" aria-pressed="false">運用の変更履歴</button>
+   <button type="button" data-read-log="cat logs/app.log" aria-pressed="false"><span aria-hidden="true">💻</span> アプリ</button>
+   <button type="button" data-read-log="cat logs/aws-changes.log" aria-pressed="false"><span aria-hidden="true">☁</span> AWS</button>
   </nav>
-  <button type="button" id="editApp" hidden><code>app/query.js</code> を開く</button>
-  <button type="button" id="quickCloud" hidden>AWS演習コンソールで対応</button>
+  <div id="logFeedback" class="action-feedback log-finding" role="status" hidden></div>
   <div id="output" tabindex="-1" role="log" aria-label="ターミナルの出力"></div>
   <button type="button" id="commandToggle" aria-expanded="false" aria-controls="consoleForm">コマンドを入力</button>
   <form id="consoleForm"><label for="consoleInput">❯</label><input id="consoleInput" aria-label="調査コマンド" aria-controls="completions" aria-autocomplete="list" placeholder="help" autocomplete="off" spellcheck="false" autocapitalize="off"><button type="submit">実行</button></form>
@@ -76,15 +76,16 @@
    <textarea id="sourceEditor" rows="6" spellcheck="false" autocapitalize="off"></textarea>
    <div class="source-actions">
     <button type="button" id="chooseBound">修正案を入れる</button>
-    <button type="button" id="deployFile"><code>./deploy.sh</code> を実行</button>
+    <button type="button" id="deployFile">修正版を反映</button>
    </div>
   </section>
 
  </section>
    <section class="sidebar-panel instrument" id="cloudPanel" role="tabpanel" aria-labelledby="awsTab" hidden>
     <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span></div>
-    <div id="labSignIn"><p>競技チームに割り当てられた模擬環境です。実AWSの資格情報は使いません。</p><button type="button" class="primary" id="labLogin">演習アカウントでログイン</button></div>
+    <div id="labSignIn"><span class="tag">模擬環境</span><button type="button" class="primary" id="labLogin" aria-label="演習アカウントでログイン">ログイン</button></div>
     <div id="cloudControls" hidden>
+     <p id="cloudFeedback" class="action-feedback" role="status" hidden></p>
      <p id="investigationStatus">ターミナルで調査すると対応先を絞れます。</p>
      <div class="controls">
       <button type="button" id="cloudFile" hidden>アプリのコードを開く</button>
@@ -139,9 +140,25 @@
   <dl class="outcome-metrics">
    <div><dt aria-label="営業損失">💰</dt><dd id="roundCashLoss"></dd></div>
    <div><dt>演習得点</dt><dd id="roundScore"></dd></div>
+   <div id="roundTimeMetric" hidden><dt>クリアタイム</dt><dd id="roundTime"></dd></div>
    <div><dt aria-label="食材廃棄">🧊 ✕</dt><dd id="roundWaste"></dd></div>
    <div><dt aria-label="注文取消">🧾 ✕</dt><dd id="roundCancelled"></dd></div>
   </dl>
+  <section id="roundDebrief" class="round-debrief" aria-labelledby="debriefTitle" hidden>
+   <h3 id="debriefTitle">何が起きた？</h3>
+   <ol>
+    <li>
+     <h4>アプリの履歴：なぜ70℃に？</h4>
+     <p>在庫検索の入力が、データベースへの命令として扱われ、設定が4℃から70℃に変わりました。これがSQLインジェクションです。</p>
+    </li>
+    <li>
+     <h4>AWSの履歴：なぜまた70℃に？</h4>
+     <span id="debriefNotReached" class="tag" hidden>今回は未到達</span>
+     <p>公開されていた保管場所に更新用の鍵があり、その鍵で、直したはずのアプリが書き換えられました。</p>
+    </li>
+   </ol>
+   <p class="debrief-takeaway"><strong>4℃に戻すのは応急処置。</strong> アプリを直すだけでなく、公開を止めて、漏れた鍵を無効にするまでが再発防止です。</p>
+  </section>
   <ul id="roundChecks"></ul>
   <p class="outcome-next">次は実際のAWSで。同じ事件を、AWSの設定を直しながら学ぶ演習は準備中です。</p>
   <div class="outcome-actions"><a id="openPractice" class="outcome-share" hidden>実践モードへ</a><a id="shareFridgeResult" class="outcome-share" target="_blank" rel="noopener noreferrer">Xで共有</a><form method="dialog"><button type="submit">盤面を見る</button></form><button id="playAgain" class="primary" type="button">もう一度遊ぶ</button></div>

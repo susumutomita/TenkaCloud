@@ -20,6 +20,14 @@ let practiceSession,
   practiceWork,
   practiceTimer,
   cloudVisited = false;
+if (!practiceMode) {
+  document.body.dataset.playMode = "beginner";
+  q("cloudControls").append(q("sourceWorkspace"));
+  terminal.querySelector("h2").textContent = "温度が変わった記録";
+  terminal.querySelector('[data-read-log="cat logs/app.log"]').textContent = "アプリの履歴を見る";
+  terminal.querySelector('[data-read-log="cat logs/aws-changes.log"]').textContent =
+    "AWSの履歴を見る";
+}
 const surfaceTabs = [...q("surfaceTabs").querySelectorAll('[role="tab"]')];
 function selectSurface(name, focus = false) {
   for (const tab of surfaceTabs) {
@@ -35,19 +43,21 @@ function selectSurface(name, focus = false) {
   }
   renderGuide();
 }
-for (const [index, tab] of surfaceTabs.entries()) {
+for (const tab of surfaceTabs) {
   tab.addEventListener("click", () => selectSurface(tab.dataset.surface));
   tab.addEventListener("keydown", (event) => {
-    const last = surfaceTabs.length - 1;
+    const visibleTabs = surfaceTabs.filter((candidate) => candidate.getClientRects().length > 0);
+    const active = visibleTabs.indexOf(tab);
+    const last = visibleTabs.length - 1;
     const next = {
-      ArrowRight: index === last ? 0 : index + 1,
-      ArrowLeft: index === 0 ? last : index - 1,
+      ArrowRight: active === last ? 0 : active + 1,
+      ArrowLeft: active === 0 ? last : active - 1,
       Home: 0,
       End: last,
     }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    selectSurface(surfaceTabs[next].dataset.surface, true);
+    selectSurface(visibleTabs[next].dataset.surface, true);
   });
 }
 const buttons = [...document.querySelectorAll("[data-act]")];
@@ -65,6 +75,13 @@ function tag(id, text, tone = "") {
   if (n.textContent !== String(text)) n.textContent = text;
   n.dataset.tone = tone;
 }
+// One consequence, next to the control that caused it. Never lock play behind the explanation.
+function actionFeedback(id, message, tone = "good") {
+  if (practiceMode) return;
+  const notice = q(id);
+  tag(id, message, tone);
+  notice.hidden = !message;
+}
 function print(text, tone = "") {
   const out = q("output"),
     row = document.createElement("div");
@@ -73,6 +90,7 @@ function print(text, tone = "") {
   out.append(row);
   if (out.children.length > 85) out.firstElementChild.remove();
   out.scrollTop = out.scrollHeight;
+  return row;
 }
 function actionDisabled(action) {
   if (!playing() || !mayAct(lab, action)) return true;
@@ -87,7 +105,7 @@ function actionDisabled(action) {
 }
 function controls() {
   if (practiceMode) {
-    q("beginnerAction").hidden = true;
+    q("sendCold").hidden = true;
     return;
   }
   q("labSignIn").hidden = lab.login;
@@ -95,8 +113,6 @@ function controls() {
   q("labLogin").disabled = !playing();
   q("cloudFile").hidden =
     !playing() || !lab.app || (state.appPolicy === "restricted" && !state.lambdaDrift);
-  q("editApp").hidden = q("cloudFile").hidden;
-  q("quickCloud").hidden = !(lab.app || lab.ops) || !playing();
   tag("labSession", lab.login ? "模擬セッション" : "未ログイン", lab.login ? "good" : "");
   renderCue();
   tag(
@@ -119,7 +135,6 @@ function renderActionButtons() {
 function renderCue() {
   const cue = nextSurface(state, lab);
   const canCool = playing() && state.target !== 4;
-  q("coolTerminal").hidden = !canCool;
   q("sendCold").hidden = !canCool;
   const write = latestWrite(state);
   q("mapThreat").hidden =
@@ -136,6 +151,51 @@ function guideStep() {
     sourceReady: sourceMode(q("sourceEditor").value) === "bound-parameters",
   });
 }
+let highlightedControl;
+function nextGuideControl(selector) {
+  if (selector === "#mapCloud") return q("awsTab");
+  if (selector === "#editApp") selector = "#cloudFile";
+  const control = document.querySelector(selector);
+  const panel = control?.closest('[role="tabpanel"]');
+  if (!panel?.hidden) return control;
+  return surfaceTabs.find((tab) => tab.getAttribute("aria-controls") === panel.id);
+}
+function renderIncidentRecord(beforeRecurrence) {
+  const recurrence = state.checkpoints.find((entry) => entry.stage === "automation");
+  const record = q("incidentRecord");
+  record.hidden = practiceMode || !playing();
+  if (!record.hidden) {
+    const incidentTick = recurrence?.t ?? 0;
+    const incidentKey = recurrence ? "recurrence" : "opening";
+    if (record.dataset.incident !== incidentKey) {
+      record.dataset.incident = incidentKey;
+      for (const button of terminal.querySelectorAll("[data-read-log]"))
+        button.setAttribute("aria-pressed", "false");
+      actionFeedback("logFeedback", "");
+    }
+    tag("incidentTime", clock(Math.floor((incidentTick * TICK_MS) / 1000)));
+  } else {
+    delete record.dataset.incident;
+  }
+  q("newLogSignal").hidden = practiceMode || !playing() || beforeRecurrence || lab.ops;
+}
+function renderBeginnerNavigation(beforeRecurrence, selector) {
+  if (practiceMode) return;
+  const active = surfaceTabs.find((tab) => tab.getAttribute("aria-selected") === "true");
+  const selection = active.dataset.surface;
+  const containment = !beforeRecurrence && (!state.bucketPrivate || state.opsPolicy !== "scoped");
+  q("arena").toggleAttribute("data-needs-containment", containment);
+  const hasEvidence = beforeRecurrence ? lab.app : lab.ops;
+  const needsCoolingAfterRepair =
+    beforeRecurrence && state.appPolicy === "restricted" && state.target !== 4;
+  const nextByZone = {
+    fridge: selector === "[data-act='check']" ? "aws" : "logs",
+    logs: hasEvidence && !needsCoolingAfterRepair ? "aws" : "fridge",
+    aws: selector === "#sendCold" || needsCoolingAfterRepair ? "fridge" : "logs",
+  };
+  for (const tab of surfaceTabs)
+    tab.hidden = tab !== active && tab.dataset.surface !== nextByZone[selection];
+}
 function renderGuide() {
   const step = practiceMode ? null : guideStep();
   const firstCooling = step?.[0] === "#sendCold" && !state.localReset;
@@ -148,30 +208,19 @@ function renderGuide() {
   arena.toggleAttribute("data-first-cooling", firstCooling);
   arena.toggleAttribute("data-first-investigation", firstInvestigation);
   arena.toggleAttribute("data-before-recurrence", beforeRecurrence);
-  q("beginnerAction").hidden = !step;
-  q("guideIcon").hidden = !firstCooling && !firstInvestigation;
-  if (step) {
-    tag("guideIcon", firstCooling ? "❄" : "⌕");
-    let label = step[1];
-    if (firstCooling) label = "冷蔵庫を冷やす";
-    else if (firstInvestigation) label = "温度が変わった記録を見る";
-    tag("guideLabel", label);
-  }
+  const selector = step?.[0];
+  const target = selector ? nextGuideControl(selector) : null;
+  renderBeginnerNavigation(beforeRecurrence, selector);
+  renderIncidentRecord(beforeRecurrence);
+  const editOpen = !q("sourceWorkspace").hidden;
+  q("cloudFile").toggleAttribute("data-edit-open", editOpen);
+  q("deployFile").hidden =
+    !practiceMode && editOpen && sourceMode(q("sourceEditor").value) !== "bound-parameters";
+  if (highlightedControl === target) return;
+  highlightedControl?.removeAttribute("data-guide-target");
+  target?.setAttribute("data-guide-target", "");
+  highlightedControl = target;
 }
-q("guidedAction").addEventListener("click", () => {
-  const step = guideStep();
-  if (!step) return;
-  const control = document.querySelector(step[0]);
-  if (!control || control.disabled) return;
-  const panel = control.closest('[role="tabpanel"]');
-  if (panel?.hidden) {
-    const tab = surfaceTabs.find((item) => item.getAttribute("aria-controls") === panel.id);
-    if (tab) selectSurface(tab.dataset.surface);
-  }
-  if (control.closest("[hidden]")) return;
-  control.click();
-  renderGuide();
-});
 function openPanel(which) {
   selectSurface(which === "cloud" ? "aws" : "fridge");
 }
@@ -310,6 +359,28 @@ function renderTemperature(previous, current) {
   q("temperatureTrend").setAttribute("aria-label", direction[1]);
   tag("terminalDegrees", `🌡 ${displayed}℃`, tone);
 }
+function renderActionFeedback(was, s) {
+  if (was.phase !== "running" || s.phase !== "running") return;
+  const recurring =
+    !was.checkpoints.some((entry) => entry.stage === "automation") &&
+    s.checkpoints.some((entry) => entry.stage === "automation");
+  if (recurring) {
+    actionFeedback("cloudFeedback", "");
+    actionFeedback("logFeedback", "");
+    actionFeedback("fridgeFeedback", "また70℃に。今度はどこから？ ログに新しい記録がある。", "bad");
+  } else if (was.target !== 4 && s.target === 4 && s.localReset) {
+    actionFeedback(
+      "fridgeFeedback",
+      s.appPolicy !== "restricted" || s.lambdaDrift || s.opsPolicy !== "scoped"
+        ? "設定を4℃に戻した。次はログで、誰が温度を変えたか調べよう。"
+        : "設定を4℃に戻した。庫内が冷え始める。",
+    );
+  }
+  if (!was.bucketPrivate && s.bucketPrivate)
+    actionFeedback("cloudFeedback", "ファイルの公開を止めた。手に渡ったキーはまだ使える。");
+  if (was.opsPolicy !== "scoped" && s.opsPolicy === "scoped")
+    actionFeedback("cloudFeedback", "古いキーを無効にした。これ以上はそのキーで変更できない。");
+}
 function render(s) {
   const was = state;
   state = s;
@@ -325,6 +396,7 @@ function render(s) {
   const x = connectionReadout(s);
   tag("fridgeSetPoint", x.setPoint, s.target !== 4 ? "bad" : "");
   renderTemperature(was, s);
+  renderActionFeedback(was, s);
   tag("kitchenTemperature", x.kitchen, x.monitoring ? "good" : "bad");
   tag("kitchenEffect", x.sampleLabel, x.monitoring ? "good" : "bad");
   tag("timer", clock(secondsRemaining(s.t)));
@@ -377,6 +449,7 @@ function launch() {
   q("chatHistory").setAttribute("aria-expanded", "false");
   q("sourceEditor").value = originalSource;
   q("sourceWorkspace").hidden = true;
+  for (const id of ["fridgeFeedback", "logFeedback", "cloudFeedback"]) actionFeedback(id, "");
   q("mapWrite").open = false;
   q("consoleInput").value = "";
   refreshCompletions();
@@ -500,10 +573,8 @@ function showFridge() {
 }
 q("mapCloud").addEventListener("click", () => selectSurface("aws", true));
 q("mapDevice").addEventListener("click", () => selectSurface("fridge", true));
-q("coolTerminal").addEventListener("click", () => selectSurface("logs", true));
 q("sendCold").addEventListener("click", () => {
-  runCommand("fridge cool 4");
-  q("output").focus({ preventScroll: true });
+  if (!practiceMode && playing() && state.target !== 4) send("local-cool");
 });
 q("mapThreat").addEventListener("click", () => jumpToLogs(latestWrite(state)?.id));
 q("chatHistory").addEventListener("click", () => {
@@ -517,7 +588,7 @@ q("labLogin").addEventListener("click", () => {
   if (!playing()) return;
   lab.login = true;
   controls();
-  print("AWS演習コンソール：模擬チームセッション開始。", "good");
+  actionFeedback("cloudFeedback", "演習用のAWSにログインした。ここから設定を直せる。");
 });
 for (const b of buttons)
   b.addEventListener("click", () => {
@@ -584,27 +655,51 @@ function jumpToLogs(eventKey) {
 }
 q("mapWriteLogs").addEventListener("click", () => jumpToLogs(latestWrite(state)?.id));
 function editSource() {
-  selectSurface("logs", true);
   q("sourceWorkspace").hidden = false;
+  q("cloudFeedback").hidden = true;
   renderGuide();
+  q("chooseBound").focus({ preventScroll: true });
+  q("chooseBound").scrollIntoView({ block: "nearest" });
 }
 q("cloudFile").addEventListener("click", editSource);
-q("editApp").addEventListener("click", editSource);
 q("chooseBound").addEventListener("click", () => {
   q("sourceEditor").value = patchedSource;
+  actionFeedback(
+    "cloudFeedback",
+    "検索語を命令として扱わない直し方に変えた。まだ反映はしていない。",
+  );
   renderGuide();
+  q("deployFile").focus({ preventScroll: true });
 });
 q("sourceEditor").addEventListener("input", renderGuide);
 q("deployFile").addEventListener("click", () => runCommand("./deploy.sh"));
-q("quickCloud").addEventListener("click", () => {
-  openPanel("cloud");
-});
+function renderLogFeedback(isApp) {
+  const repeated = state.checkpoints.some((entry) => entry.stage === "automation");
+  const title = isApp ? "アプリの履歴" : "AWSの履歴";
+  const found = isApp ? !repeated && lab.app : repeated && lab.ops;
+  let evidence = "この時刻に該当する変更はありません。";
+  if (found) {
+    evidence = isApp
+      ? "在庫を検索しただけなのに、冷蔵庫の設定が70℃に変わった。"
+      : "古いデプロイ用キーで、冷蔵庫を操作するLambdaが書き換えられた。";
+  }
+  const line = document.createElement("p");
+  line.textContent = evidence;
+  const heading = document.createElement("strong");
+  heading.textContent = `${q("incidentTime").textContent} ｜ ${title}`;
+  const feedback = q("logFeedback");
+  feedback.dataset.tone = found ? "good" : "";
+  feedback.replaceChildren(heading, line);
+  feedback.hidden = false;
+}
 for (const button of document.querySelectorAll("[data-read-log]")) {
   button.addEventListener("click", () => {
     for (const b of document.querySelectorAll("[data-read-log]"))
       b.setAttribute("aria-pressed", String(b === button));
     if (compactKeyboard.matches) showCommand(false);
     runCommand(button.dataset.readLog, true);
+    if (!practiceMode && playing() && button.dataset.readLog !== "logs")
+      renderLogFeedback(button.dataset.readLog === "cat logs/app.log");
   });
 }
 q("consoleForm").addEventListener("submit", (e) => {
@@ -654,6 +749,7 @@ function commandDeploy() {
   q("sourceWorkspace").hidden = true;
   renderGuide();
   print("Lambdaを更新しました（模擬）", "good");
+  actionFeedback("cloudFeedback", "修正を反映した。アプリから勝手に書き換えられる穴を塞いだ。");
 }
 function commandEvent(raw) {
   const id = raw.trim().split(/\s+/).at(-1).toUpperCase();
@@ -705,7 +801,12 @@ function commandEvidence(command) {
     print("AWSの変更履歴：今回のインシデントにひもづく記録はまだありません。");
     return;
   }
-  for (const row of inspect(state, command)) print(row);
+  for (const row of inspect(state, command)) {
+    const line = print(row);
+    if (command === "app" && !lab.app && row.includes("｜データベース｜")) {
+      line.setAttribute("data-guide-evidence", "");
+    }
+  }
   lab[command] = true;
   controls();
   tag(
@@ -723,7 +824,7 @@ function runCommand(raw, replace = false) {
     q("output").replaceChildren();
     return;
   }
-  print("❯ " + raw);
+  if (practiceMode || !replace) print("❯ " + raw);
   switch (command) {
     case "cool":
       commandCool();
@@ -796,6 +897,10 @@ function showResult(s) {
   tag("roundResultSummary", info.message);
   tag("roundCashLoss", yen(lunchLoss(s).total));
   tag("roundScore", `${info.points}点`);
+  q("roundTimeMetric").hidden = info.clearTime === null;
+  tag("roundTime", info.clearTime ?? "");
+  q("roundDebrief").hidden = practiceMode;
+  q("debriefNotReached").hidden = s.checkpoints.some((entry) => entry.stage === "automation");
   tag("roundWaste", `${s.lost}食分`);
   tag("roundCancelled", `${s.missed}食`);
   q("roundChecks").replaceChildren(

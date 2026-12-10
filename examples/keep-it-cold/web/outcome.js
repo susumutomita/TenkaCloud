@@ -4,6 +4,12 @@ export function secondsRemaining(tick) {
   return Math.ceil((Math.max(0, LIMIT - tick) * TICK_MS) / 1000);
 }
 
+function clearTime(s) {
+  if (s.phase !== "win") return null;
+  const seconds = Math.floor((s.t * TICK_MS) / 1000);
+  return `${Math.floor(seconds / 60)}分${String(seconds % 60).padStart(2, "0")}秒`;
+}
+
 function recoveredService(s) {
   const measured = s.twoRounds ? s.target === 4 : s.temp <= COLD && s.freezer <= -12;
   return s.verified && s.mode === "open" && !s.awaitingSample && measured;
@@ -25,6 +31,7 @@ export function roundSummary(s) {
     title: win ? "営業を守った" : failedTitle,
     message: win ? "厨房へ温度が届き、正規の担当者だけが操作できる状態に戻しました。" : failure,
     points: win ? s.score : 0,
+    clearTime: clearTime(s),
     checks: [
       ...(s.twoRounds
         ? [
@@ -62,8 +69,10 @@ export function connectionReadout(s) {
 export function resultShareUrl(s, points) {
   if (s.phase !== "win" && s.phase !== "fail") return null;
   const intent = new URL("https://x.com/intent/tweet");
-  const result =
-    s.phase === "win" ? `営業を守った！ (${points}点)` : "営業を守れなかった。次は間に合わせたい。";
+  const time = clearTime(s);
+  const result = time
+    ? `営業を守った！ ${points}点｜クリアタイム ${time}`
+    : `営業を守れなかった（${points}点）。次は間に合わせたい。`;
   intent.searchParams.set("text", `TenkaCloud「冷蔵庫を守れ」｜${result} #TenkaCloud`);
   intent.searchParams.set("url", "https://tenkacloud.com/keep-it-cold/?lang=ja");
   return intent.href;
