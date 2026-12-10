@@ -17,13 +17,14 @@ export function mountPracticeTools(document) {
     "consoleForm",
     "completions",
     "sourceWorkspace",
-    "editApp",
-    "quickCloud",
     "labSignIn",
     "cloudControls",
   ].map(required);
-  const guide = document.getElementById("beginnerAction");
-  if (guide) replaced.push(guide);
+  // The current app editor lives under cloudControls, which is replaced as a unit.
+  for (const id of ["logFeedback", "incidentRecord"]) {
+    const element = document.getElementById(id);
+    if (element) replaced.push(element);
+  }
   const serial = document.createElement("textarea");
   const consoleRoot = document.createElement("div");
   serial.id = "practiceLinuxTerminal";

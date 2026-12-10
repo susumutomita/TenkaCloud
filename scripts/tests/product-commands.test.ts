@@ -97,7 +97,11 @@ test("retired demo and test-root targets are removed without dropping root or se
   };
   expect(pkg.scripts.test).toContain("bun run test:root");
   expect(pkg.scripts["test:root"]).toBe(
-    "bun run test:scripts && bun run test:authoring && bun run test:host",
+    "bun run test:scripts && bun run test:authoring && bun run test:host && bun run test:keep-it-cold",
+  );
+
+  expect(pkg.scripts["test:keep-it-cold"]).toBe(
+    "node --test examples/keep-it-cold/*.test.mjs examples/keep-it-cold/practice/*.test.mjs",
   );
   expect(pkg.scripts["test:scripts"]).toContain("./scripts/security/*.test.ts");
   expect(
