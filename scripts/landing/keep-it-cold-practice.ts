@@ -84,7 +84,29 @@ export function readPracticePack(dir: string) {
     }
     return [name, bytes] as const;
   });
+  return fingerprintPracticeFiles(entries);
+}
+
+// Use the checked-in, unbundled first-party startup module with the verified
+// native artifacts. Cache keys cover precisely the bytes served.
+function fingerprintPracticeFiles(entries: readonly (readonly [string, Buffer])[]) {
   const fingerprint = createHash("sha256");
-  for (const name of practiceFiles) fingerprint.update(`${name}: ${String(hashes[name])}\n`);
+  for (const [name, bytes] of entries) fingerprint.update(`${name}: ${sha256(bytes)}\n`);
   return { entries, id: fingerprint.digest("hex").slice(0, 20) };
+}
+
+export function withPracticeLauncher(
+  pack: NonNullable<ReturnType<typeof readPracticePack>>,
+  launcher: Buffer,
+) {
+  if (launcher.length < 1 || launcher.length > maxAssetBytes) {
+    throw new Error("Keep It Cold practice launcher is outside the asset size limit");
+  }
+  const entries = pack.entries.map(
+    ([name, bytes]) => [name, name === "shared-practice.mjs" ? launcher : bytes] as const,
+  );
+  if (entries.reduce((total, [, bytes]) => total + bytes.length, 0) > maxPackBytes) {
+    throw new Error("Keep It Cold practice launch pack exceeds the total size limit");
+  }
+  return fingerprintPracticeFiles(entries);
 }

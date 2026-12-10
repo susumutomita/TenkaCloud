@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
-import { readPracticePack } from "./keep-it-cold-practice";
+import { readPracticePack, withPracticeLauncher } from "./keep-it-cold-practice";
 import { readPracticeSources, writePracticeSources } from "./keep-it-cold-release";
 
 /**
@@ -155,7 +155,10 @@ export function stageKeepItCold(
   destination: string,
   packDirectory = join(root, "examples/keep-it-cold/practice/release"),
 ) {
-  const pack = readPracticePack(packDirectory);
+  stageVerifiedKeepItCold(destination, readPracticePack(packDirectory));
+}
+
+function stageVerifiedKeepItCold(destination: string, pack: ReturnType<typeof readPracticePack>) {
   const practiceHref = pack ? `./practice/${pack.id}/` : null;
   const source = join(root, "examples/keep-it-cold/web");
   const files = {
@@ -204,7 +207,11 @@ export function stageKeepItColdProduction(
       "Keep It Cold production notices must pin and link to the staged corresponding sources",
     );
   }
-  stageKeepItCold(destination, packDirectory);
+  if (!pack) throw new Error("Keep It Cold practice pack disappeared during verification");
+  // The pin and corresponding-source checks above cover all packaged artifacts.
+  // Serve only this unbundled first-party module from the same commit as the game.
+  const launcher = readFileSync(join(root, "examples/keep-it-cold/practice/shared-practice.mjs"));
+  stageVerifiedKeepItCold(destination, withPracticeLauncher(pack, launcher));
   rmSync(join(destination, "sources"), { recursive: true, force: true });
   writePracticeSources(join(destination, "sources"), sources);
 }
