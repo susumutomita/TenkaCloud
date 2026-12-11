@@ -40,10 +40,7 @@ function selectSurface(name, focus = false) {
     q(tab.getAttribute("aria-controls")).hidden = !selected;
     if (selected && focus) tab.focus({ preventScroll: true });
   }
-  if (name === "aws") {
-    cloudVisited = true;
-    if (practiceMode) practiceSession?.openConsole();
-  }
+  if (name === "aws") cloudVisited = true;
   renderGuide();
 }
 for (const tab of surfaceTabs) {
@@ -476,6 +473,11 @@ function openStory() {
 }
 q("reopenStory").addEventListener("click", openStory);
 q("playAgain").addEventListener("click", launch);
+for (const id of ["closeRoundResult", "viewRoundBoard"]) {
+  q(id).addEventListener("click", () => {
+    if (result.open) result.close();
+  });
+}
 function updatePracticeSetpoint(snapshot) {
   if (snapshot.Setpoint !== "4" && snapshot.Setpoint !== "70") return;
   const target = Number(snapshot.Setpoint);

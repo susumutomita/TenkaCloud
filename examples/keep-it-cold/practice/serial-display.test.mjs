@@ -24,3 +24,29 @@ test("serial displays fragmented Japanese UTF-8 and clears bootstrap output", ()
   handle.stop();
   assert.equal(push, undefined);
 });
+
+test("new output keeps the reader's scroll position and leaves a single live prompt", () => {
+  let push;
+  const frames = [];
+  const vm = { add_listener(_, callback) { push = callback; } };
+  const display = { value: "", scrollTop: 0, scrollHeight: 240, clientHeight: 120 };
+  attachSerialDisplay(vm, display, (callback) => frames.push(callback));
+  const send = (text) => {
+    for (const byte of new TextEncoder().encode(text)) push(byte);
+    frames.shift()();
+  };
+
+  send("first response\r\n~% ");
+  assert.equal(display.value, "first response");
+  assert.equal(display.scrollTop, 240);
+
+  display.scrollTop = 35;
+  send("ls\r\napp bin logs\r\n~% ");
+  assert.equal(display.scrollTop, 35);
+  assert.match(display.value, /~% ls\r\napp bin logs$/u);
+
+  display.scrollTop = 120;
+  send("ls -al\r\nsecond response\r\n~% ");
+  assert.equal(display.scrollTop, 240);
+  assert.match(display.value, /second response$/u);
+});

@@ -210,9 +210,11 @@ export function stageKeepItColdProduction(
   }
   if (!pack) throw new Error("Keep It Cold practice pack disappeared during verification");
   // The pin and corresponding-source checks above cover all packaged artifacts.
-  // Serve only this unbundled first-party module from the same commit as the game.
-  const launcher = readFileSync(join(root, "examples/keep-it-cold/practice/shared-practice.mjs"));
-  stageVerifiedKeepItCold(destination, withPracticeLauncher(pack, launcher));
+  // Keep the two unbundled first-party terminal UI modules in sync with the game.
+  const practice = join(root, "examples/keep-it-cold/practice");
+  const launcher = readFileSync(join(practice, "shared-practice.mjs"));
+  const serialDisplay = readFileSync(join(practice, "serial-display.mjs"));
+  stageVerifiedKeepItCold(destination, withPracticeLauncher(pack, launcher, serialDisplay));
   rmSync(join(destination, "sources"), { recursive: true, force: true });
   writePracticeSources(join(destination, "sources"), sources);
 }

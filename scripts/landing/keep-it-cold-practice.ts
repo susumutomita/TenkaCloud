@@ -98,13 +98,18 @@ function fingerprintPracticeFiles(entries: readonly (readonly [string, Buffer])[
 export function withPracticeLauncher(
   pack: NonNullable<ReturnType<typeof readPracticePack>>,
   launcher: Buffer,
+  serialDisplay: Buffer,
 ) {
-  if (launcher.length < 1 || launcher.length > maxAssetBytes) {
-    throw new Error("Keep It Cold practice launcher is outside the asset size limit");
+  for (const bytes of [launcher, serialDisplay]) {
+    if (bytes.length < 1 || bytes.length > maxAssetBytes) {
+      throw new Error("Keep It Cold practice UI module is outside the asset size limit");
+    }
   }
-  const entries = pack.entries.map(
-    ([name, bytes]) => [name, name === "shared-practice.mjs" ? launcher : bytes] as const,
-  );
+  const entries = pack.entries.map(([name, bytes]) => {
+    if (name === "shared-practice.mjs") return [name, launcher] as const;
+    if (name === "serial-display.mjs") return [name, serialDisplay] as const;
+    return [name, bytes] as const;
+  });
   if (entries.reduce((total, [, bytes]) => total + bytes.length, 0) > maxPackBytes) {
     throw new Error("Keep It Cold practice launch pack exceeds the total size limit");
   }

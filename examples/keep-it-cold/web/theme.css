@@ -72,3 +72,41 @@ button:hover:not(:disabled) { background: var(--surface-subtle); border-color: v
 .map-marker b { color: #ecf3f8; }
 .map-channel[data-flow=threat] { --c: #ff667b; }
 .map-channel[data-flow=blocked] { --c: #ffb971; }
+
+/* The game scrolls as a document, independently of the transcript. */
+html { overflow-y: scroll; scrollbar-gutter: stable; }
+.practice-shell {
+  margin: .45rem .65rem .65rem;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+}
+.practice-shell .practice-linux {
+  display: block;
+  width: 100%;
+  height: clamp(104px, 20dvh, 200px);
+  margin: 0;
+  border: 0;
+  background: transparent;
+  resize: none;
+  border-radius: 6px 6px 0 0;
+  overflow-y: auto;
+}
+.practice-shell .practice-shell-form {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: 0;
+  padding: .32rem .55rem;
+  border-top: 1px solid var(--line);
+}
+.practice-shell-prompt { color: var(--fg); font: 700 1rem var(--mono); }
+.practice-shell .practice-shell-form input { flex: 1; min-width: 0; }
+.practice-console-home { padding: .4rem; }
+.practice-console-home h3 { margin: .1rem 0 .65rem; }
+.practice-service-link { min-width: 8rem; min-height: 44px; text-align: start; }
+#practiceSimulatorConsole > button { margin-bottom: .5rem; }
+.round-result-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+#closeRoundResult { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.4rem; }
+.outcome-actions { flex-wrap: wrap; }

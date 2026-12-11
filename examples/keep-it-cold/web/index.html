@@ -141,7 +141,7 @@
   </aside>
  </div>
  <dialog id="roundResult" aria-labelledby="roundResultTitle">
-  <div class="eyebrow">演習結果</div>
+  <div class="round-result-header"><div class="eyebrow">演習結果</div><button id="closeRoundResult" type="button" aria-label="演習結果を閉じる">×</button></div>
   <h2 id="roundResultTitle"></h2>
   <p id="roundResultSummary"></p>
   <dl class="outcome-metrics">
@@ -168,7 +168,7 @@
   </section>
   <ul id="roundChecks"></ul>
   <p id="practiceNext" class="outcome-next" hidden></p>
-  <div class="outcome-actions"><a id="openPractice" class="outcome-share" hidden>実践モードへ</a><a id="shareFridgeResult" class="outcome-share" target="_blank" rel="noopener noreferrer">Xで共有</a><form method="dialog"><button type="submit">盤面を見る</button></form><button id="playAgain" class="primary" type="button">もう一度遊ぶ</button></div>
+  <div class="outcome-actions"><a id="openPractice" class="outcome-share" hidden>実践モードへ</a><a id="shareFridgeResult" class="outcome-share" target="_blank" rel="noopener noreferrer">Xで共有</a><button id="viewRoundBoard" type="button">盤面を見る</button><button id="playAgain" class="primary" type="button">もう一度遊ぶ</button></div>
  </dialog>
  <output id="packetStatus" class="visually-hidden" aria-live="polite"></output>
 </main>
