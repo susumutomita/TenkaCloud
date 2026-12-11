@@ -4,11 +4,16 @@ import { mountHeatMap } from "./heat-map.js";
 import { teamMessages } from "./incident-feed.js";
 import { kitchenHud, lunchLoss } from "./kitchen.js";
 import { acceptsInGame, completions, inquiry, mayAct, newLab } from "./lab-workflow.js";
+import { byTime, logEntries, operationEntries } from "./log-entries.js";
+import { nextHint } from "./next-hint.js";
 import { connectionReadout, resultShareUrl, roundSummary, secondsRemaining } from "./outcome.js";
+import { showPetals } from "./petals.js";
 import { nextSurface } from "./play-cue.js";
 import { advanceGame, originalSource, patchedSource, sourceMode } from "./player.js";
 import { practiceHref } from "./practice-config.js";
 import { showPracticeStartup } from "./practice-startup.js";
+import { setpointRows } from "./setpoint-history.js";
+import { mountTooltips } from "./tooltip.js";
 import { mountWorld } from "./world.js";
 
 const q = (id) => document.getElementById(id);
@@ -23,7 +28,7 @@ let practiceSession,
   cloudVisited = false;
 if (!practiceMode) {
   document.body.dataset.playMode = "beginner";
-  q("cloudControls").append(q("sourceWorkspace"));
+  q("cloudFile").after(q("sourceWorkspace"));
   terminal.querySelector("h2").textContent = "温度が変わった記録";
   terminal.querySelector('[data-read-log="cat logs/app.log"]').textContent = "アプリの履歴を見る";
   terminal.querySelector('[data-read-log="cat logs/aws-changes.log"]').textContent =
@@ -70,6 +75,7 @@ const clock = (n) =>
   `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 let state = fresh(),
   lab = newLab(),
+  myOperations = [],
   send,
   backup;
 const playing = () => state.phase === "running";
@@ -79,6 +85,13 @@ function tag(id, text, tone = "") {
   n.dataset.tone = tone;
 }
 // One consequence, next to the control that caused it. Never lock play behind the explanation.
+const ALERT_SHAKE_MS = 450;
+const ALERT_SHAKE_FRAMES = [0, -6, 6, -6, 6, 0].map((px) => ({ transform: `translateX(${px}px)` }));
+function replayAlert(notice) {
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    notice.animate(ALERT_SHAKE_FRAMES, { duration: ALERT_SHAKE_MS, easing: "ease-in-out" });
+  notice.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
 function actionFeedback(id, message, tone = "good") {
   if (practiceMode) return;
   const notice = q(id);
@@ -111,11 +124,14 @@ function controls() {
     q("sendCold").hidden = true;
     return;
   }
-  q("labSignIn").hidden = lab.login;
-  q("cloudControls").hidden = !lab.login;
-  q("labLogin").disabled = !playing();
-  q("cloudFile").hidden =
-    !playing() || !lab.app || (state.appPolicy === "restricted" && !state.lambdaDrift);
+  q("cloudControls").hidden = false;
+  renderLogin();
+  q("cloudFile").hidden = false;
+  q("cloudFile").disabled =
+    !playing() ||
+    !lab.login ||
+    !lab.app ||
+    (state.appPolicy === "restricted" && !state.lambdaDrift);
   tag("labSession", lab.login ? "模擬セッション" : "未ログイン", lab.login ? "good" : "");
   renderCue();
   tag(
@@ -127,18 +143,26 @@ function controls() {
   renderActionButtons();
   renderGuide();
 }
+function renderLogin() {
+  const login = q("labLogin");
+  login.disabled = !playing() || lab.login;
+  login.textContent = lab.login ? "ログイン済み" : "ログイン";
+  login.setAttribute(
+    "aria-label",
+    lab.login ? "演習アカウントにログイン済み" : "演習アカウントでログイン",
+  );
+}
 function renderActionButtons() {
   for (const b of buttons) {
-    const k = b.dataset.act;
-    b.hidden =
-      (k === "app-fix" && !lab.app) || ((k === "ops-fix" || k === "bucket-private") && !lab.ops);
-    b.disabled = actionDisabled(k);
+    b.hidden = false;
+    b.disabled = actionDisabled(b.dataset.act);
   }
 }
 function renderCue() {
   const cue = nextSurface(state, lab);
   const canCool = playing() && state.target !== 4;
-  q("sendCold").hidden = !canCool;
+  q("sendCold").hidden = !playing();
+  q("sendCold").disabled = !canCool;
   const write = latestWrite(state);
   q("mapThreat").hidden =
     !playing() ||
@@ -163,41 +187,46 @@ function nextGuideControl(selector) {
   if (!panel?.hidden) return control;
   return surfaceTabs.find((tab) => tab.getAttribute("aria-controls") === panel.id);
 }
-function renderIncidentRecord(beforeRecurrence) {
-  const recurrence = state.checkpoints.find((entry) => entry.stage === "automation");
+const clockAt = (tick) => clock(Math.floor((tick * TICK_MS) / 1000));
+const incidentTick = () => state.checkpoints.find((entry) => entry.stage === "automation")?.t ?? 0;
+function renderSetpointHistory() {
+  const rows = setpointRows(state.setpoints, clockAt).map((row) => {
+    const item = document.createElement("li");
+    item.dataset.actor = row.unsafe ? "unknown" : "known";
+    const time = document.createElement("time");
+    time.textContent = row.time;
+    const actor = document.createElement("span");
+    actor.textContent = row.actor;
+    const change = document.createElement("strong");
+    change.textContent = `${row.from} → ${row.to}`;
+    item.append(time, actor, change);
+    return item;
+  });
+  q("setpointHistory").replaceChildren(...rows);
+}
+function renderIncidentRecord() {
   const record = q("incidentRecord");
   record.hidden = practiceMode || !playing();
-  if (!record.hidden) {
-    const incidentTick = recurrence?.t ?? 0;
-    const incidentKey = recurrence ? "recurrence" : "opening";
-    if (record.dataset.incident !== incidentKey) {
-      record.dataset.incident = incidentKey;
-      for (const button of terminal.querySelectorAll("[data-read-log]"))
-        button.setAttribute("aria-pressed", "false");
-      actionFeedback("logFeedback", "");
-    }
-    tag("incidentTime", clock(Math.floor((incidentTick * TICK_MS) / 1000)));
-  } else {
+  if (record.hidden) {
     delete record.dataset.incident;
+    return;
   }
-  q("newLogSignal").hidden = practiceMode || !playing() || beforeRecurrence || lab.ops;
+  const incidentKey = `${state.setpoints.length}:${state.checkpoints.length}:${myOperations.length}`;
+  if (record.dataset.incident === incidentKey) return;
+  record.dataset.incident = incidentKey;
+  renderSetpointHistory();
+  const selected = terminal.querySelector('[data-read-log][aria-pressed="true"]');
+  if (selected && selected.dataset.readLog !== "logs")
+    renderLogFeedback(selected.dataset.readLog === "cat logs/app.log");
 }
-function renderBeginnerNavigation(beforeRecurrence, selector) {
-  if (practiceMode) return;
-  const active = surfaceTabs.find((tab) => tab.getAttribute("aria-selected") === "true");
-  const selection = active.dataset.surface;
-  const containment = !beforeRecurrence && (!state.bucketPrivate || state.opsPolicy !== "scoped");
-  q("arena").toggleAttribute("data-needs-containment", containment);
-  const hasEvidence = beforeRecurrence ? lab.app : lab.ops;
-  const needsCoolingAfterRepair =
-    beforeRecurrence && state.appPolicy === "restricted" && state.target !== 4;
-  const nextByZone = {
-    fridge: selector === "[data-act='check']" ? "aws" : "logs",
-    logs: hasEvidence && !needsCoolingAfterRepair ? "aws" : "fridge",
-    aws: selector === "#sendCold" || needsCoolingAfterRepair ? "fridge" : "logs",
-  };
-  for (const tab of surfaceTabs)
-    tab.hidden = tab !== active && tab.dataset.surface !== nextByZone[selection];
+function recordOperation(action) {
+  myOperations = [...myOperations, { t: state.t, action }];
+}
+function renderNextHint(step) {
+  q("nextHint").hidden = practiceMode || !playing();
+  const hint = nextHint(step, state);
+  tag("nextHintText", hint.text);
+  tag("nextHintWhy", hint.why);
 }
 function renderGuide() {
   const step = practiceMode ? null : guideStep();
@@ -213,12 +242,14 @@ function renderGuide() {
   arena.toggleAttribute("data-before-recurrence", beforeRecurrence);
   const selector = step?.[0];
   const target = selector ? nextGuideControl(selector) : null;
-  renderBeginnerNavigation(beforeRecurrence, selector);
-  renderIncidentRecord(beforeRecurrence);
+  renderIncidentRecord();
+  renderNextHint(step);
   const editOpen = !q("sourceWorkspace").hidden;
-  q("cloudFile").toggleAttribute("data-edit-open", editOpen);
-  q("deployFile").hidden =
-    !practiceMode && editOpen && sourceMode(q("sourceEditor").value) !== "bound-parameters";
+  renderSourceToggle(editOpen);
+  q("lambdaDriftNote").hidden = practiceMode || !state.lambdaDrift;
+  const sourceFixed = sourceMode(q("sourceEditor").value) === "bound-parameters";
+  q("chooseBound").disabled = !practiceMode && sourceFixed;
+  q("deployFile").disabled = !practiceMode && editOpen && !sourceFixed;
   if (highlightedControl === target) return;
   highlightedControl?.removeAttribute("data-guide-target");
   target?.setAttribute("data-guide-target", "");
@@ -362,23 +393,22 @@ function renderTemperature(previous, current) {
   q("temperatureTrend").setAttribute("aria-label", direction[1]);
   tag("terminalDegrees", `🌡 ${displayed}℃`, tone);
 }
+function renderCheckFeedback(previous, current) {
+  if (!current || current.count <= (previous?.count ?? 0)) return;
+  actionFeedback(
+    "cloudFeedback",
+    current.ok ? `本復旧を完了した。${current.reason}` : `まだ終わっていません。${current.reason}`,
+    current.ok ? "good" : "bad",
+  );
+  replayAlert(q("cloudFeedback"));
+}
 function renderActionFeedback(was, s) {
   if (was.phase !== "running" || s.phase !== "running") return;
   const recurring =
     !was.checkpoints.some((entry) => entry.stage === "automation") &&
     s.checkpoints.some((entry) => entry.stage === "automation");
-  if (recurring) {
-    actionFeedback("cloudFeedback", "");
-    actionFeedback("logFeedback", "");
-    actionFeedback("fridgeFeedback", "また70℃に。今度はどこから？ ログに新しい記録がある。", "bad");
-  } else if (was.target !== 4 && s.target === 4 && s.localReset) {
-    actionFeedback(
-      "fridgeFeedback",
-      s.appPolicy !== "restricted" || s.lambdaDrift || s.opsPolicy !== "scoped"
-        ? "設定を4℃に戻した。次はログで、誰が温度を変えたか調べよう。"
-        : "設定を4℃に戻した。庫内が冷え始める。",
-    );
-  }
+  if (recurring) actionFeedback("cloudFeedback", "");
+  renderCheckFeedback(was.checkResult, s.checkResult);
   if (!was.bucketPrivate && s.bucketPrivate)
     actionFeedback("cloudFeedback", "ファイルの公開を止めた。手に渡ったキーはまだ使える。");
   if (was.opsPolicy !== "scoped" && s.opsPolicy === "scoped")
@@ -398,6 +428,7 @@ function render(s) {
   if (was.phase !== "running" && s.phase === "running") showFridge();
   const x = connectionReadout(s);
   tag("fridgeSetPoint", x.setPoint, s.target !== 4 ? "bad" : "");
+  q("fridgeReadout").toggleAttribute("data-burning", s.phase === "running" && s.target !== 4);
   renderTemperature(was, s);
   renderActionFeedback(was, s);
   tag("kitchenTemperature", x.kitchen, x.monitoring ? "good" : "bad");
@@ -452,7 +483,7 @@ function launch() {
   q("chatHistory").setAttribute("aria-expanded", "false");
   q("sourceEditor").value = originalSource;
   q("sourceWorkspace").hidden = true;
-  for (const id of ["fridgeFeedback", "logFeedback", "cloudFeedback"]) actionFeedback(id, "");
+  for (const id of ["logFeedback", "cloudFeedback"]) actionFeedback(id, "");
   q("mapWrite").open = false;
   q("consoleInput").value = "";
   refreshCompletions();
@@ -460,6 +491,7 @@ function launch() {
   for (const b of document.querySelectorAll("[data-read-log]"))
     b.setAttribute("aria-pressed", "false");
   lab = newLab();
+  myOperations = [];
   q("output").replaceChildren();
   tag("investigationHint", "❄ 冷蔵庫を4℃に戻す");
   if (result.open) result.close();
@@ -593,12 +625,15 @@ q("chatHistory").addEventListener("click", () => {
 q("labLogin").addEventListener("click", () => {
   if (!playing()) return;
   lab.login = true;
+  recordOperation("login");
   controls();
   actionFeedback("cloudFeedback", "演習用のAWSにログインした。ここから設定を直せる。");
 });
 for (const b of buttons)
   b.addEventListener("click", () => {
-    if (playing() && mayAct(lab, b.dataset.act)) send(b.dataset.act);
+    if (!playing() || !mayAct(lab, b.dataset.act)) return;
+    recordOperation(b.dataset.act);
+    send(b.dataset.act);
   });
 const commandInput = q("consoleInput"),
   commandChoices = q("completions");
@@ -666,7 +701,26 @@ function editSource() {
   q("chooseBound").focus({ preventScroll: true });
   q("chooseBound").scrollIntoView({ block: "nearest" });
 }
-q("cloudFile").addEventListener("click", editSource);
+function closeSource() {
+  q("sourceWorkspace").hidden = true;
+  renderGuide();
+}
+function renderSourceToggle(open) {
+  const label = open ? "アプリのコードを閉じる" : "アプリのコードを開く";
+  q("cloudFile").textContent = `${open ? "▾" : "▸"} ${label}`;
+  q("cloudFile").setAttribute("aria-expanded", String(open));
+  q("cloudFile").setAttribute("aria-label", label);
+}
+q("cloudFile").setAttribute("aria-controls", "sourceWorkspace");
+// Only one AWS task is open at a time: any other console button folds the code away.
+q("cloudPanel").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || button.id === "cloudFile" || button.closest("#sourceWorkspace")) return;
+  if (!q("sourceWorkspace").hidden) closeSource();
+});
+q("cloudFile").addEventListener("click", () =>
+  q("sourceWorkspace").hidden ? editSource() : closeSource(),
+);
 q("chooseBound").addEventListener("click", () => {
   q("sourceEditor").value = patchedSource;
   actionFeedback(
@@ -678,11 +732,37 @@ q("chooseBound").addEventListener("click", () => {
 });
 q("sourceEditor").addEventListener("input", renderGuide);
 q("deployFile").addEventListener("click", () => runCommand("./deploy.sh"));
+function attackNote(meaning) {
+  const note = document.createElement("p");
+  note.className = "attack-note";
+  const badge = document.createElement("strong");
+  badge.textContent = "ハッキング";
+  note.append(badge, ` ${meaning}`);
+  return note;
+}
+function logList(kind) {
+  const list = document.createElement("ol");
+  list.className = "log-entries";
+  list.setAttribute("aria-label", "時刻つきの記録");
+  const recorded = logEntries(inspect(state, kind));
+  const entries =
+    kind === "ops" ? byTime(recorded, operationEntries(myOperations, clockAt)) : recorded;
+  for (const entry of entries) {
+    const item = document.createElement("li");
+    if (entry.mine) item.dataset.mine = "";
+    const time = document.createElement("time");
+    time.textContent = entry.time;
+    item.append(time, ` ${entry.text}`);
+    if (entry.attack) item.append(attackNote(entry.attack));
+    list.append(item);
+  }
+  return list;
+}
 function renderLogFeedback(isApp) {
   const repeated = state.checkpoints.some((entry) => entry.stage === "automation");
   const title = isApp ? "アプリの履歴" : "AWSの履歴";
   const found = isApp ? !repeated && lab.app : repeated && lab.ops;
-  let evidence = "この時刻に該当する変更はありません。";
+  let evidence = "この時刻に、外からの不審な変更は記録されていません。";
   if (found) {
     evidence = isApp
       ? "在庫を検索しただけなのに、冷蔵庫の設定が70℃に変わった。"
@@ -691,10 +771,10 @@ function renderLogFeedback(isApp) {
   const line = document.createElement("p");
   line.textContent = evidence;
   const heading = document.createElement("strong");
-  heading.textContent = `${q("incidentTime").textContent} ｜ ${title}`;
+  heading.textContent = `${clockAt(incidentTick())} ｜ ${title}`;
   const feedback = q("logFeedback");
   feedback.dataset.tone = found ? "good" : "";
-  feedback.replaceChildren(heading, line);
+  feedback.replaceChildren(heading, line, logList(isApp ? "app" : "ops"));
   feedback.hidden = false;
 }
 for (const button of document.querySelectorAll("[data-read-log]")) {
@@ -750,11 +830,18 @@ function commandDeploy() {
     print("この版は反映済みです。");
     return;
   }
+  const restoringSwap = state.lambdaDrift;
+  recordOperation("app-fix");
   send("app-fix");
   q("sourceWorkspace").hidden = true;
   renderGuide();
   print("Lambdaを更新しました（模擬）", "good");
-  actionFeedback("cloudFeedback", "修正を反映した。アプリから勝手に書き換えられる穴を塞いだ。");
+  actionFeedback(
+    "cloudFeedback",
+    restoringSwap
+      ? "直した版を反映し直した。すり替えられたLambdaを元に戻した。"
+      : "修正を反映した。アプリから勝手に書き換えられる穴を塞いだ。",
+  );
 }
 function commandEvent(raw) {
   const id = raw.trim().split(/\s+/).at(-1).toUpperCase();
@@ -934,6 +1021,7 @@ function showResult(s) {
   if (unlocked) practice.href = "./?mode=practice";
   else practice.removeAttribute("href");
   if (!result.open) result.showModal();
+  if (s.phase === "win") showPetals(result);
 }
 let floating = false,
   drag;
@@ -985,6 +1073,7 @@ grip.addEventListener("keydown", (e) => {
 });
 print("上のログの場所を選ぶか、コマンドを入力。");
 render(state);
+mountTooltips();
 openStory();
 mountWorld(q("world"), q("streams"), () => state, { compact: true });
 if (practiceMode) {
