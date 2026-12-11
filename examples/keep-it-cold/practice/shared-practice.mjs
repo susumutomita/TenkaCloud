@@ -61,6 +61,40 @@ function runWorker(snapshot) {
     worker.postMessage(snapshot);
   });
 }
+export function mountPracticeConsoleNavigation(document,root,mountLambda) {
+  let closeConsole;
+  const consoleHome=document.createElement("div");
+  consoleHome.className="practice-console-home";
+  const consoleHomeTitle=document.createElement("h3");
+  consoleHomeTitle.textContent="演習コンソールホーム";
+  const lambdaLink=document.createElement("button");
+  lambdaLink.type="button";
+  lambdaLink.className="practice-service-link";
+  lambdaLink.textContent="Lambda";
+  const backHome=document.createElement("button");
+  backHome.type="button";
+  backHome.textContent="コンソールホームに戻る";
+  backHome.hidden=true;
+  const consoleContent=document.createElement("div");
+  consoleContent.hidden=true;
+  consoleHome.append(consoleHomeTitle,lambdaLink);
+  root.append(consoleHome,backHome,consoleContent);
+  lambdaLink.addEventListener("click",()=>{
+    consoleHome.hidden=true;
+    backHome.hidden=false;
+    consoleContent.hidden=false;
+    if(!closeConsole)closeConsole=mountLambda(consoleContent);
+    backHome.focus({preventScroll:true});
+  });
+  backHome.addEventListener("click",()=>{
+    // Keep any submitted mailbox read and unsaved edits alive while Home is visible.
+    consoleContent.hidden=true;
+    backHome.hidden=true;
+    consoleHome.hidden=false;
+    lambdaLink.focus({preventScroll:true});
+  });
+  return ()=>closeConsole?.();
+}
 export async function startSharedPractice(document,onVerify,onStartupProgress = () => undefined) {
   const mounts=mountPracticeTools(document);
   const css=document.createElement("link");
@@ -215,37 +249,10 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   status.id="practiceEvidence";
   status.setAttribute("role","status");
   mounts.consoleRoot.after(verifyButton,status);
-  let closeConsole;
-  const consoleHome=document.createElement("div");
-  consoleHome.className="practice-console-home";
-  const consoleHomeTitle=document.createElement("h3");
-  consoleHomeTitle.textContent="演習コンソールホーム";
-  const lambdaLink=document.createElement("button");
-  lambdaLink.type="button";
-  lambdaLink.className="practice-service-link";
-  lambdaLink.textContent="Lambda";
-  const backHome=document.createElement("button");
-  backHome.type="button";
-  backHome.textContent="コンソールホームに戻る";
-  backHome.hidden=true;
-  const consoleContent=document.createElement("div");
-  consoleHome.append(consoleHomeTitle,lambdaLink);
-  mounts.consoleRoot.append(consoleHome,backHome,consoleContent);
-  lambdaLink.addEventListener("click",()=>{
-    consoleHome.hidden=true;
-    backHome.hidden=false;
-    if(!closeConsole)closeConsole=mountPracticeConsole(consoleContent,vm,()=>{
+  const closeConsole=mountPracticeConsoleNavigation(document,mounts.consoleRoot,content=>
+    mountPracticeConsole(content,vm,()=>{
       status.textContent="この画面では演習用Lambdaを操作できます。";
-    },request);
-    backHome.focus({preventScroll:true});
-  });
-  backHome.addEventListener("click",()=>{
-    closeConsole?.();
-    closeConsole=undefined;
-    backHome.hidden=true;
-    consoleHome.hidden=false;
-    lambdaLink.focus({preventScroll:true});
-  });
+    },request));
   verifyButton.addEventListener("click",async()=>{
     if(actionPending)return;
     setActionPending(true);
