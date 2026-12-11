@@ -150,6 +150,7 @@ button:hover:not(:disabled) { background: var(--surface-subtle); border-color: v
 
 /* An attack row is unmistakable: red background, a "hacking" badge, and why it matters. */
 .log-entries li:has(.attack-note) { margin: .2rem -.35rem; padding: .45rem .55rem; border-radius: 6px; border-left: 4px solid var(--red); background: #ffe3e6; color: #5c0b1c; }
+.log-entries li:has(.attack-note) time { color: var(--red); }
 .attack-note { margin: .3rem 0 0; font-size: .85rem; line-height: 1.5; color: #5c0b1c; }
 .attack-note strong { display: inline-block; margin-inline-end: .35em; padding: .05rem .45rem; border-radius: 999px; background: var(--red); color: #fff; font-size: .75rem; }
 
