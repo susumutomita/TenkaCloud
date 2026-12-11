@@ -156,7 +156,7 @@ body[data-play-mode=practice] .workspace:has(#cloudPanel:not([hidden])){grid-tem
 
 .practice-shell-form{display:flex;align-items:center;gap:.4rem;margin:.45rem .65rem}
 .practice-shell-form button{flex:none;white-space:nowrap;min-height:44px}
-.practice-shell-form input{width:100%;min-width:0;background:#0a1620;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:.42rem;font:1rem var(--mono)}
+.practice-shell-form input{width:100%;min-width:0;background:#0a1620;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:.42rem;min-height:44px;font:16px var(--mono);user-select:text;-webkit-user-select:text}.practice-shell-output-label{display:block;margin:0 .65rem;color:var(--muted);font-size:.82rem}.practice-log-buttons{display:flex;flex-wrap:wrap;gap:.4rem;margin:.45rem .65rem}.practice-log-buttons button{min-height:44px;font-size:.875rem}
 
 .surface-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;padding:.35rem;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
 .surface-tabs button{min-height:44px;padding:.35rem .15rem;white-space:nowrap}

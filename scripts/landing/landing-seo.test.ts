@@ -522,6 +522,11 @@ describe("portal demo runtime config (Issue #2828)", () => {
       const version = html.match(/app\.js\?v=([a-f0-9]{10})/)?.[1];
       expect(version).toBeDefined();
       expect(html).toContain(`./style.css?v=${version}`);
+      expect(html).toContain(`./brand.css?v=${version}`);
+      expect(html).toContain(`./theme.css?v=${version}`);
+      expect(readFileSync(join(destination, "brand.css"), "utf8")).toBe(
+        read("packages/web-kit/src/brand/brand.css"),
+      );
       const app = readFileSync(join(destination, "app.js"), "utf8");
       expect(app).toContain(`./engine.js?v=${version}`);
       expect(app).toContain(`./worker.js?v=${version}`);

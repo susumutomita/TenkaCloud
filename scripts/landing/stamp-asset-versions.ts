@@ -163,6 +163,7 @@ function stageVerifiedKeepItCold(destination: string, pack: ReturnType<typeof re
   const source = join(root, "examples/keep-it-cold/web");
   const files = {
     ...cloudMasterFiles(source),
+    "brand.css": readFileSync(join(root, "packages/web-kit/src/brand/brand.css"), "utf8"),
     "practice-config.js": `export const practiceHref = ${JSON.stringify(practiceHref)};\n`,
   };
   const version = cloudMasterVersion(files);
