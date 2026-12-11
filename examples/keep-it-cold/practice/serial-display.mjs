@@ -73,6 +73,7 @@ export function mountSerialTerminal(document, vm, startup, Terminal, FitAddon) {
   vm.add_listener("serial0-output-byte", output);
   vm.serial0_send("\n"); // Ask the actual guest shell to print a fresh prompt.
   return {
+    focus,
     stop() {
       if (frame !== null) cancelAnimationFrame(frame);
       vm.remove_listener("serial0-output-byte", output);

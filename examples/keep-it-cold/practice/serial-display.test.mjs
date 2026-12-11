@@ -31,6 +31,7 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
   const written = [];
   let data;
   let output;
+  let focusCount = 0;
   const detached = new Set();
   function detach(name) { detached.add(name); }
   const globals = {
@@ -71,11 +72,15 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
     open(mounted) { assert.equal(mounted, host); }
     onData(listener) { data = listener; return { dispose() { detach("data"); } }; }
     write(bytes) { written.push(new TextDecoder().decode(bytes)); }
+    focus() { focusCount++; }
     dispose() { detach("terminal"); }
   }
   const terminal = mountSerialTerminal(
     { createElement: () => host }, vm, { before(node) { assert.equal(node, host); } }, Terminal, FitAddon,
   );
+  assert.equal(focusCount, 0, "mounting must not steal keyboard focus");
+  terminal.focus();
+  assert.equal(focusCount, 1, "the explicit open action can focus the terminal");
   for (const input of ["pwd", "\r", "printf test | cat", "\r", "\x1b[A", "\x03", "温度"]) data(input);
   assert.deepEqual(sent, ["\n", "pwd", "\r", "printf test | cat", "\r", "\x1b[A", "\x03",
     String.fromCharCode(...new TextEncoder().encode("温度"))]);

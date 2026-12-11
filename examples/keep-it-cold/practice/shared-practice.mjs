@@ -142,6 +142,7 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   const read=async()=>await(await request("/practice/recovery-snapshot")).json();
   return {
     read,
+    focusTerminal:terminal.focus,
     openConsole(){if(!closeConsole)closeConsole=mountPracticeConsole(mounts.consoleRoot,vm,()=>{status.textContent="この画面では演習用Lambdaを操作できます。";},request);},
     async verify(){
       const snapshot=await read();
