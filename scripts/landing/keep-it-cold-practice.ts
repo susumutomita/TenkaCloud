@@ -97,14 +97,31 @@ function fingerprintPracticeFiles(entries: readonly (readonly [string, Buffer])[
 
 export function withPracticeLauncher(
   pack: NonNullable<ReturnType<typeof readPracticePack>>,
-  launcher: Buffer,
+  modules: ReadonlyMap<string, Buffer>,
 ) {
-  if (launcher.length < 1 || launcher.length > maxAssetBytes) {
-    throw new Error("Keep It Cold practice launcher is outside the asset size limit");
+  const allowed = new Set([
+    "shared-practice.mjs",
+    "shared-mounts.mjs",
+    "serial-display.mjs",
+    "xterm.mjs",
+    "xterm.css",
+    "xterm-fit.mjs",
+    "xterm.LICENSE.txt",
+    "xterm-fit.LICENSE.txt",
+  ]);
+  if (
+    modules.size !== allowed.size ||
+    Array.from(modules).some(
+      ([name, bytes]) => !allowed.has(name) || bytes.length < 1 || bytes.length > maxAssetBytes,
+    )
+  ) {
+    throw new Error("Keep It Cold terminal assets are invalid");
   }
-  const entries = pack.entries.map(
-    ([name, bytes]) => [name, name === "shared-practice.mjs" ? launcher : bytes] as const,
-  );
+  const packed = new Set(pack.entries.map(([name]) => name));
+  const entries = [
+    ...pack.entries.map(([name, bytes]) => [name, modules.get(name) ?? bytes] as const),
+    ...Array.from(modules).filter(([name]) => !packed.has(name)),
+  ];
   if (entries.reduce((total, [, bytes]) => total + bytes.length, 0) > maxPackBytes) {
     throw new Error("Keep It Cold practice launch pack exceeds the total size limit");
   }

@@ -210,9 +210,22 @@ export function stageKeepItColdProduction(
   }
   if (!pack) throw new Error("Keep It Cold practice pack disappeared during verification");
   // The pin and corresponding-source checks above cover all packaged artifacts.
-  // Serve only this unbundled first-party module from the same commit as the game.
-  const launcher = readFileSync(join(root, "examples/keep-it-cold/practice/shared-practice.mjs"));
-  stageVerifiedKeepItCold(destination, withPracticeLauncher(pack, launcher));
+  // Use the same pinned xterm packages as the participant portal. Include the
+  // MIT licenses and hash all of the actual served bytes into the release URL.
+  const terminalModules = new Map<string, Buffer>();
+  for (const [name, path] of Object.entries({
+    "shared-practice.mjs": "examples/keep-it-cold/practice/shared-practice.mjs",
+    "shared-mounts.mjs": "examples/keep-it-cold/practice/shared-mounts.mjs",
+    "serial-display.mjs": "examples/keep-it-cold/practice/serial-display.mjs",
+    "xterm.mjs": "node_modules/@xterm/xterm/lib/xterm.mjs",
+    "xterm.css": "node_modules/@xterm/xterm/css/xterm.css",
+    "xterm-fit.mjs": "node_modules/@xterm/addon-fit/lib/addon-fit.mjs",
+    "xterm.LICENSE.txt": "node_modules/@xterm/xterm/LICENSE",
+    "xterm-fit.LICENSE.txt": "node_modules/@xterm/addon-fit/LICENSE",
+  })) {
+    terminalModules.set(name, readFileSync(join(root, path)));
+  }
+  stageVerifiedKeepItCold(destination, withPracticeLauncher(pack, terminalModules));
   rmSync(join(destination, "sources"), { recursive: true, force: true });
   writePracticeSources(join(destination, "sources"), sources);
 }

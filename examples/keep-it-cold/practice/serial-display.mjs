@@ -29,3 +29,57 @@ export function attachSerialDisplay(vm, display, queue = requestAnimationFrame) 
     },
   };
 }
+
+// The prompt, line editing and commands belong to the local guest's serial TTY.
+// There is no separate command editor, parser, or forwarding to a host shell.
+export function mountSerialTerminal(document, vm, startup, Terminal, FitAddon) {
+  const host = document.createElement("div");
+  host.id = "practiceTerminalScreen";
+  host.className = "practice-tty";
+  host.setAttribute("aria-label", "演習用 Linux ターミナル");
+  startup.before(host);
+  const terminal = new Terminal({
+    cursorBlink: true,
+    fontSize: 16,
+    scrollback: 1500,
+    theme: { background: "#07121b", foreground: "#d8ebf2", cursor: "#d8ebf2" },
+  });
+  const fit = new FitAddon();
+  terminal.loadAddon(fit);
+  terminal.open(host);
+  const resize = new ResizeObserver(() => {
+    if (host.clientWidth && host.clientHeight) fit.fit();
+  });
+  resize.observe(host);
+  const focus = () => terminal.focus();
+  host.addEventListener("pointerup", focus);
+  const encoder = new TextEncoder();
+  const keyboard = terminal.onData((value) => {
+    const bytes = encoder.encode(value);
+    for (let offset = 0; offset < bytes.length; offset += 1024) {
+      vm.serial0_send(String.fromCharCode(...bytes.subarray(offset, offset + 1024)));
+    }
+  });
+  const chunks = [];
+  let frame = null;
+  const output = (byte) => {
+    chunks.push(byte);
+    if (frame !== null) return;
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      terminal.write(Uint8Array.from(chunks.splice(0)));
+    });
+  };
+  vm.add_listener("serial0-output-byte", output);
+  vm.serial0_send("\n"); // Ask the actual guest shell to print a fresh prompt.
+  return {
+    stop() {
+      if (frame !== null) cancelAnimationFrame(frame);
+      vm.remove_listener("serial0-output-byte", output);
+      keyboard.dispose();
+      resize.disconnect();
+      terminal.dispose();
+      host.remove();
+    },
+  };
+}

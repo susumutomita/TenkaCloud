@@ -29,7 +29,7 @@ export function mountPracticeTools(document) {
   const consoleRoot = document.createElement("div");
   serial.id = "practiceLinuxTerminal";
   serial.className = "practice-linux";
-  serial.readOnly = true; // Commands enter through the separate keyboard field.
+  serial.readOnly = true; // Only the boot log is shown here; the real TTY replaces it.
   serial.spellcheck = false;
   serial.setAttribute("aria-label", "演習用Linuxターミナル");
   consoleRoot.id = "practiceSimulatorConsole";

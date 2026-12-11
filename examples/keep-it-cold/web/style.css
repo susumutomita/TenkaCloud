@@ -150,9 +150,6 @@ body[data-play-mode=beginner] #termPanel #output{display:none}
 body[data-play-mode=practice] .workspace:has(#cloudPanel:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
 @media(max-width:850px){body[data-play-mode=practice] .workspace:has(#cloudPanel:not([hidden])){grid-template-columns:minmax(0,1fr)}}
 
-.practice-shell-form{display:flex;align-items:center;gap:.4rem;margin:.45rem .65rem}
-.practice-shell-form button{flex:none;white-space:nowrap;min-height:44px}
-.practice-shell-form input{width:100%;min-width:0;background:#0a1620;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:.42rem;min-height:44px;font:16px var(--mono);user-select:text;-webkit-user-select:text}.practice-shell-output-label{display:block;margin:0 .65rem;color:var(--muted);font-size:.82rem}.practice-log-buttons{display:flex;flex-wrap:wrap;gap:.4rem;margin:.45rem .65rem}.practice-log-buttons button{min-height:44px;font-size:.875rem}
 
 .surface-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;padding:.35rem;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
 .surface-tabs button{min-height:44px;padding:.35rem .15rem;white-space:nowrap}
@@ -189,3 +186,9 @@ body[data-play-mode=practice] :is(#mapCloud,#mapDevice,#mapThreat,#mapWrite,#ope
 body[data-play-mode=practice] #arena:not(:has(#kitchenHud:not([hidden]))) .workspace{display:none}
 body[data-play-mode=practice] #nextHintWhy:empty{display:none}
 body[data-play-mode=practice] #arena:has(#practiceOpenTerminal:not([hidden])) .workspace{display:none}
+
+/* A single transcript surface with its prompt at the bottom, like the guest shell. */
+
+.practice-tty{height:clamp(190px,38vh,400px);margin:.45rem .65rem .65rem;padding:.4rem;border:1px solid var(--line);border-radius:4px;background:#07121b;touch-action:pan-y}
+.practice-tty:focus-within{outline:2px solid #8dd9ef;outline-offset:2px}
+.practice-tty .xterm{height:100%}
