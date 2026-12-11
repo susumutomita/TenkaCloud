@@ -11,6 +11,7 @@ import { showPetals } from "./petals.js";
 import { nextSurface } from "./play-cue.js";
 import { advanceGame, originalSource, patchedSource, sourceMode } from "./player.js";
 import { practiceHref } from "./practice-config.js";
+import { practiceGuide } from "./practice-guide.js";
 import { showPracticeStartup } from "./practice-startup.js";
 import { setpointRows } from "./setpoint-history.js";
 import { mountTooltips } from "./tooltip.js";
@@ -34,7 +35,7 @@ if (!practiceMode) {
   terminal.querySelector('[data-read-log="cat logs/aws-changes.log"]').textContent =
     "AWSの履歴を見る";
 } else {
-  q("logsTabLabel").textContent = "ターミナル";
+  document.body.dataset.playMode = "practice";
 }
 const surfaceTabs = [...q("surfaceTabs").querySelectorAll('[role="tab"]')];
 function selectSurface(name, focus = false) {
@@ -49,7 +50,8 @@ function selectSurface(name, focus = false) {
     cloudVisited = true;
     if (practiceMode) practiceSession?.openConsole();
   }
-  renderGuide();
+  if (practiceMode) renderPracticeGuide();
+  else renderGuide();
 }
 for (const tab of surfaceTabs) {
   tab.addEventListener("click", () => selectSurface(tab.dataset.surface));
@@ -122,6 +124,7 @@ function actionDisabled(action) {
 function controls() {
   if (practiceMode) {
     q("sendCold").hidden = true;
+    renderPracticeGuide();
     return;
   }
   q("cloudControls").hidden = false;
@@ -142,6 +145,14 @@ function controls() {
   );
   renderActionButtons();
   renderGuide();
+}
+function renderPracticeGuide() {
+  const guide = practiceGuide(state);
+  const terminalButton = q("practiceOpenTerminal");
+  terminalButton.hidden = !guide?.showTerminal || q("kitchenHud").hidden;
+  q("nextHint").hidden = !guide;
+  tag("nextHintText", guide?.text ?? "");
+  tag("nextHintWhy", "");
 }
 function renderLogin() {
   const login = q("labLogin");
@@ -614,6 +625,7 @@ q("mapDevice").addEventListener("click", () => selectSurface("fridge", true));
 q("sendCold").addEventListener("click", () => {
   if (!practiceMode && playing() && state.target !== 4) send("local-cool");
 });
+q("practiceOpenTerminal").addEventListener("click", () => selectSurface("logs", true));
 q("mapThreat").addEventListener("click", () => jumpToLogs(latestWrite(state)?.id));
 q("chatHistory").addEventListener("click", () => {
   const list = q("teamChatMessages"),
@@ -1077,9 +1089,6 @@ mountTooltips();
 openStory();
 mountWorld(q("world"), q("streams"), () => state, { compact: true });
 if (practiceMode) {
-  document.body.dataset.playMode = "practice";
-  q("openingDescription").lastElementChild.textContent =
-    "上級では実Linuxのログと演習用AWSコンソールを使います。";
   window.addEventListener(
     "pagehide",
     () => {
