@@ -393,22 +393,22 @@ function renderTemperature(previous, current) {
   q("temperatureTrend").setAttribute("aria-label", direction[1]);
   tag("terminalDegrees", `🌡 ${displayed}℃`, tone);
 }
+function renderCheckFeedback(previous, current) {
+  if (!current || current.count <= (previous?.count ?? 0)) return;
+  actionFeedback(
+    "cloudFeedback",
+    current.ok ? `本復旧を完了した。${current.reason}` : `まだ終わっていません。${current.reason}`,
+    current.ok ? "good" : "bad",
+  );
+  replayAlert(q("cloudFeedback"));
+}
 function renderActionFeedback(was, s) {
   if (was.phase !== "running" || s.phase !== "running") return;
   const recurring =
     !was.checkpoints.some((entry) => entry.stage === "automation") &&
     s.checkpoints.some((entry) => entry.stage === "automation");
   if (recurring) actionFeedback("cloudFeedback", "");
-  const checked = s.checkResult?.count ?? 0;
-  if (checked > (was.checkResult?.count ?? 0))
-    actionFeedback(
-      "cloudFeedback",
-      s.checkResult.ok
-        ? `本復旧を完了した。${s.checkResult.reason}`
-        : `まだ終わっていません。${s.checkResult.reason}`,
-      s.checkResult.ok ? "good" : "bad",
-    );
-  if (checked > (was.checkResult?.count ?? 0)) replayAlert(q("cloudFeedback"));
+  renderCheckFeedback(was.checkResult, s.checkResult);
   if (!was.bucketPrivate && s.bucketPrivate)
     actionFeedback("cloudFeedback", "ファイルの公開を止めた。手に渡ったキーはまだ使える。");
   if (was.opsPolicy !== "scoped" && s.opsPolicy === "scoped")
