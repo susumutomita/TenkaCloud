@@ -28,6 +28,8 @@ if (!practiceMode) {
   terminal.querySelector('[data-read-log="cat logs/app.log"]').textContent = "アプリの履歴を見る";
   terminal.querySelector('[data-read-log="cat logs/aws-changes.log"]').textContent =
     "AWSの履歴を見る";
+} else {
+  q("logsTabLabel").textContent = "ターミナル";
 }
 const surfaceTabs = [...q("surfaceTabs").querySelectorAll('[role="tab"]')];
 function selectSurface(name, focus = false) {
@@ -512,12 +514,6 @@ async function launchPractice() {
       },
       (message, waiting) => startup.log(message, waiting),
     );
-    const commandInput = q("practiceCommand");
-    const transcript = q("practiceLinuxTerminal");
-    if (commandInput?.form && transcript) {
-      commandInput.placeholder = "コマンドを入力（例: ls）";
-      transcript.before(commandInput.form);
-    }
     if (result.open) result.close();
     render({ ...advanceGame(fresh(), "start"), practice: true, awaitingSample: true });
     const pulse = async () => {
@@ -655,7 +651,6 @@ function jumpToLogs(eventKey) {
   selectSurface("logs", true);
   if (practiceMode) {
     terminal.scrollIntoView({ block: "start" });
-    q("practiceLinuxTerminal")?.focus({ preventScroll: true });
     return;
   }
   if (compactKeyboard.matches) showCommand(false);

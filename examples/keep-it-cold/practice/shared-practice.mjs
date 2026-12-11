@@ -110,9 +110,11 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   commandForm.className="practice-shell-form";
   const commandInput=document.createElement("input");
   commandInput.type="text";
+  commandInput.inputMode="text";
+  commandInput.enterKeyHint="go";
   commandInput.id="practiceCommand";
   commandInput.setAttribute("aria-label","Linuxコマンド");
-  commandInput.placeholder="ls";
+  commandInput.placeholder="コマンドを入力（例: ls）";
   commandInput.autocomplete="off";
   commandInput.autocapitalize="off";
   commandInput.spellcheck=false;
@@ -120,7 +122,37 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   commandButton.type="submit";
   commandButton.textContent="実行";
   commandForm.append(commandInput,commandButton);
-  mounts.terminal.after(commandForm);
+  const logButtons=document.createElement("div");
+  logButtons.className="practice-log-buttons";
+  logButtons.setAttribute("role","group");
+  logButtons.setAttribute("aria-label","ログを開く");
+  const logActions=[
+    ["アプリのログ","cat logs/app.log"],
+    ["AWSのログ","cat logs/aws-changes.log"],
+  ].map(([label,command])=>{
+    const button=document.createElement("button");
+    button.type="button";
+    button.textContent=label;
+    button.addEventListener("click",()=>void runShell(command));
+    return button;
+  });
+  logButtons.append(...logActions);
+  mounts.terminal.before(logButtons,commandForm);
+  const terminalStatus=document.createElement("p");
+  terminalStatus.className="practice-shell-output-label";
+  terminalStatus.setAttribute("role","status");
+  terminalStatus.hidden=true;
+  mounts.terminal.before(terminalStatus);
+  const outputLabel=document.createElement("label");
+  outputLabel.htmlFor=mounts.terminal.id;
+  outputLabel.className="practice-shell-output-label";
+  outputLabel.textContent="出力";
+  mounts.terminal.before(outputLabel);
+  mounts.terminal.addEventListener("click",event=>{
+    // Keep focus inside the same trusted tap so iOS can open its keyboard.
+    event.preventDefault();
+    commandInput.focus();
+  });
   // The guest is an isolated Linux VM, not a host command executor. This
   // compact keyboard entry covers the exercise's defensive commands.
   const shellCommands=new Set(["ls","ls app","ls logs","cat app/index.py","cat logs/app.log","cat logs/aws-changes.log",
@@ -129,30 +161,36 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   function setActionPending(pending) {
     actionPending=pending;
     commandButton.disabled=pending;
+    for(const button of logActions)button.disabled=pending;
     verifyButton.disabled=pending;
   }
-  commandForm.addEventListener("submit",async e=>{
+  async function runShell(text,clearInput=false) {
+    if(actionPending || !shellCommands.has(text))return;
+    terminalStatus.hidden=false;
+    terminalStatus.textContent="実行中…";
+    setActionPending(true);
+    try {
+      const done=marker(vm,"\nPRACTICE_COMMAND_DONE\r\n",30000);
+      // Only the existing defensive commands reach the isolated guest.
+      vm.serial0_send(text+"; printf '\\n%s\\n' PRACTICE_COMMAND_DONE\n");
+      await done;
+      if(clearInput && commandInput.value.trim()===text)commandInput.value="";
+      terminalStatus.hidden=true;
+    } catch {
+      terminalStatus.textContent="端末の完了を確認できません。出力を確認してください。";
+    } finally {
+      setActionPending(false);
+    }
+  }
+  commandForm.addEventListener("submit",e=>{
     e.preventDefault();
-    if(actionPending)return;
     const text=commandInput.value.trim();
     if(!shellCommands.has(text)) {
       commandInput.setCustomValidity("ls、ログの表示、冷蔵庫の復旧コマンドを入力してください。");
       commandInput.reportValidity();
       return;
     }
-    setActionPending(true);
-    commandInput.value="";
-    try {
-      const done=marker(vm,"\nPRACTICE_COMMAND_DONE\r\n",30000);
-      // Input is checked above against a fixed command set. The marker is
-      // emitted by the Linux shell only after the foreground command returns.
-      vm.serial0_send(text+"; printf '\\n%s\\n' PRACTICE_COMMAND_DONE\n");
-      await done;
-    } catch {
-      status.textContent="端末の完了を確認できません。出力を確認してください。";
-    } finally {
-      setActionPending(false);
-    }
+    void runShell(text,true);
   });
   commandInput.addEventListener("input",()=>commandInput.setCustomValidity(""));
   const verifyButton=document.createElement("button");
@@ -198,6 +236,9 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
       closeConsole?.();
       css.remove();
       commandForm.remove();
+      outputLabel.remove();
+      logButtons.remove();
+      terminalStatus.remove();
       verifyButton.remove();
       status.remove();
       mounts.terminal.remove();

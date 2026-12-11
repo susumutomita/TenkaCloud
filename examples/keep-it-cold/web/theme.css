@@ -1,0 +1,74 @@
+/* TenkaCloud's shared brand tokens for the UI. The simulated map remains a dark data view. */
+:root {
+  color-scheme: light;
+  --bg: var(--tc-paper-2, #fbfbfd);
+  --panel: var(--tc-paper, #fff);
+  --line: var(--tc-line, #d2d2d7);
+  --fg: var(--tc-ink, #1d1d1f);
+  --muted: var(--tc-ink-3, #6e6e73);
+  --cyan: #0969da;
+  --red: #a1243d;
+  --gold: #8d4d07;
+  --surface-subtle: var(--tc-paper-3, #f5f5f7);
+  --mono: var(--tc-font-mono, ui-monospace, monospace);
+  font-family: var(--tc-font-sans, system-ui, sans-serif);
+}
+.bar, .panel-title, .scene-top, .scene-bottom, .team-chat, .incident, .opening-story {
+  background: var(--panel);
+  border-color: var(--line);
+}
+.brand svg { color: var(--fg); }
+.bar-div { background: var(--line); }
+.eyebrow, .tag, .team-chat strong, .scene-top small, .fridge-readout span,
+.practice-shell-form input::placeholder { color: var(--muted); }
+button, .surface-tabs, .wallet-hud, .fridge-readout, #roundResult, #openingStory {
+  background: var(--panel);
+  color: var(--fg);
+  border-color: var(--line);
+}
+button:hover:not(:disabled) { background: var(--surface-subtle); border-color: var(--cyan); }
+.primary, #arena[data-first-cooling] #sendCold {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: var(--panel);
+}
+.primary:hover:not(:disabled), #arena[data-first-cooling] #sendCold:hover:not(:disabled) {
+  background: var(--tc-ink-2, #424245);
+  color: var(--panel);
+}
+.tc-icon { width: 1.05em; height: 1.05em; vertical-align: -.15em; flex: none; }
+.surface-tabs button, .tc-icon-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3em;
+}
+.fridge-readout .tc-icon-label { justify-content: flex-start; }
+.surface-tabs [aria-selected=true], .log-shortcuts button[aria-pressed=true] {
+  color: #0754ae;
+  border-color: var(--cyan);
+  background: #eef5ff;
+}
+.fridge-readout>div+div, .team-chat li { border-color: var(--line); }
+.fridge-readout strong, .wallet-top strong, .opening-action p, .team-chat p,
+.team-chat h2, .incident p, .source-workspace textarea { color: var(--fg); }
+#arena[data-first-cooling] .fridge-readout { border-color: var(--red); }
+.fridge-readout strong[data-tone=bad], #temperatureTrend[data-tone=bad],
+#terminalDegrees[data-tone=bad], #cashLoss[data-tone=bad], [data-tone=bad] { color: var(--red) !important; }
+[data-tone=good], .map-write[data-tone=good], #temperatureTrend[data-tone=good] { color: #006d43 !important; }
+.opening-story strong, .map-write, .impact-icons>span { color: var(--red); }
+.panel-title, .source-workspace, .completions, .practice-startup, .practice-shell-form input,
+#output, .practice-linux, .source-workspace textarea {
+  background: var(--surface-subtle);
+  border-color: var(--line);
+  color: var(--fg);
+}
+.terminal-guide, .terminal-guide code, .map-write-detail, .instrument p,
+.source-workspace label, .source-workspace small, .practice-startup-time { color: var(--muted); }
+#roundResult .round-debrief { background: var(--surface-subtle); color: var(--fg); }
+#roundResult .round-debrief h4 { color: var(--cyan); }
+#openingStory::backdrop, #roundResult::backdrop { background: #07111f83; }
+.map-marker { color: #b5ecff; background: #102834; }
+.map-marker b { color: #ecf3f8; }
+.map-channel[data-flow=threat] { --c: #ff667b; }
+.map-channel[data-flow=blocked] { --c: #ffb971; }
