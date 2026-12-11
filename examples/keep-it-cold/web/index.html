@@ -9,18 +9,18 @@
 <main id="arena">
  <header class="match-head">
   <div><div class="eyebrow">TENKACLOUD BATTLE / 防御演習</div><h1>冷蔵庫を守れ</h1></div>
-  <div class="match-metrics" id="matchMetrics" hidden><div aria-label="演習の残り時間"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="8" cy="8.5" r="5"/><path d="M8 5.5v3l2 1M6 1.5h4"/></svg><strong id="timer">03:00</strong></div><button id="start" class="primary" hidden>やり直す</button></div>
+  <div class="match-metrics" id="matchMetrics" hidden><div aria-label="演習の残り時間"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="8" cy="8.5" r="5"/><path d="M8 5.5v3l2 1M6 1.5h4"/></svg><strong id="timer">03:00</strong></div><button id="start" class="primary" hidden data-tip="演習を最初からやり直します。">やり直す</button></div>
  </header>
- <button id="reopenStory" class="primary" type="button">演習の説明を開く</button>
+ <button id="reopenStory" class="primary" type="button" data-tip="演習の目的と状況をもう一度読みます。">演習の説明を開く</button>
  <dialog id="openingStory" aria-labelledby="openingTitle" aria-describedby="openingDescription">
   <section class="opening-story">
    <div class="sushi-scene" aria-hidden="true"><span class="reservation-seats">◉　◉　◉</span><span class="sushi-counter">🍣　🍨　🍫</span><span class="kitchen-call">👨‍🍳</span><span class="hot-fridge">🧊 <b>4° → 70°</b></span></div>
    <div class="opening-action">
     <h2 id="openingTitle">寿司ネタを守って！</h2>
     <div id="openingDescription">
-     <p>冷蔵庫の設定が<strong>70℃</strong>。このままだと寿司ネタがダメになっちゃう！</p>
+     <p>コンピューター制御の冷蔵庫が、4℃の設定から勝手に<strong>70℃</strong>へ変えられた！このままだと寿司ネタが腐っちゃう。原因を調べて、コンピューターを直して！</p>
     </div>
-    <button id="startStory" class="primary" type="button" autofocus>冷蔵庫を見に行く</button>
+    <button id="startStory" class="primary" type="button" autofocus data-tip="演習を始めて、冷蔵庫の様子を見に行きます。">冷蔵庫を見に行く</button>
     <div id="practiceStartup" class="practice-startup" hidden>
      <div class="practice-startup-status">
       <span id="practiceStartupStatus" role="status"></span>
@@ -32,19 +32,19 @@
   </section>
  </dialog>
  <section id="fridgeReadout" class="fridge-readout" aria-label="冷蔵庫の温度" tabindex="-1" hidden>
-  <div class="fridge-current"><span class="tc-icon-label"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.5 9.7V3a1.5 1.5 0 0 1 3 0v6.7a2.5 2.5 0 1 1-3 0Z"/><path d="M8 6v5"/></svg> 庫内</span><div class="fridge-digits"><strong id="localTemperature">4.7℃</strong><span id="temperatureTrend" role="img" aria-label="横ばい">→</span></div></div>
-  <div class="fridge-setting"><span class="tc-icon-label"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 4h12M2 8h12M2 12h12"/><path d="M5 2.5v3M10 6.5v3M6 10.5v3"/></svg> 設定</span><strong id="fridgeSetPoint">4℃</strong></div>
+  <div class="fridge-current"><span class="tc-icon-label"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.5 9.7V3a1.5 1.5 0 0 1 3 0v6.7a2.5 2.5 0 1 1-3 0Z"/><path d="M8 6v5"/></svg> 冷蔵庫の中の現在の温度</span><div class="fridge-digits"><strong id="localTemperature">4.7℃</strong><span id="temperatureTrend" role="img" aria-label="横ばい">→</span></div></div>
+  <div class="fridge-setting"><span class="tc-icon-label"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 4h12M2 8h12M2 12h12"/><path d="M5 2.5v3M10 6.5v3M6 10.5v3"/></svg> 冷蔵庫の温度設定</span><strong id="fridgeSetPoint">4℃</strong></div>
+  <button type="button" id="sendCold" class="primary fridge-cool" hidden data-tip="冷蔵庫本体の設定を4℃に戻して冷やし始めます。変えた原因はまだ残っています。"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2v12M2.8 5l10.4 6M2.8 11l10.4-6M6 3.5 8 5l2-1.5M6 12.5 8 11l2 1.5"/></svg> 冷蔵庫を4℃に戻す</button>
  </section>
+ <p id="nextHint" class="next-hint" role="status" hidden><span class="next-hint-label">次にやること</span><span class="next-hint-body"><span id="nextHintText"></span><small id="nextHintWhy"></small></span></p>
  <div id="playDeck" class="play-deck" hidden>
   <div id="surfaceTabs" class="surface-tabs" role="tablist" aria-label="競技画面">
-   <button id="fridgeTab" data-surface="fridge" type="button" role="tab" aria-controls="kitchenHud" aria-selected="true"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="2" width="8" height="12" rx="1.5"/><path d="M4 7h8M6.5 4.5v1M6.5 9v2"/></svg> 冷蔵庫</button>
-   <button id="logsTab" data-surface="logs" type="button" role="tab" aria-controls="termPanel" aria-selected="false" tabindex="-1"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 2h5l3 3v9H4zM9 2v3h3M6 8h4M6 10.5h4"/></svg> <span id="logsTabLabel">ログ</span><span id="newLogSignal" aria-label="新しい記録" hidden>●</span></button>
-   <button id="awsTab" data-surface="aws" type="button" role="tab" aria-controls="cloudPanel" aria-selected="false" tabindex="-1"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 12h7a2.5 2.5 0 0 0 .3-5 3.8 3.8 0 0 0-7.3.7A2.2 2.2 0 1 0 4.5 12Z"/></svg> AWS</button>
+   <button id="fridgeTab" data-surface="fridge" type="button" role="tab" aria-controls="kitchenHud" aria-selected="true" data-tip="冷蔵庫の様子と、食材・売上への影響を見ます。"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="2" width="8" height="12" rx="1.5"/><path d="M4 7h8M6.5 4.5v1M6.5 9v2"/></svg> 冷蔵庫</button>
+   <button id="logsTab" data-surface="logs" type="button" role="tab" aria-controls="termPanel" aria-selected="false" tabindex="-1" data-tip="温度が変わった時刻と、アプリ・AWSの履歴を調べます。"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 2h5l3 3v9H4zM9 2v3h3M6 8h4M6 10.5h4"/></svg> <span id="logsTabLabel">ログ</span></button>
+   <button id="awsTab" data-surface="aws" type="button" role="tab" aria-controls="cloudPanel" aria-selected="false" tabindex="-1" data-tip="演習用AWSにログインして、原因を直します。"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 12h7a2.5 2.5 0 0 0 .3-5 3.8 3.8 0 0 0-7.3.7A2.2 2.2 0 1 0 4.5 12Z"/></svg> AWS</button>
   </div>
    <section id="kitchenHud" class="kitchen" role="tabpanel" aria-labelledby="fridgeTab">
     <h2 id="kitchen-title" class="visually-hidden">厨房</h2>
-    <button type="button" id="sendCold" class="primary fridge-cool" hidden><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2v12M2.8 5l10.4 6M2.8 11l10.4-6M6 3.5 8 5l2-1.5M6 12.5 8 11l2 1.5"/></svg> 冷蔵庫を4℃に戻す</button>
-    <p id="fridgeFeedback" class="action-feedback" role="status" hidden></p>
     <div class="kitchen-display">
      <div class="fridge-hud">
       <canvas id="world" aria-hidden="true"></canvas><canvas id="streams" hidden aria-hidden="true"></canvas>
@@ -62,43 +62,43 @@
     </div>
    </section>
  <section class="terminal" id="termPanel" role="tabpanel" aria-labelledby="logsTab" hidden>
-  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm">パネルを移動</button></div>
+  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button></div>
   <div class="terminal-guide"><span id="investigationHint">まず <code>logs</code> で設定変更の記録を探す。ログの場所は <code>ls</code>。</span></div>
   <div id="incidentRecord" class="incident-record" hidden>
-   <div><span id="incidentTime"></span> <span>設定温度</span></div>
-   <strong>4℃ <span aria-label="から">→</span> <b>70℃</b></strong>
+   <ol id="setpointHistory"></ol>
   </div>
   <nav class="log-shortcuts" aria-label="ログの場所">
-   <button type="button" data-read-log="logs" aria-pressed="false">最近の記録</button>
-   <button type="button" data-read-log="cat logs/app.log" aria-pressed="false"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="m4.5 6 2 2-2 2m4-.5h3"/></svg> アプリ</button>
-   <button type="button" data-read-log="cat logs/aws-changes.log" aria-pressed="false"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 12h7a2.5 2.5 0 0 0 .3-5 3.8 3.8 0 0 0-7.3.7A2.2 2.2 0 1 0 4.5 12Z"/></svg> AWS</button>
+   <button type="button" data-read-log="logs" aria-pressed="false" data-tip="直近の出来事をまとめて表示します。">最近の記録</button>
+   <button type="button" data-read-log="cat logs/app.log" aria-pressed="false" data-tip="管理アプリの履歴から、誰が設定を変えたかを調べます。"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="m4.5 6 2 2-2 2m4-.5h3"/></svg> アプリ</button>
+   <button type="button" data-read-log="cat logs/aws-changes.log" aria-pressed="false" data-tip="AWSの変更履歴から、設定を変えた操作を調べます。"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 12h7a2.5 2.5 0 0 0 .3-5 3.8 3.8 0 0 0-7.3.7A2.2 2.2 0 1 0 4.5 12Z"/></svg> AWS</button>
   </nav>
   <div id="logFeedback" class="action-feedback log-finding" role="status" hidden></div>
   <div id="output" tabindex="-1" role="log" aria-label="ターミナルの出力"></div>
-  <button type="button" id="commandToggle" aria-expanded="false" aria-controls="consoleForm">コマンドを入力</button>
+  <button type="button" id="commandToggle" aria-expanded="false" aria-controls="consoleForm" data-tip="調査コマンドを直接入力する欄を開きます。">コマンドを入力</button>
   <form id="consoleForm"><label for="consoleInput">❯</label><input id="consoleInput" aria-label="調査コマンド" aria-controls="completions" aria-autocomplete="list" placeholder="help" autocomplete="off" spellcheck="false" autocapitalize="off"><button type="submit">実行</button></form>
   <div id="completions" class="completions" role="group" aria-label="コマンド候補" hidden></div>
   <section id="sourceWorkspace" class="source-workspace" hidden aria-label="アプリのコード">
+   <p id="lambdaDriftNote" class="action-feedback" data-tone="bad" role="status" hidden>このコードは直したまま無事です。すり替えられたのは、AWSで動いているLambdaのほうです。「修正版を反映」で、このコードの版に戻しましょう。</p>
    <label for="sourceEditor"><code>app/query.js</code> <small>在庫検索</small></label>
    <textarea id="sourceEditor" rows="6" spellcheck="false" autocapitalize="off"></textarea>
    <div class="source-actions">
-    <button type="button" id="chooseBound">修正案を入れる</button>
-    <button type="button" id="deployFile">修正版を反映</button>
+    <button type="button" id="chooseBound" data-tip="入力をデータとして扱う安全な書き方の修正案を入れます。">修正案を入れる</button>
+    <button type="button" id="deployFile" data-tip="編集したアプリのコードを演習環境に反映します。">修正版を反映</button>
    </div>
   </section>
 
  </section>
    <section class="sidebar-panel instrument" id="cloudPanel" role="tabpanel" aria-labelledby="awsTab" hidden>
     <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span></div>
-    <div id="labSignIn"><span class="tag">模擬環境</span><button type="button" class="primary" id="labLogin" aria-label="演習アカウントでログイン">ログイン</button></div>
+    <div id="labSignIn"><span class="tag">模擬環境</span><button type="button" class="primary" id="labLogin" aria-label="演習アカウントでログイン" data-tip="演習用AWSアカウントにログインします。">ログイン</button></div>
     <div id="cloudControls" hidden>
      <p id="cloudFeedback" class="action-feedback" role="status" hidden></p>
      <p id="investigationStatus">ターミナルで調査すると対応先を絞れます。</p>
      <div class="controls">
-      <button type="button" id="cloudFile" hidden>アプリのコードを開く</button>
-      <button type="button" data-act="bucket-private" hidden>S3 バケットを非公開にする</button>
-      <button type="button" data-act="ops-fix" id="fixOps" hidden>漏れたデプロイ用キーを無効にする</button>
-      <button type="button" data-act="check">本復旧を完了する</button>
+      <button type="button" id="cloudFile" hidden data-tip="原因になったアプリのコードを開いて直します。">アプリのコードを開く</button>
+      <button type="button" data-act="bucket-private" hidden data-tip="公開されていたS3バケットを非公開にします。">S3 バケットを非公開にする</button>
+      <button type="button" data-act="ops-fix" id="fixOps" hidden data-tip="漏れたデプロイ用キーを無効にして、そのキーでの変更を止めます。">漏れたデプロイ用キーを無効にする</button>
+      <button type="button" data-act="check" data-tip="すべての対処が済んだか確かめて、復旧を完了します。">本復旧を完了する</button>
      </div>
     </div>
    </section>
@@ -108,21 +108,21 @@
    <div class="scene-top"><span><i></i>通信マップ</span><small>シミュレーション</small></div>
    <div class="map-viewport">
     <svg id="heatMap" viewBox="0 0 960 480" aria-hidden="true"></svg>
-    <button id="mapCloud" class="map-marker cloud-marker" aria-label="AWS演習コンソールを開く"><span>☁</span><b>AWS</b></button>
-    <button id="mapDevice" class="map-marker device-marker" aria-label="冷蔵庫の現地パネルを開く"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="2" width="8" height="12" rx="1.5"/><path d="M4 7h8M6.5 4.5v1M6.5 9v2"/></svg><b>冷蔵庫</b></button>
-    <button id="mapThreat" class="map-marker threat-marker" type="button" aria-label="赤い通信のログを開く" hidden><span aria-hidden="true">!</span></button>
+    <button id="mapCloud" class="map-marker cloud-marker" aria-label="AWS演習コンソールを開く" data-tip="AWS演習コンソールを開きます。"><span>☁</span><b>AWS</b></button>
+    <button id="mapDevice" class="map-marker device-marker" aria-label="冷蔵庫の現地パネルを開く" data-tip="冷蔵庫の現地パネルを開きます。"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="2" width="8" height="12" rx="1.5"/><path d="M4 7h8M6.5 4.5v1M6.5 9v2"/></svg><b>冷蔵庫</b></button>
+    <button id="mapThreat" class="map-marker threat-marker" type="button" aria-label="赤い通信のログを開く" hidden data-tip="赤い通信のログを開きます。"><span aria-hidden="true">!</span></button>
    </div>
    <div class="scene-bottom"><span><i class="legend-threat"></i>不審な通信</span><span><i class="legend-live"></i>正常通信</span><span><i class="legend-blocked"></i>遮断</span></div>
    <details id="mapWrite" class="map-write" hidden>
     <summary id="mapWriteSummary"></summary>
     <div class="map-write-detail">
      <p id="mapWriteDetail"></p>
-     <button type="button" id="mapWriteLogs">この通信をターミナルで調べる</button>
+     <button type="button" id="mapWriteLogs" data-tip="この通信の記録をターミナルで調べます。">この通信をターミナルで調べる</button>
     </div>
    </details>
    <p id="brief" class="visually-hidden" role="status" aria-atomic="true"></p>
    <section class="team-chat" aria-labelledby="teamChatTitle" id="teamChat" hidden>
-    <div class="team-chat-head"><h2 id="teamChatTitle">厨房と運用のチャット</h2><button type="button" id="chatHistory" aria-expanded="false" aria-controls="teamChatMessages" hidden>履歴</button></div>
+    <div class="team-chat-head"><h2 id="teamChatTitle">厨房と運用のチャット</h2><button type="button" id="chatHistory" aria-expanded="false" aria-controls="teamChatMessages" hidden data-tip="チームの過去のメッセージを表示します。">履歴</button></div>
     <ol id="teamChatMessages" aria-live="polite" data-expanded="false"></ol>
    </section>
 
@@ -168,7 +168,7 @@
   </section>
   <ul id="roundChecks"></ul>
   <p id="practiceNext" class="outcome-next" hidden></p>
-  <div class="outcome-actions"><a id="openPractice" class="outcome-share" hidden>実践モードへ</a><a id="shareFridgeResult" class="outcome-share" target="_blank" rel="noopener noreferrer">Xで共有</a><form method="dialog"><button type="submit">盤面を見る</button></form><button id="playAgain" class="primary" type="button">もう一度遊ぶ</button></div>
+  <div class="outcome-actions"><a id="openPractice" class="outcome-share" hidden>実践モードへ</a><a id="shareFridgeResult" class="outcome-share" target="_blank" rel="noopener noreferrer">Xで共有</a><form method="dialog"><button type="submit">盤面を見る</button></form><button id="playAgain" class="primary" type="button" data-tip="最初からもう一度遊びます。">もう一度遊ぶ</button></div>
  </dialog>
  <output id="packetStatus" class="visually-hidden" aria-live="polite"></output>
 </main>

@@ -18,6 +18,11 @@ const incident = (s, title, kind = "info") => {
   s.incident = { title, kind };
   note(s, title, kind);
 };
+const recordSetpoint = (s, to, by) => {
+  if (s.target === to) return;
+  s.setpoints.push({ t: s.t, from: s.target, to, by });
+  s.target = to;
+};
 export const fresh = () => ({
   phase: "idle",
   t: 0,
@@ -34,6 +39,7 @@ export const fresh = () => ({
   sample: { temp: 4.7, t: 0 },
   awaitingSample: false,
   checkpoints: [],
+  setpoints: [],
   stock: 24,
   served: 0,
   lost: 0,
@@ -201,7 +207,7 @@ const actions = Object.freeze({
     s.appTarget = 4;
     invalidate(s);
     if (s.mode === "open") {
-      s.target = 4;
+      recordSetpoint(s, 4, "cloud");
       incident(s, "クラウドからの4℃の指示を本体が反映した。庫内はこれから冷える。", "good");
     } else
       incident(
@@ -212,7 +218,7 @@ const actions = Object.freeze({
   },
   "local-cool"(s) {
     if (s.target === 4) return;
-    s.target = 4;
+    recordSetpoint(s, 4, "you");
     invalidate(s);
     incident(s, "本体で4℃に戻した。冷却を始めた。", "good");
   },
@@ -259,7 +265,7 @@ function applyIncident(s, stage) {
   const origin = stage === "ingress" ? "閲覧担当" : "運用の自動設定";
   if (accepted) s.appTarget = UNSAFE_SETPOINT;
   if (applies) {
-    s.target = UNSAFE_SETPOINT;
+    recordSetpoint(s, UNSAFE_SETPOINT, "unknown");
     invalidate(s);
     incident(
       s,
@@ -358,6 +364,7 @@ export function advance(previous, command) {
       phase: "running",
       target: UNSAFE_SETPOINT,
       appTarget: UNSAFE_SETPOINT,
+      setpoints: [{ t: 0, from: 4, to: UNSAFE_SETPOINT, by: "unknown" }],
       trace: [4.7],
     };
     incident(
@@ -374,6 +381,7 @@ export function advance(previous, command) {
     trace: [...previous.trace],
     log: [...previous.log],
     checkpoints: [...previous.checkpoints],
+    setpoints: [...previous.setpoints],
     food: Object.fromEntries(Object.entries(previous.food).map(([id, row]) => [id, { ...row }])),
   };
   if (command === "tick") tick(s);
