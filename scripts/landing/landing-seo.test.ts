@@ -470,6 +470,18 @@ describe("Keep It Cold practice build output", () => {
           "utf8",
         ),
       );
+      expect(readFileSync(join(destination, candidate, "serial-display.mjs"), "utf8")).toBe(
+        readFileSync(
+          join(import.meta.dir, "../../examples/keep-it-cold/practice/serial-display.mjs"),
+          "utf8",
+        ),
+      );
+      for (const name of ["xterm.mjs", "xterm.css", "xterm-fit.mjs"]) {
+        expect(readFileSync(join(destination, candidate, name)).length).toBeGreaterThan(100);
+      }
+      for (const name of ["xterm.LICENSE.txt", "xterm-fit.LICENSE.txt"]) {
+        expect(readFileSync(join(destination, candidate, name), "utf8")).toContain("MIT");
+      }
       expect(readFileSync(join(destination, candidate, "v86.wasm"), "utf8")).toBe("v86.wasm");
       expect(readFileSync(join(pack, "shared-practice.mjs"), "utf8")).toBe("shared-practice.mjs");
       writeFileSync(join(pack, "shared-practice.mjs"), "tampered in the pack");

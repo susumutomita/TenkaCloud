@@ -3,7 +3,7 @@ import { mountPracticeConsole } from "./console-ui.js";
 import { consoleRequest } from "./console-mailbox.mjs";
 import { mountPracticeTools } from "./shared-mounts.mjs";
 import { practiceProgress } from "./parity.mjs";
-import { attachSerialDisplay } from "./serial-display.mjs";
+import { attachSerialDisplay, mountSerialTerminal } from "./serial-display.mjs";
 
 const absolute=name=>new URL(name,import.meta.url).href;
 const assets={simulator:"simulator-386.gz","guest-health":"guest-health","guest-seed":"guest-seed","console-op":"console-op-386","starter-controller.py":"starter-controller.py"};
@@ -18,7 +18,7 @@ esac
   "app.log":"[training] setpoint changed to 70 C.\n[training] measurement not forwarded. Compare app/index.py (start-of-incident copy) with the deployed source in the Lambda console.\n",
   "aws-changes.log":"[training] Check S3 public-access block on the empty training bucket.\n[training] A temporary inline policy remains on the training role.\n",
 };
-const boot="ip link set lo up; mkdir -p /tmp/fridge/logs /tmp/fridge/bin /tmp/fridge/app; for f in simulator guest-health guest-seed console-op; do cp /mnt/$f /tmp/$f && chmod 700 /tmp/$f || exit; done; cp /mnt/fridge /tmp/fridge/bin/fridge && chmod 700 /tmp/fridge/bin/fridge && cp /mnt/app.log /mnt/aws-changes.log /tmp/fridge/logs/ && cp /mnt/starter-controller.py /tmp/fridge/app/index.py && chmod 444 /tmp/fridge/app/index.py || exit; printf '\\n%s\\n' PRACTICE_ASSETS_COPIED; export PATH=/tmp/fridge/bin:$PATH; GOMAXPROCS=1 GOMEMLIMIT=350MiB /tmp/simulator -listen 127.0.0.1:4566 -token-file /tmp/keep-token >/tmp/sim.log 2>&1 & practice_pid=$!; practice_ready=no; for i in $(seq 1 100); do if ! kill -0 \"$practice_pid\" 2>/dev/null; then printf '\\n%s\\n' PRACTICE_SIM_EXITED; break; fi; if [ -s /tmp/keep-token ] && /tmp/guest-health >/tmp/health.log; then printf '\\n%s\\n' PRACTICE_SIM_RESPONDED; if /tmp/guest-seed; then /tmp/console-op --mailbox & cd /tmp/fridge; practice_ready=yes; printf '\\n%s\\n' PRACTICE_TOOLS_READY; else printf '\\n%s\\n' PRACTICE_SEED_FAILED; fi; break; fi; if [ $((i % 5)) -eq 0 ]; then printf '\\n%s\\n' PRACTICE_SIM_WAIT; fi; sleep 3; done; if [ \"$practice_ready\" = no ]; then printf '\\n%s\\n' PRACTICE_START_FAILED; fi\n";
+const boot="ip link set lo up; mkdir -p /tmp/fridge/logs /tmp/fridge/bin /tmp/fridge/app; for f in simulator guest-health guest-seed console-op; do cp /mnt/$f /tmp/$f && chmod 700 /tmp/$f || exit; done; cp /mnt/fridge /tmp/fridge/bin/fridge && chmod 700 /tmp/fridge/bin/fridge && cp /mnt/app.log /mnt/aws-changes.log /tmp/fridge/logs/ && cp /mnt/starter-controller.py /tmp/fridge/app/index.py && chmod 444 /tmp/fridge/app/index.py || exit; printf '\\n%s\\n' PRACTICE_ASSETS_COPIED; export PATH=/tmp/fridge/bin:$PATH TERM=xterm; GOMAXPROCS=1 GOMEMLIMIT=350MiB /tmp/simulator -listen 127.0.0.1:4566 -token-file /tmp/keep-token >/tmp/sim.log 2>&1 & practice_pid=$!; practice_ready=no; for i in $(seq 1 100); do if ! kill -0 \"$practice_pid\" 2>/dev/null; then printf '\\n%s\\n' PRACTICE_SIM_EXITED; break; fi; if [ -s /tmp/keep-token ] && /tmp/guest-health >/tmp/health.log; then printf '\\n%s\\n' PRACTICE_SIM_RESPONDED; if /tmp/guest-seed; then /tmp/console-op --mailbox & cd /tmp/fridge; practice_ready=yes; printf '\\n%s\\n' PRACTICE_TOOLS_READY; else printf '\\n%s\\n' PRACTICE_SEED_FAILED; fi; break; fi; if [ $((i % 5)) -eq 0 ]; then printf '\\n%s\\n' PRACTICE_SIM_WAIT; fi; sleep 3; done; if [ \"$practice_ready\" = no ]; then printf '\\n%s\\n' PRACTICE_START_FAILED; fi\n";
 function marker(vm,suffix,ms,{failed="",progress=()=>undefined}={}) {
   let tail="";
   return new Promise((resolve,reject)=>{
@@ -70,9 +70,10 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   mounts.terminal.placeholder="環境を立ち上げています…";
   const vm=new V86({wasm_path:absolute("v86.wasm"),bios:{url:absolute("seabios.bin")},
     vga_bios:{url:absolute("vgabios.bin")},bzimage:{url:absolute("buildroot-bzimage68.bin"),async:false},
-    memory_size:640*1024*1024,filesystem:{},autostart:true,disable_keyboard:true,disable_speaker:true,
+    memory_size:640*1024*1024,filesystem:{},autostart:true,disable_keyboard:true,disable_mouse:true,disable_speaker:true,
     cmdline:"tsc=reliable random.trust_cpu=on noapic nolapic console=ttyS0"});
-  const serial=attachSerialDisplay(vm,mounts.terminal);
+  const startupSerial=attachSerialDisplay(vm,mounts.terminal);
+  let terminal;
   try{
     onStartupProgress("ブラウザー内の環境を起動","環境の応答を待っています");
     await marker(vm,"~% ",120000);
@@ -89,10 +90,28 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     await vm.create_file("/practice-start.sh",encoder.encode(boot));
     vm.serial0_send(". /mnt/practice-start.sh\n");
     await ready;
-    serial.clear();
-    mounts.terminal.placeholder="";
+    const [{Terminal},{FitAddon}]=await Promise.all([
+      import("./xterm.mjs"),import("./xterm-fit.mjs"),
+    ]);
+    const terminalCss=document.createElement("link");
+    terminalCss.rel="stylesheet";
+    terminalCss.href=absolute("xterm.css");
+    try {
+      await new Promise((resolve,reject)=>{
+        terminalCss.onload=resolve;
+        terminalCss.onerror=()=>reject(Error("Terminal stylesheet is unavailable"));
+        css.after(terminalCss);
+      });
+      terminal=mountSerialTerminal(document,vm,mounts.terminal,Terminal,FitAddon);
+    } catch (error) {
+      terminalCss.remove();
+      throw error;
+    }
+    terminal.css=terminalCss;
+    startupSerial.stop();
+    mounts.terminal.remove();
   }catch(err){
-    serial.stop();
+    startupSerial.stop();
     await vm.destroy();
     css.remove();
     mounts.terminal.remove();
@@ -106,93 +125,6 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     queue=reply.then(()=>undefined,()=>undefined);
     return reply;
   };
-  const commandForm=document.createElement("form");
-  commandForm.className="practice-shell-form";
-  const commandInput=document.createElement("input");
-  commandInput.type="text";
-  commandInput.inputMode="text";
-  commandInput.enterKeyHint="go";
-  commandInput.id="practiceCommand";
-  commandInput.setAttribute("aria-label","Linuxコマンド");
-  commandInput.placeholder="コマンドを入力（例: ls）";
-  commandInput.autocomplete="off";
-  commandInput.autocapitalize="off";
-  commandInput.spellcheck=false;
-  const commandButton=document.createElement("button");
-  commandButton.type="submit";
-  commandButton.textContent="実行";
-  commandForm.append(commandInput,commandButton);
-  const logButtons=document.createElement("div");
-  logButtons.className="practice-log-buttons";
-  logButtons.setAttribute("role","group");
-  logButtons.setAttribute("aria-label","ログを開く");
-  const logActions=[
-    ["アプリのログ","cat logs/app.log"],
-    ["AWSのログ","cat logs/aws-changes.log"],
-  ].map(([label,command])=>{
-    const button=document.createElement("button");
-    button.type="button";
-    button.textContent=label;
-    button.addEventListener("click",()=>void runShell(command));
-    return button;
-  });
-  logButtons.append(...logActions);
-  mounts.terminal.before(logButtons,commandForm);
-  const terminalStatus=document.createElement("p");
-  terminalStatus.className="practice-shell-output-label";
-  terminalStatus.setAttribute("role","status");
-  terminalStatus.hidden=true;
-  mounts.terminal.before(terminalStatus);
-  const outputLabel=document.createElement("label");
-  outputLabel.htmlFor=mounts.terminal.id;
-  outputLabel.className="practice-shell-output-label";
-  outputLabel.textContent="出力";
-  mounts.terminal.before(outputLabel);
-  mounts.terminal.addEventListener("click",event=>{
-    // Keep focus inside the same trusted tap so iOS can open its keyboard.
-    event.preventDefault();
-    commandInput.focus();
-  });
-  // The guest is an isolated Linux VM, not a host command executor. This
-  // compact keyboard entry covers the exercise's defensive commands.
-  const shellCommands=new Set(["ls","ls app","ls logs","cat app/index.py","cat logs/app.log","cat logs/aws-changes.log",
-    "fridge cool 4","fridge protect-storage","fridge remove-temporary-grant","fridge reopen"]);
-  let actionPending=false;
-  function setActionPending(pending) {
-    actionPending=pending;
-    commandButton.disabled=pending;
-    for(const button of logActions)button.disabled=pending;
-    verifyButton.disabled=pending;
-  }
-  async function runShell(text,clearInput=false) {
-    if(actionPending || !shellCommands.has(text))return;
-    terminalStatus.hidden=false;
-    terminalStatus.textContent="実行中…";
-    setActionPending(true);
-    try {
-      const done=marker(vm,"\nPRACTICE_COMMAND_DONE\r\n",30000);
-      // Only the existing defensive commands reach the isolated guest.
-      vm.serial0_send(text+"; printf '\\n%s\\n' PRACTICE_COMMAND_DONE\n");
-      await done;
-      if(clearInput && commandInput.value.trim()===text)commandInput.value="";
-      terminalStatus.hidden=true;
-    } catch {
-      terminalStatus.textContent="端末の完了を確認できません。出力を確認してください。";
-    } finally {
-      setActionPending(false);
-    }
-  }
-  commandForm.addEventListener("submit",e=>{
-    e.preventDefault();
-    const text=commandInput.value.trim();
-    if(!shellCommands.has(text)) {
-      commandInput.setCustomValidity("ls、ログの表示、冷蔵庫の復旧コマンドを入力してください。");
-      commandInput.reportValidity();
-      return;
-    }
-    void runShell(text,true);
-  });
-  commandInput.addEventListener("input",()=>commandInput.setCustomValidity(""));
   const verifyButton=document.createElement("button");
   verifyButton.id="verifyPractice";
   verifyButton.type="button";
@@ -203,10 +135,9 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   mounts.consoleRoot.after(verifyButton,status);
   let closeConsole;
   verifyButton.addEventListener("click",async()=>{
-    if(actionPending)return;
-    setActionPending(true);
+    verifyButton.disabled=true;
     status.textContent="復旧を確認中…";
-    try {await onVerify();} finally {setActionPending(false);}
+    try {await onVerify();} finally {verifyButton.disabled=false;}
   });
   const read=async()=>await(await request("/practice/recovery-snapshot")).json();
   return {
@@ -232,13 +163,10 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
       return {progress,target:Number(current.Setpoint),sample:o.simulatedSampleC,message};
     },
     async stop(){
-      serial.stop();
+      terminal.stop();
+      terminal.css.remove();
       closeConsole?.();
       css.remove();
-      commandForm.remove();
-      outputLabel.remove();
-      logButtons.remove();
-      terminalStatus.remove();
       verifyButton.remove();
       status.remove();
       mounts.terminal.remove();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachSerialDisplay } from "./serial-display.mjs";
+import { attachSerialDisplay, mountSerialTerminal } from "./serial-display.mjs";
 
 test("serial displays fragmented Japanese UTF-8 and clears bootstrap output", () => {
   let push;
@@ -23,4 +23,67 @@ test("serial displays fragmented Japanese UTF-8 and clears bootstrap output", ()
   assert.equal(display.value, "");
   handle.stop();
   assert.equal(push, undefined);
+});
+
+test("direct terminal sends keyboard bytes, receives the guest prompt, and detaches", (t) => {
+  const frames = [];
+  const sent = [];
+  const written = [];
+  let data;
+  let output;
+  const detached = new Set();
+  function detach(name) { detached.add(name); }
+  const globals = {
+    requestAnimationFrame(callback) { return frames.push(callback); },
+    cancelAnimationFrame() { detach("frame"); },
+    ResizeObserver: class {
+      observe(node) { assert.equal(node, host); }
+      disconnect() { detach("resize"); }
+    },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = globalThis[key];
+    t.after(() => {
+      if (previous === undefined) Reflect.deleteProperty(globalThis, key);
+      else globalThis[key] = previous;
+    });
+    globalThis[key] = value;
+  }
+  const host = {
+    setAttribute(name) { assert.equal(name, "aria-label"); },
+    addEventListener(event) { assert.equal(event, "pointerup"); },
+    remove() { detach("host"); },
+  };
+  const vm = {
+    serial0_send(value) { sent.push(value); },
+    add_listener(event, listener) {
+      assert.equal(event, "serial0-output-byte");
+      output = listener;
+    },
+    remove_listener(_, listener) {
+      assert.equal(listener, output);
+      detach("output");
+    },
+  };
+  class FitAddon { fit() { assert.fail("Hidden mock terminal should not resize"); } }
+  class Terminal {
+    loadAddon(addon) { assert.ok(addon instanceof FitAddon); }
+    open(mounted) { assert.equal(mounted, host); }
+    onData(listener) { data = listener; return { dispose() { detach("data"); } }; }
+    write(bytes) { written.push(new TextDecoder().decode(bytes)); }
+    dispose() { detach("terminal"); }
+  }
+  const terminal = mountSerialTerminal(
+    { createElement: () => host }, vm, { before(node) { assert.equal(node, host); } }, Terminal, FitAddon,
+  );
+  for (const input of ["pwd", "\r", "printf test | cat", "\r", "\x1b[A", "\x03", "温度"]) data(input);
+  assert.deepEqual(sent, ["\n", "pwd", "\r", "printf test | cat", "\r", "\x1b[A", "\x03",
+    String.fromCharCode(...new TextEncoder().encode("温度"))]);
+  for (const byte of new TextEncoder().encode("温度\r\n~% ")) output(byte);
+  assert.equal(frames.length, 1);
+  frames.shift()();
+  assert.deepEqual(written, ["温度\r\n~% "]);
+  output(65);
+  terminal.stop();
+  assert.deepEqual([...detached].sort(), ["data", "frame", "host", "output", "resize", "terminal"]);
 });
