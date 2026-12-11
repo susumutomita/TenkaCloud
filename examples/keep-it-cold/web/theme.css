@@ -65,6 +65,8 @@ button:hover:not(:disabled) { background: var(--surface-subtle); border-color: v
 }
 .terminal-guide, .terminal-guide code, .map-write-detail, .instrument p,
 .source-workspace label, .source-workspace small, .practice-startup-time { color: var(--muted); }
+#roundResult .round-debrief { background: var(--surface-subtle); color: var(--fg); }
+#roundResult .round-debrief h4 { color: var(--cyan); }
 #openingStory::backdrop, #roundResult::backdrop { background: #07111f83; }
 .map-marker { color: #b5ecff; background: #102834; }
 .map-marker b { color: #ecf3f8; }
