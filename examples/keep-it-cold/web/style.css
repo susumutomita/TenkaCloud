@@ -179,7 +179,6 @@ body[data-play-mode=beginner] :is(#mapCloud,#mapDevice,#mapThreat,#mapWrite,#ope
 body[data-play-mode=beginner] #arena[data-needs-containment] #cloudFile{display:none}
 body[data-play-mode=beginner] #arena:not(:has(#kitchenHud:not([hidden]))) .workspace{display:none}
 body[data-play-mode=beginner] #cloudPanel [data-act=check]:not([data-guide-target]),body[data-play-mode=beginner] .outcome-actions form{display:none}
-body[data-play-mode=beginner] #termPanel .log-shortcuts button[aria-pressed=true]{border-color:#7dcece;background:#173837}
 
 .round-debrief{margin:1rem 0;padding:.75rem .85rem;border:1px solid var(--line);border-radius:8px;background:#0d1926;text-align:start}
 .round-debrief h3{margin:0 0 .5rem;font-size:1.1rem}

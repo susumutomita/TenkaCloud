@@ -27,15 +27,38 @@ button, .surface-tabs, .wallet-hud, .fridge-readout, #roundResult, #openingStory
   border-color: var(--line);
 }
 button:hover:not(:disabled) { background: var(--surface-subtle); border-color: var(--cyan); }
-.primary, #arena[data-first-cooling] #sendCold {
+.primary {
   background: var(--fg);
   border-color: var(--fg);
   color: var(--panel);
 }
-.primary:hover:not(:disabled), #arena[data-first-cooling] #sendCold:hover:not(:disabled) {
+.primary:hover:not(:disabled) {
   background: var(--tc-ink-2, #424245);
   color: var(--panel);
 }
+#arena[data-first-cooling] #sendCold {
+  position: relative;
+  min-height: 48px;
+  padding-inline: 2.6rem;
+  color: #fff;
+  background: var(--cyan);
+  border: 2px solid #8bbfff;
+  box-shadow: 0 3px 0 #173b72;
+}
+#arena[data-first-cooling] #sendCold::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 1rem;
+  top: 50%;
+  width: .45em;
+  height: .45em;
+  border-block-start: 2px solid currentColor;
+  border-inline-end: 2px solid currentColor;
+  transform: translateY(-50%) rotate(45deg);
+}
+#arena[data-first-cooling] #sendCold:hover:not(:disabled) { background: #0754ae; }
+#arena[data-first-cooling] #sendCold:active { box-shadow: none; transform: translateY(2px); }
+#arena[data-first-cooling] #sendCold:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .tc-icon { width: 1.05em; height: 1.05em; vertical-align: -.15em; flex: none; }
 .surface-tabs button, .tc-icon-label {
   display: inline-flex;
@@ -49,6 +72,14 @@ button:hover:not(:disabled) { background: var(--surface-subtle); border-color: v
   border-color: var(--cyan);
   background: #eef5ff;
 }
+.incident-record {
+  color: var(--fg);
+  border-color: var(--line);
+  background: var(--surface-subtle);
+}
+.incident-record b { color: var(--red); }
+.log-finding { color: var(--fg); }
+#newLogSignal { color: var(--gold); }
 .fridge-readout>div+div, .team-chat li { border-color: var(--line); }
 .fridge-readout strong, .wallet-top strong, .opening-action p, .team-chat p,
 .team-chat h2, .incident p, .source-workspace textarea { color: var(--fg); }
@@ -56,6 +87,10 @@ button:hover:not(:disabled) { background: var(--surface-subtle); border-color: v
 .fridge-readout strong[data-tone=bad], #temperatureTrend[data-tone=bad],
 #terminalDegrees[data-tone=bad], #cashLoss[data-tone=bad], [data-tone=bad] { color: var(--red) !important; }
 [data-tone=good], .map-write[data-tone=good], #temperatureTrend[data-tone=good] { color: #006d43 !important; }
+#fridgeFeedback { color: #d9e7f3; }
+#fridgeFeedback[data-tone=good] { color: #a4e8d2 !important; }
+#fridgeFeedback[data-tone=bad] { color: #ffb098 !important; }
+#cloudFeedback { color: var(--fg); }
 .opening-story strong, .map-write, .impact-icons>span { color: var(--red); }
 .panel-title, .source-workspace, .completions, .practice-startup, .practice-shell-form input,
 #output, .practice-linux, .source-workspace textarea {
