@@ -72,3 +72,131 @@ button:hover:not(:disabled) { background: var(--surface-subtle); border-color: v
 .map-marker b { color: #ecf3f8; }
 .map-channel[data-flow=threat] { --c: #ff667b; }
 .map-channel[data-flow=blocked] { --c: #ffb971; }
+
+/* Panel switcher: folder tabs on a baseline, so they read as navigation rather than actions. */
+#surfaceTabs { display: flex; align-items: flex-end; gap: .25rem; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+#surfaceTabs button { flex: 1 1 0; margin-bottom: -1px; border: 1px solid var(--line); border-bottom-color: var(--line); border-radius: 9px 9px 0 0; background: var(--surface-subtle); color: var(--muted); font-weight: 600; }
+#surfaceTabs button:hover:not(:disabled) { background: #ececf0; color: var(--fg); border-color: var(--line); }
+#surfaceTabs [aria-selected=true], #surfaceTabs [aria-selected=true]:hover:not(:disabled) { min-height: 50px; background: var(--panel); color: var(--fg); border-color: var(--line); border-top: 3px solid var(--cyan); border-bottom-color: var(--panel); font-weight: 700; }
+#playDeck > #surfaceTabs { position: relative; z-index: 1; margin-bottom: calc(-.65rem - 1px); }
+@media (max-width: 850px) { #playDeck > #surfaceTabs { margin-bottom: calc(-.45rem - 1px); } }
+#playDeck > [role=tabpanel] { border-top-left-radius: 0; border-top-right-radius: 0; }
+
+/* Log source: a segmented switch inside the tab, visually distinct from the tabs above. */
+#termPanel nav.log-shortcuts[aria-label] { gap: .25rem; margin: .55rem .65rem; padding: .25rem; background: var(--surface-subtle); border: 1px solid var(--line); border-radius: 9px; }
+#termPanel nav.log-shortcuts[aria-label] button { border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); }
+#termPanel nav.log-shortcuts[aria-label] button:hover:not(:disabled) { background: #0000000a; color: var(--fg); border-color: transparent; }
+#termPanel nav.log-shortcuts[aria-label] button[aria-pressed=true], #termPanel nav.log-shortcuts[aria-label] button[aria-pressed=true]:hover:not(:disabled) { background: var(--panel); color: var(--fg); border-color: var(--line); box-shadow: 0 1px 2px #0000001f; font-weight: 700; }
+
+/* The change record is information, not a control. */
+#incidentRecord.incident-record { background: #fdf2f3; color: var(--fg); border: 1px solid #f0c6cd; border-left: 4px solid var(--red); }
+
+/* Instant hover/focus description for every control. */
+.hover-tip { position: fixed; z-index: 1000; max-width: min(280px, calc(100vw - 16px)); padding: .4rem .6rem; border-radius: 6px; background: var(--fg); color: var(--panel); font-size: .8rem; line-height: 1.45; pointer-events: none; box-shadow: 0 4px 14px #0003; }
+.hover-tip[hidden] { display: none; }
+
+/* Always-visible next step, in the same place for the whole round. */
+.next-hint { position: relative; display: flex; align-items: baseline; gap: .6rem; margin: .65rem 0; padding: .6rem .8rem; border: 1px solid #b6d4fb; border-radius: 10px; background: #eef5ff; color: var(--fg); font-size: .95rem; line-height: 1.5; }
+.next-hint[hidden] { display: none; }
+.next-hint::before { content: ""; position: absolute; top: -7px; left: 1.4rem; width: 12px; height: 12px; background: #eef5ff; border-top: 1px solid #b6d4fb; border-left: 1px solid #b6d4fb; transform: rotate(45deg); }
+.next-hint-body { display: grid; gap: .15rem; }
+#nextHintText { font-weight: 600; }
+#nextHintWhy { color: var(--muted); font-size: .85rem; }
+#nextHintWhy:empty { display: none; }
+.next-hint-label { flex: none; padding: .1rem .5rem; border-radius: 999px; background: var(--cyan); color: #fff; font-size: .78rem; font-weight: 700; }
+
+/* Setpoint changes as a readable timeline. */
+#incidentRecord.incident-record { display: block; }
+#setpointHistory { display: grid; gap: .25rem; margin: 0; padding: 0; list-style: none; }
+#setpointHistory li { display: grid; grid-template-columns: auto 1fr auto; gap: .6rem; align-items: baseline; }
+#setpointHistory time { color: var(--muted); font-variant-numeric: tabular-nums; }
+#setpointHistory strong { white-space: nowrap; }
+#setpointHistory [data-actor=unknown] strong { color: var(--red); }
+#setpointHistory [data-actor=known] strong { color: #006d43; }
+
+/* Every timestamped entry, so each change in the setpoint history has a matching line. */
+.log-entries { display: grid; gap: .2rem; margin: .45rem 0 0; padding: .45rem .6rem; list-style: none; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-subtle); color: var(--fg); font-size: .85rem; }
+.log-entries:empty { display: none; }
+.log-entries time { color: var(--muted); font-variant-numeric: tabular-nums; margin-inline-end: .4em; }
+
+/* While the setpoint is unsafe, the whole readout burns instead of any single number blinking. */
+#fridgeReadout[data-burning] { position: relative; overflow: hidden; isolation: isolate; background: #2b0803; border-color: #ff7a1a; box-shadow: 0 0 0 1px #ff7a1a66, 0 8px 28px #ff4d0055; }
+#fridgeReadout[data-burning]::before, #fridgeReadout[data-burning]::after { content: ""; position: absolute; inset: -30% -8% -12%; z-index: -1; pointer-events: none; transform-origin: 50% 100%; }
+#fridgeReadout[data-burning]::before {
+  background:
+    radial-gradient(38% 70% at 10% 100%, #ff3d00e6, transparent 70%),
+    radial-gradient(34% 80% at 32% 100%, #ff8f00e6, transparent 70%),
+    radial-gradient(40% 75% at 55% 100%, #ff3d00e6, transparent 70%),
+    radial-gradient(32% 85% at 78% 100%, #ff9100e6, transparent 70%),
+    radial-gradient(30% 70% at 96% 100%, #ff3d00e6, transparent 70%);
+  filter: blur(8px);
+  animation: readout-flames 1.7s ease-in-out infinite alternate;
+}
+#fridgeReadout[data-burning]::after {
+  background:
+    radial-gradient(20% 50% at 20% 100%, #ffd54fcc, transparent 70%),
+    radial-gradient(18% 58% at 45% 100%, #ffe082cc, transparent 70%),
+    radial-gradient(20% 48% at 68% 100%, #ffd54fcc, transparent 70%),
+    radial-gradient(16% 55% at 90% 100%, #ffe082cc, transparent 70%);
+  filter: blur(5px);
+  animation: readout-flicker 0.8s ease-in-out infinite alternate;
+}
+@keyframes readout-flames { from { transform: scaleY(.82) skewX(-2deg); } to { transform: scaleY(1.08) skewX(2deg); } }
+@keyframes readout-flicker { 0% { opacity: .55; transform: translateX(-2%) scaleY(.88); } 50% { opacity: 1; transform: translateX(1%) scaleY(1.06); } 100% { opacity: .7; transform: translateX(2%) scaleY(.94); } }
+@media (prefers-reduced-motion: reduce) { #fridgeReadout[data-burning]::before, #fridgeReadout[data-burning]::after { animation: none; } }
+#fridgeReadout[data-burning] :is(span, strong, [data-tone]) { color: #fff !important; text-shadow: 0 1px 4px #000a; }
+#fridgeReadout[data-burning] #fridgeSetPoint { color: #ffe082 !important; }
+#fridgeReadout[data-burning] > div + div { border-color: #ffb07055; }
+
+/* An attack row is unmistakable: red background, a "hacking" badge, and why it matters. */
+.log-entries li:has(.attack-note) { margin: .2rem -.35rem; padding: .45rem .55rem; border-radius: 6px; border-left: 4px solid var(--red); background: #ffe3e6; color: #5c0b1c; }
+.attack-note { margin: .3rem 0 0; font-size: .85rem; line-height: 1.5; color: #5c0b1c; }
+.attack-note strong { display: inline-block; margin-inline-end: .35em; padding: .05rem .45rem; border-radius: 999px; background: var(--red); color: #fff; font-size: .75rem; }
+
+/* The player's own AWS actions, distinct from what the logs recorded on their own. */
+.log-entries li[data-mine] { color: #0754ae; font-weight: 600; }
+
+/* The tab that holds the next step glows softly; the selected tab never does. */
+#surfaceTabs [data-guide-target]:not([aria-selected=true]) { animation: next-tab-glow 1.8s ease-in-out infinite; }
+@keyframes next-tab-glow {
+  0%, 100% { box-shadow: 0 0 0 0 #0969da00; background: var(--surface-subtle); }
+  50% { box-shadow: 0 0 0 3px #0969da40, 0 0 14px #0969da55; background: #e6f0ff; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #surfaceTabs [data-guide-target]:not([aria-selected=true]) { animation: none; box-shadow: 0 0 0 3px #0969da40; background: #e6f0ff; }
+}
+
+/* The control for the next step glows the same way as the next tab. */
+#arena [data-guide-target]:not([role=tab]):not(:disabled) { animation: next-control-glow 1.8s ease-in-out infinite; }
+@keyframes next-control-glow {
+  0%, 100% { box-shadow: 0 0 0 0 #0969da00; }
+  50% { box-shadow: 0 0 0 4px #0969da55, 0 0 18px #0969da66; }
+}
+/* The first step must be impossible to miss: cool the fridge before anything else. */
+#arena[data-first-cooling] #sendCold { display: grid; gap: .1rem; justify-items: center; padding: .55rem 1.2rem; font-size: 1.1rem; animation: first-cool-pulse 1.2s ease-in-out infinite; }
+#arena[data-first-cooling] #sendCold::before { content: "まずここを押す！"; font-size: .75rem; letter-spacing: .08em; color: #ffd166; }
+@keyframes first-cool-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 #ffffff00; transform: scale(1); }
+  50% { box-shadow: 0 0 0 6px #ffffffb3, 0 0 28px #ffffff; transform: scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #arena [data-guide-target]:not([role=tab]):not(:disabled) { animation: none; box-shadow: 0 0 0 4px #0969da55; }
+  #arena[data-first-cooling] #sendCold { animation: none; box-shadow: 0 0 0 6px #ffffffb3; }
+}
+
+/* Cherry-blossom shower when the round is won. */
+.petal-layer { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2000; }
+.petal { position: absolute; top: -24px; border-radius: 80% 0 80% 0; opacity: .95; box-shadow: 0 0 2px #0002; animation-name: petal-fall; animation-timing-function: linear; animation-fill-mode: both; }
+@keyframes petal-fall {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  to { transform: translate3d(var(--drift), 110vh, 0) rotate(var(--spin)); opacity: .85; }
+}
+
+/* The code opens right under its button, and the pair reads as one open drawer. */
+.controls > .source-workspace { grid-column: 1 / -1; margin-top: -.42rem; border: 1px solid var(--accent, #0969da); border-top: 0; border-radius: 0 0 8px 8px; }
+#cloudFile[aria-expanded=true] { border-color: var(--accent, #0969da); border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: #e6f0ff; font-weight: 700; }
+
+/* A blocked step reads as an alert, not as a quiet note. */
+.action-feedback[data-tone=bad] { display: flex; gap: .5rem; align-items: flex-start; padding: .65rem .8rem; border: 1px solid #cf222e; border-left: 6px solid #cf222e; border-radius: 8px; background: #ffebe9; color: #82071e; font-weight: 700; font-size: .95rem; }
+.action-feedback[data-tone=bad]::before { content: "⚠"; flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #cf222e; color: #fff; font-size: .9rem; }
+.action-feedback[data-tone=bad][hidden] { display: none; }

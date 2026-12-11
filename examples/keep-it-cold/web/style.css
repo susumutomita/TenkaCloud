@@ -112,14 +112,13 @@ button{border:1px solid #355267;border-radius:5px;background:#142431;color:var(-
 
 .outcome-next{font-size:.875rem;color:var(--muted)}.outcome-actions{flex-wrap:wrap;align-items:center}.outcome-share{display:inline-flex;align-items:center;min-height:44px;padding:0 .65rem;color:var(--fg);text-underline-offset:.2em}
 
-body[data-play-mode=beginner] .fridge-readout{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
-.fridge-cool{position:static;width:100%;min-height:48px;margin-bottom:.55rem;font-weight:800}
+.fridge-cool{position:static;min-height:48px;margin:0;font-weight:800;white-space:nowrap}
+@media(max-width:500px){.fridge-readout .fridge-cool{grid-column:1/-1;width:100%}}
 .fridge-cool span{margin-inline-end:.35em}
 #arena[data-first-cooling] .fridge-readout{border-color:#fb9f72}
 #arena[data-first-cooling] #sendCold{background:#99eaff;color:#09242e}
-#arena[data-first-cooling] :is(#surfaceTabs,#start,.workspace,.wallet-hud){display:none}
-#arena[data-first-cooling] .kitchen-display{grid-template-columns:minmax(0,1fr)}
-#arena[data-first-investigation] #awsTab,#arena[data-before-recurrence] .workspace{display:none}
+#arena[data-first-cooling] :is(#start,.workspace){display:none}
+#arena[data-before-recurrence] .workspace{display:none}
 body[data-play-mode=beginner] :is(#terminalDegrees,#floatTerm,.terminal-guide,#commandToggle,#consoleForm,.completions,#investigationStatus){display:none}
 body[data-play-mode=beginner] #termPanel .log-shortcuts{padding:.55rem .65rem}
 body[data-play-mode=beginner] .log-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -127,13 +126,10 @@ body[data-play-mode=beginner] .log-shortcuts button[data-read-log="logs"]{displa
 body[data-play-mode=beginner] .log-shortcuts button{min-height:44px}
 .incident-record{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem;margin:.5rem .65rem 0;padding:.65rem .75rem;color:#f2d7d1;background:#251e25;border:1px solid #68434b;border-radius:7px;font-size:.9rem}
 .incident-record div{display:flex;gap:.55rem;align-items:center}
-#incidentTime{font-variant-numeric:tabular-nums;color:var(--muted)}
 .incident-record strong{font-size:1.12rem;white-space:nowrap}
 .incident-record b{color:#ff9b8d}
 .log-finding{margin:.15rem .65rem .65rem}
 .log-finding p{margin:.25rem 0 0;line-height:1.45}
-#newLogSignal{margin-inline-start:.24em;color:#ffae84;font-size:.65em}
-body[data-play-mode=beginner] #cloudPanel button:disabled{display:none}
 body[data-play-mode=beginner] #termPanel #output{display:none}
 
 #reopenStory{justify-self:start;min-height:44px}
@@ -167,7 +163,7 @@ body[data-play-mode=practice] .workspace:has(#cloudPanel:not([hidden])){grid-tem
 
 #labSignIn{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem;padding:.65rem}
 
-body[data-play-mode=beginner] #cloudFile[data-edit-open]{display:none}
+
 .action-feedback{margin:.4rem .65rem .6rem;font-size:.88rem;line-height:1.4;color:#b7cedc}
 .action-feedback[data-tone=good]{color:#a4e8d2}
 .action-feedback[data-tone=bad]{color:#ffb098}
@@ -176,9 +172,8 @@ body[data-play-mode=beginner] #cloudPanel .source-actions button{min-height:44px
 body[data-play-mode=beginner] .surface-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 body[data-play-mode=beginner] .surface-tabs [aria-selected=true]{cursor:default}
 body[data-play-mode=beginner] :is(#mapCloud,#mapDevice,#mapThreat,#mapWrite,#operationsStatus,#devicePanel,#teamChat,#start){display:none}
-body[data-play-mode=beginner] #arena[data-needs-containment] #cloudFile{display:none}
 body[data-play-mode=beginner] #arena:not(:has(#kitchenHud:not([hidden]))) .workspace{display:none}
-body[data-play-mode=beginner] #cloudPanel [data-act=check]:not([data-guide-target]),body[data-play-mode=beginner] .outcome-actions form{display:none}
+body[data-play-mode=beginner] .outcome-actions form{display:none}
 body[data-play-mode=beginner] #termPanel .log-shortcuts button[aria-pressed=true]{border-color:#7dcece;background:#173837}
 
 .round-debrief{margin:1rem 0;padding:.75rem .85rem;border:1px solid var(--line);border-radius:8px;background:#0d1926;text-align:start}

@@ -34,6 +34,12 @@ export function sourceMode(source) {
   return null;
 }
 export function advanceGame(state, action) {
+  const next = advanceUnchecked(state, action);
+  if (action !== "check" || state.phase !== "running") return next;
+  const count = (state.checkResult?.count ?? 0) + 1;
+  return { ...next, checkResult: { count, ok: next.verified, reason: next.incident.title } };
+}
+function advanceUnchecked(state, action) {
   if (action === "start") {
     const menu = menuFor({ twoRounds: true });
     return {
@@ -55,15 +61,20 @@ export function advanceGame(state, action) {
   }
   if (action === "ops-fix" && !second) return state;
   if (action === "check" && (!state.bucketPrivate || state.lambdaDrift)) {
-    const title = state.lambdaDrift
-      ? "Lambdaの実行版がまだ書き換わっています。修正版を再反映してください。"
-      : "公開S3バケットを閉じてから確認してください。";
+    const title = checkBlocker(state, second);
     return { ...state, verified: false, stable: 0, incident: { title, kind: "bad" } };
   }
   if (action === "app-fix" && state.appPolicy === "restricted" && state.lambdaDrift) {
     return { ...state, lambdaDrift: false, verified: false, stable: 0 };
   }
   return observedAction(state, action);
+}
+// Before the second incident nobody has seen the S3 leak yet, so naming it would spoil the round.
+function checkBlocker(state, second) {
+  if (state.lambdaDrift)
+    return "Lambdaの実行版がまだ書き換わっています。修正版を再反映してください。";
+  if (!second) return "まだ途中です。上の「次にやること」に沿って対処を続けてください。";
+  return "公開S3バケットを閉じてから確認してください。";
 }
 function observedAction(state, action) {
   const next = advance(state, action);
