@@ -184,3 +184,8 @@ body[data-play-mode=beginner] #termPanel .log-shortcuts button[aria-pressed=true
 .round-debrief .tag{display:inline-block;margin:.05rem 0 .15rem}
 .round-debrief .tag[hidden]{display:none}
 .round-debrief .debrief-takeaway{margin-top:.75rem;padding-top:.55rem;border-top:1px solid var(--line)}
+
+body[data-play-mode=practice] :is(#mapCloud,#mapDevice,#mapThreat,#mapWrite,#operationsStatus,#devicePanel,#teamChat){display:none}
+body[data-play-mode=practice] #arena:not(:has(#kitchenHud:not([hidden]))) .workspace{display:none}
+body[data-play-mode=practice] #nextHintWhy:empty{display:none}
+body[data-play-mode=practice] #arena:has(#practiceOpenTerminal:not([hidden])) .workspace{display:none}
