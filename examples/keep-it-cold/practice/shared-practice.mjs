@@ -108,20 +108,24 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   };
   const commandForm=document.createElement("form");
   commandForm.className="practice-shell-form";
+  const prompt=document.createElement("span");
+  prompt.className="practice-shell-prompt";
+  prompt.setAttribute("aria-hidden","true");
+  prompt.textContent="~%";
   const commandInput=document.createElement("input");
   commandInput.type="text";
   commandInput.inputMode="text";
   commandInput.enterKeyHint="go";
   commandInput.id="practiceCommand";
   commandInput.setAttribute("aria-label","Linuxコマンド");
-  commandInput.placeholder="コマンドを入力（例: ls）";
+  commandInput.placeholder="ls";
   commandInput.autocomplete="off";
   commandInput.autocapitalize="off";
   commandInput.spellcheck=false;
   const commandButton=document.createElement("button");
   commandButton.type="submit";
   commandButton.textContent="実行";
-  commandForm.append(commandInput,commandButton);
+  commandForm.append(prompt,commandInput,commandButton);
   const logButtons=document.createElement("div");
   logButtons.className="practice-log-buttons";
   logButtons.setAttribute("role","group");
@@ -137,25 +141,25 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     return button;
   });
   logButtons.append(...logActions);
-  mounts.terminal.before(logButtons,commandForm);
+  const shell=document.createElement("div");
+  shell.className="practice-shell";
+  mounts.terminal.before(logButtons,shell);
+  shell.append(mounts.terminal,commandForm);
   const terminalStatus=document.createElement("p");
   terminalStatus.className="practice-shell-output-label";
   terminalStatus.setAttribute("role","status");
   terminalStatus.hidden=true;
-  mounts.terminal.before(terminalStatus);
-  const outputLabel=document.createElement("label");
-  outputLabel.htmlFor=mounts.terminal.id;
-  outputLabel.className="practice-shell-output-label";
-  outputLabel.textContent="出力";
-  mounts.terminal.before(outputLabel);
-  mounts.terminal.addEventListener("click",event=>{
-    // Keep focus inside the same trusted tap so iOS can open its keyboard.
-    event.preventDefault();
-    commandInput.focus();
+  terminalStatus.id="practiceTerminalStatus";
+  commandInput.setAttribute("aria-describedby",terminalStatus.id);
+  shell.after(terminalStatus);
+  mounts.terminal.addEventListener("click",()=>{
+    if(mounts.terminal.selectionStart===mounts.terminal.selectionEnd) {
+      commandInput.focus({preventScroll:true});
+    }
   });
   // The guest is an isolated Linux VM, not a host command executor. This
   // compact keyboard entry covers the exercise's defensive commands.
-  const shellCommands=new Set(["ls","ls app","ls logs","cat app/index.py","cat logs/app.log","cat logs/aws-changes.log",
+  const shellCommands=new Set(["ls","ls -al","ls -la","ls -l","ls app","ls logs","cat app/index.py","cat logs/app.log","cat logs/aws-changes.log",
     "fridge cool 4","fridge protect-storage","fridge remove-temporary-grant","fridge reopen"]);
   let actionPending=false;
   function setActionPending(pending) {
@@ -167,6 +171,8 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   async function runShell(text,clearInput=false) {
     if(actionPending || !shellCommands.has(text))return;
     terminalStatus.hidden=false;
+    delete terminalStatus.dataset.invalid;
+    commandInput.removeAttribute("aria-invalid");
     terminalStatus.textContent="実行中…";
     setActionPending(true);
     try {
@@ -186,13 +192,21 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     e.preventDefault();
     const text=commandInput.value.trim();
     if(!shellCommands.has(text)) {
-      commandInput.setCustomValidity("ls、ログの表示、冷蔵庫の復旧コマンドを入力してください。");
-      commandInput.reportValidity();
+      terminalStatus.hidden=false;
+      terminalStatus.dataset.invalid="true";
+      terminalStatus.textContent="この演習では実行できないコマンドです。例: ls";
+      commandInput.setAttribute("aria-invalid","true");
       return;
     }
     void runShell(text,true);
   });
-  commandInput.addEventListener("input",()=>commandInput.setCustomValidity(""));
+  commandInput.addEventListener("input",()=>{
+    commandInput.removeAttribute("aria-invalid");
+    if(terminalStatus.dataset.invalid==="true") {
+      delete terminalStatus.dataset.invalid;
+      terminalStatus.hidden=true;
+    }
+  });
   const verifyButton=document.createElement("button");
   verifyButton.id="verifyPractice";
   verifyButton.type="button";
@@ -202,6 +216,36 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   status.setAttribute("role","status");
   mounts.consoleRoot.after(verifyButton,status);
   let closeConsole;
+  const consoleHome=document.createElement("div");
+  consoleHome.className="practice-console-home";
+  const consoleHomeTitle=document.createElement("h3");
+  consoleHomeTitle.textContent="演習コンソールホーム";
+  const lambdaLink=document.createElement("button");
+  lambdaLink.type="button";
+  lambdaLink.className="practice-service-link";
+  lambdaLink.textContent="Lambda";
+  const backHome=document.createElement("button");
+  backHome.type="button";
+  backHome.textContent="コンソールホームに戻る";
+  backHome.hidden=true;
+  const consoleContent=document.createElement("div");
+  consoleHome.append(consoleHomeTitle,lambdaLink);
+  mounts.consoleRoot.append(consoleHome,backHome,consoleContent);
+  lambdaLink.addEventListener("click",()=>{
+    consoleHome.hidden=true;
+    backHome.hidden=false;
+    if(!closeConsole)closeConsole=mountPracticeConsole(consoleContent,vm,()=>{
+      status.textContent="この画面では演習用Lambdaを操作できます。";
+    },request);
+    backHome.focus({preventScroll:true});
+  });
+  backHome.addEventListener("click",()=>{
+    closeConsole?.();
+    closeConsole=undefined;
+    backHome.hidden=true;
+    consoleHome.hidden=false;
+    lambdaLink.focus({preventScroll:true});
+  });
   verifyButton.addEventListener("click",async()=>{
     if(actionPending)return;
     setActionPending(true);
@@ -211,7 +255,7 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   const read=async()=>await(await request("/practice/recovery-snapshot")).json();
   return {
     read,
-    openConsole(){if(!closeConsole)closeConsole=mountPracticeConsole(mounts.consoleRoot,vm,()=>{status.textContent="この画面では演習用Lambdaを操作できます。";},request);},
+
     async verify(){
       const snapshot=await read();
       const defense=await(await request("/practice/defense-readback")).json();
@@ -235,8 +279,7 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
       serial.stop();
       closeConsole?.();
       css.remove();
-      commandForm.remove();
-      outputLabel.remove();
+      shell.remove();
       logButtons.remove();
       terminalStatus.remove();
       verifyButton.remove();

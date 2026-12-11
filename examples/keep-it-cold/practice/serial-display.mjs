@@ -5,6 +5,7 @@ export function attachSerialDisplay(vm, display, queue = requestAnimationFrame) 
   let pending = false;
   let active = true;
   let text = "";
+  let displayed = false;
   function push(byte) {
     input[0] = byte;
     text = (text + decoder.decode(input, { stream: true })).slice(-24000);
@@ -13,8 +14,12 @@ export function attachSerialDisplay(vm, display, queue = requestAnimationFrame) 
     queue(() => {
       pending = false;
       if (!active) return;
-      display.value = text;
-      display.scrollTop = display.scrollHeight;
+      const previousTop = display.scrollTop;
+      const follow = !displayed || display.scrollHeight - display.clientHeight - previousTop <= 4;
+      // Keep an interactive prompt below the transcript rather than duplicating it.
+      display.value = text.replace(/(?:^|\r?\n)~% $/u, "");
+      display.scrollTop = follow ? display.scrollHeight : previousTop;
+      displayed = true;
     });
   }
   vm.add_listener("serial0-output-byte", push);
@@ -26,6 +31,7 @@ export function attachSerialDisplay(vm, display, queue = requestAnimationFrame) 
     clear() {
       text = "";
       display.value = "";
+      displayed = false;
     },
   };
 }
