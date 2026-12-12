@@ -192,3 +192,23 @@ body[data-play-mode=practice] #arena:has(#practiceOpenTerminal:not([hidden])) .w
 .practice-tty{height:clamp(190px,38vh,400px);margin:.45rem .65rem .65rem;padding:.4rem;border:1px solid var(--line);border-radius:4px;background:#07121b;touch-action:pan-y}
 .practice-tty:focus-within{outline:2px solid #8dd9ef;outline-offset:2px}
 .practice-tty .xterm{height:100%}
+
+#openingLanguages {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+#openingLanguages a[aria-current="page"] {
+  font-weight: 700;
+}
+
+.practice-recovery-actions {
+  padding: 0.75rem;
+  margin: 0.5rem 0;
+}
+.practice-recovery-actions [role="status"]:empty {
+  display: none;
+}

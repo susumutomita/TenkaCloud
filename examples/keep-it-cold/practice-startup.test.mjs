@@ -75,15 +75,32 @@ test("the startup log shows bounded real events, elapsed time, and retry state",
 });
 
 test("the runtime reports only fixed, recognised startup milestones", () => {
-  for (const [name, label] of [
-    ["PRACTICE_ASSETS_COPIED", "演習ファイルの準備が完了"],
-    ["PRACTICE_SIM_WAIT", "シミュレーターの応答を再確認"],
-    ["PRACTICE_SIM_RESPONDED", "シミュレーターの応答を確認"],
+  for (const [name, ja, en] of [
+    ["PRACTICE_ASSETS_COPIED", "演習ファイルの準備が完了", "Exercise files are ready"],
+    ["PRACTICE_SIM_WAIT", "シミュレーターの応答を再確認", "Checking the simulator again"],
+    ["PRACTICE_SIM_RESPONDED", "シミュレーターの応答を確認", "Simulator responded"],
   ]) {
     assert.ok(runtime.includes(name));
-    assert.ok(runtime.includes(`progress("${label}",`));
+    assert.ok(runtime.includes(`progress(say("${ja}", "${en}"),`));
   }
   assert.match(runtime, /i % 5/);
   assert.match(app, /環境を立ち上げています/);
   assert.match(read("./web/index.html"), /id="practiceStartupStatus" role="status"/);
+});
+
+test("the retry dialog opens before the previous terminal is removed", () => {
+  const launch = app.slice(app.indexOf("async function launchPractice()"), app.indexOf("function applyPracticeEvidence"));
+  assert.ok(launch.indexOf("openStory();") > launch.indexOf("if (result.open) result.close();"));
+  assert.ok(launch.indexOf("openStory();") < launch.indexOf("await previousSession?.stop();"));
+  assert.ok(launch.indexOf("practiceSession = undefined;") < launch.indexOf("await previousSession?.stop();"));
+  assert.ok(launch.indexOf("render(fresh());") < launch.indexOf("await previousSession?.stop();"));
+  assert.match(launch, /catch\s*\{[\s\S]+?startup\.finish\(false\)/);
+});
+
+test("the recovery action belongs to the fridge panel, not the embedded console", () => {
+  const html = read("./web/index.html");
+  assert.ok(html.indexOf('id="kitchenHud"') < html.indexOf('id="practiceRecoveryActions"'));
+  assert.ok(html.indexOf('id="practiceRecoveryActions"') < html.indexOf('id="cloudPanel"'));
+  assert.match(runtime, /mounts\.recovery\.append\(verifyButton,status\)/);
+  assert.doesNotMatch(runtime, /consoleRoot\.after\(verifyButton/);
 });

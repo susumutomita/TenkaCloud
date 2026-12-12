@@ -4,6 +4,7 @@ import { mountHeatMap } from "./heat-map.js";
 import { teamMessages } from "./incident-feed.js";
 import { kitchenHud, lunchLoss } from "./kitchen.js";
 import { acceptsInGame, completions, inquiry, mayAct, newLab } from "./lab-workflow.js";
+import { applyGameLanguage, foodLabel, say } from "./language.js";
 import { byTime, logEntries, operationEntries } from "./log-entries.js";
 import { nextHint } from "./next-hint.js";
 import { connectionReadout, resultShareUrl, roundSummary, secondsRemaining } from "./outcome.js";
@@ -17,6 +18,7 @@ import { setpointRows } from "./setpoint-history.js";
 import { mountTooltips } from "./tooltip.js";
 import { mountWorld } from "./world.js";
 
+const language = applyGameLanguage(document, location.href);
 const q = (id) => document.getElementById(id);
 const start = q("start"),
   terminal = q("termPanel"),
@@ -36,6 +38,12 @@ if (!practiceMode) {
     "AWSの履歴を見る";
 } else {
   document.body.dataset.playMode = "practice";
+  q("logsTabLabel").textContent = say("ターミナル", "Terminal");
+  q("logsTab").dataset.tip = say(
+    "コマンドを実行して、冷蔵庫の操作やログの調査をします。",
+    "Run commands to operate the refrigerator and inspect logs.",
+  );
+  q("logsTab").querySelector("svg path").setAttribute("d", "M3 5l3 3-3 3M8 11h5");
 }
 const surfaceTabs = [...q("surfaceTabs").querySelectorAll('[role="tab"]')];
 function selectSurface(name, focus = false) {
@@ -147,7 +155,7 @@ function controls() {
   renderGuide();
 }
 function renderPracticeGuide() {
-  const guide = practiceGuide(state);
+  const guide = practiceGuide(state, language);
   const terminalButton = q("practiceOpenTerminal");
   terminalButton.hidden = !guide?.showTerminal || q("kitchenHud").hidden;
   q("nextHint").hidden = !guide;
@@ -291,10 +299,7 @@ function renderKitchen(s) {
       });
       board.append(row);
     }
-    row.setAttribute(
-      "aria-label",
-      food.name + "：残り" + food.stock + "、提供" + food.served + "、廃棄" + food.lost + "食",
-    );
+    row.setAttribute("aria-label", foodLabel(food, language));
     [...row.children].forEach((slot, i) => {
       if (slot.dataset.state !== food.slots[i]) slot.dataset.state = food.slots[i];
       slot.dataset.hot = String(food.warming && food.slots[i] === "stock");
@@ -313,14 +318,23 @@ function renderKitchen(s) {
   meter.setAttribute("aria-valuemax", hud.maxLoss);
   meter.setAttribute("aria-valuenow", Math.max(0, hud.maxLoss - hud.total));
   tag("cashLoss", "−" + yen(hud.total), hud.total ? "bad" : "");
-  q("cashLoss").setAttribute("aria-label", "損失 " + hud.total.toLocaleString("ja-JP") + "円");
+  q("cashLoss").setAttribute(
+    "aria-label",
+    say(`損失 ${hud.total.toLocaleString("ja-JP")}円`, `Loss: ${yen(hud.total)}`),
+  );
   q("impactIcons").hidden = !(hud.missed || hud.mentions || hud.supplier);
   q("orderNote").hidden = !hud.missed;
-  q("orderNote").setAttribute("aria-label", "注文を" + hud.missed + "食取り消し");
+  q("orderNote").setAttribute(
+    "aria-label",
+    say(`注文を${hud.missed}食取り消し`, `${hud.missed} orders cancelled`),
+  );
   tag("orderCount", hud.missed);
   q("supplierNote").hidden = !hud.supplier;
   q("serviceFeed").hidden = !hud.mentions;
-  q("serviceFeed").setAttribute("aria-label", "営業への影響 " + hud.mentions + "件");
+  q("serviceFeed").setAttribute(
+    "aria-label",
+    say(`営業への影響 ${hud.mentions}件`, `${hud.mentions} reports of impact`),
+  );
   tag("serviceFeedCount", hud.mentions);
 }
 function renderTeamChat(s) {
@@ -395,9 +409,9 @@ function renderWrite(s) {
 function renderTemperature(previous, current) {
   const displayed = current.temp.toFixed(1);
   const delta = Number(displayed) - Number(previous.temp.toFixed(1));
-  let direction = ["→", "横ばい", ""];
-  if (delta > 0) direction = ["↑", "上昇中", "bad"];
-  else if (delta < 0) direction = ["↓", "下降中", "good"];
+  let direction = ["→", say("横ばい", "Steady"), ""];
+  if (delta > 0) direction = ["↑", say("上昇中", "Rising"), "bad"];
+  else if (delta < 0) direction = ["↓", say("下降中", "Falling"), "good"];
   const tone = current.temp > COLD ? "bad" : "good";
   tag("localTemperature", `${displayed}℃`, tone);
   tag("temperatureTrend", direction[0], direction[2]);
@@ -425,6 +439,14 @@ function renderActionFeedback(was, s) {
   if (was.opsPolicy !== "scoped" && s.opsPolicy === "scoped")
     actionFeedback("cloudFeedback", "古いキーを無効にした。これ以上はそのキーで変更できない。");
 }
+function renderIncidentBrief(incident) {
+  const opening = "ランチ前、冷蔵庫の温度が上がり始めた。食材を守り、営業を続けよう。";
+  const message =
+    incident.title === opening
+      ? say(opening, "The refrigerator is warming up. Keep the food cold and the restaurant open.")
+      : incident.title;
+  tag("brief", message, incident.kind);
+}
 function render(s) {
   const was = state;
   state = s;
@@ -445,7 +467,7 @@ function render(s) {
   tag("kitchenTemperature", x.kitchen, x.monitoring ? "good" : "bad");
   tag("kitchenEffect", x.sampleLabel, x.monitoring ? "good" : "bad");
   tag("timer", clock(secondsRemaining(s.t)));
-  tag("brief", s.incident.title, s.incident.kind);
+  renderIncidentBrief(s.incident);
   renderWrite(s);
   const finished = s.phase === "win" || s.phase === "fail";
   const statusTone = s.phase === "win" ? "good" : "";
@@ -457,7 +479,7 @@ function render(s) {
   renderKitchen(s);
   renderTeamChat(s);
   start.hidden = s.phase === "idle";
-  start.textContent = playing() ? "やり直す" : "再挑戦";
+  start.textContent = playing() ? say("やり直す", "Restart") : say("再挑戦", "Try again");
 }
 function localClock() {
   if (backup) return;
@@ -518,6 +540,9 @@ function openStory() {
   if (!story.open && state.phase === "idle") story.showModal();
 }
 q("reopenStory").addEventListener("click", openStory);
+q("openingStory").addEventListener("cancel", (event) => {
+  if (practiceMode && practiceWork) event.preventDefault();
+});
 q("playAgain").addEventListener("click", launch);
 function updatePracticeSetpoint(snapshot) {
   if (snapshot.Setpoint !== "4" && snapshot.Setpoint !== "70") return;
@@ -527,19 +552,26 @@ function updatePracticeSetpoint(snapshot) {
 
 async function launchPractice() {
   if (practiceWork) return;
+  practiceWork = true;
+  clearInterval(practiceTimer);
+  const previousSession = practiceSession;
+  practiceSession = undefined;
+  if (result.open) result.close();
+  resetTerminalPosition();
+  render(fresh());
+  selectSurface("fridge");
+  openStory();
   const button = q("startStory");
   button.disabled = true;
-  button.textContent = "環境を立ち上げています…";
+  button.textContent = say("環境を立ち上げています…", "Starting the environment…");
   const startup = showPracticeStartup(document);
-  startup.log("起動を開始", "演習環境を読み込んでいます");
-  practiceWork = true;
+  startup.log(
+    say("起動を開始", "Startup started"),
+    say("演習環境を読み込んでいます", "Loading the exercise"),
+  );
   let sampleInFlight = false;
   try {
-    if (practiceSession) {
-      clearInterval(practiceTimer);
-      await practiceSession.stop();
-      practiceSession = undefined;
-    }
+    await previousSession?.stop();
     const path = new URL("shared-practice.mjs", new URL(practiceHref, location.href));
     const runtime = await import(path.href);
     practiceSession = await runtime.startSharedPractice(
@@ -550,7 +582,10 @@ async function launchPractice() {
         try {
           applyPracticeEvidence(await practiceSession.verify());
         } catch {
-          tag("practiceEvidence", "実測を確認できませんでした。");
+          tag(
+            "practiceEvidence",
+            say("実測を確認できませんでした。", "Could not verify the live reading."),
+          );
         } finally {
           practiceWork = false;
         }
@@ -586,9 +621,12 @@ async function launchPractice() {
     cloudVisited = false;
     selectSurface("fridge");
   } catch {
-    startup.log("環境を準備できませんでした", "起動できませんでした");
+    startup.log(
+      say("環境を準備できませんでした", "Could not prepare the environment"),
+      say("起動できませんでした", "Startup failed"),
+    );
     startup.finish(false);
-    button.textContent = "もう一度試す";
+    button.textContent = say("もう一度試す", "Try again");
   } finally {
     button.disabled = false;
     practiceWork = false;
@@ -1000,17 +1038,17 @@ function showResult(s) {
   tag("roundResultTitle", info.title);
   tag("roundResultSummary", info.message);
   tag("roundCashLoss", yen(lunchLoss(s).total));
-  tag("roundScore", `${info.points}点`);
+  tag("roundScore", say(`${info.points}点`, `${info.points} pts`));
   q("roundTimeMetric").hidden = info.clearTime === null;
   tag("roundTime", info.clearTime ?? "");
   q("roundDebrief").hidden = practiceMode;
   q("debriefNotReached").hidden = s.checkpoints.some((entry) => entry.stage === "automation");
-  tag("roundWaste", `${s.lost}食分`);
-  tag("roundCancelled", `${s.missed}食`);
+  tag("roundWaste", say(`${s.lost}食分`, String(s.lost)));
+  tag("roundCancelled", say(`${s.missed}食`, String(s.missed)));
   q("roundChecks").replaceChildren(
     ...info.checks.map(([label, ok]) => {
       const n = document.createElement("li");
-      n.textContent = (ok ? "完了：" : "未完了：") + label;
+      n.textContent = (ok ? say("完了：", "Done: ") : say("未完了：", "Not done: ")) + label;
       n.dataset.tone = ok ? "good" : "bad";
       return n;
     }),
@@ -1023,14 +1061,17 @@ function showResult(s) {
   const next = q("practiceNext");
   next.hidden = practiceMode;
   if (!next.hidden) {
-    next.textContent = "上級編は準備中です。";
+    next.textContent = say("上級編は準備中です。", "Advanced mode is not available yet.");
     if (practiceHref !== null) {
       next.textContent = unlocked
-        ? "次は上級編。同じ盤面で、Linuxと演習用AWSコンソールを操作します。"
-        : "初級で100点を取ると、上級編に進めます。";
+        ? say(
+            "次は上級編。同じ盤面で、Linuxと演習用AWSコンソールを操作します。",
+            "Next: use Linux and the simulated AWS console on the same game board.",
+          )
+        : say("初級で100点を取ると、上級編に進めます。", "Score 100 to unlock advanced mode.");
     }
   }
-  if (unlocked) practice.href = "./?mode=practice";
+  if (unlocked) practice.href = `./?lang=${language}&mode=practice`;
   else practice.removeAttribute("href");
   if (!result.open) result.showModal();
   if (s.phase === "win") showPetals(result);
@@ -1042,6 +1083,14 @@ const move = (x, y) => {
   terminal.style.top = Math.max(0, Math.min(y, innerHeight - terminal.offsetHeight)) + "px";
 };
 const grip = q("floatTerm");
+function resetTerminalPosition() {
+  if (drag && grip.hasPointerCapture(drag.id)) grip.releasePointerCapture(drag.id);
+  drag = null;
+  floating = false;
+  terminal.classList.remove("floating");
+  terminal.removeAttribute("style");
+  grip.textContent = say("パネルを移動", "Move panel");
+}
 grip.addEventListener("click", () => {
   if (drag?.moved) {
     drag = null;
@@ -1051,7 +1100,9 @@ grip.addEventListener("click", () => {
   terminal.classList.toggle("floating", floating);
   if (floating) move(24, 120);
   else terminal.removeAttribute("style");
-  grip.textContent = floating ? "パネルを戻す" : "パネルを移動";
+  grip.textContent = floating
+    ? say("パネルを戻す", "Dock panel")
+    : say("パネルを移動", "Move panel");
 });
 grip.addEventListener("pointerdown", (e) => {
   if (!floating) return;
