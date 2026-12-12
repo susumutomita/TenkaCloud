@@ -373,6 +373,21 @@ describe("demo deep-link reload recovery (Cloudflare implicit SPA fallback)", ()
   });
 });
 
+function expectCurrentPracticeModules(directory: string) {
+  for (const name of [
+    "shared-practice.mjs",
+    "serial-display.mjs",
+    "console-mailbox.mjs",
+    "parity.mjs",
+    "recovery-runtime.mjs",
+    "recovery-worker.mjs",
+  ]) {
+    expect(readFileSync(join(directory, name), "utf8")).toBe(
+      readFileSync(join(import.meta.dir, "../../examples/keep-it-cold/practice", name), "utf8"),
+    );
+  }
+}
+
 describe("Keep It Cold practice build output", () => {
   function fixture(root: string) {
     const source = join(root, "pack");
@@ -464,18 +479,7 @@ describe("Keep It Cold practice build output", () => {
       const staged = readFileSync(join(destination, "practice-config.js"), "utf8");
       const candidate = /.\/practice\/[0-9a-f]{20}\//.exec(staged)?.[0];
       if (!candidate) throw new Error("missing production practice destination");
-      expect(readFileSync(join(destination, candidate, "shared-practice.mjs"), "utf8")).toBe(
-        readFileSync(
-          join(import.meta.dir, "../../examples/keep-it-cold/practice/shared-practice.mjs"),
-          "utf8",
-        ),
-      );
-      expect(readFileSync(join(destination, candidate, "serial-display.mjs"), "utf8")).toBe(
-        readFileSync(
-          join(import.meta.dir, "../../examples/keep-it-cold/practice/serial-display.mjs"),
-          "utf8",
-        ),
-      );
+      expectCurrentPracticeModules(join(destination, candidate));
       for (const name of ["xterm.mjs", "xterm.css", "xterm-fit.mjs"]) {
         expect(readFileSync(join(destination, candidate, name)).length).toBeGreaterThan(100);
       }

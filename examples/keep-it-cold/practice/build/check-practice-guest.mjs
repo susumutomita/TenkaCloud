@@ -7,7 +7,7 @@ import { gunzipSync } from "node:zlib";
 const pack=resolve(process.argv[2]);
 const loadModule=(name)=>import(pathToFileURL(join(pack,name)));
 const {V86}=await loadModule("libv86.mjs");
-const {consoleRequest}=await loadModule("console-mailbox.mjs");
+const {consoleRequest,withPracticeInvocation}=await loadModule("console-mailbox.mjs");
 const {practiceProgress}=await loadModule("parity.mjs");
 const {runRecovery}=await loadModule("recovery-runtime.mjs");
 const local=(name)=>readFile(join(pack,name));
@@ -114,6 +114,24 @@ try {
   assert.notEqual(fresh.RevisionId,initial.RevisionId);
   assert.equal(fresh.Source,repaired);
   console.log("PASS: editor text with CRLF and no final newline deployed and read back from the real guest");
+  const invoke=withPracticeInvocation(request,(snapshot,event)=>runRecovery(snapshot,gunzip,event),"keep-it-cold-controller");
+  const testEvent=async(event)=>await invoke("/2015-03-31/functions/keep-it-cold-controller/invocations",{
+    method:"POST",headers:{"X-Simulator-Service":"lambda","X-Simulator-Region":"ap-northeast-1","Content-Type":"application/json"},
+    body:JSON.stringify(event),
+  });
+  const validSample=await testEvent({operation:"read-temperature",sampleC:6});
+  assert.equal(validSample.status,200);
+  assert.equal(validSample.headers.has("X-Amz-Function-Error"),false);
+  assert.equal((await validSample.json()).simulatedSampleC,6);
+  const noSample=await testEvent({operation:"read-temperature"});
+  assert.equal(noSample.headers.has("X-Amz-Function-Error"),false);
+  const rejected=await noSample.json();
+  assert.equal(rejected.ok,false);
+  assert.equal(rejected.status,"invalid-sample");
+  assert.equal(Object.hasOwn(rejected,"simulatedSampleC"),false);
+  assert.equal((await read("/practice/recovery-snapshot")).RevisionId,fresh.RevisionId);
+  assert.deepEqual(await logs("app.log"),cooled);
+  console.log("PASS: scoped Test tab runs the saved revision without changing exercise state");
   const first=await read("/practice/defense-readback");
   assert.equal(first.permissions.emergencyGrantActive,true);
   assert.equal(first.storage.publicAccessBlocked,false);

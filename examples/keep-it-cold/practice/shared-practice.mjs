@@ -1,8 +1,9 @@
 import { V86 } from "./libv86.mjs";
 import * as consoleUI from "./console-ui.js";
-import { consoleRequest } from "./console-mailbox.mjs";
+import { consoleRequest, withPracticeInvocation } from "./console-mailbox.mjs";
+import { functionName } from "./console-contract.mjs";
 import { mountPracticeTools } from "./shared-mounts.mjs";
-import { practiceProgress } from "./parity.mjs";
+import { assessRecoveryHandler, practiceProgress } from "./parity.mjs";
 import { attachSerialDisplay, mountSerialTerminal } from "./serial-display.mjs";
 
 const absolute=name=>new URL(name,import.meta.url).href;
@@ -51,14 +52,14 @@ async function bytes(name,r){
   if(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")!=="6278e23df2db65f4c9279f478346b1639b6ca9ba2e1295a2673e8abfa572056f")throw Error("Simulator hash");
   return data;
 }
-function runWorker(snapshot) {
+function runWorker(snapshot, event = { operation: "read-temperature", sampleC: 4 }) {
   const worker=new Worker(new URL("recovery-worker.mjs",import.meta.url),{type:"module"});
   return new Promise((resolve,reject)=>{
     const finish=(callback)=>{clearTimeout(timer);worker.terminate();callback();};
     const timer=setTimeout(()=>finish(()=>reject(Error("Python timeout"))),20000);
     worker.onmessage=({data})=>finish(()=>data.result?resolve(data.result):reject(Error("Python rejected")));
     worker.onerror=()=>finish(()=>reject(Error("Python unavailable")));
-    worker.postMessage(snapshot);
+    worker.postMessage({ snapshot, event });
   });
 }
 export async function startSharedPractice(document,onVerify,onStartupProgress = () => undefined) {
@@ -125,6 +126,7 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     queue=reply.then(()=>undefined,()=>undefined);
     return reply;
   };
+  const consoleInvoke = withPracticeInvocation(request, runWorker, functionName);
   const verifyButton=document.createElement("button");
   verifyButton.id="verifyPractice";
   verifyButton.type="button";
@@ -144,25 +146,25 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   const read=async()=>await(await request("/practice/recovery-snapshot")).json();
   return {
     read,
-    openConsole(){if(!closeConsole)closeConsole=mountConsole(mounts.consoleRoot,vm,()=>{status.textContent="この画面では演習用Lambdaを操作できます。";},request);},
+    openConsole(){if(!closeConsole)closeConsole=mountConsole(mounts.consoleRoot,vm,()=>{status.textContent="この画面では演習用Lambdaを操作できます。";},consoleInvoke);},
     async verify(){
       const snapshot=await read();
       const defense=await(await request("/practice/defense-readback")).json();
-      const proof=await runWorker(snapshot);
+      const proof=await assessRecoveryHandler(snapshot,runWorker);
       const current=await read();
       if(proof.revision!==current.RevisionId || snapshot.Setpoint!==current.Setpoint || snapshot.Mode!==current.Mode)throw Error("Revision changed");
       const o=proof.outcome;
       const progress=practiceProgress({
         ...defense,
         deployedRevision:current.RevisionId,
-        handler:{revision:proof.revision,telemetryForwarded:o.ok===true,setpointC:o.setpointC,sampleForwarded:o.simulatedSampleC===4,readyForKitchenService:o.readyForKitchenService},
+        handler:{revision:proof.revision,telemetryForwarded:proof.telemetryForwarded,setpointC:o?.setpointC,sampleForwarded:proof.telemetryForwarded,readyForKitchenService:proof.readyForKitchenService},
       });
       let message="4℃の計測を受信。営業を再開できます。";
       if(!progress.app)message="厨房に計測が届いていません。設定温度とLambdaを確認してください。";
       else if(!progress.storage)message="S3のパブリックアクセスブロックが未設定です。";
       else if(!progress.permissions)message="一時ポリシーが残っています。";
       else if(!progress.service)message="メンテナンスが解除されていません。";
-      return {progress,target:Number(current.Setpoint),sample:o.simulatedSampleC,message};
+      return {progress,target:Number(current.Setpoint),sample:o?.simulatedSampleC,message};
     },
     async stop(){
       terminal.stop();

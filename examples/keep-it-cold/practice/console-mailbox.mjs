@@ -60,3 +60,49 @@ function parseReply(bytes) {
   }
   return value;
 }
+
+// The Test tab invokes only the deployed training handler in the existing
+// read-only Worker. It never sends the event to the shell or updates the game.
+export function withPracticeInvocation(request, run, functionName) {
+  const path = `/2015-03-31/functions/${functionName}/invocations`;
+  const read = async (signal) =>
+    (await request("/practice/recovery-snapshot", { signal })).json();
+
+  return async (target, options = {}) => {
+    if (target !== path || options.method !== "POST") return request(target, options);
+    const { signal, body } = options;
+    const headers = new Headers(options.headers);
+    if (headers.get("X-Simulator-Service") !== "lambda" ||
+        headers.get("X-Simulator-Region") !== "ap-northeast-1" ||
+        headers.get("Content-Type") !== "application/json") throw new Error("Invalid Lambda scope.");
+    if (typeof body !== "string" || new TextEncoder().encode(body).length > 4096) {
+      throw new Error("Invalid training event size.");
+    }
+    const event = JSON.parse(body);
+    signal?.throwIfAborted();
+    const snapshot = await read(signal);
+    signal?.throwIfAborted();
+    let proof;
+    try {
+      proof = await run(snapshot, event);
+    } catch {
+      signal?.throwIfAborted();
+      return invocationResponse({ errorMessage: "The training handler did not complete." }, headers, true);
+    }
+    signal?.throwIfAborted();
+    const current = await read(signal);
+    if (snapshot.RevisionId !== current.RevisionId || proof.revision !== current.RevisionId ||
+        snapshot.Setpoint !== current.Setpoint || snapshot.Mode !== current.Mode) {
+      throw new Error("The deployed code or its settings changed. Run the test again.");
+    }
+    return invocationResponse(proof.outcome, headers);
+  };
+}
+
+function invocationResponse(body, requestHeaders, failed = false) {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (failed) headers.set("X-Amz-Function-Error", "Unhandled");
+  // The isolated runner does not expose process logs, and writes no history.
+  if (requestHeaders.get("X-Amz-Log-Type") === "Tail") headers.set("X-Amz-Log-Result", "");
+  return new Response(JSON.stringify(body), { headers });
+}

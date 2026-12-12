@@ -49,10 +49,10 @@ sys.path.insert(0, "/var/task")
 sys.path.insert(1, "/simulator/modules")
 os.environ["SETPOINT_PARAMETER"] = "/tc-keep-it-cold-defense-browser/setpoint"
 os.environ["MODE_PARAMETER"] = "/tc-keep-it-cold-defense-browser/operations-mode"
-outcome = import_module("index").handler({"operation": "read-temperature", "sampleC": 4}, None)
+outcome = import_module("index").handler(request["event"], None)
 print(json.dumps(outcome, allow_nan=False, separators=(",", ":")), flush=True)`;
 
-export async function runRecovery(snapshot, load) {
+export async function runRecovery(snapshot, load, event = { operation: "read-temperature", sampleC: 4 }) {
   if (!snapshot || typeof snapshot.Source !== "string" || snapshot.Source.length>16384 ||
       typeof snapshot.RevisionId!=="string" || !/^[A-Za-z0-9_-]{1,128}$/.test(snapshot.RevisionId) ||
       !["4","70"].includes(snapshot.Setpoint) || !["maintenance","kitchen-service"].includes(snapshot.Mode)) {
@@ -65,7 +65,7 @@ export async function runRecovery(snapshot, load) {
   const [wasm, raw]=await Promise.all([load("python.wasm.gz"),load("python-files.json.gz")]);
   const files=Object.fromEntries(Object.entries(JSON.parse(decoder.decode(raw))).map(([p,data])=>[p,decode64(data)]));
   files["var/task/index.py"]=source;
-  const input=encoder.encode(JSON.stringify({values:{[setpoint]:snapshot.Setpoint,[mode]: snapshot.Mode}})+"\n");
+  const input=encoder.encode(JSON.stringify({values:{[setpoint]:snapshot.Setpoint,[mode]: snapshot.Mode},event})+"\n");
   const lines=[];
   let size=0;
   const record=(category)=>(line)=>{
