@@ -625,7 +625,10 @@ q("mapDevice").addEventListener("click", () => selectSurface("fridge", true));
 q("sendCold").addEventListener("click", () => {
   if (!practiceMode && playing() && state.target !== 4) send("local-cool");
 });
-q("practiceOpenTerminal").addEventListener("click", () => selectSurface("logs", true));
+q("practiceOpenTerminal").addEventListener("click", () => {
+  selectSurface("logs");
+  practiceSession?.focusTerminal();
+});
 q("mapThreat").addEventListener("click", () => jumpToLogs(latestWrite(state)?.id));
 q("chatHistory").addEventListener("click", () => {
   const list = q("teamChatMessages"),
