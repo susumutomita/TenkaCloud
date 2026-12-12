@@ -21,6 +21,10 @@ test("English reaches the game shell, practice guide and simulator tools", () =>
   assert.equal(document.querySelector("#openingDescription strong").textContent, "70°C");
   assert.equal(document.querySelector("#practiceOpenTerminal").textContent, "Open the terminal");
   assert.ok(document.querySelector("#fridgeTab svg"));
+  const resultExit = document.querySelector("#roundResult #viewGameBoard");
+  assert.equal(resultExit.textContent, "View the game board");
+  assert.equal(resultExit.type, "submit");
+  assert.equal(resultExit.form.getAttribute("method"), "dialog");
   assert.match(practiceGuide({ phase: "running", target: 70 }, "en").text, /Open the terminal/);
   const { consoleRoot } = mountPracticeTools(document, (ja, en) => say(ja, en, "en"));
   assert.equal(consoleRoot.getAttribute("aria-label"), "AWS-compatible practice console");
@@ -34,6 +38,7 @@ test("Japanese remains the default and keeps the original shell", () => {
   assert.equal(gameLanguage(entry + "&lang=unknown"), "ja");
   assert.equal(applyGameLanguage(document, entry + "&lang=ja"), "ja");
   assert.equal(document.querySelector("#openingTitle").textContent, "寿司ネタを守って！");
+  assert.equal(document.querySelector("#roundResult #viewGameBoard").textContent, "盤面を見る");
   assert.match(practiceGuide({ phase: "running", target: 70 }).text, /^「ログ」/);
   window.close();
 });
