@@ -72,6 +72,28 @@ try {
   assert.match(await shell("cat app/index.py"),/forwarded_c = None/);
   const request=consoleRequest(vm);
   const read=async(path)=>(await request(path)).json();
+  const group="/tenkacloud/keep-it-cold";
+  const cw=async(action,data)=>(await request("/",{method:"POST",headers:{
+    "X-Simulator-Service":"logs","X-Simulator-Region":"ap-northeast-1",
+    "X-Amz-Target":"Logs_20140328."+action,"Content-Type":"application/x-amz-json-1.1",
+  },body:JSON.stringify(data)})).json();
+  const groups=await cw("DescribeLogGroups",{limit:50});
+  assert.deepEqual(groups.logGroups.map(g=>g.logGroupName),[group]);
+  const streams=await cw("DescribeLogStreams",{logGroupName:group,limit:50});
+  assert.deepEqual(streams.logStreams.map(s=>s.logStreamName),["app.log","aws-changes.log"]);
+  const logs=async(name)=>{
+    const {events}=await cw("GetLogEvents",{logGroupName:group,logStreamName:name,startFromHead:false,limit:100});
+    assert.ok(events.every(e=>Number.isFinite(e.timestamp)&&Number.isFinite(e.ingestionTime)));
+    const lines=events.map(e=>e.message);
+    const terminal=(await shell("cat logs/"+name)).replaceAll("\r","");
+    for (const line of lines) assert.ok(terminal.includes(line),line);
+    return lines;
+  };
+  const app=await logs("app.log");
+  assert.ok(app.some(line=>line.includes("70 C.")));
+  assert.ok(!app.some(line=>line.includes("4 C.")));
+  assert.equal((await logs("aws-changes.log")).length,2);
+  console.log("PASS: scoped CloudWatch Logs group, streams and starting events match terminal files");
   const path="/_simulator/v1/lambda/keep-it-cold-controller/source";
   const source=await read(path);
   assert.equal(source.Source,starter.toString());
@@ -79,6 +101,10 @@ try {
   assert.equal(initial.Setpoint,"70");
   await shell("fridge cool 4");
   assert.equal((await read("/practice/recovery-snapshot")).Setpoint,"4");
+  const cooled=await logs("app.log");
+  assert.equal(cooled.length,app.length+1);
+  assert.match(cooled.at(-1),/4 C\./);
+  console.log("PASS: live SSM setpoint 4 C appeared via CloudWatch GetLogEvents");
   await request(path,{method:"PUT",body:JSON.stringify({
     Source:source.Source.replace("    forwarded_c = None","    forwarded_c = sample_c"),RevisionId:source.RevisionId,
   })});
@@ -90,6 +116,9 @@ try {
   await shell("fridge protect-storage");
   await shell("fridge remove-temporary-grant");
   await shell("fridge reopen");
+  const changes=await logs("aws-changes.log");
+  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),["[Lambda]","[S3]","[IAM]","[SSM]"]);
+  console.log("PASS: CloudWatch Logs and terminal share Lambda save, S3/IAM changes and reopen events");
   const final=await read("/practice/recovery-snapshot");
   const defense=await read("/practice/defense-readback");
   const proof=await runRecovery(final,gunzip);

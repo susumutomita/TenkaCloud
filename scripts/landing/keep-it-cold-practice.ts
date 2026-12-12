@@ -95,9 +95,29 @@ function fingerprintPracticeFiles(entries: readonly (readonly [string, Buffer])[
   return { entries, id: fingerprint.digest("hex").slice(0, 20) };
 }
 
+export const workspaceConsoleFiles = [
+  "guest-seed",
+  "console-op-386",
+  "console-contract.mjs",
+  "console-ui.js",
+  "console-ui.css",
+  "console-ui.js.LEGAL.txt",
+  "console-ui.css.LEGAL.txt",
+  "console-integration-source.tar.gz",
+] as const;
+
+export function readWorkspaceConsole(directory: string) {
+  const root = resolve(directory);
+  if (realpathSync(root) !== root) throw new Error("Console workspace cannot use symlinks");
+  return workspaceConsoleFiles.map(
+    (name) => [name, readRegular(root, name, maxAssetBytes)] as const,
+  );
+}
+
 export function withPracticeLauncher(
   pack: NonNullable<ReturnType<typeof readPracticePack>>,
   modules: ReadonlyMap<string, Buffer>,
+  workspace: ReturnType<typeof readWorkspaceConsole> = [],
 ) {
   const allowed = new Set([
     "shared-practice.mjs",
@@ -117,10 +137,11 @@ export function withPracticeLauncher(
   ) {
     throw new Error("Keep It Cold terminal assets are invalid");
   }
+  const publish = new Map([...modules, ...workspace]);
   const packed = new Set(pack.entries.map(([name]) => name));
   const entries = [
-    ...pack.entries.map(([name, bytes]) => [name, modules.get(name) ?? bytes] as const),
-    ...Array.from(modules).filter(([name]) => !packed.has(name)),
+    ...pack.entries.map(([name, bytes]) => [name, publish.get(name) ?? bytes] as const),
+    ...Array.from(publish).filter(([name]) => !packed.has(name)),
   ];
   if (entries.reduce((total, [, bytes]) => total + bytes.length, 0) > maxPackBytes) {
     throw new Error("Keep It Cold practice launch pack exceeds the total size limit");

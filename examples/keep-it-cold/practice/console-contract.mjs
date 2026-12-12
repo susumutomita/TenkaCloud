@@ -4,15 +4,19 @@ const configuration = `${functions}/${functionName}/configuration`;
 const source = `/_simulator/v1/lambda/${functionName}/source`;
 const maxBodyBytes = 16 * 1024;
 
+const reads = new Map([
+  [functions, "list"],
+  [configuration, "configuration"],
+  [source, "source"],
+  ["/practice/recovery-snapshot", "recovery-snapshot"],
+  ["/practice/defense-readback", "defense-readback"],
+]);
+
 // A console operation is data for an isolated guest, never a URL or request to forward.
-export function consoleOperation(path, { method = "GET", body } = {}) {
-  if (method === "GET" && body === undefined) {
-    if (path === functions) return { kind: "list" };
-    if (path === configuration) return { kind: "configuration" };
-    if (path === source) return { kind: "source" };
-    if (path === "/practice/recovery-snapshot") return { kind: "recovery-snapshot" };
-    if (path === "/practice/defense-readback") return { kind: "defense-readback" };
-  }
+export function consoleOperation(path, { method = "GET", body, headers } = {}) {
+  const read = reads.get(path);
+  if (method === "GET" && body === undefined && read) return { kind: read };
+  if (method === "POST" && path === "/") return readLogOperation(headers, body);
   if (method === "PUT" && path === source) return sourceReplacement(body);
   throw new TypeError("この操作は冷蔵庫の実践モードでは利用できません。");
 }
@@ -32,4 +36,43 @@ function sourceReplacement(body) {
     throw new TypeError("ソースと現在のリビジョンを指定してください。");
   }
   return { kind: "replace-source", revision: data.RevisionId, source: data.Source };
+}
+
+// The upstream CloudWatch view sends SDK-shaped messages. Cross the boundary
+// with only the selected fixed read, never caller-provided paths or bodies.
+function readLogOperation(headers, body) {
+  if (typeof body !== "string" || body.length > 512) throw new TypeError("Invalid Logs request.");
+  const h = new Headers(headers);
+  if (
+    h.get("X-Simulator-Service") !== "logs" ||
+    h.get("X-Simulator-Region") !== "ap-northeast-1" ||
+    h.get("Content-Type") !== "application/x-amz-json-1.1"
+  ) {
+    throw new TypeError("Invalid Logs scope.");
+  }
+  const target = h.get("X-Amz-Target");
+  const data = JSON.parse(body);
+  const kind = data && logReadKind(target, data, Object.keys(data).length);
+  if (kind) return { kind };
+  throw new TypeError("CloudWatch Logs はこの演習のログの読み取り専用です。");
+}
+
+function logReadKind(target, data, fields) {
+  if (target === "Logs_20140328.DescribeLogGroups" && fields === 1 && data.limit === 50) {
+    return "log-groups";
+  }
+  if (data.logGroupName !== "/tenkacloud/keep-it-cold") return undefined;
+  if (target === "Logs_20140328.DescribeLogStreams" && fields === 2 && data.limit === 50) {
+    return "log-streams";
+  }
+  if (
+    target === "Logs_20140328.GetLogEvents" &&
+    fields === 4 &&
+    data.limit === 100 &&
+    data.startFromHead === false
+  ) {
+    if (data.logStreamName === "app.log") return "log-app";
+    if (data.logStreamName === "aws-changes.log") return "log-changes";
+  }
+  return undefined;
 }

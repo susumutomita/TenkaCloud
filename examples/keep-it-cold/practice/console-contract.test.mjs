@@ -46,3 +46,42 @@ test("rejects extra fields, oversized or malformed input, and absent revisions",
     assert.throws(() => consoleOperation(source, { method: "PUT", body }));
   }
 });
+
+const group = "/tenkacloud/keep-it-cold";
+const api = (target, data, path = "/", region = "ap-northeast-1") =>
+  consoleOperation(path, {
+    method: "POST",
+    headers: {
+      "X-Simulator-Service": "logs",
+      "X-Simulator-Region": region,
+      "X-Amz-Target": "Logs_20140328." + target,
+      "Content-Type": "application/x-amz-json-1.1",
+    },
+    body: JSON.stringify(data),
+  });
+const app = { logGroupName: group, logStreamName: "app.log", startFromHead: false, limit: 100 };
+test("CloudWatch requests map to exactly four fixed reads", () => {
+  assert.deepEqual(api("DescribeLogGroups", { limit: 50 }), { kind: "log-groups" });
+  assert.deepEqual(api("DescribeLogStreams", { logGroupName: group, limit: 50 }), {
+    kind: "log-streams",
+  });
+  assert.deepEqual(api("GetLogEvents", app), { kind: "log-app" });
+  assert.deepEqual(api("GetLogEvents", { ...app, logStreamName: "aws-changes.log" }), {
+    kind: "log-changes",
+  });
+});
+test("CloudWatch cannot send arbitrary resources, cursors, URLs or writes", () => {
+  for (const data of [
+    { ...app, logGroupName: group + "-other" },
+    { ...app, logStreamName: "other.log" },
+    { ...app, nextToken: "anything" },
+    { ...app, limit: 500 },
+    { ...app, startFromHead: true },
+    { ...app, unmask: true },
+  ]) assert.throws(() => api("GetLogEvents", data));
+  for (const action of ["CreateLogGroup", "DeleteLogGroup", "PutLogEvents"]) {
+    assert.throws(() => api(action, app));
+  }
+  assert.throws(() => api("GetLogEvents", app, "https://example.invalid/"));
+  assert.throws(() => api("GetLogEvents", app, "/", "us-west-1"));
+});

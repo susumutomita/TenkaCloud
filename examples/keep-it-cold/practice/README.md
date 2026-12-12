@@ -4,6 +4,35 @@ Practice uses the same kitchen, timer, temperature, and AWS/terminal panels as t
 
 The terminal contains the start-of-incident copy of the controller at `app/index.py` and the exercise logs under `logs/`. Changes are made in the Lambda console, and recovery checks the current revision, the maintained 4°C setpoint, the forwarded measurement, and native defensive settings. This fixture uses a deny-only temporary IAM role policy, not a real or simulated leaked secret. It does not recreate any compromise.
 
+The browser panel opens the canonical TenkaCloud Simulator Home and service navigation,
+not a separate menu. Its services are Lambda and CloudWatch (Logs only).
+Home does not call the guest. The Lambda page and any pending reads or unsaved edits
+are kept when returning to Home. S3 and IAM defensive work remains available through the
+exercise's existing terminal commands; their standalone console views are not mounted.
+
+In **CloudWatch**, open `/tenkacloud/keep-it-cold`, then `app.log` or
+`aws-changes.log`. Refresh to read the newest 100 events from the same guest.
+The two files under `logs/` also receive these events. Initial messages describe
+the exercise fixture. Later events record successful setpoint changes, Lambda
+source saves, storage and role changes, and reopening. These are explicit
+exercise events, not automatic Lambda execution logs. No shell input, function
+source, or tokens are logged. The browser has no log write or delete operation.
+
+To rebuild the browser UI, use Go 1.26.3 and install the lockfile dependencies in the exact pinned
+Simulator checkout's `tools/console`, then run `./bundle-console.sh SIMULATOR_CHECKOUT OUTPUT_DIR`.
+The integration overlay in `build/embedded-console.patch` removes the unavailable
+standalone API reference in embedded mode and keeps language changes inside the panel.
+The `build/embedded-logs.patch` overlay limits the Logs view to read-only actions.
+The Simulator checkout itself stays unchanged. Validate the resulting UI and navigation
+with `node build/check-console-workspace.cjs OUTPUT_DIR` using TenkaCloud's dependency install.
+The pinned release already supplies the exact upstream source and lockfile.
+Pages verifies and rebuilds the embedded console from those source bytes, then
+publishes the generated UI, license notices and this integration source alongside
+the original VM and corresponding-source archive. The two rebuilt first-party
+guest tools must match `build/logging-guest.sha256`. Regenerate these hashes only
+after validating updated binaries with `build/check-practice-guest.mjs`. The Lambda editor uses the
+standard single Deploy action; ZIP upload is not supported in this exercise.
+
 ## Production Pages input
 
 The production build reads the verified runtime from `practice/release/` (including its
@@ -28,7 +57,7 @@ the supplied source is complete.
 ## Build and acceptance
 
 - Build the 32-bit guest tools with Go 1.26.3 via `build/build-guest-tools.sh ASSET_DIRECTORY`. The only source of the starter is `guest/seed/controller.py`; the binary and the terminal file come from that same file.
-- Validate the guest tools with `(cd guest; GO111MODULE=off go test ./...)` and the browser bridge/eligibility contract with `node --test *.test.mjs`.
+- Validate the guest tools with `(cd guest; GO111MODULE=on GOPROXY=off go test ./...)` and the browser bridge/eligibility contract with `node --test *.test.mjs`.
 - Configure the pinned Buildroot source using `build/configure-bootlin.sh BUILDROOT_DIRECTORY OUTPUT_DIRECTORY`. Use `build/cache-pinned-queue-header.sh DOWNLOAD_DIRECTORY` only if the original NetBSD link fails. The alternate source must match the existing hash byte for byte. The guest's serial shell starts only after the private v86 filesystem is mounted.
 - Verify each release asset's corresponding source, licence notices and checksum, then package the allowlisted files and their exact SHA-256 hashes. Keep all QA artifacts out of the production pack. The staging task intentionally hides the Practice entry until a valid release pack is present.
 - Run `node build/check-practice-guest.mjs VERIFIED_PACK_DIRECTORY RELEASE_KERNEL` against the exact binaries. That checks real guest commands and Simulator readbacks; it does not replace the first-time desktop and mobile browser walkthrough.
