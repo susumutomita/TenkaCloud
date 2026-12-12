@@ -209,6 +209,9 @@ test("real Simulator Home and service menu expose Lambda and CloudWatch Logs, re
         await eventually(()=>!home().hidden,"back to Home after Logs");
         assert.equal(location.href,href);
         assert.equal(document.documentElement.lang, "ja");
+        const reference = document.querySelector('a[href="/keep-it-cold/api-reference.html#ja"]');
+        assert.ok(reference, "embedded API reference must not link to the local server route");
+        assert.equal(reference.target, "_blank");
 		assert.equal(
 			window.localStorage.getItem("tenkacloud-simulator-locale"),
 			null,

@@ -58,6 +58,7 @@ function PracticeConsole({ request, onBlockedAction }) {
         onNavigate={navigate}
         principal={principal}
         authenticationRequired={false}
+        apiReferenceHref={`/keep-it-cold/api-reference.html#${t("en", "ja")}`}
         identitySelection={false}
         region={region}
         regions={[region]}

@@ -97,6 +97,7 @@ function fingerprintPracticeFiles(entries: readonly (readonly [string, Buffer])[
 
 export const workspaceConsoleFiles = [
   "guest-seed",
+  "starter-controller.py",
   "console-op-386",
   "console-contract.mjs",
   "console-ui.js",
@@ -121,6 +122,10 @@ export function withPracticeLauncher(
 ) {
   const allowed = new Set([
     "shared-practice.mjs",
+    "console-mailbox.mjs",
+    "parity.mjs",
+    "recovery-runtime.mjs",
+    "recovery-worker.mjs",
     "shared-mounts.mjs",
     "serial-display.mjs",
     "xterm.mjs",

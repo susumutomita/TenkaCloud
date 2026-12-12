@@ -33,7 +33,7 @@ func TestDeployRequiresPinnedSourceAndRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repaired := strings.Replace(string(initial), "    forwarded_c = None\n", "    forwarded_c = sample_c\n", 1)
+	repaired := strings.Replace(string(initial), "    # forwarded_c = sample_c\n", "    forwarded_c = sample_c\n", 1)
 	for _, s := range []string{string(initial), repaired} {
 		method, path, body, err := operationRequest(operation{Kind: "replace-source", Revision: "r-1", Source: s})
 		if err != nil || method != "PUT" || path != sourcePath || !bytes.Contains(body, []byte(`"RevisionId":"r-1"`)) {

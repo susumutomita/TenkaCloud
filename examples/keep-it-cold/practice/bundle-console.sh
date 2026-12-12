@@ -44,22 +44,23 @@ cp -R src "$tmp/src"
 mkdir "$tmp/entry"
 cp "$src/console-entry.jsx" "$src/console-contract.mjs" "$src/console-mailbox.mjs" "$src/console-workspace.css" "$tmp/entry/"
 (cd "$tmp" && patch -s -F 0 -p1 < "$src/build/embedded-console.patch" &&
-  patch -s -F 0 -p1 < "$src/build/embedded-logs.patch")
+  patch -s -F 0 -p1 < "$src/build/embedded-logs.patch" &&
+  patch -s -F 0 -p1 < "$src/build/embedded-reference.patch")
 ./node_modules/.bin/esbuild "$tmp/entry/console-entry.jsx" --bundle --format=esm --target=es2022 --minify \
   --legal-comments=external --loader:.woff2=file --outfile="$out/console-ui.js"
 
 # The UI and browser mailbox must consume the same typed operations as the
 # guest. Rebuild only the two first-party tools; never replace the Simulator,
-# keyboard path, controller, BIOS, kernel, or any other upstream binary.
+# keyboard path, BIOS, kernel, or any other upstream binary.
 sh "$src/build/build-guest-tools.sh" "$tmp/tools"
 (cd "$tmp/tools" && sha256sum --check "$src/build/logging-guest.sha256")
-cp "$tmp/tools/guest-seed" "$tmp/tools/console-op-386" "$src/console-contract.mjs" "$out/"
+cp "$tmp/tools/guest-seed" "$tmp/tools/console-op-386" "$tmp/tools/starter-controller.py" "$src/console-contract.mjs" "$out/"
 
 # The unchanged base archive contains the pinned upstream source and dependency lock.
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -czf \
   "$out/console-integration-source.tar.gz" -C "$src" -- \
   README.md bundle-console.sh console-entry.jsx console-workspace.css \
-  console-contract.mjs console-mailbox.mjs build/embedded-console.patch build/embedded-logs.patch \
+  console-contract.mjs console-mailbox.mjs build/embedded-console.patch build/embedded-logs.patch build/embedded-reference.patch \
   build/build-guest-tools.sh build/logging-guest.sha256 \
   guest/go.mod guest/main.go guest/mailbox.go guest/recovery.go guest/defense_readback.go \
   guest/seed/main.go guest/seed/controller.py guest/health/main.go guest/internal/exerciselogs/logs.go

@@ -32,11 +32,11 @@ export function attachSerialDisplay(vm, display, queue = requestAnimationFrame) 
 
 // The prompt, line editing and commands belong to the local guest's serial TTY.
 // There is no separate command editor, parser, or forwarding to a host shell.
-export function mountSerialTerminal(document, vm, startup, Terminal, FitAddon) {
+export function mountSerialTerminal(document, vm, startup, Terminal, FitAddon, say = (ja) => ja) {
   const host = document.createElement("div");
   host.id = "practiceTerminalScreen";
   host.className = "practice-tty";
-  host.setAttribute("aria-label", "演習用 Linux ターミナル");
+  host.setAttribute("aria-label", say("演習用 Linux ターミナル", "Practice Linux terminal"));
   startup.before(host);
   const terminal = new Terminal({
     cursorBlink: true,
