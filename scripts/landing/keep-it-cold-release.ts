@@ -70,6 +70,7 @@ export function readPracticeSources(directory: string) {
 export function writePracticeSources(
   destination: string,
   sources: ReturnType<typeof readPracticeSources>,
+  workspace?: { id: string; sha256: string },
 ) {
   mkdirSync(destination, { recursive: true });
   const links = sources.parts.map(({ name, bytes }) => {
@@ -78,8 +79,12 @@ export function writePracticeSources(
   });
   writeFileSync(join(destination, "SHA256SUMS.parts"), sources.entries);
   writeFileSync(join(destination, "SHA256SUMS.archive"), sources.archive);
+  const consoleSource =
+    workspace && /^[a-f0-9]{20}$/.test(workspace.id) && digestPattern.test(workspace.sha256)
+      ? `<h2>組み込みコンソールと演習用ログの追加ソース</h2><p><a href="../practice/${workspace.id}/console-integration-source.tar.gz" download>統合コード、ゲストツール、パッチ</a> (SHA-256: <code>${workspace.sha256}</code>)。元の Simulator ソースは上記の分割ファイルに含まれます。</p>`
+      : "";
   writeFileSync(
     join(destination, "index.html"),
-    `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Keep It Cold: 対応ソース</title><main><h1>冷蔵庫を守れ：対応ソース</h1><p>分割ファイルを同じフォルダに保存し、下の順番で結合してください。</p><ol>${links.join("")}</ol><p><a href="SHA256SUMS.parts" download>分割ファイルの SHA-256</a> / <a href="SHA256SUMS.archive" download>結合後の SHA-256</a></p><pre>cat corresponding-sources.part-* &gt; corresponding-sources.tar.gz\nsha256sum -c SHA256SUMS.archive\ntar -xzf corresponding-sources.tar.gz</pre></main></html>\n`,
+    `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Keep It Cold: 対応ソース</title><main><h1>冷蔵庫を守れ：対応ソース</h1><p>分割ファイルを同じフォルダに保存し、下の順番で結合してください。</p><ol>${links.join("")}</ol><p><a href="SHA256SUMS.parts" download>分割ファイルの SHA-256</a> / <a href="SHA256SUMS.archive" download>結合後の SHA-256</a></p><pre>cat corresponding-sources.part-* &gt; corresponding-sources.tar.gz\nsha256sum -c SHA256SUMS.archive\ntar -xzf corresponding-sources.tar.gz</pre>${consoleSource}</main></html>\n`,
   );
 }

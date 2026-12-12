@@ -32,13 +32,16 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
   let data;
   let output;
   let focusCount = 0;
+  let fitCount = 0;
+  let onResize;
   const detached = new Set();
   function detach(name) { detached.add(name); }
   const globals = {
     requestAnimationFrame(callback) { return frames.push(callback); },
     cancelAnimationFrame() { detach("frame"); },
     ResizeObserver: class {
-      observe(node) { assert.equal(node, host); }
+      constructor(callback) { onResize = callback; }
+      observe(node) { assert.equal(node, screen); }
       disconnect() { detach("resize"); }
     },
   };
@@ -50,7 +53,9 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
     });
     globalThis[key] = value;
   }
+  const screen = { clientWidth: 0, clientHeight: 0 };
   const host = {
+    append(node) { assert.equal(node, screen); },
     setAttribute(name) { assert.equal(name, "aria-label"); },
     addEventListener(event) { assert.equal(event, "pointerup"); },
     remove() { detach("host"); },
@@ -66,18 +71,26 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
       detach("output");
     },
   };
-  class FitAddon { fit() { assert.fail("Hidden mock terminal should not resize"); } }
+  class FitAddon { fit() { fitCount++; } }
   class Terminal {
     loadAddon(addon) { assert.ok(addon instanceof FitAddon); }
-    open(mounted) { assert.equal(mounted, host); }
+    open(mounted) { assert.equal(mounted, screen); }
     onData(listener) { data = listener; return { dispose() { detach("data"); } }; }
     write(bytes) { written.push(new TextDecoder().decode(bytes)); }
     focus() { focusCount++; }
     dispose() { detach("terminal"); }
   }
+  const elements = [host, screen];
   const terminal = mountSerialTerminal(
-    { createElement: () => host }, vm, { before(node) { assert.equal(node, host); } }, Terminal, FitAddon,
+    { createElement: () => elements.shift() }, vm, { before(node) { assert.equal(node, host); } }, Terminal, FitAddon,
   );
+  assert.equal(screen.className, "practice-tty-screen");
+  onResize();
+  assert.equal(fitCount, 0, "do not resize while the panel is hidden");
+  screen.clientWidth = 320;
+  screen.clientHeight = 165;
+  onResize();
+  assert.equal(fitCount, 1, "fit to the inner screen, excluding the pane's padding");
   assert.equal(focusCount, 0, "mounting must not steal keyboard focus");
   terminal.focus();
   assert.equal(focusCount, 1, "the explicit open action can focus the terminal");

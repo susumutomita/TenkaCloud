@@ -1,5 +1,5 @@
 import { V86 } from "./libv86.mjs";
-import { mountPracticeConsole } from "./console-ui.js";
+import * as consoleUI from "./console-ui.js";
 import { consoleRequest } from "./console-mailbox.mjs";
 import { mountPracticeTools } from "./shared-mounts.mjs";
 import { practiceProgress } from "./parity.mjs";
@@ -134,6 +134,8 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   status.setAttribute("role","status");
   mounts.consoleRoot.after(verifyButton,status);
   let closeConsole;
+  // Local development may still use the original pinned Lambda-only bundle.
+  const mountConsole = consoleUI.mountPracticeConsoleWorkspace ?? consoleUI.mountPracticeConsole;
   verifyButton.addEventListener("click",async()=>{
     verifyButton.disabled=true;
     status.textContent="復旧を確認中…";
@@ -143,7 +145,7 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   return {
     read,
     focusTerminal:terminal.focus,
-    openConsole(){if(!closeConsole)closeConsole=mountPracticeConsole(mounts.consoleRoot,vm,()=>{status.textContent="この画面では演習用Lambdaを操作できます。";},request);},
+    openConsole(){if(!closeConsole)closeConsole=mountConsole(mounts.consoleRoot,vm,()=>{status.textContent="この画面では演習用Lambdaを操作できます。";},request);},
     async verify(){
       const snapshot=await read();
       const defense=await(await request("/practice/defense-readback")).json();

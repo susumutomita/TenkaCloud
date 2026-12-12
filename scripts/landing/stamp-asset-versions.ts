@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
-import { readPracticePack, withPracticeLauncher } from "./keep-it-cold-practice";
+import {
+  readPracticePack,
+  readWorkspaceConsole,
+  withPracticeLauncher,
+} from "./keep-it-cold-practice";
 import { readPracticeSources, writePracticeSources } from "./keep-it-cold-release";
 
 /**
@@ -188,6 +192,7 @@ export function stageKeepItColdProduction(
   destination: string,
   packDirectory = join(root, "examples/keep-it-cold/practice/release"),
   sourceDirectory = join(root, "examples/keep-it-cold/practice/release-sources"),
+  consoleDirectory?: string,
 ) {
   if (!existsSync(packDirectory)) {
     stageKeepItCold(destination, packDirectory);
@@ -225,9 +230,18 @@ export function stageKeepItColdProduction(
   })) {
     terminalModules.set(name, readFileSync(join(root, path)));
   }
-  stageVerifiedKeepItCold(destination, withPracticeLauncher(pack, terminalModules));
+  const workspace = consoleDirectory ? readWorkspaceConsole(consoleDirectory) : undefined;
+  const release = withPracticeLauncher(pack, terminalModules, workspace);
+  stageVerifiedKeepItCold(destination, release);
   rmSync(join(destination, "sources"), { recursive: true, force: true });
-  writePracticeSources(join(destination, "sources"), sources);
+  const overlay = workspace?.find(([name]) => name === "console-integration-source.tar.gz")?.[1];
+  writePracticeSources(
+    join(destination, "sources"),
+    sources,
+    overlay
+      ? { id: release.id, sha256: createHash("sha256").update(overlay).digest("hex") }
+      : undefined,
+  );
 }
 
 function main() {
@@ -246,6 +260,7 @@ function main() {
       join(landing, "keep-it-cold"),
       packDirectory,
       join(pagesInput, "release-sources"),
+      join(pagesInput, "console-workspace"),
     );
   } else {
     stageKeepItColdProduction(join(landing, "keep-it-cold"));

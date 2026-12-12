@@ -37,6 +37,11 @@ export function mountSerialTerminal(document, vm, startup, Terminal, FitAddon) {
   host.id = "practiceTerminalScreen";
   host.className = "practice-tty";
   host.setAttribute("aria-label", "演習用 Linux ターミナル");
+  // FitAddon measures the terminal's parent. Keep the pane's border and padding
+  // outside that measured area so the bottom row fits, even on a short screen.
+  const screen = document.createElement("div");
+  screen.className = "practice-tty-screen";
+  host.append(screen);
   startup.before(host);
   const terminal = new Terminal({
     cursorBlink: true,
@@ -46,11 +51,11 @@ export function mountSerialTerminal(document, vm, startup, Terminal, FitAddon) {
   });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
-  terminal.open(host);
+  terminal.open(screen);
   const resize = new ResizeObserver(() => {
-    if (host.clientWidth && host.clientHeight) fit.fit();
+    if (screen.clientWidth && screen.clientHeight) fit.fit();
   });
-  resize.observe(host);
+  resize.observe(screen);
   const focus = () => terminal.focus();
   host.addEventListener("pointerup", focus);
   const encoder = new TextEncoder();

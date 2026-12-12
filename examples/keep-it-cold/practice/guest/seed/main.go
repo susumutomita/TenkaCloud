@@ -13,6 +13,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/exerciselogs"
 )
 
 //go:embed controller.py
@@ -83,7 +85,14 @@ func main() {
 	put := func(name, value string) {
 		send("POST", "/", "AmazonSSM.PutParameter", map[string]any{"Name": name, "Type": "String", "Value": value, "Overwrite": true}, 200)
 	}
+	logs := exerciselogs.Log{Client: c, Token: token}
 	if len(os.Args) == 2 {
+		// Only the successful actions return normally; unsupported or failed requests exit.
+		defer func() {
+			if err := logs.Record(os.Args[1]); err != nil {
+				fmt.Fprintln(os.Stderr, "Exercise change saved; log delivery failed.")
+			}
+		}()
 		if os.Args[1] == "protect-storage" {
 			wire("s3", "PUT", bucket+"?publicAccessBlock", "application/xml", `<PublicAccessBlockConfiguration><BlockPublicAcls>true</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>true</RestrictPublicBuckets></PublicAccessBlockConfiguration>`, 200)
 			fmt.Println("演習バケットのパブリックアクセスをブロックしました。")
@@ -134,5 +143,9 @@ func main() {
 		os.Exit(4)
 	}
 	send("POST", "/2015-03-31/functions", "", map[string]any{"FunctionName": "keep-it-cold-controller", "Runtime": "python3.12", "Handler": "index.handler", "Role": "arn:aws:iam::000000000000:role/executor", "Timeout": 30, "Environment": map[string]any{"Variables": map[string]string{"SETPOINT_PARAMETER": setpoint, "MODE_PARAMETER": mode}}, "Code": map[string]any{"ZipFile": payload.Bytes()}}, 201)
+	if err := logs.Initialize(); err != nil {
+		fmt.Fprintln(os.Stderr, "Exercise log initialization failed.")
+		os.Exit(9)
+	}
 	fmt.Println("Training fixtures ready")
 }

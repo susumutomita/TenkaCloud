@@ -1,24 +1,65 @@
 #!/usr/bin/env sh
 # Build only from the exact upstream console source exercised in this practice.
 set -eu
-if [ "$#" -ne 2 ]; then
-  printf '%s\n' 'usage: bundle-console.sh SIMULATOR_REPO OUTPUT_DIR' >&2
+src=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+expected=eb86ff8629f352e06e273dce88d31b0756870f5b
+archive_tree=
+tmp=
+cleanup() {
+  if [ -n "$tmp" ]; then rm -rf -- "$tmp"; fi
+  if [ -n "$archive_tree" ]; then rm -rf -- "$archive_tree"; fi
+}
+trap cleanup EXIT
+if [ "$#" -eq 3 ] && [ "$1" = --source-archive ]; then
+  # The outer practice release and this inner source object must both be pinned.
+  source_hash=21458374c528de771cce0e8d0974730c5f84f9a556149e20c9620c4fad0119a1
+  printf '%s  %s\n' "$source_hash" "$2" | sha256sum --check
+  archive_tree=$(mktemp -d)
+  tar -xzf "$2" -C "$archive_tree" --no-same-owner --no-same-permissions -- \
+    simulator/tools/console/src simulator/tools/console/package.json \
+    simulator/tools/console/package-lock.json
+  root="$archive_tree/simulator"
+  (cd "$root/tools/console" && npm ci --ignore-scripts --no-audit --no-fund)
+  out=$3
+elif [ "$#" -eq 2 ]; then
+  root=$(CDPATH='' cd -- "$1" && pwd)
+  if [ "$(git -C "$root" rev-parse HEAD)" != "$expected" ] ||
+    ! git -C "$root" diff --quiet HEAD -- tools/console; then
+    printf '%s\n' 'Simulator console source does not match the practice pin.' >&2
+    exit 1
+  fi
+  out=$2
+else
+  printf '%s\n' 'usage: bundle-console.sh SIMULATOR_REPO OUTPUT_DIR | --source-archive TAR OUTPUT_DIR' >&2
   exit 2
 fi
-src=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-root=$(CDPATH='' cd -- "$1" && pwd)
-out=$2
 mkdir -p "$out"
 out=$(CDPATH='' cd -- "$out" && pwd)
-expected=eb86ff8629f352e06e273dce88d31b0756870f5b
-if [ "$(git -C "$root" rev-parse HEAD)" != "$expected" ] ||
-  ! git -C "$root" diff --quiet HEAD -- tools/console; then
-  printf '%s\n' 'Simulator console source does not match the practice pin.' >&2
-  exit 1
-fi
 cd "$root/tools/console"
 tmp=$(mktemp -d ./.practice-console.XXXXXX)
-trap 'rm -rf -- "$tmp"' EXIT
-cp "$src/console-entry.jsx" "$src/console-contract.mjs" "$src/console-mailbox.mjs" "$tmp/"
-./node_modules/.bin/esbuild "$tmp/console-entry.jsx" --bundle --format=esm --target=es2022 --minify \
+
+# Leave the pinned checkout untouched. The copied graph only adds integration
+# options for the canonical Home, inline Lambda editor and read-only Logs.
+cp -R src "$tmp/src"
+mkdir "$tmp/entry"
+cp "$src/console-entry.jsx" "$src/console-contract.mjs" "$src/console-mailbox.mjs" "$src/console-workspace.css" "$tmp/entry/"
+(cd "$tmp" && patch -s -F 0 -p1 < "$src/build/embedded-console.patch" &&
+  patch -s -F 0 -p1 < "$src/build/embedded-logs.patch")
+./node_modules/.bin/esbuild "$tmp/entry/console-entry.jsx" --bundle --format=esm --target=es2022 --minify \
   --legal-comments=external --loader:.woff2=file --outfile="$out/console-ui.js"
+
+# The UI and browser mailbox must consume the same typed operations as the
+# guest. Rebuild only the two first-party tools; never replace the Simulator,
+# keyboard path, controller, BIOS, kernel, or any other upstream binary.
+sh "$src/build/build-guest-tools.sh" "$tmp/tools"
+(cd "$tmp/tools" && sha256sum --check "$src/build/logging-guest.sha256")
+cp "$tmp/tools/guest-seed" "$tmp/tools/console-op-386" "$src/console-contract.mjs" "$out/"
+
+# The unchanged base archive contains the pinned upstream source and dependency lock.
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -czf \
+  "$out/console-integration-source.tar.gz" -C "$src" -- \
+  README.md bundle-console.sh console-entry.jsx console-workspace.css \
+  console-contract.mjs console-mailbox.mjs build/embedded-console.patch build/embedded-logs.patch \
+  build/build-guest-tools.sh build/logging-guest.sha256 \
+  guest/go.mod guest/main.go guest/mailbox.go guest/recovery.go guest/defense_readback.go \
+  guest/seed/main.go guest/seed/controller.py guest/health/main.go guest/internal/exerciselogs/logs.go

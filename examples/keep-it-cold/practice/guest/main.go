@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/exerciselogs"
 )
 
 const (
@@ -37,6 +39,11 @@ type operation struct {
 
 func operationRequest(o operation) (string, string, []byte, error) {
 	switch o.Kind {
+	case "log-groups", "log-streams", "log-app", "log-changes":
+		if o.Revision != "" || o.Source != "" {
+			return "", "", nil, errOperation
+		}
+		return http.MethodPost, "/", nil, nil
 	case "list", "configuration", "source", "recovery-snapshot", "defense-readback":
 		if o.Revision != "" || o.Source != "" {
 			return "", "", nil, errOperation
@@ -118,6 +125,13 @@ func perform(o operation, client *http.Client, token string) (int, []byte, error
 	if err != nil {
 		return 400, nil, err
 	}
+	if method == http.MethodPost {
+		page, err := (exerciselogs.Log{Client: client, Token: token}).Read(o.Kind)
+		if err != nil {
+			return 502, nil, err
+		}
+		return 200, page, nil
+	}
 	req, err := http.NewRequest(method, endpoint+path, bytes.NewReader(body))
 	if err != nil {
 		return 500, nil, err
@@ -138,6 +152,12 @@ func perform(o operation, client *http.Client, token string) (int, []byte, error
 		data, err = allowOnlyPracticeFunction(data)
 		if err != nil {
 			return 502, nil, err
+		}
+	}
+	if o.Kind == "replace-source" && res.StatusCode == 200 {
+		if err := (exerciselogs.Log{Client: client, Token: token}).Record(o.Kind); err != nil {
+			// The deployed revision has already changed. A retry would be misleading.
+			_, _ = os.Stderr.WriteString("Lambda saved; exercise log delivery failed.\n")
 		}
 	}
 	return res.StatusCode, data, nil
