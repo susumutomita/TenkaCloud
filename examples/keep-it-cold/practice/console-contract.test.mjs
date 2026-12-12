@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { consoleOperation, functionName } from "./console-contract.mjs";
 
@@ -18,8 +19,22 @@ test("preserves only source and revision in a replacement operation", () => {
   assert.deepEqual(consoleOperation(source, { method: "PUT", body }), {
     kind: "replace-source",
     revision: "r-1",
-    source: "def handler(event, context): return 4",
+    source: "def handler(event, context): return 4\n",
   });
+});
+test("the editor can change line endings without changing the exercise's pinned repair", () => {
+  const initial = readFileSync(new URL("./guest/seed/controller.py", import.meta.url), "utf8");
+  const fixed = initial.replace("    forwarded_c = None", "    forwarded_c = sample_c");
+  assert.notEqual(initial, fixed);
+  const submit = (input) => consoleOperation(source, {
+    method: "PUT",
+    body: JSON.stringify({ Source: input, RevisionId: "r-1" }),
+  }).source;
+  for (const input of [fixed, fixed.trimEnd(), fixed.replaceAll("\n", "\r\n"), `${fixed}\n`]) {
+    assert.equal(submit(input), fixed);
+  }
+  const wrongEdit = fixed.replace("    forwarded_c = sample_c", "    forwarded_c = 4");
+  assert.equal(submit(wrongEdit), wrongEdit, "Do not silently turn another edit into the repair");
 });
 test("refuses all other functions, absolute URLs, queries and runtime operations", () => {
   for (const [path, options] of [

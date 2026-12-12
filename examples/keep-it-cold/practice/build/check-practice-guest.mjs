@@ -105,11 +105,15 @@ try {
   assert.equal(cooled.length,app.length+1);
   assert.match(cooled.at(-1),/4 C\./);
   console.log("PASS: live SSM setpoint 4 C appeared via CloudWatch GetLogEvents");
+  const repaired=source.Source.replace("    forwarded_c = None","    forwarded_c = sample_c");
+  assert.notEqual(repaired,source.Source);
   await request(path,{method:"PUT",body:JSON.stringify({
-    Source:source.Source.replace("    forwarded_c = None","    forwarded_c = sample_c"),RevisionId:source.RevisionId,
+    Source:repaired.trimEnd().replaceAll("\n","\r\n"),RevisionId:source.RevisionId,
   })});
   const fresh=await read("/practice/recovery-snapshot");
   assert.notEqual(fresh.RevisionId,initial.RevisionId);
+  assert.equal(fresh.Source,repaired);
+  console.log("PASS: editor text with CRLF and no final newline deployed and read back from the real guest");
   const first=await read("/practice/defense-readback");
   assert.equal(first.permissions.emergencyGrantActive,true);
   assert.equal(first.storage.publicAccessBlocked,false);

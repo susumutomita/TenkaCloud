@@ -35,7 +35,13 @@ function sourceReplacement(body) {
   ) {
     throw new TypeError("ソースと現在のリビジョンを指定してください。");
   }
-  return { kind: "replace-source", revision: data.RevisionId, source: data.Source };
+  // Match the guest's canonical Python file format. Editors may change CRLF
+  // or the final blank lines without changing the code. The guest still checks
+  // the exact approved source and revision before it writes anything.
+  const source = data.Source.replaceAll("\r\n", "\n");
+  let end = source.length;
+  while (end > 0 && source[end - 1] === "\n") end--;
+  return { kind: "replace-source", revision: data.RevisionId, source: `${source.slice(0, end)}\n` };
 }
 
 // The upstream CloudWatch view sends SDK-shaped messages. Cross the boundary
