@@ -1,3 +1,5 @@
+import { say } from "./language.js";
+
 export function showPracticeStartup(document, timers = globalThis) {
   const q = (id) => document.getElementById(id);
   const panel = q("practiceStartup");
@@ -8,7 +10,7 @@ export function showPracticeStartup(document, timers = globalThis) {
   const elapsed = () => Math.floor((timers.performance.now() - begun) / 1000);
   const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   const showTime = () => {
-    time.textContent = `経過 ${clock(elapsed())}`;
+    time.textContent = `${say("経過", "Elapsed", document.documentElement?.lang)} ${clock(elapsed())}`;
   };
   panel.hidden = false;
   status.textContent = "";

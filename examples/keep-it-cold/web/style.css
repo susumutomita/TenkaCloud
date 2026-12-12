@@ -193,3 +193,18 @@ body[data-play-mode=practice] #arena:has(#practiceOpenTerminal:not([hidden])) .w
 .practice-tty:focus-within{outline:2px solid #8dd9ef;outline-offset:2px}
 .practice-tty-screen{width:100%;height:100%;min-width:0;min-height:0}
 .practice-tty-screen>.xterm{height:100%}
+
+/* In-page fullscreen works on iOS without opening a second exercise session. */
+body:has(#toolOverlay[open]){overflow:hidden}
+.expand-tool{margin-inline-start:auto;min-height:44px}
+#toolOverlay{position:fixed;inset:auto;top:var(--tool-top,0px);left:var(--tool-left,0px);margin:0;width:var(--tool-width,100vw);height:var(--tool-height,100dvh);max-width:none;max-height:none;border:0;border-radius:0;padding:0;background:var(--panel);color:var(--fg);overflow:hidden}
+#toolOverlay[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.tool-overlay-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:max(.35rem,env(safe-area-inset-top)) max(.75rem,env(safe-area-inset-right)) .35rem max(.75rem,env(safe-area-inset-left));border-bottom:1px solid var(--line)}
+.tool-overlay-bar h2{font-size:1rem;margin:0}
+.tool-overlay-bar button{min-height:44px}
+.tool-overlay-content{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.tool-overlay-content>.terminal,.tool-overlay-content>.instrument{border:0;border-radius:0}
+.tool-overlay-content .expand-tool,.tool-overlay-content #floatTerm{display:none}
+#toolOverlay[data-tool=terminal] #termPanel{position:static;display:flex;flex-direction:column;width:100%;height:100%;max-height:none;overflow:hidden;box-shadow:none}
+#toolOverlay[data-tool=terminal] .practice-tty{flex:1 1 0;min-height:0;height:auto}
+#toolOverlay[data-tool=console] #cloudPanel{overflow:visible}

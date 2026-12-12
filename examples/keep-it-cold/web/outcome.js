@@ -1,5 +1,7 @@
 import { COLD, LIMIT, TICK_MS } from "./engine.js";
 
+import { say } from "./language.js";
+
 export function secondsRemaining(tick) {
   return Math.ceil((Math.max(0, LIMIT - tick) * TICK_MS) / 1000);
 }
@@ -7,7 +9,9 @@ export function secondsRemaining(tick) {
 function clearTime(s) {
   if (s.phase !== "win") return null;
   const seconds = Math.floor((s.t * TICK_MS) / 1000);
-  return `${Math.floor(seconds / 60)}分${String(seconds % 60).padStart(2, "0")}秒`;
+  const minutes = Math.floor(seconds / 60);
+  const remainder = String(seconds % 60).padStart(2, "0");
+  return say(`${minutes}分${remainder}秒`, `${minutes}m ${remainder}s`);
 }
 
 function recoveredService(s) {
@@ -20,34 +24,67 @@ export function roundSummary(s) {
   const win = s.phase === "win";
   const recovered = recoveredService(s);
   const empty = recovered && s.stock < 3;
-  const failedTitle = empty ? "冷却は復旧、営業は再開できない" : "復旧が間に合わなかった";
+  const failedTitle = empty
+    ? say("冷却は復旧、営業は再開できない", "Cooling restored, but the restaurant cannot reopen")
+    : say("復旧が間に合わなかった", "Recovery timed out");
   const failedMessage = empty
-    ? "冷却と監視は戻りましたが、出せる食材が足りません。"
-    : "冷却、厨房の監視、正規の遠隔操作がすべて戻ると復旧です。";
+    ? say(
+        "冷却と監視は戻りましたが、出せる食材が足りません。",
+        "Cooling and monitoring are back, but too little food is left to serve.",
+      )
+    : say(
+        "冷却、厨房の監視、正規の遠隔操作がすべて戻ると復旧です。",
+        "Restore cooling, kitchen monitoring and authorized remote control to complete recovery.",
+      );
   const failure = s.twoRounds
-    ? `${failedMessage} 大将「……グラタンだけは、こんがりしてうまかった。」`
+    ? `${failedMessage} ${say("大将「……グラタンだけは、こんがりしてうまかった。」", "Chef: At least the gratin came out golden.")}`
     : failedMessage;
   return {
-    title: win ? "営業を守った" : failedTitle,
-    message: win ? "厨房へ温度が届き、正規の担当者だけが操作できる状態に戻しました。" : failure,
+    title: win ? say("営業を守った", "You kept the restaurant open") : failedTitle,
+    message: win
+      ? say(
+          "厨房へ温度が届き、正規の担当者だけが操作できる状態に戻しました。",
+          "The kitchen is receiving temperature readings again, and only authorized staff can operate the refrigerator.",
+        )
+      : failure,
     points: win ? s.score : 0,
     clearTime: clearTime(s),
     checks: [
       ...(s.twoRounds
         ? [
-            ["Lambdaを修正版に戻した", s.appPolicy === "restricted" && !s.lambdaDrift],
-            ["S3の公開を止めた", s.bucketPrivate],
             [
-              s.practice ? "一時ポリシーを解除した" : "漏れたキーを無効にした",
+              say("Lambdaを修正版に戻した", "Restore the fixed Lambda code"),
+              s.appPolicy === "restricted" && !s.lambdaDrift,
+            ],
+            [say("S3の公開を止めた", "Block public access to S3"), s.bucketPrivate],
+            [
+              s.practice
+                ? say("一時ポリシーを解除した", "Remove the temporary policy")
+                : say("漏れたキーを無効にした", "Disable the exposed key"),
               s.opsPolicy === "scoped",
             ],
           ]
         : [
-            ["閲覧担当からの設定変更を止めた", s.appPolicy === "restricted"],
-            ["運用の一時的な許可を解除した", s.opsPolicy === "scoped"],
+            [
+              say("閲覧担当からの設定変更を止めた", "Block changes by read-only staff"),
+              s.appPolicy === "restricted",
+            ],
+            [
+              say("運用の一時的な許可を解除した", "Remove temporary operations permissions"),
+              s.opsPolicy === "scoped",
+            ],
           ]),
-      ["監視・冷却を戻し、正規操作を確認した", recovered],
-      ["提供できる食材を3食分以上残した", s.stock >= 3],
+      [
+        say(
+          "監視・冷却を戻し、正規操作を確認した",
+          "Restore monitoring and cooling, and verify authorized control",
+        ),
+        recovered,
+      ],
+      [
+        say("提供できる食材を3食分以上残した", "Save enough food for at least three servings"),
+        s.stock >= 3,
+      ],
     ],
   };
 }
@@ -56,13 +93,15 @@ export function connectionReadout(s) {
   const monitoring = s.mode !== "offline" && !s.awaitingSample;
   const age = Math.floor(((s.t - s.sample.t) * TICK_MS) / 1000);
   const waitingLabel =
-    s.mode === "offline" ? `最終受信・更新停止（${age}秒前）` : "前回の値・新しい温度を受信待ち";
+    s.mode === "offline"
+      ? say(`最終受信・更新停止（${age}秒前）`, `Updates stopped; last reading ${age}s ago`)
+      : say("前回の値・新しい温度を受信待ち", "Last value shown; waiting for a new reading");
   return {
     monitoring,
     kitchen: `${s.sample.temp.toFixed(1)}℃`,
     cloud: `${s.appTarget}℃`,
     setPoint: `${s.target}℃`,
-    sampleLabel: monitoring ? "受信中" : waitingLabel,
+    sampleLabel: monitoring ? say("受信中", "Receiving readings") : waitingLabel,
   };
 }
 
@@ -71,9 +110,21 @@ export function resultShareUrl(s, points) {
   const intent = new URL("https://x.com/intent/tweet");
   const time = clearTime(s);
   const result = time
-    ? `営業を守った！ ${points}点｜クリアタイム ${time}`
-    : `営業を守れなかった（${points}点）。次は間に合わせたい。`;
-  intent.searchParams.set("text", `TenkaCloud「冷蔵庫を守れ」｜${result} #TenkaCloud`);
-  intent.searchParams.set("url", "https://tenkacloud.com/keep-it-cold/?lang=ja");
+    ? say(
+        `営業を守った！ ${points}点｜クリアタイム ${time}`,
+        `I kept the restaurant open! ${points} points in ${time}.`,
+      )
+    : say(
+        `営業を守れなかった（${points}点）。次は間に合わせたい。`,
+        `I ran out of time (${points} points). Try Keep It Cold!`,
+      );
+  intent.searchParams.set(
+    "text",
+    say(
+      `TenkaCloud「冷蔵庫を守れ」｜${result} #TenkaCloud`,
+      `TenkaCloud Keep It Cold | ${result} #TenkaCloud`,
+    ),
+  );
+  intent.searchParams.set("url", `https://tenkacloud.com/keep-it-cold/?lang=${say("ja", "en")}`);
   return intent.href;
 }

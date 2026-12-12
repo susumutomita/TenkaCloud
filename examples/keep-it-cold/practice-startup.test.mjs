@@ -75,13 +75,13 @@ test("the startup log shows bounded real events, elapsed time, and retry state",
 });
 
 test("the runtime reports only fixed, recognised startup milestones", () => {
-  for (const [name, label] of [
-    ["PRACTICE_ASSETS_COPIED", "演習ファイルの準備が完了"],
-    ["PRACTICE_SIM_WAIT", "シミュレーターの応答を再確認"],
-    ["PRACTICE_SIM_RESPONDED", "シミュレーターの応答を確認"],
+  for (const [name, ja, en] of [
+    ["PRACTICE_ASSETS_COPIED", "演習ファイルの準備が完了", "Exercise files are ready"],
+    ["PRACTICE_SIM_WAIT", "シミュレーターの応答を再確認", "Checking the simulator again"],
+    ["PRACTICE_SIM_RESPONDED", "シミュレーターの応答を確認", "Simulator responded"],
   ]) {
     assert.ok(runtime.includes(name));
-    assert.ok(runtime.includes(`progress("${label}",`));
+    assert.ok(runtime.includes(`progress(say("${ja}","${en}"),`));
   }
   assert.match(runtime, /i % 5/);
   assert.match(app, /環境を立ち上げています/);

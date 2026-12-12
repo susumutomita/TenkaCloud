@@ -4,6 +4,7 @@ import { mountHeatMap } from "./heat-map.js";
 import { teamMessages } from "./incident-feed.js";
 import { kitchenHud, lunchLoss } from "./kitchen.js";
 import { acceptsInGame, completions, inquiry, mayAct, newLab } from "./lab-workflow.js";
+import { applyGameLanguage, foodLabel, say } from "./language.js";
 import { byTime, logEntries, operationEntries } from "./log-entries.js";
 import { nextHint } from "./next-hint.js";
 import { connectionReadout, resultShareUrl, roundSummary, secondsRemaining } from "./outcome.js";
@@ -14,15 +15,18 @@ import { practiceHref } from "./practice-config.js";
 import { practiceGuide } from "./practice-guide.js";
 import { showPracticeStartup } from "./practice-startup.js";
 import { setpointRows } from "./setpoint-history.js";
+import { mountToolOverlay } from "./tool-overlay.js";
 import { mountTooltips } from "./tooltip.js";
 import { mountWorld } from "./world.js";
 
+const language = applyGameLanguage(document, location.href);
 const q = (id) => document.getElementById(id);
 const start = q("start"),
   terminal = q("termPanel"),
   result = q("roundResult");
 const practiceMode =
   practiceHref !== null && new URL(location.href).searchParams.get("mode") === "practice";
+const tools = mountToolOverlay(q("toolOverlay"));
 let practiceSession,
   practiceWork,
   practiceTimer,
@@ -36,6 +40,13 @@ if (!practiceMode) {
     "AWSの履歴を見る";
 } else {
   document.body.dataset.playMode = "practice";
+  tools.bind(q("expandTerminal"), terminal, "terminal", say("ターミナル", "Terminal"));
+  tools.bind(
+    q("expandConsole"),
+    q("cloudPanel"),
+    "console",
+    say("AWS演習コンソール", "AWS practice console"),
+  );
 }
 const surfaceTabs = [...q("surfaceTabs").querySelectorAll('[role="tab"]')];
 function selectSurface(name, focus = false) {
@@ -147,7 +158,7 @@ function controls() {
   renderGuide();
 }
 function renderPracticeGuide() {
-  const guide = practiceGuide(state);
+  const guide = practiceGuide(state, language);
   const terminalButton = q("practiceOpenTerminal");
   terminalButton.hidden = !guide?.showTerminal || q("kitchenHud").hidden;
   q("nextHint").hidden = !guide;
@@ -291,10 +302,7 @@ function renderKitchen(s) {
       });
       board.append(row);
     }
-    row.setAttribute(
-      "aria-label",
-      food.name + "：残り" + food.stock + "、提供" + food.served + "、廃棄" + food.lost + "食",
-    );
+    row.setAttribute("aria-label", foodLabel(food, language));
     [...row.children].forEach((slot, i) => {
       if (slot.dataset.state !== food.slots[i]) slot.dataset.state = food.slots[i];
       slot.dataset.hot = String(food.warming && food.slots[i] === "stock");
@@ -313,14 +321,23 @@ function renderKitchen(s) {
   meter.setAttribute("aria-valuemax", hud.maxLoss);
   meter.setAttribute("aria-valuenow", Math.max(0, hud.maxLoss - hud.total));
   tag("cashLoss", "−" + yen(hud.total), hud.total ? "bad" : "");
-  q("cashLoss").setAttribute("aria-label", "損失 " + hud.total.toLocaleString("ja-JP") + "円");
+  q("cashLoss").setAttribute(
+    "aria-label",
+    say(`損失 ${hud.total.toLocaleString("ja-JP")}円`, `Loss: ${yen(hud.total)}`),
+  );
   q("impactIcons").hidden = !(hud.missed || hud.mentions || hud.supplier);
   q("orderNote").hidden = !hud.missed;
-  q("orderNote").setAttribute("aria-label", "注文を" + hud.missed + "食取り消し");
+  q("orderNote").setAttribute(
+    "aria-label",
+    say(`注文を${hud.missed}食取り消し`, `${hud.missed} orders cancelled`),
+  );
   tag("orderCount", hud.missed);
   q("supplierNote").hidden = !hud.supplier;
   q("serviceFeed").hidden = !hud.mentions;
-  q("serviceFeed").setAttribute("aria-label", "営業への影響 " + hud.mentions + "件");
+  q("serviceFeed").setAttribute(
+    "aria-label",
+    say(`営業への影響 ${hud.mentions}件`, `${hud.mentions} reports of impact`),
+  );
   tag("serviceFeedCount", hud.mentions);
 }
 function renderTeamChat(s) {
@@ -395,9 +412,9 @@ function renderWrite(s) {
 function renderTemperature(previous, current) {
   const displayed = current.temp.toFixed(1);
   const delta = Number(displayed) - Number(previous.temp.toFixed(1));
-  let direction = ["→", "横ばい", ""];
-  if (delta > 0) direction = ["↑", "上昇中", "bad"];
-  else if (delta < 0) direction = ["↓", "下降中", "good"];
+  let direction = ["→", say("横ばい", "Steady"), ""];
+  if (delta > 0) direction = ["↑", say("上昇中", "Rising"), "bad"];
+  else if (delta < 0) direction = ["↓", say("下降中", "Falling"), "good"];
   const tone = current.temp > COLD ? "bad" : "good";
   tag("localTemperature", `${displayed}℃`, tone);
   tag("temperatureTrend", direction[0], direction[2]);
@@ -527,11 +544,15 @@ function updatePracticeSetpoint(snapshot) {
 
 async function launchPractice() {
   if (practiceWork) return;
+  tools.close();
   const button = q("startStory");
   button.disabled = true;
-  button.textContent = "環境を立ち上げています…";
+  button.textContent = say("環境を立ち上げています…", "Starting the environment…");
   const startup = showPracticeStartup(document);
-  startup.log("起動を開始", "演習環境を読み込んでいます");
+  startup.log(
+    say("起動を開始", "Startup started"),
+    say("演習環境を読み込んでいます", "Loading the exercise"),
+  );
   practiceWork = true;
   let sampleInFlight = false;
   try {
@@ -550,7 +571,10 @@ async function launchPractice() {
         try {
           applyPracticeEvidence(await practiceSession.verify());
         } catch {
-          tag("practiceEvidence", "実測を確認できませんでした。");
+          tag(
+            "practiceEvidence",
+            say("実測を確認できませんでした。", "Could not verify the live reading."),
+          );
         } finally {
           practiceWork = false;
         }
@@ -586,9 +610,12 @@ async function launchPractice() {
     cloudVisited = false;
     selectSurface("fridge");
   } catch {
-    startup.log("環境を準備できませんでした", "起動できませんでした");
+    startup.log(
+      say("環境を準備できませんでした", "Could not prepare the environment"),
+      say("起動できませんでした", "Startup failed"),
+    );
     startup.finish(false);
-    button.textContent = "もう一度試す";
+    button.textContent = say("もう一度試す", "Try again");
   } finally {
     button.disabled = false;
     practiceWork = false;
@@ -1003,17 +1030,17 @@ function showResult(s) {
   tag("roundResultTitle", info.title);
   tag("roundResultSummary", info.message);
   tag("roundCashLoss", yen(lunchLoss(s).total));
-  tag("roundScore", `${info.points}点`);
+  tag("roundScore", say(`${info.points}点`, `${info.points} pts`));
   q("roundTimeMetric").hidden = info.clearTime === null;
   tag("roundTime", info.clearTime ?? "");
   q("roundDebrief").hidden = practiceMode;
   q("debriefNotReached").hidden = s.checkpoints.some((entry) => entry.stage === "automation");
-  tag("roundWaste", `${s.lost}食分`);
-  tag("roundCancelled", `${s.missed}食`);
+  tag("roundWaste", say(`${s.lost}食分`, String(s.lost)));
+  tag("roundCancelled", say(`${s.missed}食`, String(s.missed)));
   q("roundChecks").replaceChildren(
     ...info.checks.map(([label, ok]) => {
       const n = document.createElement("li");
-      n.textContent = (ok ? "完了：" : "未完了：") + label;
+      n.textContent = (ok ? say("完了：", "Done: ") : say("未完了：", "Not done: ")) + label;
       n.dataset.tone = ok ? "good" : "bad";
       return n;
     }),
@@ -1026,15 +1053,19 @@ function showResult(s) {
   const next = q("practiceNext");
   next.hidden = practiceMode;
   if (!next.hidden) {
-    next.textContent = "上級編は準備中です。";
+    next.textContent = say("上級編は準備中です。", "Advanced mode is not available yet.");
     if (practiceHref !== null) {
       next.textContent = unlocked
-        ? "次は上級編。同じ盤面で、Linuxと演習用AWSコンソールを操作します。"
-        : "初級で100点を取ると、上級編に進めます。";
+        ? say(
+            "次は上級編。同じ盤面で、Linuxと演習用AWSコンソールを操作します。",
+            "Next: use Linux and the simulated AWS console on the same game board.",
+          )
+        : say("初級で100点を取ると、上級編に進めます。", "Score 100 to unlock advanced mode.");
     }
   }
-  if (unlocked) practice.href = "./?mode=practice";
+  if (unlocked) practice.href = `./?lang=${language}&mode=practice`;
   else practice.removeAttribute("href");
+  tools.close();
   if (!result.open) result.showModal();
   if (s.phase === "win") showPetals(result);
 }
