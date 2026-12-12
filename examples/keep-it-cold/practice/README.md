@@ -32,6 +32,9 @@ the original VM and corresponding-source archive. The two rebuilt first-party
 guest tools must match `build/logging-guest.sha256`. Regenerate these hashes only
 after validating updated binaries with `build/check-practice-guest.mjs`. The Lambda editor uses the
 standard single Deploy action; ZIP upload is not supported in this exercise.
+The Test tab runs the saved training handler against a read-only snapshot in the
+browser Worker. It does not change the kitchen, publish a measurement, or save
+logs. Deployment and response classification are separate from scoring.
 
 ## Production Pages input
 

@@ -1,6 +1,7 @@
 import { V86 } from "./libv86.mjs";
 import * as consoleUI from "./console-ui.js";
-import { consoleRequest } from "./console-mailbox.mjs";
+import { consoleRequest, withPracticeInvocation } from "./console-mailbox.mjs";
+import { functionName } from "./console-contract.mjs";
 import { mountPracticeTools } from "./shared-mounts.mjs";
 import { practiceProgress } from "./parity.mjs";
 import { attachSerialDisplay, mountSerialTerminal } from "./serial-display.mjs";
@@ -51,14 +52,14 @@ async function bytes(name,r){
   if(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")!=="6278e23df2db65f4c9279f478346b1639b6ca9ba2e1295a2673e8abfa572056f")throw Error("Simulator hash");
   return data;
 }
-function runWorker(snapshot) {
+function runWorker(snapshot, event = { operation: "read-temperature", sampleC: 4 }) {
   const worker=new Worker(new URL("recovery-worker.mjs",import.meta.url),{type:"module"});
   return new Promise((resolve,reject)=>{
     const finish=(callback)=>{clearTimeout(timer);worker.terminate();callback();};
     const timer=setTimeout(()=>finish(()=>reject(Error("Python timeout"))),20000);
     worker.onmessage=({data})=>finish(()=>data.result?resolve(data.result):reject(Error("Python rejected")));
     worker.onerror=()=>finish(()=>reject(Error("Python unavailable")));
-    worker.postMessage(snapshot);
+    worker.postMessage({ snapshot, event });
   });
 }
 export async function startSharedPractice(document,onVerify,onStartupProgress = () => undefined) {
@@ -125,6 +126,7 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     queue=reply.then(()=>undefined,()=>undefined);
     return reply;
   };
+  const consoleInvoke = withPracticeInvocation(request, runWorker, functionName);
   const verifyButton=document.createElement("button");
   verifyButton.id="verifyPractice";
   verifyButton.type="button";
@@ -144,7 +146,7 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   const read=async()=>await(await request("/practice/recovery-snapshot")).json();
   return {
     read,
-    openConsole(){if(!closeConsole)closeConsole=mountConsole(mounts.consoleRoot,vm,()=>{status.textContent="この画面では演習用Lambdaを操作できます。";},request);},
+    openConsole(){if(!closeConsole)closeConsole=mountConsole(mounts.consoleRoot,vm,()=>{status.textContent="この画面では演習用Lambdaを操作できます。";},consoleInvoke);},
     async verify(){
       const snapshot=await read();
       const defense=await(await request("/practice/defense-readback")).json();
