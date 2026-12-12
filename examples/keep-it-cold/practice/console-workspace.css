@@ -1,0 +1,30 @@
+.practice-console-workspace {
+	min-width: 0;
+}
+
+.practice-console-workspace [data-practice-view="home"] {
+	container-type: inline-size;
+}
+
+.practice-console-workspace .practice-console-breadcrumb {
+	margin: 0.65rem 1rem;
+}
+
+/* Standalone styles adapt to viewport width; the embedded console can be narrower. */
+@container (max-width: 850px) {
+	.practice-console-workspace .console-home-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 16px;
+	}
+	.practice-console-workspace :is(.console-home-start, .console-home-limits) {
+		grid-column: span 1;
+	}
+}
+
+@container (max-width: 620px) {
+	.practice-console-workspace .console-home-grid {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+}

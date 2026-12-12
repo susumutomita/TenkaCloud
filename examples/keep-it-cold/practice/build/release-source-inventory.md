@@ -12,7 +12,7 @@ Use the exact revisions and corresponding build files when packaging the browser
 | Statically linked musl 1.2.5 | <https://sources.buildroot.net/musl/musl-1.2.5.tar.gz> and the corresponding toolchain patches |
 | v86 WebAssembly and JavaScript | npm v86 0.5.494+g3d290f2, <https://github.com/copy/v86/tree/3d290f2fcdde31e41a70374fc87fc6ba19bc6849> |
 | SeaBIOS and VGA BIOS images | <https://github.com/qemu/seabios/tree/ea1b7a0733906b8425d948ae94fba63c32b1d425> and the pinned v86 production BIOS configuration (it builds both images) |
-| Simulator application and bundled console | <https://github.com/susumutomita/TenkaCloudSimulator/tree/eb86ff8629f352e06e273dce88d31b0756870f5b> plus the i686 build patch |
+| Simulator application and bundled console | <https://github.com/susumutomita/TenkaCloudSimulator/tree/eb86ff8629f352e06e273dce88d31b0756870f5b> plus the i686 build patch and the overlays `build/embedded-console.patch`, `build/embedded-logs.patch` |
 | Python and WASI runtime | The pinned Simulator source's `tools/python` and `third_party/PYTHON-NOTICES.txt` |
 | Browser WASI adapter | `@bjorn3/browser_wasi_shim` 0.4.2 with its MIT and Apache license files |
 

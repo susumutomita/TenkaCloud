@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { JSDOM } from "jsdom";
-import { practiceFiles } from "./keep-it-cold-practice";
+import { practiceFiles, workspaceConsoleFiles } from "./keep-it-cold-practice";
 import {
   currentMediaVersions,
   currentVersions,
@@ -483,6 +483,28 @@ describe("Keep It Cold practice build output", () => {
         expect(readFileSync(join(destination, candidate, name), "utf8")).toContain("MIT");
       }
       expect(readFileSync(join(destination, candidate, "v86.wasm"), "utf8")).toBe("v86.wasm");
+      const workspace = join(root, "console-workspace");
+      const homeDestination = join(root, "with-home");
+      mkdirSync(workspace);
+      for (const name of workspaceConsoleFiles) {
+        writeFileSync(join(workspace, name), `workspace:${name}`);
+      }
+      stageKeepItColdProduction(homeDestination, pack, sources, workspace);
+      const homeConfig = readFileSync(join(homeDestination, "practice-config.js"), "utf8");
+      const homePath = /.\/practice\/[0-9a-f]{20}\//.exec(homeConfig)?.[0] ?? "";
+      expect(homePath).toMatch(/^\.\/practice\//);
+      expect(homePath).not.toBe(candidate);
+      for (const name of workspaceConsoleFiles) {
+        expect(readFileSync(join(homeDestination, homePath, name), "utf8")).toBe(
+          `workspace:${name}`,
+        );
+      }
+      const homeSources = readFileSync(join(homeDestination, "sources", "index.html"), "utf8");
+      expect(homeSources).toContain("console-integration-source.tar.gz");
+      expect(homeSources).toContain(digest("workspace:console-integration-source.tar.gz"));
+      rmSync(join(workspace, "console-ui.css.LEGAL.txt"));
+      expect(() => stageKeepItColdProduction(homeDestination, pack, sources, workspace)).toThrow();
+      expect(readFileSync(join(homeDestination, "practice-config.js"), "utf8")).toBe(homeConfig);
       expect(readFileSync(join(pack, "shared-practice.mjs"), "utf8")).toBe("shared-practice.mjs");
       writeFileSync(join(pack, "shared-practice.mjs"), "tampered in the pack");
       expect(() => stageKeepItColdProduction(destination, pack, sources)).toThrow(/integrity/);

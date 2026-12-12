@@ -19,4 +19,13 @@ printf '%s  %s\n' "$archive_sha256" "$work/practice.tar.gz" | sha256sum --check
 tar --extract --gzip --file "$work/practice.tar.gz" --directory "$work" \
   --no-same-owner --no-same-permissions -- release release-sources
 
+# Preserve the verified upstream VM. Build and hash-check the matching
+# first-party mailbox tools, and publish their source with the embedded UI.
+cat "$work/release-sources"/corresponding-sources.part-* |
+  tar -xzOf - -- runtime-source/simulator-eb86ff8.tar.gz >"$work/simulator-console-source.tar.gz"
+# Use the checksum-verified Go toolchain via the Go distribution. The build
+# itself is offline and has no third-party modules.
+guest_go=$(cd examples/keep-it-cold/practice/guest && GO111MODULE=on GOTOOLCHAIN=go1.26.3 go env GOROOT)
+GO="$guest_go/bin/go" bash examples/keep-it-cold/practice/bundle-console.sh --source-archive \
+  "$work/simulator-console-source.tar.gz" "$work/console-workspace"
 KEEP_IT_COLD_PAGES_INPUT="$work" bun run stamp:landing-assets
