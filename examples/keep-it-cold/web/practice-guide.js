@@ -1,11 +1,34 @@
 // Point to the tool, not to the answer. Only observed game state changes the cue.
-export function practiceGuide(state) {
+import { say } from "./language.js";
+
+export function practiceGuide(state, language = "ja") {
   if (state.phase !== "running") return null;
   if (state.target !== 4) {
-    return { showTerminal: true, text: "「ログ」のターミナルから、冷蔵庫を冷やそう。" };
+    return {
+      showTerminal: true,
+      text: say(
+        "「ログ」のターミナルから、冷蔵庫を冷やそう。",
+        "Open the terminal in Logs and cool the refrigerator.",
+        language,
+      ),
+    };
   }
   if (state.appPolicy !== "restricted") {
-    return { showTerminal: false, text: "冷却中。設定が変わった原因を「ログ」で調べよう。" };
+    return {
+      showTerminal: false,
+      text: say(
+        "冷却中。設定が変わった原因を「ログ」で調べよう。",
+        "Cooling now. Check Logs to find what changed the setting.",
+        language,
+      ),
+    };
   }
-  return { showTerminal: false, text: "「AWS」で設定を確認し、再発を防ごう。" };
+  return {
+    showTerminal: false,
+    text: say(
+      "「AWS」で設定を確認し、再発を防ごう。",
+      "Check the settings under AWS to prevent it happening again.",
+      language,
+    ),
+  };
 }

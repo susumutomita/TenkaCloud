@@ -30,6 +30,9 @@
     </div>
    </div>
   </section>
+  <nav id="openingLanguages" aria-label="言語">
+   <a href="?lang=ja" hreflang="ja" lang="ja">日本語</a> · <a href="?lang=en" hreflang="en" lang="en">English</a>
+  </nav>
  </dialog>
  <section id="fridgeReadout" class="fridge-readout" aria-label="冷蔵庫の温度" tabindex="-1" hidden>
   <div class="fridge-current"><span class="tc-icon-label"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.5 9.7V3a1.5 1.5 0 0 1 3 0v6.7a2.5 2.5 0 1 1-3 0Z"/><path d="M8 6v5"/></svg> 冷蔵庫の中の現在の温度</span><div class="fridge-digits"><strong id="localTemperature">4.7℃</strong><span id="temperatureTrend" role="img" aria-label="横ばい">→</span></div></div>
@@ -63,7 +66,7 @@
     </div>
    </section>
  <section class="terminal" id="termPanel" role="tabpanel" aria-labelledby="logsTab" hidden>
-  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button></div>
+  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button><button id="expandTerminal" data-tip="同じターミナルを画面いっぱいに広げます。" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
   <div class="terminal-guide"><span id="investigationHint">まず <code>logs</code> で設定変更の記録を探す。ログの場所は <code>ls</code>。</span></div>
   <div id="incidentRecord" class="incident-record" hidden>
    <ol id="setpointHistory"></ol>
@@ -90,7 +93,7 @@
 
  </section>
    <section class="sidebar-panel instrument" id="cloudPanel" role="tabpanel" aria-labelledby="awsTab" hidden>
-    <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span></div>
+    <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span><button id="expandConsole" data-tip="同じAWSコンソールを画面いっぱいに広げます。" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
     <div id="labSignIn"><span class="tag">模擬環境</span><button type="button" class="primary" id="labLogin" aria-label="演習アカウントでログイン" data-tip="演習用AWSアカウントにログインします。">ログイン</button></div>
     <div id="cloudControls" hidden>
      <p id="cloudFeedback" class="action-feedback" role="status" hidden></p>
@@ -141,6 +144,10 @@
    </section>
   </aside>
  </div>
+ <dialog id="toolOverlay" aria-labelledby="toolOverlayTitle">
+  <div class="tool-overlay-bar"><h2 id="toolOverlayTitle" data-tool-title></h2><button type="button" data-tool-exit data-tip="演習の状態を保ったまま元の画面に戻ります。">元の画面に戻る</button></div>
+  <div class="tool-overlay-content" data-tool-content></div>
+ </dialog>
  <dialog id="roundResult" aria-labelledby="roundResultTitle">
   <div class="eyebrow">演習結果</div>
   <h2 id="roundResultTitle"></h2>
@@ -169,7 +176,7 @@
   </section>
   <ul id="roundChecks"></ul>
   <p id="practiceNext" class="outcome-next" hidden></p>
-  <div class="outcome-actions"><a id="openPractice" class="outcome-share" hidden>実践モードへ</a><a id="shareFridgeResult" class="outcome-share" target="_blank" rel="noopener noreferrer">Xで共有</a><form method="dialog"><button type="submit">盤面を見る</button></form><button id="playAgain" class="primary" type="button" data-tip="最初からもう一度遊びます。">もう一度遊ぶ</button></div>
+  <div class="outcome-actions"><a id="openPractice" class="outcome-share" hidden>実践モードへ</a><a id="shareFridgeResult" class="outcome-share" target="_blank" rel="noopener noreferrer">Xで共有</a><form method="dialog"><button id="viewGameBoard" type="submit">盤面を見る</button></form><button id="playAgain" class="primary" type="button" data-tip="最初からもう一度遊びます。">もう一度遊ぶ</button></div>
  </dialog>
  <output id="packetStatus" class="visually-hidden" aria-live="polite"></output>
 </main>
