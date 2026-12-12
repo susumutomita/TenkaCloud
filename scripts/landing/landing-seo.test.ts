@@ -378,6 +378,7 @@ function expectCurrentPracticeModules(directory: string) {
     "shared-practice.mjs",
     "serial-display.mjs",
     "console-mailbox.mjs",
+    "parity.mjs",
     "recovery-runtime.mjs",
     "recovery-worker.mjs",
   ]) {

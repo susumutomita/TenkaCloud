@@ -122,6 +122,7 @@ export function withPracticeLauncher(
   const allowed = new Set([
     "shared-practice.mjs",
     "console-mailbox.mjs",
+    "parity.mjs",
     "recovery-runtime.mjs",
     "recovery-worker.mjs",
     "shared-mounts.mjs",
