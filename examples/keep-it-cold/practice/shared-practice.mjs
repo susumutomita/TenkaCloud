@@ -3,7 +3,7 @@ import * as consoleUI from "./console-ui.js";
 import { consoleRequest, withPracticeInvocation } from "./console-mailbox.mjs";
 import { functionName } from "./console-contract.mjs";
 import { mountPracticeTools } from "./shared-mounts.mjs";
-import { practiceProgress } from "./parity.mjs";
+import { assessRecoveryHandler, practiceProgress } from "./parity.mjs";
 import { attachSerialDisplay, mountSerialTerminal } from "./serial-display.mjs";
 
 const absolute=name=>new URL(name,import.meta.url).href;
@@ -150,21 +150,21 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     async verify(){
       const snapshot=await read();
       const defense=await(await request("/practice/defense-readback")).json();
-      const proof=await runWorker(snapshot);
+      const proof=await assessRecoveryHandler(snapshot,runWorker);
       const current=await read();
       if(proof.revision!==current.RevisionId || snapshot.Setpoint!==current.Setpoint || snapshot.Mode!==current.Mode)throw Error("Revision changed");
       const o=proof.outcome;
       const progress=practiceProgress({
         ...defense,
         deployedRevision:current.RevisionId,
-        handler:{revision:proof.revision,telemetryForwarded:o.ok===true,setpointC:o.setpointC,sampleForwarded:o.simulatedSampleC===4,readyForKitchenService:o.readyForKitchenService},
+        handler:{revision:proof.revision,telemetryForwarded:proof.telemetryForwarded,setpointC:o?.setpointC,sampleForwarded:proof.telemetryForwarded,readyForKitchenService:proof.readyForKitchenService},
       });
       let message="4℃の計測を受信。営業を再開できます。";
       if(!progress.app)message="厨房に計測が届いていません。設定温度とLambdaを確認してください。";
       else if(!progress.storage)message="S3のパブリックアクセスブロックが未設定です。";
       else if(!progress.permissions)message="一時ポリシーが残っています。";
       else if(!progress.service)message="メンテナンスが解除されていません。";
-      return {progress,target:Number(current.Setpoint),sample:o.simulatedSampleC,message};
+      return {progress,target:Number(current.Setpoint),sample:o?.simulatedSampleC,message};
     },
     async stop(){
       terminal.stop();
