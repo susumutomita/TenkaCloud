@@ -1,4 +1,7 @@
 export const functionName = "keep-it-cold-controller";
+export const practiceBucket = "tc-keep-it-cold-defense-browser-retained";
+const storagePath = `/${practiceBucket}?publicAccessBlock`;
+const blockFlags = ["BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"];
 const functions = "/2015-03-31/functions";
 const configuration = `${functions}/${functionName}/configuration`;
 const source = `/_simulator/v1/lambda/${functionName}/source`;
@@ -10,6 +13,9 @@ const reads = new Map([
   [source, "source"],
   ["/practice/recovery-snapshot", "recovery-snapshot"],
   ["/practice/defense-readback", "defense-readback"],
+  ["/practice/s3/buckets", "s3-list"],
+  [`/${practiceBucket}?list-type=2`, "s3-objects"],
+  [storagePath, "s3-read"],
 ]);
 
 // A console operation is data for an isolated guest, never a URL or request to forward.
@@ -18,6 +24,10 @@ export function consoleOperation(path, { method = "GET", body, headers } = {}) {
   if (method === "GET" && body === undefined && read) return { kind: read };
   if (method === "POST" && path === "/") return readLogOperation(headers, body);
   if (method === "PUT" && path === source) return sourceReplacement(body);
+  if (method === "PUT" && path === storagePath &&
+      new Headers(headers).get("Content-Type") === "application/xml") {
+    return { kind: "s3-write", block: storageSettings(body) };
+  }
   throw new TypeError("この操作は冷蔵庫の実践モードでは利用できません。");
 }
 
@@ -81,4 +91,22 @@ function logReadKind(target, data, fields) {
     if (data.logStreamName === "aws-changes.log") return "log-changes";
   }
   return undefined;
+}
+
+// Only the four boolean values cross the VM mailbox; XML never crosses as input.
+function storageSettings(body) {
+  const root = typeof body === "string" && body.length <= 512 &&
+    /^<PublicAccessBlockConfiguration>([^]*)<\/PublicAccessBlockConfiguration>$/.exec(body);
+  let input = root && root[1];
+  const flags = {};
+  while (input) {
+    const field = /^<([A-Za-z]+)>(true|false)<\/\1>/.exec(input);
+    if (!field || !blockFlags.includes(field[1]) || Object.hasOwn(flags, field[1])) break;
+    flags[field[1]] = field[2] === "true";
+    input = input.slice(field[0].length);
+  }
+  if (input !== "" || Object.keys(flags).length !== blockFlags.length) {
+    throw new TypeError("Invalid bucket public access block settings.");
+  }
+  return flags;
 }
