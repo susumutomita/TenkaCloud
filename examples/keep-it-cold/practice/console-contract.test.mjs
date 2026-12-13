@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { consoleOperation, functionName } from "./console-contract.mjs";
+import { consoleOperation, functionName, practiceBucket } from "./console-contract.mjs";
 
 const functions = "/2015-03-31/functions";
 const source = `/_simulator/v1/lambda/${functionName}/source`;
@@ -99,4 +99,20 @@ test("CloudWatch cannot send arbitrary resources, cursors, URLs or writes", () =
   }
   assert.throws(() => api("GetLogEvents", app, "https://example.invalid/"));
   assert.throws(() => api("GetLogEvents", app, "/", "us-west-1"));
+});
+
+test("S3 console uses native-shaped reads and only sends the selected bucket's four settings", () => {
+  const path = `/${practiceBucket}?publicAccessBlock`;
+  const flags = { BlockPublicAcls: true, IgnorePublicAcls: false, BlockPublicPolicy: true, RestrictPublicBuckets: false };
+  const fields = Object.entries(flags).map(([n, v]) => `<${n}>${v}</${n}>`).join("");
+  const xml = `<PublicAccessBlockConfiguration>${fields}</PublicAccessBlockConfiguration>`;
+  const put = { method: "PUT", headers: { "Content-Type": "application/xml" }, body: xml };
+  assert.deepEqual(consoleOperation("/practice/s3/buckets"), { kind: "s3-list" });
+  assert.deepEqual(consoleOperation(`/${practiceBucket}?list-type=2`), { kind: "s3-objects" });
+  assert.deepEqual(consoleOperation(path), { kind: "s3-read" });
+  assert.deepEqual(consoleOperation(path, put), { kind: "s3-write", block: flags });
+  assert.throws(() => consoleOperation("/other?publicAccessBlock", put));
+  assert.throws(() => consoleOperation(`/${practiceBucket}?policy`, put));
+  assert.throws(() => consoleOperation(path, { method: "DELETE" }));
+  assert.throws(() => consoleOperation(path, { ...put, body: xml.replace("<IgnorePublicAcls>false</IgnorePublicAcls>", "") }));
 });

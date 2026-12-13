@@ -5,10 +5,14 @@ Practice uses the same kitchen, timer, temperature, and AWS/terminal panels as t
 The terminal contains the start-of-incident copy of the controller at `app/index.py` and the exercise logs under `logs/`. Changes are made in the Lambda console, and recovery checks the current revision, the maintained 4°C setpoint, the forwarded measurement, and native defensive settings. This fixture uses a deny-only temporary IAM role policy, not a real or simulated leaked secret. It does not recreate any compromise.
 
 The browser panel opens the canonical TenkaCloud Simulator Home and service navigation,
-not a separate menu. Its services are Lambda and CloudWatch (Logs only).
+not a separate menu. Its services are Lambda, S3 and CloudWatch (Logs only).
 Home does not call the guest. The Lambda page and any pending reads or unsaved edits
-are kept when returning to Home. S3 and IAM defensive work remains available through the
-exercise's existing terminal commands; their standalone console views are not mounted.
+are kept when returning to Home. In S3, select the exercise bucket, open
+**Permissions**, then edit and save **Block public access (bucket settings)** using
+the standard confirmation. The pinned Simulator panel reads and saves the same
+bucket configuration that recovery checks. Only the fixed exercise bucket is
+visible; object contents and other S3 operations are not exposed. The existing
+S3 and IAM terminal commands remain available, but no IAM console is mounted.
 
 In **CloudWatch**, open `/tenkacloud/keep-it-cold`, then `app.log` or
 `aws-changes.log`. Refresh to read the newest 100 events from the same guest.

@@ -135,11 +135,27 @@ try {
   const first=await read("/practice/defense-readback");
   assert.equal(first.permissions.emergencyGrantActive,true);
   assert.equal(first.storage.publicAccessBlocked,false);
-  await shell("fridge protect-storage");
+  const bucket = "tc-keep-it-cold-defense-browser-retained";
+  const s3 = `/${bucket}?publicAccessBlock`;
+  const flags = ["BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"];
+  assert.deepEqual(await read("/practice/s3/buckets"), [bucket]);
+  assert.deepEqual(await read(`/${bucket}?list-type=2`), {count:0});
+  assert.match(await (await request(s3)).text(), /<BlockPublicAcls>false<\/BlockPublicAcls>/);
+  async function saveBlock(values) {
+    const body = `<PublicAccessBlockConfiguration>${flags.map((flag,i)=>`<${flag}>${values[i]}</${flag}>`).join("")}</PublicAccessBlockConfiguration>`;
+    await request(s3, {method:"PUT",headers:{"Content-Type":"application/xml"},body});
+    const readback = await (await request(s3)).text();
+    for (const [i, flag] of flags.entries()) assert.ok(readback.includes(`<${flag}>${values[i]}</${flag}>`));
+  }
+  await saveBlock([true, true, true, false]);
+  assert.equal((await read("/practice/defense-readback")).storage.publicAccessBlocked,false);
+  await saveBlock([true, true, true, true]);
+  assert.equal((await read("/practice/defense-readback")).storage.publicAccessBlocked,true);
+  console.log("PASS: console-style S3 ListBuckets, ListObjectsV2, and mixed/full block saves; recovery reads the same native state");
   await shell("fridge remove-temporary-grant");
   await shell("fridge reopen");
   const changes=await logs("aws-changes.log");
-  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),["[Lambda]","[S3]","[IAM]","[SSM]"]);
+  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),["[Lambda]","[S3]","[S3]","[IAM]","[SSM]"]);
   console.log("PASS: CloudWatch Logs and terminal share Lambda save, S3/IAM changes and reopen events");
   const final=await read("/practice/recovery-snapshot");
   const defense=await read("/practice/defense-readback");

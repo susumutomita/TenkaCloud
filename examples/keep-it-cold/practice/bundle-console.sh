@@ -39,7 +39,7 @@ cd "$root/tools/console"
 tmp=$(mktemp -d ./.practice-console.XXXXXX)
 
 # Leave the pinned checkout untouched. The copied graph only adds integration
-# options for the canonical Home, inline Lambda editor and read-only Logs.
+# options for the canonical Home, inline Lambda editor read-only Logs and the S3 exercise workspace.
 cp -R src "$tmp/src"
 mkdir "$tmp/entry"
 cp "$src/console-entry.jsx" "$src/console-contract.mjs" "$src/console-mailbox.mjs" "$src/console-workspace.css" "$tmp/entry/"
@@ -62,5 +62,5 @@ tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -czf \
   README.md bundle-console.sh console-entry.jsx console-workspace.css \
   console-contract.mjs console-mailbox.mjs build/embedded-console.patch build/embedded-logs.patch build/embedded-reference.patch \
   build/build-guest-tools.sh build/logging-guest.sha256 \
-  guest/go.mod guest/main.go guest/mailbox.go guest/recovery.go guest/defense_readback.go \
+  guest/go.mod guest/main.go guest/mailbox.go guest/recovery.go guest/defense_readback.go guest/storage.go \
   guest/seed/main.go guest/seed/controller.py guest/health/main.go guest/internal/exerciselogs/logs.go

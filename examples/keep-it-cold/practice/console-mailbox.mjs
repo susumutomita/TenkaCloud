@@ -24,13 +24,9 @@ export function consoleRequest(fs, { wait = pause, now = Date.now, say = (ja) =>
         options.signal?.throwIfAborted();
         const bytes = await pendingReply(fs, id);
         if (bytes) {
-          const { status, body } = parseReply(bytes, say);
+          const reply = parseReply(bytes, say);
           received = true;
-          if (status >= 400) throw new Error(say(`演習コンソールの操作を完了できませんでした（${status}）。`, `The practice console could not complete the operation (${status}).`));
-          return new Response(JSON.stringify(body), {
-            status,
-            headers: { "Content-Type": "application/json" },
-          });
+          return operationResponse(op.kind, reply, say);
         }
         await wait(150);
       }
@@ -41,6 +37,20 @@ export function consoleRequest(fs, { wait = pause, now = Date.now, say = (ja) =>
       inFlight = false;
     }
   };
+}
+
+function operationResponse(kind, { status, body }, say) {
+  if (kind === "s3-read" && status === 404 && body?.code === "NoSuchPublicAccessBlockConfiguration") {
+    throw new Error("NoSuchPublicAccessBlockConfiguration: no configuration");
+  }
+  if (status >= 400) throw new Error(say(`演習コンソールの操作を完了できませんでした（${status}）。`, `The practice console could not complete the operation (${status}).`));
+  if (kind === "s3-read") {
+    if (typeof body !== "string") throw new Error(say("S3の応答が不正です。", "Invalid S3 response."));
+    return new Response(body, { status, headers: { "Content-Type": "application/xml" } });
+  }
+  return new Response(status === 204 ? null : JSON.stringify(body), {
+    status, headers: { "Content-Type": "application/json" },
+  });
 }
 
 async function pendingReply(fs, id) {

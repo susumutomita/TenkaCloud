@@ -32,12 +32,19 @@ var revision = regexp.MustCompile("^[A-Za-z0-9_-]{1,128}$")
 var errOperation = errors.New("unsupported practice operation")
 
 type operation struct {
-	Kind     string `json:"kind"`
-	Revision string `json:"revision,omitempty"`
-	Source   string `json:"source,omitempty"`
+	Kind     string             `json:"kind"`
+	Revision string             `json:"revision,omitempty"`
+	Source   string             `json:"source,omitempty"`
+	Block    *publicAccessBlock `json:"block,omitempty"`
 }
 
 func operationRequest(o operation) (string, string, []byte, error) {
+	if method, path, body, ok, err := storageRequest(o); ok {
+		return method, path, body, err
+	}
+	if o.Block != nil {
+		return "", "", nil, errOperation
+	}
 	switch o.Kind {
 	case "log-groups", "log-streams", "log-app", "log-changes":
 		if o.Revision != "" || o.Source != "" {
@@ -109,6 +116,12 @@ func allowOnlyPracticeFunction(data []byte) ([]byte, error) {
 }
 
 func perform(o operation, client *http.Client, token string) (int, []byte, error) {
+	if method, path, body, ok, err := storageRequest(o); ok {
+		if err != nil {
+			return 400, nil, err
+		}
+		return performStorage(o, client, token, method, path, body)
+	}
 	if o.Kind == "defense-readback" {
 		if _, _, _, err := operationRequest(o); err != nil {
 			return 400, nil, err
