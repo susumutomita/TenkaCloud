@@ -69,7 +69,7 @@ function advanceUnchecked(state, action) {
   }
   return observedAction(state, action);
 }
-// Before the second incident nobody has seen the S3 leak yet, so naming it would spoil the round.
+// Before the second incident nobody has seen the S3 findings yet, so naming it would spoil the round.
 function checkBlocker(state, second) {
   if (state.lambdaDrift)
     return "Lambdaの実行版がまだ書き換わっています。修正版を再反映してください。";

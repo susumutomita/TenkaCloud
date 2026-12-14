@@ -98,14 +98,14 @@ function inspectApp(s) {
 }
 function inspectRoundTwo(s) {
   return [
-    "演習証跡｜S3の公開設定が有効だった。保管物にデプロイ用の認証情報が含まれていた（キーは非表示）。",
+    "演習証跡｜S3の公開ブロックを確認。運用ロールに期限切れの一時ポリシーが残っている。",
     ...s.checkpoints
       .filter((x) => x.stage === "automation")
       .map(
         (x) =>
-          `${eventId(x.t)} ${clock(x.t)}｜Lambdaの再更新｜デプロイ用キー｜${x.blocked ? "AWSで拒否" : "承認した版と異なるLambdaが冷蔵庫を70℃に変更"}`,
+          `${eventId(x.t)} ${clock(x.t)}｜Lambdaの再更新｜運用ロール｜${x.blocked ? "AWSで拒否" : "承認した版と異なるLambdaが冷蔵庫を70℃に変更"}`,
       ),
-    `現在｜S3 ${s.bucketPrivate ? "非公開" : "公開"}／キー ${s.opsPolicy === "scoped" ? "無効" : "有効"}／Lambda ${s.lambdaDrift ? "書き換わった版" : "想定した版"}`,
+    `現在｜S3公開ブロック ${s.bucketPrivate ? "設定済み" : "未完了"}／一時ポリシー ${s.opsPolicy === "scoped" ? "解除済み" : "残存"}／Lambda ${s.lambdaDrift ? "書き換わった版" : "想定した版"}`,
   ];
 }
 function inspectOperations(s) {
@@ -198,7 +198,7 @@ const actions = Object.freeze({
     incident(
       s,
       s.twoRounds
-        ? "漏れたデプロイ用キーを無効にした。Lambdaの実行版は別途確認が必要。"
+        ? "IAMの一時ポリシーを解除した。Lambdaの実行版は別途確認が必要。"
         : "期限を過ぎた運用チームの許可を解除した。厨房からの監視は止めていない。",
       "good",
     );

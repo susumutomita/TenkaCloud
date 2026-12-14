@@ -53,7 +53,7 @@ func storageRequest(o operation) (method, path string, body []byte, ok bool, err
 	return method, path, body, true, err
 }
 
-// Only fixed S3 control-plane operations against the empty exercise bucket cross
+// Only fixed S3 control-plane operations against the exercise bucket cross
 // this bridge. Object contents, policies, credentials and arbitrary paths do not.
 func performStorage(o operation, client *http.Client, token, method, path string, body []byte) (int, []byte, error) {
 	req, err := http.NewRequest(method, endpoint+path, bytes.NewReader(body))
@@ -122,8 +122,15 @@ func performStorage(o operation, client *http.Client, token, method, path string
 		if xml.Unmarshal(data, &list) != nil {
 			return 502, nil, errSnapshot
 		}
-		// The fixture is empty. Report only the count; do not display or open keys.
-		result = map[string]int{"count": len(list.Keys)}
+		// Only the exact name of the synthetic incident record may cross the bridge.
+		names := []string{}
+		for _, key := range list.Keys {
+			if key == "incident-report.txt" {
+				names = append(names, key)
+				break
+			}
+		}
+		result = map[string]any{"count": len(names), "names": names}
 	case "s3-read":
 		var settings publicAccessBlock
 		if xml.Unmarshal(data, &settings) != nil || !settings.complete() {

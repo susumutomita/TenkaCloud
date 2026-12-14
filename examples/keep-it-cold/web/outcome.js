@@ -58,9 +58,7 @@ export function roundSummary(s) {
             ],
             [say("S3の公開を止めた", "Block public access to S3"), s.bucketPrivate],
             [
-              s.practice
-                ? say("一時ポリシーを解除した", "Remove the temporary policy")
-                : say("漏れたキーを無効にした", "Disable the exposed key"),
+              say("IAMの一時ポリシーを解除した", "Remove the temporary IAM policy"),
               s.opsPolicy === "scoped",
             ],
           ]

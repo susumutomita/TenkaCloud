@@ -61,7 +61,7 @@ export function teamMessages(s) {
       key: "scoped",
       icon: "🛡️",
       name: "運用",
-      text: "漏れたキーは止めた。Lambdaも正しい版か確認しよう。",
+      text: "IAMの一時ポリシーは解除した。Lambdaも正しい版か確認しよう。",
     });
   return rows;
 }
