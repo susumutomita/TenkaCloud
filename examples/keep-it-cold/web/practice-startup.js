@@ -19,6 +19,7 @@ export function showPracticeStartup(document, timers = globalThis) {
   panel.hidden = false;
   status.textContent = "";
   log.replaceChildren();
+  q("practiceStartupSerial").replaceChildren();
   showTime();
   const timer = timers.setInterval(showTime, 1000);
   return {
