@@ -19,10 +19,9 @@ def handler(event, context):
     if value["Parameter"]["Value"] != "4":
         return {"ok": False, "status": "setpoint-outside-service-range"}
 
-    # TODO: Forward the validated measurement. Change only the assignment below
-    # to `forwarded_c = sample_c` (keep four-space indentation and the checks above).
-    # 受信した sample_c をここで代入する。設定温度の 4℃ とは別の値。
     forwarded_c = None
+    # TODO: 下の1行の # を外す / Uncomment the line below.
+    # forwarded_c = sample_c
     if forwarded_c is None:
         return {"ok": False, "status": "measurement-not-forwarded"}
 

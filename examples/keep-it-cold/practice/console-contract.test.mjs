@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { consoleOperation, functionName } from "./console-contract.mjs";
+import { consoleOperation, functionName, practiceBucket } from "./console-contract.mjs";
 
 const functions = "/2015-03-31/functions";
 const source = `/_simulator/v1/lambda/${functionName}/source`;
@@ -18,8 +19,22 @@ test("preserves only source and revision in a replacement operation", () => {
   assert.deepEqual(consoleOperation(source, { method: "PUT", body }), {
     kind: "replace-source",
     revision: "r-1",
-    source: "def handler(event, context): return 4",
+    source: "def handler(event, context): return 4\n",
   });
+});
+test("the editor can change line endings without changing the exercise's pinned repair", () => {
+  const initial = readFileSync(new URL("./guest/seed/controller.py", import.meta.url), "utf8");
+  const fixed = initial.replace("    # forwarded_c = sample_c", "    forwarded_c = sample_c");
+  assert.notEqual(initial, fixed);
+  const submit = (input) => consoleOperation(source, {
+    method: "PUT",
+    body: JSON.stringify({ Source: input, RevisionId: "r-1" }),
+  }).source;
+  for (const input of [fixed, fixed.trimEnd(), fixed.replaceAll("\n", "\r\n"), `${fixed}\n`]) {
+    assert.equal(submit(input), fixed);
+  }
+  const wrongEdit = fixed.replace("    forwarded_c = sample_c", "    forwarded_c = 4");
+  assert.equal(submit(wrongEdit), wrongEdit, "Do not silently turn another edit into the repair");
 });
 test("refuses all other functions, absolute URLs, queries and runtime operations", () => {
   for (const [path, options] of [
@@ -84,4 +99,20 @@ test("CloudWatch cannot send arbitrary resources, cursors, URLs or writes", () =
   }
   assert.throws(() => api("GetLogEvents", app, "https://example.invalid/"));
   assert.throws(() => api("GetLogEvents", app, "/", "us-west-1"));
+});
+
+test("S3 console uses native-shaped reads and only sends the selected bucket's four settings", () => {
+  const path = `/${practiceBucket}?publicAccessBlock`;
+  const flags = { BlockPublicAcls: true, IgnorePublicAcls: false, BlockPublicPolicy: true, RestrictPublicBuckets: false };
+  const fields = Object.entries(flags).map(([n, v]) => `<${n}>${v}</${n}>`).join("");
+  const xml = `<PublicAccessBlockConfiguration>${fields}</PublicAccessBlockConfiguration>`;
+  const put = { method: "PUT", headers: { "Content-Type": "application/xml" }, body: xml };
+  assert.deepEqual(consoleOperation("/practice/s3/buckets"), { kind: "s3-list" });
+  assert.deepEqual(consoleOperation(`/${practiceBucket}?list-type=2`), { kind: "s3-objects" });
+  assert.deepEqual(consoleOperation(path), { kind: "s3-read" });
+  assert.deepEqual(consoleOperation(path, put), { kind: "s3-write", block: flags });
+  assert.throws(() => consoleOperation("/other?publicAccessBlock", put));
+  assert.throws(() => consoleOperation(`/${practiceBucket}?policy`, put));
+  assert.throws(() => consoleOperation(path, { method: "DELETE" }));
+  assert.throws(() => consoleOperation(path, { ...put, body: xml.replace("<IgnorePublicAcls>false</IgnorePublicAcls>", "") }));
 });

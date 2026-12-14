@@ -24,20 +24,27 @@ const (
 	sourcePath   = "/_simulator/v1/lambda/" + functionName + "/source"
 	maxMessage   = 16 << 10
 	maxResponse  = 128 << 10
-	starterHash  = "2308b0c5c134e0bcdd1f1f0abb4b5bea04cb7ef117a27272dd0dbef0730c0914"
-	repairedHash = "4349e236c9204ebda3c2a942deecd239244cc2d4444f9235778ca3667788f426"
+	starterHash  = "d679d2e9ba87be633a0e25e82a0028737351d6df639e8da3bcdf3a8ab8df1147"
+	repairedHash = "3670dd95e563e63b7711f1bf268bcb9c6d79a4b05be86987e613c7532b4d433f"
 )
 
 var revision = regexp.MustCompile("^[A-Za-z0-9_-]{1,128}$")
 var errOperation = errors.New("unsupported practice operation")
 
 type operation struct {
-	Kind     string `json:"kind"`
-	Revision string `json:"revision,omitempty"`
-	Source   string `json:"source,omitempty"`
+	Kind     string             `json:"kind"`
+	Revision string             `json:"revision,omitempty"`
+	Source   string             `json:"source,omitempty"`
+	Block    *publicAccessBlock `json:"block,omitempty"`
 }
 
 func operationRequest(o operation) (string, string, []byte, error) {
+	if method, path, body, ok, err := storageRequest(o); ok {
+		return method, path, body, err
+	}
+	if o.Block != nil {
+		return "", "", nil, errOperation
+	}
 	switch o.Kind {
 	case "log-groups", "log-streams", "log-app", "log-changes":
 		if o.Revision != "" || o.Source != "" {
@@ -109,6 +116,12 @@ func allowOnlyPracticeFunction(data []byte) ([]byte, error) {
 }
 
 func perform(o operation, client *http.Client, token string) (int, []byte, error) {
+	if method, path, body, ok, err := storageRequest(o); ok {
+		if err != nil {
+			return 400, nil, err
+		}
+		return performStorage(o, client, token, method, path, body)
+	}
 	if o.Kind == "defense-readback" {
 		if _, _, _, err := operationRequest(o); err != nil {
 			return 400, nil, err

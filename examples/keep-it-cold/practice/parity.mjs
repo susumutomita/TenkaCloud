@@ -24,3 +24,33 @@ export function practiceProgress(evidence) {
     service,
   };
 }
+
+
+// Test the saved handler against more than one normal measurement, plus one
+// schema rejection. This is game progression, not authorization.
+export async function assessRecoveryHandler(snapshot, run) {
+  const reports = [];
+  for (const sampleC of [4, 6]) {
+    reports.push(await run(snapshot, { operation: "read-temperature", sampleC }));
+  }
+  const rejected = await run(snapshot, { operation: "read-temperature" });
+  if ([...reports, rejected].some((report) => report.revision !== snapshot.RevisionId)) {
+    throw new Error("Revision changed");
+  }
+  const [first, second] = reports.map((report) => report.outcome);
+  const reject = rejected.outcome;
+  const forwards = (result, sample) =>
+    result?.ok === true && result.setpointC === 4 && result.simulatedSampleC === sample;
+  const success =
+    forwards(first, 4) &&
+    forwards(second, 6) &&
+    reject?.ok === false &&
+    !Object.hasOwn(reject, "simulatedSampleC");
+  return {
+    revision: snapshot.RevisionId,
+    outcome: first,
+    telemetryForwarded: success,
+    readyForKitchenService: success &&
+      first.readyForKitchenService === true && second.readyForKitchenService === true,
+  };
+}

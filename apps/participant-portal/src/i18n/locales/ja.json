@@ -756,7 +756,7 @@
       "description": "不審なAPIリクエストを見抜いて、タップで止める。"
     },
     "keep-it-cold": {
-      "title": "冷蔵庫を守れ",
+      "title": "冷蔵庫をハッキングから守れ！",
       "description": "温度の異変を調べて、寿司屋の食材を守ろう。"
     },
     "page_title": "問題一覧",

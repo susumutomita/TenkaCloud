@@ -6,6 +6,6 @@ async function load(name) {
   return await data.arrayBuffer();
 }
 self.onmessage=async({data})=>{
-  try { self.postMessage({result:await runRecovery(data,load)}); }
+  try { self.postMessage({result:await runRecovery(data.snapshot,load,data.event)}); }
   catch { self.postMessage({error:"Pythonの復旧確認を完了できませんでした。"}); }
 };

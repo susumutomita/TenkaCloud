@@ -21,7 +21,10 @@ test("serial displays fragmented Japanese UTF-8 and clears bootstrap output", ()
   assert.equal(display.scrollTop, 33);
   handle.clear();
   assert.equal(display.value, "");
-  handle.stop();
+  for (const byte of new TextEncoder().encode("最終行")) push(byte);
+  assert.equal(handle.stop(), "最終行");
+  assert.equal(display.value, "最終行");
+  callbacks.shift()();
   assert.equal(push, undefined);
 });
 
@@ -31,16 +34,17 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
   const written = [];
   let data;
   let output;
-  let focusCount = 0;
-  let fitCount = 0;
-  let onResize;
   const detached = new Set();
+  const screen = { clientWidth: 640, clientHeight: 190 };
+  let focused = false;
+  let resized;
+  let fits = 0;
   function detach(name) { detached.add(name); }
   const globals = {
     requestAnimationFrame(callback) { return frames.push(callback); },
     cancelAnimationFrame() { detach("frame"); },
     ResizeObserver: class {
-      constructor(callback) { onResize = callback; }
+      constructor(callback) { resized = callback; }
       observe(node) { assert.equal(node, screen); }
       disconnect() { detach("resize"); }
     },
@@ -53,10 +57,9 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
     });
     globalThis[key] = value;
   }
-  const screen = { clientWidth: 0, clientHeight: 0 };
   const host = {
-    append(node) { assert.equal(node, screen); },
     setAttribute(name) { assert.equal(name, "aria-label"); },
+    append(node) { assert.equal(node, screen); },
     addEventListener(event) { assert.equal(event, "pointerup"); },
     remove() { detach("host"); },
   };
@@ -71,36 +74,35 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
       detach("output");
     },
   };
-  class FitAddon { fit() { fitCount++; } }
+  class FitAddon { fit() { fits++; } }
   class Terminal {
     loadAddon(addon) { assert.ok(addon instanceof FitAddon); }
     open(mounted) { assert.equal(mounted, screen); }
+    focus() { focused = true; }
     onData(listener) { data = listener; return { dispose() { detach("data"); } }; }
     write(bytes) { written.push(new TextDecoder().decode(bytes)); }
-    focus() { focusCount++; }
     dispose() { detach("terminal"); }
   }
-  const elements = [host, screen];
   const terminal = mountSerialTerminal(
-    { createElement: () => elements.shift() }, vm, { before(node) { assert.equal(node, host); } }, Terminal, FitAddon,
+    { createElement: () => typeof host.className === "string" ? screen : host },
+    vm, { before(node) { assert.equal(node, host); } }, Terminal, FitAddon,
+    undefined, "Linux booted\r\n",
   );
-  assert.equal(screen.className, "practice-tty-screen");
-  onResize();
-  assert.equal(fitCount, 0, "do not resize while the panel is hidden");
-  screen.clientWidth = 320;
-  screen.clientHeight = 165;
-  onResize();
-  assert.equal(fitCount, 1, "fit to the inner screen, excluding the pane's padding");
-  assert.equal(focusCount, 0, "mounting must not steal keyboard focus");
+  assert.equal(focused, false);
   terminal.focus();
-  assert.equal(focusCount, 1, "the explicit open action can focus the terminal");
+  assert.equal(focused, true);
+  resized();
+  assert.equal(fits, 1);
+  screen.clientHeight = 0;
+  resized();
+  assert.equal(fits, 1);
   for (const input of ["pwd", "\r", "printf test | cat", "\r", "\x1b[A", "\x03", "温度"]) data(input);
   assert.deepEqual(sent, ["\n", "pwd", "\r", "printf test | cat", "\r", "\x1b[A", "\x03",
     String.fromCharCode(...new TextEncoder().encode("温度"))]);
   for (const byte of new TextEncoder().encode("温度\r\n~% ")) output(byte);
   assert.equal(frames.length, 1);
   frames.shift()();
-  assert.deepEqual(written, ["温度\r\n~% "]);
+  assert.deepEqual(written, ["Linux booted\r\n", "温度\r\n~% "]);
   output(65);
   terminal.stop();
   assert.deepEqual([...detached].sort(), ["data", "frame", "host", "output", "resize", "terminal"]);

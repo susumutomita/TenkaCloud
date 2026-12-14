@@ -76,6 +76,8 @@ func (l Log) Record(action string) error {
 		return l.write(app, false, "[SSM] setpoint changed to 4 C.")
 	case "protect-storage":
 		return l.write(changes, false, "[S3] Public access block enabled.")
+	case "s3-settings-saved":
+		return l.write(changes, false, "[S3] Bucket public access block settings saved.")
 	case "remove-temporary-grant":
 		return l.write(changes, false, "[IAM] Temporary role policy removed.")
 	case "reopen":

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { practiceProgress } from "./parity.mjs";
+import { assessRecoveryHandler, practiceProgress } from "./parity.mjs";
 
 function recovered() {
   return {
@@ -48,4 +48,24 @@ test("checks all required repair readbacks, current Lambda revision and live ser
     mutate(candidate);
     assert.equal(practiceProgress(candidate).service, false);
   }
+});
+
+test("recovery checks measured values, not a fixed setpoint or transport success", async () => {
+  const snapshot = { RevisionId: "r1" };
+  const run = async (_snapshot, { sampleC }) => ({
+    revision: "r1",
+    outcome: sampleC === undefined
+      ? { ok: false, status: "invalid-sample" }
+      : { ok: true, setpointC: 4, simulatedSampleC: sampleC, readyForKitchenService: true },
+  });
+  assert.equal((await assessRecoveryHandler(snapshot, run)).readyForKitchenService, true);
+  assert.equal((await assessRecoveryHandler(snapshot, (s, ev) => run(s, {
+    ...ev, sampleC: ev.sampleC === 6 ? 4 : ev.sampleC,
+  }))).telemetryForwarded, false);
+  assert.equal((await assessRecoveryHandler(snapshot, (s, ev) => run(s, {
+    ...ev, sampleC: ev.sampleC ?? 4,
+  }))).telemetryForwarded, false);
+  await assert.rejects(assessRecoveryHandler(snapshot, async (s, ev) => ({
+    ...(await run(s, ev)), revision: ev.sampleC === 6 ? "r2" : "r1",
+  })), /Revision changed/);
 });

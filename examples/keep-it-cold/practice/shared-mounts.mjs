@@ -1,6 +1,6 @@
 // Only the two tool panels change mode. The caller still owns the shared game
 // shell and activates this only once the real practice runtime is ready.
-export function mountPracticeTools(document) {
+export function mountPracticeTools(document, say = (ja) => ja) {
   const required = (id) => {
     const element = document.getElementById(id);
     if (!element) throw new Error(`Missing shared practice mount: ${id}`);
@@ -8,6 +8,7 @@ export function mountPracticeTools(document) {
   };
   const terminal = required("termPanel");
   const cloud = required("cloudPanel");
+  const recovery = required("practiceRecoveryActions");
   const session = required("labSession");
   const replaced = [
     "investigationHint",
@@ -31,13 +32,13 @@ export function mountPracticeTools(document) {
   serial.className = "practice-linux";
   serial.readOnly = true; // Only the boot log is shown here; the real TTY replaces it.
   serial.spellcheck = false;
-  serial.setAttribute("aria-label", "演習用Linuxターミナル");
+  serial.setAttribute("aria-label", say("演習用Linuxターミナル", "Practice Linux terminal"));
   consoleRoot.id = "practiceSimulatorConsole";
-  consoleRoot.setAttribute("aria-label", "演習用AWS互換コンソール");
+  consoleRoot.setAttribute("aria-label", say("演習用AWS互換コンソール", "AWS-compatible practice console"));
   for (const element of replaced) element.hidden = true;
   for (const element of terminal.querySelectorAll(".log-shortcuts")) element.hidden = true;
   terminal.append(serial);
   cloud.append(consoleRoot);
-  session.textContent = "実Simulator";
-  return { terminal: serial, consoleRoot };
+  session.textContent = say("実Simulator", "Simulator");
+  return { terminal: serial, consoleRoot, recovery };
 }

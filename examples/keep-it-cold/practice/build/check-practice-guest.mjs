@@ -7,7 +7,7 @@ import { gunzipSync } from "node:zlib";
 const pack=resolve(process.argv[2]);
 const loadModule=(name)=>import(pathToFileURL(join(pack,name)));
 const {V86}=await loadModule("libv86.mjs");
-const {consoleRequest}=await loadModule("console-mailbox.mjs");
+const {consoleRequest,withPracticeInvocation}=await loadModule("console-mailbox.mjs");
 const {practiceProgress}=await loadModule("parity.mjs");
 const {runRecovery}=await loadModule("recovery-runtime.mjs");
 const local=(name)=>readFile(join(pack,name));
@@ -105,19 +105,57 @@ try {
   assert.equal(cooled.length,app.length+1);
   assert.match(cooled.at(-1),/4 C\./);
   console.log("PASS: live SSM setpoint 4 C appeared via CloudWatch GetLogEvents");
+  const repaired=source.Source.replace("    # forwarded_c = sample_c","    forwarded_c = sample_c");
+  assert.notEqual(repaired,source.Source);
   await request(path,{method:"PUT",body:JSON.stringify({
-    Source:source.Source.replace("    forwarded_c = None","    forwarded_c = sample_c"),RevisionId:source.RevisionId,
+    Source:repaired.trimEnd().replaceAll("\n","\r\n"),RevisionId:source.RevisionId,
   })});
   const fresh=await read("/practice/recovery-snapshot");
   assert.notEqual(fresh.RevisionId,initial.RevisionId);
+  assert.equal(fresh.Source,repaired);
+  console.log("PASS: editor text with CRLF and no final newline deployed and read back from the real guest");
+  const invoke=withPracticeInvocation(request,(snapshot,event)=>runRecovery(snapshot,gunzip,event),"keep-it-cold-controller");
+  const testEvent=async(event)=>await invoke("/2015-03-31/functions/keep-it-cold-controller/invocations",{
+    method:"POST",headers:{"X-Simulator-Service":"lambda","X-Simulator-Region":"ap-northeast-1","Content-Type":"application/json"},
+    body:JSON.stringify(event),
+  });
+  const validSample=await testEvent({operation:"read-temperature",sampleC:6});
+  assert.equal(validSample.status,200);
+  assert.equal(validSample.headers.has("X-Amz-Function-Error"),false);
+  assert.equal((await validSample.json()).simulatedSampleC,6);
+  const noSample=await testEvent({operation:"read-temperature"});
+  assert.equal(noSample.headers.has("X-Amz-Function-Error"),false);
+  const rejected=await noSample.json();
+  assert.equal(rejected.ok,false);
+  assert.equal(rejected.status,"invalid-sample");
+  assert.equal(Object.hasOwn(rejected,"simulatedSampleC"),false);
+  assert.equal((await read("/practice/recovery-snapshot")).RevisionId,fresh.RevisionId);
+  assert.deepEqual(await logs("app.log"),cooled);
+  console.log("PASS: scoped Test tab runs the saved revision without changing exercise state");
   const first=await read("/practice/defense-readback");
   assert.equal(first.permissions.emergencyGrantActive,true);
   assert.equal(first.storage.publicAccessBlocked,false);
-  await shell("fridge protect-storage");
+  const bucket = "tc-keep-it-cold-defense-browser-retained";
+  const s3 = `/${bucket}?publicAccessBlock`;
+  const flags = ["BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"];
+  assert.deepEqual(await read("/practice/s3/buckets"), [bucket]);
+  assert.deepEqual(await read(`/${bucket}?list-type=2`), {count:0});
+  assert.match(await (await request(s3)).text(), /<BlockPublicAcls>false<\/BlockPublicAcls>/);
+  async function saveBlock(values) {
+    const body = `<PublicAccessBlockConfiguration>${flags.map((flag,i)=>`<${flag}>${values[i]}</${flag}>`).join("")}</PublicAccessBlockConfiguration>`;
+    await request(s3, {method:"PUT",headers:{"Content-Type":"application/xml"},body});
+    const readback = await (await request(s3)).text();
+    for (const [i, flag] of flags.entries()) assert.ok(readback.includes(`<${flag}>${values[i]}</${flag}>`));
+  }
+  await saveBlock([true, true, true, false]);
+  assert.equal((await read("/practice/defense-readback")).storage.publicAccessBlocked,false);
+  await saveBlock([true, true, true, true]);
+  assert.equal((await read("/practice/defense-readback")).storage.publicAccessBlocked,true);
+  console.log("PASS: console-style S3 ListBuckets, ListObjectsV2, and mixed/full block saves; recovery reads the same native state");
   await shell("fridge remove-temporary-grant");
   await shell("fridge reopen");
   const changes=await logs("aws-changes.log");
-  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),["[Lambda]","[S3]","[IAM]","[SSM]"]);
+  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),["[Lambda]","[S3]","[S3]","[IAM]","[SSM]"]);
   console.log("PASS: CloudWatch Logs and terminal share Lambda save, S3/IAM changes and reopen events");
   const final=await read("/practice/recovery-snapshot");
   const defense=await read("/practice/defense-readback");
