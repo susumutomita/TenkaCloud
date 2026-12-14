@@ -35,12 +35,17 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
   let data;
   let output;
   const detached = new Set();
+  const screen = { clientWidth: 640, clientHeight: 190 };
+  let focused = false;
+  let resized;
+  let fits = 0;
   function detach(name) { detached.add(name); }
   const globals = {
     requestAnimationFrame(callback) { return frames.push(callback); },
     cancelAnimationFrame() { detach("frame"); },
     ResizeObserver: class {
-      observe(node) { assert.equal(node, host); }
+      constructor(callback) { resized = callback; }
+      observe(node) { assert.equal(node, screen); }
       disconnect() { detach("resize"); }
     },
   };
@@ -54,6 +59,7 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
   }
   const host = {
     setAttribute(name) { assert.equal(name, "aria-label"); },
+    append(node) { assert.equal(node, screen); },
     addEventListener(event) { assert.equal(event, "pointerup"); },
     remove() { detach("host"); },
   };
@@ -68,18 +74,28 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
       detach("output");
     },
   };
-  class FitAddon { fit() { assert.fail("Hidden mock terminal should not resize"); } }
+  class FitAddon { fit() { fits++; } }
   class Terminal {
     loadAddon(addon) { assert.ok(addon instanceof FitAddon); }
-    open(mounted) { assert.equal(mounted, host); }
+    open(mounted) { assert.equal(mounted, screen); }
+    focus() { focused = true; }
     onData(listener) { data = listener; return { dispose() { detach("data"); } }; }
     write(bytes) { written.push(new TextDecoder().decode(bytes)); }
     dispose() { detach("terminal"); }
   }
   const terminal = mountSerialTerminal(
-    { createElement: () => host }, vm, { before(node) { assert.equal(node, host); } }, Terminal, FitAddon,
+    { createElement: () => typeof host.className === "string" ? screen : host },
+    vm, { before(node) { assert.equal(node, host); } }, Terminal, FitAddon,
     undefined, "Linux booted\r\n",
   );
+  assert.equal(focused, false);
+  terminal.focus();
+  assert.equal(focused, true);
+  resized();
+  assert.equal(fits, 1);
+  screen.clientHeight = 0;
+  resized();
+  assert.equal(fits, 1);
   for (const input of ["pwd", "\r", "printf test | cat", "\r", "\x1b[A", "\x03", "温度"]) data(input);
   assert.deepEqual(sent, ["\n", "pwd", "\r", "printf test | cat", "\r", "\x1b[A", "\x03",
     String.fromCharCode(...new TextEncoder().encode("温度"))]);
