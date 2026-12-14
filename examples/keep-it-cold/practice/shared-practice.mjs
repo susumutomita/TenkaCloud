@@ -16,7 +16,7 @@ case "$1" in
   *) printf '%s\\n' 'fridge cool 4 | fridge protect-storage | fridge remove-temporary-grant | fridge reopen';;
 esac
 `,
-  "app.log":"[training] setpoint changed to 70 C.\n[training] measurement not forwarded. Compare app/index.py (start-of-incident copy) with the deployed source in the Lambda console.\n",
+  "app.log":"[training] setpoint changed to 70 C.\n[training] Inventory search disabled after a recorded SQL injection incident. Compare app/index.py with the deployed source in the Lambda console.\n",
   "aws-changes.log":"[training] Check S3 public-access block on the empty training bucket.\n[training] A temporary inline policy remains on the training role.\n",
 };
 const boot="ip link set lo up; mkdir -p /tmp/fridge/logs /tmp/fridge/bin /tmp/fridge/app; for f in simulator guest-health guest-seed console-op; do cp /mnt/$f /tmp/$f && chmod 700 /tmp/$f || exit; done; cp /mnt/fridge /tmp/fridge/bin/fridge && chmod 700 /tmp/fridge/bin/fridge && cp /mnt/app.log /mnt/aws-changes.log /tmp/fridge/logs/ && cp /mnt/starter-controller.py /tmp/fridge/app/index.py && chmod 444 /tmp/fridge/app/index.py || exit; printf '\\n%s\\n' PRACTICE_ASSETS_COPIED; export PATH=/tmp/fridge/bin:$PATH TERM=xterm; GOMAXPROCS=1 GOMEMLIMIT=350MiB /tmp/simulator -listen 127.0.0.1:4566 -token-file /tmp/keep-token >/tmp/sim.log 2>&1 & practice_pid=$!; practice_ready=no; for i in $(seq 1 100); do if ! kill -0 \"$practice_pid\" 2>/dev/null; then printf '\\n%s\\n' PRACTICE_SIM_EXITED; break; fi; if [ -s /tmp/keep-token ] && /tmp/guest-health >/tmp/health.log; then printf '\\n%s\\n' PRACTICE_SIM_RESPONDED; if /tmp/guest-seed; then /tmp/console-op --mailbox & cd /tmp/fridge; practice_ready=yes; printf '\\n%s\\n' PRACTICE_TOOLS_READY; else printf '\\n%s\\n' PRACTICE_SEED_FAILED; fi; break; fi; if [ $((i % 5)) -eq 0 ]; then if [ -s /tmp/health.log ]; then tail -n 3 /tmp/health.log; else echo 'guest health: waiting for token file'; fi; printf '\\n%s\\n' PRACTICE_SIM_WAIT; fi; sleep 3; done; if [ \"$practice_ready\" = no ]; then printf '\\n%s\\n' PRACTICE_START_FAILED; fi\n";
@@ -44,7 +44,7 @@ async function bytes(name,r){
       const sha=new Uint8Array(await crypto.subtle.digest("SHA-256",data));
       const known=[
         "2308b0c5c134e0bcdd1f1f0abb4b5bea04cb7ef117a27272dd0dbef0730c0914",
-        "d679d2e9ba87be633a0e25e82a0028737351d6df639e8da3bcdf3a8ab8df1147",
+        "1e7bb49adc3d6d8fe2a812e5472cf310575d3b820cbf26c8b5843944ee13543b",
       ];
       if(!known.includes(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")))throw Error("Controller snapshot hash");
     }
@@ -169,10 +169,11 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
       const progress=practiceProgress({
         ...defense,
         deployedRevision:current.RevisionId,
-        handler:{revision:proof.revision,telemetryForwarded:proof.telemetryForwarded,setpointC:o?.setpointC,sampleForwarded:proof.telemetryForwarded,readyForKitchenService:proof.readyForKitchenService},
+        handler:{revision:proof.revision,telemetryForwarded:proof.telemetryForwarded,inventorySearch:proof.inventorySearch,setpointC:o?.setpointC,sampleForwarded:proof.telemetryForwarded,readyForKitchenService:proof.readyForKitchenService},
       });
       let message=say("4℃の計測を受信。営業を再開できます。", "Received a 4\u00b0C reading. The restaurant can reopen.");
-      if(!progress.app)message=say("厨房に計測が届いていません。設定温度とLambdaを確認してください。", "The kitchen has not received a reading. Check the temperature setting and Lambda.");
+      if(!proof.inventorySearch && proof.telemetryForwarded)message=say("在庫検索がまだ復旧していません。Lambdaの在庫検索を確認してください。", "Inventory search is still down. Check the Lambda inventory query.");
+      else if(!progress.app)message=say("厨房に計測が届いていません。設定温度とLambdaを確認してください。", "The kitchen has not received a reading. Check the temperature setting and Lambda.");
       else if(!progress.storage)message=say("S3のパブリックアクセスブロックが未設定です。", "S3 Block Public Access is not configured.");
       else if(!progress.permissions)message=say("一時ポリシーが残っています。", "The temporary policy is still in place.");
       else if(!progress.service)message=say("メンテナンスが解除されていません。", "Maintenance mode is still on.");

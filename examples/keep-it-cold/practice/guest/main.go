@@ -24,8 +24,8 @@ const (
 	sourcePath   = "/_simulator/v1/lambda/" + functionName + "/source"
 	maxMessage   = 16 << 10
 	maxResponse  = 128 << 10
-	starterHash  = "d679d2e9ba87be633a0e25e82a0028737351d6df639e8da3bcdf3a8ab8df1147"
-	repairedHash = "3670dd95e563e63b7711f1bf268bcb9c6d79a4b05be86987e613c7532b4d433f"
+	starterHash  = "1e7bb49adc3d6d8fe2a812e5472cf310575d3b820cbf26c8b5843944ee13543b"
+	repairedHash = "77161830c923fa2dc4824ecb347926bab4bdf6332bfdf5eeb4681a58ad02d5c5"
 )
 
 var revision = regexp.MustCompile("^[A-Za-z0-9_-]{1,128}$")

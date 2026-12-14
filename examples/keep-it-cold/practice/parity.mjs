@@ -7,7 +7,8 @@ export function practiceProgress(evidence) {
     typeof revision === "string" &&
     /^[A-Za-z0-9_-]{1,128}$/.test(revision) &&
     s.handler?.revision === revision &&
-    s.handler?.telemetryForwarded === true;
+    s.handler?.telemetryForwarded === true &&
+    s.handler?.inventorySearch === true;
   const storage = s.storage?.publicAccessBlocked === true;
   const permissions = s.permissions?.emergencyGrantActive === false;
   const service =
@@ -34,7 +35,8 @@ export async function assessRecoveryHandler(snapshot, run) {
     reports.push(await run(snapshot, { operation: "read-temperature", sampleC }));
   }
   const rejected = await run(snapshot, { operation: "read-temperature" });
-  if ([...reports, rejected].some((report) => report.revision !== snapshot.RevisionId)) {
+  const inventory = await run(snapshot, { operation: "search-inventory", name: "Chef's special" });
+  if ([...reports, rejected, inventory].some((report) => report.revision !== snapshot.RevisionId)) {
     throw new Error("Revision changed");
   }
   const [first, second] = reports.map((report) => report.outcome);
@@ -50,6 +52,9 @@ export async function assessRecoveryHandler(snapshot, run) {
     revision: snapshot.RevisionId,
     outcome: first,
     telemetryForwarded: success,
+    inventorySearch: inventory.outcome?.ok === true &&
+      inventory.outcome.item?.name === "Chef's special" &&
+      inventory.outcome.item.quantity === 3,
     readyForKitchenService: success &&
       first.readyForKitchenService === true && second.readyForKitchenService === true,
   };
