@@ -2,7 +2,7 @@
 
 Practice uses the same kitchen, timer, temperature, and AWS/terminal panels as the guided exercise. The terminal runs inside a browser-local Linux guest. The AWS panel connects only to a loopback TenkaCloud Simulator in that guest. It does not use an AWS account, real credentials, or the participant's host shell.
 
-The terminal contains the start-of-incident copy of the controller at `app/index.py` and the exercise logs under `logs/`. Changes are made in the Lambda console, and recovery checks the current revision, the maintained 4°C setpoint, the forwarded measurement, and native defensive settings. This fixture uses a deny-only temporary IAM role policy, not a real or simulated leaked secret. It does not recreate any compromise.
+The terminal contains the start-of-incident copy of the controller at `app/index.py` and the exercise logs under `logs/`. Changes are made in the Lambda console, and recovery checks the current revision, the maintained 4°C setpoint, the forwarded measurement, a successful parameterized inventory lookup, and native defensive settings. The starter refuses inventory searches after the recorded incident. The commented repair binds the search term separately to SQLite; it never executes a vulnerable query. This fixture uses a deny-only temporary IAM role policy, not a real or simulated leaked secret. It does not recreate any compromise.
 
 The browser panel opens the canonical TenkaCloud Simulator Home and service navigation,
 not a separate menu. Its services are Lambda, S3 and CloudWatch (Logs only).

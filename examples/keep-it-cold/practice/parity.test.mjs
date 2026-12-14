@@ -8,6 +8,7 @@ function recovered() {
     handler: {
       revision: "rev2",
       telemetryForwarded: true,
+      inventorySearch: true,
       setpointC: 4,
       sampleForwarded: true,
       readyForKitchenService: true,
@@ -41,6 +42,7 @@ test("checks all required repair readbacks, current Lambda revision and live ser
     (p) => { delete p.handler.revision; delete p.deployedRevision; },
     (p) => { p.handler.readyForKitchenService = false; },
     (p) => { p.handler.sampleForwarded = false; },
+    (p) => { p.handler.inventorySearch = false; },
     (p) => { p.permissions.emergencyGrantActive = true; },
     (p) => { p.storage.publicAccessBlocked = false; },
   ]) {
@@ -52,13 +54,24 @@ test("checks all required repair readbacks, current Lambda revision and live ser
 
 test("recovery checks measured values, not a fixed setpoint or transport success", async () => {
   const snapshot = { RevisionId: "r1" };
-  const run = async (_snapshot, { sampleC }) => ({
-    revision: "r1",
-    outcome: sampleC === undefined
-      ? { ok: false, status: "invalid-sample" }
-      : { ok: true, setpointC: 4, simulatedSampleC: sampleC, readyForKitchenService: true },
-  });
-  assert.equal((await assessRecoveryHandler(snapshot, run)).readyForKitchenService, true);
+  const run = async (_snapshot, { operation, name, sampleC }) => {
+    if (operation === "search-inventory") {
+      return { revision: "r1", outcome: { ok: true, item: { name, quantity: 3 } } };
+    }
+    return {
+      revision: "r1",
+      outcome: sampleC === undefined
+        ? { ok: false, status: "invalid-sample" }
+        : { ok: true, setpointC: 4, simulatedSampleC: sampleC, readyForKitchenService: true },
+    };
+  };
+  const success = await assessRecoveryHandler(snapshot, run);
+  assert.equal(success.readyForKitchenService, true);
+  assert.equal(success.inventorySearch, true);
+  assert.equal((await assessRecoveryHandler(snapshot, async (s, ev) =>
+    ev.operation === "search-inventory"
+      ? { revision: s.RevisionId, outcome: { ok: false, status: "inventory-query-disabled" } }
+      : run(s, ev))).inventorySearch, false);
   assert.equal((await assessRecoveryHandler(snapshot, (s, ev) => run(s, {
     ...ev, sampleC: ev.sampleC === 6 ? 4 : ev.sampleC,
   }))).telemetryForwarded, false);

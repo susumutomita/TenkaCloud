@@ -69,7 +69,7 @@ try {
   console.log("Native simulator responding");
 
   assert.match((await shell("ls")).replace(/\x1b\[[0-9;]*m/g,""),/app\s+bin\s+logs/);
-  assert.match(await shell("cat app/index.py"),/forwarded_c = None/);
+  assert.match(await shell("cat app/index.py"),/query = None/);
   const request=consoleRequest(vm);
   const read=async(path)=>(await request(path)).json();
   const group="/tenkacloud/keep-it-cold";
@@ -105,7 +105,10 @@ try {
   assert.equal(cooled.length,app.length+1);
   assert.match(cooled.at(-1),/4 C\./);
   console.log("PASS: live SSM setpoint 4 C appeared via CloudWatch GetLogEvents");
-  const repaired=source.Source.replace("    # forwarded_c = sample_c","    forwarded_c = sample_c");
+  const search = {operation:"search-inventory", name:"Chef's special"};
+  const locked = await runRecovery(await read("/practice/recovery-snapshot"), gunzip, search);
+  assert.equal(locked.outcome.status,"inventory-query-disabled");
+  const repaired=source.Source.replace("    # query = (\"SELECT name, quantity FROM stock WHERE name = ?\", (name,))","    query = (\"SELECT name, quantity FROM stock WHERE name = ?\", (name,))");
   assert.notEqual(repaired,source.Source);
   await request(path,{method:"PUT",body:JSON.stringify({
     Source:repaired.trimEnd().replaceAll("\n","\r\n"),RevisionId:source.RevisionId,
@@ -123,6 +126,11 @@ try {
   assert.equal(validSample.status,200);
   assert.equal(validSample.headers.has("X-Amz-Function-Error"),false);
   assert.equal((await validSample.json()).simulatedSampleC,6);
+  const knownItem=await testEvent(search);
+  assert.equal(knownItem.headers.has("X-Amz-Function-Error"),false);
+  assert.deepEqual(await knownItem.json(),{ok:true,item:{name:"Chef's special",quantity:3}});
+  const missingItem=await testEvent({operation:"search-inventory",name:"Not in stock"});
+  assert.deepEqual(await missingItem.json(),{ok:true,item:null});
   const noSample=await testEvent({operation:"read-temperature"});
   assert.equal(noSample.headers.has("X-Amz-Function-Error"),false);
   const rejected=await noSample.json();
@@ -163,6 +171,7 @@ try {
   assert.equal(practiceProgress({
     ...defense,deployedRevision:final.RevisionId,
     handler:{revision:proof.revision,telemetryForwarded:proof.outcome.ok,
+      inventorySearch:(await runRecovery(final,gunzip,search)).outcome.item?.quantity===3,
       setpointC:proof.outcome.setpointC,sampleForwarded:proof.outcome.simulatedSampleC===4,
       readyForKitchenService:proof.outcome.readyForKitchenService},
   }).service,true);

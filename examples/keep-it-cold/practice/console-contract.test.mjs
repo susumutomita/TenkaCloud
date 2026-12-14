@@ -24,7 +24,7 @@ test("preserves only source and revision in a replacement operation", () => {
 });
 test("the editor can change line endings without changing the exercise's pinned repair", () => {
   const initial = readFileSync(new URL("./guest/seed/controller.py", import.meta.url), "utf8");
-  const fixed = initial.replace("    # forwarded_c = sample_c", "    forwarded_c = sample_c");
+  const fixed = initial.replace("    # query = (\"SELECT name, quantity FROM stock WHERE name = ?\", (name,))", "    query = (\"SELECT name, quantity FROM stock WHERE name = ?\", (name,))");
   assert.notEqual(initial, fixed);
   const submit = (input) => consoleOperation(source, {
     method: "PUT",
@@ -33,7 +33,7 @@ test("the editor can change line endings without changing the exercise's pinned 
   for (const input of [fixed, fixed.trimEnd(), fixed.replaceAll("\n", "\r\n"), `${fixed}\n`]) {
     assert.equal(submit(input), fixed);
   }
-  const wrongEdit = fixed.replace("    forwarded_c = sample_c", "    forwarded_c = 4");
+  const wrongEdit = fixed.replace("WHERE name = ?", "WHERE quantity = ?");
   assert.equal(submit(wrongEdit), wrongEdit, "Do not silently turn another edit into the repair");
 });
 test("refuses all other functions, absolute URLs, queries and runtime operations", () => {
