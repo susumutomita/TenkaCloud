@@ -435,9 +435,21 @@ function renderActionFeedback(was, s) {
   if (recurring) actionFeedback("cloudFeedback", "");
   renderCheckFeedback(was.checkResult, s.checkResult);
   if (!was.bucketPrivate && s.bucketPrivate)
-    actionFeedback("cloudFeedback", "ファイルの公開を止めた。手に渡ったキーはまだ使える。");
+    actionFeedback(
+      "cloudFeedback",
+      say(
+        "S3のパブリックアクセスをブロックした。IAMの一時ポリシーは別の設定です。",
+        "S3 public access is blocked. The temporary IAM policy is a separate setting.",
+      ),
+    );
   if (was.opsPolicy !== "scoped" && s.opsPolicy === "scoped")
-    actionFeedback("cloudFeedback", "古いキーを無効にした。これ以上はそのキーで変更できない。");
+    actionFeedback(
+      "cloudFeedback",
+      say(
+        "IAMの一時ポリシーを解除した。実行中のLambdaが修正版か確認しよう。",
+        "The temporary IAM policy was removed. Check which Lambda revision is running.",
+      ),
+    );
 }
 function renderIncidentBrief(incident) {
   const opening = "ランチ前、冷蔵庫の温度が上がり始めた。食材を守り、営業を続けよう。";
@@ -819,7 +831,7 @@ function renderLogFeedback(isApp) {
   if (found) {
     evidence = isApp
       ? "在庫を検索しただけなのに、冷蔵庫の設定が70℃に変わった。"
-      : "古いデプロイ用キーで、冷蔵庫を操作するLambdaが書き換えられた。";
+      : "運用ロールに残った一時的な権限で、冷蔵庫を操作するLambdaが書き換えられた。";
   }
   const line = document.createElement("p");
   line.textContent = evidence;

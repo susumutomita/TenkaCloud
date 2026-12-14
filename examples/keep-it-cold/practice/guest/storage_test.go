@@ -64,3 +64,19 @@ func TestStorageListsOnlyExerciseBucket(t *testing.T) {
 		t.Fatalf("unexpected response: %d %s %v", code, data, err)
 	}
 }
+
+func TestStorageListsOnlyTheSyntheticIncidentReport(t *testing.T) {
+	client := &http.Client{Transport: tripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet || r.URL.Path != "/"+exerciseBucket ||
+			r.URL.RawQuery != "list-type=2" {
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL)
+		}
+		body := "<ListBucketResult><Contents><Key>unrelated.txt</Key></Contents>" +
+			"<Contents><Key>incident-report.txt</Key></Contents></ListBucketResult>"
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	code, data, err := perform(operation{Kind: "s3-objects"}, client, "fixture")
+	if code != 200 || err != nil || string(data) != `{"count":1,"names":["incident-report.txt"]}` {
+		t.Fatalf("unexpected response: %d %s %v", code, data, err)
+	}
+}

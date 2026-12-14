@@ -196,7 +196,7 @@ function S3Workspace({ request, onBusy, onHome }) {
 
   function refresh() {
     if (!bucket) void runRead("/practice/s3/buckets", setBuckets);
-    else void runRead(`/${bucket}?list-type=2`, ({ count }) => setObjects(count));
+    else void runRead(`/${bucket}?list-type=2`, setObjects);
   }
   React.useEffect(() => {
     void runRead("/practice/s3/buckets", setBuckets);
@@ -207,7 +207,7 @@ function S3Workspace({ request, onBusy, onHome }) {
     setBucket(name);
     setTab("objects");
     setObjects(null);
-    void runRead(`/${name}?list-type=2`, ({ count }) => setObjects(count));
+    void runRead(`/${name}?list-type=2`, setObjects);
   }
 
   const readPermissions = React.useCallback(
@@ -310,9 +310,17 @@ function S3Workspace({ request, onBusy, onHome }) {
                       }
                     >
                       {t("Objects", "オブジェクト")}
-                      {objects !== null ? ` (${objects})` : ""}
+                      {objects !== null ? ` (${objects.count})` : ""}
                     </Header>
-                    {objects === 0 && <p>{t("No objects", "オブジェクトがありません")}</p>}
+                    {objects?.count === 0 && <p>{t("No objects", "オブジェクトがありません")}</p>}
+                    {!!objects?.names?.length && (
+                      <Table
+                        items={objects.names}
+                        columnDefinitions={[
+                          { id: "key", header: t("Key", "キー"), cell: (name) => name },
+                        ]}
+                      />
+                    )}
                   </SpaceBetween>
                 ),
               },

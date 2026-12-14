@@ -71,15 +71,15 @@ const HINTS = new Map([
     [
       tab("AWS"),
       "「S3 バケットを非公開にする」を押そう。",
-      "鍵の入ったファイルが誰でも見られるままだと、また盗まれるから。",
+      "調査記録を保管するバケットに、不要な公開を許す必要はないから。",
     ],
   ],
   [
     "#fixOps",
     [
       tab("AWS"),
-      "「漏れたデプロイ用キーを無効にする」を押そう。",
-      "盗まれた鍵が使えるうちは、何度でもプログラムをすり替えられるから。",
+      "「一時ポリシーを解除する」を押そう。",
+      "運用ロールに残った一時的な変更権限は、S3の設定だけでは消えないから。",
     ],
   ],
   [
@@ -97,14 +97,14 @@ export const WAITING_HINT = {
 };
 export const DONE_HINT = { text: "対処はすべて完了。終了まで冷蔵庫を見守ろう。", why: "" };
 
-// After the stolen key swaps the running Lambda, the source is still the fixed one; only redeploying restores it.
+// After the unapproved Lambda update, the source is still the fixed one; only redeploying restores it.
 const DRIFT_HINTS = new Map([
   [
     "#editApp",
     [
       tab("AWS"),
       "「アプリのコードを開く」を押して、直したコードが無事か確かめよう。",
-      "盗まれたキーで、動いているLambdaだけが別の版にすり替えられたから。",
+      "動いているLambdaが承認した版から別の版に変わったから。",
     ],
   ],
   [
@@ -112,7 +112,7 @@ const DRIFT_HINTS = new Map([
     [
       tab("AWS"),
       "コードの下にある「修正版を反映」を押して、すり替えられたLambdaを直した版に戻そう。",
-      "キーを止めても、すり替えられた版は動いたまま。反映し直して初めて元に戻るから。",
+      "一時ポリシーを解除しても、すり替えられた版は動いたまま。反映し直して初めて元に戻るから。",
     ],
   ],
 ]);

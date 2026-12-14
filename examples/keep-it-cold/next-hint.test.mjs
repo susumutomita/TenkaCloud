@@ -110,11 +110,11 @@ test("log rows become time-stamped entries; untimed notes are left out", () => {
 test("attack rows are flagged with a plain reason; ordinary rows are not", () => {
   const [sqli, drift, normal] = logEntries([
     "EVT-00 00:00｜データベース｜SQLインジェクションを検知（入力は非表示）｜在庫検索なのに設定を更新：4℃ → 70℃",
-    "EVT-50 01:30｜Lambdaの再更新｜デプロイ用キー｜承認した版と異なるLambdaが冷蔵庫を70℃に変更",
+    "EVT-50 01:30｜Lambdaの再更新｜運用ロール｜承認した版と異なるLambdaが冷蔵庫を70℃に変更",
     "EVT-00 00:00｜管理アプリ｜在庫検索 → app/query.js",
   ]);
   assert.match(sqli.attack, /入力欄.*命令.*書き換え/);
-  assert.match(drift.attack, /盗まれた.*すり替え/);
+  assert.match(drift.attack, /一時的な権限.*すり替え/);
   assert.equal(normal.attack, null);
 });
 

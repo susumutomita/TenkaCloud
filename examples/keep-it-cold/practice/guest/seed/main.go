@@ -116,12 +116,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Unsupported training action")
 		os.Exit(7)
 	}
-	// This bucket is empty and private. A missing block is a hardening exercise,
-	// not an exposed object or a vulnerable endpoint. The unattached IAM role
+	// This private bucket contains only a synthetic incident record. A missing
+	// block is a hardening exercise, not an exposed object. The unattached role
 	// policy is an inert, deny-only fixture and contains no credential.
 	wire("s3", "PUT", bucket, "application/xml", "", 200)
+	wire("s3", "PUT", bucket+"/incident-report.txt", "text/plain", "Training incident record. IAM role: tc-keep-it-cold-operations. Review and remove the expired practice-temporary-grant policy. No credentials are stored here.\n", 200)
 	// Require a native configuration change even on complete-by-default S3.
-	// Existing objects and public policies are absent; public ACLs are ignored
+	// Public policies are absent; public ACLs are ignored
 	// and public bucket policies remain blocked and restricted.
 	wire("s3", "PUT", bucket+"?publicAccessBlock", "application/xml", `<PublicAccessBlockConfiguration><BlockPublicAcls>false</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>true</RestrictPublicBuckets></PublicAccessBlockConfiguration>`, 200)
 	iam("CreateRole", url.Values{"RoleName": {role}, "AssumeRolePolicyDocument": {`{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`}})

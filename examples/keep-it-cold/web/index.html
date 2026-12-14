@@ -103,7 +103,7 @@
      <div class="controls">
       <button type="button" id="cloudFile" hidden data-tip="原因になったアプリのコードを開いて直します。">アプリのコードを開く</button>
       <button type="button" data-act="bucket-private" hidden data-tip="公開されていたS3バケットを非公開にします。">S3 バケットを非公開にする</button>
-      <button type="button" data-act="ops-fix" id="fixOps" hidden data-tip="漏れたデプロイ用キーを無効にして、そのキーでの変更を止めます。">漏れたデプロイ用キーを無効にする</button>
+      <button type="button" data-act="ops-fix" id="fixOps" hidden data-tip="運用ロールに残った一時的な変更権限を取り除きます。">一時ポリシーを解除する</button>
       <button type="button" data-act="check" data-tip="すべての対処が済んだか確かめて、復旧を完了します。">本復旧を完了する</button>
      </div>
     </div>
@@ -167,10 +167,10 @@
     <li>
      <h4>AWSの履歴：なぜまた70℃に？</h4>
      <span id="debriefNotReached" class="tag" hidden>今回は未到達</span>
-     <p>公開されていた保管場所に更新用の鍵があり、その鍵で、直したはずのアプリが書き換えられました。</p>
+     <p>運用ロールに一時的な変更権限が残っていたため、直したはずのアプリが書き換えられました。S3には、調査の記録を保管しています。</p>
     </li>
    </ol>
-   <p class="debrief-takeaway"><strong>4℃に戻すのは応急処置。</strong> アプリを直すだけでなく、公開を止めて、漏れた鍵を無効にするまでが再発防止です。</p>
+   <p class="debrief-takeaway"><strong>4℃に戻すのは応急処置。</strong> アプリを直すだけでなく、S3の公開をブロックし、IAMに残った一時的な変更権限を取り除くまでが再発防止です。</p>
   </section>
   <ul id="roundChecks"></ul>
   <p id="practiceNext" class="outcome-next" hidden></p>

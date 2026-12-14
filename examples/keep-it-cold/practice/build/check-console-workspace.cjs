@@ -93,7 +93,7 @@ test("real Simulator Home, Lambda, CloudWatch Logs, and the S3 permissions edito
                     const op = consoleOperation(url, opts);
                     s3Requests.push(op.kind);
                     if (op.kind === "s3-list") return Response.json([bucket]);
-                    if (op.kind === "s3-objects") return Response.json({count:0});
+                    if (op.kind === "s3-objects") return Response.json({count:1,names:["incident-report.txt"]});
                     if (op.kind === "s3-read") return new Response(settingsXML(), {headers:{"Content-Type":"application/xml"}});
                     if (op.kind === "s3-write") {
                         settings = op.block;
@@ -232,7 +232,7 @@ test("real Simulator Home, Lambda, CloudWatch Logs, and the S3 permissions edito
         click(window,serviceLink("S3"));
         await eventually(()=>s3()?.querySelector('a[href="#/s3/bucket"]'),"S3 bucket was not listed");
         click(window,s3().querySelector('a[href="#/s3/bucket"]'));
-        await eventually(()=>activeTab("アクセス許可") && s3().textContent.includes("オブジェクト (0)"),"Object tab did not show the empty bucket");
+        await eventually(()=>activeTab("アクセス許可") && s3().textContent.includes("オブジェクト (1)") && s3().textContent.includes("incident-report.txt"),"Objects tab did not show the exercise evidence");
         click(window,activeTab("アクセス許可"));
         await eventually(()=>button(s3(),"編集") && !button(s3(),"編集").disabled,"S3 permissions were not loaded");
         click(window,button(s3(),"編集"));

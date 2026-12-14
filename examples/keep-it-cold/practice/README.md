@@ -11,7 +11,9 @@ are kept when returning to Home. In S3, select the exercise bucket, open
 **Permissions**, then edit and save **Block public access (bucket settings)** using
 the standard confirmation. The pinned Simulator panel reads and saves the same
 bucket configuration that recovery checks. Only the fixed exercise bucket is
-visible; object contents and other S3 operations are not exposed. The existing
+visible. Its Objects tab lists the seeded `incident-report.txt` evidence file,
+which contains a training incident note and no credentials. Object contents and
+other S3 operations are not exposed through the console bridge. The existing
 S3 and IAM terminal commands remain available, but no IAM console is mounted.
 
 In **CloudWatch**, open `/tenkacloud/keep-it-cold`, then `app.log` or

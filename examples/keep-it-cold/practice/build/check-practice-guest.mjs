@@ -147,7 +147,7 @@ try {
   const s3 = `/${bucket}?publicAccessBlock`;
   const flags = ["BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"];
   assert.deepEqual(await read("/practice/s3/buckets"), [bucket]);
-  assert.deepEqual(await read(`/${bucket}?list-type=2`), {count:0});
+  assert.deepEqual(await read(`/${bucket}?list-type=2`), {count:1,names:["incident-report.txt"]});
   assert.match(await (await request(s3)).text(), /<BlockPublicAcls>false<\/BlockPublicAcls>/);
   async function saveBlock(values) {
     const body = `<PublicAccessBlockConfiguration>${flags.map((flag,i)=>`<${flag}>${values[i]}</${flag}>`).join("")}</PublicAccessBlockConfiguration>`;
