@@ -21,7 +21,10 @@ test("serial displays fragmented Japanese UTF-8 and clears bootstrap output", ()
   assert.equal(display.scrollTop, 33);
   handle.clear();
   assert.equal(display.value, "");
-  handle.stop();
+  for (const byte of new TextEncoder().encode("最終行")) push(byte);
+  assert.equal(handle.stop(), "最終行");
+  assert.equal(display.value, "最終行");
+  callbacks.shift()();
   assert.equal(push, undefined);
 });
 
@@ -75,6 +78,7 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
   }
   const terminal = mountSerialTerminal(
     { createElement: () => host }, vm, { before(node) { assert.equal(node, host); } }, Terminal, FitAddon,
+    undefined, "Linux booted\r\n",
   );
   for (const input of ["pwd", "\r", "printf test | cat", "\r", "\x1b[A", "\x03", "温度"]) data(input);
   assert.deepEqual(sent, ["\n", "pwd", "\r", "printf test | cat", "\r", "\x1b[A", "\x03",
@@ -82,7 +86,7 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
   for (const byte of new TextEncoder().encode("温度\r\n~% ")) output(byte);
   assert.equal(frames.length, 1);
   frames.shift()();
-  assert.deepEqual(written, ["温度\r\n~% "]);
+  assert.deepEqual(written, ["Linux booted\r\n", "温度\r\n~% "]);
   output(65);
   terminal.stop();
   assert.deepEqual([...detached].sort(), ["data", "frame", "host", "output", "resize", "terminal"]);

@@ -19,7 +19,7 @@ esac
   "app.log":"[training] setpoint changed to 70 C.\n[training] measurement not forwarded. Compare app/index.py (start-of-incident copy) with the deployed source in the Lambda console.\n",
   "aws-changes.log":"[training] Check S3 public-access block on the empty training bucket.\n[training] A temporary inline policy remains on the training role.\n",
 };
-const boot="ip link set lo up; mkdir -p /tmp/fridge/logs /tmp/fridge/bin /tmp/fridge/app; for f in simulator guest-health guest-seed console-op; do cp /mnt/$f /tmp/$f && chmod 700 /tmp/$f || exit; done; cp /mnt/fridge /tmp/fridge/bin/fridge && chmod 700 /tmp/fridge/bin/fridge && cp /mnt/app.log /mnt/aws-changes.log /tmp/fridge/logs/ && cp /mnt/starter-controller.py /tmp/fridge/app/index.py && chmod 444 /tmp/fridge/app/index.py || exit; printf '\\n%s\\n' PRACTICE_ASSETS_COPIED; export PATH=/tmp/fridge/bin:$PATH TERM=xterm; GOMAXPROCS=1 GOMEMLIMIT=350MiB /tmp/simulator -listen 127.0.0.1:4566 -token-file /tmp/keep-token >/tmp/sim.log 2>&1 & practice_pid=$!; practice_ready=no; for i in $(seq 1 100); do if ! kill -0 \"$practice_pid\" 2>/dev/null; then printf '\\n%s\\n' PRACTICE_SIM_EXITED; break; fi; if [ -s /tmp/keep-token ] && /tmp/guest-health >/tmp/health.log; then printf '\\n%s\\n' PRACTICE_SIM_RESPONDED; if /tmp/guest-seed; then /tmp/console-op --mailbox & cd /tmp/fridge; practice_ready=yes; printf '\\n%s\\n' PRACTICE_TOOLS_READY; else printf '\\n%s\\n' PRACTICE_SEED_FAILED; fi; break; fi; if [ $((i % 5)) -eq 0 ]; then printf '\\n%s\\n' PRACTICE_SIM_WAIT; fi; sleep 3; done; if [ \"$practice_ready\" = no ]; then printf '\\n%s\\n' PRACTICE_START_FAILED; fi\n";
+const boot="ip link set lo up; mkdir -p /tmp/fridge/logs /tmp/fridge/bin /tmp/fridge/app; for f in simulator guest-health guest-seed console-op; do cp /mnt/$f /tmp/$f && chmod 700 /tmp/$f || exit; done; cp /mnt/fridge /tmp/fridge/bin/fridge && chmod 700 /tmp/fridge/bin/fridge && cp /mnt/app.log /mnt/aws-changes.log /tmp/fridge/logs/ && cp /mnt/starter-controller.py /tmp/fridge/app/index.py && chmod 444 /tmp/fridge/app/index.py || exit; printf '\\n%s\\n' PRACTICE_ASSETS_COPIED; export PATH=/tmp/fridge/bin:$PATH TERM=xterm; GOMAXPROCS=1 GOMEMLIMIT=350MiB /tmp/simulator -listen 127.0.0.1:4566 -token-file /tmp/keep-token >/tmp/sim.log 2>&1 & practice_pid=$!; practice_ready=no; for i in $(seq 1 100); do if ! kill -0 \"$practice_pid\" 2>/dev/null; then printf '\\n%s\\n' PRACTICE_SIM_EXITED; break; fi; if [ -s /tmp/keep-token ] && /tmp/guest-health >/tmp/health.log; then printf '\\n%s\\n' PRACTICE_SIM_RESPONDED; if /tmp/guest-seed; then /tmp/console-op --mailbox & cd /tmp/fridge; practice_ready=yes; printf '\\n%s\\n' PRACTICE_TOOLS_READY; else printf '\\n%s\\n' PRACTICE_SEED_FAILED; fi; break; fi; if [ $((i % 5)) -eq 0 ]; then if [ -s /tmp/health.log ]; then tail -n 3 /tmp/health.log; else echo 'guest health: waiting for token file'; fi; printf '\\n%s\\n' PRACTICE_SIM_WAIT; fi; sleep 3; done; if [ \"$practice_ready\" = no ]; then printf '\\n%s\\n' PRACTICE_START_FAILED; fi\n";
 function marker(vm,suffix,ms,{failed="",progress=()=>undefined,say=(ja)=>ja}={}) {
   let tail="";
   return new Promise((resolve,reject)=>{
@@ -69,6 +69,9 @@ function runWorker(snapshot, event = { operation: "read-temperature", sampleC: 4
 export async function startSharedPractice(document,onVerify,onStartupProgress = () => undefined) {
   const say=(ja,en)=>document.documentElement.lang==="en"?en:ja;
   const mounts=mountPracticeTools(document,say);
+  const landing=mounts.terminal.parentElement;
+  const startupPane=document.getElementById("practiceStartupSerial");
+  startupPane.append(mounts.terminal);
   const css=document.createElement("link");
   css.rel="stylesheet";
   css.href=absolute("console-ui.css");
@@ -108,19 +111,20 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
         terminalCss.onerror=()=>reject(Error("Terminal stylesheet is unavailable"));
         css.after(terminalCss);
       });
-      terminal=mountSerialTerminal(document,vm,mounts.terminal,Terminal,FitAddon,say);
+      landing.append(mounts.terminal);
+      const bootOutput=startupSerial.stop();
+      terminal=mountSerialTerminal(document,vm,mounts.terminal,Terminal,FitAddon,say,bootOutput);
     } catch (error) {
       terminalCss.remove();
       throw error;
     }
     terminal.css=terminalCss;
-    startupSerial.stop();
     mounts.terminal.remove();
   }catch(err){
     startupSerial.stop();
+    startupPane.append(mounts.terminal);
     await vm.destroy();
     css.remove();
-    mounts.terminal.remove();
     mounts.consoleRoot.remove();
     throw err;
   }

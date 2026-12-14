@@ -34,6 +34,7 @@ test("the startup log shows bounded real events, elapsed time, and retry state",
     practiceStartupStatus: status,
     practiceStartupTime: time,
     practiceStartupLog: log,
+    practiceStartupSerial: element(),
   };
   let now = 0;
   let tick;
@@ -84,6 +85,9 @@ test("the runtime reports only fixed, recognised startup milestones", () => {
     assert.ok(runtime.includes(`progress(say("${ja}", "${en}"),`));
   }
   assert.match(runtime, /i % 5/);
+  assert.match(runtime, /tail -n 3 \/tmp\/health\.log/);
+  assert.match(runtime, /startupPane\.append\(mounts\.terminal\)/);
+  assert.match(runtime, /mountSerialTerminal[^\n]+bootOutput/);
   assert.match(app, /環境を立ち上げています/);
   assert.match(read("./web/index.html"), /id="practiceStartupStatus" role="status"/);
 });
