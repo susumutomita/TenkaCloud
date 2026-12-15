@@ -2,7 +2,7 @@
 # Build only from the exact upstream console source exercised in this practice.
 set -eu
 src=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-expected=3420d7e19b31cf71cd89efddb62e93a51f8df379
+expected=4e8a2242512cc4292d927cb8e06b6930b6a3a6c1
 archive_tree=
 tmp=
 cleanup() {
@@ -12,7 +12,7 @@ cleanup() {
 trap cleanup EXIT
 if [ "$#" -eq 3 ] && [ "$1" = --source-archive ]; then
   # The outer practice release and this inner source object must both be pinned.
-  source_hash=5177802c4748c7a5f9708deffa317d4e053acdcadf9c6a89008bdfc791320065
+  source_hash=778bfcf4154f04b059fe351bcb7920d57e3b9fe6aab9b1850cfa0e6f59980da7
   printf '%s  %s\n' "$source_hash" "$2" | sha256sum --check
   archive_tree=$(mktemp -d)
   tar -xzf "$2" -C "$archive_tree" --no-same-owner --no-same-permissions -- \

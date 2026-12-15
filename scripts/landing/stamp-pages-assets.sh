@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly archive_url=https://github.com/susumutomita/TenkaCloud/releases/download/keep-it-cold-practice-3420d7e/keep-it-cold-practice-inputs-3420d7e.tar.gz
-readonly archive_sha256=506283518ac265f3840d8eee85700252b7901be868829303b32961503b4c962a
-readonly archive_bytes=242761605
+readonly archive_url=https://github.com/susumutomita/TenkaCloud/releases/download/keep-it-cold-practice-eef606196e17ed5e9d3e68e3fd123c733e496f578c3d2508872c4f6a8fbe3364/keep-it-cold-practice-inputs-eef606196e17ed5e9d3e68e3fd123c733e496f578c3d2508872c4f6a8fbe3364.tar.gz
+readonly archive_sha256=eef606196e17ed5e9d3e68e3fd123c733e496f578c3d2508872c4f6a8fbe3364
+readonly archive_bytes=241647576
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
@@ -26,7 +26,7 @@ tar --extract --gzip --file "$work/practice.tar.gz" --directory "$work" \
 # Preserve the verified upstream VM. Build and hash-check the matching
 # first-party mailbox tools, and publish their source with the embedded UI.
 cat "$work/release-sources"/corresponding-sources.part-* |
-  tar -xzOf - -- runtime-source/simulator-3420d7e.tar.gz >"$work/simulator-console-source.tar.gz"
+  tar -xzOf - -- runtime-source/simulator-4e8a224.tar.gz >"$work/simulator-console-source.tar.gz"
 # Use the checksum-verified Go toolchain via the Go distribution. The build
 # itself is offline and has no third-party modules.
 guest_go=$(cd examples/keep-it-cold/practice/guest && GO111MODULE=on GOTOOLCHAIN=go1.26.3 go env GOROOT)

@@ -51,9 +51,9 @@ async function bytes(name,r){
     return data;
   }
   const data=new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-  if(data.length!==74776738)throw Error("Simulator size");
+  if(data.length!==74805410)throw Error("Simulator size");
   const sha=new Uint8Array(await crypto.subtle.digest("SHA-256",data));
-  if(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")!=="270a1ebe901460f696b7ca849baa90e794b9148d8ab1df51ba07d802e092fe9b")throw Error("Simulator hash");
+  if(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")!=="61fc932fdbbcdad988556d350fb6561d84202a337b281f415066e139c8f8f74c")throw Error("Simulator hash");
   return data;
 }
 function runWorker(snapshot, event = { operation: "read-temperature", sampleC: 4 }) {
