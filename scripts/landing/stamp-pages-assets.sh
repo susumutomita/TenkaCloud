@@ -8,9 +8,13 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
 echo "Downloading Keep It Cold practice assets"
-curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-  --max-redirs 5 --connect-timeout 15 --max-time 240 --max-filesize "$archive_bytes" \
-  --output "$work/practice.tar.gz" "$archive_url"
+if ! curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+  --max-redirs 5 --connect-timeout 15 --max-time 240 --retry 3 --retry-max-time 240 \
+  --max-filesize "$archive_bytes" --output "$work/practice.tar.gz" "$archive_url"; then
+  printf 'Could not fetch the pinned Keep It Cold practice archive. Check the GitHub release asset:\n%s\n' \
+    "$archive_url" >&2
+  exit 1
+fi
 if [[ $(wc -c <"$work/practice.tar.gz") -ne $archive_bytes ]]; then
   echo "Keep It Cold practice archive has an unexpected size" >&2
   exit 1
