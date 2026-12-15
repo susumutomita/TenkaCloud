@@ -16,6 +16,8 @@ bytes=$(jq -er '.expected.bytes | select(type == "number")' "$request")
 tag=keep-it-cold-practice-$digest
 name=keep-it-cold-practice-inputs-$digest.tar.gz
 asset=$input/$name
+title="Keep It Cold practice assets (${digest:0:12})"
+notes="CI-built browser practice archive with its corresponding sources. SHA-256: $digest"
 # The tagged-release endpoint is public-only. List with the authorized
 # publisher instead so incomplete drafts are also visible. Failed reads are
 # never treated as absence.
@@ -39,31 +41,51 @@ assert_asset() {
   ' "$work/release.json" >/dev/null
 }
 
+verify_local_asset() {
+  [[ -f $asset && ! -L $asset && $(stat -c %s "$asset") == "$bytes" ]]
+  printf '%s  %s\n' "$digest" "$asset" | sha256sum --check
+}
+
+assert_draft_target() {
+  jq -e --arg commit "$source" '.draft == true and .target_commitish == $commit' "$work/release.json" >/dev/null
+}
+
 if release_lookup; then
-  assert_asset
   if jq -e '.draft == false' "$work/release.json" >/dev/null; then
+    jq -e '(has("immutable") | not) or .immutable == true' "$work/release.json" >/dev/null
+    assert_asset
     bash "$(dirname -- "${BASH_SOURCE[0]}")/verify-public-practice-asset.sh" "$request" || exit 1
     exit 0
   fi
-  [[ $input != --probe ]] || exit 44
-  if jq -e '.draft == true' "$work/release.json" >/dev/null; then
-    jq -e --arg commit "$source" '.target_commitish == $commit' "$work/release.json" >/dev/null
-    gh release edit "$tag" --repo "$repository" --draft=false --latest=false
+  assert_draft_target
+  if jq -e '(.assets | type == "array" and length == 0)' "$work/release.json" >/dev/null; then
+    # GH CLI creates a draft before uploading its first asset. Only complete
+    # the empty draft owned by this workflow, never overwrite an attachment.
+    jq -e --arg title "$title" --arg notes "$notes" '
+      .author.login == "github-actions[bot]" and .name == $title and .body == $notes
+    ' "$work/release.json" >/dev/null
+    [[ $input != --probe ]] || exit 44
+    verify_local_asset
+    gh release upload "$tag" "$asset" --repo "$repository"
+    release_lookup
+    assert_draft_target
   fi
+  assert_asset
+  [[ $input != --probe ]] || exit 44
+  gh release edit "$tag" --repo "$repository" --draft=false --latest=false
 else
   [[ $? == 44 ]]
   [[ $input != --probe ]] || exit 44
-  [[ -f $asset && ! -L $asset && $(stat -c %s "$asset") == "$bytes" ]]
-  printf '%s  %s\n' "$digest" "$asset" | sha256sum --check
+  verify_local_asset
   gh release create "$tag" "$asset" --repo "$repository" --draft --latest=false \
-    --target "$source" --title "Keep It Cold practice assets (${digest:0:12})" \
-    --notes "CI-built browser practice archive with its corresponding sources. SHA-256: $digest"
+    --target "$source" --title "$title" --notes "$notes"
   release_lookup
+  assert_draft_target
   assert_asset
   gh release edit "$tag" --repo "$repository" --draft=false --latest=false
 fi
 
 release_lookup
-jq -e '.draft == false' "$work/release.json" >/dev/null
+jq -e '.draft == false and ((has("immutable") | not) or .immutable == true)' "$work/release.json" >/dev/null
 assert_asset
 bash "$(dirname -- "${BASH_SOURCE[0]}")/verify-public-practice-asset.sh" "$request"

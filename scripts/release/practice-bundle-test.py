@@ -70,6 +70,8 @@ class PracticeReleaseTests(unittest.TestCase):
             tag = f"keep-it-cold-practice-{digest}"
             release = {
                 "tag_name": tag, "target_commitish": commit, "draft": True,
+                "author": {"login": "github-actions[bot]"}, "name": f"Keep It Cold practice assets ({digest[:12]})",
+                "body": f"CI-built browser practice archive with its corresponding sources. SHA-256: {digest}",
                 "assets": [{"name": name, "digest": f"sha256:{digest}", "size": asset.stat().st_size,
                             "state": "uploaded"}],
             }
@@ -86,6 +88,11 @@ case "$1/${2:-}" in
     [[ " $* " == *" --draft "* && " $* " == *" --latest=false "* ]]
     cp "$FIXTURE/draft.json" "$FIXTURE/remote"
     echo create >>"$FIXTURE/actions"
+    ;;
+  release/upload)
+    [[ " $* " != *" --clobber "* ]]
+    cp "$FIXTURE/draft.json" "$FIXTURE/remote"
+    echo upload >>"$FIXTURE/actions"
     ;;
   release/edit)
     [[ " $* " == *" --draft=false "* && " $* " == *" --latest=false "* ]]
@@ -121,11 +128,22 @@ cp "$ASSET" "$2"
             done = subprocess.run(probe, capture_output=True, env=env)
             self.assertEqual(done.returncode, 0, done.stderr.decode())
             self.assertEqual((root / "actions").read_text(), "create\npublish\n")
+            interrupted = {**release, "assets": []}
+            (root / "remote").write_text(json.dumps(interrupted))
+            self.assertEqual(subprocess.run(probe, capture_output=True, env=env).returncode, 44)
+            unrelated = {**interrupted, "author": {"login": "somebody-else"}}
+            (root / "remote").write_text(json.dumps(unrelated))
+            self.assertNotIn(subprocess.run(probe, capture_output=True, env=env).returncode, (0, 44))
+            self.assertEqual((root / "actions").read_text(), "create\npublish\n")
+            (root / "remote").write_text(json.dumps(interrupted))
+            done = subprocess.run(cmd, capture_output=True, env=env)
+            self.assertEqual(done.returncode, 0, done.stderr.decode())
+            self.assertEqual((root / "actions").read_text(), "create\npublish\nupload\npublish\n")
             release["assets"][0]["digest"] = "sha256:" + "1" * 64
             (root / "remote").write_text(json.dumps(release))
             refused = subprocess.run(cmd, capture_output=True, env=env)
             self.assertNotEqual(refused.returncode, 0)
-            self.assertEqual((root / "actions").read_text(), "create\npublish\n")
+            self.assertEqual((root / "actions").read_text(), "create\npublish\nupload\npublish\n")
 
     def test_preflight_refuses_the_pages_selector_in_the_same_release_change(self):
         with tempfile.TemporaryDirectory() as tmp:
