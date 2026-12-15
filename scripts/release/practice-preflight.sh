@@ -48,6 +48,7 @@ if has "$receipt"; then
       # Never take an unpublished request out of the reconciliation queue.
       bash scripts/release/verify-public-practice-asset.sh "$prior"
     fi
+    python3 scripts/release/practice-bundle.py --check-active-pins "$base"
     python3 scripts/release/practice-bundle.py "$receipt" "${RUNNER_TEMP:?}/practice-candidate"
     {
       echo '### Keep It Cold practice archive receipt'

@@ -133,24 +133,77 @@ def write_parts(combined, directory):
     return digest_value
 
 
-def check_launcher_pins(simulator):
-    launcher = (PRACTICE / "shared-practice.mjs").read_text()
-    size = re.findall(r'data\.length\s*!==\s*(\d+)\)\s*throw Error\("Simulator size"\)', launcher)
-    hashes = re.findall(r'!==\s*"([0-9a-f]{64})"\)\s*throw Error\("Simulator hash"\)', launcher)
-    require(size == [str(simulator["binaryBytes"])] and hashes == [simulator["binarySha256"]],
-            "Release pins do not match the browser launcher")
-    console = (PRACTICE / "bundle-console.sh").read_text()
-    require(f"expected={simulator['commit']}\n" in console and
-            f"source_hash={simulator['sourceSha256']}\n" in console,
-            "Release pins do not match the console source")
+PINS = {
+    "shared-practice.mjs": [
+        (r'(data\.length\s*!==\s*)([0-9]+)(\)\s*throw Error\("Simulator size"\))', "binaryBytes"),
+        (r'(!==\s*")([0-9a-f]{64})("\)\s*throw Error\("Simulator hash"\))', "binarySha256"),
+    ],
+    "bundle-console.sh": [
+        (r"^(expected=)([0-9a-f]{40})(?=$)", "commit"),
+        (r"^(  source_hash=)([0-9a-f]{64})(?=$)", "sourceSha256"),
+    ],
+    "build/package-recovery-runtime.py": [
+        (r'^(PIN = ")([0-9a-f]{40})("$)', "commit"),
+    ],
+    "build/release-source-inventory.md": [
+        (r"(<https://github\.com/susumutomita/TenkaCloudSimulator/tree/)([0-9a-f]{40})(>)", "commit"),
+    ],
+}
 
 
-def rebuild_simulator(simulator, sources, release, go, work):
+def apply_candidate_pins(practice, simulator):
+    # Only touch these exact existing fields in the extracted tracked snapshot.
+    # The deployed launcher and release selector remain untouched until promotion.
+    for name, edits in PINS.items():
+        path = practice / name
+        require(path.is_file() and path.resolve() == path, f"Candidate pin source must be a regular file: {name}")
+        contents = path.read_text()
+        for pattern, key in edits:
+            contents, count = re.subn(
+                pattern, lambda match: match[1] + str(simulator[key]) + (match[3] if match.lastindex == 3 else ""),
+                contents, flags=re.MULTILINE,
+            )
+            require(count == 1, f"Expected one candidate pin for {key} in {name}")
+        path.write_text(contents)
+
+
+def check_active_pins_unchanged(base):
+    # Keep the active Cloudflare site buildable until its separate promotion.
+    for name, edits in PINS.items():
+        path = PRACTICE / name
+        old = run("git", "show", f"{base}:{path.relative_to(ROOT)}",
+                  capture_output=True, text=True).stdout
+        current = path.read_text()
+        for pattern, key in edits:
+            old_pin = re.findall(pattern, old, flags=re.MULTILINE)
+            current_pin = re.findall(pattern, current, flags=re.MULTILINE)
+            require(len(old_pin) == 1 and len(current_pin) == 1 and old_pin[0][1] == current_pin[0][1],
+                    f"Active {key} changed in {name}; promote active pins and the Pages selector together")
+
+
+def stage_first_party(work, simulator):
+    # No build outputs, untracked files, or QA uploads enter the archive.
+    run("git", "diff", "--quiet", "HEAD", "--", "examples/keep-it-cold", "scripts/landing")
+    first_party = work / "first-party"
+    first_party.mkdir()
+    snapshot = work / "first-party.tar"
+    run("git", "archive", "--format=tar", "-o", str(snapshot), "HEAD", "examples/keep-it-cold",
+        "scripts/landing/keep-it-cold-practice.ts", "scripts/landing/keep-it-cold-release.ts",
+        "scripts/landing/stamp-asset-versions.ts", "scripts/landing/stamp-pages-assets.sh")
+    with tarfile.open(snapshot) as tar:
+        tar.extractall(first_party, filter="data")
+    snapshot.unlink()
+    practice = first_party / PRACTICE.relative_to(ROOT)
+    apply_candidate_pins(practice, simulator)
+    return first_party, practice
+
+
+def rebuild_simulator(simulator, sources, release, go, work, practice):
     prefix = simulator["commit"][:7]
     target = sources / f"simulator-{prefix}.tar.gz"
     existing_receipt = sources / "simulator-build-receipt.txt"
     existing_patch = sources / "simulator-i686.patch"
-    current_patch = PRACTICE / "build/simulator-i686.patch"
+    current_patch = practice / "build/simulator-i686.patch"
     # Fast path: preserve the immutable binary only if the complete matching
     # source, compiler receipt, patch and uncompressed bytes all check out.
     if (
@@ -187,6 +240,7 @@ def rebuild_simulator(simulator, sources, release, go, work):
     run("git", "archive", "--format=tar", "--prefix=simulator/", "-o", str(raw), "HEAD", cwd=checkout)
     with target.open("xb") as out:
         run("gzip", "-n", "-6", "-c", str(raw), stdout=out)
+    raw.unlink()
     require(digest(target) == simulator["sourceSha256"], "Simulator source archive SHA-256 mismatch")
     shutil.copyfile(current_patch, existing_patch)
     run("git", "apply", str(existing_patch), cwd=checkout)
@@ -198,7 +252,7 @@ def rebuild_simulator(simulator, sources, release, go, work):
     verify_file(binary, {"bytes": simulator["binaryBytes"], "sha256": simulator["binarySha256"]})
     with (release / "simulator-386.gz").open("wb") as out:
         run("gzip", "-n", "-6", "-c", str(binary), stdout=out)
-    run("python3", str(PRACTICE / "build/package-recovery-runtime.py"), str(checkout), str(release))
+    run("python3", str(practice / "build/package-recovery-runtime.py"), str(checkout), str(release))
     tree = run("git", "rev-parse", "HEAD^{tree}", cwd=checkout, capture_output=True, text=True).stdout.strip()
     existing_receipt.write_text(f"commit {simulator['commit']}\ntree {tree}\n"
                                 "go version go1.26.3 linux/amd64\n"
@@ -210,44 +264,35 @@ def rebuild_simulator(simulator, sources, release, go, work):
 
 def main(request_path, output):
     request = load_request(request_path)
-    check_launcher_pins(request["simulator"])
     output.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix="cold-practice-") as directory:
         work = Path(directory).resolve()
+        first_party, practice = stage_first_party(work, request["simulator"])
         archive, base, combined, sources = [work / name for name in ("base.tar.gz", "base", "source.tar.gz", "sources")]
         download(request["base"], archive)
         unpack(archive, base, {"release", "release-sources"}, 470 * 1024**2)
+        archive.unlink()
         run("bun", "scripts/release/verify-practice-pack.ts", str(base))
         release, parts = base / "release", base / "release-sources"
         combine_parts(parts, combined)
         unpack(combined, sources, {"README.txt", "boot-source", "runtime-source"}, 470 * 1024**2)
         combined.unlink()
         runtime = sources / "runtime-source"
-        go = str(Path(run("go", "env", "GOROOT", cwd=PRACTICE / "guest",
+        go = str(Path(run("go", "env", "GOROOT", cwd=practice / "guest",
                          env={**os.environ, "GOTOOLCHAIN": "go1.26.3"},
                          capture_output=True, text=True).stdout.strip()) / "bin/go")
-        upstream = rebuild_simulator(request["simulator"], runtime, release, go, work)
+        upstream = rebuild_simulator(request["simulator"], runtime, release, go, work, practice)
         workspace = work / "console"
-        run("bash", str(PRACTICE / "bundle-console.sh"), "--source-archive", str(upstream), str(workspace),
+        run("bash", str(practice / "bundle-console.sh"), "--source-archive", str(upstream), str(workspace),
             env={**os.environ, "GO": go})
         for name in ("console-ui.js", "console-ui.css", "console-ui.js.LEGAL.txt", "console-ui.css.LEGAL.txt",
                      "console-contract.mjs", "guest-seed", "starter-controller.py", "console-op-386"):
             shutil.copyfile(workspace / name, release / name)
-        run("sh", str(PRACTICE / "build/build-guest-tools.sh"), str(workspace), env={**os.environ, "GO": go})
+        run("sh", str(practice / "build/build-guest-tools.sh"), str(workspace), env={**os.environ, "GO": go})
         shutil.copyfile(workspace / "guest-health", release / "guest-health")
         for name in ("shared-practice.mjs", "shared-mounts.mjs", "serial-display.mjs", "parity.mjs",
                      "console-mailbox.mjs", "recovery-runtime.mjs", "recovery-worker.mjs"):
-            shutil.copyfile(PRACTICE / name, release / name)
-        # Include only Git-tracked, reviewed exercise source, not build outputs or QA uploads.
-        run("git", "diff", "--quiet", "HEAD", "--", "examples/keep-it-cold", "scripts/landing")
-        first_party = work / "first-party"
-        first_party.mkdir()
-        snapshot = work / "first-party.tar"
-        run("git", "archive", "--format=tar", "-o", str(snapshot), "HEAD", "examples/keep-it-cold",
-            "scripts/landing/keep-it-cold-practice.ts", "scripts/landing/keep-it-cold-release.ts",
-            "scripts/landing/stamp-asset-versions.ts", "scripts/landing/stamp-pages-assets.sh")
-        with tarfile.open(snapshot) as tar:
-            tar.extractall(first_party, filter="data")
+            shutil.copyfile(practice / name, release / name)
         first_party_archive = runtime / "tenkacloud-practice-source.tar.gz"
         for old in runtime.glob("tenkacloud-practice*.tar.gz"):
             old.unlink()
@@ -263,7 +308,7 @@ def main(request_path, output):
         require(count == 1, "Base notices must pin one corresponding source archive")
         notices.write_text(edited)
         (release / "manifest.json").unlink()
-        run("bun", str(PRACTICE / "build/create-asset-manifest.ts"), str(release))
+        run("bun", str(practice / "build/create-asset-manifest.ts"), str(release))
         run("bun", "scripts/release/verify-practice-pack.ts", str(base))
         staged = output / "bundle.tar.gz"
         normalized_pack(staged, base, "release", "release-sources")
@@ -280,4 +325,8 @@ def main(request_path, output):
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         sys.exit("Usage: practice-bundle.py REQUEST_JSON OUT_DIRECTORY")
-    main(Path(sys.argv[1]), Path(sys.argv[2]).resolve())
+    if sys.argv[1] == "--check-active-pins":
+        require(matches(r"[0-9a-f]{40}", sys.argv[2]), "Invalid base commit")
+        check_active_pins_unchanged(sys.argv[2])
+    else:
+        main(Path(sys.argv[1]), Path(sys.argv[2]).resolve())

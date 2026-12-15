@@ -242,6 +242,28 @@ esac
             self.assertIn("tests=true\n", (root / "output").read_text())
             self.assertTrue((root / "network").read_text().splitlines()[-1].startswith("GET https://github.com/"))
 
+    def test_candidate_pins_change_the_snapshot_not_the_active_pages_inputs(self):
+        old = {name: (bundle.PRACTICE / name).read_bytes() for name in bundle.PINS}
+        candidate = {"commit": "1" * 40, "sourceSha256": "2" * 64,
+                     "binarySha256": "3" * 64, "binaryBytes": 12345}
+        with tempfile.TemporaryDirectory() as tmp:
+            staged = Path(tmp).resolve()
+            for name, contents in old.items():
+                path = staged / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(contents)
+            bundle.apply_candidate_pins(staged, candidate)
+            for name, entries in bundle.PINS.items():
+                active = bundle.PRACTICE / name
+                self.assertEqual(active.read_bytes(), old[name])
+                text = (staged / name).read_text()
+                for _, key in entries:
+                    self.assertIn(str(candidate[key]), text)
+            launcher = staged / "shared-practice.mjs"
+            launcher.write_text(launcher.read_text() * 2)
+            with self.assertRaisesRegex(ValueError, "Expected one candidate pin"):
+                bundle.apply_candidate_pins(staged, candidate)
+
     def test_example_requires_reviewed_pins(self):
         path = here / "practice-release-request.example.json"
         with self.assertRaisesRegex(ValueError, "Invalid archive size"):
