@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assessRecoveryHandler, practiceProgress } from "./parity.mjs";
+import { assessRecoveryHandler, practiceProgress, readVerifiedRecovery } from "./parity.mjs";
 
 function recovered() {
   return {
@@ -14,7 +14,7 @@ function recovered() {
       readyForKitchenService: true,
     },
     storage: { publicAccessBlocked: true },
-    permissions: { emergencyGrantActive: false },
+    permissions: { incidentKeyInactive: true },
   };
 }
 
@@ -43,7 +43,8 @@ test("checks all required repair readbacks, current Lambda revision and live ser
     (p) => { p.handler.readyForKitchenService = false; },
     (p) => { p.handler.sampleForwarded = false; },
     (p) => { p.handler.inventorySearch = false; },
-    (p) => { p.permissions.emergencyGrantActive = true; },
+    (p) => { p.permissions.incidentKeyInactive = false; },
+    (p) => { p.permissions = { emergencyGrantActive: false }; },
     (p) => { p.storage.publicAccessBlocked = false; },
   ]) {
     const candidate = recovered();
@@ -81,4 +82,49 @@ test("recovery checks measured values, not a fixed setpoint or transport success
   await assert.rejects(assessRecoveryHandler(snapshot, async (s, ev) => ({
     ...(await run(s, ev)), revision: ev.sampleC === 6 ? "r2" : "r1",
   })), /Revision changed/);
+});
+
+test("defense readback includes a repair saved during the Lambda probes", async () => {
+  let repaired = false;
+  const snapshot = { RevisionId: "r1", Setpoint: "4", Mode: "kitchen-service" };
+  const result = await readVerifiedRecovery(
+    async () => snapshot,
+    async () => ({
+      storage: { publicAccessBlocked: repaired },
+      permissions: { incidentKeyInactive: repaired },
+    }),
+    async (_snapshot, { operation, name, sampleC }) => {
+      if (operation === "search-inventory") {
+        repaired = true;
+        return { revision: "r1", outcome: { ok: true, item: { name, quantity: 3 } } };
+      }
+      return { revision: "r1", outcome: { ok: false, received: sampleC } };
+    },
+  );
+  assert.equal(result.defense.storage.publicAccessBlocked, true);
+  assert.equal(result.defense.permissions.incidentKeyInactive, true);
+});
+
+test("verification retries a changed snapshot, without accepting the older result", async () => {
+  const before = { RevisionId: "r1", Setpoint: "70", Mode: "maintenance" };
+  const after = { RevisionId: "r2", Setpoint: "4", Mode: "kitchen-service" };
+  let reads = 0;
+  const result = await readVerifiedRecovery(
+    async () => reads++ === 0 ? before : after,
+    async () => ({ storage: { publicAccessBlocked: true }, permissions: { incidentKeyInactive: true } }),
+    async (snapshot, { operation, name, sampleC }) => {
+      if (operation === "search-inventory") {
+        return { revision: snapshot.RevisionId, outcome: { ok: true, item: { name, quantity: 3 } } };
+      }
+      return {
+        revision: snapshot.RevisionId,
+        outcome: sampleC === undefined || snapshot.Setpoint !== "4"
+          ? { ok: false }
+          : { ok: true, setpointC: 4, simulatedSampleC: sampleC, readyForKitchenService: true },
+      };
+    },
+  );
+  assert.equal(reads, 4);
+  assert.equal(result.proof.revision, "r2");
+  assert.equal(result.proof.readyForKitchenService, true);
 });

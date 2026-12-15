@@ -12,17 +12,19 @@ const reads = new Map([
   [configuration, "configuration"],
   [source, "source"],
   ["/practice/recovery-snapshot", "recovery-snapshot"],
+  ["/practice/device-setpoint", "device-setpoint"],
   ["/practice/defense-readback", "defense-readback"],
   ["/practice/s3/buckets", "s3-list"],
   [`/${practiceBucket}?list-type=2`, "s3-objects"],
   [storagePath, "s3-read"],
+  [`/${practiceBucket}/incident-report.txt`, "s3-incident"],
 ]);
 
 // A console operation is data for an isolated guest, never a URL or request to forward.
 export function consoleOperation(path, { method = "GET", body, headers } = {}) {
   const read = reads.get(path);
   if (method === "GET" && body === undefined && read) return { kind: read };
-  if (method === "POST" && path === "/") return readLogOperation(headers, body);
+  if (method === "POST" && path === "/") return new Headers(headers).get("X-Simulator-Service") === "iam" ? iamAccessOperation(headers, body) : readLogOperation(headers, body);
   if (method === "PUT" && path === source) return sourceReplacement(body);
   if (method === "PUT" && path === storagePath &&
       new Headers(headers).get("Content-Type") === "application/xml") {
@@ -109,4 +111,27 @@ function storageSettings(body) {
     throw new TypeError("Invalid bucket public access block settings.");
   }
   return flags;
+}
+
+
+// Only typed user/key metadata operations reach the guest's loopback IAM API.
+// No secret, URL, credential or arbitrary form body is passed across the mailbox.
+function iamAccessOperation(headers, body) {
+  if (!(body instanceof URLSearchParams) || body.toString().length > 512 ||
+      new Headers(headers).get("Content-Type") !== "application/x-www-form-urlencoded") {
+    throw new TypeError("Invalid IAM request.");
+  }
+  const action = body.get("Action");
+  const allowed = {
+    ListUsers: ["MaxItems", "Marker"],
+    ListAccessKeys: ["UserName", "MaxItems", "Marker"],
+    UpdateAccessKey: ["UserName", "AccessKeyId", "Status"],
+  }[action];
+  if (!Array.isArray(allowed) || body.get("Version") !== "2010-05-08" ||
+      [...body.keys()].some((k) => body.getAll(k).length !== 1 ||
+        !["Action", "Version", ...allowed].includes(k))) throw new TypeError("Invalid IAM scope.");
+  if (action === "ListUsers") return { kind: "iam-list-users", iam: { marker: body.get("Marker") || "" } };
+  const userName = body.get("UserName") || "";
+  if (action === "ListAccessKeys") return { kind: "iam-list-keys", iam: { userName, marker: body.get("Marker") || "" } };
+  return { kind: "iam-update-key", iam: { userName, keyId: body.get("AccessKeyId") || "", status: body.get("Status") || "" } };
 }

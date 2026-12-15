@@ -53,8 +53,8 @@ const attributes = {
   "#temperatureTrend": ["aria-label", "Steady"],
   "#surfaceTabs": ["aria-label", "Play area"],
   "#roundResult dt[aria-label=営業損失]": ["aria-label", "Sales loss"],
-  "#roundResult dt[aria-label=食材廃棄]": ["aria-label", "Food discarded"],
-  "#roundResult dt[aria-label=注文取消]": ["aria-label", "Orders cancelled"],
+  "#roundWasteLabel": ["aria-label", "Food discarded"],
+  "#roundCancelledLabel": ["aria-label", "Orders cancelled"],
   "#walletMeter": ["aria-label", "Loss budget remaining"],
   "#terminalDegrees": ["aria-label", "Current temperature inside the refrigerator"],
   ".scene": ["aria-label", "Simulated traffic map"],
@@ -97,7 +97,7 @@ export function applyGameLanguage(document, url) {
   lead.replaceChildren(
     "Someone changed the refrigerator's setting from 4°C to ",
     temperature,
-    ". Find the cause and fix it before the sushi spoils.",
+    ". Find and fix the cause before the sushi ingredients become unusable.",
   );
   return language;
 }

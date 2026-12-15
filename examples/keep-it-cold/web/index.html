@@ -18,7 +18,7 @@
    <div class="opening-action">
     <h2 id="openingTitle">冷蔵庫をハッキングから守れ！</h2>
     <div id="openingDescription">
-     <p>コンピューター制御の冷蔵庫が、4℃の設定から勝手に<strong>70℃</strong>へ変えられた！このままだと寿司ネタが腐っちゃう。原因を調べて、コンピューターを直して！</p>
+     <p>コンピューター制御の冷蔵庫が、4℃の設定から勝手に<strong>70℃</strong>へ変えられた！このままだと寿司ネタが使えなくなってしまう。原因を調べて、コンピューターを直して！</p>
     </div>
     <button id="startStory" class="primary" type="button" autofocus data-tip="演習を始めて、冷蔵庫の様子を見に行きます。">冷蔵庫を見に行く</button>
     <div id="practiceStartup" class="practice-startup" hidden>
@@ -154,8 +154,8 @@
    <div><dt aria-label="営業損失">💰</dt><dd id="roundCashLoss"></dd></div>
    <div><dt>演習得点</dt><dd id="roundScore"></dd></div>
    <div id="roundTimeMetric" hidden><dt>クリアタイム</dt><dd id="roundTime"></dd></div>
-   <div><dt aria-label="食材廃棄">🧊 ✕</dt><dd id="roundWaste"></dd></div>
-   <div><dt aria-label="注文取消">🧾 ✕</dt><dd id="roundCancelled"></dd></div>
+   <div><dt id="roundWasteLabel">🧊 廃棄</dt><dd id="roundWaste"></dd></div>
+   <div><dt id="roundCancelledLabel">🧾 注文取消</dt><dd id="roundCancelled"></dd></div>
   </dl>
   <section id="roundDebrief" class="round-debrief" aria-labelledby="debriefTitle" hidden>
    <h3 id="debriefTitle">何が起きた？</h3>

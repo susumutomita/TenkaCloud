@@ -3,7 +3,7 @@ import * as consoleUI from "./console-ui.js";
 import { consoleRequest, withPracticeInvocation } from "./console-mailbox.mjs";
 import { functionName } from "./console-contract.mjs";
 import { mountPracticeTools } from "./shared-mounts.mjs";
-import { assessRecoveryHandler, practiceProgress } from "./parity.mjs";
+import { practiceProgress, readVerifiedRecovery } from "./parity.mjs";
 import { attachSerialDisplay, mountSerialTerminal } from "./serial-display.mjs";
 
 const absolute=name=>new URL(name,import.meta.url).href;
@@ -12,12 +12,12 @@ const encoder=new TextEncoder();
 const shellFiles={
   fridge:`#!/bin/sh
 case "$1" in
-  cool|protect-storage|remove-temporary-grant|reopen) exec /tmp/guest-seed "$1";;
-  *) printf '%s\\n' 'fridge cool 4 | fridge protect-storage | fridge remove-temporary-grant | fridge reopen';;
+  cool|protect-storage|reopen) exec /tmp/guest-seed "$1";;
+  *) printf '%s\\n' 'fridge cool 4 | fridge protect-storage | fridge reopen';;
 esac
 `,
   "app.log":"[training] setpoint changed to 70 C.\n[training] Inventory search disabled after a recorded SQL injection incident. Compare app/index.py with the deployed source in the Lambda console.\n",
-  "aws-changes.log":"[training] S3 incident-report.txt contains training evidence, not an access key. Check the bucket public-access block.\n[training] A temporary inline policy remains on the training role.\n",
+  "aws-changes.log":"[training] S3 incident-report.txt identifies the affected IAM key. Check the bucket settings and the matching key status.\n",
 };
 const boot="ip link set lo up; mkdir -p /tmp/fridge/logs /tmp/fridge/bin /tmp/fridge/app; for f in simulator guest-health guest-seed console-op; do cp /mnt/$f /tmp/$f && chmod 700 /tmp/$f || exit; done; cp /mnt/fridge /tmp/fridge/bin/fridge && chmod 700 /tmp/fridge/bin/fridge && cp /mnt/app.log /mnt/aws-changes.log /tmp/fridge/logs/ && cp /mnt/starter-controller.py /tmp/fridge/app/index.py && chmod 444 /tmp/fridge/app/index.py || exit; printf '\\n%s\\n' PRACTICE_ASSETS_COPIED; export PATH=/tmp/fridge/bin:$PATH TERM=xterm; GOMAXPROCS=1 GOMEMLIMIT=350MiB /tmp/simulator -listen 127.0.0.1:4566 -token-file /tmp/keep-token >/tmp/sim.log 2>&1 & practice_pid=$!; practice_ready=no; for i in $(seq 1 100); do if ! kill -0 \"$practice_pid\" 2>/dev/null; then printf '\\n%s\\n' PRACTICE_SIM_EXITED; break; fi; if [ -s /tmp/keep-token ] && /tmp/guest-health >/tmp/health.log; then printf '\\n%s\\n' PRACTICE_SIM_RESPONDED; if /tmp/guest-seed; then /tmp/console-op --mailbox & cd /tmp/fridge; practice_ready=yes; printf '\\n%s\\n' PRACTICE_TOOLS_READY; else printf '\\n%s\\n' PRACTICE_SEED_FAILED; fi; break; fi; if [ $((i % 5)) -eq 0 ]; then if [ -s /tmp/health.log ]; then tail -n 3 /tmp/health.log; else echo 'guest health: waiting for token file'; fi; printf '\\n%s\\n' PRACTICE_SIM_WAIT; fi; sleep 3; done; if [ \"$practice_ready\" = no ]; then printf '\\n%s\\n' PRACTICE_START_FAILED; fi\n";
 function marker(vm,suffix,ms,{failed="",progress=()=>undefined,say=(ja)=>ja}={}) {
@@ -51,9 +51,9 @@ async function bytes(name,r){
     return data;
   }
   const data=new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-  if(data.length!==64557218)throw Error("Simulator size");
+  if(data.length!==74776738)throw Error("Simulator size");
   const sha=new Uint8Array(await crypto.subtle.digest("SHA-256",data));
-  if(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")!=="6278e23df2db65f4c9279f478346b1639b6ca9ba2e1295a2673e8abfa572056f")throw Error("Simulator hash");
+  if(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")!=="270a1ebe901460f696b7ca849baa90e794b9148d8ab1df51ba07d802e092fe9b")throw Error("Simulator hash");
   return data;
 }
 function runWorker(snapshot, event = { operation: "read-temperature", sampleC: 4 }) {
@@ -82,6 +82,7 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     memory_size:640*1024*1024,filesystem:{},autostart:true,disable_keyboard:true,disable_mouse:true,disable_speaker:true,
     cmdline:"tsc=reliable random.trust_cpu=on noapic nolapic console=ttyS0"});
   const startupSerial=attachSerialDisplay(vm,mounts.terminal);
+  const rawRequest=consoleRequest(vm,{ say });
   let terminal;
   try{
     onStartupProgress(say("ブラウザー内の環境を起動", "Starting the browser environment"),say("環境の応答を待っています", "Waiting for the environment"));
@@ -99,6 +100,12 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     await vm.create_file("/practice-start.sh",encoder.encode(boot));
     vm.serial0_send(". /mnt/practice-start.sh\n");
     await ready;
+    onStartupProgress(
+      say("コンソールとの接続を確認", "Checking the console connection"),
+      say("冷蔵庫から設定温度を読み取っています", "Reading the refrigerator setpoint"),
+    );
+    const firstReading=await(await rawRequest("/practice/device-setpoint")).json();
+    if (firstReading.Setpoint !== "70") throw Error("Invalid initial device reading");
     const [{Terminal},{FitAddon}]=await Promise.all([
       import("./xterm.mjs"),import("./xterm-fit.mjs"),
     ]);
@@ -128,7 +135,6 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     mounts.consoleRoot.remove();
     throw err;
   }
-  const rawRequest=consoleRequest(vm,{ say });
   let queue=Promise.resolve();
   const request=(path,options)=>{
     const reply=queue.then(()=>rawRequest(path,options));
@@ -156,15 +162,13 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   });
   const read=async()=>await(await request("/practice/recovery-snapshot")).json();
   return {
-    read,
+    readSetpoint:async()=>await(await request("/practice/device-setpoint")).json(),
     focusTerminal:terminal.focus,
     openConsole(){if(!closeConsole)closeConsole=mountConsole(mounts.consoleRoot,vm,()=>{status.textContent=say("この画面では演習用Lambdaを操作できます。", "This console shows the simulated Lambda and CloudWatch services.");},consoleInvoke);},
     async verify(){
-      const snapshot=await read();
-      const defense=await(await request("/practice/defense-readback")).json();
-      const proof=await assessRecoveryHandler(snapshot,runWorker);
-      const current=await read();
-      if(proof.revision!==current.RevisionId || snapshot.Setpoint!==current.Setpoint || snapshot.Mode!==current.Mode)throw Error("Revision changed");
+      const { current, proof, defense } = await readVerifiedRecovery(
+        read, async()=>await(await request("/practice/defense-readback")).json(), runWorker
+      );
       const o=proof.outcome;
       const progress=practiceProgress({
         ...defense,
@@ -175,8 +179,8 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
       if(!proof.inventorySearch && proof.telemetryForwarded)message=say("在庫検索がまだ復旧していません。Lambdaの在庫検索を確認してください。", "Inventory search is still down. Check the Lambda inventory query.");
       else if(!progress.app)message=say("厨房に計測が届いていません。設定温度とLambdaを確認してください。", "The kitchen has not received a reading. Check the temperature setting and Lambda.");
       else if(!progress.storage)message=say("S3のパブリックアクセスブロックが未設定です。", "S3 Block Public Access is not configured.");
-      else if(!progress.permissions)message=say("一時ポリシーが残っています。", "The temporary policy is still in place.");
-      else if(!progress.service)message=say("メンテナンスが解除されていません。", "Maintenance mode is still on.");
+      else if(!progress.permissions)message=say("調査記録のアクセスキーがIAMで無効になっているか確認してください。", "Check that the access key identified in the incident report is inactive in IAM.");
+      else if(!progress.service)message=say("冷却と防御の設定は確認できました。ターミナルで fridge reopen を実行し、復旧を確認してください。", "Cooling and defenses are verified. Run fridge reopen in the terminal, then verify again.");
       return {progress,target:Number(current.Setpoint),sample:o?.simulatedSampleC,message};
     },
     async stop(){
