@@ -3,7 +3,7 @@ import * as consoleUI from "./console-ui.js";
 import { consoleRequest, withPracticeInvocation } from "./console-mailbox.mjs";
 import { functionName } from "./console-contract.mjs";
 import { mountPracticeTools } from "./shared-mounts.mjs";
-import { assessRecoveryHandler, practiceProgress } from "./parity.mjs";
+import { practiceProgress, readVerifiedRecovery } from "./parity.mjs";
 import { attachSerialDisplay, mountSerialTerminal } from "./serial-display.mjs";
 
 const absolute=name=>new URL(name,import.meta.url).href;
@@ -166,11 +166,9 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     focusTerminal:terminal.focus,
     openConsole(){if(!closeConsole)closeConsole=mountConsole(mounts.consoleRoot,vm,()=>{status.textContent=say("この画面では演習用Lambdaを操作できます。", "This console shows the simulated Lambda and CloudWatch services.");},consoleInvoke);},
     async verify(){
-      const snapshot=await read();
-      const defense=await(await request("/practice/defense-readback")).json();
-      const proof=await assessRecoveryHandler(snapshot,runWorker);
-      const current=await read();
-      if(proof.revision!==current.RevisionId || snapshot.Setpoint!==current.Setpoint || snapshot.Mode!==current.Mode)throw Error("Revision changed");
+      const { current, proof, defense } = await readVerifiedRecovery(
+        read, async()=>await(await request("/practice/defense-readback")).json(), runWorker
+      );
       const o=proof.outcome;
       const progress=practiceProgress({
         ...defense,
@@ -182,7 +180,7 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
       else if(!progress.app)message=say("厨房に計測が届いていません。設定温度とLambdaを確認してください。", "The kitchen has not received a reading. Check the temperature setting and Lambda.");
       else if(!progress.storage)message=say("S3のパブリックアクセスブロックが未設定です。", "S3 Block Public Access is not configured.");
       else if(!progress.permissions)message=say("調査記録のアクセスキーがIAMで無効になっているか確認してください。", "Check that the access key identified in the incident report is inactive in IAM.");
-      else if(!progress.service)message=say("メンテナンスが解除されていません。", "Maintenance mode is still on.");
+      else if(!progress.service)message=say("冷却と防御の設定は確認できました。ターミナルで fridge reopen を実行し、復旧を確認してください。", "Cooling and defenses are verified. Run fridge reopen in the terminal, then verify again.");
       return {progress,target:Number(current.Setpoint),sample:o?.simulatedSampleC,message};
     },
     async stop(){

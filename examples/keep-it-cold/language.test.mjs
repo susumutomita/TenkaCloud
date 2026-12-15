@@ -21,6 +21,8 @@ test("English reaches the game shell, practice guide and simulator tools", () =>
   assert.equal(document.querySelector("#openingDescription strong").textContent, "70°C");
   assert.equal(document.querySelector("#practiceOpenTerminal").textContent, "Open the terminal");
   assert.ok(document.querySelector("#fridgeTab svg"));
+  assert.equal(document.querySelector("#roundWasteLabel").getAttribute("aria-label"), "Food discarded");
+  assert.equal(document.querySelector("#roundCancelledLabel").getAttribute("aria-label"), "Orders cancelled");
   const resultExit = document.querySelector("#roundResult #viewGameBoard");
   assert.equal(resultExit.textContent, "View the game board");
   assert.equal(resultExit.type, "submit");

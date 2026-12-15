@@ -59,3 +59,22 @@ export async function assessRecoveryHandler(snapshot, run) {
       first.readyForKitchenService === true && second.readyForKitchenService === true,
   };
 }
+
+export async function readVerifiedRecovery(readSnapshot, readDefense, run) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const snapshot = await readSnapshot();
+    const proof = await assessRecoveryHandler(snapshot, run);
+    // Query the live policies after the slower Lambda invocations. Changes that
+    // completed while the probes ran must not be graded from an older readback.
+    const defense = await readDefense();
+    const current = await readSnapshot();
+    if (snapshot.RevisionId !== current.RevisionId || snapshot.Setpoint !== current.Setpoint ||
+        snapshot.Mode !== current.Mode) continue;
+    if (typeof defense.storage?.publicAccessBlocked !== "boolean" ||
+        typeof defense.permissions?.incidentKeyInactive !== "boolean") {
+      throw new Error("Could not read live defense settings");
+    }
+    return { current, proof, defense };
+  }
+  throw new Error("Recovery settings changed during verification");
+}
