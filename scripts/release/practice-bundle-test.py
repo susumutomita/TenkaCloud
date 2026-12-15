@@ -149,42 +149,98 @@ cp "$ASSET" "$2"
             self.assertEqual(result.returncode, 1)
             self.assertIn(b"before changing the Pages selector", result.stderr)
 
-    def test_later_main_push_reconciles_the_exact_queued_source(self):
+    def test_main_reconciles_only_when_public_release_is_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             env = {**os.environ, "GIT_AUTHOR_NAME": "Fixture", "GIT_AUTHOR_EMAIL": "fixture@example.test",
                    "GIT_COMMITTER_NAME": "Fixture", "GIT_COMMITTER_EMAIL": "fixture@example.test",
-                   "GITHUB_OUTPUT": str(root / "output")}
+                   "GITHUB_OUTPUT": str(root / "output"), "FIXTURE": tmp,
+                   "PATH": f"{root}:{os.environ['PATH']}"}
             def git(*args):
                 return subprocess.check_output(["git", *args], cwd=root, env=env, text=True).strip()
+            def preflight(base, event="push", **extra):
+                (root / "output").write_text("")
+                return subprocess.run(["bash", str(here / "practice-preflight.sh"), event, base],
+                                      cwd=root, env={**env, **extra}, capture_output=True)
+            digest = "a" * 64
+            tag = f"keep-it-cold-practice-{digest}"
+            name = f"keep-it-cold-practice-inputs-{digest}.tar.gz"
+            metadata = {"tag_name": tag, "draft": False, "assets": [{
+                "name": name, "digest": f"sha256:{digest}", "size": 4, "state": "uploaded",
+                "browser_download_url": f"https://github.com/susumutomita/TenkaCloud/releases/download/{tag}/{name}",
+            }]}
+            (root / "metadata.json").write_text(json.dumps(metadata))
+            mock = root / "curl"
+            mock.write_text("""#!/bin/bash
+set -euo pipefail
+method=GET
+while [[ $# -gt 1 ]]; do
+  case $1 in
+    --head) method=HEAD ; shift ;;
+    --output) output=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+echo "$method $1" >> "$FIXTURE/network"
+case "$method $1" in
+  "GET https://api.github.com/"*) cat "$FIXTURE/metadata.json" >"$output"; printf %s "${REST_STATUS:-200}" ;;
+  "HEAD https://github.com/"*) printf %s "${CDN_STATUS:-200}" ;;
+  *) exit 99 ;; # A routine main push must not GET the asset.
+esac
+""")
+            mock.chmod(0o755)
             git("init", "-q")
+            git("commit", "-q", "--allow-empty", "-m", "base")
+            before = git("rev-parse", "HEAD")
             request = root / "scripts/release/practice-release-request.json"
             request.parent.mkdir(parents=True)
-            request.write_text(json.dumps({"expected": {"bytes": 4, "sha256": "a" * 64}}))
+            shutil.copyfile(here / "probe-public-practice-release.sh",
+                            request.with_name("probe-public-practice-release.sh"))
+            none = preflight(before)
+            self.assertEqual(none.returncode, 0, none.stderr.decode())
+            self.assertFalse((root / "network").exists())
+            self.assertEqual((root / "output").read_text(), "")
+            request.write_text(json.dumps({"expected": {"bytes": 4, "sha256": digest}}))
             git("add", str(request))
             git("commit", "-q", "-m", "approve exact release input")
             intended = git("rev-parse", "HEAD")
             (root / "unrelated.txt").write_text("A later push must not cancel the queued release.")
             git("add", "unrelated.txt")
             git("commit", "-q", "-m", "unrelated change")
-            result = subprocess.run(["bash", str(here / "practice-preflight.sh"), "push", intended],
-                                    cwd=root, env=env, capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr.decode())
-            self.assertEqual((root / "output").read_text(), f"revision={intended}\n")
+            ready = preflight(intended)
+            self.assertEqual(ready.returncode, 0, ready.stderr.decode())
+            self.assertEqual((root / "output").read_text(), "")
+            self.assertEqual([line.split()[0] for line in (root / "network").read_text().splitlines()],
+                             ["GET", "HEAD"])
+            for unavailable in ({"REST_STATUS": "404"}, {"CDN_STATUS": "404"}):
+                reply = preflight(intended, **unavailable)
+                self.assertEqual(reply.returncode, 0, reply.stderr.decode())
+                self.assertEqual((root / "output").read_text(), f"revision={intended}\n")
+            for uncertain in ({"REST_STATUS": "403"}, {"REST_STATUS": "429"}, {"REST_STATUS": "502"},
+                              {"CDN_STATUS": "403"}, {"CDN_STATUS": "503"}):
+                self.assertNotIn(preflight(intended, **uncertain).returncode, (0, 44))
+                self.assertEqual((root / "output").read_text(), "")
+            (root / "metadata.json").write_text(json.dumps({**metadata, "immutable": False}))
+            self.assertNotEqual(preflight(intended).returncode, 0)
+            self.assertEqual((root / "output").read_text(), "")
+            (root / "metadata.json").write_text("not JSON")
+            self.assertNotEqual(preflight(intended).returncode, 0)
+            self.assertEqual((root / "output").read_text(), "")
+            metadata["assets"][0]["digest"] = "sha256:" + "b" * 64
+            (root / "metadata.json").write_text(json.dumps(metadata))
+            self.assertNotEqual(preflight(intended).returncode, 0)
+            self.assertEqual((root / "output").read_text(), "")
 
-            # A proposed replacement must not drop the queued source before
-            # its predecessor is obtainable via the public release URL.
-            mock = root / "curl"
-            mock.write_text("#!/bin/bash\nexit 22\n")
-            mock.chmod(0o755)
+            # Superseding a request still requires verifying full public bytes.
             shutil.copyfile(here / "verify-public-practice-asset.sh",
                             request.with_name("verify-public-practice-asset.sh"))
             request.write_text(json.dumps({"expected": {"bytes": 4, "sha256": "b" * 64}}))
             git("add", str(request))
             git("commit", "-q", "-m", "replace release request")
-            reply = subprocess.run(["bash", str(here / "practice-preflight.sh"), "pull_request", intended],
-                                   cwd=root, env={**env, "PATH": f"{root}:{env['PATH']}"}, capture_output=True)
-            self.assertEqual(reply.returncode, 22, reply.stderr.decode())
+            reply = preflight(intended, "pull_request")
+            self.assertEqual(reply.returncode, 99, reply.stderr.decode())
+            self.assertIn("tests=true\n", (root / "output").read_text())
+            self.assertTrue((root / "network").read_text().splitlines()[-1].startswith("GET https://github.com/"))
 
     def test_example_requires_reviewed_pins(self):
         path = here / "practice-release-request.example.json"

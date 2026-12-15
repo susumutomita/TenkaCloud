@@ -17,13 +17,21 @@ git cat-file -e "$base^{commit}"
 # A newer main push may replace a pending workflow run. Reconcile the
 # committed request on any later push, not only the push that introduced it.
 if [[ "$event" == push && -f "$receipt" ]]; then
-  jq -e '.expected != null' "$receipt" >/dev/null
-  revision=$(git log -1 --first-parent --full-history --format=%H HEAD -- "$receipt")
-  [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
-  git show "$revision:$receipt" | cmp -s "$receipt" -
-  printf 'revision=%s\n' "$revision" >> "${GITHUB_OUTPUT:?}"
+  if bash scripts/release/probe-public-practice-release.sh "$receipt"; then
+    echo 'The reviewed archive is already public; no release job is needed.'
+  else
+    status=$?
+    [[ "$status" == 44 ]] || exit "$status"
+    revision=$(git log -1 --first-parent --full-history --format=%H HEAD -- "$receipt")
+    [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+    git show "$revision:$receipt" | cmp -s "$receipt" -
+    printf 'revision=%s\n' "$revision" >> "${GITHUB_OUTPUT:?}"
+  fi
 fi
 change=$(git diff --name-only "$base" HEAD -- "$receipt" "$selector")
+if [[ -n $(git diff --name-only "$base" HEAD -- scripts/release "$selector" .github/workflows/ci.yml) ]]; then
+  printf 'tests=true\n' >> "${GITHUB_OUTPUT:?}"
+fi
 has() {
   grep -Fxq -- "$1" <<<"$change"
 }
