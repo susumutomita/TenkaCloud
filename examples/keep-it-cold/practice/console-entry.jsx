@@ -17,6 +17,7 @@ import CloudWatchLogsView from "../src/cloudwatch-logs.jsx";
 import ConsoleHome from "../src/console-home.jsx";
 import GlobalNavigation from "../src/global-navigation.jsx";
 import { LocaleProvider, useLocale } from "../src/i18n.jsx";
+import IAMAccessView from "../src/iam-access.jsx";
 import LambdaView from "../src/lambda.jsx";
 import S3Settings from "../src/s3-settings.jsx";
 import { practiceBucket } from "./console-contract.mjs";
@@ -26,6 +27,7 @@ const region = "ap-northeast-1";
 // Expose only mounted views supported by the exercise mailbox, never the full guest catalog.
 const capabilities = Object.freeze({
   services: Object.freeze({
+    iam: Object.freeze({}),
     lambda: Object.freeze({}),
     logs: Object.freeze({}),
     s3: Object.freeze({}),
@@ -49,7 +51,7 @@ function PracticeConsole({ request, onBlockedAction }) {
   function navigate(target) {
     // Home uses the parent product; a Logs search result uses its child route.
     const next = target === "cloudwatch" ? "logs" : target;
-    if (saving || s3Busy || !["home", "lambda", "logs", "s3"].includes(next)) return;
+    if (saving || s3Busy || !["home", "lambda", "logs", "s3", "iam"].includes(next)) return;
     if (next === "lambda") setLambdaOpened(true);
     if (next === "logs") setLogsOpened(true);
     if (next === "s3") setS3Opened(true);
@@ -94,6 +96,11 @@ function PracticeConsole({ request, onBlockedAction }) {
           embedded
         />
       </section>
+      {service === "iam" && (
+        <section aria-label="IAM" data-practice-view="iam" tabIndex={-1}>
+          <IAMAccessView request={request} onBack={() => navigate("home")} />
+        </section>
+      )}
       {logsOpened && (
         <section
           aria-label="CloudWatch Logs"
@@ -167,6 +174,7 @@ function S3Workspace({ request, onBusy, onHome }) {
   const [bucket, setBucket] = React.useState("");
   const [tab, setTab] = React.useState("objects");
   const [objects, setObjects] = React.useState(null);
+  const [incident, setIncident] = React.useState("");
   const [reading, setReading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -207,6 +215,7 @@ function S3Workspace({ request, onBusy, onHome }) {
     setBucket(name);
     setTab("objects");
     setObjects(null);
+    setIncident("");
     void runRead(`/${name}?list-type=2`, setObjects);
   }
 
@@ -313,11 +322,26 @@ function S3Workspace({ request, onBusy, onHome }) {
                       {objects !== null ? ` (${objects.count})` : ""}
                     </Header>
                     {objects?.count === 0 && <p>{t("No objects", "オブジェクトがありません")}</p>}
+                    {incident && <pre>{incident}</pre>}
                     {!!objects?.names?.length && (
                       <Table
                         items={objects.names}
                         columnDefinitions={[
-                          { id: "key", header: t("Key", "キー"), cell: (name) => name },
+                          {
+                            id: "key",
+                            header: t("Key", "キー"),
+                            cell: (name) => (
+                              <Button
+                                variant="inline-link"
+                                disabled={busy}
+                                onClick={() =>
+                                  runRead(`/${bucket}/incident-report.txt`, setIncident)
+                                }
+                              >
+                                {name}
+                              </Button>
+                            ),
+                          },
                         ]}
                       />
                     )}

@@ -44,8 +44,8 @@ function operationResponse(kind, { status, body }, say) {
     throw new Error("NoSuchPublicAccessBlockConfiguration: no configuration");
   }
   if (status >= 400) throw new Error(say(`演習コンソールの操作を完了できませんでした（${status}）。`, `The practice console could not complete the operation (${status}).`));
-  if (kind === "s3-read") {
-    if (typeof body !== "string") throw new Error(say("S3の応答が不正です。", "Invalid S3 response."));
+  if (kind === "s3-read" || kind.startsWith("iam-")) {
+    if (typeof body !== "string") throw new Error(say("コンソールの応答が不正です。", "Invalid console response."));
     return new Response(body, { status, headers: { "Content-Type": "application/xml" } });
   }
   return new Response(status === 204 ? null : JSON.stringify(body), {

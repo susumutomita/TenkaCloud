@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/exerciselogs"
+	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/incidentevidence"
 )
 
 type publicAccessBlock struct {
@@ -32,6 +33,8 @@ func (b *publicAccessBlock) allBlocked() bool {
 func storageRequest(o operation) (method, path string, body []byte, ok bool, err error) {
 	const bucket = "/" + exerciseBucket
 	switch o.Kind {
+	case "s3-incident":
+		method, path = http.MethodGet, bucket+"/incident-report.txt"
 	case "s3-list":
 		method, path = http.MethodGet, "/"
 	case "s3-objects":
@@ -54,7 +57,7 @@ func storageRequest(o operation) (method, path string, body []byte, ok bool, err
 }
 
 // Only fixed S3 control-plane operations against the exercise bucket cross
-// this bridge. Object contents, policies, credentials and arbitrary paths do not.
+// this bridge, plus the exact synthetic incident note. No arbitrary object reads.
 func performStorage(o operation, client *http.Client, token, method, path string, body []byte) (int, []byte, error) {
 	req, err := http.NewRequest(method, endpoint+path, bytes.NewReader(body))
 	if err != nil {
@@ -131,6 +134,12 @@ func performStorage(o operation, client *http.Client, token, method, path string
 			}
 		}
 		result = map[string]any{"count": len(names), "names": names}
+	case "s3-incident":
+		id, err := readIncidentKeyID()
+		if err != nil || string(data) != incidentevidence.Report(id) {
+			return 502, nil, errSnapshot
+		}
+		result = string(data)
 	case "s3-read":
 		var settings publicAccessBlock
 		if xml.Unmarshal(data, &settings) != nil || !settings.complete() {

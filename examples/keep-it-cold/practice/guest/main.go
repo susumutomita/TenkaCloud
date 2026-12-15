@@ -32,13 +32,17 @@ var revision = regexp.MustCompile("^[A-Za-z0-9_-]{1,128}$")
 var errOperation = errors.New("unsupported practice operation")
 
 type operation struct {
-	Kind     string             `json:"kind"`
-	Revision string             `json:"revision,omitempty"`
-	Source   string             `json:"source,omitempty"`
-	Block    *publicAccessBlock `json:"block,omitempty"`
+	Kind     string              `json:"kind"`
+	Revision string              `json:"revision,omitempty"`
+	Source   string              `json:"source,omitempty"`
+	IAM      *iamAccessOperation `json:"iam,omitempty"`
+	Block    *publicAccessBlock  `json:"block,omitempty"`
 }
 
 func operationRequest(o operation) (string, string, []byte, error) {
+	if _, ok, err := iamAccessQuery(o); ok {
+		return http.MethodPost, "/", nil, err
+	}
 	if method, path, body, ok, err := storageRequest(o); ok {
 		return method, path, body, err
 	}
@@ -51,7 +55,7 @@ func operationRequest(o operation) (string, string, []byte, error) {
 			return "", "", nil, errOperation
 		}
 		return http.MethodPost, "/", nil, nil
-	case "list", "configuration", "source", "recovery-snapshot", "defense-readback":
+	case "list", "configuration", "source", "recovery-snapshot", "device-setpoint", "defense-readback":
 		if o.Revision != "" || o.Source != "" {
 			return "", "", nil, errOperation
 		}
@@ -116,6 +120,12 @@ func allowOnlyPracticeFunction(data []byte) ([]byte, error) {
 }
 
 func perform(o operation, client *http.Client, token string) (int, []byte, error) {
+	if query, ok, err := iamAccessQuery(o); ok {
+		if err != nil {
+			return 400, nil, err
+		}
+		return performIAMAccess(client, token, query)
+	}
 	if method, path, body, ok, err := storageRequest(o); ok {
 		if err != nil {
 			return 400, nil, err
@@ -127,6 +137,12 @@ func perform(o operation, client *http.Client, token string) (int, []byte, error
 			return 400, nil, err
 		}
 		return defenseReadback(client, token)
+	}
+	if o.Kind == "device-setpoint" {
+		if _, _, _, err := operationRequest(o); err != nil {
+			return 400, nil, err
+		}
+		return currentSetpoint(client, token)
 	}
 	if o.Kind == "recovery-snapshot" {
 		if _, _, _, err := operationRequest(o); err != nil {

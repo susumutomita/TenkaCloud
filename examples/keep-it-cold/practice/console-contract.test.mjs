@@ -116,3 +116,16 @@ test("S3 console uses native-shaped reads and only sends the selected bucket's f
   assert.throws(() => consoleOperation(path, { method: "DELETE" }));
   assert.throws(() => consoleOperation(path, { ...put, body: xml.replace("<IgnorePublicAcls>false</IgnorePublicAcls>", "") }));
 });
+
+test("IAM console submits only typed access-key metadata operations", () => {
+  const headers = { "X-Simulator-Service": "iam", "Content-Type": "application/x-www-form-urlencoded" };
+  const post = (fields) => consoleOperation("/", {method:"POST", headers,
+    body:new URLSearchParams({Version:"2010-05-08",...fields})});
+  assert.deepEqual(post({Action:"ListUsers"}), {kind:"iam-list-users",iam:{marker:""}});
+  assert.deepEqual(post({Action:"ListAccessKeys",UserName:"tc-keep-it-cold-operations",Marker:"next"}),
+    {kind:"iam-list-keys",iam:{userName:"tc-keep-it-cold-operations",marker:"next"}});
+  assert.deepEqual(post({Action:"UpdateAccessKey",UserName:"tc-keep-it-cold-operations",AccessKeyId:"SIMK0123456789ABCDEF",Status:"Inactive"}),
+    {kind:"iam-update-key",iam:{userName:"tc-keep-it-cold-operations",keyId:"SIMK0123456789ABCDEF",status:"Inactive"}});
+  assert.throws(() => post({Action:"CreateAccessKey",UserName:"tc-keep-it-cold-operations"}));
+  assert.throws(() => post({Action:"UpdateAccessKey",UserName:"tc-keep-it-cold-operations",SecretAccessKey:"not-accepted"}));
+});

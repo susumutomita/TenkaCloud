@@ -14,7 +14,7 @@ function recovered() {
       readyForKitchenService: true,
     },
     storage: { publicAccessBlocked: true },
-    permissions: { emergencyGrantActive: false },
+    permissions: { incidentKeyInactive: true },
   };
 }
 
@@ -43,7 +43,8 @@ test("checks all required repair readbacks, current Lambda revision and live ser
     (p) => { p.handler.readyForKitchenService = false; },
     (p) => { p.handler.sampleForwarded = false; },
     (p) => { p.handler.inventorySearch = false; },
-    (p) => { p.permissions.emergencyGrantActive = true; },
+    (p) => { p.permissions.incidentKeyInactive = false; },
+    (p) => { p.permissions = { emergencyGrantActive: false }; },
     (p) => { p.storage.publicAccessBlocked = false; },
   ]) {
     const candidate = recovered();

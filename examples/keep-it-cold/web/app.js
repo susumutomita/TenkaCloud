@@ -58,6 +58,7 @@ function selectSurface(name, focus = false) {
     cloudVisited = true;
     if (practiceMode) practiceSession?.openConsole();
   }
+  if (practiceMode && name === "fridge" && !practiceWork) void syncPracticeSetpoint();
   if (practiceMode) renderPracticeGuide();
   else renderGuide();
 }
@@ -562,6 +563,27 @@ function updatePracticeSetpoint(snapshot) {
   if (target !== state.target) render({ ...state, target, appTarget: target });
 }
 
+let setpointInFlight = false;
+async function syncPracticeSetpoint() {
+  const session = practiceSession;
+  if (!session || setpointInFlight || practiceWork || !playing()) return;
+  setpointInFlight = true;
+  try {
+    const snapshot = await session.readSetpoint();
+    if (session !== practiceSession || practiceWork || !playing()) return;
+    updatePracticeSetpoint(snapshot);
+  } catch (error) {
+    if (session !== practiceSession) return;
+    console.warn("Could not read the practice refrigerator setpoint", error);
+    tag(
+      "practiceEvidence",
+      say("設定温度を読み取れませんでした。", "Could not read the device setpoint."),
+    );
+  } finally {
+    setpointInFlight = false;
+  }
+}
+
 async function launchPractice() {
   if (practiceWork) return;
   practiceWork = true;
@@ -581,7 +603,6 @@ async function launchPractice() {
     say("起動を開始", "Startup started"),
     say("演習環境を読み込んでいます", "Loading the exercise"),
   );
-  let sampleInFlight = false;
   try {
     await previousSession?.stop();
     const path = new URL("shared-practice.mjs", new URL(practiceHref, location.href));
@@ -606,27 +627,10 @@ async function launchPractice() {
     );
     if (result.open) result.close();
     render({ ...advanceGame(fresh(), "start"), practice: true, awaitingSample: true });
-    const pulse = async () => {
+    const pulse = () => {
       if (practiceWork || state.phase !== "running") return;
       render(advanceGame(state, "tick"));
-      if (
-        sampleInFlight ||
-        state.t % 3 !== 0 ||
-        !q("cloudPanel").hidden ||
-        state.phase !== "running"
-      )
-        return;
-      const session = practiceSession;
-      sampleInFlight = true;
-      try {
-        const snapshot = await session.read();
-        if (session !== practiceSession || practiceWork || state.phase !== "running") return;
-        updatePracticeSetpoint(snapshot);
-      } catch {
-        // No fresh reading: retain the prior state, never infer a repair.
-      } finally {
-        sampleInFlight = false;
-      }
+      if (state.t % 3 === 0 && q("cloudPanel").hidden) void syncPracticeSetpoint();
     };
     practiceTimer = setInterval(() => void pulse(), TICK_MS);
     startup.finish(true);

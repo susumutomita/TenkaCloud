@@ -9,6 +9,31 @@ import (
 	"testing"
 )
 
+func TestDeviceSetpointDoesNotReadLambda(t *testing.T) {
+	calls := 0
+	client := &http.Client{Transport: tripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.Host != "127.0.0.1:4566" || r.URL.Path != "/" ||
+			r.Method != http.MethodPost || r.Header.Get("X-Amz-Target") != "AmazonSSM.GetParameters" ||
+			r.Header.Get("X-Simulator-Token") != "fixture" {
+			t.Fatal("unexpected setpoint read scope")
+		}
+		b := `{"Parameters":[{"Name":"` + setpointName + `","Value":"4"},{"Name":"` + modeName + `","Value":"maintenance"}]}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(b))}, nil
+	})}
+	required := replyFor(strings.NewReader(`{"kind":"device-setpoint"}`), client, func() (string, error) { return "fixture", nil })
+	if required.Status != 200 || string(required.Body) != `{"Setpoint":"4"}` || calls != 1 {
+		t.Fatalf("got %d, %s, %d calls", required.Status, required.Body, calls)
+	}
+	blocked := replyFor(strings.NewReader(`{"kind":"device-setpoint","source":"not allowed"}`), client, func() (string, error) {
+		t.Fatal("unexpected authorization lookup")
+		return "", nil
+	})
+	if blocked.Status != 400 {
+		t.Fatalf("unexpected status: %d", blocked.Status)
+	}
+}
+
 func TestRecoverySnapshotUsesOnlyPinnedReadOperations(t *testing.T) {
 	source, err := os.ReadFile("seed/controller.py")
 	if err != nil {

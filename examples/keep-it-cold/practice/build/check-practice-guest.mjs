@@ -99,7 +99,9 @@ try {
   assert.equal(source.Source,starter.toString());
   const initial=await read("/practice/recovery-snapshot");
   assert.equal(initial.Setpoint,"70");
+  assert.deepEqual(await read("/practice/device-setpoint"), {Setpoint:"70"});
   await shell("fridge cool 4");
+  assert.deepEqual(await read("/practice/device-setpoint"), {Setpoint:"4"});
   assert.equal((await read("/practice/recovery-snapshot")).Setpoint,"4");
   const cooled=await logs("app.log");
   assert.equal(cooled.length,app.length+1);
@@ -141,7 +143,7 @@ try {
   assert.deepEqual(await logs("app.log"),cooled);
   console.log("PASS: scoped Test tab runs the saved revision without changing exercise state");
   const first=await read("/practice/defense-readback");
-  assert.equal(first.permissions.emergencyGrantActive,true);
+  assert.equal(first.permissions.incidentKeyInactive,false);
   assert.equal(first.storage.publicAccessBlocked,false);
   const bucket = "tc-keep-it-cold-defense-browser-retained";
   const s3 = `/${bucket}?publicAccessBlock`;
@@ -160,10 +162,26 @@ try {
   await saveBlock([true, true, true, true]);
   assert.equal((await read("/practice/defense-readback")).storage.publicAccessBlocked,true);
   console.log("PASS: console-style S3 ListBuckets, ListObjectsV2, and mixed/full block saves; recovery reads the same native state");
-  await shell("fridge remove-temporary-grant");
+  assert.equal((await read("/practice/defense-readback")).permissions.incidentKeyInactive,false);
+  const report=await read(`/${bucket}/incident-report.txt`);
+  const owner=/^IAM user: ([A-Za-z0-9-]+)$/m.exec(report)?.[1];
+  const key=/^Access key ID: (SIMK[A-F0-9]{16})$/m.exec(report)?.[1];
+  assert.ok(owner && key);
+  const iam=async(Action,fields)=>(await request("/",{method:"POST",headers:{
+    "X-Simulator-Service":"iam","Content-Type":"application/x-www-form-urlencoded",
+  },body:new URLSearchParams({Action,Version:"2010-05-08",...fields})})).text();
+  assert.match(await iam("ListUsers",{}), new RegExp(`<UserName>${owner}</UserName>`));
+  const keys=Array.from((await iam("ListAccessKeys",{UserName:owner})).matchAll(/<AccessKeyId>(SIMK[A-F0-9]{16})<\/AccessKeyId>/g),m=>m[1]);
+  assert.equal(keys.length,2);
+  assert.ok(keys.includes(key));
+  await iam("UpdateAccessKey",{UserName:owner,AccessKeyId:keys.find((id)=>id!==key),Status:"Inactive"});
+  assert.equal((await read("/practice/defense-readback")).permissions.incidentKeyInactive,false);
+  await iam("UpdateAccessKey",{UserName:owner,AccessKeyId:key,Status:"Inactive"});
+  assert.equal((await read("/practice/defense-readback")).permissions.incidentKeyInactive,true);
+  console.log("PASS: S3 evidence matches the IAM key; closing S3 or deactivating a different key does not pass");
   await shell("fridge reopen");
   const changes=await logs("aws-changes.log");
-  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),["[Lambda]","[S3]","[S3]","[IAM]","[SSM]"]);
+  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),["[Lambda]","[S3]","[S3]","[IAM]","[IAM]","[SSM]"]);
   console.log("PASS: CloudWatch Logs and terminal share Lambda save, S3/IAM changes and reopen events");
   const final=await read("/practice/recovery-snapshot");
   const defense=await read("/practice/defense-readback");

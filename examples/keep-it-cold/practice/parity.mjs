@@ -10,7 +10,7 @@ export function practiceProgress(evidence) {
     s.handler?.telemetryForwarded === true &&
     s.handler?.inventorySearch === true;
   const storage = s.storage?.publicAccessBlocked === true;
-  const permissions = s.permissions?.emergencyGrantActive === false;
+  const permissions = s.permissions?.incidentKeyInactive === true;
   const service =
     app &&
     storage &&
