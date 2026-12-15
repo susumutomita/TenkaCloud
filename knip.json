@@ -52,6 +52,7 @@
         "scripts/local-host/tests/run.ts",
         "scripts/problem-pack/main.ts",
         "scripts/release/host-candidate.ts",
+        "scripts/release/verify-practice-pack.ts",
         "scripts/cloud-hosting/main.ts",
         "scripts/cloud-hosting/launcher-check.ts"
       ],

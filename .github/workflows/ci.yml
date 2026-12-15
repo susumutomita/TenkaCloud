@@ -52,6 +52,8 @@ jobs:
   # prose, formatting, and the repo-root script tests. Together ~25s, so they share one leg.
   gates:
     runs-on: ubuntu-latest
+    outputs:
+      practice-release: ${{ steps.practice-release-order.outputs.request }}
     steps:
       - name: Check out the code
         # actions/checkout v4.3.1
@@ -60,6 +62,16 @@ jobs:
           fetch-depth: 0
 
       - uses: $/.github/actions/bun-install
+
+      - name: Check practice release order and produce the proposed receipt
+        id: practice-release-order
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/release/practice-preflight.sh "$EVENT" "$BASE"
+
+      - name: Verify practice release tooling locally
+        run: python3 -B scripts/release/practice-bundle-test.py
 
       - name: Prepare offline platform catalog fixtures
         run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
@@ -283,3 +295,38 @@ jobs:
             exit 1
           fi
           echo "every gate succeeded"
+
+  practice-release:
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'susumutomita/TenkaCloud' &&
+      needs.gates.outputs.practice-release == 'true'
+    needs: [ci, gates]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: keep-it-cold-practice-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24.22.1"
+      - uses: oven-sh/setup-bun@v2.0.2
+        with:
+          bun-version: "1.4.4"
+      - name: Reproduce the approved archive
+        run: |
+          jq -e '.expected != null' scripts/release/practice-release-request.json >/dev/null
+          python3 scripts/release/practice-bundle.py \
+            scripts/release/practice-release-request.json "$RUNNER_TEMP/practice-output"
+      - name: Publish with the job token and verify the public asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/release/publish-practice-bundle.sh "$RUNNER_TEMP/practice-output" \
+            scripts/release/practice-release-request.json

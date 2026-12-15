@@ -1,0 +1,14 @@
+{
+  "base": {
+    "suffix": "3420d7e",
+    "bytes": 242761605,
+    "sha256": "506283518ac265f3840d8eee85700252b7901be868829303b32961503b4c962a"
+  },
+  "simulator": {
+    "commit": "3420d7e19b31cf71cd89efddb62e93a51f8df379",
+    "sourceSha256": "5177802c4748c7a5f9708deffa317d4e053acdcadf9c6a89008bdfc791320065",
+    "binarySha256": "270a1ebe901460f696b7ca849baa90e794b9148d8ab1df51ba07d802e092fe9b",
+    "binaryBytes": 74776738
+  },
+  "expected": null
+}
