@@ -4,6 +4,8 @@ set -Eeuo pipefail
 repository=susumutomita/TenkaCloud
 [[ ${GITHUB_REPOSITORY:-} == "$repository" && ${GITHUB_REF:-} == refs/heads/main ]]
 [[ ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_SHA:-} =~ ^[0-9a-f]{40}$ ]]
+source=${3:-$GITHUB_SHA}
+[[ $source =~ ^[0-9a-f]{40}$ ]]
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 input=${1:?Verified package directory required}
@@ -14,9 +16,6 @@ bytes=$(jq -er '.expected.bytes | select(type == "number")' "$request")
 tag=keep-it-cold-practice-$digest
 name=keep-it-cold-practice-inputs-$digest.tar.gz
 asset=$input/$name
-[[ -f $asset && ! -L $asset && $(stat -c %s "$asset") == "$bytes" ]]
-printf '%s  %s\n' "$digest" "$asset" | sha256sum --check
-
 # The tagged-release endpoint is public-only. List with the authorized
 # publisher instead so incomplete drafts are also visible. Failed reads are
 # never treated as absence.
@@ -42,14 +41,22 @@ assert_asset() {
 
 if release_lookup; then
   assert_asset
+  if jq -e '.draft == false' "$work/release.json" >/dev/null; then
+    bash "$(dirname -- "${BASH_SOURCE[0]}")/verify-public-practice-asset.sh" "$request" || exit 1
+    exit 0
+  fi
+  [[ $input != --probe ]] || exit 44
   if jq -e '.draft == true' "$work/release.json" >/dev/null; then
-    jq -e --arg commit "$GITHUB_SHA" '.target_commitish == $commit' "$work/release.json" >/dev/null
+    jq -e --arg commit "$source" '.target_commitish == $commit' "$work/release.json" >/dev/null
     gh release edit "$tag" --repo "$repository" --draft=false --latest=false
   fi
 else
   [[ $? == 44 ]]
+  [[ $input != --probe ]] || exit 44
+  [[ -f $asset && ! -L $asset && $(stat -c %s "$asset") == "$bytes" ]]
+  printf '%s  %s\n' "$digest" "$asset" | sha256sum --check
   gh release create "$tag" "$asset" --repo "$repository" --draft --latest=false \
-    --target "$GITHUB_SHA" --title "Keep It Cold practice assets (${digest:0:12})" \
+    --target "$source" --title "Keep It Cold practice assets (${digest:0:12})" \
     --notes "CI-built browser practice archive with its corresponding sources. SHA-256: $digest"
   release_lookup
   assert_asset
@@ -59,9 +66,4 @@ fi
 release_lookup
 jq -e '.draft == false' "$work/release.json" >/dev/null
 assert_asset
-url=https://github.com/$repository/releases/download/$tag/$name
-curl -qfsSL --proto '=https' --proto-redir '=https' --max-redirs 5 --connect-timeout 15 \
-  --max-time 240 --retry 3 --retry-max-time 240 --max-filesize "$bytes" --output "$work/public.tar.gz" "$url"
-[[ $(stat -c %s "$work/public.tar.gz") == "$bytes" ]]
-printf '%s  %s\n' "$digest" "$work/public.tar.gz" | sha256sum --check
-printf 'Verified public Pages input: %s\n' "$url"
+bash "$(dirname -- "${BASH_SOURCE[0]}")/verify-public-practice-asset.sh" "$request"
