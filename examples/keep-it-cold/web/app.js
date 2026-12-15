@@ -662,6 +662,7 @@ function applyPracticeEvidence(evidence) {
     bucketPrivate: storage,
     awaitingSample: !app,
     verified: service,
+    practiceEvidenceChecked: true,
     sample: app ? { temp: evidence.sample, t: state.t } : state.sample,
     incident: { title, kind: service ? "good" : "info" },
   };
@@ -1062,13 +1063,19 @@ function showResult(s) {
   tag("roundTime", info.clearTime ?? "");
   q("roundDebrief").hidden = practiceMode;
   q("debriefNotReached").hidden = s.checkpoints.some((entry) => entry.stage === "automation");
+  tag("roundWasteLabel", say("🧊 廃棄", "🧊 Discarded"));
+  tag("roundCancelledLabel", say("🧾 注文取消", "🧾 Cancelled"));
   tag("roundWaste", say(`${s.lost}食分`, String(s.lost)));
   tag("roundCancelled", say(`${s.missed}食`, String(s.missed)));
   q("roundChecks").replaceChildren(
-    ...info.checks.map(([label, ok]) => {
+    ...info.checks.map(([label, ok], index) => {
       const n = document.createElement("li");
-      n.textContent = (ok ? say("完了：", "Done: ") : say("未完了：", "Not done: ")) + label;
-      n.dataset.tone = ok ? "good" : "bad";
+      const unchecked = info.practiceUnchecked && index < info.checks.length - 1;
+      let status = say("未完了：", "Not done: ");
+      if (unchecked) status = say("未確認：", "Not verified: ");
+      else if (ok) status = say("完了：", "Done: ");
+      n.textContent = status + label;
+      if (!unchecked) n.dataset.tone = ok ? "good" : "bad";
       return n;
     }),
   );
