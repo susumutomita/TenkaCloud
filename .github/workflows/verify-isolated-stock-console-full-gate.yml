@@ -1,0 +1,30 @@
+name: Full native gate for the exact stock console candidate
+on:
+  push:
+    branches: ['verify/913-stock-console-full-gate']
+    paths: ['.github/workflows/verify-isolated-stock-console-full-gate.yml']
+permissions:
+  contents: read
+jobs:
+  exact-before-commit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: susumutomita/TenkaCloudSimulator
+          ref: 'd9915e7c2f31039caf224a108319a5bf12bd18ab'
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Run unchanged before-commit on the verified tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'd9915e7c2f31039caf224a108319a5bf12bd18ab'
+          test "$(git rev-parse 'HEAD^{tree}')" = '86350808f1266070fa2a8569c0b82fb9a9825224'
+          test -z "$(git status --porcelain --untracked-files=no)"
+          PYTHONUNBUFFERED=1 make before-commit
+          test -z "$(git status --porcelain --untracked-files=no)"
