@@ -64,8 +64,10 @@ jobs:
           let guest, view;
           try {
             guest=await startArm64Guest({createKernel,distro:"/keep-it-cold/arm64-image",files:{}});
-            const init=await guest.command("/bin/sh",["-ec","useradd -m -s /bin/sh practice; install -d -o practice -g practice /tmp/fridge"]);
-            if(init.exitCode!==0)throw Error("synthetic fixture initialization failed");
+            for (const [path, args] of [["/usr/sbin/useradd",["--create-home","--shell","/bin/sh","practice"]],["/usr/bin/install",["-d","-o","practice","/tmp/fridge"]]]) {
+              const result=await guest.command(path,args);
+              if(result.exitCode!==0)throw Error("synthetic fixture initialization failed at "+path+": "+result.stderr);
+            }
             view=await mountArm64Terminal(document,guest,document.querySelector("#boot"),{Terminal,FitAddon,onError:e=>{out.textContent="FAIL "+e.message;}});
             document.body.addEventListener("verification-stop",()=>void view.stop().then(()=>guest.stop()));
             out.textContent="READY";
