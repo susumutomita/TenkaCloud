@@ -2,6 +2,14 @@ import { createArm64ConsoleLauncher } from "./arm64-console-lifecycle.mjs";
 
 const frameURL = new URL("arm64-console.html", import.meta.url);
 
+// Pages serves .html files at their exact extensionless URL; generic
+// static servers can serve the original URL. Trust no other navigation.
+export function matchesConsoleFrameURL(actual, expected) {
+  const canonical = new URL(expected);
+  canonical.pathname = canonical.pathname.replace(/\.html$/, "");
+  return actual === expected.href || actual === canonical.href;
+}
+
 // This is a trusted, packaged same-origin frame: separate DOM, CSS and
 // navigation, not a sandbox for untrusted scripts. It receives no credentials.
 export function mountParticipantConsole({ target, signal, openParticipantSession }) {
@@ -72,9 +80,8 @@ function loadConsoleFrame(target, url, { signal, ...callbacks }, say) {
       try {
         signal.throwIfAborted();
         const view = frame.contentWindow;
-        // A redirect, blank response or missing module is an error, not a
-        // reason to attach the participant connection to another document.
-        if (!view || view.location.href !== url.href || typeof view.mountTenkaConsole !== "function") {
+        if (!view || !matchesConsoleFrameURL(view.location.href, url)
+            || typeof view.mountTenkaConsole !== "function") {
           throw new Error("Console frame is missing its verified entrypoint");
         }
         const unmount = view.mountTenkaConsole(callbacks, jaLanguage(doc));

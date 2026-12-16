@@ -1,6 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createArm64ConsoleLauncher } from "./arm64-console-lifecycle.mjs";
+import { matchesConsoleFrameURL } from "./arm64-console-frame.mjs";
+
+test("the console frame accepts only the packaged URL or its exact Pages alias", () => {
+  const packaged = new URL("https://example.test/keep-it-cold/practice/version/arm64-console.html");
+  const pagesAlias = packaged.href.slice(0, -5);
+  assert.equal(matchesConsoleFrameURL(packaged.href, packaged), true);
+  assert.equal(matchesConsoleFrameURL(pagesAlias, packaged), true);
+  for (const redirected of [
+    pagesAlias.replace("example.test", "other.test"),
+    pagesAlias.replace("/version/", "/other/"),
+    pagesAlias + "?next=elsewhere",
+    pagesAlias + "#other",
+    "about:blank",
+  ]) {
+    assert.equal(matchesConsoleFrameURL(redirected, packaged), false, redirected);
+  }
+});
 
 function fixture(override = {}) {
   const history = [];
