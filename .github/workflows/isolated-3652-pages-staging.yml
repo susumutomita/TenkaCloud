@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'ab7bbc2d25b39d17a5bd88fee424754e4ed192ba'
+          ref: 'f87dd08ea301604063cf5c1ef099df39dd808c89'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -46,7 +46,7 @@ jobs:
           (cd "$simulator"; test -z "$(gofmt -l internal/aws/s3.go internal/aws/s3_native_signature.go internal/aws/s3_native_signature_test.go internal/aws/sts_signature.go)"; go test -count=1 ./internal/aws -run '^Test(NativeSignedS3RequestScope|STSCredentialSignatureAndBoundaries)$'; GOOS=linux GOARCH=arm64 make build)
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = 'ab7bbc2d25b39d17a5bd88fee424754e4ed192ba'
+          test "$(git -C "$base" rev-parse HEAD)" = 'f87dd08ea301604063cf5c1ef099df39dd808c89'
           (
             cd "$base"
             node --test examples/keep-it-cold/practice/arm64-readback.test.mjs examples/keep-it-cold/practice/arm64-exercise-bootstrap.test.mjs examples/keep-it-cold/practice/parity.test.mjs examples/keep-it-cold/practice/arm64-practice-workspace.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
