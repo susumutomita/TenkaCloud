@@ -30,7 +30,7 @@ export async function bootstrapArm64Exercise(guest, {
   if (installed.exitCode !== 0) throw new Error("Could not install the practice seed");
   signal?.throwIfAborted();
   const seeded = await guest.command("/usr/bin/env", [
-    "TENKA_FRIDGE_TOKEN_FILE=/home/simhost/server-token", "TENKA_FRIDGE_READABLE_LOGS=1", executable,
+    "TENKA_FRIDGE_TOKEN_FILE=/home/simhost/server-token", "TENKA_FRIDGE_READABLE_LOGS=1", "TENKA_FRIDGE_ARM64_PARTICIPANT=1", executable,
   ], { user: "simhost" });
   signal?.throwIfAborted();
   if (seeded.exitCode !== 0) throw new Error("Could not prepare the refrigerator exercise");
