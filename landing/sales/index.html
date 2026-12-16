@@ -133,24 +133,27 @@ body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;bac
 <div><dt>結果を見比べる</dt><dd>回答と得点を記録し、当日の進み具合や終了後の振り返りに使えます。</dd></div>
 </dl>
 </div><div class="slide-meta"><span>TenkaCloud</span><span>02 / 13</span></div></section><section id="problem" class="slide section quiet" data-slide="3" aria-label="課題" tabindex="-1"><div class="slim">
-<p class="kicker">解決したい課題</p>
-<h2>課題</h2>
-<p class="lede">障害が起きて初めて、誰が調査を始めるか、どこで別チームに頼むか、何をもって復旧とするかが曖昧だとわかる。運用を引き継ぐ前に、その抜けを見つけたい。</p>
+<p class="kicker">GameDayを開催する</p>
+<h2>開催を決めたら、まず何を用意する？</h2>
+<p class="lede"><a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel12-bp05.html" target="_blank" rel="noopener noreferrer">AWS Well-Architected（REL12-BP05）</a>は、障害を模擬してチームの対応を定期的に練習することを勧めています。いざ自社で開くには、環境を立て、参加チームに配り、どこまで復旧したかを確かめる仕組みが要ります。</p>
 </div><div class="slide-meta"><span>TenkaCloud</span><span>03 / 13</span></div></section><section id="solution" class="slide section" data-slide="4" aria-label="障害訓練" tabindex="-1"><div class="slim">
-<p class="kicker">解決策</p>
-<h2>障害訓練</h2>
-<p class="lede">実際に運用する人が、練習環境で調査、連携、復旧確認まで行います。迷った判断や足りなかった手順を持ち帰り、次の訓練で確かめます。</p>
-
-</div><div class="slide-meta"><span>TenkaCloud</span><span>04 / 13</span></div></section><section class="slide section" id="gameday-reference" data-slide="5" aria-label="AWSの推奨" tabindex="-1"><div class="slim"><p class="kicker">なぜ定期的に練習するのか</p><aside class="reference" aria-labelledby="aws-guide">
-
-<h2 id="aws-guide">AWS Well-Architected Framework</h2>
-<p>クラウドの設計と運用を評価し、改善するためのAWSの指針です。「信頼性の柱」では、実際に本番対応を担うチームで障害を模擬し、対応を定期的に練習することを勧めています。</p>
-<blockquote>「定期的にゲームデーを実施する」</blockquote>
-<p class="caption"><a href="https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_testing_resiliency_game_days_resiliency.html" target="_blank" rel="noopener noreferrer">出典：AWS Well-Architected Framework 信頼性の柱（REL12-BP05）↗</a></p>
-</aside></div><div class="slide-meta"><span>TenkaCloud</span><span>05 / 13</span></div></section><section id="definition" class="slide section" data-slide="6" aria-label="ゲームデーとは" tabindex="-1"><div class="slim"><p class="kicker">AWSの定義</p><h2>ゲームデーとは</h2>
-<blockquote class="definition" cite="https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_testing_resiliency_game_days_resiliency.html">「ゲームデーは、本番稼働のような環境でのイベントをシミュレートして、システム、プロセス、チームの応答をテストします。」</blockquote>
-<p class="caption"><a href="https://docs.aws.amazon.com/ja_jp/wellarchitected/latest/reliability-pillar/rel_testing_resiliency_game_days_resiliency.html" target="_blank" rel="noopener noreferrer">引用元：AWS Well-Architected Framework 信頼性の柱（REL12-BP05）↗</a></p>
-<p class="lede">TenkaCloudでは、これを制限時間と得点のあるチーム演習としても開催できます。</p></div><div class="slide-meta"><span>TenkaCloud</span><span>06 / 13</span></div></section><section id="gameday" class="slide section quiet" data-slide="7" aria-label="当日の流れ" tabindex="-1"><div class="slim">
+<p class="kicker">TenkaCloudのユースケース ／ GameDay</p>
+<h2>演習を開催するための基盤を用意する。</h2>
+<p class="lede">TenkaCloudには、問題を配る画面と、演習環境のデプロイや採点を支えるバックエンドがあります。主催者はその仕組みを一から作らず、自社で何が止まったら困るか、何をもって復旧とするかを決められます。</p>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>04 / 13</span></div></section><section class="slide section" id="gameday-reference" data-slide="5" aria-label="開催に必要な仕組み" tabindex="-1"><div class="slim">
+<p class="kicker">主催者が使う仕組み</p>
+<h2>環境を立てる。チームに配る。復旧を判定する。</h2>
+<dl class="rows">
+<div><dt>デプロイ</dt><dd>対応する問題の環境を、演習用AWSアカウントに展開します。</dd></div>
+<div><dt>配布</dt><dd>参加者ポータルで、チームにシナリオと復旧条件を提示します。</dd></div>
+<div><dt>採点</dt><dd>問題に定義した条件に沿って結果を判定し、チーム別に記録します。</dd></div>
+</dl>
+<p class="caption"><a href="../tenkacloud-ug-1/">AWSへのデプロイから撤収までの実演資料 ↗</a></p>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>05 / 13</span></div></section><section id="definition" class="slide section" data-slide="6" aria-label="GameDayの例" tabindex="-1"><div class="slim">
+<p class="kicker">GameDayの例</p>
+<h2>デプロイの翌朝、注文画面が開かない。</h2>
+<p class="lede">チームは配られた環境に入り、原因を調べて復旧します。主催者は、たとえば「注文画面を再び開ける」を採点条件に設定します。演習後は、どこで対応が止まったかを振り返り、手順を直して同じ問題でもう一度試せます。</p>
+</div><div class="slide-meta"><span>TenkaCloud</span><span>06 / 13</span></div></section><section id="gameday" class="slide section quiet" data-slide="7" aria-label="当日の流れ" tabindex="-1"><div class="slim">
 <h2>当日の流れ</h2>
 <p class="lede">まずチームでどこから調べるかを決めます。競技形式では、得点や残り時間を見て次の一手を考えます。</p>
 <div class="rulegrid">
