@@ -195,7 +195,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           repository: susumutomita/TenkaCloudSimulator
-          ref: '51928df8978ea9487314679f139001b0d1578d69'
+          ref: 'd9915e7c2f31039caf224a108319a5bf12bd18ab'
           persist-credentials: false
           path: simulator
       - uses: actions/setup-node@v4
@@ -300,6 +300,20 @@ jobs:
 
           const calls = [];
           window.viewFixtureCalls = calls;
+          const presentationCase = new URLSearchParams(location.search).get("presentationCase");
+          window.directNetwork = [];
+          if (presentationCase) {
+            window.fetch = () => {
+              window.directNetwork.push("fetch");
+              return Promise.reject(new Error("Unexpected embedded direct fetch"));
+            };
+            window.WebSocket = class {
+              constructor() {
+                window.directNetwork.push("websocket");
+                throw new Error("Unexpected embedded native socket");
+              }
+            };
+          }
           const readLogs = createArm64LogsRequest({
             async readLogs(action) {
               calls.push(action);
@@ -311,6 +325,16 @@ jobs:
             request: async (path, options) => {
               if (path === "/_simulator/v1/capabilities") {
                 calls.push("capabilities");
+                if (presentationCase) {
+                  const inventoryInstanceId = "i-0123456789abcdef0";
+                  const consoleScope = presentationCase === "inventory" ? {inventoryInstanceId}
+                    : presentationCase === "session" ? {instanceId: inventoryInstanceId} : undefined;
+                  return Response.json({
+                    principal: "presentation-fixture",
+                    services: {ssm: {customInventory: {enabled: true, operations: ["PutInventory", "ListInventoryEntries"]}}, "cognito-idp": true},
+                    consoleScope,
+                  });
+                }
                 if (!(await window.openNativeParticipant())) return new Response(null, {status: 401});
                 return Response.json({principal: "fridge-participant", identitySelection: false, services: {logs: {console: true}}},
                   {headers: {"X-Simulator-Authentication": "required"}});
@@ -395,6 +419,13 @@ jobs:
             assert.deepEqual(await shell.evaluate(() => window.viewFixtureCalls), ["capabilities", "log-groups", "log-streams", "log-app"]);
             await shell.evaluate(() => window.disposeFixture());
             assert.equal(await shell.locator("#root > *").count(), 0);
+            for (const [name, hash] of [["inventory", "#/ssm-inventory"], ["session", "#/session-manager"],
+                ["cognito", "#/cognito-idp"], ["terminal", "#/terminal"]]) {
+              await shell.goto("http://127.0.0.1:8714/console.html?presentationCase=" + name + hash);
+              await shell.getByRole("heading", {name: "Console Home", exact: true}).waitFor({timeout: 10000});
+              assert.deepEqual(await shell.evaluate(() => window.viewFixtureCalls), ["capabilities"]);
+              assert.deepEqual(await shell.evaluate(() => window.directNetwork), []);
+            }
             assert.deepEqual(errors, []);
             assert.deepEqual(outside, []);
             console.log("PASS stock Console Home and CloudWatch view read the actual seeded local Simulator Logs via its participant session; Linux guest virtualization is not part of this test");
