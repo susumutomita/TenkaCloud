@@ -37,7 +37,10 @@ test("starts a real-runtime interface only with a 64-bit ARM guest contract", as
   assert.equal("net" in options, false);
   assert.deepEqual(Object.keys(options.mounts), ["/mnt/tenka-practice"]);
   await sandbox.terminal({ cols: 100, rows: 30 });
-  assert.deepEqual(calls.at(-1), ["spawn", undefined, undefined, { user: "practice", cwd: "/home/practice", cols:100, rows:30 }]);
+  assert.deepEqual(calls.at(-1), [
+    "spawn", "/usr/bin/env", ["PS1=$ ", "TERM=xterm-256color", "/bin/sh", "-i"],
+    { user: "practice", cwd: "/home/practice", cols:100, rows:30 },
+  ]);
   await Promise.all([sandbox.stop(),sandbox.stop()]);
   assert.equal(calls.filter(x => x[0] === "stop").length, 1);
   assert.equal(calls.filter(x => x[0] === "terminal.close").length, 1);

@@ -67,7 +67,10 @@ export async function startArm64Guest({
   }
   async function terminal({ cols, rows, cwd = "/home/practice" }) {
     ensureActive();
-    const child = await guest.spawn(undefined, undefined, { user: "practice", cwd, cols, rows });
+    // The SDK's default PS1 uses Bash escapes, which Debian's /bin/sh prints literally.
+    const child = await guest.spawn("/usr/bin/env", ["PS1=$ ", "TERM=xterm-256color", "/bin/sh", "-i"], {
+      user: "practice", cwd, cols, rows,
+    });
     if (ended || cancel.signal.aborted) {
       await child.close();
       ensureActive();
