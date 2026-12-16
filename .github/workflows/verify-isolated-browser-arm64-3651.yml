@@ -117,7 +117,7 @@ jobs:
           const allowed = new Set(["/index.html", "/proof.mjs", "/debian.erofs", "/aws-dist.tar.gz"]);
           const served = createServer((req, res) => {
             const path = new URL(req.url, "http://127.0.0.1").pathname;
-            if (!allowed.has(path) && !/^\/node_modules\/unkernel\/dist\/[\w.-]+$/.test(path)) {
+            if (!allowed.has(path) && !/^\/node_modules\/unkernel\/dist\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(path)) {
               res.writeHead(404).end(); return;
             }
             const file = "." + path;
