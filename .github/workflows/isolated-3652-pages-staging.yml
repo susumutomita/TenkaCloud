@@ -131,7 +131,19 @@ jobs:
             guest=await startArm64Guest({createKernel,distro:"/keep-it-cold/arm64-image",files});
             const cwd=await prepareArm64Workspace(guest);
             if(stock) {
-              await bootstrapArm64Exercise(guest);
+              await bootstrapArm64Exercise({
+                ...guest,
+                async command(file,args,options) {
+                  const result=await guest.command(file,args,options);
+                  if(options.user==="simhost" && result.exitCode!==0) {
+                    const diagnostic=(result.stdout+"\n"+result.stderr).split("\n").find(
+                      line=>/^(演習用Simulator: HTTP [0-9]+ \([a-z]+\)|Training simulator returned HTTP [0-9]+ \([A-Z]+ \/[^\r\n]{1,110}\)|Simulator did not create the Lambda execution role\.|The saved Lambda does not reference the native IAM execution role\.|Exercise log initialization failed\.)$/.test(line),
+                    );
+                    throw Error("Native fixture exit "+result.exitCode+(diagnostic?": "+diagnostic:""));
+                  }
+                  return result;
+                },
+              });
               let gated = false;
               for(let attempt=0;attempt<80;attempt++){
                 try {
