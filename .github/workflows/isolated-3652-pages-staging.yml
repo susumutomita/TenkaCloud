@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'f2ef76bfc2a05441503f19310b9c0ca49f5daa83'
+          ref: '001bbdf2257e32875e7a24fad1c1cb88aa0c6059'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'f2ef76bfc2a05441503f19310b9c0ca49f5daa83'
+          test "$(git rev-parse HEAD)" = '001bbdf2257e32875e7a24fad1c1cb88aa0c6059'
           base="$PWD"
           node --test examples/keep-it-cold/practice/arm64-console-session.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs
           cd "$RUNNER_TEMP"
@@ -189,7 +189,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'f2ef76bfc2a05441503f19310b9c0ca49f5daa83'
+          ref: '001bbdf2257e32875e7a24fad1c1cb88aa0c6059'
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
@@ -206,7 +206,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C product rev-parse HEAD)" = 'f2ef76bfc2a05441503f19310b9c0ca49f5daa83'
+          test "$(git -C product rev-parse HEAD)" = '001bbdf2257e32875e7a24fad1c1cb88aa0c6059'
           test "$(git -C simulator rev-parse HEAD)" = '72ca4733283abad0e56ae3456d4cbe061199b178'
           native="$RUNNER_TEMP/local-console-session"
           mkdir -p "$native"
@@ -276,17 +276,36 @@ jobs:
                   proc.stdin.close()
                   assert proc.wait(timeout=10) == 0
           PY
-      - name: Build diagnostic guest helper with HTTP status only
+      - name: Compile the unmodified seeder and exercise its policy provisioning function
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("product/examples/keep-it-cold/practice/guest/internal/exerciselogs/logs.go")
-          s = p.read_text()
-          old = "\tif err != nil || res.StatusCode != 200 || len(body) > maxResponse {"
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, "\tif res.StatusCode != 200 { println(\"Native CloudWatch status\", action, res.StatusCode) }\n"+old))
-          PY
-          (cd product/examples/keep-it-cold/practice/guest; go build -trimpath -o "$RUNNER_TEMP/local-console-session/console-session" .)
+          cd product/examples/keep-it-cold/practice/guest
+          test -z "$(gofmt -l seed/main.go internal/exerciselogs/logs.go internal/consolesession/participant_policy.go)"
+          go build -trimpath -o "$RUNNER_TEMP/local-console-session/guest-seed" ./seed
+          mkdir -p verify-policy
+          cat > verify-policy/main.go <<'GO'
+          package main
+
+          import (
+            "net/http"
+            "os"
+            "strings"
+            "time"
+
+            "github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/consolesession"
+          )
+
+          func main() {
+            raw, err := os.ReadFile("/home/simhost/server-token")
+            if err != nil { os.Exit(1) }
+            client := &http.Client{
+              Timeout: 5 * time.Second,
+              CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+            }
+            if consolesession.ProvisionPracticeLogReads(client, strings.TrimSpace(string(raw))) != nil { os.Exit(2) }
+          }
+          GO
+          go build -trimpath -o "$RUNNER_TEMP/local-console-session/test-seed-policy" ./verify-policy
+          sudo install -m 0500 -o simhost "$RUNNER_TEMP/local-console-session/test-seed-policy" /home/simhost/test-seed-policy
       - name: Verify the production guest path opens participant access without a browser token
         shell: bash
         run: |
@@ -358,20 +377,10 @@ jobs:
               check(a, "open", True)
               check(a, "open", True)
               check(a, "log-groups", False)
-              arn = "arn:aws:logs:ap-northeast-1:000000000000:log-group:" + group
-              policy = {"Version": "2012-10-17", "Statement": [
-                  {"Effect": "Allow", "Action": "logs:DescribeLogGroups", "Resource": "*"},
-                  {"Effect": "Allow", "Action": "logs:DescribeLogStreams", "Resource": arn},
-                  {"Effect": "Allow", "Action": "logs:GetLogEvents",
-                   "Resource": [arn + ":log-stream:" + stream for stream in ("app.log", "aws-changes.log")]},
-              ]}
-              policy_request = urllib.request.Request(
-                  "http://127.0.0.1:4566/_simulator/v1/iam/principals/fridge-participant/policy",
-                  method="PUT", data=json.dumps(policy).encode(),
-                  headers={"Content-Type": "application/json", "X-Simulator-Token": token,
-                           "If-None-Match": "*"})
-              with urllib.request.urlopen(policy_request, timeout=5) as reply:
-                  assert reply.status == 200, "could not provision read-only test policy"
+              provision = ["/home/simhost/test-seed-policy"]
+              subprocess.run(provision, check=True, timeout=7, user=identity.pw_uid, group=identity.pw_gid, extra_groups=[])
+              duplicate = subprocess.run(provision, timeout=7, user=identity.pw_uid, group=identity.pw_gid, extra_groups=[])
+              assert duplicate.returncode == 2, "duplicate bootstrap must not replace the policy"
               groups = command(a, "log-groups")
               assert [entry["logGroupName"] for entry in groups["logs"]["logGroups"]] == [group]
               streams = command(a, "log-streams")
