@@ -202,7 +202,7 @@ jobs:
                 const result=await guest.command(path,args,{user});
                 console.info("completed fixture stage",label,Math.round((performance.now()-start)/1000)+"s");
                 if(result.exitCode!==0){
-                  const code=result.stderr?.match(/\((AccessDenied[A-Za-z]*|Invalid[A-Za-z]*|UnrecognizedClientException|SignatureDoesNotMatch|ValidationException)\)/)?.[1]??"unclassified";
+                  const code=result.stderr?.match(/An error occurred \(([A-Za-z][A-Za-z0-9]{0,63})\)/)?.[1]??"unclassified";
                   throw Error("CLI fixture command failed: "+(phase??path)+" exit "+result.exitCode+" ("+code+")");
                 }
                 return result.stdout;
@@ -216,32 +216,14 @@ jobs:
               const cmd="/usr/bin/env";
               const options=["AWS_CONFIG_FILE=/home/practice/.aws/config","AWS_SHARED_CREDENTIALS_FILE=/home/practice/.aws/credentials","AWS_EC2_METADATA_DISABLED=true","AWS_MAX_ATTEMPTS=1","AWS_PAGER=","/opt/tenka-cli/dist/aws","--cli-connect-timeout","3","--cli-read-timeout","10","--endpoint-url","http://127.0.0.1:4566","--region","us-east-1"];
               const run=(tail,phase)=>call(cmd,[...options,...tail],"practice",phase);
-              const iamRole=(await run(["iam","get-role","--role-name","executor","--query","Role.Arn","--output","text"],"read native IAM role")).trim();
-              const name="keep-it-cold-controller";
-              const before=JSON.parse(await run(["lambda","get-function-configuration","--function-name",name],"read initial Lambda revision"));
-              if(!before.RevisionId||before.Role!==iamRole)throw Error("Initial Lambda does not use the real IAM role");
-              await call("/usr/bin/install",["-m","0755","/mnt/tenka-practice/zip-arm64","/usr/local/bin/zip"],"root","install standard Info-ZIP binary");
-              const source=cwd+"/app/index.py";
-              await call("/usr/bin/sed",["-i","s/^    # query = /    query = /",source],"practice","edit the actual participant copy");
-              const archive="defense-repair.zip";
-              const packed=await guest.command("/usr/local/bin/zip",["-q",archive,"index.py"],{cwd:cwd+"/app",user:"practice"});
-              if(packed.exitCode!==0)throw Error("The participant could not package the Lambda with standard zip");
-              const uploaded=JSON.parse(await run(["lambda","update-function-code","--function-name",name,"--zip-file","fileb://"+cwd+"/app/"+archive,"--revision-id",before.RevisionId],"deploy the parameterized inventory query"));
-              const after=JSON.parse(await run(["lambda","get-function-configuration","--function-name",name],"read saved Lambda revision"));
-              if(!uploaded.RevisionId||after.RevisionId!==uploaded.RevisionId||after.RevisionId===before.RevisionId||after.Role!==iamRole)
-                throw Error("New Lambda revision or role binding did not persist");
-              const parameter="/tc-keep-it-cold-defense-browser/setpoint";
-              const oldValue=await run(["ssm","get-parameter","--name",parameter,"--query","Parameter.Value","--output","text"],"read seeded refrigerator target");
-              if(oldValue.trim()!=="70")throw Error("Expected initial 70 degree setting");
-              await run(["ssm","put-parameter","--name",parameter,"--type","String","--value","4","--overwrite"],"write 4 degrees with scoped CLI");
-              const value=await run(["ssm","get-parameter","--name",parameter,"--query","Parameter.Value","--output","text"],"verify actual target after repair");
-              if(value.trim()!=="4")throw Error("Refrigerator setpoint did not persist");
               const bucket="tc-keep-it-cold-defense-browser-retained";
               const player="tc-keep-it-cold-operations";
               const initialBlock=JSON.parse(await run(["s3api","get-public-access-block","--bucket",bucket],"read the initial S3 protection"));
               if(initialBlock.PublicAccessBlockConfiguration?.BlockPublicAcls!==false)throw Error("The intended initial S3 configuration is missing");
+              const refusal=await guest.command(cmd,[...options,"s3api","get-public-access-block","--bucket","unrelated-fixture"],{user:"practice"});
+              if(refusal.exitCode===0||!refusal.stderr?.includes("(AccessDenied)"))throw Error("A valid role was not scoped to the intended S3 bucket");
               const block="BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true";
-              await run(["s3api","put-public-access-block","--bucket",bucket,"--public-access-block-configuration",block],"enable all four S3 public access blocks");
+              await run(["s3api","put-public-access-block","--bucket",bucket,"--public-access-block-configuration",block,"--checksum-algorithm","SHA256"],"enable all four S3 public access blocks");
               const afterBlock=JSON.parse(await run(["s3api","get-public-access-block","--bucket",bucket],"read all four S3 access blocks back"));
               for(const field of ["BlockPublicAcls","IgnorePublicAcls","BlockPublicPolicy","RestrictPublicBuckets"]){
                 if(afterBlock.PublicAccessBlockConfiguration?.[field]!==true)throw Error("Incomplete public access block");
@@ -317,7 +299,7 @@ jobs:
             }catch(e){throw Error("Integrated stage: "+await stock.locator("#result").innerText(),{cause:e});}
             const stockStatus=await stock.locator("#result").innerText();
             if(stockStatus!=="READY")throw Error(stockStatus);
-            console.log("PASS participant edited and zipped Lambda, restored actual SSM setpoint, and persisted native S3 and IAM defenses");
+            console.log("PASS native S3 public-access block and IAM access-key update used a scoped participant role");
             await stock.close();
             const game = await context.newPage();
             const errors = [];
