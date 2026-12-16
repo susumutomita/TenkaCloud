@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/exerciselogs"
 )
 
 const (
@@ -154,19 +156,24 @@ func (s *Session) SignOut(ctx context.Context) error {
 	return nil
 }
 
+type consoleReply struct {
+	OK   bool            `json:"ok"`
+	Logs json.RawMessage `json:"logs,omitempty"`
+}
+
 type consoleMessage struct {
 	Action string `json:"action"`
 	Token  string `json:"token,omitempty"`
 }
 
-// Serve accepts only the auth lifecycle on private process stdio. Its response
+// Serve accepts the auth lifecycle on private process stdio. Its response
 // never includes native cookies, headers, credentials, or echoed input.
 func Serve(input io.Reader, output io.Writer, expected string) error {
 	return serve(input, output, expected, nil)
 }
 
-// ServePractice exposes only the fixed participant bootstrap, status and sign
-// out. Operator credentials are read by the trusted guest process only.
+// ServePractice provides the fixed participant lifecycle and scoped reads.
+// Operator credentials are read by the trusted guest process only.
 func ServePractice(input io.Reader, output io.Writer, credential func() (string, error)) error {
 	if credential == nil {
 		return errSignIn
@@ -194,25 +201,47 @@ func serve(input io.Reader, output io.Writer, expected string, credential func()
 		var msg consoleMessage
 		d := json.NewDecoder(bytes.NewReader(scanner.Bytes()))
 		d.DisallowUnknownFields()
-		ok := false
+		result := consoleReply{}
 		if err := d.Decode(&msg); err == nil && d.Decode(new(any)) == io.EOF {
 			ctx := context.Background()
 			switch {
 			case msg.Action == "open" && msg.Token == "" && credential != nil:
-				ok = s.openPractice(ctx, credential) == nil
+				result.OK = s.openPractice(ctx, credential) == nil
 			case msg.Action == "sign-in" && credential == nil:
-				ok = s.SignIn(ctx, expected, msg.Token) == nil
+				result.OK = s.SignIn(ctx, expected, msg.Token) == nil
 			case msg.Token == "" && msg.Action == "status":
-				ok = s.Active(ctx)
+				result.OK = s.Active(ctx)
 			case msg.Token == "" && msg.Action == "sign-out":
-				ok = s.SignOut(ctx) == nil
+				result.OK = s.SignOut(ctx) == nil
+			case msg.Token == "" && credential != nil && isLogRead(msg.Action):
+				result.Logs = s.readPracticeLogs(ctx, msg.Action)
+				result.OK = len(result.Logs) != 0
 			}
 		}
-		if err := encoder.Encode(struct {
-			OK bool `json:"ok"`
-		}{OK: ok}); err != nil {
+		if err := encoder.Encode(result); err != nil {
 			return err
 		}
 	}
 	return scanner.Err()
+}
+
+func isLogRead(kind string) bool {
+	switch kind {
+	case "log-groups", "log-streams", "log-app", "log-changes":
+		return true
+	}
+	return false
+}
+
+func (s *Session) readPracticeLogs(ctx context.Context, kind string) json.RawMessage {
+	if s.identity != practicePrincipal || !isLogRead(kind) || !s.Active(ctx) {
+		return nil
+	}
+	// Read via the native participant session and the same exercise log
+	// allowlist as the existing reader. No host token is sent with this call.
+	data, err := (exerciselogs.Log{Client: s.client}).Read(kind)
+	if err != nil || len(data) > 120<<10 || !json.Valid(data) {
+		return nil
+	}
+	return data
 }

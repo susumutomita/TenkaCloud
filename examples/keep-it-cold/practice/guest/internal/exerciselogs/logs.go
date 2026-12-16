@@ -36,7 +36,9 @@ func (l Log) call(action string, input any) ([]byte, error) {
 	if err != nil {
 		return nil, errLogs
 	}
-	req.Header.Set("X-Simulator-Token", l.Token)
+	if l.Token != "" {
+		req.Header.Set("X-Simulator-Token", l.Token)
+	}
 	req.Header.Set("X-Simulator-Region", "ap-northeast-1")
 	req.Header.Set("X-Simulator-Service", "logs")
 	req.Header.Set("X-Amz-Target", "Logs_20140328."+action)
