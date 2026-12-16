@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '113aaa37b1c3dda4e4417235aab82971968f47a0'
+          ref: 'caa167e20e628ef1aa7fa4c3cab438ed4b9e11cd'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -28,10 +28,10 @@ jobs:
           base="$PWD/product"
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = '113aaa37b1c3dda4e4417235aab82971968f47a0'
+          test "$(git -C "$base" rev-parse HEAD)" = 'caa167e20e628ef1aa7fa4c3cab438ed4b9e11cd'
           (
             cd "$base"
-            node --test examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
+            node --test examples/keep-it-cold/practice/arm64-practice-workspace.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
           )
           cd "$scratch"
           npm install --ignore-scripts --no-audit --no-fund --save-exact unkernel@0.3.0-261211-8c60aa6 playwright@1.58.2 wrangler@4.173.1 @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0
@@ -46,7 +46,7 @@ jobs:
           cp "$base/wrangler.toml" .
           cp "$base/landing/_routes.json" landing/
           cp -r node_modules/unkernel/dist/. landing/sdk/
-          cp "$base"/examples/keep-it-cold/practice/arm64-{practice-runtime,terminal-view}.mjs landing/proof/
+          cp "$base"/examples/keep-it-cold/practice/arm64-{practice-runtime,practice-workspace,terminal-view}.mjs landing/proof/
           cp node_modules/@xterm/xterm/lib/xterm.mjs landing/proof/
           cp node_modules/@xterm/xterm/css/xterm.css landing/proof/
           cp node_modules/@xterm/addon-fit/lib/addon-fit.mjs landing/proof/
@@ -62,6 +62,7 @@ jobs:
           import {createKernel} from "/sdk/web.mjs";
           import {startArm64Guest} from "./arm64-practice-runtime.mjs";
           import {mountArm64Terminal} from "./arm64-terminal-view.mjs";
+          import {prepareArm64Workspace} from "./arm64-practice-workspace.mjs";
           import {Terminal} from "./xterm.mjs";
           import {FitAddon} from "./addon-fit.mjs";
           const out=document.querySelector("#result");
@@ -69,12 +70,10 @@ jobs:
           async function boot() {
           out.textContent="BOOTING";
           try {
-            guest=await startArm64Guest({createKernel,distro:"/keep-it-cold/arm64-image",files:{}});
-            for (const [path, args] of [["/usr/sbin/useradd",["--create-home","--shell","/bin/sh","practice"]],["/usr/bin/install",["-d","-o","practice","/tmp/fridge"]]]) {
-              const result=await guest.command(path,args,{user:"root"});
-              if(result.exitCode!==0)throw Error("synthetic fixture initialization failed at "+path+": "+result.stderr);
-            }
-            view=await mountArm64Terminal(document,guest,document.querySelector("#boot"),{Terminal,FitAddon,cwd:"/tmp/fridge",onError:e=>{out.textContent="FAIL "+e.message;}});
+            const files={"starter-controller.py":new TextEncoder().encode("def handler(event, context):\n    return {'ok': True}\n".replaceAll("\n","\n"))};
+            guest=await startArm64Guest({createKernel,distro:"/keep-it-cold/arm64-image",files});
+            const cwd=await prepareArm64Workspace(guest);
+            view=await mountArm64Terminal(document,guest,document.querySelector("#boot"),{Terminal,FitAddon,cwd,onError:e=>{out.textContent="FAIL "+e.message;}});
             out.textContent="READY";
           } catch(e){out.textContent="FAIL "+e.stack; await view?.stop(); await guest?.stop();}
           }
@@ -112,13 +111,13 @@ jobs:
               await page.keyboard.press("Enter");
               await page.waitForFunction(expected=>Array.from(document.querySelectorAll(".xterm-rows > div"),el=>el.textContent).some(line=>line.trim()===expected),expected,{timeout:30000});
             }
-            await verify(a,"touch only-in-first; echo FIRST_READY","FIRST_READY");
-            await verify(b,"test ! -e only-in-first && echo SECOND_ISOLATED","SECOND_ISOLATED");
+            await verify(a,"echo '# edited' >> app/index.py && grep -q edited app/index.py && echo FIRST_READY","FIRST_READY");
+            await verify(b,"test -w app/index.py && ! grep -q edited app/index.py && echo SECOND_ISOLATED","SECOND_ISOLATED");
             const rows=await b.locator(".xterm-rows").innerText();
-            if(!rows.includes("ARCH_aarch64") || !rows.includes("BITS_64") || !rows.includes("CWD_/tmp/fridge") || !/UID_[1-9][0-9]*/.test(rows))throw Error(rows);
+            if(!rows.includes("ARCH_aarch64") || !rows.includes("BITS_64") || !rows.includes("CWD_/home/practice/fridge") || !/UID_[1-9][0-9]*/.test(rows))throw Error(rows);
             await a.evaluate(()=>document.body.dispatchEvent(new Event("verification-retry")));
             await a.waitForFunction(()=>!document.querySelector("#practiceTerminalScreen"));
-            await verify(a,"test ! -e only-in-first && echo RETRY_ISOLATED","RETRY_ISOLATED",true);
+            await verify(a,"test -w app/index.py && ! grep -q edited app/index.py && echo RETRY_ISOLATED","RETRY_ISOLATED",true);
             console.log("PASS real non-root ARM64 xterm inputs; separate tabs and retry have independent files");
           }finally{await browser.close();}
           JS
