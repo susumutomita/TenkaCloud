@@ -305,7 +305,6 @@ jobs:
           }
           GO
           go build -trimpath -o "$RUNNER_TEMP/local-console-session/test-seed-policy" ./verify-policy
-          sudo install -m 0500 -o simhost "$RUNNER_TEMP/local-console-session/test-seed-policy" /home/simhost/test-seed-policy
       - name: Verify the production guest path opens participant access without a browser token
         shell: bash
         run: |
@@ -314,6 +313,7 @@ jobs:
           sudo useradd --create-home --shell /usr/sbin/nologin simhost
           sudo chmod 0700 /home/simhost
           sudo install -m 0500 -o simhost "$native/console-session" /home/simhost/browser-console-session
+          sudo install -m 0500 -o simhost "$RUNNER_TEMP/local-console-session/test-seed-policy" /home/simhost/test-seed-policy
           simulator/dist/tenkacloud-simulator --listen 127.0.0.1:4566 --state :memory: --token-file "$native/bootstrap-host" > "$native/bootstrap-server.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
