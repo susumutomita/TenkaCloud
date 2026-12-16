@@ -92,12 +92,31 @@ test("the visible terminal sends UTF-8 bytes and window size to the real PTY int
   push.enqueue(new TextEncoder().encode("4℃"));
   push.close();
   await wire.output;
-  assert.deepEqual(actions.filter(x => x[0].startsWith("guest")), [
-    ["guest input", "温度\n"], ["guest output", "4℃"], ["guest resize", 90, 27],
+  assert.deepEqual(actions.filter(x => x[0] === "guest input" || x[0] === "guest resize"), [
+    ["guest input", "温度\n"], ["guest resize", 90, 27],
   ]);
+  assert.deepEqual(actions.filter(x => x[0] === "guest output"), [["guest output", "4℃"]]);
   await Promise.all([wire.close(), wire.close()]);
   onInput("stale input");
   await Promise.resolve();
   assert.equal(actions.filter(x => x[0] === "guest input").length, 1);
   assert.deepEqual(actions.slice(-3), [["input disposed"], ["resize disposed"], ["guest closed"]]);
+});
+
+test("closing an old session unblocks output even after xterm stopped servicing writes", {timeout:2000}, async () => {
+  let outputWritten;
+  const pending = new Promise(resolve => { outputWritten = resolve; });
+  const pty = {
+    output: new ReadableStream({ start(ctrl) { ctrl.enqueue(new Uint8Array([65])); } }),
+    close() {},
+  };
+  const terminal = {
+    onData() { return {dispose(){}}; },
+    onResize() { return {dispose(){}}; },
+    write() { outputWritten(); },
+  };
+  const wire = wireArm64Terminal(terminal, pty);
+  await pending;
+  await wire.close();
+  await wire.output;
 });
