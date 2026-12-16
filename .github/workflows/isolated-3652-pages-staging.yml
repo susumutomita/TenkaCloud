@@ -357,6 +357,21 @@ jobs:
               check(a, "sign-in", False, "a" * 32)
               check(a, "open", True)
               check(a, "open", True)
+              check(a, "log-groups", False)
+              arn = "arn:aws:logs:ap-northeast-1:000000000000:log-group:" + group
+              policy = {"Version": "2012-10-17", "Statement": [
+                  {"Effect": "Allow", "Action": "logs:DescribeLogGroups", "Resource": "*"},
+                  {"Effect": "Allow", "Action": "logs:DescribeLogStreams", "Resource": arn},
+                  {"Effect": "Allow", "Action": "logs:GetLogEvents",
+                   "Resource": [arn + ":log-stream:" + stream for stream in ("app.log", "aws-changes.log")]},
+              ]}
+              policy_request = urllib.request.Request(
+                  "http://127.0.0.1:4566/_simulator/v1/iam/principals/fridge-participant/policy",
+                  method="PUT", data=json.dumps(policy).encode(),
+                  headers={"Content-Type": "application/json", "X-Simulator-Token": token,
+                           "If-None-Match": "*"})
+              with urllib.request.urlopen(policy_request, timeout=5) as reply:
+                  assert reply.status == 200, "could not provision read-only test policy"
               groups = command(a, "log-groups")
               assert [entry["logGroupName"] for entry in groups["logs"]["logGroups"]] == [group]
               streams = command(a, "log-streams")
