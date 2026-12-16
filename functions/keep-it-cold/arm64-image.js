@@ -36,7 +36,11 @@ export async function onRequest({ request, env }) {
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   }
   try {
-    const fetchAsset = (url, init) => env.ASSETS.fetch(new Request(new URL(url.pathname, route.origin), init));
+    // Older workerd versions reject Request.redirect="error". A manual
+    // redirect stays inside this function and is rejected by the manifest/part readers.
+    const fetchAsset = (url, init) => env.ASSETS.fetch(new Request(new URL(url.pathname, route.origin), {
+      ...init, redirect: "manual",
+    }));
     const data = await loadManifest(await fetchAsset(new URL(manifestPath, logicalOrigin)));
     if (data === null) return new Response(null, { status: 404 });
     const disk = createVerifiedArm64Disk(data, logicalOrigin, { fetchAsset, signal: request.signal });

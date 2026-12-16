@@ -24,7 +24,7 @@ test("Pages route reads only static manifest and verified part, preserving byte-
     "https://preview.example/keep-it-cold/arm64-disk-manifest.json",
     "https://preview.example/keep-it-cold/arm64-parts/" + sha + ".part",
   ]);
-  assert.ok(requests.every(req=>!req.headers.has("Cookie")&&!req.headers.has("Range")));
+  assert.ok(requests.every(req=>req.redirect === "manual"&&!req.headers.has("Cookie")&&!req.headers.has("Range")));
 });
 
 test("unstaged route refuses requests without affecting existing static practice", async () => {
@@ -32,4 +32,9 @@ test("unstaged route refuses requests without affecting existing static practice
   assert.equal((await onRequest({ request: new Request(disk), env })).status, 404);
   assert.equal((await onRequest({ request: new Request(disk, { method: "POST" }), env })).status, 405);
   assert.equal((await onRequest({ request: new Request(disk + "?manifest=user-value"), env })).status, 404);
+});
+
+test("Pages rejects asset redirects rather than following them", async () => {
+  const env = { ASSETS: { fetch: async () => Response.redirect("https://elsewhere.example/data", 302) } };
+  assert.equal((await onRequest({ request: new Request(disk), env })).status, 404);
 });
