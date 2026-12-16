@@ -1334,37 +1334,529 @@ jobs:
             await step("/usr/bin/install", ["-m", "0600", "-o", "practice", "/mnt/tenka-practice/cli-config", "/home/practice/.aws/config"]);
           }
           JS
+          cat > "site/arm64-practice-payload.mjs" <<'PACK_SOURCE'
+          const MiB = 1024 * 1024;
+          export const arm64PayloadPartBytes = 4 * MiB;
+          export const arm64PayloadFileLimits = Object.freeze({
+            simulator: 128 * MiB,
+            "guest-seed": 16 * MiB,
+            "console-op": 16 * MiB,
+            "starter-controller.py": 32 * 1024,
+          });
+          const hashPattern = /^[a-f0-9]{64}$/;
+          const hashOf = async (data) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)),
+            (byte) => byte.toString(16).padStart(2, "0")).join("");
+          
+          async function fetchFixed(url, size, hash, fetchAsset, signal) {
+            signal?.throwIfAborted();
+            const response = await fetchAsset(url, { signal, redirect: "error", credentials: "omit" });
+            if (response.status !== 200 || !response.body || response.redirected) {
+              await response.body?.cancel();
+              throw new Error("Required ARM64 practice asset is unavailable");
+            }
+            const reader = response.body.getReader();
+            const bytes = new Uint8Array(size);
+            let read = 0;
+            try {
+              for (;;) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                if (value.byteLength > size - read) throw new Error("ARM64 practice asset exceeded its declared size");
+                bytes.set(value, read);
+                read += value.byteLength;
+              }
+            } finally {
+              await reader.cancel().catch(() => undefined);
+              reader.releaseLock();
+            }
+            signal?.throwIfAborted();
+            if (read !== size || await hashOf(bytes) !== hash) throw new Error("ARM64 practice asset integrity check failed");
+            signal?.throwIfAborted();
+            return bytes;
+          }
+          
+          // The launcher gets its manifest digest and length from the release selector,
+          // not an unrelated response header or query parameter.
+          export async function loadArm64PracticePayload(manifestURL, expected, {
+            fetchAsset = fetch, signal,
+          } = {}) {
+            const url = new URL(manifestURL, location.href);
+            if (url.protocol !== "https:" || url.origin !== location.origin || url.username ||
+                url.password || url.search || url.hash || !url.pathname.endsWith("/arm64-assets.json")) {
+              throw new Error("ARM64 practice assets must use the pinned same-origin release path");
+            }
+            if (!expected || !Number.isSafeInteger(expected.bytes) || expected.bytes < 1 || expected.bytes > 32 * 1024 ||
+              !hashPattern.test(expected.sha256 ?? "")) throw new Error("Missing ARM64 practice manifest pin");
+            const json = await fetchFixed(url, expected.bytes, expected.sha256, fetchAsset, signal);
+            const manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(json));
+            if (!manifest || manifest.format !== 1 || !manifest.files ||
+              Object.keys(manifest.files).length !== Object.keys(arm64PayloadFileLimits).length) {
+              throw new Error("Invalid ARM64 practice manifest");
+            }
+            for (const [name, limit] of Object.entries(arm64PayloadFileLimits)) {
+              const item = manifest.files[name];
+              if (!item || !Number.isSafeInteger(item.bytes) || item.bytes < 1 || item.bytes > limit ||
+                !hashPattern.test(item.sha256 ?? "") || !Array.isArray(item.parts) ||
+                item.parts.length !== Math.ceil(item.bytes / arm64PayloadPartBytes) ||
+                item.parts.some(hash => typeof hash !== "string" || !hashPattern.test(hash))) {
+                throw new Error("Invalid ARM64 practice asset descriptor: " + name);
+              }
+            }
+            const files = {};
+            for (const name of Object.keys(arm64PayloadFileLimits)) {
+              const { bytes, sha256, parts } = manifest.files[name];
+              const output = new Uint8Array(bytes);
+              for (const [index, hash] of parts.entries()) {
+                const start = index * arm64PayloadPartBytes;
+                const chunk = await fetchFixed(new URL("parts/" + hash + ".bin", url),
+                  Math.min(arm64PayloadPartBytes, bytes - start), hash, fetchAsset, signal);
+                output.set(chunk, start);
+              }
+              if (await hashOf(output) !== sha256) throw new Error("ARM64 practice payload integrity check failed: " + name);
+              signal?.throwIfAborted();
+              files[name] = output;
+            }
+            return files;
+          }
+          PACK_SOURCE
+          cat > "site/arm64-practice-payload.test.mjs" <<'PACK_SOURCE'
+          import assert from "node:assert/strict";
+          import { createHash } from "node:crypto";
+          import test from "node:test";
+          import { loadArm64PracticePayload } from "./arm64-practice-payload.mjs";
+          
+          globalThis.location = new URL("https://example.test/keep-it-cold/");
+          const pinnedURL = new URL("verified/arm64-assets.json", location);
+          const digest = (value) => createHash("sha256").update(value).digest("hex");
+          
+          function stage({ corrupt = false, badRef = false, long = false } = {}) {
+            const manifest = { format: 1, files: {} };
+            const assets = new Map();
+            for (const name of ["simulator", "guest-seed", "console-op", "starter-controller.py"]) {
+              const bytes = Buffer.from(name, "utf-8");
+              const sha256 = digest(bytes);
+              manifest.files[name] = { bytes: bytes.length, sha256, parts: [name === "console-op" && badRef ? "../../secret" : sha256] };
+              assets.set(new URL("parts/" + sha256 + ".bin", pinnedURL).href,
+                corrupt && name === "console-op" ? Buffer.alloc(bytes.length) : long && name === "console-op" ? Buffer.concat([bytes, bytes]) : bytes);
+            }
+            const serialized = Buffer.from(JSON.stringify(manifest));
+            assets.set(pinnedURL.href, serialized);
+            const calls = [];
+            return {
+              calls,
+              expected: { bytes: serialized.length, sha256: digest(serialized) },
+              fetchAsset: async (url, init) => {
+                calls.push(url.href);
+                assert.equal(init.redirect, "error");
+                assert.equal(init.credentials, "omit");
+                return assets.has(url.href) ? new Response(assets.get(url.href)) : new Response(null, { status: 404 });
+              },
+            };
+          }
+          
+          test("loads exactly the verified manifest and content-addressed parts", async () => {
+            const { calls, expected, fetchAsset } = stage();
+            const files = await loadArm64PracticePayload(pinnedURL, expected, { fetchAsset });
+            assert.deepEqual(Object.keys(files), ["simulator", "guest-seed", "console-op", "starter-controller.py"]);
+            assert.equal(new TextDecoder().decode(files["console-op"]), "console-op");
+            assert.equal(calls.length, 5);
+          });
+          
+          test("rejects a non-pinned manifest and arbitrary part names before any part fetch", async () => {
+            const valid = stage();
+            await assert.rejects(loadArm64PracticePayload(pinnedURL, { ...valid.expected, sha256: "0".repeat(64) }, valid), /integrity/);
+            assert.deepEqual(valid.calls, [pinnedURL.href]);
+            const invalid = stage({ badRef: true });
+            await assert.rejects(loadArm64PracticePayload(pinnedURL, invalid.expected, invalid), /descriptor/);
+            assert.deepEqual(invalid.calls, [pinnedURL.href]);
+          });
+          
+          test("rejects corrupt and oversized part bytes", async () => {
+            for (const options of [{ corrupt: true }, { long: true }]) {
+              const fixture = stage(options);
+              await assert.rejects(loadArm64PracticePayload(pinnedURL, fixture.expected, fixture), /integrity|exceeded/);
+            }
+          });
+          
+          test("does not request assets from other origins or an aborted attempt", async () => {
+            const fixture = stage();
+            const cancel = new AbortController();
+            cancel.abort();
+            await assert.rejects(loadArm64PracticePayload(pinnedURL, fixture.expected, { ...fixture, signal: cancel.signal }), { name: "AbortError" });
+            await assert.rejects(loadArm64PracticePayload("https://other.test/arm64-assets.json", fixture.expected, fixture), /same-origin/);
+            assert.deepEqual(fixture.calls, []);
+          });
+          PACK_SOURCE
+          cat > "site/pack-arm64-practice-payload.mjs" <<'PACK_SOURCE'
+          import { createHash } from "node:crypto";
+          import { constants } from "node:fs";
+          import { lstat, mkdir, mkdtemp, open, rename, rm, writeFile } from "node:fs/promises";
+          import { basename, dirname, join, resolve } from "node:path";
+          // Place in scripts/landing when the corresponding production pack is wired.
+          import { arm64PayloadFileLimits, arm64PayloadPartBytes } from "./arm64-practice-payload.mjs";
+          
+          const digest = (value) => createHash("sha256").update(value).digest("hex");
+          const validDigest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+          
+          async function copyAsset(path, pin, limit, parts) {
+            const input = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+            try {
+              const info = await input.stat();
+              if (!info.isFile() || info.size < 1 || info.size > limit) throw new Error("Invalid ARM64 asset size");
+              const whole = createHash("sha256");
+              const hashes = [];
+              for (let start = 0; start < info.size; start += arm64PayloadPartBytes) {
+                const data = Buffer.alloc(Math.min(arm64PayloadPartBytes, info.size - start));
+                let read = 0;
+                while (read < data.length) {
+                  const { bytesRead } = await input.read(data, read, data.length - read, start + read);
+                  if (!bytesRead) throw new Error("ARM64 asset changed during packaging");
+                  read += bytesRead;
+                }
+                whole.update(data);
+                const hash = digest(data);
+                await writeFile(join(parts, hash + ".bin"), data);
+                hashes.push(hash);
+              }
+              if ((await input.stat()).size !== info.size || whole.digest("hex") !== pin) {
+                throw new Error("ARM64 asset did not match the independently pinned digest");
+              }
+              return { bytes: info.size, sha256: pin, parts: hashes };
+            } finally {
+              await input.close();
+            }
+          }
+          
+          export async function packArm64PracticePayload(inputs, destination) {
+            if (!inputs || Object.keys(inputs).length !== Object.keys(arm64PayloadFileLimits).length ||
+                !Object.keys(arm64PayloadFileLimits).every(name => validDigest(inputs[name]?.sha256) && inputs[name]?.path)) {
+              throw new Error("All required ARM64 payload files need trusted release digests");
+            }
+            const output = resolve(destination);
+            const present = await lstat(output).catch((error) => {
+              if (error.code === "ENOENT") return null;
+              throw error;
+            });
+            if (present) throw new Error("ARM64 payload staging directory must be new");
+            const scratch = await mkdtemp(join(dirname(output), "." + basename(output) + "-"));
+            try {
+              const parts = join(scratch, "parts");
+              await mkdir(parts);
+              const files = {};
+              for (const [name, limit] of Object.entries(arm64PayloadFileLimits)) {
+                files[name] = await copyAsset(inputs[name].path, inputs[name].sha256, limit, parts);
+              }
+              const manifest = Buffer.from(JSON.stringify({ format: 1, files }) + "\n");
+              await writeFile(join(scratch, "arm64-assets.json"), manifest);
+              await rename(scratch, output);
+              return { bytes: manifest.length, sha256: digest(manifest) };
+            } finally {
+              await rm(scratch, { recursive: true, force: true });
+            }
+          }
+          PACK_SOURCE
+          cat > "site/pack-arm64-practice-payload.test.mjs" <<'PACK_SOURCE'
+          import assert from "node:assert/strict";
+          import { createHash } from "node:crypto";
+          import { lstat, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+          import { tmpdir } from "node:os";
+          import { join } from "node:path";
+          import test from "node:test";
+          import { loadArm64PracticePayload } from "./arm64-practice-payload.mjs";
+          import { packArm64PracticePayload } from "./pack-arm64-practice-payload.mjs";
+          const pin = (bytes) => createHash("sha256").update(bytes).digest("hex");
+          globalThis.location = new URL("https://example.test/keep-it-cold/");
+          
+          async function setup(t) {
+            const root = await mkdtemp(join(tmpdir(), "tenka-arm64-payload-test-"));
+            t.after(() => rm(root, { recursive: true, force: true }));
+            const inputs = {};
+            for (const name of ["simulator", "guest-seed", "console-op", "starter-controller.py"]) {
+              const bytes = name === "simulator" ? Buffer.alloc(4 * 1024 * 1024 + 19, 0x8f) : Buffer.from(name);
+              const file = join(root, name);
+              await writeFile(file, bytes);
+              inputs[name] = { path: file, sha256: pin(bytes) };
+            }
+            return { inputs, destination: join(root, "staged") };
+          }
+          
+          test("installs all bytes using the same content-addressed contract as the browser loader", async (t) => {
+            const { inputs, destination } = await setup(t);
+            const manifestPin = await packArm64PracticePayload(inputs, destination);
+            const result = await loadArm64PracticePayload("/keep-it-cold/arm64-assets.json", manifestPin, {
+              async fetchAsset(url) {
+                assert.equal(url.origin, location.origin);
+                const localPath = url.pathname.slice("/keep-it-cold/".length);
+                return new Response(await readFile(join(destination, localPath)));
+              },
+            });
+            for (const [name, bytes] of Object.entries(result)) assert.equal(pin(bytes), inputs[name].sha256);
+            await assert.rejects(packArm64PracticePayload(inputs, destination), /must be new/);
+          });
+          
+          test("a mismatched source pin produces no publishable pack", async (t) => {
+            const { inputs, destination } = await setup(t);
+            inputs["console-op"].sha256 = "0".repeat(64);
+            await assert.rejects(packArm64PracticePayload(inputs, destination), /independently pinned/);
+            await assert.rejects(lstat(destination), { code: "ENOENT" });
+          });
+          PACK_SOURCE
+          cat > "site/arm64-recovery-runner.mjs" <<'PACK_SOURCE'
+          // Run the same Python evaluator used by the existing exercise. Each
+          // verification owns a Worker so a retry cannot reuse another attempt's state.
+          export function createArm64RecoveryRunner({
+            signal, WorkerClass = globalThis.Worker, timeoutMs = 35000,
+          } = {}) {
+            return function runHandler(snapshot, event) {
+              return new Promise((resolve, reject) => {
+                signal?.throwIfAborted();
+                let settled = false;
+                const worker = new WorkerClass(new URL("recovery-worker.mjs", import.meta.url), { type: "module" });
+                const finish = (callback, value) => {
+                  if (settled) return;
+                  settled = true;
+                  clearTimeout(deadline);
+                  signal?.removeEventListener("abort", abort);
+                  worker.onmessage = null;
+                  worker.onerror = null;
+                  worker.onmessageerror = null;
+                  worker.terminate();
+                  callback(value);
+                };
+                const fail = (message) => finish(reject, new Error(message));
+                const abort = () => finish(reject, signal.reason);
+                const deadline = setTimeout(() => fail("Recovery evaluator did not respond"), timeoutMs);
+                signal?.addEventListener("abort", abort, { once: true });
+                if (signal?.aborted) { abort(); return; }
+                worker.onmessage = ({ data }) => {
+                  if (data?.result == null) { fail("The evaluator could not verify the saved change"); return; }
+                  finish(resolve, data.result);
+                };
+                worker.onerror = () => fail("Recovery evaluator is unavailable");
+                worker.onmessageerror = () => fail("Recovery evaluator returned an unreadable response");
+                try {
+                  worker.postMessage({ snapshot, event });
+                } catch (error) {
+                  finish(reject, error);
+                }
+              });
+            };
+          }
+          PACK_SOURCE
+          cat > "site/arm64-recovery-runner.test.mjs" <<'PACK_SOURCE'
+          import assert from "node:assert/strict";
+          import test from "node:test";
+          import { createArm64RecoveryRunner } from "./arm64-recovery-runner.mjs";
+          
+          function sandbox(options) {
+            const workers = [];
+            class WorkerClass {
+              constructor(url, init) {
+                this.url = url;
+                this.init = init;
+                this.terminations = 0;
+                workers.push(this);
+              }
+              postMessage(packet) { this.packet = packet; }
+              terminate() { this.terminations++; }
+            }
+            return { workers, run: createArm64RecoveryRunner({ WorkerClass, ...options }) };
+          }
+          
+          test("each verification gets its own Worker and its exact saved snapshot and event", async () => {
+            const { workers, run } = sandbox();
+            const snapshot = { revision: "candidate" };
+            const first = run(snapshot, { sampleC: 4 });
+            const second = run(snapshot, { sampleC: 6 });
+            const [a, b] = workers;
+            assert.equal(a.url.pathname.split("/").at(-1), "recovery-worker.mjs");
+            assert.equal(a.init.type, "module");
+            assert.deepEqual(a.packet, { snapshot, event: { sampleC: 4 } });
+            assert.deepEqual(b.packet, { snapshot, event: { sampleC: 6 } });
+            b.onmessage({ data: { result: { reported: 6 } } });
+            a.onmessage({ data: { result: { reported: 4 } } });
+            assert.deepEqual(await Promise.all([first, second]), [{ reported: 4 }, { reported: 6 }]);
+            assert.deepEqual(workers.map(w => w.terminations), [1, 1]);
+          });
+          
+          test("stopped attempts terminate the Worker and cannot read a late result", async () => {
+            const cancel = new AbortController();
+            const { workers, run } = sandbox({ signal: cancel.signal });
+            const pending = run({}, {});
+            const oldReply = workers[0].onmessage;
+            cancel.abort();
+            oldReply({ data: { result: { ok: true } } });
+            await assert.rejects(pending, { name: "AbortError" });
+            await assert.rejects(run({}, {}), { name: "AbortError" });
+            assert.equal(workers.length, 1);
+            assert.equal(workers[0].terminations, 1);
+          });
+          
+          test("a nonresponsive Worker times out rather than reporting a recovery", async () => {
+            const { workers, run } = sandbox({ timeoutMs: 5 });
+            await assert.rejects(run({}, {}), /did not respond/);
+            assert.equal(workers[0].terminations, 1);
+          });
+          PACK_SOURCE
+          cat > "site/arm64-practice-entry.mjs" <<'PACK_SOURCE'
+          import { loadArm64PracticePayload } from "./arm64-practice-payload.mjs";
+          import { createArm64RecoveryRunner } from "./arm64-recovery-runner.mjs";
+          
+          // The release selector supplies fixed pins and verified vendor modules. This
+          // entry shares the parent game API; booting assets alone never marks it ready.
+          export function createArm64PracticeEntry({
+            createKernel, distro, Terminal, FitAddon, manifestURL, manifestPin,
+            compose, mountParticipantConsole, signal, fetchAsset, WorkerClass,
+          }) {
+            if (typeof compose !== "function" || typeof mountParticipantConsole !== "function") {
+              throw new TypeError("The ARM64 practice release is incomplete");
+            }
+            return async function startSharedPractice(document, onVerify, onProgress = () => undefined) {
+              const attempt = new AbortController();
+              const active = signal ? AbortSignal.any([signal, attempt.signal]) : attempt.signal;
+              const say = (ja, en) => document.documentElement.lang === "ja" ? ja : en;
+              try {
+                active.throwIfAborted();
+                onProgress(say("演習素材を確認しています", "Checking exercise files"),
+                  say("64ビットLinux用の実行ファイルを読み込んでいます", "Loading the 64-bit Linux executables"));
+                const files = await loadArm64PracticePayload(manifestURL, manifestPin, { fetchAsset, signal: active });
+                active.throwIfAborted();
+                const session = await compose(document, onVerify, onProgress, {
+                  createKernel, distro, files, Terminal, FitAddon, mountParticipantConsole,
+                  runHandler: createArm64RecoveryRunner({ signal: active, WorkerClass }),
+                  signal: active,
+                });
+                if (active.aborted) {
+                  await session.stop();
+                  active.throwIfAborted();
+                }
+                let closing;
+                return {
+                  ...session,
+                  stop() {
+                    if (!closing) {
+                      closing = Promise.resolve().then(() => session.stop());
+                      attempt.abort();
+                    }
+                    return closing;
+                  },
+                };
+              } catch (error) {
+                attempt.abort();
+                throw error;
+              }
+            };
+          }
+          PACK_SOURCE
+          cat > "site/arm64-practice-entry.test.mjs" <<'PACK_SOURCE'
+          import assert from "node:assert/strict";
+          import { createHash } from "node:crypto";
+          import test from "node:test";
+          import { createArm64PracticeEntry } from "./arm64-practice-entry.mjs";
+          
+          const pin = (data) => createHash("sha256").update(data).digest("hex");
+          globalThis.location = new URL("https://example.test/keep-it-cold/");
+          const doc = { documentElement: { lang: "en" } };
+          const empty = () => undefined;
+          
+          function packageFixture() {
+            const bytes = Buffer.from("fixture asset");
+            const h = pin(bytes);
+            const files = Object.fromEntries(
+              ["simulator", "guest-seed", "console-op", "starter-controller.py"]
+                .map(name => [name, { bytes: bytes.length, sha256: h, parts: [h] }]),
+            );
+            const manifest = Buffer.from(JSON.stringify({ format: 1, files }));
+            return {
+              manifestURL: "/practice/arm64-assets.json",
+              manifestPin: { bytes: manifest.length, sha256: pin(manifest) },
+              fetchAsset: async (url) => new Response(url.pathname.endsWith(".json") ? manifest : bytes),
+              mountParticipantConsole: empty,
+            };
+          }
+          
+          test("ordinary entry checks pack bytes before composing and closes the previous attempt", async () => {
+            const signals = [];
+            const stopped = [];
+            const start = createArm64PracticeEntry({
+              ...packageFixture(),
+              async compose(document, onVerify, onProgress, options) {
+                assert.equal(document, doc);
+                assert.equal(onVerify, empty);
+                assert.equal(typeof options.runHandler, "function");
+                assert.equal(new TextDecoder().decode(options.files.simulator), "fixture asset");
+                signals.push(options.signal);
+                return { async stop() { stopped.push(options.signal); } };
+              },
+            });
+            const first = await start(doc, empty);
+            const stop = first.stop();
+            assert.equal(first.stop(), stop);
+            await stop;
+            const second = await start(doc, empty);
+            assert.equal(signals[0].aborted, true);
+            assert.equal(signals[1].aborted, false);
+            await second.stop();
+            assert.equal(stopped.length, 2);
+          });
+          
+          test("a bad manifest does not start a guest or hand over an empty runtime", async () => {
+            const fixture = packageFixture();
+            const start = createArm64PracticeEntry({
+              ...fixture,
+              manifestPin: { ...fixture.manifestPin, sha256: "0".repeat(64) },
+              compose: () => assert.fail("An invalid pack reached the guest"),
+            });
+            await assert.rejects(start(doc, empty), /integrity/);
+          });
+          PACK_SOURCE
+          node --test site/arm64-practice-{entry,payload}.test.mjs site/arm64-recovery-runner.test.mjs site/pack-arm64-practice-payload.test.mjs
+          node --input-type=module <<'JS'
+          import { createHash } from "node:crypto";
+          import { createReadStream } from "node:fs";
+          import { writeFile } from "node:fs/promises";
+          import { packArm64PracticePayload } from "./site/pack-arm64-practice-payload.mjs";
+          const files = {};
+          for (const [name, file] of Object.entries({simulator:"simulator-arm64", "guest-seed":"guest-seed",
+              "console-op":"console-op", "starter-controller.py":"starter-controller.py"})) {
+            const path = "site/" + file;
+            const hash = createHash("sha256");
+            for await (const chunk of createReadStream(path)) hash.update(chunk);
+            files[name] = {path, sha256:hash.digest("hex")};
+          }
+          // All inputs here were built on this runner from exact checked-out source.
+          const pin = await packArm64PracticePayload(files, "site/runtime");
+          await writeFile("site/runtime-pin.mjs", "export const manifestPin = " + JSON.stringify(pin) + ";\n");
+          JS
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' \
+            -addext 'subjectAltName=IP:127.0.0.1' -keyout proof-key.pem -out proof-cert.pem
           cat > site/arm64-practice.mjs <<'JS'
           import { createKernel } from "./sdk/web.mjs";
           import { Terminal } from "./xterm.mjs";
           import { FitAddon } from "./addon-fit.mjs";
           import { startArm64Game } from "./arm64-game.mjs";
           import { mountParticipantConsole } from "./arm64-console-frame.mjs";
-          export async function startSharedPractice(doc, verify, progress) {
-            const files = {};
-            for (const name of ["simulator-arm64", "guest-seed", "console-op", "starter-controller.py", "aws-dist.tar.gz",
-              "zip-arm64", "issue-cli-proof.sh", "repair-fixture.sh", "cli-config"]) {
-              const response = await fetch("/" + name, {redirect: "error"});
-              if (!response.ok) throw new Error("Missing practice asset: " + name);
-              files[name === "simulator-arm64" ? "simulator" : name] = new Uint8Array(await response.arrayBuffer());
-            }
-            return startArm64Game(doc, verify, progress, {
-              createKernel, distro: "/debian.erofs", files, Terminal, FitAddon, mountParticipantConsole,
-              runHandler: (snapshot, event) => new Promise((resolve, reject) => {
-                const worker = new Worker(new URL("./recovery-worker.mjs", import.meta.url), {type: "module"});
-                const finish = callback => { clearTimeout(timer); worker.terminate(); callback(); };
-                const timer = setTimeout(() => finish(() => reject(new Error("Python timeout"))), 35000);
-                worker.onmessage = ({data}) => finish(() => data.result ? resolve(data.result) : reject(new Error("Python rejected recovery state")));
-                worker.onerror = () => finish(() => reject(new Error("Python unavailable")));
-                worker.postMessage({snapshot, event});
-              }),
-            });
-          }
+          import { createArm64PracticeEntry } from "./arm64-practice-entry.mjs";
+          import { manifestPin } from "./runtime-pin.mjs";
+          export const startSharedPractice = createArm64PracticeEntry({
+            createKernel, distro: "/debian.erofs", Terminal, FitAddon, mountParticipantConsole,
+            manifestURL: "/runtime/arm64-assets.json", manifestPin,
+            async compose(doc, verify, progress, options) {
+              // CI-only preparation for authorized corrective operations.
+              const extras = ["aws-dist.tar.gz", "zip-arm64", "issue-cli-proof.sh", "repair-fixture.sh", "cli-config"];
+              for (const name of extras) {
+                const response = await fetch("/" + name, {redirect: "error", credentials: "omit"});
+                if (!response.ok) throw new Error("Missing isolated CLI asset: " + name);
+                options.files[name] = new Uint8Array(await response.arrayBuffer());
+              }
+              return startArm64Game(doc, verify, progress, options);
+            },
+          });
           JS
           cat > run.mjs <<'JS'
           import assert from "node:assert/strict";
-          import { createServer } from "node:http";
-          import { createReadStream, statSync } from "node:fs";
+          import { createServer } from "node:https";
+          import { createReadStream, readFileSync, statSync } from "node:fs";
           import { chromium } from "playwright";
           const root = new URL("./site/", import.meta.url);
           const allowed = new Set(["index.html", "debian.erofs", "verify-guest.mjs", "simulator-arm64", "starter-controller.py", "guest-seed", "console-op",
@@ -1374,12 +1866,14 @@ jobs:
           for (const name of ["arm64-practice.mjs", "arm64-game.mjs", "arm64-readback.mjs", "arm64-terminal-view.mjs",
             "shared-mounts.mjs", "parity.mjs", "recovery-runtime.mjs", "recovery-worker.mjs", "python.wasm.gz", "python-files.json.gz",
             "xterm.mjs", "xterm.css", "addon-fit.mjs", "aws-dist.tar.gz", "zip-arm64", "verify-cli-bootstrap.mjs",
-            "issue-cli-proof.sh", "repair-fixture.sh", "cli-config"]) allowed.add(name);
+            "issue-cli-proof.sh", "repair-fixture.sh", "cli-config", "runtime-pin.mjs", "runtime/arm64-assets.json",
+            "arm64-practice-entry.mjs", "arm64-practice-payload.mjs", "arm64-recovery-runner.mjs"]) allowed.add(name);
           const gameFile = /^(?:game\/[a-z0-9-]+\.(?:js|css|html)|package\/dist\/[a-z_]+\.js)$/;
-          const server = createServer((req, res) => {
+          const releasePart = /^runtime\/parts\/[a-f0-9]{64}\.bin$/;
+          const server = createServer({key:readFileSync("proof-key.pem"), cert:readFileSync("proof-cert.pem")}, (req, res) => {
             const requested = new URL(req.url, "http://127.0.0.1");
             const path = requested.pathname === "/game/" ? "game/index.html" : requested.pathname.slice(1) || "index.html";
-            if (!["GET", "HEAD"].includes(req.method) || (!allowed.has(path) && !gameFile.test(path) && !/^sdk\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(path))) {
+            if (!["GET", "HEAD"].includes(req.method) || (!allowed.has(path) && !gameFile.test(path) && !releasePart.test(path) && !/^sdk\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(path))) {
               return res.writeHead(404).end();
             }
             const file = new URL(path, root);
@@ -1416,10 +1910,10 @@ jobs:
             stream.pipe(res);
           });
           await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
-          const origin = "http://127.0.0.1:" + server.address().port;
+          const origin = "https://127.0.0.1:" + server.address().port;
           const browser = await chromium.launch({ headless: true });
           try {
-            const page = await browser.newPage({ locale: "en-US" });
+            const page = await browser.newPage({ locale: "en-US", ignoreHTTPSErrors: true });
             page.setDefaultTimeout(18000);
             const errors = [], outside = [], missing = [];
             page.on("pageerror", (e) => errors.push(e.message));
@@ -1485,13 +1979,15 @@ jobs:
               assert.equal(await page.locator("#roundResultTitle").textContent(), "You kept the restaurant open");
               await page.locator("#roundTimeMetric").waitFor({ state: "visible" });
               assert.equal(await page.locator('#roundChecks li[data-tone="bad"]').count(), 0);
+              const oldVerify = await page.locator("#verifyPractice").elementHandle();
               await page.locator("#playAgain").click();
+              await page.waitForFunction(button => !button.isConnected, oldVerify, {timeout: 45000});
               await page.locator("#verifyPractice").waitFor({state: "visible", timeout: 300000});
               assert.equal(await page.locator("#roundResult").evaluate(dialog => dialog.open), false);
               assert.equal(await page.locator("iframe").count(), 0);
               await page.locator("#verifyPractice").click();
               await page.getByText("Some recovery checks are not yet complete. Check the recovery status.", {exact: true}).first().waitFor({timeout: 50000});
-              console.log("PASS: real authorized recovery saves, ordinary confirmation reaches clear, retry restores the original unresolved state.");
+              console.log("PASS: verified split-file pack over HTTPS loads real authorized recovery, ordinary clear, and a clean retry.");
             } catch (error) {
               console.error("page status:", await page.locator("#result").textContent(), errors, missing, outside);
               throw error;
