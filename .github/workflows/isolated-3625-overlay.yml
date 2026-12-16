@@ -1,0 +1,252 @@
+name: Isolated pre-commit for Keep It Cold tool overlay
+on:
+  push:
+    branches: ['verify/3625-overlay-main']
+permissions:
+  contents: read
+jobs:
+  before-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: '70d27e405d936b81b34dcf19434a52be2b12da62'
+          persist-credentials: false
+      - uses: ./.github/actions/bun-install
+      - name: Apply and validate the exact UI-only candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '70d27e405d936b81b34dcf19434a52be2b12da62'
+          test -z "$(git status --porcelain)"
+          git rev-parse 'HEAD^{tree}'
+          cat > "$RUNNER_TEMP/3625-overlay.patch" <<'EXACT_OVERLAY_PATCH'
+          diff --git a/examples/keep-it-cold/web/app.js b/examples/keep-it-cold/web/app.js
+          --- a/examples/keep-it-cold/web/app.js
+          +++ b/examples/keep-it-cold/web/app.js
+          @@ -13,6 +13,7 @@
+           import { advanceGame, originalSource, patchedSource, sourceMode } from "./player.js";
+           import { practiceHref } from "./practice-config.js";
+           import { practiceGuide } from "./practice-guide.js";
+          +import { mountToolOverlay } from "./tool-overlay.js";
+           import { showPracticeStartup } from "./practice-startup.js";
+           import { setpointRows } from "./setpoint-history.js";
+           import { mountTooltips } from "./tooltip.js";
+          @@ -46,7 +47,14 @@
+             q("logsTab").querySelector("svg path").setAttribute("d", "M3 5l3 3-3 3M8 11h5");
+           }
+           const surfaceTabs = [...q("surfaceTabs").querySelectorAll('[role="tab"]')];
+          +const toolOverlay = practiceMode ? mountToolOverlay(q("toolOverlay")) : null;
+          +if (toolOverlay) {
+          +  toolOverlay.bind(q("expandTerminal"), terminal, "terminal", say("ターミナル", "Terminal"));
+          +  toolOverlay.bind(q("expandConsole"), q("cloudPanel"), "console", "AWS");
+          +}
+          +
+           function selectSurface(name, focus = false) {
+          +  toolOverlay?.close();
+             for (const tab of surfaceTabs) {
+               const selected = tab.dataset.surface === name;
+               tab.setAttribute("aria-selected", String(selected));
+          @@ -1053,6 +1061,7 @@
+             if (replace) q("output").scrollTop = 0;
+           }
+           function showResult(s) {
+          +  toolOverlay?.close();
+             const info = roundSummary(s);
+             if (!info) return;
+             tag("roundResultTitle", info.title);
+          diff --git a/examples/keep-it-cold/web/index.html b/examples/keep-it-cold/web/index.html
+          --- a/examples/keep-it-cold/web/index.html
+          +++ b/examples/keep-it-cold/web/index.html
+          @@ -68,7 +68,7 @@
+               </div>
+              </section>
+            <section class="terminal" id="termPanel" role="tabpanel" aria-labelledby="logsTab" hidden>
+          -  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button></div>
+          +  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button><button id="expandTerminal" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
+             <div class="terminal-guide"><span id="investigationHint">まず <code>logs</code> で設定変更の記録を探す。ログの場所は <code>ls</code>。</span></div>
+             <div id="incidentRecord" class="incident-record" hidden>
+              <ol id="setpointHistory"></ol>
+          @@ -95,7 +95,7 @@
+           
+            </section>
+              <section class="sidebar-panel instrument" id="cloudPanel" role="tabpanel" aria-labelledby="awsTab" hidden>
+          -    <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span></div>
+          +    <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span><button id="expandConsole" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
+               <div id="labSignIn"><span class="tag">模擬環境</span><button type="button" class="primary" id="labLogin" aria-label="演習アカウントでログイン" data-tip="演習用AWSアカウントにログインします。">ログイン</button></div>
+               <div id="cloudControls" hidden>
+                <p id="cloudFeedback" class="action-feedback" role="status" hidden></p>
+          @@ -146,6 +146,10 @@
+              </section>
+             </aside>
+            </div>
+          + <dialog id="toolOverlay" aria-labelledby="toolOverlayTitle">
+          +   <div class="tool-overlay-bar"><h2 id="toolOverlayTitle" data-tool-title></h2><button type="button" data-tool-exit>元の画面に戻る</button></div>
+          +   <div class="tool-overlay-content" data-tool-content></div>
+          + </dialog>
+            <dialog id="roundResult" aria-labelledby="roundResultTitle">
+             <div class="eyebrow">演習結果</div>
+             <h2 id="roundResultTitle"></h2>
+          diff --git a/examples/keep-it-cold/web/language.js b/examples/keep-it-cold/web/language.js
+          --- a/examples/keep-it-cold/web/language.js
+          +++ b/examples/keep-it-cold/web/language.js
+          @@ -31,6 +31,9 @@
+             ".scene-bottom span:nth-child(3)": "Blocked",
+             "#termPanel h2": "Terminal",
+             "#floatTerm": "Move panel",
+          +  "#expandTerminal": "Expand terminal",
+          +  "#expandConsole": "Expand console",
+          +  "[data-tool-exit]": "Return to exercise",
+             "#cloudPanel h2": "AWS practice console",
+             "#playAgain": "Play again",
+             "#viewGameBoard": "View the game board",
+          diff --git a/examples/keep-it-cold/web/style.css b/examples/keep-it-cold/web/style.css
+          --- a/examples/keep-it-cold/web/style.css
+          +++ b/examples/keep-it-cold/web/style.css
+          @@ -213,3 +213,18 @@
+           .practice-recovery-actions [role="status"]:empty {
+             display: none;
+           }
+          +
+          +/* In-page fullscreen works on iOS without opening a second exercise session. */
+          +body:has(#toolOverlay[open]){overflow:hidden}
+          +.expand-tool{margin-inline-start:auto;min-height:44px}
+          +#toolOverlay{position:fixed;inset:auto;top:var(--tool-top,0px);left:var(--tool-left,0px);margin:0;width:var(--tool-width,100vw);height:var(--tool-height,100dvh);max-width:none;max-height:none;border:0;border-radius:0;padding:0;background:var(--panel);color:var(--fg);overflow:hidden}
+          +#toolOverlay[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+          +.tool-overlay-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:max(.35rem,env(safe-area-inset-top)) max(.75rem,env(safe-area-inset-right)) .35rem max(.75rem,env(safe-area-inset-left));border-bottom:1px solid var(--line)}
+          +.tool-overlay-bar h2{font-size:1rem;margin:0}
+          +.tool-overlay-bar button{min-height:44px}
+          +.tool-overlay-content{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+          +.tool-overlay-content>.terminal,.tool-overlay-content>.instrument{border:0;border-radius:0}
+          +.tool-overlay-content .expand-tool,.tool-overlay-content #floatTerm{display:none}
+          +#toolOverlay[data-tool=terminal] #termPanel{position:static;display:flex;flex-direction:column;width:100%;height:100%;max-height:none;overflow:hidden;box-shadow:none}
+          +#toolOverlay[data-tool=terminal] .practice-tty{flex:1 1 0;min-height:0;height:auto}
+          +#toolOverlay[data-tool=console] #cloudPanel{overflow:visible}
+          diff --git a/examples/keep-it-cold/web/tool-overlay.js b/examples/keep-it-cold/web/tool-overlay.js
+          new file mode 100644
+          --- /dev/null
+          +++ b/examples/keep-it-cold/web/tool-overlay.js
+          @@ -0,0 +1,65 @@
+          +// Move the existing pane rather than booting another VM or remounting the console.
+          +export function mountToolOverlay(dialog, view = globalThis) {
+          +  const content = dialog.querySelector("[data-tool-content]");
+          +  const title = dialog.querySelector("[data-tool-title]");
+          +  const exit = dialog.querySelector("[data-tool-exit]");
+          +  const viewport = view.visualViewport;
+          +  let active;
+          +  const refresh = () => {
+          +    if (!dialog.open || !viewport) return;
+          +    for (const [key, size] of Object.entries({
+          +      width: viewport.width,
+          +      height: viewport.height,
+          +      left: viewport.offsetLeft,
+          +      top: viewport.offsetTop,
+          +    })) {
+          +      if (Number.isFinite(size)) dialog.style.setProperty(`--tool-${key}`, `${size}px`);
+          +    }
+          +  };
+          +  function restore() {
+          +    if (!active) return;
+          +    const { marker, panel, trigger } = active;
+          +    active = undefined;
+          +    marker.replaceWith(panel);
+          +    trigger.setAttribute("aria-expanded", "false");
+          +    delete dialog.dataset.tool;
+          +    for (const event of ["resize", "scroll"]) viewport?.removeEventListener(event, refresh);
+          +    if (trigger.getClientRects().length) trigger.focus({ preventScroll: true });
+          +  }
+          +  function close() {
+          +    if (dialog.open) dialog.close();
+          +    restore();
+          +  }
+          +  exit.addEventListener("click", close);
+          +  dialog.addEventListener("close", restore);
+          +  dialog.addEventListener("cancel", (event) => {
+          +    // Escape belongs to editors and shells when their input has focus.
+          +    if (dialog.dataset.tool === "terminal" && dialog.ownerDocument.activeElement?.matches(".xterm textarea"))
+          +      event.preventDefault();
+          +  });
+          +  return {
+          +    close,
+          +    bind(trigger, panel, name, label) {
+          +      trigger.hidden = false;
+          +      trigger.addEventListener("click", () => {
+          +        if (dialog.open || panel.hidden || panel.querySelector("iframe")) return;
+          +        const marker = dialog.ownerDocument.createComment("expanded tool");
+          +        panel.before(marker);
+          +        active = { marker, panel, trigger };
+          +        dialog.dataset.tool = name;
+          +        title.textContent = label;
+          +        content.append(panel);
+          +        trigger.setAttribute("aria-expanded", "true");
+          +        try {
+          +          dialog.showModal();
+          +        } catch (error) {
+          +          restore();
+          +          throw error;
+          +        }
+          +        refresh();
+          +        for (const event of ["resize", "scroll"]) viewport?.addEventListener(event, refresh);
+          +        exit.focus({ preventScroll: true });
+          +      });
+          +    },
+          +  };
+          +}
+          diff --git a/examples/keep-it-cold/tool-overlay.test.mjs b/examples/keep-it-cold/tool-overlay.test.mjs
+          new file mode 100644
+          --- /dev/null
+          +++ b/examples/keep-it-cold/tool-overlay.test.mjs
+          @@ -0,0 +1,43 @@
+          +import assert from "node:assert/strict";
+          +import { readFileSync } from "node:fs";
+          +import { test } from "node:test";
+          +import { JSDOM } from "jsdom";
+          +import { mountToolOverlay } from "./web/tool-overlay.js";
+          +
+          +test("both tools expand and return without replacing their stateful DOM nodes", () => {
+          +  const html = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
+          +  const { window } = new JSDOM(html);
+          +  const { document } = window;
+          +  const q = (id) => document.getElementById(id);
+          +  const dialog = q("toolOverlay");
+          +  dialog.showModal = () => dialog.setAttribute("open", "");
+          +  dialog.close = () => dialog.removeAttribute("open");
+          +  const viewport = new window.EventTarget();
+          +  Object.assign(viewport, { width: 390, height: 520, offsetLeft: 0, offsetTop: 0 });
+          +  const overlay = mountToolOverlay(dialog, { visualViewport: viewport });
+          +  for (const [panelId, triggerId, name] of [
+          +    ["termPanel", "expandTerminal", "terminal"],
+          +    ["cloudPanel", "expandConsole", "console"],
+          +  ]) {
+          +    const panel = q(panelId);
+          +    const trigger = q(triggerId);
+          +    const previousParent = panel.parentElement;
+          +    overlay.bind(trigger, panel, name, name);
+          +    panel.hidden = false;
+          +    trigger.click();
+          +    assert.equal(dialog.dataset.tool, name);
+          +    assert.equal(trigger.getAttribute("aria-expanded"), "true");
+          +    assert.equal(dialog.querySelector("#" + panelId), panel);
+          +    assert.equal(dialog.style.getPropertyValue("--tool-height"), "520px");
+          +    viewport.height = 275;
+          +    viewport.dispatchEvent(new window.Event("resize"));
+          +    assert.equal(dialog.style.getPropertyValue("--tool-height"), "275px");
+          +    viewport.height = 520;
+          +    dialog.querySelector("[data-tool-exit]").click();
+          +    assert.equal(panel.parentElement, previousParent);
+          +    assert.equal(document.querySelector("#" + panelId), panel);
+          +    assert.equal(trigger.getAttribute("aria-expanded"), "false");
+          +    assert.equal(dialog.open, false);
+          +  }
+          +  window.close();
+          +});
+          EXACT_OVERLAY_PATCH
+          git apply --check --index "$RUNNER_TEMP/3625-overlay.patch"
+          git apply --index "$RUNNER_TEMP/3625-overlay.patch"
+          git diff --cached --check
+          git diff --cached --name-only
+          git write-tree
+          make before-commit
+          bun run test:keep-it-cold
+          git diff --exit-code
