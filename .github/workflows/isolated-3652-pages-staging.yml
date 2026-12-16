@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'a458899df96786b6e1361f6753d6c738f50d3c1d'
+          ref: 'eea4cd6c97d8e9990a279d5da8b5f54f7ea1fe75'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -20,8 +20,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'a458899df96786b6e1361f6753d6c738f50d3c1d'
+          test "$(git rev-parse HEAD)" = 'eea4cd6c97d8e9990a279d5da8b5f54f7ea1fe75'
           base="$PWD"
+          node --test examples/keep-it-cold/practice/arm64-console-session.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs
           cd "$RUNNER_TEMP"
           npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.58.2 @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0
           npx --no-install playwright install chromium
@@ -43,7 +44,7 @@ jobs:
           }
           JS
           done
-          cp "$base"/examples/keep-it-cold/practice/{arm64-game,arm64-exercise-bootstrap,arm64-practice-runtime,arm64-practice-workspace,arm64-readback,arm64-terminal-view,parity,shared-mounts}.mjs staging/arm64/runtime/
+          cp "$base"/examples/keep-it-cold/practice/{arm64-game,arm64-console-session,arm64-exercise-bootstrap,arm64-practice-runtime,arm64-practice-workspace,arm64-readback,arm64-terminal-view,parity,shared-mounts}.mjs staging/arm64/runtime/
           cp node_modules/@xterm/xterm/lib/xterm.mjs node_modules/@xterm/xterm/css/xterm.css node_modules/@xterm/addon-fit/lib/addon-fit.mjs staging/arm64/runtime/
           cat > staging/arm64/runtime/arm64-practice.mjs <<'JS'
           import { startArm64Game } from "./arm64-game.mjs";
@@ -187,7 +188,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '4a7d0dcc680ff54287baaf7940bc8ba31e265bdc'
+          ref: 'eea4cd6c97d8e9990a279d5da8b5f54f7ea1fe75'
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
@@ -204,11 +205,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C product rev-parse HEAD)" = '4a7d0dcc680ff54287baaf7940bc8ba31e265bdc'
+          test "$(git -C product rev-parse HEAD)" = 'eea4cd6c97d8e9990a279d5da8b5f54f7ea1fe75'
           test "$(git -C simulator rev-parse HEAD)" = '8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84'
           native="$RUNNER_TEMP/local-console-session"
           mkdir -p "$native"
-          (cd product/examples/keep-it-cold/practice/guest; gofmt -l internal/consolesession/*.go; go test -race -count=1 ./...; go build -trimpath -o "$native/console-session" .)
+          (cd product/examples/keep-it-cold/practice/guest; gofmt -d internal/consolesession/*.go; test -z "$(gofmt -l internal/consolesession/*.go)"; go test -race -count=1 ./...; go build -trimpath -o "$native/console-session" .)
           (cd simulator; make build)
           simulator/dist/tenkacloud-simulator --listen 127.0.0.1:4566 --state :memory: --token-file "$native/private-host-token" > "$native/server.log" 2>&1 &
           pid=$!
