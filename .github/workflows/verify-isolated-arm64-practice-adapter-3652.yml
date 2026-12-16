@@ -162,13 +162,42 @@ jobs:
             ]);
             core.testGuestAuth=async ({path,method,cookie,body,hasOrigin})=>{
               if(authPaths.get(path)!==method) throw Error("Unexpected test route");
-              const endpoint="http://127.0.0.1:4566";
-              const headers={};
-              if(cookie) headers.Cookie=cookie;
-              if(hasOrigin) headers.Origin=endpoint;
-              if(method==="POST") headers["Content-Type"]="application/x-www-form-urlencoded";
-              const r=await runningGuest.fetch(endpoint+path,{method,headers,...(method==="POST"?{body}: {})});
-              return {status:r.status,cookie:r.headers.get("set-cookie"),location:r.headers.get("location"),type:r.headers.get("content-type"),text:r.status===204?"":await r.text()};
+              const endpoint="127.0.0.1:4566";
+              if(typeof cookie!=="string" || !/^[\x20-\x7e]{0,2048}$/.test(cookie) || typeof body!=="string" || body.length>4096) throw Error("Invalid test request");
+              const payload=new TextEncoder().encode(method==="POST"?body:"");
+              const req=[method+" "+path+" HTTP/1.0","Host: "+endpoint,"Connection: close"];
+              if(cookie) req.push("Cookie: "+cookie);
+              if(hasOrigin) req.push("Origin: http://"+endpoint);
+              if(method==="POST") req.push("Content-Type: application/x-www-form-urlencoded","Content-Length: "+payload.length);
+              const request=new TextEncoder().encode(req.join("\r\n")+"\r\n\r\n");
+              const sock=await runningGuest.connect(4566);
+              const timer=setTimeout(()=>sock.close(),5000);
+              try {
+                const writer=sock.writable.getWriter();
+                await writer.write(request);
+                if(payload.length) await writer.write(payload);
+                writer.releaseLock();
+                const reader=sock.readable.getReader();
+                const decoder=new TextDecoder();
+                let text="", size=0;
+                while(true) {
+                  const part=await reader.read();
+                  if(part.done)break;
+                  size+=part.value.byteLength;
+                  if(size>4194304) throw Error("Oversize test HTTP response");
+                  text+=decoder.decode(part.value,{stream:true});
+                }
+                text+=decoder.decode();
+                const boundary=text.indexOf("\r\n\r\n");
+                if(boundary<0||boundary>16384) throw Error("Malformed test HTTP response");
+                const [line,...rawHeaders]=text.slice(0,boundary).split("\r\n");
+                const status=Number(/^HTTP\/1\.[01] ([1-5]\d{2})(?: |$)/.exec(line)?.[1]);
+                if(!Number.isInteger(status)) throw Error("Missing test HTTP status");
+                const cookies=rawHeaders.filter(v=>/^set-cookie: /i.test(v)).map(v=>v.slice(v.indexOf(":")+1).trim());
+                const header=n=>rawHeaders.find(v=>v.toLowerCase().startsWith(n+":"))?.split(":").slice(1).join(":").trim();
+                if(header("transfer-encoding")) throw Error("Unexpected chunked test response");
+                return {status,cookies,location:header("location"),type:header("content-type"),text:text.slice(boundary+4)};
+              } finally {clearTimeout(timer);sock.close();}
             };
             core.issueFixture=async (principal)=>{
               if(!["proof-a","proof-b"].includes(principal)) throw Error("Invalid fixture");
@@ -196,10 +225,10 @@ jobs:
             });
             const h={"Cache-Control":"no-store"};
             if(response.type) h["Content-Type"]=response.type;
-            if(response.cookie) h["Set-Cookie"]=response.cookie;
+            if(response.cookies.length) h["Set-Cookie"]=response.cookies;
             if(response.status===303){
               const destination=new URL(response.location??"", "http://127.0.0.1:4566");
-              console.log("Guest login redirect evidence:", {locationPresent:!!response.location,fixedOrigin:destination.origin==="http://127.0.0.1:4566",consolePath:destination.pathname==="/_simulator/console/",query:!!destination.search,fragment:!!destination.hash,cookiePresent:!!response.cookie});
+              console.log("Guest login redirect evidence:", {locationPresent:!!response.location,fixedOrigin:destination.origin==="http://127.0.0.1:4566",consolePath:destination.pathname==="/_simulator/console/",query:!!destination.search,fragment:!!destination.hash,cookiePresent:response.cookies.length>0});
               if(destination.origin!=="http://127.0.0.1:4566"||destination.pathname!=="/_simulator/console/"||destination.search||destination.hash){res.writeHead(502).end("unexpected guest login redirect");return;}
               h.Location=destination.pathname;
             }
