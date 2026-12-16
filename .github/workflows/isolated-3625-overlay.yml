@@ -29,9 +29,9 @@ jobs:
            import { advanceGame, originalSource, patchedSource, sourceMode } from "./player.js";
            import { practiceHref } from "./practice-config.js";
            import { practiceGuide } from "./practice-guide.js";
-          +import { mountToolOverlay } from "./tool-overlay.js";
            import { showPracticeStartup } from "./practice-startup.js";
            import { setpointRows } from "./setpoint-history.js";
+          +import { mountToolOverlay } from "./tool-overlay.js";
            import { mountTooltips } from "./tooltip.js";
           @@ -46,7 +47,14 @@
              q("logsTab").querySelector("svg path").setAttribute("d", "M3 5l3 3-3 3M8 11h5");
@@ -127,7 +127,7 @@ jobs:
           new file mode 100644
           --- /dev/null
           +++ b/examples/keep-it-cold/web/tool-overlay.js
-          @@ -0,0 +1,65 @@
+          @@ -0,0 +1,68 @@
           +// Move the existing pane rather than booting another VM or remounting the console.
           +export function mountToolOverlay(dialog, view = globalThis) {
           +  const content = dialog.querySelector("[data-tool-content]");
@@ -164,7 +164,10 @@ jobs:
           +  dialog.addEventListener("close", restore);
           +  dialog.addEventListener("cancel", (event) => {
           +    // Escape belongs to editors and shells when their input has focus.
-          +    if (dialog.dataset.tool === "terminal" && dialog.ownerDocument.activeElement?.matches(".xterm textarea"))
+          +    if (
+          +      dialog.dataset.tool === "terminal" &&
+          +      dialog.ownerDocument.activeElement?.matches(".xterm textarea")
+          +    )
           +      event.preventDefault();
           +  });
           +  return {
