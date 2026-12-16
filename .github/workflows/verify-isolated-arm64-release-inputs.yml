@@ -1,0 +1,57 @@
+name: Prepare isolated ARM64 preview runtime inputs
+on:
+  push:
+    branches: ['verify/3651-release-component-transfer']
+    paths: ['.github/workflows/verify-isolated-arm64-release-inputs.yml']
+permissions:
+  contents: read
+jobs:
+  preview-inputs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: susumutomita/TenkaCloudSimulator
+          ref: 'd9915e7c2f31039caf224a108319a5bf12bd18ab'
+          path: simulator
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: '44461fe236cf52b8613c2d0684bb7ec892920e6b'
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Build exact sources and verify existing immutable grader
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CGO_ENABLED=0 GOOS=linux GOARCH=arm64
+          root="$GITHUB_WORKSPACE"
+          out="$RUNNER_TEMP/arm64-preview"
+          mkdir -p "$out/binaries" "$out/grader"
+          test "$(git -C simulator rev-parse 'HEAD^{tree}')" = '86350808f1266070fa2a8569c0b82fb9a9825224'
+          test "$(git -C product rev-parse 'HEAD^{tree}')" = '795a6675d9e7d0a1de1143006346b4be3769ba70'
+          (cd simulator; make build; cp dist/tenkacloud-simulator "$out/binaries/simulator")
+          (cd product/examples/keep-it-cold/practice/guest; go build -trimpath -o "$out/binaries/console-op" .; go build -trimpath -o "$out/binaries/guest-seed" ./seed)
+          sha=eef606196e17ed5e9d3e68e3fd123c733e496f578c3d2508872c4f6a8fbe3364
+          url="https://github.com/susumutomita/TenkaCloud/releases/download/keep-it-cold-practice-$sha/keep-it-cold-practice-inputs-$sha.tar.gz"
+          cd "$out"
+          curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 240 --max-filesize 241647576 -o legacy.tar.gz "$url"
+          printf '%s  legacy.tar.gz\n' "$sha" | sha256sum --check
+          tar -xzf legacy.tar.gz -C grader --no-same-owner --no-same-permissions --strip-components=1 -- release/python.wasm.gz release/python-files.json.gz release/package release/PYTHON-NOTICES.txt
+          find binaries grader -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-arm64-preview-components
+          path: |
+            ${{ runner.temp }}/arm64-preview/binaries/
+            ${{ runner.temp }}/arm64-preview/grader/
+            ${{ runner.temp }}/arm64-preview/SHA256SUMS
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: error
