@@ -1,0 +1,130 @@
+name: Browser ARM64 guest Simulator loopback proof
+on:
+  push:
+    branches: ['verify/3651-arm64-stock-console']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: susumutomita/TenkaCloudSimulator
+          ref: f54fa4695bd12c0f0ca0a39bac58898d2145869f
+          path: simulator
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build exact Simulator ARM64 and obtain pinned guest
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/arm64-stock"
+          mkdir -p "$proof"
+          test "$(git -C simulator rev-parse HEAD)" = 'f54fa4695bd12c0f0ca0a39bac58898d2145869f'
+          (cd simulator; GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$proof/simulator-arm64")
+          sha256sum simulator/internal/server/web/index.html simulator/internal/server/web/app.js simulator/internal/server/web/app.css | cut -d' ' -f1 | paste -sd, > "$proof/console.sha256"
+          cd "$proof"
+          npm install --ignore-scripts --no-audit --no-fund --save-exact unkernel@0.3.0-261211-8c60aa6 playwright@1.58.2
+          node --input-type=module -e 'import {fetchDistro} from "unkernel"; import {copyFile} from "node:fs/promises"; await copyFile(await fetchDistro("debian"), "debian.erofs");'
+          npx --no-install playwright install chromium
+      - name: Read the genuine stock console assets through the guest loopback
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/arm64-stock"
+          cat > index.html <<'HTML'
+          <!doctype html><meta charset="utf-8"><pre id="result">BOOTING</pre><script type="module" src="/proof.mjs"></script>
+          HTML
+          cat > proof.mjs <<'JS'
+          import { createKernel } from "/node_modules/unkernel/dist/web.mjs";
+          const out = document.querySelector("#result");
+          const stage = name => { out.textContent = name; console.log(name); };
+          const fixedOrigin = "http://127.0.0.1:4566";
+          const paths = ["/_simulator/console/", "/_simulator/console/app.js", "/_simulator/console/app.css"];
+          const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2,"0")).join("");
+          try {
+            stage("LOAD_EXACT_SIMULATOR");
+            const binary = await fetch("/simulator-arm64");
+            if (!binary.ok) throw Error("missing simulator asset");
+            const vm = await createKernel({ distro:"/debian.erofs", mounts:{"/mnt/input":{"simulator":new Uint8Array(await binary.arrayBuffer())}} });
+            const run = async (file,args) => {
+              const r=await vm.exec(file,args);
+              if (r.exitCode !== 0) throw Error(file + " exited " + r.exitCode);
+              return r.stdout.trim();
+            };
+            const arch=await run("uname",["-m"]);
+            if (arch!=="aarch64" || await run("getconf",["LONG_BIT"])!=="64") throw Error("unexpected architecture");
+            await run("cp",["/mnt/input/simulator","/tmp/simulator-proof"]);
+            await run("chmod",["700","/tmp/simulator-proof"]);
+            stage("START_SIMULATOR_IN_GUEST");
+            const proc=await vm.spawn("/tmp/simulator-proof", ["--listen","127.0.0.1:4566","--state",":memory:","--token-file","/tmp/proof-token"], {pty:false});
+            void proc.stdout.pipeTo(new WritableStream({write(){}}));
+            void proc.stderr.pipeTo(new WritableStream({write(){}}));
+            const deadline=performance.now()+120000;
+            const get=path=>vm.fetch(fixedOrigin+path, {method:"GET"});
+            let root;
+            while (performance.now() < deadline) {
+              try { root=await get(paths[0]); break; } catch { await new Promise(ok=>setTimeout(ok,300)); }
+            }
+            if (!root?.ok) throw Error("stock console index status " + root?.status);
+            stage("VERIFY_STOCK_ASSET_BYTES");
+            const expected=(await (await fetch("/console.sha256")).text()).trim().split(",");
+            const rs=[root,await get(paths[1]),await get(paths[2])];
+            const actual=await Promise.all(rs.map(async (r,i)=>{
+              if (!r.ok) throw Error("stock console asset " + paths[i] + ": " + r.status);
+              return sha(await r.arrayBuffer());
+            }));
+            if (actual.length!==3 || !actual.every((b,i)=>b===expected[i])) throw Error("stock assets do not match exact stock build");
+            const service=await get("/_simulator/v1/capabilities");
+            if (service.status!==401 && service.status!==403) throw Error("unauthenticated protected API did not reject: " + service.status);
+            out.textContent=["PASS",arch,"Stock Simulator HTML, JS and CSS identical through guest loopback","Protected capabilities status "+service.status].join("\n");
+          } catch(error) { out.textContent="FAIL "+(error.stack||error); }
+          JS
+          cat > harness.mjs <<'JS'
+          import { createServer } from "node:http";
+          import { statSync, createReadStream } from "node:fs";
+          import { chromium } from "playwright";
+          const allowed=new Set(["/index.html","/proof.mjs","/debian.erofs","/simulator-arm64","/console.sha256"]);
+          const server=createServer((req,res)=>{
+            const p=new URL(req.url,"http://127.0.0.1").pathname;
+            if(!allowed.has(p)&&!/^\/node_modules\/unkernel\/dist\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(p)){res.writeHead(404).end();return;}
+            const file="."+p;
+            let size; try{size=statSync(file).size;}catch{res.writeHead(404).end();return;}
+            const type=p.endsWith(".wasm")?"application/wasm":/\.(mjs|js)$/.test(p)?"text/javascript":p.endsWith(".html")?"text/html":"application/octet-stream";
+            const h={"Content-Type":type,"Accept-Ranges":"bytes","Cross-Origin-Opener-Policy":"same-origin","Cross-Origin-Embedder-Policy":"require-corp"};
+            let start=0,end=size-1,code=200;
+            if(req.headers.range){
+              const m=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
+              if(!m){res.writeHead(416).end();return;}
+              start=Number(m[1]);end=m[2]?Math.min(Number(m[2]),end):end;
+              if(start>end){res.writeHead(416).end();return;}
+              h["Content-Range"]="bytes "+start+"-"+end+"/"+size;code=206;
+            }
+            h["Content-Length"]=end-start+1;res.writeHead(code,h);
+            if(req.method==="HEAD"){res.end();return;}
+            createReadStream(file,{start,end}).pipe(res);
+          });
+          await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
+          const origin="http://127.0.0.1:"+server.address().port;
+          const browser=await chromium.launch();
+          try {
+            const page=await browser.newPage();
+            await page.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+            page.on("console",m=>console.log("Browser:",m.text()));
+            page.on("pageerror",e=>console.error(e));
+            await page.goto(origin+"/index.html");
+            try {await page.waitForFunction(()=>/^(PASS|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:180000});}
+            catch(e){console.error("Last stage",await page.locator("#result").innerText({timeout:2000}));throw e;}
+            const result=await page.locator("#result").innerText();console.log(result);
+            if(!result.startsWith("PASS\n")) throw Error("Browser stock simulator proof failed");
+          } finally {await browser.close();server.close();}
+          JS
+          timeout 240 node harness.mjs
