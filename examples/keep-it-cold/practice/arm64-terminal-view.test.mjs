@@ -8,7 +8,7 @@ function fixture() {
     return {
       clientWidth: 720, clientHeight: 300,
       setAttribute(name, value) { seen.push([name, value]); },
-      append() {}, addEventListener() {}, removeEventListener() {},
+      append() { return undefined; }, addEventListener() { return undefined; }, removeEventListener() { return undefined; },
       remove() { seen.push("remove"); },
     };
   } };
@@ -17,16 +17,16 @@ function fixture() {
   class Terminal {
     cols = 80;
     rows = 24;
-    loadAddon() {}
-    open() {}
+    loadAddon() { return undefined; }
+    open() { return undefined; }
     onData(cb) { input = cb; return { dispose() { seen.push("unbind input"); } }; }
-    onResize() { return { dispose() {} }; }
+    onResize() { return { dispose() { return undefined; } }; }
     write(_, done) { done(); }
     focus() { seen.push("focus"); }
     dispose() { seen.push("dispose"); }
   }
-  class FitAddon { fit() {} }
-  class Observer { observe() {} disconnect() { seen.push("unobserve"); } }
+  class FitAddon { fit() { return undefined; } }
+  class Observer { observe() { return undefined; } disconnect() { seen.push("unobserve"); } }
   const pty = {
     output: new ReadableStream(),
     write(bytes) { seen.push(new TextDecoder().decode(bytes)); },
@@ -38,12 +38,12 @@ function fixture() {
 
 test("the existing terminal panel displays the guest PTY and releases resources on retry", async () => {
   const f = fixture();
-  const view = await mountArm64Terminal(f.document, f.guest, f.startup, f);
+  const view = await mountArm64Terminal(f.document, f.guest, f.startup, { ...f, cwd: "/home/practice" });
   view.focus();
   f.input("pwd\r");
   await Promise.resolve();
   await Promise.all([view.stop(), view.stop()]);
-  assert.ok(f.seen.some(event => event?.cwd === "/tmp/fridge" && event.cols === 80 && event.rows === 24));
+  assert.ok(f.seen.some(event => event?.cwd === "/home/practice" && event.cols === 80 && event.rows === 24));
   assert.ok(f.seen.includes("pwd\r"));
   for (const label of ["close", "dispose", "focus", "remove", "unobserve", "unbind input"]) {
     assert.equal(f.seen.filter(value => value === label).length, 1);

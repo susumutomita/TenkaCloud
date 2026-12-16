@@ -7,11 +7,16 @@ const logicalOrigin = "https://practice-assets.invalid";
 const manifestLimit = 24 * 1024;
 
 async function loadManifest(response) {
-  if (!response.ok || !response.body ||
-    !response.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) return null;
+  if (
+    !response.ok ||
+    !response.body ||
+    !response.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")
+  )
+    return null;
   const stream = response.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = "", length = 0;
+  let buffer = "",
+    length = 0;
   try {
     for (;;) {
       const { value, done } = await stream.read();
@@ -34,22 +39,32 @@ export async function onRequest({ request, env }) {
   if (route.pathname !== diskPath) return new Response(null, { status: 404 });
   // unkernel adds a cache discriminator to block reads. It may select only
   // this same image and is never forwarded to the Pages asset binding.
-  if (route.search && (
-    request.method !== "GET" || !request.headers.has("Range") ||
-    !/^\?kwb=[A-Za-z0-9_.%-]{1,128}$/.test(route.search)
-  )) return new Response(null, { status: 404 });
+  if (
+    route.search &&
+    (request.method !== "GET" ||
+      !request.headers.has("Range") ||
+      !/^\?kwb=[A-Za-z0-9_.%-]{1,128}$/.test(route.search))
+  )
+    return new Response(null, { status: 404 });
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   }
   try {
     // Older workerd versions reject Request.redirect="error". A manual
     // redirect stays inside this function and is rejected by the manifest/part readers.
-    const fetchAsset = (url, init) => env.ASSETS.fetch(new Request(new URL(url.pathname, route.origin), {
-      ...init, redirect: "manual",
-    }));
+    const fetchAsset = (url, init) =>
+      env.ASSETS.fetch(
+        new Request(new URL(url.pathname, route.origin), {
+          ...init,
+          redirect: "manual",
+        }),
+      );
     const data = await loadManifest(await fetchAsset(new URL(manifestPath, logicalOrigin)));
     if (data === null) return new Response(null, { status: 404 });
-    const disk = createVerifiedArm64Disk(data, logicalOrigin, { fetchAsset, signal: request.signal });
+    const disk = createVerifiedArm64Disk(data, logicalOrigin, {
+      fetchAsset,
+      signal: request.signal,
+    });
     return serveArm64Disk(request, disk);
   } catch {
     return new Response(null, { status: 503 });

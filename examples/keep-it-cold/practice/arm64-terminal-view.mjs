@@ -3,7 +3,7 @@ import { wireArm64Terminal } from "./arm64-practice-runtime.mjs";
 // Match the existing tool panel; the data path is the ARM64 guest's POSIX PTY.
 export async function mountArm64Terminal(document, guest, startup, {
   Terminal, FitAddon, Observer = ResizeObserver, say = (ja) => ja,
-  onError = () => undefined, signal,
+  cwd, onError = () => undefined, signal,
 }) {
   signal?.throwIfAborted();
   const host = document.createElement("div");
@@ -25,7 +25,7 @@ export async function mountArm64Terminal(document, guest, startup, {
   const fitNow = () => {
     if (screen.clientWidth && screen.clientHeight) fit.fit();
   };
-  const abort = () => { void stop().catch(onError); };
+  const abort = () => stop().catch(onError);
   function stop() {
     if (!stopped) {
       signal?.removeEventListener("abort", abort);
@@ -43,7 +43,7 @@ export async function mountArm64Terminal(document, guest, startup, {
     terminal.loadAddon(fit);
     terminal.open(screen);
     fitNow();
-    pty = await guest.terminal({ cols: terminal.cols, rows: terminal.rows, cwd: "/tmp/fridge" });
+    pty = await guest.terminal({ cols: terminal.cols, rows: terminal.rows, cwd });
     signal?.throwIfAborted();
     wire = wireArm64Terminal(terminal, pty, { onError });
     resize = new Observer(fitNow);
