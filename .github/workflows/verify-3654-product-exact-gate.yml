@@ -1,0 +1,28 @@
+name: Verify unchanged TenkaCloud pre-commit gate on the Pages frame patch
+on:
+  push:
+    branches: ['verify/3654-product-exact-gate']
+permissions:
+  contents: read
+jobs:
+  exact-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 'b207d047260dd4089b70f3940a6d989636cdd00d'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: susumutomita/TenkaCloud/.github/actions/bun-install@0f5c7173d2a7e165e2ca843861e79093743933e1
+      - run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
+      - name: Run unchanged pre-commit gate with exact changes staged against main
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'b207d047260dd4089b70f3940a6d989636cdd00d'
+          test "$(git rev-parse 'HEAD^{tree}')" = f2cc8133a84aaa7474ace2e3a72f7277f8d70aae
+          git diff --exit-code HEAD
+          git reset --soft c92e749e53e530031de1013c9fbe80ba2c396f58
+          test "$(git write-tree)" = f2cc8133a84aaa7474ace2e3a72f7277f8d70aae
+          make before-commit
