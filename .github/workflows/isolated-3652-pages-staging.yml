@@ -112,7 +112,7 @@ jobs:
           import {mountArm64Terminal} from "./arm64-terminal-view.mjs";
           import {prepareArm64Workspace} from "./arm64-practice-workspace.mjs";
           import {bootstrapArm64Exercise} from "./arm64-exercise-bootstrap.mjs";
-          const issueCliProfile="#!/bin/sh\nset -eu\numask 077\nexport AWS_ACCESS_KEY_ID=TCSIMOPERATOR\nAWS_SECRET_ACCESS_KEY=$(cat /home/simhost/server-token)\nexport AWS_SECRET_ACCESS_KEY\nexport AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true\nexport AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_PAGER='' AWS_MAX_ATTEMPTS=1\nrole=fridge-repair-proof\ncli() { /opt/tenka-cli/dist/aws --endpoint-url http://127.0.0.1:4566 \"$@\"; }\narn=$(cli iam create-role --role-name \"$role\" --assume-role-policy-document '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::999999999999:root\"},\"Action\":\"sts:AssumeRole\"}]}' --query Role.Arn --output text)\ncli iam put-role-policy --role-name \"$role\" --policy-name fridge-sample --policy-document '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"ssm:GetParameter\",\"ssm:PutParameter\"],\"Resource\":\"arn:aws:ssm:us-east-1:000000000000:parameter/tc-keep-it-cold-defense-browser/setpoint\"},{\"Effect\":\"Allow\",\"Action\":[\"lambda:GetFunctionConfiguration\",\"lambda:UpdateFunctionCode\"],\"Resource\":\"arn:aws:lambda:us-east-1:000000000000:function:keep-it-cold-controller\"},{\"Effect\":\"Allow\",\"Action\":\"iam:GetRole\",\"Resource\":\"arn:aws:iam::000000000000:role/executor\"}]}'\ncredentials=$(cli sts assume-role --role-arn \"$arn\" --role-session-name fridge-practice --duration-seconds 900 --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)\n# Separate opaque values in AWS CLI's fixed tab-delimited text output.\nIFS=\"$(printf '\\t')\" read -r key secret token <<END_CREDENTIALS\n$credentials\nEND_CREDENTIALS\ntest -n \"$key\" && test -n \"$secret\" && test -n \"$token\"\nprintf '[default]\\naws_access_key_id = %s\\naws_secret_access_key = %s\\naws_session_token = %s\\n' \"$key\" \"$secret\" \"$token\" >/home/simhost/proof-creds\n";
+          const issueCliProfile="#!/bin/sh\nset -eu\numask 077\nexport AWS_ACCESS_KEY_ID=TCSIMOPERATOR\nAWS_SECRET_ACCESS_KEY=$(cat /home/simhost/server-token)\nexport AWS_SECRET_ACCESS_KEY\nexport AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true\nexport AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_PAGER='' AWS_MAX_ATTEMPTS=1\nrole=fridge-repair-proof\ncli() { /opt/tenka-cli/dist/aws --endpoint-url http://127.0.0.1:4566 \"$@\"; }\narn=$(cli iam create-role --role-name \"$role\" --assume-role-policy-document '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::999999999999:root\"},\"Action\":\"sts:AssumeRole\"}]}' --query Role.Arn --output text)\ncli iam put-role-policy --role-name \"$role\" --policy-name fridge-sample --policy-document '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"ssm:GetParameter\",\"ssm:PutParameter\"],\"Resource\":\"arn:aws:ssm:us-east-1:000000000000:parameter/tc-keep-it-cold-defense-browser/setpoint\"},{\"Effect\":\"Allow\",\"Action\":[\"lambda:GetFunctionConfiguration\",\"lambda:UpdateFunctionCode\"],\"Resource\":\"arn:aws:lambda:us-east-1:000000000000:function:keep-it-cold-controller\"},{\"Effect\":\"Allow\",\"Action\":\"iam:GetRole\",\"Resource\":\"arn:aws:iam::000000000000:role/executor\"},{\"Effect\":\"Allow\",\"Action\":[\"s3:GetBucketPublicAccessBlock\",\"s3:PutBucketPublicAccessBlock\"],\"Resource\":\"arn:aws:s3:::tc-keep-it-cold-defense-browser-retained\"},{\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::tc-keep-it-cold-defense-browser-retained/incident-report.txt\"},{\"Effect\":\"Allow\",\"Action\":[\"iam:ListAccessKeys\",\"iam:UpdateAccessKey\"],\"Resource\":\"arn:aws:iam::000000000000:user/tc-keep-it-cold-operations\"}]}'\ncredentials=$(cli sts assume-role --role-arn \"$arn\" --role-session-name fridge-practice --duration-seconds 900 --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)\n# Separate opaque values in AWS CLI's fixed tab-delimited text output.\nIFS=\"$(printf '\\t')\" read -r key secret token <<END_CREDENTIALS\n$credentials\nEND_CREDENTIALS\ntest -n \"$key\" && test -n \"$secret\" && test -n \"$token\"\nprintf '[default]\\naws_access_key_id = %s\\naws_secret_access_key = %s\\naws_session_token = %s\\n' \"$key\" \"$secret\" \"$token\" >/home/simhost/proof-creds\n";
           import {Terminal} from "./xterm.mjs";
           import {FitAddon} from "./addon-fit.mjs";
           const out=document.querySelector("#result");
@@ -226,6 +226,30 @@ jobs:
               await run(["ssm","put-parameter","--name",parameter,"--type","String","--value","4","--overwrite"],"write 4 degrees with scoped CLI");
               const value=await run(["ssm","get-parameter","--name",parameter,"--query","Parameter.Value","--output","text"],"verify actual target after repair");
               if(value.trim()!=="4")throw Error("Refrigerator setpoint did not persist");
+              const bucket="tc-keep-it-cold-defense-browser-retained";
+              const player="tc-keep-it-cold-operations";
+              const initialBlock=JSON.parse(await run(["s3api","get-public-access-block","--bucket",bucket],"read the initial S3 protection"));
+              if(initialBlock.PublicAccessBlockConfiguration?.BlockPublicAcls!==false)throw Error("The intended initial S3 configuration is missing");
+              const block="BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true";
+              await run(["s3api","put-public-access-block","--bucket",bucket,"--public-access-block-configuration",block],"enable all four S3 public access blocks");
+              const afterBlock=JSON.parse(await run(["s3api","get-public-access-block","--bucket",bucket],"read all four S3 access blocks back"));
+              for(const field of ["BlockPublicAcls","IgnorePublicAcls","BlockPublicPolicy","RestrictPublicBuckets"]){
+                if(afterBlock.PublicAccessBlockConfiguration?.[field]!==true)throw Error("Incomplete public access block");
+              }
+              const report=cwd+"/incident-report.txt";
+              await run(["s3api","get-object","--bucket",bucket,"--key","incident-report.txt",report],"read the synthetic incident record");
+              const text=await call("/usr/bin/cat",[report],"practice","identify the reported key without reading signing material");
+              const key=/^Access key ID: (SIMK[A-F0-9]{16})$/m.exec(text)?.[1];
+              if(!key)throw Error("The native incident ID is missing");
+              const keys=async (phase)=>JSON.parse(await run(["iam","list-access-keys","--user-name",player],phase)).AccessKeyMetadata;
+              const beforeKeys=await keys("read the two initial IAM access-key statuses");
+              if(beforeKeys.length!==2||beforeKeys.some(k=>k.Status!=="Active")||!beforeKeys.some(k=>k.AccessKeyId===key))
+                throw Error("The native IAM incident metadata does not match the seed");
+              await run(["iam","update-access-key","--user-name",player,"--access-key-id",key,"--status","Inactive"],"deactivate only the reported key");
+              const afterKeys=await keys("read the IAM result and ensure the unrelated key remains active");
+              if(afterKeys.find(k=>k.AccessKeyId===key)?.Status!=="Inactive"||afterKeys.find(k=>k.AccessKeyId!==key)?.Status!=="Active")
+                throw Error("IAM did not retain the expected key state");
+
 
             }
             view=await mountArm64Terminal(document,guest,document.querySelector("#boot"),{Terminal,FitAddon,cwd,onError:e=>{out.textContent="FAIL "+e.message;}});
@@ -279,11 +303,11 @@ jobs:
             const stock = await context.newPage();
             await stock.goto("http://127.0.0.1:8712/proof/?stock=1");
             try {
-              await stock.waitForFunction(()=>/^(READY|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:420000});
+              await stock.waitForFunction(()=>/^(READY|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:600000});
             }catch(e){throw Error("Integrated stage: "+await stock.locator("#result").innerText(),{cause:e});}
             const stockStatus=await stock.locator("#result").innerText();
             if(stockStatus!=="READY")throw Error(stockStatus);
-            console.log("PASS official CLI repaired the real seeded fridge setting and deployed a new protected Lambda revision with its native IAM role");
+            console.log("PASS participant edited and zipped Lambda, restored actual SSM setpoint, and persisted native S3 and IAM defenses");
             await stock.close();
             const game = await context.newPage();
             const errors = [];
