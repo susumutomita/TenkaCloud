@@ -77,6 +77,8 @@ jobs:
           const browser=await chromium.launch();
           try{
             const page=await browser.newPage();
+            page.on("request",r=>{const u=new URL(r.url()); if(u.pathname.includes("arm64-image"))console.log("disk request", u.pathname, [...u.searchParams.keys()].join(","),r.headers()["range"]);});
+            page.on("response",r=>{const u=new URL(r.url());if(u.pathname.includes("arm64-image"))console.log("disk response",r.status(),r.headers()["content-range"],r.headers()["content-length"]);});
             page.on("pageerror",e=>console.error(e));
             await page.goto("http://127.0.0.1:8712/proof/");
             await page.waitForFunction(()=>/^(PASS|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:120000});
