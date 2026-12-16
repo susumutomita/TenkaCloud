@@ -11,12 +11,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '2b4b86c7bb61ca5814a097dae60f60d0673722c3'
+          ref: 'e4ed10e857b1dfba39ec0891d09c3c74c298d285'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: susumutomita/TenkaCloudSimulator
+          ref: '8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84'
+          path: simulator
+          persist-credentials: false
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.3'
@@ -35,9 +41,12 @@ jobs:
         run: |
           set -euo pipefail
           base="$PWD/product"
+          simulator="$PWD/simulator"
+          test "$(git -C "$simulator" rev-parse HEAD)" = '8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84'
+          (cd "$simulator"; GOOS=linux GOARCH=arm64 make build)
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = '2b4b86c7bb61ca5814a097dae60f60d0673722c3'
+          test "$(git -C "$base" rev-parse HEAD)" = 'e4ed10e857b1dfba39ec0891d09c3c74c298d285'
           (
             cd "$base"
             node --test examples/keep-it-cold/practice/parity.test.mjs examples/keep-it-cold/practice/arm64-practice-workspace.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
@@ -55,6 +64,9 @@ jobs:
           cp "$base/wrangler.toml" .
           cp "$base/landing/_routes.json" landing/
           cp -r node_modules/unkernel/dist/. landing/sdk/
+          mkdir -p landing/proof/bin
+          split -d -a 3 -b 4194304 "$simulator/dist/tenkacloud-simulator" landing/proof/bin/chunk-
+          find landing/proof/bin -type f -printf '%f\n' | sort > landing/proof/bin/parts.txt
           mkdir -p landing/ui-regression/runtime
           cp -r "$base/examples/keep-it-cold/web/." landing/ui-regression/
           printf '%s\n' 'export const practiceHref = "./runtime/";' > landing/ui-regression/practice-config.js
@@ -93,8 +105,44 @@ jobs:
           out.textContent="BOOTING";
           try {
             const files={"starter-controller.py":new TextEncoder().encode("def handler(event, context):\n    return {'ok': True}\n".replaceAll("\n","\n"))};
+            const stock = new URL(location.href).searchParams.has("stock");
+            if(stock) {
+              const base = "/proof/bin/";
+              const names=(await(await fetch(base+"parts.txt")).text()).trim().split("\n");
+              if(!names.length || names.some(n=>!/^chunk-[0-9]{3}$/.test(n)))throw Error("Bad simulator part manifest");
+              const chunks=[];
+              let length=0;
+              for(const name of names) {
+                const r=await fetch(base+name);
+                if(!r.ok)throw Error("Simulator chunk unavailable");
+                const bytes=new Uint8Array(await r.arrayBuffer());
+                chunks.push(bytes);
+                length+=bytes.length;
+              }
+              files.simulator=new Uint8Array(length);
+              let start=0;
+              for(const chunk of chunks){files.simulator.set(chunk,start);start+=chunk.length;}
+            }
             guest=await startArm64Guest({createKernel,distro:"/keep-it-cold/arm64-image",files});
             const cwd=await prepareArm64Workspace(guest);
+            if(stock) {
+              await guest.startSimulator();
+              let gated = false;
+              for(let attempt=0;attempt<80;attempt++){
+                try {
+                  const bootstrap=await guest.consoleBootstrap("/_simulator/console/app.js");
+                  const capabilities=await guest.consoleBootstrap("/_simulator/v1/capabilities");
+                  gated=bootstrap.status===200 && capabilities.status===401 && (await bootstrap.text()).length>100;
+                } catch {
+                  // The booted kernel can answer before the service finishes initializing.
+                }
+                if(gated)break;
+                await new Promise(r=>setTimeout(r,250));
+              }
+              if(!gated)throw Error("Stock Simulator did not expose protected console");
+              const result=await guest.command("/usr/bin/test",["!","-r","/home/simhost/server-token"],{user:"practice"});
+              if(result.exitCode!==0)throw Error("Player can read the private server token");
+            }
             view=await mountArm64Terminal(document,guest,document.querySelector("#boot"),{Terminal,FitAddon,cwd,onError:e=>{out.textContent="FAIL "+e.message;}});
             out.textContent="READY";
           } catch(e){out.textContent="FAIL "+e.stack; await view?.stop(); await guest?.stop();}
@@ -141,6 +189,15 @@ jobs:
             await a.waitForFunction(()=>!document.querySelector("#practiceTerminalScreen"));
             await verify(a,"test -w app/index.py && ! grep -q edited app/index.py && echo RETRY_ISOLATED","RETRY_ISOLATED",true);
             console.log("PASS real non-root ARM64 xterm inputs; separate tabs and retry have independent files");
+            await a.close();
+            await b.close();
+            const stock = await context.newPage();
+            await stock.goto("http://127.0.0.1:8712/proof/?stock=1");
+            await stock.waitForFunction(()=>/^(READY|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:120000});
+            const stockStatus=await stock.locator("#result").innerText();
+            if(stockStatus!=="READY")throw Error(stockStatus);
+            console.log("PASS real stock Simulator starts as isolated non-root user; protected API still denies anonymous access");
+            await stock.close();
             const game = await context.newPage();
             const errors = [];
             game.on("pageerror",e=>errors.push(e.message));
