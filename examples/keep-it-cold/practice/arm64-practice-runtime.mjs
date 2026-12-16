@@ -126,8 +126,15 @@ export function wireArm64Terminal(terminal, pty, { onError = () => undefined } =
   const output = pty.output.pipeTo(new WritableStream({
     write(bytes) {
       return new Promise((done) => {
-        if (abort.signal.aborted) done();
-        else terminal.write(bytes, done);
+        const complete = () => {
+          abort.signal.removeEventListener("abort", complete);
+          done();
+        };
+        if (abort.signal.aborted) complete();
+        else {
+          abort.signal.addEventListener("abort", complete, { once: true });
+          terminal.write(bytes, complete);
+        }
       });
     },
   }), { signal: abort.signal }).catch((error) => {
