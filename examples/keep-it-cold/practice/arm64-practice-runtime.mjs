@@ -162,10 +162,16 @@ export async function startArm64Guest({
       ], { user: "root" });
       if (result.exitCode !== 0) throw new Error("Could not install native console session support");
       // No shell or browser-selected principal. One private pipe per guest.
-      const child = await guest.spawn(helper, ["--arm64-console-session", "fridge-participant"], {
+      const child = await guest.spawn(helper, ["--arm64-practice-console"], {
         user: "simhost", cwd: "/home/simhost", pty: false,
       });
-      ensureActive();
+      if (ended || cancel.signal.aborted) {
+        await child.close();
+        ensureActive();
+      }
+      sockets.add(child);
+      const forget = () => sockets.delete(child);
+      Promise.resolve(child.ended).then(forget, forget);
       return bindArm64ConsoleSession(child, { signal: cancel.signal });
     })();
     return consoleSessionStart;

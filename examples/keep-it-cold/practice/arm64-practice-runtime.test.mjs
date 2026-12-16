@@ -182,6 +182,8 @@ test("the arm64 console launches one private participant-only auth pipe per gues
   const encoder = new TextEncoder();
   let replies;
   const child = {
+    ended: new Promise(() => {}),
+    async close() { calls.push(["console.close"]); },
     stdin: new WritableStream({
       write(chunk) {
         const message = JSON.parse(new TextDecoder().decode(chunk));
@@ -200,10 +202,11 @@ test("the arm64 console launches one private participant-only auth pipe per gues
   const [a, b] = await Promise.all([sandbox.openConsoleSession(), sandbox.openConsoleSession()]);
   assert.equal(a, b);
   assert.deepEqual(calls.filter(([tag]) => tag === "spawn"), [[
-    "spawn", "/home/simhost/browser-console-session", ["--arm64-console-session", "fridge-participant"],
+    "spawn", "/home/simhost/browser-console-session", ["--arm64-practice-console"],
     { user: "simhost", cwd: "/home/simhost", pty: false },
   ]]);
   assert.equal(await a.status(), false);
   await sandbox.stop();
   await assert.rejects(a.status(), { name: "AbortError" });
+  assert.equal(calls.filter(([tag]) => tag === "console.close").length, 1);
 });

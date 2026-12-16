@@ -226,6 +226,16 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) == 2 && os.Args[1] == "--arm64-practice-console" {
+		credential := func() (string, error) {
+			auth, err := os.ReadFile("/home/simhost/server-token")
+			return strings.TrimSpace(string(auth)), err
+		}
+		if consolesession.ServePractice(os.Stdin, os.Stdout, credential) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	client := &http.Client{
 		Timeout:       4 * time.Second,
 		Transport:     &http.Transport{DialContext: (&net.Dialer{Timeout: time.Second}).DialContext},

@@ -19,10 +19,15 @@ import (
 )
 
 const (
+	practicePrincipal = "fridge-participant"
+)
+
+const (
 	origin   = "http://127.0.0.1:4566"
 	accounts = "/_simulator/v1/capabilities"
 	login    = "/_simulator/login"
 	logout   = "/_simulator/logout"
+	issue    = "/_simulator/v1/access"
 )
 
 var principalName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -157,6 +162,19 @@ type consoleMessage struct {
 // Serve accepts only the auth lifecycle on private process stdio. Its response
 // never includes native cookies, headers, credentials, or echoed input.
 func Serve(input io.Reader, output io.Writer, expected string) error {
+	return serve(input, output, expected, nil)
+}
+
+// ServePractice exposes only the fixed participant bootstrap, status and sign
+// out. Operator credentials are read by the trusted guest process only.
+func ServePractice(input io.Reader, output io.Writer, credential func() (string, error)) error {
+	if credential == nil {
+		return errSignIn
+	}
+	return serve(input, output, PracticePrincipal, credential)
+}
+
+func serve(input io.Reader, output io.Writer, expected string, credential func() (string, error)) error {
 	if !principalName.MatchString(expected) || expected == "simulator-admin" {
 		return errSignIn
 	}
@@ -180,7 +198,9 @@ func Serve(input io.Reader, output io.Writer, expected string) error {
 		if err := d.Decode(&msg); err == nil && d.Decode(new(any)) == io.EOF {
 			ctx := context.Background()
 			switch {
-			case msg.Action == "sign-in":
+			case msg.Action == "open" && msg.Token == "" && credential != nil:
+				ok = s.openPractice(ctx, credential) == nil
+			case msg.Action == "sign-in" && credential == nil:
 				ok = s.SignIn(ctx, expected, msg.Token) == nil
 			case msg.Token == "" && msg.Action == "status":
 				ok = s.Active(ctx)

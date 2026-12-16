@@ -41,12 +41,12 @@ export function bindArm64ConsoleSession(process, { signal } = {}) {
     }
   }
 
-  function request(action, token) {
+  function request(action) {
     const task = waiting.then(async () => {
       signal?.throwIfAborted();
       if (closed) throw new Error("Console session ended");
       try {
-        await input.write(encoder.encode(JSON.stringify({ action, token }) + "\n"));
+        await input.write(encoder.encode(JSON.stringify({ action }) + "\n"));
         return await readReply();
       } catch {
         await close();
@@ -58,12 +58,7 @@ export function bindArm64ConsoleSession(process, { signal } = {}) {
   }
 
   return {
-    signIn(token) {
-      if (typeof token !== "string" || !/^[A-Za-z0-9_-]{32,256}$/.test(token)) {
-        return Promise.resolve(false);
-      }
-      return request("sign-in", token);
-    },
+    open: () => request("open"),
     status: () => request("status"),
     signOut: () => request("sign-out"),
     close,

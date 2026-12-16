@@ -12,6 +12,7 @@ test("native auth pipe serializes operations and rejects extras without exposing
     stdin: new WritableStream({
       write(data) {
         const packet = JSON.parse(new TextDecoder().decode(data));
+        assert.deepEqual(Object.keys(packet), ["action"]);
         packets.push(packet.action);
         if (packet.action === "sign-out") {
           replies.enqueue(encoder.encode('{"ok":true,"unexpected":1}\n'));
@@ -23,10 +24,9 @@ test("native auth pipe serializes operations and rejects extras without exposing
     }),
   };
   const session = bindArm64ConsoleSession(process);
-  assert.equal(await session.signIn("invalid"), false);
-  assert.deepEqual(await Promise.all([session.signIn("a".repeat(32)), session.status()]), [true, true]);
+  assert.deepEqual(await Promise.all([session.open(), session.status()]), [true, true]);
   await assert.rejects(session.signOut(), /Could not verify/);
   await assert.rejects(session.status(), /Console session ended/);
-  assert.deepEqual(packets, ["sign-in", "status", "sign-out"]);
+  assert.deepEqual(packets, ["open", "status", "sign-out"]);
   await session.close();
 });
