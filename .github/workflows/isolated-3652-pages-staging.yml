@@ -289,18 +289,29 @@ jobs:
           for try in $(seq 1 100); do test -s "$native/bootstrap-host" && break; sleep .1; done
           sudo install -m 0400 -o simhost "$native/bootstrap-host" /home/simhost/server-token
           test ! -r /home/simhost/server-token
-          python3 - <<'PY'
+          for try in $(seq 1 100); do
+            code=$(curl -s --max-time 1 -o /dev/null -w '%{http_code}' http://127.0.0.1:4566/_simulator/v1/capabilities || true)
+            if [ "$code" = 401 ]; then break; fi
+            sleep .1
+          done
+          test "$code" = 401
+          sudo timeout 45s python3 - <<'PY'
           import json
+          import pwd
+          import select
           import subprocess
-          args = ["sudo", "-u", "simhost", "/home/simhost/browser-console-session", "--arm64-practice-console"]
-          a, b = [subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for _ in range(2)]
+          identity = pwd.getpwnam("simhost")
+          args = ["/home/simhost/browser-console-session", "--arm64-practice-console"]
+          a, b = [subprocess.Popen(args, cwd=identity.pw_dir, user=identity.pw_uid, group=identity.pw_gid,
+                                   extra_groups=[], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for _ in range(2)]
           def check(proc, action, want, token=None):
               request = {"action": action}
               if token is not None:
                   request["token"] = token
               proc.stdin.write(json.dumps(request) + "\n")
               proc.stdin.flush()
-              assert json.loads(proc.stdout.readline()) == {"ok": want}
+              assert select.select([proc.stdout], [], [], 8)[0], f"no reply for {action}"
+              assert json.loads(proc.stdout.readline()) == {"ok": want}, f"unexpected result for {action}"
           try:
               check(a, "status", False)
               check(a, "open", False, "a" * 32)
@@ -316,5 +327,10 @@ jobs:
           finally:
               for process in (a, b):
                   process.stdin.close()
-                  assert process.wait(timeout=10) == 0
+                  try:
+                      assert process.wait(timeout=4) == 0
+                  except subprocess.TimeoutExpired:
+                      process.kill()
+                      process.wait(timeout=4)
+                      raise
           PY
