@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/consolesession"
 	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/exerciselogs"
 )
 
@@ -219,6 +220,12 @@ func replyFor(reader io.Reader, client *http.Client, token func() (string, error
 }
 
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "--arm64-console-session" {
+		if len(os.Args) != 3 || consolesession.Serve(os.Stdin, os.Stdout, os.Args[2]) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	client := &http.Client{
 		Timeout:       4 * time.Second,
 		Transport:     &http.Transport{DialContext: (&net.Dialer{Timeout: time.Second}).DialContext},
