@@ -60,21 +60,60 @@ export async function assessRecoveryHandler(snapshot, run) {
   };
 }
 
+async function readOrNull(read) {
+  try {
+    return await read();
+  } catch {
+    return null;
+  }
+}
+
 export async function readVerifiedRecovery(readSnapshot, readDefense, run) {
+  let latest;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const snapshot = await readSnapshot();
-    const proof = await assessRecoveryHandler(snapshot, run);
-    // Query the live policies after the slower Lambda invocations. Changes that
-    // completed while the probes ran must not be graded from an older readback.
-    const defense = await readDefense();
-    const current = await readSnapshot();
+    const snapshot = await readOrNull(readSnapshot);
+    const proof = snapshot === null ? null : await readOrNull(() => assessRecoveryHandler(snapshot, run));
+    // Always read policy state, even if the separate Lambda runtime cannot
+    // answer. Read after invocation so completed saves are not hidden.
+    const defense = (await readOrNull(readDefense)) ?? {};
+    const current = await readOrNull(readSnapshot);
+    latest = { current, proof: null, defense };
+    if (!snapshot || !current) return latest;
     if (snapshot.RevisionId !== current.RevisionId || snapshot.Setpoint !== current.Setpoint ||
         snapshot.Mode !== current.Mode) continue;
-    if (typeof defense.storage?.publicAccessBlocked !== "boolean" ||
-        typeof defense.permissions?.incidentKeyInactive !== "boolean") {
-      throw new Error("Could not read live defense settings");
-    }
     return { current, proof, defense };
   }
-  throw new Error("Recovery settings changed during verification");
+  return latest;
+}
+
+export function practiceVerdict({ current, proof, defense }) {
+  const sample = proof?.outcome?.simulatedSampleC;
+  const state = practiceProgress({
+    ...defense,
+    deployedRevision: current?.RevisionId,
+    handler: proof && {
+      revision: proof.revision,
+      telemetryForwarded: proof.telemetryForwarded,
+      inventorySearch: proof.inventorySearch,
+      setpointC: proof.outcome?.setpointC,
+      sampleForwarded: proof.telemetryForwarded,
+      readyForKitchenService: proof.readyForKitchenService,
+    },
+  });
+  const known = {
+    app: Boolean(current && proof),
+    storage: typeof defense.storage?.publicAccessBlocked === "boolean",
+    permissions: typeof defense.permissions?.incidentKeyInactive === "boolean",
+  };
+  const progress = {
+    app: known.app ? state.app : null,
+    storage: known.storage ? state.storage : null,
+    permissions: known.permissions ? state.permissions : null,
+    service: known.app && known.storage && known.permissions ? state.service : null,
+  };
+  return {
+    progress,
+    target: current?.Setpoint === "4" || current?.Setpoint === "70" ? Number(current.Setpoint) : null,
+    sample,
+  };
 }

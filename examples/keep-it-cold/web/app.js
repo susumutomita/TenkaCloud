@@ -663,15 +663,16 @@ function applyPracticeEvidence(evidence) {
   const { app, storage, permissions, service } = evidence.progress;
   const next = {
     ...state,
-    target: evidence.target,
-    appTarget: evidence.target,
-    appPolicy: app ? "restricted" : "legacy",
-    opsPolicy: permissions ? "scoped" : "exception",
-    bucketPrivate: storage,
-    awaitingSample: !app,
-    verified: service,
+    target: evidence.target ?? state.target,
+    appTarget: evidence.target ?? state.appTarget,
+    appPolicy: app === null ? state.appPolicy : app ? "restricted" : "legacy",
+    opsPolicy: permissions === null ? state.opsPolicy : permissions ? "scoped" : "exception",
+    bucketPrivate: storage ?? state.bucketPrivate,
+    awaitingSample: app !== true,
+    verified: service === true,
     practiceEvidenceChecked: true,
-    sample: app ? { temp: evidence.sample, t: state.t } : state.sample,
+    practiceReadbacks: [app, storage, permissions, service],
+    sample: app === true ? { temp: evidence.sample, t: state.t } : state.sample,
     incident: { title, kind: service ? "good" : "info" },
   };
   if (service && next.stock >= 3) {
@@ -1079,7 +1080,7 @@ function showResult(s) {
   q("roundChecks").replaceChildren(
     ...info.checks.map(([label, ok], index) => {
       const n = document.createElement("li");
-      const unchecked = info.practiceUnchecked && index < info.checks.length - 1;
+      const unchecked = ok === null || (info.practiceUnchecked && index < info.checks.length - 1);
       let status = say("未完了：", "Not done: ");
       if (unchecked) status = say("未確認：", "Not verified: ");
       else if (ok) status = say("完了：", "Done: ");

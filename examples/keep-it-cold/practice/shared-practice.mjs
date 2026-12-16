@@ -3,7 +3,7 @@ import * as consoleUI from "./console-ui.js";
 import { consoleRequest, withPracticeInvocation } from "./console-mailbox.mjs";
 import { functionName } from "./console-contract.mjs";
 import { mountPracticeTools } from "./shared-mounts.mjs";
-import { practiceProgress, readVerifiedRecovery } from "./parity.mjs";
+import { practiceVerdict, readVerifiedRecovery } from "./parity.mjs";
 import { attachSerialDisplay, mountSerialTerminal } from "./serial-display.mjs";
 
 const absolute=name=>new URL(name,import.meta.url).href;
@@ -166,22 +166,25 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     focusTerminal:terminal.focus,
     openConsole(){if(!closeConsole)closeConsole=mountConsole(mounts.consoleRoot,vm,()=>{status.textContent=say("この画面では演習用Lambdaを操作できます。", "This console shows the simulated Lambda and CloudWatch services.");},consoleInvoke);},
     async verify(){
-      const { current, proof, defense } = await readVerifiedRecovery(
+      const observation = await readVerifiedRecovery(
         read, async()=>await(await request("/practice/defense-readback")).json(), runWorker
       );
-      const o=proof.outcome;
-      const progress=practiceProgress({
-        ...defense,
-        deployedRevision:current.RevisionId,
-        handler:{revision:proof.revision,telemetryForwarded:proof.telemetryForwarded,inventorySearch:proof.inventorySearch,setpointC:o?.setpointC,sampleForwarded:proof.telemetryForwarded,readyForKitchenService:proof.readyForKitchenService},
-      });
-      let message=say("4℃の計測を受信。営業を再開できます。", "Received a 4\u00b0C reading. The restaurant can reopen.");
-      if(!proof.inventorySearch && proof.telemetryForwarded)message=say("在庫検索がまだ復旧していません。Lambdaの在庫検索を確認してください。", "Inventory search is still down. Check the Lambda inventory query.");
-      else if(!progress.app)message=say("厨房に計測が届いていません。設定温度とLambdaを確認してください。", "The kitchen has not received a reading. Check the temperature setting and Lambda.");
-      else if(!progress.storage)message=say("S3のパブリックアクセスブロックが未設定です。", "S3 Block Public Access is not configured.");
-      else if(!progress.permissions)message=say("調査記録のアクセスキーがIAMで無効になっているか確認してください。", "Check that the access key identified in the incident report is inactive in IAM.");
-      else if(!progress.service)message=say("冷却と防御の設定は確認できました。ターミナルで fridge reopen を実行し、復旧を確認してください。", "Cooling and defenses are verified. Run fridge reopen in the terminal, then verify again.");
-      return {progress,target:Number(current.Setpoint),sample:o?.simulatedSampleC,message};
+      const verdict=practiceVerdict(observation);
+      const { progress }=verdict;
+      let message=say("復旧を確認しました。営業を再開できます。", "Recovery verified. The restaurant can reopen.");
+      if (progress.storage===false) message=say("S3のパブリックアクセスブロックを確認してください。", "Check S3 Block Public Access.");
+      else if (progress.permissions===false) message=say("調査記録のアクセスキーがIAMで無効になっているか確認してください。", "Check that the access key identified in the incident report is inactive in IAM.");
+      else if (progress.app===false && observation.proof?.telemetryForwarded) message=say("在庫検索がまだ復旧していません。Lambdaの在庫検索を確認してください。", "Inventory search is still down. Check the Lambda inventory query.");
+      else if (progress.app===false) message=say("厨房に計測が届いていません。設定温度とLambdaを確認してください。", "The kitchen has not received a reading. Check the temperature setting and Lambda.");
+      else if (progress.service===null) {
+        const status=(value)=>value===null?say("未確認","Not verified"):say("完了","Done");
+        message=say(
+          `復旧確認：Lambda ${status(progress.app)}、S3 ${status(progress.storage)}、IAM ${status(progress.permissions)}`,
+          `Recovery: Lambda ${status(progress.app)}, S3 ${status(progress.storage)}, IAM ${status(progress.permissions)}`,
+        );
+      }
+      else if (!progress.service) message=say("冷却と防御の設定は確認できました。ターミナルで fridge reopen を実行し、復旧を確認してください。", "Cooling and defenses are verified. Run fridge reopen in the terminal, then verify again.");
+      return { ...verdict, message };
     },
     async stop(){
       terminal.stop();
