@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '915cc93a6d7f6da67416fe0c8d73c68be8d98012'
+          ref: 'd9447807b7493d748285fd599b62d1a4c5909162'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -24,7 +24,7 @@ jobs:
           base="$PWD/product"
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = '915cc93a6d7f6da67416fe0c8d73c68be8d98012'
+          test "$(git -C "$base" rev-parse HEAD)" = 'd9447807b7493d748285fd599b62d1a4c5909162'
           (
             cd "$base"
             node --test examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
