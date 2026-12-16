@@ -32,11 +32,17 @@ export async function startArm64Guest({
   }
 
   const cancel = new AbortController();
-  const upstreamAbort = () => cancel.abort(signal?.reason);
   signal?.throwIfAborted();
-  signal?.addEventListener("abort", upstreamAbort, { once: true });
   let guest;
+  let ready = false;
   let ended = false;
+  const upstreamAbort = () => {
+    cancel.abort(signal?.reason);
+    // During startup the catch below owns the possibly still pending guest.
+    // After handoff, canceling the game must also close the live guest.
+    if (ready) void stop().catch(() => undefined);
+  };
+  signal?.addEventListener("abort", upstreamAbort, { once: true });
   const sockets = new Set();
   let stopResult;
   const stop = () => {
@@ -131,6 +137,7 @@ export async function startArm64Guest({
       memoryMiB,
       mounts: { "/mnt/tenka-practice": payload },
     });
+    ensureActive();
     guest.onOutput(onKernelOutput);
     const arch = await command("uname", ["-m"]);
     const bits = await command("getconf", ["LONG_BIT"]);
@@ -142,6 +149,7 @@ export async function startArm64Guest({
     throw error;
   }
 
+  ready = true;
   return {
     command,
     terminal,

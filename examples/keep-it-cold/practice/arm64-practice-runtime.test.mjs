@@ -151,3 +151,28 @@ test("the Simulator is not launched from a payload with a different ELF machine"
   assert.ok(!calls.some(([op]) => op === "spawn"));
   await sandbox.stop();
 });
+
+test("aborting a live game closes the terminal and guest without a separate stop call", async () => {
+  const { calls, input } = fixture();
+  const controller = new AbortController();
+  const sandbox = await startArm64Guest({ ...input, signal: controller.signal });
+  await sandbox.terminal({ cols: 80, rows: 25 });
+  controller.abort();
+  await assert.rejects(() => sandbox.command("pwd"), /has stopped/);
+  await sandbox.stop();
+  assert.deepEqual(calls.filter(([name]) => ["terminal.close", "stop"].includes(name)), [
+    ["terminal.close"], ["stop"],
+  ]);
+});
+
+test("a kernel that returns after cancellation is closed before probing the guest", async () => {
+  const { calls, guest, input } = fixture();
+  const controller = new AbortController();
+  let finish;
+  const kernel = new Promise(resolve => { finish = resolve; });
+  const starting = startArm64Guest({ ...input, signal: controller.signal, createKernel: () => kernel });
+  controller.abort();
+  finish(guest);
+  await assert.rejects(starting, { name: "AbortError" });
+  assert.deepEqual(calls, [["stop"]]);
+});
