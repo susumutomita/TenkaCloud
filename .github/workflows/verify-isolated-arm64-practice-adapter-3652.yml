@@ -37,6 +37,26 @@ jobs:
           cp product/examples/keep-it-cold/practice/arm64-practice-runtime*.mjs "$proof/"
           test "$(git -C simulator rev-parse HEAD)" = 'f54fa4695bd12c0f0ca0a39bac58898d2145869f'
           (cd simulator; GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$proof/simulator-arm64")
+          cat > "$proof/issue-fixture.go" <<'GO'
+          package main
+          import ("bytes"; "encoding/json"; "fmt"; "io"; "net/http"; "os"; "strings"; "time")
+          func main() {
+            if os.Geteuid()!=0 || len(os.Args)!=2 || (os.Args[1]!="proof-a" && os.Args[1]!="proof-b") {os.Exit(2)}
+            b,err:=os.ReadFile("/run/tenka-proof/operator"); if err!=nil {os.Exit(3)}
+            body,err:=json.Marshal(map[string]string{"Principal":os.Args[1]}); if err!=nil {os.Exit(4)}
+            req,err:=http.NewRequest("POST","http://127.0.0.1:4566/_simulator/v1/access",bytes.NewReader(body)); if err!=nil {os.Exit(4)}
+            req.Header.Set("Content-Type","application/json")
+            req.Header.Set("X-Simulator-Token",strings.TrimSpace(string(b)))
+            client:= &http.Client{Timeout:5*time.Second,Transport:&http.Transport{},CheckRedirect:func(*http.Request,[]*http.Request) error{return http.ErrUseLastResponse}}
+            resp,err:=client.Do(req); if err!=nil {os.Exit(5)}
+            defer resp.Body.Close()
+            if resp.StatusCode!=200 {os.Exit(6)}
+            var result struct { AccessToken, Principal string }
+            if json.NewDecoder(io.LimitReader(resp.Body,4096)).Decode(&result)!=nil || result.Principal!=os.Args[1] || len(result.AccessToken)!=64 {os.Exit(7)}
+            fmt.Print(result.AccessToken)
+          }
+          GO
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$proof/issue-fixture" "$proof/issue-fixture.go"
           sha256sum simulator/internal/server/web/index.html simulator/internal/server/web/app.js simulator/internal/server/web/app.css | cut -d' ' -f1 | paste -sd, > "$proof/console.sha256"
           cd "$proof"
           node --test arm64-practice-runtime.test.mjs
@@ -61,10 +81,11 @@ jobs:
           try {
             stage("LOAD_EXACT_SIMULATOR");
             const binary = await fetch("/simulator-arm64");
-            if (!binary.ok) throw Error("missing simulator asset");
+            const fixture = await fetch("/issue-fixture");
+            if (!binary.ok || !fixture.ok) throw Error("missing simulator or fixture asset");
             let runningGuest;
             const captureKernel=async options=>{runningGuest=await createKernel(options);return runningGuest;};
-            const vm = await startArm64Guest({ createKernel:captureKernel, distro:"/debian.erofs", files:{"simulator":new Uint8Array(await binary.arrayBuffer())} });
+            const vm = await startArm64Guest({ createKernel:captureKernel, distro:"/debian.erofs", files:{"simulator":new Uint8Array(await binary.arrayBuffer()),"issue-fixture":new Uint8Array(await fixture.arrayBuffer())} });
             const run = async (file,args) => {
               const r=await vm.command(file,args,{user:"root"});
               if (r.exitCode !== 0) throw Error(file + " exited " + r.exitCode);
@@ -78,6 +99,7 @@ jobs:
             await run("chmod",["700","/tmp/simulator-proof"]);
             stage("START_SIMULATOR_IN_GUEST");
             await run("install",["-d","-m","0700","/run/tenka-proof"]);
+            await run("install",["-m","0700","/mnt/tenka-practice/issue-fixture","/run/tenka-proof/issue-fixture"]);
             await run("/bin/sh",["-c","/tmp/simulator-proof --listen 127.0.0.1:4566 --state :memory: --token-file /run/tenka-proof/operator >/tmp/simulator-proof.log 2>&1 &"]);
             const pty=await vm.terminal({cols:96,rows:28});
             let send, board="", resolveUid;
@@ -150,13 +172,7 @@ jobs:
             };
             core.issueFixture=async (principal)=>{
               if(!["proof-a","proof-b"].includes(principal)) throw Error("Invalid fixture");
-              const source=[
-                "import json,sys,urllib.request,pathlib",
-                "root=pathlib.Path('/run/tenka-proof/operator').read_text().strip()",
-                "req=urllib.request.Request('http://127.0.0.1:4566/_simulator/v1/access', json.dumps({'Principal':sys.argv[1]}).encode(), {'Content-Type':'application/json','X-Simulator-Token':root}, method='POST')",
-                "with urllib.request.urlopen(req,timeout=5) as conn: print(json.load(conn)['AccessToken'])",
-              ].join("\n");
-              const answer=await vm.command("/usr/bin/python3",["-c",source,principal],{user:"root"});
+              const answer=await vm.command("/run/tenka-proof/issue-fixture",[principal],{user:"root"});
               const token=answer.stdout.trim();
               if(answer.exitCode!==0||!/^[0-9a-f]{64}$/.test(token)) throw Error("Scoped fixture issuance failed");
               return token;
@@ -168,7 +184,7 @@ jobs:
           import { createServer } from "node:http";
           import { statSync, createReadStream } from "node:fs";
           import { chromium } from "playwright";
-          const allowed=new Set(["/index.html","/proof.mjs","/debian.erofs","/simulator-arm64","/console.sha256","/arm64-practice-runtime.mjs"]);
+          const allowed=new Set(["/index.html","/proof.mjs","/debian.erofs","/simulator-arm64","/issue-fixture","/console.sha256","/arm64-practice-runtime.mjs"]);
           const server=createServer((req,res)=>{
             if(req.url==="/console-auth-fixture.html"){res.writeHead(200,{"Content-Type":"text/html"}).end("<!doctype html><title>Isolated console auth proof</title>");return;}
             const p=new URL(req.url,"http://127.0.0.1").pathname;
