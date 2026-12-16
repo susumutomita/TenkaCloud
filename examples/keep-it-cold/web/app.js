@@ -15,6 +15,7 @@ import { practiceHref } from "./practice-config.js";
 import { practiceGuide } from "./practice-guide.js";
 import { showPracticeStartup } from "./practice-startup.js";
 import { setpointRows } from "./setpoint-history.js";
+import { mountToolOverlay } from "./tool-overlay.js";
 import { mountTooltips } from "./tooltip.js";
 import { mountWorld } from "./world.js";
 
@@ -46,7 +47,14 @@ if (!practiceMode) {
   q("logsTab").querySelector("svg path").setAttribute("d", "M3 5l3 3-3 3M8 11h5");
 }
 const surfaceTabs = [...q("surfaceTabs").querySelectorAll('[role="tab"]')];
+const toolOverlay = practiceMode ? mountToolOverlay(q("toolOverlay")) : null;
+if (toolOverlay) {
+  toolOverlay.bind(q("expandTerminal"), terminal, "terminal", say("ターミナル", "Terminal"));
+  toolOverlay.bind(q("expandConsole"), q("cloudPanel"), "console", "AWS");
+}
+
 function selectSurface(name, focus = false) {
+  toolOverlay?.close();
   for (const tab of surfaceTabs) {
     const selected = tab.dataset.surface === name;
     tab.setAttribute("aria-selected", String(selected));
@@ -1053,6 +1061,7 @@ function runCommand(raw, replace = false) {
   if (replace) q("output").scrollTop = 0;
 }
 function showResult(s) {
+  toolOverlay?.close();
   const info = roundSummary(s);
   if (!info) return;
   tag("roundResultTitle", info.title);

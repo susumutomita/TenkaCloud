@@ -31,6 +31,9 @@ const english = {
   ".scene-bottom span:nth-child(3)": "Blocked",
   "#termPanel h2": "Terminal",
   "#floatTerm": "Move panel",
+  "#expandTerminal": "Expand terminal",
+  "#expandConsole": "Expand console",
+  "[data-tool-exit]": "Return to exercise",
   "#cloudPanel h2": "AWS practice console",
   "#playAgain": "Play again",
   "#viewGameBoard": "View the game board",
@@ -67,6 +70,9 @@ const attributes = {
   "#start": ["data-tip", "Restart the exercise."],
   "#playAgain": ["data-tip", "Start the exercise again."],
   "#floatTerm": ["data-tip", "Move the terminal panel."],
+  "#expandTerminal": ["data-tip", "Expand the terminal to fill the screen."],
+  "#expandConsole": ["data-tip", "Expand the AWS practice console to fill the screen."],
+  "[data-tool-exit]": ["data-tip", "Return to the original panel size."],
 };
 
 export function applyGameLanguage(document, url) {
