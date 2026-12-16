@@ -1,0 +1,128 @@
+name: Browser ARM64 and official AWS CLI feasibility
+on:
+  push:
+    branches: ['verify/3651-browser-arm64-aws-cli']
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare pinned public fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/arm64-proof"
+          cd "$RUNNER_TEMP/arm64-proof"
+          npm install --ignore-scripts --no-audit --no-fund --save-exact unkernel@0.3.0 playwright@1.58.2
+          node --input-type=module -e 'import {fetchDistro} from "unkernel"; import {copyFile} from "node:fs/promises"; await copyFile(await fetchDistro("debian"), "debian.erofs");'
+          npx --no-install playwright install chromium
+          base='https://awscli.amazonaws.com/awscli-exe-linux-aarch64-2.31.0.zip'
+          curl --proto '=https' -fsSL --max-time 180 -o aws.zip "$base"
+          curl --proto '=https' -fsSL --max-time 45 -o aws.zip.sig "$base.sig"
+          curl --proto '=https' -fsSL --max-time 45 -o aws-guide.html https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html
+          python3 - <<'PY'
+          from html import unescape
+          from pathlib import Path
+          import re
+          s = unescape(re.sub(r'<[^>]+>', '', Path('aws-guide.html').read_text()))
+          m = re.search(r'-----BEGIN PGP PUBLIC KEY BLOCK-----.*?-----END PGP PUBLIC KEY BLOCK-----', s, re.S)
+          if not m:
+              raise SystemExit('AWS signing key unavailable')
+          Path('aws-key.asc').write_text(m[0] + '\n')
+          PY
+          mkdir -m 700 "$RUNNER_TEMP/arm64-proof/gnupg"
+          export GNUPGHOME="$RUNNER_TEMP/arm64-proof/gnupg"
+          gpg --batch --import aws-key.asc
+          gpg --batch --with-colons --fingerprint | awk -F: '$1=="fpr"{print $10}' | grep -Fx 'FB5DB77FD5C118B80511ADA8A6310ACC4672475C'
+          gpg --batch --status-fd 1 --verify aws.zip.sig aws.zip > signature.txt
+          grep -E '^\[GNUPG:\] VALIDSIG .*FB5DB77FD5C118B80511ADA8A6310ACC4672475C([[:space:]]|$)' signature.txt
+          sha256sum aws.zip debian.erofs
+          unzip -q aws.zip
+          tar -C aws -czf aws-dist.tar.gz dist
+      - name: Boot a real ARM64 Debian guest in Chromium and run the signed AWS executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/arm64-proof"
+          cat > index.html <<'HTML'
+          <!doctype html><meta charset="utf-8"><pre id="result">BOOTING</pre><script type="module" src="/proof.mjs"></script>
+          HTML
+          cat > proof.mjs <<'JS'
+          import { createKernel } from "/node_modules/unkernel/dist/web.mjs";
+          const result = document.querySelector("#result");
+          try {
+            const payload = await fetch("/aws-dist.tar.gz");
+            if (!payload.ok) throw new Error("Could not fetch verified local CLI fixture");
+            const compressed = new Uint8Array(await payload.arrayBuffer());
+            const vm = await createKernel({
+              distro: "/debian.erofs",
+              mounts: { "/mnt/input": { "aws-dist.tar.gz": compressed } },
+            });
+            const run = async (file, args) => {
+              const p = await vm.exec(file, args);
+              if (p.exitCode !== 0) throw new Error(file + " exited " + p.exitCode + ": " + p.stderr);
+              return p.stdout.trim();
+            };
+            const arch = await run("uname", ["-m"]);
+            const bits = await run("getconf", ["LONG_BIT"]);
+            if (arch !== "aarch64" || bits !== "64") throw new Error("Unexpected guest architecture");
+            await run("mkdir", ["-p", "/tmp/cli-proof"]);
+            await run("tar", ["-xzf", "/mnt/input/aws-dist.tar.gz", "-C", "/tmp/cli-proof"]);
+            const cli = await run("/tmp/cli-proof/dist/aws", ["--version"]);
+            if (!/^aws-cli\/2\.31\.0\b.*\baarch64\b/.test(cli)) throw new Error("Unexpected CLI output: " + cli);
+            result.textContent = ["PASS", arch, bits, cli].join("\n");
+          } catch (error) {
+            result.textContent = "FAIL " + (error?.stack || error);
+          }
+          JS
+          cat > harness.mjs <<'JS'
+          import { createServer } from "node:http";
+          import { statSync, createReadStream } from "node:fs";
+          import { chromium } from "playwright";
+          const allowed = new Set(["/index.html", "/proof.mjs", "/debian.erofs", "/aws-dist.tar.gz"]);
+          const served = createServer((req, res) => {
+            const path = new URL(req.url, "http://127.0.0.1").pathname;
+            if (!allowed.has(path) && !/^\/node_modules\/unkernel\/dist\/[\w.-]+$/.test(path)) {
+              res.writeHead(404).end(); return;
+            }
+            const file = "." + path;
+            let size;
+            try { size = statSync(file).size; } catch { res.writeHead(404).end(); return; }
+            const type = path.endsWith(".wasm") ? "application/wasm" : path.endsWith(".mjs") || path.endsWith(".js") ? "text/javascript" : path.endsWith(".html") ? "text/html" : "application/octet-stream";
+            const headers = { "Content-Type": type, "Accept-Ranges":"bytes", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
+            let start = 0, end = size - 1, code = 200;
+            if (req.headers.range) {
+              const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
+              if (!m) { res.writeHead(416).end(); return; }
+              start = Number(m[1]); end = m[2] ? Math.min(Number(m[2]), end) : end;
+              if (start > end) { res.writeHead(416).end(); return; }
+              headers["Content-Range"] = "bytes " + start + "-" + end + "/" + size; code = 206;
+            }
+            headers["Content-Length"] = end - start + 1;
+            res.writeHead(code, headers);
+            if (req.method === "HEAD") { res.end(); return; }
+            createReadStream(file, { start, end }).pipe(res);
+          });
+          await new Promise((ok) => served.listen(0, "127.0.0.1", ok));
+          const origin = "http://127.0.0.1:" + served.address().port;
+          const browser = await chromium.launch();
+          try {
+            const page = await browser.newPage();
+            await page.route("**/*", route => route.request().url().startsWith(origin + "/") ? route.continue() : route.abort());
+            page.on("pageerror", error => console.error("Browser error:", error));
+            await page.goto(origin + "/index.html");
+            await page.waitForFunction(() => /^(PASS|FAIL)/.test(document.querySelector("#result").textContent), undefined, {timeout: 360000});
+            const result = await page.locator("#result").innerText();
+            console.log(result);
+            if (!result.startsWith("PASS\n")) throw new Error("Browser guest proof failed");
+          } finally {
+            await browser.close();
+            served.close();
+          }
+          JS
+          timeout 420 node harness.mjs
