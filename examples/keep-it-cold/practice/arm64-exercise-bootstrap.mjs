@@ -4,14 +4,10 @@
 async function waitForProtectedSimulator(guest, signal, retries, pause) {
   for (let attempt = 0; attempt < retries; attempt++) {
     signal?.throwIfAborted();
-    try {
-      const response = await guest.consoleBootstrap("/_simulator/v1/capabilities");
-      // The only acceptable initial response proves the native gate is active.
-      if (response.status === 401) return;
-      if (response.ok) throw new TypeError("Practice Simulator unexpectedly accepts anonymous requests");
-    } catch (error) {
-      if (error instanceof TypeError && error.message.includes("unexpectedly accepts")) throw error;
-    }
+    const response = await guest.consoleBootstrap("/_simulator/v1/capabilities").catch(() => null);
+    // The only acceptable initial response proves the native gate is active.
+    if (response?.status === 401) return;
+    if (response?.ok) throw new Error("Practice Simulator unexpectedly accepts anonymous requests");
     await pause();
   }
   throw new Error("Practice Simulator is not ready");
