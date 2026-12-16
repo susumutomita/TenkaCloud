@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'eea4cd6c97d8e9990a279d5da8b5f54f7ea1fe75'
+          ref: '8609d0b445c4e64c6514856cfd17647d7ccfffc6'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'eea4cd6c97d8e9990a279d5da8b5f54f7ea1fe75'
+          test "$(git rev-parse HEAD)" = '8609d0b445c4e64c6514856cfd17647d7ccfffc6'
           base="$PWD"
           node --test examples/keep-it-cold/practice/arm64-console-session.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs
           cd "$RUNNER_TEMP"
@@ -188,7 +188,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'eea4cd6c97d8e9990a279d5da8b5f54f7ea1fe75'
+          ref: '8609d0b445c4e64c6514856cfd17647d7ccfffc6'
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
@@ -201,11 +201,11 @@ jobs:
         with:
           go-version: '1.26.3'
           cache: false
-      - name: Compile and test the new cookie holder
+      - name: Compile and test the native session and fixed-participant bootstrap
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C product rev-parse HEAD)" = 'eea4cd6c97d8e9990a279d5da8b5f54f7ea1fe75'
+          test "$(git -C product rev-parse HEAD)" = '8609d0b445c4e64c6514856cfd17647d7ccfffc6'
           test "$(git -C simulator rev-parse HEAD)" = '8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84'
           native="$RUNNER_TEMP/local-console-session"
           mkdir -p "$native"
@@ -274,4 +274,47 @@ jobs:
               for proc in (a, b):
                   proc.stdin.close()
                   assert proc.wait(timeout=10) == 0
+          PY
+      - name: Verify the production guest path opens participant access without a browser token
+        shell: bash
+        run: |
+          set -euo pipefail
+          native="$RUNNER_TEMP/local-console-session"
+          sudo useradd --create-home --shell /usr/sbin/nologin simhost
+          sudo chmod 0700 /home/simhost
+          sudo install -m 0500 -o simhost "$native/console-session" /home/simhost/browser-console-session
+          simulator/dist/tenkacloud-simulator --listen 127.0.0.1:4566 --state :memory: --token-file "$native/bootstrap-host" > "$native/bootstrap-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for try in $(seq 1 100); do test -s "$native/bootstrap-host" && break; sleep .1; done
+          sudo install -m 0400 -o simhost "$native/bootstrap-host" /home/simhost/server-token
+          test ! -r /home/simhost/server-token
+          python3 - <<'PY'
+          import json
+          import subprocess
+          args = ["sudo", "-u", "simhost", "/home/simhost/browser-console-session", "--arm64-practice-console"]
+          a, b = [subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for _ in range(2)]
+          def check(proc, action, want, token=None):
+              request = {"action": action}
+              if token is not None:
+                  request["token"] = token
+              proc.stdin.write(json.dumps(request) + "\n")
+              proc.stdin.flush()
+              assert json.loads(proc.stdout.readline()) == {"ok": want}
+          try:
+              check(a, "status", False)
+              check(a, "open", False, "a" * 32)
+              check(a, "sign-in", False, "a" * 32)
+              check(a, "open", True)
+              check(a, "open", True)
+              check(b, "status", False)
+              check(b, "open", True)
+              check(a, "sign-out", True)
+              check(a, "status", False)
+              check(b, "status", True)
+              print("PASS the actual guest entrypoint issues and uses only the fixed participant; native sessions remain separate and explicit logout revokes only its own session")
+          finally:
+              for process in (a, b):
+                  process.stdin.close()
+                  assert process.wait(timeout=10) == 0
           PY
