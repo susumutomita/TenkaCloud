@@ -181,3 +181,96 @@ jobs:
             server.close();
           }
           JS
+  native-console-session:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: '4a7d0dcc680ff54287baaf7940bc8ba31e265bdc'
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: susumutomita/TenkaCloudSimulator
+          ref: '8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84'
+          path: simulator
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.3'
+          cache: false
+      - name: Compile and test the new cookie holder
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C product rev-parse HEAD)" = '4a7d0dcc680ff54287baaf7940bc8ba31e265bdc'
+          test "$(git -C simulator rev-parse HEAD)" = '8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84'
+          native="$RUNNER_TEMP/local-console-session"
+          mkdir -p "$native"
+          (cd product/examples/keep-it-cold/practice/guest; gofmt -l internal/consolesession/*.go; go test -race -count=1 ./...; go build -trimpath -o "$native/console-session" .)
+          (cd simulator; make build)
+          simulator/dist/tenkacloud-simulator --listen 127.0.0.1:4566 --state :memory: --token-file "$native/private-host-token" > "$native/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          NATIVE_CONSOLE="$native" python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import subprocess
+          import time
+          import urllib.error
+          import urllib.request
+
+          root = pathlib.Path(os.environ["NATIVE_CONSOLE"])
+          origin = "http://127.0.0.1:4566"
+          authority = root / "private-host-token"
+          for _ in range(100):
+              if authority.is_file():
+                  try:
+                      urllib.request.urlopen(origin + "/_simulator/v1/capabilities", timeout=1)
+                  except urllib.error.HTTPError as e:
+                      if e.code == 401:
+                          break
+                  except urllib.error.URLError:
+                      pass
+              time.sleep(.1)
+          else:
+              raise AssertionError("protected native server not ready")
+          def issue(name):
+              req = urllib.request.Request(origin + "/_simulator/v1/access",
+                  data=json.dumps({"Principal": name}).encode(),
+                  headers={"Content-Type": "application/json", "X-Simulator-Token": authority.read_text().strip()},
+                  method="POST")
+              with urllib.request.urlopen(req, timeout=5) as r:
+                  return json.load(r)["AccessToken"]
+          token_a, token_b = issue("contestant-a"), issue("contestant-b")
+          def gate(name):
+              return subprocess.Popen([root / "console-session", "--arm64-console-session", name], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+          def command(proc, action, token=None):
+              body = {"action": action}
+              if token is not None:
+                  body["token"] = token
+              proc.stdin.write(json.dumps(body) + "\n")
+              proc.stdin.flush()
+              value = json.loads(proc.stdout.readline())
+              assert set(value) == {"ok"} and type(value["ok"]) is bool, "private credential appeared in response"
+              return value["ok"]
+          a, b = gate("contestant-a"), gate("contestant-b")
+          try:
+              assert command(a, "status") is False
+              assert command(a, "sign-in", token_a) is True
+              assert command(a, "status") is True
+              assert command(b, "status") is False
+              assert command(b, "sign-in", token_a) is False
+              assert command(a, "status") is True
+              assert command(b, "sign-in", token_b) is True
+              assert command(a, "sign-out") is True
+              assert command(a, "status") is False
+              assert command(b, "status") is True
+              print("PASS native guest-side login, exact participant identity, sibling session isolation, and logout")
+          finally:
+              for proc in (a, b):
+                  proc.stdin.close()
+                  assert proc.wait(timeout=10) == 0
+          PY
