@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'd7d197f10609f831206a3a70fd345c0cf684ce2c'
+          ref: 'fe93560ac1fa2ce2e26d0bcd0600020a993f219e'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'd7d197f10609f831206a3a70fd345c0cf684ce2c'
+          test "$(git rev-parse HEAD)" = 'fe93560ac1fa2ce2e26d0bcd0600020a993f219e'
           base="$PWD"
           node --test examples/keep-it-cold/practice/arm64-console-session.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs
           cd "$RUNNER_TEMP"
@@ -188,13 +188,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'd7d197f10609f831206a3a70fd345c0cf684ce2c'
+          ref: 'fe93560ac1fa2ce2e26d0bcd0600020a993f219e'
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
         with:
           repository: susumutomita/TenkaCloudSimulator
-          ref: '8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84'
+          ref: '72ca4733283abad0e56ae3456d4cbe061199b178'
           path: simulator
           persist-credentials: false
       - uses: actions/setup-go@v6
@@ -205,8 +205,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C product rev-parse HEAD)" = 'd7d197f10609f831206a3a70fd345c0cf684ce2c'
-          test "$(git -C simulator rev-parse HEAD)" = '8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84'
+          test "$(git -C product rev-parse HEAD)" = 'fe93560ac1fa2ce2e26d0bcd0600020a993f219e'
+          test "$(git -C simulator rev-parse HEAD)" = '72ca4733283abad0e56ae3456d4cbe061199b178'
           native="$RUNNER_TEMP/local-console-session"
           mkdir -p "$native"
           (cd product/examples/keep-it-cold/practice/guest; gofmt -d internal/consolesession/*.go; test -z "$(gofmt -l internal/consolesession/*.go)"; go test -race -count=1 ./...; go build -trimpath -o "$native/console-session" .)
@@ -297,32 +297,68 @@ jobs:
           test "$code" = 401
           sudo timeout 45s python3 - <<'PY'
           import json
+          import pathlib
           import pwd
           import select
           import subprocess
+          import time
+          import urllib.request
+          group = "/tenkacloud/keep-it-cold"
+          token = pathlib.Path("/home/simhost/server-token").read_text().strip()
+          def fixture(action, body):
+              req = urllib.request.Request("http://127.0.0.1:4566/", method="POST",
+                  data=json.dumps(body).encode(),
+                  headers={"Content-Type": "application/x-amz-json-1.1",
+                           "X-Amz-Target": "Logs_20140328." + action,
+                           "X-Simulator-Region": "ap-northeast-1",
+                           "X-Simulator-Service": "logs",
+                           "X-Simulator-Token": token})
+              with urllib.request.urlopen(req, timeout=5) as result:
+                  assert result.status == 200
+                  return json.load(result)
+          for name in (group, group + "-other"):
+              fixture("CreateLogGroup", {"logGroupName": name})
+          for name in ("app.log", "aws-changes.log", "unrelated.log"):
+              fixture("CreateLogStream", {"logGroupName": group, "logStreamName": name})
+          marker = "Receipt confirmed by native CloudWatch Logs."
+          fixture("PutLogEvents", {"logGroupName": group, "logStreamName": "app.log",
+                                  "logEvents": [{"timestamp": int(time.time() * 1000), "message": marker}]})
           identity = pwd.getpwnam("simhost")
           args = ["/home/simhost/browser-console-session", "--arm64-practice-console"]
           a, b = [subprocess.Popen(args, cwd=identity.pw_dir, user=identity.pw_uid, group=identity.pw_gid,
                                    extra_groups=[], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for _ in range(2)]
-          def check(proc, action, want, token=None):
+          def command(proc, action, token=None):
               request = {"action": action}
               if token is not None:
                   request["token"] = token
               proc.stdin.write(json.dumps(request) + "\n")
               proc.stdin.flush()
               assert select.select([proc.stdout], [], [], 8)[0], f"no reply for {action}"
-              assert json.loads(proc.stdout.readline()) == {"ok": want}, f"unexpected result for {action}"
+              return json.loads(proc.stdout.readline())
+          def check(proc, action, want, token=None):
+              assert command(proc, action, token) == {"ok": want}, f"unexpected result for {action}"
           try:
               check(a, "status", False)
+              check(a, "log-app", False)
               check(a, "open", False, "a" * 32)
               check(a, "sign-in", False, "a" * 32)
               check(a, "open", True)
               check(a, "open", True)
+              groups = command(a, "log-groups")
+              assert [entry["logGroupName"] for entry in groups["logs"]["logGroups"]] == [group]
+              streams = command(a, "log-streams")
+              assert {entry["logStreamName"] for entry in streams["logs"]["logStreams"]} == {"app.log", "aws-changes.log"}
+              page = command(a, "log-app")
+              assert [entry["message"] for entry in page["logs"]["events"]] == [marker]
+              check(a, "log-delete", False)
               check(b, "status", False)
               check(b, "open", True)
               check(a, "sign-out", True)
               check(a, "status", False)
+              check(a, "log-app", False)
               check(b, "status", True)
+              assert command(b, "log-app")["logs"]["events"] == page["logs"]["events"]
+              print("PASS participant log reads use the actual seeded CloudWatch event and omit unrelated groups and streams")
               print("PASS the actual guest entrypoint issues and uses only the fixed participant; native sessions remain separate and explicit logout revokes only its own session")
           finally:
               for process in (a, b):
