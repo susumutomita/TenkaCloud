@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/consolesession"
 	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/exerciselogs"
 	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/incidentevidence"
 )
@@ -190,6 +191,12 @@ func main() {
 	if err := logs.Initialize(); err != nil {
 		fmt.Fprintln(os.Stderr, "Exercise log initialization failed.")
 		os.Exit(9)
+	}
+	if os.Getenv("TENKA_FRIDGE_ARM64_PARTICIPANT") == "1" {
+		if err := consolesession.ProvisionPracticeLogReads(c, token); err != nil {
+			fmt.Fprintln(os.Stderr, "Exercise participant log policy initialization failed.")
+			os.Exit(9)
+		}
 	}
 	fmt.Println("Training fixtures ready")
 }

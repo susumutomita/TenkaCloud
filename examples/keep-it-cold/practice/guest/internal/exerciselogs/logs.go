@@ -12,6 +12,12 @@ import (
 	"time"
 )
 
+// ConsolePolicyResources returns exactly the group and two streams read by the participant console.
+func ConsolePolicyResources() (string, []string) {
+	arn := "arn:aws:logs:ap-northeast-1:000000000000:log-group:" + group
+	return arn, []string{arn + ":log-stream:" + app, arn + ":log-stream:" + changes}
+}
+
 const (
 	group       = "/tenkacloud/keep-it-cold"
 	app         = "app.log"
