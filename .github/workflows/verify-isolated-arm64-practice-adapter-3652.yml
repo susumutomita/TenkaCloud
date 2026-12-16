@@ -136,7 +136,7 @@ jobs:
             const authPaths=new Map([
               ["/_simulator/login","POST"],
               ["/_simulator/logout","POST"],
-              ["/_simulator/v1/capabilities","GET"],
+              ["/_simulator/v1/capabilities","GET"],["/_simulator/console/","GET"],
             ]);
             core.testGuestAuth=async ({path,method,cookie,body,hasOrigin})=>{
               if(authPaths.get(path)!==method) throw Error("Unexpected test route");
@@ -146,7 +146,7 @@ jobs:
               if(hasOrigin) headers.Origin=endpoint;
               if(method==="POST") headers["Content-Type"]="application/x-www-form-urlencoded";
               const r=await runningGuest.fetch(endpoint+path,{method,headers,...(method==="POST"?{body}: {})});
-              return {status:r.status,cookie:r.headers.get("set-cookie"),type:r.headers.get("content-type"),text:r.status===204?"":await r.text()};
+              return {status:r.status,cookie:r.headers.get("set-cookie"),location:r.headers.get("location"),type:r.headers.get("content-type"),text:r.status===204?"":await r.text()};
             };
             core.issueFixture=async (principal)=>{
               if(!["proof-a","proof-b"].includes(principal)) throw Error("Invalid fixture");
@@ -196,7 +196,7 @@ jobs:
             const contexts=await Promise.all([browser.newContext(),browser.newContext()]);
             try {
               const clients=await Promise.all(contexts.map(c=>c.newPage()));
-              const allowed=new Map([["/_simulator/login","POST"],["/_simulator/logout","POST"],["/_simulator/v1/capabilities","GET"]]);
+              const allowed=new Map([["/_simulator/login","POST"],["/_simulator/logout","POST"],["/_simulator/v1/capabilities","GET"],["/_simulator/console/","GET"]]);
               for(const client of clients) {
                 await client.route(origin+"/_simulator/**", async route=>{
                   const req=route.request(), url=new URL(req.url());
@@ -209,6 +209,7 @@ jobs:
                   const out={"cache-control":"no-store"};
                   if(response.type) out["content-type"]=response.type;
                   if(response.cookie) out["set-cookie"]=response.cookie;
+                  if(response.location==="/_simulator/console/") out.location=response.location;
                   await route.fulfill({status:response.status,headers:out,body:response.text});
                 });
                 await client.goto(origin+"/console-auth-fixture.html");
@@ -225,7 +226,9 @@ jobs:
               await assertStatus(401,two,cap);
               const signIn=async (client,ctx,name)=>{
                 const token=await page.evaluate(v=>globalThis.issueFixture(v),name);
-                await assertStatus(204,client,"/_simulator/login","POST",token);
+                const redirect=client.waitForResponse(r=>new URL(r.url()).pathname==="/_simulator/login"&&r.request().method()==="POST");
+                await assertStatus(200,client,"/_simulator/login","POST",token);
+                if((await redirect).status()!==303)throw Error("Native login redirect missing");
                 const cookies=await ctx.cookies(origin);
                 if(!cookies.some(x=>x.name.startsWith("tcsim_")&&x.httpOnly&&x.sameSite==="Strict"))throw Error("Native session cookie attributes missing");
               };
