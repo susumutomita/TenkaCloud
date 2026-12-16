@@ -1,0 +1,200 @@
+name: Read-only Rust portable participant demo and Docker smoke
+on:
+  push:
+    branches: ['verify/rust-portable-participant-demo']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: '5cdd3f461e4a7d6a72a0aaa43d050f13cf21ca80'
+          persist-credentials: false
+      - uses: ./.github/actions/bun-install
+      - name: Install the static Linux target
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends musl-tools
+          rustup target add x86_64-unknown-linux-musl
+      - name: Serve actual built demo using the same binary and container
+        id: proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq --version
+          rustc --version
+          cd "$GITHUB_WORKSPACE"
+          bun run --filter @TenkaCloud/participant-portal build:pages
+          poc="$RUNNER_TEMP/tenka-portable"
+          out="$poc/out"
+          mkdir -p "$poc/src" "$poc/assets/portal-demo" "$out"
+          cp -a apps/participant-portal/dist/. "$poc/assets/portal-demo/"
+          cp landing/assets/favicon.svg "$poc/assets/portal-demo/tenkacloud-icon.svg"
+          bun run scripts/ops/participant-portal-runtime-config.ts --cloud-mode mock --event-title 'TenkaCloud Battle Demo' --out "$poc/assets/portal-demo/runtime-config.json"
+          python3 - "$poc/assets/portal-demo/index.html" <<'PATCH_HTML'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          assert s.count("</head>") == 1
+          p.write_text(s.replace("</head>", '<link rel="manifest" href="/portal-demo/manifest.webmanifest">\n</head>'))
+          PATCH_HTML
+          cat > "$poc/src/main.rs" <<'TENKA_RUST'
+          use std::{io, net::SocketAddr};
+          
+          use axum::{
+              Router,
+              body::Body,
+              http::{HeaderValue, StatusCode, Uri, header},
+              response::{IntoResponse, Redirect, Response},
+              routing::get,
+          };
+          use rust_embed::RustEmbed;
+          
+          #[derive(RustEmbed)]
+          #[folder = "assets/portal-demo/"]
+          struct DemoAssets;
+          
+          async fn asset(uri: Uri) -> Response {
+              let Some(path) = uri.path().strip_prefix("/portal-demo/") else {
+                  return StatusCode::NOT_FOUND.into_response();
+              };
+              let mut key = if path.is_empty() { "index.html" } else { path };
+              let mut content = DemoAssets::get(key);
+              if content.is_none() && !path.rsplit('/').next().unwrap_or("").contains('.') {
+                  key = "index.html";
+                  content = DemoAssets::get(key);
+              }
+              let Some(content) = content else {
+                  return StatusCode::NOT_FOUND.into_response();
+              };
+              let mime = mime_guess::from_path(key).first_or_octet_stream();
+              let mut response = Response::new(Body::from(content.data.into_owned()));
+              let h = response.headers_mut();
+              h.insert(header::CONTENT_TYPE, HeaderValue::from_str(mime.essence_str()).unwrap());
+              h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+              h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+              response
+          }
+          
+          #[tokio::main]
+          async fn main() -> io::Result<()> {
+              let bind: SocketAddr = std::env::var("TENKA_BIND")
+                  .unwrap_or_else(|_| "127.0.0.1:5175".to_owned())
+                  .parse()
+                  .map_err(io::Error::other)?;
+              let app = Router::new()
+                  .route("/", get(|| async { Redirect::temporary("/portal-demo/?demo=1") }))
+                  .route("/portal-demo", get(|| async { Redirect::temporary("/portal-demo/?demo=1") }))
+                  .route("/healthz", get(|| async { "TenkaCloud portable participant demo\n" }))
+                  .fallback(get(asset));
+              let listener = tokio::net::TcpListener::bind(bind).await?;
+              eprintln!("TenkaCloud portable demo: http://{}", listener.local_addr()?);
+              axum::serve(listener, app).await
+          }
+          TENKA_RUST
+          cat > "$poc/Cargo.toml" <<'TENKA_CARGO'
+          [package]
+          name = "tenkacloud-portable-demo"
+          version = "0.1.0"
+          edition = "2024"
+          publish = false
+          
+          [dependencies]
+          axum = "0.8"
+          mime_guess = "2"
+          rust-embed = "8"
+          tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
+          
+          [profile.release]
+          strip = true
+          TENKA_CARGO
+          cat > "$out/Dockerfile" <<'TENKA_DOCKER'
+          FROM scratch
+          COPY --chown=65532:65532 tenkacloud-portable-demo /tenkacloud-portable-demo
+          USER 65532:65532
+          ENV TENKA_BIND=0.0.0.0:8080
+          EXPOSE 8080
+          ENTRYPOINT ["/tenkacloud-portable-demo"]
+          TENKA_DOCKER
+          cat > "$poc/assets/portal-demo/manifest.webmanifest" <<'TENKA_MANIFEST'
+          {
+            "name": "TenkaCloud Demo",
+            "short_name": "TenkaCloud",
+            "id": "/portal-demo/",
+            "start_url": "/portal-demo/?demo=1",
+            "scope": "/portal-demo/",
+            "display": "standalone",
+            "icons": [
+              {
+                "src": "./tenkacloud-icon.svg",
+                "sizes": "any",
+                "type": "image/svg+xml",
+                "purpose": "any"
+              }
+            ]
+          }
+          TENKA_MANIFEST
+          cat > "$poc/browser.cjs" <<'TENKA_BROWSER'
+          const {chromium}=require('playwright-core');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--no-sandbox']});
+            try {
+              for(const [kind,port] of [['binary',38150],['docker',38151]]) {
+                const page=await browser.newPage({viewport:{width:1280,height:800}});
+                const errors=[];
+                page.on('pageerror',e=>errors.push(e.message));
+                await page.goto('http://127.0.0.1:'+port+'/portal-demo/problems?demo=1&lang=ja');
+                await page.waitForFunction(()=>document.querySelector('#root')?.innerText.trim().length>60);
+                await page.locator('main').first().waitFor({state:'visible'});
+                assert.equal(await page.locator('link[rel=manifest]').count(),1);
+                assert.deepEqual(errors,[]);
+                await page.screenshot({path:process.env.OUT+'/participant-'+kind+'.png'});
+                await page.close();
+                console.log(kind+': published participant-demo route rendered in Chromium');
+              }
+            } finally { await browser.close(); }
+          })().catch(e=>{console.error(e);process.exit(1)});
+          TENKA_BROWSER
+          cd "$poc"
+          cargo generate-lockfile
+          cargo build --locked --release --target x86_64-unknown-linux-musl
+          cp target/x86_64-unknown-linux-musl/release/tenkacloud-portable-demo "$out/"
+          cp src/main.rs Cargo.toml Cargo.lock "$out/"
+          file "$out/tenkacloud-portable-demo"
+          sha256sum "$out/tenkacloud-portable-demo"
+          du -h "$out/tenkacloud-portable-demo"
+          cd "$out"
+          TENKA_BIND=127.0.0.1:38150 ./tenkacloud-portable-demo > "$poc/binary.log" 2>&1 &
+          native_pid=$!
+          cid=
+          cleanup() { kill "$native_pid" 2>/dev/null || true; if [ -n "$cid" ]; then docker rm -f "$cid" >/dev/null; fi; }
+          trap cleanup EXIT
+          docker build --pull=false -t tenkacloud-portable-poc .
+          cid=$(docker run --rm -d --read-only --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:38151:8080 tenkacloud-portable-poc)
+          docker cp "$cid:/tenkacloud-portable-demo" "$poc/image-binary"
+          cmp "$out/tenkacloud-portable-demo" "$poc/image-binary"
+          for port in 38150 38151; do
+            url="http://127.0.0.1:$port"
+            curl --fail -sS --retry 10 --retry-connrefused "$url/healthz"
+            curl -fsS "$url/portal-demo/problems?demo=1" > "$poc/portal-$port.html"
+            grep -q 'manifest.webmanifest' "$poc/portal-$port.html"
+            curl -fsS "$url/portal-demo/runtime-config.json" | jq -e . >/dev/null
+            curl -fsS "$url/portal-demo/manifest.webmanifest" | jq -e '.start_url=="/portal-demo/?demo=1"' >/dev/null
+            test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/portal-demo/not-a-real-file.js")" = 404
+          done
+          cmp "$poc/portal-38150.html" "$poc/portal-38151.html"
+          export OUT="$out"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          cd "$GITHUB_WORKSPACE"
+          NODE_PATH="$GITHUB_WORKSPACE/node_modules" node "$poc/browser.cjs"
+          printf 'out=%s\n' "$out" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7.0.0
+        with:
+          name: tenkacloud-portable-demo-linux-amd64
+          path: ${{ steps.proof.outputs.out }}
+          retention-days: 7
