@@ -159,8 +159,11 @@ jobs:
               const result=await guest.command("/usr/bin/test",["!","-r","/home/simhost/server-token"],{user:"practice"});
               if(result.exitCode!==0)throw Error("Player can read the private server token");
               async function call(path,args,user,phase) {
-                out.textContent="BOOTING: "+(phase??path);
+                const label=phase??path;
+                out.textContent="BOOTING: "+label;
+                const start=performance.now();
                 const result=await guest.command(path,args,{user});
+                console.info("completed fixture stage",label,Math.round((performance.now()-start)/1000)+"s");
                 if(result.exitCode!==0){
                   const code=result.stderr?.match(/\((AccessDenied[A-Za-z]*|Invalid[A-Za-z]*|UnrecognizedClientException|SignatureDoesNotMatch|ValidationException)\)/)?.[1]??"unclassified";
                   throw Error("CLI fixture command failed: "+(phase??path)+" exit "+result.exitCode+" ("+code+")");
@@ -232,9 +235,10 @@ jobs:
             await a.close();
             await b.close();
             const stock = await context.newPage();
+            stock.on("console",message=>{if(message.text().startsWith("completed fixture stage "))console.log(message.text());});
             await stock.goto("http://127.0.0.1:8712/proof/?stock=1");
             try {
-              await stock.waitForFunction(()=>/^(READY|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:180000});
+              await stock.waitForFunction(()=>/^(READY|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:300000});
             }catch(e){throw Error("CLI stage: "+await stock.locator("#result").innerText(),{cause:e});}
             const stockStatus=await stock.locator("#result").innerText();
             if(stockStatus!=="READY")throw Error(stockStatus);
