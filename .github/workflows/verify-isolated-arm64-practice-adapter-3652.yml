@@ -1260,80 +1260,6 @@ jobs:
           printf '%s  zip.deb\n' 0cc7c9eaa48a761918e2e419693f4d1baf56ea5f6166c06c7e0c63ad551c87c0 | sha256sum --check
           dpkg-deb -x zip.deb zip-arm64
           cp zip-arm64/usr/bin/zip site/zip-arm64
-          cat > site/issue-cli-proof.sh <<'CLI_SCOPE'
-          #!/bin/sh
-          set -eu
-          umask 077
-          export AWS_ACCESS_KEY_ID=TCSIMOPERATOR
-          AWS_SECRET_ACCESS_KEY=$(cat /home/simhost/server-token)
-          export AWS_SECRET_ACCESS_KEY
-          export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true
-          export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_PAGER='' AWS_MAX_ATTEMPTS=1
-          role=fridge-repair-proof
-          cli() { /opt/tenka-cli/dist/aws --endpoint-url http://127.0.0.1:4566 "$@"; }
-          arn=$(cli iam create-role --role-name "$role" --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::999999999999:root"},"Action":"sts:AssumeRole"}]}' --query Role.Arn --output text)
-          cli iam put-role-policy --role-name "$role" --policy-name fridge-sample --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ssm:GetParameter","ssm:PutParameter"],"Resource":["arn:aws:ssm:us-east-1:000000000000:parameter/tc-keep-it-cold-defense-browser/setpoint","arn:aws:ssm:us-east-1:000000000000:parameter/tc-keep-it-cold-defense-browser/operations-mode"]},{"Effect":"Allow","Action":["lambda:GetFunctionConfiguration","lambda:UpdateFunctionCode"],"Resource":"arn:aws:lambda:us-east-1:000000000000:function:keep-it-cold-controller"},{"Effect":"Allow","Action":"iam:GetRole","Resource":"arn:aws:iam::000000000000:role/executor"},{"Effect":"Allow","Action":["s3:GetBucketPublicAccessBlock","s3:PutBucketPublicAccessBlock"],"Resource":"arn:aws:s3:::tc-keep-it-cold-defense-browser-retained"},{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::tc-keep-it-cold-defense-browser-retained/incident-report.txt"},{"Effect":"Allow","Action":["iam:ListAccessKeys","iam:UpdateAccessKey"],"Resource":"arn:aws:iam::000000000000:user/tc-keep-it-cold-operations"}]}'
-          credentials=$(cli sts assume-role --role-arn "$arn" --role-session-name fridge-practice --duration-seconds 900 --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
-          # Separate opaque values in AWS CLI's fixed tab-delimited text output.
-          IFS="$(printf '\t')" read -r key secret token <<END_CREDENTIALS
-          $credentials
-          END_CREDENTIALS
-          test -n "$key" && test -n "$secret" && test -n "$token"
-          printf '[default]\naws_access_key_id = %s\naws_secret_access_key = %s\naws_session_token = %s\n' "$key" "$secret" "$token" >/home/simhost/proof-creds
-          CLI_SCOPE
-          cat > site/repair-fixture.sh <<'DEFENSE_ACTIONS'
-          #!/bin/sh
-          set -eu
-          export AWS_CONFIG_FILE=/home/practice/.aws/config AWS_SHARED_CREDENTIALS_FILE=/home/practice/.aws/credentials
-          export AWS_EC2_METADATA_DISABLED=true AWS_MAX_ATTEMPTS=1 AWS_PAGER=''
-          BASE=/home/practice/fridge
-          f=keep-it-cold-controller
-          bucket=tc-keep-it-cold-defense-browser-retained
-          player=tc-keep-it-cold-operations
-          cli() { /opt/tenka-cli/dist/aws --endpoint-url http://127.0.0.1:4566 --region us-east-1 "$@"; }
-          cli ssm put-parameter --name /tc-keep-it-cold-defense-browser/setpoint --type String --value 4 --overwrite >/dev/null
-          rev=$(cli lambda get-function-configuration --function-name "$f" --query RevisionId --output text)
-          cd "$BASE/app"
-          sed -i 's/^    # query = /    query = /' index.py
-          /usr/local/bin/zip -q defense-repair.zip index.py
-          cli lambda update-function-code --function-name "$f" --zip-file "fileb://$BASE/app/defense-repair.zip" --revision-id "$rev" >/dev/null
-          cli s3api put-public-access-block --bucket "$bucket" --public-access-block-configuration 'BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true' --checksum-algorithm SHA256
-          cli s3api get-object --bucket "$bucket" --key incident-report.txt "$BASE/incident-report.txt" >/dev/null
-          key=$(sed -n 's/^Access key ID: \(SIMK[0-9A-F]*\)$/\1/p' "$BASE/incident-report.txt")
-          case "$key" in SIMK????????????????) ;; *) exit 1;; esac
-          cli iam update-access-key --user-name "$player" --access-key-id "$key" --status Inactive
-          cli ssm put-parameter --name /tc-keep-it-cold-defense-browser/operations-mode --type String --value kitchen-service --overwrite >/dev/null
-          printf '\nTENKA_DEFENSE_SAVE_OK\n'
-          DEFENSE_ACTIONS
-          cat > site/cli-config <<'CLI_CONFIG'
-          [default]
-          region = us-east-1
-          request_checksum_calculation = when_required
-          response_checksum_validation = when_required
-          s3 =
-              addressing_style = path
-              payload_signing_enabled = true
-          CLI_CONFIG
-          sed -i 's|from "./arm64-exercise-bootstrap.mjs"|from "./verify-cli-bootstrap.mjs"|' site/arm64-game.mjs
-          cat > site/verify-cli-bootstrap.mjs <<'JS'
-          import { bootstrapArm64Exercise as seed } from "./arm64-exercise-bootstrap.mjs";
-          // CI-only provisioning. The runtime seeds the real service state; the
-          // participant fixture gets a separately scoped session, never the seed identity.
-          export async function bootstrapArm64Exercise(guest, options) {
-            await seed(guest, options);
-            const step = async (file, args, user = "root") => {
-              const result = await guest.command(file, args, { user });
-              if (result.exitCode !== 0) throw new Error("CI CLI preparation failed: " + file);
-            };
-            await step("/usr/bin/install", ["-d", "-m", "0755", "/opt/tenka-cli"]);
-            await step("/usr/bin/tar", ["-xzf", "/mnt/tenka-practice/aws-dist.tar.gz", "-C", "/opt/tenka-cli"]);
-            await step("/usr/bin/install", ["-m", "0755", "/mnt/tenka-practice/zip-arm64", "/usr/local/bin/zip"]);
-            await step("/bin/sh", ["/mnt/tenka-practice/issue-cli-proof.sh"], "simhost");
-            await step("/usr/bin/install", ["-d", "-m", "0700", "-o", "practice", "/home/practice/.aws"]);
-            await step("/usr/bin/install", ["-m", "0600", "-o", "practice", "/home/simhost/proof-creds", "/home/practice/.aws/credentials"]);
-            await step("/usr/bin/install", ["-m", "0600", "-o", "practice", "/mnt/tenka-practice/cli-config", "/home/practice/.aws/config"]);
-          }
-          JS
           cat > "site/arm64-practice-payload.mjs" <<'PACK_SOURCE'
           const MiB = 1024 * 1024;
           export const arm64PayloadPartBytes = 4 * MiB;
@@ -1342,6 +1268,10 @@ jobs:
             "guest-seed": 16 * MiB,
             "console-op": 16 * MiB,
             "starter-controller.py": 32 * 1024,
+            "aws-dist.tar.gz": 160 * MiB,
+            "zip-arm64": 2 * MiB,
+            "arm64-provision-repair-profile.sh": 16 * 1024,
+            "arm64-practice-aws-config": 4 * 1024,
           });
           const hashPattern = /^[a-f0-9]{64}$/;
           const hashOf = async (data) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)),
@@ -1432,7 +1362,8 @@ jobs:
           function stage({ corrupt = false, badRef = false, long = false } = {}) {
             const manifest = { format: 1, files: {} };
             const assets = new Map();
-            for (const name of ["simulator", "guest-seed", "console-op", "starter-controller.py"]) {
+            for (const name of ["simulator", "guest-seed", "console-op", "starter-controller.py", "aws-dist.tar.gz",
+                "zip-arm64", "arm64-provision-repair-profile.sh", "arm64-practice-aws-config"]) {
               const bytes = Buffer.from(name, "utf-8");
               const sha256 = digest(bytes);
               manifest.files[name] = { bytes: bytes.length, sha256, parts: [name === "console-op" && badRef ? "../../secret" : sha256] };
@@ -1457,9 +1388,10 @@ jobs:
           test("loads exactly the verified manifest and content-addressed parts", async () => {
             const { calls, expected, fetchAsset } = stage();
             const files = await loadArm64PracticePayload(pinnedURL, expected, { fetchAsset });
-            assert.deepEqual(Object.keys(files), ["simulator", "guest-seed", "console-op", "starter-controller.py"]);
+            assert.deepEqual(Object.keys(files), ["simulator", "guest-seed", "console-op", "starter-controller.py", "aws-dist.tar.gz",
+                "zip-arm64", "arm64-provision-repair-profile.sh", "arm64-practice-aws-config"]);
             assert.equal(new TextDecoder().decode(files["console-op"]), "console-op");
-            assert.equal(calls.length, 5);
+            assert.equal(calls.length, 9);
           });
           
           test("rejects a non-pinned manifest and arbitrary part names before any part fetch", async () => {
@@ -1571,7 +1503,8 @@ jobs:
             const root = await mkdtemp(join(tmpdir(), "tenka-arm64-payload-test-"));
             t.after(() => rm(root, { recursive: true, force: true }));
             const inputs = {};
-            for (const name of ["simulator", "guest-seed", "console-op", "starter-controller.py"]) {
+            for (const name of ["simulator", "guest-seed", "console-op", "starter-controller.py", "aws-dist.tar.gz",
+                "zip-arm64", "arm64-provision-repair-profile.sh", "arm64-practice-aws-config"]) {
               const bytes = name === "simulator" ? Buffer.alloc(4 * 1024 * 1024 + 19, 0x8f) : Buffer.from(name);
               const file = join(root, name);
               await writeFile(file, bytes);
@@ -1699,6 +1632,7 @@ jobs:
           });
           PACK_SOURCE
           cat > "site/arm64-practice-entry.mjs" <<'PACK_SOURCE'
+          import { prepareArm64PracticeCLI } from "./arm64-practice-cli.mjs";
           import { loadArm64PracticePayload } from "./arm64-practice-payload.mjs";
           import { createArm64RecoveryRunner } from "./arm64-recovery-runner.mjs";
           
@@ -1723,6 +1657,7 @@ jobs:
                 active.throwIfAborted();
                 const session = await compose(document, onVerify, onProgress, {
                   createKernel, distro, files, Terminal, FitAddon, mountParticipantConsole,
+                  prepareParticipantCLI: prepareArm64PracticeCLI,
                   runHandler: createArm64RecoveryRunner({ signal: active, WorkerClass }),
                   signal: active,
                 });
@@ -1763,7 +1698,8 @@ jobs:
             const bytes = Buffer.from("fixture asset");
             const h = pin(bytes);
             const files = Object.fromEntries(
-              ["simulator", "guest-seed", "console-op", "starter-controller.py"]
+              ["simulator", "guest-seed", "console-op", "starter-controller.py", "aws-dist.tar.gz",
+                "zip-arm64", "arm64-provision-repair-profile.sh", "arm64-practice-aws-config"]
                 .map(name => [name, { bytes: bytes.length, sha256: h, parts: [h] }]),
             );
             const manifest = Buffer.from(JSON.stringify({ format: 1, files }));
@@ -1810,7 +1746,264 @@ jobs:
             await assert.rejects(start(doc, empty), /integrity/);
           });
           PACK_SOURCE
-          node --test site/arm64-practice-{entry,payload}.test.mjs site/arm64-recovery-runner.test.mjs site/pack-arm64-practice-payload.test.mjs
+          cat > "site/arm64-practice-cli.mjs" <<'PACK_SOURCE'
+          // Only the local browser Linux guest runs these fixed install commands. No
+          // credentials leave that guest; its owner and practice user have separate UIDs.
+          export async function prepareArm64PracticeCLI(guest, signal) {
+            const root = "/home/practice";
+            const opt = "/opt/tenka-cli";
+            const mounted = "/mnt/tenka-practice";
+            const checked = async (file, args, user = "root") => {
+              signal?.throwIfAborted();
+              const result = await guest.command(file, args, { user });
+              signal?.throwIfAborted();
+              if (result.exitCode !== 0) throw new Error("Could not prepare the isolated ARM64 practice CLI");
+            };
+            await checked("/usr/bin/install", ["-d", "-m", "0755", opt]);
+            await checked("/usr/bin/tar", ["-xzf", mounted + "/aws-dist.tar.gz", "-C", opt]);
+            // AWS CLI's launcher resolves its runtime relative to the symlink target.
+            await checked("/usr/bin/ln", ["-s", opt + "/dist/aws", "/usr/local/bin/aws"]);
+            await checked("/usr/bin/install", ["-m", "0755", mounted + "/zip-arm64", "/usr/local/bin/zip"]);
+            await checked("/bin/sh", [mounted + "/arm64-provision-repair-profile.sh"], "simhost");
+            await checked("/usr/bin/install", ["-d", "-m", "0700", "-o", "practice", root + "/.aws"]);
+            await checked("/usr/bin/install", ["-m", "0600", "-o", "practice",
+              "/home/simhost/practice-cli-credentials", root + "/.aws/credentials"]);
+            await checked("/usr/bin/install", ["-m", "0600", "-o", "practice",
+              mounted + "/arm64-practice-aws-config", root + "/.aws/config"]);
+            await checked("/usr/bin/rm", ["-f", "/home/simhost/practice-cli-credentials"], "simhost");
+            // Check the ordinary aws executable/profile works at the native loopback,
+            // without relying on a special terminal input filter or a command rewrite.
+            await checked("/usr/bin/env", ["AWS_EC2_METADATA_DISABLED=true", "AWS_PAGER=", "AWS_MAX_ATTEMPTS=1",
+              "/usr/local/bin/aws", "--cli-connect-timeout", "4", "--cli-read-timeout", "10", "ssm", "get-parameter",
+              "--name", "/tc-keep-it-cold-defense-browser/setpoint", "--query", "Parameter.Value"], "practice");
+          }
+          PACK_SOURCE
+          cat > "site/arm64-practice-cli.test.mjs" <<'PACK_SOURCE'
+          import assert from "node:assert/strict";
+          import test from "node:test";
+          import { prepareArm64PracticeCLI } from "./arm64-practice-cli.mjs";
+          
+          test("CLI preparation keeps bootstrap privileged but gives practice only its own scoped profile", async () => {
+            const calls = [];
+            const guest = { async command(file, args, options) {
+              calls.push({file, args, user: options.user});
+              return { exitCode: 0 };
+            } };
+            await prepareArm64PracticeCLI(guest);
+            assert.deepEqual(calls.find(call => call.file === "/bin/sh"), {
+              file: "/bin/sh",
+              args: ["/mnt/tenka-practice/arm64-provision-repair-profile.sh"],
+              user: "simhost",
+            });
+            const profile = calls.find(call => call.args.includes("/home/practice/.aws/credentials"));
+            assert.deepEqual(profile.args.slice(0, 4), ["-m", "0600", "-o", "practice"]);
+            assert.equal(calls.at(-1).user, "practice");
+            assert.ok(calls.at(-1).args.includes("/usr/local/bin/aws"));
+            assert.ok(calls.every(call => !call.args.some(arg => arg.endsWith("/server-token"))));
+          });
+          
+          test("failed bootstrap does not give practice access to the owner profile", async () => {
+            const calls = [];
+            const guest = { async command(file, args) {
+              calls.push(args);
+              return { exitCode: file === "/bin/sh" ? 1 : 0 };
+            } };
+            await assert.rejects(prepareArm64PracticeCLI(guest), /isolated ARM64 practice CLI/);
+            assert.ok(!calls.some(args => args.includes("/home/practice/.aws/credentials")));
+          });
+          PACK_SOURCE
+          cat > "site/arm64-game.mjs" <<'PACK_SOURCE'
+          import { bootstrapArm64Exercise } from "./arm64-exercise-bootstrap.mjs";
+          import { startArm64Guest } from "./arm64-practice-runtime.mjs";
+          import { prepareArm64Workspace } from "./arm64-practice-workspace.mjs";
+          import { prepareArm64Readbacks } from "./arm64-readback.mjs";
+          import { mountArm64Terminal } from "./arm64-terminal-view.mjs";
+          import { mountPracticeTools } from "./shared-mounts.mjs";
+          
+          // Shares the ordinary game layout. A build must supply a verified ARM64 pack
+          // and a participant console bound to the same kernel before exposing this mode.
+          export async function startArm64Game(document, onVerify, onProgress, {
+            createKernel, distro, files, Terminal, FitAddon, mountParticipantConsole, runHandler, prepareParticipantCLI, signal,
+          }) {
+            if (typeof mountParticipantConsole !== "function" || typeof runHandler !== "function") {
+              throw new TypeError("This build is missing the participant console or recovery runtime");
+            }
+            signal?.throwIfAborted();
+            const say = (ja, en) => document.documentElement.lang === "en" ? en : ja;
+            const cancel = new AbortController();
+            const spinner = document.getElementById("practiceStartupSerial");
+            if (!spinner) throw new Error("Missing practice startup log");
+            const mounts = mountPracticeTools(document, say);
+            const landing = mounts.terminal.parentElement;
+            spinner.append(mounts.terminal);
+            const setup = say("環境を立ち上げています", "Starting the environment");
+            let startupLog = "";
+            const appendKernel = (output) => {
+              startupLog = (startupLog + output).slice(-24000);
+              mounts.terminal.value = startupLog;
+              mounts.terminal.scrollTop = mounts.terminal.scrollHeight;
+            };
+            let guest, view, consoleSession, button, status, terminalCSS, closeTask;
+            const abort = () => { stop().catch(() => undefined); };
+            signal?.addEventListener("abort", abort, { once: true });
+          
+            function stop() {
+              if (!closeTask) {
+                signal?.removeEventListener("abort", abort);
+                cancel.abort();
+                closeTask = Promise.resolve().then(async () => {
+                  try {
+                    await Promise.allSettled([
+                      Promise.resolve().then(() => view?.stop()),
+                      Promise.resolve().then(() => consoleSession?.close()),
+                    ]);
+                  } finally {
+                    try {
+                      await guest?.stop();
+                    } finally {
+                      terminalCSS?.remove();
+                      mounts.recovery.hidden = true;
+                      button?.remove();
+                      status?.remove();
+                      mounts.terminal.remove();
+                      mounts.consoleRoot.remove();
+                    }
+                  }
+                });
+              }
+              return closeTask;
+            }
+          
+            try {
+              onProgress(setup, say("64ビットLinuxを起動しています", "Booting 64-bit Linux"));
+              const decoder = new TextDecoder();
+              guest = await startArm64Guest({
+                createKernel, distro, files, signal: cancel.signal,
+                onKernelOutput: (output) => appendKernel(
+                  typeof output === "string" ? output : decoder.decode(output, { stream: true }),
+                ),
+              });
+              const cwd = await prepareArm64Workspace(guest, cancel.signal);
+              onProgress(
+                say("シミュレーターを準備しています", "Preparing the simulator"),
+                say("演習の初期状態を作っています", "Preparing the initial exercise state"),
+              );
+              await bootstrapArm64Exercise(guest, { signal: cancel.signal });
+              if (prepareParticipantCLI) {
+                onProgress(say("ターミナルを準備しています", "Preparing the terminal"),
+                  say("演習用のAWS CLIを準備しています", "Starting the isolated AWS CLI"));
+                await prepareParticipantCLI(guest, cancel.signal);
+              }
+              const reader = await prepareArm64Readbacks(guest, { signal: cancel.signal });
+              if ((await reader.readSetpoint()).Setpoint !== "70") throw new Error("Invalid initial device reading");
+              // Supply only the console surface and lifecycle. The participant adapter
+              // owns its scoped connection; it is not given the guest command runner.
+              const connected = await mountParticipantConsole({
+                target: mounts.consoleRoot, signal: cancel.signal, openParticipantSession: guest.openConsoleSession,
+              });
+              if (cancel.signal.aborted) {
+                await connected?.close?.();
+                cancel.signal.throwIfAborted();
+              }
+              consoleSession = connected;
+              if (typeof consoleSession?.open !== "function" || typeof consoleSession?.close !== "function") {
+                throw new TypeError("The participant console could not initialize");
+              }
+              terminalCSS = document.createElement("link");
+              terminalCSS.rel = "stylesheet";
+              terminalCSS.href = new URL("xterm.css", import.meta.url).href;
+              await new Promise((resolve, reject) => {
+                const done = (callback) => {
+                  cancel.signal.removeEventListener("abort", onAbort);
+                  terminalCSS.onload = null;
+                  terminalCSS.onerror = null;
+                  callback();
+                };
+                const onAbort = () => done(() => reject(cancel.signal.reason));
+                cancel.signal.addEventListener("abort", onAbort, { once: true });
+                terminalCSS.onload = () => done(resolve);
+                terminalCSS.onerror = () => done(() => reject(new Error("Practice terminal stylesheet is unavailable")));
+                document.head.append(terminalCSS);
+              });
+              cancel.signal.throwIfAborted();
+              landing.append(mounts.terminal);
+              view = await mountArm64Terminal(document, guest, mounts.terminal, {
+                Terminal, FitAddon, cwd, say, signal: cancel.signal,
+              });
+              mounts.terminal.remove();
+              cancel.signal.throwIfAborted();
+          
+              button = document.createElement("button");
+              button.id = "verifyPractice";
+              button.type = "button";
+              button.className = "primary";
+              button.textContent = say("復旧を確認", "Verify recovery");
+              status = document.createElement("p");
+              status.id = "practiceEvidence";
+              status.setAttribute("role", "status");
+              button.addEventListener("click", async () => {
+                button.disabled = true;
+                status.textContent = say("復旧を確認中…", "Checking recovery…");
+                try {
+                  await onVerify();
+                } finally {
+                  if (!cancel.signal.aborted) button.disabled = false;
+                }
+              });
+              mounts.recovery.append(button, status);
+              mounts.recovery.hidden = false;
+              return {
+                readSetpoint: reader.readSetpoint,
+                focusTerminal: view.focus,
+                openConsole: () => consoleSession.open(),
+                async verify() {
+                  const verdict = await reader.verify(runHandler);
+                  const { progress } = verdict;
+                  const message = progress.service === true
+                    ? say("復旧を確認しました。営業を再開できます。", "Recovery verified. The restaurant can reopen.")
+                    : say("未確認の復旧項目があります。復旧状況を確認してください。", "Some recovery checks are not yet complete. Check the recovery status.");
+                  return { ...verdict, message };
+                },
+                stop,
+              };
+            } catch (error) {
+              await stop().catch(() => undefined);
+              throw error;
+            }
+          }
+          PACK_SOURCE
+          cat > "site/arm64-provision-repair-profile.sh" <<'PACK_SOURCE'
+          #!/bin/sh
+          set -eu
+          umask 077
+          export AWS_ACCESS_KEY_ID=TCSIMOPERATOR
+          AWS_SECRET_ACCESS_KEY=$(cat /home/simhost/server-token)
+          export AWS_SECRET_ACCESS_KEY
+          export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true
+          export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_PAGER='' AWS_MAX_ATTEMPTS=1
+          role=fridge-repair
+          cli() { /opt/tenka-cli/dist/aws --endpoint-url http://127.0.0.1:4566 "$@"; }
+          arn=$(cli iam create-role --role-name "$role" --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::999999999999:root"},"Action":"sts:AssumeRole"}]}' --query Role.Arn --output text)
+          cli iam put-role-policy --role-name "$role" --policy-name fridge-sample --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ssm:GetParameter","ssm:PutParameter"],"Resource":["arn:aws:ssm:us-east-1:000000000000:parameter/tc-keep-it-cold-defense-browser/setpoint","arn:aws:ssm:us-east-1:000000000000:parameter/tc-keep-it-cold-defense-browser/operations-mode"]},{"Effect":"Allow","Action":["lambda:GetFunctionConfiguration","lambda:UpdateFunctionCode"],"Resource":"arn:aws:lambda:us-east-1:000000000000:function:keep-it-cold-controller"},{"Effect":"Allow","Action":"iam:GetRole","Resource":"arn:aws:iam::000000000000:role/executor"},{"Effect":"Allow","Action":["s3:GetBucketPublicAccessBlock","s3:PutBucketPublicAccessBlock"],"Resource":"arn:aws:s3:::tc-keep-it-cold-defense-browser-retained"},{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::tc-keep-it-cold-defense-browser-retained/incident-report.txt"},{"Effect":"Allow","Action":["iam:ListAccessKeys","iam:UpdateAccessKey"],"Resource":"arn:aws:iam::000000000000:user/tc-keep-it-cold-operations"}]}'
+          credentials=$(cli sts assume-role --role-arn "$arn" --role-session-name fridge-practice --duration-seconds 900 --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          # Separate opaque values in AWS CLI's fixed tab-delimited text output.
+          IFS="$(printf '\t')" read -r key secret token <<END_CREDENTIALS
+          $credentials
+          END_CREDENTIALS
+          test -n "$key" && test -n "$secret" && test -n "$token"
+          printf '[default]\naws_access_key_id = %s\naws_secret_access_key = %s\naws_session_token = %s\n' "$key" "$secret" "$token" >/home/simhost/practice-cli-credentials
+          PACK_SOURCE
+          cat > "site/arm64-practice-aws-config" <<'PACK_SOURCE'
+          [default]
+          region = us-east-1
+          endpoint_url = http://127.0.0.1:4566
+          request_checksum_calculation = when_required
+          response_checksum_validation = when_required
+          s3 =
+              addressing_style = path
+              payload_signing_enabled = true
+          PACK_SOURCE
+          node --test site/arm64-practice-{entry,payload,cli}.test.mjs site/arm64-recovery-runner.test.mjs site/pack-arm64-practice-payload.test.mjs
           node --input-type=module <<'JS'
           import { createHash } from "node:crypto";
           import { createReadStream } from "node:fs";
@@ -1818,7 +2011,8 @@ jobs:
           import { packArm64PracticePayload } from "./site/pack-arm64-practice-payload.mjs";
           const files = {};
           for (const [name, file] of Object.entries({simulator:"simulator-arm64", "guest-seed":"guest-seed",
-              "console-op":"console-op", "starter-controller.py":"starter-controller.py"})) {
+              "console-op":"console-op", "starter-controller.py":"starter-controller.py", "aws-dist.tar.gz":"aws-dist.tar.gz", "zip-arm64":"zip-arm64",
+              "arm64-provision-repair-profile.sh":"arm64-provision-repair-profile.sh", "arm64-practice-aws-config":"arm64-practice-aws-config"})) {
             const path = "site/" + file;
             const hash = createHash("sha256");
             for await (const chunk of createReadStream(path)) hash.update(chunk);
@@ -1841,16 +2035,7 @@ jobs:
           export const startSharedPractice = createArm64PracticeEntry({
             createKernel, distro: "/debian.erofs", Terminal, FitAddon, mountParticipantConsole,
             manifestURL: "/runtime/arm64-assets.json", manifestPin,
-            async compose(doc, verify, progress, options) {
-              // CI-only preparation for authorized corrective operations.
-              const extras = ["aws-dist.tar.gz", "zip-arm64", "issue-cli-proof.sh", "repair-fixture.sh", "cli-config"];
-              for (const name of extras) {
-                const response = await fetch("/" + name, {redirect: "error", credentials: "omit"});
-                if (!response.ok) throw new Error("Missing isolated CLI asset: " + name);
-                options.files[name] = new Uint8Array(await response.arrayBuffer());
-              }
-              return startArm64Game(doc, verify, progress, options);
-            },
+            compose: startArm64Game,
           });
           JS
           cat > run.mjs <<'JS'
@@ -1865,9 +2050,8 @@ jobs:
             "embedded-console.js", "embedded-console.css"]);
           for (const name of ["arm64-practice.mjs", "arm64-game.mjs", "arm64-readback.mjs", "arm64-terminal-view.mjs",
             "shared-mounts.mjs", "parity.mjs", "recovery-runtime.mjs", "recovery-worker.mjs", "python.wasm.gz", "python-files.json.gz",
-            "xterm.mjs", "xterm.css", "addon-fit.mjs", "aws-dist.tar.gz", "zip-arm64", "verify-cli-bootstrap.mjs",
-            "issue-cli-proof.sh", "repair-fixture.sh", "cli-config", "runtime-pin.mjs", "runtime/arm64-assets.json",
-            "arm64-practice-entry.mjs", "arm64-practice-payload.mjs", "arm64-recovery-runner.mjs"]) allowed.add(name);
+            "xterm.mjs", "xterm.css", "addon-fit.mjs", "runtime-pin.mjs", "runtime/arm64-assets.json",
+            "arm64-practice-entry.mjs", "arm64-practice-payload.mjs", "arm64-recovery-runner.mjs", "arm64-practice-cli.mjs"]) allowed.add(name);
           const gameFile = /^(?:game\/[a-z0-9-]+\.(?:js|css|html)|package\/dist\/[a-z_]+\.js)$/;
           const releasePart = /^runtime\/parts\/[a-f0-9]{64}\.bin$/;
           const server = createServer({key:readFileSync("proof-key.pem"), cert:readFileSync("proof-cert.pem")}, (req, res) => {
@@ -1970,7 +2154,8 @@ jobs:
               console.log("PASS: normal game entry boots actual ARM64, accepts PTY input, opens stock CloudWatch and refuses to clear unchanged state.");
               await page.locator("#logsTab").click();
               await terminal.focus();
-              await page.keyboard.type("/bin/sh /mnt/tenka-practice/repair-fixture.sh");
+              const repair = Buffer.from("#!/bin/sh\nset -eu\nexport AWS_EC2_METADATA_DISABLED=true AWS_MAX_ATTEMPTS=1 AWS_PAGER=''\nBASE=/home/practice/fridge\nf=keep-it-cold-controller\nbucket=tc-keep-it-cold-defense-browser-retained\nplayer=tc-keep-it-cold-operations\ncli() { aws \"$@\"; }\ncli ssm put-parameter --name /tc-keep-it-cold-defense-browser/setpoint --type String --value 4 --overwrite >/dev/null\nrev=$(cli lambda get-function-configuration --function-name \"$f\" --query RevisionId --output text)\ncd \"$BASE/app\"\nsed -i 's/^    # query = /    query = /' index.py\n/usr/local/bin/zip -q defense-repair.zip index.py\ncli lambda update-function-code --function-name \"$f\" --zip-file \"fileb://$BASE/app/defense-repair.zip\" --revision-id \"$rev\" >/dev/null\ncli s3api put-public-access-block --bucket \"$bucket\" --public-access-block-configuration 'BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true' --checksum-algorithm SHA256\ncli s3api get-object --bucket \"$bucket\" --key incident-report.txt \"$BASE/incident-report.txt\" >/dev/null\nkey=$(sed -n 's/^Access key ID: \\(SIMK[0-9A-F]*\\)$/\\1/p' \"$BASE/incident-report.txt\")\ncase \"$key\" in SIMK????????????????) ;; *) exit 1;; esac\ncli iam update-access-key --user-name \"$player\" --access-key-id \"$key\" --status Inactive\ncli ssm put-parameter --name /tc-keep-it-cold-defense-browser/operations-mode --type String --value kitchen-service --overwrite >/dev/null\nprintf '\\nTENKA_DEFENSE_SAVE_OK\\n'\n", "utf8").toString("base64");
+              await page.keyboard.type("printf '%s' '" + repair + "' | base64 -d >/tmp/tenka-repair-test.sh && /bin/sh /tmp/tenka-repair-test.sh");
               await page.keyboard.press("Enter");
               await page.locator(".xterm-rows").getByText("TENKA_DEFENSE_SAVE_OK", {exact: true}).waitFor({timeout: 135000});
               await page.locator("#fridgeTab").click();
@@ -1987,7 +2172,7 @@ jobs:
               assert.equal(await page.locator("iframe").count(), 0);
               await page.locator("#verifyPractice").click();
               await page.getByText("Some recovery checks are not yet complete. Check the recovery status.", {exact: true}).first().waitFor({timeout: 50000});
-              console.log("PASS: verified split-file pack over HTTPS loads real authorized recovery, ordinary clear, and a clean retry.");
+              console.log("PASS: immutable split-file pack provisions standard local AWS CLI without test bootstrap; normal game clears and restarts.");
             } catch (error) {
               console.error("page status:", await page.locator("#result").textContent(), errors, missing, outside);
               throw error;
