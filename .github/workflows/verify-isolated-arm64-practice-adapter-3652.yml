@@ -93,9 +93,10 @@ jobs:
             const attached=wireArm64Terminal(term,pty,{onError: error=>resolveUid("IO "+String(error))});
             Promise.resolve(pty.ended).then(result=>resolveUid("ENDED "+JSON.stringify(result)), error=>resolveUid("EXIT "+String(error)));
             const timeoutId=setTimeout(()=>resolveUid(-1),30000);
-            send("printf 'ARM64_ACTUAL_PTY_%s\\n' \"$(/usr/bin/id -u)\"\r");
+            send("printf '\\nARM64_ACTUAL_PTY_%s\\n' \"$(/usr/bin/id -u)\"\r");
             const uid=await uidRead;clearTimeout(timeoutId);
-            if (!Number.isInteger(uid) || uid<=0) throw Error("actual guest PTY result "+uid+"; terminal tail: "+JSON.stringify(board));
+            const expectedUid=Number(await run("/usr/bin/id",["-u","practice"]));
+            if (!Number.isInteger(uid) || uid<=0 || uid!==expectedUid) throw Error("actual guest PTY result "+uid+"; terminal tail: "+JSON.stringify(board));
             await attached.close();
             stage("BROWSER_PRACTICE_PTY_NON_ROOT " + uid);
             const deadline=performance.now()+120000;
