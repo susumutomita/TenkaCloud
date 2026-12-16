@@ -246,7 +246,7 @@ jobs:
           JS
           ./node_modules/.bin/esbuild .verify-view.jsx --bundle --define:TENKA_CONSOLE_EMBED_ONLY=true --define:process.env.NODE_ENV='"production"' --loader:.woff=dataurl --loader:.woff2=dataurl --loader:.ttf=dataurl --loader:.svg=dataurl --loader:.png=dataurl --outfile="$root/site/app.js"
           printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="./app.css"><div id="root"></div><script src="./app.js"></script></html>' > "$root/site/console.html"
-          printf '%s\n' '<!doctype html><html lang="en"><title>Host fixture</title><iframe title="Simulator" src="./console.html"></iframe></html>' > "$root/site/index.html"
+          printf '%s\n' '<!doctype html><html lang="en"><title>Host fixture</title><iframe title="Simulator" src="./console.html" style="width:100%;height:95vh;border:0"></iframe></html>' > "$root/site/index.html"
           cd "$root"
           npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.58.2
           npx --no-install playwright install chromium
