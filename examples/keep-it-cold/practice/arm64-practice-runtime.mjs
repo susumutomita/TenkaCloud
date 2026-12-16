@@ -40,7 +40,7 @@ export async function startArm64Guest({
     cancel.abort(signal?.reason);
     // During startup the catch below owns the possibly still pending guest.
     // After handoff, canceling the game must also close the live guest.
-    if (ready) void stop().catch(() => undefined);
+    if (ready) stop().catch(() => undefined);
   };
   signal?.addEventListener("abort", upstreamAbort, { once: true });
   const sockets = new Set();
