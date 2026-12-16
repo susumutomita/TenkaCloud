@@ -44,7 +44,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: debian-corresponding-source-review-inputs
-          path: ${{ runner.temp }}/debian-source-review
+          path: |
+            ${{ runner.temp }}/debian-source-review/debian-source-objects/
+            ${{ runner.temp }}/debian-source-review/package-source-map.json
+            ${{ runner.temp }}/debian-source-review/debian-source-copy-status.jsonl
+            ${{ runner.temp }}/debian-source-review/SHA256SUMS
           compression-level: 0
           if-no-files-found: error
           retention-days: 2
