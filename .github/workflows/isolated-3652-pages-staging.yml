@@ -6,13 +6,12 @@ permissions:
   contents: read
 jobs:
   verify:
-    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '001bbdf2257e32875e7a24fad1c1cb88aa0c6059'
+          ref: 'c92e749e53e530031de1013c9fbe80ba2c396f58'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -21,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '001bbdf2257e32875e7a24fad1c1cb88aa0c6059'
+          test "$(git rev-parse HEAD)" = 'c92e749e53e530031de1013c9fbe80ba2c396f58'
           base="$PWD"
           node --test examples/keep-it-cold/practice/arm64-console-session.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs
           cd "$RUNNER_TEMP"
@@ -189,7 +188,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '001bbdf2257e32875e7a24fad1c1cb88aa0c6059'
+          ref: 'c92e749e53e530031de1013c9fbe80ba2c396f58'
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
@@ -206,7 +205,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C product rev-parse HEAD)" = '001bbdf2257e32875e7a24fad1c1cb88aa0c6059'
+          test "$(git -C product rev-parse HEAD)" = 'c92e749e53e530031de1013c9fbe80ba2c396f58'
           test "$(git -C simulator rev-parse HEAD)" = '72ca4733283abad0e56ae3456d4cbe061199b178'
           native="$RUNNER_TEMP/local-console-session"
           mkdir -p "$native"
