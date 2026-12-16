@@ -201,10 +201,94 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.3'
+          cache: false
+      - name: Build the genuine simulator and participant helper
+        run: |
+          native="$RUNNER_TEMP/local-console-session"
+          mkdir -p "$native"
+          (cd product/examples/keep-it-cold/practice/guest; go build -trimpath -o "$native/console-session" .)
+          (cd simulator; make build)
+      - name: Compile the unmodified seeder and exercise its policy provisioning function
+        run: |
+          cd product/examples/keep-it-cold/practice/guest
+          test -z "$(gofmt -l seed/main.go internal/exerciselogs/logs.go internal/consolesession/participant_policy.go)"
+          go build -trimpath -o "$RUNNER_TEMP/local-console-session/guest-seed" ./seed
+          mkdir -p verify-policy
+          cat > verify-policy/main.go <<'GO'
+          package main
+
+          import (
+            "net/http"
+            "os"
+            "strings"
+            "time"
+
+            "github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/consolesession"
+          )
+
+          func main() {
+            raw, err := os.ReadFile("/home/simhost/server-token")
+            if err != nil { os.Exit(1) }
+            client := &http.Client{
+              Timeout: 5 * time.Second,
+              CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+            }
+            if consolesession.ProvisionPracticeLogReads(client, strings.TrimSpace(string(raw))) != nil { os.Exit(2) }
+          }
+          GO
+          go build -trimpath -o "$RUNNER_TEMP/local-console-session/test-seed-policy" ./verify-policy
       - name: Open the stock Logs view against the typed adapter in Chromium
         shell: bash
         run: |
           set -euo pipefail
+          native="$RUNNER_TEMP/local-console-session"
+          sudo useradd --create-home --shell /usr/sbin/nologin simhost
+          sudo chmod 0700 /home/simhost
+          sudo install -m 0500 -o simhost "$native/console-session" /home/simhost/browser-console-session
+          sudo install -m 0500 -o simhost "$RUNNER_TEMP/local-console-session/test-seed-policy" /home/simhost/test-seed-policy
+          simulator/dist/tenkacloud-simulator --listen 127.0.0.1:4566 --state :memory: --token-file "$native/bootstrap-host" > "$native/bootstrap-server.log" 2>&1 &
+          simulator_pid=$!
+          trap 'kill "$simulator_pid" 2>/dev/null || true' EXIT
+          for try in $(seq 1 100); do test -s "$native/bootstrap-host" && break; sleep .1; done
+          sudo install -m 0400 -o simhost "$native/bootstrap-host" /home/simhost/server-token
+          test ! -r /home/simhost/server-token
+          for try in $(seq 1 100); do
+            code=$(curl -s --max-time 1 -o /dev/null -w '%{http_code}' http://127.0.0.1:4566/_simulator/v1/capabilities || true)
+            if [ "$code" = 401 ]; then break; fi
+            sleep .1
+          done
+          test "$code" = 401
+          sudo timeout 45s python3 - <<'PY'
+          import json
+          import pathlib
+          import time
+          import urllib.request
+          group = "/tenkacloud/keep-it-cold"
+          token = pathlib.Path("/home/simhost/server-token").read_text().strip()
+          def fixture(action, body):
+              req = urllib.request.Request("http://127.0.0.1:4566/", method="POST",
+                  data=json.dumps(body).encode(),
+                  headers={"Content-Type": "application/x-amz-json-1.1",
+                           "X-Amz-Target": "Logs_20140328." + action,
+                           "X-Simulator-Region": "ap-northeast-1",
+                           "X-Simulator-Service": "logs",
+                           "X-Simulator-Token": token})
+              with urllib.request.urlopen(req, timeout=5) as result:
+                  assert result.status == 200
+                  raw = result.read()
+                  return json.loads(raw) if raw else {}
+          for name in (group, group + "-other"):
+              fixture("CreateLogGroup", {"logGroupName": name})
+          for name in ("app.log", "aws-changes.log", "unrelated.log"):
+              fixture("CreateLogStream", {"logGroupName": group, "logStreamName": name})
+          marker = "Receipt confirmed by native CloudWatch Logs."
+          fixture("PutLogEvents", {"logGroupName": group, "logStreamName": "app.log",
+                                  "logEvents": [{"timestamp": int(time.time() * 1000), "message": marker}]})
+          PY
+          sudo -n -u simhost /home/simhost/test-seed-policy
           cp product/examples/keep-it-cold/practice/arm64-console-logs-request.mjs simulator/tools/console/.verify-adapter.mjs
           root="$RUNNER_TEMP/stock-logs"
           mkdir -p "$root/site"
@@ -214,23 +298,20 @@ jobs:
           import { mountSimulatorConsole } from "./src/embed.jsx";
           import { createArm64LogsRequest } from "./.verify-adapter.mjs";
 
-          const group = "/tenkacloud/keep-it-cold";
           const calls = [];
           window.viewFixtureCalls = calls;
           const readLogs = createArm64LogsRequest({
             async readLogs(action) {
               calls.push(action);
-              if (action === "log-groups") return {logGroups: [{logGroupName: group, logGroupClass: "STANDARD", storedBytes: 89}]};
-              if (action === "log-streams") return {logStreams: [{logStreamName: "app.log"}]};
-              if (action === "log-app") return {events: [{message: "Visible receipt from the adapter contract", timestamp: 1000}]};
-              throw new Error("Unexpected view request");
+              return window.readNativeReceipt(action);
             },
           });
           const dispose = mountSimulatorConsole(document.getElementById("root"), {
             request: async (path, options) => {
               if (path === "/_simulator/v1/capabilities") {
                 calls.push("capabilities");
-                return Response.json({principal: "operator-demo", identitySelection: false, services: {logs: {console: true}}},
+                if (!(await window.openNativeParticipant())) return new Response(null, {status: 401});
+                return Response.json({principal: "fridge-participant", identitySelection: false, services: {logs: {console: true}}},
                   {headers: {"X-Simulator-Authentication": "required"}});
               }
               if (path === "/_simulator/logout" && options.method === "POST") {
@@ -252,14 +333,39 @@ jobs:
           npx --no-install playwright install chromium
           python3 -m http.server --bind 127.0.0.1 --directory site 8714 >server.log 2>&1 &
           server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
+          trap 'kill "$server" "$simulator_pid" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8714/ >/dev/null && break; sleep .3; done
           node --input-type=module <<'JS'
           import assert from "node:assert/strict";
           import { chromium } from "playwright";
+          import { spawn } from "node:child_process";
+          import { createInterface } from "node:readline";
+          import { once } from "node:events";
+          const proc = spawn("sudo", ["-n", "-u", "simhost", "/home/simhost/browser-console-session", "--arm64-practice-console"],
+            {stdio: ["pipe", "pipe", "inherit"]});
+          const exit = once(proc, "exit");
+          const line = createInterface({input: proc.stdout})[Symbol.asyncIterator]();
+          let pending = Promise.resolve();
+          function ask(action) {
+            if (!["open", "log-groups", "log-streams", "log-app"].includes(action)) throw new Error("Unexpected test transport action");
+            const request = pending.then(async () => {
+              proc.stdin.write(JSON.stringify({action}) + "\n");
+              const reply = await line.next();
+              if (reply.done) throw new Error("Native participant helper ended");
+              return JSON.parse(reply.value);
+            });
+            pending = request.catch(() => {});
+            return request;
+          }
           const browser = await chromium.launch({headless: true});
           try {
             const page = await browser.newPage({locale: "en-US"});
+            await page.exposeFunction("openNativeParticipant", async () => (await ask("open")).ok === true);
+            await page.exposeFunction("readNativeReceipt", async action => {
+              assert.notEqual(action, "open");
+              const reply = await ask(action);
+              return reply.ok ? reply.logs : null;
+            });
             const errors = [];
             page.on("pageerror", err => errors.push(err.message));
             const outside = [];
@@ -277,15 +383,17 @@ jobs:
             assert.equal(await shell.getByRole("button", {name: "Create log stream", exact: true}).count(), 0);
             assert.equal(page.url(), origin);
             await shell.getByRole("link", {name: "app.log", exact: true}).click({timeout: 10000});
-            await shell.getByText("Visible receipt from the adapter contract", {exact: true}).waitFor({timeout: 10000});
+            await shell.getByText("Receipt confirmed by native CloudWatch Logs.", {exact: true}).waitFor({timeout: 10000});
             assert.deepEqual(await shell.evaluate(() => window.viewFixtureCalls), ["capabilities", "log-groups", "log-streams", "log-app"]);
             await shell.evaluate(() => window.disposeFixture());
             assert.equal(await shell.locator("#root > *").count(), 0);
             assert.deepEqual(errors, []);
             assert.deepEqual(outside, []);
-            console.log("PASS stock Console Home and CloudWatch view exercised in browser against the bounded typed adapter; participant data was a contract fixture");
+            console.log("PASS stock Console Home and CloudWatch view read the actual seeded local Simulator Logs via its participant session; Linux guest virtualization is not part of this test");
           } finally {
             await browser.close();
+            proc.stdin.end();
+            assert.deepEqual(await exit, [0, null]);
           }
           JS
   native-console-session:
