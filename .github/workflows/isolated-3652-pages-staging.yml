@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'caa167e20e628ef1aa7fa4c3cab438ed4b9e11cd'
+          ref: 'e9c7444bc45dd087c9f0177bceb746db5be09a50'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -28,10 +28,10 @@ jobs:
           base="$PWD/product"
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = 'caa167e20e628ef1aa7fa4c3cab438ed4b9e11cd'
+          test "$(git -C "$base" rev-parse HEAD)" = 'e9c7444bc45dd087c9f0177bceb746db5be09a50'
           (
             cd "$base"
-            node --test examples/keep-it-cold/practice/arm64-practice-workspace.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
+            node --test examples/keep-it-cold/practice/parity.test.mjs examples/keep-it-cold/practice/arm64-practice-workspace.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
           )
           cd "$scratch"
           npm install --ignore-scripts --no-audit --no-fund --save-exact unkernel@0.3.0-261211-8c60aa6 playwright@1.58.2 wrangler@4.173.1 @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0
