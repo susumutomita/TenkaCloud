@@ -662,12 +662,14 @@ function applyPracticeEvidence(evidence) {
   tag("practiceEvidence", title);
   if (!evidence.progress) return;
   const { app, storage, permissions, service } = evidence.progress;
+  const appPolicy = app ? "restricted" : "legacy";
+  const opsPolicy = permissions ? "scoped" : "exception";
   const next = {
     ...state,
     target: evidence.target ?? state.target,
     appTarget: evidence.target ?? state.appTarget,
-    appPolicy: app === null ? state.appPolicy : app ? "restricted" : "legacy",
-    opsPolicy: permissions === null ? state.opsPolicy : permissions ? "scoped" : "exception",
+    appPolicy: app === null ? state.appPolicy : appPolicy,
+    opsPolicy: permissions === null ? state.opsPolicy : opsPolicy,
     bucketPrivate: storage ?? state.bucketPrivate,
     awaitingSample: app !== true,
     verified: service === true,

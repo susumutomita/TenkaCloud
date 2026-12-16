@@ -146,12 +146,14 @@ test("an unavailable IAM readback stays unknown without erasing S3 or marking cl
   const observation = await readVerifiedRecovery(
     async () => ({ RevisionId: "r1", Setpoint: "4", Mode: "kitchen-service" }),
     async () => ({ storage: { publicAccessBlocked: true } }),
-    async (_, { operation, name, sampleC }) => ({
-      revision: "r1",
-      outcome: operation === "search-inventory" ? { ok: true, item: { name, quantity: 3 } } :
-        sampleC === undefined ? { ok: false } :
-          { ok: true, setpointC: 4, simulatedSampleC: sampleC, readyForKitchenService: true },
-    }),
+    async (_, { operation, name, sampleC }) => {
+      if (operation === "search-inventory") {
+        return { revision: "r1", outcome: { ok: true, item: { name, quantity: 3 } } };
+      }
+      const outcome = sampleC === undefined ? { ok: false } :
+        { ok: true, setpointC: 4, simulatedSampleC: sampleC, readyForKitchenService: true };
+      return { revision: "r1", outcome };
+    },
   );
   assert.deepEqual(practiceVerdict(observation).progress, {
     app: true, storage: true, permissions: null, service: null,
