@@ -11,7 +11,7 @@ import { connectionReadout, resultShareUrl, roundSummary, secondsRemaining } fro
 import { showPetals } from "./petals.js";
 import { nextSurface } from "./play-cue.js";
 import { advanceGame, originalSource, patchedSource, sourceMode } from "./player.js";
-import { practiceHref } from "./practice-config.js";
+import * as practiceConfig from "./practice-config.js";
 import { practiceGuide } from "./practice-guide.js";
 import { showPracticeStartup } from "./practice-startup.js";
 import { setpointRows } from "./setpoint-history.js";
@@ -24,6 +24,7 @@ const q = (id) => document.getElementById(id);
 const start = q("start"),
   terminal = q("termPanel"),
   result = q("roundResult");
+const { practiceHref } = practiceConfig;
 const practiceMode =
   practiceHref !== null && new URL(location.href).searchParams.get("mode") === "practice";
 let practiceSession,
@@ -613,7 +614,13 @@ async function launchPractice() {
   );
   try {
     await previousSession?.stop();
-    const path = new URL("shared-practice.mjs", new URL(practiceHref, location.href));
+    const entry = practiceConfig.practiceEntry ?? "shared-practice.mjs";
+    if (entry !== "shared-practice.mjs" && entry !== "arm64-practice.mjs") {
+      throw new Error("Unsupported practice runtime entry");
+    }
+    const bundle = new URL(practiceHref, location.href);
+    if (bundle.origin !== location.origin) throw new Error("Practice runtime must be same-origin");
+    const path = new URL(entry, bundle);
     const runtime = await import(path.href);
     practiceSession = await runtime.startSharedPractice(
       document,
