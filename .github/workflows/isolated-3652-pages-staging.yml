@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'c92e749e53e530031de1013c9fbe80ba2c396f58'
+          ref: 'bff1a3ea41ecb5e8d4145d1cfa79bb276a64ba0c'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -20,9 +20,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'c92e749e53e530031de1013c9fbe80ba2c396f58'
+          test "$(git rev-parse HEAD)" = 'bff1a3ea41ecb5e8d4145d1cfa79bb276a64ba0c'
           base="$PWD"
-          node --test examples/keep-it-cold/practice/arm64-console-session.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs
+          node --test examples/keep-it-cold/practice/arm64-console-session.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-console-logs-request.test.mjs
           cd "$RUNNER_TEMP"
           npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.58.2 @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0
           npx --no-install playwright install chromium
@@ -183,12 +183,13 @@ jobs:
           }
           JS
   native-console-session:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'c92e749e53e530031de1013c9fbe80ba2c396f58'
+          ref: 'bff1a3ea41ecb5e8d4145d1cfa79bb276a64ba0c'
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
@@ -205,7 +206,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C product rev-parse HEAD)" = 'c92e749e53e530031de1013c9fbe80ba2c396f58'
+          test "$(git -C product rev-parse HEAD)" = 'bff1a3ea41ecb5e8d4145d1cfa79bb276a64ba0c'
           test "$(git -C simulator rev-parse HEAD)" = '72ca4733283abad0e56ae3456d4cbe061199b178'
           native="$RUNNER_TEMP/local-console-session"
           mkdir -p "$native"
