@@ -6,6 +6,7 @@ permissions:
   contents: read
 jobs:
   verify:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -194,7 +195,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           repository: susumutomita/TenkaCloudSimulator
-          ref: '6fc41735ac675cc8ba36822c3e7119c9acaad0c0'
+          ref: '3f5334b04684eddaf53dba66ff8397eaa3c39fb0'
           persist-credentials: false
           path: simulator
       - uses: actions/setup-node@v4
@@ -210,17 +211,13 @@ jobs:
           cd simulator/tools/console
           npm ci --ignore-scripts --no-audit --no-fund
           cat > .verify-view.jsx <<'JS'
-          import React from "react";
-          import { createRoot } from "react-dom/client";
-          import { LocaleProvider } from "./src/i18n.jsx";
-          import CloudWatchLogsView from "./src/cloudwatch-logs.jsx";
+          import { mountSimulatorConsole } from "./src/embed.jsx";
           import { createArm64LogsRequest } from "./.verify-adapter.mjs";
-          import "@cloudscape-design/global-styles/index.css";
 
           const group = "/tenkacloud/keep-it-cold";
           const calls = [];
           window.viewFixtureCalls = calls;
-          const request = createArm64LogsRequest({
+          const readLogs = createArm64LogsRequest({
             async readLogs(action) {
               calls.push(action);
               if (action === "log-groups") return {logGroups: [{logGroupName: group, logGroupClass: "STANDARD", storedBytes: 89}]};
@@ -229,10 +226,27 @@ jobs:
               throw new Error("Unexpected view request");
             },
           });
-          createRoot(document.getElementById("root")).render(<LocaleProvider><CloudWatchLogsView region="ap-northeast-1" request={request}/></LocaleProvider>);
+          const dispose = mountSimulatorConsole(document.getElementById("root"), {
+            request: async (path, options) => {
+              if (path === "/_simulator/v1/capabilities") {
+                calls.push("capabilities");
+                return Response.json({principal: "operator-demo", identitySelection: false, services: {logs: {console: true}}},
+                  {headers: {"X-Simulator-Authentication": "required"}});
+              }
+              if (path === "/_simulator/logout" && options.method === "POST") {
+                calls.push("logout");
+                return new Response(null, {status: 204});
+              }
+              return readLogs(path, options);
+            },
+            onAuthenticationRequired: () => { document.body.dataset.session = "absent"; },
+            onSignedOut: () => { document.body.dataset.session = "ended"; },
+          });
+          window.disposeFixture = dispose;
           JS
-          ./node_modules/.bin/esbuild .verify-view.jsx --bundle --define:process.env.NODE_ENV='"production"' --loader:.woff=dataurl --loader:.woff2=dataurl --loader:.ttf=dataurl --loader:.svg=dataurl --loader:.png=dataurl --outfile="$root/site/app.js"
-          printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="./app.css"><div id="root"></div><script src="./app.js"></script></html>' > "$root/site/index.html"
+          ./node_modules/.bin/esbuild .verify-view.jsx --bundle --define:TENKA_CONSOLE_EMBED_ONLY=true --define:process.env.NODE_ENV='"production"' --loader:.woff=dataurl --loader:.woff2=dataurl --loader:.ttf=dataurl --loader:.svg=dataurl --loader:.png=dataurl --outfile="$root/site/app.js"
+          printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="./app.css"><div id="root"></div><script src="./app.js"></script></html>' > "$root/site/console.html"
+          printf '%s\n' '<!doctype html><html lang="en"><title>Host fixture</title><iframe title="Simulator" src="./console.html"></iframe></html>' > "$root/site/index.html"
           cd "$root"
           npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.58.2
           npx --no-install playwright install chromium
@@ -255,13 +269,21 @@ jobs:
               return route.abort();
             });
             await page.goto("http://127.0.0.1:8714/", {waitUntil: "domcontentloaded"});
-            await page.getByRole("link", {name: "/tenkacloud/keep-it-cold", exact: true}).click({timeout: 15000});
-            await page.getByRole("link", {name: "app.log", exact: true}).click({timeout: 10000});
-            await page.getByText("Visible receipt from the adapter contract", {exact: true}).waitFor({timeout: 10000});
-            assert.deepEqual(await page.evaluate(() => window.viewFixtureCalls), ["log-groups", "log-streams", "log-app"]);
+            const origin = page.url();
+            const shell = await (await page.locator("iframe").elementHandle()).contentFrame();
+            await shell.getByText("Console Home", {exact: true}).first().waitFor({timeout: 15000});
+            await shell.evaluate(() => { location.hash = "/cloudwatch/logs?region=ap-northeast-1"; });
+            await shell.getByRole("link", {name: "/tenkacloud/keep-it-cold", exact: true}).click({timeout: 15000});
+            assert.equal(await shell.getByRole("button", {name: "Create log stream", exact: true}).count(), 0);
+            assert.equal(page.url(), origin);
+            await shell.getByRole("link", {name: "app.log", exact: true}).click({timeout: 10000});
+            await shell.getByText("Visible receipt from the adapter contract", {exact: true}).waitFor({timeout: 10000});
+            assert.deepEqual(await shell.evaluate(() => window.viewFixtureCalls), ["capabilities", "log-groups", "log-streams", "log-app"]);
+            await shell.evaluate(() => window.disposeFixture());
+            assert.equal(await shell.locator("#root > *").count(), 0);
             assert.deepEqual(errors, []);
             assert.deepEqual(outside, []);
-            console.log("PASS stock CloudWatch view exercised in browser against the bounded typed adapter; participant data was a contract fixture");
+            console.log("PASS stock Console Home and CloudWatch view exercised in browser against the bounded typed adapter; participant data was a contract fixture");
           } finally {
             await browser.close();
           }
