@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '8609d0b445c4e64c6514856cfd17647d7ccfffc6'
+          ref: 'd7d197f10609f831206a3a70fd345c0cf684ce2c'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '8609d0b445c4e64c6514856cfd17647d7ccfffc6'
+          test "$(git rev-parse HEAD)" = 'd7d197f10609f831206a3a70fd345c0cf684ce2c'
           base="$PWD"
           node --test examples/keep-it-cold/practice/arm64-console-session.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs
           cd "$RUNNER_TEMP"
@@ -188,7 +188,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '8609d0b445c4e64c6514856cfd17647d7ccfffc6'
+          ref: 'd7d197f10609f831206a3a70fd345c0cf684ce2c'
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
@@ -205,7 +205,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C product rev-parse HEAD)" = '8609d0b445c4e64c6514856cfd17647d7ccfffc6'
+          test "$(git -C product rev-parse HEAD)" = 'd7d197f10609f831206a3a70fd345c0cf684ce2c'
           test "$(git -C simulator rev-parse HEAD)" = '8d2bb8eeb8a8732b81dfb7ef0c05a4c92ca18c84'
           native="$RUNNER_TEMP/local-console-session"
           mkdir -p "$native"
