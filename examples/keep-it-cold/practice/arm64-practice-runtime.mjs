@@ -16,6 +16,26 @@ async function closeChild(child) {
   await child.close();
 }
 
+function createParticipantConnection(child, wire, forget) {
+  let closing;
+  function close() {
+    if (!closing) closing = Promise.allSettled([
+      Promise.resolve().then(() => wire.close()),
+      Promise.resolve().then(() => child.close()),
+    ]).then((results) => {
+      forget();
+      const childResult = results[1];
+      if (childResult.status === "rejected") throw childResult.reason;
+    });
+    return closing;
+  }
+  function ended() {
+    if (!closing) wire.close().finally(forget).catch(() => undefined);
+  }
+  Promise.resolve(child.ended).then(ended, ended);
+  return { ...wire, close };
+}
+
 export async function startArm64Guest({
   createKernel,
   distro,
@@ -155,26 +175,40 @@ export async function startArm64Guest({
   let consoleSessionStart;
   function openConsoleSession() {
     ensureActive();
-    consoleSessionStart ??= (async () => {
+    if (consoleSessionStart) return consoleSessionStart;
+    const starting = (async () => {
       const helper = "/home/simhost/browser-console-session";
       const result = await command("/usr/bin/install", [
         "-m", "0500", "-o", "simhost", "/mnt/tenka-practice/console-op", helper,
       ], { user: "root" });
       if (result.exitCode !== 0) throw new Error("Could not install native console session support");
-      // No shell or browser-selected principal. One private pipe per guest.
+      ensureActive();
+      // No shell or browser-selected principal. Each new connection gets
+      // its own private pipe and guest-side cookie jar.
       const child = await guest.spawn(helper, ["--arm64-practice-console"], {
         user: "simhost", cwd: "/home/simhost", pty: false,
       });
-      if (ended || cancel.signal.aborted) {
-        await child.close();
+      let wire;
+      try {
         ensureActive();
+        wire = bindArm64ConsoleSession(child, { signal: cancel.signal });
+      } catch (error) {
+        await child.close();
+        throw error;
       }
-      sockets.add(child);
-      const forget = () => sockets.delete(child);
-      Promise.resolve(child.ended).then(forget, forget);
-      return bindArm64ConsoleSession(child, { signal: cancel.signal });
+      const forget = () => {
+        sockets.delete(connection);
+        if (consoleSessionStart === starting) consoleSessionStart = undefined;
+      };
+      const connection = createParticipantConnection(child, wire, forget);
+      sockets.add(connection);
+      return connection;
     })();
-    return consoleSessionStart;
+    consoleSessionStart = starting;
+    starting.catch(() => {
+      if (consoleSessionStart === starting) consoleSessionStart = undefined;
+    });
+    return starting;
   }
   return {
     command,
