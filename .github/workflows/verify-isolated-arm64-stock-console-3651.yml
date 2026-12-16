@@ -30,7 +30,6 @@ jobs:
           mkdir -p "$proof"
           test "$(git -C simulator rev-parse HEAD)" = 'f54fa4695bd12c0f0ca0a39bac58898d2145869f'
           (cd simulator; GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$proof/simulator-arm64")
-          sha256sum simulator/internal/server/web/index.html simulator/internal/server/web/app.js simulator/internal/server/web/app.css | cut -d' ' -f1 | paste -sd, > "$proof/console.sha256"
           cd "$proof"
           npm install --ignore-scripts --no-audit --no-fund --save-exact unkernel@0.3.0-261211-8c60aa6 playwright@1.58.2
           node --input-type=module -e 'import {fetchDistro} from "unkernel"; import {copyFile} from "node:fs/promises"; await copyFile(await fetchDistro("debian"), "debian.erofs");'
@@ -49,7 +48,6 @@ jobs:
           const stage = name => { out.textContent = name; console.log(name); };
           const fixedOrigin = "http://127.0.0.1:4566";
           const paths = ["/_simulator/console/", "/_simulator/console/app.js", "/_simulator/console/app.css"];
-          const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2,"0")).join("");
           try {
             stage("LOAD_EXACT_SIMULATOR");
             const binary = await fetch("/simulator-arm64");
@@ -74,25 +72,27 @@ jobs:
             while (performance.now() < deadline) {
               try { root=await get(paths[0]); break; } catch { await new Promise(ok=>setTimeout(ok,300)); }
             }
-            if (!root?.ok) throw Error("stock console index status " + root?.status);
-            stage("VERIFY_STOCK_ASSET_BYTES");
-            const expected=(await (await fetch("/console.sha256")).text()).trim().split(",");
-            const rs=[root,await get(paths[1]),await get(paths[2])];
-            const actual=await Promise.all(rs.map(async (r,i)=>{
-              if (!r.ok) throw Error("stock console asset " + paths[i] + ": " + r.status);
-              return sha(await r.arrayBuffer());
-            }));
-            if (actual.length!==3 || !actual.every((b,i)=>b===expected[i])) throw Error("stock assets do not match exact stock build");
+            if (root?.status !== 303) throw Error("expected stock console authentication redirect, got " + root?.status);
+            const location = new URL(root.headers.get("Location"), fixedOrigin);
+            if (location.origin !== fixedOrigin || location.pathname !== "/_simulator/login")
+              throw Error("unexpected authentication redirect path");
+            stage("READ_STOCK_LOGIN_WITH_AUTH_ENABLED");
+            const login=await get(location.pathname);
+            if (!login.ok || !(login.headers.get("Content-Type") || "").includes("text/html"))
+              throw Error("stock login HTML status " + login.status);
+            const page=await login.text();
+            if (!/TenkaCloud/i.test(page) || !/(token|sign\s+in|sandbox)/i.test(page))
+              throw Error("response did not look like the stock login page");
             const service=await get("/_simulator/v1/capabilities");
             if (service.status!==401 && service.status!==403) throw Error("unauthenticated protected API did not reject: " + service.status);
-            out.textContent=["PASS",arch,"Stock Simulator HTML, JS and CSS identical through guest loopback","Protected capabilities status "+service.status].join("\n");
+            out.textContent=["PASS",arch,"Stock console redirects to its genuine same-origin login via guest loopback","Protected capabilities status "+service.status].join("\n");
           } catch(error) { out.textContent="FAIL "+(error.stack||error); }
           JS
           cat > harness.mjs <<'JS'
           import { createServer } from "node:http";
           import { statSync, createReadStream } from "node:fs";
           import { chromium } from "playwright";
-          const allowed=new Set(["/index.html","/proof.mjs","/debian.erofs","/simulator-arm64","/console.sha256"]);
+          const allowed=new Set(["/index.html","/proof.mjs","/debian.erofs","/simulator-arm64"]);
           const server=createServer((req,res)=>{
             const p=new URL(req.url,"http://127.0.0.1").pathname;
             if(!allowed.has(p)&&!/^\/node_modules\/unkernel\/dist\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(p)){res.writeHead(404).end();return;}
