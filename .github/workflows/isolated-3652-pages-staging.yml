@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '2e116470c1727a4ae4ba9e3e14c86e415612484f'
+          ref: '3fb052d4e9a564d97e49022a61d53db4ffe40649'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -24,7 +24,7 @@ jobs:
           base="$PWD/product"
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = '2e116470c1727a4ae4ba9e3e14c86e415612484f'
+          test "$(git -C "$base" rev-parse HEAD)" = '3fb052d4e9a564d97e49022a61d53db4ffe40649'
           (
             cd "$base"
             node --test examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
@@ -68,7 +68,7 @@ jobs:
               const result=await guest.command(path,args);
               if(result.exitCode!==0)throw Error("synthetic fixture initialization failed at "+path+": "+result.stderr);
             }
-            view=await mountArm64Terminal(document,guest,document.querySelector("#boot"),{Terminal,FitAddon,onError:e=>{out.textContent="FAIL "+e.message;}});
+            view=await mountArm64Terminal(document,guest,document.querySelector("#boot"),{Terminal,FitAddon,cwd:"/tmp/fridge",onError:e=>{out.textContent="FAIL "+e.message;}});
             document.body.addEventListener("verification-stop",()=>void view.stop().then(()=>guest.stop()));
             out.textContent="READY";
           } catch(e){out.textContent="FAIL "+e.stack; await view?.stop(); await guest?.stop();}
