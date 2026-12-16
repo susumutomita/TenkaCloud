@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '60b5ca66ae8d5c3687e169f481112ddad0d1dbab'
+          ref: '04979e9979b854f75fc3c3ebb1a4129c3671dcd5'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -46,7 +46,7 @@ jobs:
           (cd "$simulator"; GOOS=linux GOARCH=arm64 make build)
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = '60b5ca66ae8d5c3687e169f481112ddad0d1dbab'
+          test "$(git -C "$base" rev-parse HEAD)" = '04979e9979b854f75fc3c3ebb1a4129c3671dcd5'
           (
             cd "$base"
             node --test examples/keep-it-cold/practice/arm64-exercise-bootstrap.test.mjs examples/keep-it-cold/practice/parity.test.mjs examples/keep-it-cold/practice/arm64-practice-workspace.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
