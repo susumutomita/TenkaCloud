@@ -1,3 +1,5 @@
+import { bindArm64ConsoleSession } from "./arm64-console-session.mjs";
+
 // The game owns this single browser-local Linux instance. Callers pass the
 // verified guest payload; browser network access is not passed to the guest.
 const loopback = "http://127.0.0.1:4566";
@@ -150,10 +152,29 @@ export async function startArm64Guest({
   }
 
   ready = true;
+  let consoleSessionStart;
+  function openConsoleSession() {
+    ensureActive();
+    consoleSessionStart ??= (async () => {
+      const helper = "/home/simhost/browser-console-session";
+      const result = await command("/usr/bin/install", [
+        "-m", "0500", "-o", "simhost", "/mnt/tenka-practice/console-op", helper,
+      ], { user: "root" });
+      if (result.exitCode !== 0) throw new Error("Could not install native console session support");
+      // No shell or browser-selected principal. One private pipe per guest.
+      const child = await guest.spawn(helper, ["--arm64-console-session", "fridge-participant"], {
+        user: "simhost", cwd: "/home/simhost", pty: false,
+      });
+      ensureActive();
+      return bindArm64ConsoleSession(child, { signal: cancel.signal });
+    })();
+    return consoleSessionStart;
+  }
   return {
     command,
     terminal,
     startSimulator,
+    openConsoleSession,
     stop,
     // This public-bootstrap evidence is read-only. Authenticated project
     // routes will be connected by a separate session-bound transport.

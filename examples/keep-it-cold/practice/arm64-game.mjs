@@ -79,7 +79,7 @@ export async function startArm64Game(document, onVerify, onProgress, {
     // Supply only the console surface and lifecycle. The participant adapter
     // owns its scoped connection; it is not given the guest command runner.
     const connected = await mountParticipantConsole({
-      target: mounts.consoleRoot, signal: cancel.signal,
+      target: mounts.consoleRoot, signal: cancel.signal, openParticipantSession: guest.openConsoleSession,
     });
     if (cancel.signal.aborted) {
       await connected?.close?.();
