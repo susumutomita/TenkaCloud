@@ -119,3 +119,65 @@ jobs:
             console.log("Invalid package selection fails closed without attempting legacy fallback");
           } finally { await browser.close(); }
           JS
+      - name: Measure native browser cookie behavior at a local test origin
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import http from "node:http";
+          import { chromium } from "playwright";
+          const marker = "Path=/; HttpOnly; SameSite=Strict";
+          const sw = `self.addEventListener('install', () => self.skipWaiting());
+          self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+          self.addEventListener('fetch', event => {
+            const path = new URL(event.request.url).pathname;
+            if (path === '/worker-marker') event.respondWith(new Response('worker', {
+              headers: {'Set-Cookie': 'worker_marker=1; ${marker}'}
+            }));
+          });`;
+          const server = http.createServer((req, res) => {
+            res.setHeader("Cache-Control", "no-store");
+            if (req.url === "/sw.js") {
+              res.setHeader("Content-Type", "text/javascript");
+              res.end(sw);
+            } else if (req.url === "/server-marker") {
+              res.setHeader("Set-Cookie", "server_marker=1; " + marker);
+              res.end("server");
+            } else if (req.url === "/echo") {
+              const cookie = req.headers.cookie || "";
+              res.end(JSON.stringify({ server: cookie.includes("server_marker=1"), worker: cookie.includes("worker_marker=1") }));
+            } else {
+              res.setHeader("Content-Type", "text/html");
+              res.end("<!doctype html><title>Browser cookie fixture</title>");
+            }
+          });
+          await new Promise((resolve, reject) => server.listen(0, "127.0.0.1", resolve).once("error", reject));
+          const origin = "http://127.0.0.1:" + server.address().port;
+          const browser = await chromium.launch();
+          try {
+            const context = await browser.newContext();
+            const page = await context.newPage();
+            await page.goto(origin);
+            await page.evaluate(async () => {
+              await navigator.serviceWorker.register("/sw.js");
+              await navigator.serviceWorker.ready;
+              if (!navigator.serviceWorker.controller) {
+                await new Promise(resolve => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+              }
+            });
+            assert.equal(await page.evaluate(() => fetch("/server-marker").then(r => r.text())), "server");
+            assert.equal(await page.evaluate(() => fetch("/worker-marker").then(r => r.text())), "worker");
+            const outcome = await page.evaluate(() => fetch("/echo").then(r => r.json()));
+            assert.equal(outcome.server, true, "Native HttpOnly cookie did not round-trip");
+            const cookies = (await context.cookies()).map(({ name, httpOnly }) => ({ name, httpOnly }));
+            assert(cookies.some(cookie => cookie.name === "server_marker" && cookie.httpOnly));
+            assert.equal(outcome.worker, cookies.some(cookie => cookie.name === "worker_marker" && cookie.httpOnly));
+            assert.equal(await page.evaluate(() => document.cookie), "");
+            console.log(JSON.stringify({ chromium: browser.version(), networkSetCookie: outcome.server, syntheticSetCookie: outcome.worker }));
+          } finally {
+            await browser.close();
+            server.close();
+          }
+          JS
