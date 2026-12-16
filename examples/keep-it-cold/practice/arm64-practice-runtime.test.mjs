@@ -182,7 +182,7 @@ test("the arm64 console launches one private participant-only auth pipe per gues
   const encoder = new TextEncoder();
   let replies;
   const child = {
-    ended: new Promise(() => {}),
+    ended: new Promise(() => { /* remains active until stopped */ }),
     async close() { calls.push(["console.close"]); },
     stdin: new WritableStream({
       write(chunk) {
