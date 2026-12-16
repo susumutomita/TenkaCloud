@@ -19,6 +19,10 @@ export async function bootstrapArm64Exercise(guest, {
   signal?.throwIfAborted();
   await guest.startSimulator();
   await waitForProtectedSimulator(guest, signal, retries, pause);
+  const logs = await guest.command("/usr/bin/install", [
+    "-d", "-m", "0755", "-o", "simhost", "/var/lib/tenka-fridge-logs",
+  ], { user: "root" });
+  if (logs.exitCode !== 0) throw new Error("Could not prepare the read-only practice logs");
   const executable = "/home/simhost/seed-exercise";
   const installed = await guest.command("/usr/bin/install", [
     "-m", "0500", "-o", "simhost", "/mnt/tenka-practice/guest-seed", executable,
@@ -26,7 +30,7 @@ export async function bootstrapArm64Exercise(guest, {
   if (installed.exitCode !== 0) throw new Error("Could not install the practice seed");
   signal?.throwIfAborted();
   const seeded = await guest.command("/usr/bin/env", [
-    "TENKA_FRIDGE_TOKEN_FILE=/home/simhost/server-token", executable,
+    "TENKA_FRIDGE_TOKEN_FILE=/home/simhost/server-token", "TENKA_FRIDGE_READABLE_LOGS=1", executable,
   ], { user: "simhost" });
   signal?.throwIfAborted();
   if (seeded.exitCode !== 0) throw new Error("Could not prepare the refrigerator exercise");

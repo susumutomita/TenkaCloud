@@ -24,8 +24,10 @@ test("the fixture starts only after native authentication is available, under a 
   await bootstrapArm64Exercise(guest, { pause: async () => undefined });
   assert.deepEqual(events.slice(0, 3), ["start", "protected-route", "protected-route"]);
   assert.equal(events[3][2], "root");
-  assert.equal(events[4][2], "simhost");
-  assert.equal(events[4][1][0], "TENKA_FRIDGE_TOKEN_FILE=/home/simhost/server-token");
+  assert.equal(events[3][1].at(-1), "/var/lib/tenka-fridge-logs");
+  assert.equal(events[4][2], "root");
+  assert.equal(events[5][2], "simhost");
+  assert.equal(events[5][1][0], "TENKA_FRIDGE_TOKEN_FILE=/home/simhost/server-token");
 });
 
 test("anonymous service availability is not accepted as authentication or a ready exercise", async () => {

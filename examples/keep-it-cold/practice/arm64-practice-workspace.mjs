@@ -17,5 +17,6 @@ export async function prepareArm64Workspace(guest, signal) {
     "/mnt/tenka-practice/starter-controller.py", arm64Workspace + "/app/index.py",
   ]);
   await checked("/usr/bin/test", ["-w", arm64Workspace + "/app/index.py"], "practice");
+  await checked("/usr/bin/ln", ["-s", "/var/lib/tenka-fridge-logs", arm64Workspace + "/logs"]);
   return arm64Workspace;
 }

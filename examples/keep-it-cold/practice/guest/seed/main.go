@@ -94,7 +94,7 @@ func main() {
 	put := func(name, value string) {
 		send("POST", "/", "AmazonSSM.PutParameter", map[string]any{"Name": name, "Type": "String", "Value": value, "Overwrite": true}, 200)
 	}
-	logs := exerciselogs.Log{Client: c, Token: token}
+	logs := exerciselogs.Log{Client: c, Token: token, ReadableGuestLogs: os.Getenv("TENKA_FRIDGE_READABLE_LOGS") == "1"}
 	if len(os.Args) == 2 {
 		// Only the successful actions return normally; unsupported or failed requests exit.
 		defer func() {
