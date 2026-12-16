@@ -63,7 +63,7 @@ export async function startArm64Guest({
   }
   async function terminal({ cols, rows, cwd = "/tmp/fridge" }) {
     ensureActive();
-    const child = await guest.spawn("/bin/sh", ["-l"], { cwd, cols, rows });
+    const child = await guest.spawn(undefined, undefined, { user: "practice", cwd, cols, rows });
     if (ended || cancel.signal.aborted) {
       await child.close();
       ensureActive();
