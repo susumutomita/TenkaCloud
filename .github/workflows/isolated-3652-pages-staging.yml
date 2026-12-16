@@ -17,6 +17,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Identify the exact format failure without truncating diagnostics
+        shell: bash
+        working-directory: product
+        run: npx --yes @biomejs/biome@2.6.6 check --error-on-warnings --max-diagnostics=none > "$RUNNER_TEMP/biome-diagnostics.log" 2>&1 || cat "$RUNNER_TEMP/biome-diagnostics.log"
       - name: Stage exact artifacts and boot through local Pages
         shell: bash
         run: |
@@ -65,7 +69,7 @@ jobs:
           try {
             guest=await startArm64Guest({createKernel,distro:"/keep-it-cold/arm64-image",files:{}});
             for (const [path, args] of [["/usr/sbin/useradd",["--create-home","--shell","/bin/sh","practice"]],["/usr/bin/install",["-d","-o","practice","/tmp/fridge"]]]) {
-              const result=await guest.command(path,args);
+              const result=await guest.command(path,args,{user:"root"});
               if(result.exitCode!==0)throw Error("synthetic fixture initialization failed at "+path+": "+result.stderr);
             }
             view=await mountArm64Terminal(document,guest,document.querySelector("#boot"),{Terminal,FitAddon,cwd:"/tmp/fridge",onError:e=>{out.textContent="FAIL "+e.message;}});
