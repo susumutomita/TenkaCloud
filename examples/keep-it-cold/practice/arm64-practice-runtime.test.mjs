@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { startArm64Guest } from "./arm64-practice-runtime.mjs";
+import { startArm64Guest, wireArm64Terminal } from "./arm64-practice-runtime.mjs";
 
 function fixture() {
   const calls = [];
@@ -70,4 +70,34 @@ test("an invalid mount path never reaches the kernel", async () => {
   const {input,calls} = fixture();
   await assert.rejects(() => startArm64Guest({ ...input, files: { "../local": new Uint8Array() } }), /Invalid ARM64 guest asset/);
   assert.equal(calls.length, 0);
+});
+
+test("the visible terminal sends UTF-8 bytes and window size to the real PTY interface", async () => {
+  let onInput, onResize, push;
+  const actions = [];
+  const terminal = {
+    onData(fn) { onInput = fn; return { dispose: () => actions.push(["input disposed"]) }; },
+    onResize(fn) { onResize = fn; return { dispose: () => actions.push(["resize disposed"]) }; },
+    write(bytes, done) { actions.push(["guest output", new TextDecoder().decode(bytes)]); done(); },
+  };
+  const pty = {
+    output: new ReadableStream({ start(ctrl) { push = ctrl; } }),
+    async write(bytes) { actions.push(["guest input", new TextDecoder().decode(bytes)]); },
+    async resize(cols, rows) { actions.push(["guest resize", cols, rows]); },
+    close() { actions.push(["guest closed"]); },
+  };
+  const wire = wireArm64Terminal(terminal, pty);
+  onInput("温度\n");
+  onResize({ cols: 90, rows: 27 });
+  push.enqueue(new TextEncoder().encode("4℃"));
+  push.close();
+  await wire.output;
+  assert.deepEqual(actions.filter(x => x[0].startsWith("guest")), [
+    ["guest input", "温度\n"], ["guest output", "4℃"], ["guest resize", 90, 27],
+  ]);
+  await Promise.all([wire.close(), wire.close()]);
+  onInput("stale input");
+  await Promise.resolve();
+  assert.equal(actions.filter(x => x[0] === "guest input").length, 1);
+  assert.deepEqual(actions.slice(-3), [["input disposed"], ["resize disposed"], ["guest closed"]]);
 });
