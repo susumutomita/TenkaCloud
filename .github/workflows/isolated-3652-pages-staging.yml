@@ -64,7 +64,15 @@ jobs:
           cp "$base/wrangler.toml" .
           cp "$base/landing/_routes.json" landing/
           cp -r node_modules/unkernel/dist/. landing/sdk/
-          mkdir -p landing/proof/bin
+          mkdir -p landing/proof/bin landing/proof/cli
+          aws_base='https://awscli.amazonaws.com/awscli-exe-linux-aarch64-2.31.0.zip'
+          curl --proto '=https' -fsSL --max-time 180 -o aws.zip "$aws_base"
+          # The exact bytes previously verified with AWS's public signing key in 49728402144.
+          printf '%s  aws.zip\n' daec73b304ffafa595172a6a598a85bd92bde145c25acf97270d44430e42bcd6 | sha256sum --check
+          unzip -q aws.zip
+          tar -C aws -czf aws-verified-dist.tar.gz dist
+          split -d -a 3 -b 4194304 aws-verified-dist.tar.gz landing/proof/cli/chunk-
+          find landing/proof/cli -type f -name 'chunk-*' -printf '%f\n' | sort > landing/proof/cli/parts.txt
           split -d -a 3 -b 4194304 "$simulator/dist/tenkacloud-simulator" landing/proof/bin/chunk-
           find landing/proof/bin -type f -name 'chunk-*' -printf '%f\n' | sort > landing/proof/bin/parts.txt
           mkdir -p landing/ui-regression/runtime
@@ -82,6 +90,16 @@ jobs:
           FAKE
           cp "$base"/examples/keep-it-cold/practice/arm64-{practice-runtime,practice-workspace,terminal-view,exercise-bootstrap}.mjs landing/proof/
           (cd "$base/examples/keep-it-cold/practice/guest"; CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$scratch/landing/proof/guest-seed" ./seed)
+          python3 - "$base/examples/keep-it-cold/practice/guest/seed/controller.py" "$scratch/landing/proof/defense-repair.zip" <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import sys
+          text = Path(sys.argv[1]).read_text()
+          old = '    # query = ("SELECT name, quantity FROM stock WHERE name = ?", (name,))'
+          assert text.count(old) == 1
+          with ZipFile(sys.argv[2], 'w') as z:
+              z.writestr('index.py',text.replace(old,old.replace('# ', '',1)))
+          PY
           cp node_modules/@xterm/xterm/lib/xterm.mjs landing/proof/
           cp node_modules/@xterm/xterm/css/xterm.css landing/proof/
           cp node_modules/@xterm/addon-fit/lib/addon-fit.mjs landing/proof/
@@ -99,6 +117,7 @@ jobs:
           import {mountArm64Terminal} from "./arm64-terminal-view.mjs";
           import {prepareArm64Workspace} from "./arm64-practice-workspace.mjs";
           import {bootstrapArm64Exercise} from "./arm64-exercise-bootstrap.mjs";
+          const issueCliProfile="#!/bin/sh\nset -eu\numask 077\nexport AWS_ACCESS_KEY_ID=TCSIMOPERATOR\nAWS_SECRET_ACCESS_KEY=$(cat /home/simhost/server-token)\nexport AWS_SECRET_ACCESS_KEY\nexport AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true\nexport AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_PAGER='' AWS_MAX_ATTEMPTS=1\nrole=fridge-repair-proof\ncli() { /opt/tenka-cli/dist/aws --endpoint-url http://127.0.0.1:4566 \"$@\"; }\narn=$(cli iam create-role --role-name \"$role\" --assume-role-policy-document '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::999999999999:root\"},\"Action\":\"sts:AssumeRole\"}]}' --query Role.Arn --output text)\ncli iam put-role-policy --role-name \"$role\" --policy-name fridge-sample --policy-document '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"ssm:GetParameter\",\"ssm:PutParameter\"],\"Resource\":\"arn:aws:ssm:us-east-1:000000000000:parameter/tc-keep-it-cold-defense-browser/setpoint\"},{\"Effect\":\"Allow\",\"Action\":[\"lambda:GetFunctionConfiguration\",\"lambda:UpdateFunctionCode\"],\"Resource\":\"arn:aws:lambda:us-east-1:000000000000:function:keep-it-cold-controller\"},{\"Effect\":\"Allow\",\"Action\":\"iam:GetRole\",\"Resource\":\"arn:aws:iam::000000000000:role/executor\"}]}'\ncredentials=$(cli sts assume-role --role-arn \"$arn\" --role-session-name fridge-practice --duration-seconds 900 --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)\n# Separate opaque values in AWS CLI's fixed tab-delimited text output.\nIFS=\"$(printf '\\t')\" read -r key secret token <<END_CREDENTIALS\n$credentials\nEND_CREDENTIALS\ntest -n \"$key\" && test -n \"$secret\" && test -n \"$token\"\nprintf '[default]\\naws_access_key_id = %s\\naws_secret_access_key = %s\\naws_session_token = %s\\n' \"$key\" \"$secret\" \"$token\" >/home/simhost/proof-creds\n";
           import {Terminal} from "./xterm.mjs";
           import {FitAddon} from "./addon-fit.mjs";
           const out=document.querySelector("#result");
@@ -108,25 +127,34 @@ jobs:
           try {
             const files={"starter-controller.py":new TextEncoder().encode("def handler(event, context):\n    return {'ok': True}\n".replaceAll("\n","\n"))};
             const stock = new URL(location.href).searchParams.has("stock");
-            if(stock) {
-              const base = "/proof/bin/";
-              const names=(await(await fetch(base+"parts.txt")).text()).trim().split("\n");
-              if(!names.length || names.some(n=>!/^chunk-[0-9]{3}$/.test(n)))throw Error("Bad simulator part manifest");
+            async function getParts(base) {
+              const response=await fetch(base+"parts.txt");
+              if(!response.ok)throw Error("Package manifest unavailable");
+              const names=(await response.text()).trim().split("\n");
+              if(!names.length || names.some(n=>!/^chunk-[0-9]{3}$/.test(n)))throw Error("Bad fixture part manifest");
               const chunks=[];
               let length=0;
               for(const name of names) {
                 const r=await fetch(base+name);
-                if(!r.ok)throw Error("Simulator chunk unavailable");
+                if(!r.ok)throw Error("Fixture chunk unavailable");
                 const bytes=new Uint8Array(await r.arrayBuffer());
                 chunks.push(bytes);
                 length+=bytes.length;
               }
-              files.simulator=new Uint8Array(length);
+              const output=new Uint8Array(length);
               let start=0;
-              for(const chunk of chunks){files.simulator.set(chunk,start);start+=chunk.length;}
-              const seed=await fetch("/proof/guest-seed");
-              if(!seed.ok)throw Error("Native seed binary unavailable");
-              files["guest-seed"]=new Uint8Array(await seed.arrayBuffer());
+              for(const chunk of chunks){output.set(chunk,start);start+=chunk.length;}
+              return output;
+            }
+            if(stock) {
+              files.simulator=await getParts("/proof/bin/");
+              files["aws-dist.tar.gz"]=await getParts("/proof/cli/");
+              for(const name of ["guest-seed","defense-repair.zip"]){
+                const response=await fetch("/proof/"+name);
+                if(!response.ok)throw Error("Missing native fixture asset");
+                files[name]=new Uint8Array(await response.arrayBuffer());
+              }
+              files["issue-cli-proof.sh"]=new TextEncoder().encode(issueCliProfile);
             }
             guest=await startArm64Guest({createKernel,distro:"/keep-it-cold/arm64-image",files});
             const cwd=await prepareArm64Workspace(guest);
@@ -163,6 +191,41 @@ jobs:
               const read=await guest.command("/usr/bin/grep",["-q","setpoint changed to 70 C",trace],{user:"practice"});
               const write=await guest.command("/usr/bin/test",["!","-w",trace],{user:"practice"});
               if(read.exitCode!==0||write.exitCode!==0)throw Error("Native seed logs must be readable and not writable to the participant");
+              async function call(path,args,user,phase) {
+                const label=phase??path;
+                out.textContent="BOOTING: "+label;
+                const start=performance.now();
+                const result=await guest.command(path,args,{user});
+                console.info("completed fixture stage",label,Math.round((performance.now()-start)/1000)+"s");
+                if(result.exitCode!==0){
+                  const code=result.stderr?.match(/\((AccessDenied[A-Za-z]*|Invalid[A-Za-z]*|UnrecognizedClientException|SignatureDoesNotMatch|ValidationException)\)/)?.[1]??"unclassified";
+                  throw Error("CLI fixture command failed: "+(phase??path)+" exit "+result.exitCode+" ("+code+")");
+                }
+                return result.stdout;
+              }
+              await call("/usr/bin/install",["-d","-m","0755","/opt/tenka-cli"],"root");
+              await call("/usr/bin/tar",["-xzf","/mnt/tenka-practice/aws-dist.tar.gz","-C","/opt/tenka-cli"],"root");
+              await call("/bin/sh",["/mnt/tenka-practice/issue-cli-proof.sh"],"simhost","Provision scoped temporary CLI profile");
+              await call("/usr/bin/install",["-d","-m","0700","-o","practice","/home/practice/.aws"],"root");
+              await call("/usr/bin/install",["-m","0600","-o","practice","/home/simhost/proof-creds","/home/practice/.aws/credentials"],"root");
+              const cmd="/usr/bin/env";
+              const options=["AWS_CONFIG_FILE=/dev/null","AWS_SHARED_CREDENTIALS_FILE=/home/practice/.aws/credentials","AWS_EC2_METADATA_DISABLED=true","AWS_MAX_ATTEMPTS=1","AWS_PAGER=","/opt/tenka-cli/dist/aws","--cli-connect-timeout","3","--cli-read-timeout","10","--endpoint-url","http://127.0.0.1:4566","--region","us-east-1"];
+              const run=(tail,phase)=>call(cmd,[...options,...tail],"practice",phase);
+              const iamRole=(await run(["iam","get-role","--role-name","executor","--query","Role.Arn","--output","text"],"read native IAM role")).trim();
+              const name="keep-it-cold-controller";
+              const before=JSON.parse(await run(["lambda","get-function-configuration","--function-name",name],"read initial Lambda revision"));
+              if(!before.RevisionId||before.Role!==iamRole)throw Error("Initial Lambda does not use the real IAM role");
+              const uploaded=JSON.parse(await run(["lambda","update-function-code","--function-name",name,"--zip-file","fileb:///mnt/tenka-practice/defense-repair.zip","--revision-id",before.RevisionId],"deploy the parameterized inventory query"));
+              const after=JSON.parse(await run(["lambda","get-function-configuration","--function-name",name],"read saved Lambda revision"));
+              if(!uploaded.RevisionId||after.RevisionId!==uploaded.RevisionId||after.RevisionId===before.RevisionId||after.Role!==iamRole)
+                throw Error("New Lambda revision or role binding did not persist");
+              const parameter="/tc-keep-it-cold-defense-browser/setpoint";
+              const oldValue=await run(["ssm","get-parameter","--name",parameter,"--query","Parameter.Value","--output","text"],"read seeded refrigerator target");
+              if(oldValue.trim()!=="70")throw Error("Expected initial 70 degree setting");
+              await run(["ssm","put-parameter","--name",parameter,"--type","String","--value","4","--overwrite"],"write 4 degrees with scoped CLI");
+              const value=await run(["ssm","get-parameter","--name",parameter,"--query","Parameter.Value","--output","text"],"verify actual target after repair");
+              if(value.trim()!=="4")throw Error("Refrigerator setpoint did not persist");
+
             }
             view=await mountArm64Terminal(document,guest,document.querySelector("#boot"),{Terminal,FitAddon,cwd,onError:e=>{out.textContent="FAIL "+e.message;}});
             out.textContent="READY";
@@ -214,10 +277,12 @@ jobs:
             await b.close();
             const stock = await context.newPage();
             await stock.goto("http://127.0.0.1:8712/proof/?stock=1");
-            await stock.waitForFunction(()=>/^(READY|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:120000});
+            try {
+              await stock.waitForFunction(()=>/^(READY|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:420000});
+            }catch(e){throw Error("Integrated stage: "+await stock.locator("#result").innerText(),{cause:e});}
             const stockStatus=await stock.locator("#result").innerText();
             if(stockStatus!=="READY")throw Error(stockStatus);
-            console.log("PASS real stock Simulator seeded the fridge, verified native IAM role linkage, and denied anonymous API access");
+            console.log("PASS official CLI repaired the real seeded fridge setting and deployed a new protected Lambda revision with its native IAM role");
             await stock.close();
             const game = await context.newPage();
             const errors = [];
