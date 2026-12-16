@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           repository: susumutomita/TenkaCloudSimulator
-          ref: 'd9915e7c2f31039caf224a108319a5bf12bd18ab'
+          ref: '73c3c76513a78569fdc480809d770b14b923bb75'
           path: simulator
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
@@ -34,7 +34,8 @@ jobs:
           product="$PWD/product"
           simulator="$PWD/simulator"
           test "$(git -C "$product" rev-parse HEAD)" = 'bff1a3ea41ecb5e8d4145d1cfa79bb276a64ba0c'
-          test "$(git -C "$simulator" rev-parse HEAD)" = 'd9915e7c2f31039caf224a108319a5bf12bd18ab'
+          test "$(git -C "$simulator" rev-parse HEAD)" = '73c3c76513a78569fdc480809d770b14b923bb75'
+          test "$(git -C "$simulator" rev-parse 'HEAD^{tree}')" = '86350808f1266070fa2a8569c0b82fb9a9825224'
           base="$RUNNER_TEMP/arm64-stock"
           mkdir -p "$base/site"
           (cd "$simulator"; CGO_ENABLED=0 GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$base/site/simulator-arm64")
