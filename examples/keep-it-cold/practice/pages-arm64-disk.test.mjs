@@ -16,7 +16,7 @@ test("Pages route reads only static manifest and verified part, preserving byte-
     }
     return new Response(bytes);
   } } };
-  const r = await onRequest({ request: new Request(disk, { headers: { Range: "bytes=1-2", Cookie: "unrelated=1" } }), env });
+  const r = await onRequest({ request: new Request(disk + "?kwb=65536000", { headers: { Range: "bytes=1-2", Cookie: "unrelated=1" } }), env });
   assert.equal(r.status, 206);
   assert.equal(r.headers.get("Content-Range"), "bytes 1-2/4");
   assert.deepEqual([...new Uint8Array(await r.arrayBuffer())], [12, 18]);
@@ -32,6 +32,8 @@ test("unstaged route refuses requests without affecting existing static practice
   assert.equal((await onRequest({ request: new Request(disk), env })).status, 404);
   assert.equal((await onRequest({ request: new Request(disk, { method: "POST" }), env })).status, 405);
   assert.equal((await onRequest({ request: new Request(disk + "?manifest=user-value"), env })).status, 404);
+  assert.equal((await onRequest({ request: new Request(disk + "?kwb=123"), env })).status, 404);
+  assert.equal((await onRequest({ request: new Request(disk + "?kwb=123&kwb=456", { headers: { Range: "bytes=1-2" } }), env })).status, 404);
 });
 
 test("Pages rejects asset redirects rather than following them", async () => {

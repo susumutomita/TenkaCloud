@@ -31,7 +31,13 @@ async function loadManifest(response) {
 // static files. No cookies, credentials, or user-selected destinations are forwarded.
 export async function onRequest({ request, env }) {
   const route = new URL(request.url);
-  if (route.pathname !== diskPath || route.search) return new Response(null, { status: 404 });
+  if (route.pathname !== diskPath) return new Response(null, { status: 404 });
+  // unkernel adds a cache discriminator to block reads. It may select only
+  // this same image and is never forwarded to the Pages asset binding.
+  if (route.search && (
+    request.method !== "GET" || !request.headers.has("Range") ||
+    !/^\?kwb=[A-Za-z0-9_.%-]{1,128}$/.test(route.search)
+  )) return new Response(null, { status: 404 });
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   }
