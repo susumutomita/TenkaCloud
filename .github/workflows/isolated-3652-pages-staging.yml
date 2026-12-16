@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'e4ed10e857b1dfba39ec0891d09c3c74c298d285'
+          ref: 'b0d8e3a64763d9ca50d0cda849441f6cdee0dab8'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -46,7 +46,7 @@ jobs:
           (cd "$simulator"; GOOS=linux GOARCH=arm64 make build)
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = 'e4ed10e857b1dfba39ec0891d09c3c74c298d285'
+          test "$(git -C "$base" rev-parse HEAD)" = 'b0d8e3a64763d9ca50d0cda849441f6cdee0dab8'
           (
             cd "$base"
             node --test examples/keep-it-cold/practice/parity.test.mjs examples/keep-it-cold/practice/arm64-practice-workspace.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
@@ -66,7 +66,7 @@ jobs:
           cp -r node_modules/unkernel/dist/. landing/sdk/
           mkdir -p landing/proof/bin
           split -d -a 3 -b 4194304 "$simulator/dist/tenkacloud-simulator" landing/proof/bin/chunk-
-          find landing/proof/bin -type f -printf '%f\n' | sort > landing/proof/bin/parts.txt
+          find landing/proof/bin -type f -name 'chunk-*' -printf '%f\n' | sort > landing/proof/bin/parts.txt
           mkdir -p landing/ui-regression/runtime
           cp -r "$base/examples/keep-it-cold/web/." landing/ui-regression/
           printf '%s\n' 'export const practiceHref = "./runtime/";' > landing/ui-regression/practice-config.js
