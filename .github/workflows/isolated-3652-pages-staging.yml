@@ -90,16 +90,11 @@ jobs:
           FAKE
           cp "$base"/examples/keep-it-cold/practice/arm64-{practice-runtime,practice-workspace,terminal-view,exercise-bootstrap}.mjs landing/proof/
           (cd "$base/examples/keep-it-cold/practice/guest"; CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$scratch/landing/proof/guest-seed" ./seed)
-          python3 - "$base/examples/keep-it-cold/practice/guest/seed/controller.py" "$scratch/landing/proof/defense-repair.zip" <<'PY'
-          from pathlib import Path
-          from zipfile import ZipFile
-          import sys
-          text = Path(sys.argv[1]).read_text()
-          old = '    # query = ("SELECT name, quantity FROM stock WHERE name = ?", (name,))'
-          assert text.count(old) == 1
-          with ZipFile(sys.argv[2], 'w') as z:
-              z.writestr('index.py',text.replace(old,old.replace('# ', '',1)))
-          PY
+          curl --proto '=https' -fsSL --max-time 60 -o zip.deb 'https://deb.debian.org/debian/pool/main/z/zip/zip_3.0-15+deb13u1_arm64.deb'
+          printf '%s  zip.deb\n' 0cc7c9eaa48a761918e2e419693f4d1baf56ea5f6166c06c7e0c63ad551c87c0 | sha256sum --check
+          dpkg-deb -x zip.deb zip-arm64
+          cp zip-arm64/usr/bin/zip "$scratch/landing/proof/zip-arm64"
+          cp "$base/examples/keep-it-cold/practice/guest/seed/controller.py" "$scratch/landing/proof/real-controller.py"
           cp node_modules/@xterm/xterm/lib/xterm.mjs landing/proof/
           cp node_modules/@xterm/xterm/css/xterm.css landing/proof/
           cp node_modules/@xterm/addon-fit/lib/addon-fit.mjs landing/proof/
@@ -149,10 +144,10 @@ jobs:
             if(stock) {
               files.simulator=await getParts("/proof/bin/");
               files["aws-dist.tar.gz"]=await getParts("/proof/cli/");
-              for(const name of ["guest-seed","defense-repair.zip"]){
+              for(const name of ["guest-seed","zip-arm64","real-controller.py"]){
                 const response=await fetch("/proof/"+name);
                 if(!response.ok)throw Error("Missing native fixture asset");
-                files[name]=new Uint8Array(await response.arrayBuffer());
+                files[name==="real-controller.py"?"starter-controller.py":name]=new Uint8Array(await response.arrayBuffer());
               }
               files["issue-cli-proof.sh"]=new TextEncoder().encode(issueCliProfile);
             }
@@ -215,7 +210,13 @@ jobs:
               const name="keep-it-cold-controller";
               const before=JSON.parse(await run(["lambda","get-function-configuration","--function-name",name],"read initial Lambda revision"));
               if(!before.RevisionId||before.Role!==iamRole)throw Error("Initial Lambda does not use the real IAM role");
-              const uploaded=JSON.parse(await run(["lambda","update-function-code","--function-name",name,"--zip-file","fileb:///mnt/tenka-practice/defense-repair.zip","--revision-id",before.RevisionId],"deploy the parameterized inventory query"));
+              await call("/usr/bin/install",["-m","0755","/mnt/tenka-practice/zip-arm64","/usr/local/bin/zip"],"root","install standard Info-ZIP binary");
+              const source=cwd+"/app/index.py";
+              await call("/usr/bin/sed",["-i","s/^    # query = /    query = /",source],"practice","edit the actual participant copy");
+              const archive="defense-repair.zip";
+              const packed=await guest.command("/usr/local/bin/zip",["-q",archive,"index.py"],{cwd:cwd+"/app",user:"practice"});
+              if(packed.exitCode!==0)throw Error("The participant could not package the Lambda with standard zip");
+              const uploaded=JSON.parse(await run(["lambda","update-function-code","--function-name",name,"--zip-file","fileb://"+cwd+"/app/"+archive,"--revision-id",before.RevisionId],"deploy the parameterized inventory query"));
               const after=JSON.parse(await run(["lambda","get-function-configuration","--function-name",name],"read saved Lambda revision"));
               if(!uploaded.RevisionId||after.RevisionId!==uploaded.RevisionId||after.RevisionId===before.RevisionId||after.Role!==iamRole)
                 throw Error("New Lambda revision or role binding did not persist");
