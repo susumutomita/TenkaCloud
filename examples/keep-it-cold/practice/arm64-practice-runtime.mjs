@@ -80,6 +80,49 @@ export async function startArm64Guest({
     Promise.resolve(child.ended).then(forget, forget);
     return child;
   }
+  // The simulator and the player have different OS accounts. Runtime binaries
+  // and the server token live in the simulator's private home, not the PTY's.
+  let simulatorStart;
+  function startSimulator() {
+    if (!simulatorStart) simulatorStart = launchSimulator();
+    return simulatorStart;
+  }
+  async function launchSimulator() {
+    ensureActive();
+    const bytes = payload.simulator;
+    if (!bytes || bytes.length < 64 || bytes[0] !== 0x7f || bytes[1] !== 0x45 ||
+        bytes[2] !== 0x4c || bytes[3] !== 0x46 || bytes[4] !== 2 || bytes[5] !== 1 ||
+        bytes[18] !== 183 || bytes[19] !== 0) {
+      throw new Error("Missing trusted ARM64 Simulator executable");
+    }
+    const home = "/home/simhost";
+    const executable = home + "/simulator";
+    const checked = async (file, args) => {
+      const result = await command(file, args, { user: "root" });
+      if (result.exitCode !== 0) throw new Error("Could not prepare the private Simulator runtime");
+    };
+    await checked("/usr/sbin/useradd", ["--create-home", "--shell", "/usr/sbin/nologin", "simhost"]);
+    await checked("/usr/bin/chmod", ["0700", home]);
+    await checked("/usr/bin/install", ["-m", "0500", "-o", "simhost", "/mnt/tenka-practice/simulator", executable]);
+    const process = await guest.spawn(
+      "/usr/bin/env",
+      ["GOMAXPROCS=1", "GOMEMLIMIT=350MiB", executable, "--listen", "127.0.0.1:4566",
+        "--state", ":memory:", "--token-file", home + "/server-token"],
+      { user: "simhost", cwd: home, cols: 80, rows: 24 },
+    );
+    if (ended || cancel.signal.aborted) {
+      await process.close();
+      ensureActive();
+    }
+    sockets.add(process);
+    const dispose = () => sockets.delete(process);
+    Promise.resolve(process.ended).then(dispose, dispose);
+    // Keep child output drained; never export its privileged startup output
+    // or secrets to the player terminal.
+    process.output.pipeTo(new WritableStream({ write() { return undefined; } }), {
+      signal: cancel.signal,
+    }).catch(() => undefined);
+  }
   try {
     guest = await createKernel({
       distro,
@@ -101,6 +144,7 @@ export async function startArm64Guest({
   return {
     command,
     terminal,
+    startSimulator,
     stop,
     // This public-bootstrap evidence is read-only. Authenticated project
     // routes will be connected by a separate session-bound transport.
