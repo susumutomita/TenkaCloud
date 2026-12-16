@@ -44,6 +44,28 @@ jobs:
           sha256sum aws.zip debian.erofs
           unzip -q aws.zip
           tar -C aws -czf aws-dist.tar.gz dist
+      - name: Independently prove the guest fixture and official CLI before browser integration
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/arm64-proof"
+          timeout 150 node --input-type=module <<'JS'
+          import { createKernel, nodeFs } from "unkernel";
+          console.log("NODE_START_GUEST");
+          const vm = await createKernel({ distro: "./debian.erofs", mounts: { "/mnt/input": nodeFs(".", {readOnly:true}) } });
+          const run = async (file, args) => {
+            const r=await vm.exec(file,args);
+            if(r.exitCode!==0) throw new Error(file + ": " + r.stderr);
+            return r.stdout.trim();
+          };
+          console.log("NODE_UNAME", await run("uname",["-m"]));
+          console.log("NODE_BITS", await run("getconf",["LONG_BIT"]));
+          await run("mkdir",["-p","/tmp/cli-proof"]);
+          await run("tar",["-xzf","/mnt/input/aws-dist.tar.gz","-C","/tmp/cli-proof"]);
+          console.log("NODE_CLI", await run("/tmp/cli-proof/dist/aws",["--version"]));
+          process.exit(0);
+          JS
       - name: Boot a real ARM64 Debian guest in Chromium and run the signed AWS executable
         shell: bash
         run: |
@@ -55,24 +77,32 @@ jobs:
           cat > proof.mjs <<'JS'
           import { createKernel } from "/node_modules/unkernel/dist/web.mjs";
           const result = document.querySelector("#result");
+          const stage = (name) => { result.textContent = name; console.log(name); };
           try {
+            stage("BROWSER_FETCH_CLI");
             const payload = await fetch("/aws-dist.tar.gz");
             if (!payload.ok) throw new Error("Could not fetch verified local CLI fixture");
             const compressed = new Uint8Array(await payload.arrayBuffer());
+            stage("BROWSER_CREATE_GUEST");
             const vm = await createKernel({
               distro: "/debian.erofs",
               mounts: { "/mnt/input": { "aws-dist.tar.gz": compressed } },
             });
+            stage("BROWSER_GUEST_READY");
             const run = async (file, args) => {
               const p = await vm.exec(file, args);
               if (p.exitCode !== 0) throw new Error(file + " exited " + p.exitCode + ": " + p.stderr);
               return p.stdout.trim();
             };
             const arch = await run("uname", ["-m"]);
+            stage("BROWSER_UNAME " + arch);
             const bits = await run("getconf", ["LONG_BIT"]);
+            stage("BROWSER_BITS " + bits);
             if (arch !== "aarch64" || bits !== "64") throw new Error("Unexpected guest architecture");
             await run("mkdir", ["-p", "/tmp/cli-proof"]);
+            stage("BROWSER_EXTRACT_CLI");
             await run("tar", ["-xzf", "/mnt/input/aws-dist.tar.gz", "-C", "/tmp/cli-proof"]);
+            stage("BROWSER_RUN_CLI");
             const cli = await run("/tmp/cli-proof/dist/aws", ["--version"]);
             if (!/^aws-cli\/2\.31\.0\b.*\baarch64\b/.test(cli)) throw new Error("Unexpected CLI output: " + cli);
             result.textContent = ["PASS", arch, bits, cli].join("\n");
@@ -115,8 +145,12 @@ jobs:
             const page = await browser.newPage();
             await page.route("**/*", route => route.request().url().startsWith(origin + "/") ? route.continue() : route.abort());
             page.on("pageerror", error => console.error("Browser error:", error));
+            page.on("console", msg => console.log("Browser console:", msg.type(), msg.text()));
+            page.on("requestfailed", req => console.error("Request failed:", req.failure()?.errorText, new URL(req.url()).pathname));
+            page.on("response", res => { if (res.status() >= 400) console.error("HTTP", res.status(), new URL(res.url()).pathname); });
             await page.goto(origin + "/index.html");
-            await page.waitForFunction(() => /^(PASS|FAIL)/.test(document.querySelector("#result").textContent), undefined, {timeout: 360000});
+            try { await page.waitForFunction(() => /^(PASS|FAIL)/.test(document.querySelector("#result").textContent), undefined, {timeout: 360000}); }
+            catch (error) { console.error("Last browser stage:", await page.locator("#result").innerText({timeout:2000})); throw error; }
             const result = await page.locator("#result").innerText();
             console.log(result);
             if (!result.startsWith("PASS\n")) throw new Error("Browser guest proof failed");
