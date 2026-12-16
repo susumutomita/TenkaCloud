@@ -145,6 +145,25 @@ func main() {
 	put(setpoint, "70")
 	put(mode, "maintenance")
 	policy := map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow", "Action": "ssm:GetParameter", "Resource": []string{"arn:aws:ssm:us-east-1:000000000000:parameter" + setpoint, "arn:aws:ssm:us-east-1:000000000000:parameter" + mode}}}}
+	const roleName = "executor"
+	const expectedRole = "arn:aws:iam::000000000000:role/" + roleName
+	const trust = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
+	iam("CreateRole", url.Values{"RoleName": {roleName}, "AssumeRolePolicyDocument": {trust}})
+	var nativeRole struct {
+		XMLName xml.Name `xml:"GetRoleResponse"`
+		ARN     string   `xml:"GetRoleResult>Role>Arn"`
+	}
+	if xml.Unmarshal(iam("GetRole", url.Values{"RoleName": {roleName}}), &nativeRole) != nil || nativeRole.ARN != expectedRole {
+		fmt.Fprintln(os.Stderr, "Simulator did not create the Lambda execution role.")
+		os.Exit(8)
+	}
+	document, err := json.Marshal(policy)
+	if err != nil {
+		os.Exit(8)
+	}
+	iam("PutRolePolicy", url.Values{"RoleName": {roleName}, "PolicyName": {"ReadFridgeSettings"}, "PolicyDocument": {string(document)}})
+	// The Python runner's executor bridge uses the same resource-limited policy.
+	// Keep its existing compatible setup while native IAM is the visible role.
 	send("PUT", "/_simulator/v1/iam/principals/executor/policy", "", policy, 200)
 	var payload bytes.Buffer
 	z := zip.NewWriter(&payload)
@@ -158,7 +177,7 @@ func main() {
 	if err = z.Close(); err != nil {
 		os.Exit(4)
 	}
-	send("POST", "/2015-03-31/functions", "", map[string]any{"FunctionName": "keep-it-cold-controller", "Runtime": "python3.12", "Handler": "index.handler", "Role": "arn:aws:iam::000000000000:role/executor", "Timeout": 30, "Environment": map[string]any{"Variables": map[string]string{"SETPOINT_PARAMETER": setpoint, "MODE_PARAMETER": mode}}, "Code": map[string]any{"ZipFile": payload.Bytes()}}, 201)
+	send("POST", "/2015-03-31/functions", "", map[string]any{"FunctionName": "keep-it-cold-controller", "Runtime": "python3.12", "Handler": "index.handler", "Role": nativeRole.ARN, "Timeout": 30, "Environment": map[string]any{"Variables": map[string]string{"SETPOINT_PARAMETER": setpoint, "MODE_PARAMETER": mode}}, "Code": map[string]any{"ZipFile": payload.Bytes()}}, 201)
 	if err := logs.Initialize(); err != nil {
 		fmt.Fprintln(os.Stderr, "Exercise log initialization failed.")
 		os.Exit(9)
