@@ -199,6 +199,7 @@ jobs:
             if(response.cookie) h["Set-Cookie"]=response.cookie;
             if(response.status===303){
               const destination=new URL(response.location??"", "http://127.0.0.1:4566");
+              console.log("Guest login redirect evidence:", {locationPresent:!!response.location,fixedOrigin:destination.origin==="http://127.0.0.1:4566",consolePath:destination.pathname==="/_simulator/console/",query:!!destination.search,fragment:!!destination.hash,cookiePresent:!!response.cookie});
               if(destination.origin!=="http://127.0.0.1:4566"||destination.pathname!=="/_simulator/console/"||destination.search||destination.hash){res.writeHead(502).end("unexpected guest login redirect");return;}
               h.Location=destination.pathname;
             }
