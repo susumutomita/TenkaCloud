@@ -1250,6 +1250,90 @@ jobs:
           export const practiceEntry = "arm64-practice.mjs";
           JS
           printf '\n#practiceSimulatorConsole > .practice-console-frame{display:block;width:100%%;height:clamp(28rem,72dvh,60rem);border:0}\n' >> site/game/style.css
+          set -eu
+          command -v sha256sum
+          curl --proto '=https' -fsSL --max-time 180 -o aws.zip 'https://awscli.amazonaws.com/awscli-exe-linux-aarch64-2.31.0.zip'
+          printf '%s  aws.zip\n' daec73b304ffafa595172a6a598a85bd92bde145c25acf97270d44430e42bcd6 | sha256sum --check
+          unzip -q aws.zip
+          tar -C aws -czf site/aws-dist.tar.gz dist
+          curl --proto '=https' -fsSL --max-time 60 -o zip.deb 'https://deb.debian.org/debian/pool/main/z/zip/zip_3.0-15+deb13u1_arm64.deb'
+          printf '%s  zip.deb\n' 0cc7c9eaa48a761918e2e419693f4d1baf56ea5f6166c06c7e0c63ad551c87c0 | sha256sum --check
+          dpkg-deb -x zip.deb zip-arm64
+          cp zip-arm64/usr/bin/zip site/zip-arm64
+          cat > site/issue-cli-proof.sh <<'CLI_SCOPE'
+          #!/bin/sh
+          set -eu
+          umask 077
+          export AWS_ACCESS_KEY_ID=TCSIMOPERATOR
+          AWS_SECRET_ACCESS_KEY=$(cat /home/simhost/server-token)
+          export AWS_SECRET_ACCESS_KEY
+          export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true
+          export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_PAGER='' AWS_MAX_ATTEMPTS=1
+          role=fridge-repair-proof
+          cli() { /opt/tenka-cli/dist/aws --endpoint-url http://127.0.0.1:4566 "$@"; }
+          arn=$(cli iam create-role --role-name "$role" --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::999999999999:root"},"Action":"sts:AssumeRole"}]}' --query Role.Arn --output text)
+          cli iam put-role-policy --role-name "$role" --policy-name fridge-sample --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ssm:GetParameter","ssm:PutParameter"],"Resource":["arn:aws:ssm:us-east-1:000000000000:parameter/tc-keep-it-cold-defense-browser/setpoint","arn:aws:ssm:us-east-1:000000000000:parameter/tc-keep-it-cold-defense-browser/operations-mode"]},{"Effect":"Allow","Action":["lambda:GetFunctionConfiguration","lambda:UpdateFunctionCode"],"Resource":"arn:aws:lambda:us-east-1:000000000000:function:keep-it-cold-controller"},{"Effect":"Allow","Action":"iam:GetRole","Resource":"arn:aws:iam::000000000000:role/executor"},{"Effect":"Allow","Action":["s3:GetBucketPublicAccessBlock","s3:PutBucketPublicAccessBlock"],"Resource":"arn:aws:s3:::tc-keep-it-cold-defense-browser-retained"},{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::tc-keep-it-cold-defense-browser-retained/incident-report.txt"},{"Effect":"Allow","Action":["iam:ListAccessKeys","iam:UpdateAccessKey"],"Resource":"arn:aws:iam::000000000000:user/tc-keep-it-cold-operations"}]}'
+          credentials=$(cli sts assume-role --role-arn "$arn" --role-session-name fridge-practice --duration-seconds 900 --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          # Separate opaque values in AWS CLI's fixed tab-delimited text output.
+          IFS="$(printf '\t')" read -r key secret token <<END_CREDENTIALS
+          $credentials
+          END_CREDENTIALS
+          test -n "$key" && test -n "$secret" && test -n "$token"
+          printf '[default]\naws_access_key_id = %s\naws_secret_access_key = %s\naws_session_token = %s\n' "$key" "$secret" "$token" >/home/simhost/proof-creds
+          CLI_SCOPE
+          cat > site/repair-fixture.sh <<'DEFENSE_ACTIONS'
+          #!/bin/sh
+          set -eu
+          export AWS_CONFIG_FILE=/home/practice/.aws/config AWS_SHARED_CREDENTIALS_FILE=/home/practice/.aws/credentials
+          export AWS_EC2_METADATA_DISABLED=true AWS_MAX_ATTEMPTS=1 AWS_PAGER=''
+          BASE=/home/practice/fridge
+          f=keep-it-cold-controller
+          bucket=tc-keep-it-cold-defense-browser-retained
+          player=tc-keep-it-cold-operations
+          cli() { /opt/tenka-cli/dist/aws --endpoint-url http://127.0.0.1:4566 --region us-east-1 "$@"; }
+          cli ssm put-parameter --name /tc-keep-it-cold-defense-browser/setpoint --type String --value 4 --overwrite >/dev/null
+          rev=$(cli lambda get-function-configuration --function-name "$f" --query RevisionId --output text)
+          cd "$BASE/app"
+          sed -i 's/^    # query = /    query = /' index.py
+          /usr/local/bin/zip -q defense-repair.zip index.py
+          cli lambda update-function-code --function-name "$f" --zip-file "fileb://$BASE/app/defense-repair.zip" --revision-id "$rev" >/dev/null
+          cli s3api put-public-access-block --bucket "$bucket" --public-access-block-configuration 'BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true' --checksum-algorithm SHA256
+          cli s3api get-object --bucket "$bucket" --key incident-report.txt "$BASE/incident-report.txt" >/dev/null
+          key=$(sed -n 's/^Access key ID: \(SIMK[0-9A-F]*\)$/\1/p' "$BASE/incident-report.txt")
+          case "$key" in SIMK????????????????) ;; *) exit 1;; esac
+          cli iam update-access-key --user-name "$player" --access-key-id "$key" --status Inactive
+          cli ssm put-parameter --name /tc-keep-it-cold-defense-browser/operations-mode --type String --value kitchen-service --overwrite >/dev/null
+          printf '\nTENKA_DEFENSE_SAVE_OK\n'
+          DEFENSE_ACTIONS
+          cat > site/cli-config <<'CLI_CONFIG'
+          [default]
+          region = us-east-1
+          request_checksum_calculation = when_required
+          response_checksum_validation = when_required
+          s3 =
+              addressing_style = path
+              payload_signing_enabled = true
+          CLI_CONFIG
+          sed -i 's|from "./arm64-exercise-bootstrap.mjs"|from "./verify-cli-bootstrap.mjs"|' site/arm64-game.mjs
+          cat > site/verify-cli-bootstrap.mjs <<'JS'
+          import { bootstrapArm64Exercise as seed } from "./arm64-exercise-bootstrap.mjs";
+          // CI-only provisioning. The runtime seeds the real service state; the
+          // participant fixture gets a separately scoped session, never the seed identity.
+          export async function bootstrapArm64Exercise(guest, options) {
+            await seed(guest, options);
+            const step = async (file, args, user = "root") => {
+              const result = await guest.command(file, args, { user });
+              if (result.exitCode !== 0) throw new Error("CI CLI preparation failed: " + file);
+            };
+            await step("/usr/bin/install", ["-d", "-m", "0755", "/opt/tenka-cli"]);
+            await step("/usr/bin/tar", ["-xzf", "/mnt/tenka-practice/aws-dist.tar.gz", "-C", "/opt/tenka-cli"]);
+            await step("/usr/bin/install", ["-m", "0755", "/mnt/tenka-practice/zip-arm64", "/usr/local/bin/zip"]);
+            await step("/bin/sh", ["/mnt/tenka-practice/issue-cli-proof.sh"], "simhost");
+            await step("/usr/bin/install", ["-d", "-m", "0700", "-o", "practice", "/home/practice/.aws"]);
+            await step("/usr/bin/install", ["-m", "0600", "-o", "practice", "/home/simhost/proof-creds", "/home/practice/.aws/credentials"]);
+            await step("/usr/bin/install", ["-m", "0600", "-o", "practice", "/mnt/tenka-practice/cli-config", "/home/practice/.aws/config"]);
+          }
+          JS
           cat > site/arm64-practice.mjs <<'JS'
           import { createKernel } from "./sdk/web.mjs";
           import { Terminal } from "./xterm.mjs";
@@ -1258,7 +1342,8 @@ jobs:
           import { mountParticipantConsole } from "./arm64-console-frame.mjs";
           export async function startSharedPractice(doc, verify, progress) {
             const files = {};
-            for (const name of ["simulator-arm64", "guest-seed", "console-op", "starter-controller.py"]) {
+            for (const name of ["simulator-arm64", "guest-seed", "console-op", "starter-controller.py", "aws-dist.tar.gz",
+              "zip-arm64", "issue-cli-proof.sh", "repair-fixture.sh", "cli-config"]) {
               const response = await fetch("/" + name, {redirect: "error"});
               if (!response.ok) throw new Error("Missing practice asset: " + name);
               files[name === "simulator-arm64" ? "simulator" : name] = new Uint8Array(await response.arrayBuffer());
@@ -1288,7 +1373,8 @@ jobs:
             "embedded-console.js", "embedded-console.css"]);
           for (const name of ["arm64-practice.mjs", "arm64-game.mjs", "arm64-readback.mjs", "arm64-terminal-view.mjs",
             "shared-mounts.mjs", "parity.mjs", "recovery-runtime.mjs", "recovery-worker.mjs", "python.wasm.gz", "python-files.json.gz",
-            "xterm.mjs", "xterm.css", "addon-fit.mjs"]) allowed.add(name);
+            "xterm.mjs", "xterm.css", "addon-fit.mjs", "aws-dist.tar.gz", "zip-arm64", "verify-cli-bootstrap.mjs",
+            "issue-cli-proof.sh", "repair-fixture.sh", "cli-config"]) allowed.add(name);
           const gameFile = /^(?:game\/[a-z0-9-]+\.(?:js|css|html)|package\/dist\/[a-z_]+\.js)$/;
           const server = createServer((req, res) => {
             const requested = new URL(req.url, "http://127.0.0.1");
@@ -1388,6 +1474,24 @@ jobs:
               assert.deepEqual(errors, []);
               assert.deepEqual(outside, []);
               console.log("PASS: normal game entry boots actual ARM64, accepts PTY input, opens stock CloudWatch and refuses to clear unchanged state.");
+              await page.locator("#logsTab").click();
+              await terminal.focus();
+              await page.keyboard.type("/bin/sh /mnt/tenka-practice/repair-fixture.sh");
+              await page.keyboard.press("Enter");
+              await page.locator(".xterm-rows").getByText("TENKA_DEFENSE_SAVE_OK", {exact: true}).waitFor({timeout: 135000});
+              await page.locator("#fridgeTab").click();
+              await page.locator("#verifyPractice").click();
+              await page.locator("#roundResult").waitFor({state: "visible", timeout: 45000});
+              assert.equal(await page.locator("#roundResultTitle").textContent(), "You kept the restaurant open");
+              await page.locator("#roundTimeMetric").waitFor({ state: "visible" });
+              assert.equal(await page.locator('#roundChecks li[data-tone="bad"]').count(), 0);
+              await page.locator("#playAgain").click();
+              await page.locator("#verifyPractice").waitFor({state: "visible", timeout: 300000});
+              assert.equal(await page.locator("#roundResult").evaluate(dialog => dialog.open), false);
+              assert.equal(await page.locator("iframe").count(), 0);
+              await page.locator("#verifyPractice").click();
+              await page.getByText("Some recovery checks are not yet complete. Check the recovery status.", {exact: true}).first().waitFor({timeout: 50000});
+              console.log("PASS: real authorized recovery saves, ordinary confirmation reaches clear, retry restores the original unresolved state.");
             } catch (error) {
               console.error("page status:", await page.locator("#result").textContent(), errors, missing, outside);
               throw error;
