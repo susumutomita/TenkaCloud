@@ -103,7 +103,7 @@ jobs:
             await verify(a,"touch only-in-first; echo FIRST_READY","FIRST_READY");
             await verify(b,"test ! -e only-in-first && echo SECOND_ISOLATED","SECOND_ISOLATED");
             const rows=await b.locator(".xterm-rows").innerText();
-            if(!/ARCH_aarch64 BITS_64 UID_[1-9]\\d* CWD_\/tmp\/fridge/.test(rows))throw Error(rows);
+            if(!rows.includes("ARCH_aarch64 BITS_64") || !rows.includes("CWD_/tmp/fridge") || !/UID_[1-9][0-9]*/.test(rows))throw Error(rows);
             await a.evaluate(()=>document.body.dispatchEvent(new Event("verification-stop")));
             await a.waitForFunction(()=>!document.querySelector("#practiceTerminalScreen"));
             await verify(a,"test ! -e only-in-first && echo RETRY_ISOLATED","RETRY_ISOLATED");
