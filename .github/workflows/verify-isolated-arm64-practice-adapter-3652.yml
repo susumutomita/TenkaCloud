@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '3ee9e3284cf6018ff293a707977875c7f4d3ae90'
+          ref: 'b9bb2b91423a3ce6cd9d83f24c54c559dcc27fc6'
           path: product
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           proof="$RUNNER_TEMP/arm64-stock"
           mkdir -p "$proof"
-          test "$(git -C product rev-parse HEAD)" = '3ee9e3284cf6018ff293a707977875c7f4d3ae90'
+          test "$(git -C product rev-parse HEAD)" = 'b9bb2b91423a3ce6cd9d83f24c54c559dcc27fc6'
           cp product/examples/keep-it-cold/practice/arm64-practice-runtime*.mjs "$proof/"
           test "$(git -C simulator rev-parse HEAD)" = 'f54fa4695bd12c0f0ca0a39bac58898d2145869f'
           (cd simulator; GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$proof/simulator-arm64")
@@ -90,11 +90,12 @@ jobs:
                 done();
               },
             };
-            const attached=wireArm64Terminal(term,pty);
+            const attached=wireArm64Terminal(term,pty,{onError: error=>resolveUid("IO "+String(error))});
+            Promise.resolve(pty.ended).then(result=>resolveUid("ENDED "+JSON.stringify(result)), error=>resolveUid("EXIT "+String(error)));
             const timeoutId=setTimeout(()=>resolveUid(-1),30000);
-            send("printf 'ARM64_ACTUAL_PTY_%s\\n' \"$(id -u)\"\n");
+            send("printf 'ARM64_ACTUAL_PTY_%s\\n' \"$(/usr/bin/id -u)\"\r");
             const uid=await uidRead;clearTimeout(timeoutId);
-            if (uid<=0) throw Error("actual guest PTY did not report a non-root participant");
+            if (!Number.isInteger(uid) || uid<=0) throw Error("actual guest PTY result "+uid+"; terminal tail: "+JSON.stringify(board));
             await attached.close();
             stage("BROWSER_PRACTICE_PTY_NON_ROOT " + uid);
             const deadline=performance.now()+120000;
