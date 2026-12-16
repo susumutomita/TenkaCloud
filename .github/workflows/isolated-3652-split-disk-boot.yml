@@ -1,0 +1,130 @@
+name: ARM64 verified static split disk boot
+on:
+  push:
+    branches: ['verify/3652-static-split-boot']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 'c7803787d3632762e12465190182c70be8029784'
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Boot verified disk parts using Chromium and a service worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/split-disk"
+          mkdir -p "$proof"
+          test "$(git -C product rev-parse HEAD)" = 'c7803787d3632762e12465190182c70be8029784'
+          cp product/examples/keep-it-cold/practice/arm64-disk*.mjs "$proof/"
+          cd "$proof"
+          node --test arm64-disk.test.mjs
+          npm install --ignore-scripts --no-audit --no-fund --save-exact unkernel@0.3.0-261211-8c60aa6 playwright@1.58.2
+          node --input-type=module <<'JS'
+          import { fetchDistro } from "unkernel";
+          import { readFile, writeFile, mkdir } from "node:fs/promises";
+          import { createHash } from "node:crypto";
+          const data=await readFile(await fetchDistro("debian"));
+          const n=4*1024*1024;
+          const hashes=[];
+          await mkdir("keep-it-cold/arm64-parts",{recursive:true});
+          for(let offset=0;offset<data.length;offset+=n){
+            const part=data.subarray(offset,offset+n);
+            const hash=createHash("sha256").update(part).digest("hex");
+            await writeFile("keep-it-cold/arm64-parts/"+hash+".part",part);
+            hashes.push(hash);
+          }
+          await writeFile("manifest.mjs","export default "+JSON.stringify({byteLength:data.length,hashes})+";\n");
+          JS
+          npx --no-install playwright install chromium
+          cat > index.html <<'HTML'
+          <!doctype html><meta charset="utf-8"><pre id="result">BOOTING</pre><script type="module" src="/proof.mjs"></script>
+          HTML
+          cat > proof.mjs <<'JS'
+          import {createKernel} from "/node_modules/unkernel/dist/web.mjs";
+          const out=document.querySelector("#result");
+          try {
+            await navigator.serviceWorker.register("/worker.mjs",{type:"module"});
+            await navigator.serviceWorker.ready;
+            if(!navigator.serviceWorker.controller)await new Promise(ok=>navigator.serviceWorker.addEventListener("controllerchange",ok,{once:true}));
+            const vm=await createKernel({distro:"/verified-debian.erofs",memoryMiB:768});
+            const uname=await vm.exec("uname",["-m"]);
+            const bits=await vm.exec("getconf",["LONG_BIT"]);
+            if(uname.exitCode!==0||uname.stdout.trim()!=="aarch64"||bits.exitCode!==0||bits.stdout.trim()!=="64")throw Error("Unexpected guest architecture");
+            await vm.stop();
+            out.textContent="PASS aarch64 / 64 using verified static parts";
+          } catch(e) {out.textContent="FAIL "+e.stack;}
+          JS
+          cat > worker.mjs <<'JS'
+          import {createVerifiedArm64Disk} from "/arm64-disk.mjs";
+          import manifest from "/manifest.mjs";
+          const disk=createVerifiedArm64Disk(manifest,"https://practice.example",{
+            fetchAsset(url,opts){return fetch(new URL(url.pathname,self.location.origin),opts);}
+          });
+          async function respond(request){
+            const common={"Content-Type":"application/octet-stream","Accept-Ranges":"bytes","Cross-Origin-Resource-Policy":"same-origin"};
+            const range=request.headers.get("range");
+            if(request.method==="HEAD")return new Response(null,{headers:{...common,"Content-Length":String(disk.size)}});
+            if(request.method!=="GET")return new Response(null,{status:405});
+            let start=0,end=disk.size-1,status=200;
+            if(range){
+              const bounds=/^bytes=(\d+)-(\d*)$/.exec(range);
+              if(!bounds)return new Response(null,{status:416,headers:{"Content-Range":"bytes */"+disk.size}});
+              start=Number(bounds[1]);end=bounds[2]?Math.min(Number(bounds[2]),end):end;
+              if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>end)return new Response(null,{status:416,headers:{"Content-Range":"bytes */"+disk.size}});
+              status=206;
+              common["Content-Range"]="bytes "+start+"-"+end+"/"+disk.size;
+            }
+            common["Content-Length"]=String(end-start+1);
+            const body=new ReadableStream({async pull(ctrl){
+              if(start>end){ctrl.close();return;}
+              const part=await disk.read(start,Math.min(end-start+1,4*1024*1024));
+              ctrl.enqueue(part);start+=part.length;
+            }});
+            return new Response(body,{status,headers:common});
+          }
+          self.addEventListener("install",evt=>evt.waitUntil(self.skipWaiting()));
+          self.addEventListener("activate",evt=>evt.waitUntil(self.clients.claim()));
+          self.addEventListener("fetch",evt=>{
+            const url=new URL(evt.request.url);
+            if(url.origin===self.location.origin&&url.pathname==="/verified-debian.erofs"&&!url.search)evt.respondWith(respond(evt.request));
+          });
+          JS
+          cat > harness.mjs <<'JS'
+          import {createServer} from "node:http";
+          import {createReadStream,statSync} from "node:fs";
+          import {chromium} from "playwright";
+          let parts=0;
+          const fixed=new Set(["/index.html","/proof.mjs","/worker.mjs","/manifest.mjs","/arm64-disk.mjs"]);
+          const server=createServer((req,res)=>{
+            const path=new URL(req.url,"http://127.0.0.1").pathname;
+            const isPart=/^\/keep-it-cold\/arm64-parts\/[a-f0-9]{64}\.part$/.test(path);
+            if(!fixed.has(path)&&!isPart&&!/^\/node_modules\/unkernel\/dist\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(path)){res.writeHead(404).end();return;}
+            let size;try{size=statSync("."+path).size;}catch{res.writeHead(404).end();return;}
+            if(isPart){if(req.headers.range){res.writeHead(400).end();return;}parts+=1;}
+            const type=path.endsWith(".mjs")?"text/javascript":path.endsWith(".wasm")?"application/wasm":path.endsWith(".html")?"text/html":"application/octet-stream";
+            res.writeHead(200,{"Content-Type":type,"Content-Length":size,"Cross-Origin-Opener-Policy":"same-origin","Cross-Origin-Embedder-Policy":"require-corp","Cross-Origin-Resource-Policy":"same-origin"});
+            if(req.method==="HEAD"){res.end();return;}
+            createReadStream("."+path).pipe(res);
+          });
+          await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
+          const browser=await chromium.launch();
+          try {
+            const page=await browser.newPage();
+            page.on("pageerror",e=>console.error(e));
+            await page.goto("http://127.0.0.1:"+server.address().port+"/index.html");
+            await page.waitForFunction(()=>/^(PASS|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:150000});
+            const result=await page.locator("#result").innerText();
+            console.log(result,"static hashed part reads:",parts);
+            if(!result.startsWith("PASS ")||parts<2)throw Error("Static split boot not verified");
+          }finally{await browser.close();server.close();}
+          JS
+          timeout 190 node harness.mjs
