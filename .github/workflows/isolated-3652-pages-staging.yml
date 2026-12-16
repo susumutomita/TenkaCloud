@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'fe93560ac1fa2ce2e26d0bcd0600020a993f219e'
+          ref: 'f064a2bd4397987000938b4ec6a0585a4b6164db'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'fe93560ac1fa2ce2e26d0bcd0600020a993f219e'
+          test "$(git rev-parse HEAD)" = 'f064a2bd4397987000938b4ec6a0585a4b6164db'
           base="$PWD"
           node --test examples/keep-it-cold/practice/arm64-console-session.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs
           cd "$RUNNER_TEMP"
@@ -188,7 +188,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'fe93560ac1fa2ce2e26d0bcd0600020a993f219e'
+          ref: 'f064a2bd4397987000938b4ec6a0585a4b6164db'
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
@@ -205,7 +205,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C product rev-parse HEAD)" = 'fe93560ac1fa2ce2e26d0bcd0600020a993f219e'
+          test "$(git -C product rev-parse HEAD)" = 'f064a2bd4397987000938b4ec6a0585a4b6164db'
           test "$(git -C simulator rev-parse HEAD)" = '72ca4733283abad0e56ae3456d4cbe061199b178'
           native="$RUNNER_TEMP/local-console-session"
           mkdir -p "$native"
@@ -315,7 +315,8 @@ jobs:
                            "X-Simulator-Token": token})
               with urllib.request.urlopen(req, timeout=5) as result:
                   assert result.status == 200
-                  return json.load(result)
+                  raw = result.read()
+                  return json.loads(raw) if raw else {}
           for name in (group, group + "-other"):
               fixture("CreateLogGroup", {"logGroupName": name})
           for name in ("app.log", "aws-changes.log", "unrelated.log"):
