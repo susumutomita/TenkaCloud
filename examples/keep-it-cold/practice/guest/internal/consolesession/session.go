@@ -171,7 +171,7 @@ func ServePractice(input io.Reader, output io.Writer, credential func() (string,
 	if credential == nil {
 		return errSignIn
 	}
-	return serve(input, output, PracticePrincipal, credential)
+	return serve(input, output, practicePrincipal, credential)
 }
 
 func serve(input io.Reader, output io.Writer, expected string, credential func() (string, error)) error {
