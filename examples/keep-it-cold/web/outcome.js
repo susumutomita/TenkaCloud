@@ -41,6 +41,11 @@ function failureMessage(s, empty) {
   return failedMessage;
 }
 
+function observedCheck(s, index, fallback) {
+  const value = s.practice ? s.practiceReadbacks?.[index] : undefined;
+  return value === undefined ? fallback : value;
+}
+
 export function roundSummary(s) {
   if (s.phase !== "win" && s.phase !== "fail") return null;
   const win = s.phase === "win";
@@ -49,7 +54,6 @@ export function roundSummary(s) {
   const failedTitle = empty
     ? say("冷却は復旧、営業は再開できない", "Cooling restored, but the restaurant cannot reopen")
     : say("復旧が間に合わなかった", "Recovery timed out");
-  const checks = s.practice ? s.practiceReadbacks : null;
   return {
     title: win ? say("営業を守った", "You kept the restaurant open") : failedTitle,
     message: win
@@ -66,9 +70,12 @@ export function roundSummary(s) {
         ? [
             [
               say("Lambdaを修正版に戻した", "Restore the fixed Lambda code"),
-              checks ? checks[0] : s.appPolicy === "restricted" && !s.lambdaDrift,
+              observedCheck(s, 0, s.appPolicy === "restricted" && !s.lambdaDrift),
             ],
-            [say("S3の公開を止めた", "Block public access to S3"), checks ? checks[1] : s.bucketPrivate],
+            [
+              say("S3の公開を止めた", "Block public access to S3"),
+              observedCheck(s, 1, s.bucketPrivate),
+            ],
             [
               s.practice
                 ? say(
@@ -76,7 +83,7 @@ export function roundSummary(s) {
                     "Deactivate the exposed IAM access key",
                   )
                 : say("IAMの一時ポリシーを解除した", "Remove the temporary IAM policy"),
-              checks ? checks[2] : s.opsPolicy === "scoped",
+              observedCheck(s, 2, s.opsPolicy === "scoped"),
             ],
           ]
         : [
@@ -94,7 +101,7 @@ export function roundSummary(s) {
           "監視・冷却を戻し、正規操作を確認した",
           "Restore monitoring and cooling, and verify authorized control",
         ),
-        checks && checks[3] === null ? null : recovered,
+        observedCheck(s, 3, recovered),
       ],
       [
         say("提供できる食材を3食分以上残した", "Save enough food for at least three servings"),
