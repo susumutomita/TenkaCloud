@@ -182,6 +182,90 @@ jobs:
             server.close();
           }
           JS
+  cloudwatch-view-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 'bff1a3ea41ecb5e8d4145d1cfa79bb276a64ba0c'
+          persist-credentials: false
+          path: product
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: susumutomita/TenkaCloudSimulator
+          ref: '6fc41735ac675cc8ba36822c3e7119c9acaad0c0'
+          persist-credentials: false
+          path: simulator
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Open the stock Logs view against the typed adapter in Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp product/examples/keep-it-cold/practice/arm64-console-logs-request.mjs simulator/tools/console/.verify-adapter.mjs
+          root="$RUNNER_TEMP/stock-logs"
+          mkdir -p "$root/site"
+          cd simulator/tools/console
+          npm ci --ignore-scripts --no-audit --no-fund
+          cat > .verify-view.jsx <<'JS'
+          import React from "react";
+          import { createRoot } from "react-dom/client";
+          import { LocaleProvider } from "./src/i18n.jsx";
+          import CloudWatchLogsView from "./src/cloudwatch-logs.jsx";
+          import { createArm64LogsRequest } from "./.verify-adapter.mjs";
+          import "@cloudscape-design/global-styles/index.css";
+
+          const group = "/tenkacloud/keep-it-cold";
+          const calls = [];
+          window.viewFixtureCalls = calls;
+          const request = createArm64LogsRequest({
+            async readLogs(action) {
+              calls.push(action);
+              if (action === "log-groups") return {logGroups: [{logGroupName: group, logGroupClass: "STANDARD", storedBytes: 89}]};
+              if (action === "log-streams") return {logStreams: [{logStreamName: "app.log"}]};
+              if (action === "log-app") return {events: [{message: "Visible receipt from the adapter contract", timestamp: 1000}]};
+              throw new Error("Unexpected view request");
+            },
+          });
+          createRoot(document.getElementById("root")).render(<LocaleProvider><CloudWatchLogsView region="ap-northeast-1" request={request}/></LocaleProvider>);
+          JS
+          ./node_modules/.bin/esbuild .verify-view.jsx --bundle --define:process.env.NODE_ENV='"production"' --loader:.woff=dataurl --loader:.woff2=dataurl --loader:.ttf=dataurl --loader:.svg=dataurl --loader:.png=dataurl --outfile="$root/site/app.js"
+          printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="./app.css"><div id="root"></div><script src="./app.js"></script></html>' > "$root/site/index.html"
+          cd "$root"
+          npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.58.2
+          npx --no-install playwright install chromium
+          python3 -m http.server --bind 127.0.0.1 --directory site 8714 >server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8714/ >/dev/null && break; sleep .3; done
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { chromium } from "playwright";
+          const browser = await chromium.launch({headless: true});
+          try {
+            const page = await browser.newPage({locale: "en-US"});
+            const errors = [];
+            page.on("pageerror", err => errors.push(err.message));
+            const outside = [];
+            await page.route("**/*", route => {
+              if (new URL(route.request().url()).origin === "http://127.0.0.1:8714") return route.continue();
+              outside.push(new URL(route.request().url()).origin);
+              return route.abort();
+            });
+            await page.goto("http://127.0.0.1:8714/", {waitUntil: "domcontentloaded"});
+            await page.getByRole("link", {name: "/tenkacloud/keep-it-cold", exact: true}).click({timeout: 15000});
+            await page.getByRole("link", {name: "app.log", exact: true}).click({timeout: 10000});
+            await page.getByText("Visible receipt from the adapter contract", {exact: true}).waitFor({timeout: 10000});
+            assert.deepEqual(await page.evaluate(() => window.viewFixtureCalls), ["log-groups", "log-streams", "log-app"]);
+            assert.deepEqual(errors, []);
+            assert.deepEqual(outside, []);
+            console.log("PASS stock CloudWatch view exercised in browser against the bounded typed adapter; participant data was a contract fixture");
+          } finally {
+            await browser.close();
+          }
+          JS
   native-console-session:
     if: false
     runs-on: ubuntu-24.04
