@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/consolesession"
 	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/exerciselogs"
 )
 
@@ -219,13 +220,52 @@ func replyFor(reader io.Reader, client *http.Client, token func() (string, error
 }
 
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "--arm64-console-session" {
+		if len(os.Args) != 3 || consolesession.Serve(os.Stdin, os.Stdout, os.Args[2]) != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--arm64-practice-console" {
+		credential := func() (string, error) {
+			auth, err := os.ReadFile("/home/simhost/server-token")
+			return strings.TrimSpace(string(auth)), err
+		}
+		if consolesession.ServePractice(os.Stdin, os.Stdout, credential) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	client := &http.Client{
 		Timeout:       4 * time.Second,
 		Transport:     &http.Transport{DialContext: (&net.Dialer{Timeout: time.Second}).DialContext},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "--read-arm64" {
+		if len(os.Args) != 3 {
+			os.Exit(2)
+		}
+		// This entrypoint is launched as the private Simulator OS user. It
+		// refuses every mutating operation and does not take a URL or token.
+		kind := os.Args[2]
+		switch kind {
+		case "device-setpoint", "recovery-snapshot", "defense-readback":
+		default:
+			os.Exit(2)
+		}
+		token := func() (string, error) {
+			auth, err := os.ReadFile("/home/simhost/server-token")
+			return strings.TrimSpace(string(auth)), err
+		}
+		operation, err := json.Marshal(operation{Kind: kind})
+		if err != nil {
+			os.Exit(2)
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(replyFor(bytes.NewReader(operation), client, token))
+		return
+	}
 	token := func() (string, error) {
-		// Ephemeral guest-only simulator token, never emitted or shared.
+		// Ephemeral legacy guest-only simulator token, never emitted or shared.
 		auth, err := os.ReadFile("/tmp/keep-token")
 		return strings.TrimSpace(string(auth)), err
 	}

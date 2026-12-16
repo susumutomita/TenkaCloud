@@ -11,7 +11,7 @@ import { connectionReadout, resultShareUrl, roundSummary, secondsRemaining } fro
 import { showPetals } from "./petals.js";
 import { nextSurface } from "./play-cue.js";
 import { advanceGame, originalSource, patchedSource, sourceMode } from "./player.js";
-import { practiceHref } from "./practice-config.js";
+import * as practiceConfig from "./practice-config.js";
 import { practiceGuide } from "./practice-guide.js";
 import { showPracticeStartup } from "./practice-startup.js";
 import { setpointRows } from "./setpoint-history.js";
@@ -24,6 +24,7 @@ const q = (id) => document.getElementById(id);
 const start = q("start"),
   terminal = q("termPanel"),
   result = q("roundResult");
+const { practiceHref } = practiceConfig;
 const practiceMode =
   practiceHref !== null && new URL(location.href).searchParams.get("mode") === "practice";
 let practiceSession,
@@ -613,7 +614,13 @@ async function launchPractice() {
   );
   try {
     await previousSession?.stop();
-    const path = new URL("shared-practice.mjs", new URL(practiceHref, location.href));
+    const entry = practiceConfig.practiceEntry ?? "shared-practice.mjs";
+    if (entry !== "shared-practice.mjs" && entry !== "arm64-practice.mjs") {
+      throw new Error("Unsupported practice runtime entry");
+    }
+    const bundle = new URL(practiceHref, location.href);
+    if (bundle.origin !== location.origin) throw new Error("Practice runtime must be same-origin");
+    const path = new URL(entry, bundle);
     const runtime = await import(path.href);
     practiceSession = await runtime.startSharedPractice(
       document,
@@ -638,7 +645,8 @@ async function launchPractice() {
     const pulse = () => {
       if (practiceWork || state.phase !== "running") return;
       render(advanceGame(state, "tick"));
-      if (state.t % 3 === 0 && q("cloudPanel").hidden) void syncPracticeSetpoint();
+      // Console visibility must not control the fridge's telemetry clock.
+      if (state.t % 3 === 0) void syncPracticeSetpoint();
     };
     practiceTimer = setInterval(() => void pulse(), TICK_MS);
     startup.finish(true);
@@ -661,17 +669,20 @@ function applyPracticeEvidence(evidence) {
   tag("practiceEvidence", title);
   if (!evidence.progress) return;
   const { app, storage, permissions, service } = evidence.progress;
+  const appPolicy = app ? "restricted" : "legacy";
+  const opsPolicy = permissions ? "scoped" : "exception";
   const next = {
     ...state,
-    target: evidence.target,
-    appTarget: evidence.target,
-    appPolicy: app ? "restricted" : "legacy",
-    opsPolicy: permissions ? "scoped" : "exception",
-    bucketPrivate: storage,
-    awaitingSample: !app,
-    verified: service,
+    target: evidence.target ?? state.target,
+    appTarget: evidence.target ?? state.appTarget,
+    appPolicy: app === null ? state.appPolicy : appPolicy,
+    opsPolicy: permissions === null ? state.opsPolicy : opsPolicy,
+    bucketPrivate: storage ?? state.bucketPrivate,
+    awaitingSample: app !== true,
+    verified: service === true,
     practiceEvidenceChecked: true,
-    sample: app ? { temp: evidence.sample, t: state.t } : state.sample,
+    practiceReadbacks: [app, storage, permissions, service],
+    sample: app === true ? { temp: evidence.sample, t: state.t } : state.sample,
     incident: { title, kind: service ? "good" : "info" },
   };
   if (service && next.stock >= 3) {
@@ -1079,7 +1090,7 @@ function showResult(s) {
   q("roundChecks").replaceChildren(
     ...info.checks.map(([label, ok], index) => {
       const n = document.createElement("li");
-      const unchecked = info.practiceUnchecked && index < info.checks.length - 1;
+      const unchecked = ok === null || (info.practiceUnchecked && index < info.checks.length - 1);
       let status = say("未完了：", "Not done: ");
       if (unchecked) status = say("未確認：", "Not verified: ");
       else if (ok) status = say("完了：", "Done: ");

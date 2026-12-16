@@ -23,7 +23,11 @@ import (
 var starter []byte
 
 func main() {
-	raw, err := os.ReadFile("/tmp/keep-token")
+	tokenFile := os.Getenv("TENKA_FRIDGE_TOKEN_FILE")
+	if tokenFile == "" {
+		tokenFile = "/tmp/keep-token"
+	}
+	raw, err := os.ReadFile(tokenFile)
 	if err != nil {
 		os.Exit(1)
 	}
@@ -90,7 +94,7 @@ func main() {
 	put := func(name, value string) {
 		send("POST", "/", "AmazonSSM.PutParameter", map[string]any{"Name": name, "Type": "String", "Value": value, "Overwrite": true}, 200)
 	}
-	logs := exerciselogs.Log{Client: c, Token: token}
+	logs := exerciselogs.Log{Client: c, Token: token, ReadableGuestLogs: os.Getenv("TENKA_FRIDGE_READABLE_LOGS") == "1"}
 	if len(os.Args) == 2 {
 		// Only the successful actions return normally; unsupported or failed requests exit.
 		defer func() {
@@ -145,7 +149,23 @@ func main() {
 	put(setpoint, "70")
 	put(mode, "maintenance")
 	policy := map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow", "Action": "ssm:GetParameter", "Resource": []string{"arn:aws:ssm:us-east-1:000000000000:parameter" + setpoint, "arn:aws:ssm:us-east-1:000000000000:parameter" + mode}}}}
-	send("PUT", "/_simulator/v1/iam/principals/executor/policy", "", policy, 200)
+	const roleName = "executor"
+	const expectedRole = "arn:aws:iam::000000000000:role/" + roleName
+	const trust = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
+	iam("CreateRole", url.Values{"RoleName": {roleName}, "AssumeRolePolicyDocument": {trust}})
+	var nativeRole struct {
+		XMLName xml.Name `xml:"GetRoleResponse"`
+		ARN     string   `xml:"GetRoleResult>Role>Arn"`
+	}
+	if xml.Unmarshal(iam("GetRole", url.Values{"RoleName": {roleName}}), &nativeRole) != nil || nativeRole.ARN != expectedRole {
+		fmt.Fprintln(os.Stderr, "Simulator did not create the Lambda execution role.")
+		os.Exit(8)
+	}
+	document, err := json.Marshal(policy)
+	if err != nil {
+		os.Exit(8)
+	}
+	iam("PutRolePolicy", url.Values{"RoleName": {roleName}, "PolicyName": {"ReadFridgeSettings"}, "PolicyDocument": {string(document)}})
 	var payload bytes.Buffer
 	z := zip.NewWriter(&payload)
 	f, err := z.Create("index.py")
@@ -158,7 +178,15 @@ func main() {
 	if err = z.Close(); err != nil {
 		os.Exit(4)
 	}
-	send("POST", "/2015-03-31/functions", "", map[string]any{"FunctionName": "keep-it-cold-controller", "Runtime": "python3.12", "Handler": "index.handler", "Role": "arn:aws:iam::000000000000:role/executor", "Timeout": 30, "Environment": map[string]any{"Variables": map[string]string{"SETPOINT_PARAMETER": setpoint, "MODE_PARAMETER": mode}}, "Code": map[string]any{"ZipFile": payload.Bytes()}}, 201)
+	send("POST", "/2015-03-31/functions", "", map[string]any{"FunctionName": "keep-it-cold-controller", "Runtime": "python3.12", "Handler": "index.handler", "Role": nativeRole.ARN, "Timeout": 30, "Environment": map[string]any{"Variables": map[string]string{"SETPOINT_PARAMETER": setpoint, "MODE_PARAMETER": mode}}, "Code": map[string]any{"ZipFile": payload.Bytes()}}, 201)
+	var savedFunction struct {
+		Role string `json:"Role"`
+	}
+	config := wire("lambda", "GET", "/2015-03-31/functions/keep-it-cold-controller/configuration", "application/json", "", 200)
+	if json.Unmarshal(config, &savedFunction) != nil || savedFunction.Role != nativeRole.ARN {
+		fmt.Fprintln(os.Stderr, "The saved Lambda does not reference the native IAM execution role.")
+		os.Exit(8)
+	}
 	if err := logs.Initialize(); err != nil {
 		fmt.Fprintln(os.Stderr, "Exercise log initialization failed.")
 		os.Exit(9)

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assessRecoveryHandler, practiceProgress, readVerifiedRecovery } from "./parity.mjs";
+import { roundSummary } from "../web/outcome.js";
+import { assessRecoveryHandler, practiceProgress, practiceVerdict, readVerifiedRecovery } from "./parity.mjs";
 
 function recovered() {
   return {
@@ -127,4 +128,44 @@ test("verification retries a changed snapshot, without accepting the older resul
   assert.equal(reads, 4);
   assert.equal(result.proof.revision, "r2");
   assert.equal(result.proof.readyForKitchenService, true);
+});
+
+test("an unavailable Lambda does not hide confirmed S3 and IAM repairs", async () => {
+  const observation = await readVerifiedRecovery(
+    async () => ({ RevisionId: "r1", Setpoint: "4", Mode: "kitchen-service" }),
+    async () => ({ storage: { publicAccessBlocked: true }, permissions: { incidentKeyInactive: true } }),
+    async () => { throw new Error("Runtime not responding"); },
+  );
+  assert.deepEqual(practiceVerdict(observation), {
+    target: 4, sample: undefined,
+    progress: { app: null, storage: true, permissions: true, service: null },
+  });
+});
+
+test("an unavailable IAM readback stays unknown without erasing S3 or marking clear", async () => {
+  const observation = await readVerifiedRecovery(
+    async () => ({ RevisionId: "r1", Setpoint: "4", Mode: "kitchen-service" }),
+    async () => ({ storage: { publicAccessBlocked: true } }),
+    async (_, { operation, name, sampleC }) => {
+      if (operation === "search-inventory") {
+        return { revision: "r1", outcome: { ok: true, item: { name, quantity: 3 } } };
+      }
+      const outcome = sampleC === undefined ? { ok: false } :
+        { ok: true, setpointC: 4, simulatedSampleC: sampleC, readyForKitchenService: true };
+      return { revision: "r1", outcome };
+    },
+  );
+  assert.deepEqual(practiceVerdict(observation).progress, {
+    app: true, storage: true, permissions: null, service: null,
+  });
+});
+
+test("the player sees confirmed S3 and IAM repairs even when the Lambda grade is unknown", () => {
+  const result = roundSummary({
+    phase: "fail", twoRounds: true, practice: true, practiceEvidenceChecked: true,
+    target: 4, temp: 4, freezer: -18, mode: "open", awaitingSample: true,
+    stock: 3, practiceReadbacks: [null, true, true, null],
+  });
+  assert.equal(result.points, 0);
+  assert.deepEqual(result.checks.map(([, ok]) => ok), [null, true, true, null, true]);
 });

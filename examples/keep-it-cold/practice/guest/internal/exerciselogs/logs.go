@@ -20,8 +20,9 @@ const (
 )
 
 type Log struct {
-	Client *http.Client
-	Token  string
+	Client            *http.Client
+	Token             string
+	ReadableGuestLogs bool
 }
 
 var errLogs = errors.New("exercise logs unavailable")
@@ -35,7 +36,9 @@ func (l Log) call(action string, input any) ([]byte, error) {
 	if err != nil {
 		return nil, errLogs
 	}
-	req.Header.Set("X-Simulator-Token", l.Token)
+	if l.Token != "" {
+		req.Header.Set("X-Simulator-Token", l.Token)
+	}
 	req.Header.Set("X-Simulator-Region", "ap-northeast-1")
 	req.Header.Set("X-Simulator-Service", "logs")
 	req.Header.Set("X-Amz-Target", "Logs_20140328."+action)
@@ -100,7 +103,13 @@ func (l Log) write(stream string, start bool, lines ...string) error {
 	if err != nil || json.Unmarshal(data, &response) != nil || response == nil || response["rejectedLogEventsInfo"] != nil {
 		return errLogs
 	}
-	dir, err := os.OpenRoot("/tmp/fridge/logs")
+	path, mode := "/tmp/fridge/logs", os.FileMode(0600)
+	if l.ReadableGuestLogs {
+		// These streams hold fixed scenario messages, not credentials or code.
+		// The simulator owns the directory; the player is a reader only.
+		path, mode = "/var/lib/tenka-fridge-logs", 0644
+	}
+	dir, err := os.OpenRoot(path)
 	if err != nil {
 		return errLogs
 	}
@@ -109,7 +118,7 @@ func (l Log) write(stream string, start bool, lines ...string) error {
 	if start {
 		flag = os.O_WRONLY | os.O_TRUNC | os.O_CREATE
 	}
-	f, err := dir.OpenFile(stream, flag, 0600)
+	f, err := dir.OpenFile(stream, flag, mode)
 	if err != nil {
 		return errLogs
 	}
