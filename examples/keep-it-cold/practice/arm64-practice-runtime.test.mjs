@@ -6,7 +6,7 @@ function fixture() {
   const calls = [];
   let closeChild;
   const ended = new Promise(resolve => { closeChild = resolve; });
-  const child = { ended, close() { calls.push(["terminal.close"]); closeChild(); } };
+  const child = { ended, output: new ReadableStream(), close() { calls.push(["terminal.close"]); closeChild(); } };
   const guest = {
     onOutput(fn) { calls.push(["output", fn]); },
     async exec(file, args, options) {
@@ -123,4 +123,31 @@ test("closing an old session unblocks output even after xterm stopped servicing 
   await pending;
   await wire.close();
   await wire.output;
+});
+
+test("the real Simulator starts once under another unprivileged account", async () => {
+  const { calls, input } = fixture();
+  const elf = new Uint8Array(64);
+  elf.set([0x7f, 0x45, 0x4c, 0x46, 2, 1]);
+  elf[18] = 183;
+  const sandbox = await startArm64Guest({ ...input, files: { simulator: elf } });
+  await Promise.all([sandbox.startSimulator(), sandbox.startSimulator()]);
+  const launches = calls.filter(([op]) => op === "spawn");
+  assert.equal(launches.length, 1);
+  const [[, executable, args, options]] = launches;
+  assert.equal(executable, "/usr/bin/env");
+  assert.equal(options.user, "simhost");
+  assert.ok(args.includes("127.0.0.1:4566"));
+  assert.ok(!args.includes("--unsafe-no-auth"));
+  assert.ok(calls.some(([op, name, params]) => op === "exec" && name === "/usr/bin/chmod" && params[0] === "0700"));
+  await sandbox.stop();
+  assert.throws(() => sandbox.startSimulator(), /has stopped/);
+});
+
+test("the Simulator is not launched from a payload with a different ELF machine", async () => {
+  const { calls, input } = fixture();
+  const sandbox = await startArm64Guest(input);
+  await assert.rejects(sandbox.startSimulator(), /trusted ARM64 Simulator executable/);
+  assert.ok(!calls.some(([op]) => op === "spawn"));
+  await sandbox.stop();
 });

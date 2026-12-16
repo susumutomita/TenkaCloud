@@ -84,6 +84,7 @@ export async function startArm64Guest({
   // and the server token live in the simulator's private home, not the PTY's.
   let simulatorStart;
   function startSimulator() {
+    ensureActive();
     if (!simulatorStart) simulatorStart = launchSimulator();
     return simulatorStart;
   }
