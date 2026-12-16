@@ -185,7 +185,26 @@ jobs:
           import { statSync, createReadStream } from "node:fs";
           import { chromium } from "playwright";
           const allowed=new Set(["/index.html","/proof.mjs","/debian.erofs","/simulator-arm64","/issue-fixture","/console.sha256","/arm64-practice-runtime.mjs"]);
+          let controllerPage;
+          const authRoutes=new Map([["/_simulator/login","POST"],["/_simulator/logout","POST"],["/_simulator/v1/capabilities","GET"],["/_simulator/console/","GET"]]);
+          async function serveAuth(req,res,url){
+            if(!controllerPage||url.search||authRoutes.get(url.pathname)!==req.method || (req.headers.origin&&req.headers.origin!==origin) || req.headers["sec-fetch-site"]==="cross-site") {res.writeHead(403).end();return;}
+            let body="";
+            for await(const chunk of req){body+=chunk.toString("utf8");if(body.length>4096){res.writeHead(413).end();return;}}
+            const response=await controllerPage.evaluate(input=>globalThis.testGuestAuth(input),{
+              path:url.pathname,method:req.method,body,cookie:req.headers.cookie??"",hasOrigin:Boolean(req.headers.origin)
+            });
+            const h={"Cache-Control":"no-store"};
+            if(response.type) h["Content-Type"]=response.type;
+            if(response.cookie) h["Set-Cookie"]=response.cookie;
+            if(response.location==="/_simulator/console/") h.Location=response.location;
+            res.writeHead(response.status,h).end(response.text);
+          }
           const server=createServer((req,res)=>{
+            if(req.url.startsWith("/_simulator/")) {
+              serveAuth(req,res,new URL(req.url,origin)).catch(()=>{if(!res.headersSent)res.writeHead(502);res.end();});
+              return;
+            }
             if(req.url==="/console-auth-fixture.html"){res.writeHead(200,{"Content-Type":"text/html"}).end("<!doctype html><title>Isolated console auth proof</title>");return;}
             const p=new URL(req.url,"http://127.0.0.1").pathname;
             if(!allowed.has(p)&&!/^\/node_modules\/unkernel\/dist\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(p)){res.writeHead(404).end();return;}
@@ -212,24 +231,7 @@ jobs:
             const contexts=await Promise.all([browser.newContext(),browser.newContext()]);
             try {
               const clients=await Promise.all(contexts.map(c=>c.newPage()));
-              const allowed=new Map([["/_simulator/login","POST"],["/_simulator/logout","POST"],["/_simulator/v1/capabilities","GET"],["/_simulator/console/","GET"]]);
-              for(const client of clients) {
-                await client.route(origin+"/_simulator/**", async route=>{
-                  const req=route.request(), url=new URL(req.url());
-                  if(url.search || allowed.get(url.pathname)!==req.method()) {await route.abort();return;}
-                  const headers=await req.allHeaders();
-                  if(headers.origin&&headers.origin!==origin){await route.abort();return;}
-                  const response=await page.evaluate(input=>globalThis.testGuestAuth(input),{
-                    path:url.pathname,method:req.method(),body:req.postData()??"",cookie:headers.cookie??"",hasOrigin:Boolean(headers.origin)
-                  });
-                  const out={"cache-control":"no-store"};
-                  if(response.type) out["content-type"]=response.type;
-                  if(response.cookie) out["set-cookie"]=response.cookie;
-                  if(response.location==="/_simulator/console/") out.location=response.location;
-                  await route.fulfill({status:response.status,headers:out,body:response.text});
-                });
-                await client.goto(origin+"/console-auth-fixture.html");
-              }
+              for(const client of clients) await client.goto(origin+"/console-auth-fixture.html");
               const cap="/_simulator/v1/capabilities";
               const fetchStatus=(client,path,method="GET",token)=>client.evaluate(async ({path,method,token})=>{
                 const options=token?{method,body:new URLSearchParams({token})}:{method};
@@ -262,6 +264,7 @@ jobs:
 
           try {
             const page=await browser.newPage();
+            controllerPage=page;
             await page.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
             page.on("console",m=>console.log("Browser:",m.text()));
             page.on("pageerror",e=>console.error(e));
