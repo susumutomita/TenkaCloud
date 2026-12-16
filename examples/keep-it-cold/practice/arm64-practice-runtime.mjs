@@ -10,6 +10,10 @@ const bootstrapPaths = new Set([
 ]);
 const fileName = /^[a-z0-9][a-z0-9._-]*$/;
 
+async function closeChild(child) {
+  await child.close();
+}
+
 export async function startArm64Guest({
   createKernel,
   distro,
@@ -42,7 +46,7 @@ export async function startArm64Guest({
     signal?.removeEventListener("abort", upstreamAbort);
     stopResult = (async () => {
       try {
-        await Promise.allSettled([...sockets].map((child) => Promise.resolve().then(() => child.close())));
+        await Promise.allSettled([...sockets].map(closeChild));
         sockets.clear();
         await guest?.stop();
       } finally {
@@ -61,7 +65,7 @@ export async function startArm64Guest({
     ensureActive();
     return result;
   }
-  async function terminal({ cols, rows, cwd = "/tmp/fridge" }) {
+  async function terminal({ cols, rows, cwd = "/home/practice" }) {
     ensureActive();
     const child = await guest.spawn(undefined, undefined, { user: "practice", cwd, cols, rows });
     if (ended || cancel.signal.aborted) {
@@ -69,10 +73,8 @@ export async function startArm64Guest({
       ensureActive();
     }
     sockets.add(child);
-    void Promise.resolve(child.ended).then(
-      () => sockets.delete(child),
-      () => sockets.delete(child),
-    );
+    const forget = () => sockets.delete(child);
+    Promise.resolve(child.ended).then(forget, forget);
     return child;
   }
   try {

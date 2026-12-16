@@ -34,9 +34,10 @@ test("starts a real-runtime interface only with a 64-bit ARM guest contract", as
   ]);
   const [{ 1: options }] = calls.filter(x => x[0] === "launch");
   assert.equal("network" in options, false);
+  assert.equal("net" in options, false);
   assert.deepEqual(Object.keys(options.mounts), ["/mnt/tenka-practice"]);
   await sandbox.terminal({ cols: 100, rows: 30 });
-  assert.deepEqual(calls.at(-1), ["spawn", undefined, undefined, { user: "practice", cwd: "/tmp/fridge", cols:100, rows:30 }]);
+  assert.deepEqual(calls.at(-1), ["spawn", undefined, undefined, { user: "practice", cwd: "/home/practice", cols:100, rows:30 }]);
   await Promise.all([sandbox.stop(),sandbox.stop()]);
   assert.equal(calls.filter(x => x[0] === "stop").length, 1);
   assert.equal(calls.filter(x => x[0] === "terminal.close").length, 1);
@@ -108,11 +109,11 @@ test("closing an old session unblocks output even after xterm stopped servicing 
   const pending = new Promise(resolve => { outputWritten = resolve; });
   const pty = {
     output: new ReadableStream({ start(ctrl) { ctrl.enqueue(new Uint8Array([65])); } }),
-    close() {},
+    close: () => undefined,
   };
   const terminal = {
-    onData() { return {dispose(){}}; },
-    onResize() { return {dispose(){}}; },
+    onData() { return { dispose: () => undefined }; },
+    onResize() { return { dispose: () => undefined }; },
     write() { outputWritten(); },
   };
   const wire = wireArm64Terminal(terminal, pty);
