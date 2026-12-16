@@ -1,4 +1,4 @@
-name: ARM64 practice PR adapter and real browser PTY
+name: Verify the real browser ARM64 Simulator and participant console
 on:
   push:
     branches: ['verify/3652-arm64-practice-adapter']
@@ -11,14 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          repository: susumutomita/TenkaCloudSimulator
-          ref: f54fa4695bd12c0f0ca0a39bac58898d2145869f
-          path: simulator
+          ref: 'bff1a3ea41ecb5e8d4145d1cfa79bb276a64ba0c'
+          path: product
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'b9bb2b91423a3ce6cd9d83f24c54c559dcc27fc6'
-          path: product
+          repository: susumutomita/TenkaCloudSimulator
+          ref: 'd9915e7c2f31039caf224a108319a5bf12bd18ab'
+          path: simulator
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
@@ -27,287 +27,1294 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Build exact Simulator ARM64 and obtain pinned guest
+      - name: Read real native guest logs and verify reconnect in Chromium
         shell: bash
         run: |
           set -euo pipefail
-          proof="$RUNNER_TEMP/arm64-stock"
-          mkdir -p "$proof"
-          test "$(git -C product rev-parse HEAD)" = 'b9bb2b91423a3ce6cd9d83f24c54c559dcc27fc6'
-          cp product/examples/keep-it-cold/practice/arm64-practice-runtime*.mjs "$proof/"
-          test "$(git -C simulator rev-parse HEAD)" = 'f54fa4695bd12c0f0ca0a39bac58898d2145869f'
-          (cd simulator; GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$proof/simulator-arm64")
-          cat > "$proof/issue-fixture.go" <<'GO'
-          package main
-          import ("bytes"; "encoding/json"; "fmt"; "io"; "net/http"; "os"; "strings"; "time")
-          func main() {
-            if os.Geteuid()!=0 || len(os.Args)!=2 || (os.Args[1]!="proof-a" && os.Args[1]!="proof-b") {os.Exit(2)}
-            b,err:=os.ReadFile("/run/tenka-proof/operator"); if err!=nil {os.Exit(3)}
-            body,err:=json.Marshal(map[string]string{"Principal":os.Args[1]}); if err!=nil {os.Exit(4)}
-            req,err:=http.NewRequest("POST","http://127.0.0.1:4566/_simulator/v1/access",bytes.NewReader(body)); if err!=nil {os.Exit(4)}
-            req.Header.Set("Content-Type","application/json")
-            req.Header.Set("X-Simulator-Token",strings.TrimSpace(string(b)))
-            client:= &http.Client{Timeout:5*time.Second,Transport:&http.Transport{},CheckRedirect:func(*http.Request,[]*http.Request) error{return http.ErrUseLastResponse}}
-            resp,err:=client.Do(req); if err!=nil {os.Exit(5)}
-            defer resp.Body.Close()
-            if resp.StatusCode!=200 {os.Exit(6)}
-            var result struct { AccessToken, Principal string }
-            if json.NewDecoder(io.LimitReader(resp.Body,4096)).Decode(&result)!=nil || result.Principal!=os.Args[1] || len(result.AccessToken)!=64 {os.Exit(7)}
-            fmt.Print(result.AccessToken)
-          }
-          GO
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$proof/issue-fixture" "$proof/issue-fixture.go"
-          sha256sum simulator/internal/server/web/index.html simulator/internal/server/web/app.js simulator/internal/server/web/app.css | cut -d' ' -f1 | paste -sd, > "$proof/console.sha256"
-          cd "$proof"
-          node --test arm64-practice-runtime.test.mjs
+          product="$PWD/product"
+          simulator="$PWD/simulator"
+          test "$(git -C "$product" rev-parse HEAD)" = 'bff1a3ea41ecb5e8d4145d1cfa79bb276a64ba0c'
+          test "$(git -C "$simulator" rev-parse HEAD)" = 'd9915e7c2f31039caf224a108319a5bf12bd18ab'
+          base="$RUNNER_TEMP/arm64-stock"
+          mkdir -p "$base/site"
+          (cd "$simulator"; CGO_ENABLED=0 GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$base/site/simulator-arm64")
+          (cd "$simulator/tools/console"; npm ci --ignore-scripts --no-audit --no-fund; node build.mjs --embedded-out "$base/console")
+          cp "$base/console/"* "$base/site/"
+          practice="$product/examples/keep-it-cold/practice"
+          (cd "$practice/guest"; CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$base/site/console-op" .; CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$base/site/guest-seed" ./seed)
+          cp "$practice/guest/seed/controller.py" "$base/site/starter-controller.py"
+          cp "$practice/arm64-practice-workspace.mjs" "$practice/arm64-exercise-bootstrap.mjs" "$base/site/"
+          cd "$base"
           npm install --ignore-scripts --no-audit --no-fund --save-exact unkernel@0.3.0-261211-8c60aa6 playwright@1.58.2
-          node --input-type=module -e 'import {fetchDistro} from "unkernel"; import {copyFile} from "node:fs/promises"; await copyFile(await fetchDistro("debian"), "debian.erofs");'
+          node --input-type=module -e 'import {fetchDistro} from "unkernel"; import {copyFile} from "node:fs/promises"; await copyFile(await fetchDistro("debian"), "site/debian.erofs");'
+          printf '%s  %s\n' '15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78' site/debian.erofs | sha256sum --check
+          mkdir -p site/sdk
+          cp -r node_modules/unkernel/dist/. site/sdk/
           npx --no-install playwright install chromium
-      - name: Read the genuine stock console assets through the guest loopback
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/arm64-stock"
-          cat > index.html <<'HTML'
-          <!doctype html><meta charset="utf-8"><pre id="result">BOOTING</pre><script type="module" src="/proof.mjs"></script>
-          HTML
-          cat > proof.mjs <<'JS'
-          import { createKernel } from "/node_modules/unkernel/dist/web.mjs";
-          import { startArm64Guest, wireArm64Terminal } from "/arm64-practice-runtime.mjs";
-          const out = document.querySelector("#result");
-          const stage = name => { out.textContent = name; console.log(name); };
-          const fixedOrigin = "http://127.0.0.1:4566";
-          const paths = ["/_simulator/console/", "/_simulator/console/app.js", "/_simulator/console/app.css"];
-          try {
-            stage("LOAD_EXACT_SIMULATOR");
-            const binary = await fetch("/simulator-arm64");
-            const fixture = await fetch("/issue-fixture");
-            if (!binary.ok || !fixture.ok) throw Error("missing simulator or fixture asset");
-            let runningGuest;
-            const captureKernel=async options=>{runningGuest=await createKernel(options);return runningGuest;};
-            const vm = await startArm64Guest({ createKernel:captureKernel, distro:"/debian.erofs", files:{"simulator":new Uint8Array(await binary.arrayBuffer()),"issue-fixture":new Uint8Array(await fixture.arrayBuffer())} });
-            const run = async (file,args) => {
-              const r=await vm.command(file,args,{user:"root"});
-              if (r.exitCode !== 0) throw Error(file + " exited " + r.exitCode);
-              return r.stdout.trim();
+          cat > "site/arm64-console-transport.mjs" <<'TENKA_SOURCE'
+          import { createArm64LogsRequest } from "./arm64-console-logs-request.mjs";
+          
+          // Only verified, typed exercise operations are exposed. Browser paths,
+          // cookies, auth headers and SDK credentials never cross this boundary.
+          const authHeaders = { "X-Simulator-Authentication": "required" };
+          
+          export function createArm64ConsoleTransport(session, { signal, lang = "en" } = {}) {
+            const lifetime = new AbortController();
+            const attemptSignal = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
+            const logs = createArm64LogsRequest(session, { signal: attemptSignal, lang });
+            let closed;
+            const check = (requestSignal) => {
+              attemptSignal.throwIfAborted();
+              requestSignal?.throwIfAborted();
             };
-            const arch=await run("uname",["-m"]);
-            if (arch!=="aarch64" || await run("getconf",["LONG_BIT"])!=="64") throw Error("unexpected architecture");
-            await run("/usr/sbin/useradd",["--create-home","--shell","/bin/sh","practice"]);
-            await run("mkdir",["-p","/tmp/fridge"]);
-            await run("cp",["/mnt/tenka-practice/simulator","/tmp/simulator-proof"]);
-            await run("chmod",["700","/tmp/simulator-proof"]);
-            stage("START_SIMULATOR_IN_GUEST");
-            await run("install",["-d","-m","0700","/run/tenka-proof"]);
-            await run("install",["-m","0700","/mnt/tenka-practice/issue-fixture","/run/tenka-proof/issue-fixture"]);
-            await run("/bin/sh",["-c","/tmp/simulator-proof --listen 127.0.0.1:4566 --state :memory: --token-file /run/tenka-proof/operator >/tmp/simulator-proof.log 2>&1 &"]);
-            const pty=await vm.terminal({cols:96,rows:28});
-            let send, board="", resolveUid;
-            const uidRead=new Promise(ok=>{resolveUid=ok;});
-            const decoder=new TextDecoder();
-            const term={
-              onData(fn){send=fn;return {dispose(){}};},
-              onResize(){return {dispose(){}};},
-              write(bytes,done){
-                board=(board+decoder.decode(bytes,{stream:true})).slice(-2048);
-                const m=board.match(/(?:^|\n)ARM64_ACTUAL_PTY_(\d+)\r?(?:\n|$)/);
-                if(m) resolveUid(Number(m[1]));
-                done();
+            const unauthenticated = () => new Response(null, { status: 401, headers: authHeaders });
+          
+            return Object.freeze({
+              async open() {
+                check();
+                const opened = await session.open();
+                check();
+                return opened;
+              },
+              async request(path, options = {}) {
+                const method = options.method ?? "GET";
+                check(options.signal);
+                if (path === "/_simulator/v1/capabilities" && method === "GET" && options.body == null) {
+                  const active = await session.status();
+                  check(options.signal);
+                  if (!active) return unauthenticated();
+                  return Response.json({
+                    principal: "fridge-participant",
+                    services: { logs: { console: true } },
+                  }, { headers: authHeaders });
+                }
+                if (path === "/_simulator/logout" && method === "POST" && options.body == null) {
+                  const signedOut = await session.signOut();
+                  check(options.signal);
+                  return new Response(null, { status: signedOut ? 204 : 503, headers: authHeaders });
+                }
+                const active = await session.status();
+                check(options.signal);
+                if (!active) return unauthenticated();
+                return logs(path, options);
+              },
+              close() {
+                if (!closed) {
+                  closed = Promise.resolve().then(() => session.close());
+                  lifetime.abort();
+                }
+                return closed;
+              },
+            });
+          }
+          TENKA_SOURCE
+          cat > "site/arm64-console-transport.test.mjs" <<'TENKA_SOURCE'
+          import assert from "node:assert/strict";
+          import test from "node:test";
+          import { createArm64ConsoleTransport } from "./arm64-console-transport.mjs";
+          
+          const capabilities = "/_simulator/v1/capabilities";
+          const logout = "/_simulator/logout";
+          const logGroupRequest = {
+            method: "POST",
+            headers: {
+              "X-Simulator-Region": "ap-northeast-1",
+              "X-Simulator-Service": "logs",
+              "Content-Type": "application/x-amz-json-1.1",
+              "X-Amz-Target": "Logs_20140328.DescribeLogGroups",
+            },
+            body: '{"limit":50}',
+          };
+          
+          function fixture({ canSignOut = true } = {}) {
+            let signedIn = false;
+            const calls = [];
+            const session = {
+              async open() { calls.push("open"); signedIn = true; return true; },
+              async status() { calls.push("status"); return signedIn; },
+              async signOut() {
+                calls.push("sign-out");
+                if (canSignOut) signedIn = false;
+                return canSignOut;
+              },
+              async readLogs(action) { calls.push(action); return { logGroups: [] }; },
+              async close() { calls.push("close"); signedIn = false; },
+            };
+            return { calls, session };
+          }
+          
+          test("advertises only logs after the native session confirms login", async () => {
+            const { calls, session } = fixture();
+            const transport = createArm64ConsoleTransport(session);
+            assert.equal((await transport.request(capabilities)).status, 401);
+            assert.equal(await transport.open(), true);
+            const response = await transport.request(capabilities);
+            assert.equal(response.headers.get("X-Simulator-Authentication"), "required");
+            assert.deepEqual(await response.json(), {
+              principal: "fridge-participant", services: { logs: { console: true } },
+            });
+            assert.deepEqual(await (await transport.request("/", logGroupRequest)).json(), { logGroups: [] });
+            assert.deepEqual(calls, ["status", "open", "status", "status", "log-groups"]);
+          });
+          
+          test("sign-out acknowledges only native success and revokes reads", async () => {
+            const { session, calls } = fixture();
+            const transport = createArm64ConsoleTransport(session);
+            assert.equal(await transport.open(), true);
+            assert.equal((await transport.request(logout, { method: "POST" })).status, 204);
+            assert.equal((await transport.request("/", logGroupRequest)).status, 401);
+            await transport.close();
+            assert.deepEqual(calls, ["open", "sign-out", "status", "close"]);
+          });
+          
+          test("writes and unrelated paths never become guest commands", async () => {
+            const { calls, session } = fixture({ canSignOut: false });
+            const transport = createArm64ConsoleTransport(session);
+            await transport.open();
+            await assert.rejects(transport.request("/unrelated", { method: "GET" }), /only reads/);
+            await assert.rejects(transport.request("/", {
+              ...logGroupRequest,
+              headers: { ...logGroupRequest.headers, "X-Amz-Target": "Logs_20140328.CreateLogGroup" },
+            }), /only reads/);
+            assert.equal((await transport.request(logout, { method: "POST" })).status, 503);
+            assert.deepEqual(calls, ["open", "status", "status", "sign-out"]);
+          });
+          
+          test("an aborted call cannot send a new operation", async () => {
+            const { calls, session } = fixture();
+            const abort = new AbortController();
+            const transport = createArm64ConsoleTransport(session, { signal: abort.signal });
+            abort.abort();
+            await assert.rejects(transport.request(capabilities), { name: "AbortError" });
+            assert.deepEqual(calls, []);
+          });
+          
+          test("closing a frame drops an in-flight response and closes its session only once", async () => {
+            const { session, calls } = fixture();
+            let finishRead, enteredRead;
+            const entered = new Promise((resolve) => { enteredRead = resolve; });
+            session.readLogs = (action) => {
+              calls.push(action);
+              enteredRead();
+              return new Promise((resolve) => { finishRead = resolve; });
+            };
+            const transport = createArm64ConsoleTransport(session);
+            await transport.open();
+            const pending = transport.request("/", logGroupRequest);
+            await entered;
+            const closing = transport.close();
+            assert.equal(transport.close(), closing);
+            await closing;
+            finishRead({ logGroups: [] });
+            await assert.rejects(pending, { name: "AbortError" });
+            await assert.rejects(transport.open(), { name: "AbortError" });
+            await assert.rejects(transport.request(capabilities), { name: "AbortError" });
+            assert.deepEqual(calls, ["open", "status", "log-groups", "close"]);
+          });
+          TENKA_SOURCE
+          cat > "site/arm64-console-lifecycle.mjs" <<'TENKA_SOURCE'
+          import { createArm64ConsoleTransport } from "./arm64-console-transport.mjs";
+          
+          // A launcher for the stock console; only the frame loader knows about DOM and
+          // package assets. The guest factory supplies a participant connection, not a shell.
+          export function createArm64ConsoleLauncher({ openParticipantSession, mountFrame, notify, signal, lang }) {
+            const lifetime = new AbortController();
+            const launchSignal = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
+            let current, pending, closing;
+            const check = () => launchSignal.throwIfAborted();
+          
+            function dispose(attempt) {
+              if (!attempt) return;
+              return attempt.disposing ??= Promise.resolve().then(async () => {
+                try {
+                  await attempt.removeFrame?.();
+                } finally {
+                  await attempt.transport?.close();
+                }
+              });
+            }
+          
+            function open() {
+              if (launchSignal.aborted) return Promise.reject(launchSignal.reason);
+              if (pending) return pending;
+              pending = Promise.resolve().then(async () => {
+                if (current && !current.retired) {
+                  current.focus?.();
+                  return true;
+                }
+                const old = current;
+                current = undefined;
+                await dispose(old);
+                check();
+                const attempt = { retired: false };
+                const retire = (state) => {
+                  if (launchSignal.aborted || attempt.retired) return;
+                  attempt.retired = true;
+                  if (current === attempt) dispose(attempt).catch(() => undefined);
+                  notify(state);
+                };
+                notify("opening");
+                try {
+                  const session = await openParticipantSession();
+                  attempt.transport = createArm64ConsoleTransport(session, { signal: launchSignal, lang });
+                  check();
+                  if (!(await attempt.transport.open())) throw new Error("Participant session was not opened");
+                  const frame = await mountFrame({
+                    signal: launchSignal,
+                    request: attempt.transport.request,
+                    onAuthenticationRequired: () => retire("sign-in-required"),
+                    onSignedOut: () => retire("signed-out"),
+                  });
+                  attempt.removeFrame = frame.remove;
+                  attempt.focus = frame.focus;
+                  check();
+                  if (attempt.retired) {
+                    await dispose(attempt);
+                    return false;
+                  }
+                  current = attempt;
+                  attempt.focus?.();
+                  notify("opened");
+                  return true;
+                } catch (error) {
+                  if (current === attempt) current = undefined;
+                  await dispose(attempt).catch(() => undefined);
+                  check();
+                  notify("unavailable");
+                  throw error;
+                }
+              }).finally(() => { pending = undefined; });
+              return pending;
+            }
+          
+            function close() {
+              if (!closing) {
+                launchSignal.removeEventListener("abort", abort);
+                closing = Promise.resolve().then(async () => {
+                  await pending?.catch(() => undefined);
+                  const old = current;
+                  current = undefined;
+                  await dispose(old);
+                });
+                lifetime.abort();
+              }
+              return closing;
+            }
+          
+            const abort = () => { close().catch(() => undefined); };
+            launchSignal.addEventListener("abort", abort, { once: true });
+            return Object.freeze({ open, close });
+          }
+          TENKA_SOURCE
+          cat > "site/arm64-console-lifecycle.test.mjs" <<'TENKA_SOURCE'
+          import assert from "node:assert/strict";
+          import test from "node:test";
+          import { createArm64ConsoleLauncher } from "./arm64-console-lifecycle.mjs";
+          
+          function fixture(override = {}) {
+            const history = [];
+            const sessions = [];
+            const frames = [];
+            const launcher = createArm64ConsoleLauncher({
+              async openParticipantSession() {
+                const session = {
+                  open: async () => { history.push("login"); return true; },
+                  close: async () => { history.push("close connection"); },
+                };
+                sessions.push(session);
+                return session;
+              },
+              async mountFrame(callbacks) {
+                frames.push(callbacks);
+                return {
+                  focus() { history.push("focus"); },
+                  remove() { history.push("remove frame"); },
+                };
+              },
+              notify: (state) => history.push(state),
+              ...override,
+            });
+            return { history, sessions, frames, launcher };
+          }
+          
+          test("concurrent opens use one connection; opening again focuses the same native frame", async () => {
+            const { launcher, history, sessions, frames } = fixture();
+            const first = launcher.open();
+            assert.equal(launcher.open(), first);
+            assert.equal(await first, true);
+            assert.equal(await launcher.open(), true);
+            assert.equal(sessions.length, 1);
+            assert.equal(frames.length, 1);
+            await launcher.close();
+            assert.deepEqual(history, ["opening", "login", "focus", "opened", "focus", "remove frame", "close connection"]);
+          });
+          
+          test("stock logout retires the view; the next open starts a fresh connection", async () => {
+            const { launcher, history, sessions, frames } = fixture();
+            await launcher.open();
+            frames[0].onSignedOut();
+            await launcher.open();
+            assert.equal(sessions.length, 2);
+            assert.deepEqual(history.slice(4), ["signed-out", "remove frame", "close connection", "opening", "login", "focus", "opened"]);
+            await launcher.close();
+          });
+          
+          test("frame load failure closes the participant connection and does not lock out a retry", async () => {
+            let calls = 0;
+            const { launcher, history, sessions } = fixture({
+              async mountFrame() {
+                if (++calls === 1) throw new Error("missing package");
+                return { remove() {} };
+              },
+            });
+            await assert.rejects(launcher.open(), /missing package/);
+            assert.equal(await launcher.open(), true);
+            assert.equal(sessions.length, 2);
+            assert.deepEqual(history.slice(0, 4), ["opening", "login", "close connection", "unavailable"]);
+            await launcher.close();
+          });
+          
+          test("an aborted game removes even a late frame and discards its participant connection", async () => {
+            const abort = new AbortController();
+            let finishFrame, entered;
+            const enteredFrame = new Promise((resolve) => { entered = resolve; });
+            let removed = false;
+            const { launcher, history } = fixture({
+              signal: abort.signal,
+              mountFrame: () => new Promise((resolve) => { finishFrame = resolve; entered(); }),
+            });
+            const opening = launcher.open();
+            await enteredFrame;
+            abort.abort();
+            finishFrame({ remove() { removed = true; } });
+            await assert.rejects(opening, { name: "AbortError" });
+            await launcher.close();
+            assert.equal(removed, true);
+            assert.deepEqual(history, ["opening", "login", "close connection"]);
+          });
+          TENKA_SOURCE
+          cat > "site/arm64-console-frame.mjs" <<'TENKA_SOURCE'
+          import { createArm64ConsoleLauncher } from "./arm64-console-lifecycle.mjs";
+          
+          const frameURL = new URL("arm64-console.html", import.meta.url);
+          
+          // This is a trusted, packaged same-origin frame: separate DOM, CSS and
+          // navigation, not a sandbox for untrusted scripts. It receives no credentials.
+          export function mountParticipantConsole({ target, signal, openParticipantSession }) {
+            const doc = target.ownerDocument;
+            const ja = doc.documentElement.lang === "ja";
+            const say = (jp, en) => ja ? jp : en;
+            const status = doc.createElement("p");
+            status.setAttribute("role", "status");
+            status.hidden = true;
+            target.append(status);
+          
+            const launcher = createArm64ConsoleLauncher({
+              openParticipantSession,
+              signal,
+              lang: ja ? "ja" : "en",
+              mountFrame: (callbacks) => loadConsoleFrame(target, frameURL, callbacks, say),
+              notify(state) {
+                const messages = {
+                  opening: say("コンソールに接続しています…", "Connecting to the console…"),
+                  "signed-out": say("サインアウトしました。コンソールを開き直せます。", "Signed out. You can reopen the console."),
+                  "sign-in-required": say("接続が切れました。コンソールを開き直してください。", "Connection ended. Reopen the console to reconnect."),
+                  unavailable: say("コンソールを開けませんでした。もう一度お試しください。", "Could not open the console. Please try again."),
+                };
+                status.textContent = messages[state] ?? "";
+                status.hidden = state === "opened";
+              },
+            });
+          
+            return {
+              open: () => launcher.open().catch((error) => {
+                if (signal?.aborted) throw error;
+                return false;
+              }),
+              async close() {
+                try {
+                  await launcher.close();
+                } finally {
+                  status.remove();
+                }
               },
             };
-            const attached=wireArm64Terminal(term,pty,{onError: error=>resolveUid("IO "+String(error))});
-            Promise.resolve(pty.ended).then(result=>resolveUid("ENDED "+JSON.stringify(result)), error=>resolveUid("EXIT "+String(error)));
-            const timeoutId=setTimeout(()=>resolveUid(-1),30000);
-            send("printf '\\nARM64_ACTUAL_PTY_%s\\n' \"$(/usr/bin/id -u)\"\r");
-            const uid=await uidRead;clearTimeout(timeoutId);
-            const expectedUid=Number(await run("/usr/bin/id",["-u","practice"]));
-            if (!Number.isInteger(uid) || uid<=0 || uid!==expectedUid) throw Error("actual guest PTY result "+uid+"; terminal tail: "+JSON.stringify(board));
-            await attached.close();
-            stage("BROWSER_PRACTICE_PTY_NON_ROOT " + uid);
-            const deadline=performance.now()+120000;
-            const get=path=>vm.consoleBootstrap(path);
-            let root;
-            while (performance.now() < deadline) {
-              try { root=await get(paths[0]); break; } catch { await new Promise(ok=>setTimeout(ok,300)); }
-            }
-            if (root?.status !== 303) throw Error("expected stock console authentication redirect, got " + root?.status);
-            const location = new URL(root.headers.get("Location"), fixedOrigin);
-            if (location.origin !== fixedOrigin || location.pathname !== "/_simulator/login")
-              throw Error("unexpected authentication redirect path");
-            stage("READ_STOCK_LOGIN_WITH_AUTH_ENABLED");
-            const login=await get(location.pathname);
-            if (!login.ok || !(login.headers.get("Content-Type") || "").includes("text/html"))
-              throw Error("stock login HTML status " + login.status);
-            const page=await login.text();
-            const nonceMeta=/<meta name="editor-style-nonce" content="([A-Za-z0-9+/]{32})">/;
-            const matches=page.match(nonceMeta);
-            if (!matches || !login.headers.get("Content-Security-Policy")?.includes("'nonce-"+matches[1]+"'"))
-              throw Error("stock CSP nonce not bound to the bootstrap HTML");
-            const normalize=page.replace(nonceMeta,"");
-            const checksums=(await (await fetch("/console.sha256")).text()).trim().split(",");
-            const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
-            if (await hash(new TextEncoder().encode(normalize))!==checksums[0]) throw Error("stock console bootstrap HTML differs from pinned source");
-            for (const [i,path] of paths.slice(1).entries()){
-              const asset=await get(path);
-              if (!asset.ok || await hash(await asset.arrayBuffer())!==checksums[i+1])
-                throw Error("stock public bootstrap asset mismatch: "+path+" (status "+asset.status+")");
-            }
-            const service=await get("/_simulator/v1/capabilities");
-            if (service.status!==401 && service.status!==403) throw Error("unauthenticated protected API did not reject: " + service.status);
-            const core=globalThis;
-            const authPaths=new Map([
-              ["/_simulator/login","POST"],
-              ["/_simulator/logout","POST"],
-              ["/_simulator/v1/capabilities","GET"],["/_simulator/console/","GET"],
-            ]);
-            core.testGuestAuth=async ({path,method,cookie,body,hasOrigin})=>{
-              if(authPaths.get(path)!==method) throw Error("Unexpected test route");
-              const endpoint="127.0.0.1:4566";
-              if(typeof cookie!=="string" || !/^[\x20-\x7e]{0,2048}$/.test(cookie) || typeof body!=="string" || body.length>4096) throw Error("Invalid test request");
-              const payload=new TextEncoder().encode(method==="POST"?body:"");
-              const req=[method+" "+path+" HTTP/1.0","Host: "+endpoint,"Connection: close"];
-              if(cookie) req.push("Cookie: "+cookie);
-              if(hasOrigin) req.push("Origin: http://"+endpoint);
-              if(method==="POST") req.push("Content-Type: application/x-www-form-urlencoded","Content-Length: "+payload.length);
-              const request=new TextEncoder().encode(req.join("\r\n")+"\r\n\r\n");
-              const sock=await runningGuest.connect(4566);
-              const timer=setTimeout(()=>sock.close(),5000);
-              try {
-                const writer=sock.writable.getWriter();
-                await writer.write(request);
-                if(payload.length) await writer.write(payload);
-                writer.releaseLock();
-                const reader=sock.readable.getReader();
-                const decoder=new TextDecoder();
-                let text="", size=0;
-                while(true) {
-                  const part=await reader.read();
-                  if(part.done)break;
-                  size+=part.value.byteLength;
-                  if(size>4194304) throw Error("Oversize test HTTP response");
-                  text+=decoder.decode(part.value,{stream:true});
-                }
-                text+=decoder.decode();
-                const boundary=text.indexOf("\r\n\r\n");
-                if(boundary<0||boundary>16384) throw Error("Malformed test HTTP response");
-                const [line,...rawHeaders]=text.slice(0,boundary).split("\r\n");
-                const status=Number(/^HTTP\/1\.[01] ([1-5]\d{2})(?: |$)/.exec(line)?.[1]);
-                if(!Number.isInteger(status)) throw Error("Missing test HTTP status");
-                const cookies=rawHeaders.filter(v=>/^set-cookie: /i.test(v)).map(v=>v.slice(v.indexOf(":")+1).trim());
-                const header=n=>rawHeaders.find(v=>v.toLowerCase().startsWith(n+":"))?.split(":").slice(1).join(":").trim();
-                if(header("transfer-encoding")) throw Error("Unexpected chunked test response");
-                return {status,cookies,location:header("location"),type:header("content-type"),text:text.slice(boundary+4)};
-              } finally {clearTimeout(timer);sock.close();}
-            };
-            core.issueFixture=async (principal)=>{
-              if(!["proof-a","proof-b"].includes(principal)) throw Error("Invalid fixture");
-              const answer=await vm.command("/run/tenka-proof/issue-fixture",[principal],{user:"root"});
-              const token=answer.stdout.trim();
-              if(answer.exitCode!==0||!/^[0-9a-f]{64}$/.test(token)) throw Error("Scoped fixture issuance failed");
-              return token;
-            };
-            out.textContent=["PASS",arch,"Protected stock console redirects to byte-checked bootstrap HTML, JS and CSS","Protected capabilities status "+service.status].join("\n");
-          } catch(error) { out.textContent="FAIL "+(error.stack||error); }
-          JS
-          cat > harness.mjs <<'JS'
-          import { createServer } from "node:http";
-          import { statSync, createReadStream } from "node:fs";
-          import { chromium } from "playwright";
-          const allowed=new Set(["/index.html","/proof.mjs","/debian.erofs","/simulator-arm64","/issue-fixture","/console.sha256","/arm64-practice-runtime.mjs"]);
-          let controllerPage;
-          const authRoutes=new Map([["/_simulator/login","POST"],["/_simulator/logout","POST"],["/_simulator/v1/capabilities","GET"],["/_simulator/console/","GET"]]);
-          async function serveAuth(req,res,url){
-            if(!controllerPage||url.search||authRoutes.get(url.pathname)!==req.method || (req.headers.origin&&req.headers.origin!==origin) || req.headers["sec-fetch-site"]==="cross-site") {res.writeHead(403).end();return;}
-            let body="";
-            for await(const chunk of req){body+=chunk.toString("utf8");if(body.length>4096){res.writeHead(413).end();return;}}
-            const response=await controllerPage.evaluate(input=>globalThis.testGuestAuth(input),{
-              path:url.pathname,method:req.method,body,cookie:req.headers.cookie??"",hasOrigin:Boolean(req.headers.origin)
-            });
-            const h={"Cache-Control":"no-store"};
-            if(response.type) h["Content-Type"]=response.type;
-            if(response.cookies.length) h["Set-Cookie"]=response.cookies;
-            if(response.status===303){
-              const destination=new URL(response.location??"", "http://127.0.0.1:4566");
-              console.log("Guest login redirect evidence:", {locationPresent:!!response.location,fixedOrigin:destination.origin==="http://127.0.0.1:4566",consolePath:destination.pathname==="/_simulator/console/",query:!!destination.search,fragment:!!destination.hash,cookiePresent:response.cookies.length>0});
-              if(destination.origin!=="http://127.0.0.1:4566"||destination.pathname!=="/_simulator/console/"||destination.search||destination.hash){res.writeHead(502).end("unexpected guest login redirect");return;}
-              h.Location=destination.pathname;
-            }
-            res.writeHead(response.status,h).end(response.text);
           }
-          const server=createServer((req,res)=>{
-            if(req.url.startsWith("/_simulator/")) {
-              serveAuth(req,res,new URL(req.url,origin)).catch(()=>{if(!res.headersSent)res.writeHead(502);res.end();});
-              return;
+          
+          function loadConsoleFrame(target, url, { signal, ...callbacks }, say) {
+            signal.throwIfAborted();
+            const doc = target.ownerDocument;
+            const frame = doc.createElement("iframe");
+            frame.title = say("クラウドコンソール", "Cloud console");
+            frame.className = "practice-console-frame";
+            frame.referrerPolicy = "no-referrer";
+            frame.src = url.href;
+            return new Promise((resolve, reject) => {
+              const deadline = setTimeout(() => fail(new Error("Console assets did not load")), 15000);
+              function detach() {
+                clearTimeout(deadline);
+                signal.removeEventListener("abort", abort);
+                frame.removeEventListener("load", ready);
+                frame.removeEventListener("error", failed);
+              }
+              function fail(error) {
+                detach();
+                frame.remove();
+                reject(error);
+              }
+              function abort() { fail(signal.reason); }
+              function failed() { fail(new Error("Console assets could not load")); }
+              function ready() {
+                try {
+                  signal.throwIfAborted();
+                  const view = frame.contentWindow;
+                  // A redirect, blank response or missing module is an error, not a
+                  // reason to attach the participant connection to another document.
+                  if (!view || view.location.href !== url.href || typeof view.mountTenkaConsole !== "function") {
+                    throw new Error("Console frame is missing its verified entrypoint");
+                  }
+                  const unmount = view.mountTenkaConsole(callbacks, jaLanguage(doc));
+                  detach();
+                  resolve({
+                    focus: () => frame.focus(),
+                    remove() {
+                      try { unmount(); }
+                      finally { frame.remove(); }
+                    },
+                  });
+                } catch (error) {
+                  fail(error);
+                }
+              }
+              signal.addEventListener("abort", abort, { once: true });
+              frame.addEventListener("load", ready, { once: true });
+              frame.addEventListener("error", failed, { once: true });
+              target.append(frame);
+            });
+          }
+          
+          function jaLanguage(doc) {
+            return doc.documentElement.lang === "ja" ? "ja" : "en";
+          }
+          TENKA_SOURCE
+          cat > "site/arm64-console-entry.mjs" <<'TENKA_SOURCE'
+          import { mountSimulatorConsole } from "./embedded-console.js";
+          
+          if (window !== window.top && window.parent.location.origin === window.location.origin) {
+            Object.defineProperty(window, "mountTenkaConsole", {
+              value(callbacks, lang) {
+                document.documentElement.lang = lang === "ja" ? "ja" : "en";
+                return mountSimulatorConsole(document.getElementById("console"), {
+                  ...callbacks,
+                  readOnlyLogs: true,
+                  defaultRegion: "ap-northeast-1",
+                });
+              },
+            });
+          }
+          TENKA_SOURCE
+          cat > "site/arm64-console-session.mjs" <<'TENKA_SOURCE'
+          function decodeConsoleReply(packet, logKey) {
+            const value = JSON.parse(packet);
+            if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.ok !== "boolean") {
+              throw new Error("Invalid console session reply");
             }
-            if(req.url==="/console-auth-fixture.html"){res.writeHead(200,{"Content-Type":"text/html"}).end("<!doctype html><title>Isolated console auth proof</title>");return;}
-            const p=new URL(req.url,"http://127.0.0.1").pathname;
-            if(!allowed.has(p)&&!/^\/node_modules\/unkernel\/dist\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(p)){res.writeHead(404).end();return;}
-            const file="."+p;
-            let size; try{size=statSync(file).size;}catch{res.writeHead(404).end();return;}
-            const type=p.endsWith(".wasm")?"application/wasm":/\.(mjs|js)$/.test(p)?"text/javascript":p.endsWith(".html")?"text/html":"application/octet-stream";
-            const h={"Content-Type":type,"Accept-Ranges":"bytes","Cross-Origin-Opener-Policy":"same-origin","Cross-Origin-Embedder-Policy":"require-corp"};
-            let start=0,end=size-1,code=200;
-            if(req.headers.range){
-              const m=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
-              if(!m){res.writeHead(416).end();return;}
-              start=Number(m[1]);end=m[2]?Math.min(Number(m[2]),end):end;
-              if(start>end){res.writeHead(416).end();return;}
-              h["Content-Range"]="bytes "+start+"-"+end+"/"+size;code=206;
+            if (!logKey || !value.ok) {
+              if (Object.keys(value).length !== 1) throw new Error("Invalid console session reply");
+              return logKey ? null : value.ok;
             }
-            h["Content-Length"]=end-start+1;res.writeHead(code,h);
-            if(req.method==="HEAD"){res.end();return;}
-            createReadStream(file,{start,end}).pipe(res);
-          });
-          await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
-          const origin="http://127.0.0.1:"+server.address().port;
-          const browser=await chromium.launch();
-          const check=async (page)=>{
-            const contexts=await Promise.all([browser.newContext(),browser.newContext()]);
+            return decodeLogsReply(value, logKey);
+          }
+          
+          function decodeLogsReply(value, logKey) {
+            if (Object.keys(value).length !== 2 || !value.logs || !Array.isArray(value.logs[logKey])) {
+              throw new Error("Invalid console log response");
+            }
+            if (Object.keys(value.logs).length !== 1) throw new Error("Invalid console log response");
+            return value.logs;
+          }
+          
+          // This is a private unkernel pipe, not a browser cookie store or network
+          // proxy. The guest's native login accepts or rejects the participant. Only
+          // auth results and scoped log data come back. Never a Cookie or token.
+          export function bindArm64ConsoleSession(process, { signal } = {}) {
+            signal?.throwIfAborted();
+            const input = process.stdin.getWriter();
+            const output = process.stdout.getReader();
+            const encoder = new TextEncoder();
+            const decoder = new TextDecoder("utf-8", { fatal: true });
+            let waiting = Promise.resolve();
+            let partial = "";
+            let closed;
+            const onAbort = () => { close().catch(() => undefined); };
+            signal?.addEventListener("abort", onAbort, { once: true });
+            process.stderr.cancel().catch(() => undefined);
+          
+            function close() {
+              if (!closed) {
+                signal?.removeEventListener("abort", onAbort);
+                closed = Promise.allSettled([output.cancel(), input.abort()]).then(() => undefined);
+              }
+              return closed;
+            }
+          
+            async function readReply(logs) {
+              const max = logs ? 256 * 1024 : 128;
+              for (;;) {
+                const newline = partial.indexOf("\n");
+                if (newline !== -1) {
+                  if (newline > max) throw new Error("Invalid console session reply");
+                  const packet = partial.slice(0, newline);
+                  partial = partial.slice(newline + 1);
+                  return decodeConsoleReply(packet, logs);
+                }
+                const { value, done } = await output.read();
+                if (done) throw new Error("Console session ended");
+                partial += decoder.decode(value, { stream: true });
+                if (partial.length > max) throw new Error("Invalid console session reply");
+              }
+            }
+          
+            function request(action, logs) {
+              const task = waiting.then(async () => {
+                signal?.throwIfAborted();
+                if (closed) throw new Error("Console session ended");
+                try {
+                  await input.write(encoder.encode(JSON.stringify({ action }) + "\n"));
+                  return await readReply(logs);
+                } catch {
+                  await close();
+                  throw new Error("Could not verify the participant console session");
+                }
+              });
+              waiting = task.catch(() => undefined);
+              return task;
+            }
+          
+            return {
+              open: () => request("open"),
+              status: () => request("status"),
+              signOut: () => request("sign-out"),
+              readLogs(kind) {
+                const key = { "log-groups": "logGroups", "log-streams": "logStreams", "log-app": "events", "log-changes": "events" };
+                if (!Object.hasOwn(key, kind)) return Promise.reject(new TypeError("Unknown console log read"));
+                return request(kind, key[kind]);
+              },
+              close,
+            };
+          }
+          TENKA_SOURCE
+          cat > "site/arm64-console-logs-request.mjs" <<'TENKA_SOURCE'
+          const region = "ap-northeast-1";
+          const group = "/tenkacloud/keep-it-cold";
+          
+          function scopeOf(path, options) {
+            if (path !== "/" || options.method !== "POST" || typeof options.body !== "string"
+                || options.body.length > 512) return null;
+            const headers = new Headers(options.headers);
+            if (headers.get("X-Simulator-Region") !== region || headers.get("X-Simulator-Service") !== "logs"
+                || headers.get("Content-Type") !== "application/x-amz-json-1.1") return null;
+          
+            let body;
             try {
-              const clients=await Promise.all(contexts.map(c=>c.newPage()));
-              for(const client of clients) await client.goto(origin+"/console-auth-fixture.html");
-              const cap="/_simulator/v1/capabilities";
-              const fetchStatus=(client,path,method="GET",token)=>client.evaluate(async ({path,method,token})=>{
-                const options=token?{method,body:new URLSearchParams({token})}:{method};
-                const response=await fetch(path,options);
-                return response.status;
-              },{path,method,token});
-              const assertStatus=async (expected,...args)=>{const actual=await fetchStatus(...args);if(actual!==expected)throw Error(args[1]+" status "+actual+" expected "+expected);};
-              const [one,two]=clients;
-              await assertStatus(401,one,cap);
-              await assertStatus(401,two,cap);
-              const signIn=async (client,ctx,name)=>{
-                const token=await page.evaluate(v=>globalThis.issueFixture(v),name);
-                const redirect=client.waitForResponse(r=>new URL(r.url()).pathname==="/_simulator/login"&&r.request().method()==="POST");
-                await assertStatus(200,client,"/_simulator/login","POST",token);
-                if((await redirect).status()!==303)throw Error("Native login redirect missing");
-                const cookies=await ctx.cookies(origin);
-                if(!cookies.some(x=>x.name.startsWith("tcsim_")&&x.httpOnly&&x.sameSite==="Strict"))throw Error("Native session cookie attributes missing");
+              body = JSON.parse(options.body);
+            } catch {
+              return null;
+            }
+            if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+            switch (headers.get("X-Amz-Target")) {
+              case "Logs_20140328.DescribeLogGroups":
+                return Object.keys(body).length === 1 && body.limit === 50 ? "log-groups" : null;
+              case "Logs_20140328.DescribeLogStreams":
+                return Object.keys(body).length === 2 && body.logGroupName === group && body.limit === 50
+                  ? "log-streams" : null;
+              case "Logs_20140328.GetLogEvents":
+                if (Object.keys(body).length !== 4 || body.logGroupName !== group
+                    || body.limit !== 100 || body.startFromHead !== true) return null;
+                if (body.logStreamName === "app.log") return "log-app";
+                return body.logStreamName === "aws-changes.log" ? "log-changes" : null;
+              default:
+                return null;
+            }
+          }
+          
+          // The stock console's CloudWatch view can supply its ordinary request options.
+          // This adapter never forwards a URL, headers, body, or credentials to the VM;
+          // only an already-scoped read action can cross the private participant pipe.
+          export function createArm64LogsRequest(session, { signal, lang = "en" } = {}) {
+            const message = (ja, en) => lang === "ja" ? ja : en;
+            return async (path, options = {}) => {
+              const checkAbort = () => {
+                signal?.throwIfAborted();
+                options.signal?.throwIfAborted();
               };
-              await signIn(one,contexts[0],"proof-a");
-              await assertStatus(200,one,cap);
-              await assertStatus(401,two,cap);
-              await signIn(two,contexts[1],"proof-b");
-              await assertStatus(200,two,cap);
-              await assertStatus(204,one,"/_simulator/logout","POST");
-              await assertStatus(401,one,cap);
-              await assertStatus(200,two,cap);
-              console.log("PASS scoped native login, HttpOnly cookie, independent contexts and selective logout");
-            } finally { await Promise.all(contexts.map(c=>c.close())); }
-          };
-
+              checkAbort();
+              const action = scopeOf(path, options);
+              if (!action) throw new Error(message("この画面では演習ログの閲覧だけができます。", "This view only reads the exercise logs."));
+              const page = await session.readLogs(action);
+              checkAbort();
+              if (!page) throw new Error(message("演習ログを取得できません。", "The exercise logs are unavailable."));
+              return Response.json(page);
+            };
+          }
+          TENKA_SOURCE
+          cat > "site/arm64-console.html" <<'TENKA_SOURCE'
+          <!doctype html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+          <title>TenkaCloud Simulator</title>
+          <link rel="stylesheet" href="./embedded-console.css">
+          <script type="module" src="./arm64-console-entry.mjs"></script>
+          </head>
+          <body>
+          <div id="console"></div>
+          </body>
+          </html>
+          TENKA_SOURCE
+          cat > "site/arm64-practice-runtime.mjs" <<'TENKA_SOURCE'
+          import { bindArm64ConsoleSession } from "./arm64-console-session.mjs";
+          
+          // The game owns this single browser-local Linux instance. Callers pass the
+          // verified guest payload; browser network access is not passed to the guest.
+          const loopback = "http://127.0.0.1:4566";
+          const bootstrapPaths = new Set([
+            "/_simulator/console/",
+            "/_simulator/login",
+            "/_simulator/console/app.js",
+            "/_simulator/console/app.css",
+            "/_simulator/v1/capabilities",
+          ]);
+          const fileName = /^[a-z0-9][a-z0-9._-]*$/;
+          
+          async function closeChild(child) {
+            await child.close();
+          }
+          
+          export async function startArm64Guest({
+            createKernel,
+            distro,
+            files,
+            signal,
+            memoryMiB = 768,
+            onKernelOutput = () => undefined,
+          }) {
+            if (typeof createKernel !== "function" || !distro || !files || !Number.isSafeInteger(memoryMiB) || memoryMiB < 256) {
+              throw new TypeError("Expected an ARM64 kernel, verified distro and guest assets");
+            }
+            const payload = Object.create(null);
+            for (const [name, bytes] of Object.entries(files)) {
+              if (!fileName.test(name) || !(bytes instanceof Uint8Array)) throw new TypeError("Invalid ARM64 guest asset");
+              payload[name] = bytes;
+            }
+          
+            const cancel = new AbortController();
+            signal?.throwIfAborted();
+            let guest;
+            let ready = false;
+            let ended = false;
+            const upstreamAbort = () => {
+              cancel.abort(signal?.reason);
+              // During startup the catch below owns the possibly still pending guest.
+              // After handoff, canceling the game must also close the live guest.
+              if (ready) stop().catch(() => undefined);
+            };
+            signal?.addEventListener("abort", upstreamAbort, { once: true });
+            const sockets = new Set();
+            let stopResult;
+            const stop = () => {
+              if (stopResult) return stopResult;
+              ended = true;
+              cancel.abort();
+              signal?.removeEventListener("abort", upstreamAbort);
+              stopResult = (async () => {
+                try {
+                  await Promise.allSettled([...sockets].map(closeChild));
+                  sockets.clear();
+                  await guest?.stop();
+                } finally {
+                  cancel.abort();
+                }
+              })();
+              return stopResult;
+            };
+            const ensureActive = () => {
+              if (ended) throw new Error("ARM64 guest has stopped");
+              cancel.signal.throwIfAborted();
+            };
+            async function command(file, args = [], options) {
+              ensureActive();
+              const result = await guest.exec(file, args, options);
+              ensureActive();
+              return result;
+            }
+            async function terminal({ cols, rows, cwd = "/home/practice" }) {
+              ensureActive();
+              // The SDK's default PS1 uses Bash escapes, which Debian's /bin/sh prints literally.
+              const child = await guest.spawn("/usr/bin/env", ["PS1=$ ", "TERM=xterm-256color", "/bin/sh", "-i"], {
+                user: "practice", cwd, cols, rows,
+              });
+              if (ended || cancel.signal.aborted) {
+                await child.close();
+                ensureActive();
+              }
+              sockets.add(child);
+              const forget = () => sockets.delete(child);
+              Promise.resolve(child.ended).then(forget, forget);
+              return child;
+            }
+            // The simulator and the player have different OS accounts. Runtime binaries
+            // and the server token live in the simulator's private home, not the PTY's.
+            let simulatorStart;
+            function startSimulator() {
+              ensureActive();
+              if (!simulatorStart) simulatorStart = launchSimulator();
+              return simulatorStart;
+            }
+            async function launchSimulator() {
+              ensureActive();
+              const bytes = payload.simulator;
+              if (!bytes || bytes.length < 64 || bytes[0] !== 0x7f || bytes[1] !== 0x45 ||
+                  bytes[2] !== 0x4c || bytes[3] !== 0x46 || bytes[4] !== 2 || bytes[5] !== 1 ||
+                  bytes[18] !== 183 || bytes[19] !== 0) {
+                throw new Error("Missing trusted ARM64 Simulator executable");
+              }
+              const home = "/home/simhost";
+              const executable = home + "/simulator";
+              const checked = async (file, args) => {
+                const result = await command(file, args, { user: "root" });
+                if (result.exitCode !== 0) throw new Error("Could not prepare the private Simulator runtime");
+              };
+              await checked("/usr/sbin/useradd", ["--create-home", "--shell", "/usr/sbin/nologin", "simhost"]);
+              await checked("/usr/bin/chmod", ["0700", home]);
+              await checked("/usr/bin/install", ["-m", "0500", "-o", "simhost", "/mnt/tenka-practice/simulator", executable]);
+              const process = await guest.spawn(
+                "/usr/bin/env",
+                ["GOMAXPROCS=1", "GOMEMLIMIT=350MiB", executable, "--listen", "127.0.0.1:4566",
+                  "--state", ":memory:", "--token-file", home + "/server-token"],
+                { user: "simhost", cwd: home, cols: 80, rows: 24 },
+              );
+              if (ended || cancel.signal.aborted) {
+                await process.close();
+                ensureActive();
+              }
+              sockets.add(process);
+              const dispose = () => sockets.delete(process);
+              Promise.resolve(process.ended).then(dispose, dispose);
+              // Keep child output drained; never export its privileged startup output
+              // or secrets to the player terminal.
+              process.output.pipeTo(new WritableStream({ write() { return undefined; } }), {
+                signal: cancel.signal,
+              }).catch(() => undefined);
+            }
+            try {
+              guest = await createKernel({
+                distro,
+                signal: cancel.signal,
+                memoryMiB,
+                mounts: { "/mnt/tenka-practice": payload },
+              });
+              ensureActive();
+              guest.onOutput(onKernelOutput);
+              const arch = await command("uname", ["-m"]);
+              const bits = await command("getconf", ["LONG_BIT"]);
+              if (arch.exitCode || bits.exitCode || arch.stdout.trim() !== "aarch64" || bits.stdout.trim() !== "64") {
+                throw new Error("Unexpected practice Linux architecture");
+              }
+            } catch (error) {
+              await stop().catch(() => undefined);
+              throw error;
+            }
+          
+            ready = true;
+            let consoleSessionStart;
+            function openConsoleSession() {
+              ensureActive();
+              if (consoleSessionStart) return consoleSessionStart;
+              const starting = (async () => {
+                const helper = "/home/simhost/browser-console-session";
+                const result = await command("/usr/bin/install", [
+                  "-m", "0500", "-o", "simhost", "/mnt/tenka-practice/console-op", helper,
+                ], { user: "root" });
+                if (result.exitCode !== 0) throw new Error("Could not install native console session support");
+                ensureActive();
+                // No shell or browser-selected principal. Each new connection gets
+                // its own private pipe and guest-side cookie jar.
+                const child = await guest.spawn(helper, ["--arm64-practice-console"], {
+                  user: "simhost", cwd: "/home/simhost", pty: false,
+                });
+                let wire;
+                try {
+                  ensureActive();
+                  wire = bindArm64ConsoleSession(child, { signal: cancel.signal });
+                } catch (error) {
+                  await child.close();
+                  throw error;
+                }
+                let closing;
+                const forget = () => {
+                  sockets.delete(connection);
+                  if (consoleSessionStart === starting) consoleSessionStart = undefined;
+                };
+                const connection = {
+                  ...wire,
+                  close() {
+                    closing ??= Promise.allSettled([
+                      Promise.resolve().then(() => wire.close()),
+                      Promise.resolve().then(() => child.close()),
+                    ]).then((results) => {
+                      forget();
+                      const childResult = results[1];
+                      if (childResult.status === "rejected") throw childResult.reason;
+                    });
+                    return closing;
+                  },
+                };
+                sockets.add(connection);
+                const ended = () => {
+                  if (!closing) wire.close().finally(forget).catch(() => undefined);
+                };
+                Promise.resolve(child.ended).then(ended, ended);
+                return connection;
+              })();
+              consoleSessionStart = starting;
+              starting.catch(() => {
+                if (consoleSessionStart === starting) consoleSessionStart = undefined;
+              });
+              return starting;
+            }
+            return {
+              command,
+              terminal,
+              startSimulator,
+              openConsoleSession,
+              stop,
+              // This public-bootstrap evidence is read-only. Authenticated project
+              // routes will be connected by a separate session-bound transport.
+              consoleBootstrap(path) {
+                ensureActive();
+                if (!bootstrapPaths.has(path)) throw new TypeError("Unknown stock console bootstrap route");
+                return guest.fetch(loopback + path, { method: "GET" });
+              },
+            };
+          }
+          
+          // Hand bytes between the ordinary xterm UI and the guest's real PTY. There is
+          // no command parser here. Each attach owns its handlers and can be closed.
+          export function wireArm64Terminal(terminal, pty, { onError = () => undefined } = {}) {
+            const abort = new AbortController();
+            const encode = new TextEncoder();
+            let commands = Promise.resolve();
+            let closeResult;
+            const operation = (run) => {
+              commands = commands.then(() => {
+                if (!abort.signal.aborted) return run();
+              }).catch((error) => {
+                if (!abort.signal.aborted) onError(error);
+              });
+            };
+            const input = terminal.onData((text) => operation(() => pty.write(encode.encode(text))));
+            const resize = terminal.onResize(({ cols, rows }) => operation(() => pty.resize(cols, rows)));
+            const output = pty.output.pipeTo(new WritableStream({
+              write(bytes) {
+                return new Promise((done) => {
+                  const complete = () => {
+                    abort.signal.removeEventListener("abort", complete);
+                    done();
+                  };
+                  if (abort.signal.aborted) complete();
+                  else {
+                    abort.signal.addEventListener("abort", complete, { once: true });
+                    terminal.write(bytes, complete);
+                  }
+                });
+              },
+            }), { signal: abort.signal }).catch((error) => {
+              if (!abort.signal.aborted) onError(error);
+            });
+          
+            function close() {
+              if (!closeResult) {
+                input.dispose();
+                resize.dispose();
+                abort.abort();
+                closeResult = Promise.resolve().then(() => pty.close());
+              }
+              return closeResult;
+            }
+            return { close, output };
+          }
+          TENKA_SOURCE
+          cat > "site/arm64-practice-runtime.test.mjs" <<'TENKA_SOURCE'
+          import assert from "node:assert/strict";
+          import test from "node:test";
+          import { startArm64Guest, wireArm64Terminal } from "./arm64-practice-runtime.mjs";
+          
+          function fixture() {
+            const calls = [];
+            let closeChild;
+            const ended = new Promise(resolve => { closeChild = resolve; });
+            const child = { ended, output: new ReadableStream(), close() { calls.push(["terminal.close"]); closeChild(); } };
+            const guest = {
+              onOutput(fn) { calls.push(["output", fn]); },
+              async exec(file, args, options) {
+                calls.push(["exec", file, args, options]);
+                return { exitCode: 0, stdout: file === "uname" ? "aarch64\n" : "64\n" };
+              },
+              async spawn(file, args, options) { calls.push(["spawn", file, args, options]); return child; },
+              fetch(url, init) { calls.push(["fetch", url, init]); return Promise.resolve(new Response("sandbox")); },
+              stop() { calls.push(["stop"]); },
+            };
+            const input = {
+              distro: "/assets/debian.erofs",
+              files: { simulator: new Uint8Array([1, 2, 3]) },
+              async createKernel(options) { calls.push(["launch", options]); return guest; },
+            };
+            return { calls, guest, input };
+          }
+          
+          test("starts a real-runtime interface only with a 64-bit ARM guest contract", async () => {
+            const { calls, input } = fixture();
+            const sandbox = await startArm64Guest(input);
+            assert.deepEqual(calls.filter(x => x[0] === "exec").map(x => x.slice(1,3)), [
+              ["uname", ["-m"]],
+              ["getconf", ["LONG_BIT"]],
+            ]);
+            const [{ 1: options }] = calls.filter(x => x[0] === "launch");
+            assert.equal("network" in options, false);
+            assert.equal("net" in options, false);
+            assert.deepEqual(Object.keys(options.mounts), ["/mnt/tenka-practice"]);
+            await sandbox.terminal({ cols: 100, rows: 30 });
+            assert.deepEqual(calls.at(-1), [
+              "spawn", "/usr/bin/env", ["PS1=$ ", "TERM=xterm-256color", "/bin/sh", "-i"],
+              { user: "practice", cwd: "/home/practice", cols:100, rows:30 },
+            ]);
+            await Promise.all([sandbox.stop(),sandbox.stop()]);
+            assert.equal(calls.filter(x => x[0] === "stop").length, 1);
+            assert.equal(calls.filter(x => x[0] === "terminal.close").length, 1);
+            await assert.rejects(() => sandbox.command("pwd"), /has stopped/);
+          });
+          
+          test("non-ARM64 or aborted startup cannot become a ready game", async () => {
+            const { calls, guest, input } = fixture();
+            guest.exec = async () => ({ exitCode: 0, stdout: "i386\n" });
+            await assert.rejects(() => startArm64Guest(input), /Unexpected practice Linux architecture/);
+            assert.equal(calls.at(-1)[0], "stop");
+            const ctrl = new AbortController();
+            ctrl.abort();
+            const unused = fixture();
+            await assert.rejects(() => startArm64Guest({ ...unused.input, signal: ctrl.signal }), {name:"AbortError"});
+            assert.equal(unused.calls.length, 0);
+          });
+          
+          test("the stock bootstrap adapter has a fixed guest-only read origin", async () => {
+            const { input, calls } = fixture();
+            const sandbox = await startArm64Guest(input);
+            await sandbox.consoleBootstrap("/_simulator/console/");
+            assert.deepEqual(calls.at(-1), ["fetch", "http://127.0.0.1:4566/_simulator/console/", {method:"GET"}]);
+            for (const path of ["/", "/_simulator/logout", "https://example.invalid", "/_simulator/console/?p=x"]) {
+              assert.throws(() => sandbox.consoleBootstrap(path), /Unknown stock console bootstrap route/);
+            }
+            await sandbox.stop();
+          });
+          
+          test("an invalid mount path never reaches the kernel", async () => {
+            const {input,calls} = fixture();
+            await assert.rejects(() => startArm64Guest({ ...input, files: { "../local": new Uint8Array() } }), /Invalid ARM64 guest asset/);
+            assert.equal(calls.length, 0);
+          });
+          
+          test("the visible terminal sends UTF-8 bytes and window size to the real PTY interface", async () => {
+            let onInput, onResize, push;
+            const actions = [];
+            const terminal = {
+              onData(fn) { onInput = fn; return { dispose: () => actions.push(["input disposed"]) }; },
+              onResize(fn) { onResize = fn; return { dispose: () => actions.push(["resize disposed"]) }; },
+              write(bytes, done) { actions.push(["guest output", new TextDecoder().decode(bytes)]); done(); },
+            };
+            const pty = {
+              output: new ReadableStream({ start(ctrl) { push = ctrl; } }),
+              async write(bytes) { actions.push(["guest input", new TextDecoder().decode(bytes)]); },
+              async resize(cols, rows) { actions.push(["guest resize", cols, rows]); },
+              close() { actions.push(["guest closed"]); },
+            };
+            const wire = wireArm64Terminal(terminal, pty);
+            onInput("温度\n");
+            onResize({ cols: 90, rows: 27 });
+            push.enqueue(new TextEncoder().encode("4℃"));
+            push.close();
+            await wire.output;
+            assert.deepEqual(actions.filter(x => x[0] === "guest input" || x[0] === "guest resize"), [
+              ["guest input", "温度\n"], ["guest resize", 90, 27],
+            ]);
+            assert.deepEqual(actions.filter(x => x[0] === "guest output"), [["guest output", "4℃"]]);
+            await Promise.all([wire.close(), wire.close()]);
+            onInput("stale input");
+            await Promise.resolve();
+            assert.equal(actions.filter(x => x[0] === "guest input").length, 1);
+            assert.deepEqual(actions.slice(-3), [["input disposed"], ["resize disposed"], ["guest closed"]]);
+          });
+          
+          test("closing an old session unblocks output even after xterm stopped servicing writes", {timeout:2000}, async () => {
+            let outputWritten;
+            const pending = new Promise(resolve => { outputWritten = resolve; });
+            const pty = {
+              output: new ReadableStream({ start(ctrl) { ctrl.enqueue(new Uint8Array([65])); } }),
+              close: () => undefined,
+            };
+            const terminal = {
+              onData() { return { dispose: () => undefined }; },
+              onResize() { return { dispose: () => undefined }; },
+              write() { outputWritten(); },
+            };
+            const wire = wireArm64Terminal(terminal, pty);
+            await pending;
+            await wire.close();
+            await wire.output;
+          });
+          
+          test("the real Simulator starts once under another unprivileged account", async () => {
+            const { calls, input } = fixture();
+            const elf = new Uint8Array(64);
+            elf.set([0x7f, 0x45, 0x4c, 0x46, 2, 1]);
+            elf[18] = 183;
+            const sandbox = await startArm64Guest({ ...input, files: { simulator: elf } });
+            await Promise.all([sandbox.startSimulator(), sandbox.startSimulator()]);
+            const launches = calls.filter(([op]) => op === "spawn");
+            assert.equal(launches.length, 1);
+            const [[, executable, args, options]] = launches;
+            assert.equal(executable, "/usr/bin/env");
+            assert.equal(options.user, "simhost");
+            assert.ok(args.includes("127.0.0.1:4566"));
+            assert.ok(!args.includes("--unsafe-no-auth"));
+            assert.ok(calls.some(([op, name, params]) => op === "exec" && name === "/usr/bin/chmod" && params[0] === "0700"));
+            await sandbox.stop();
+            assert.throws(() => sandbox.startSimulator(), /has stopped/);
+          });
+          
+          test("the Simulator is not launched from a payload with a different ELF machine", async () => {
+            const { calls, input } = fixture();
+            const sandbox = await startArm64Guest(input);
+            await assert.rejects(sandbox.startSimulator(), /trusted ARM64 Simulator executable/);
+            assert.ok(!calls.some(([op]) => op === "spawn"));
+            await sandbox.stop();
+          });
+          
+          test("aborting a live game closes the terminal and guest without a separate stop call", async () => {
+            const { calls, input } = fixture();
+            const controller = new AbortController();
+            const sandbox = await startArm64Guest({ ...input, signal: controller.signal });
+            await sandbox.terminal({ cols: 80, rows: 25 });
+            controller.abort();
+            await assert.rejects(() => sandbox.command("pwd"), /has stopped/);
+            await sandbox.stop();
+            assert.deepEqual(calls.filter(([name]) => ["terminal.close", "stop"].includes(name)), [
+              ["terminal.close"], ["stop"],
+            ]);
+          });
+          
+          test("a kernel that returns after cancellation is closed before probing the guest", async () => {
+            const { calls, guest, input } = fixture();
+            const controller = new AbortController();
+            let finish;
+            const kernel = new Promise(resolve => { finish = resolve; });
+            const starting = startArm64Guest({ ...input, signal: controller.signal, createKernel: () => kernel });
+            controller.abort();
+            finish(guest);
+            await assert.rejects(starting, { name: "AbortError" });
+            assert.deepEqual(calls, [["stop"]]);
+          });
+          
+          test("the arm64 console launches one private participant-only auth pipe until the console is closed", async () => {
+            const { calls, guest, input } = fixture();
+            const encoder = new TextEncoder();
+            guest.spawn = async (file, args, options) => {
+              calls.push(["spawn", file, args, options]);
+              let replies;
+              return {
+              ended: new Promise(() => { /* remains active until stopped */ }),
+              async close() { calls.push(["console.close"]); },
+              stdin: new WritableStream({
+                write(chunk) {
+                  const message = JSON.parse(new TextDecoder().decode(chunk));
+                  assert.equal(message.action, "status");
+                  replies.enqueue(encoder.encode('{"ok":false}\n'));
+                },
+              }),
+              stdout: new ReadableStream({ start(controller) { replies = controller; } }),
+              stderr: new ReadableStream(),
+              };
+            };
+            const sandbox = await startArm64Guest(input);
+            const [a, b] = await Promise.all([sandbox.openConsoleSession(), sandbox.openConsoleSession()]);
+            assert.equal(a, b);
+            assert.deepEqual(calls.filter(([tag]) => tag === "spawn"), [[
+              "spawn", "/home/simhost/browser-console-session", ["--arm64-practice-console"],
+              { user: "simhost", cwd: "/home/simhost", pty: false },
+            ]]);
+            assert.equal(await a.status(), false);
+            await a.close();
+            const next = await sandbox.openConsoleSession();
+            assert.notEqual(next, a);
+            assert.equal(await next.status(), false);
+            await sandbox.stop();
+            await assert.rejects(next.status(), { name: "AbortError" });
+            assert.equal(calls.filter(([tag]) => tag === "spawn").length, 2);
+            assert.equal(calls.filter(([tag]) => tag === "console.close").length, 2);
+          });
+          TENKA_SOURCE
+          node --test site/*.test.mjs
+          rm site/*.test.mjs
+          cat > site/index.html <<'HTML'
+          <!doctype html><html lang="en"><meta charset="utf-8"><title>ARM64 participant console</title>
+          <style>iframe{width:100%;height:84vh;border:0}</style>
+          <button id="open" disabled>Open console</button><button id="stop" disabled>End attempt</button>
+          <p role="status" id="result">Starting</p><section id="target"></section>
+          <script src="./verify-guest.mjs" type="module"></script>
+          </html>
+          HTML
+          cat > site/verify-guest.mjs <<'JS'
+          import { createKernel } from "./sdk/web.mjs";
+          import { startArm64Guest } from "./arm64-practice-runtime.mjs";
+          import { prepareArm64Workspace } from "./arm64-practice-workspace.mjs";
+          import { bootstrapArm64Exercise } from "./arm64-exercise-bootstrap.mjs";
+          import { mountParticipantConsole } from "./arm64-console-frame.mjs";
+          const result = document.querySelector("#result");
+          const open = document.querySelector("#open");
+          const stop = document.querySelector("#stop");
+          const abort = new AbortController();
+          let guest, consoleView;
           try {
-            const page=await browser.newPage();
-            controllerPage=page;
-            await page.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
-            page.on("console",m=>console.log("Browser:",m.text()));
-            page.on("pageerror",e=>console.error(e));
-            await page.goto(origin+"/index.html");
-            try {await page.waitForFunction(()=>/^(PASS|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:180000});}
-            catch(e){console.error("Last stage",await page.locator("#result").innerText({timeout:2000}));throw e;}
-            const result=await page.locator("#result").innerText();console.log(result);
-            if(!result.startsWith("PASS\n")) throw Error("Browser stock simulator proof failed");
-            await check(page);
-          } finally {await browser.close();server.close();}
+            const assetNames = ["simulator-arm64", "starter-controller.py", "guest-seed", "console-op"];
+            const files = {};
+            for (const name of assetNames) {
+              const response = await fetch("./" + name, { redirect: "error", signal: abort.signal });
+              if (!response.ok) throw new Error("Missing asset: " + name);
+              files[name === "simulator-arm64" ? "simulator" : name] = new Uint8Array(await response.arrayBuffer());
+            }
+            result.textContent = "Booting aarch64";
+            guest = await startArm64Guest({ createKernel, distro: "/debian.erofs", files, signal: abort.signal });
+            await prepareArm64Workspace(guest, abort.signal);
+            result.textContent = "Initializing native Simulator";
+            await bootstrapArm64Exercise(guest, { signal: abort.signal, retries: 240 });
+            const sample = await guest.command("/usr/bin/grep", ["-q", "setpoint changed to 70 C", "/home/practice/fridge/logs/app.log"], { user: "practice" });
+            if (sample.exitCode !== 0) throw new Error("Missing native exercise log");
+            consoleView = mountParticipantConsole({
+              target: document.querySelector("#target"),
+              signal: abort.signal,
+              openParticipantSession: guest.openConsoleSession,
+            });
+            open.addEventListener("click", () => consoleView.open());
+            stop.addEventListener("click", async () => {
+              open.disabled = true;
+              await consoleView.close();
+              abort.abort();
+              await guest.stop();
+              result.textContent = "Attempt ended";
+            });
+            result.textContent = "ARM64 guest ready";
+            open.disabled = false;
+            stop.disabled = false;
+          } catch (error) {
+            result.textContent = "FAIL " + error.message;
+            abort.abort();
+          }
           JS
-          timeout 240 node harness.mjs
+          cat > run.mjs <<'JS'
+          import assert from "node:assert/strict";
+          import { createServer } from "node:http";
+          import { createReadStream, statSync } from "node:fs";
+          import { chromium } from "playwright";
+          const root = new URL("./site/", import.meta.url);
+          const allowed = new Set(["index.html", "debian.erofs", "verify-guest.mjs", "simulator-arm64", "starter-controller.py", "guest-seed", "console-op",
+            "arm64-practice-runtime.mjs", "arm64-practice-workspace.mjs", "arm64-exercise-bootstrap.mjs", "arm64-console.html", "arm64-console-session.mjs",
+            "arm64-console-entry.mjs", "arm64-console-frame.mjs", "arm64-console-lifecycle.mjs", "arm64-console-transport.mjs", "arm64-console-logs-request.mjs",
+            "embedded-console.js", "embedded-console.css"]);
+          const server = createServer((req, res) => {
+            const requested = new URL(req.url, "http://127.0.0.1");
+            const path = requested.pathname.slice(1) || "index.html";
+            if (!["GET", "HEAD"].includes(req.method) || (!allowed.has(path) && !/^sdk\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(path))) {
+              return res.writeHead(404).end();
+            }
+            const file = new URL(path, root);
+            let size;
+            try { size = statSync(file).size; } catch { return res.writeHead(404).end(); }
+            const type = path.endsWith(".html") ? "text/html; charset=utf-8"
+              : /\.m?js$/.test(path) ? "text/javascript; charset=utf-8"
+              : path.endsWith(".css") ? "text/css; charset=utf-8"
+              : path.endsWith(".json") ? "application/json"
+              : path.endsWith(".wasm") ? "application/wasm" : "application/octet-stream";
+            const headers = {
+              "Content-Type": type, "Accept-Ranges": "bytes",
+              "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp",
+              "Cross-Origin-Resource-Policy": "same-origin",
+            };
+            if (path === "arm64-console.html") headers["Content-Security-Policy"] = "frame-ancestors 'self'";
+            let start = 0, end = size - 1, status = 200;
+            if (req.headers.range) {
+              const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
+              if (!m || Number(m[1]) >= size || (m[2] && Number(m[2]) < Number(m[1]))) {
+                return res.writeHead(416, { "Content-Range": "bytes */" + size }).end();
+              }
+              start = Number(m[1]);
+              if (m[2]) end = Math.min(Number(m[2]), end);
+              status = 206;
+              headers["Content-Range"] = "bytes " + start + "-" + end + "/" + size;
+            }
+            headers["Content-Length"] = end - start + 1;
+            res.writeHead(status, headers);
+            if (req.method === "HEAD") return res.end();
+            const stream = createReadStream(file, { start, end });
+            stream.on("error", () => res.destroy());
+            res.on("close", () => stream.destroy());
+            stream.pipe(res);
+          });
+          await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+          const origin = "http://127.0.0.1:" + server.address().port;
+          const browser = await chromium.launch({ headless: true });
+          try {
+            const page = await browser.newPage({ locale: "en-US" });
+            page.setDefaultTimeout(18000);
+            const errors = [], outside = [], missing = [];
+            page.on("pageerror", (e) => errors.push(e.message));
+            page.on("response", (r) => { if (r.status() >= 400) missing.push(new URL(r.url()).pathname + " " + r.status()); });
+            await page.route("**/*", (route) => {
+              if (new URL(route.request().url()).origin === origin) return route.continue();
+              outside.push(new URL(route.request().url()).origin);
+              return route.abort();
+            });
+            await page.goto(origin, { waitUntil: "domcontentloaded" });
+            try {
+              await page.waitForFunction(() => /^(ARM64 guest ready|FAIL)/.test(document.querySelector("#result").textContent), undefined, { timeout: 300000 });
+              assert.equal(await page.locator("#result").textContent(), "ARM64 guest ready");
+              const frame = page.frameLocator("iframe.practice-console-frame");
+              await page.locator("#open").click();
+              await frame.getByRole("heading", { name: "Console Home", exact: true }).waitFor();
+              await frame.locator('.console-home-service-list a[href="#/cloudwatch/logs?region=ap-northeast-1"]').click();
+              await frame.getByRole("link", { name: "/tenkacloud/keep-it-cold", exact: true }).click();
+              await frame.getByRole("link", { name: "app.log", exact: true }).click();
+              await frame.getByText(/setpoint changed to 70 C/).first().waitFor();
+              assert.equal(page.url(), origin + "/");
+              await frame.getByRole("button", { name: "Account menu" }).click();
+              await frame.getByText("Sign out", { exact: true }).click();
+              await page.locator("iframe.practice-console-frame").waitFor({ state: "detached" });
+              await page.locator("#open").click();
+              await frame.getByRole("heading", { name: "Console Home", exact: true }).waitFor();
+              await page.locator("#stop").click();
+              await page.getByText("Attempt ended", { exact: true }).waitFor();
+              assert.equal(await page.locator("iframe").count(), 0);
+              assert.deepEqual(errors, []);
+              assert.deepEqual(outside, []);
+              console.log("PASS: stock browser console reads actual isolated ARM64 guest Simulator Logs and opens a fresh session after logout.");
+            } catch (error) {
+              console.error("page status:", await page.locator("#result").textContent(), errors, missing, outside);
+              throw error;
+            }
+          } finally {
+            await browser.close();
+            server.close();
+          }
+          JS
+          node run.mjs
