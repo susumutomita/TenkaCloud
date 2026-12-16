@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Read real native guest logs and verify reconnect in Chromium
+      - name: Validate ARM64 recovery through the Pages routes in Chromium
         shell: bash
         run: |
           set -euo pipefail
@@ -401,6 +401,13 @@ jobs:
           import { createArm64ConsoleLauncher } from "./arm64-console-lifecycle.mjs";
           
           const frameURL = new URL("arm64-console.html", import.meta.url);
+
+          // Pages serves the packaged .html document at its exact extensionless path.
+          export function matchesConsoleFrameURL(actual, expected) {
+            const canonical = new URL(expected);
+            canonical.pathname = canonical.pathname.replace(/\.html$/, "");
+            return actual === expected.href || actual === canonical.href;
+          }
           
           // This is a trusted, packaged same-origin frame: separate DOM, CSS and
           // navigation, not a sandbox for untrusted scripts. It receives no credentials.
@@ -472,9 +479,8 @@ jobs:
                 try {
                   signal.throwIfAborted();
                   const view = frame.contentWindow;
-                  // A redirect, blank response or missing module is an error, not a
-                  // reason to attach the participant connection to another document.
-                  if (!view || view.location.href !== url.href || typeof view.mountTenkaConsole !== "function") {
+                  if (!view || !matchesConsoleFrameURL(view.location.href, url)
+                      || typeof view.mountTenkaConsole !== "function") {
                     throw new Error("Console frame is missing its verified entrypoint");
                   }
                   const unmount = view.mountTenkaConsole(callbacks, jaLanguage(doc));
@@ -2143,7 +2149,7 @@ jobs:
               await page.getByText("Some recovery checks are not yet complete. Check the recovery status.", {exact: true}).first().waitFor({timeout: 50000});
               console.log("PASS: hosted Pages Workerd route serves split disk and standard local AWS CLI; normal game clears and restarts.");
             } catch (error) {
-              console.error("page status:", await page.locator("#result").textContent(), errors, missing, outside);
+              console.error("page status:", await page.locator("body").innerText({timeout: 2000}).then(text => text.slice(-2400), () => ""), errors, missing, outside);
               throw error;
             }
           } finally {
