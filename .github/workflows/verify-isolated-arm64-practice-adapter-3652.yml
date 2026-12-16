@@ -225,13 +225,23 @@ jobs:
           
             function dispose(attempt) {
               if (!attempt) return;
-              return attempt.disposing ??= Promise.resolve().then(async () => {
+              attempt.disposing ??= Promise.resolve().then(async () => {
                 try {
                   await attempt.removeFrame?.();
                 } finally {
                   await attempt.transport?.close();
                 }
               });
+              return attempt.disposing;
+            }
+          
+            function retirement(attempt, state) {
+              return () => {
+                if (launchSignal.aborted || attempt.retired) return;
+                attempt.retired = true;
+                if (current === attempt) dispose(attempt).catch(() => undefined);
+                notify(state);
+              };
             }
           
             function open() {
@@ -247,12 +257,6 @@ jobs:
                 await dispose(old);
                 check();
                 const attempt = { retired: false };
-                const retire = (state) => {
-                  if (launchSignal.aborted || attempt.retired) return;
-                  attempt.retired = true;
-                  if (current === attempt) dispose(attempt).catch(() => undefined);
-                  notify(state);
-                };
                 notify("opening");
                 try {
                   const session = await openParticipantSession();
@@ -262,8 +266,8 @@ jobs:
                   const frame = await mountFrame({
                     signal: launchSignal,
                     request: attempt.transport.request,
-                    onAuthenticationRequired: () => retire("sign-in-required"),
-                    onSignedOut: () => retire("signed-out"),
+                    onAuthenticationRequired: retirement(attempt, "sign-in-required"),
+                    onSignedOut: retirement(attempt, "signed-out"),
                   });
                   attempt.removeFrame = frame.remove;
                   attempt.focus = frame.focus;
@@ -364,7 +368,7 @@ jobs:
             const { launcher, history, sessions } = fixture({
               async mountFrame() {
                 if (++calls === 1) throw new Error("missing package");
-                return { remove() {} };
+                return { remove: () => undefined };
               },
             });
             await assert.rejects(launcher.open(), /missing package/);
@@ -629,13 +633,17 @@ jobs:
                 return Object.keys(body).length === 2 && body.logGroupName === group && body.limit === 50
                   ? "log-streams" : null;
               case "Logs_20140328.GetLogEvents":
-                if (Object.keys(body).length !== 4 || body.logGroupName !== group
-                    || body.limit !== 100 || body.startFromHead !== true) return null;
-                if (body.logStreamName === "app.log") return "log-app";
-                return body.logStreamName === "aws-changes.log" ? "log-changes" : null;
+                return eventAction(body);
               default:
                 return null;
             }
+          }
+          
+          function eventAction(body) {
+            if (Object.keys(body).length !== 4 || body.logGroupName !== group
+                || body.limit !== 100 || body.startFromHead !== true) return null;
+            if (body.logStreamName === "app.log") return "log-app";
+            return body.logStreamName === "aws-changes.log" ? "log-changes" : null;
           }
           
           // The stock console's CloudWatch view can supply its ordinary request options.
@@ -691,6 +699,26 @@ jobs:
           
           async function closeChild(child) {
             await child.close();
+          }
+          
+          function createParticipantConnection(child, wire, forget) {
+            let closing;
+            function close() {
+              if (!closing) closing = Promise.allSettled([
+                Promise.resolve().then(() => wire.close()),
+                Promise.resolve().then(() => child.close()),
+              ]).then((results) => {
+                forget();
+                const childResult = results[1];
+                if (childResult.status === "rejected") throw childResult.reason;
+              });
+              return closing;
+            }
+            function ended() {
+              if (!closing) wire.close().finally(forget).catch(() => undefined);
+            }
+            Promise.resolve(child.ended).then(ended, ended);
+            return { ...wire, close };
           }
           
           export async function startArm64Guest({
@@ -853,30 +881,12 @@ jobs:
                   await child.close();
                   throw error;
                 }
-                let closing;
                 const forget = () => {
                   sockets.delete(connection);
                   if (consoleSessionStart === starting) consoleSessionStart = undefined;
                 };
-                const connection = {
-                  ...wire,
-                  close() {
-                    closing ??= Promise.allSettled([
-                      Promise.resolve().then(() => wire.close()),
-                      Promise.resolve().then(() => child.close()),
-                    ]).then((results) => {
-                      forget();
-                      const childResult = results[1];
-                      if (childResult.status === "rejected") throw childResult.reason;
-                    });
-                    return closing;
-                  },
-                };
+                const connection = createParticipantConnection(child, wire, forget);
                 sockets.add(connection);
-                const ended = () => {
-                  if (!closing) wire.close().finally(forget).catch(() => undefined);
-                };
-                Promise.resolve(child.ended).then(ended, ended);
                 return connection;
               })();
               consoleSessionStart = starting;
@@ -1222,6 +1232,50 @@ jobs:
             abort.abort();
           }
           JS
+          # Stage the ordinary product entry on the same verified local origin.
+          mkdir -p site/game
+          cp -r "$product/examples/keep-it-cold/web/." site/game/
+          cp "$practice"/{arm64-game,arm64-readback,arm64-terminal-view,shared-mounts,parity,recovery-runtime,recovery-worker}.mjs site/
+          npm install --ignore-scripts --no-audit --no-fund --save-exact @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0
+          cp node_modules/@xterm/xterm/lib/xterm.mjs node_modules/@xterm/xterm/css/xterm.css node_modules/@xterm/addon-fit/lib/addon-fit.mjs site/
+          release_id=eef606196e17ed5e9d3e68e3fd123c733e496f578c3d2508872c4f6a8fbe3364
+          url="https://github.com/susumutomita/TenkaCloud/releases/download/keep-it-cold-practice-$release_id/keep-it-cold-practice-inputs-$release_id.tar.gz"
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 180 --max-filesize 241647576 "$url" -o grader-inputs.tar.gz
+          printf '%s  grader-inputs.tar.gz\n' "$release_id" | sha256sum --check
+          tar --extract --gzip --file grader-inputs.tar.gz --no-same-owner --no-same-permissions -- release/python.wasm.gz release/python-files.json.gz release/package
+          cp release/python.wasm.gz release/python-files.json.gz site/
+          cp -r release/package site/
+          cat > site/game/practice-config.js <<'JS'
+          export const practiceHref = "/";
+          export const practiceEntry = "arm64-practice.mjs";
+          JS
+          printf '\n#practiceSimulatorConsole > .practice-console-frame{display:block;width:100%%;height:clamp(28rem,72dvh,60rem);border:0}\n' >> site/game/style.css
+          cat > site/arm64-practice.mjs <<'JS'
+          import { createKernel } from "./sdk/web.mjs";
+          import { Terminal } from "./xterm.mjs";
+          import { FitAddon } from "./addon-fit.mjs";
+          import { startArm64Game } from "./arm64-game.mjs";
+          import { mountParticipantConsole } from "./arm64-console-frame.mjs";
+          export async function startSharedPractice(doc, verify, progress) {
+            const files = {};
+            for (const name of ["simulator-arm64", "guest-seed", "console-op", "starter-controller.py"]) {
+              const response = await fetch("/" + name, {redirect: "error"});
+              if (!response.ok) throw new Error("Missing practice asset: " + name);
+              files[name === "simulator-arm64" ? "simulator" : name] = new Uint8Array(await response.arrayBuffer());
+            }
+            return startArm64Game(doc, verify, progress, {
+              createKernel, distro: "/debian.erofs", files, Terminal, FitAddon, mountParticipantConsole,
+              runHandler: (snapshot, event) => new Promise((resolve, reject) => {
+                const worker = new Worker(new URL("./recovery-worker.mjs", import.meta.url), {type: "module"});
+                const finish = callback => { clearTimeout(timer); worker.terminate(); callback(); };
+                const timer = setTimeout(() => finish(() => reject(new Error("Python timeout"))), 35000);
+                worker.onmessage = ({data}) => finish(() => data.result ? resolve(data.result) : reject(new Error("Python rejected recovery state")));
+                worker.onerror = () => finish(() => reject(new Error("Python unavailable")));
+                worker.postMessage({snapshot, event});
+              }),
+            });
+          }
+          JS
           cat > run.mjs <<'JS'
           import assert from "node:assert/strict";
           import { createServer } from "node:http";
@@ -1232,10 +1286,14 @@ jobs:
             "arm64-practice-runtime.mjs", "arm64-practice-workspace.mjs", "arm64-exercise-bootstrap.mjs", "arm64-console.html", "arm64-console-session.mjs",
             "arm64-console-entry.mjs", "arm64-console-frame.mjs", "arm64-console-lifecycle.mjs", "arm64-console-transport.mjs", "arm64-console-logs-request.mjs",
             "embedded-console.js", "embedded-console.css"]);
+          for (const name of ["arm64-practice.mjs", "arm64-game.mjs", "arm64-readback.mjs", "arm64-terminal-view.mjs",
+            "shared-mounts.mjs", "parity.mjs", "recovery-runtime.mjs", "recovery-worker.mjs", "python.wasm.gz", "python-files.json.gz",
+            "xterm.mjs", "xterm.css", "addon-fit.mjs"]) allowed.add(name);
+          const gameFile = /^(?:game\/[a-z0-9-]+\.(?:js|css|html)|package\/dist\/[a-z_]+\.js)$/;
           const server = createServer((req, res) => {
             const requested = new URL(req.url, "http://127.0.0.1");
-            const path = requested.pathname.slice(1) || "index.html";
-            if (!["GET", "HEAD"].includes(req.method) || (!allowed.has(path) && !/^sdk\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(path))) {
+            const path = requested.pathname === "/game/" ? "game/index.html" : requested.pathname.slice(1) || "index.html";
+            if (!["GET", "HEAD"].includes(req.method) || (!allowed.has(path) && !gameFile.test(path) && !/^sdk\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(path))) {
               return res.writeHead(404).end();
             }
             const file = new URL(path, root);
@@ -1308,6 +1366,28 @@ jobs:
               assert.deepEqual(errors, []);
               assert.deepEqual(outside, []);
               console.log("PASS: stock browser console reads actual isolated ARM64 guest Simulator Logs and opens a fresh session after logout.");
+              await page.goto(origin + "/game/?lang=en&mode=practice", {waitUntil: "domcontentloaded"});
+              await page.locator("#startStory").click();
+              await page.locator("#verifyPractice").waitFor({state: "attached", timeout: 300000});
+              await page.locator("#logsTab").click();
+              const terminal = page.locator(".practice-tty-screen .xterm-helper-textarea");
+              await terminal.focus();
+              await page.keyboard.type('printf "\\nARM_NORMAL_%s_%s\\n" "$(uname -m)" "$(getconf LONG_BIT)"');
+              await page.keyboard.press("Enter");
+              await page.locator(".xterm-rows").getByText("ARM_NORMAL_aarch64_64", {exact: true}).waitFor();
+              await page.locator("#awsTab").click();
+              await frame.getByRole("heading", {name: "Console Home", exact: true}).waitFor();
+              await frame.locator('.console-home-service-list a[href="#/cloudwatch/logs?region=ap-northeast-1"]').click();
+              await frame.getByRole("link", {name: "/tenkacloud/keep-it-cold", exact: true}).click();
+              await frame.getByRole("link", {name: "app.log", exact: true}).click();
+              await frame.getByText(/setpoint changed to 70 C/).first().waitFor();
+              await page.locator("#fridgeTab").click();
+              await page.locator("#verifyPractice").click();
+              await page.getByText("Some recovery checks are not yet complete. Check the recovery status.", {exact: true}).first().waitFor({timeout: 50000});
+              assert.equal(await page.locator("#roundResult").evaluate(dialog => dialog.open), false);
+              assert.deepEqual(errors, []);
+              assert.deepEqual(outside, []);
+              console.log("PASS: normal game entry boots actual ARM64, accepts PTY input, opens stock CloudWatch and refuses to clear unchanged state.");
             } catch (error) {
               console.error("page status:", await page.locator("#result").textContent(), errors, missing, outside);
               throw error;
