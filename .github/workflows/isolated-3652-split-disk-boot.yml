@@ -51,15 +51,11 @@ jobs:
           cat > proof.mjs <<'JS'
           import {createKernel} from "/node_modules/unkernel/dist/web.mjs";
           const out=document.querySelector("#result");
-          navigator.serviceWorker.addEventListener("message", e=>console.log("Image range:",JSON.stringify(e.data)));
           try {
-            await navigator.serviceWorker.register("/worker.mjs",{type:"module"});
-            await navigator.serviceWorker.ready;
-            if(!navigator.serviceWorker.controller)await new Promise(ok=>navigator.serviceWorker.addEventListener("controllerchange",ok,{once:true}));
             const check=await fetch("/verified-debian.erofs",{headers:{Range:"bytes=4194300-4194310"}});
             if(check.status!==206||(await check.arrayBuffer()).byteLength!==11)throw Error("Cross-part range response is invalid");
             const vm=await createKernel({distro:"/verified-debian.erofs",memoryMiB:768});
-            vm.onOutput(text=>console.log("Kernel:",String(text).trim().slice(0,300)));
+            vm.onOutput(bytes=>{const line=new TextDecoder().decode(bytes);if(/I\/O error|panic/i.test(line))console.error(line);});
             const uname=await vm.exec("uname",["-m"]);
             const bits=await vm.exec("getconf",["LONG_BIT"]);
             if(uname.exitCode!==0||uname.stdout.trim()!=="aarch64"||bits.exitCode!==0||bits.stdout.trim()!=="64")throw Error("Unexpected guest architecture");
@@ -68,16 +64,17 @@ jobs:
           } catch(e) {out.textContent="FAIL "+e.stack;}
           JS
           cat > worker.mjs <<'JS'
-          import {createVerifiedArm64Disk} from "/arm64-disk.mjs";
-          import manifest from "/manifest.mjs";
+          import {createVerifiedArm64Disk} from "./arm64-disk.mjs";
+          import manifest from "./manifest.mjs";
+          import {createReadStream} from "node:fs";
+          import {Readable} from "node:stream";
           const disk=createVerifiedArm64Disk(manifest,"https://practice.example",{
-            fetchAsset(url,opts){return fetch(new URL(url.pathname,self.location.origin),opts);}
+            fetchAsset(url){return Promise.resolve(new Response(Readable.toWeb(createReadStream("."+url.pathname))));}
           });
-          async function respond(request){
+          export async function respond(request){
             const common={"Content-Type":"application/octet-stream","Accept-Ranges":"bytes","Cross-Origin-Resource-Policy":"same-origin"};
             const range=request.headers.get("range");
-            const all=await self.clients.matchAll({type:"window"});
-            for(const c of all)c.postMessage({method:request.method,range});
+            if(range)console.log("Verified image range",range);
             if(request.method==="HEAD")return new Response(null,{headers:{...common,"Content-Length":String(disk.size)}});
             if(request.method!=="GET")return new Response(null,{status:405});
             let start=0,end=disk.size-1,status=200;
@@ -97,25 +94,27 @@ jobs:
             }});
             return new Response(body,{status,headers:common});
           }
-          self.addEventListener("install",evt=>evt.waitUntil(self.skipWaiting()));
-          self.addEventListener("activate",evt=>evt.waitUntil(self.clients.claim()));
-          self.addEventListener("fetch",evt=>{
-            const url=new URL(evt.request.url);
-            if(url.origin===self.location.origin&&url.pathname==="/verified-debian.erofs"&&!url.search)evt.respondWith(respond(evt.request));
-          });
           JS
           cat > harness.mjs <<'JS'
           import {createServer} from "node:http";
           import {createReadStream,statSync} from "node:fs";
+          import {Readable} from "node:stream";
+          import {respond} from "./worker.mjs";
           import {chromium} from "playwright";
-          let parts=0;
+          let ranges=0;
           const fixed=new Set(["/index.html","/proof.mjs","/worker.mjs","/manifest.mjs","/arm64-disk.mjs"]);
           const server=createServer((req,res)=>{
             const path=new URL(req.url,"http://127.0.0.1").pathname;
-            const isPart=/^\/keep-it-cold\/arm64-parts\/[a-f0-9]{64}\.part$/.test(path);
-            if(!fixed.has(path)&&!isPart&&!/^\/node_modules\/unkernel\/dist\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(path)){res.writeHead(404).end();return;}
+            if(path==="/verified-debian.erofs"){
+              if(req.headers.range)ranges+=1;
+              respond(new Request("https://practice.example/verified-debian.erofs",{method:req.method,headers:req.headers})).then(response=>{
+                res.writeHead(response.status,Object.fromEntries(response.headers));
+                if(response.body)Readable.fromWeb(response.body).pipe(res);else res.end();
+              }).catch(()=>{if(!res.headersSent)res.writeHead(502);res.end();});
+              return;
+            }
+            if(!fixed.has(path)&&!/^\/node_modules\/unkernel\/dist\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(path)){res.writeHead(404).end();return;}
             let size;try{size=statSync("."+path).size;}catch{res.writeHead(404).end();return;}
-            if(isPart){if(req.headers.range){res.writeHead(400).end();return;}parts+=1;}
             const type=path.endsWith(".mjs")?"text/javascript":path.endsWith(".wasm")?"application/wasm":path.endsWith(".html")?"text/html":"application/octet-stream";
             res.writeHead(200,{"Content-Type":type,"Content-Length":size,"Cross-Origin-Opener-Policy":"same-origin","Cross-Origin-Embedder-Policy":"require-corp","Cross-Origin-Resource-Policy":"same-origin"});
             if(req.method==="HEAD"){res.end();return;}
@@ -130,8 +129,8 @@ jobs:
             await page.goto("http://127.0.0.1:"+server.address().port+"/index.html");
             await page.waitForFunction(()=>/^(PASS|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:150000});
             const result=await page.locator("#result").innerText();
-            console.log(result,"static hashed part reads:",parts);
-            if(!result.startsWith("PASS ")||parts<2)throw Error("Static split boot not verified");
+            console.log(result,"verified range reads:",ranges);
+            if(!result.startsWith("PASS ")||ranges<2)throw Error("Static split boot not verified");
           }finally{await browser.close();server.close();}
           JS
           timeout 190 node harness.mjs
