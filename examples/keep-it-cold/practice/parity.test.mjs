@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { roundSummary } from "../web/outcome.js";
 import { assessRecoveryHandler, practiceProgress, practiceVerdict, readVerifiedRecovery } from "./parity.mjs";
 
 function recovered() {
@@ -155,4 +156,14 @@ test("an unavailable IAM readback stays unknown without erasing S3 or marking cl
   assert.deepEqual(practiceVerdict(observation).progress, {
     app: true, storage: true, permissions: null, service: null,
   });
+});
+
+test("the player sees confirmed S3 and IAM repairs even when the Lambda grade is unknown", () => {
+  const result = roundSummary({
+    phase: "fail", twoRounds: true, practice: true, practiceEvidenceChecked: true,
+    target: 4, temp: 4, freezer: -18, mode: "open", awaitingSample: true,
+    stock: 3, practiceReadbacks: [null, true, true, null],
+  });
+  assert.equal(result.points, 0);
+  assert.deepEqual(result.checks.map(([, ok]) => ok), [null, true, true, null, true]);
 });
