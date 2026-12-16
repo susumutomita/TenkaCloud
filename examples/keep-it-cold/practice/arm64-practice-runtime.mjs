@@ -106,3 +106,42 @@ export async function startArm64Guest({
     },
   };
 }
+
+// Hand bytes between the ordinary xterm UI and the guest's real PTY. There is
+// no command parser here. Each attach owns its handlers and can be closed.
+export function wireArm64Terminal(terminal, pty, { onError = () => undefined } = {}) {
+  const abort = new AbortController();
+  const encode = new TextEncoder();
+  let commands = Promise.resolve();
+  let closeResult;
+  const operation = (run) => {
+    commands = commands.then(() => {
+      if (!abort.signal.aborted) return run();
+    }).catch((error) => {
+      if (!abort.signal.aborted) onError(error);
+    });
+  };
+  const input = terminal.onData((text) => operation(() => pty.write(encode.encode(text))));
+  const resize = terminal.onResize(({ cols, rows }) => operation(() => pty.resize(cols, rows)));
+  const output = pty.output.pipeTo(new WritableStream({
+    write(bytes) {
+      return new Promise((done) => {
+        if (abort.signal.aborted) done();
+        else terminal.write(bytes, done);
+      });
+    },
+  }), { signal: abort.signal }).catch((error) => {
+    if (!abort.signal.aborted) onError(error);
+  });
+
+  function close() {
+    if (!closeResult) {
+      input.dispose();
+      resize.dispose();
+      abort.abort();
+      closeResult = Promise.resolve().then(() => pty.close());
+    }
+    return closeResult;
+  }
+  return { close, output };
+}
