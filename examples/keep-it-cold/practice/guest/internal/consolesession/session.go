@@ -81,10 +81,11 @@ func (s *Session) capabilities(ctx context.Context, expected string) bool {
 	defer resp.Body.Close()
 	var payload struct {
 		Principal         string `json:"principal"`
-		IdentitySelection *bool `json:"identitySelection"`
+		IdentitySelection *bool  `json:"identitySelection"`
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	return err == nil && resp.StatusCode == http.StatusOK &&
+	const maxCapabilities = 2 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCapabilities+1))
+	return err == nil && len(body) <= maxCapabilities && resp.StatusCode == http.StatusOK &&
 		json.Unmarshal(body, &payload) == nil && payload.Principal == expected &&
 		payload.IdentitySelection != nil && !*payload.IdentitySelection
 }
