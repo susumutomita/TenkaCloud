@@ -11,12 +11,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'e9c7444bc45dd087c9f0177bceb746db5be09a50'
+          ref: '46af0885d07c8849ed055f785707ddd66006630e'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.3'
+          cache: false
+      - name: Verify guest readbacks
+        working-directory: product/examples/keep-it-cold/practice/guest
+        run: |
+          test -z "$(gofmt -l defense_readback.go defense_readback_test.go)"
+          go test -count=1 ./...
       - name: Verify all formatting without truncated diagnostics
         shell: bash
         working-directory: product
@@ -28,7 +37,7 @@ jobs:
           base="$PWD/product"
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = 'e9c7444bc45dd087c9f0177bceb746db5be09a50'
+          test "$(git -C "$base" rev-parse HEAD)" = '46af0885d07c8849ed055f785707ddd66006630e'
           (
             cd "$base"
             node --test examples/keep-it-cold/practice/parity.test.mjs examples/keep-it-cold/practice/arm64-practice-workspace.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
