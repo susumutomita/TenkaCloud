@@ -28,7 +28,7 @@ export async function startArm64Game(document, onVerify, onProgress, {
     mounts.terminal.value = startupLog;
     mounts.terminal.scrollTop = mounts.terminal.scrollHeight;
   };
-  let guest, view, consoleSession, button, status, closeTask;
+  let guest, view, consoleSession, button, status, terminalCSS, closeTask;
   const abort = () => { stop().catch(() => undefined); };
   signal?.addEventListener("abort", abort, { once: true });
 
@@ -46,6 +46,7 @@ export async function startArm64Game(document, onVerify, onProgress, {
           try {
             await guest?.stop();
           } finally {
+            terminalCSS?.remove();
             mounts.recovery.hidden = true;
             button?.remove();
             status?.remove();
@@ -88,6 +89,23 @@ export async function startArm64Game(document, onVerify, onProgress, {
     if (typeof consoleSession?.open !== "function" || typeof consoleSession?.close !== "function") {
       throw new TypeError("The participant console could not initialize");
     }
+    terminalCSS = document.createElement("link");
+    terminalCSS.rel = "stylesheet";
+    terminalCSS.href = new URL("xterm.css", import.meta.url).href;
+    await new Promise((resolve, reject) => {
+      const done = (callback) => {
+        cancel.signal.removeEventListener("abort", onAbort);
+        terminalCSS.onload = null;
+        terminalCSS.onerror = null;
+        callback();
+      };
+      const onAbort = () => done(() => reject(cancel.signal.reason));
+      cancel.signal.addEventListener("abort", onAbort, { once: true });
+      terminalCSS.onload = () => done(resolve);
+      terminalCSS.onerror = () => done(() => reject(new Error("Practice terminal stylesheet is unavailable")));
+      document.head.append(terminalCSS);
+    });
+    cancel.signal.throwIfAborted();
     landing.append(mounts.terminal);
     view = await mountArm64Terminal(document, guest, mounts.terminal, {
       Terminal, FitAddon, cwd, say, signal: cancel.signal,
