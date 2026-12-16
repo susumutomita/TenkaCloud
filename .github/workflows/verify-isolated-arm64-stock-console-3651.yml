@@ -30,6 +30,7 @@ jobs:
           mkdir -p "$proof"
           test "$(git -C simulator rev-parse HEAD)" = 'f54fa4695bd12c0f0ca0a39bac58898d2145869f'
           (cd simulator; GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$proof/simulator-arm64")
+          sha256sum simulator/internal/server/web/index.html simulator/internal/server/web/app.js simulator/internal/server/web/app.css | cut -d' ' -f1 | paste -sd, > "$proof/console.sha256"
           cd "$proof"
           npm install --ignore-scripts --no-audit --no-fund --save-exact unkernel@0.3.0-261211-8c60aa6 playwright@1.58.2
           node --input-type=module -e 'import {fetchDistro} from "unkernel"; import {copyFile} from "node:fs/promises"; await copyFile(await fetchDistro("debian"), "debian.erofs");'
@@ -81,18 +82,29 @@ jobs:
             if (!login.ok || !(login.headers.get("Content-Type") || "").includes("text/html"))
               throw Error("stock login HTML status " + login.status);
             const page=await login.text();
-            if (!/TenkaCloud/i.test(page) || !/(token|sign\s+in|sandbox)/i.test(page))
-              throw Error("response did not look like the stock login page");
+            const nonceMeta=/<meta name="editor-style-nonce" content="([A-Za-z0-9+/]{32})">/;
+            const matches=page.match(nonceMeta);
+            if (!matches || !login.headers.get("Content-Security-Policy")?.includes("'nonce-"+matches[1]+"'"))
+              throw Error("stock CSP nonce not bound to the bootstrap HTML");
+            const normalize=page.replace(nonceMeta,"");
+            const checksums=(await (await fetch("/console.sha256")).text()).trim().split(",");
+            const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+            if (await hash(new TextEncoder().encode(normalize))!==checksums[0]) throw Error("stock console bootstrap HTML differs from pinned source");
+            for (const [i,path] of paths.slice(1).entries()){
+              const asset=await get(path);
+              if (!asset.ok || await hash(await asset.arrayBuffer())!==checksums[i+1])
+                throw Error("stock public bootstrap asset mismatch: "+path+" (status "+asset.status+")");
+            }
             const service=await get("/_simulator/v1/capabilities");
             if (service.status!==401 && service.status!==403) throw Error("unauthenticated protected API did not reject: " + service.status);
-            out.textContent=["PASS",arch,"Stock console redirects to its genuine same-origin login via guest loopback","Protected capabilities status "+service.status].join("\n");
+            out.textContent=["PASS",arch,"Protected stock console redirects to byte-checked bootstrap HTML, JS and CSS","Protected capabilities status "+service.status].join("\n");
           } catch(error) { out.textContent="FAIL "+(error.stack||error); }
           JS
           cat > harness.mjs <<'JS'
           import { createServer } from "node:http";
           import { statSync, createReadStream } from "node:fs";
           import { chromium } from "playwright";
-          const allowed=new Set(["/index.html","/proof.mjs","/debian.erofs","/simulator-arm64"]);
+          const allowed=new Set(["/index.html","/proof.mjs","/debian.erofs","/simulator-arm64","/console.sha256"]);
           const server=createServer((req,res)=>{
             const p=new URL(req.url,"http://127.0.0.1").pathname;
             if(!allowed.has(p)&&!/^\/node_modules\/unkernel\/dist\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin)$/.test(p)){res.writeHead(404).end();return;}
