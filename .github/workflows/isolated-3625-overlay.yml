@@ -11,14 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '70d27e405d936b81b34dcf19434a52be2b12da62'
+          ref: '5cdd3f461e4a7d6a72a0aaa43d050f13cf21ca80'
           persist-credentials: false
       - uses: ./.github/actions/bun-install
       - name: Apply and validate the exact UI-only candidate
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '70d27e405d936b81b34dcf19434a52be2b12da62'
+          test "$(git rev-parse HEAD)" = '5cdd3f461e4a7d6a72a0aaa43d050f13cf21ca80'
           test -z "$(git status --porcelain)"
           git rev-parse 'HEAD^{tree}'
           cat > "$RUNNER_TEMP/3625-overlay.patch" <<'EXACT_OVERLAY_PATCH'
@@ -250,6 +250,7 @@ jobs:
           git diff --cached --check
           git diff --cached --name-only
           git write-tree
+          bun run scripts/problem-pack/test/prepare-ci-catalog.ts
           make before-commit
           bun run test:keep-it-cold
           git diff --exit-code
