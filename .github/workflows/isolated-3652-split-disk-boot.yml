@@ -51,11 +51,15 @@ jobs:
           cat > proof.mjs <<'JS'
           import {createKernel} from "/node_modules/unkernel/dist/web.mjs";
           const out=document.querySelector("#result");
+          navigator.serviceWorker.addEventListener("message", e=>console.log("Image range:",JSON.stringify(e.data)));
           try {
             await navigator.serviceWorker.register("/worker.mjs",{type:"module"});
             await navigator.serviceWorker.ready;
             if(!navigator.serviceWorker.controller)await new Promise(ok=>navigator.serviceWorker.addEventListener("controllerchange",ok,{once:true}));
+            const check=await fetch("/verified-debian.erofs",{headers:{Range:"bytes=4194300-4194310"}});
+            if(check.status!==206||(await check.arrayBuffer()).byteLength!==11)throw Error("Cross-part range response is invalid");
             const vm=await createKernel({distro:"/verified-debian.erofs",memoryMiB:768});
+            vm.onOutput(text=>console.log("Kernel:",String(text).trim().slice(0,300)));
             const uname=await vm.exec("uname",["-m"]);
             const bits=await vm.exec("getconf",["LONG_BIT"]);
             if(uname.exitCode!==0||uname.stdout.trim()!=="aarch64"||bits.exitCode!==0||bits.stdout.trim()!=="64")throw Error("Unexpected guest architecture");
@@ -72,6 +76,8 @@ jobs:
           async function respond(request){
             const common={"Content-Type":"application/octet-stream","Accept-Ranges":"bytes","Cross-Origin-Resource-Policy":"same-origin"};
             const range=request.headers.get("range");
+            const all=await self.clients.matchAll({type:"window"});
+            for(const c of all)c.postMessage({method:request.method,range});
             if(request.method==="HEAD")return new Response(null,{headers:{...common,"Content-Length":String(disk.size)}});
             if(request.method!=="GET")return new Response(null,{status:405});
             let start=0,end=disk.size-1,status=200;
@@ -120,6 +126,7 @@ jobs:
           try {
             const page=await browser.newPage();
             page.on("pageerror",e=>console.error(e));
+            page.on("console",m=>console.log("Chromium:",m.text()));
             await page.goto("http://127.0.0.1:"+server.address().port+"/index.html");
             await page.waitForFunction(()=>/^(PASS|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:150000});
             const result=await page.locator("#result").innerText();
