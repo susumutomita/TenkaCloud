@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '267cbe43615fea8bd374aa08170c5b3a0cd48322'
+          ref: 'a458899df96786b6e1361f6753d6c738f50d3c1d'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -20,10 +20,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '267cbe43615fea8bd374aa08170c5b3a0cd48322'
+          test "$(git rev-parse HEAD)" = 'a458899df96786b6e1361f6753d6c738f50d3c1d'
           base="$PWD"
           cd "$RUNNER_TEMP"
-          npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.58.2
+          npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.58.2 @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0
           npx --no-install playwright install chromium
           mkdir -p staging
           for mode in arm64 legacy invalid; do
@@ -43,6 +43,51 @@ jobs:
           }
           JS
           done
+          cp "$base"/examples/keep-it-cold/practice/{arm64-game,arm64-exercise-bootstrap,arm64-practice-runtime,arm64-practice-workspace,arm64-readback,arm64-terminal-view,parity,shared-mounts}.mjs staging/arm64/runtime/
+          cp node_modules/@xterm/xterm/lib/xterm.mjs node_modules/@xterm/xterm/css/xterm.css node_modules/@xterm/addon-fit/lib/addon-fit.mjs staging/arm64/runtime/
+          cat > staging/arm64/runtime/arm64-practice.mjs <<'JS'
+          import { startArm64Game } from "./arm64-game.mjs";
+          import { Terminal } from "./xterm.mjs";
+          import { FitAddon } from "./addon-fit.mjs";
+          const simulator = new Uint8Array(64);
+          simulator.set([0x7f, 0x45, 0x4c, 0x46, 2, 1]);
+          simulator[18] = 183;
+          // Test the production launcher against protected runtime interfaces.
+          // Native kernel, evaluator and console authenticity are separate browser tests.
+          function fakeProcess() {
+            let finish;
+            return {
+              ended: new Promise(resolve => { finish = resolve; }),
+              output: new ReadableStream({ start(c) { c.close(); } }),
+              async write() {}, async resize() {}, async close() { finish(); },
+            };
+          }
+          const kernel = {
+            onOutput(onOutput) { onOutput(new TextEncoder().encode("fixture kernel initialized")); },
+            async exec(file) {
+              let stdout = "";
+              if (file === "uname") stdout = "aarch64";
+              else if (file === "getconf") stdout = "64";
+              else if (file === "/home/simhost/read-exercise")
+                stdout = JSON.stringify({ status: 200, body: { Setpoint: "70" } });
+              return { exitCode: 0, stdout };
+            },
+            async spawn() { return fakeProcess(); },
+            async fetch() { return new Response("authentication required", { status: 401 }); },
+            async stop() {},
+          };
+          export async function startSharedPractice(doc, onVerify, onProgress) {
+            const session = await startArm64Game(doc, onVerify, onProgress, {
+              createKernel: async () => kernel, distro: "/fixture.erofs", files: { simulator },
+              Terminal, FitAddon, runHandler: async () => { throw new Error("not a grading test"); },
+              async mountParticipantConsole({ target }) {
+                return { open() { target.dataset.fixtureConsoleOpened = "true"; }, close() {} };
+              },
+            });
+            doc.body.dataset.loadedFixture = "arm64-practice.mjs";
+            return session;
+          }
+          JS
           python3 -m http.server 8713 --bind 127.0.0.1 --directory staging > web.log 2>&1 &
           server=$!
           trap 'kill "$server" || true; cat web.log' EXIT
@@ -56,6 +101,12 @@ jobs:
               await page.goto("http://127.0.0.1:8713/" + mode + "/?lang=ja&mode=practice");
               await page.locator("#startStory").click();
               await page.waitForFunction(expected => document.body.dataset.loadedFixture === expected, entry);
+              if (mode === "arm64") {
+                await page.locator("#awsTab").click();
+                await page.waitForFunction(() => document.querySelector("#practiceSimulatorConsole")?.dataset.fixtureConsoleOpened === "true");
+                await page.locator("#logsTab").click();
+                await page.locator("#practiceTerminalScreen .xterm-screen").waitFor({ state: "visible" });
+              }
               console.log("Normal game entry selects configured fixture:", mode, entry);
             }
             const requests = [];
