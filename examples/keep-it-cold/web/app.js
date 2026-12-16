@@ -638,7 +638,8 @@ async function launchPractice() {
     const pulse = () => {
       if (practiceWork || state.phase !== "running") return;
       render(advanceGame(state, "tick"));
-      if (state.t % 3 === 0 && q("cloudPanel").hidden) void syncPracticeSetpoint();
+      // Console visibility must not control the fridge's telemetry clock.
+      if (state.t % 3 === 0) void syncPracticeSetpoint();
     };
     practiceTimer = setInterval(() => void pulse(), TICK_MS);
     startup.finish(true);
