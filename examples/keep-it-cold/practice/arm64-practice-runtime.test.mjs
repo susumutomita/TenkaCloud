@@ -176,3 +176,34 @@ test("a kernel that returns after cancellation is closed before probing the gues
   await assert.rejects(starting, { name: "AbortError" });
   assert.deepEqual(calls, [["stop"]]);
 });
+
+test("the arm64 console launches one private participant-only auth pipe per guest", async () => {
+  const { calls, guest, input } = fixture();
+  const encoder = new TextEncoder();
+  let replies;
+  const child = {
+    stdin: new WritableStream({
+      write(chunk) {
+        const message = JSON.parse(new TextDecoder().decode(chunk));
+        assert.equal(message.action, "status");
+        replies.enqueue(encoder.encode('{"ok":false}\n'));
+      },
+    }),
+    stdout: new ReadableStream({ start(controller) { replies = controller; } }),
+    stderr: new ReadableStream(),
+  };
+  guest.spawn = async (file, args, options) => {
+    calls.push(["spawn", file, args, options]);
+    return child;
+  };
+  const sandbox = await startArm64Guest(input);
+  const [a, b] = await Promise.all([sandbox.openConsoleSession(), sandbox.openConsoleSession()]);
+  assert.equal(a, b);
+  assert.deepEqual(calls.filter(([tag]) => tag === "spawn"), [[
+    "spawn", "/home/simhost/browser-console-session", ["--arm64-console-session", "fridge-participant"],
+    { user: "simhost", cwd: "/home/simhost", pty: false },
+  ]]);
+  assert.equal(await a.status(), false);
+  await sandbox.stop();
+  await assert.rejects(a.status(), { name: "AbortError" });
+});
