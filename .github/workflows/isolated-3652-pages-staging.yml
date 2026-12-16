@@ -65,10 +65,13 @@ jobs:
           JS
           npx --no-install playwright install chromium
           WRANGLER_SEND_METRICS=false npx --no-install wrangler pages dev landing --ip 127.0.0.1 --port 8712 --compatibility-date=2026-12-08 > workerd.log 2>&1 &
-          trap 'kill "$!" || true' EXIT
+          worker_pid=$!
+          trap 'end=$?; cat workerd.log; kill "$worker_pid" || true; exit "$end"' EXIT
           for run in $(seq 1 80); do curl -fsS http://127.0.0.1:8712/proof/ >/dev/null && break; sleep 1; done
           curl -fsSI http://127.0.0.1:8712/keep-it-cold/arm64-image
-          test "$(curl -fsS -H 'Range: bytes=4194300-4194310' http://127.0.0.1:8712/keep-it-cold/arm64-image | wc -c)" = 11
+          curl -sS -D response-headers -o range.bin -H 'Range: bytes=4194300-4194310' http://127.0.0.1:8712/keep-it-cold/arm64-image
+          sed -n '1,15p' response-headers
+          test "$(wc -c < range.bin)" = 11
           node --input-type=module <<'JS'
           import {chromium} from "playwright";
           const browser=await chromium.launch();
