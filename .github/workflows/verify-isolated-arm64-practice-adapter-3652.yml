@@ -197,7 +197,11 @@ jobs:
             const h={"Cache-Control":"no-store"};
             if(response.type) h["Content-Type"]=response.type;
             if(response.cookie) h["Set-Cookie"]=response.cookie;
-            if(response.location==="/_simulator/console/") h.Location=response.location;
+            if(response.status===303){
+              const destination=new URL(response.location??"", "http://127.0.0.1:4566");
+              if(destination.origin!=="http://127.0.0.1:4566"||destination.pathname!=="/_simulator/console/"||destination.search||destination.hash){res.writeHead(502).end("unexpected guest login redirect");return;}
+              h.Location=destination.pathname;
+            }
             res.writeHead(response.status,h).end(response.text);
           }
           const server=createServer((req,res)=>{
