@@ -84,7 +84,7 @@ test("dependency installation has no catalog work and CI consumers prepare offli
     "typecheck",
     "build",
     "coverage",
-    "source-bundle-macos",
+    "source-bundle",
     "actions-lock",
   ]);
 });
