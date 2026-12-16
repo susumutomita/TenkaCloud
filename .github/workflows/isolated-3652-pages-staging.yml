@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '46af0885d07c8849ed055f785707ddd66006630e'
+          ref: 'e0e31291149d901054d761a995ac3749a9d15e17'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -37,7 +37,7 @@ jobs:
           base="$PWD/product"
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = '46af0885d07c8849ed055f785707ddd66006630e'
+          test "$(git -C "$base" rev-parse HEAD)" = 'e0e31291149d901054d761a995ac3749a9d15e17'
           (
             cd "$base"
             node --test examples/keep-it-cold/practice/parity.test.mjs examples/keep-it-cold/practice/arm64-practice-workspace.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
@@ -55,6 +55,19 @@ jobs:
           cp "$base/wrangler.toml" .
           cp "$base/landing/_routes.json" landing/
           cp -r node_modules/unkernel/dist/. landing/sdk/
+          mkdir -p landing/ui-regression/runtime
+          cp -r "$base/examples/keep-it-cold/web/." landing/ui-regression/
+          printf '%s\n' 'export const practiceHref = "./runtime/";' > landing/ui-regression/practice-config.js
+          cat > landing/ui-regression/runtime/shared-practice.mjs <<'FAKE'
+          // Deliberate UI test seam: no change to the packaged Simulator or its behavior.
+          export async function startSharedPractice() {
+            globalThis.fixtureSetpoint = "70";
+            return {
+              readSetpoint: async () => ({ Setpoint: globalThis.fixtureSetpoint }),
+              openConsole() {}, focusTerminal() {}, async stop() {},
+            };
+          }
+          FAKE
           cp "$base"/examples/keep-it-cold/practice/arm64-{practice-runtime,practice-workspace,terminal-view}.mjs landing/proof/
           cp node_modules/@xterm/xterm/lib/xterm.mjs landing/proof/
           cp node_modules/@xterm/xterm/css/xterm.css landing/proof/
@@ -128,5 +141,19 @@ jobs:
             await a.waitForFunction(()=>!document.querySelector("#practiceTerminalScreen"));
             await verify(a,"test -w app/index.py && ! grep -q edited app/index.py && echo RETRY_ISOLATED","RETRY_ISOLATED",true);
             console.log("PASS real non-root ARM64 xterm inputs; separate tabs and retry have independent files");
+            const game = await context.newPage();
+            const errors = [];
+            game.on("pageerror",e=>errors.push(e.message));
+            await game.goto("http://127.0.0.1:8712/ui-regression/?lang=ja&mode=practice");
+            await game.locator("#startStory").click({timeout:10000});
+            await game.locator("#awsTab").click({timeout:10000});
+            await game.waitForFunction(()=>!document.querySelector("#cloudPanel").hidden);
+            await game.evaluate(()=>{globalThis.fixtureSetpoint="4";});
+            await game.waitForFunction(
+              ()=>document.querySelector("#fridgeSetPoint").textContent.trim()==="4℃"&&!document.querySelector("#cloudPanel").hidden,
+              undefined,{timeout:15000},
+            );
+            if(errors.length)throw Error(errors.join("\n"));
+            console.log("PASS shared game UI updates the target while the AWS surface is selected (fixture transport)");
           }finally{await browser.close();}
           JS
