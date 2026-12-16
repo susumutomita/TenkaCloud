@@ -64,7 +64,7 @@ jobs:
               </section>
             <section class="terminal" id="termPanel" role="tabpanel" aria-labelledby="logsTab" hidden>
           -  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button></div>
-          +  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button><button id="expandTerminal" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
+          +  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button><button id="expandTerminal" data-tip="ターミナルを画面いっぱいに表示します。" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
              <div class="terminal-guide"><span id="investigationHint">まず <code>logs</code> で設定変更の記録を探す。ログの場所は <code>ls</code>。</span></div>
              <div id="incidentRecord" class="incident-record" hidden>
               <ol id="setpointHistory"></ol>
@@ -73,7 +73,7 @@ jobs:
             </section>
               <section class="sidebar-panel instrument" id="cloudPanel" role="tabpanel" aria-labelledby="awsTab" hidden>
           -    <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span></div>
-          +    <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span><button id="expandConsole" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
+          +    <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span><button id="expandConsole" data-tip="AWS演習コンソールを画面いっぱいに表示します。" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
                <div id="labSignIn"><span class="tag">模擬環境</span><button type="button" class="primary" id="labLogin" aria-label="演習アカウントでログイン" data-tip="演習用AWSアカウントにログインします。">ログイン</button></div>
                <div id="cloudControls" hidden>
                 <p id="cloudFeedback" class="action-feedback" role="status" hidden></p>
@@ -82,7 +82,7 @@ jobs:
              </aside>
             </div>
           + <dialog id="toolOverlay" aria-labelledby="toolOverlayTitle">
-          +   <div class="tool-overlay-bar"><h2 id="toolOverlayTitle" data-tool-title></h2><button type="button" data-tool-exit>元の画面に戻る</button></div>
+          +   <div class="tool-overlay-bar"><h2 id="toolOverlayTitle" data-tool-title></h2><button type="button" data-tool-exit data-tip="表示を元の大きさに戻します。">元の画面に戻る</button></div>
           +   <div class="tool-overlay-content" data-tool-content></div>
           + </dialog>
             <dialog id="roundResult" aria-labelledby="roundResultTitle">
@@ -101,6 +101,16 @@ jobs:
              "#cloudPanel h2": "AWS practice console",
              "#playAgain": "Play again",
              "#viewGameBoard": "View the game board",
+          @@ -67,6 +70,9 @@
+             "#start": ["data-tip", "Restart the exercise."],
+             "#playAgain": ["data-tip", "Start the exercise again."],
+             "#floatTerm": ["data-tip", "Move the terminal panel."],
+          +  "#expandTerminal": ["data-tip", "Expand the terminal to fill the screen."],
+          +  "#expandConsole": ["data-tip", "Expand the AWS practice console to fill the screen."],
+          +  "[data-tool-exit]": ["data-tip", "Return to the original panel size."],
+           };
+           
+           export function applyGameLanguage(document, url) {
           diff --git a/examples/keep-it-cold/web/style.css b/examples/keep-it-cold/web/style.css
           --- a/examples/keep-it-cold/web/style.css
           +++ b/examples/keep-it-cold/web/style.css
