@@ -95,6 +95,15 @@ jobs:
           dpkg-deb -x zip.deb zip-arm64
           cp zip-arm64/usr/bin/zip "$scratch/landing/proof/zip-arm64"
           cp "$base/examples/keep-it-cold/practice/guest/seed/controller.py" "$scratch/landing/proof/real-controller.py"
+          cat > "$scratch/landing/proof/cli-config" <<'PROFILE'
+          [default]
+          region = us-east-1
+          request_checksum_calculation = when_required
+          response_checksum_validation = when_required
+          s3 =
+              addressing_style = path
+              payload_signing_enabled = true
+          PROFILE
           cp node_modules/@xterm/xterm/lib/xterm.mjs landing/proof/
           cp node_modules/@xterm/xterm/css/xterm.css landing/proof/
           cp node_modules/@xterm/addon-fit/lib/addon-fit.mjs landing/proof/
@@ -144,7 +153,7 @@ jobs:
             if(stock) {
               files.simulator=await getParts("/proof/bin/");
               files["aws-dist.tar.gz"]=await getParts("/proof/cli/");
-              for(const name of ["guest-seed","zip-arm64","real-controller.py"]){
+              for(const name of ["guest-seed","zip-arm64","real-controller.py","cli-config"]){
                 const response=await fetch("/proof/"+name);
                 if(!response.ok)throw Error("Missing native fixture asset");
                 files[name==="real-controller.py"?"starter-controller.py":name]=new Uint8Array(await response.arrayBuffer());
@@ -203,8 +212,9 @@ jobs:
               await call("/bin/sh",["/mnt/tenka-practice/issue-cli-proof.sh"],"simhost","Provision scoped temporary CLI profile");
               await call("/usr/bin/install",["-d","-m","0700","-o","practice","/home/practice/.aws"],"root");
               await call("/usr/bin/install",["-m","0600","-o","practice","/home/simhost/proof-creds","/home/practice/.aws/credentials"],"root");
+              await call("/usr/bin/install",["-m","0600","-o","practice","/mnt/tenka-practice/cli-config","/home/practice/.aws/config"],"root","standard signed-payload profile");
               const cmd="/usr/bin/env";
-              const options=["AWS_CONFIG_FILE=/dev/null","AWS_SHARED_CREDENTIALS_FILE=/home/practice/.aws/credentials","AWS_EC2_METADATA_DISABLED=true","AWS_MAX_ATTEMPTS=1","AWS_PAGER=","/opt/tenka-cli/dist/aws","--cli-connect-timeout","3","--cli-read-timeout","10","--endpoint-url","http://127.0.0.1:4566","--region","us-east-1"];
+              const options=["AWS_CONFIG_FILE=/home/practice/.aws/config","AWS_SHARED_CREDENTIALS_FILE=/home/practice/.aws/credentials","AWS_EC2_METADATA_DISABLED=true","AWS_MAX_ATTEMPTS=1","AWS_PAGER=","/opt/tenka-cli/dist/aws","--cli-connect-timeout","3","--cli-read-timeout","10","--endpoint-url","http://127.0.0.1:4566","--region","us-east-1"];
               const run=(tail,phase)=>call(cmd,[...options,...tail],"practice",phase);
               const iamRole=(await run(["iam","get-role","--role-name","executor","--query","Role.Arn","--output","text"],"read native IAM role")).trim();
               const name="keep-it-cold-controller";
