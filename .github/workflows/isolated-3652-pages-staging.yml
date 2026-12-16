@@ -385,7 +385,8 @@ jobs:
             const origin = page.url();
             const shell = await (await page.locator("iframe").elementHandle()).contentFrame();
             await shell.getByText("Console Home", {exact: true}).first().waitFor({timeout: 15000});
-            await shell.evaluate(() => { location.hash = "/cloudwatch/logs"; });
+            const logsEntry = shell.locator('.console-home-service-list a[href="#/cloudwatch/logs?region=ap-northeast-1"]');
+            await logsEntry.click({timeout: 15000});
             await shell.getByRole("link", {name: "/tenkacloud/keep-it-cold", exact: true}).click({timeout: 15000});
             assert.equal(await shell.getByRole("button", {name: "Create log stream", exact: true}).count(), 0);
             assert.equal(page.url(), origin);
