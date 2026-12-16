@@ -195,7 +195,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           repository: susumutomita/TenkaCloudSimulator
-          ref: '3f5334b04684eddaf53dba66ff8397eaa3c39fb0'
+          ref: '51928df8978ea9487314679f139001b0d1578d69'
           persist-credentials: false
           path: simulator
       - uses: actions/setup-node@v4
@@ -295,7 +295,7 @@ jobs:
           cd simulator/tools/console
           npm ci --ignore-scripts --no-audit --no-fund
           cat > .verify-view.jsx <<'JS'
-          import { mountSimulatorConsole } from "./src/embed.jsx";
+          import { mountSimulatorConsole } from "./embedded-console.js";
           import { createArm64LogsRequest } from "./.verify-adapter.mjs";
 
           const calls = [];
@@ -307,6 +307,7 @@ jobs:
             },
           });
           const dispose = mountSimulatorConsole(document.getElementById("root"), {
+            defaultRegion: "ap-northeast-1",
             request: async (path, options) => {
               if (path === "/_simulator/v1/capabilities") {
                 calls.push("capabilities");
@@ -325,8 +326,14 @@ jobs:
           });
           window.disposeFixture = dispose;
           JS
-          ./node_modules/.bin/esbuild .verify-view.jsx --bundle --define:TENKA_CONSOLE_EMBED_ONLY=true --define:process.env.NODE_ENV='"production"' --loader:.woff=dataurl --loader:.woff2=dataurl --loader:.ttf=dataurl --loader:.svg=dataurl --loader:.png=dataurl --outfile="$root/site/app.js"
-          printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="./app.css"><div id="root"></div><script src="./app.js"></script></html>' > "$root/site/console.html"
+          node build.mjs --embedded-out "$root/site"
+          test -s "$root/site/embedded-console.js"
+          test -s "$root/site/embedded-console.css"
+          test -s "$root/site/CONSOLE-NOTICES.txt"
+          test -s "$root/site/console-packages.json"
+          test -s "$root/site/bundle-digests.json"
+          ./node_modules/.bin/esbuild .verify-view.jsx --bundle --format=esm --external:./embedded-console.js --outfile="$root/site/app.js"
+          printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="./embedded-console.css"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$root/site/console.html"
           printf '%s\n' '<!doctype html><html lang="en"><title>Host fixture</title><iframe title="Simulator" src="./console.html" style="width:100%;height:95vh;border:0"></iframe></html>' > "$root/site/index.html"
           cd "$root"
           npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.58.2
@@ -378,7 +385,7 @@ jobs:
             const origin = page.url();
             const shell = await (await page.locator("iframe").elementHandle()).contentFrame();
             await shell.getByText("Console Home", {exact: true}).first().waitFor({timeout: 15000});
-            await shell.evaluate(() => { location.hash = "/cloudwatch/logs?region=ap-northeast-1"; });
+            await shell.evaluate(() => { location.hash = "/cloudwatch/logs"; });
             await shell.getByRole("link", {name: "/tenkacloud/keep-it-cold", exact: true}).click({timeout: 15000});
             assert.equal(await shell.getByRole("button", {name: "Create log stream", exact: true}).count(), 0);
             assert.equal(page.url(), origin);
