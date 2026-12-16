@@ -166,9 +166,6 @@ func main() {
 		os.Exit(8)
 	}
 	iam("PutRolePolicy", url.Values{"RoleName": {roleName}, "PolicyName": {"ReadFridgeSettings"}, "PolicyDocument": {string(document)}})
-	// The Python runner's executor bridge uses the same resource-limited policy.
-	// Keep its existing compatible setup while native IAM is the visible role.
-	send("PUT", "/_simulator/v1/iam/principals/executor/policy", "", policy, 200)
 	var payload bytes.Buffer
 	z := zip.NewWriter(&payload)
 	f, err := z.Create("index.py")
