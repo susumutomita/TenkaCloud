@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 'c7803787d3632762e12465190182c70be8029784'
+          ref: '3fa58de5e0afb0e33bd343cc7c9822d871ec7c68'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -23,10 +23,10 @@ jobs:
           set -euo pipefail
           proof="$RUNNER_TEMP/split-disk"
           mkdir -p "$proof"
-          test "$(git -C product rev-parse HEAD)" = 'c7803787d3632762e12465190182c70be8029784'
+          test "$(git -C product rev-parse HEAD)" = '3fa58de5e0afb0e33bd343cc7c9822d871ec7c68'
           cp product/examples/keep-it-cold/practice/arm64-disk*.mjs "$proof/"
           cd "$proof"
-          node --test arm64-disk.test.mjs
+          node --test arm64-disk*.test.mjs
           npm install --ignore-scripts --no-audit --no-fund --save-exact unkernel@0.3.0-261211-8c60aa6 playwright@1.58.2
           node --input-type=module <<'JS'
           import { fetchDistro } from "unkernel";
@@ -65,34 +65,15 @@ jobs:
           JS
           cat > worker.mjs <<'JS'
           import {createVerifiedArm64Disk} from "./arm64-disk.mjs";
+          import {serveArm64Disk} from "./arm64-disk-response.mjs";
           import manifest from "./manifest.mjs";
           import {createReadStream} from "node:fs";
           import {Readable} from "node:stream";
           const disk=createVerifiedArm64Disk(manifest,"https://practice.example",{
             fetchAsset(url){return Promise.resolve(new Response(Readable.toWeb(createReadStream("."+url.pathname))));}
           });
-          export async function respond(request){
-            const common={"Content-Type":"application/octet-stream","Accept-Ranges":"bytes","Cross-Origin-Resource-Policy":"same-origin"};
-            const range=request.headers.get("range");
-            if(range)console.log("Verified image range",range);
-            if(request.method==="HEAD")return new Response(null,{headers:{...common,"Content-Length":String(disk.size)}});
-            if(request.method!=="GET")return new Response(null,{status:405});
-            let start=0,end=disk.size-1,status=200;
-            if(range){
-              const bounds=/^bytes=(\d+)-(\d*)$/.exec(range);
-              if(!bounds)return new Response(null,{status:416,headers:{"Content-Range":"bytes */"+disk.size}});
-              start=Number(bounds[1]);end=bounds[2]?Math.min(Number(bounds[2]),end):end;
-              if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>end)return new Response(null,{status:416,headers:{"Content-Range":"bytes */"+disk.size}});
-              status=206;
-              common["Content-Range"]="bytes "+start+"-"+end+"/"+disk.size;
-            }
-            common["Content-Length"]=String(end-start+1);
-            const body=new ReadableStream({async pull(ctrl){
-              if(start>end){ctrl.close();return;}
-              const part=await disk.read(start,Math.min(end-start+1,4*1024*1024));
-              ctrl.enqueue(part);start+=part.length;
-            }});
-            return new Response(body,{status,headers:common});
+          export function respond(request){
+            return Promise.resolve(serveArm64Disk(request,disk));
           }
           JS
           cat > harness.mjs <<'JS'
