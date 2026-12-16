@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '04979e9979b854f75fc3c3ebb1a4129c3671dcd5'
+          ref: '7d2665d23e19665e4fd34bf1c18c2e71b5e41f16'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -46,7 +46,7 @@ jobs:
           (cd "$simulator"; GOOS=linux GOARCH=arm64 make build)
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = '04979e9979b854f75fc3c3ebb1a4129c3671dcd5'
+          test "$(git -C "$base" rev-parse HEAD)" = '7d2665d23e19665e4fd34bf1c18c2e71b5e41f16'
           (
             cd "$base"
             node --test examples/keep-it-cold/practice/arm64-exercise-bootstrap.test.mjs examples/keep-it-cold/practice/parity.test.mjs examples/keep-it-cold/practice/arm64-practice-workspace.test.mjs examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
@@ -159,6 +159,10 @@ jobs:
               if(!gated)throw Error("Stock Simulator did not expose protected console");
               const result=await guest.command("/usr/bin/test",["!","-r","/home/simhost/server-token"],{user:"practice"});
               if(result.exitCode!==0)throw Error("Player can read the private server token");
+              const trace=cwd+"/logs/app.log";
+              const read=await guest.command("/usr/bin/grep",["-q","setpoint changed to 70 C",trace],{user:"practice"});
+              const write=await guest.command("/usr/bin/test",["!","-w",trace],{user:"practice"});
+              if(read.exitCode!==0||write.exitCode!==0)throw Error("Native seed logs must be readable and not writable to the participant");
             }
             view=await mountArm64Terminal(document,guest,document.querySelector("#boot"),{Terminal,FitAddon,cwd,onError:e=>{out.textContent="FAIL "+e.message;}});
             out.textContent="READY";
