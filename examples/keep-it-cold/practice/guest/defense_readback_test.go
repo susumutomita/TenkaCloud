@@ -12,14 +12,20 @@ const blockedXML = `<PublicAccessBlockConfiguration><BlockPublicAcls>true</Block
 const noBlockXML = `<Error><Code>NoSuchPublicAccessBlockConfiguration</Code></Error>`
 
 func TestDefenseReadbackUsesNarrowNativeReadOperations(t *testing.T) {
+	const exerciseKeyID = "SIMK0123456789ABCDEF"
+	member := func(id, state string) string {
+		return "<member><UserName>" + exerciseKeyOwner + "</UserName><AccessKeyId>" + id + "</AccessKeyId><Status>" + state + "</Status></member>"
+	}
 	for _, tc := range []struct {
-		name                             string
-		s3Code                           int
-		s3body, policyElement, truncated string
-		blocked, active, wantErr         bool
+		name                       string
+		s3Code                     int
+		s3body, keys, truncated    string
+		blocked, inactive, wantErr bool
 	}{
-		{"both-readbacks", 200, blockedXML, "", "false", true, false, false},
-		{"still-open", 404, noBlockXML, "<member>" + exerciseGrant + "</member>", "false", false, true, false},
+		{"both-readbacks", 200, blockedXML, member(exerciseKeyID, "Inactive"), "false", true, true, false},
+		{"bucket-only", 200, blockedXML, member(exerciseKeyID, "Active"), "false", true, false, false},
+		{"other-key-only", 200, blockedXML, member("INERT-OTHER-KEY", "Inactive"), "false", true, false, false},
+		{"still-open", 404, noBlockXML, member(exerciseKeyID, "Inactive"), "false", false, true, false},
 		{"missing-bucket", 404, `<Error><Code>NoSuchBucket</Code></Error>`, "", "false", false, false, true},
 		{"unfinished-list", 200, blockedXML, "", "true", false, false, true},
 		{"missing-list-state", 200, blockedXML, "", "", false, false, true},
@@ -37,28 +43,28 @@ func TestDefenseReadbackUsesNarrowNativeReadOperations(t *testing.T) {
 					return &http.Response{StatusCode: tc.s3Code, Body: io.NopCloser(strings.NewReader(tc.s3body))}, nil
 				case "iam":
 					data, _ := io.ReadAll(r.Body)
-					if r.Method != "POST" || r.URL.Path != "/" || string(data) != "Action=ListRolePolicies&RoleName="+exerciseOpsRole+"&Version=2010-05-08" {
+					if r.Method != "POST" || r.URL.Path != "/" || string(data) != "Action=ListAccessKeys&UserName="+exerciseKeyOwner+"&Version=2010-05-08" {
 						t.Fatal("unexpected IAM operation")
 					}
 					flag := ""
 					if tc.truncated != "" {
 						flag = "<IsTruncated>" + tc.truncated + "</IsTruncated>"
 					}
-					xml := "<ListRolePoliciesResponse><ListRolePoliciesResult><PolicyNames>" + tc.policyElement + "</PolicyNames>" + flag + "</ListRolePoliciesResult></ListRolePoliciesResponse>"
+					xml := "<ListAccessKeysResponse><ListAccessKeysResult><AccessKeyMetadata>" + tc.keys + "</AccessKeyMetadata>" + flag + "</ListAccessKeysResult></ListAccessKeysResponse>"
 					return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(xml))}, nil
 				default:
 					t.Fatal("unexpected service")
 					return nil, nil
 				}
 			})}
-			code, data, err := perform(operation{Kind: "defense-readback"}, client, "fixture")
+			code, data, err := defenseReadbackForKey(client, "fixture", exerciseKeyID)
 			if tc.wantErr {
 				if err == nil || code == 200 {
 					t.Fatal("incomplete readback succeeded")
 				}
 				return
 			}
-			fmtProof := fmt.Sprintf(`{"storage":{"publicAccessBlocked":%t},"permissions":{"emergencyGrantActive":%t}}`, tc.blocked, tc.active)
+			fmtProof := fmt.Sprintf(`{"storage":{"publicAccessBlocked":%t},"permissions":{"incidentKeyInactive":%t}}`, tc.blocked, tc.inactive)
 			if code != 200 || err != nil || string(data) != fmtProof {
 				t.Fatalf("status=%d data=%s err=%v", code, data, err)
 			}

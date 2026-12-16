@@ -1,0 +1,16 @@
+--- a/src/global-navigation.jsx
++++ b/src/global-navigation.jsx
+@@ -21,5 +21,5 @@
+ // Neutral simulator controls. Provider shells own their project/account chrome.
+ export default function GlobalNavigation({service, capabilities, saving, onNavigate,
+-  principal, authenticationRequired, identitySelection, onIdentity, onSignOut,
++  principal, authenticationRequired, identitySelection, onIdentity, onSignOut, apiReferenceHref,
+   region, regions, onRegion, sessionError}) {
+   const {locale, setLocale, t} = useLocale();
+@@ -117,5 +117,5 @@
+             {id:'signout',text:authenticationRequired?t('Sign out','サインアウト'):t('Sign out (authentication disabled)','サインアウト（認証無効）'),disabled:saving||!authenticationRequired}],
+           onItemClick:({detail})=>{if(saving)return;if(detail.id==='identity'&&identitySelection)onIdentity();else if(detail.id==='signout'&&authenticationRequired)onSignOut();}},
+-        {type:'button',text:t('API reference','APIリファレンス'),href:'/_simulator/docs/'}
++        {type:'button',text:t('API reference','APIリファレンス'),href:apiReferenceHref??'/_simulator/docs/',external:!!apiReferenceHref,target:apiReferenceHref?'_blank':undefined}
+       ]} i18nStrings={{searchIconAriaLabel:searchLabel,searchDismissIconAriaLabel:t('Close search','検索を閉じる'),overflowMenuTriggerText:t('More','その他'),overflowMenuTitleText:t('Utilities','ユーティリティ'),overflowMenuBackIconAriaLabel:t('Back','戻る'),overflowMenuDismissIconAriaLabel:t('Close','閉じる')}}/></div>}
+     {aws&&compact&&<div className="aws-mobile-search-row">{awsSearch}</div>}

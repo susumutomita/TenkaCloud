@@ -7,7 +7,7 @@ import { gunzipSync } from "node:zlib";
 const pack=resolve(process.argv[2]);
 const loadModule=(name)=>import(pathToFileURL(join(pack,name)));
 const {V86}=await loadModule("libv86.mjs");
-const {consoleRequest}=await loadModule("console-mailbox.mjs");
+const {consoleRequest,withPracticeInvocation}=await loadModule("console-mailbox.mjs");
 const {practiceProgress}=await loadModule("parity.mjs");
 const {runRecovery}=await loadModule("recovery-runtime.mjs");
 const local=(name)=>readFile(join(pack,name));
@@ -69,7 +69,7 @@ try {
   console.log("Native simulator responding");
 
   assert.match((await shell("ls")).replace(/\x1b\[[0-9;]*m/g,""),/app\s+bin\s+logs/);
-  assert.match(await shell("cat app/index.py"),/forwarded_c = None/);
+  assert.match(await shell("cat app/index.py"),/query = None/);
   const request=consoleRequest(vm);
   const read=async(path)=>(await request(path)).json();
   const group="/tenkacloud/keep-it-cold";
@@ -99,25 +99,89 @@ try {
   assert.equal(source.Source,starter.toString());
   const initial=await read("/practice/recovery-snapshot");
   assert.equal(initial.Setpoint,"70");
+  assert.deepEqual(await read("/practice/device-setpoint"), {Setpoint:"70"});
   await shell("fridge cool 4");
+  assert.deepEqual(await read("/practice/device-setpoint"), {Setpoint:"4"});
   assert.equal((await read("/practice/recovery-snapshot")).Setpoint,"4");
   const cooled=await logs("app.log");
   assert.equal(cooled.length,app.length+1);
   assert.match(cooled.at(-1),/4 C\./);
   console.log("PASS: live SSM setpoint 4 C appeared via CloudWatch GetLogEvents");
+  const search = {operation:"search-inventory", name:"Chef's special"};
+  const locked = await runRecovery(await read("/practice/recovery-snapshot"), gunzip, search);
+  assert.equal(locked.outcome.status,"inventory-query-disabled");
+  const repaired=source.Source.replace("    # query = (\"SELECT name, quantity FROM stock WHERE name = ?\", (name,))","    query = (\"SELECT name, quantity FROM stock WHERE name = ?\", (name,))");
+  assert.notEqual(repaired,source.Source);
   await request(path,{method:"PUT",body:JSON.stringify({
-    Source:source.Source.replace("    forwarded_c = None","    forwarded_c = sample_c"),RevisionId:source.RevisionId,
+    Source:repaired.trimEnd().replaceAll("\n","\r\n"),RevisionId:source.RevisionId,
   })});
   const fresh=await read("/practice/recovery-snapshot");
   assert.notEqual(fresh.RevisionId,initial.RevisionId);
+  assert.equal(fresh.Source,repaired);
+  console.log("PASS: editor text with CRLF and no final newline deployed and read back from the real guest");
+  const invoke=withPracticeInvocation(request,(snapshot,event)=>runRecovery(snapshot,gunzip,event),"keep-it-cold-controller");
+  const testEvent=async(event)=>await invoke("/2015-03-31/functions/keep-it-cold-controller/invocations",{
+    method:"POST",headers:{"X-Simulator-Service":"lambda","X-Simulator-Region":"ap-northeast-1","Content-Type":"application/json"},
+    body:JSON.stringify(event),
+  });
+  const validSample=await testEvent({operation:"read-temperature",sampleC:6});
+  assert.equal(validSample.status,200);
+  assert.equal(validSample.headers.has("X-Amz-Function-Error"),false);
+  assert.equal((await validSample.json()).simulatedSampleC,6);
+  const knownItem=await testEvent(search);
+  assert.equal(knownItem.headers.has("X-Amz-Function-Error"),false);
+  assert.deepEqual(await knownItem.json(),{ok:true,item:{name:"Chef's special",quantity:3}});
+  const missingItem=await testEvent({operation:"search-inventory",name:"Not in stock"});
+  assert.deepEqual(await missingItem.json(),{ok:true,item:null});
+  const noSample=await testEvent({operation:"read-temperature"});
+  assert.equal(noSample.headers.has("X-Amz-Function-Error"),false);
+  const rejected=await noSample.json();
+  assert.equal(rejected.ok,false);
+  assert.equal(rejected.status,"invalid-sample");
+  assert.equal(Object.hasOwn(rejected,"simulatedSampleC"),false);
+  assert.equal((await read("/practice/recovery-snapshot")).RevisionId,fresh.RevisionId);
+  assert.deepEqual(await logs("app.log"),cooled);
+  console.log("PASS: scoped Test tab runs the saved revision without changing exercise state");
   const first=await read("/practice/defense-readback");
-  assert.equal(first.permissions.emergencyGrantActive,true);
+  assert.equal(first.permissions.incidentKeyInactive,false);
   assert.equal(first.storage.publicAccessBlocked,false);
-  await shell("fridge protect-storage");
-  await shell("fridge remove-temporary-grant");
+  const bucket = "tc-keep-it-cold-defense-browser-retained";
+  const s3 = `/${bucket}?publicAccessBlock`;
+  const flags = ["BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"];
+  assert.deepEqual(await read("/practice/s3/buckets"), [bucket]);
+  assert.deepEqual(await read(`/${bucket}?list-type=2`), {count:1,names:["incident-report.txt"]});
+  assert.match(await (await request(s3)).text(), /<BlockPublicAcls>false<\/BlockPublicAcls>/);
+  async function saveBlock(values) {
+    const body = `<PublicAccessBlockConfiguration>${flags.map((flag,i)=>`<${flag}>${values[i]}</${flag}>`).join("")}</PublicAccessBlockConfiguration>`;
+    await request(s3, {method:"PUT",headers:{"Content-Type":"application/xml"},body});
+    const readback = await (await request(s3)).text();
+    for (const [i, flag] of flags.entries()) assert.ok(readback.includes(`<${flag}>${values[i]}</${flag}>`));
+  }
+  await saveBlock([true, true, true, false]);
+  assert.equal((await read("/practice/defense-readback")).storage.publicAccessBlocked,false);
+  await saveBlock([true, true, true, true]);
+  assert.equal((await read("/practice/defense-readback")).storage.publicAccessBlocked,true);
+  console.log("PASS: console-style S3 ListBuckets, ListObjectsV2, and mixed/full block saves; recovery reads the same native state");
+  assert.equal((await read("/practice/defense-readback")).permissions.incidentKeyInactive,false);
+  const report=await read(`/${bucket}/incident-report.txt`);
+  const owner=/^IAM user: ([A-Za-z0-9-]+)$/m.exec(report)?.[1];
+  const key=/^Access key ID: (SIMK[A-F0-9]{16})$/m.exec(report)?.[1];
+  assert.ok(owner && key);
+  const iam=async(Action,fields)=>(await request("/",{method:"POST",headers:{
+    "X-Simulator-Service":"iam","Content-Type":"application/x-www-form-urlencoded",
+  },body:new URLSearchParams({Action,Version:"2010-05-08",...fields})})).text();
+  assert.match(await iam("ListUsers",{}), new RegExp(`<UserName>${owner}</UserName>`));
+  const keys=Array.from((await iam("ListAccessKeys",{UserName:owner})).matchAll(/<AccessKeyId>(SIMK[A-F0-9]{16})<\/AccessKeyId>/g),m=>m[1]);
+  assert.equal(keys.length,2);
+  assert.ok(keys.includes(key));
+  await iam("UpdateAccessKey",{UserName:owner,AccessKeyId:keys.find((id)=>id!==key),Status:"Inactive"});
+  assert.equal((await read("/practice/defense-readback")).permissions.incidentKeyInactive,false);
+  await iam("UpdateAccessKey",{UserName:owner,AccessKeyId:key,Status:"Inactive"});
+  assert.equal((await read("/practice/defense-readback")).permissions.incidentKeyInactive,true);
+  console.log("PASS: S3 evidence matches the IAM key; closing S3 or deactivating a different key does not pass");
   await shell("fridge reopen");
   const changes=await logs("aws-changes.log");
-  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),["[Lambda]","[S3]","[IAM]","[SSM]"]);
+  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),["[Lambda]","[S3]","[S3]","[IAM]","[IAM]","[SSM]"]);
   console.log("PASS: CloudWatch Logs and terminal share Lambda save, S3/IAM changes and reopen events");
   const final=await read("/practice/recovery-snapshot");
   const defense=await read("/practice/defense-readback");
@@ -125,6 +189,7 @@ try {
   assert.equal(practiceProgress({
     ...defense,deployedRevision:final.RevisionId,
     handler:{revision:proof.revision,telemetryForwarded:proof.outcome.ok,
+      inventorySearch:(await runRecovery(final,gunzip,search)).outcome.item?.quantity===3,
       setpointC:proof.outcome.setpointC,sampleForwarded:proof.outcome.simulatedSampleC===4,
       readyForKitchenService:proof.outcome.readyForKitchenService},
   }).service,true);

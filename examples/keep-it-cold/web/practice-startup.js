@@ -10,11 +10,16 @@ export function showPracticeStartup(document, timers = globalThis) {
   const elapsed = () => Math.floor((timers.performance.now() - begun) / 1000);
   const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   const showTime = () => {
-    time.textContent = `${say("経過", "Elapsed", document.documentElement?.lang)} ${clock(elapsed())}`;
+    time.textContent = say(
+      `経過 ${clock(elapsed())}`,
+      `Elapsed ${clock(elapsed())}`,
+      document.documentElement?.lang,
+    );
   };
   panel.hidden = false;
   status.textContent = "";
   log.replaceChildren();
+  q("practiceStartupSerial").replaceChildren();
   showTime();
   const timer = timers.setInterval(showTime, 1000);
   return {

@@ -34,7 +34,7 @@ const click = (window, element) =>
 			button: 0,
 		}),
 	);
-test("real Simulator Home and service menu expose Lambda and CloudWatch Logs, retaining in-flight reads and current URL", async () => {
+test("real Simulator Home, Lambda, CloudWatch Logs, S3 permissions, and IAM key recovery share one workspace", async () => {
 	const dom = new JSDOM('<html lang="ja"><div id="container"></div></html>', {
 		url: "https://example.invalid/keep-it-cold/?lang=ja&mode=practice",
 		runScripts: "outside-only",
@@ -76,6 +76,19 @@ test("real Simulator Home and service menu expose Lambda and CloudWatch Logs, re
 	const group = "/tenkacloud/keep-it-cold";
     let events = [{timestamp:1,ingestionTime:1,message:"70 C."}];
     let settle;
+    const bucket = "tc-keep-it-cold-defense-browser-retained";
+    let settings = Object.fromEntries(["BlockPublicAcls","IgnorePublicAcls","BlockPublicPolicy","RestrictPublicBuckets"].map(key=>[key,false]));
+    const s3Requests = [];
+    const iamRequests = [];
+    const user = "test-owner";
+    const key = "SIMK0000000000000001";
+    const otherKey = "SIMK0000000000000002";
+    const keyStates = new Map([[key, "Active"], [otherKey, "Active"]]);
+    const xml = (action, result) => new Response(
+        `<${action}Response xmlns="https://iam.amazonaws.com/doc/2010-05-08/">${result ? `<${action}Result>${result}</${action}Result>` : ""}</${action}Response>`,
+        {headers:{"Content-Type":"application/xml"}},
+    );
+    const settingsXML = () => `<PublicAccessBlockConfiguration>${Object.entries(settings).map(([k,v])=>`<${k}>${v}</${k}>`).join("")}</PublicAccessBlockConfiguration>`;
 	let aborted = false;
 	// Hold the first typed operation across Home to catch accidental aborts/reloads.
 	const unmount = window.consoleUnderTest.mountPracticeConsoleWorkspace(
@@ -84,7 +97,38 @@ test("real Simulator Home and service menu expose Lambda and CloudWatch Logs, re
 		() => {},
 		(url, opts = {}) => {
             const { signal } = opts;
+            if (url === "/practice/s3/buckets" || url.startsWith(`/${bucket}?`)) {
+                return import("../console-contract.mjs").then(({consoleOperation}) => {
+                    const op = consoleOperation(url, opts);
+                    s3Requests.push(op.kind);
+                    if (op.kind === "s3-list") return Response.json([bucket]);
+                    if (op.kind === "s3-objects") return Response.json({count:1,names:["incident-report.txt"]});
+                    if (op.kind === "s3-read") return new Response(settingsXML(), {headers:{"Content-Type":"application/xml"}});
+                    if (op.kind === "s3-write") {
+                        settings = op.block;
+                        return new Response(null,{status:204});
+                    }
+                    assert.fail("Unexpected S3 request");
+                });
+            }
             if (url === "/") {
+                if (opts.body instanceof window.URLSearchParams && opts.body.has("Action")) {
+                    return import("../console-contract.mjs").then(({consoleOperation}) => {
+                        const op = consoleOperation(url, {...opts, body:new URLSearchParams(opts.body.toString())});
+                        iamRequests.push(op);
+                        if (op.kind === "iam-list-users") return xml("ListUsers", `<Users><member><UserName>${user}</UserName><Arn>arn:aws:iam::000000000000:user/${user}</Arn></member></Users><IsTruncated>false</IsTruncated>`);
+                        assert.equal(op.iam.userName, user);
+                        if (op.kind === "iam-list-keys") {
+                            const members = [...keyStates].map(([id,status]) => `<member><UserName>${user}</UserName><AccessKeyId>${id}</AccessKeyId><Status>${status}</Status><CreateDate>2026-01-01T00:00:00Z</CreateDate></member>`).join("");
+                            return xml("ListAccessKeys", `<AccessKeyMetadata>${members}</AccessKeyMetadata><IsTruncated>false</IsTruncated>`);
+                        }
+                        assert.equal(op.kind, "iam-update-key");
+                        assert.equal(op.iam.keyId, key);
+                        assert.equal(op.iam.status, "Inactive");
+                        keyStates.set(key, op.iam.status);
+                        return xml("UpdateAccessKey", "");
+                    });
+                }
                 const action=opts.headers["X-Amz-Target"];
                 epoch.push(action);
                 return import("../console-contract.mjs").then(({consoleOperation})=>{
@@ -129,7 +173,7 @@ test("real Simulator Home and service menu expose Lambda and CloudWatch Logs, re
 			() => home()?.querySelector("h1")?.textContent === "コンソールのホーム",
 			"Canonical Home heading not found",
 		);
-		assert.deepEqual(homeResources().sort(), ["CloudWatch", "Lambda"]);
+		assert.deepEqual(homeResources().sort(), ["CloudWatch", "IAM", "Lambda", "S3"]);
 		assert.match(home().textContent, /実クラウドのリソース接続なし/);
 		assert.equal(home().querySelector('[href="/_simulator/docs/"]'), null);
 		assert.equal(lambda(), null);
@@ -147,10 +191,10 @@ test("real Simulator Home and service menu expose Lambda and CloudWatch Logs, re
 		const menuItems = [
 			...document.querySelectorAll("#cloud-service-catalog [role=menuitem]"),
 		];
-		assert.equal(menuItems.length, 3);
-		assert.equal(menuItems[1].getAttribute("aria-label"), "CloudWatch");
-		assert.equal(menuItems[2].getAttribute("aria-label"), "Lambda");
-		click(window, menuItems[2]);
+		assert.equal(menuItems.length, 5);
+		const labels=menuItems.map(item=>item.getAttribute("aria-label"));
+    assert.ok(labels.includes("CloudWatch") && labels.includes("S3") && labels.includes("IAM"));
+    click(window, menuItems.find(item=>item.getAttribute("aria-label")==="Lambda"));
 		await eventually(
 			() => epoch.length === 1,
 			"first list request not observed",
@@ -207,8 +251,54 @@ test("real Simulator Home and service menu expose Lambda and CloudWatch Logs, re
         assert.deepEqual(epoch.slice(3),["Logs_20140328.DescribeLogGroups","Logs_20140328.DescribeLogStreams","Logs_20140328.GetLogEvents","Logs_20140328.GetLogEvents"]);
         click(window,logs().querySelector('[href="#/home"]'));
         await eventually(()=>!home().hidden,"back to Home after Logs");
+
+        const s3 = () => document.querySelector("[data-practice-view=s3]");
+        const button = (scope, label) => [...scope.querySelectorAll("button")].find(el => el.textContent.trim() === label);
+        const activeTab = label => [...s3().querySelectorAll('[role="tab"]')].find(el => el.textContent.trim() === label);
+        click(window,serviceLink("S3"));
+        await eventually(()=>s3()?.querySelector('a[href="#/s3/bucket"]'),"S3 bucket was not listed");
+        click(window,s3().querySelector('a[href="#/s3/bucket"]'));
+        await eventually(()=>activeTab("アクセス許可") && s3().textContent.includes("オブジェクト (1)") && s3().textContent.includes("incident-report.txt"),"Objects tab did not show the exercise evidence");
+        click(window,activeTab("アクセス許可"));
+        await eventually(()=>button(s3(),"編集") && !button(s3(),"編集").disabled,"S3 permissions were not loaded");
+        click(window,button(s3(),"編集"));
+        await eventually(()=>s3().querySelector('input[type="checkbox"]'),"S3 edit checkboxes missing");
+        click(window,s3().querySelector('input[type="checkbox"]'));
+        click(window,button(s3(),"変更を保存"));
+        const storageDialog = () => [...document.querySelectorAll('[role="dialog"]')].find(el=>button(el,"確認"));
+        await eventually(()=>storageDialog()?.querySelector("input"),"AWS confirmation dialog did not open");
+        assert.equal(s3Requests.includes("s3-write"),false);
+        const dialog = storageDialog();
+        const confirm = dialog.querySelector("input");
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,"value").set.call(confirm,"confirm");
+        confirm.dispatchEvent(new window.Event("input",{bubbles:true}));
+        await tick();
+        click(window,button(dialog,"確認"));
+        await eventually(()=>s3Requests.includes("s3-write") && Object.values(settings).every(Boolean),"S3 editor did not persist all four settings");
+        assert.deepEqual(s3Requests,["s3-list","s3-objects","s3-read","s3-write"]);
+        await eventually(()=>!activeTab("オブジェクト").disabled,"permissions save did not complete");
+        click(window,activeTab("オブジェクト"));
+        await eventually(()=>activeTab("オブジェクト").getAttribute("aria-selected")==="true","Objects tab did not reopen");
+        click(window,activeTab("アクセス許可"));
+        await eventually(()=>s3Requests.at(-1)==="s3-read" && s3().textContent.includes("On"),"saved block flags were not read back");
+        assert.deepEqual(s3Requests,["s3-list","s3-objects","s3-read","s3-write","s3-read"]);
         assert.equal(location.href,href);
+        click(window,s3().querySelector('[href="#/home"]'));
+        await eventually(()=>!home().hidden,"Home did not reopen after S3");
+        click(window,serviceLink("IAM"));
+        const iam = () => document.querySelector("[data-practice-view=iam]");
+        await eventually(()=>iam() && button(iam(),user),"IAM users did not load");
+        click(window,button(iam(),user));
+        const row = id => [...iam().querySelectorAll("tbody tr")].find(el=>el.textContent.includes(id));
+        await eventually(()=>row(key) && row(otherKey),"IAM did not list both keys");
+        click(window,button(row(key),"無効化"));
+        await eventually(()=>row(key) && button(row(key),"有効化"),"Saved target key was not read back");
+        assert.ok(button(row(otherKey),"無効化"),"Unrelated key must stay active");
+        assert.deepEqual(iamRequests.map(op=>op.kind),["iam-list-users","iam-list-keys","iam-update-key","iam-list-keys"]);
         assert.equal(document.documentElement.lang, "ja");
+        const reference = document.querySelector('a[href="/keep-it-cold/api-reference.html#ja"]');
+        assert.ok(reference, "embedded API reference must not link to the local server route");
+        assert.equal(reference.target, "_blank");
 		assert.equal(
 			window.localStorage.getItem("tenkacloud-simulator-locale"),
 			null,

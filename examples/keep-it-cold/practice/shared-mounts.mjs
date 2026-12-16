@@ -8,6 +8,7 @@ export function mountPracticeTools(document, say = (ja) => ja) {
   };
   const terminal = required("termPanel");
   const cloud = required("cloudPanel");
+  const recovery = required("practiceRecoveryActions");
   const session = required("labSession");
   const replaced = [
     "investigationHint",
@@ -39,5 +40,5 @@ export function mountPracticeTools(document, say = (ja) => ja) {
   terminal.append(serial);
   cloud.append(consoleRoot);
   session.textContent = say("実Simulator", "Simulator");
-  return { terminal: serial, consoleRoot };
+  return { terminal: serial, consoleRoot, recovery };
 }

@@ -4,7 +4,9 @@ import {
 
 const sourceHashes = new Set([
   "2308b0c5c134e0bcdd1f1f0abb4b5bea04cb7ef117a27272dd0dbef0730c0914",
+  "1e7bb49adc3d6d8fe2a812e5472cf310575d3b820cbf26c8b5843944ee13543b",
   "4349e236c9204ebda3c2a942deecd239244cc2d4444f9235778ca3667788f426",
+  "77161830c923fa2dc4824ecb347926bab4bdf6332bfdf5eeb4681a58ad02d5c5",
 ]);
 const decoder = new TextDecoder("utf-8", { fatal:true });
 const encoder = new TextEncoder();
@@ -49,10 +51,10 @@ sys.path.insert(0, "/var/task")
 sys.path.insert(1, "/simulator/modules")
 os.environ["SETPOINT_PARAMETER"] = "/tc-keep-it-cold-defense-browser/setpoint"
 os.environ["MODE_PARAMETER"] = "/tc-keep-it-cold-defense-browser/operations-mode"
-outcome = import_module("index").handler({"operation": "read-temperature", "sampleC": 4}, None)
+outcome = import_module("index").handler(request["event"], None)
 print(json.dumps(outcome, allow_nan=False, separators=(",", ":")), flush=True)`;
 
-export async function runRecovery(snapshot, load) {
+export async function runRecovery(snapshot, load, event = { operation: "read-temperature", sampleC: 4 }) {
   if (!snapshot || typeof snapshot.Source !== "string" || snapshot.Source.length>16384 ||
       typeof snapshot.RevisionId!=="string" || !/^[A-Za-z0-9_-]{1,128}$/.test(snapshot.RevisionId) ||
       !["4","70"].includes(snapshot.Setpoint) || !["maintenance","kitchen-service"].includes(snapshot.Mode)) {
@@ -65,7 +67,7 @@ export async function runRecovery(snapshot, load) {
   const [wasm, raw]=await Promise.all([load("python.wasm.gz"),load("python-files.json.gz")]);
   const files=Object.fromEntries(Object.entries(JSON.parse(decoder.decode(raw))).map(([p,data])=>[p,decode64(data)]));
   files["var/task/index.py"]=source;
-  const input=encoder.encode(JSON.stringify({values:{[setpoint]:snapshot.Setpoint,[mode]: snapshot.Mode}})+"\n");
+  const input=encoder.encode(JSON.stringify({values:{[setpoint]:snapshot.Setpoint,[mode]: snapshot.Mode},event})+"\n");
   const lines=[];
   let size=0;
   const record=(category)=>(line)=>{

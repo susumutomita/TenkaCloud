@@ -35,22 +35,19 @@ func readSavedSource(client *http.Client, token string) (savedSource, error) {
 	return s, nil
 }
 
-func recoverySnapshot(client *http.Client, token string) (int, []byte, error) {
-	src, err := readSavedSource(client, token)
-	if err != nil {
-		return 502, nil, err
-	}
+// The HUD reads live device settings independently of Lambda source and revision.
+func readSettings(client *http.Client, token string) (string, string, error) {
 	args, _ := json.Marshal(struct{ Names []string }{[]string{setpointName, modeName}})
 	req, err := http.NewRequest(http.MethodPost, endpoint+"/", bytes.NewReader(args))
 	if err != nil {
-		return 500, nil, errSnapshot
+		return "", "", errSnapshot
 	}
 	req.Header.Set("X-Simulator-Token", token)
 	req.Header.Set("X-Amz-Target", "AmazonSSM.GetParameters")
 	req.Header.Set("Content-Type", "application/x-amz-json-1.1")
 	res, err := client.Do(req)
 	if err != nil {
-		return 502, nil, errSnapshot
+		return "", "", errSnapshot
 	}
 	defer res.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxMessage+1))
@@ -59,7 +56,7 @@ func recoverySnapshot(client *http.Client, token string) (int, []byte, error) {
 		InvalidParameters []string
 	}
 	if err != nil || res.StatusCode != 200 || len(data) > maxMessage || json.Unmarshal(data, &ssm) != nil || len(ssm.Parameters) != 2 || len(ssm.InvalidParameters) != 0 {
-		return 502, nil, errSnapshot
+		return "", "", errSnapshot
 	}
 	var setpoint, mode string
 	for _, p := range ssm.Parameters {
@@ -69,11 +66,32 @@ func recoverySnapshot(client *http.Client, token string) (int, []byte, error) {
 		case modeName:
 			mode = p.Value
 		default:
-			return 502, nil, errSnapshot
+			return "", "", errSnapshot
 		}
 	}
 	if (setpoint != "4" && setpoint != "70") || (mode != "maintenance" && mode != "kitchen-service") {
-		return 502, nil, errSnapshot
+		return "", "", errSnapshot
+	}
+	return setpoint, mode, nil
+}
+
+func currentSetpoint(client *http.Client, token string) (int, []byte, error) {
+	setpoint, _, err := readSettings(client, token)
+	if err != nil {
+		return 502, nil, err
+	}
+	b, err := json.Marshal(struct{ Setpoint string }{setpoint})
+	return 200, b, err
+}
+
+func recoverySnapshot(client *http.Client, token string) (int, []byte, error) {
+	src, err := readSavedSource(client, token)
+	if err != nil {
+		return 502, nil, err
+	}
+	setpoint, mode, err := readSettings(client, token)
+	if err != nil {
+		return 502, nil, err
 	}
 	again, err := readSavedSource(client, token)
 	if err != nil {

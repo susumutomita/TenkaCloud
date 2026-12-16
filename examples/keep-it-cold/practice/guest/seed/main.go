@@ -5,6 +5,7 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/exerciselogs"
+	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/incidentevidence"
 )
 
 //go:embed controller.py
@@ -53,10 +55,8 @@ func main() {
 		}
 	}
 	const bucket = "/tc-keep-it-cold-defense-browser-retained"
-	const role = "tc-keep-it-cold-operations"
-	const grant = "practice-temporary-grant"
 	token := strings.TrimSpace(string(raw))
-	wire := func(service, method, path, ctype, body string, want int) {
+	wire := func(service, method, path, ctype, body string, want int) []byte {
 		req, e := http.NewRequest(method, "http://127.0.0.1:4566"+path, strings.NewReader(body))
 		if e != nil {
 			os.Exit(8)
@@ -74,11 +74,16 @@ func main() {
 			fmt.Printf("演習用Simulator: HTTP %d (%s)\n", res.StatusCode, service)
 			os.Exit(8)
 		}
+		data, err := io.ReadAll(io.LimitReader(res.Body, 65537))
+		if err != nil || len(data) > 65536 {
+			os.Exit(8)
+		}
+		return data
 	}
-	iam := func(action string, values url.Values) {
+	iam := func(action string, values url.Values) []byte {
 		values.Set("Action", action)
 		values.Set("Version", "2010-05-08")
-		wire("iam", "POST", "/", "application/x-www-form-urlencoded", values.Encode(), 200)
+		return wire("iam", "POST", "/", "application/x-www-form-urlencoded", values.Encode(), 200)
 	}
 	const setpoint = "/tc-keep-it-cold-defense-browser/setpoint"
 	const mode = "/tc-keep-it-cold-defense-browser/operations-mode"
@@ -98,11 +103,6 @@ func main() {
 			fmt.Println("演習バケットのパブリックアクセスをブロックしました。")
 			return
 		}
-		if os.Args[1] == "remove-temporary-grant" {
-			iam("DeleteRolePolicy", url.Values{"RoleName": {role}, "PolicyName": {grant}})
-			fmt.Println("演習用ロールの一時ポリシーを削除しました。")
-			return
-		}
 		if os.Args[1] == "cool" {
 			put(setpoint, "4")
 			fmt.Println("設定温度: 4℃")
@@ -116,16 +116,32 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Unsupported training action")
 		os.Exit(7)
 	}
-	// This bucket is empty and private. A missing block is a hardening exercise,
-	// not an exposed object or a vulnerable endpoint. The unattached IAM role
-	// policy is an inert, deny-only fixture and contains no credential.
+	// Native IAM metadata in an isolated guest. Persist only the incident ID,
+	// not the dummy signing material returned by the simulator.
+	iam("CreateUser", url.Values{"UserName": {incidentevidence.Owner}})
+	createKey := func() string {
+		var c struct {
+			XMLName xml.Name `xml:"CreateAccessKeyResponse"`
+			ID      string   `xml:"CreateAccessKeyResult>AccessKey>AccessKeyId"`
+		}
+		b := iam("CreateAccessKey", url.Values{"UserName": {incidentevidence.Owner}})
+		if xml.Unmarshal(b, &c) != nil || !incidentevidence.ValidID.MatchString(c.ID) {
+			fmt.Fprintln(os.Stderr, "Simulator did not return an inert IAM access key ID.")
+			os.Exit(8)
+		}
+		return c.ID
+	}
+	incidentID := createKey()
+	createKey() // A second key must not satisfy incident recovery.
+	if err := os.WriteFile(incidentevidence.RecordPath, []byte(incidentID), 0o600); err != nil {
+		os.Exit(8)
+	}
 	wire("s3", "PUT", bucket, "application/xml", "", 200)
+	wire("s3", "PUT", bucket+"/incident-report.txt", "text/plain", incidentevidence.Report(incidentID), 200)
 	// Require a native configuration change even on complete-by-default S3.
-	// Existing objects and public policies are absent; public ACLs are ignored
+	// Public policies are absent; public ACLs are ignored
 	// and public bucket policies remain blocked and restricted.
 	wire("s3", "PUT", bucket+"?publicAccessBlock", "application/xml", `<PublicAccessBlockConfiguration><BlockPublicAcls>false</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>true</RestrictPublicBuckets></PublicAccessBlockConfiguration>`, 200)
-	iam("CreateRole", url.Values{"RoleName": {role}, "AssumeRolePolicyDocument": {`{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`}})
-	iam("PutRolePolicy", url.Values{"RoleName": {role}, "PolicyName": {grant}, "PolicyDocument": {`{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"ssm:GetParameter","Resource":"arn:aws:ssm:us-east-1:000000000000:parameter/practice-unused"}]}`}})
 	put(setpoint, "70")
 	put(mode, "maintenance")
 	policy := map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow", "Action": "ssm:GetParameter", "Resource": []string{"arn:aws:ssm:us-east-1:000000000000:parameter" + setpoint, "arn:aws:ssm:us-east-1:000000000000:parameter" + mode}}}}

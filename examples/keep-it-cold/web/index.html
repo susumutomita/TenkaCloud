@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fbfbfd"><title>冷蔵庫を守れ | TenkaCloud</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fbfbfd"><title>冷蔵庫をハッキングから守れ！ | TenkaCloud</title>
 <link rel="stylesheet" href="./brand.css"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./theme.css">
 </head>
 <body>
 <header class="bar"><a class="brand" href="https://tenkacloud.com/" aria-label="TenkaCloud"><svg width="27" height="27" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><rect x="26" y="24" width="68" height="12" rx="6" fill="currentColor"></rect><path d="M26 90 L60 48 L94 90" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"></path></svg>TenkaCloud</a><span class="bar-div"></span><span class="subtitle">クラウド演習</span></header>
 <main id="arena">
  <header class="match-head">
-  <div><div class="eyebrow">TENKACLOUD BATTLE / 防御演習</div><h1>冷蔵庫を守れ</h1></div>
+  <div><div class="eyebrow">TENKACLOUD BATTLE / 防御演習</div><h1>冷蔵庫をハッキングから守れ！</h1></div>
   <div class="match-metrics" id="matchMetrics" hidden><div aria-label="演習の残り時間"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="8" cy="8.5" r="5"/><path d="M8 5.5v3l2 1M6 1.5h4"/></svg><strong id="timer">03:00</strong></div><button id="start" class="primary" hidden data-tip="演習を最初からやり直します。">やり直す</button></div>
  </header>
  <button id="reopenStory" class="primary" type="button" data-tip="演習の目的と状況をもう一度読みます。">演習の説明を開く</button>
@@ -16,9 +16,9 @@
   <section class="opening-story">
    <div class="sushi-scene" aria-hidden="true"><span class="reservation-seats">◉　◉　◉</span><span class="sushi-counter">🍣　🍨　🍫</span><span class="kitchen-call">👨‍🍳</span><span class="hot-fridge">🧊 <b>4° → 70°</b></span></div>
    <div class="opening-action">
-    <h2 id="openingTitle">寿司ネタを守って！</h2>
+    <h2 id="openingTitle">冷蔵庫をハッキングから守れ！</h2>
     <div id="openingDescription">
-     <p>コンピューター制御の冷蔵庫が、4℃の設定から勝手に<strong>70℃</strong>へ変えられた！このままだと寿司ネタが腐っちゃう。原因を調べて、コンピューターを直して！</p>
+     <p>コンピューター制御の冷蔵庫が、4℃の設定から勝手に<strong>70℃</strong>へ変えられた！このままだと寿司ネタが使えなくなってしまう。原因を調べて、コンピューターを直して！</p>
     </div>
     <button id="startStory" class="primary" type="button" autofocus data-tip="演習を始めて、冷蔵庫の様子を見に行きます。">冷蔵庫を見に行く</button>
     <div id="practiceStartup" class="practice-startup" hidden>
@@ -26,7 +26,8 @@
       <span id="practiceStartupStatus" role="status"></span>
       <span id="practiceStartupTime" class="practice-startup-time"></span>
      </div>
-     <ol id="practiceStartupLog" aria-label="起動ログ"></ol>
+     <ol id="practiceStartupLog" aria-label="起動状況"></ol>
+     <div id="practiceStartupSerial"></div>
     </div>
    </div>
   </section>
@@ -49,6 +50,7 @@
   </div>
    <section id="kitchenHud" class="kitchen" role="tabpanel" aria-labelledby="fridgeTab">
     <h2 id="kitchen-title" class="visually-hidden">厨房</h2>
+    <div id="practiceRecoveryActions" class="practice-recovery-actions" hidden></div>
     <div class="kitchen-display">
      <div class="fridge-hud">
       <canvas id="world" aria-hidden="true"></canvas><canvas id="streams" hidden aria-hidden="true"></canvas>
@@ -66,7 +68,7 @@
     </div>
    </section>
  <section class="terminal" id="termPanel" role="tabpanel" aria-labelledby="logsTab" hidden>
-  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button><button id="expandTerminal" data-tip="同じターミナルを画面いっぱいに広げます。" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
+  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button><button id="expandTerminal" data-tip="ターミナルを画面いっぱいに表示します。" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
   <div class="terminal-guide"><span id="investigationHint">まず <code>logs</code> で設定変更の記録を探す。ログの場所は <code>ls</code>。</span></div>
   <div id="incidentRecord" class="incident-record" hidden>
    <ol id="setpointHistory"></ol>
@@ -93,7 +95,7 @@
 
  </section>
    <section class="sidebar-panel instrument" id="cloudPanel" role="tabpanel" aria-labelledby="awsTab" hidden>
-    <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span><button id="expandConsole" data-tip="同じAWSコンソールを画面いっぱいに広げます。" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
+    <div class="panel-title"><h2>AWS演習コンソール</h2><span id="labSession" class="tag">未ログイン</span><button id="expandConsole" data-tip="AWS演習コンソールを画面いっぱいに表示します。" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
     <div id="labSignIn"><span class="tag">模擬環境</span><button type="button" class="primary" id="labLogin" aria-label="演習アカウントでログイン" data-tip="演習用AWSアカウントにログインします。">ログイン</button></div>
     <div id="cloudControls" hidden>
      <p id="cloudFeedback" class="action-feedback" role="status" hidden></p>
@@ -101,7 +103,7 @@
      <div class="controls">
       <button type="button" id="cloudFile" hidden data-tip="原因になったアプリのコードを開いて直します。">アプリのコードを開く</button>
       <button type="button" data-act="bucket-private" hidden data-tip="公開されていたS3バケットを非公開にします。">S3 バケットを非公開にする</button>
-      <button type="button" data-act="ops-fix" id="fixOps" hidden data-tip="漏れたデプロイ用キーを無効にして、そのキーでの変更を止めます。">漏れたデプロイ用キーを無効にする</button>
+      <button type="button" data-act="ops-fix" id="fixOps" hidden data-tip="運用ロールに残った一時的な変更権限を取り除きます。">一時ポリシーを解除する</button>
       <button type="button" data-act="check" data-tip="すべての対処が済んだか確かめて、復旧を完了します。">本復旧を完了する</button>
      </div>
     </div>
@@ -145,8 +147,8 @@
   </aside>
  </div>
  <dialog id="toolOverlay" aria-labelledby="toolOverlayTitle">
-  <div class="tool-overlay-bar"><h2 id="toolOverlayTitle" data-tool-title></h2><button type="button" data-tool-exit data-tip="演習の状態を保ったまま元の画面に戻ります。">元の画面に戻る</button></div>
-  <div class="tool-overlay-content" data-tool-content></div>
+   <div class="tool-overlay-bar"><h2 id="toolOverlayTitle" data-tool-title></h2><button type="button" data-tool-exit data-tip="表示を元の大きさに戻します。">元の画面に戻る</button></div>
+   <div class="tool-overlay-content" data-tool-content></div>
  </dialog>
  <dialog id="roundResult" aria-labelledby="roundResultTitle">
   <div class="eyebrow">演習結果</div>
@@ -156,8 +158,8 @@
    <div><dt aria-label="営業損失">💰</dt><dd id="roundCashLoss"></dd></div>
    <div><dt>演習得点</dt><dd id="roundScore"></dd></div>
    <div id="roundTimeMetric" hidden><dt>クリアタイム</dt><dd id="roundTime"></dd></div>
-   <div><dt aria-label="食材廃棄">🧊 ✕</dt><dd id="roundWaste"></dd></div>
-   <div><dt aria-label="注文取消">🧾 ✕</dt><dd id="roundCancelled"></dd></div>
+   <div><dt id="roundWasteLabel">🧊 廃棄</dt><dd id="roundWaste"></dd></div>
+   <div><dt id="roundCancelledLabel">🧾 注文取消</dt><dd id="roundCancelled"></dd></div>
   </dl>
   <section id="roundDebrief" class="round-debrief" aria-labelledby="debriefTitle" hidden>
    <h3 id="debriefTitle">何が起きた？</h3>
@@ -169,10 +171,10 @@
     <li>
      <h4>AWSの履歴：なぜまた70℃に？</h4>
      <span id="debriefNotReached" class="tag" hidden>今回は未到達</span>
-     <p>公開されていた保管場所に更新用の鍵があり、その鍵で、直したはずのアプリが書き換えられました。</p>
+     <p>運用ロールに一時的な変更権限が残っていたため、直したはずのアプリが書き換えられました。S3には、調査の記録を保管しています。</p>
     </li>
    </ol>
-   <p class="debrief-takeaway"><strong>4℃に戻すのは応急処置。</strong> アプリを直すだけでなく、公開を止めて、漏れた鍵を無効にするまでが再発防止です。</p>
+   <p class="debrief-takeaway"><strong>4℃に戻すのは応急処置。</strong> アプリを直すだけでなく、S3の公開をブロックし、IAMに残った一時的な変更権限を取り除くまでが再発防止です。</p>
   </section>
   <ul id="roundChecks"></ul>
   <p id="practiceNext" class="outcome-next" hidden></p>

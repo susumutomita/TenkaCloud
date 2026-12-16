@@ -9,7 +9,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
-PIN = "eb86ff8629f352e06e273dce88d31b0756870f5b"
+PIN = "4e8a2242512cc4292d927cb8e06b6930b6a3a6c1"
 
 
 def main():

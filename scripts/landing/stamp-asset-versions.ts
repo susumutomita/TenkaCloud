@@ -171,7 +171,11 @@ function stageVerifiedKeepItCold(destination: string, pack: ReturnType<typeof re
     "practice-config.js": `export const practiceHref = ${JSON.stringify(practiceHref)};\n`,
   };
   const version = cloudMasterVersion(files);
-  const targets = { ...files, "index.html": readFileSync(join(source, "index.html"), "utf8") };
+  const targets = {
+    ...files,
+    "index.html": readFileSync(join(source, "index.html"), "utf8"),
+    "api-reference.html": readFileSync(join(source, "api-reference.html"), "utf8"),
+  };
   mkdirSync(destination, { recursive: true });
   for (const [name, content] of Object.entries(targets)) {
     const path = join(destination, name);
@@ -220,6 +224,11 @@ export function stageKeepItColdProduction(
   const terminalModules = new Map<string, Buffer>();
   for (const [name, path] of Object.entries({
     "shared-practice.mjs": "examples/keep-it-cold/practice/shared-practice.mjs",
+    // These first-party modules must match the launcher protocol, not the pinned VM pack.
+    "console-mailbox.mjs": "examples/keep-it-cold/practice/console-mailbox.mjs",
+    "parity.mjs": "examples/keep-it-cold/practice/parity.mjs",
+    "recovery-runtime.mjs": "examples/keep-it-cold/practice/recovery-runtime.mjs",
+    "recovery-worker.mjs": "examples/keep-it-cold/practice/recovery-worker.mjs",
     "shared-mounts.mjs": "examples/keep-it-cold/practice/shared-mounts.mjs",
     "serial-display.mjs": "examples/keep-it-cold/practice/serial-display.mjs",
     "xterm.mjs": "node_modules/@xterm/xterm/lib/xterm.mjs",

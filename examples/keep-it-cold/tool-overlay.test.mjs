@@ -35,6 +35,7 @@ test("both tools expand and return without replacing their stateful DOM nodes", 
     viewport.height = 520;
     dialog.querySelector("[data-tool-exit]").click();
     assert.equal(panel.parentElement, previousParent);
+    assert.equal(document.querySelector("#" + panelId), panel);
     assert.equal(trigger.getAttribute("aria-expanded"), "false");
     assert.equal(dialog.open, false);
   }

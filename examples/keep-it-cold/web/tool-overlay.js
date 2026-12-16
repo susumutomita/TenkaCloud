@@ -34,7 +34,10 @@ export function mountToolOverlay(dialog, view = globalThis) {
   dialog.addEventListener("close", restore);
   dialog.addEventListener("cancel", (event) => {
     // Escape belongs to editors and shells when their input has focus.
-    if (dialog.dataset.tool === "terminal" && content.contains(dialog.ownerDocument.activeElement))
+    if (
+      dialog.dataset.tool === "terminal" &&
+      dialog.ownerDocument.activeElement?.matches(".xterm textarea")
+    )
       event.preventDefault();
   });
   return {
@@ -42,7 +45,7 @@ export function mountToolOverlay(dialog, view = globalThis) {
     bind(trigger, panel, name, label) {
       trigger.hidden = false;
       trigger.addEventListener("click", () => {
-        if (dialog.open || panel.hidden) return;
+        if (dialog.open || panel.hidden || panel.querySelector("iframe")) return;
         const marker = dialog.ownerDocument.createComment("expanded tool");
         panel.before(marker);
         active = { marker, panel, trigger };
@@ -50,7 +53,12 @@ export function mountToolOverlay(dialog, view = globalThis) {
         title.textContent = label;
         content.append(panel);
         trigger.setAttribute("aria-expanded", "true");
-        dialog.showModal();
+        try {
+          dialog.showModal();
+        } catch (error) {
+          restore();
+          throw error;
+        }
         refresh();
         for (const event of ["resize", "scroll"]) viewport?.addEventListener(event, refresh);
         exit.focus({ preventScroll: true });

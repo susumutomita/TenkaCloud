@@ -64,10 +64,10 @@ func (l Log) Initialize() error {
 			return err
 		}
 	}
-	if err = l.write(app, true, "[training] setpoint changed to 70 C.", "[training] measurement not forwarded. Compare app/index.py (start-of-incident copy) with the deployed source in the Lambda console."); err != nil {
+	if err = l.write(app, true, "[training] setpoint changed to 70 C.", "[training] Inventory search disabled after a recorded SQL injection incident. Compare app/index.py with the deployed source in the Lambda console."); err != nil {
 		return err
 	}
-	return l.write(changes, true, "[training] Check S3 public-access block on the empty training bucket.", "[training] A temporary inline policy remains on the training role.")
+	return l.write(changes, true, "[training] S3 incident-report.txt identifies the affected IAM key.", "[training] Check the bucket settings and the matching key status.")
 }
 
 func (l Log) Record(action string) error {
@@ -76,8 +76,10 @@ func (l Log) Record(action string) error {
 		return l.write(app, false, "[SSM] setpoint changed to 4 C.")
 	case "protect-storage":
 		return l.write(changes, false, "[S3] Public access block enabled.")
-	case "remove-temporary-grant":
-		return l.write(changes, false, "[IAM] Temporary role policy removed.")
+	case "s3-settings-saved":
+		return l.write(changes, false, "[S3] Bucket public access block settings saved.")
+	case "key-status-saved":
+		return l.write(changes, false, "[IAM] Access key status updated.")
 	case "reopen":
 		return l.write(changes, false, "[SSM] Mode changed to kitchen-service.")
 	case "replace-source":

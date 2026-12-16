@@ -1,4 +1,7 @@
 export const functionName = "keep-it-cold-controller";
+export const practiceBucket = "tc-keep-it-cold-defense-browser-retained";
+const storagePath = `/${practiceBucket}?publicAccessBlock`;
+const blockFlags = ["BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"];
 const functions = "/2015-03-31/functions";
 const configuration = `${functions}/${functionName}/configuration`;
 const source = `/_simulator/v1/lambda/${functionName}/source`;
@@ -9,15 +12,24 @@ const reads = new Map([
   [configuration, "configuration"],
   [source, "source"],
   ["/practice/recovery-snapshot", "recovery-snapshot"],
+  ["/practice/device-setpoint", "device-setpoint"],
   ["/practice/defense-readback", "defense-readback"],
+  ["/practice/s3/buckets", "s3-list"],
+  [`/${practiceBucket}?list-type=2`, "s3-objects"],
+  [storagePath, "s3-read"],
+  [`/${practiceBucket}/incident-report.txt`, "s3-incident"],
 ]);
 
 // A console operation is data for an isolated guest, never a URL or request to forward.
 export function consoleOperation(path, { method = "GET", body, headers } = {}) {
   const read = reads.get(path);
   if (method === "GET" && body === undefined && read) return { kind: read };
-  if (method === "POST" && path === "/") return readLogOperation(headers, body);
+  if (method === "POST" && path === "/") return new Headers(headers).get("X-Simulator-Service") === "iam" ? iamAccessOperation(headers, body) : readLogOperation(headers, body);
   if (method === "PUT" && path === source) return sourceReplacement(body);
+  if (method === "PUT" && path === storagePath &&
+      new Headers(headers).get("Content-Type") === "application/xml") {
+    return { kind: "s3-write", block: storageSettings(body) };
+  }
   throw new TypeError("この操作は冷蔵庫の実践モードでは利用できません。");
 }
 
@@ -35,7 +47,13 @@ function sourceReplacement(body) {
   ) {
     throw new TypeError("ソースと現在のリビジョンを指定してください。");
   }
-  return { kind: "replace-source", revision: data.RevisionId, source: data.Source };
+  // Match the guest's canonical Python file format. Editors may change CRLF
+  // or the final blank lines without changing the code. The guest still checks
+  // the exact approved source and revision before it writes anything.
+  const source = data.Source.replaceAll("\r\n", "\n");
+  let end = source.length;
+  while (end > 0 && source[end - 1] === "\n") end--;
+  return { kind: "replace-source", revision: data.RevisionId, source: `${source.slice(0, end)}\n` };
 }
 
 // The upstream CloudWatch view sends SDK-shaped messages. Cross the boundary
@@ -75,4 +93,45 @@ function logReadKind(target, data, fields) {
     if (data.logStreamName === "aws-changes.log") return "log-changes";
   }
   return undefined;
+}
+
+// Only the four boolean values cross the VM mailbox; XML never crosses as input.
+function storageSettings(body) {
+  const root = typeof body === "string" && body.length <= 512 &&
+    /^<PublicAccessBlockConfiguration>([^]*)<\/PublicAccessBlockConfiguration>$/.exec(body);
+  let input = root && root[1];
+  const flags = {};
+  while (input) {
+    const field = /^<([A-Za-z]+)>(true|false)<\/\1>/.exec(input);
+    if (!field || !blockFlags.includes(field[1]) || Object.hasOwn(flags, field[1])) break;
+    flags[field[1]] = field[2] === "true";
+    input = input.slice(field[0].length);
+  }
+  if (input !== "" || Object.keys(flags).length !== blockFlags.length) {
+    throw new TypeError("Invalid bucket public access block settings.");
+  }
+  return flags;
+}
+
+
+// Only typed user/key metadata operations reach the guest's loopback IAM API.
+// No secret, URL, credential or arbitrary form body is passed across the mailbox.
+function iamAccessOperation(headers, body) {
+  if (!(body instanceof URLSearchParams) || body.toString().length > 512 ||
+      new Headers(headers).get("Content-Type") !== "application/x-www-form-urlencoded") {
+    throw new TypeError("Invalid IAM request.");
+  }
+  const action = body.get("Action");
+  const allowed = {
+    ListUsers: ["MaxItems", "Marker"],
+    ListAccessKeys: ["UserName", "MaxItems", "Marker"],
+    UpdateAccessKey: ["UserName", "AccessKeyId", "Status"],
+  }[action];
+  if (!Array.isArray(allowed) || body.get("Version") !== "2010-05-08" ||
+      [...body.keys()].some((k) => body.getAll(k).length !== 1 ||
+        !["Action", "Version", ...allowed].includes(k))) throw new TypeError("Invalid IAM scope.");
+  if (action === "ListUsers") return { kind: "iam-list-users", iam: { marker: body.get("Marker") || "" } };
+  const userName = body.get("UserName") || "";
+  if (action === "ListAccessKeys") return { kind: "iam-list-keys", iam: { userName, marker: body.get("Marker") || "" } };
+  return { kind: "iam-update-key", iam: { userName, keyId: body.get("AccessKeyId") || "", status: body.get("Status") || "" } };
 }

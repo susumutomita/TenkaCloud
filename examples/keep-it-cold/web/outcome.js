@@ -19,6 +19,28 @@ function recoveredService(s) {
   return s.verified && s.mode === "open" && !s.awaitingSample && measured;
 }
 
+function failureMessage(s, empty) {
+  const cold = s.temp <= COLD && s.freezer <= -12;
+  let failedMessage = say(
+    "冷却、厨房の監視、正規の遠隔操作がすべて戻ると復旧です。",
+    "Restore cooling, kitchen monitoring and authorized remote control to complete recovery.",
+  );
+  if (empty) {
+    failedMessage = say(
+      "冷却と監視は戻りましたが、出せる食材が足りません。",
+      "Cooling and monitoring are back, but too little food is left to serve.",
+    );
+  } else if (cold) {
+    failedMessage = say(
+      "冷蔵庫は冷えていますが、厨房の監視と正規の遠隔操作まで復旧できたかは確認できませんでした。",
+      "The refrigerator is cold, but monitoring and authorized remote control were not both verified.",
+    );
+  }
+  if (s.twoRounds && (s.food?.gratin?.lost ?? 0) > 0)
+    return `${failedMessage} ${say("大将「……グラタンだけは、こんがりしてうまかった。」", "Chef: At least the gratin came out golden.")}`;
+  return failedMessage;
+}
+
 export function roundSummary(s) {
   if (s.phase !== "win" && s.phase !== "fail") return null;
   const win = s.phase === "win";
@@ -27,18 +49,6 @@ export function roundSummary(s) {
   const failedTitle = empty
     ? say("冷却は復旧、営業は再開できない", "Cooling restored, but the restaurant cannot reopen")
     : say("復旧が間に合わなかった", "Recovery timed out");
-  const failedMessage = empty
-    ? say(
-        "冷却と監視は戻りましたが、出せる食材が足りません。",
-        "Cooling and monitoring are back, but too little food is left to serve.",
-      )
-    : say(
-        "冷却、厨房の監視、正規の遠隔操作がすべて戻ると復旧です。",
-        "Restore cooling, kitchen monitoring and authorized remote control to complete recovery.",
-      );
-  const failure = s.twoRounds
-    ? `${failedMessage} ${say("大将「……グラタンだけは、こんがりしてうまかった。」", "Chef: At least the gratin came out golden.")}`
-    : failedMessage;
   return {
     title: win ? say("営業を守った", "You kept the restaurant open") : failedTitle,
     message: win
@@ -46,9 +56,10 @@ export function roundSummary(s) {
           "厨房へ温度が届き、正規の担当者だけが操作できる状態に戻しました。",
           "The kitchen is receiving temperature readings again, and only authorized staff can operate the refrigerator.",
         )
-      : failure,
+      : failureMessage(s, empty),
     points: win ? s.score : 0,
     clearTime: clearTime(s),
+    practiceUnchecked: s.practice === true && s.practiceEvidenceChecked !== true,
     checks: [
       ...(s.twoRounds
         ? [
@@ -59,8 +70,11 @@ export function roundSummary(s) {
             [say("S3の公開を止めた", "Block public access to S3"), s.bucketPrivate],
             [
               s.practice
-                ? say("一時ポリシーを解除した", "Remove the temporary policy")
-                : say("漏れたキーを無効にした", "Disable the exposed key"),
+                ? say(
+                    "流出したIAMアクセスキーを無効化した",
+                    "Deactivate the exposed IAM access key",
+                  )
+                : say("IAMの一時ポリシーを解除した", "Remove the temporary IAM policy"),
               s.opsPolicy === "scoped",
             ],
           ]

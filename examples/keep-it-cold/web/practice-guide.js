@@ -7,8 +7,8 @@ export function practiceGuide(state, language = "ja") {
     return {
       showTerminal: true,
       text: say(
-        "「ログ」のターミナルから、冷蔵庫を冷やそう。",
-        "Open the terminal in Logs and cool the refrigerator.",
+        "「ターミナル」で冷蔵庫を冷やそう。",
+        "Open the Terminal to cool the refrigerator.",
         language,
       ),
     };
@@ -17,8 +17,8 @@ export function practiceGuide(state, language = "ja") {
     return {
       showTerminal: false,
       text: say(
-        "冷却中。設定が変わった原因を「ログ」で調べよう。",
-        "Cooling now. Check Logs to find what changed the setting.",
+        "冷却中。設定が変わった原因を「ターミナル」で調べよう。",
+        "Cooling now. Inspect the logs in Terminal to find what changed the setting.",
         language,
       ),
     };

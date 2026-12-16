@@ -24,27 +24,38 @@ const (
 	sourcePath   = "/_simulator/v1/lambda/" + functionName + "/source"
 	maxMessage   = 16 << 10
 	maxResponse  = 128 << 10
-	starterHash  = "2308b0c5c134e0bcdd1f1f0abb4b5bea04cb7ef117a27272dd0dbef0730c0914"
-	repairedHash = "4349e236c9204ebda3c2a942deecd239244cc2d4444f9235778ca3667788f426"
+	starterHash  = "1e7bb49adc3d6d8fe2a812e5472cf310575d3b820cbf26c8b5843944ee13543b"
+	repairedHash = "77161830c923fa2dc4824ecb347926bab4bdf6332bfdf5eeb4681a58ad02d5c5"
 )
 
 var revision = regexp.MustCompile("^[A-Za-z0-9_-]{1,128}$")
 var errOperation = errors.New("unsupported practice operation")
 
 type operation struct {
-	Kind     string `json:"kind"`
-	Revision string `json:"revision,omitempty"`
-	Source   string `json:"source,omitempty"`
+	Kind     string              `json:"kind"`
+	Revision string              `json:"revision,omitempty"`
+	Source   string              `json:"source,omitempty"`
+	IAM      *iamAccessOperation `json:"iam,omitempty"`
+	Block    *publicAccessBlock  `json:"block,omitempty"`
 }
 
 func operationRequest(o operation) (string, string, []byte, error) {
+	if _, ok, err := iamAccessQuery(o); ok {
+		return http.MethodPost, "/", nil, err
+	}
+	if method, path, body, ok, err := storageRequest(o); ok {
+		return method, path, body, err
+	}
+	if o.Block != nil {
+		return "", "", nil, errOperation
+	}
 	switch o.Kind {
 	case "log-groups", "log-streams", "log-app", "log-changes":
 		if o.Revision != "" || o.Source != "" {
 			return "", "", nil, errOperation
 		}
 		return http.MethodPost, "/", nil, nil
-	case "list", "configuration", "source", "recovery-snapshot", "defense-readback":
+	case "list", "configuration", "source", "recovery-snapshot", "device-setpoint", "defense-readback":
 		if o.Revision != "" || o.Source != "" {
 			return "", "", nil, errOperation
 		}
@@ -109,11 +120,29 @@ func allowOnlyPracticeFunction(data []byte) ([]byte, error) {
 }
 
 func perform(o operation, client *http.Client, token string) (int, []byte, error) {
+	if query, ok, err := iamAccessQuery(o); ok {
+		if err != nil {
+			return 400, nil, err
+		}
+		return performIAMAccess(client, token, query)
+	}
+	if method, path, body, ok, err := storageRequest(o); ok {
+		if err != nil {
+			return 400, nil, err
+		}
+		return performStorage(o, client, token, method, path, body)
+	}
 	if o.Kind == "defense-readback" {
 		if _, _, _, err := operationRequest(o); err != nil {
 			return 400, nil, err
 		}
 		return defenseReadback(client, token)
+	}
+	if o.Kind == "device-setpoint" {
+		if _, _, _, err := operationRequest(o); err != nil {
+			return 400, nil, err
+		}
+		return currentSetpoint(client, token)
 	}
 	if o.Kind == "recovery-snapshot" {
 		if _, _, _, err := operationRequest(o); err != nil {

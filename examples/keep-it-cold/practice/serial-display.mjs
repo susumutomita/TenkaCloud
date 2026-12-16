@@ -20,8 +20,12 @@ export function attachSerialDisplay(vm, display, queue = requestAnimationFrame) 
   vm.add_listener("serial0-output-byte", push);
   return {
     stop() {
+      if (!active) return text;
       active = false;
       vm.remove_listener("serial0-output-byte", push);
+      display.value = text;
+      display.scrollTop = display.scrollHeight;
+      return text;
     },
     clear() {
       text = "";
@@ -32,13 +36,13 @@ export function attachSerialDisplay(vm, display, queue = requestAnimationFrame) 
 
 // The prompt, line editing and commands belong to the local guest's serial TTY.
 // There is no separate command editor, parser, or forwarding to a host shell.
-export function mountSerialTerminal(document, vm, startup, Terminal, FitAddon, say = (ja) => ja) {
+export function mountSerialTerminal(
+  document, vm, startup, Terminal, FitAddon, say = (ja) => ja, startupText = "",
+) {
   const host = document.createElement("div");
   host.id = "practiceTerminalScreen";
   host.className = "practice-tty";
   host.setAttribute("aria-label", say("演習用 Linux ターミナル", "Practice Linux terminal"));
-  // FitAddon measures the terminal's parent. Keep the pane's border and padding
-  // outside that measured area so the bottom row fits, even on a short screen.
   const screen = document.createElement("div");
   screen.className = "practice-tty-screen";
   host.append(screen);
@@ -76,6 +80,7 @@ export function mountSerialTerminal(document, vm, startup, Terminal, FitAddon, s
     });
   };
   vm.add_listener("serial0-output-byte", output);
+  if (startupText) terminal.write(new TextEncoder().encode(startupText));
   vm.serial0_send("\n"); // Ask the actual guest shell to print a fresh prompt.
   return {
     focus,

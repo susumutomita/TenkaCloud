@@ -2,13 +2,16 @@
 
 Practice uses the same kitchen, timer, temperature, and AWS/terminal panels as the guided exercise. The terminal runs inside a browser-local Linux guest. The AWS panel connects only to a loopback TenkaCloud Simulator in that guest. It does not use an AWS account, real credentials, or the participant's host shell.
 
-The terminal contains the start-of-incident copy of the controller at `app/index.py` and the exercise logs under `logs/`. Changes are made in the Lambda console, and recovery checks the current revision, the maintained 4°C setpoint, the forwarded measurement, and native defensive settings. This fixture uses a deny-only temporary IAM role policy, not a real or simulated leaked secret. It does not recreate any compromise.
+The terminal contains the start-of-incident copy of the controller at `app/index.py` and the exercise logs under `logs/`. Changes are made in the Lambda console, and recovery checks the current revision, the maintained 4°C setpoint, the forwarded measurement, a successful parameterized inventory lookup, and native defensive settings. The starter refuses inventory searches after the recorded incident. The commented repair binds the search term separately to SQLite; it never executes a vulnerable query. The incident record contains only the ID of an inert key listed by the local IAM simulator. Recovery requires that exact key to be inactive as well as all four S3 public-access blocks. This does not recreate the compromise or use any signing credentials.
 
 The browser panel opens the canonical TenkaCloud Simulator Home and service navigation,
-not a separate menu. Its services are Lambda and CloudWatch (Logs only).
+not a separate menu. Its services are Lambda, S3, IAM users and CloudWatch (Logs only).
 Home does not call the guest. The Lambda page and any pending reads or unsaved edits
-are kept when returning to Home. S3 and IAM defensive work remains available through the
-exercise's existing terminal commands; their standalone console views are not mounted.
+are kept when returning to Home. In S3, select the exercise bucket, open
+**Permissions**, then edit and save **Block public access (bucket settings)** using
+the standard confirmation. The pinned Simulator panel reads and saves the same
+bucket configuration that recovery checks. Only the fixed exercise bucket is
+visible. Open `incident-report.txt` in Objects to see the IAM user and key ID. In IAM, open **Users** and inspect **Security credentials** for that user. Deactivate the exact key named in the report. The exercise does not expose arbitrary S3 objects or IAM API actions through the console bridge.
 
 In **CloudWatch**, open `/tenkacloud/keep-it-cold`, then `app.log` or
 `aws-changes.log`. Refresh to read the newest 100 events from the same guest.
@@ -32,6 +35,9 @@ the original VM and corresponding-source archive. The two rebuilt first-party
 guest tools must match `build/logging-guest.sha256`. Regenerate these hashes only
 after validating updated binaries with `build/check-practice-guest.mjs`. The Lambda editor uses the
 standard single Deploy action; ZIP upload is not supported in this exercise.
+The Test tab runs the saved training handler against a read-only snapshot in the
+browser Worker. It does not change the kitchen, publish a measurement, or save
+logs. Deployment and response classification are separate from scoring.
 
 ## Production Pages input
 

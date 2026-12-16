@@ -6,13 +6,15 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/incidentevidence"
 )
 
 const (
-	exerciseBucket  = "tc-keep-it-cold-defense-browser-retained"
-	exerciseOpsRole = "tc-keep-it-cold-operations"
-	exerciseGrant   = "practice-temporary-grant"
+	exerciseBucket   = "tc-keep-it-cold-defense-browser-retained"
+	exerciseKeyOwner = incidentevidence.Owner
 )
 
 func localXML(client *http.Client, token, service, method, path string, values url.Values) (int, []byte, error) {
@@ -61,37 +63,28 @@ func readBucketBlock(client *http.Client, token string) (bool, error) {
 	return c.BlockPublicAcls && c.BlockPublicPolicy && c.IgnorePublicAcls && c.RestrictPublicBuckets, nil
 }
 
-func readEmergencyGrant(client *http.Client, token string) (bool, error) {
-	status, b, err := localXML(client, token, "iam", "POST", "/", url.Values{
-		"Action": {"ListRolePolicies"}, "Version": {"2010-05-08"}, "RoleName": {exerciseOpsRole},
-	})
-	if err != nil || status != 200 {
-		return false, errSnapshot
+var readIncidentKeyID = func() (string, error) {
+	b, err := os.ReadFile(incidentevidence.RecordPath)
+	if err != nil || !incidentevidence.ValidID.Match(b) {
+		return "", errSnapshot
 	}
-	var c struct {
-		XMLName xml.Name `xml:"ListRolePoliciesResponse"`
-		Result  *struct {
-			Names     []string `xml:"PolicyNames>member"`
-			Truncated *bool    `xml:"IsTruncated"`
-		} `xml:"ListRolePoliciesResult"`
-	}
-	if xml.Unmarshal(b, &c) != nil || c.Result == nil || c.Result.Truncated == nil || *c.Result.Truncated {
-		return false, errSnapshot
-	}
-	for _, n := range c.Result.Names {
-		if n == exerciseGrant {
-			return true, nil
-		}
-	}
-	return false, nil
+	return string(b), nil
 }
 
 func defenseReadback(client *http.Client, token string) (int, []byte, error) {
+	id, err := readIncidentKeyID()
+	if err != nil {
+		return 502, nil, err
+	}
+	return defenseReadbackForKey(client, token, id)
+}
+
+func defenseReadbackForKey(client *http.Client, token, id string) (int, []byte, error) {
 	blocked, err := readBucketBlock(client, token)
 	if err != nil {
 		return 502, nil, err
 	}
-	active, err := readEmergencyGrant(client, token)
+	inactive, err := accessKeyInactive(client, token, exerciseKeyOwner, id)
 	if err != nil {
 		return 502, nil, err
 	}
@@ -100,11 +93,11 @@ func defenseReadback(client *http.Client, token string) (int, []byte, error) {
 			PublicAccessBlocked bool `json:"publicAccessBlocked"`
 		} `json:"storage"`
 		Permissions struct {
-			EmergencyGrantActive bool `json:"emergencyGrantActive"`
+			IncidentKeyInactive bool `json:"incidentKeyInactive"`
 		} `json:"permissions"`
 	}
 	evidence.Storage.PublicAccessBlocked = blocked
-	evidence.Permissions.EmergencyGrantActive = active
+	evidence.Permissions.IncidentKeyInactive = inactive
 	b, err := json.Marshal(evidence)
 	return 200, b, err
 }

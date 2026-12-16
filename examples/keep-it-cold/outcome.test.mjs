@@ -33,10 +33,12 @@ test('restoring both cold zones after losing all stock is not a business recover
  assert.equal(roundSummary(end).title,'冷却は復旧、営業は再開できない');
 });
 
-test('the fictional gratin punchline is limited to failing the browser exercise',()=>{
+test('the fictional gratin punchline requires recorded gratin loss in a failed browser round',()=>{
  let s=advanceGame(fresh(),'start');
  for(let i=0;i<LIMIT;i++)s=advanceGame(s,'tick');
+ assert.ok(s.food.gratin.lost > 0);
  assert.match(roundSummary(s).message,/グラタンだけは、こんがりしてうまかった/);
+ assert.doesNotMatch(roundSummary({...s,food:{...s.food,gratin:{...s.food.gratin,lost:0}}}).message,/グラタン/);
  assert.doesNotMatch(roundSummary({...s,phase:'win'}).message,/グラタン/);
  assert.doesNotMatch(roundSummary(tick(play('start'),75)).message,/グラタン/);
 });
@@ -58,4 +60,21 @@ test('clear time comes from the completed run, not the remaining clock',()=>{
  assert.equal(roundSummary(s).clearTime,'1分06秒');
  assert.equal(roundSummary({...s,t:0}).clearTime,'0分00秒');
  assert.equal(roundSummary({...s,phase:'fail'}).clearTime,null);
+});
+
+test('advanced results identify the deactivated IAM access key, not the guided temporary policy', () => {
+ const s = {...fresh(), phase:'win', twoRounds:true, opsPolicy:'scoped'};
+ assert.deepEqual(roundSummary({...s, practice:true}).checks[2], ['流出したIAMアクセスキーを無効化した', true]);
+ assert.deepEqual(roundSummary(s).checks[2], ['IAMの一時ポリシーを解除した', true]);
+ assert.equal(roundSummary({...s, practice:true, opsPolicy:'exception'}).checks[2][1], false);
+});
+
+test('a cold practice timeout with cancelled orders but no discarded food is not spoilage', () => {
+ const s = {...fresh(), t:LIMIT, phase:'fail', twoRounds:true, practice:true, temp:4, freezer:-18, target:4, missed:15, lost:0};
+ const summary = roundSummary(s);
+ assert.match(summary.message, /冷蔵庫は冷えています/);
+ assert.doesNotMatch(summary.message, /グラタン|食材が足り/);
+ assert.equal(summary.checks.at(-1)[1], true);
+ assert.equal(summary.practiceUnchecked, true);
+ assert.equal(roundSummary({...s, practiceEvidenceChecked:true}).practiceUnchecked, false);
 });
