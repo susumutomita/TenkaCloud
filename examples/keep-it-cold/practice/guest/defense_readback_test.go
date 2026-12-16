@@ -21,14 +21,16 @@ func TestDefenseReadbackUsesNarrowNativeReadOperations(t *testing.T) {
 		s3Code                     int
 		s3body, keys, truncated    string
 		blocked, inactive, wantErr bool
+		partial                    string
 	}{
-		{"both-readbacks", 200, blockedXML, member(exerciseKeyID, "Inactive"), "false", true, true, false},
-		{"bucket-only", 200, blockedXML, member(exerciseKeyID, "Active"), "false", true, false, false},
-		{"other-key-only", 200, blockedXML, member("INERT-OTHER-KEY", "Inactive"), "false", true, false, false},
-		{"still-open", 404, noBlockXML, member(exerciseKeyID, "Inactive"), "false", false, true, false},
-		{"missing-bucket", 404, `<Error><Code>NoSuchBucket</Code></Error>`, "", "false", false, false, true},
-		{"unfinished-list", 200, blockedXML, "", "true", false, false, true},
-		{"missing-list-state", 200, blockedXML, "", "", false, false, true},
+		{"both-readbacks", 200, blockedXML, member(exerciseKeyID, "Inactive"), "false", true, true, false, ""},
+		{"bucket-only", 200, blockedXML, member(exerciseKeyID, "Active"), "false", true, false, false, ""},
+		{"other-key-only", 200, blockedXML, member("INERT-OTHER-KEY", "Inactive"), "false", true, false, false, ""},
+		{"still-open", 404, noBlockXML, member(exerciseKeyID, "Inactive"), "false", false, true, false, ""},
+		{"missing-bucket", 404, `<Error><Code>NoSuchBucket</Code></Error>`, member(exerciseKeyID, "Inactive"), "false", false, false, false, `{"permissions":{"incidentKeyInactive":true}}`},
+		{"unfinished-list", 200, blockedXML, "", "true", false, false, false, `{"storage":{"publicAccessBlocked":true}}`},
+		{"missing-list-state", 200, blockedXML, "", "", false, false, false, `{"storage":{"publicAccessBlocked":true}}`},
+		{"neither-verified", 500, "", "", "true", false, false, true, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &http.Client{Transport: tripFunc(func(r *http.Request) (*http.Response, error) {
@@ -65,6 +67,9 @@ func TestDefenseReadbackUsesNarrowNativeReadOperations(t *testing.T) {
 				return
 			}
 			fmtProof := fmt.Sprintf(`{"storage":{"publicAccessBlocked":%t},"permissions":{"incidentKeyInactive":%t}}`, tc.blocked, tc.inactive)
+			if tc.partial != "" {
+				fmtProof = tc.partial
+			}
 			if code != 200 || err != nil || string(data) != fmtProof {
 				t.Fatalf("status=%d data=%s err=%v", code, data, err)
 			}

@@ -71,33 +71,38 @@ var readIncidentKeyID = func() (string, error) {
 	return string(b), nil
 }
 
+type storageReadback struct {
+	PublicAccessBlocked bool `json:"publicAccessBlocked"`
+}
+
+type permissionReadback struct {
+	IncidentKeyInactive bool `json:"incidentKeyInactive"`
+}
+
 func defenseReadback(client *http.Client, token string) (int, []byte, error) {
 	id, err := readIncidentKeyID()
 	if err != nil {
-		return 502, nil, err
+		return defenseReadbackForKey(client, token, "")
 	}
 	return defenseReadbackForKey(client, token, id)
 }
 
 func defenseReadbackForKey(client *http.Client, token, id string) (int, []byte, error) {
-	blocked, err := readBucketBlock(client, token)
-	if err != nil {
-		return 502, nil, err
-	}
-	inactive, err := accessKeyInactive(client, token, exerciseKeyOwner, id)
-	if err != nil {
-		return 502, nil, err
-	}
 	var evidence struct {
-		Storage struct {
-			PublicAccessBlocked bool `json:"publicAccessBlocked"`
-		} `json:"storage"`
-		Permissions struct {
-			IncidentKeyInactive bool `json:"incidentKeyInactive"`
-		} `json:"permissions"`
+		Storage     *storageReadback    `json:"storage,omitempty"`
+		Permissions *permissionReadback `json:"permissions,omitempty"`
 	}
-	evidence.Storage.PublicAccessBlocked = blocked
-	evidence.Permissions.IncidentKeyInactive = inactive
+	if blocked, err := readBucketBlock(client, token); err == nil {
+		evidence.Storage = &storageReadback{PublicAccessBlocked: blocked}
+	}
+	if incidentevidence.ValidID.MatchString(id) {
+		if inactive, err := accessKeyInactive(client, token, exerciseKeyOwner, id); err == nil {
+			evidence.Permissions = &permissionReadback{IncidentKeyInactive: inactive}
+		}
+	}
+	if evidence.Storage == nil && evidence.Permissions == nil {
+		return 502, nil, errSnapshot
+	}
 	b, err := json.Marshal(evidence)
 	return 200, b, err
 }
