@@ -11,16 +11,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: '3fb052d4e9a564d97e49022a61d53db4ffe40649'
+          ref: '113aaa37b1c3dda4e4417235aab82971968f47a0'
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Identify the exact format failure without truncating diagnostics
+      - name: Verify all formatting without truncated diagnostics
         shell: bash
         working-directory: product
-        run: npx --yes @biomejs/biome@2.6.6 check --error-on-warnings --max-diagnostics=none > "$RUNNER_TEMP/biome-diagnostics.log" 2>&1 || cat "$RUNNER_TEMP/biome-diagnostics.log"
+        run: npx --yes @biomejs/biome@2.6.6 check --error-on-warnings --max-diagnostics=none 
       - name: Stage exact artifacts and boot through local Pages
         shell: bash
         run: |
@@ -28,7 +28,7 @@ jobs:
           base="$PWD/product"
           scratch="$RUNNER_TEMP/pages-arm64"
           mkdir -p "$scratch"
-          test "$(git -C "$base" rev-parse HEAD)" = '3fb052d4e9a564d97e49022a61d53db4ffe40649'
+          test "$(git -C "$base" rev-parse HEAD)" = '113aaa37b1c3dda4e4417235aab82971968f47a0'
           (
             cd "$base"
             node --test examples/keep-it-cold/practice/arm64-practice-runtime.test.mjs examples/keep-it-cold/practice/arm64-terminal-view.test.mjs examples/keep-it-cold/practice/arm64-disk*.test.mjs examples/keep-it-cold/practice/pages-arm64-disk.test.mjs
@@ -66,6 +66,8 @@ jobs:
           import {FitAddon} from "./addon-fit.mjs";
           const out=document.querySelector("#result");
           let guest, view;
+          async function boot() {
+          out.textContent="BOOTING";
           try {
             guest=await startArm64Guest({createKernel,distro:"/keep-it-cold/arm64-image",files:{}});
             for (const [path, args] of [["/usr/sbin/useradd",["--create-home","--shell","/bin/sh","practice"]],["/usr/bin/install",["-d","-o","practice","/tmp/fridge"]]]) {
@@ -73,9 +75,11 @@ jobs:
               if(result.exitCode!==0)throw Error("synthetic fixture initialization failed at "+path+": "+result.stderr);
             }
             view=await mountArm64Terminal(document,guest,document.querySelector("#boot"),{Terminal,FitAddon,cwd:"/tmp/fridge",onError:e=>{out.textContent="FAIL "+e.message;}});
-            document.body.addEventListener("verification-stop",()=>void view.stop().then(()=>guest.stop()));
             out.textContent="READY";
           } catch(e){out.textContent="FAIL "+e.stack; await view?.stop(); await guest?.stop();}
+          }
+          document.body.addEventListener("verification-retry",()=>void view.stop().then(()=>guest.stop()).then(boot));
+          await boot();
           JS
           npx --no-install playwright install chromium
           WRANGLER_SEND_METRICS=false npx --no-install wrangler pages dev landing --ip 127.0.0.1 --port 8712 --compatibility-date=2026-12-08 > workerd.log 2>&1 &
@@ -92,9 +96,11 @@ jobs:
           try{
             const context=await browser.newContext();
             const a=await context.newPage(), b=await context.newPage();
-            async function verify(page, extra, expected) {
-              page.on("pageerror",e=>console.error(e));
-              await page.goto("http://127.0.0.1:8712/proof/");
+            async function verify(page, extra, expected, retry=false) {
+              if(!retry){
+                page.on("pageerror",e=>console.error(e));
+                await page.goto("http://127.0.0.1:8712/proof/");
+              }
               await page.waitForFunction(()=>/^(READY|FAIL)/.test(document.querySelector("#result").textContent),undefined,{timeout:120000});
               const status=await page.locator("#result").innerText();
               if(status!=="READY")throw Error(status);
@@ -102,17 +108,17 @@ jobs:
               await screen.click();
               await page.keyboard.type('stty -echo');
               await page.keyboard.press("Enter");
-              await page.keyboard.type('printf "ARCH_%s BITS_%s UID_%s CWD_%s\\n" "$(uname -m)" "$(getconf LONG_BIT)" "$(id -u)" "$(pwd)"; '+extra);
+              await page.keyboard.type('printf "%s ARCH_%s\\nBITS_%s\\nUID_%s\\nCWD_%s\\n" "" "$(uname -m)" "$(getconf LONG_BIT)" "$(id -u)" "$(pwd)"; '+extra);
               await page.keyboard.press("Enter");
-              await page.waitForFunction(expected=>Array.from(document.querySelectorAll(".xterm-rows > div"),el=>el.textContent).some(line=>line.includes(expected)),expected,{timeout:30000});
+              await page.waitForFunction(expected=>Array.from(document.querySelectorAll(".xterm-rows > div"),el=>el.textContent).some(line=>line.trim()===expected),expected,{timeout:30000});
             }
             await verify(a,"touch only-in-first; echo FIRST_READY","FIRST_READY");
             await verify(b,"test ! -e only-in-first && echo SECOND_ISOLATED","SECOND_ISOLATED");
             const rows=await b.locator(".xterm-rows").innerText();
-            if(!rows.includes("ARCH_aarch64 BITS_64") || !rows.includes("CWD_/tmp/fridge") || !/UID_[1-9][0-9]*/.test(rows))throw Error(rows);
-            await a.evaluate(()=>document.body.dispatchEvent(new Event("verification-stop")));
+            if(!rows.includes("ARCH_aarch64") || !rows.includes("BITS_64") || !rows.includes("CWD_/tmp/fridge") || !/UID_[1-9][0-9]*/.test(rows))throw Error(rows);
+            await a.evaluate(()=>document.body.dispatchEvent(new Event("verification-retry")));
             await a.waitForFunction(()=>!document.querySelector("#practiceTerminalScreen"));
-            await verify(a,"test ! -e only-in-first && echo RETRY_ISOLATED","RETRY_ISOLATED");
+            await verify(a,"test ! -e only-in-first && echo RETRY_ISOLATED","RETRY_ISOLATED",true);
             console.log("PASS real non-root ARM64 xterm inputs; separate tabs and retry have independent files");
           }finally{await browser.close();}
           JS
