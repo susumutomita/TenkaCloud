@@ -1,0 +1,1696 @@
+{
+  "format": 1,
+  "retained": {
+    "debian-kit/LICENSE": {
+      "origin": {
+        "blob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+        "kind": "git-blob",
+        "path": "LICENSE",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 11357,
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      }
+    },
+    "debian-kit/ci-debian/GPGV_JAMMY.md": {
+      "origin": {
+        "blob": "7ba9771d13982d52849108c0ff68bf1502bd6d35",
+        "kind": "git-blob",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/GPGV_JAMMY.md",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 6161,
+        "sha256": "7628e71b3c543cc1df1b8e767032568c8b1eef215e2cf7718e0c7706e3e7dd05"
+      }
+    },
+    "debian-kit/ci-debian/GPGV_NOBLE.md": {
+      "origin": {
+        "blob": "c51b53ecc5c372b99560fb786896593bb2062852",
+        "kind": "git-blob",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/GPGV_NOBLE.md",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 4645,
+        "sha256": "26fb8dd7ab0ac2667ffb85b82fda56ad2a9ee0d6bd69ed865b760eba7e7c9209"
+      }
+    },
+    "debian-kit/ci-debian/README.md": {
+      "origin": {
+        "blob": "c85c11a8aca307665015853ea1784c12faf9b513",
+        "kind": "git-blob",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/README.md",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 8483,
+        "sha256": "03390340c3cdaf228b3e9252a84bdfc83f3426996040a470afc34e50ab0700be"
+      }
+    },
+    "debian-kit/ci-debian/assemble_debian.py": {
+      "origin": {
+        "blob": "e0e274641470a232bc5bd19c4591c7a2a31a1ae5",
+        "kind": "git-blob",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/assemble_debian.py",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 9437,
+        "sha256": "7a47af8098a0228558d28d991902188bb80f50cd4855a620ee330ae6945a14ec"
+      }
+    },
+    "debian-kit/ci-debian/core.py": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/core.py",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 8221,
+        "sha256": "27504f67a193a44f6a55122fbc12cfe166ff18a999ef6645b63c6e63ef636b0d"
+      }
+    },
+    "debian-kit/ci-debian/debian-awscli-2.23.6-1-arm64.lock.json": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/debian-awscli-2.23.6-1-arm64.lock.json",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 66618,
+        "sha256": "4ced1fba7abe1dd5125883e8c62a372fd1802ad227c1aeb41d18f8a6685bdd2c"
+      }
+    },
+    "debian-kit/ci-debian/gpgv-evidence.json": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/gpgv-evidence.json",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 9251,
+        "sha256": "2ba3ce84c62fa275af98788da57f05ec984479bf953b92e22952f77ae5aecbdb"
+      }
+    },
+    "debian-kit/ci-debian/gpgv-jammy-evidence.json": {
+      "origin": {
+        "blob": "ad752cc7a2afdda6ab3404e2d38f5508d90ca8f7",
+        "kind": "git-blob",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/gpgv-jammy-evidence.json",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 10989,
+        "sha256": "0e52ee939a2ca96f4420b9b95ad4a329d8537ea5c42910d28e4bd97facec5d7f"
+      }
+    },
+    "debian-kit/ci-debian/guest_notices.py": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/guest_notices.py",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 6165,
+        "sha256": "79177871b38a4a39abb6135c31eeb9264ce50c51403249d82abb952c2c723de1"
+      }
+    },
+    "debian-kit/ci-debian/handoff-files.json": {
+      "origin": {
+        "blob": "767a68e49deb4c2124d217d6998834eeb0a32765",
+        "kind": "git-blob",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/handoff-files.json",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 3050,
+        "sha256": "ab64c39f32712058c6fc79df6903cc8217491d8c5d84d7bf34063fc3cd8c8519"
+      }
+    },
+    "debian-kit/ci-debian/linked-sqlite-and-npm-sources-addendum.json": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/linked-sqlite-and-npm-sources-addendum.json",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 7928,
+        "sha256": "b8a127b0cdbc1e59935174cdb6f087fd27ea2f01eeb1e2ab27a9e055b5e743a2"
+      }
+    },
+    "debian-kit/ci-debian/measure-ubuntu-source-only.sh": {
+      "origin": {
+        "blob": "6a14924dd61c933f7da0d56f26b61922ea748333",
+        "kind": "git-blob",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/measure-ubuntu-source-only.sh",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 11285,
+        "sha256": "15a0b46c2828ab75f74133e577ca7438da367c03e62520108332d52366f3ff8f"
+      }
+    },
+    "debian-kit/ci-debian/normalize.py": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/normalize.py",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 2611,
+        "sha256": "69f432c5cca8f4875c7e2784feb20e49043ccb952a56b047571cc09b610413bd"
+      }
+    },
+    "debian-kit/ci-debian/pack_handoff.py": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/pack_handoff.py",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 2695,
+        "sha256": "e4bd18e29e282bc69c69f1b13d597078bea4a7cc008d473b1f53af8d2d581189"
+      }
+    },
+    "debian-kit/ci-debian/plan.json": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/plan.json",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 2208,
+        "sha256": "7529554a8bc2941388566097a4b160f6e3f7156e1c2e7990351e28fca3886997"
+      }
+    },
+    "debian-kit/ci-debian/remaining-source-evidence.json": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/remaining-source-evidence.json",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 69387,
+        "sha256": "7af040e020a6cd47126eb7aaea96e7e6666ef7fdf5343140ff5cac5e4496dd2b"
+      }
+    },
+    "debian-kit/ci-debian/source_pins.py": {
+      "origin": {
+        "blob": "a72eef79b8552053c73c8e7f74f9f94ceebc5cea",
+        "kind": "git-blob",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/source_pins.py",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 14629,
+        "sha256": "387cd7aa87a22e7e7c7f20765adb047d9004be765021bc99b5955bceea891316"
+      }
+    },
+    "debian-kit/ci-debian/test_gpgv_policy.py": {
+      "origin": {
+        "blob": "e0e4a9db27a21dba551b56a5beaecf7708aef7a2",
+        "kind": "git-blob",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/test_gpgv_policy.py",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 3189,
+        "sha256": "78d1f845ffe02de7c588c319fb8e3a8edf9277bfaed2fa93e6e6d08b2faed0bd"
+      }
+    },
+    "debian-kit/ci-debian/test_recipe.py": {
+      "origin": {
+        "blob": "3d7809bb99703518fc6197a60401cc276b7c57fe",
+        "kind": "git-blob",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/test_recipe.py",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 12755,
+        "sha256": "c8ee8d1a8398410a58da51d072de75094e227d58d0f9764ef18a58d715bfe0a3"
+      }
+    },
+    "debian-kit/ci-debian/verify_debian_release_gpgv.py": {
+      "origin": {
+        "blob": "493d0c41c38c8bca9a497a2dc2354d5056022149",
+        "kind": "git-blob",
+        "path": "scripts/release/arm64-debian-source-verification/ci-debian/verify_debian_release_gpgv.py",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 7175,
+        "sha256": "a8d833696db4170efe8e28ccb8dc35207fdc29a1b603efe98d726aadb1dea0a2"
+      }
+    },
+    "debian-kit/ci/debian-inputs.json": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci/debian-inputs.json",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 84129,
+        "sha256": "6eda6ef8a0ba04da0f84c4b7c166c568003e6ad3661abd202bb2fa4199786ef7"
+      }
+    },
+    "debian-kit/ci/notice-inputs.json": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci/notice-inputs.json",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 11526,
+        "sha256": "a58f310cfcffabdb553d128d6d7946c5953a61fa3129b137375380ca6aff63d5"
+      }
+    },
+    "debian-kit/ci/source-inputs.json": {
+      "origin": {
+        "kind": "verified-workflow-material-pin",
+        "path": "scripts/release/arm64-debian-source-verification/ci/source-inputs.json",
+        "ref": "d8a6094d516d78b81c71dab8ea68ed96f34aef95",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 15383,
+        "sha256": "5c2d9c401ae8a0f9c3a855946f1ac5726deefcd85fa64478df3cf7c30d1ae1a1"
+      }
+    },
+    "llvm-22.1.8/libunwind-LICENSE.TXT": {
+      "origin": {
+        "blob": "1e3120621caeb62648745a42f7a9a25d1e2731ab",
+        "kind": "git-blob",
+        "path": "libunwind/LICENSE.TXT",
+        "ref": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1",
+        "repo": "llvm/llvm-project"
+      },
+      "pin": {
+        "bytes": 16706,
+        "sha256": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d"
+      }
+    },
+    "llvm-22.1.8/lld-LICENSE.TXT": {
+      "origin": {
+        "blob": "cba22f66a9e0d384b4de547b60b5eb45350be7d6",
+        "kind": "git-blob",
+        "path": "lld/LICENSE.TXT",
+        "ref": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1",
+        "repo": "llvm/llvm-project"
+      },
+      "pin": {
+        "bytes": 15138,
+        "sha256": "f7891568956e34643eb6a0db1462db30820d40d7266e2a78063f2fe233ece5a0"
+      }
+    },
+    "llvm-22.1.8/llvm-LICENSE.TXT": {
+      "origin": {
+        "blob": "fa6ac540007032cbd0ec772a1c72e6cb5527a4fe",
+        "kind": "git-blob",
+        "path": "llvm/LICENSE.TXT",
+        "ref": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1",
+        "repo": "llvm/llvm-project"
+      },
+      "pin": {
+        "bytes": 15141,
+        "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee"
+      }
+    },
+    "qualification/jammy-mktree-pax-origin.json": {
+      "origin": {
+        "kind": "derived-from-pinned-workflow-and-original-mktree"
+      },
+      "pin": {
+        "bytes": 471,
+        "sha256": "6571d7abd2ee0dc6eb9f4b144464aa80c6d41d3c8ea7f3de626c7089a22b6b58"
+      }
+    },
+    "qualification/jammy-mktree-pax.patch": {
+      "origin": {
+        "kind": "derived-exact-workflow-edit",
+        "originFile": "qualification/jammy-mktree-pax-origin.json"
+      },
+      "pin": {
+        "bytes": 529,
+        "sha256": "d9b4c817ab259acb9a242dde4ae4396b94852f963e1bf3c03f6d73925c95927a"
+      }
+    },
+    "qualification/jammy-run-observation.json": {
+      "origin": {
+        "job": 154058369208,
+        "kind": "public-job-log-subset",
+        "repo": "susumutomita/TenkaCloud",
+        "run": 49979936248
+      },
+      "pin": {
+        "bytes": 3083,
+        "sha256": "849fcbfac823bcbc94ed0daefe81d59a520ece51e27c8c00b146d1e4f98f92e5"
+      }
+    },
+    "qualification/unkernel-upstream-run-observation.json": {
+      "origin": {
+        "job": 149668125905,
+        "kind": "public-job-log-subset",
+        "repo": "pithings/unkernel",
+        "run": 48691580366
+      },
+      "pin": {
+        "bytes": 1900,
+        "sha256": "47d52a5b35a0df76e61e49eb625522f144654c8223cb7a48c1521319226e3771"
+      }
+    },
+    "qualification/verify-debian-arm64-same-image.yml": {
+      "origin": {
+        "blob": "e862f57d50fd9e200d8cd93b3865508794467497",
+        "kind": "git-blob",
+        "path": ".github/workflows/verify-debian-arm64-same-image.yml",
+        "ref": "1395d1b0f53334ea6b197e8aba8ee3677eb958e4",
+        "repo": "susumutomita/TenkaCloud"
+      },
+      "pin": {
+        "bytes": 75558,
+        "sha256": "f68edeaa68953a3a4cff073ea03e7fc031147271ed9ee58e279641db519e70a2"
+      }
+    },
+    "simulator/LICENSE": {
+      "origin": {
+        "blob": "6adf041d91f5d3c67bb98a574e30826cf5b3c802",
+        "kind": "git-blob",
+        "path": "LICENSE",
+        "ref": "3db2a08c04175af48f28bb7baeb2adcd7fea255f",
+        "repo": "susumutomita/TenkaCloudSimulator"
+      },
+      "pin": {
+        "bytes": 1061,
+        "sha256": "1476f81dd9aa0aa3ec6589fd3eaf509fc1b584c0e1f581589735dc609aa7db81"
+      }
+    },
+    "simulator/go.mod": {
+      "origin": {
+        "blob": "f41d1a70c4af54d904ba6bf7cbf769e0928d5629",
+        "kind": "git-blob",
+        "path": "go.mod",
+        "ref": "3db2a08c04175af48f28bb7baeb2adcd7fea255f",
+        "repo": "susumutomita/TenkaCloudSimulator"
+      },
+      "pin": {
+        "bytes": 751,
+        "sha256": "6b895366761e72d15b87ca4fe0576136ea5ce5996394d7fb9cca8a2e93708258"
+      }
+    },
+    "simulator/go.sum": {
+      "origin": {
+        "blob": "bde11ac60ed79305423058c3f18d287e3156b88c",
+        "kind": "git-blob",
+        "path": "go.sum",
+        "ref": "3db2a08c04175af48f28bb7baeb2adcd7fea255f",
+        "repo": "susumutomita/TenkaCloudSimulator"
+      },
+      "pin": {
+        "bytes": 3106,
+        "sha256": "69ffd08828be7b912d093bf64e7a263d34d554f9af0ceeecad275f12ee2a6d91"
+      }
+    },
+    "simulator/tools/console/build.mjs": {
+      "origin": {
+        "blob": "96a30749792a4ebd7abc6496d0bd2dc2abedecff",
+        "kind": "git-blob",
+        "path": "tools/console/build.mjs",
+        "ref": "3db2a08c04175af48f28bb7baeb2adcd7fea255f",
+        "repo": "susumutomita/TenkaCloudSimulator"
+      },
+      "pin": {
+        "bytes": 5101,
+        "sha256": "8da63894263fb902e6494b15cb70da8628e75dc2a0ac8babf0aab321e131f478"
+      }
+    },
+    "simulator/tools/console/package-lock.json": {
+      "origin": {
+        "blob": "a11c0559aeb4fa54a41ea51c2d9696b1a3460e8a",
+        "kind": "git-blob",
+        "path": "tools/console/package-lock.json",
+        "ref": "3db2a08c04175af48f28bb7baeb2adcd7fea255f",
+        "repo": "susumutomita/TenkaCloudSimulator"
+      },
+      "pin": {
+        "bytes": 40047,
+        "sha256": "6057bd5a85dae9e00c87e94ca612ec76de1225a5ae07c46396693eafd59b110d"
+      }
+    },
+    "unkernel/.github/workflows/release.yml": {
+      "origin": {
+        "blob": "77b5bff7d7063e15f5f73c6dace6a91231feb496",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": ".github/workflows/release.yml",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 27098,
+        "sha256": "3975949d75d3c9fe8e9a535fa4ffdc7d866f5a90031615d91e61ccfaf2cb371f"
+      }
+    },
+    "unkernel/LICENSE": {
+      "origin": {
+        "blob": "623b6258a134210f0b0ada106fdaab7f0370d9c5",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "LICENSE",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 18002,
+        "sha256": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c"
+      }
+    },
+    "unkernel/LICENSE-MIT": {
+      "origin": {
+        "blob": "410aa1d814463c18d5daa96d2e782d1ae485e412",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "LICENSE-MIT",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1083,
+        "sha256": "e2aa219a64c76b5bd06d177c4229a95edfff44a0276af9eb4b4b8e20c613e05e"
+      }
+    },
+    "unkernel/THIRD-PARTY.md": {
+      "origin": {
+        "blob": "c0dd18c40c6d0aaa3f6e3ea33f10d3e9b68f9be0",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "THIRD-PARTY.md",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 7117,
+        "sha256": "3aaf44e8680f98a5c37918f47397b3b68a5ba426b5ccce21a059b04f7cc1dab4"
+      }
+    },
+    "unkernel/build.config.ts": {
+      "origin": {
+        "blob": "d01dc7f94f3653dae16dc5b8536a81c44dda29fc",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "build.config.ts",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 21631,
+        "sha256": "d85bd014ee19c9d62c92c6dea09a5620035eba1bcb489fe732a8e31a697edea4"
+      }
+    },
+    "unkernel/build.zig": {
+      "origin": {
+        "blob": "a0e146f01c0effff2850673a97c44304e49b49d1",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "build.zig",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 17372,
+        "sha256": "91bc28c87e8985cba3c81090ad7e571687556d2e4dddc45b251abd39907dd76a"
+      }
+    },
+    "unkernel/build.zig.zon": {
+      "origin": {
+        "blob": "89720d8f4ce27ea326aad2c38d6bba6910c3c2a3",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "build.zig.zon",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 227,
+        "sha256": "a242818abeedd721de6be7d368819f700b55a136003f157b28b05cc2ef2994b5"
+      }
+    },
+    "unkernel/guest/distro/debian/boot-files": {
+      "origin": {
+        "blob": "88fd77d0f1dc434dc24d8a799bfaef8f9e2914c4",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "guest/distro/debian/boot-files",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1778,
+        "sha256": "f12746c3adad2aaa29c0a975d18e45bfc3df244feab7a7705edcf82ea3b42982"
+      }
+    },
+    "unkernel/guest/distro/debian/build.sh": {
+      "origin": {
+        "blob": "028a7d5f9ace6e624ae5edcfa1e81e43d0fd7734",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "guest/distro/debian/build.sh",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 24448,
+        "sha256": "635db23a1ad63092acf0ce8f8f88da8e4fd680809e67077a171f387ab19cb054"
+      }
+    },
+    "unkernel/guest/distro/debian/pins.sh": {
+      "origin": {
+        "blob": "249a60726595b5a77c458fb723eb815975508a68",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "guest/distro/debian/pins.sh",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 5420,
+        "sha256": "f4cf077485eda0d35ca2aadcb19c9af264208151cb50d825496cd19baf9d13bc"
+      }
+    },
+    "unkernel/guest/distro/debian/warm-files": {
+      "origin": {
+        "blob": "6e0b57b01ffa687aa6fcc3e999e34f07ce309088",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "guest/distro/debian/warm-files",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1822,
+        "sha256": "a53111e5f30d9ffeb6ff6d4afd1213fd1f79a199f0b34b68c7736d07040645b6"
+      }
+    },
+    "unkernel/guest/lib/env.sh": {
+      "origin": {
+        "blob": "854d38d9f2e8d2b5c7a1a1a05d1ae5b565a5cc35",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "guest/lib/env.sh",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1281,
+        "sha256": "6081450c9947ec1eb91f8a598f164707653c36e5cf1d5b4cbdafaf57441282f0"
+      }
+    },
+    "unkernel/guest/lib/image.sh": {
+      "origin": {
+        "blob": "6ff3107f61f41c2a0d95d90347f6655fd34b97dc",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "guest/lib/image.sh",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 21797,
+        "sha256": "b1ae2ba5794332cb0d408b330520facd76a8aa8b38bde07b1fff4f00d193bef8"
+      }
+    },
+    "unkernel/guest/tools/erofs-utils-patches/0001-mkfs.erofs-lay-out-file-data-in-tar-stream-order.patch": {
+      "origin": {
+        "blob": "efec8c45e7ca4a8d7382ba918a551f5474d500b3",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "guest/tools/erofs-utils-patches/0001-mkfs.erofs-lay-out-file-data-in-tar-stream-order.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 12902,
+        "sha256": "43b3d1a42d9f7636a1df0a6202fdac28a5fb102969168dccd38cb0bc18644a68"
+      }
+    },
+    "unkernel/guest/tools/erofs-utils-patches/0002-mkfs.erofs-wait-for-fragment-workers-before-freeing-their-slots.patch": {
+      "origin": {
+        "blob": "89800c28cc37c6a77f7f80b63ecbfb2782e3d566",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "guest/tools/erofs-utils-patches/0002-mkfs.erofs-wait-for-fragment-workers-before-freeing-their-slots.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1984,
+        "sha256": "f7fbde03aeb87abc27c95c6696f2c94a68295ec4848d5d70c05657cef5ff9a88"
+      }
+    },
+    "unkernel/guest/tools/erofs-utils.sh": {
+      "origin": {
+        "blob": "772451339a2b67b78a508ac55435ffd450a08a1c",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "guest/tools/erofs-utils.sh",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 5638,
+        "sha256": "f888dc318cc418998ed6995ebeadce5aa0516301adccbfcb9bbc3f0145125ec6"
+      }
+    },
+    "unkernel/guest/tools/mktree.py": {
+      "origin": {
+        "blob": "247d773c491db1990ded8532f592b3f96e01450d",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "guest/tools/mktree.py",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 9709,
+        "sha256": "d82ffec42652104d81860a5791a83d6073b4926151beb29ce670e3488a6d7fd4"
+      }
+    },
+    "unkernel/guest/tools/pins.sh": {
+      "origin": {
+        "blob": "b8174aa1c2e5b942b9ad9f9678079452e6c1456b",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "guest/tools/pins.sh",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1049,
+        "sha256": "fa72611283ab8abb6b920c8d07a08bb2418e0cd4780e756a283fb527e4ba3fc5"
+      }
+    },
+    "unkernel/kernel/README.md": {
+      "origin": {
+        "blob": "8261a6ebc8d8e65142dc15cc70eebd77a1744265",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/README.md",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 3514,
+        "sha256": "b3186464374d8de8b0595fb1a63f4107ebf3ec26f08fbcfc547c2791a504b5c7"
+      }
+    },
+    "unkernel/kernel/build.sh": {
+      "origin": {
+        "blob": "30df56998ba96887d0b423402ff7b9b0d0faa667",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "kernel/build.sh",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 28583,
+        "sha256": "4899a705a996d607b89079bbdec1539532f2825485b4e86251e2840cbc253073"
+      }
+    },
+    "unkernel/kernel/patches/linux/9p-add-metatimeout-a-time-limit-for-cached-dentries-.patch": {
+      "origin": {
+        "blob": "532b6ecc56ee084c6eb32ef5bb500efa6dc2eb61",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/9p-add-metatimeout-a-time-limit-for-cached-dentries-.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 11126,
+        "sha256": "6b676f3e9975c0ee149eb4b20ff3e7966d241c4464d51ccbe7f13fd11d428198"
+      }
+    },
+    "unkernel/kernel/patches/linux/NOMERGE-kbuild-Provide-Wasm-support-in-mk_elfconfig.patch": {
+      "origin": {
+        "blob": "4fb8a293807351bab1663a7ae3ba51f89b93cb62",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/NOMERGE-kbuild-Provide-Wasm-support-in-mk_elfconfig.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 2103,
+        "sha256": "cf30397cb4a790526d8d165ef9ca6d9584248f3cf18ce0d94ba37b68b12a83c2"
+      }
+    },
+    "unkernel/kernel/patches/linux/bpf-add-BPF_CGDEV_ONLY-a-bpf-2-for-cgroup-device-fil.patch": {
+      "origin": {
+        "blob": "d602be0cec92bc4d0106f59c68993df025a54b8c",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/bpf-add-BPF_CGDEV_ONLY-a-bpf-2-for-cgroup-device-fil.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 25710,
+        "sha256": "12b4b39524b8af065d3cae12aa28d5448d98e311b78bbe4e2fb4661496c524e7"
+      }
+    },
+    "unkernel/kernel/patches/linux/bpf-leave-arena-maps-out-with-a-flat-vmalloc.patch": {
+      "origin": {
+        "blob": "6170c6cbcead2e93b81c69a03642594d4ef547d4",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/bpf-leave-arena-maps-out-with-a-flat-vmalloc.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 2050,
+        "sha256": "a1acfa32f638b552e65eede0a77103c22999b25f3d4037ccb1c633edf2f5f205"
+      }
+    },
+    "unkernel/kernel/patches/linux/cgroup-cpuset-give-a-fork-child-its-parent-s-affinit.patch": {
+      "origin": {
+        "blob": "553bb141c181bb3b8222abd42adc0258dd4c141b",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/cgroup-cpuset-give-a-fork-child-its-parent-s-affinit.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1890,
+        "sha256": "5330e0372d121c4fc52d20cc6faed9798ac418a103f3ed3e674257e0abac47ca"
+      }
+    },
+    "unkernel/kernel/patches/linux/drm-bridge-let-DRM_PANEL_BRIDGE-be-turned-off.patch": {
+      "origin": {
+        "blob": "e2612c2077fe12d38f9f6dde94e18f1ad780015a",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/drm-bridge-let-DRM_PANEL_BRIDGE-be-turned-off.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1252,
+        "sha256": "0d4ffee4d63fa2a9ac45f149ee1309c3cc8fb5f33d9dd917fcfa5d20653946fc"
+      }
+    },
+    "unkernel/kernel/patches/linux/drm-let-a-kernel-leave-out-I2C-DRM_DDC.patch": {
+      "origin": {
+        "blob": "bca9b1fdeb31a49b964a57c8326b7af2537e9389",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/drm-let-a-kernel-leave-out-I2C-DRM_DDC.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 2366,
+        "sha256": "eaa48b95a01901abb76555441cffe0db74b1d2cef6be3a727ee7e2b9d9014bfb"
+      }
+    },
+    "unkernel/kernel/patches/linux/drm-let-a-kernel-leave-out-the-HDMI-infoframe-librar.patch": {
+      "origin": {
+        "blob": "f41ac906ac351c2fa9e38b75c8910e7f8fc6a875",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/drm-let-a-kernel-leave-out-the-HDMI-infoframe-librar.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 2774,
+        "sha256": "2e2bd1e953626b38a56e6f1879a3c64869138f503040c44372f4a4220bc9d3b5"
+      }
+    },
+    "unkernel/kernel/patches/linux/drm-virtio-Recalculate-ignore_damage_clips-on-every-.patch": {
+      "origin": {
+        "blob": "f05bbf24447a7884012d90a46d8a898f395595d4",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/drm-virtio-Recalculate-ignore_damage_clips-on-every-.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1659,
+        "sha256": "7456ac2d2f8ecde6cf8c9429b3bb9b2164a9d5e276b80d7f88b01886f3ceeed8"
+      }
+    },
+    "unkernel/kernel/patches/linux/drm-virtio-preserve-damage-clips-for-rendered-resour.patch": {
+      "origin": {
+        "blob": "d3f94e2c8d7e9cacdece94e6f60430c0989ab2dd",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/drm-virtio-preserve-damage-clips-for-rendered-resour.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 2667,
+        "sha256": "a8f1d42f56e0cd745ee538509d3e032c5107e608755d6add28ed9070b154ca20"
+      }
+    },
+    "unkernel/kernel/patches/linux/drm-virtio-wait-up-to-30-s-for-a-capset-and-killably.patch": {
+      "origin": {
+        "blob": "128f1db9dbb4a06b039d119a4da17ede482f1032",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/drm-virtio-wait-up-to-30-s-for-a-capset-and-killably.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1735,
+        "sha256": "729c95e76a1f8a1814c181a69f42722d38126af4dbb9b5711533a3d847a4539c"
+      }
+    },
+    "unkernel/kernel/patches/linux/erofs-decompress-lz4-through-a-bounce-buffer-with-fl.patch": {
+      "origin": {
+        "blob": "37bd2213fa50d4a5ea009382f46280ff0767921c",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/erofs-decompress-lz4-through-a-bounce-buffer-with-fl.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 6667,
+        "sha256": "474c9754389f553a6fa1fd6e436ffddafea9324d1fc5a53d8fbf7e7eb26f9d5b"
+      }
+    },
+    "unkernel/kernel/patches/linux/fuse-limit-readdir-replies-to-one-page-with-flat-vma.patch": {
+      "origin": {
+        "blob": "1e28c0514f40236770213ba8dce8668dc7c141e8",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/fuse-limit-readdir-replies-to-one-page-with-flat-vma.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1649,
+        "sha256": "a608e562e7ce59952328a2ca8f00dd47cae0db1fc5b89e3fdc4bb2e530883aa1"
+      }
+    },
+    "unkernel/kernel/patches/linux/kernel-Allow-arch-specific-panic-handling.patch": {
+      "origin": {
+        "blob": "6ea12e17d6f2b83828e5da80f295a2398425f99f",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/kernel-Allow-arch-specific-panic-handling.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1826,
+        "sha256": "ac0957791c17bc8f21ab23850ee8c361432f19acbc9d5e82b83fd26147c7454f"
+      }
+    },
+    "unkernel/kernel/patches/linux/kthread-add-park-points-for-architectures-that-canno.patch": {
+      "origin": {
+        "blob": "b4ac3ca4b1f5c30a4dfd9afc05af84d3561e72b7",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/kthread-add-park-points-for-architectures-that-canno.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 20154,
+        "sha256": "8e76b21e9adca1c1893d7a6d5698db6295c01724baa57f15e4951a70956d235a"
+      }
+    },
+    "unkernel/kernel/patches/linux/kthread-workqueue-restart-points-for-ARCH_TASKS_STAY.patch": {
+      "origin": {
+        "blob": "f1568497831c6b5e7cf066a04322f0b04a90ebd6",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/kthread-workqueue-restart-points-for-ARCH_TASKS_STAY.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 7458,
+        "sha256": "8bfa6de1d6022f5197e5e349d01d066ee97a8bc62cf10e0010911b20cfa96b8b"
+      }
+    },
+    "unkernel/kernel/patches/linux/lib-crc-wasm-CRC32-and-CRC32C-eight-bytes-at-a-time.patch": {
+      "origin": {
+        "blob": "32bcf87c27e8fce5fea8f833d32513a5383548aa",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/lib-crc-wasm-CRC32-and-CRC32C-eight-bytes-at-a-time.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 3570,
+        "sha256": "c5d027eef964127a3436e2d34bb2a49ca4139a066195ca376ff537414c02b8fe"
+      }
+    },
+    "unkernel/kernel/patches/linux/mm-add-VMALLOC_FLAT-a-vmalloc-that-returns-direct-ma.patch": {
+      "origin": {
+        "blob": "b2a48cd032cd44d65e22bfd67c1d6429025b6442",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/mm-add-VMALLOC_FLAT-a-vmalloc-that-returns-direct-ma.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 10150,
+        "sha256": "4d73d89d6ce8cc46f5fa6135401a0fee6099aef249d313e4e4b82107aa71bf98"
+      }
+    },
+    "unkernel/kernel/patches/linux/mm-add-drop_caches-for-callers-in-the-kernel.patch": {
+      "origin": {
+        "blob": "dfc5dee6f747fd0501775c8621da09cb64c991b1",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/mm-add-drop_caches-for-callers-in-the-kernel.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 2464,
+        "sha256": "550da60418175187f28d122dae75e2dbf737d17cb38c4c397e3515d5f0f5f388"
+      }
+    },
+    "unkernel/kernel/patches/linux/mm-allow-percpu-km-on-SMP-with-a-flat-vmalloc.patch": {
+      "origin": {
+        "blob": "eb8a66ad0956fd4f8f4f37c7b47c805c0e3966ae",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/mm-allow-percpu-km-on-SMP-with-a-flat-vmalloc.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 11924,
+        "sha256": "b3f4fcd9022c88ec5fded592aec30d508982c890c647dd7af56abccae0f1a0ce"
+      }
+    },
+    "unkernel/kernel/patches/linux/mm-skip-folio_ref_add-of-zero-when-mapping-an-order-.patch": {
+      "origin": {
+        "blob": "5d4083ae6b61b796c2bc9267c895a8183cd69134",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/mm-skip-folio_ref_add-of-zero-when-mapping-an-order-.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 912,
+        "sha256": "c51f79592227cfe076a698c509f77d7a7501b5c48536a6fce66811f2880ddaee"
+      }
+    },
+    "unkernel/kernel/patches/linux/net-dummy-let-the-number-of-default-devices-be-confi.patch": {
+      "origin": {
+        "blob": "e45b028128b15d35a39fa21a47e834eee1a4ffc7",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/net-dummy-let-the-number-of-default-devices-be-confi.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1860,
+        "sha256": "0dc99b5d6903d0a1d5f11f638f84ee3c2f9aa5f6b456b9aa71f459bfea15f267"
+      }
+    },
+    "unkernel/kernel/patches/linux/net-let-NET_DEVMEM-be-turned-off.patch": {
+      "origin": {
+        "blob": "3cff5fa0013a755b42a101f03e6a5d986998ed4c",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/net-let-NET_DEVMEM-be-turned-off.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1093,
+        "sha256": "210b48dbe1c6b289066349f1fee7c1437a6b9a2daf1da3a0409f982fe6cf7c64"
+      }
+    },
+    "unkernel/kernel/patches/linux/netfilter-conntrack-let-the-default-hash-size-be-con.patch": {
+      "origin": {
+        "blob": "0a943d3663558a7d9175e5dae81844becf39ca97",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/netfilter-conntrack-let-the-default-hash-size-be-con.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 2407,
+        "sha256": "999d0ba18bbbdf823750e537dd11bb86f0316d1d637ec7dea06ae0f479b7703f"
+      }
+    },
+    "unkernel/kernel/patches/linux/random-let-arch-wasm-reseed-when-it-resumes-a-snapsh.patch": {
+      "origin": {
+        "blob": "66974a4636ad878584445d1a9483a09dc3cc9164",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/random-let-arch-wasm-reseed-when-it-resumes-a-snapsh.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1634,
+        "sha256": "e5a7ec0a25040ce31d15f3a00eeaa82e4a74bbe7b9d9d64ab97d741ca35a315f"
+      }
+    },
+    "unkernel/kernel/patches/linux/sched-fair-kw_fork_local-keep-a-fork-child-on-its-pa.patch": {
+      "origin": {
+        "blob": "d42322fdc22f041a8a651a52ce56fc8342ed108c",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/sched-fair-kw_fork_local-keep-a-fork-child-on-its-pa.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 3028,
+        "sha256": "59539043d7caed185b66e01f014c9892d3efb69bc588a5c3d5d9616ab98d25d6"
+      }
+    },
+    "unkernel/kernel/patches/linux/sched-let-an-arch-hold-tasks-on-their-CPU-except-whe.patch": {
+      "origin": {
+        "blob": "b641c8bc9a7fc2664c8a7cb74abd59aa804982fc",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/sched-let-an-arch-hold-tasks-on-their-CPU-except-whe.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 17670,
+        "sha256": "bd74ba00ea26d24a72cfa77a237c40699c03a0b271d83d098f1b3f8baa317ff6"
+      }
+    },
+    "unkernel/kernel/patches/linux/sched-let-an-arch-poll-its-pending-interrupts-in-con.patch": {
+      "origin": {
+        "blob": "1fc47ad99c8d488946c6f690d909cb59dd7574b2",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/sched-let-an-arch-poll-its-pending-interrupts-in-con.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 2016,
+        "sha256": "bb129384b732515e7eb5c9d6b201aea218c261b7897fffef2dfa3475c53a9007"
+      }
+    },
+    "unkernel/kernel/patches/linux/series": {
+      "origin": {
+        "blob": "d7747f79c9017bfdcb1c58f697790184daac314f",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/series",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 2572,
+        "sha256": "c140f61691c278751ebf4b7ff1d7a2cd2e82db7cc43aa94aa9fdebd0d1d95ca3"
+      }
+    },
+    "unkernel/kernel/patches/linux/signal-let-a-task-in-the-cgroup-freezer-s-trap-leave.patch": {
+      "origin": {
+        "blob": "8301112f797eaa1c08e3c940b6b580d8ef1867d6",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/signal-let-a-task-in-the-cgroup-freezer-s-trap-leave.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 3714,
+        "sha256": "4bfa0fae893b05715a758bf4bfb5eca581b4000dc2a16a01d55e152660d16289"
+      }
+    },
+    "unkernel/kernel/patches/linux/smp-let-an-arch-wait-for-a-csd-and-wake-its-waiter.patch": {
+      "origin": {
+        "blob": "12fb5bd1fa943e59efd85429ece22054d9de8350",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/smp-let-an-arch-wait-for-a-csd-and-wake-its-waiter.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1966,
+        "sha256": "6d598234b8e2667cf62bd1fb19938969d28d03d5d9cb09717df783ff5176672d"
+      }
+    },
+    "unkernel/kernel/patches/linux/tty-sysrq-observe-keyboards-passively-on-wasm-instea.patch": {
+      "origin": {
+        "blob": "a8aaa3bcfec4363e1cd30ee17f19a74a81584fcb",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/tty-sysrq-observe-keyboards-passively-on-wasm-instea.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 2004,
+        "sha256": "8a9bbb7511ac1db4d9f868fcb70b114583ec37e9a3f779e0f7da506e9aad140c"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-add-kw_defconfig.patch": {
+      "origin": {
+        "blob": "34983a59383de45e8419f41343b7a2b244bd8e70",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-add-kw_defconfig.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 14961,
+        "sha256": "c53a1eb4ed6e2f1c1c87598a81b01561d8f88cb427fc8078323f88de4a4f65e9"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-add-the-Wasm-WebAssembly-architecture.patch": {
+      "origin": {
+        "blob": "5022d632ff6ba2ad922f18c306235abec351ce9a",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-add-the-Wasm-WebAssembly-architecture.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 377575,
+        "sha256": "f8f77fa0f62c9f0520de1cad57f34ab35638a923c8be506c871a5de6a9d3170b"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-allow-building-with-stock-LLVM-no-WasmAsmParser.patch": {
+      "origin": {
+        "blob": "ba5ff4993ed65b15ba07dd8e1699f4fb37b791e5",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-allow-building-with-stock-LLVM-no-WasmAsmParser.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1814,
+        "sha256": "beb193407156fe1aa04d47cd17cd2e2e75c8a03ba9f9f9fb2337272d2c8cf7a8"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwblk-host-backed-block-devices.patch": {
+      "origin": {
+        "blob": "1a7fa9243bba7d7d8009236c71a58bde0b5d2524",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwblk-host-backed-block-devices.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 15823,
+        "sha256": "19ece53f9209a84ae971ec1421836a464f006ed1c56ea6da78293d8643f217e3"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwbt-a-Bluetooth-HCI-transport-to-the-JavaScrip.patch": {
+      "origin": {
+        "blob": "a760f5bd6830825e47aaa2f8102e055ffcbb723f",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwbt-a-Bluetooth-HCI-transport-to-the-JavaScrip.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 19186,
+        "sha256": "136c70e66dacc2d78a045e23c8ad58dee7ec56429e4c760dcd8b21551746deb8"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwcam-a-V4L2-camera-fed-by-the-JavaScript-host.patch": {
+      "origin": {
+        "blob": "7e87a48689c6a148d9cabf0fe9044c4b4911a39e",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwcam-a-V4L2-camera-fed-by-the-JavaScript-host.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 44132,
+        "sha256": "12bd08b15b6688af1b81e12cf255cb4230daea819967c673658d9d890502f31d"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwfb-a-lazy-framebuffer-read-by-the-JavaScript-.patch": {
+      "origin": {
+        "blob": "025bcdd40e897bc11502457e4b29c41cfdcc1745",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwfb-a-lazy-framebuffer-read-by-the-JavaScript-.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 18140,
+        "sha256": "6fe37baf4a36fbfa1c34bf56b4907c46552296746401797ed7f37a39011ccb79"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwinput-a-keyboard-a-mouse-and-a-tablet-fed-by-.patch": {
+      "origin": {
+        "blob": "c9f197218532d47d303d8ec683784e6e9a9fce4c",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwinput-a-keyboard-a-mouse-and-a-tablet-fed-by-.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 11247,
+        "sha256": "a6f68aade1b6123f21ac3053ae4f84fef3ed63759978e2b4651d0c31432af949"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwnet-an-Ethernet-device-backed-by-the-JavaScri.patch": {
+      "origin": {
+        "blob": "637a154eb504b25a364383f8a218625c625883de",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwnet-an-Ethernet-device-backed-by-the-JavaScri.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 9268,
+        "sha256": "ee28b2f43e0948c2fda4d90dcd8771ec0d28e898370830b00c480355538b1355"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwserial-serial-ports-of-the-JavaScript-host.patch": {
+      "origin": {
+        "blob": "2560a0c112a0e704293b8856b53ef28fe9d70f02",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwserial-serial-ports-of-the-JavaScript-host.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 29501,
+        "sha256": "bcaf04ed8e47e0b888a62e6aa084b10cc785771e8e94679e9b47bc1c439c3c2d"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwshm-host-access-to-the-pages-of-shmem-files.patch": {
+      "origin": {
+        "blob": "8d97617d2ed5f47fc4adf7c417e4482517b7bf47",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwshm-host-access-to-the-pages-of-shmem-files.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 27209,
+        "sha256": "6a8c13ebd3975a0048aeadb8386d5edabd3e40c835d30bb883d834eab98ee86c"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwsnd-ALSA-playback-and-capture-with-the-JavaSc.patch": {
+      "origin": {
+        "blob": "7e915cdc142dbc060d65f4d76f971b9f60d350bd",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwsnd-ALSA-playback-and-capture-with-the-JavaSc.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 25131,
+        "sha256": "6c2b5930beb9d3abf90418e347a24b497417d1b92dfc4f6c54068d7a212e4356"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwusb-a-USB-host-controller-served-by-the-JavaS.patch": {
+      "origin": {
+        "blob": "94605436f14e01f7b62611bbbdf551b5a897c45b",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwusb-a-USB-host-controller-served-by-the-JavaS.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 33585,
+        "sha256": "b0964e84a98d1982fdc9c925131ebf6ac90852e6fcf9fded58104a1f7843bdc3"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwvirtio-a-virtio-transport-to-the-JavaScript-h.patch": {
+      "origin": {
+        "blob": "d7ed2f0b2292b3c80eb7f95903c71602828187f5",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwvirtio-a-virtio-transport-to-the-JavaScript-h.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 18034,
+        "sha256": "5c0117467885223a82f1def605051c9070d6c720db4b735f40778f879d371798"
+      }
+    },
+    "unkernel/kernel/patches/linux/wasm-kwvsock-an-AF_VSOCK-transport-to-the-JavaScript.patch": {
+      "origin": {
+        "blob": "92a6e8a5dfff0d0aa1f38a4f498c693dd08a2c18",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/linux/wasm-kwvsock-an-AF_VSOCK-transport-to-the-JavaScript.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 17189,
+        "sha256": "6ef449a35c9f258b39c1b98a85a1a1f370357e94fcd03ba5a0ac4e7a1a67f181"
+      }
+    },
+    "unkernel/kernel/patches/llvm/0001-wasm-ld-GNU-ld-style-linker-scripts-weak-prototype-m.patch": {
+      "origin": {
+        "blob": "2614e147952a9d15d8bc72e39f2ee4d34120e2cd",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/llvm/0001-wasm-ld-GNU-ld-style-linker-scripts-weak-prototype-m.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 77839,
+        "sha256": "5f78739c3c984b9f8ad0aa330fdfa0f26bf95b1f9af0d9e0b5734a6abe05f66c"
+      }
+    },
+    "unkernel/kernel/patches/llvm/0002-wasm-ld-default-to-no-stack-first-with-a-linker-scri.patch": {
+      "origin": {
+        "blob": "087210a71401cd53e169d87ae47d36025e6ceade",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/llvm/0002-wasm-ld-default-to-no-stack-first-with-a-linker-scri.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 1254,
+        "sha256": "f98ee04e44c39d362e099160db242d03dea812aa7891e9ab1bbe13f991d2fd99"
+      }
+    },
+    "unkernel/kernel/patches/llvm/0003-wasm-ld-number-linker-script-data-segments-for-non-s.patch": {
+      "origin": {
+        "blob": "36c5fc06e6af1fd917f8e06bf86473f266b63fab",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "kernel/patches/llvm/0003-wasm-ld-number-linker-script-data-segments-for-non-s.patch",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 903,
+        "sha256": "182fa4b2e3d77dd091798bfaf132d58742c032ded383d019cc192e1b2be2de59"
+      }
+    },
+    "unkernel/kernel/tools/fake-llvm/clang": {
+      "origin": {
+        "blob": "f9489ee54704034651b5a698678941e26a1fdb08",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "kernel/tools/fake-llvm/clang",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 8315,
+        "sha256": "6e4eeec282bdc9cd37f5ecf77da53936c55257135560d87f57c1ae53d5b7b419"
+      }
+    },
+    "unkernel/kernel/tools/fake-llvm/ld.lld": {
+      "origin": {
+        "blob": "f9489ee54704034651b5a698678941e26a1fdb08",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "kernel/tools/fake-llvm/ld.lld",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 8315,
+        "sha256": "6e4eeec282bdc9cd37f5ecf77da53936c55257135560d87f57c1ae53d5b7b419"
+      }
+    },
+    "unkernel/kernel/tools/fake-llvm/llvm-ar": {
+      "origin": {
+        "blob": "f9489ee54704034651b5a698678941e26a1fdb08",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "kernel/tools/fake-llvm/llvm-ar",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 8315,
+        "sha256": "6e4eeec282bdc9cd37f5ecf77da53936c55257135560d87f57c1ae53d5b7b419"
+      }
+    },
+    "unkernel/kernel/tools/fake-llvm/llvm-nm": {
+      "origin": {
+        "blob": "f9489ee54704034651b5a698678941e26a1fdb08",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "kernel/tools/fake-llvm/llvm-nm",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 8315,
+        "sha256": "6e4eeec282bdc9cd37f5ecf77da53936c55257135560d87f57c1ae53d5b7b419"
+      }
+    },
+    "unkernel/kernel/tools/fake-llvm/llvm-objcopy": {
+      "origin": {
+        "blob": "f9489ee54704034651b5a698678941e26a1fdb08",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "kernel/tools/fake-llvm/llvm-objcopy",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 8315,
+        "sha256": "6e4eeec282bdc9cd37f5ecf77da53936c55257135560d87f57c1ae53d5b7b419"
+      }
+    },
+    "unkernel/kernel/tools/fake-llvm/llvm-objdump": {
+      "origin": {
+        "blob": "f9489ee54704034651b5a698678941e26a1fdb08",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "kernel/tools/fake-llvm/llvm-objdump",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 8315,
+        "sha256": "6e4eeec282bdc9cd37f5ecf77da53936c55257135560d87f57c1ae53d5b7b419"
+      }
+    },
+    "unkernel/kernel/tools/fake-llvm/llvm-ranlib": {
+      "origin": {
+        "blob": "f9489ee54704034651b5a698678941e26a1fdb08",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "kernel/tools/fake-llvm/llvm-ranlib",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 8315,
+        "sha256": "6e4eeec282bdc9cd37f5ecf77da53936c55257135560d87f57c1ae53d5b7b419"
+      }
+    },
+    "unkernel/kernel/tools/fake-llvm/llvm-readelf": {
+      "origin": {
+        "blob": "f9489ee54704034651b5a698678941e26a1fdb08",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "kernel/tools/fake-llvm/llvm-readelf",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 8315,
+        "sha256": "6e4eeec282bdc9cd37f5ecf77da53936c55257135560d87f57c1ae53d5b7b419"
+      }
+    },
+    "unkernel/kernel/tools/fake-llvm/llvm-strip": {
+      "origin": {
+        "blob": "f9489ee54704034651b5a698678941e26a1fdb08",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "kernel/tools/fake-llvm/llvm-strip",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 8315,
+        "sha256": "6e4eeec282bdc9cd37f5ecf77da53936c55257135560d87f57c1ae53d5b7b419"
+      }
+    },
+    "unkernel/kernel/tools/fake-llvm/llvm-wrapper.py": {
+      "origin": {
+        "blob": "f9489ee54704034651b5a698678941e26a1fdb08",
+        "gitMode": "100755",
+        "kind": "git-blob",
+        "path": "kernel/tools/fake-llvm/llvm-wrapper.py",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 8315,
+        "sha256": "6e4eeec282bdc9cd37f5ecf77da53936c55257135560d87f57c1ae53d5b7b419"
+      }
+    },
+    "unkernel/package.json": {
+      "origin": {
+        "blob": "8bd93a41bfc5cd795b87d1be129a0a60feba0afe",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "package.json",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 3875,
+        "sha256": "6a651d9042541c030527d33299e8796d09d47b8b8068983192d7df0b514e2f0b"
+      }
+    },
+    "unkernel/pnpm-lock.yaml": {
+      "origin": {
+        "blob": "f5c26661ea04eea826a15fca73211a0431388dbf",
+        "gitMode": "100644",
+        "kind": "git-blob",
+        "path": "pnpm-lock.yaml",
+        "ref": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+        "repo": "pithings/unkernel",
+        "tree": "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"
+      },
+      "pin": {
+        "bytes": 60238,
+        "sha256": "9d2e6f5438271361aaf8798f33e899d6ecf01624c05b5ea28824f38acd3c58e4"
+      }
+    }
+  },
+  "scope": "historical-public-build-recipe-evidence-only"
+}

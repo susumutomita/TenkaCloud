@@ -87,6 +87,7 @@ jobs:
       - name: Verify ARM64 candidate and publication guards offline
         if: steps.arm64-practice-release-order.outputs.tests == 'true' || github.event_name == 'workflow_dispatch'
         run: |
+          python3 -I -B scripts/release/arm64-base-recipes-test.py
           python3 -I -B scripts/release/arm64-practice-candidate-test.py
           python3 -I -B scripts/release/arm64-practice-release-test.py
           python3 -I -B scripts/landing/test_arm64_pages_pin.py

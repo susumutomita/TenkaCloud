@@ -17,13 +17,16 @@
 
 別途レビューした `review.json` は配布物にも含まれるため、公開できる情報だけを記載します。
 
-- `format`: 数値の `1`
+- `format`: 数値の `3`
 - `scope`: `complete-arm64-corresponding-sources`
 - `profile`: `debian-awscli-2.23.6-1-arm64`
-- `productCommit`、`productTree`、`simulatorCommit`、`simulatorTree`: ソースに対応するコミットとツリーの 40 桁の SHA
+- `baseRecipeReviewSha256`: [ビルド手順の独立レビュー](./arm64-base-recipes/README.md)の SHA-256。過去の証拠だけを保管したアーカイブは、名前を変えても受け付けません。
+- `productCommit`、`productTree`、`simulatorCommit`、`simulatorTree`: 実際にビルドして検証したプロダクトと Simulator のコミット・ツリーの 40 桁の SHA。
+- `packagerCommit`、`packagerTree`: このアーカイブを組み立てるための、変更のない checkout のコミット・ツリー。GitHub Actions の候補 artifact はこの梱包元のコミットに対応する。ネイティブバイナリのコミットを梱包元で上書きしない。
 - `files`: 上記ディレクトリを含む相対パスから、バイト数 `bytes` と小文字の `sha256` へのマップ。各 `runtime/` と `disk/` の行には、対応するソースのアーカイブ名を `sources` 配列に記載する。名前は `sources/` を除いたファイル名で、ビルド手順は全体に適用する。
 
 一覧にない入力は取り込みません。ハッシュで独立レビュー済みの入力との一致を確かめます。
+検証では、手順アーカイブにある外部入力、最終 DPKG 表、Debian の通知、ペイロードを配布候補と照合します。再展開後はディスクをパーツ順に読み、検証実行のディスクと同じ SHA-256 か確認します。
 再現性、対応ソースの充足性、再配布の可否は組み立てだけでは判定できません。
 
 ## Linux の読み取り専用 CI で実行
@@ -39,7 +42,8 @@ python3 -I -B scripts/release/arm64-practice-candidate.py build \
   > "$RUNNER_TEMP/candidate-receipt.json"
 ```
 
-配布アーカイブを作成後、元の作業ツリーを破棄し、実際の Pages 用の展開処理とファイル検査を再実行します。
+読み取り専用 CI には、出力ディレクトリとは別の変更のない梱包元 checkout と、ビルド元の正確な Git オブジェクトが必要です。
+配布アーカイブを作成後、一時作業ツリーを破棄し、実際の Pages 用の展開処理とファイル検査を再実行します。
 再展開した対応ソースのレビューも検査します。検査に成功した場合だけ、出力先に `keep-it-cold-arm64.tar.gz` を作ります。
 対応ソースは 20 MiB ごとに直接分割します。入力とは別に、作業ツリーと配布アーカイブを同時に置ける空き容量が必要です。
 
