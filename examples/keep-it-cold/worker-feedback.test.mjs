@@ -21,7 +21,11 @@ test("the game worker posts a new early-check reason on every click", { timeout:
     const [state] = await changed;
     return state;
   };
-  assert.equal((await act("start")).phase, "running");
+  const opening = await act("start");
+  assert.equal(opening.phase, "running");
+  assert.equal(opening.beginnerNotice.kind, "app");
+  worker.postMessage("tick");
+  assert.equal((await act("dismiss-incident")).t, 0);
   for (const count of [1, 2]) {
     const result = (await act("check")).checkResult;
     assert.equal(result.count, count);

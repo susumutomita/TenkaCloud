@@ -44,3 +44,19 @@ test("Japanese remains the default and keeps the original shell", () => {
   assert.match(practiceGuide({ phase: "running", target: 70 }).text, /^「ターミナル」/);
   window.close();
 });
+
+test("every static tooltip and the exercise code comment use the selected language", async () => {
+  const { window } = new JSDOM(html);
+  const { document } = window;
+  const { starterSource, sourceMode } = await import("./web/player.js");
+  const english = "https://tenkacloud.com/keep-it-cold/?lang=en";
+  applyGameLanguage(document, english);
+  const jp = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+  for (const el of document.querySelectorAll("[data-tip]"))
+    assert.doesNotMatch(el.dataset.tip, jp, el.id || el.textContent);
+  assert.equal(document.querySelector("#labSignIn .tag").textContent, "Simulation");
+  assert.doesNotMatch(starterSource("en"), jp);
+  assert.equal(sourceMode(starterSource("en")), sourceMode(starterSource("ja")));
+  assert.match(starterSource("ja"), jp);
+  window.close();
+});

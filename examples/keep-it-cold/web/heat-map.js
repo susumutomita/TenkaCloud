@@ -33,7 +33,7 @@ export function mapFlow(s) {
     disconnected = s.mode === "offline",
     local = s.mode === "verified";
   const app = s.appPolicy !== "restricted",
-    ops = s.opsPolicy !== "scoped";
+    ops = s.twoRounds ? !s.exposedKeyDisabled : s.opsPolicy !== "scoped";
   let outbound = "normal";
   if (disconnected) outbound = "off";
   else if (local) outbound = "blocked";

@@ -7,7 +7,7 @@ const HINTS = new Map([
     [
       READOUT,
       "「冷蔵庫を4℃に戻す」を押そう。",
-      "このままだと庫内が温まり、寿司ネタが傷んでしまうから。",
+      "このままだと庫内が温まり、寿司ネタが使えなくなってしまうから。",
     ],
   ],
   [
@@ -71,15 +71,15 @@ const HINTS = new Map([
     [
       tab("AWS"),
       "「S3 バケットを非公開にする」を押そう。",
-      "調査記録を保管するバケットに、不要な公開を許す必要はないから。",
+      "アクセスキーが入っていた保管場所を、外から見えなくするためだから。",
     ],
   ],
   [
     "#fixOps",
     [
       tab("AWS"),
-      "「一時ポリシーを解除する」を押そう。",
-      "運用ロールに残った一時的な変更権限は、S3の設定だけでは消えないから。",
+      "「流出したアクセスキーを無効にする」を押そう。",
+      "S3を閉じても、すでに持ち出された鍵は使えてしまうから。",
     ],
   ],
   [
@@ -112,12 +112,106 @@ const DRIFT_HINTS = new Map([
     [
       tab("AWS"),
       "コードの下にある「修正版を反映」を押して、すり替えられたLambdaを直した版に戻そう。",
-      "一時ポリシーを解除しても、すり替えられた版は動いたまま。反映し直して初めて元に戻るから。",
+      "鍵を無効にしても、修正前に戻されたLambdaは動いたまま。反映し直して初めて元に戻るから。",
     ],
   ],
 ]);
 
-export function nextHint(step, s) {
+const ENGLISH = new Map([
+  [
+    "#sendCold",
+    [
+      "Select “Set the refrigerator to 4°C” next to the temperature.",
+      "If the fridge keeps warming up, the sushi ingredients will become unusable.",
+    ],
+  ],
+  [
+    "[data-read-log='cat logs/app.log']",
+    [
+      "In Logs, select “View app history”.",
+      "Cooling the fridge doesn't stop someone from changing the setting again.",
+    ],
+  ],
+  [
+    "[data-read-log='cat logs/aws-changes.log']",
+    [
+      "In Logs, select “View AWS history”.",
+      "The setting changed even after you fixed the app. Look for what changed in AWS.",
+    ],
+  ],
+  [
+    "#mapCloud",
+    ["Open the AWS tab.", "The app runs in AWS, and that's where you can deploy the fix."],
+  ],
+  ["#labLogin", ["In AWS, select “Sign in”.", "You need the exercise account to make changes."]],
+  ["#editApp", ["In AWS, select “Open app code”.", "The flaw is in the inventory search."]],
+  [
+    "#chooseBound",
+    [
+      "Below the code, select “Apply suggested fix”.",
+      "Treating the search term as data keeps it separate from database instructions.",
+    ],
+  ],
+  [
+    "#deployFile",
+    [
+      "Below the code, select “Deploy the fix”.",
+      "Editing the code doesn't change the version that is running.",
+    ],
+  ],
+  [
+    "[data-act='bucket-private']",
+    [
+      "In AWS, select “Make the S3 bucket private”.",
+      "This keeps outsiders from reading the files in the bucket.",
+    ],
+  ],
+  [
+    "#fixOps",
+    [
+      "In AWS, select “Deactivate the exposed access key”.",
+      "Making S3 private doesn't deactivate a key that has already leaked.",
+    ],
+  ],
+  [
+    "[data-act='check']",
+    [
+      "In AWS, select “Verify recovery”.",
+      "Check that the fridge and kitchen monitoring are working again.",
+    ],
+  ],
+]);
+const ENGLISH_DRIFT = new Map([
+  [
+    "#editApp",
+    [
+      "In AWS, select “Open app code” to review your fix.",
+      "The running Lambda was rolled back, but your fixed code is still here.",
+    ],
+  ],
+  [
+    "#deployFile",
+    [
+      "Below the code, select “Deploy the fix” again.",
+      "Deactivating the key stops its use but doesn't restore the fixed version.",
+    ],
+  ],
+]);
+const englishHint = ([text, why]) => ({ text, why: `Why: ${why}` });
+function nextHintEnglish(step, s) {
+  if (s.verified)
+    return { text: "Recovery is complete. Keep an eye on the refrigerator.", why: "" };
+  const id = step?.[0];
+  return englishHint(
+    (id && ((s.lambdaDrift && ENGLISH_DRIFT.get(id)) || ENGLISH.get(id))) ?? [
+      "Open Logs and watch for another change.",
+      "The first flaw is fixed, but there may be another way to change the setting.",
+    ],
+  );
+}
+
+export function nextHint(step, s, language = "ja") {
+  if (language === "en") return nextHintEnglish(step, s);
   if (s.verified) return DONE_HINT;
   const hint = step && ((s.lambdaDrift && DRIFT_HINTS.get(step[0])) || HINTS.get(step[0]));
   if (!hint) return WAITING_HINT;

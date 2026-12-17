@@ -1,7 +1,20 @@
 import { eventId } from "./engine.js";
 
 // Fictional team chat, derived from the same state that drives the fridge and map.
-export function teamMessages(s) {
+const COPY_EN = {
+  first: ["Kitchen", "The fridge is set to 70°C. Can you get it cooling again before we open?"],
+  traffic: ["Operations", "There are more alerts. Which event changed the setting?"],
+  ice: ["Kitchen", "The ice cream melted. Can we still save the tuna?"],
+  deployed: ["Engineering", "The app fix is deployed. It looks quiet for now."],
+  again: ["Operations", "Back to 70°C. Lambda is running the old version. Check AWS history."],
+  tuna: ["Head chef", "The tuna is no longer usable. What do we tell our guests?"],
+  sns: ["Manager", "People are sharing screenshots of cancelled orders. What's happening?"],
+  scoped: [
+    "Operations",
+    "The exposed IAM access key is inactive. Now restore the fixed Lambda version.",
+  ],
+};
+export function teamMessages(s, language = "ja") {
   if (s.phase === "idle") return [];
   const rows = [
     {
@@ -39,7 +52,7 @@ export function teamMessages(s) {
       key: "again",
       icon: "🚨",
       name: "運用",
-      text: "また70℃！ アプリには記録がない。別の入口が残ってる？",
+      text: "また70℃！ Lambdaが修正前に戻っている。AWSの変更履歴を見よう。",
       event: eventId(back.t),
     });
   if (s.food.tuna.lost)
@@ -56,12 +69,17 @@ export function teamMessages(s) {
       name: "店長",
       text: "取消のスクショが回ってる。厨房と運用、状況を教えて！",
     });
-  if (s.opsPolicy === "scoped")
+  if (s.exposedKeyDisabled)
     rows.push({
       key: "scoped",
       icon: "🛡️",
       name: "運用",
-      text: "IAMの一時ポリシーは解除した。Lambdaも正しい版か確認しよう。",
+      text: "流出したIAMアクセスキーは無効にした。Lambdaは修正版に戻そう。",
     });
-  return rows;
+  return language === "en"
+    ? rows.map((row) => {
+        const [name, text] = COPY_EN[row.key];
+        return { ...row, name, text };
+      })
+    : rows;
 }

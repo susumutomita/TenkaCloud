@@ -35,6 +35,30 @@ const english = {
   "#expandConsole": "Expand console",
   "[data-tool-exit]": "Return to exercise",
   "#cloudPanel h2": "AWS practice console",
+  "#labSignIn .tag": "Simulation",
+  "#teamChatTitle": "Kitchen and operations chat",
+  "#chatHistory": "History",
+  "#operationsStatus h2": "System status",
+  "#operationsStatus .readout span": "Temperature received by the kitchen",
+  "#deviceTitle": "Fridge control panel",
+  "#mapWriteLogs": "Inspect this event in Logs",
+  "[data-read-log=logs]": "Recent activity",
+  "#commandToggle": "Enter a command",
+  "#consoleForm button": "Run",
+  "#lambdaDriftNote":
+    "Your fixed code is still here, but AWS is running the older Lambda version. Deploy the fix again to restore it.",
+  "#sourceWorkspace label small": "Inventory search",
+  "#debriefTitle": "What happened?",
+  "#debriefAppTitle": "App vulnerability: search input became a database instruction",
+  "#debriefAppFix": "Pass the search term separately from the SQL so it is treated as data.",
+  "#debriefCloudTitle": "Infrastructure vulnerability: an IAM access key leaked from public S3",
+  "#debriefCloudFix":
+    "Make the bucket private, deactivate the exposed key and deploy the fixed Lambda version again. Then verify cooling and monitoring.",
+  "#debriefNotReached": "Not reached this round",
+  "#chooseBound": "Apply suggested fix",
+  "#deployFile": "Deploy the fix",
+  "[data-act=bucket-private]": "Make the S3 bucket private",
+  "#fixOps": "Deactivate the exposed access key",
   "#playAgain": "Play again",
   "#viewGameBoard": "View the game board",
   "#shareFridgeResult": "Share on X",
@@ -48,6 +72,30 @@ const english = {
 };
 
 const attributes = {
+  "#ackHackAlert": ["data-tip", "Close the alert and resume the timer."],
+  "#sendCold": [
+    "data-tip",
+    "Reset the fridge to 4\u00b0C. This starts cooling but doesn't fix the cause.",
+  ],
+  "[data-read-log=logs]": ["data-tip", "Show recent activity."],
+  "[aria-controls=consoleForm]": ["data-tip", "Open the command input."],
+  "#chooseBound": ["data-tip", "Insert a fix that treats the search term as data."],
+  "#deployFile": ["data-tip", "Deploy the code to the exercise."],
+  "#labLogin": ["data-tip", "Sign in to the exercise account."],
+  "#cloudFile": ["data-tip", "Open the app code and fix the inventory search."],
+  "[data-act=bucket-private]": ["data-tip", "Block public access to this S3 bucket."],
+  "#fixOps": ["data-tip", "Deactivate the exposed AWS credential."],
+  "[data-act=check]": ["data-tip", "Check that all recovery steps are complete."],
+  "#mapCloud": ["data-tip", "Open the AWS practice console."],
+  "#mapDevice": ["data-tip", "Open the fridge control panel."],
+  "#mapThreat": ["data-tip", "Open the suspicious event in Logs."],
+  "#mapWriteLogs": ["data-tip", "Inspect this event in Logs."],
+  "#chatHistory": ["data-tip", "Show earlier team messages."],
+  '[data-read-log="cat logs/app.log"]': [
+    "data-tip",
+    "See what changed the temperature through the app.",
+  ],
+  '[data-read-log="cat logs/aws-changes.log"]': ["data-tip", "See what changed in AWS."],
   "#matchMetrics [aria-label]": ["aria-label", "Time remaining"],
   "#practiceStartupLog": ["aria-label", "Startup log"],
   "#fridgeReadout": ["aria-label", "Refrigerator temperature"],
@@ -63,11 +111,15 @@ const attributes = {
   ".scene": ["aria-label", "Simulated traffic map"],
   "#practiceOpenTerminal": ["data-tip", "Open the Linux terminal to operate the refrigerator."],
   "#fridgeTab": ["data-tip", "Check the refrigerator, food and losses."],
-  "#logsTab": ["data-tip", "Open the terminal and inspect logs."],
+  "#logsTab": [
+    "data-tip",
+    "Check when the temperature changed and inspect the app and AWS history.",
+  ],
   "#awsTab": ["data-tip", "Open the simulated AWS console."],
   "#startStory": ["data-tip", "Start the exercise and check the refrigerator."],
   "#reopenStory": ["data-tip", "Read the mission and current situation."],
   "#start": ["data-tip", "Restart the exercise."],
+  "#closeStory": ["data-tip", "Close the mission description."],
   "#playAgain": ["data-tip", "Start the exercise again."],
   "#floatTerm": ["data-tip", "Move the terminal panel."],
   "#expandTerminal": ["data-tip", "Expand the terminal to fill the screen."],
@@ -104,6 +156,13 @@ export function applyGameLanguage(document, url) {
     "Someone changed the refrigerator's setting from 4°C to ",
     temperature,
     ". Find and fix the cause before the sushi ingredients become unusable.",
+  );
+  const takeaway = document.querySelector(".debrief-takeaway");
+  const headline = takeaway.querySelector("strong");
+  headline.textContent = "Resetting to 4°C is first aid.";
+  takeaway.replaceChildren(
+    headline,
+    " To prevent a repeat, fix the app, block public access to S3, and deactivate the exposed IAM access key.",
   );
   return language;
 }

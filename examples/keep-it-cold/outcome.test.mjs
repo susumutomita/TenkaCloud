@@ -62,10 +62,10 @@ test('clear time comes from the completed run, not the remaining clock',()=>{
  assert.equal(roundSummary({...s,phase:'fail'}).clearTime,null);
 });
 
-test('advanced results identify the deactivated IAM access key, not the guided temporary policy', () => {
- const s = {...fresh(), phase:'win', twoRounds:true, opsPolicy:'scoped'};
+test('both modes identify access key revocation from their own state', () => {
+ const s = {...fresh(), phase:'win', twoRounds:true, exposedKeyDisabled:true, opsPolicy:'scoped'};
  assert.deepEqual(roundSummary({...s, practice:true}).checks[2], ['流出したIAMアクセスキーを無効化した', true]);
- assert.deepEqual(roundSummary(s).checks[2], ['IAMの一時ポリシーを解除した', true]);
+ assert.deepEqual(roundSummary(s).checks[2], ['流出したIAMアクセスキーを無効化した', true]);
  assert.equal(roundSummary({...s, practice:true, opsPolicy:'exception'}).checks[2][1], false);
 });
 

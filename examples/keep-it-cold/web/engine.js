@@ -58,11 +58,20 @@ const penalize = (s, points) => {
   s.score = Math.max(0, s.score - points);
 };
 export const eventId = (t) => `EVT-${String(t).padStart(2, "0")}`;
-export function latestWrite(s) {
+export function latestWrite(s, language = "ja") {
   const x =
     s.checkpoints.at(-1) ??
     (s.phase === "idle" ? null : { stage: "ingress", blocked: false, t: 0 });
   if (!x) return null;
+  if (language === "en")
+    return {
+      ...x,
+      id: eventId(x.t),
+      time: clock(x.t),
+      source: x.stage === "automation" ? "AWS" : "Management app",
+      command: "Set temperature to 70°C",
+      outcome: x.blocked ? "Blocked" : "Applied",
+    };
   const maintenanceSource = s.twoRounds ? "Lambdaの再更新" : "運用ジョブ";
   const refusal = x.boundary === "cloud" ? "AWSで拒否" : "冷蔵庫で拒否";
   return {
@@ -80,6 +89,7 @@ function inspectApp(s) {
     ...(s.twoRounds && s.phase !== "idle"
       ? [
           "EVT-00 00:00｜管理アプリ｜在庫検索 → app/query.js",
+          "EVT-00 00:00｜演習リクエスト（要約）｜在庫検索 ＋ 温度設定を70℃に変える指示｜通常の在庫検索には設定を変える指示は含まれない",
           "EVT-00 00:00｜データベース｜SQLインジェクションを検知（入力は非表示）｜在庫検索なのに設定を更新：4℃ → 70℃",
         ]
       : []),
@@ -98,14 +108,14 @@ function inspectApp(s) {
 }
 function inspectRoundTwo(s) {
   return [
-    "演習証跡｜S3の公開ブロックを確認。運用ロールに期限切れの一時ポリシーが残っている。",
+    "演習証跡｜公開されていたS3バケットにIAMアクセスキーが保管され、外部に流出した。",
     ...s.checkpoints
       .filter((x) => x.stage === "automation")
       .map(
         (x) =>
-          `${eventId(x.t)} ${clock(x.t)}｜Lambdaの再更新｜運用ロール｜${x.blocked ? "AWSで拒否" : "承認した版と異なるLambdaが冷蔵庫を70℃に変更"}`,
+          `${eventId(x.t)} ${clock(x.t)}｜Lambdaの再更新｜流出したIAMアクセスキー｜${x.blocked ? "AWSで拒否" : "Lambdaが修正前に戻り、SQLインジェクションが再発：冷蔵庫の設定が70℃に"}`,
       ),
-    `現在｜S3公開ブロック ${s.bucketPrivate ? "設定済み" : "未完了"}／一時ポリシー ${s.opsPolicy === "scoped" ? "解除済み" : "残存"}／Lambda ${s.lambdaDrift ? "書き換わった版" : "想定した版"}`,
+    `現在｜S3公開ブロック ${s.bucketPrivate ? "設定済み" : "未完了"}／流出したアクセスキー ${s.exposedKeyDisabled ? "無効" : "有効"}／Lambda ${s.lambdaDrift ? "書き換わった版" : "想定した版"}`,
   ];
 }
 function inspectOperations(s) {
@@ -123,7 +133,53 @@ function inspectOperations(s) {
       : "現在：この冷蔵庫への一時的な許可が残っている。",
   ];
 }
-export function inspect(s, kind) {
+function inspectAppEnglish(s) {
+  const occurred = s.phase !== "idle";
+  return [
+    "Opening prep｜Kitchen staff｜Set to 4°C",
+    ...(occurred && s.twoRounds
+      ? [
+          "EVT-00 00:00｜Management app｜Inventory search → app/query.js",
+          "EVT-00 00:00｜Exercise request summary｜Inventory search with an unexpected instruction to set the temperature to 70°C",
+          "EVT-00 00:00｜Database｜SQL injection detected (input omitted)｜Temperature setting changed: 4°C → 70°C",
+        ]
+      : []),
+    ...(occurred ? ["EVT-00 00:00｜Management app｜70°C setting applied"] : []),
+    ...s.checkpoints
+      .filter((x) => x.stage === "ingress")
+      .map(
+        (x) =>
+          `${eventId(x.t)} ${clock(x.t)}｜Management app｜70°C setting｜${x.blocked ? "Blocked" : "Applied"}`,
+      ),
+    s.appPolicy === "restricted"
+      ? "Current: the app fix is deployed."
+      : "Current: the inventory search still needs a fix.",
+  ];
+}
+function inspectOpsEnglish(s) {
+  const source = s.twoRounds ? "Lambda update using the exposed IAM access key" : "Operations job";
+  const applied = s.twoRounds
+    ? "Lambda rolled back; SQL injection returned. Fridge setting: 70°C."
+    : "70°C setting applied";
+  return [
+    ...(s.twoRounds
+      ? ["Exercise evidence｜An IAM access key was exposed in a public S3 bucket."]
+      : ["Exercise evidence｜Temporary operations permissions remained active."]),
+    ...s.checkpoints
+      .filter((x) => x.stage === "automation")
+      .map((x) => `${eventId(x.t)} ${clock(x.t)}｜${source}｜${x.blocked ? "Blocked" : applied}`),
+    ...(s.twoRounds
+      ? [
+          `Current｜S3 public access: ${s.bucketPrivate ? "blocked" : "allowed"}｜Exposed key: ${s.exposedKeyDisabled ? "inactive" : "active"}｜Lambda: ${s.lambdaDrift ? "old version" : "expected version"}`,
+        ]
+      : []),
+  ];
+}
+export function inspect(s, kind, language = "ja") {
+  if (language === "en") {
+    if (kind === "app") return inspectAppEnglish(s);
+    return kind === "ops" ? inspectOpsEnglish(s) : [];
+  }
   if (kind === "app") return inspectApp(s);
   if (kind === "ops") return s.twoRounds ? inspectRoundTwo(s) : inspectOperations(s);
   return [];
@@ -230,7 +286,7 @@ const actions = Object.freeze({
         "まだ確認できない。厨房に新しい温度が届き、通常の遠隔操作ができる状態に戻す。",
         "bad",
       );
-    else if (s.appPolicy !== "restricted" || s.opsPolicy !== "scoped")
+    else if (s.appPolicy !== "restricted" || (!s.twoRounds && s.opsPolicy !== "scoped"))
       incident(s, "閲覧担当か運用の自動設定に、まだ不要な変更権限が残っている。", "bad");
     else if (s.target !== 4)
       incident(s, "書き換え元は止めました。本体の設定を4℃に戻してから確認してください。", "bad");
@@ -252,7 +308,8 @@ function blockedOrderReason(s) {
   return "庫内温度が高く、仕込んだ料理を出せません。";
 }
 function applyIncident(s, stage) {
-  const accepted = stage === "ingress" ? s.appPolicy === "legacy" : s.opsPolicy === "exception";
+  const cloudAccepted = s.twoRounds ? !s.exposedKeyDisabled : s.opsPolicy === "exception";
+  const accepted = stage === "ingress" ? s.appPolicy === "legacy" : cloudAccepted;
   if (stage === "automation") s.automation = accepted;
   const applies = accepted && s.mode === "open";
   const deviceBoundary = applies ? undefined : "device";
@@ -270,7 +327,7 @@ function applyIncident(s, stage) {
     incident(
       s,
       s.twoRounds && stage === "automation"
-        ? "また70℃に変わった。今回は管理アプリを通っていません。AWS側の変更履歴を確認してください。"
+        ? "また70℃に変わった。修正前のLambdaに戻され、同じSQLインジェクションが再発した。AWSの履歴を確認してください。"
         : `${origin}の指示で、本体の設定が再び70℃に変わった。`,
       "bad",
     );

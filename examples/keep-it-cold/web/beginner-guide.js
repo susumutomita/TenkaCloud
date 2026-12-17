@@ -9,7 +9,7 @@ function appRepair({ editorOpen, sourceReady }) {
 
 function cloudRepair(s, second, ui) {
   if (second && !s.bucketPrivate) return ["[data-act='bucket-private']", "S3の公開を止める"];
-  if (second && s.opsPolicy !== "scoped") return ["#fixOps", "IAMの一時ポリシーを解除する"];
+  if (second && !s.exposedKeyDisabled) return ["#fixOps", "流出したアクセスキーを無効にする"];
   if (s.appPolicy !== "restricted" || s.lambdaDrift) return appRepair(ui);
   if (!second) return null;
   return s.target !== 4 ? cool : ["[data-act='check']", "本復旧を完了する"];

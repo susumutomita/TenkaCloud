@@ -150,40 +150,40 @@ button:hover:not(:disabled) { background: var(--surface-subtle); border-color: v
 
 /* An attack row is unmistakable: red background, a "hacking" badge, and why it matters. */
 .log-entries li:has(.attack-note) { margin: .2rem -.35rem; padding: .45rem .55rem; border-radius: 6px; border-left: 4px solid var(--red); background: #ffe3e6; color: #5c0b1c; }
-.log-entries li:has(.attack-note) time { color: var(--red); }
+.log-entries li:has(.attack-note) time { color: #a1243d; }
 .attack-note { margin: .3rem 0 0; font-size: .85rem; line-height: 1.5; color: #5c0b1c; }
 .attack-note strong { display: inline-block; margin-inline-end: .35em; padding: .05rem .45rem; border-radius: 999px; background: var(--red); color: #fff; font-size: .75rem; }
 
 /* The player's own AWS actions, distinct from what the logs recorded on their own. */
 .log-entries li[data-mine] { color: #0754ae; font-weight: 600; }
 
-/* The tab that holds the next step glows softly; the selected tab never does. */
-#surfaceTabs [data-guide-target]:not([aria-selected=true]) { animation: next-tab-glow 1.8s ease-in-out infinite; }
-@keyframes next-tab-glow {
-  0%, 100% { box-shadow: 0 0 0 0 #0969da00; background: var(--surface-subtle); }
-  50% { box-shadow: 0 0 0 3px #0969da40, 0 0 14px #0969da55; background: #e6f0ff; }
-}
-@media (prefers-reduced-motion: reduce) {
-  #surfaceTabs [data-guide-target]:not([aria-selected=true]) { animation: none; box-shadow: 0 0 0 3px #0969da40; background: #e6f0ff; }
-}
+/* Mark the next place, not the next thing to click repeatedly. */
+#surfaceTabs [data-guide-target]:not([aria-selected=true]) { box-shadow: inset 0 -3px #0969da; background: #e6f0ff; }
+#arena [data-guide-target]:not([role=tab]):not(:disabled) { outline: 2px solid #0969da; outline-offset: 2px; }
+#arena[data-first-cooling] #sendCold { display: grid; gap: .1rem; justify-items: center; padding: .55rem 1.2rem; font-size: 1.1rem; }
+#arena [data-guide-target]:focus-visible { outline: 3px solid #111827; outline-offset: 3px; }
 
-/* The control for the next step glows the same way as the next tab. */
-#arena [data-guide-target]:not([role=tab]):not(:disabled) { animation: next-control-glow 1.8s ease-in-out infinite; }
-@keyframes next-control-glow {
-  0%, 100% { box-shadow: 0 0 0 0 #0969da00; }
-  50% { box-shadow: 0 0 0 4px #0969da55, 0 0 18px #0969da66; }
-}
-/* The first step must be impossible to miss: cool the fridge before anything else. */
-#arena[data-first-cooling] #sendCold { display: grid; gap: .1rem; justify-items: center; padding: .55rem 1.2rem; font-size: 1.1rem; animation: first-cool-pulse 1.2s ease-in-out infinite; }
-#arena[data-first-cooling] #sendCold::before { content: "まずここを押す！"; font-size: .75rem; letter-spacing: .08em; color: #ffd166; }
-@keyframes first-cool-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 #ffffff00; transform: scale(1); }
-  50% { box-shadow: 0 0 0 6px #ffffffb3, 0 0 28px #ffffff; transform: scale(1.05); }
-}
-@media (prefers-reduced-motion: reduce) {
-  #arena [data-guide-target]:not([role=tab]):not(:disabled) { animation: none; box-shadow: 0 0 0 4px #0969da55; }
-  #arena[data-first-cooling] #sendCold { animation: none; box-shadow: 0 0 0 6px #ffffffb3; }
-}
+.beginner-incident { margin: .7rem 0; border: 1px solid #9ab0c0; border-inline-start: 5px solid #276873; border-radius: 8px; padding: .7rem .85rem; background: #f1f8f8; color: #123a42; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; }
+.beginner-incident[hidden] { display: none; }
+.beginner-incident[data-scene=app], .beginner-incident[data-scene=cloud] { background: #fff0ef; border-color: #ad3b3e; color: #641923; }
+.beginner-incident[data-scene=cloud] { border-inline-start-width: 8px; background: #760f27; color: #fff5f4; }
+.incident-focus, .incident-path { display: flex; align-items: center; gap: .55rem; }
+.incident-focus { flex: 1 1 24rem; min-width: 0; }
+.incident-focus strong { font-size: clamp(1rem, 2.7vw, 1.28rem); line-height: 1.2; }
+.incident-focus p { margin: .17rem 0 0; font-size: .85rem; line-height: 1.4; }
+.incident-figure { flex: 0 0 2.5rem; width: 2.5rem; height: 2.5rem; display: none; }
+.beginner-incident:is([data-scene=app], [data-scene=cloud]) .incident-figure { display: block; animation: incident-arrival .36s ease-out; }
+.incident-path { gap: .25rem; max-width: 100%; font-size: .82rem; line-height: 1.25; }
+.incident-path > span { border: 1px solid currentColor; border-radius: 5px; padding: .26rem .32rem; white-space: nowrap; }
+.incident-path > i { font-style: normal; }
+[data-scene=app] #incidentApp, [data-scene=cloud] #incidentAws { color: #fff; background: #641923; border-color: #fff4; font-weight: 800; }
+[data-scene=cloud] #incidentAws { color: #641923; background: #fff5f4; }
+.beginner-incident:is([data-scene=app], [data-scene=cloud]) .incident-keys > circle { animation: incident-keypress .36s ease-out 3; }
+.incident-keys > circle:nth-child(2) { animation-delay: .12s !important; }
+.incident-keys > circle:nth-child(3) { animation-delay: .24s !important; }
+@keyframes incident-keypress { 50% { opacity: .35; } }
+@keyframes incident-arrival { from { transform: translateY(-4px); opacity: .55; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .beginner-incident .incident-figure { animation: none !important; } .beginner-incident .incident-keys > circle { animation: none !important; } }
 
 /* Cherry-blossom shower when the round is won. */
 .petal-layer { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2000; }
@@ -201,3 +201,20 @@ button:hover:not(:disabled) { background: var(--surface-subtle); border-color: v
 .action-feedback[data-tone=bad] { display: flex; gap: .5rem; align-items: flex-start; padding: .65rem .8rem; border: 1px solid #cf222e; border-left: 6px solid #cf222e; border-radius: 8px; background: #ffebe9; color: #82071e; font-weight: 700; font-size: .95rem; }
 .action-feedback[data-tone=bad]::before { content: "⚠"; flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #cf222e; color: #fff; font-size: .9rem; }
 .action-feedback[data-tone=bad][hidden] { display: none; }
+
+/* The first screen explains the system without depending on the world map behind it. */
+.opening-route { border: 1px solid var(--line); border-radius: 6px; background: var(--surface-subtle); padding: .48rem .6rem; margin-block: .65rem; }
+.opening-steps { margin: .5rem 0; padding-left: 1.5rem; font-size: .9rem; }
+.opening-steps li + li { margin-top: .25rem; }
+body:has(#openingStory[open]) #reopenStory { visibility: hidden; }
+#closeStory { margin: .4rem 0 .4rem .35rem; }
+.opening-route small { display: block; font-size: .83rem; }
+.hack-alert { inline-size: min(28rem, calc(100vw - 2rem)); box-sizing: border-box; border: 2px solid #a1243d; border-radius: 12px; background: #fff8f7; color: #571022; padding: 1.1rem; }
+.hack-alert[data-kind=cloud] { background: #67132a; color: #fff8f7; border-color: #e3a4ae; }
+.hack-alert::backdrop { background: #071525a8; }
+.hack-alert header { display:flex; align-items:center; gap:.6rem; }
+.hack-alert header strong { display:grid; place-items:center; width: 1.65rem; height: 1.65rem; border: 2px solid currentColor; border-radius: 50%; }
+.hack-alert h2 { margin: 0; font-size: clamp(1.12rem, 5vw, 1.45rem); }
+.hack-alert p { margin-block: .7rem; line-height: 1.45; }
+.hack-alert-route { font-weight: 700; font-size: .88rem; }
+.hack-alert button { min-height: 44px; }
