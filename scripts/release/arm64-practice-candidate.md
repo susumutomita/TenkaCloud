@@ -7,12 +7,12 @@
 
 ビルドと対応ソースの確認が終わった候補を読み取り専用で用意します。
 
-- `runtime/` と `disk/` は `stage-arm64-pages-release.mjs` の配布形式に合わせます。実際に検証したペイロードとディスクを分割した状態です。Debian CLI 用のスキーマ 2 の 7 ファイルと対応する通知が必要です。スキーマ 1 または旧インストーラー付きの候補は拒否します。
-- `sources/external-inputs.tar` は外部入力の収集処理で検証した USTAR アーカイブです。先頭に `pins/profile.json`、次に固定済みの Debian CLI パッケージ一覧を置きます。Simulator のコミットとツリーはレビューの記録と一致させます。AWS 配布のインストーラーを対象にした旧アーカイブは使用しません。
-- `sources/TenkaCloud.tar.gz` と `sources/TenkaCloudSimulator.tar.gz` には、実際にビルドした各リビジョンのソースを入れます。
-- `sources/guest-dpkg.tsv` には最終ゲストのインストール済みパッケージを記録します。
-- `sources/build-recipes.tar.gz` にはビルド時の変更、ツールチェーン、設定、再現用スクリプト、ライセンスの記録を含めます。`sources/README.md` には再構築手順を記載します。
-- 残りの対応ソースがある場合は、`sources/remaining-sources.tar.gz` に格納します。不明な依存先や欠落しているソースの代わりにはできません。
+- `runtime/` と `disk/` は `stage-arm64-pages-release.mjs` の配布形式に合わせる。実際に検証したペイロードとディスクを分割した状態である。Debian CLI 用のスキーマ 2 の 7 ファイルと対応する通知が必要である。スキーマ 1 または旧インストーラー付きの候補は拒否する。
+- `sources/external-inputs.tar` は外部入力の収集処理で検証した USTAR アーカイブである。先頭に `pins/profile.json`、次に固定済みの Debian CLI パッケージ一覧を置く。Simulator のコミットとツリーはレビューの記録と一致させる。AWS 配布のインストーラーを対象にした旧アーカイブは使用しない。
+- `sources/TenkaCloud.tar.gz` と `sources/TenkaCloudSimulator.tar.gz` には、実際にビルドした各リビジョンのソースを入れる。
+- `sources/guest-dpkg.tsv` には最終ゲストのインストール済みパッケージを記録する。
+- `sources/build-recipes.tar.gz` にはビルド時の変更、ツールチェイン、設定、再現用スクリプト、ライセンスの記録を含める。`sources/README.md` には再構築手順を記載する。
+- 残りの対応ソースがある場合は、`sources/remaining-sources.tar.gz` に格納する。不明な依存先や欠落しているソースの代わりにはできない。
 
 別途レビューした `review.json` は配布物にも含まれるため、公開できる情報だけを記載します。
 
@@ -20,7 +20,7 @@
 - `scope`: `complete-arm64-corresponding-sources`
 - `profile`: `debian-awscli-2.23.6-1-arm64`
 - `productCommit`、`productTree`、`simulatorCommit`、`simulatorTree`: ソースに対応するコミットとツリーの 40 桁の SHA
-- `files`: 上記ディレクトリを含む相対パスから、バイト数 `bytes` と小文字の `sha256` へのマップ。各 `runtime/` と `disk/` の行には、対応するソースのアーカイブ名を `sources` 配列に記載します。名前は `sources/` を除いたファイル名で、ビルド手順は全体に適用します。
+- `files`: 上記ディレクトリを含む相対パスから、バイト数 `bytes` と小文字の `sha256` へのマップ。各 `runtime/` と `disk/` の行には、対応するソースのアーカイブ名を `sources` 配列に記載する。名前は `sources/` を除いたファイル名で、ビルド手順は全体に適用する。
 
 一覧にない入力は取り込みません。ハッシュで独立レビュー済みの入力との一致を確かめます。
 再現性、対応ソースの充足性、再配布の可否は組み立てだけでは判定できません。
