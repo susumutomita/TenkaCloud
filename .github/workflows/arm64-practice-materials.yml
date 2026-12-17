@@ -1,0 +1,87 @@
+name: Assemble independently reviewed public Keep It Cold ARM64 materials
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: arm64-practice-materials-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  materialize:
+    name: Assemble reviewed public materials
+    if: >-
+      github.repository == 'susumutomita/TenkaCloud' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && vars.ARM64_MATERIALS_MAIN_SHA == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    environment: keep-it-cold-arm64-public-materializer
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: product
+    env:
+      ARM64_MATERIALS_MAIN_SHA: ${{ vars.ARM64_MATERIALS_MAIN_SHA }}
+    outputs:
+      artifact-id: ${{ steps.materials.outputs.artifact-id }}
+      artifact-digest: ${{ steps.materials.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          path: product
+          persist-credentials: false
+          fetch-depth: 0
+          submodules: false
+          lfs: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: susumutomita/TenkaCloudSimulator
+          ref: 3db2a08c04175af48f28bb7baeb2adcd7fea255f
+          path: simulator
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24.22.1"
+      - name: Fetch only the approved public raw material artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARM64_MATERIALS_APPROVAL: ${{ secrets.ARM64_MATERIALS_APPROVAL }}
+          ARM64_MATERIALS_APPROVAL_SHA256: ${{ secrets.ARM64_MATERIALS_APPROVAL_SHA256 }}
+        run: >-
+          python3 -I -B scripts/release/arm64-practice-materials.py ci-intake
+          "$RUNNER_TEMP/arm64-approved-raw"
+      - name: Reconstitute the exact reviewed principal sources and sealed archive
+        env:
+          ARM64_MATERIALS_APPROVAL: ${{ secrets.ARM64_MATERIALS_APPROVAL }}
+          ARM64_MATERIALS_APPROVAL_SHA256: ${{ secrets.ARM64_MATERIALS_APPROVAL_SHA256 }}
+        run: >-
+          python3 -I -B scripts/release/arm64-practice-materials.py ci-assemble
+          "$RUNNER_TEMP/arm64-approved-raw" "$GITHUB_WORKSPACE/simulator"
+          "$RUNNER_TEMP/arm64-sealed-public-materials"
+      - name: Rehash the three reviewed outputs and verify same protected main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARM64_MATERIALS_APPROVAL: ${{ secrets.ARM64_MATERIALS_APPROVAL }}
+          ARM64_MATERIALS_APPROVAL_SHA256: ${{ secrets.ARM64_MATERIALS_APPROVAL_SHA256 }}
+        run: >-
+          python3 -I -B scripts/release/arm64-practice-materials.py ci-pre-upload
+          "$RUNNER_TEMP/arm64-sealed-public-materials"
+      - name: Retain the approved public sealed materials
+        id: materials
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: keep-it-cold-arm64-sealed-materials
+          path: ${{ runner.temp }}/arm64-sealed-public-materials/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+          overwrite: false
+          include-hidden-files: false
+          archive: true
