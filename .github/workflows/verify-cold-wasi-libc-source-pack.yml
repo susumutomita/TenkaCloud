@@ -1,0 +1,55 @@
+name: Measure the pinned Cold WASI libc source
+on:
+  push:
+    branches: [verify/cold-wasi-libc-source-pack]
+    paths: [.github/workflows/verify-cold-wasi-libc-source-pack.yml]
+permissions:
+  contents: read
+jobs:
+  default:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Read only the pinned upstream WASI libc Git tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: WebAssembly/wasi-libc
+          ref: 3f7eb4c7d6ede4dde3c4bffa6ed14e8d656fe93f
+          persist-credentials: false
+          submodules: false
+      - name: Measure a deterministic source archive and trace the linked input names
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 3f7eb4c7d6ede4dde3c4bffa6ed14e8d656fe93f
+          test "$(git hash-object LICENSE)" = d3e737899d93ea0794d8dd67eac9f6020bb105bf
+          test "$(git hash-object libc-bottom-half/crt/crt1-reactor.c)" = ea4a84f8de6e475de2fd58d16eb4f88db3d8764b
+          git rev-parse 'HEAD^{tree}'
+          git ls-tree -r --full-tree HEAD > "$RUNNER_TEMP/libc-git-tree"
+          if grep -q '^160000 ' "$RUNNER_TEMP/libc-git-tree"; then
+            echo 'Nested source roots require separate pinning before archiving.' >&2
+            exit 1
+          fi
+          git archive --format=tar --prefix=wasi-libc-3f7eb4c7/ HEAD | gzip -n -9 > "$RUNNER_TEMP/libc-source.tar.gz"
+          git archive --format=tar --prefix=wasi-libc-3f7eb4c7/ HEAD | gzip -n -9 > "$RUNNER_TEMP/libc-source-repeat.tar.gz"
+          cmp "$RUNNER_TEMP/libc-source.tar.gz" "$RUNNER_TEMP/libc-source-repeat.tar.gz"
+          stat -c 'Measured source archive bytes: %s' "$RUNNER_TEMP/libc-source.tar.gz"
+          sha256sum "$RUNNER_TEMP/libc-source.tar.gz"
+          git ls-files '*LICENSE*' '*COPYRIGHT*' '*COPYING*' | LC_ALL=C sort | tee "$RUNNER_TEMP/libc-license-paths"
+          test "$(wc -l < "$RUNNER_TEMP/libc-license-paths")" -lt 100
+          python3 - <<'PY'
+          from pathlib import PurePosixPath
+          import subprocess
+          wanted = ["__cos","__expo2","__math_divzero","__math_invalid","__math_oflow","__math_uflow","__math_xflow","__rem_pio2","__rem_pio2_large","__sin","__tan","abort","acos","acosh","asin","asinh","atan","atan2","atanh","cos","cosh","dlmalloc","errno","exp","exp_data","expm1","fmod","log","log10","log1p","log2","log2_data","log_data","math-builtins","pow","pow_data","sbrk","scalbn","sin","sinh","strcmp","strncmp","tan","tanh"]
+          files = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
+          candidate_paths = {}
+          for f in files:
+              path = PurePosixPath(f)
+              if path.suffix in (".c", ".s", ".S"):
+                  candidate_paths.setdefault(path.stem, []).append(f)
+          for name in wanted:
+              paths = sorted(candidate_paths.get(name, []))
+              print(f"{name}.o: " + (" | ".join(paths) if paths else "requires generated input/build-rule trace"))
+          print("Name match is a lead; archive library membership is separately proven in run 49987234171.")
+          PY
+          echo 'No release was made; archive measurements are for the pinned ABI source only.'
