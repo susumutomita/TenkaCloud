@@ -10,8 +10,11 @@ const sourceLimit = 1024 * MiB;
 const maxReleaseFiles = 1400;
 const payloadManifest = "runtime/arm64-assets.json";
 const diskManifest = "disk/arm64-disk-manifest.json";
+const sourceManifest = "sources/manifest.json";
 const releaseManifest = "release-manifest.json";
 const releaseManifestLimit = 192 * 1024;
+const sourceDirectory = "sources/arm64";
+const diskPartPath = (sha256) => "disk/arm64-parts/" + sha256 + ".part";
 const manifestLimits = new Map([
   [payloadManifest, 32 * 1024], // arm64-practice-payload.mjs
   [diskManifest, 24 * 1024], // functions/keep-it-cold/arm64-image.js
@@ -63,8 +66,8 @@ export const requiredArm64PagesFiles = Object.freeze([
     "package/LICENSE-APACHE", "package/LICENSE-MIT",
     ...["debug", "fd", "fs_mem", "fs_opfs", "index", "strace", "wasi", "wasi_defs"].map(name => `package/dist/${name}.js`),
   ].map(name => "runtime/" + name),
-  "disk/arm64-disk-manifest.json",
-  "sources/manifest.json",
+  diskManifest,
+  sourceManifest,
 ]);
 const required = new Set(requiredArm64PagesFiles);
 const optionalRuntimeFiles = new Set([
@@ -79,7 +82,7 @@ const allowed = (path) => required.has(path) || optionalRuntimeFiles.has(path) |
   /^runtime\/package\/(?:LICENSE-(?:APACHE|MIT)|dist\/[a-z_]+\.js)$/.test(path) ||
   /^runtime\/(?:runtime\/)?parts\/[a-f0-9]{64}\.bin$/.test(path) ||
   /^disk\/arm64-parts\/[a-f0-9]{64}\.part$/.test(path) ||
-  /^sources\/[a-z0-9-]+\.part-\d+$/.test(path);
+  /^sources\/source\.part-\d{3}$/.test(path);
 
 function compareNames(a, b) {
   if (a === b) return 0;
@@ -150,8 +153,37 @@ function readPinnedPayload(entries) {
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
 
-function validatePackage(entries) {
-  const JSONFile = path => JSON.parse(entries.get(path).toString("utf8"));
+function readSourceManifest(entries) {
+  const sources = JSON.parse(entries.get(sourceManifest).toString("utf8"));
+  if (sources?.format !== 1 || !hashPattern.test(sources.archiveSha256 ?? "") || !Array.isArray(sources.parts) || !sources.parts.length ||
+    sources.parts.length > 128) throw new Error("Invalid ARM64 corresponding source manifest");
+  const archive = createHash("sha256");
+  const parts = sources.parts.map((component, index) => {
+    const file = "source.part-" + String(index).padStart(3, "0");
+    if (component?.file !== file) throw new Error("ARM64 corresponding source parts must be consecutive and in order");
+    const bytes = entries.get("sources/" + file);
+    const sha256 = component.sha256;
+    if (!bytes || hash(bytes) !== sha256) throw new Error("Missing ARM64 corresponding source part: " + file);
+    archive.update(bytes);
+    return { file, sha256 };
+  });
+  if (archive.digest("hex") !== sources.archiveSha256) throw new Error("ARM64 corresponding source checksum mismatch");
+  return { parts, archiveSha256: sources.archiveSha256 };
+}
+
+function checkPartInventory(paths, disk, sources) {
+  // Repeated disk digests at different offsets are valid; a digest names one
+  // physical chunk. Reject only files that no validated manifest references.
+  const used = new Set([diskManifest, sourceManifest, ...disk.hashes.map(diskPartPath),
+    ...sources.parts.map(({ file }) => "sources/" + file)]);
+  for (const path of paths) {
+    if ((path.startsWith("disk/") || path.startsWith("sources/")) && !used.has(path)) {
+      throw new Error("Unreferenced ARM64 release file: " + path);
+    }
+  }
+}
+
+function validatePackage(entries, paths) {
   const payload = readPinnedPayload(entries);
   const names = Object.keys(arm64PayloadFileLimits);
   if (payload?.format !== 1 || !payload.files || Object.keys(payload.files).length !== names.length) {
@@ -165,26 +197,14 @@ function validatePackage(entries) {
       throw new Error("Incomplete ARM64 browser payload: " + name);
     }
   }
-  const disk = JSONFile(diskManifest);
+  const disk = JSON.parse(entries.get(diskManifest).toString("utf8"));
   if (!Number.isSafeInteger(disk?.byteLength) || disk.byteLength < 1 || disk.byteLength > 1024 * MiB ||
-    !digestParts(entries, disk.hashes, part => "disk/arm64-parts/" + part + ".part", disk.byteLength, 4 * MiB)) {
+    !digestParts(entries, disk.hashes, diskPartPath, disk.byteLength, 4 * MiB)) {
     throw new Error("Incomplete ARM64 disk image");
   }
-  const sources = JSONFile("sources/manifest.json");
-  if (sources?.format !== 1 || !hashPattern.test(sources.archiveSha256 ?? "") || !Array.isArray(sources.parts) || !sources.parts.length ||
-    sources.parts.length > 128) throw new Error("Invalid ARM64 corresponding source manifest");
-  const archive = createHash("sha256");
-  const filenames = new Set();
-  for (const component of sources.parts) {
-    if (!/^source\.part-\d{3}$/.test(component?.file ?? "") || filenames.has(component.file)) {
-      throw new Error("Invalid ARM64 corresponding source part");
-    }
-    const bytes = entries.get("sources/" + component.file);
-    if (!bytes || hash(bytes) !== component.sha256) throw new Error("Missing ARM64 corresponding source part");
-    filenames.add(component.file);
-    archive.update(bytes);
-  }
-  if (archive.digest("hex") !== sources.archiveSha256) throw new Error("ARM64 corresponding source checksum mismatch");
+  const sources = readSourceManifest(entries);
+  checkPartInventory(paths, disk, sources);
+  return sources;
 }
 
 export function createArm64PagesManifest(input) {
@@ -203,7 +223,7 @@ export function createArm64PagesManifest(input) {
   for (const name of required) {
     if (!entries.has(name)) throw new Error("Missing ARM64 release file: " + name);
   }
-  validatePackage(checkedReader(root, entries));
+  validatePackage(checkedReader(root, entries), entries.keys());
   const files = Object.fromEntries([...entries.entries()].sort(([a], [b]) => compareNames(a, b)));
   const manifest = Buffer.from(JSON.stringify({ format: 1, runtime: "arm64", files }) + "\n");
   if (manifest.byteLength > releaseManifestLimit) throw new Error("ARM64 release manifest exceeds the byte limit");
@@ -226,7 +246,7 @@ export function readArm64PagesRelease(input, pin) {
   const paths = Object.keys(manifest.files);
   if (paths.length > maxReleaseFiles || [...required].some(path => !Object.hasOwn(manifest.files, path)) ||
       !paths.some(path => /^runtime\/(?:runtime\/)?parts\//.test(path)) || !paths.some(path => path.startsWith("disk/arm64-parts/")) ||
-      !paths.some(path => path.startsWith("sources/") && path !== "sources/manifest.json")) {
+      !paths.some(path => path.startsWith("sources/") && path !== sourceManifest)) {
     throw new Error("Incomplete ARM64 release pack");
   }
   for (const path of paths) {
@@ -252,8 +272,34 @@ export function readArm64PagesRelease(input, pin) {
     entries.push([path, manifest.files[path]]);
   }
   const reader = checkedReader(root, new Map(entries));
-  validatePackage(reader);
-  return { path: "practice/arm64-" + pin.slice(0, 20), entries, reader };
+  const sources = validatePackage(reader, paths);
+  return { path: "practice/arm64-" + pin.slice(0, 20), entries, reader, sources };
+}
+
+function writeArm64SourcesIndex(destination, { parts, archiveSha256 }) {
+  const archive = "corresponding-sources-arm64.tar.gz";
+  const list = parts.map(({ file }) => `<li><a href="${file}" download>${file}</a></li>`).join("\n");
+  const orderedNames = parts.map(({ file }) => file).join(" ");
+  const checksums = parts.map(({ file, sha256 }) => `${sha256}  ${file}\n`).join("");
+  writeFileSync(join(destination, "SHA256SUMS.parts"), checksums);
+  writeFileSync(join(destination, "SHA256SUMS.archive"), `${archiveSha256}  ${archive}\n`);
+  writeFileSync(join(destination, "index.html"), `<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keep It Cold: ARM64 対応ソース</title>
+<main>
+<p><a href="../">対応ソース一覧に戻る</a></p>
+<h1>冷蔵庫をハッキングから守れ！ 64 ビット版（ARM64）の対応ソース</h1>
+<p>分割ファイルと 2 つのチェックサムファイルを、同じフォルダーに保存してください。</p>
+<ol>${list}</ol>
+<p><a href="manifest.json" download>SHA-256 マニフェスト（JSON）</a> /
+<a href="SHA256SUMS.parts" download>分割ファイルの SHA-256</a> /
+<a href="SHA256SUMS.archive" download>結合後の SHA-256</a></p>
+<pre>sha256sum -c SHA256SUMS.parts &amp;&amp;
+cat ${orderedNames} &gt; ${archive} &amp;&amp;
+sha256sum -c SHA256SUMS.archive</pre>
+<p>macOS では <code>sha256sum -c</code> の代わりに <code>shasum -a 256 -c</code> を使えます。</p>
+</main></html>
+`);
 }
 
 export function stageArm64PagesRelease(destination, release) {
@@ -262,11 +308,12 @@ export function stageArm64PagesRelease(destination, release) {
     const [scope, ...parts] = name.split("/");
     let mapped = join(...parts);
     if (scope === "runtime") mapped = join(release.path, mapped);
-    else if (scope === "sources") mapped = join("sources/arm64", mapped);
+    else if (scope === "sources") mapped = join(sourceDirectory, mapped);
     const target = join(destination, mapped);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, bytes);
   }
+  writeArm64SourcesIndex(join(destination, sourceDirectory), release.sources);
   return {
     practiceHref: "./" + release.path + "/",
     practiceEntry: "arm64-practice.mjs",

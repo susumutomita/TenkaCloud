@@ -267,6 +267,7 @@ export function stageKeepItColdProduction(
     overlay
       ? { id: release.id, sha256: createHash("sha256").update(overlay).digest("hex") }
       : undefined,
+    { arm64: arm64 !== undefined },
   );
   if (arm64) stageArm64PagesRelease(destination, arm64);
 }

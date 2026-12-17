@@ -5,10 +5,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { writePracticeSources } from "./keep-it-cold-release.ts";
 import { addArm64IsolationHeaders, readArm64PagesRelease, stageArm64PagesRelease, createArm64PagesManifest, requiredArm64PagesFiles } from "./stage-arm64-pages-release.mjs";
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 const payloadManifest = "runtime/arm64-assets.json";
 const diskManifest = "disk/arm64-disk-manifest.json";
+const sourceManifest = "sources/manifest.json";
 const pinModule = "runtime/runtime-pin.mjs";
 const releaseManifest = "release-manifest.json";
 const runtimePin = (data) => `export const manifestPin = {"bytes":${Buffer.byteLength(data)},"sha256":"${hash(data)}"};\n`;
@@ -25,17 +27,26 @@ function rewritePinnedFiles(root, replacements) {
   return hash(text);
 }
 
-function fixture(t, extra) {
+function temporary(t) {
   const root = mkdtempSync(join(tmpdir(), "cold-pages-stage-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+function fixture(t, extra) {
+  const root = temporary(t);
   const payload = "safe test bytes";
   const part = hash(payload);
   const bytes = Buffer.byteLength(payload);
   const files = Object.fromEntries(Object.keys(arm64PayloadFileLimits)
     .map(key => [key, { bytes, sha256: part, parts: [part] }]));
   const payloadContents = JSON.stringify({ format: 1, files }) + "\n";
+  const sourceFiles = new Map([
+    ["sources/source.part-000", "first source segment"],
+    ["sources/source.part-001", "second source segment"],
+  ]);
   const names = [
-    ...requiredArm64PagesFiles, "sources/source.part-000",
+    ...requiredArm64PagesFiles, ...sourceFiles.keys(),
     `runtime/parts/${part}.bin`, `disk/arm64-parts/${part}.part`,
   ];
   const manifest = { format: 1, runtime: "arm64", files: {} };
@@ -43,12 +54,15 @@ function fixture(t, extra) {
     const path = join(root, name);
     mkdirSync(dirname(path), { recursive: true });
     let content = name;
-    if (name.endsWith(".bin") || name.endsWith(".part") || name === "sources/source.part-000") content = payload;
+    if (name.endsWith(".bin") || name.endsWith(".part")) content = payload;
+    if (sourceFiles.has(name)) content = sourceFiles.get(name);
     if (name === diskManifest) content = JSON.stringify({ byteLength: bytes, hashes: [part] });
     if (name === payloadManifest) content = payloadContents;
     if (name === pinModule) content = runtimePin(payloadContents);
-    if (name === "sources/manifest.json") content = JSON.stringify({
-      format: 1, archiveSha256: part, parts: [{ file: "source.part-000", sha256: part }],
+    if (name === sourceManifest) content = JSON.stringify({
+      format: 1,
+      archiveSha256: hash([...sourceFiles.values()].join("")),
+      parts: Array.from(sourceFiles, ([file, bytes]) => ({ file: file.slice("sources/".length), sha256: hash(bytes) })),
     });
     writeFileSync(path, content);
     manifest.files[name] = hash(content);
@@ -62,12 +76,50 @@ function fixture(t, extra) {
 test("stages hashed runtime next to the route's disk metadata and corresponding sources", (t) => {
   const {root, pin} = fixture(t);
   const known = readArm64PagesRelease(root, pin);
-  const destination = join(root, "landing");
+  const destination = temporary(t);
   const config = stageArm64PagesRelease(destination, known);
   assert.equal(config.practiceEntry, "arm64-practice.mjs");
   assert.equal(readFileSync(join(destination, config.practiceHref, config.practiceEntry), "utf8"), "runtime/arm64-practice.mjs");
   assert.ok(JSON.parse(readFileSync(join(destination, "arm64-disk-manifest.json"), "utf8")).byteLength > 0);
-  assert.equal(JSON.parse(readFileSync(join(destination, "sources/arm64/manifest.json"), "utf8")).parts.length, 1);
+  assert.equal(JSON.parse(readFileSync(join(destination, "sources/arm64/manifest.json"), "utf8")).parts.length, 2);
+});
+
+test("links the ARM64 downloads from the existing source index and reconstructs their verified archive", (t) => {
+  const { root, pin } = fixture(t);
+  const destination = temporary(t);
+  const legacyDirectory = join(destination, "sources");
+  const legacyFile = "corresponding-sources.part-00";
+  const legacyBytes = Buffer.from("fallback sources");
+  const legacyHash = hash(legacyBytes);
+  const legacy = {
+    sha256: legacyHash,
+    parts: [{ name: legacyFile, bytes: legacyBytes }],
+    entries: Buffer.from(`${legacyHash}  ${legacyFile}\n`),
+    archive: Buffer.from(`${legacyHash}  corresponding-sources.tar.gz\n`),
+  };
+  const index = () => readFileSync(join(legacyDirectory, "index.html"), "utf8");
+  writePracticeSources(legacyDirectory, legacy);
+  assert.doesNotMatch(index(), /href="\.\/arm64\/"/);
+  writePracticeSources(legacyDirectory, legacy, undefined, { arm64: true });
+  stageArm64PagesRelease(destination, readArm64PagesRelease(root, pin));
+  assert.match(index(), /href="\.\/arm64\/">64 ビット版/);
+  assert.ok(index().includes(`href="${legacyFile}"`));
+  assert.deepEqual(readFileSync(join(legacyDirectory, legacyFile)), legacyBytes);
+
+  const arm64 = join(legacyDirectory, "arm64");
+  const html = readFileSync(join(arm64, "index.html"), "utf8");
+  const manifest = JSON.parse(readFileSync(join(arm64, "manifest.json"), "utf8"));
+  const names = [...html.matchAll(/<li><a href="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(names, ["source.part-000", "source.part-001"]);
+  assert.match(html, /href="manifest\.json" download/);
+  assert.match(html, /cat source\.part-000 source\.part-001 &gt; corresponding-sources-arm64\.tar\.gz/);
+  const data = names.map(file => readFileSync(join(arm64, file)));
+  assert.deepEqual(data.map(hash), manifest.parts.map(part => part.sha256));
+  assert.equal(hash(Buffer.concat(data)), manifest.archiveSha256);
+  assert.equal(readFileSync(join(arm64, "SHA256SUMS.parts"), "utf8"),
+    names.map((name, index) => `${hash(data[index])}  ${name}\n`).join(""));
+  assert.equal(readFileSync(join(arm64, "SHA256SUMS.archive"), "utf8"),
+    `${manifest.archiveSha256}  corresponding-sources-arm64.tar.gz\n`);
 });
 
 test("rejects incomplete, mutated or fixture-bearing input rather than auto-switching", (t) => {
@@ -179,4 +231,44 @@ test("refuses empty directories, symlinks and excess nesting in either release t
     rmSync(join(root, releaseManifest));
     assert.throws(() => createArm64PagesManifest(root), error);
   }
+});
+
+test("refuses duplicated or reordered source parts even when the archive checksum matches", (t) => {
+  for (const order of [[0, 0], [1, 0]]) {
+    const { root } = fixture(t);
+    const manifest = JSON.parse(readFileSync(join(root, sourceManifest), "utf8"));
+    manifest.parts = order.map(index => manifest.parts[index]);
+    manifest.archiveSha256 = hash(Buffer.concat(manifest.parts.map(part =>
+      readFileSync(join(root, "sources", part.file)))));
+    const pin = rewritePinnedFiles(root, { [sourceManifest]: JSON.stringify(manifest) });
+    assert.throws(() => readArm64PagesRelease(root, pin), /source parts must be consecutive and in order/);
+    rmSync(join(root, releaseManifest));
+    assert.throws(() => createArm64PagesManifest(root), /source parts must be consecutive and in order/);
+  }
+});
+
+test("does not distribute unreferenced disk or source parts even if listed in the outer manifest", (t) => {
+  const data = "unreferenced package part";
+  for (const name of ["sources/source.part-002", `disk/arm64-parts/${hash(data)}.part`]) {
+    const { root } = fixture(t);
+    const pin = rewritePinnedFiles(root, { [name]: data });
+    assert.throws(() => readArm64PagesRelease(root, pin), /Unreferenced ARM64 release file/);
+    rmSync(join(root, releaseManifest));
+    assert.throws(() => createArm64PagesManifest(root), /Unreferenced ARM64 release file/);
+  }
+});
+
+test("keeps a shared disk chunk that is referenced at more than one offset", (t) => {
+  const { root } = fixture(t);
+  const manifestPath = join(root, diskManifest);
+  const old = JSON.parse(readFileSync(manifestPath, "utf8"));
+  rmSync(join(root, `disk/arm64-parts/${old.hashes[0]}.part`));
+  rmSync(join(root, releaseManifest));
+  const chunk = Buffer.alloc(4 * 1024 * 1024);
+  const sha256 = hash(chunk);
+  const part = `disk/arm64-parts/${sha256}.part`;
+  writeFileSync(join(root, part), chunk);
+  writeFileSync(manifestPath, JSON.stringify({ byteLength: chunk.length * 2, hashes: [sha256, sha256] }));
+  const pin = createArm64PagesManifest(root).sha256;
+  assert.equal(readArm64PagesRelease(root, pin).entries.filter(([name]) => name === part).length, 1);
 });
