@@ -2,11 +2,11 @@ import type { Buffer } from "node:buffer";
 
 interface Arm64PagesRelease {
   path: string;
-  entries: Array<[name: string, sha256: string]>;
+  entries: [name: string, sha256: string][];
   reader: { get(name: string): Buffer | undefined };
   sources: {
     archiveSha256: string;
-    parts: Array<{ file: string; sha256: string }>;
+    parts: { file: string; sha256: string }[];
   };
 }
 
