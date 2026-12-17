@@ -1,0 +1,104 @@
+name: Verify public canonical console source revisions
+on:
+  push:
+    branches: [verify/cold-canonical-console-sources]
+    paths: [.github/workflows/cold-canonical-console-sources.yml]
+permissions:
+  contents: read
+jobs:
+  canonical-source:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - remote: 'codemirror/commands'
+            package: '@codemirror/commands'
+            version: '6.11.1'
+            commit: '5d2ddbbf485a7e8b17c69cf58ebaebf8e375036c'
+            source: 'src/commands.ts'
+          - remote: 'codemirror/lint'
+            package: '@codemirror/lint'
+            version: '6.9.7'
+            commit: 'dc7cf103c2f7730b93c52d7350955c43bbb58f66'
+            source: 'src/lint.ts'
+          - remote: 'codemirror/search'
+            package: '@codemirror/search'
+            version: '6.7.2'
+            commit: '4437667eaa9badaba21f151bfc0db8494de0fb81'
+            source: 'src/search.ts'
+          - remote: 'codemirror/state'
+            package: '@codemirror/state'
+            version: '6.7.6'
+            commit: '651084c8a322b3a19b2bb3e00eee7d4a61d641af'
+            source: 'src/index.ts'
+          - remote: 'lezer/python'
+            package: '@lezer/python'
+            version: '1.1.19'
+            commit: '618b4614b865777a012de28944bae6655383c393'
+            source: 'src/python.grammar'
+          - remote: 'marijn/find-cluster-break'
+            package: '@marijn/find-cluster-break'
+            version: '1.0.4'
+            commit: '098961685c964055851434a40cbffb815057cc06'
+            source: 'src/index.js'
+          - remote: 'marijn/crelt'
+            package: 'crelt'
+            version: '1.0.7'
+            commit: '86f0f8a7ebc3a8655aa55c307e5f2d97c72c2d46'
+            source: 'index.js'
+          - remote: 'marijn/style-mod'
+            package: 'style-mod'
+            version: '4.1.4'
+            commit: 'c90c6b05cb22b55eeaab6de045ad1b55a0275e6c'
+            source: 'src/style-mod.js'
+    steps:
+      - name: Read pinned source without running upstream scripts
+        shell: bash
+        env:
+          SOURCE_REMOTE: ${{ matrix.remote }}
+          SOURCE_PACKAGE: ${{ matrix.package }}
+          SOURCE_VERSION: ${{ matrix.version }}
+          SOURCE_COMMIT: ${{ matrix.commit }}
+          SOURCE_ENTRY: ${{ matrix.source }}
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_SYSTEM: /dev/null
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REMOTE" =~ ^(codemirror|lezer|marijn)/[a-z-]+$ ]]
+          [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          cd "$scratch"
+          git init -q --bare
+          url="https://code.haverbeke.berlin/$SOURCE_REMOTE.git"
+          timeout 50s git -c http.followRedirects=false -c protocol.allow=never -c protocol.https.allow=always fetch --no-tags --depth=1 "$url" "$SOURCE_COMMIT"
+          test "$(git rev-parse FETCH_HEAD)" = "$SOURCE_COMMIT"
+          git ls-tree -r "$SOURCE_COMMIT" | awk '$1=="160000"{print;bad=1}END{exit bad}'
+          git show "$SOURCE_COMMIT:package.json" > source-manifest.json
+          python3 -I -B - <<'PY'
+          import json, os
+          with open("source-manifest.json", encoding="utf-8") as stream:
+              src = json.load(stream)
+          for k in ("name", "version"):
+              expected = os.environ[{"name":"SOURCE_PACKAGE","version":"SOURCE_VERSION"}[k]]
+              if src[k] != expected:
+                  raise ValueError("Package identity mismatch")
+          print(json.dumps({k: src.get(k) for k in ("name","version","license","scripts","devDependencies")}, sort_keys=True))
+          PY
+          git ls-tree -r --name-only "$SOURCE_COMMIT" > files.txt
+          grep -E '^([Ll][Ii][Cc][Ee][Nn][Ss][Ee]([.][^/]+)?|NOTICE([.][^/]+)?)$' files.txt > notices.txt
+          while IFS= read -r notice; do
+            git show "$SOURCE_COMMIT:$notice" | sha256sum | sed "s#  -#  $notice#"
+          done < notices.txt
+          git show "$SOURCE_COMMIT:$SOURCE_ENTRY" | sha256sum | sed "s#  -#  $SOURCE_ENTRY#"
+          printf 'tree %s\n' "$(git rev-parse "$SOURCE_COMMIT^{tree}")"
+          for name in one two; do
+            git -c tar.umask=0022 archive --format=tar --prefix=source/ "$SOURCE_COMMIT" |
+              gzip -n -6 > "$name.tar.gz"
+          done
+          cmp one.tar.gz two.tar.gz
+          sha256sum one.tar.gz
+          stat -c '%s bytes' one.tar.gz
