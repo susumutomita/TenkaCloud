@@ -35,7 +35,8 @@ class ProducerTests(unittest.TestCase):
         self.head, self.tree = "a" * 40, "b" * 40
         self.body = b"TEST ONLY: sealed candidate"
         self.inputs = {"runtime/test-only.txt": b"TEST ONLY input"}
-        self.bridge = {"runId": 1001, "jobId": 1002, "artifactId": 1003, "workflowGitBlob": "c" * 40}
+        self.bridge = {"runId": 1001, "runAttempt": 1, "jobId": 1002, "artifactId": 1003,
+                       "x64JobId": 1004, "workflowGitBlob": "c" * 40}
         self.review = {
             "format": 3, "scope": "complete-arm64-corresponding-sources", "packagerCommit": self.head,
             "packagerTree": self.tree, "baseRecipeReviewSha256": "d" * 64,
@@ -44,7 +45,9 @@ class ProducerTests(unittest.TestCase):
         self.expected = {**pin(self.body), "manifestSha256": "e" * 64,
                          "reviewSha256": producer.sha(encoded(self.review))}
         self.proof = {
-            "format": 1, "scope": "sealed-arm64-defensive-proof-only", "repository": producer.REPO,
+            "format": 2, "scope": "sealed-arm64-defensive-proof-only", "repository": producer.REPO,
+            "runAttempt": self.bridge["runAttempt"], "x64JobId": self.bridge["x64JobId"],
+            "x64Runner": producer.X64_RUNNER,
             "runId": self.bridge["runId"], "jobId": self.bridge["jobId"], "workflowGitBlob": self.bridge["workflowGitBlob"],
             "packagerCommit": self.head, "packagerTree": self.tree, "runner": "ubuntu-22.04-arm",
             "conclusion": "success", "checks": sorted(producer.CHECKS), "candidate": self.expected, "releaseReady": False,
@@ -102,13 +105,16 @@ class ProducerTests(unittest.TestCase):
                "head_branch": "main", "labels": ["ubuntu-22.04-arm"], "runner_group_name": "GitHub Actions",
                "status": "completed", "conclusion": "success",
                "steps": [{"name": name, "status": "completed", "conclusion": "success"} for name in producer.BRIDGE_STEPS]}
+        x64_job = {**job, "id": bridge["x64JobId"], "name": producer.X64_JOB, "labels": [producer.X64_RUNNER],
+                    "steps": [{"name": name, "status": "completed", "conclusion": "success"}
+                              for name in producer.X64_STEPS]}
         artifact = {"id": a, "name": producer.BRIDGE_ARTIFACT, "expired": False, "size_in_bytes": bridge["bytes"],
                     "digest": "sha256:" + bridge["sha256"],
                     "archive_download_url": producer.release.API + f"actions/artifacts/{a}/zip",
                     "workflow_run": {"id": r, "head_sha": self.head, "head_branch": "main",
                                      "repository_id": producer.REPO_ID, "head_repository_id": producer.REPO_ID}}
         return {"git/ref/heads/main": {"ref": producer.MAIN, "object": {"type": "commit", "sha": self.head}},
-                f"actions/runs/{r}": run, f"actions/runs/{r}/attempts/1/jobs": {"total_count": 1, "jobs": [job]},
+                f"actions/runs/{r}": run, f"actions/runs/{r}/attempts/1/jobs": {"total_count": 2, "jobs": [job, x64_job]},
                 f"actions/artifacts/{a}": artifact}, run, job, artifact
 
     def checked_bridge(self, responses):
@@ -179,6 +185,26 @@ class ProducerTests(unittest.TestCase):
                 artifact[key] = value
             with self.subTest(artifact=key), self.assertRaisesRegex(ValueError, "artifact.*provenance"):
                 self.checked_bridge(responses)
+
+    def test_legacy_single_host_proof_and_different_x64_job_are_not_qualified(self):
+        values, run, arm, _ = self.response_sheet()
+        route = f"actions/runs/{run['id']}/attempts/1/jobs"
+        x64 = values[route]["jobs"][1]
+        values[route] = {"total_count": 1, "jobs": [arm]}
+        with self.assertRaisesRegex(ValueError, "missing from the approved attempt"):
+            self.checked_bridge(values)
+        values[route] = {"total_count": 2, "jobs": [arm, x64]}
+        x64["conclusion"] = "failure"
+        with self.assertRaisesRegex(ValueError, "qualification job"):
+            self.checked_bridge(values)
+        x64["conclusion"] = "success"
+        run["run_attempt"] = 2
+        with self.assertRaisesRegex(ValueError, "approved attempt"):
+            self.checked_bridge(values)
+        old_proof = {k: v for k, v in self.proof.items() if k not in ("x64JobId", "x64Runner", "runAttempt")}
+        raw = encoded({**old_proof, "format": 1})
+        with self.assertRaisesRegex(ValueError, "Unexpected hosted proof"):
+            producer.check_final_proof(raw, {**self.approval, "finalProofSha256": producer.sha(raw)})
 
     def test_attempt_route_is_authenticated_and_optional_child_field_does_not_override_it(self):
         responses, _, job, artifact = self.response_sheet()
@@ -278,6 +304,10 @@ class ProducerTests(unittest.TestCase):
             {"checks": ["initial-boot"]}, {"packagerTree": "0" * 40}, {"releaseReady": True},
             {"candidate": {**self.expected, "sha256": "0" * 64}},
             {"jobId": 10001},
+            {"x64JobId": 10001},
+            {"x64Runner": "self-hosted"},
+            {"runAttempt": 2},
+            {"format": 1},
         ):
             raw = encoded({**self.proof, **change})
             # Test crossing a new receipt with the pinned final bytes, not just

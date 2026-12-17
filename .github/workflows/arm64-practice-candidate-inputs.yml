@@ -12,9 +12,11 @@ concurrency:
 jobs:
   qualify:
     name: Qualify sealed ARM64 candidate
+    needs: qualify-x64
     # Only an independently approved, already existing main commit may run.
     # This environment is an approval boundary, never a confidentiality boundary.
     if: >-
+      needs.qualify-x64.result == 'success' &&
       github.repository == 'susumutomita/TenkaCloud' &&
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' && github.ref_protected &&
@@ -31,17 +33,21 @@ jobs:
       artifact-id: ${{ steps.inputs.outputs.artifact-id }}
       artifact-digest: ${{ steps.inputs.outputs.artifact-digest }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - &checkout
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@v4.4.0
+      - &node
+        uses: actions/setup-node@v4.4.0
         with:
           node-version: "24.22.1"
-      - uses: oven-sh/setup-bun@v2.0.2
+      - &bun
+        uses: oven-sh/setup-bun@v2.0.2
         with:
           bun-version: "1.4.4"
-      - name: Read only the approved public sealed materials
+      - &intake
+        name: Read only the approved public sealed materials
         env:
           GH_TOKEN: ${{ github.token }}
           ARM64_CANDIDATE_INPUTS_APPROVAL: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL }}
@@ -49,13 +55,15 @@ jobs:
         run: >-
           python3 -I -B scripts/release/arm64-practice-bridge.py intake
           "$RUNNER_TEMP/arm64-public-material-bridge"
-      - name: Verify final packaged archive from scratch
+      - &expand
+        name: Verify final packaged archive from scratch
         env:
           ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
         run: >-
           python3 -I -B scripts/release/arm64-practice-bridge.py expand
           "$RUNNER_TEMP/arm64-public-material-bridge"
-      - name: Set up the locked loopback test tools and actual Pages tree
+      - &prepare
+        name: Set up the locked loopback test tools and actual Pages tree
         env:
           ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
         shell: bash
@@ -67,7 +75,8 @@ jobs:
             sudo -n apt-get -qq install --no-install-recommends -y libnss3-tools
           fi
           bash scripts/release/arm64-practice-bridge/browser.sh prepare "$RUNNER_TEMP/arm64-public-material-bridge"
-      - name: Verify the complete defensive flow against the sealed candidate in hosted Chromium
+      - &play
+        name: Verify the complete defensive flow against the sealed candidate in hosted Chromium
         env:
           ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
         shell: bash
@@ -83,18 +92,22 @@ jobs:
               HOME="$4/browser-home" XDG_DATA_HOME="$4/browser-home/.local/share" \
               XDG_CONFIG_HOME="$4/browser-home/.config" XDG_CACHE_HOME="$4/browser-home/.cache" \
               PLAYWRIGHT_BROWSERS_PATH="$4/browser-cache" WRANGLER_SEND_METRICS=false \
-              ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256="$6" CI=true LANG=C.UTF-8 \
+              ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256="$6" RUNNER_ARCH="$7" CI=true LANG=C.UTF-8 \
               bash "$5" isolated "$4"
           ' _ "$(id -un)" "$PATH" "$RUNNER_TEMP" "$work" "$PWD/scripts/release/arm64-practice-bridge/browser.sh" \
-            "$ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256"
+            "$ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256" "$RUNNER_ARCH"
       - name: Recover only the manifest-listed public files and detached proof
         env:
+          ARM64_X64_BINDING: ${{ needs.qualify-x64.outputs.binding }}
+          ARM64_X64_JOB_ID: ${{ needs.qualify-x64.outputs.job-id }}
           ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
         run: >-
           python3 -I -B scripts/release/arm64-practice-bridge.py retain
           "$RUNNER_TEMP/arm64-public-material-bridge"
       - name: Confirm the same main head and qualification attempt before upload
         env:
+          ARM64_X64_BINDING: ${{ needs.qualify-x64.outputs.binding }}
+          ARM64_X64_JOB_ID: ${{ needs.qualify-x64.outputs.job-id }}
           GH_TOKEN: ${{ github.token }}
           ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
         run: >-
@@ -114,10 +127,46 @@ jobs:
           archive: true
       - name: Record exact approved bridge artifact identity
         env:
+          ARM64_X64_BINDING: ${{ needs.qualify-x64.outputs.binding }}
+          ARM64_X64_JOB_ID: ${{ needs.qualify-x64.outputs.job-id }}
           GH_TOKEN: ${{ github.token }}
           ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
           EXACT_BRIDGE_ARTIFACT_ID: ${{ steps.inputs.outputs.artifact-id }}
           EXACT_BRIDGE_ARTIFACT_DIGEST: ${{ steps.inputs.outputs.artifact-digest }}
         run: >-
           python3 -I -B scripts/release/arm64-practice-bridge.py record-upload
+          "$RUNNER_TEMP/arm64-public-material-bridge"
+
+  qualify-x64:
+    name: Verify sealed ARM64 candidate on x86-64
+    if: >-
+      github.repository == 'susumutomita/TenkaCloud' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      vars.ARM64_CANDIDATE_INPUTS_MAIN_SHA == github.sha
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    environment: keep-it-cold-arm64-public-material-bridge
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ARM64_CANDIDATE_INPUTS_MAIN_SHA: ${{ vars.ARM64_CANDIDATE_INPUTS_MAIN_SHA }}
+    outputs:
+      binding: ${{ steps.x64_proof.outputs.binding }}
+      job-id: ${{ steps.x64_proof.outputs.job-id }}
+    steps:
+      - *checkout
+      - *node
+      - *bun
+      - *intake
+      - *expand
+      - *prepare
+      - *play
+      - name: Record x86-64 proof of the same sealed archive
+        id: x64_proof
+        env:
+          ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
+        run: >-
+          python3 -I -B scripts/release/arm64-practice-bridge.py x64-pass
           "$RUNNER_TEMP/arm64-public-material-bridge"

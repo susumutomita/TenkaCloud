@@ -32,6 +32,11 @@ MATERIAL_UPLOAD = "Retain the approved public sealed materials"
 MATERIAL_ARTIFACT = "keep-it-cold-arm64-sealed-materials"
 BRIDGE_ARTIFACT = "keep-it-cold-arm64-reviewed-inputs"
 RUNNER = "ubuntu-22.04-arm"
+X64_JOB = "qualify-x64"
+X64_JOB_NAME = "Verify sealed ARM64 candidate on x86-64"
+X64_RUNNER = "ubuntu-22.04"
+X64_STEP = "Record x86-64 proof of the same sealed archive"
+LANES = {JOB: (JOB_NAME, RUNNER, "ARM64"), X64_JOB: (X64_JOB_NAME, X64_RUNNER, "X64")}
 REVIEW = "review.json"
 TOOLS = "browser-package-lock.json"
 TOOLS_LIMIT = 512 << 10
@@ -100,13 +105,16 @@ def read_approval(data, pin):
             "Missing or changed detached public-material approval")
     plan = parsed(data)
     keys(plan, {"format", "scope", "redistribution", "packagerCommit", "packagerTree", "baseRecipeReviewSha256",
-                "expected", "material", "toolsLockSha256", "chromiumTreeSha256"}, "material bridge approval")
+                "expected", "material", "toolsLockSha256", "chromiumTreeSha256", "chromiumX64TreeSha256"}, "material bridge approval")
     require(type(plan["format"]) is int and plan["format"] == 1
             and plan["scope"] == "sealed-arm64-public-materials-only"
             and plan["redistribution"] == "independently-reviewed-public-actions-artifacts",
             "This public repository cannot carry privately restricted materials")
-    for k in ("packagerCommit", "packagerTree", "baseRecipeReviewSha256", "toolsLockSha256", "chromiumTreeSha256"):
+    for k in ("packagerCommit", "packagerTree", "baseRecipeReviewSha256", "toolsLockSha256",
+              "chromiumTreeSha256", "chromiumX64TreeSha256"):
         require(digest(plan[k], release.COMMIT if k.startswith("packager") else release.SHA256), "Invalid bridge digest")
+    require(plan["chromiumTreeSha256"] != plan["chromiumX64TreeSha256"],
+            "ARM64 and x86-64 require separately reviewed Chromium trees")
     expected = plan["expected"]
     keys(expected, {"bytes", "sha256", "manifestSha256", "reviewSha256"}, "sealed candidate")
     release.pin(expected, release.MAX_ARCHIVE)
@@ -120,11 +128,13 @@ def read_approval(data, pin):
 
 
 def hosted(env, plan):
+    lane = LANES.get(env.get("GITHUB_JOB"))
+    require(lane is not None, "Qualification is restricted to the pinned protected main jobs")
     require(all(env.get(k) == v for k, v in {
         "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": REPO, "GITHUB_REPOSITORY_ID": str(REPO_ID),
         "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": MAIN, "GITHUB_REF_PROTECTED": "true",
-        "GITHUB_JOB": JOB, "GITHUB_WORKFLOW_REF": f"{REPO}/{BRIDGE}@{MAIN}",
-        "RUNNER_OS": "Linux", "RUNNER_ARCH": "ARM64",
+        "GITHUB_WORKFLOW_REF": f"{REPO}/{BRIDGE}@{MAIN}",
+        "RUNNER_OS": "Linux", "RUNNER_ARCH": lane[2],
         "GITHUB_SHA": plan["packagerCommit"], "GITHUB_WORKFLOW_SHA": plan["packagerCommit"],
         "ARM64_CANDIDATE_INPUTS_MAIN_SHA": plan["packagerCommit"],
     }.items()), "Qualification is restricted to the selected same-repository protected main workflow")
@@ -200,7 +210,8 @@ def hosted_identity(env, plan, get=release.api_json):
     run_id, attempt = hosted(env, plan)
     head = plan["packagerCommit"]
     public_run(run_id, attempt, BRIDGE, head, "in_progress", get)
-    job = public_job(run_id, attempt, head, JOB_NAME, RUNNER, "in_progress", get)
+    name, runner, _ = LANES[env["GITHUB_JOB"]]
+    job = public_job(run_id, attempt, head, name, runner, "in_progress", get)
     blob = candidate.base_recipes.oid(ROOT, head + ":" + BRIDGE)
     require(digest(blob, release.COMMIT), "Expected the exact bridge workflow Git blob")
     return {"runId": run_id, "runAttempt": attempt, "jobId": job["id"], "workflowGitBlob": blob}
@@ -398,6 +409,47 @@ def browser_receipt(plan):
     return {"candidate": plan["expected"], "checks": CHECKS, "releaseReady": False}
 
 
+def verify_browser_pass(work, plan, host):
+    require(small_json(work / "browser-pass.json") == {
+        **browser_receipt(plan), "hostArch": host, "guestArch": "aarch64",
+    }, "Missing same-archive routed HTTPS and defensive browser proof")
+    archive = work / MEMBER
+    candidate.regular(archive, plan["expected"]["bytes"])
+    with archive.open("rb") as stream:
+        release.verify_stream(stream, plan["expected"])
+
+
+def x64_binding(plan, identity):
+    # Both lanes include the exact material, archive, manifest, reviewed browser
+    # pins and immutable attempt. The sibling job IDs are deliberately not equal.
+    keys_to_share = ("runId", "runAttempt", "workflowGitBlob")
+    return sha(encoded({"approval": plan, **{key: identity[key] for key in keys_to_share}}))
+
+
+def x64_pass(work, plan, identity, env):
+    require(env.get("GITHUB_JOB") == X64_JOB, "Expected the read-only x86-64 qualification lane")
+    verify_browser_pass(work, plan, "x86_64")
+    with Path(env["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        output.write(f"binding={x64_binding(plan, identity)}\njob-id={identity['jobId']}\n")
+
+
+def bound_x64_job(plan, identity, env):
+    raw = env.get("ARM64_X64_JOB_ID", "")
+    require(re.fullmatch(r"[1-9][0-9]{0,15}", raw) and number(int(raw))
+            and int(raw) != identity["jobId"]
+            and env.get("ARM64_X64_BINDING") == x64_binding(plan, identity),
+            "Missing same-attempt x86-64 proof of the identical sealed archive and approval")
+    return int(raw)
+
+
+def verify_x64_origin(plan, identity, x64_job, get=release.api_json):
+    job = public_job(identity["runId"], identity["runAttempt"], plan["packagerCommit"],
+                     X64_JOB_NAME, X64_RUNNER, "completed", get)
+    step = [step for step in job.get("steps", []) if step.get("name") == X64_STEP]
+    require(job["id"] == x64_job and len(step) == 1 and step[0].get("status") == "completed"
+            and step[0].get("conclusion") == "success", "Missing exact hosted x86-64 proof job")
+
+
 def raw_inputs(cold, bundle, review, bom):
     index = parsed(read(cold / "sources/manifest.json", candidate.REVIEW_LIMIT))["parts"]
     paths = [cold / "sources" / f"source.part-{i:03d}" for i in range(len(index))]
@@ -425,20 +477,21 @@ def raw_inputs(cold, bundle, review, bom):
         candidate.exact_tar_end(src)
 
 
-def final_proof(plan, identity):
-    return {**browser_receipt(plan), "format": 1, "scope": "sealed-arm64-defensive-proof-only",
-            "repository": REPO, "runId": identity["runId"], "jobId": identity["jobId"],
+def final_proof(plan, identity, x64_job):
+    return {**browser_receipt(plan), "format": 2, "scope": "sealed-arm64-defensive-proof-only",
+            "repository": REPO, "runId": identity["runId"], "runAttempt": identity["runAttempt"],
+            "jobId": identity["jobId"], "x64JobId": x64_job, "x64Runner": X64_RUNNER,
             "workflowGitBlob": identity["workflowGitBlob"], "packagerCommit": plan["packagerCommit"],
             "packagerTree": plan["packagerTree"], "runner": RUNNER, "conclusion": "success"}
 
 
-def verify_upload_set(out, plan, identity):
+def verify_upload_set(out, plan, identity, x64_job):
     require(out.resolve() == out and out.is_dir(), "Expected only the exact reviewed artifact directory")
     review = read(out / REVIEW, candidate.REVIEW_LIMIT)
     bom, _ = candidate.review(review, plan["expected"]["reviewSha256"])
     require(all(bom[k] == plan[k] for k in ("packagerCommit", "packagerTree", "baseRecipeReviewSha256")),
             "Reviewed upload no longer matches its independent recipe and commit")
-    require(read(out / "final-candidate-proof.json") == encoded(final_proof(plan, identity)),
+    require(read(out / "final-candidate-proof.json") == encoded(final_proof(plan, identity, x64_job)),
             "Reviewed upload is missing exact final hosted proof")
     wanted = {REVIEW, "final-candidate-proof.json", *("inputs/" + name for name in bom["files"])}
     dirs = {q.as_posix() for path in wanted for q in Path(path).parents if q != Path(".")}
@@ -459,12 +512,9 @@ def verify_upload_set(out, plan, identity):
             release.verify_stream(stream, row)
 
 
-def retain(work, plan, identity):
-    require(small_json(work / "browser-pass.json") == browser_receipt(plan),
-            "Missing same-archive routed HTTPS and defensive browser proof")
+def retain(work, plan, identity, x64_job):
+    verify_browser_pass(work, plan, "aarch64")
     expected = plan["expected"]
-    with (work / MEMBER).open("rb") as stream:
-        release.verify_stream(stream, expected)
     review = read(work / REVIEW, candidate.REVIEW_LIMIT)
     bom, _ = candidate.review(review, expected["reviewSha256"])
     out = work / "reviewed"
@@ -474,19 +524,18 @@ def retain(work, plan, identity):
         staged.mkdir(mode=0o700)
         raw_inputs(work / "cold", staged, review, bom)
         (staged / REVIEW).write_bytes(review)
-        (staged / "final-candidate-proof.json").write_bytes(encoded(final_proof(plan, identity)))
+        (staged / "final-candidate-proof.json").write_bytes(encoded(final_proof(plan, identity, x64_job)))
         staged.rename(out)
 
 
-def record_upload(work, identity, env, get=release.api_json):
+def record_upload(work, plan, identity, x64_job, env, get=release.api_json):
     artifact_id = env.get("EXACT_BRIDGE_ARTIFACT_ID", "")
     upload_digest = env.get("EXACT_BRIDGE_ARTIFACT_DIGEST", "").removeprefix("sha256:")
     require(re.fullmatch(r"[1-9][0-9]{0,15}", artifact_id) and number(int(artifact_id)) and digest(upload_digest),
             "The sole reviewed-input upload did not return an immutable artifact identity")
     proof = read(work / "reviewed/final-candidate-proof.json")
-    proof_data = parsed(proof)
-    require(all(proof_data.get(k) == identity[k] for k in ("runId", "jobId", "workflowGitBlob"))
-            and proof_data.get("releaseReady") is False, "Hosted proof no longer identifies the exact uploader")
+    require(proof == encoded(final_proof(plan, identity, x64_job)),
+            "Hosted proof no longer identifies both exact jobs and the sealed archive")
     row = None
     endpoint = "actions/artifacts/" + artifact_id
     for _ in range(10):
@@ -500,12 +549,13 @@ def record_upload(work, identity, env, get=release.api_json):
             and row.get("digest") == "sha256:" + upload_digest and row.get("expired") is False
             and number(row.get("size_in_bytes")) and row["size_in_bytes"] <= MAX_INTAKE
             and row.get("archive_download_url") == release.API + endpoint + "/zip"
-            and origin.get("id") == identity["runId"] and origin.get("head_sha") == proof_data["packagerCommit"]
+            and origin.get("id") == identity["runId"] and origin.get("head_sha") == plan["packagerCommit"]
             and origin.get("head_branch") == "main" and origin.get("repository_id") == origin.get("head_repository_id") == REPO_ID,
             "Upload provenance did not match the exact bridge outcome")
     record = {"runId": identity["runId"], "jobId": identity["jobId"], "runAttempt": identity["runAttempt"],
               "artifactId": int(artifact_id), "bytes": row["size_in_bytes"], "sha256": upload_digest,
-              "workflowGitBlob": identity["workflowGitBlob"], "finalProofSha256": sha(proof)}
+              "workflowGitBlob": identity["workflowGitBlob"], "finalProofSha256": sha(proof),
+               "x64JobId": x64_job, "archiveSha256": plan["expected"]["sha256"]}
     with Path(env["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
         summary.write("### Reviewed public ARM64 inputs (not a release)\n\n")
         summary.write("```json\n" + json.dumps(record, indent=2, sort_keys=True) + "\n```\n")
@@ -531,7 +581,7 @@ def seal(inputs, review_path, review_pin, lock_path, lock_pin, dest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
-    for action in ("intake", "expand", "retain", "pre-upload", "record-upload"):
+    for action in ("intake", "expand", "x64-pass", "retain", "pre-upload", "record-upload"):
         sub.add_parser(action).add_argument("work", type=Path)
     tree = sub.add_parser("browser-tree")
     tree.add_argument("root", type=Path)
@@ -566,21 +616,29 @@ def main():
         return
     plan = get_plan(work, os.environ.get("ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256"))
     identity = identity_from(work, plan)
+    if args.mode == "expand":
+        no_credentials()
+        cold_expand(work, plan)
+        return
+    if args.mode == "x64-pass":
+        no_credentials()
+        x64_pass(work, plan, identity, os.environ)
+        return
+    require(os.environ.get("GITHUB_JOB") == JOB, "Only the pinned ARM64 qualification lane may retain or upload")
+    x64_job = bound_x64_job(plan, identity, os.environ)
     if args.mode == "pre-upload":
-        verify_upload_set(work / "reviewed", plan, identity)
+        verify_upload_set(work / "reviewed", plan, identity, x64_job)
         require(hosted_identity(os.environ, plan) == identity,
                 "Only the pinned qualification attempt may upload reviewed inputs")
+        verify_x64_origin(plan, identity, x64_job)
         verify_head(plan)
         return
     if args.mode == "record-upload":
         require(hosted_identity(os.environ, plan) == identity, "Unmatched upload attempt")
-        record_upload(work, identity, os.environ)
+        record_upload(work, plan, identity, x64_job, os.environ)
         return
     no_credentials()
-    if args.mode == "expand":
-        cold_expand(work, plan)
-    else:
-        retain(work, plan, identity)
+    retain(work, plan, identity, x64_job)
 
 
 def entrypoint():
