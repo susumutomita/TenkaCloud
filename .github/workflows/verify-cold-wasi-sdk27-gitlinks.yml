@@ -49,10 +49,10 @@ jobs:
           test "$(stat -c %s embed/sqlite3.wasm)" = 1411584
           printf '%s\n' 'e0f1c0053503efb82c5e9df1ccfc4a7d6d5c51beac54b9ad9aed27e22e320a81  embed/sqlite3.wasm' | sha256sum -c -
           git rev-parse 'HEAD^{tree}'
-          sha256sum embed/build.sh embed/tools.sh embed/exports.txt sqlite3/download.sh sqlite3/main.c sqlite3/sqlite_opt.h
+          sha256sum embed/build.sh sqlite3/tools.sh embed/exports.txt sqlite3/download.sh sqlite3/main.c sqlite3/sqlite_opt.h
           grep -F 'sqlite-autoconf-3510000.tar.gz' sqlite3/download.sh
-          grep -F '/releases/download/wasi-sdk-27/' embed/tools.sh
-          grep -F '/releases/download/version_124/' embed/tools.sh
+          grep -F '/releases/download/wasi-sdk-27/' sqlite3/tools.sh
+          grep -F '/releases/download/version_124/' sqlite3/tools.sh
       - name: Record exact official tool archive metadata without executing or extracting it
         shell: bash
         env:
