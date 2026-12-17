@@ -1,0 +1,32 @@
+name: Measure bounded cold ARM64 public source subset
+on:
+  push:
+    branches: [verify/cold-remaining-source-materials]
+    paths: [.github/workflows/verify-cold-remaining-source-materials.yml]
+permissions:
+  contents: read
+jobs:
+  source-measure:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify exact acquisition inputs, then measure only
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd scripts/release/cold-remaining-evidence
+          sha256sum -c <<'SHA'
+          561378b4e5089e1f36a470c4b5bab3aed1c5a63ace248a45dbd81cd0816b2832  acquire-materials.py
+          7002453f422ae521942adbdf7b7597301ccf204eddb739c10db4629735530963  measure-materials.py
+          2fe007fc6b48e93272e8bb6e7dc82758060d9d099698ae969fa7d55900fdbdd0  remaining-public-inputs.lock.json
+          SHA
+          work=$(mktemp -d "$RUNNER_TEMP/cold-source-measure.XXXXXX")
+          trap 'rm -rf "$work"' EXIT
+          python3 -I -B acquire-materials.py "$work"
+          python3 -I -B measure-materials.py --materials "$work/materials" > "$work/one.json"
+          python3 -I -B measure-materials.py --materials "$work/materials" > "$work/two.json"
+          cmp "$work/one.json" "$work/two.json"
+          cat "$work/one.json"

@@ -1,0 +1,3074 @@
+{
+  "acquisitionOnlyToolAndRecipePins": {
+    "Binaryen124HostToolLinuxX64": {
+      "bytes": 105665522,
+      "role": "verified acquisition-only host tool, not ship or put in source pack",
+      "sha256": "0290c3779fedf592b8da0ded3032ff55c41a2b7bfa2d6bf7b7bac6f0e6e28963",
+      "url": "https://github.com/WebAssembly/binaryen/releases/download/version_124/binaryen-version_124-x86_64-linux.tar.gz"
+    },
+    "Binaryen124Source": {
+      "commit": "64ba23996a10e229d46e41eb37736a55af87f79a",
+      "repo": "https://github.com/WebAssembly/binaryen.git",
+      "scope": "host optimizer source anchor, distinct from unkernel/Python",
+      "tree": "a8a817c994faa778835f678a879ed6770ef52c03",
+      "version": "version_124"
+    },
+    "ConsoleTools": {
+      "esbuildLinuxArm64": {
+        "integrity": "sha512-pW4AC0P3it8c7do9MVM4p51FzHzdM/TZrerurgRcHJ2WTa1VQ1CIq18xncfpBJw4ojkiZZrKW2yIBWBP92j6Ug==",
+        "localArchiveStatus": "not materialized here; validate lock SRI in native build",
+        "resolved": "https://registry.npmjs.org/@esbuild/linux-arm64/-/linux-arm64-0.28.2.tgz",
+        "version": "0.28.2"
+      },
+      "esbuildLinuxX64": {
+        "bytes": 4741809,
+        "executableSha256": "e1698a3d5c6c0798fee4fd3b5cc816651f460c63d390a7a26ea4beb0b1884100",
+        "registry": "https://registry.npmjs.org/@esbuild/linux-x64/-/linux-x64-0.28.2.tgz",
+        "sha256": "9573bb2233aab0f9ea7647d5cca9726113cc1768de61d66b17267f4db84488f6",
+        "sri": "sha512-4xTZr1FUmSoQW4XIWmit3tzQrUTZM+N3P0XV8xROKYF50XfI7xeO90+1bZvNwxIufQ9hDQVRJH5YhgPVF8A/HQ==",
+        "version": "0.28.2"
+      },
+      "nodeLinuxArm64": {
+        "npmVersion": "11.21.3",
+        "scope": "observed in combined Jammy run 49979936248; verify fresh qualification host separately",
+        "version": "24.23.0"
+      },
+      "nodeLinuxX64": {
+        "executableBytes": 129068136,
+        "executableSha256": "564f3d4289b0ce68b048c6ec3555e7b37154ff4419409c7f1319ab211609d9cd",
+        "scope": "independent x64 stock replay",
+        "version": "v24.24.0"
+      }
+    },
+    "WasiSdk27HostToolLinuxX64": {
+      "bytes": 124790235,
+      "role": "verified acquisition-only host tool, not ship or put in source pack",
+      "sha256": "b7d4d944c88503e4f21d84af07ac293e3440b1b6210bfd7fe78e0afd92c23bc2",
+      "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-27/wasi-sdk-27.0-x86_64-linux.tar.gz"
+    },
+    "WasiSdk27Source": {
+      "commit": "fbdec30656d4099da5c7fd7e8275e4af777ca97e",
+      "gitlinks": {
+        "src/config": {
+          "class": "SDK compiler build input; no bundled libc or guest payload claim",
+          "commit": "f992bcc08219edb283d2ab31dd3871a4a0e8220e",
+          "repo": "https://git.savannah.gnu.org/git/config.git"
+        },
+        "src/llvm-project": {
+          "class": "compiler/toolchain; not a linked archive member in SQLite map; original generated-header scope requires review",
+          "commit": "87f0227cb60147a26a1eeb4fb06e3b505e9c7261",
+          "repo": "https://github.com/llvm/llvm-project.git"
+        },
+        "src/wasi-libc": {
+          "commit": "3f7eb4c7d6ede4dde3c4bffa6ed14e8d656fe93f",
+          "sourceArchive": "wasi/source/wasi-libc-3f7eb4c7.tar.gz"
+        }
+      },
+      "job": {
+        "job": 154082087881,
+        "run": 49987234171
+      },
+      "licensePath": "LICENSE",
+      "repo": "https://github.com/WebAssembly/wasi-sdk.git",
+      "status": "verified git tree and all three exact gitlinks; archive unmanaged, measure selectively if needed",
+      "tree": "cf143c7fda3bc4b888701debc487a449099ad709"
+    }
+  },
+  "budget": {
+    "conservativeWorkingInputDesign": "Stage only exact-member matches. Bound and measure additional principal Simulator and preferred source slices, fresh build recipes, guest map and README before release; then test actual publisher outer gzip and part budget. Do not use theoretical subtraction as measured archive fit.",
+    "externalTarExactBytes": 848988160,
+    "measuredInputGroups": {
+      "console-editable": {
+        "exactMemberPayloadBytes": 2138034,
+        "members": 10
+      },
+      "console-stock": {
+        "exactMemberPayloadBytes": 19014823,
+        "members": 63
+      },
+      "go-16-linked": {
+        "exactMemberPayloadBytes": 36941404,
+        "members": 32
+      },
+      "go-runtime": {
+        "exactMemberPayloadBytes": 34253464,
+        "members": 1
+      },
+      "sqlite-wasm": {
+        "exactMemberPayloadBytes": 5028291,
+        "members": 11
+      }
+    },
+    "principalProductSampleExactCompressedBytes": 32984042,
+    "principalSimulatorExactCompressedBytes": 28373091,
+    "provisionallyCountedMemberPayloadBytes": 97376016,
+    "rawSubtractionResidualNotFinalCapacity": 65496227,
+    "reserveReviewBytes": 524288,
+    "sourceLimitBytes": 1073741824
+  },
+  "comparisons": {
+    "console": {
+      "npmMaterial": {
+        "node_modules/@babel/runtime": {
+          "archive": "console/npm/@babel/runtime/7.29.10.tgz",
+          "attributedOutputBytes": 358,
+          "metafileInputs": 19,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@cloudscape-design/collection-hooks": {
+          "archive": "console/npm/@cloudscape-design/collection-hooks/1.0.110.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/@cloudscape-design/component-toolkit": {
+          "archive": "console/npm/@cloudscape-design/component-toolkit/1.0.0-beta.192.tgz",
+          "attributedOutputBytes": 19205,
+          "metafileInputs": 40,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@cloudscape-design/component-toolkit/node_modules/weekstart": {
+          "archive": "console/npm/weekstart/2.0.0.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/@cloudscape-design/components": {
+          "archive": "console/npm/@cloudscape-design/components/3.0.1408.tgz",
+          "attributedOutputBytes": 2127200,
+          "metafileInputs": 913,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@cloudscape-design/global-styles": {
+          "archive": "console/npm/@cloudscape-design/global-styles/1.0.71.tgz",
+          "attributedOutputBytes": 185851,
+          "metafileInputs": 2,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@cloudscape-design/test-utils-core": {
+          "archive": "console/npm/@cloudscape-design/test-utils-core/1.0.95.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/@cloudscape-design/theming-runtime": {
+          "archive": "console/npm/@cloudscape-design/theming-runtime/1.0.137.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/@codemirror/autocomplete": {
+          "archive": "console/npm/@codemirror/autocomplete/6.20.4.tgz",
+          "attributedOutputBytes": 35383,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@codemirror/commands": {
+          "archive": "console/npm/@codemirror/commands/6.11.1.tgz",
+          "attributedOutputBytes": 23511,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@codemirror/lang-python": {
+          "archive": "console/npm/@codemirror/lang-python/6.2.1.tgz",
+          "attributedOutputBytes": 7051,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@codemirror/language": {
+          "archive": "console/npm/@codemirror/language/6.13.1.tgz",
+          "attributedOutputBytes": 25250,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@codemirror/lint": {
+          "archive": "console/npm/@codemirror/lint/6.9.7.tgz",
+          "attributedOutputBytes": 11251,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@codemirror/search": {
+          "archive": "console/npm/@codemirror/search/6.7.2.tgz",
+          "attributedOutputBytes": 20355,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@codemirror/state": {
+          "archive": "console/npm/@codemirror/state/6.7.6.tgz",
+          "attributedOutputBytes": 47299,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@codemirror/streamparser": {
+          "archive": "console/npm/@codemirror/streamparser/6.0.0.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-zero-attribution"
+        },
+        "node_modules/@codemirror/view": {
+          "archive": "console/npm/@codemirror/view/6.43.15.tgz",
+          "attributedOutputBytes": 196489,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@dnd-kit/accessibility": {
+          "archive": "console/npm/@dnd-kit/accessibility/3.1.1.tgz",
+          "attributedOutputBytes": 581,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@dnd-kit/core": {
+          "archive": "console/npm/@dnd-kit/core/6.3.1.tgz",
+          "attributedOutputBytes": 39483,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@dnd-kit/sortable": {
+          "archive": "console/npm/@dnd-kit/sortable/7.0.2.tgz",
+          "attributedOutputBytes": 5424,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@dnd-kit/utilities": {
+          "archive": "console/npm/@dnd-kit/utilities/3.2.2.tgz",
+          "attributedOutputBytes": 3230,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@formatjs/ecma402-abstract": {
+          "archive": "console/npm/@formatjs/ecma402-abstract/2.3.6.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/@formatjs/fast-memoize": {
+          "archive": "console/npm/@formatjs/fast-memoize/2.2.7.tgz",
+          "attributedOutputBytes": 1037,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@formatjs/icu-messageformat-parser": {
+          "archive": "console/npm/@formatjs/icu-messageformat-parser/2.11.4.tgz",
+          "attributedOutputBytes": 25773,
+          "metafileInputs": 8,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@formatjs/icu-skeleton-parser": {
+          "archive": "console/npm/@formatjs/icu-skeleton-parser/1.8.16.tgz",
+          "attributedOutputBytes": 7018,
+          "metafileInputs": 4,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@formatjs/intl-localematcher": {
+          "archive": "console/npm/@formatjs/intl-localematcher/0.6.2.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/@lezer/common": {
+          "archive": "console/npm/@lezer/common/1.5.5.tgz",
+          "attributedOutputBytes": 21082,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@lezer/highlight": {
+          "archive": "console/npm/@lezer/highlight/1.2.5.tgz",
+          "attributedOutputBytes": 7228,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@lezer/lr": {
+          "archive": "console/npm/@lezer/lr/1.4.12.tgz",
+          "attributedOutputBytes": 27014,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@lezer/python": {
+          "archive": "console/npm/@lezer/python/1.1.19.tgz",
+          "attributedOutputBytes": 38162,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@marijn/find-cluster-break": {
+          "archive": "console/npm/@marijn/find-cluster-break/1.0.4.tgz",
+          "attributedOutputBytes": 2355,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/@material/material-color-utilities": {
+          "archive": "console/npm/@material/material-color-utilities/0.3.0.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/ace-builds": {
+          "archive": "console/npm/ace-builds/1.45.2.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/clsx": {
+          "archive": "console/npm/clsx/1.2.1.tgz",
+          "attributedOutputBytes": 362,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/codemirror": {
+          "archive": "console/npm/codemirror/6.0.2.tgz",
+          "attributedOutputBytes": 214,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/crelt": {
+          "archive": "console/npm/crelt/1.0.7.tgz",
+          "attributedOutputBytes": 614,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/css-selector-tokenizer": {
+          "archive": "console/npm/css-selector-tokenizer/0.8.0.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/css.escape": {
+          "archive": "console/npm/css.escape/1.5.1.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/cssesc": {
+          "archive": "console/npm/cssesc/3.0.0.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/csstype": {
+          "archive": "console/npm/csstype/3.2.3.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/d3-path": {
+          "archive": "console/npm/d3-path/1.0.9.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/d3-shape": {
+          "archive": "console/npm/d3-shape/1.3.7.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/date-fns": {
+          "archive": "console/npm/date-fns/2.30.0.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 313,
+          "use": "metafile-loaded-zero-attribution"
+        },
+        "node_modules/decimal.js": {
+          "archive": "console/npm/decimal.js/10.6.0.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/dom-helpers": {
+          "archive": "console/npm/dom-helpers/5.2.1.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 3,
+          "use": "metafile-loaded-zero-attribution"
+        },
+        "node_modules/esbuild": {
+          "archive": "console/npm/esbuild/0.28.2.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/fastparse": {
+          "archive": "console/npm/fastparse/1.1.2.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/intl-messageformat": {
+          "archive": "console/npm/intl-messageformat/10.7.18.tgz",
+          "attributedOutputBytes": 6550,
+          "metafileInputs": 4,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/js-tokens": {
+          "archive": "console/npm/js-tokens/4.0.0.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/loose-envify": {
+          "archive": "console/npm/loose-envify/1.4.0.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/mnth": {
+          "archive": "console/npm/mnth/2.0.0.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/object-assign": {
+          "archive": "console/npm/object-assign/4.1.1.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/prop-types": {
+          "archive": "console/npm/prop-types/15.8.1.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 3,
+          "use": "metafile-loaded-zero-attribution"
+        },
+        "node_modules/prop-types/node_modules/react-is": {
+          "archive": "console/npm/react-is/16.13.1.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        },
+        "node_modules/react": {
+          "archive": "console/npm/react/19.3.1.tgz",
+          "attributedOutputBytes": 8140,
+          "metafileInputs": 2,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/react-dom": {
+          "archive": "console/npm/react-dom/19.3.1.tgz",
+          "attributedOutputBytes": 211099,
+          "metafileInputs": 4,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/react-is": {
+          "archive": "console/npm/react-is/18.3.1.tgz",
+          "attributedOutputBytes": 2030,
+          "metafileInputs": 2,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/react-transition-group": {
+          "archive": "console/npm/react-transition-group/4.4.5.tgz",
+          "attributedOutputBytes": 4056,
+          "metafileInputs": 11,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/scheduler": {
+          "archive": "console/npm/scheduler/0.28.0.tgz",
+          "attributedOutputBytes": 3748,
+          "metafileInputs": 2,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/style-mod": {
+          "archive": "console/npm/style-mod/4.1.4.tgz",
+          "attributedOutputBytes": 2232,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/tslib": {
+          "archive": "console/npm/tslib/2.9.1.tgz",
+          "attributedOutputBytes": 1867,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/w3c-keyname": {
+          "archive": "console/npm/w3c-keyname/2.2.8.tgz",
+          "attributedOutputBytes": 1521,
+          "metafileInputs": 1,
+          "use": "metafile-loaded-contributed"
+        },
+        "node_modules/weekstart": {
+          "archive": "console/npm/weekstart/1.1.0.tgz",
+          "attributedOutputBytes": 0,
+          "metafileInputs": 0,
+          "use": "install-closure-not-metafile"
+        }
+      },
+      "officialRebuildOutputs": {
+        "CONSOLE-NOTICES.txt": {
+          "bytes": 96522,
+          "sha256": "f8b7a4acf9de8bfe47539b69999a0c58c964690e985893a780e61e7586337fe9"
+        },
+        "bundle-digests.json": {
+          "bytes": 397,
+          "sha256": "f2f2651618b2e56ffd85c90a572a758f5afdef9e07cc3c1ab22e7674d71057b7"
+        },
+        "bundle-inputs.json": {
+          "bytes": 2184474,
+          "sha256": "f28cdbdf5a994d5b311ba220aea0ff3cdeb5ef30bae04417932353921d0684f5"
+        },
+        "console-packages.json": {
+          "bytes": 10492,
+          "sha256": "2aaba42653a365753d87ff43f47bb605d661f651fb409378be35df8851244467"
+        },
+        "embedded-console.css": {
+          "bytes": 1358676,
+          "sha256": "bb92f2ca72714651b6f26a8e0f44992887e832c27bb8db3392ded851a7fa763b"
+        },
+        "embedded-console.css.LEGAL.txt": {
+          "bytes": 262,
+          "sha256": "7c38f7faf3e922a9e33c11431219abeed74143cab1a7a6482a603890e902bf82"
+        },
+        "embedded-console.js": {
+          "bytes": 4037887,
+          "sha256": "83c02d5de63c5c8e29c4c195efd33ab5a454a24ef06ba05ce230d4f8e29bd8e8"
+        },
+        "embedded-console.js.LEGAL.txt": {
+          "bytes": 1519,
+          "sha256": "14a90f8294b138d228ef0a64656ee4a7e6db34977710e599cc426e71ee3f09af"
+        }
+      },
+      "originalPackageNoticesConfirmed": 46,
+      "preferredSourceAssociations": {
+        "@babel/runtime": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@babel/runtime",
+          "registryInput": "console/npm/@babel/runtime/7.29.10.tgz",
+          "sourceAnchor": {
+            "commit": "7fb1b975177c66cc801082db380f701e1bca0eeb",
+            "expectedPackageVersion": "7.29.10",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "667da2a350c7c901460a156b18a8e143b491dc3c",
+            "manifestPath": "packages/babel-runtime/package.json",
+            "observedManifestVersion": "7.29.10",
+            "repository": "https://github.com/babel/babel.git",
+            "sourceManifestDeclaration": "MIT",
+            "tag": "v7.29.10"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@cloudscape-design/component-toolkit": {
+          "declaredLicense": "Apache-2.0",
+          "modulePath": "node_modules/@cloudscape-design/component-toolkit",
+          "registryInput": "console/npm/@cloudscape-design/component-toolkit/1.0.0-beta.192.tgz",
+          "sourceAnchor": {
+            "commit": "1f1d34fe99ce23c0ff7560a793502d0a7657a8b5",
+            "expectedPackageVersion": "1.0.0-beta.192",
+            "kind": "matchingPublishTagVersionPlaceholder",
+            "manifestGitBlob": "9b14c3d0f31db603e0f8ef59f8401819d4002b14",
+            "manifestPath": "package.json",
+            "observedManifestVersion": "1.0.0-beta",
+            "repository": "https://github.com/cloudscape-design/component-toolkit.git",
+            "sourceManifestDeclaration": null,
+            "tag": "1.0.0-beta.192"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@cloudscape-design/components": {
+          "declaredLicense": "Apache-2.0",
+          "modulePath": "node_modules/@cloudscape-design/components",
+          "registryInput": "console/npm/@cloudscape-design/components/3.0.1408.tgz",
+          "sourceAnchor": {
+            "commit": "8a3001d727d1280fa5bfafaf8e3554a416e42d4d",
+            "expectedPackageVersion": "3.0.1408",
+            "kind": "matchingPublishTagVersionPlaceholder",
+            "manifestGitBlob": "0c11c845ce0a63f497144a1c2646c816c69e1ea8",
+            "manifestPath": "package.json",
+            "observedManifestVersion": "3.0.0",
+            "repository": "https://github.com/cloudscape-design/components.git",
+            "sourceManifestDeclaration": null,
+            "tag": "3.0.1408"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@cloudscape-design/global-styles": {
+          "declaredLicense": "Apache-2.0",
+          "modulePath": "node_modules/@cloudscape-design/global-styles",
+          "registryInput": "console/npm/@cloudscape-design/global-styles/1.0.71.tgz",
+          "sourceAnchor": {
+            "commit": "b7397ee55edfcaaa0e3c333a42dae83ba21d9640",
+            "expectedPackageVersion": "1.0.71",
+            "kind": "matchingPublishTagVersionPlaceholder",
+            "manifestGitBlob": "78ad7b1f60132652620d7cbd74e072bf78cb805c",
+            "manifestPath": "package.json",
+            "observedManifestVersion": "1.0.0",
+            "repository": "https://github.com/cloudscape-design/global-styles.git",
+            "sourceManifestDeclaration": "Apache-2.0",
+            "tag": "1.0.71"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@codemirror/autocomplete": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@codemirror/autocomplete",
+          "registryInput": "console/npm/@codemirror/autocomplete/6.20.4.tgz",
+          "sourceAnchor": {
+            "commit": "5e4c57ab8d0bfd0a8428c6c129741f4a47faa8fc",
+            "kind": "publisherGitHeadMirrorManifestMatch",
+            "manifestGitBlob": "fdf7e6b2a8f5528eb9f04947ad4eee72eff43c54",
+            "manifestPath": "package.json",
+            "repository": "https://github.com/codemirror/autocomplete.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@codemirror/commands": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@codemirror/commands",
+          "preferredArchive": "console/editable/@codemirror/commands/6.11.1.tar.gz",
+          "registryInput": "console/npm/@codemirror/commands/6.11.1.tgz",
+          "sourceAnchor": {
+            "commit": "5d2ddbbf485a7e8b17c69cf58ebaebf8e375036c",
+            "kind": "canonical-read-only-source-tree",
+            "manifestPath": "package.json",
+            "repository": "https://code.haverbeke.berlin/codemirror/commands.git",
+            "tree": "663508be8e2a1cc370bd24d5e0de9d6544ee5ee4"
+          },
+          "status": "canonical-editable-and-generated-registry-inputs-both-pinned; historical per-package tool resolution unproven",
+          "stockNpmInput": {
+            "bytes": 84624,
+            "path": "dist/index.js",
+            "sha256": "395c41fb17d4966162e8d29106e438278123bc3a3fa1b11825debdf1523594a4"
+          }
+        },
+        "@codemirror/lang-python": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@codemirror/lang-python",
+          "registryInput": "console/npm/@codemirror/lang-python/6.2.1.tgz",
+          "sourceAnchor": {
+            "commit": "b29a2dd8f52bd1f3194d9a0d1d65631cda1c3c47",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "5edc463e88d28db5ab864e917374ec04c6e598e3",
+            "manifestPath": "package.json",
+            "repository": "https://github.com/codemirror/lang-python.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@codemirror/language": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@codemirror/language",
+          "registryInput": "console/npm/@codemirror/language/6.13.1.tgz",
+          "sourceAnchor": {
+            "commit": "21a38068286652eceb17d8e02da88cbed52f8263",
+            "kind": "publisherGitHeadMirrorManifestMatch",
+            "manifestGitBlob": "205e03731efee0e223afd07d220a8fa163e8e68b",
+            "manifestPath": "package.json",
+            "repository": "https://github.com/codemirror/language.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@codemirror/lint": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@codemirror/lint",
+          "preferredArchive": "console/editable/@codemirror/lint/6.9.7.tar.gz",
+          "registryInput": "console/npm/@codemirror/lint/6.9.7.tgz",
+          "sourceAnchor": {
+            "commit": "dc7cf103c2f7730b93c52d7350955c43bbb58f66",
+            "kind": "canonical-read-only-source-tree",
+            "manifestPath": "package.json",
+            "repository": "https://code.haverbeke.berlin/codemirror/lint.git",
+            "tree": "c3c58371e9c649e648fa2eee965c15be237af30f"
+          },
+          "status": "canonical-editable-and-generated-registry-inputs-both-pinned; historical per-package tool resolution unproven",
+          "stockNpmInput": {
+            "bytes": 36579,
+            "path": "dist/index.js",
+            "sha256": "199bd59387f9fdc9b7ce6d833153552c4cc2356621d16a2067f79c6887cc4b1d"
+          }
+        },
+        "@codemirror/search": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@codemirror/search",
+          "preferredArchive": "console/editable/@codemirror/search/6.7.2.tar.gz",
+          "registryInput": "console/npm/@codemirror/search/6.7.2.tgz",
+          "sourceAnchor": {
+            "commit": "4437667eaa9badaba21f151bfc0db8494de0fb81",
+            "kind": "canonical-read-only-source-tree",
+            "manifestPath": "package.json",
+            "repository": "https://code.haverbeke.berlin/codemirror/search.git",
+            "tree": "df4b8153d11d4e451f94c08968e329051ce8a4ed"
+          },
+          "status": "canonical-editable-and-generated-registry-inputs-both-pinned; historical per-package tool resolution unproven",
+          "stockNpmInput": {
+            "bytes": 48927,
+            "path": "dist/index.js",
+            "sha256": "1155a69fb8d6f56c1d644e3e93222348481d6b2df78d6bebcf3293fe209f3fd7"
+          }
+        },
+        "@codemirror/state": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@codemirror/state",
+          "preferredArchive": "console/editable/@codemirror/state/6.7.6.tar.gz",
+          "registryInput": "console/npm/@codemirror/state/6.7.6.tgz",
+          "sourceAnchor": {
+            "commit": "651084c8a322b3a19b2bb3e00eee7d4a61d641af",
+            "kind": "canonical-read-only-source-tree",
+            "manifestPath": "package.json",
+            "repository": "https://code.haverbeke.berlin/codemirror/state.git",
+            "tree": "d944da750794ace7011b71157aa3af29c3d8c442"
+          },
+          "status": "canonical-editable-and-generated-registry-inputs-both-pinned; historical per-package tool resolution unproven",
+          "stockNpmInput": {
+            "bytes": 147400,
+            "path": "dist/index.js",
+            "sha256": "cf4ffe7d177bf2c7c5da66c49be0811cc79a29e12cb658238876bbdcef12939c"
+          }
+        },
+        "@codemirror/streamparser": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@codemirror/streamparser",
+          "registryInput": "console/npm/@codemirror/streamparser/6.0.0.tgz",
+          "sourceAnchor": {
+            "commit": "e8750deb555c08c6b9cea9956daf748c23e3da92",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "ff953bc9cfd5d4cabad1a482175c5c117ef0846f",
+            "manifestPath": "package.json",
+            "manifestSha256": "f16c27dba359affc7be51edf2e94b4afce4f9e83bb34541d5cc4dbb4e2638f7d",
+            "repository": "https://code.haverbeke.berlin/codemirror/streamparser.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@codemirror/view": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@codemirror/view",
+          "registryInput": "console/npm/@codemirror/view/6.43.15.tgz",
+          "sourceAnchor": {
+            "commit": "da63d53a7b1f9011a09481f5fa2397294104d73a",
+            "kind": "publisherGitHeadMirrorManifestMatch",
+            "manifestGitBlob": "d15131862d73c64195e14c4b8743dab57700be44",
+            "manifestPath": "package.json",
+            "repository": "https://github.com/codemirror/view.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@dnd-kit/accessibility": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@dnd-kit/accessibility",
+          "registryInput": "console/npm/@dnd-kit/accessibility/3.1.1.tgz",
+          "sourceAnchor": {
+            "commit": "2ed036393f80066423545acfe1b394ca0822c1fe",
+            "expectedPackageVersion": "3.1.1",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "a3a6606111f97841cc57bfe3b1f95a12a4624835",
+            "manifestPath": "packages/accessibility/package.json",
+            "observedManifestVersion": "3.1.1",
+            "repository": "https://github.com/clauderic/dnd-kit.git",
+            "sourceManifestDeclaration": "MIT",
+            "tag": "@dnd-kit/accessibility@3.1.1"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@dnd-kit/core": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@dnd-kit/core",
+          "registryInput": "console/npm/@dnd-kit/core/6.3.1.tgz",
+          "sourceAnchor": {
+            "commit": "e9215e820798459ae036896fce7fd9a6fe855772",
+            "expectedPackageVersion": "6.3.1",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "27a30f7a1409b484c5c85dab90742ed4f4609c3e",
+            "manifestPath": "packages/core/package.json",
+            "observedManifestVersion": "6.3.1",
+            "repository": "https://github.com/clauderic/dnd-kit.git",
+            "sourceManifestDeclaration": "MIT",
+            "tag": "@dnd-kit/core@6.3.1"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@dnd-kit/sortable": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@dnd-kit/sortable",
+          "registryInput": "console/npm/@dnd-kit/sortable/7.0.2.tgz",
+          "sourceAnchor": {
+            "commit": "880190fef8f9c07dac4942ed6640ab21376cb836",
+            "expectedPackageVersion": "7.0.2",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "c7b68228ccc45329b7062d01f7bb00fba16cfa63",
+            "manifestPath": "packages/sortable/package.json",
+            "observedManifestVersion": "7.0.2",
+            "repository": "https://github.com/clauderic/dnd-kit.git",
+            "sourceManifestDeclaration": "MIT",
+            "tag": "@dnd-kit/sortable@7.0.2"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@dnd-kit/utilities": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@dnd-kit/utilities",
+          "registryInput": "console/npm/@dnd-kit/utilities/3.2.2.tgz",
+          "sourceAnchor": {
+            "commit": "694dcc2f62e5269541fc941fa6c9af46ccd682ad",
+            "expectedPackageVersion": "3.2.2",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "f777478b6f1e3fc7503ab95d1fb3384ecfd2261f",
+            "manifestPath": "packages/utilities/package.json",
+            "observedManifestVersion": "3.2.2",
+            "repository": "https://github.com/clauderic/dnd-kit.git",
+            "sourceManifestDeclaration": "MIT",
+            "tag": "@dnd-kit/utilities@3.2.2"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@formatjs/fast-memoize": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@formatjs/fast-memoize",
+          "registryInput": "console/npm/@formatjs/fast-memoize/2.2.7.tgz",
+          "sourceAnchor": {
+            "commit": "360390895986217700caad1ada0a0b416e1347f4",
+            "expectedPackageVersion": "2.2.7",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "0fac95b38f9a33b1426ef86bb0f670e4a06c4be1",
+            "manifestPath": "packages/fast-memoize/package.json",
+            "observedManifestVersion": "2.2.7",
+            "repository": "https://github.com/formatjs/formatjs.git",
+            "sourceManifestDeclaration": "MIT",
+            "tag": "@formatjs/fast-memoize@2.2.7"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@formatjs/icu-messageformat-parser": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@formatjs/icu-messageformat-parser",
+          "registryInput": "console/npm/@formatjs/icu-messageformat-parser/2.11.4.tgz",
+          "sourceAnchor": {
+            "commit": "8c196f3c1908964b92f6035e0de3c746c0d22753",
+            "expectedPackageVersion": "2.11.4",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "c88caa7be85b529e6a5d45aa3d9815f1243177bd",
+            "manifestPath": "packages/icu-messageformat-parser/package.json",
+            "observedManifestVersion": "2.11.4",
+            "repository": "https://github.com/formatjs/formatjs.git",
+            "sourceManifestDeclaration": "MIT",
+            "tag": "@formatjs/icu-messageformat-parser@2.11.4"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@formatjs/icu-skeleton-parser": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@formatjs/icu-skeleton-parser",
+          "registryInput": "console/npm/@formatjs/icu-skeleton-parser/1.8.16.tgz",
+          "sourceAnchor": {
+            "commit": "8c196f3c1908964b92f6035e0de3c746c0d22753",
+            "expectedPackageVersion": "1.8.16",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "5925426ab3498a3394ab54c0b105be8e437b1ef4",
+            "manifestPath": "packages/icu-skeleton-parser/package.json",
+            "observedManifestVersion": "1.8.16",
+            "repository": "https://github.com/formatjs/formatjs.git",
+            "sourceManifestDeclaration": "MIT",
+            "tag": "@formatjs/icu-skeleton-parser@1.8.16"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@lezer/common": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@lezer/common",
+          "registryInput": "console/npm/@lezer/common/1.5.5.tgz",
+          "sourceAnchor": {
+            "commit": "af1e821a617cac7ae7a63105a9e5578e7888c9d9",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "fbef4816564d08ac03f5f243698f4f63bcd6d657",
+            "manifestPath": "package.json",
+            "manifestSha256": "5018f15f64b384023f6be21b69db566b3befac047a1d129827666fbe786d13b9",
+            "repository": "https://code.haverbeke.berlin/lezer/common.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@lezer/highlight": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@lezer/highlight",
+          "registryInput": "console/npm/@lezer/highlight/1.2.5.tgz",
+          "sourceAnchor": {
+            "commit": "411321ba47cffc8845e79e1a3c773e0bcaf8b5b5",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "080f9af820fad12842ba29d28a737c3a49b30706",
+            "manifestPath": "package.json",
+            "manifestSha256": "e50eb1fc5c2831ab58274ce2ea6cac989a0c80cc84f9fbabcb4100eee4327710",
+            "repository": "https://code.haverbeke.berlin/lezer/highlight.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@lezer/lr": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@lezer/lr",
+          "registryInput": "console/npm/@lezer/lr/1.4.12.tgz",
+          "sourceAnchor": {
+            "commit": "c23463c85b7b84000d6d64a6f0b898e906cc9143",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "f18a7e05eaae132dcab09ceb1108b66fa24f5065",
+            "manifestPath": "package.json",
+            "manifestSha256": "e7ae72a09f5942c1a8466056b607a118a70e175098b619a0c660ff6329e414a8",
+            "repository": "https://code.haverbeke.berlin/lezer/lr.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "@lezer/python": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@lezer/python",
+          "preferredArchive": "console/editable/@lezer/python/1.1.19.tar.gz",
+          "registryInput": "console/npm/@lezer/python/1.1.19.tgz",
+          "sourceAnchor": {
+            "commit": "618b4614b865777a012de28944bae6655383c393",
+            "kind": "canonical-read-only-source-tree",
+            "manifestPath": "package.json",
+            "repository": "https://code.haverbeke.berlin/lezer/python.git",
+            "tree": "4a2e5708916f0ef6b15ef2d25de6cd1ba87eb407"
+          },
+          "status": "canonical-editable-and-generated-registry-inputs-both-pinned; historical per-package tool resolution unproven",
+          "stockNpmInput": {
+            "bytes": 43981,
+            "path": "dist/index.js",
+            "sha256": "47135244f8db0253e8cc7c01115f6cb86049a094936209091e6ca32c01258224"
+          }
+        },
+        "@marijn/find-cluster-break": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/@marijn/find-cluster-break",
+          "preferredArchive": "console/editable/@marijn/find-cluster-break/1.0.4.tar.gz",
+          "registryInput": "console/npm/@marijn/find-cluster-break/1.0.4.tgz",
+          "sourceAnchor": {
+            "commit": "098961685c964055851434a40cbffb815057cc06",
+            "kind": "canonical-read-only-source-tree",
+            "manifestPath": "package.json",
+            "repository": "https://code.haverbeke.berlin/marijn/find-cluster-break.git",
+            "tree": "d26bb597e50772d2192f5e5c4bb5ebd33c193477"
+          },
+          "status": "independently-verified-exact-editable-source-is-stock-input",
+          "stockNpmInput": {
+            "bytes": 4270,
+            "path": "src/index.js",
+            "sha256": "4e9e441fac9db54e09e4e3b1cb0b0393da207ebe943f2ff9efc577821fc03751"
+          }
+        },
+        "clsx": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/clsx",
+          "registryInput": "console/npm/clsx/1.2.1.tgz",
+          "sourceAnchor": {
+            "commit": "6da37d67472ea9eb177a4ea9a9fa2f3f4a3c445e",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "8f2f7431546baba92e3dd2eb7a6b7232ac5b2ff0",
+            "manifestPath": "package.json",
+            "repository": "https://github.com/lukeed/clsx.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "codemirror": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/codemirror",
+          "registryInput": "console/npm/codemirror/6.0.2.tgz",
+          "sourceAnchor": {
+            "commit": "76462c05acb10fe77e0f04edd7fcddfeb9987abd",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "f10c32f6f5fa3fb523ee62998a700cbd73337c25",
+            "manifestPath": "package.json",
+            "repository": "https://github.com/codemirror/basic-setup.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "crelt": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/crelt",
+          "preferredArchive": "console/editable/crelt/1.0.7.tar.gz",
+          "registryInput": "console/npm/crelt/1.0.7.tgz",
+          "sourceAnchor": {
+            "commit": "86f0f8a7ebc3a8655aa55c307e5f2d97c72c2d46",
+            "kind": "canonical-read-only-source-tree",
+            "manifestPath": "package.json",
+            "repository": "https://code.haverbeke.berlin/marijn/crelt.git",
+            "tree": "eba8d607877a162a83ea3859e821a84ca4285ef6"
+          },
+          "status": "independently-verified-exact-editable-source-is-stock-input",
+          "stockNpmInput": {
+            "bytes": 951,
+            "path": "index.js",
+            "sha256": "924800defa2bf95a0bfd16dde589ecebbcd9e36b03635274da84968c77a3721e"
+          }
+        },
+        "date-fns": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/date-fns",
+          "registryInput": "console/npm/date-fns/2.30.0.tgz",
+          "sourceAnchor": {
+            "commit": "524b5c48e1d2064bc075e7a6d75b942fd8952139",
+            "expectedPackageVersion": "2.30.0",
+            "kind": "matchingPublishTagVersionPlaceholder",
+            "manifestGitBlob": "32ebffa2e86571ee944e4ce71fb52a513a623f77",
+            "manifestPath": "package.json",
+            "observedManifestVersion": "DON'T CHANGE; IT'S SET AUTOMATICALLY DURING DEPLOYMENT; ALSO, USE YARN FOR DEVELOPMENT",
+            "repository": "https://github.com/date-fns/date-fns.git",
+            "sourceManifestDeclaration": "MIT",
+            "tag": "v2.30.0"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "dom-helpers": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/dom-helpers",
+          "registryInput": "console/npm/dom-helpers/5.2.1.tgz",
+          "sourceAnchor": {
+            "commit": "06310089836557a0affb1eeed65d175aadcb22db",
+            "expectedPackageVersion": "5.2.1",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "850c6b93fb9b596105f6735957554a69eca6cb00",
+            "manifestPath": "package.json",
+            "observedManifestVersion": "5.2.1",
+            "repository": "https://github.com/react-bootstrap/dom-helpers.git",
+            "sourceManifestDeclaration": "MIT",
+            "tag": "v5.2.1"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "intl-messageformat": {
+          "declaredLicense": "BSD-3-Clause",
+          "modulePath": "node_modules/intl-messageformat",
+          "registryInput": "console/npm/intl-messageformat/10.7.18.tgz",
+          "sourceAnchor": {
+            "commit": "8c196f3c1908964b92f6035e0de3c746c0d22753",
+            "kind": "alternateOfficialReleaseTagManifestMatch",
+            "manifestGitBlob": "d879d46d3287680122deffdec6bed7d0e5902833",
+            "manifestPath": "packages/intl-messageformat/package.json",
+            "repository": "https://github.com/formatjs/formatjs.git",
+            "tag": "intl-messageformat@10.7.18"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "prop-types": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/prop-types",
+          "registryInput": "console/npm/prop-types/15.8.1.tgz",
+          "sourceAnchor": {
+            "commit": "70330a4430ba74467b41b8b4aa8c97a4814327a9",
+            "kind": "exact-canonical-files-match",
+            "manifestPath": "package.json",
+            "repository": "https://github.com/meta/prop-types.git"
+          },
+          "status": "same-three-input-files-and-original-license-in-registry; none attributed to output"
+        },
+        "react": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/react",
+          "registryInput": "console/npm/react/19.3.1.tgz",
+          "sourceAnchor": {
+            "commit": "61aa00df822d0eb76d0362eb8b6fdd3527693efe",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "a54466ac99a0d350b71fdd6d4f249c41c0d55ea9",
+            "manifestPath": "packages/react/package.json",
+            "repository": "https://github.com/react/react.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "react-dom": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/react-dom",
+          "registryInput": "console/npm/react-dom/19.3.1.tgz",
+          "sourceAnchor": {
+            "commit": "61aa00df822d0eb76d0362eb8b6fdd3527693efe",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "245d039739bc1954cff73bc8284fc595d5b09586",
+            "manifestPath": "packages/react-dom/package.json",
+            "repository": "https://github.com/react/react.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "react-is": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/react-is",
+          "registryInput": "console/npm/react-is/18.3.1.tgz",
+          "sourceAnchor": {
+            "commit": "f1338f8080abd1386454a10bbf93d67bfe37ce85",
+            "kind": "alternateOfficialReleaseTagManifestMatch",
+            "manifestGitBlob": "224bf29ed9a7292ee57cd465a2a9cf23c8a52233",
+            "manifestPath": "packages/react-is/package.json",
+            "repository": "https://github.com/react/react.git",
+            "tag": "v18.3.1"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "react-transition-group": {
+          "declaredLicense": "BSD-3-Clause",
+          "modulePath": "node_modules/react-transition-group",
+          "registryInput": "console/npm/react-transition-group/4.4.5.tgz",
+          "sourceAnchor": {
+            "commit": "4cb51a9be0ebf508cb8f6506452097f7ebb874fe",
+            "expectedPackageVersion": "4.4.5",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "72a435e098224c35cc3ddab15d79ef105c86295d",
+            "manifestPath": "package.json",
+            "observedManifestVersion": "4.4.5",
+            "repository": "https://github.com/reactjs/react-transition-group.git",
+            "sourceManifestDeclaration": "BSD-3-Clause",
+            "tag": "v4.4.5"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "scheduler": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/scheduler",
+          "registryInput": "console/npm/scheduler/0.28.0.tgz",
+          "sourceAnchor": {
+            "commit": "1d34f91dfde6bba84d08b683aaba164c7194dacb",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "e6fb0c375c2ccf90de389c1c695ccfffaafcd77e",
+            "manifestPath": "packages/scheduler/package.json",
+            "repository": "https://github.com/react/react.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "style-mod": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/style-mod",
+          "preferredArchive": "console/editable/style-mod/4.1.4.tar.gz",
+          "registryInput": "console/npm/style-mod/4.1.4.tgz",
+          "sourceAnchor": {
+            "commit": "c90c6b05cb22b55eeaab6de045ad1b55a0275e6c",
+            "kind": "canonical-read-only-source-tree",
+            "manifestPath": "package.json",
+            "repository": "https://code.haverbeke.berlin/marijn/style-mod.git",
+            "tree": "69b9ef2232bcdc7df646042214565d7b5eb441b5"
+          },
+          "status": "independently-verified-exact-editable-source-is-stock-input",
+          "stockNpmInput": {
+            "bytes": 7042,
+            "path": "src/style-mod.js",
+            "sha256": "4bd6b34edda52f362553d33df7e3a10f31fbdc0c95125aabec89c4de6be80b0a"
+          }
+        },
+        "tslib": {
+          "declaredLicense": "0BSD",
+          "modulePath": "node_modules/tslib",
+          "registryInput": "console/npm/tslib/2.9.1.tgz",
+          "sourceAnchor": {
+            "commit": "f16778939f07f107f3caa52db371f0a853a96708",
+            "expectedPackageVersion": "2.9.1",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "9099624504be33dd44d1b9283e256393da4475b8",
+            "manifestPath": "package.json",
+            "observedManifestVersion": "2.9.1",
+            "repository": "https://github.com/microsoft/tslib.git",
+            "sourceManifestDeclaration": "0BSD",
+            "tag": "v2.9.1"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "w3c-keyname": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/w3c-keyname",
+          "registryInput": "console/npm/w3c-keyname/2.2.8.tgz",
+          "sourceAnchor": {
+            "commit": "5ea93b04bb62230c7de4165e3a9b5c840f05cd44",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "eb858fb81849157656715dc5c6a1832d866ef644",
+            "manifestPath": "package.json",
+            "repository": "https://github.com/marijnh/w3c-keyname.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        }
+      },
+      "requiredDisposition": "Do not infer corresponding editable source from npm SRI alone; shipping registry inputs reproduces stock console, then review actual inlined data and attributable source origins separately.",
+      "roles": {
+        "install-closure-not-metafile": 23,
+        "metafile-loaded-contributed": 36,
+        "metafile-loaded-zero-attribution": 4
+      },
+      "zeroAttributedLoadedPaths": [
+        "node_modules/@codemirror/streamparser",
+        "node_modules/date-fns",
+        "node_modules/dom-helpers",
+        "node_modules/prop-types"
+      ]
+    },
+    "go": {
+      "goModProxyOfflineRule": "Derive exact .mod bytes from original checked ZIP member; do not repeat those 16 files in source pack.",
+      "goSumSha256": "69ffd08828be7b912d093bf64e7a263d34d554f9af0ceeecad275f12ee2a6d91",
+      "graphOnlyPolicy": "Not linked and no independent exact .info proof for these two: do not assert they enter the runtime closure. If Go's real closed build requires them, pin the exact proxy sidecars then rerun; do not stage unrelated module ZIPs blindly.",
+      "graphOnlySumRows": {
+        "golang.org/x/sys@v0.44.0": "h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=",
+        "golang.org/x/text@v0.36.0": "h1:NIdBknypM8iqVmPiuco0Dh6P5Jcdk8lJL0CUebqK164="
+      },
+      "languageVersion": "go1.26.12",
+      "linked": {
+        "github.com/beevik/etree@v1.8.1": {
+          "goMod": {
+            "bytes": 42,
+            "sha256": "d6ef3c5b848000d76a8826c9be4e00aebf8982df4ef859ffcd9326fe63ec4e7f"
+          },
+          "goModH1": "h1:bh4zJxiIr62SOf9pRzN7UUYaEDa9HEKafK25+sLc0Gc=",
+          "goModZipMember": "github.com/beevik/etree@v1.8.1/go.mod",
+          "info": "go/proxy-info/github.com/beevik/etree/@v/v1.8.1.info",
+          "moduleH1": "h1:MchsAnqPGCGsfQezhwcouHPlAHlcAOqWpyCVZoyWfjU=",
+          "proxyModPath": "github.com/beevik/etree/@v/v1.8.1.mod",
+          "zip": "go/modules/github.com/beevik/etree@v1.8.1.zip"
+        },
+        "github.com/corazawaf/libinjection-go@v0.3.5": {
+          "goMod": {
+            "bytes": 55,
+            "sha256": "1e194ba80df8349c925902d24b011960d877c40c19e08c15334d910429691193"
+          },
+          "goModH1": "h1:Ik/+w3UmTWH9yn366RgS9D95K3y7Atb5m/H/gXzzPCk=",
+          "goModZipMember": "github.com/corazawaf/libinjection-go@v0.3.5/go.mod",
+          "info": "go/proxy-info/github.com/corazawaf/libinjection-go/@v/v0.3.5.info",
+          "moduleH1": "h1:Zj2AAAKnaRtoLCXYqmc/wzCVAVXxe81UpF5JblL4WQA=",
+          "proxyModPath": "github.com/corazawaf/libinjection-go/@v/v0.3.5.mod",
+          "zip": "go/modules/github.com/corazawaf/libinjection-go@v0.3.5.zip"
+        },
+        "github.com/crewjam/saml@v0.6.3": {
+          "goMod": {
+            "bytes": 313,
+            "sha256": "4365373cba62d38e3453405b9c0a5a4286b4b28dc8fb33191847756f0f06a406"
+          },
+          "goModH1": "h1:7H5d46arM5wE5h/KXGIXFFEKq1Rv1H8jiwxzRUfQ3Ys=",
+          "goModZipMember": "github.com/crewjam/saml@v0.6.3/go.mod",
+          "info": "go/proxy-info/github.com/crewjam/saml/@v/v0.6.3.info",
+          "moduleH1": "h1:Hs1bP4ttHUsmFuBmCUJr/lwmLbnwey17PQyeouolad0=",
+          "proxyModPath": "github.com/crewjam/saml/@v/v0.6.3.mod",
+          "zip": "go/modules/github.com/crewjam/saml@v0.6.3.zip"
+        },
+        "github.com/golang-jwt/jwt/v5@v5.3.1": {
+          "goMod": {
+            "bytes": 45,
+            "sha256": "ce98fa479154259db056ded8254a6ae9c66f2b42e613e76ba0f026699b5e542f"
+          },
+          "goModH1": "h1:fxCRLWMO43lRc8nhHWY6LGqRcf+1gQWArsqaEUEa5bE=",
+          "goModZipMember": "github.com/golang-jwt/jwt/v5@v5.3.1/go.mod",
+          "info": "go/proxy-info/github.com/golang-jwt/jwt/v5/@v/v5.3.1.info",
+          "moduleH1": "h1:kYf81DTWFe7t+1VvL7eS+jKFVWaUnK9cB1qbwn63YCY=",
+          "proxyModPath": "github.com/golang-jwt/jwt/v5/@v/v5.3.1.mod",
+          "zip": "go/modules/github.com/golang-jwt/jwt/v5@v5.3.1.zip"
+        },
+        "github.com/google/btree@v1.1.2": {
+          "goMod": {
+            "bytes": 629,
+            "sha256": "671a2227c5628cbb94ce027ab4232858c4f0dd0cbb98aaa83d7a265d7ec194d7"
+          },
+          "goModH1": "h1:qOPhT0dTNdNzV6Z/lhRX0YXUafgPLFUh+gZMl761Gm4=",
+          "goModZipMember": "github.com/google/btree@v1.1.2/go.mod",
+          "info": "go/proxy-info/github.com/google/btree/@v/v1.1.2.info",
+          "moduleH1": "h1:xf4v41cLI2Z6FxbKm+8Bu+m8ifhj15JuZ9sa0jZCMUU=",
+          "proxyModPath": "github.com/google/btree/@v/v1.1.2.mod",
+          "zip": "go/modules/github.com/google/btree@v1.1.2.zip"
+        },
+        "github.com/jonboulle/clockwork@v0.5.0": {
+          "goMod": {
+            "bytes": 47,
+            "sha256": "f5f7bcd6c0a32729a1e5bbb2ad34253a6c9eb12d27463dff1bfee0fd7b53c32f"
+          },
+          "goModH1": "h1:3mZlmanh0g2NDKO5TWZVJAfofYk64M7XN3SzBPjZF60=",
+          "goModZipMember": "github.com/jonboulle/clockwork@v0.5.0/go.mod",
+          "info": "go/proxy-info/github.com/jonboulle/clockwork/@v/v0.5.0.info",
+          "moduleH1": "h1:Hyh9A8u51kptdkR+cqRpT1EebBwTn1oK9YfGYbdFz6I=",
+          "proxyModPath": "github.com/jonboulle/clockwork/@v/v0.5.0.mod",
+          "zip": "go/modules/github.com/jonboulle/clockwork@v0.5.0.zip"
+        },
+        "github.com/ncruces/go-sqlite3@v0.30.0": {
+          "goMod": {
+            "bytes": 652,
+            "sha256": "34a62965b8df20a7069adc2d5881982a8312f04d13e8ee8eea98207ddf92e7b5"
+          },
+          "goModH1": "h1:6mcRKUuA9qvAo7PcQU+wwcT2j/qGimg1qXO/pmj8Ryk=",
+          "goModZipMember": "github.com/ncruces/go-sqlite3@v0.30.0/go.mod",
+          "info": "go/proxy-info/github.com/ncruces/go-sqlite3/@v/v0.30.0.info",
+          "moduleH1": "h1:EcoP5wtm8lRfRGQmOI782t/matUvzpqI3om9rTDngQ8=",
+          "proxyModPath": "github.com/ncruces/go-sqlite3/@v/v0.30.0.mod",
+          "zip": "go/modules/github.com/ncruces/go-sqlite3@v0.30.0.zip"
+        },
+        "github.com/ncruces/julianday@v1.0.0": {
+          "goMod": {
+            "bytes": 45,
+            "sha256": "59aaafe38567d1f3d09ab7885ef06519e52d6008bfd74d3ecb108010854e1940"
+          },
+          "goModH1": "h1:Dusn2KvZrrovOMJuOt0TNXL6tB7U2E8kvza5fFc9G7g=",
+          "goModZipMember": "github.com/ncruces/julianday@v1.0.0/go.mod",
+          "info": "go/proxy-info/github.com/ncruces/julianday/@v/v1.0.0.info",
+          "moduleH1": "h1:fH0OKwa7NWvniGQtxdJRxAgkBMolni2BjDHaWTxqt7M=",
+          "proxyModPath": "github.com/ncruces/julianday/@v/v1.0.0.mod",
+          "zip": "go/modules/github.com/ncruces/julianday@v1.0.0.zip"
+        },
+        "github.com/russellhaering/goxmldsig@v1.6.1": {
+          "goMod": {
+            "bytes": 429,
+            "sha256": "a9cbe0382727166ac22b173e3df1e45a0d2e7abd896b44a00a4621326e141720"
+          },
+          "goModH1": "h1:haZkRcLs9W/Xp989fIjP3BrTdbFQveRF0QNZSYoH09w=",
+          "goModZipMember": "github.com/russellhaering/goxmldsig@v1.6.1/go.mod",
+          "info": "go/proxy-info/github.com/russellhaering/goxmldsig/@v/v1.6.1.info",
+          "moduleH1": "h1:SB7R5ttvrGIDB2juJAK/i7DQ2Ivr7agG+ohfNJjwyYU=",
+          "proxyModPath": "github.com/russellhaering/goxmldsig/@v/v1.6.1.mod",
+          "zip": "go/modules/github.com/russellhaering/goxmldsig@v1.6.1.zip"
+        },
+        "github.com/tetratelabs/wazero@v1.9.0": {
+          "goMod": {
+            "bytes": 295,
+            "sha256": "1e1380f7fcffc221dd29d1b0a1e36fb67acb6d100bde024b6b828dd6cb4895cb"
+          },
+          "goModH1": "h1:TSbcXCfFP0L2FGkRPxHphadXPjo1T6W+CseNNY7EkjM=",
+          "goModZipMember": "github.com/tetratelabs/wazero@v1.9.0/go.mod",
+          "info": "go/proxy-info/github.com/tetratelabs/wazero/@v/v1.9.0.info",
+          "moduleH1": "h1:IcZ56OuxrtaEz8UYNRHBrUa9bYeX9oVY93KspZZBf/I=",
+          "proxyModPath": "github.com/tetratelabs/wazero/@v/v1.9.0.mod",
+          "zip": "go/modules/github.com/tetratelabs/wazero@v1.9.0.zip"
+        },
+        "go.yaml.in/yaml/v3@v3.0.6": {
+          "goMod": {
+            "bytes": 275,
+            "sha256": "4bf9de8891d4d71507d92568022f8241fb828d8d0a6c9204c130bf030f3e3b2f"
+          },
+          "goModH1": "h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=",
+          "goModZipMember": "go.yaml.in/yaml/v3@v3.0.6/go.mod",
+          "info": "go/proxy-info/go.yaml.in/yaml/v3/@v/v3.0.6.info",
+          "moduleH1": "h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=",
+          "proxyModPath": "go.yaml.in/yaml/v3/@v/v3.0.6.mod",
+          "zip": "go/modules/go.yaml.in/yaml/v3@v3.0.6.zip"
+        },
+        "golang.org/x/crypto@v0.55.0": {
+          "goMod": {
+            "bytes": 192,
+            "sha256": "5eae01dcf016744fb3c97f482ee226dbf9ee780e2faf2890d5b3b37840fbd168"
+          },
+          "goModH1": "h1:uq0V9dE/fzQuJtbnL+2EhWOE63vo164FY8xqEnV9xis=",
+          "goModZipMember": "golang.org/x/crypto@v0.55.0/go.mod",
+          "info": "go/proxy-info/golang.org/x/crypto/@v/v0.55.0.info",
+          "moduleH1": "h1:+KWHjbgOaAQ66dh/YlkZKHlz9ZUlq61AFirAR9ntP8M=",
+          "proxyModPath": "golang.org/x/crypto/@v/v0.55.0.mod",
+          "zip": "go/modules/golang.org/x/crypto@v0.55.0.zip"
+        },
+        "golang.org/x/exp@v0.0.0-20250711185948-6ae5c78190dc": {
+          "goMod": {
+            "bytes": 310,
+            "sha256": "6c744305a5aaff56b64f371454dd10b5f3c8987cddc7d1df162af8e95ff90f3d"
+          },
+          "goModH1": "h1:A+z0yzpGtvnG90cToK5n2tu8UJVP2XUATh+r+sfOOOc=",
+          "goModZipMember": "golang.org/x/exp@v0.0.0-20250711185948-6ae5c78190dc/go.mod",
+          "info": "go/proxy-info/golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.info",
+          "moduleH1": "h1:TS73t7x3KarrNd5qAipmspBDS1rkMcgVG/fS1aRb4Rc=",
+          "proxyModPath": "golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.mod",
+          "zip": "go/modules/golang.org/x/exp@v0.0.0-20250711185948-6ae5c78190dc.zip"
+        },
+        "golang.org/x/sys@v0.47.0": {
+          "goMod": {
+            "bytes": 35,
+            "sha256": "57f4393ea18d5446a12363b35c23a616d843fa1669c7121a70a2bc3a9677d665"
+          },
+          "goModH1": "h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=",
+          "goModZipMember": "golang.org/x/sys@v0.47.0/go.mod",
+          "info": "go/proxy-info/golang.org/x/sys/@v/v0.47.0.info",
+          "moduleH1": "h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=",
+          "proxyModPath": "golang.org/x/sys/@v/v0.47.0.mod",
+          "zip": "go/modules/golang.org/x/sys@v0.47.0.zip"
+        },
+        "golang.org/x/time@v0.15.0": {
+          "goMod": {
+            "bytes": 36,
+            "sha256": "6149b2491c92f67545fc5da0083a791e369b3f99670d30f52bde0604c48c9e69"
+          },
+          "goModH1": "h1:Y4YMaQmXwGQZoFaVFk4YpCt4FLQMYKZe9oeV/f4MSno=",
+          "goModZipMember": "golang.org/x/time@v0.15.0/go.mod",
+          "info": "go/proxy-info/golang.org/x/time/@v/v0.15.0.info",
+          "moduleH1": "h1:bbrp8t3bGUeFOx08pvsMYRTCVSMk89u4tKbNOZbp88U=",
+          "proxyModPath": "golang.org/x/time/@v/v0.15.0.mod",
+          "zip": "go/modules/golang.org/x/time@v0.15.0.zip"
+        },
+        "gvisor.dev/gvisor@v0.0.0-20260909235104-1db01ca840f4": {
+          "goMod": {
+            "bytes": 6142,
+            "sha256": "2003903d9f23d5bcc09493b6e3178f3224fbdad74ba12e3adf3699637285120c"
+          },
+          "goModH1": "h1:8aLQqUBHDH8fY5y60lzmwDpMMbQCcT3EBfoSwhfaGCY=",
+          "goModZipMember": "gvisor.dev/gvisor@v0.0.0-20260909235104-1db01ca840f4/go.mod",
+          "info": "go/proxy-info/gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.info",
+          "moduleH1": "h1:IyKvejmukmnokiyneuLVIMiFYlnRJEy2cceShDCA/3Y=",
+          "proxyModPath": "gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.mod",
+          "zip": "go/modules/gvisor.dev/gvisor@v0.0.0-20260909235104-1db01ca840f4.zip"
+        }
+      },
+      "rights": "Retain every listed module LICENSE/NOTICE and upstream go/LICENSE, go/PATENTS and runtime vendor notices present in official source; perform independent runtime notice review."
+    },
+    "sqlite": {
+      "archiveLinkCount": 44,
+      "linkMapSha256": "8ef0d09a91917aac44d447dd2d314dc89da2e8b03992d81583f63214a6728b42",
+      "notes": "Reviewed ncruces Go ZIP already contains patches and original generator; no extra ncruces tree archive or second WASM binary. Retain official SQLite distribution + exact eight ext/misc files. Use same source/tool bytes and compare again within final exact Simulator ELF without running it.",
+      "onlyArchive": "libc.a",
+      "originalNcrucesCommit": "6d92aa16efb11ad07a8e8a5bf60e8247677aa3f5",
+      "originalNcrucesTree": "980a06c38d68d7b7c15f0855c12bd74d5184e75e",
+      "recipeDigests": {
+        "embed/build.sh": "247cde63a0a1bfe6705034da987e90b9e0756a50eb438fe1312f2147a43ed7af",
+        "embed/exports.txt": "980063341bde5aa6df659350420d386850ee20d6a8eb016ce3d0030933d16727",
+        "sqlite3/busy_timeout.patch": "ba1e3e8fb9cfdc6f7fc894eb430c7c8d1ddb99324d5175a6adaf520a5124609a",
+        "sqlite3/download.sh": "9730dde58a4dc9dd7a14979cb6ca9151021ca9322ab4ecb2908f15e5d158702b",
+        "sqlite3/main.c": "047be8267dd53ca603e6aeb77f8fadc50ec16aa75b5260506f596a78e1a81657",
+        "sqlite3/sqlite_opt.h": "417be8a1ce99db6547ea435d3539eae4361c3107e7274eabc91844f57447fb47",
+        "sqlite3/tools.sh": "4aeff4b928cd7c3c4362e839dfc844358c78a6e957b3bf641005cf5f7beaa366",
+        "sqlite3/vfs_find.patch": "50ad29264c72c6155b4f47400651364ab9092f2b56211765e890ba4f8f4c2bd7"
+      },
+      "replayPatchOrder": [
+        "sqlite3/busy_timeout.patch",
+        "sqlite3/vfs_find.patch"
+      ],
+      "scope": "Observed linked archive members; does not enumerate standalone CRT/start objects or final post-optimization compiled code by itself.",
+      "upstreamJob": {
+        "job": 154082088285,
+        "run": 49987234171,
+        "twoRuns": "ordinary exact build and link-map instrumentation both bit-identical"
+      },
+      "wasm": {
+        "bytes": 1411584,
+        "sha256": "e0f1c0053503efb82c5e9df1ccfc4a7d6d5c51beac54b9ad9aed27e22e320a81"
+      }
+    }
+  },
+  "format": 1,
+  "gitArchiveRecipes": {
+    "@codemirror/commands": {
+      "archive": {
+        "bytes": 34094,
+        "command": "git -c tar.umask=0022 archive --format=tar --prefix=source/ COMMIT | gzip -n -6",
+        "prefix": "source/",
+        "sha256": "9beb3999fa4c7cfbedc1a34b9f7cb23776faf7ec82e7ce925852fe5373844812"
+      },
+      "commit": "5d2ddbbf485a7e8b17c69cf58ebaebf8e375036c",
+      "entry": {
+        "path": "src/commands.ts",
+        "sha256": "ab89b071a7153b15adf1cbe1e32c214235f23f48a5e70ae78a5de6c7a9b84df9"
+      },
+      "job": 154124595124,
+      "manifest": {
+        "devDependencies": {
+          "@codemirror/buildhelper": "^1.0.0",
+          "@codemirror/lang-javascript": "^6.0.0"
+        },
+        "license": "MIT",
+        "name": "@codemirror/commands",
+        "scripts": {
+          "prepare": "cm-buildhelper src/commands.ts",
+          "test": "cm-runtests"
+        },
+        "version": "6.11.1"
+      },
+      "notice": {
+        "path": "LICENSE",
+        "sha256": "05c6130cda97e7600ca91427a41e8a065efcf82365fc0293e7de80faec494c07"
+      },
+      "repo": "https://code.haverbeke.berlin/codemirror/commands.git",
+      "run": 50000272310,
+      "tree": "663508be8e2a1cc370bd24d5e0de9d6544ee5ee4"
+    },
+    "@codemirror/lint": {
+      "archive": {
+        "bytes": 15837,
+        "command": "git -c tar.umask=0022 archive --format=tar --prefix=source/ COMMIT | gzip -n -6",
+        "prefix": "source/",
+        "sha256": "0c05d4044363a7d6987e34097741fd933cc8a24812489a92e2b93a2615368603"
+      },
+      "commit": "dc7cf103c2f7730b93c52d7350955c43bbb58f66",
+      "entry": {
+        "path": "src/lint.ts",
+        "sha256": "30d546782f9250867ea924c258173459af86194b975c153179a19e716172b0ae"
+      },
+      "job": 154124595071,
+      "manifest": {
+        "devDependencies": {
+          "@codemirror/buildhelper": "^1.0.0"
+        },
+        "license": "MIT",
+        "name": "@codemirror/lint",
+        "scripts": {
+          "prepare": "cm-buildhelper src/lint.ts",
+          "test": "cm-runtests"
+        },
+        "version": "6.9.7"
+      },
+      "notice": {
+        "path": "LICENSE",
+        "sha256": "05c6130cda97e7600ca91427a41e8a065efcf82365fc0293e7de80faec494c07"
+      },
+      "repo": "https://code.haverbeke.berlin/codemirror/lint.git",
+      "run": 50000272310,
+      "tree": "c3c58371e9c649e648fa2eee965c15be237af30f"
+    },
+    "@codemirror/search": {
+      "archive": {
+        "bytes": 21141,
+        "command": "git -c tar.umask=0022 archive --format=tar --prefix=source/ COMMIT | gzip -n -6",
+        "prefix": "source/",
+        "sha256": "452520b7784f741b36fd2e1504f59aa5e7661e9e26eba5754cfaa9b41759b796"
+      },
+      "commit": "4437667eaa9badaba21f151bfc0db8494de0fb81",
+      "entry": {
+        "path": "src/search.ts",
+        "sha256": "0e2a374243686238745e7b2b11d7e5730a0b6cd6f10a513778896fc00c304cb5"
+      },
+      "job": 154124595064,
+      "manifest": {
+        "devDependencies": {
+          "@codemirror/buildhelper": "^1.0.0"
+        },
+        "license": "MIT",
+        "name": "@codemirror/search",
+        "scripts": {
+          "prepare": "cm-buildhelper src/search.ts",
+          "test": "cm-runtests"
+        },
+        "version": "6.7.2"
+      },
+      "notice": {
+        "path": "LICENSE",
+        "sha256": "05c6130cda97e7600ca91427a41e8a065efcf82365fc0293e7de80faec494c07"
+      },
+      "repo": "https://code.haverbeke.berlin/codemirror/search.git",
+      "run": 50000272310,
+      "tree": "df4b8153d11d4e451f94c08968e329051ce8a4ed"
+    },
+    "@codemirror/state": {
+      "archive": {
+        "bytes": 62288,
+        "command": "git -c tar.umask=0022 archive --format=tar --prefix=source/ COMMIT | gzip -n -6",
+        "prefix": "source/",
+        "sha256": "2a33d78358ec7f97dc9bed3b7874f3bef5a7682301133a11f80ec980f520ec35"
+      },
+      "commit": "651084c8a322b3a19b2bb3e00eee7d4a61d641af",
+      "entry": {
+        "path": "src/index.ts",
+        "sha256": "accc411f192c58338ff93fde5b46034672c8a5eb2b0e417eb10827a90de0060f"
+      },
+      "job": 154124594720,
+      "manifest": {
+        "devDependencies": {
+          "@codemirror/buildhelper": "^1.0.0"
+        },
+        "license": "MIT",
+        "name": "@codemirror/state",
+        "scripts": {
+          "prepare": "cm-buildhelper src/index.ts",
+          "test": "cm-runtests"
+        },
+        "version": "6.7.6"
+      },
+      "notice": {
+        "path": "LICENSE",
+        "sha256": "05c6130cda97e7600ca91427a41e8a065efcf82365fc0293e7de80faec494c07"
+      },
+      "repo": "https://code.haverbeke.berlin/codemirror/state.git",
+      "run": 50000272310,
+      "tree": "d944da750794ace7011b71157aa3af29c3d8c442"
+    },
+    "@lezer/python": {
+      "archive": {
+        "bytes": 13249,
+        "command": "git -c tar.umask=0022 archive --format=tar --prefix=source/ COMMIT | gzip -n -6",
+        "prefix": "source/",
+        "sha256": "87efda5b693d10aa70f881a9ec0d623998d34e5d0730e3378663c868dc4b766b"
+      },
+      "commit": "618b4614b865777a012de28944bae6655383c393",
+      "entry": {
+        "path": "src/python.grammar",
+        "sha256": "59fe8e50b466039785f8ae28e0a19c9c8d3aceb9def38c7ce5dcff8e0c0e0592"
+      },
+      "job": 154124595121,
+      "manifest": {
+        "devDependencies": {
+          "@lezer/generator": "^1.0.0",
+          "@rollup/plugin-node-resolve": "^9.0.0",
+          "mocha": "^10.2.0",
+          "rollup": "^2.52.2"
+        },
+        "license": "MIT",
+        "name": "@lezer/python",
+        "scripts": {
+          "build": "lezer-generator src/python.grammar -o src/parser && rollup -c",
+          "build-debug": "lezer-generator src/python.grammar --names -o src/parser && rollup -c",
+          "prepare": "npm run build",
+          "test": "mocha test/test-*.js"
+        },
+        "version": "1.1.19"
+      },
+      "notice": {
+        "path": "LICENSE",
+        "sha256": "54bd812a6d334e0c438b78a43cea74b67e882739fd3450115ddc7c52be5706c1"
+      },
+      "repo": "https://code.haverbeke.berlin/lezer/python.git",
+      "run": 50000272310,
+      "tree": "4a2e5708916f0ef6b15ef2d25de6cd1ba87eb407"
+    },
+    "@marijn/find-cluster-break": {
+      "archive": {
+        "bytes": 5043,
+        "command": "git -c tar.umask=0022 archive --format=tar --prefix=source/ COMMIT | gzip -n -6",
+        "prefix": "source/",
+        "sha256": "803ec67794b1ea41ff325e3d86703ecb22fa46cb6e98c0981a3aaf44df95486b"
+      },
+      "commit": "098961685c964055851434a40cbffb815057cc06",
+      "entry": {
+        "path": "src/index.js",
+        "sha256": "4e9e441fac9db54e09e4e3b1cb0b0393da207ebe943f2ff9efc577821fc03751"
+      },
+      "job": 154124595074,
+      "manifest": {
+        "devDependencies": {
+          "mocha": "^10.7.3",
+          "rollup": "^4.28.1"
+        },
+        "license": "MIT",
+        "name": "@marijn/find-cluster-break",
+        "scripts": {
+          "prepare": "rollup -c",
+          "test": "mocha test/*.js"
+        },
+        "version": "1.0.4"
+      },
+      "notice": {
+        "path": "LICENSE",
+        "sha256": "9360b00fdd091f05c783b568bdd46c679c41b72415599252de98949462ea1acb"
+      },
+      "repo": "https://code.haverbeke.berlin/marijn/find-cluster-break.git",
+      "run": 50000272310,
+      "tree": "d26bb597e50772d2192f5e5c4bb5ebd33c193477"
+    },
+    "crelt": {
+      "archive": {
+        "bytes": 2461,
+        "command": "git -c tar.umask=0022 archive --format=tar --prefix=source/ COMMIT | gzip -n -6",
+        "prefix": "source/",
+        "sha256": "979ef6724df1dfe0881265e11ea89acc0d09ef420fe9b9b59df72a6fcb564692"
+      },
+      "commit": "86f0f8a7ebc3a8655aa55c307e5f2d97c72c2d46",
+      "entry": {
+        "path": "index.js",
+        "sha256": "924800defa2bf95a0bfd16dde589ecebbcd9e36b03635274da84968c77a3721e"
+      },
+      "job": 154124595046,
+      "manifest": {
+        "devDependencies": {
+          "rollup": "^2.0.5",
+          "rollup-plugin-copy": "^3.4.0"
+        },
+        "license": "MIT",
+        "name": "crelt",
+        "scripts": {
+          "prepare": "rollup -c"
+        },
+        "version": "1.0.7"
+      },
+      "notice": {
+        "path": "LICENSE",
+        "sha256": "23852ebf6aef7fadffc92514b3c5df163a8651f2c3ed0dbb494cb49d93bd5de5"
+      },
+      "repo": "https://code.haverbeke.berlin/marijn/crelt.git",
+      "run": 50000272310,
+      "tree": "eba8d607877a162a83ea3859e821a84ca4285ef6"
+    },
+    "style-mod": {
+      "archive": {
+        "bytes": 6091,
+        "command": "git -c tar.umask=0022 archive --format=tar --prefix=source/ COMMIT | gzip -n -6",
+        "prefix": "source/",
+        "sha256": "a8c8e85eeb8ae79856eac24b3929f1eecf8de2193586e28ea6a1c0eff0c53312"
+      },
+      "commit": "c90c6b05cb22b55eeaab6de045ad1b55a0275e6c",
+      "entry": {
+        "path": "src/style-mod.js",
+        "sha256": "4bd6b34edda52f362553d33df7e3a10f31fbdc0c95125aabec89c4de6be80b0a"
+      },
+      "job": 154124595173,
+      "manifest": {
+        "devDependencies": {
+          "buble": "^0.20.0",
+          "builddocs": "^0.3.2",
+          "ist": "^1.1.1",
+          "mocha": "^7.2.0"
+        },
+        "license": "MIT",
+        "name": "style-mod",
+        "scripts": {
+          "build": "mkdir -p dist; buble --no modules src/style-mod.js | sed -e 's/export var StyleModule/var StyleModule = exports.StyleModule/' > dist/style-mod.cjs; cp src/style-mod.d.ts dist/style-mod.d.cts",
+          "build-readme": "builddocs --name style-mod --main src/README.md --format markdown src/*.js > README.md",
+          "prepare": "npm run build && npm run build-readme",
+          "test": "npm run build && mocha test/test-*.js"
+        },
+        "version": "4.1.4"
+      },
+      "notice": {
+        "path": "LICENSE",
+        "sha256": "cb4474e26547397169061d3586c00022cda5330a1b64fa13e872319f3b63aff1"
+      },
+      "repo": "https://code.haverbeke.berlin/marijn/style-mod.git",
+      "run": 50000272310,
+      "tree": "69b9ef2232bcdc7df646042214565d7b5eb441b5"
+    },
+    "wasi/source/wasi-definitions-59cbe140.tar.gz": {
+      "archive": {
+        "bytes": 161049,
+        "command": "git archive --format=tar --prefix=wasi-libc-3f7eb4c7/tools/wasi-headers/WASI/ COMMIT | gzip -n -9",
+        "sha256": "cced3d60dd67094a5e72fe691b6643cceb455ba01849a503bafe8929e643cefd"
+      },
+      "commit": "59cbe140561db52fc505555e859de884e0ee7f00",
+      "licensePaths": [
+        "tools/witx/LICENSE"
+      ],
+      "publicMeasurement": {
+        "artifactRetained": false,
+        "job": 154090710790,
+        "run": 49989887805
+      },
+      "repo": "https://github.com/WebAssembly/WASI.git",
+      "tree": "0226c54d6ae939698723f02f0eb5dc9f19147a02"
+    },
+    "wasi/source/wasi-libc-3f7eb4c7.tar.gz": {
+      "archive": {
+        "bytes": 1453308,
+        "command": "git archive --format=tar --prefix=wasi-libc-3f7eb4c7/ COMMIT | gzip -n -9",
+        "sha256": "5677ccaf58cc264d33f2d3959058166b8249647f4daad22982b9e560adb2f6b2"
+      },
+      "commit": "3f7eb4c7d6ede4dde3c4bffa6ed14e8d656fe93f",
+      "crtRecipeGitBlob": "ea4a84f8de6e475de2fd58d16eb4f88db3d8764b",
+      "crtRecipePath": "libc-bottom-half/crt/crt1-reactor.c",
+      "licensePaths": [
+        "LICENSE",
+        "LICENSE-APACHE",
+        "LICENSE-APACHE-LLVM",
+        "LICENSE-MIT",
+        "fts/musl-fts/COPYING",
+        "libc-bottom-half/cloudlibc/LICENSE",
+        "tools/wasi-headers/LICENSE"
+      ],
+      "nestedGitlink": {
+        "commit": "59cbe140561db52fc505555e859de884e0ee7f00",
+        "path": "tools/wasi-headers/WASI",
+        "sourceArchive": "wasi/source/wasi-definitions-59cbe140.tar.gz"
+      },
+      "publicMeasurement": {
+        "artifactRetained": false,
+        "job": 154090710790,
+        "run": 49989887805
+      },
+      "repo": "https://github.com/WebAssembly/wasi-libc.git",
+      "rootLicenseGitBlob": "d3e737899d93ea0794d8dd67eac9f6020bb105bf",
+      "tree": "81f09201c824c6d491b6bf0142f2418938192381"
+    }
+  },
+  "inputs": {
+    "console/data/unicode-13.0.0/PropList.txt": {
+      "bytes": 126063,
+      "gitBlob": "7d2f44c56fab8d8d787a0f70bc1518866d6f567c",
+      "kind": "console-preferred-data",
+      "licenseRef": "build-recipes.tar.gz!/console-notices/console-notice-sources.tar!/formatjs/unicode-13.0.0/original-2020-LICENSE",
+      "replayGroup": "console-editable",
+      "sha256": "485b5a3ed25dbf1f94dfa5a9b69d8b4550ffd0c33045ccc55ccfd7c80b2a40cf",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/845c658ed9b9acb64177a6f5ccab273f84d82457/unicodetools/data/ucd/13.0.0-Update/PropList.txt"
+    },
+    "console/data/unicode-13.0.0/UnicodeData.txt": {
+      "bytes": 1851767,
+      "gitBlob": "e22f967bbab8f2477a43533a334e21ebc0728eda",
+      "kind": "console-preferred-data",
+      "licenseRef": "build-recipes.tar.gz!/console-notices/console-notice-sources.tar!/formatjs/unicode-13.0.0/original-2020-LICENSE",
+      "replayGroup": "console-editable",
+      "sha256": "bdbffbbfc8ad4d3a6d01b5891510458f3d36f7170422af4ea2bed3211a73e8bb",
+      "url": "https://raw.githubusercontent.com/unicode-org/unicodetools/845c658ed9b9acb64177a6f5ccab273f84d82457/unicodetools/data/ucd/13.0.0-Update/UnicodeData.txt"
+    },
+    "console/editable/@codemirror/commands/6.11.1.tar.gz": {
+      "acquisition": "gitArchiveRecipes/@codemirror/commands",
+      "bytes": 34094,
+      "kind": "console-upstream-editable",
+      "replayGroup": "console-editable",
+      "sha256": "9beb3999fa4c7cfbedc1a34b9f7cb23776faf7ec82e7ce925852fe5373844812"
+    },
+    "console/editable/@codemirror/lint/6.9.7.tar.gz": {
+      "acquisition": "gitArchiveRecipes/@codemirror/lint",
+      "bytes": 15837,
+      "kind": "console-upstream-editable",
+      "replayGroup": "console-editable",
+      "sha256": "0c05d4044363a7d6987e34097741fd933cc8a24812489a92e2b93a2615368603"
+    },
+    "console/editable/@codemirror/search/6.7.2.tar.gz": {
+      "acquisition": "gitArchiveRecipes/@codemirror/search",
+      "bytes": 21141,
+      "kind": "console-upstream-editable",
+      "replayGroup": "console-editable",
+      "sha256": "452520b7784f741b36fd2e1504f59aa5e7661e9e26eba5754cfaa9b41759b796"
+    },
+    "console/editable/@codemirror/state/6.7.6.tar.gz": {
+      "acquisition": "gitArchiveRecipes/@codemirror/state",
+      "bytes": 62288,
+      "kind": "console-upstream-editable",
+      "replayGroup": "console-editable",
+      "sha256": "2a33d78358ec7f97dc9bed3b7874f3bef5a7682301133a11f80ec980f520ec35"
+    },
+    "console/editable/@lezer/python/1.1.19.tar.gz": {
+      "acquisition": "gitArchiveRecipes/@lezer/python",
+      "bytes": 13249,
+      "kind": "console-upstream-editable",
+      "replayGroup": "console-editable",
+      "sha256": "87efda5b693d10aa70f881a9ec0d623998d34e5d0730e3378663c868dc4b766b"
+    },
+    "console/editable/@marijn/find-cluster-break/1.0.4.tar.gz": {
+      "acquisition": "gitArchiveRecipes/@marijn/find-cluster-break",
+      "bytes": 5043,
+      "kind": "console-upstream-editable",
+      "replayGroup": "console-editable",
+      "sha256": "803ec67794b1ea41ff325e3d86703ecb22fa46cb6e98c0981a3aaf44df95486b"
+    },
+    "console/editable/crelt/1.0.7.tar.gz": {
+      "acquisition": "gitArchiveRecipes/crelt",
+      "bytes": 2461,
+      "kind": "console-upstream-editable",
+      "replayGroup": "console-editable",
+      "sha256": "979ef6724df1dfe0881265e11ea89acc0d09ef420fe9b9b59df72a6fcb564692"
+    },
+    "console/editable/style-mod/4.1.4.tar.gz": {
+      "acquisition": "gitArchiveRecipes/style-mod",
+      "bytes": 6091,
+      "kind": "console-upstream-editable",
+      "replayGroup": "console-editable",
+      "sha256": "a8c8e85eeb8ae79856eac24b3929f1eecf8de2193586e28ea6a1c0eff0c53312"
+    },
+    "console/npm/@babel/runtime/7.29.10.tgz": {
+      "bytes": 55269,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@babel/runtime/-/runtime-7.29.10.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "178671999a0973c5165e5cec57f49ff4d9dd055523962763a771af6bc7e439b1",
+      "sri": "sha512-NpugTzbKgGrNe45Ui32cN8vCFFMxVtP/9rtfwv0nP5FRDAjvYBxJcLVpYA9mr1jxP6cnIT7x9LUzuDTbWYYNRA==",
+      "version": "7.29.10"
+    },
+    "console/npm/@cloudscape-design/collection-hooks/1.0.110.tgz": {
+      "bytes": 19782,
+      "kind": "console-registry-input",
+      "npmLicense": "Apache-2.0",
+      "registry": "https://registry.npmjs.org/@cloudscape-design/collection-hooks/-/collection-hooks-1.0.110.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "86e9761b033c30d061dedf547f0ad845875a90e6388eee717e0fa477b286c4cb",
+      "sri": "sha512-aCESwWMRwYKDZmUIUZZAdiFKLm7qnweqCNVfC1ONMlEmjcmTsoIPqdLDUxF5rwTzM3Pytx5FyKVEpg+h6sz5Gw==",
+      "version": "1.0.110"
+    },
+    "console/npm/@cloudscape-design/component-toolkit/1.0.0-beta.192.tgz": {
+      "bytes": 68809,
+      "kind": "console-registry-input",
+      "npmLicense": "Apache-2.0",
+      "registry": "https://registry.npmjs.org/@cloudscape-design/component-toolkit/-/component-toolkit-1.0.0-beta.192.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "6566ed72bd787126170556a4ef8aa23e6399b1f4e32d4edcb895145de7fcebf7",
+      "sri": "sha512-gf/sXo6Cwv+OvmxvnXcLKQ8nh3WLuOoYFWfvdwpEVjxxCdEby6m33yMgOzy5xxxtkClgvkrcXMhpGgSoNjuBwQ==",
+      "version": "1.0.0-beta.192"
+    },
+    "console/npm/@cloudscape-design/components/3.0.1408.tgz": {
+      "bytes": 3921624,
+      "kind": "console-registry-input",
+      "npmLicense": "Apache-2.0",
+      "registry": "https://registry.npmjs.org/@cloudscape-design/components/-/components-3.0.1408.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "9d667c0a8fcf8928efe3d0786b56c9de51c6c0fbf3f99163d99e5393a9b01f33",
+      "sri": "sha512-xTg5QAZOXtZfM0LB/ITeo9urkkLH+rWkRW1V2DEDD4nT/2kUXz9moecpWvhSbwgnM3MbuCeYSI5jDLKc/K1Zpg==",
+      "version": "3.0.1408"
+    },
+    "console/npm/@cloudscape-design/global-styles/1.0.71.tgz": {
+      "bytes": 287767,
+      "kind": "console-registry-input",
+      "npmLicense": "Apache-2.0",
+      "registry": "https://registry.npmjs.org/@cloudscape-design/global-styles/-/global-styles-1.0.71.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "a104db6ad59f68047a08609223226422141b1e04650c78bbd96a824ce6737f8f",
+      "sri": "sha512-dt9ECM4bp8MBoTmCremOX10rim1EKGufp4Tdu/BtScmzzgtjRQZ0fmgIv+JA9RiwIhSUv9qVCnb6Ji2i/gigAg==",
+      "version": "1.0.71"
+    },
+    "console/npm/@cloudscape-design/test-utils-core/1.0.95.tgz": {
+      "bytes": 12982,
+      "kind": "console-registry-input",
+      "npmLicense": "Apache-2.0",
+      "registry": "https://registry.npmjs.org/@cloudscape-design/test-utils-core/-/test-utils-core-1.0.95.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "6d99711334f8d0c70a8117c4d7d47c1a08a7f8497ae880efaa4e4d42f288657d",
+      "sri": "sha512-9IYG04MKeOtNMSZczO8EFgFcnchaNDeVp7RY+mSZTzCEgvggYU2Eykt8kBWhMH8Bies+PH/2tFmlMFz6TnUItA==",
+      "version": "1.0.95"
+    },
+    "console/npm/@cloudscape-design/theming-runtime/1.0.137.tgz": {
+      "bytes": 31353,
+      "kind": "console-registry-input",
+      "npmLicense": "Apache-2.0",
+      "registry": "https://registry.npmjs.org/@cloudscape-design/theming-runtime/-/theming-runtime-1.0.137.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "969e5c14a8728b680179dd4915f0a7255c54fa007a9b6c30c2791efbb0b0c02f",
+      "sri": "sha512-Vs9sUJbOcgfn21s4omvenpIIF4UgTBaVcP0lhUc/7zRW+8sdmrwAJKI+s2bExGFG22peFlbdbzQtbhQt5Xn5mQ==",
+      "version": "1.0.137"
+    },
+    "console/npm/@codemirror/autocomplete/6.20.4.tgz": {
+      "bytes": 65656,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@codemirror/autocomplete/-/autocomplete-6.20.4.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "40b9657b137284426bcd829cdee7dc78a748337de997a12b10b5c725f67aa0d0",
+      "sri": "sha512-yF8RhOf2SXlg00+qtupzLhrglcas61boqaONiNcbPIebHCpJocpqTBA6dyrtUrQO47hqyTdeob/3XnYilT7TaQ==",
+      "version": "6.20.4"
+    },
+    "console/npm/@codemirror/commands/6.11.1.tgz": {
+      "bytes": 50461,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@codemirror/commands/-/commands-6.11.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "f477f46d8c00278e1b387baebd53bd6556fd5f3c7401ebe2a05543600fcbff0f",
+      "sri": "sha512-O/4hG3SC1YwcmQ0d2UVNDs+AsaNWd1iHVxbTeEBuqH+6bExAiPK3iS/BvpY6rZGURALv4ZD3sIgcCmRvw3ehBg==",
+      "version": "6.11.1"
+    },
+    "console/npm/@codemirror/lang-python/6.2.1.tgz": {
+      "bytes": 8063,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@codemirror/lang-python/-/lang-python-6.2.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "022a075ece066c3015dce4fbddd4d8b6f597679e756d50e697ec16cd3e5b59ca",
+      "sri": "sha512-IRjC8RUBhn9mGR9ywecNhB51yePWCGgvHfY1lWN/Mrp3cKuHr0isDKia+9HnvhiWNnMpbGhWrkhuWOc09exRyw==",
+      "version": "6.2.1"
+    },
+    "console/npm/@codemirror/language/6.13.1.tgz": {
+      "bytes": 77933,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@codemirror/language/-/language-6.13.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "e711ec28da046f6c163e777c5466d8ac805ee9ef5f51c511e8729c6789be7f83",
+      "sri": "sha512-zfvU2r3TyylQLMj/te+5CnQ0rSqZi8B1oTCBbQkagcLW4Xc6imab6qN+pEJhsuNOLaJqiRyBXp9UhWA1DhVvDw==",
+      "version": "6.13.1"
+    },
+    "console/npm/@codemirror/lint/6.9.7.tgz": {
+      "bytes": 25106,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@codemirror/lint/-/lint-6.9.7.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "934a9dbd3dd10ea35e7dc3aa3a3cd0609edd53d040d4a44dac2cbf678592d691",
+      "sri": "sha512-28/+iWLYxKxsvGYhSYL7zaCZqLz5+FFFDq9tVsvGv9kv8RY4fFAchJ5WX9M3YrrRlTIsECjsXPqeNgnSmNP2dg==",
+      "version": "6.9.7"
+    },
+    "console/npm/@codemirror/search/6.7.2.tgz": {
+      "bytes": 33049,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@codemirror/search/-/search-6.7.2.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "cea9bcf62e34f89f2a49bc5e37bcf6d4f32049892f5a0b1cbd0b8160094dec97",
+      "sri": "sha512-gUYkYhT2+n/+VGZ+8EzE5WFkYZUZYm1VOKDudIsNqh42uRVQJ0a6Yss9sdKT3MeOYfuL1N6AZA57oza0Oyr0LA==",
+      "version": "6.7.2"
+    },
+    "console/npm/@codemirror/state/6.7.6.tgz": {
+      "bytes": 108828,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@codemirror/state/-/state-6.7.6.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "91d75acc955ceeaf86af9396c11cda7694fe6222aac8427fa033d89eff5ac839",
+      "sri": "sha512-kAz+AncRtKuIknedxT1bq4XwXv4UowhbkHU1myPrtVb/jZtImWuV5BXzv5vK6i3kYACsdiZiQKFQQ5Mq7elW8w==",
+      "version": "6.7.6"
+    },
+    "console/npm/@codemirror/streamparser/6.0.0.tgz": {
+      "bytes": 4559,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@codemirror/streamparser/-/streamparser-6.0.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "b4888c5ab40350e7a1747d765948a8fa45cfd127c479dd4cdef8097046efe14a",
+      "sri": "sha512-JTFPF6xrfjt0mnfGPgzcLiMwYmvIyNaoizp8BYzv8FE8KrT6GBGDZ190rtt+O7Wke3gG/MFHyiY9YGNeimof4w==",
+      "version": "6.0.0"
+    },
+    "console/npm/@codemirror/view/6.43.15.tgz": {
+      "bytes": 315561,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@codemirror/view/-/view-6.43.15.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "f0d5921406f841d211fa0887aabf10626c47676bfc63a4abed2a4d207e27c5ac",
+      "sri": "sha512-HHsfpqFeHyXLs983pSRe38Xajs0vFWZQ2BuX0m7Ki8w3jZ5iD8cuR3lBz2/5/X53Dhf32SBHKh6rtSTB6tKeGw==",
+      "version": "6.43.15"
+    },
+    "console/npm/@dnd-kit/accessibility/3.1.1.tgz": {
+      "bytes": 6513,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@dnd-kit/accessibility/-/accessibility-3.1.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "5c4e4168454bc38e0ae6d95b00931bad8a4eda487760e36460217387a0b31450",
+      "sri": "sha512-2P+YgaXF+gRsIihwwY1gCsQSYnu9Zyj2py8kY5fFvUM1qm2WA2u639R6YNVfU4GWr+ZM5mqEsfHZZLoRONbemw==",
+      "version": "3.1.1"
+    },
+    "console/npm/@dnd-kit/core/6.3.1.tgz": {
+      "bytes": 270941,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@dnd-kit/core/-/core-6.3.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "f68d69af50234872c2e3345bc8bf98d8bcb0a9481eab6d370605c99e76a98c33",
+      "sri": "sha512-xkGBRQQab4RLwgXxoqETICr6S5JlogafbhNsidmrkVv2YRs5MLwpjoF2qpiGjQt8S9AoxtIV603s0GIUpY5eYQ==",
+      "version": "6.3.1"
+    },
+    "console/npm/@dnd-kit/sortable/7.0.2.tgz": {
+      "bytes": 57574,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@dnd-kit/sortable/-/sortable-7.0.2.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "d7df0b1a667dd4546c1bdd5c573c6918721c827f47fa3271b05c83974072ab83",
+      "sri": "sha512-wDkBHHf9iCi1veM834Gbk1429bd4lHX4RpAwT0y2cHLf246GAvU2sVw/oxWNpPKQNQRQaeGXhAVgrOl1IT+iyA==",
+      "version": "7.0.2"
+    },
+    "console/npm/@dnd-kit/utilities/3.2.2.tgz": {
+      "bytes": 19779,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@dnd-kit/utilities/-/utilities-3.2.2.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "048c7f56d17ceae19a29979700582566c0036600ee4d2c38ba13e9e8f906a18e",
+      "sri": "sha512-+MKAJEOfaBe5SmV6t34p80MMKhjvUz0vRrvVJbPT0WElzaOJ/1xs+D+KDv+tD/NE5ujfrChEcshd4fLn0wpiqg==",
+      "version": "3.2.2"
+    },
+    "console/npm/@formatjs/ecma402-abstract/2.3.6.tgz": {
+      "bytes": 46701,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@formatjs/ecma402-abstract/-/ecma402-abstract-2.3.6.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "39c62cc6ec315387bb9e283fcdbcbef1330b59d4a3d1a3f52f3cdc7668d6e6a1",
+      "sri": "sha512-HJnTFeRM2kVFVr5gr5kH1XP6K0JcJtE7Lzvtr3FS/so5f1kpsqqqxy5JF+FRaO6H2qmcMfAUIox7AJteieRtVw==",
+      "version": "2.3.6"
+    },
+    "console/npm/@formatjs/fast-memoize/2.2.7.tgz": {
+      "bytes": 2354,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@formatjs/fast-memoize/-/fast-memoize-2.2.7.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "26c23867809f4dbf5f95c60146cd52a60561ba51c3f19d8453287f8ff5b8bd78",
+      "sri": "sha512-Yabmi9nSvyOMrlSeGGWDiH7rf3a7sIwplbvo/dlz9WCIjzIQAfy1RMf4S0X3yG724n5Ghu2GmEl5NJIV6O9sZQ==",
+      "version": "2.2.7"
+    },
+    "console/npm/@formatjs/icu-messageformat-parser/2.11.4.tgz": {
+      "bytes": 34771,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@formatjs/icu-messageformat-parser/-/icu-messageformat-parser-2.11.4.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "d924459ec3c04ff069992bfd03ba16c80998ebfeff185226115c760b2c7089b1",
+      "sri": "sha512-7kR78cRrPNB4fjGFZg3Rmj5aah8rQj9KPzuLsmcSn4ipLXQvC04keycTI1F7kJYDwIXtT2+7IDEto842CfZBtw==",
+      "version": "2.11.4"
+    },
+    "console/npm/@formatjs/icu-skeleton-parser/1.8.16.tgz": {
+      "bytes": 5727,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@formatjs/icu-skeleton-parser/-/icu-skeleton-parser-1.8.16.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "13edfbff4f612bf597114c6181cb9845a47073b4717eed93dbf3a00cb95a4d3a",
+      "sri": "sha512-H13E9Xl+PxBd8D5/6TVUluSpxGNvFSlN/b3coUp0e0JpuWXXnQDiavIpY3NnvSp4xhEMoXyyBvVfdFX8jglOHQ==",
+      "version": "1.8.16"
+    },
+    "console/npm/@formatjs/intl-localematcher/0.6.2.tgz": {
+      "bytes": 24092,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@formatjs/intl-localematcher/-/intl-localematcher-0.6.2.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "b485c50074b8a25d55f8caf674a1066961092e5761d4c71a5a83c81d26b03f0f",
+      "sri": "sha512-XOMO2Hupl0wdd172Y06h6kLpBz6Dv+J4okPLl4LPtzbr8f66WbIoy4ev98EBuZ6ZK4h5ydTN6XneT4QVpD7cdA==",
+      "version": "0.6.2"
+    },
+    "console/npm/@lezer/common/1.5.5.tgz": {
+      "bytes": 58472,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@lezer/common/-/common-1.5.5.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "ed93cee36403124f51eae638b8a032d6694914c19704de7610db7f2a9441c963",
+      "sri": "sha512-Pw7PVCndruF1pb3ebCxpSVpkMHSDjwRCLcTRw+RizUKco5QbWylwq2g4lnG/RYN7yTTQDXE9F77MwtkAyphrjg==",
+      "version": "1.5.5"
+    },
+    "console/npm/@lezer/highlight/1.2.5.tgz": {
+      "bytes": 17085,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@lezer/highlight/-/highlight-1.2.5.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "e349eec1ff4382439c1e6286ae937e0203a8349c5192e2e133863391775ac7ff",
+      "sri": "sha512-O1GMVKgtf5YspFaRzpmqkVgMtIk2HG9uMAbH6wdAIdNh3TVzCsch/+cRi+6l2//UGDKe6NB9BW3cvuR5ezMQ0w==",
+      "version": "1.2.5"
+    },
+    "console/npm/@lezer/lr/1.4.12.tgz": {
+      "bytes": 42603,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@lezer/lr/-/lr-1.4.12.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "64382ee7f144221e4c655f2034393c6be9cecaf5ea2ec1c1edeb99424defb272",
+      "sri": "sha512-On9HU4oMMiHPMkQDgoTnGahjgG5n/MkN38CgG77sMraKLL+3JBbeQNi1FcCXV9QRqwF9/BUXP3caHyJC1fBOTQ==",
+      "version": "1.4.12"
+    },
+    "console/npm/@lezer/python/1.1.19.tgz": {
+      "bytes": 47608,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@lezer/python/-/python-1.1.19.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "0e00a32717366099c01b38a19ceb73315cd1dd9b335d98b49fea50ab7c5c2a98",
+      "sri": "sha512-MhQIURHRytsNzP/YXnqpYKW6la6voAH3kyplTOOiCdjyFY6cWWGFVmYVdHIPrElqSDf4iCDktQCockB9FxuhzQ==",
+      "version": "1.1.19"
+    },
+    "console/npm/@marijn/find-cluster-break/1.0.4.tgz": {
+      "bytes": 4960,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/@marijn/find-cluster-break/-/find-cluster-break-1.0.4.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "5d12b770b64d46632c84fcd18e1d4c09f195ed0f5dbc71f94a41f0af333eaeae",
+      "sri": "sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==",
+      "version": "1.0.4"
+    },
+    "console/npm/@material/material-color-utilities/0.3.0.tgz": {
+      "bytes": 142845,
+      "kind": "console-registry-input",
+      "npmLicense": "Apache-2.0",
+      "registry": "https://registry.npmjs.org/@material/material-color-utilities/-/material-color-utilities-0.3.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "438fc5b3ae9beef804bf7cee8ce2c235dcf596c98f45490b77d97a20e0276b14",
+      "sri": "sha512-ztmtTd6xwnuh2/xu+Vb01btgV8SQWYCaK56CkRK8gEkWe5TuDyBcYJ0wgkMRn+2VcE9KUmhvkz+N9GHrqw/C0g==",
+      "version": "0.3.0"
+    },
+    "console/npm/ace-builds/1.45.2.tgz": {
+      "bytes": 10401651,
+      "kind": "console-registry-input",
+      "npmLicense": "BSD-3-Clause",
+      "registry": "https://registry.npmjs.org/ace-builds/-/ace-builds-1.45.2.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "5260354a14533fa8e94572597b1ff53025b1bb0a9b2e25d50ecf2a01e57aa9e0",
+      "sri": "sha512-a0IADaETGBnBW5CIkniUJn7F+NyTuHWKqlv1A8FXaMmFflJsMGnU3TzkiyslInqIZ3odfcVKOdXBGIKBefzFDA==",
+      "version": "1.45.2"
+    },
+    "console/npm/clsx/1.2.1.tgz": {
+      "bytes": 2880,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/clsx/-/clsx-1.2.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "46b9e4c79edcfff507f3155b6c2cdc22e17331fb4ebb0994f62f38eccef8a279",
+      "sri": "sha512-EcR6r5a8bj6pu3ycsa/E/cKVGuTgZJZdsyUYHOksG/UHIiKfjxzRxYJpyVBwYaQeOvghal9fcc4PidlgzugAQg==",
+      "version": "1.2.1"
+    },
+    "console/npm/codemirror/6.0.2.tgz": {
+      "bytes": 4454,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/codemirror/-/codemirror-6.0.2.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "d2fc839b12c48f9f7e1405c39f8c4488628c306bfbec728b81cf95802c224ac6",
+      "sri": "sha512-VhydHotNW5w1UGK0Qj96BwSk/Zqbp9WbnyK2W/eVMv4QyF41INRGpjUhFJY7/uDNuudSc33a/PKr4iDqRduvHw==",
+      "version": "6.0.2"
+    },
+    "console/npm/crelt/1.0.7.tgz": {
+      "bytes": 2385,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/crelt/-/crelt-1.0.7.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "3542299c0278fdc26aceb2b13d31bffbcb89d7367706bbc457130e3fd103c03e",
+      "sri": "sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==",
+      "version": "1.0.7"
+    },
+    "console/npm/css-selector-tokenizer/0.8.0.tgz": {
+      "bytes": 5260,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/css-selector-tokenizer/-/css-selector-tokenizer-0.8.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "7dbed6f0d51338dc500ae2e4c6b1eb9c53de34b0a63c064c7f98940a2b101034",
+      "sri": "sha512-Jd6Ig3/pe62/qe5SBPTN8h8LeUg/pT4lLgtavPf7updwwHpvFzxvOQBHYj2LZDMjUnBzgvIUSjRcf6oT5HzHFg==",
+      "version": "0.8.0"
+    },
+    "console/npm/css.escape/1.5.1.tgz": {
+      "bytes": 2955,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/css.escape/-/css.escape-1.5.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "e65c27021c84ff3339ce6fa82c29f0a972801ac23d60ad39a4fc5e3ac381e22e",
+      "sri": "sha512-YUifsXXuknHlUsmlgyY0PKzgPOr7/FjCePfHNt0jxm83wHZi44VDMQ7/fGNkjY3/jV1MC+1CmZbaHzugyeRtpg==",
+      "version": "1.5.1"
+    },
+    "console/npm/cssesc/3.0.0.tgz": {
+      "bytes": 6495,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/cssesc/-/cssesc-3.0.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "31a59523b764560845e79191632d9967d6f83514cc4c97394b0810287c101743",
+      "sri": "sha512-/Tb/JcjK111nNScGob5MNtsntNM1aCNUDipB/TkwZFhyDrrE47SOx/18wF2bbjgc3ZzCSKW1T5nt5EbFoAz/Vg==",
+      "version": "3.0.0"
+    },
+    "console/npm/csstype/3.2.3.tgz": {
+      "bytes": 138324,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/csstype/-/csstype-3.2.3.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "f3501f8ee1c73f7568fecb22c11231162c0467e59262461da5579519307427a3",
+      "sri": "sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==",
+      "version": "3.2.3"
+    },
+    "console/npm/d3-path/1.0.9.tgz": {
+      "bytes": 5697,
+      "kind": "console-registry-input",
+      "npmLicense": "BSD-3-Clause",
+      "registry": "https://registry.npmjs.org/d3-path/-/d3-path-1.0.9.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "2c10702bad9be578f0827d00e45010ae59cb67165f65462e5c781913a5505db1",
+      "sri": "sha512-VLaYcn81dtHVTjEHd8B+pbe9yHWpXKZUC87PzoFmsFrJqgFwDe/qxfp5MlfsfM1V5E/iVt0MmEbWQ7FVIXh/bg==",
+      "version": "1.0.9"
+    },
+    "console/npm/d3-shape/1.3.7.tgz": {
+      "bytes": 48026,
+      "kind": "console-registry-input",
+      "npmLicense": "BSD-3-Clause",
+      "registry": "https://registry.npmjs.org/d3-shape/-/d3-shape-1.3.7.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "d19261dad8ff192357db2720d57c1786dbfb8c9f42eafe577cb7c4d5b473fd0e",
+      "sri": "sha512-EUkvKjqPFUAZyOlhY5gzCxCeI0Aep04LwIRpsZ/mLFelJiUfnK56jo5JMDSE7yyP2kLSb6LtF+S5chMk7uqPqw==",
+      "version": "1.3.7"
+    },
+    "console/npm/date-fns/2.30.0.tgz": {
+      "bytes": 698801,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/date-fns/-/date-fns-2.30.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "0a6899307d0887bb23b9b982068b4f4a6509e3075fc798ad0d8abe6b0dc2cc4e",
+      "sri": "sha512-fnULvOpxnC5/Vg3NCiWelDsLiUc9bRwAPs/+LfTLNvetFCtCTN+yQz15C/fs4AwX1R9K5GLtLfn8QW+dWisaAw==",
+      "version": "2.30.0"
+    },
+    "console/npm/decimal.js/10.6.0.tgz": {
+      "bytes": 69924,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/decimal.js/-/decimal.js-10.6.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "433210122e8149972f64054c54b0ce0872e5f15a3c5835aab57ff1a8e6d071b1",
+      "sri": "sha512-YpgQiITW3JXGntzdUmyUR1V812Hn8T1YVXhCu+wO3OpS4eU9l4YdD3qjyiKdV6mvV29zapkMeD390UVEf2lkUg==",
+      "version": "10.6.0"
+    },
+    "console/npm/dom-helpers/5.2.1.tgz": {
+      "bytes": 26562,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/dom-helpers/-/dom-helpers-5.2.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "8391d72aaa505137d4db8701c3331197cf0cb0e7346d0fab0750a7d55443c89a",
+      "sri": "sha512-nRCa7CK3VTrM2NmGkIy4cbK7IZlgBE/PYMn55rrXefr5xXDP0LdtfPnblFDoVdcAfslJ7or6iqAUnx0CCGIWQA==",
+      "version": "5.2.1"
+    },
+    "console/npm/esbuild/0.28.2.tgz": {
+      "bytes": 34207,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.2.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "e045f94c235c7adc50e77ba2a579c7bec41b496b6b47c3a7845f7c1e19959a88",
+      "sri": "sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==",
+      "version": "0.28.2"
+    },
+    "console/npm/fastparse/1.1.2.tgz": {
+      "bytes": 3392,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/fastparse/-/fastparse-1.1.2.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "5871186cb6804778f37fad92772d998909c993b8a6243c6a53aa3b6746ab145c",
+      "sri": "sha512-483XLLxTVIwWK3QTrMGRqUfUpoOs/0hbQrl2oz4J0pAcm3A3bu84wxTFqGqkJzewCLdME38xJLJAxBABfQT8sQ==",
+      "version": "1.1.2"
+    },
+    "console/npm/intl-messageformat/10.7.18.tgz": {
+      "bytes": 40736,
+      "kind": "console-registry-input",
+      "npmLicense": "BSD-3-Clause",
+      "registry": "https://registry.npmjs.org/intl-messageformat/-/intl-messageformat-10.7.18.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "03ace6bf5e50e28bd6c4017f6285c3d62cedc641fbe3da0053c01d666bdafc29",
+      "sri": "sha512-m3Ofv/X/tV8Y3tHXLohcuVuhWKo7BBq62cqY15etqmLxg2DZ34AGGgQDeR+SCta2+zICb1NX83af0GJmbQ1++g==",
+      "version": "10.7.18"
+    },
+    "console/npm/js-tokens/4.0.0.tgz": {
+      "bytes": 6542,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/js-tokens/-/js-tokens-4.0.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "d884c7a2d8adb5568c1272d92b4f9c62707f4226cf9e7b22e7b957c7361e3c53",
+      "sri": "sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==",
+      "version": "4.0.0"
+    },
+    "console/npm/loose-envify/1.4.0.tgz": {
+      "bytes": 2842,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/loose-envify/-/loose-envify-1.4.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "1218830a93538a4f730d530138e945ea6a65b45e099ee7a9ea538a05141babdc",
+      "sri": "sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==",
+      "version": "1.4.0"
+    },
+    "console/npm/mnth/2.0.0.tgz": {
+      "bytes": 4539,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/mnth/-/mnth-2.0.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "1861edd5e201acac6b12aa015672d3cb00dd1b3ba2876f703c9411ee188e7577",
+      "sri": "sha512-3ZH4UWBGpAwCKdfjynLQpUDVZWMe6vRHwarIpMdGLUp89CVR9hjzgyWERtMyqx+fPEqQ/PsAxFwvwPxLFxW40A==",
+      "version": "2.0.0"
+    },
+    "console/npm/object-assign/4.1.1.tgz": {
+      "bytes": 2675,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/object-assign/-/object-assign-4.1.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "782d726a263ba7b26cced612af97b80035516df4b0cd788524e7b2cebc4e29ed",
+      "sri": "sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==",
+      "version": "4.1.1"
+    },
+    "console/npm/prop-types/15.8.1.tgz": {
+      "bytes": 22651,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/prop-types/-/prop-types-15.8.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "1c739eb05d8a462c286a4e9dd02f2ce5485c6fa3529244e9ff9b13a3671aa557",
+      "sri": "sha512-oj87CgZICdulUohogVAR7AjlC0327U4el4L6eAvOqCeudMDVU0NThNaV+b9Df4dXgSP1gXMTnPdhfe/2qDH5cg==",
+      "version": "15.8.1"
+    },
+    "console/npm/react-dom/19.3.1.tgz": {
+      "bytes": 1410652,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/react-dom/-/react-dom-19.3.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "8b49975821eec6311e00d2b3f4b8337923253c876517388a33f9839c61ab262e",
+      "sri": "sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==",
+      "version": "19.3.1"
+    },
+    "console/npm/react-is/16.13.1.tgz": {
+      "bytes": 5463,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/react-is/-/react-is-16.13.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "0bdbb5d473ddc13e850987f3937666e261b6a3a8fcaffddd8195953ff0faee8f",
+      "sri": "sha512-24e6ynE2H+OKt4kqsOvNd8kBpV65zoxbA4BVsEOB3ARVWQki/DHzaUoC5KuON/BiccDaCCTZBuOcfZs70kR8bQ==",
+      "version": "16.13.1"
+    },
+    "console/npm/react-is/18.3.1.tgz": {
+      "bytes": 5436,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/react-is/-/react-is-18.3.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "867a2bb62ef5277e6b2065cdd1332cda07cc92aa2979b22d05c86c89fb918552",
+      "sri": "sha512-/LLMVyas0ljjAtoYiPqYiL8VWXzUUdThrmU5+n20DZv+a+ClRoevUzw5JxU+Ieh5/c87ytoTBV9G1FiKfNJdmg==",
+      "version": "18.3.1"
+    },
+    "console/npm/react-transition-group/4.4.5.tgz": {
+      "bytes": 48771,
+      "kind": "console-registry-input",
+      "npmLicense": "BSD-3-Clause",
+      "registry": "https://registry.npmjs.org/react-transition-group/-/react-transition-group-4.4.5.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "30a70dea3287ae9638e9d31974add118ff34011c3642d4f83d31e90c0a8a034a",
+      "sri": "sha512-pZcd1MCJoiKiBR2NRxeCRg13uCXbydPnmB4EOeRrY7480qNWO8IIgQG6zlDkm6uRMsURXPuKq0GWtiM59a5Q6g==",
+      "version": "4.4.5"
+    },
+    "console/npm/react/19.3.1.tgz": {
+      "bytes": 26394,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/react/-/react-19.3.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "56936913918dcf1f7a6fe58784e79df54b18200a88655ce809cf5e9c4ef871aa",
+      "sri": "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==",
+      "version": "19.3.1"
+    },
+    "console/npm/scheduler/0.28.0.tgz": {
+      "bytes": 10011,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/scheduler/-/scheduler-0.28.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "302995d590e3c0a11eeb40d1d0f299c1df1800135d599d85cdd5faeb614f32d6",
+      "sri": "sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==",
+      "version": "0.28.0"
+    },
+    "console/npm/style-mod/4.1.4.tgz": {
+      "bytes": 5828,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/style-mod/-/style-mod-4.1.4.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "769073434ab698eb035cbaa9df5d028231c25d95bc7b8676a46d603fb2e89e39",
+      "sri": "sha512-XXWIQt633/EpAFx8aZDOTjBzrCaGmhvEQlQo6MVPfa2OzO2cWo+4hV9h+6UkHYlXGfy+ODXKUdP7Pthmcu5ATw==",
+      "version": "4.1.4"
+    },
+    "console/npm/tslib/2.9.1.tgz": {
+      "bytes": 19229,
+      "kind": "console-registry-input",
+      "npmLicense": "0BSD",
+      "registry": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "8092ae46b512c361b086443cc1b6ae94bfe2587b75034663e4b89d24ba40670a",
+      "sri": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
+      "version": "2.9.1"
+    },
+    "console/npm/w3c-keyname/2.2.8.tgz": {
+      "bytes": 2970,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/w3c-keyname/-/w3c-keyname-2.2.8.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "05d21484026d1f2dd842c843181e391e66d60f1d5dff292d562c3f40302dab36",
+      "sri": "sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==",
+      "version": "2.2.8"
+    },
+    "console/npm/weekstart/1.1.0.tgz": {
+      "bytes": 40874,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/weekstart/-/weekstart-1.1.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "306e29fd6d5d7067a5961d4436a36973a06ec57c9b0a107fd3049d6393d7cc60",
+      "sri": "sha512-ZO3I7c7J9nwGN1PZKZeBYAsuwWEsCOZi5T68cQoVNYrzrpp5Br0Bgi0OF4l8kH/Ez7nKfxa5mSsXjsgris3+qg==",
+      "version": "1.1.0"
+    },
+    "console/npm/weekstart/2.0.0.tgz": {
+      "bytes": 39370,
+      "kind": "console-registry-input",
+      "npmLicense": "MIT",
+      "registry": "https://registry.npmjs.org/weekstart/-/weekstart-2.0.0.tgz",
+      "replayGroup": "console-stock",
+      "sha256": "f7acbdf8ed599a9b1b23f51b5913ff515eb70bfecd69eb8b9fd193637e817923",
+      "sri": "sha512-HjYc14IQUwDcnGICuc8tVtqAd6EFpoAQMqgrqcNtWWZB+F1b7iTq44GzwM1qvnH4upFgbhJsaNHuK93NOFheSg==",
+      "version": "2.0.0"
+    },
+    "go/modules/github.com/beevik/etree@v1.8.1.zip": {
+      "bytes": 46593,
+      "h1": "h1:MchsAnqPGCGsfQezhwcouHPlAHlcAOqWpyCVZoyWfjU=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/beevik/etree@v1.8.1/LICENSE": {
+          "bytes": 1293,
+          "sha256": "2dfed8b3afa7acbce949aa6554b6a2aa1252e1e8e089e75d990c8ee4d374fcea"
+        }
+      },
+      "licenses": [
+        "github.com/beevik/etree@v1.8.1/LICENSE"
+      ],
+      "module": "github.com/beevik/etree",
+      "proxyPath": "github.com/beevik/etree/@v/v1.8.1.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "c0338bfc955c839a435fc49156536be7e39525455412940f12ef1e0a903ee706",
+      "url": "https://proxy.golang.org/github.com/beevik/etree/@v/v1.8.1.zip",
+      "version": "v1.8.1"
+    },
+    "go/modules/github.com/corazawaf/libinjection-go@v0.3.5.zip": {
+      "bytes": 260956,
+      "h1": "h1:Zj2AAAKnaRtoLCXYqmc/wzCVAVXxe81UpF5JblL4WQA=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/corazawaf/libinjection-go@v0.3.5/LICENSE": {
+          "bytes": 1498,
+          "sha256": "3296b49ab7f460064a220ce0c5b0ea698a9c82a3d72bec5f10d0e0529cce1023"
+        }
+      },
+      "licenses": [
+        "github.com/corazawaf/libinjection-go@v0.3.5/LICENSE"
+      ],
+      "module": "github.com/corazawaf/libinjection-go",
+      "proxyPath": "github.com/corazawaf/libinjection-go/@v/v0.3.5.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "ed56f80423f0a19a9361875d228e7db373478d2325d5b0775330b7f35b50684b",
+      "url": "https://proxy.golang.org/github.com/corazawaf/libinjection-go/@v/v0.3.5.zip",
+      "version": "v0.3.5"
+    },
+    "go/modules/github.com/crewjam/saml@v0.6.3.zip": {
+      "bytes": 1171622,
+      "h1": "h1:Hs1bP4ttHUsmFuBmCUJr/lwmLbnwey17PQyeouolad0=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/crewjam/saml@v0.6.3/LICENSE": {
+          "bytes": 1290,
+          "sha256": "a335d6bb6742808eaddf489bc1725a0ea0b2fa07623c8d0932ddb2eda08d257f"
+        }
+      },
+      "licenses": [
+        "github.com/crewjam/saml@v0.6.3/LICENSE"
+      ],
+      "module": "github.com/crewjam/saml",
+      "proxyPath": "github.com/crewjam/saml/@v/v0.6.3.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "6f435d5242e075ec9f6b4dff6e40786823d1bb70b56cb4e48e50fed0d034190a",
+      "url": "https://proxy.golang.org/github.com/crewjam/saml/@v/v0.6.3.zip",
+      "version": "v0.6.3"
+    },
+    "go/modules/github.com/golang-jwt/jwt/v5@v5.3.1.zip": {
+      "bytes": 91789,
+      "h1": "h1:kYf81DTWFe7t+1VvL7eS+jKFVWaUnK9cB1qbwn63YCY=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/golang-jwt/jwt/v5@v5.3.1/LICENSE": {
+          "bytes": 1100,
+          "sha256": "fe26ca41577b9b2b4448050a24b25e5753af66b5d5945d5d36094e7790bfcb2f"
+        }
+      },
+      "licenses": [
+        "github.com/golang-jwt/jwt/v5@v5.3.1/LICENSE"
+      ],
+      "module": "github.com/golang-jwt/jwt/v5",
+      "proxyPath": "github.com/golang-jwt/jwt/v5/@v/v5.3.1.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "5c9a74494e2bc746cee56558b5473252af5767f7ea4044caa9ea0fa2a056fec7",
+      "url": "https://proxy.golang.org/github.com/golang-jwt/jwt/v5/@v/v5.3.1.zip",
+      "version": "v5.3.1"
+    },
+    "go/modules/github.com/google/btree@v1.1.2.zip": {
+      "bytes": 31293,
+      "h1": "h1:xf4v41cLI2Z6FxbKm+8Bu+m8ifhj15JuZ9sa0jZCMUU=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/google/btree@v1.1.2/LICENSE": {
+          "bytes": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      },
+      "licenses": [
+        "github.com/google/btree@v1.1.2/LICENSE"
+      ],
+      "module": "github.com/google/btree",
+      "proxyPath": "github.com/google/btree/@v/v1.1.2.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "faee8550c5fffb4ae1dadde5ccaccb13298726f9fad226bb4eed0c03c90a481d",
+      "url": "https://proxy.golang.org/github.com/google/btree/@v/v1.1.2.zip",
+      "version": "v1.1.2"
+    },
+    "go/modules/github.com/jonboulle/clockwork@v0.5.0.zip": {
+      "bytes": 23546,
+      "h1": "h1:Hyh9A8u51kptdkR+cqRpT1EebBwTn1oK9YfGYbdFz6I=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/jonboulle/clockwork@v0.5.0/LICENSE": {
+          "bytes": 11324,
+          "sha256": "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae"
+        }
+      },
+      "licenses": [
+        "github.com/jonboulle/clockwork@v0.5.0/LICENSE"
+      ],
+      "module": "github.com/jonboulle/clockwork",
+      "proxyPath": "github.com/jonboulle/clockwork/@v/v0.5.0.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "f6b22626f17e5d4be7c755f83f97b575764da4c9ea4deccd5c5794912ce508aa",
+      "url": "https://proxy.golang.org/github.com/jonboulle/clockwork/@v/v0.5.0.zip",
+      "version": "v0.5.0"
+    },
+    "go/modules/github.com/ncruces/go-sqlite3@v0.30.0.zip": {
+      "bytes": 954283,
+      "h1": "h1:EcoP5wtm8lRfRGQmOI782t/matUvzpqI3om9rTDngQ8=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/ncruces/go-sqlite3@v0.30.0/LICENSE": {
+          "bytes": 1068,
+          "sha256": "8929c89a593807bf0c042272adc7301376a661050876bd702ebdd36cd7c55d2b"
+        }
+      },
+      "licenses": [
+        "github.com/ncruces/go-sqlite3@v0.30.0/LICENSE"
+      ],
+      "module": "github.com/ncruces/go-sqlite3",
+      "proxyPath": "github.com/ncruces/go-sqlite3/@v/v0.30.0.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "b231bf4a5c09ed756fd67d804eb9bf8577c2dc1e84e5dc5edaf41c4c9afa8729",
+      "url": "https://proxy.golang.org/github.com/ncruces/go-sqlite3/@v/v0.30.0.zip",
+      "version": "v0.30.0"
+    },
+    "go/modules/github.com/ncruces/julianday@v1.0.0.zip": {
+      "bytes": 6181,
+      "h1": "h1:fH0OKwa7NWvniGQtxdJRxAgkBMolni2BjDHaWTxqt7M=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/ncruces/julianday@v1.0.0/LICENSE": {
+          "bytes": 1068,
+          "sha256": "38ae43959daf953a393a585b2988672cb65a5a541aca0d0be5e72595a0a16883"
+        }
+      },
+      "licenses": [
+        "github.com/ncruces/julianday@v1.0.0/LICENSE"
+      ],
+      "module": "github.com/ncruces/julianday",
+      "proxyPath": "github.com/ncruces/julianday/@v/v1.0.0.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "f66d44790fa44062db6e03b8987dd24ec7e73ddf0fb78835e5e19d2bf3eb34e7",
+      "url": "https://proxy.golang.org/github.com/ncruces/julianday/@v/v1.0.0.zip",
+      "version": "v1.0.0"
+    },
+    "go/modules/github.com/russellhaering/goxmldsig@v1.6.1.zip": {
+      "bytes": 49572,
+      "h1": "h1:SB7R5ttvrGIDB2juJAK/i7DQ2Ivr7agG+ohfNJjwyYU=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/russellhaering/goxmldsig@v1.6.1/LICENSE": {
+          "bytes": 10142,
+          "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b"
+        }
+      },
+      "licenses": [
+        "github.com/russellhaering/goxmldsig@v1.6.1/LICENSE"
+      ],
+      "module": "github.com/russellhaering/goxmldsig",
+      "proxyPath": "github.com/russellhaering/goxmldsig/@v/v1.6.1.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "c78e1655ef2b7cd158ced11231c70efaa0921d29fa40ef98fc756cd9b26a983d",
+      "url": "https://proxy.golang.org/github.com/russellhaering/goxmldsig/@v/v1.6.1.zip",
+      "version": "v1.6.1"
+    },
+    "go/modules/github.com/tetratelabs/wazero@v1.9.0.zip": {
+      "bytes": 7597556,
+      "h1": "h1:IcZ56OuxrtaEz8UYNRHBrUa9bYeX9oVY93KspZZBf/I=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/tetratelabs/wazero@v1.9.0/LICENSE": {
+          "bytes": 11349,
+          "sha256": "c46f033d017a5af71a1de0105ec56c41bd47f81a0bbdf779fffe316336dc7c1f"
+        },
+        "github.com/tetratelabs/wazero@v1.9.0/NOTICE": {
+          "bytes": 42,
+          "sha256": "e6f0c5c151a3ff1eba8f5930a31ec084ca6d7adda43c8675ab81f7d36af50b4f"
+        }
+      },
+      "licenses": [
+        "github.com/tetratelabs/wazero@v1.9.0/LICENSE",
+        "github.com/tetratelabs/wazero@v1.9.0/NOTICE"
+      ],
+      "module": "github.com/tetratelabs/wazero",
+      "proxyPath": "github.com/tetratelabs/wazero/@v/v1.9.0.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "caa5349be0eeac1d14b0faee72e5a9b2de198374e064fb9158e39d1d891217b7",
+      "url": "https://proxy.golang.org/github.com/tetratelabs/wazero/@v/v1.9.0.zip",
+      "version": "v1.9.0"
+    },
+    "go/modules/go.yaml.in/yaml/v3@v3.0.6.zip": {
+      "bytes": 112444,
+      "h1": "h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "go.yaml.in/yaml/v3@v3.0.6/LICENSE": {
+          "bytes": 2151,
+          "sha256": "d18f6323b71b0b768bb5e9616e36da390fbd39369a81807cca352de4e4e6aa0b"
+        },
+        "go.yaml.in/yaml/v3@v3.0.6/NOTICE": {
+          "bytes": 560,
+          "sha256": "f6c2dd3a67b576eafb89b80200b8b1627230bf3821a0c14cb99a22ac19107d00"
+        }
+      },
+      "licenses": [
+        "go.yaml.in/yaml/v3@v3.0.6/LICENSE",
+        "go.yaml.in/yaml/v3@v3.0.6/NOTICE"
+      ],
+      "module": "go.yaml.in/yaml/v3",
+      "proxyPath": "go.yaml.in/yaml/v3/@v/v3.0.6.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "5ec6b154ced05b5fe8b15aef1287d647a70c9a53f43aa14e42d2bb5aee6cffac",
+      "url": "https://proxy.golang.org/go.yaml.in/yaml/v3/@v/v3.0.6.zip",
+      "version": "v3.0.6"
+    },
+    "go/modules/golang.org/x/crypto@v0.55.0.zip": {
+      "bytes": 2309586,
+      "h1": "h1:+KWHjbgOaAQ66dh/YlkZKHlz9ZUlq61AFirAR9ntP8M=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "golang.org/x/crypto@v0.55.0/LICENSE": {
+          "bytes": 1453,
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        }
+      },
+      "licenses": [
+        "golang.org/x/crypto@v0.55.0/LICENSE"
+      ],
+      "module": "golang.org/x/crypto",
+      "proxyPath": "golang.org/x/crypto/@v/v0.55.0.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "0660bba47b3643fe1beb1b97af93b6a4d2bf2ed069d9e52a2b1bdf6f17cf3e79",
+      "url": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.55.0.zip",
+      "version": "v0.55.0"
+    },
+    "go/modules/golang.org/x/exp@v0.0.0-20250711185948-6ae5c78190dc.zip": {
+      "bytes": 622649,
+      "h1": "h1:TS73t7x3KarrNd5qAipmspBDS1rkMcgVG/fS1aRb4Rc=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "golang.org/x/exp@v0.0.0-20250711185948-6ae5c78190dc/LICENSE": {
+          "bytes": 1453,
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        }
+      },
+      "licenses": [
+        "golang.org/x/exp@v0.0.0-20250711185948-6ae5c78190dc/LICENSE"
+      ],
+      "module": "golang.org/x/exp",
+      "proxyPath": "golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "01d8fecd44e904b86e66c78cf6b403b27312513c0534455ee7b9c86600d9b7aa",
+      "url": "https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.zip",
+      "version": "v0.0.0-20250711185948-6ae5c78190dc"
+    },
+    "go/modules/golang.org/x/sys@v0.47.0.zip": {
+      "bytes": 2022425,
+      "h1": "h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "golang.org/x/sys@v0.47.0/LICENSE": {
+          "bytes": 1453,
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        }
+      },
+      "licenses": [
+        "golang.org/x/sys@v0.47.0/LICENSE"
+      ],
+      "module": "golang.org/x/sys",
+      "proxyPath": "golang.org/x/sys/@v/v0.47.0.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "cdac013ddced0262926ec29ffcda645da39670e61c7e5b761e572b6b1809bb1b",
+      "url": "https://proxy.golang.org/golang.org/x/sys/@v/v0.47.0.zip",
+      "version": "v0.47.0"
+    },
+    "go/modules/golang.org/x/time@v0.15.0.zip": {
+      "bytes": 15014,
+      "h1": "h1:bbrp8t3bGUeFOx08pvsMYRTCVSMk89u4tKbNOZbp88U=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "golang.org/x/time@v0.15.0/LICENSE": {
+          "bytes": 1453,
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        }
+      },
+      "licenses": [
+        "golang.org/x/time@v0.15.0/LICENSE"
+      ],
+      "module": "golang.org/x/time",
+      "proxyPath": "golang.org/x/time/@v/v0.15.0.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "8cfb20e915fa5d6c3fd264304233f8d71a3385e48a37819239c532ad9da27f84",
+      "url": "https://proxy.golang.org/golang.org/x/time/@v/v0.15.0.zip",
+      "version": "v0.15.0"
+    },
+    "go/modules/gvisor.dev/gvisor@v0.0.0-20260909235104-1db01ca840f4.zip": {
+      "bytes": 21622955,
+      "h1": "h1:IyKvejmukmnokiyneuLVIMiFYlnRJEy2cceShDCA/3Y=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "gvisor.dev/gvisor@v0.0.0-20260909235104-1db01ca840f4/LICENSE": {
+          "bytes": 14110,
+          "sha256": "0fbab5c58efbdf6d31e8085214f2dd821659c03d73cff3ed2b08e98826ea1cd9"
+        }
+      },
+      "licenses": [
+        "gvisor.dev/gvisor@v0.0.0-20260909235104-1db01ca840f4/LICENSE"
+      ],
+      "module": "gvisor.dev/gvisor",
+      "proxyPath": "gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.zip",
+      "replayGroup": "go-16-linked",
+      "sha256": "c6f1d622c87136ed37789426d79bd54a6b9114a199d447c177ac5f8eabd846ec",
+      "url": "https://proxy.golang.org/gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.zip",
+      "version": "v0.0.0-20260909235104-1db01ca840f4"
+    },
+    "go/proxy-info/github.com/beevik/etree/@v/v1.8.1.info": {
+      "bytes": 188,
+      "kind": "go-proxy-info",
+      "proxyPath": "github.com/beevik/etree/@v/v1.8.1.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "2e29be91826da2ee13bc0b4435badea2af5003d1986dfbe92c06ef973a463db8",
+      "url": "https://proxy.golang.org/github.com/beevik/etree/@v/v1.8.1.info"
+    },
+    "go/proxy-info/github.com/corazawaf/libinjection-go/@v/v0.3.5.info": {
+      "bytes": 201,
+      "kind": "go-proxy-info",
+      "proxyPath": "github.com/corazawaf/libinjection-go/@v/v0.3.5.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "7ecde094f4683c316f7b6ab633eb788a77a6da4fadab5bbadfce0731c41af0d3",
+      "url": "https://proxy.golang.org/github.com/corazawaf/libinjection-go/@v/v0.3.5.info"
+    },
+    "go/proxy-info/github.com/crewjam/saml/@v/v0.6.3.info": {
+      "bytes": 188,
+      "kind": "go-proxy-info",
+      "proxyPath": "github.com/crewjam/saml/@v/v0.6.3.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "39a4e5868c69ecc56bbb26243a08b88264e5ec238c03e3357f0cbae0eff52da9",
+      "url": "https://proxy.golang.org/github.com/crewjam/saml/@v/v0.6.3.info"
+    },
+    "go/proxy-info/github.com/golang-jwt/jwt/v5/@v/v5.3.1.info": {
+      "bytes": 190,
+      "kind": "go-proxy-info",
+      "proxyPath": "github.com/golang-jwt/jwt/v5/@v/v5.3.1.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "232ad36211bcd6be8342aa763f68ec07c6ae19bc503ec483e5622bb8d4c7ef8c",
+      "url": "https://proxy.golang.org/github.com/golang-jwt/jwt/v5/@v/v5.3.1.info"
+    },
+    "go/proxy-info/github.com/google/btree/@v/v1.1.2.info": {
+      "bytes": 50,
+      "kind": "go-proxy-info",
+      "proxyPath": "github.com/google/btree/@v/v1.1.2.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "bc5349fd3d2f4157385fe8a7af041f825403922a39505c72662fdcb5ef5fb040",
+      "url": "https://proxy.golang.org/github.com/google/btree/@v/v1.1.2.info"
+    },
+    "go/proxy-info/github.com/jonboulle/clockwork/@v/v0.5.0.info": {
+      "bytes": 195,
+      "kind": "go-proxy-info",
+      "proxyPath": "github.com/jonboulle/clockwork/@v/v0.5.0.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "05c043db3b56066b10605dbea617b2d0a831f6ff0edc4d242afab2e0f66d9546",
+      "url": "https://proxy.golang.org/github.com/jonboulle/clockwork/@v/v0.5.0.info"
+    },
+    "go/proxy-info/github.com/ncruces/go-sqlite3/@v/v0.30.0.info": {
+      "bytes": 196,
+      "kind": "go-proxy-info",
+      "proxyPath": "github.com/ncruces/go-sqlite3/@v/v0.30.0.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "14c3d0b5e0aef32d6a2b2a0085768dfaa11ba859b0b5777b9a8e7ea8d8bf14c9",
+      "url": "https://proxy.golang.org/github.com/ncruces/go-sqlite3/@v/v0.30.0.info"
+    },
+    "go/proxy-info/github.com/ncruces/julianday/@v/v1.0.0.info": {
+      "bytes": 193,
+      "kind": "go-proxy-info",
+      "proxyPath": "github.com/ncruces/julianday/@v/v1.0.0.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "ce8f9a5f2cd21566558821254b64878a3a238c2f062c9ec0fc1fd677b8c66f28",
+      "url": "https://proxy.golang.org/github.com/ncruces/julianday/@v/v1.0.0.info"
+    },
+    "go/proxy-info/github.com/russellhaering/goxmldsig/@v/v1.6.1.info": {
+      "bytes": 200,
+      "kind": "go-proxy-info",
+      "proxyPath": "github.com/russellhaering/goxmldsig/@v/v1.6.1.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "be568506d36b34c7ecb2c34c0804a2fdf5bdb9ac63426e36648ba3c881fb9de3",
+      "url": "https://proxy.golang.org/github.com/russellhaering/goxmldsig/@v/v1.6.1.info"
+    },
+    "go/proxy-info/github.com/tetratelabs/wazero/@v/v1.9.0.info": {
+      "bytes": 194,
+      "kind": "go-proxy-info",
+      "proxyPath": "github.com/tetratelabs/wazero/@v/v1.9.0.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "00cdad262c802bde4237b75a4966eebd32314b5f75cc9b614e00b8312c22cbb7",
+      "url": "https://proxy.golang.org/github.com/tetratelabs/wazero/@v/v1.9.0.info"
+    },
+    "go/proxy-info/go.yaml.in/yaml/v3/@v/v3.0.6.info": {
+      "bytes": 188,
+      "kind": "go-proxy-info",
+      "proxyPath": "go.yaml.in/yaml/v3/@v/v3.0.6.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "415aec5289690be5763cc1de6ca82d7a67c36d3838d9cbc5c394709b6fa7e436",
+      "url": "https://proxy.golang.org/go.yaml.in/yaml/v3/@v/v3.0.6.info"
+    },
+    "go/proxy-info/golang.org/x/crypto/@v/v0.55.0.info": {
+      "bytes": 193,
+      "kind": "go-proxy-info",
+      "proxyPath": "golang.org/x/crypto/@v/v0.55.0.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "0d9e60eabe2e015585684bc89f7f93626ae793dc6433509bed37d6f1010f293f",
+      "url": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.55.0.info"
+    },
+    "go/proxy-info/golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.info": {
+      "bytes": 191,
+      "kind": "go-proxy-info",
+      "proxyPath": "golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "648c4fb62d1ad8002d0ceb6bc7a0f9333320b96c2c62412083900e98c9a65e1c",
+      "url": "https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.info"
+    },
+    "go/proxy-info/golang.org/x/sys/@v/v0.47.0.info": {
+      "bytes": 190,
+      "kind": "go-proxy-info",
+      "proxyPath": "golang.org/x/sys/@v/v0.47.0.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "2f567627966f180616deee8874e9547fe34b2271f17ce14901979890510fc959",
+      "url": "https://proxy.golang.org/golang.org/x/sys/@v/v0.47.0.info"
+    },
+    "go/proxy-info/golang.org/x/time/@v/v0.15.0.info": {
+      "bytes": 191,
+      "kind": "go-proxy-info",
+      "proxyPath": "golang.org/x/time/@v/v0.15.0.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "89fe02bf3456a353438b3d1c84f7b2d3cb8aaadf5bd7ab81ddd530b52c8838b2",
+      "url": "https://proxy.golang.org/golang.org/x/time/@v/v0.15.0.info"
+    },
+    "go/proxy-info/gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.info": {
+      "bytes": 192,
+      "kind": "go-proxy-info",
+      "proxyPath": "gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.info",
+      "replayGroup": "go-16-linked",
+      "sha256": "0a505c0ff41541109b5e69aff433e993713c411fe3d1e2f35e5479bf4b87d3a3",
+      "url": "https://proxy.golang.org/gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.info"
+    },
+    "go/runtime/go1.26.12.src.tar.gz": {
+      "bytes": 34253464,
+      "kind": "go-source",
+      "replayGroup": "go-runtime",
+      "sha256": "7ba849c2d7d0c485c79be44670a3693106e6c16adb373d8d50f92f5bd1003c01",
+      "sizeAndDigestSource": "https://go.dev/dl/?mode=json",
+      "url": "https://go.dev/dl/go1.26.12.src.tar.gz"
+    },
+    "go/sqlite/ext/anycollseq.c": {
+      "bytes": 1478,
+      "kind": "sqlite-extension",
+      "replayGroup": "sqlite-wasm",
+      "sha256": "b2830a264282ba361db7de8f8da797f8d5eaf38b47006f9f85b3ba887a043fd0",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/anycollseq.c"
+    },
+    "go/sqlite/ext/base64.c": {
+      "bytes": 9857,
+      "kind": "sqlite-extension",
+      "replayGroup": "sqlite-wasm",
+      "sha256": "7cd15281d3f71da7e50622e7f1d2fcc998f57f775ff1342ec5857ef89f265c8c",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/base64.c"
+    },
+    "go/sqlite/ext/decimal.c": {
+      "bytes": 21448,
+      "kind": "sqlite-extension",
+      "replayGroup": "sqlite-wasm",
+      "sha256": "24ccda0f4afcdc6b033bfa941aa3c62e1e6de3c4168af8721e57eb60e1deacf6",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/decimal.c"
+    },
+    "go/sqlite/ext/ieee754.c": {
+      "bytes": 8998,
+      "kind": "sqlite-extension",
+      "replayGroup": "sqlite-wasm",
+      "sha256": "ad65cc47bafa76c030b1f245939a3ac5940d0ed13a3d97b14638f11244eae874",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/ieee754.c"
+    },
+    "go/sqlite/ext/regexp.c": {
+      "bytes": 28268,
+      "kind": "sqlite-extension",
+      "replayGroup": "sqlite-wasm",
+      "sha256": "edd5624ef0b949a2fc608b266296daf72ca7dad989b47834965b955acbaeee16",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/regexp.c"
+    },
+    "go/sqlite/ext/series.c": {
+      "bytes": 30358,
+      "kind": "sqlite-extension",
+      "replayGroup": "sqlite-wasm",
+      "sha256": "927301a91abb3fe264c6953c387adbc74ecce77d9b996faa34428d6f496f0dc7",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/series.c"
+    },
+    "go/sqlite/ext/spellfix.c": {
+      "bytes": 103534,
+      "kind": "sqlite-extension",
+      "replayGroup": "sqlite-wasm",
+      "sha256": "203a44811a57954a5fea64d207b559923099fb29331abb20f8d553f1df7dbcc4",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/spellfix.c"
+    },
+    "go/sqlite/ext/uint.c": {
+      "bytes": 2550,
+      "kind": "sqlite-extension",
+      "replayGroup": "sqlite-wasm",
+      "sha256": "f30401ca32ed58efad924d31d92bf9e163d3c3214756d60cbc09bcf6b8220c37",
+      "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/uint.c"
+    },
+    "go/sqlite/sqlite-autoconf-3510000.tar.gz": {
+      "bytes": 3207443,
+      "kind": "sqlite-build-source",
+      "replayGroup": "sqlite-wasm",
+      "sha256": "42e26dfdd96aa2e6b1b1be5c88b0887f9959093f650d693cb02eb9c36d146ca5",
+      "sha3-256": "fa52f9cc74dbca004aa650ae698036a3350611f672649e165078f4eae21d6a2e",
+      "url": "https://sqlite.org/2025/sqlite-autoconf-3510000.tar.gz"
+    },
+    "wasi/source/wasi-definitions-59cbe140.tar.gz": {
+      "acquisition": "gitArchiveRecipes/wasi/source/wasi-definitions-59cbe140.tar.gz",
+      "bytes": 161049,
+      "kind": "wasi-linked-editable-source",
+      "replayGroup": "sqlite-wasm",
+      "sha256": "cced3d60dd67094a5e72fe691b6643cceb455ba01849a503bafe8929e643cefd"
+    },
+    "wasi/source/wasi-libc-3f7eb4c7.tar.gz": {
+      "acquisition": "gitArchiveRecipes/wasi/source/wasi-libc-3f7eb4c7.tar.gz",
+      "bytes": 1453308,
+      "kind": "wasi-linked-editable-source",
+      "replayGroup": "sqlite-wasm",
+      "sha256": "5677ccaf58cc264d33f2d3959058166b8249647f4daad22982b9e560adb2f6b2"
+    }
+  },
+  "profile": "debian-awscli-2.23.6-1-arm64",
+  "referenceArtifacts": {
+    "console-notice-sources.tar": "2124d166bfbd62e575057745731f4422bc972080209265a93ef582b53b6efa8a",
+    "console-preferred-source-evidence.json": "b6ebb00bea077e8f4cd3beb58788a17a92efdca2ea8d5f0170d6b32f67cecafb",
+    "go.sum": "69ffd08828be7b912d093bf64e7a263d34d554f9af0ceeecad275f12ee2a6d91",
+    "haverbeke-official-measure.json": "5e28d44ab4127c37749482cd8f1c4175e2b6ab3bfcdfa52a29bf928925398847",
+    "package-lock.json": "6057bd5a85dae9e00c87e94ca612ec76de1225a5ae07c46396693eafd59b110d",
+    "remaining-source-materials.lock.json": "f713a13d2f3262e76eb84ab1d61d2735c142a7d662927d9d2fd161860ac30a0d",
+    "stock-console-independent-proof.json": "7854e87a3f3a93cff073782779dbb00bcfc3b8cfc005143d1cda87674d36380e"
+  },
+  "releaseReady": false,
+  "reusedNoSecondCopy": {
+    "external": {
+      "actualJammyRun": {
+        "artifactRetained": false,
+        "job": 154058369208,
+        "run": 49979936248
+      },
+      "bytes": 848988160,
+      "existingRelevantGroupCount": 57,
+      "existingRelevantGroupPayloadBytes": 217839140,
+      "file": "external-inputs.tar",
+      "memberCount": 556,
+      "sha256": "930217fb9e4902196fe15de765afcc086873b91cbb6281301832b474b1650e69",
+      "use": "Reference 556 exact source entries. Never substitute Python-WASI SQLite/SDK/libc or Unkernel Binaryen for Go SQLite's distinct source/tool inputs."
+    },
+    "principalProduct": {
+      "file": "TenkaCloud.tar.gz",
+      "publicMeasurement": {
+        "job": 154117516358,
+        "run": 49998099197
+      },
+      "sample": {
+        "bytes": 32984042,
+        "sha256": "aae41bec4ca87a14a6323aff4b58010d3696651a0ae6cfc0ce49290562353cb1"
+      },
+      "use": "Two same-source Go helpers and web/app/training assets. Use independent packaging qualification identity; sample does not attest new builder."
+    },
+    "principalSimulator": {
+      "file": "TenkaCloudSimulator.tar.gz",
+      "publicMeasurement": {
+        "job": 154117516358,
+        "run": 49998099197
+      },
+      "sample": {
+        "bytes": 28373091,
+        "sha256": "2a96b6b95fc1b573ec5e3253167c1ec1a78394f8664ee4dae8f9f4adcb504542"
+      },
+      "use": "Keep stock first-party tools/console/package{,-lock}.json, build.mjs and src, app/assets, actual simulator Go tree and its original notices here. Do not duplicate the measured 371-file 832,439 B editable console slice."
+    },
+    "rawUnicode13": {
+      "hostedMeasurementJob": {
+        "artifactRetained": false,
+        "job": 154126211291,
+        "run": 50000760354
+      },
+      "hostedThreeFileGzipBytes": 304907,
+      "hostedThreeFileGzipSha256": "1b13dde85328b5891721cc4ce1bcd20572c20b6b62900ba190346e610ef6d7c4",
+      "offer": "Do not include this diagnostic archive (it duplicates the original license). Include the two exact raw data files and refer to the license preserved in scoped notice packet."
+    },
+    "scopedNotices": {
+      "bytes": 696320,
+      "filePath": "build-recipes.tar.gz!/console-notices/console-notice-sources.tar",
+      "sha256": "2124d166bfbd62e575057745731f4422bc972080209265a93ef582b53b6efa8a",
+      "use": "Original notices, eight Open Sans WOFF2 and OFL, raw UCD17 rights+data + grapheme sources, CLDR46 timeData/license, exact historical UCD13 original license, generated files/evidence, Caridy MIT+source. UCD13 raw data not in this pack; stage two originals separately. References preserve the whole reviewed packet bytes; no license-edit or synthetic data."
+    },
+    "wasiHostTools": "Both SDK27 and Binaryen124 original official install tarballs together 230,455,757 B and acquired only for independent reproduction. Normal distributable source pack must not include them as opaque payload or treat them as corresponding source."
+  },
+  "scope": "bounded-public-source-materials-review-not-release",
+  "target": {
+    "productCommit": "1991c369af9ebc89fb14da8643f819626fd07c50",
+    "productTree": "685990091560177c24411081ac77c3ab62d1ec77",
+    "simulatorCommit": "3db2a08c04175af48f28bb7baeb2adcd7fea255f",
+    "simulatorTree": "36eca85acd6bb6237a8ff640a86ae93ba404b8ef"
+  },
+  "unresolvedReleaseGates": [
+    "Some remote measured sources are not retained artifacts. Materialize them and verify all SHA256/size plus archive inventory in one clean protected runner; do not attest based on a previous log alone.",
+    "SDK27 source Git link closure identified, but exact header/compiler-generated-source scope and build recipe notices for actual redistributed materials need independent review. The linked libc + WASI definitions are separately measured source archives.",
+    "All 40 console registry inputs have official-source association; 8 additional canonical tarballs measured, and 5 only validate editable origin plus generated exact package input. Other origin slices/final rights need review; no blanket npm-license inference.",
+    "Official build-only Go/npm tool reproduction uses the real protected compiler/runner proofs; narrow optional file-proxy replay has not itself rebuilt exact native Go1.26.12 candidate here.",
+    "Unkernel patched host linker/tool/cache and base native guest source review are separate from this manifest.",
+    "Final same-candidate runtime-bound complete-source BOM, complete review/recipes, source and publisher cap measurements are not produced by this inventory."
+  ]
+}
