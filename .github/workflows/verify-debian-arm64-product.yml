@@ -219,6 +219,7 @@ jobs:
               --exclude='./var/log/alternatives.log' --exclude='./var/cache/ldconfig/aux-cache' \
               -C "$stage" -cf - . > "$tar"
             tar_sha=$(sha256sum "$tar" | cut -d' ' -f1)
+            printf 'QA build %s input filesystem tar sha256=%s\n' "$n" "$tar_sha"
             id="debian-13.7-awscli-2.23.6-1-${tar_sha:0:16}"
             uuid=$(printf '%s' "$id" | sha256sum | sed -E 's/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*/\1-\2-4\3-8\4-\5/')
             # Recompute KWDISTRO prefetch/background hints from NEW compressed extent offsets.
@@ -976,7 +977,11 @@ jobs:
             "$base/debian-awscli-2.23.6-1-arm64.lock.json" "$base/debian-qa"
           export ARM64_QA_DISK_RECORD="$base/debian-qa/qa-disk.json"
           sha=$(jq -er .sha256 "$ARM64_QA_DISK_RECORD")
-          test "$sha" = b4e943284848a6d9dacaa099282e751f5476c6581551b24b04797ebf11af2cb2
+          tar --version | sed -n '1p'
+          python3 --version
+          # Jammy and Noble have distinct independently reproduced QA images.
+          # Pin the measured Jammy bytes here; never activate either from this run.
+          test "$sha" = 1ad01b3ef9d310ad603b8d8e4165c8a798ab98c43b3c3b21e16ea886fffee16e
           test "$(jq -er .bytes "$ARM64_QA_DISK_RECORD")" = 112340992
           node "$GITHUB_WORKSPACE/product/scripts/landing/pack-arm64-disk.mjs" \
             "$base/debian-qa/debian-awscli.erofs" "$sha" split
