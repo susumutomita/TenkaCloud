@@ -8,21 +8,11 @@
         "0": [
           "Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)"
         ],
-        "1": [
-          "Open Sans Light"
-        ],
-        "14": [
-          "http://scripts.sil.org/OFL"
-        ],
-        "2": [
-          "Regular"
-        ],
-        "5": [
-          "Version 3.000"
-        ],
-        "6": [
-          "OpenSans-Light"
-        ]
+        "1": ["Open Sans Light"],
+        "14": ["http://scripts.sil.org/OFL"],
+        "2": ["Regular"],
+        "5": ["Version 3.000"],
+        "6": ["OpenSans-Light"]
       },
       "mediaType": "font/woff2",
       "path": "src/fonts/open-sans-v27-latin-300.woff2",
@@ -38,21 +28,11 @@
         "0": [
           "Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)"
         ],
-        "1": [
-          "Open Sans Light"
-        ],
-        "14": [
-          "http://scripts.sil.org/OFL"
-        ],
-        "2": [
-          "Italic"
-        ],
-        "5": [
-          "Version 3.000"
-        ],
-        "6": [
-          "OpenSans-LightItalic"
-        ]
+        "1": ["Open Sans Light"],
+        "14": ["http://scripts.sil.org/OFL"],
+        "2": ["Italic"],
+        "5": ["Version 3.000"],
+        "6": ["OpenSans-LightItalic"]
       },
       "mediaType": "font/woff2",
       "path": "src/fonts/open-sans-v27-latin-300italic.woff2",
@@ -68,21 +48,11 @@
         "0": [
           "Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)"
         ],
-        "1": [
-          "Open Sans"
-        ],
-        "14": [
-          "http://scripts.sil.org/OFL"
-        ],
-        "2": [
-          "Regular"
-        ],
-        "5": [
-          "Version 3.000"
-        ],
-        "6": [
-          "OpenSans-Regular"
-        ]
+        "1": ["Open Sans"],
+        "14": ["http://scripts.sil.org/OFL"],
+        "2": ["Regular"],
+        "5": ["Version 3.000"],
+        "6": ["OpenSans-Regular"]
       },
       "mediaType": "font/woff2",
       "path": "src/fonts/open-sans-v27-latin-regular.woff2",
@@ -98,21 +68,11 @@
         "0": [
           "Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)"
         ],
-        "1": [
-          "Open Sans"
-        ],
-        "14": [
-          "http://scripts.sil.org/OFL"
-        ],
-        "2": [
-          "Italic"
-        ],
-        "5": [
-          "Version 3.000"
-        ],
-        "6": [
-          "OpenSans-Italic"
-        ]
+        "1": ["Open Sans"],
+        "14": ["http://scripts.sil.org/OFL"],
+        "2": ["Italic"],
+        "5": ["Version 3.000"],
+        "6": ["OpenSans-Italic"]
       },
       "mediaType": "font/woff2",
       "path": "src/fonts/open-sans-v27-latin-italic.woff2",
@@ -128,21 +88,11 @@
         "0": [
           "Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)"
         ],
-        "1": [
-          "Open Sans"
-        ],
-        "14": [
-          "http://scripts.sil.org/OFL"
-        ],
-        "2": [
-          "Bold"
-        ],
-        "5": [
-          "Version 3.000"
-        ],
-        "6": [
-          "OpenSans-Bold"
-        ]
+        "1": ["Open Sans"],
+        "14": ["http://scripts.sil.org/OFL"],
+        "2": ["Bold"],
+        "5": ["Version 3.000"],
+        "6": ["OpenSans-Bold"]
       },
       "mediaType": "font/woff2",
       "path": "src/fonts/open-sans-v27-latin-700.woff2",
@@ -158,21 +108,11 @@
         "0": [
           "Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)"
         ],
-        "1": [
-          "Open Sans"
-        ],
-        "14": [
-          "http://scripts.sil.org/OFL"
-        ],
-        "2": [
-          "Bold Italic"
-        ],
-        "5": [
-          "Version 3.000"
-        ],
-        "6": [
-          "OpenSans-BoldItalic"
-        ]
+        "1": ["Open Sans"],
+        "14": ["http://scripts.sil.org/OFL"],
+        "2": ["Bold Italic"],
+        "5": ["Version 3.000"],
+        "6": ["OpenSans-BoldItalic"]
       },
       "mediaType": "font/woff2",
       "path": "src/fonts/open-sans-v27-latin-700italic.woff2",
@@ -188,21 +128,11 @@
         "0": [
           "Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)"
         ],
-        "1": [
-          "Open Sans ExtraBold"
-        ],
-        "14": [
-          "http://scripts.sil.org/OFL"
-        ],
-        "2": [
-          "Regular"
-        ],
-        "5": [
-          "Version 3.000"
-        ],
-        "6": [
-          "OpenSans-ExtraBold"
-        ]
+        "1": ["Open Sans ExtraBold"],
+        "14": ["http://scripts.sil.org/OFL"],
+        "2": ["Regular"],
+        "5": ["Version 3.000"],
+        "6": ["OpenSans-ExtraBold"]
       },
       "mediaType": "font/woff2",
       "path": "src/fonts/open-sans-v27-latin-800.woff2",
@@ -218,21 +148,11 @@
         "0": [
           "Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)"
         ],
-        "1": [
-          "Open Sans ExtraBold"
-        ],
-        "14": [
-          "http://scripts.sil.org/OFL"
-        ],
-        "2": [
-          "Italic"
-        ],
-        "5": [
-          "Version 3.000"
-        ],
-        "6": [
-          "OpenSans-ExtraBoldItalic"
-        ]
+        "1": ["Open Sans ExtraBold"],
+        "14": ["http://scripts.sil.org/OFL"],
+        "2": ["Italic"],
+        "5": ["Version 3.000"],
+        "6": ["OpenSans-ExtraBoldItalic"]
       },
       "mediaType": "font/woff2",
       "path": "src/fonts/open-sans-v27-latin-800italic.woff2",

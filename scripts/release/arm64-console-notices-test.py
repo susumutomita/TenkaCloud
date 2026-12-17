@@ -39,7 +39,11 @@ class ScopedNoticeTests(unittest.TestCase):
 
     def test_reviewed_tool_lock_and_full_license_pins(self):
         recipe = {name: fonts.checked(fonts.RECIPE / name, record) for name, record in fonts.RECIPE_PINS.items()}
-        lock = json.loads(recipe[fonts.LOCK])
+        canonical = fonts.archived_font_lock(recipe[fonts.LOCK])
+        self.assertEqual(fonts.sha(canonical), "ef4132245ce69f1690a8420d98576d9b2da85a8d1de4d2863d4d2f60be810d2d")
+        with self.assertRaisesRegex(ValueError, "Wrong reviewed canonical font lock"):
+            fonts.archived_font_lock(b"{}")
+        lock = json.loads(canonical)
         license_data = recipe[fonts.LICENSE]
         self.assertEqual(lock["license"]["sha256"], fonts.sha(license_data))
         self.assertIn(b"SIL OPEN FONT LICENSE Version 1.1", license_data)

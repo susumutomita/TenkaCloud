@@ -21,7 +21,7 @@ LOCK = "console-fonts.lock.json"
 LICENSE = "Open-Sans-OFL-1.1.txt"
 RECIPE_PINS = {
     TOOL: (4383, "e5a284bb5429a1e2149151910c0baded33826b59541ac970c4a2e8cc82b1c0fa"),
-    LOCK: (7764, "ef4132245ce69f1690a8420d98576d9b2da85a8d1de4d2863d4d2f60be810d2d"),
+    LOCK: (6964, "9e74fc8d1951fe8c6cbbd6c45482163b476f126ba31fd36b623d18d8b885f6b1"),
     LICENSE: (4216, "01cd5ffb3a528c219a86e49a814c6c53bd8a69b9a3c305dd237074ba1c811af7"),
 }
 CSS = "embedded-console.css"
@@ -199,10 +199,20 @@ def append_formatjs_notices(notice, proof, originals):
             + (divider + caridy).encode() + caridy_license)
 
 
+def archived_font_lock(raw):
+    """Preserve the reviewed archive bytes independently of repository formatting."""
+    canonical = (json.dumps(json_unique(raw), sort_keys=True, indent=2) + "\n").encode("utf-8")
+    require(pin(canonical) == {
+        "bytes": 7764, "sha256": "ef4132245ce69f1690a8420d98576d9b2da85a8d1de4d2863d4d2f60be810d2d",
+    }, "Wrong reviewed canonical font lock")
+    return canonical
+
+
 def scoped_runtime(raw, scratch, unicode_inputs, locked_package, formatjs_inputs):
     require(raw.resolve() == raw and raw.is_dir(), "Expected an unmodified raw runtime directory")
     originals = {name: checked(raw / name, rec) for name, rec in ORIGINAL.items()}
     sources = {name: checked(RECIPE / name, rec) for name, rec in RECIPE_PINS.items()}
+    sources[LOCK] = archived_font_lock(sources[LOCK])
     generated = scratch / "generated"
     subprocess.run([sys.executable, "-I", "-B", RECIPE / TOOL, raw / CSS, raw / LEGAL,
                     raw / NOTICE, generated], check=True, stdout=subprocess.PIPE, env={"PATH": os.environ["PATH"]})
