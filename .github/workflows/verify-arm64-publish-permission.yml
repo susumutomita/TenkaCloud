@@ -1,0 +1,29 @@
+name: Verify ARM64 release capability without making changes
+on:
+  push:
+    branches: ["verify/3655-arm64-publish-permission"]
+permissions:
+  contents: read
+jobs:
+  permissions:
+    if: github.repository == 'susumutomita/TenkaCloud'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check repository immutable-release setting visibility
+        env:
+          RELEASE_PROBE_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          result="$(mktemp)"
+          trap 'rm -f "$result"' EXIT
+          code="$(curl --silent --show-error --proto '=https' --max-time 20 \
+            --output "$result" --write-out '%{http_code}' \
+            -H "Authorization: Bearer $RELEASE_PROBE_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2026-03-10' \
+            https://api.github.com/repos/susumutomita/TenkaCloud/immutable-releases)"
+          printf 'Immutable-release settings read status: %s\n' "$code"
+          if [ "$code" = 200 ]; then
+            jq -er 'if (.enabled | type) != "boolean" then error("missing boolean setting") else "Immutable release setting enabled: " + (.enabled|tostring) end' "$result"
+          fi
