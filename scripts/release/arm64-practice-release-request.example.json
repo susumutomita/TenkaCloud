@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "source": {
+    "runId": null,
+    "artifactId": null,
+    "headSha": "<successful-main-ci-run-head-commit>",
+    "bytes": null,
+    "sha256": "<github-actions-artifact-zip-sha256>"
+  },
+  "expected": {
+    "bytes": null,
+    "sha256": "<exact-arm64-tar-gz-sha256>",
+    "manifestSha256": "<release-manifest-json-sha256>",
+    "reviewSha256": "<independently-reviewed-corresponding-source-bom-sha256>"
+  }
+}
