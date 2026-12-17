@@ -30,3 +30,49 @@ jobs:
           done
           git show HEAD:.gitmodules
           git show HEAD:LICENSE >/dev/null
+  sqlite-toolchain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Read exact SQLite embedding source without running its scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ncruces/go-sqlite3
+          ref: 6d92aa16efb11ad07a8e8a5bf60e8247677aa3f56
+          persist-credentials: false
+          submodules: false
+      - name: Validate the shipped Wasm and identify source recipe files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 6d92aa16efb11ad07a8e8a5bf60e8247677aa3f56
+          test "$(stat -c %s embed/sqlite3.wasm)" = 1411584
+          printf '%s\n' 'e0f1c0053503efb82c5e9df1ccfc4a7d6d5c51beac54b9ad9aed27e22e320a81  embed/sqlite3.wasm' | sha256sum -c -
+          git rev-parse 'HEAD^{tree}'
+          sha256sum embed/build.sh embed/tools.sh embed/exports.txt sqlite3/download.sh sqlite3/main.c sqlite3/sqlite_opt.h
+          grep -F 'sqlite-autoconf-3510000.tar.gz' sqlite3/download.sh
+          grep -F '/releases/download/wasi-sdk-27/' embed/tools.sh
+          grep -F '/releases/download/version_124/' embed/tools.sh
+      - name: Record exact official tool archive metadata without executing or extracting it
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for entry in 'WebAssembly/wasi-sdk wasi-sdk-27 wasi-sdk-27.0-x86_64-linux.tar.gz' 'WebAssembly/binaryen version_124 binaryen-version_124-x86_64-linux.tar.gz'; do
+            read -r repo tag asset <<< "$entry"
+            release="$(gh api "repos/$repo/releases/tags/$tag")"
+            selected="$(jq -ce --arg asset "$asset" '[.assets[] | select(.name == $asset)] | if length == 1 then .[0] | {id,name,size,digest,browser_download_url} else error("Expected exactly one asset") end' <<< "$release")"
+            printf '%s %s %s\n' "$repo" "$tag" "$selected"
+          done
+      - name: Check whether an upstream attestation exists for the exact shipped Wasm
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh attestation verify embed/sqlite3.wasm --repo ncruces/go-sqlite3; then
+            echo 'Upstream attestation verified (independent source rebuild not run).'
+          else
+            echo 'Upstream attestation unavailable or unverified; no provenance claim.'
+          fi
