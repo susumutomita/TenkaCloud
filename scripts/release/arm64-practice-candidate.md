@@ -12,6 +12,7 @@
 - `sources/TenkaCloud.tar.gz` と `sources/TenkaCloudSimulator.tar.gz` には、実際にビルドした各リビジョンのソースを入れる。
 - `sources/guest-dpkg.tsv` には最終ゲストのインストール済みパッケージを記録する。
 - `sources/build-recipes.tar.gz` にはビルド時の変更、ツールチェイン、設定、再現用スクリプト、ライセンスの記録を含める。`sources/README.md` には再構築手順を記載する。
+- コンソールの通知の組み立ては[別の手順](./arm64-console-notices.md)に従う。外部ソースの収集には未修正の通知を使い、配布候補にだけ修正版を反映する。原文と生成手順は既存の `build-recipes.tar.gz` に含める。アーカイブの形式を機械的に検査するが、必要なファイルがすべて揃っているかは別途レビューする。
 - 残りの対応ソースがある場合は、`sources/remaining-sources.tar.gz` に格納する。不明な依存先や欠落しているソースの代わりにはできない。
 
 別途レビューした `review.json` は配布物にも含まれるため、公開できる情報だけを記載します。

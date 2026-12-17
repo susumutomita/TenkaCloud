@@ -2,6 +2,7 @@
 
 import contextlib
 import functools
+import gzip
 import hashlib
 import importlib.util
 import io
@@ -33,10 +34,13 @@ def pin(data):
     return {"bytes": len(data), "sha256": sha(data)}
 
 
+@contextlib.contextmanager
 def fixture_profile_check(case):
-    # On the schema-1 base exercise the real existing Pages validator via the
-    # old tiny fixture, never the old browser payload as Debian CLI input.
-    return contextlib.nullcontext() if case.schema2 else patch.object(candidate, "check_profile_runtime")
+    # Keep tiny fixture pins separate from the real source and runtime.
+    scope = contextlib.nullcontext() if case.schema2 else patch.object(candidate, "check_profile_runtime")
+    with scope, patch.object(candidate, "NOTICE_SOURCE", pin(case.notice_source)), \
+            patch.object(candidate, "NOTICE_RUNTIME", case.notice_runtime):
+        yield
 
 
 class CandidateTests(unittest.TestCase):
@@ -61,6 +65,7 @@ class CandidateTests(unittest.TestCase):
                     "productCommit": "a" * 40, "productTree": "b" * 40, "simulatorCommit": "c" * 40,
                     "simulatorTree": "d" * 40, "format": 1, "files": self.files}
         self.lock = b"TEST ONLY Debian lock"
+        self.notice_source = b"TEST ONLY scoped console notice materials"
         self.source_names = candidate.SOURCES | {candidate.REMAINING}
         for name in sorted(self.source_names):
             data = b"TEST ONLY: no distribution"
@@ -78,10 +83,14 @@ class CandidateTests(unittest.TestCase):
                         candidate.add(tar, f"pins/{candidate.PROFILE}.lock.json", len(self.lock), io.BytesIO(self.lock))
                     candidate.add(tar, "test-only", len(data), io.BytesIO(data))
                 data = stream.getvalue()
+            if name == candidate.RECIPES:
+                data = self.recipe(data, self.notice_source)
             self.put("sources/" + name, data)
         for name in self.required:
             if name.startswith("runtime/"):
                 self.put(name, b"throw Error('candidate code must never run');")
+        self.notice_runtime = {name: {k: self.files[name][k] for k in ("bytes", "sha256")}
+                             for name in candidate.NOTICE_RUNTIME}
         self.schema2 = set(self.payload) == candidate.DEBIAN_PAYLOAD
         blob = b"fixture"
         part = sha(blob)
@@ -91,6 +100,16 @@ class CandidateTests(unittest.TestCase):
         self.put(f"runtime/parts/{part}.bin", blob)
         self.put("disk/arm64-disk-manifest.json", encoded({"byteLength": len(blob), "hashes": [part]}))
         self.put(f"disk/arm64-parts/{part}.part", blob)
+
+    @staticmethod
+    def recipe(base, font, *, extra=False):
+        stream = io.BytesIO()
+        with tarfile.open(mode="w:gz", fileobj=stream, format=tarfile.USTAR_FORMAT) as tar:
+            candidate.add(tar, candidate.NOTICE_RECIPE, len(font), io.BytesIO(font))
+            candidate.add(tar, candidate.BASE_RECIPE, len(base), io.BytesIO(base))
+            if extra:
+                candidate.add(tar, "not-reviewed", len(font), io.BytesIO(font))
+        return stream.getvalue()
 
     def put(self, name, data):
         path = self.inputs / name
@@ -243,6 +262,61 @@ class CandidateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Insufficient scratch space"):
                 self.run_fixture()
         self.assertFalse((self.root / "out").exists())
+
+    def test_notice_gate_refuses_old_notices_and_unpaired_or_extra_recipe(self):
+        for name in self.notice_runtime:
+            original = (self.inputs / name).read_bytes()
+            self.put(name, b"tampered or obsolete")
+            with self.assertRaisesRegex(ValueError, "Missing reviewed stock console bytes or corrected notice"):
+                self.run_fixture()
+            self.put(name, original)
+        bundle = "runtime/bundle-digests.json"
+        self.put(bundle, encoded({"embedded-console.css.LEGAL.txt": "0" * 64}))
+        with self.assertRaisesRegex(ValueError, "Stock console receipt"):
+            self.run_fixture()
+        (self.inputs / bundle).unlink()
+        self.files.pop(bundle)
+        recipes = "sources/" + candidate.RECIPES
+        with tarfile.open(self.inputs / recipes) as tar:
+            original_base = tar.extractfile(candidate.BASE_RECIPE).read()
+        for data, message in (
+            (self.recipe(original_base, b"x" * len(self.notice_source)), "reviewed scoped console notice materials"),
+            (self.recipe(b"not a base archive", self.notice_source), "base recipe tar.gz"),
+            (self.recipe(original_base, self.notice_source, extra=True), "Extra or incomplete"),
+        ):
+            self.put(recipes, data)
+            with self.assertRaisesRegex(ValueError, message):
+                self.run_fixture()
+        self.assertFalse((self.root / "out").exists())
+
+    def test_base_recipes_must_have_intact_bounded_normalized_archive(self):
+        def fixture(*members):
+            stream = io.BytesIO()
+            with tarfile.open(mode="w", format=tarfile.USTAR_FORMAT, fileobj=stream) as tar:
+                for name in members:
+                    data = b"TEST ONLY"
+                    candidate.add(tar, name, len(data), io.BytesIO(data))
+            return stream.getvalue()
+
+        valid = fixture("test-only/.file", "test-only/recipe")
+        valid_gz = gzip.compress(valid, mtime=0)
+        expected = {"bytes": len(self.notice_source), "sha256": sha(self.notice_source)}
+        with patch.object(candidate, "NOTICE_SOURCE", expected):
+            candidate.verify_build_recipes(io.BytesIO(self.recipe(valid_gz, self.notice_source)))
+            damaged_checksum = valid_gz[:-8] + bytes([valid_gz[-8] ^ 1]) + valid_gz[-7:]
+            for bad in (
+                b"\x1f\x8b\x08", valid_gz[:-4], damaged_checksum, gzip.compress(b"not a tar"),
+                gzip.compress(fixture()), gzip.compress(valid[:2048]), gzip.compress(valid + b"x"),
+                gzip.compress(fixture("same", "same")), gzip.compress(fixture("z", "a")),
+                gzip.compress(fixture("above/../relative")), gzip.compress(fixture("/absolute")),
+                gzip.compress(fixture("file", "file/item")),
+            ):
+                with self.subTest(archive=sha(bad)):
+                    with self.assertRaisesRegex(ValueError, "[Bb]ase recipe"):
+                        candidate.verify_build_recipes(io.BytesIO(self.recipe(bad, self.notice_source)))
+        with patch.object(candidate, "BASE_RECIPE_LIMIT", tarfile.BLOCKSIZE):
+            with self.assertRaisesRegex(ValueError, "Inflated base recipe exceeds"):
+                candidate.verify_base_recipe_archive(io.BytesIO(valid_gz))
 
     def test_source_and_runtime_limits_are_checked_before_copy(self):
         for prefix, limit in (("sources/", candidate.SOURCE_LIMIT), ("runtime/", candidate.RUNTIME_LIMIT)):
