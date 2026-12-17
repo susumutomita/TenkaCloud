@@ -77,13 +77,12 @@ export function roundSummary(s) {
               observedCheck(s, 1, s.bucketPrivate),
             ],
             [
-              s.practice
-                ? say(
-                    "流出したIAMアクセスキーを無効化した",
-                    "Deactivate the exposed IAM access key",
-                  )
-                : say("IAMの一時ポリシーを解除した", "Remove the temporary IAM policy"),
-              observedCheck(s, 2, s.opsPolicy === "scoped"),
+              say("流出したIAMアクセスキーを無効化した", "Deactivate the exposed IAM access key"),
+              observedCheck(
+                s,
+                2,
+                s.practice ? s.opsPolicy === "scoped" : s.exposedKeyDisabled === true,
+              ),
             ],
           ]
         : [

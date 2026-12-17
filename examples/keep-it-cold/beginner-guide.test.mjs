@@ -94,7 +94,7 @@ test("the setpoint history lists every change without disclosing the source", ()
   const markup = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
   const app = readFileSync(new URL("./web/app.js", import.meta.url), "utf8");
   assert.match(markup, /id="incidentRecord"[^>]*>\s*<ol id="setpointHistory">/);
-  assert.match(app, /setpointRows\(state\.setpoints, clockAt\)/);
+  assert.match(app, /setpointRows\(state\.setpoints, clockAt, language\)/);
   assert.doesNotMatch(markup, /sourceClue|→ 🧊/);
   const record = app.slice(app.indexOf("function renderIncidentRecord"), app.indexOf("function renderNextHint"));
   assert.match(record, /renderLogFeedback\(selected\.dataset\.readLog === "cat logs\/app\.log"\)/);
@@ -154,9 +154,11 @@ test("the beginner tabs never change and the next step is always spelled out", (
   assert.doesNotMatch(app, /tab\.hidden =|data-next|nextByZone/);
   assert.doesNotMatch(styles + theme, /#awsTab[,{]|data-next/);
   assert.match(markup, /id="nextHint"[^>]*role="status"[\s\S]*?次にやること[\s\S]*?id="nextHintText"[\s\S]*?id="nextHintWhy"/);
-  assert.match(app, /const hint = nextHint\(step, state\);\s*tag\("nextHintText", hint\.text\);\s*tag\("nextHintWhy", hint\.why\)/);
-  assert.match(theme, /#surfaceTabs \[data-guide-target\]:not\(\[aria-selected=true\]\) \{ animation: next-tab-glow/);
-  assert.match(theme, /prefers-reduced-motion: reduce\) \{\s*#surfaceTabs \[data-guide-target\]:not\(\[aria-selected=true\]\) \{ animation: none;/);
+  assert.match(app, /const hint = nextHint\(step, state, language\);\s*tag\("nextHintText", hint\.text\);\s*tag\("nextHintWhy", hint\.why\)/);
+  assert.match(theme, /#surfaceTabs \[data-guide-target\]:not\(\[aria-selected=true\]\) \{ box-shadow: inset/);
+  assert.doesNotMatch(theme, /next-tab-glow|next-control-glow|first-cool-pulse/);
+  assert.match(theme, /\[data-guide-target\]:focus-visible \{ outline:/);
+  assert.match(theme, /prefers-reduced-motion: reduce\) \{ \.beginner-incident \.incident-figure \{ animation: none/);
   assert.doesNotMatch(markup + app, /fridgeFeedback/);
   assert.match(styles, /data-play-mode=beginner[^\n]*#mapCloud,#mapDevice,#mapThreat[^\n]*display:none/);
 });
@@ -166,7 +168,8 @@ test("the two-stage debrief belongs to results and marks incidents not reached",
   const app = readFileSync(new URL("./web/app.js", import.meta.url), "utf8");
   const outcome = markup.slice(markup.indexOf('<dialog id="roundResult"'));
   assert.match(outcome, /id="roundDebrief"[^>]* hidden/);
-  assert.match(outcome, /アプリの履歴[\s\S]*AWSの履歴[\s\S]*応急処置/);
+  assert.match(outcome, /アプリの脆弱性[\s\S]*インフラの脆弱性[\s\S]*応急処置/);
+  assert.match(outcome, /データとして別に渡す[\s\S]*流出したアクセスキーを無効にし/);
   assert.match(outcome, /id="debriefNotReached"[^>]* hidden>今回は未到達/);
   const result = app.slice(app.indexOf("function showResult(s)"));
   assert.match(result, /q\("roundDebrief"\)\.hidden = practiceMode/);

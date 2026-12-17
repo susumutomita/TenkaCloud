@@ -110,11 +110,11 @@ test("log rows become time-stamped entries; untimed notes are left out", () => {
 test("attack rows are flagged with a plain reason; ordinary rows are not", () => {
   const [sqli, drift, normal] = logEntries([
     "EVT-00 00:00｜データベース｜SQLインジェクションを検知（入力は非表示）｜在庫検索なのに設定を更新：4℃ → 70℃",
-    "EVT-50 01:30｜Lambdaの再更新｜運用ロール｜承認した版と異なるLambdaが冷蔵庫を70℃に変更",
+    "EVT-50 01:30｜Lambdaの再更新｜流出したIAMアクセスキー｜Lambdaが修正前に戻り、SQLインジェクションが再発",
     "EVT-00 00:00｜管理アプリ｜在庫検索 → app/query.js",
   ]);
   assert.match(sqli.attack, /入力欄.*命令.*書き換え/);
-  assert.match(drift.attack, /一時的な権限.*すり替え/);
+  assert.match(drift.attack, /アクセスキーが流出.*SQLインジェクションが再発/);
   assert.equal(normal.attack, null);
 });
 
@@ -123,9 +123,9 @@ test("every attack the guided game logs is explained", () => {
   playGuided((s) => {
     for (const kind of ["app", "ops"])
       for (const entry of logEntries(inspect(s, kind)))
-        if (/SQLインジェクション|異なるLambda/.test(entry.text)) {
+        if (/SQLインジェクション|Lambdaが修正前に戻り/.test(entry.text)) {
           assert.ok(entry.attack, entry.text);
-          flagged.add(entry.text.includes("SQL") ? "sqli" : "lambda");
+          flagged.add(entry.text.includes("Lambdaの再更新") ? "lambda" : "sqli");
         }
   });
   assert.deepEqual([...flagged].sort(), ["lambda", "sqli"]);
@@ -208,4 +208,34 @@ test("after the Lambda is swapped, the hints say the code is intact and redeploy
   const fixedFirstTime = nextHint(["#deployFile", ""], { ...drifted, lambdaDrift: false });
   assert.doesNotMatch(fixedFirstTime.text, /すり替え/);
   assert.equal(nextHint(["#chooseBound", ""], drifted).text, nextHint(["#chooseBound", ""], { ...drifted, lambdaDrift: false }).text);
+});
+
+test("English guidance covers all beginner branches, including waiting and Lambda restoration", () => {
+  for (const selector of [...hintedSelectors(), null]) {
+    const step = selector ? [selector, ""] : null;
+    for (const lambdaDrift of [false, true]) {
+      const s = { ...fresh(), lambdaDrift };
+      const en = nextHint(step, s, "en");
+      const ja = nextHint(step, s, "ja");
+      assert.doesNotMatch(en.text + en.why, /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u);
+      assert.match(en.why, /^Why: /);
+      assert.match(ja.why, /^なぜ：/);
+      if (selector) assert.notDeepEqual(en, nextHint(null, s, "en"), selector);
+    }
+  }
+  assert.match(nextHint(["#sendCold"], fresh(), "en").text, /Set the refrigerator to 4°C/);
+  assert.match(nextHint(null, { ...fresh(), verified: true }, "en").text, /Recovery is complete/);
+});
+
+test("English logs localize the request, rollback, and recovery operations", () => {
+  const { s } = playGuided();
+  const isJapanese = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+  const rows = ["app", "ops"].flatMap((kind) => inspect(s, kind, "en"));
+  assert.ok(rows.every((row) => !isJapanese.test(row)));
+  assert.match(rows.join("\n"), /An IAM access key was exposed in a public S3 bucket/);
+  assert.match(rows.join("\n"), /Lambda rolled back; SQL injection returned/);
+  const entries = logEntries(rows, "en");
+  assert.match(entries.find((entry) => entry.text.includes("rolled back")).attack, /original vulnerability/);
+  const [key] = operationEntries([{ t: 8, action: "ops-fix" }], () => "00:14", "en");
+  assert.match(key.text, /Deactivated the exposed IAM access key/);
 });

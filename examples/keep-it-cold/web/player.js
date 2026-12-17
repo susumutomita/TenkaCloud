@@ -8,6 +8,14 @@ export const originalSource = [
   "  return db.all(legacySql(name));",
   "}",
 ].join("\n");
+export function starterSource(language) {
+  return language === "en"
+    ? originalSource.replace(
+        "// 検索語をそのままSQLの一部にしている",
+        "// The search term is included directly in the SQL.",
+      )
+    : originalSource;
+}
 export const patchedSource = [
   "function searchStock(db, name) {",
   "  return db.all(",
@@ -50,6 +58,7 @@ function advanceUnchecked(state, action) {
       opsDue: null,
       localReset: false,
       bucketPrivate: false,
+      exposedKeyDisabled: false,
       lambdaDrift: false,
     };
   }
@@ -59,8 +68,14 @@ function advanceUnchecked(state, action) {
     if (!second || state.bucketPrivate) return state;
     return { ...state, bucketPrivate: true, verified: false, stable: 0 };
   }
-  if (action === "ops-fix" && !second) return state;
-  if (action === "check" && (!state.bucketPrivate || state.lambdaDrift)) {
+  if (action === "ops-fix") {
+    if (!second || state.exposedKeyDisabled) return state;
+    return { ...state, exposedKeyDisabled: true, automation: false, verified: false, stable: 0 };
+  }
+  if (
+    action === "check" &&
+    (!state.bucketPrivate || !state.exposedKeyDisabled || state.lambdaDrift)
+  ) {
     const title = checkBlocker(state, second);
     return { ...state, verified: false, stable: 0, incident: { title, kind: "bad" } };
   }
@@ -71,10 +86,10 @@ function advanceUnchecked(state, action) {
 }
 // Before the second incident nobody has seen the S3 findings yet, so naming it would spoil the round.
 function checkBlocker(state, second) {
-  if (state.lambdaDrift)
-    return "Lambdaの実行版がまだ書き換わっています。修正版を再反映してください。";
   if (!second) return "まだ途中です。上の「次にやること」に沿って対処を続けてください。";
-  return "公開S3バケットを閉じてから確認してください。";
+  if (!state.bucketPrivate) return "S3の公開を止めてください。";
+  if (!state.exposedKeyDisabled) return "流出したIAMアクセスキーを無効化してください。";
+  return "Lambdaはまだ修正前の版です。修正版を反映してください。";
 }
 function observedAction(state, action) {
   const next = advance(state, action);

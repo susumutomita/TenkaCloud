@@ -10,16 +10,18 @@ import { nextHint } from "./next-hint.js";
 import { connectionReadout, resultShareUrl, roundSummary, secondsRemaining } from "./outcome.js";
 import { showPetals } from "./petals.js";
 import { nextSurface } from "./play-cue.js";
-import { advanceGame, originalSource, patchedSource, sourceMode } from "./player.js";
+import { advanceGame, patchedSource, sourceMode, starterSource } from "./player.js";
 import * as practiceConfig from "./practice-config.js";
 import { practiceGuide } from "./practice-guide.js";
 import { showPracticeStartup } from "./practice-startup.js";
 import { setpointRows } from "./setpoint-history.js";
 import { mountToolOverlay } from "./tool-overlay.js";
 import { mountTooltips } from "./tooltip.js";
+import { applyIncidentPause, visibleIncident } from "./visible-incident.js";
 import { mountWorld } from "./world.js";
 
 const language = applyGameLanguage(document, location.href);
+const originalSource = starterSource(language);
 const q = (id) => document.getElementById(id);
 const start = q("start"),
   terminal = q("termPanel"),
@@ -34,10 +36,18 @@ let practiceSession,
 if (!practiceMode) {
   document.body.dataset.playMode = "beginner";
   q("cloudFile").after(q("sourceWorkspace"));
-  terminal.querySelector("h2").textContent = "温度が変わった記録";
-  terminal.querySelector('[data-read-log="cat logs/app.log"]').textContent = "アプリの履歴を見る";
-  terminal.querySelector('[data-read-log="cat logs/aws-changes.log"]').textContent =
-    "AWSの履歴を見る";
+  terminal.querySelector("h2").textContent = say(
+    "温度が変わった記録",
+    "Temperature change history",
+  );
+  terminal.querySelector('[data-read-log="cat logs/app.log"]').textContent = say(
+    "アプリの履歴を見る",
+    "View app history",
+  );
+  terminal.querySelector('[data-read-log="cat logs/aws-changes.log"]').textContent = say(
+    "AWSの履歴を見る",
+    "View AWS history",
+  );
 } else {
   document.body.dataset.playMode = "practice";
   q("logsTabLabel").textContent = say("ターミナル", "Terminal");
@@ -47,6 +57,32 @@ if (!practiceMode) {
   );
   q("logsTab").querySelector("svg path").setAttribute("d", "M3 5l3 3-3 3M8 11h5");
 }
+q("openingRoute").hidden = practiceMode;
+if (!practiceMode) {
+  q("openingRouteTitle").textContent = say(
+    "店の冷蔵庫はネットにつながっている",
+    "The kitchen fridge is connected to the internet",
+  );
+  q("openingRouteApp").textContent = say(
+    "📱 店員が管理アプリで設定温度を変える",
+    "📱 Staff choose a temperature in the management app",
+  );
+  q("openingRouteCloud").textContent = say(
+    "☁️ AWSがその指示を冷蔵庫に届ける",
+    "☁️ AWS sends the setting to the fridge",
+  );
+  q("openingRouteFridge").textContent = say(
+    "🧊 冷蔵庫が設定に合わせて冷やす",
+    "🧊 The kitchen fridge cools to the chosen setting",
+  );
+  q("openingRouteGoal").textContent = say(
+    "まず冷やし、次に設定がまた変えられないようにする。",
+    "Cool it first, then stop the setting from being changed again.",
+  );
+}
+q("hackAlert").addEventListener("close", () => {
+  if (state.beginnerNotice) send("dismiss-incident");
+});
 const surfaceTabs = [...q("surfaceTabs").querySelectorAll('[role="tab"]')];
 const toolOverlay = practiceMode ? mountToolOverlay(q("toolOverlay")) : null;
 if (toolOverlay) {
@@ -132,7 +168,7 @@ function actionDisabled(action) {
   if (!playing() || !mayAct(lab, action)) return true;
   const applied = {
     "app-fix": state.appPolicy === "restricted",
-    "ops-fix": state.opsPolicy === "scoped",
+    "ops-fix": state.exposedKeyDisabled,
     "bucket-private": state.bucketPrivate,
     "local-cool": state.target === 4,
     check: state.verified,
@@ -153,13 +189,20 @@ function controls() {
     !lab.login ||
     !lab.app ||
     (state.appPolicy === "restricted" && !state.lambdaDrift);
-  tag("labSession", lab.login ? "模擬セッション" : "未ログイン", lab.login ? "good" : "");
+  tag(
+    "labSession",
+    lab.login ? say("模擬セッション", "Simulated session") : say("未ログイン", "Signed out"),
+    lab.login ? "good" : "",
+  );
   renderCue();
   tag(
     "investigationStatus",
     lab.app || lab.ops
-      ? `調査済み：${[lab.app ? "管理アプリ" : "", lab.ops ? "運用変更" : ""].filter(Boolean).join("／")}`
-      : "権限を変更する前に、ターミナルで履歴を調査してください。",
+      ? `${say("調査済み：", "Reviewed: ")}${[lab.app ? say("管理アプリ", "App") : "", lab.ops ? say("運用変更", "AWS changes") : ""].filter(Boolean).join(say("／", " / "))}`
+      : say(
+          "権限を変更する前に、ターミナルで履歴を調査してください。",
+          "Check the logs before changing cloud settings.",
+        ),
   );
   renderActionButtons();
   renderGuide();
@@ -175,10 +218,12 @@ function renderPracticeGuide() {
 function renderLogin() {
   const login = q("labLogin");
   login.disabled = !playing() || lab.login;
-  login.textContent = lab.login ? "ログイン済み" : "ログイン";
+  login.textContent = lab.login ? say("ログイン済み", "Signed in") : say("ログイン", "Sign in");
   login.setAttribute(
     "aria-label",
-    lab.login ? "演習アカウントにログイン済み" : "演習アカウントでログイン",
+    lab.login
+      ? say("演習アカウントにログイン済み", "Signed in to the exercise account")
+      : say("演習アカウントでログイン", "Sign in to the exercise account"),
   );
 }
 function renderActionButtons() {
@@ -219,7 +264,7 @@ function nextGuideControl(selector) {
 const clockAt = (tick) => clock(Math.floor((tick * TICK_MS) / 1000));
 const incidentTick = () => state.checkpoints.find((entry) => entry.stage === "automation")?.t ?? 0;
 function renderSetpointHistory() {
-  const rows = setpointRows(state.setpoints, clockAt).map((row) => {
+  const rows = setpointRows(state.setpoints, clockAt, language).map((row) => {
     const item = document.createElement("li");
     item.dataset.actor = row.unsafe ? "unknown" : "known";
     const time = document.createElement("time");
@@ -253,7 +298,7 @@ function recordOperation(action) {
 }
 function renderNextHint(step) {
   q("nextHint").hidden = practiceMode || !playing();
-  const hint = nextHint(step, state);
+  const hint = nextHint(step, state, language);
   tag("nextHintText", hint.text);
   tag("nextHintWhy", hint.why);
 }
@@ -350,7 +395,7 @@ function renderKitchen(s) {
 function renderTeamChat(s) {
   const panel = q("teamChat"),
     list = q("teamChatMessages"),
-    rows = teamMessages(s);
+    rows = teamMessages(s, language);
   panel.hidden = !rows.length;
   q("chatHistory").hidden = rows.length < 2;
   const key = rows.map((x) => x.key).join(",");
@@ -373,8 +418,11 @@ function renderTeamChat(s) {
       if (x.event) {
         const link = document.createElement("button");
         link.type = "button";
-        link.textContent = "ログ";
-        link.setAttribute("aria-label", "通信 " + x.event + " のログを開く");
+        link.textContent = say("ログ", "Logs");
+        link.setAttribute(
+          "aria-label",
+          say(`通信 ${x.event} のログを開く`, `Open log for ${x.event}`),
+        );
         link.addEventListener("click", () => jumpToLogs(x.event));
         row.append(link);
       }
@@ -385,19 +433,22 @@ function renderTeamChat(s) {
   list.scrollTop = list.scrollHeight;
 }
 function stageLabel(s) {
-  if (s.phase === "idle") return "待機中";
-  if (s.checkpoints.some((x) => x.stage === "automation")) return "第2ラウンド：AWSの権限";
-  return s.appPolicy === "restricted" ? "Lambda更新済み" : "第1ラウンド：管理アプリ";
+  if (s.phase === "idle") return say("待機中", "Ready");
+  if (s.checkpoints.some((x) => x.stage === "automation"))
+    return say("第2ラウンド：AWSの権限", "Round 2: AWS access");
+  return s.appPolicy === "restricted"
+    ? say("Lambda更新済み", "Lambda updated")
+    : say("第1ラウンド：管理アプリ", "Round 1: Management app");
 }
 function statusLabel(s) {
-  if (s.phase === "idle") return "待機中";
-  if (s.phase === "win") return "営業続行";
-  if (s.phase === "fail") return "時間切れ";
-  if (s.mode === "offline") return "通信断";
-  return s.mode === "verified" ? "現地操作" : "対応中";
+  if (s.phase === "idle") return say("待機中", "Ready");
+  if (s.phase === "win") return say("営業続行", "Open for business");
+  if (s.phase === "fail") return say("時間切れ", "Time is up");
+  if (s.mode === "offline") return say("通信断", "Disconnected");
+  return s.mode === "verified" ? say("現地操作", "Local control") : say("対応中", "In progress");
 }
 function renderWrite(s) {
-  const write = latestWrite(s);
+  const write = latestWrite(s, language);
   q("mapWrite").hidden = !write;
   if (write) {
     tag("mapWriteSummary", write.command + "  ·  " + write.outcome);
@@ -408,7 +459,7 @@ function renderWrite(s) {
         write.time +
         " ｜ " +
         write.source +
-        "から冷蔵庫へ ｜ " +
+        say("から冷蔵庫へ ｜ ", " → fridge | ") +
         write.command +
         " ｜ " +
         write.outcome,
@@ -428,13 +479,23 @@ function renderTemperature(previous, current) {
   q("temperatureTrend").setAttribute("aria-label", direction[1]);
   tag("terminalDegrees", `🌡 ${displayed}℃`, tone);
 }
+function recoveryFeedbackEnglish(s, ok) {
+  if (ok) return "Recovery verified.";
+  if (!s.checkpoints.some((entry) => entry.stage === "automation"))
+    return "Not recovered yet. Follow the next step.";
+  if (!s.bucketPrivate) return "Not recovered yet. Make the S3 bucket private.";
+  if (!s.exposedKeyDisabled) return "Not recovered yet. Deactivate the exposed IAM access key.";
+  if (s.lambdaDrift) return "Not recovered yet. Deploy the fixed Lambda version again.";
+  if (s.target !== 4) return "Not recovered yet. Set the refrigerator to 4°C.";
+  return "Not recovered yet. Check that the kitchen is receiving temperature readings.";
+}
 function renderCheckFeedback(previous, current) {
   if (!current || current.count <= (previous?.count ?? 0)) return;
-  actionFeedback(
-    "cloudFeedback",
-    current.ok ? `本復旧を完了した。${current.reason}` : `まだ終わっていません。${current.reason}`,
-    current.ok ? "good" : "bad",
-  );
+  const japanese = current.ok
+    ? `本復旧を完了した。${current.reason}`
+    : `まだ終わっていません。${current.reason}`;
+  const message = language === "en" ? recoveryFeedbackEnglish(state, current.ok) : japanese;
+  actionFeedback("cloudFeedback", message, current.ok ? "good" : "bad");
   replayAlert(q("cloudFeedback"));
 }
 function renderActionFeedback(was, s) {
@@ -448,18 +509,119 @@ function renderActionFeedback(was, s) {
     actionFeedback(
       "cloudFeedback",
       say(
-        "S3のパブリックアクセスをブロックした。IAMの一時ポリシーは別の設定です。",
-        "S3 public access is blocked. The temporary IAM policy is a separate setting.",
+        "S3は外から見えなくなった。すでに持ち出された鍵はまだ使える。",
+        "S3 is no longer public. The exposed key still works until it is deactivated.",
       ),
     );
-  if (was.opsPolicy !== "scoped" && s.opsPolicy === "scoped")
+  if (!was.exposedKeyDisabled && s.exposedKeyDisabled)
     actionFeedback(
       "cloudFeedback",
       say(
-        "IAMの一時ポリシーを解除した。実行中のLambdaが修正版か確認しよう。",
-        "The temporary IAM policy was removed. Check which Lambda revision is running.",
+        "流出した鍵はもう使えない。動いているLambdaはまだ修正前の版。",
+        "The exposed key no longer works. The old Lambda version still needs to be replaced.",
       ),
     );
+}
+const incidentCopy = {
+  app: [
+    "HACKED｜管理アプリから侵入",
+    "管理アプリ経由の指示で、冷蔵庫の設定が4℃から70℃に。まず本体を冷やす。",
+    "HACKED | Management app",
+    "A command through the app changed the fridge setting from 4°C to 70°C. Cool the fridge first.",
+  ],
+  cooled: [
+    "冷却を再開｜侵入口は残っている",
+    "設定は4℃に戻った。温度が変わった記録から、どこを通った指示か調べる。",
+    "Cooling again | The entry point is still open",
+    "The setting is back at 4°C. Check the temperature change record to find where the command came from.",
+  ],
+  "app-fixed": [
+    "管理アプリを修正",
+    "アプリから同じ操作は通らなくなった。冷蔵庫を見守る。",
+    "Management app fixed",
+    "The same action no longer works through the app. Keep an eye on the fridge.",
+  ],
+  cloud: [
+    "HACKED AGAIN｜今度はAWS側",
+    "公開S3から鍵が漏れ、Lambdaが修正前に戻された。同じ穴から冷蔵庫がまた70℃設定に。",
+    "HACKED AGAIN | This time, AWS",
+    "A key exposed in public S3 was used to restore the old Lambda version. The same flaw set the fridge to 70°C again.",
+  ],
+  "bucket-closed": [
+    "S3の公開を停止｜復旧は途中",
+    "外からS3を読めなくした。AWS側の不正な変更を止め、実行版も確認する。",
+    "S3 is no longer public | Recovery is not finished",
+    "External reads to S3 are blocked. Stop unauthorized changes in AWS and check the running version.",
+  ],
+  blocked: [
+    "再侵害をブロック",
+    "AWS側からの不正な指示は冷蔵庫に反映されなかった。",
+    "Second attempt blocked",
+    "The unauthorized command from AWS did not reach the fridge.",
+  ],
+  "cloud-fixed": [
+    "AWS側も修正｜最後に動作確認",
+    "公開設定と実行版を直した。冷却と厨房からの監視が戻ったか確認する。",
+    "AWS fixed | Verify recovery",
+    "Public access and the running version are fixed. Verify cooling and the kitchen temperature feed.",
+  ],
+};
+function renderVisibleIncident(s) {
+  const panel = q("beginnerIncident");
+  const scene = visibleIncident(s, practiceMode);
+  panel.hidden = scene === null;
+  if (scene === null) {
+    delete panel.dataset.scene;
+    return;
+  }
+  if (panel.dataset.scene === scene) return;
+  panel.dataset.scene = scene;
+  const [title, detail, enTitle, enDetail] = incidentCopy[scene];
+  tag("beginnerIncidentTitle", say(title, enTitle));
+  tag("beginnerIncidentDetail", say(detail, enDetail));
+  tag("incidentAppName", say("管理アプリ", "App"));
+  tag("incidentFridgeName", say("冷蔵庫", "Fridge"));
+}
+function showHackAlert(was, current) {
+  const note = current.beginnerNotice;
+  if (
+    practiceMode ||
+    !note ||
+    (was.beginnerNotice?.time === note.time && was.beginnerNotice.kind === note.kind)
+  )
+    return;
+  const cloud = note.kind === "cloud";
+  const dialog = q("hackAlert");
+  dialog.dataset.kind = note.kind;
+  tag(
+    "hackAlertTitle",
+    cloud
+      ? say("HACKED AGAIN｜今度はAWS側", "HACKED AGAIN | This time, AWS")
+      : say("HACKED｜管理アプリから侵入", "HACKED | Management app"),
+  );
+  tag(
+    "hackAlertDetail",
+    cloud
+      ? say(
+          "公開S3から流出した鍵でLambdaが修正前に戻され、同じSQLインジェクションが再発。冷蔵庫の設定がまた70℃に。",
+          "An exposed key from public S3 was used to restore the old Lambda version. SQL injection happened again and the fridge was set to 70°C.",
+        )
+      : say(
+          "在庫検索の入力に、温度設定を変える指示が混ざっていた。冷蔵庫の設定は勝手に4℃から70℃に。",
+          "An inventory search contained an unexpected change to the temperature setting. The setting went from 4°C to 70°C.",
+        ),
+  );
+  tag(
+    "hackAlertRoute",
+    cloud
+      ? say(
+          "公開S3 → 鍵が流出 → Lambdaが旧版に → SQLインジェクション再発",
+          "Public S3 → exposed key → old Lambda version → SQL injection returns",
+        )
+      : say("管理アプリ → AWS → 冷蔵庫", "Management app → AWS → Fridge"),
+  );
+  tag("ackHackAlert", say("続ける", "Continue"));
+  if (!dialog.open) dialog.showModal();
 }
 function renderIncidentBrief(incident) {
   const opening = "ランチ前、冷蔵庫の温度が上がり始めた。食材を守り、営業を続けよう。";
@@ -490,23 +652,28 @@ function render(s) {
   tag("kitchenEffect", x.sampleLabel, x.monitoring ? "good" : "bad");
   tag("timer", clock(secondsRemaining(s.t)));
   renderIncidentBrief(s.incident);
+  renderVisibleIncident(s);
   renderWrite(s);
   const finished = s.phase === "win" || s.phase === "fail";
   const statusTone = s.phase === "win" ? "good" : "";
   tag("statusTag", statusLabel(s), s.mode === "offline" ? "bad" : statusTone);
   if (finished && was.phase === "running") showResult(s);
   controls();
-  tag("mcuState", `設定 ${s.target}℃`);
+  tag("mcuState", say(`設定 ${s.target}℃`, `Set to ${s.target}°C`));
   draw(s);
   renderKitchen(s);
   renderTeamChat(s);
   start.hidden = s.phase === "idle";
   start.textContent = playing() ? say("やり直す", "Restart") : say("再挑戦", "Try again");
+  showHackAlert(was, s);
 }
 function localClock() {
   if (backup) return;
   send = (k) => {
-    if (acceptsInGame(k)) render(advanceGame(state, k));
+    if (k === "dismiss-incident" || acceptsInGame(k)) {
+      const next = applyIncidentPause(state, k, advanceGame);
+      if (next !== state) render(next);
+    }
   };
   backup = setInterval(() => send("tick"), TICK_MS);
 }
@@ -548,7 +715,7 @@ function launch() {
   lab = newLab();
   myOperations = [];
   q("output").replaceChildren();
-  tag("investigationHint", "❄ 冷蔵庫を4℃に戻す");
+  tag("investigationHint", say("❄ 冷蔵庫を4℃に戻す", "❄ Set the refrigerator to 4°C"));
   if (result.open) result.close();
   cloudVisited = false;
   selectSurface("fridge");
@@ -562,6 +729,12 @@ function openStory() {
   if (!story.open && state.phase === "idle") story.showModal();
 }
 q("reopenStory").addEventListener("click", openStory);
+q("closeStory").textContent = say("閉じる", "Close");
+q("closeStory").hidden = practiceMode;
+q("closeStory").addEventListener("click", () => q("openingStory").close());
+q("openingStory").addEventListener("close", () => {
+  if (state.phase === "idle" && !q("openingStory").open) q("reopenStory").focus();
+});
 q("openingStory").addEventListener("cancel", (event) => {
   if (practiceMode && practiceWork) event.preventDefault();
 });
@@ -716,7 +889,13 @@ q("labLogin").addEventListener("click", () => {
   lab.login = true;
   recordOperation("login");
   controls();
-  actionFeedback("cloudFeedback", "演習用のAWSにログインした。ここから設定を直せる。");
+  actionFeedback(
+    "cloudFeedback",
+    say(
+      "演習用のAWSにログインした。ここから設定を直せる。",
+      "Signed in to the AWS exercise. You can now make changes.",
+    ),
+  );
 });
 for (const b of buttons)
   b.addEventListener("click", () => {
@@ -731,7 +910,9 @@ const compactKeyboard = matchMedia("(max-width:850px), (hover:none) and (pointer
 function showCommand(show) {
   terminal.dataset.commandOpen = String(show);
   q("commandToggle").setAttribute("aria-expanded", String(show));
-  q("commandToggle").textContent = show ? "入力欄を閉じる" : "コマンドを入力";
+  q("commandToggle").textContent = show
+    ? say("入力欄を閉じる", "Close command input")
+    : say("コマンドを入力", "Enter a command");
   if (show) commandInput.focus();
 }
 q("commandToggle").addEventListener("click", () =>
@@ -795,7 +976,9 @@ function closeSource() {
   renderGuide();
 }
 function renderSourceToggle(open) {
-  const label = open ? "アプリのコードを閉じる" : "アプリのコードを開く";
+  const label = open
+    ? say("アプリのコードを閉じる", "Close app code")
+    : say("アプリのコードを開く", "Open app code");
   q("cloudFile").textContent = `${open ? "▾" : "▸"} ${label}`;
   q("cloudFile").setAttribute("aria-expanded", String(open));
   q("cloudFile").setAttribute("aria-label", label);
@@ -814,7 +997,10 @@ q("chooseBound").addEventListener("click", () => {
   q("sourceEditor").value = patchedSource;
   actionFeedback(
     "cloudFeedback",
-    "検索語を命令として扱わない直し方に変えた。まだ反映はしていない。",
+    say(
+      "検索語を命令として扱わない直し方に変えた。まだ反映はしていない。",
+      "The suggested fix treats the search term as data. It has not been deployed yet.",
+    ),
   );
   renderGuide();
   q("deployFile").focus({ preventScroll: true });
@@ -825,17 +1011,17 @@ function attackNote(meaning) {
   const note = document.createElement("p");
   note.className = "attack-note";
   const badge = document.createElement("strong");
-  badge.textContent = "ハッキング";
+  badge.textContent = say("ハッキング", "Attack");
   note.append(badge, ` ${meaning}`);
   return note;
 }
 function logList(kind) {
   const list = document.createElement("ol");
   list.className = "log-entries";
-  list.setAttribute("aria-label", "時刻つきの記録");
-  const recorded = logEntries(inspect(state, kind));
+  list.setAttribute("aria-label", say("時刻つきの記録", "Timestamped history"));
+  const recorded = logEntries(inspect(state, kind, language), language);
   const entries =
-    kind === "ops" ? byTime(recorded, operationEntries(myOperations, clockAt)) : recorded;
+    kind === "ops" ? byTime(recorded, operationEntries(myOperations, clockAt, language)) : recorded;
   for (const entry of entries) {
     const item = document.createElement("li");
     if (entry.mine) item.dataset.mine = "";
@@ -849,13 +1035,22 @@ function logList(kind) {
 }
 function renderLogFeedback(isApp) {
   const repeated = state.checkpoints.some((entry) => entry.stage === "automation");
-  const title = isApp ? "アプリの履歴" : "AWSの履歴";
+  const title = isApp ? say("アプリの履歴", "App history") : say("AWSの履歴", "AWS history");
   const found = isApp ? !repeated && lab.app : repeated && lab.ops;
-  let evidence = "この時刻に、外からの不審な変更は記録されていません。";
+  let evidence = say(
+    "この時刻に、外からの不審な変更は記録されていません。",
+    "No suspicious external changes were recorded at this time.",
+  );
   if (found) {
     evidence = isApp
-      ? "在庫を検索しただけなのに、冷蔵庫の設定が70℃に変わった。"
-      : "運用ロールに残った一時的な権限で、冷蔵庫を操作するLambdaが書き換えられた。";
+      ? say(
+          "在庫を検索しただけなのに、冷蔵庫の設定が70℃に変わった。",
+          "An inventory search unexpectedly set the fridge to 70°C.",
+        )
+      : say(
+          "公開S3からIAMアクセスキーが流出。その鍵でLambdaが修正前に戻され、在庫検索の穴が再発した。",
+          "A key leaked from a public S3 bucket was used to roll Lambda back. That brought back the inventory search flaw.",
+        );
   }
   const line = document.createElement("p");
   line.textContent = evidence;
@@ -897,8 +1092,14 @@ function commandCool() {
     return;
   }
   send("local-cool");
-  print("冷蔵庫に4℃を指示しました。", "good");
-  tag("investigationHint", "温度が上がり直したら、設定が変わった記録を調べる。");
+  print(say("冷蔵庫に4℃を指示しました。", "Sent the 4°C setting to the fridge."), "good");
+  tag(
+    "investigationHint",
+    say(
+      "温度が上がり直したら、設定が変わった記録を調べる。",
+      "If the temperature rises again, check the setting change history.",
+    ),
+  );
 }
 function commandDeploy() {
   if (!playing()) return;
@@ -924,12 +1125,18 @@ function commandDeploy() {
   send("app-fix");
   q("sourceWorkspace").hidden = true;
   renderGuide();
-  print("Lambdaを更新しました（模擬）", "good");
+  print(say("Lambdaを更新しました（模擬）", "Lambda updated in the simulation."), "good");
   actionFeedback(
     "cloudFeedback",
     restoringSwap
-      ? "直した版を反映し直した。すり替えられたLambdaを元に戻した。"
-      : "修正を反映した。アプリから勝手に書き換えられる穴を塞いだ。",
+      ? say(
+          "直した版を反映し直した。すり替えられたLambdaを元に戻した。",
+          "The fixed Lambda version is running again.",
+        )
+      : say(
+          "修正を反映した。アプリから勝手に書き換えられる穴を塞いだ。",
+          "The fix is deployed. The inventory search no longer changes fridge settings.",
+        ),
   );
 }
 function commandEvent(raw) {
@@ -938,7 +1145,7 @@ function commandEvent(raw) {
   const source = checkpoint?.stage === "automation" ? "ops" : "app";
   const rows =
     checkpoint || id === "EVT-00"
-      ? inspect(state, source).filter((line) => line.startsWith(id + " "))
+      ? inspect(state, source, language).filter((line) => line.startsWith(id + " "))
       : [];
   if (!rows.length) print("この通信の記録は見つかりませんでした。");
   for (const row of rows) print(row);
@@ -949,7 +1156,19 @@ function commandEvent(raw) {
         "。履歴全体を開いて調査を続けられます。",
     );
 }
+function commandEnglishLogs() {
+  const rows = [
+    ...logEntries(inspect(state, "app", language), language),
+    ...(state.checkpoints.some((entry) => entry.stage === "automation")
+      ? logEntries(inspect(state, "ops", language), language)
+      : []),
+  ];
+  const history = byTime(rows, operationEntries(myOperations, clockAt, language)).slice(-5);
+  for (const entry of history) print(`${entry.time}  ${entry.text}`);
+  if (!history.length) print("No recent activity yet.");
+}
 function commandLogs() {
+  if (!practiceMode && language === "en") return commandEnglishLogs();
   const events = state.log.slice(0, 5).reverse();
   if (!events.length) print("ログはありません。");
   for (const event of events)
@@ -975,16 +1194,21 @@ function commandLogs() {
 }
 function commandEvidence(command) {
   if (!playing()) {
-    print("演習開始後に履歴を調査できます。");
+    print(say("演習開始後に履歴を調査できます。", "Start the exercise to inspect the logs."));
     return;
   }
   if (command === "ops" && !state.checkpoints.some((x) => x.stage === "automation")) {
-    print("AWSの変更履歴：今回のインシデントにひもづく記録はまだありません。");
+    print(
+      say(
+        "AWSの変更履歴：今回のインシデントにひもづく記録はまだありません。",
+        "AWS history: no changes linked to this incident yet.",
+      ),
+    );
     return;
   }
-  for (const row of inspect(state, command)) {
+  for (const row of inspect(state, command, language)) {
     const line = print(row);
-    if (command === "app" && !lab.app && row.includes("｜データベース｜")) {
+    if (command === "app" && !lab.app && row.includes(say("｜データベース｜", "｜Database｜"))) {
       line.setAttribute("data-guide-evidence", "");
     }
   }
@@ -993,8 +1217,14 @@ function commandEvidence(command) {
   tag(
     "investigationHint",
     lab.app && lab.ops
-      ? "履歴を確認済み。対処後は logs で結果を確認。"
-      : "同じ設定変更でも発信元が違うことがあります。再発したら logs へ。",
+      ? say(
+          "履歴を確認済み。対処後は logs で結果を確認。",
+          "You have checked both logs. After fixing the issue, use Recent activity to check the result.",
+        )
+      : say(
+          "同じ設定変更でも発信元が違うことがあります。再発したら logs へ。",
+          "The same setting can change for different reasons. Check Recent activity if it happens again.",
+        ),
   );
 }
 function runCommand(raw, replace = false) {

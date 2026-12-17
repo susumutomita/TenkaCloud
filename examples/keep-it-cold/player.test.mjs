@@ -20,11 +20,19 @@ test('first deployment only stops the app path; a delayed cloud path needs separ
  assert.equal(quiet.checkpoints.some(x=>x.stage==='automation'),false);
  const second=tick(quiet,1);
  assert.equal(second.target,70);
- assert.match(second.incident.title,/管理アプリを通っていません/);
+ assert.match(second.incident.title,/同じSQLインジェクションが再発した/);
  assert.match(inspect(second,'ops').join('\n'),/EVT-16.*Lambdaの再更新/);
  assert.equal(cmd(second,'bucket-private','local-cool','check').verified,false);
  assert.equal(tick(cmd(second,'bucket-private','local-cool'),9).target,70);
  assert.equal(cmd(second,'ops-fix','local-cool','check').verified,false);
+ const revoked = cmd(second,'ops-fix');
+ assert.equal(revoked.exposedKeyDisabled,true);
+ assert.equal(revoked.opsPolicy,second.opsPolicy,'revocation is not a policy change');
+ assert.equal(revoked.bucketPrivate,false,'revocation does not change S3');
+ assert.equal(revoked.lambdaDrift,true,'revocation does not restore Lambda');
+ assert.equal(cmd(second,'bucket-private','app-fix','local-cool','check').checkResult.ok,false);
+ assert.equal(cmd(second,'bucket-private','ops-fix','local-cool','check').checkResult.ok,false);
+
  const repaired=cmd({...second,temp:12,freezer:-5},'bucket-private','ops-fix','app-fix','local-cool');
  assert.equal(repaired.phase,'running');
  const restored=cmd(repaired,'check');

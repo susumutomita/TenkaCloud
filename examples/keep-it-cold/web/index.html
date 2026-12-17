@@ -20,7 +20,13 @@
     <div id="openingDescription">
      <p>コンピューター制御の冷蔵庫が、4℃の設定から勝手に<strong>70℃</strong>へ変えられた！このままだと寿司ネタが使えなくなってしまう。原因を調べて、コンピューターを直して！</p>
     </div>
+    <div class="opening-route" id="openingRoute">
+     <strong id="openingRouteTitle">店の冷蔵庫はネットにつながっている</strong>
+     <ol class="opening-steps"><li id="openingRouteApp">📱 店員が管理アプリで設定温度を変える</li><li id="openingRouteCloud">☁️ AWSがその指示を冷蔵庫に届ける</li><li id="openingRouteFridge">🧊 冷蔵庫が設定に合わせて冷やす</li></ol>
+     <small id="openingRouteGoal">まず冷やし、次に設定がまた変えられないようにする。</small>
+    </div>
     <button id="startStory" class="primary" type="button" autofocus data-tip="演習を始めて、冷蔵庫の様子を見に行きます。">冷蔵庫を見に行く</button>
+    <button id="closeStory" type="button" data-tip="説明を閉じます。">閉じる</button>
     <div id="practiceStartup" class="practice-startup" hidden>
      <div class="practice-startup-status">
       <span id="practiceStartupStatus" role="status"></span>
@@ -35,6 +41,28 @@
    <a href="?lang=ja" hreflang="ja" lang="ja">日本語</a> · <a href="?lang=en" hreflang="en" lang="en">English</a>
   </nav>
  </dialog>
+ <dialog id="hackAlert" class="hack-alert" aria-labelledby="hackAlertTitle" aria-describedby="hackAlertDetail">
+  <header><strong aria-hidden="true">!</strong><h2 id="hackAlertTitle"></h2></header>
+  <p id="hackAlertDetail"></p>
+  <p id="hackAlertRoute" class="hack-alert-route"></p>
+  <form method="dialog"><button id="ackHackAlert" class="primary" data-tip="案内を閉じて演習の時間を再開します。" autofocus>続ける</button></form>
+ </dialog>
+ <aside id="beginnerIncident" class="beginner-incident" hidden>
+  <div class="incident-focus">
+   <svg class="incident-figure" viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false">
+    <path d="M11 24c0-10 6-16 13-19 7 3 13 9 13 19l-4 7H15l-4-7Z" fill="currentColor" opacity=".32"/>
+    <path d="M15 22c2-4 5-7 9-9 4 2 7 5 9 9l-3 7H18l-3-7Z" stroke="currentColor" stroke-width="2"/>
+    <path d="m18 21 4 2m8-2-4 2M8 32h32l-3 8H11l-3-8Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <g class="incident-keys" fill="currentColor"><circle cx="17" cy="36" r="1.4"/><circle cx="24" cy="36" r="1.4"/><circle cx="31" cy="36" r="1.4"/></g>
+   </svg>
+   <div role="status" aria-live="polite" aria-atomic="true"><strong id="beginnerIncidentTitle"></strong><p id="beginnerIncidentDetail"></p></div>
+  </div>
+  <div class="incident-path">
+   <span id="incidentApp"><b aria-hidden="true">▣</b> <span id="incidentAppName">管理アプリ</span></span><i aria-hidden="true">→</i>
+   <span id="incidentAws"><b aria-hidden="true">☁</b> AWS</span><i aria-hidden="true">→</i>
+   <span id="incidentFridge"><b aria-hidden="true">❄</b> <span id="incidentFridgeName">冷蔵庫</span></span>
+  </div>
+ </aside>
  <section id="fridgeReadout" class="fridge-readout" aria-label="冷蔵庫の温度" tabindex="-1" hidden>
   <div class="fridge-current"><span class="tc-icon-label"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.5 9.7V3a1.5 1.5 0 0 1 3 0v6.7a2.5 2.5 0 1 1-3 0Z"/><path d="M8 6v5"/></svg> 冷蔵庫の中の現在の温度</span><div class="fridge-digits"><strong id="localTemperature">4.7℃</strong><span id="temperatureTrend" role="img" aria-label="横ばい">→</span></div></div>
   <div class="fridge-setting"><span class="tc-icon-label"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 4h12M2 8h12M2 12h12"/><path d="M5 2.5v3M10 6.5v3M6 10.5v3"/></svg> 冷蔵庫の温度設定</span><strong id="fridgeSetPoint">4℃</strong></div>
@@ -103,7 +131,7 @@
      <div class="controls">
       <button type="button" id="cloudFile" hidden data-tip="原因になったアプリのコードを開いて直します。">アプリのコードを開く</button>
       <button type="button" data-act="bucket-private" hidden data-tip="公開されていたS3バケットを非公開にします。">S3 バケットを非公開にする</button>
-      <button type="button" data-act="ops-fix" id="fixOps" hidden data-tip="運用ロールに残った一時的な変更権限を取り除きます。">一時ポリシーを解除する</button>
+      <button type="button" data-act="ops-fix" id="fixOps" hidden data-tip="公開S3から流出した演習用のアクセスキーを無効にします。">流出したアクセスキーを無効にする</button>
       <button type="button" data-act="check" data-tip="すべての対処が済んだか確かめて、復旧を完了します。">本復旧を完了する</button>
      </div>
     </div>
@@ -165,16 +193,16 @@
    <h3 id="debriefTitle">何が起きた？</h3>
    <ol>
     <li>
-     <h4>アプリの履歴：なぜ70℃に？</h4>
-     <p>在庫検索の入力が、データベースへの命令として扱われ、設定が4℃から70℃に変わりました。これがSQLインジェクションです。</p>
+     <h4 id="debriefAppTitle">アプリの脆弱性：検索の入力が命令になった</h4>
+     <p id="debriefAppFix">直し方：検索語をSQLの命令に混ぜず、データとして別に渡す。これで入力を変えられても、温度設定を書き換える命令にはなりません。</p>
     </li>
     <li>
-     <h4>AWSの履歴：なぜまた70℃に？</h4>
+     <h4 id="debriefCloudTitle">インフラの脆弱性：公開S3からIAMアクセスキーが漏れた</h4>
      <span id="debriefNotReached" class="tag" hidden>今回は未到達</span>
-     <p>運用ロールに一時的な変更権限が残っていたため、直したはずのアプリが書き換えられました。S3には、調査の記録を保管しています。</p>
+     <p id="debriefCloudFix">直し方：S3の公開を止め、流出したアクセスキーを無効にし、古い版に戻されたLambdaを修正版に戻す。最後に、冷却と監視が戻ったか確かめる。</p>
     </li>
    </ol>
-   <p class="debrief-takeaway"><strong>4℃に戻すのは応急処置。</strong> アプリを直すだけでなく、S3の公開をブロックし、IAMに残った一時的な変更権限を取り除くまでが再発防止です。</p>
+   <p class="debrief-takeaway"><strong>4℃に戻すのは応急処置。</strong> アプリを直すだけでなく、S3の公開をブロックし、流出したIAMアクセスキーを無効にするまでが再発防止です。</p>
   </section>
   <ul id="roundChecks"></ul>
   <p id="practiceNext" class="outcome-next" hidden></p>
