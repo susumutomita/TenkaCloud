@@ -17,6 +17,31 @@ jobs:
           ref: 3f7eb4c7d6ede4dde3c4bffa6ed14e8d656fe93f
           persist-credentials: false
           submodules: false
+      - name: Pin the one official nested WASI headers source
+        id: wasi-header-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 3f7eb4c7d6ede4dde3c4bffa6ed14e8d656fe93f
+          git ls-tree -r HEAD | awk '$1=="160000"' > "$RUNNER_TEMP/libc-nested-gitlinks"
+          test "$(wc -l < "$RUNNER_TEMP/libc-nested-gitlinks")" = 1
+          expected_path=tools/wasi-headers/WASI
+          read -r mode kind sha actual_path < "$RUNNER_TEMP/libc-nested-gitlinks"
+          test "$mode" = 160000
+          test "$kind" = commit
+          test "$actual_path" = "$expected_path"
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git config --file .gitmodules --get "submodule.$expected_path.url")" = https://github.com/WebAssembly/WASI
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+          printf 'Pinned WASI definitions submodule: %s %s\n' "$sha" "$expected_path"
+      - name: Read the exact pinned public WASI definitions without running anything
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: WebAssembly/WASI
+          ref: ${{ steps.wasi-header-source.outputs.sha }}
+          path: tools/wasi-headers/WASI
+          persist-credentials: false
+          submodules: false
       - name: Measure a deterministic source archive and trace the linked input names
         shell: bash
         run: |
@@ -26,10 +51,21 @@ jobs:
           test "$(git hash-object libc-bottom-half/crt/crt1-reactor.c)" = ea4a84f8de6e475de2fd58d16eb4f88db3d8764b
           git rev-parse 'HEAD^{tree}'
           git ls-tree -r --full-tree HEAD > "$RUNNER_TEMP/libc-git-tree"
-          if grep -q '^160000 ' "$RUNNER_TEMP/libc-git-tree"; then
-            echo 'Nested source roots require separate pinning before archiving.' >&2
+          headers=tools/wasi-headers/WASI
+          expected="$(awk '{print $3}' "$RUNNER_TEMP/libc-nested-gitlinks")"
+          test "$(git -C "$headers" rev-parse HEAD)" = "$expected"
+          git -C "$headers" ls-tree -r --full-tree HEAD > "$RUNNER_TEMP/wasi-definitions-tree"
+          if grep -q '^160000 ' "$RUNNER_TEMP/wasi-definitions-tree"; then
+            echo 'Unaccounted nested source roots; do not report a complete ABI archive.' >&2
             exit 1
           fi
+          git -C "$headers" archive --format=tar --prefix=wasi-libc-3f7eb4c7/tools/wasi-headers/WASI/ HEAD | gzip -n -9 > "$RUNNER_TEMP/wasi-definitions.tar.gz"
+          git -C "$headers" archive --format=tar --prefix=wasi-libc-3f7eb4c7/tools/wasi-headers/WASI/ HEAD | gzip -n -9 > "$RUNNER_TEMP/wasi-definitions-repeat.tar.gz"
+          cmp "$RUNNER_TEMP/wasi-definitions.tar.gz" "$RUNNER_TEMP/wasi-definitions-repeat.tar.gz"
+          git -C "$headers" rev-parse 'HEAD^{tree}'
+          stat -c 'Measured nested WASI definitions archive bytes: %s' "$RUNNER_TEMP/wasi-definitions.tar.gz"
+          sha256sum "$RUNNER_TEMP/wasi-definitions.tar.gz"
+          git -C "$headers" ls-files '*LICENSE*' '*COPYRIGHT*' '*COPYING*' | LC_ALL=C sort
           git archive --format=tar --prefix=wasi-libc-3f7eb4c7/ HEAD | gzip -n -9 > "$RUNNER_TEMP/libc-source.tar.gz"
           git archive --format=tar --prefix=wasi-libc-3f7eb4c7/ HEAD | gzip -n -9 > "$RUNNER_TEMP/libc-source-repeat.tar.gz"
           cmp "$RUNNER_TEMP/libc-source.tar.gz" "$RUNNER_TEMP/libc-source-repeat.tar.gz"
