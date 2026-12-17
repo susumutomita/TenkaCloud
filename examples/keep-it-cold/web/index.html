@@ -96,7 +96,7 @@
     </div>
    </section>
  <section class="terminal" id="termPanel" role="tabpanel" aria-labelledby="logsTab" hidden>
-  <div class="panel-title"><h2>ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button><button id="expandTerminal" data-tip="ターミナルを画面いっぱいに表示します。" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button></div>
+  <div class="panel-title"><h2 id="terminalTitle">ターミナル</h2><span id="terminalDegrees" class="tag" aria-label="庫内の実測温度"></span><button type="button" id="floatTerm" data-tip="このパネルを画面上で動かせるようにします。">パネルを移動</button><button id="expandTerminal" data-tip="ターミナルを画面いっぱいに表示します。" class="expand-tool" type="button" hidden aria-controls="toolOverlay" aria-expanded="false">拡大する</button><button type="button" id="closeTerminalDock" data-tip="ターミナルを閉じます。実行中の環境と履歴はそのままです。" hidden>閉じる</button></div>
   <div class="terminal-guide"><span id="investigationHint">まず <code>logs</code> で設定変更の記録を探す。ログの場所は <code>ls</code>。</span></div>
   <div id="incidentRecord" class="incident-record" hidden>
    <ol id="setpointHistory"></ol>
@@ -174,6 +174,7 @@
    </section>
   </aside>
  </div>
+ <button type="button" id="terminalDockTrigger" data-tip="画面下にターミナルを開きます。" hidden aria-controls="termPanel" aria-expanded="false"><span aria-hidden="true">›_</span> <span id="terminalDockLabel">ターミナル</span></button>
  <dialog id="toolOverlay" aria-labelledby="toolOverlayTitle">
    <div class="tool-overlay-bar"><h2 id="toolOverlayTitle" data-tool-title></h2><button type="button" data-tool-exit data-tip="表示を元の大きさに戻します。">元の画面に戻る</button></div>
    <div class="tool-overlay-content" data-tool-content></div>

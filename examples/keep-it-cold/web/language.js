@@ -32,6 +32,8 @@ const english = {
   "#termPanel h2": "Terminal",
   "#floatTerm": "Move panel",
   "#expandTerminal": "Expand terminal",
+  "#terminalDockLabel": "Terminal",
+  "#closeTerminalDock": "Close",
   "#expandConsole": "Expand console",
   "[data-tool-exit]": "Return to exercise",
   "#cloudPanel h2": "AWS practice console",
@@ -123,6 +125,11 @@ const attributes = {
   "#playAgain": ["data-tip", "Start the exercise again."],
   "#floatTerm": ["data-tip", "Move the terminal panel."],
   "#expandTerminal": ["data-tip", "Expand the terminal to fill the screen."],
+  "#terminalDockTrigger": ["data-tip", "Open the terminal at the bottom of the screen."],
+  "#closeTerminalDock": [
+    "data-tip",
+    "Close the terminal without ending the session or clearing its history.",
+  ],
   "#expandConsole": ["data-tip", "Expand the AWS practice console to fill the screen."],
   "[data-tool-exit]": ["data-tip", "Return to the original panel size."],
 };
