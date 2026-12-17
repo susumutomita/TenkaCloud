@@ -1,0 +1,65 @@
+{
+  "debianBinaryCount": [
+    151,
+    35,
+    186
+  ],
+  "debianCliLock": "4ced1fba7abe1dd5125883e8c62a372fd1802ad227c1aeb41d18f8a6685bdd2c",
+  "debianDeltaMetadataBytes": 20295049,
+  "debianSnapshot": "20261116T000000Z",
+  "debianSourceFiles": [
+    354,
+    81,
+    435
+  ],
+  "expectedFiles": 556,
+  "format": 1,
+  "hostToolSources": 3,
+  "newGuestNotice": "DEBIAN-AWSCLI-NOTICE.txt",
+  "newImageDeprecations": [
+    "aws-cli-2.31.0.tar.gz",
+    "AWS-CLI-LICENSE.txt",
+    "AWS-CLI-THIRD-PARTY-LICENSES.txt"
+  ],
+  "overlayHostToolSources": {
+    "erofs-utils-1.9.4.tar.gz": {
+      "bytes": 273489,
+      "sha256": "7d135aa2550326a5acf20f53c518aea5a8900015ce50700044e40f818c31dd80",
+      "url": "https://github.com/erofs/erofs-utils/archive/refs/tags/v1.9.4.tar.gz"
+    },
+    "lz4-1.10.0.tar.gz": {
+      "bytes": 387114,
+      "sha256": "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b",
+      "url": "https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz"
+    },
+    "zstd-1.5.7.tar.gz": {
+      "bytes": 2434947,
+      "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3",
+      "url": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz"
+    }
+  },
+  "priorReviewArchive": "78334801225e86c833f07e938b8a21f8d920362f9a9f08e9fb083c901e323469",
+  "profile": "debian-awscli-2.23.6-1-arm64",
+  "releaseReady": false,
+  "retainedLockSha256": {
+    "debian-inputs.json": "6eda6ef8a0ba04da0f84c4b7c166c568003e6ad3661abd202bb2fa4199786ef7",
+    "notice-inputs.json": "576443c705d44c7d6a7567e005342b911baaa1c251e61495e18270d8502b93c4",
+    "source-inputs.json": "2cf4f13f09bc4232026b13a0eaf673bd855f7f724e1216408cd908f211da0c78"
+  },
+  "retainedNoticeFiles": 46,
+  "scope": "external-inputs-only",
+  "simulatorCommit": "3db2a08c04175af48f28bb7baeb2adcd7fea255f",
+  "simulatorTree": "36eca85acd6bb6237a8ff640a86ae93ba404b8ef",
+  "sourcePairs": [
+    106,
+    28,
+    134
+  ],
+  "stockDisk": {
+    "bytes": 77791232,
+    "sha256": "15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78"
+  },
+  "unkernelCommit": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+  "unsignedArchiveChecksum": null,
+  "upstreamFiles": 63
+}

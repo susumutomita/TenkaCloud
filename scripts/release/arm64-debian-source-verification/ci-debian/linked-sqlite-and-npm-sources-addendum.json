@@ -1,0 +1,184 @@
+{
+  "consoleSourceTagReview": {
+    "@babel/runtime": [],
+    "@cloudscape-design/component-toolkit": [
+      {
+        "commit": "1f1d34fe99ce23c0ff7560a793502d0a7657a8b5",
+        "packageManifestStatus": "not verified",
+        "ref": "refs/tags/1.0.0-beta.192",
+        "tagObject": "1f1d34fe99ce23c0ff7560a793502d0a7657a8b5"
+      }
+    ],
+    "@cloudscape-design/components": [
+      {
+        "commit": "8a3001d727d1280fa5bfafaf8e3554a416e42d4d",
+        "packageManifestStatus": "not verified",
+        "ref": "refs/tags/3.0.1408",
+        "tagObject": "8a3001d727d1280fa5bfafaf8e3554a416e42d4d"
+      }
+    ],
+    "@cloudscape-design/global-styles": [
+      {
+        "commit": "b7397ee55edfcaaa0e3c333a42dae83ba21d9640",
+        "packageManifestStatus": "not verified",
+        "ref": "refs/tags/1.0.71",
+        "tagObject": "b7397ee55edfcaaa0e3c333a42dae83ba21d9640"
+      }
+    ],
+    "@dnd-kit/accessibility": [],
+    "@dnd-kit/core": [
+      {
+        "commit": "e9215e820798459ae036896fce7fd9a6fe855772",
+        "packageManifestStatus": "not verified",
+        "ref": "refs/tags/@dnd-kit/core@6.3.1",
+        "tagObject": "34781e0d9d757d35d8e44177fc7003286d562484"
+      }
+    ],
+    "@dnd-kit/sortable": [],
+    "@dnd-kit/utilities": [
+      {
+        "commit": "a9df179f2366bc1e86e4be21e47553f190fe3a55",
+        "packageManifestStatus": "not verified",
+        "ref": "refs/tags/@dnd-kit/utilities@3.2.2",
+        "tagObject": "a9df179f2366bc1e86e4be21e47553f190fe3a55"
+      }
+    ],
+    "@formatjs/fast-memoize": [],
+    "@formatjs/icu-messageformat-parser": [
+      {
+        "commit": "8c196f3c1908964b92f6035e0de3c746c0d22753",
+        "packageManifest": {
+          "matches": true,
+          "name": "@formatjs/icu-messageformat-parser",
+          "path": "packages/icu-messageformat-parser/package.json",
+          "version": "2.11.4"
+        },
+        "ref": "refs/tags/@formatjs/icu-messageformat-parser@2.11.4",
+        "tagObject": "d8a0755c695c365cbe68ee8d3bcbf302452a2d2f"
+      }
+    ],
+    "@formatjs/icu-skeleton-parser": [],
+    "date-fns": [],
+    "dom-helpers": [
+      {
+        "commit": "3ed27e08468f15f1ab4d15977915af46117ab512",
+        "packageManifestStatus": "not verified",
+        "ref": "refs/tags/v5.2.1",
+        "tagObject": "3ed27e08468f15f1ab4d15977915af46117ab512"
+      }
+    ],
+    "react-transition-group": [
+      {
+        "commit": "4cb51a9be0ebf508cb8f6506452097f7ebb874fe",
+        "packageManifest": {
+          "matches": true,
+          "name": "react-transition-group",
+          "path": "package.json",
+          "version": "4.4.5"
+        },
+        "ref": "refs/tags/v4.4.5",
+        "tagObject": "4cb51a9be0ebf508cb8f6506452097f7ebb874fe"
+      }
+    ],
+    "tslib": []
+  },
+  "format": 1,
+  "knownOutstanding": "Verify all exact final binary/asset identities and license/source associations. Matching package manifest/source tags are leads, not reproducible package-byte equivalence.",
+  "scope": "Small source-review addendum external to the unchanged handoff tar; no release approval or candidate runtime changes.",
+  "simulatorEmbeddedSqlite": {
+    "embeddedExtensions": {
+      "anycollseq": {
+        "bytes": 1478,
+        "sha256": "b2830a264282ba361db7de8f8da797f8d5eaf38b47006f9f85b3ba887a043fd0",
+        "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/anycollseq.c"
+      },
+      "base64": {
+        "bytes": 9857,
+        "sha256": "7cd15281d3f71da7e50622e7f1d2fcc998f57f775ff1342ec5857ef89f265c8c",
+        "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/base64.c"
+      },
+      "decimal": {
+        "bytes": 21448,
+        "sha256": "24ccda0f4afcdc6b033bfa941aa3c62e1e6de3c4168af8721e57eb60e1deacf6",
+        "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/decimal.c"
+      },
+      "ieee754": {
+        "bytes": 8998,
+        "sha256": "ad65cc47bafa76c030b1f245939a3ac5940d0ed13a3d97b14638f11244eae874",
+        "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/ieee754.c"
+      },
+      "regexp": {
+        "bytes": 28268,
+        "sha256": "edd5624ef0b949a2fc608b266296daf72ca7dad989b47834965b955acbaeee16",
+        "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/regexp.c"
+      },
+      "series": {
+        "bytes": 30358,
+        "sha256": "927301a91abb3fe264c6953c387adbc74ecce77d9b996faa34428d6f496f0dc7",
+        "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/series.c"
+      },
+      "spellfix": {
+        "bytes": 103534,
+        "sha256": "203a44811a57954a5fea64d207b559923099fb29331abb20f8d553f1df7dbcc4",
+        "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/spellfix.c"
+      },
+      "uint": {
+        "bytes": 2550,
+        "sha256": "f30401ca32ed58efad924d31d92bf9e163d3c3214756d60cbc09bcf6b8220c37",
+        "url": "https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/uint.c"
+      }
+    },
+    "hostBuildTools": {
+      "binaryen124": {
+        "commit": "64ba23996a10e229d46e41eb37736a55af87f79a",
+        "officialUrl": "https://github.com/WebAssembly/binaryen/tree/64ba23996a10e229d46e41eb37736a55af87f79a",
+        "tag": "version_124",
+        "tree": "a8a817c994faa778835f678a879ed6770ef52c03"
+      },
+      "wasiSdk27": {
+        "commit": "fbdec30656d4099da5c7fd7e8275e4af777ca97e",
+        "officialUrl": "https://github.com/WebAssembly/wasi-sdk/tree/fbdec30656d4099da5c7fd7e8275e4af777ca97e",
+        "tag": "wasi-sdk-27",
+        "tree": "cf143c7fda3bc4b888701debc487a449099ad709"
+      }
+    },
+    "measuredWasm": {
+      "embed/sqlite3.wasm": {
+        "bytes": 1411584,
+        "exactBytesInAuditElf": true,
+        "sha256": "e0f1c0053503efb82c5e9df1ccfc4a7d6d5c51beac54b9ad9aed27e22e320a81",
+        "sourceIds": [
+          "2025-11-04 19:38:17 fb2c931ae597f8d00a37574ff67aeed3eced4e5547f9120744ae4bfa8e74527b"
+        ]
+      },
+      "sqlite3/libc/libc.wasm": {
+        "bytes": 3069,
+        "exactBytesInAuditElf": false,
+        "sha256": "ab0b492e8c84a3a0b08f0a46902f7bb1b77d1832718f1456ab56c2f40ca9027c",
+        "sourceIds": []
+      }
+    },
+    "recipes": {
+      "embed/build.sh": "247cde63a0a1bfe6705034da987e90b9e0756a50eb438fe1312f2147a43ed7af",
+      "sqlite3/busy_timeout.patch": "ba1e3e8fb9cfdc6f7fc894eb430c7c8d1ddb99324d5175a6adaf520a5124609a",
+      "sqlite3/download.sh": "9730dde58a4dc9dd7a14979cb6ca9151021ca9322ab4ecb2908f15e5d158702b",
+      "sqlite3/tools.sh": "4aeff4b928cd7c3c4362e839dfc844358c78a6e957b3bf641005cf5f7beaa366",
+      "sqlite3/vfs_find.patch": "50ad29264c72c6155b4f47400651364ab9092f2b56211765e890ba4f8f4c2bd7"
+    },
+    "scope": "Old Simulator embedded SQLite runtime bytes; exact final binary verify again",
+    "sharedSourceGap": "Go module ZIP excludes fetched SQLite amalgamation/extensions. Build-tool release metadata is not a claim about verified WASI SDK sysroot or libc source closure.",
+    "sqliteAmalgamation": {
+      "bytes": 3207443,
+      "sha256": "42e26dfdd96aa2e6b1b1be5c88b0887f9959093f650d693cb02eb9c36d146ca5",
+      "sha3-256": "fa52f9cc74dbca004aa650ae698036a3350611f672649e165078f4eae21d6a2e",
+      "sourceId": "2025-11-04 19:38:17 fb2c931ae597f8d00a37574ff67aeed3eced4e5547f9120744ae4bfa8e74527b",
+      "url": "https://sqlite.org/2025/sqlite-autoconf-3510000.tar.gz"
+    },
+    "sqliteFossilMirrorCommit": {
+      "commit": "c2aa8e3875907d84540af7624534e326b26b82ee",
+      "officialUrl": "https://github.com/sqlite/sqlite/tree/c2aa8e3875907d84540af7624534e326b26b82ee",
+      "tag": "version-3.51.0",
+      "tree": "bd4501a47dceb36828452cf6b52c7fe75ae86a10"
+    }
+  }
+}

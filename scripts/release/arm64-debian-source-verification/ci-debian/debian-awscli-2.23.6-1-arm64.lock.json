@@ -1,0 +1,2016 @@
+{
+  "alternatives": [],
+  "architectures": [
+    "all",
+    "arm64"
+  ],
+  "base": 151,
+  "baseMismatches": {},
+  "bytes": 21076868,
+  "candidate": {
+    "awscli": {
+      "Architecture": "all",
+      "Depends": "groff-base, python3, python3-pyasn1, python3-awscrt (>= 0.23.4), python3-colorama, python3-cryptography (>= 40.0.0), python3-dateutil, python3-distro, python3-docutils, python3-jmespath, python3-prompt-toolkit, python3-ruamel.yaml, python3-ruamel.yaml.clib, python3-urllib3, python3-zipp, python3:any",
+      "Installed-Size": "121127",
+      "Package": "awscli",
+      "SHA256": "09645cccbeece0553786ea7532d28901a9e7375d761fe5676490dbb4e7180569",
+      "Size": "10629860",
+      "Version": "2.23.6-1",
+      "sourcePin": [
+        "awscli",
+        "2.23.6-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/a/awscli/awscli_2.23.6-1_all.deb"
+    },
+    "docutils-common": {
+      "Architecture": "all",
+      "Depends": "sgml-base (>= 1.28), xml-core (>= 0.14)",
+      "Installed-Size": "496",
+      "Package": "docutils-common",
+      "Recommends": "python3-docutils",
+      "SHA256": "6f1ec59c479376c8b6f75b7e4d2f5d2a6fb148d870ec2440a74fb1de8b2e561c",
+      "Size": "128264",
+      "Source": "python-docutils",
+      "Version": "0.21.2+dfsg-2",
+      "sourcePin": [
+        "python-docutils",
+        "0.21.2+dfsg-2"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-docutils/docutils-common_0.21.2+dfsg-2_all.deb"
+    },
+    "groff-base": {
+      "Architecture": "arm64",
+      "Depends": "libc6 (>= 2.38), libgcc-s1 (>= 4.0), libstdc++6 (>= 4.1.1), libuchardet0 (>= 0.0.1)",
+      "Installed-Size": "4500",
+      "Package": "groff-base",
+      "SHA256": "b41d0607b3357a8e1c7a277c486682fbbd703d39289f5ef6bbe6bdf48a939eed",
+      "Size": "1130172",
+      "Source": "groff",
+      "Version": "1.23.0-9",
+      "sourcePin": [
+        "groff",
+        "1.23.0-9"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/g/groff/groff-base_1.23.0-9_arm64.deb"
+    },
+    "libpython3-stdlib": {
+      "Architecture": "arm64",
+      "Depends": "libpython3.13-stdlib (>= 3.13.5-1~)",
+      "Installed-Size": "28",
+      "Package": "libpython3-stdlib",
+      "SHA256": "0e5b09b3c90f34399a357c32e1be08a3f31b39d3c615464f00354b309f82e732",
+      "Size": "10180",
+      "Source": "python3-defaults",
+      "Version": "3.13.5-1",
+      "sourcePin": [
+        "python3-defaults",
+        "3.13.5-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3-defaults/libpython3-stdlib_3.13.5-1_arm64.deb"
+    },
+    "libpython3.13-minimal": {
+      "Architecture": "arm64",
+      "Breaks": "libpython3.13-stdlib (<< 3.13.1-3~)",
+      "Conflicts": "binfmt-support (<< 1.1.2)",
+      "Depends": "libc6 (>= 2.17), libssl3t64 (>= 3.4.0)",
+      "Installed-Size": "5468",
+      "Package": "libpython3.13-minimal",
+      "Recommends": "libpython3.13-stdlib",
+      "SHA256": "3655ef258b19142cf6fe38ef89731d5c630b2cf3309632494a720b28c1cfcd85",
+      "Size": "856328",
+      "Source": "python3.13",
+      "Version": "3.13.5-2+deb13u5",
+      "sourcePin": [
+        "python3.13",
+        "3.13.5-2+deb13u5"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3.13/libpython3.13-minimal_3.13.5-2+deb13u5_arm64.deb"
+    },
+    "libpython3.13-stdlib": {
+      "Architecture": "arm64",
+      "Depends": "libpython3.13-minimal (= 3.13.5-2+deb13u5), media-types | mime-support, netbase, tzdata, libbz2-1.0, libc6 (>= 2.38), libdb5.3t64, libffi8 (>= 3.4), liblzma5 (>= 5.1.1alpha+20120614), libncursesw6 (>= 6.1), libreadline8t64 (>= 7.0~beta), libsqlite3-0 (>= 3.36.0), libtinfo6 (>= 6), libuuid1 (>= 2.20.1)",
+      "Installed-Size": "10511",
+      "Package": "libpython3.13-stdlib",
+      "SHA256": "d1178d24e4d143cc6c577d9dc0f26dd982efccc2e600d25ce86361f168a22be0",
+      "Size": "1894712",
+      "Source": "python3.13",
+      "Version": "3.13.5-2+deb13u5",
+      "sourcePin": [
+        "python3.13",
+        "3.13.5-2+deb13u5"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3.13/libpython3.13-stdlib_3.13.5-2+deb13u5_arm64.deb"
+    },
+    "libreadline8t64": {
+      "Architecture": "arm64",
+      "Breaks": "libreadline8 (<< 8.2-6)",
+      "Depends": "readline-common, libc6 (>= 2.38), libtinfo6 (>= 6)",
+      "Installed-Size": "557",
+      "Package": "libreadline8t64",
+      "Provides": "libreadline8 (= 8.2-6)",
+      "SHA256": "f78ff432b2a627bc04f7eef0e6e2696501c9e06feca748a5b741d5e594429033",
+      "Size": "159264",
+      "Source": "readline",
+      "Version": "8.2-6",
+      "sourcePin": [
+        "readline",
+        "8.2-6"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/readline/libreadline8t64_8.2-6_arm64.deb"
+    },
+    "libuchardet0": {
+      "Architecture": "arm64",
+      "Depends": "libc6 (>= 2.17), libgcc-s1 (>= 3.0), libstdc++6 (>= 4.1.1)",
+      "Installed-Size": "276",
+      "Package": "libuchardet0",
+      "SHA256": "38146ee97c8327fbe80f141c0307295e35e7750807c69d660c8db68c3c96a63b",
+      "Size": "69208",
+      "Source": "uchardet (0.0.8-1)",
+      "Version": "0.0.8-1+b2",
+      "sourcePin": [
+        "uchardet",
+        "0.0.8-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/u/uchardet/libuchardet0_0.0.8-1+b2_arm64.deb"
+    },
+    "lsb-release": {
+      "Architecture": "all",
+      "Installed-Size": "17",
+      "Package": "lsb-release",
+      "SHA256": "f81c836ce58d50c37039567ee85bbd76c0b6048c0b8f207e55529433694338ae",
+      "Size": "5912",
+      "Source": "lsb-release-minimal",
+      "Version": "12.1-1",
+      "sourcePin": [
+        "lsb-release-minimal",
+        "12.1-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/l/lsb-release-minimal/lsb-release_12.1-1_all.deb"
+    },
+    "media-types": {
+      "Architecture": "all",
+      "Breaks": "mime-support (<< 3.65)",
+      "Installed-Size": "98",
+      "Package": "media-types",
+      "SHA256": "0788e4b0b72db1bcf74a19cb24c3511e7770ad0b341f0f30e361701c3072f53e",
+      "Size": "29336",
+      "Version": "13.0.0",
+      "sourcePin": [
+        "media-types",
+        "13.0.0"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/m/media-types/media-types_13.0.0_all.deb"
+    },
+    "netbase": {
+      "Architecture": "all",
+      "Breaks": "ebtables (<< 2.0.11-2)",
+      "Installed-Size": "35",
+      "Package": "netbase",
+      "SHA256": "76bafa92947ebd37b0a6f9ec6570412041f56edebc1c66d323731216d318471e",
+      "Size": "12436",
+      "Version": "6.5",
+      "sourcePin": [
+        "netbase",
+        "6.5"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/n/netbase/netbase_6.5_all.deb"
+    },
+    "python3": {
+      "Architecture": "arm64",
+      "Conflicts": "python3-distutils",
+      "Depends": "python3.13 (>= 3.13.5-1~), libpython3-stdlib (= 3.13.5-1)",
+      "Installed-Size": "83",
+      "Package": "python3",
+      "Pre-Depends": "python3-minimal (= 3.13.5-1)",
+      "Provides": "python3-profiler, python3-supported-max (= 3.13), python3-supported-min (= 3.13)",
+      "SHA256": "8d5be256bf3bb4f07afce1aa86f0595c6939e1a6c2ea939bdcb7b36351cbe021",
+      "Size": "28244",
+      "Source": "python3-defaults",
+      "Version": "3.13.5-1",
+      "sourcePin": [
+        "python3-defaults",
+        "3.13.5-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3-defaults/python3_3.13.5-1_arm64.deb"
+    },
+    "python3-awscrt": {
+      "Architecture": "arm64",
+      "Depends": "python3 (>= 3~), python3:any, libc6 (>= 2.38), libssl3t64 (>= 3.4.0)",
+      "Installed-Size": "3167",
+      "Package": "python3-awscrt",
+      "SHA256": "6469bc8a6e3654be867d1e32de0d2f4855e5a4ef9674d8f92ab67e117458870b",
+      "Size": "781852",
+      "Source": "aws-crt-python",
+      "Version": "0.24.0+dfsg-1",
+      "sourcePin": [
+        "aws-crt-python",
+        "0.24.0+dfsg-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/a/aws-crt-python/python3-awscrt_0.24.0+dfsg-1_arm64.deb"
+    },
+    "python3-bcrypt": {
+      "Architecture": "arm64",
+      "Depends": "python3 (<< 3.14), python3 (>= 3.13~), python3:any, libc6 (>= 2.34), libgcc-s1 (>= 4.2)",
+      "Installed-Size": "555",
+      "Package": "python3-bcrypt",
+      "SHA256": "43cb91f6fb16c1c2ef4db032e20089bb7f9c241cc2305c048025527f1495559a",
+      "Size": "187612",
+      "Source": "python-bcrypt (4.2.0-2.1)",
+      "Version": "4.2.0-2.1+b1",
+      "sourcePin": [
+        "python-bcrypt",
+        "4.2.0-2.1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-bcrypt/python3-bcrypt_4.2.0-2.1+b1_arm64.deb"
+    },
+    "python3-cffi-backend": {
+      "Architecture": "arm64",
+      "Depends": "python3 (<< 3.14), python3 (>= 3.13~), libc6 (>= 2.38), libffi8 (>= 3.4)",
+      "Installed-Size": "298",
+      "Package": "python3-cffi-backend",
+      "Provides": "python3-cffi-backend-api-9729, python3-cffi-backend-api-max (= 10495), python3-cffi-backend-api-min (= 9729)",
+      "SHA256": "e11e59b2bd2d17a6ac5a37b63c806518563ee5a436152a91284c5514b94d67af",
+      "Size": "92952",
+      "Source": "python-cffi",
+      "Version": "1.17.1-3",
+      "sourcePin": [
+        "python-cffi",
+        "1.17.1-3"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-cffi/python3-cffi-backend_1.17.1-3_arm64.deb"
+    },
+    "python3-colorama": {
+      "Architecture": "all",
+      "Depends": "python3:any",
+      "Installed-Size": "132",
+      "Package": "python3-colorama",
+      "SHA256": "9b9b0991ea7a97312f9f74db9bc801c26120049ccf3f63c00c3f94025fc99fd6",
+      "Size": "36224",
+      "Source": "python-colorama",
+      "Version": "0.4.6-4",
+      "sourcePin": [
+        "python-colorama",
+        "0.4.6-4"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-colorama/python3-colorama_0.4.6-4_all.deb"
+    },
+    "python3-cryptography": {
+      "Architecture": "arm64",
+      "Depends": "python3-bcrypt, python3 (>= 3~), python3-cffi-backend-api-min (<= 9729), python3-cffi-backend-api-max (>= 9729), python3:any, libc6 (>= 2.34), libgcc-s1 (>= 4.2), libssl3t64 (>= 3.0.0)",
+      "Installed-Size": "3574",
+      "Package": "python3-cryptography",
+      "SHA256": "0979b3e86eca2631f2969e3dfffd3902a59b46265775e2415233af4ae2c02175",
+      "Size": "834452",
+      "Source": "python-cryptography",
+      "Version": "43.0.0-3+deb13u1",
+      "sourcePin": [
+        "python-cryptography",
+        "43.0.0-3+deb13u1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-cryptography/python3-cryptography_43.0.0-3+deb13u1_arm64.deb"
+    },
+    "python3-dateutil": {
+      "Architecture": "all",
+      "Depends": "python3:any, tzdata",
+      "Installed-Size": "324",
+      "Package": "python3-dateutil",
+      "SHA256": "c86f3b7e878e8035b0850cd4e0d0ee014a4b5ee4a8fb7386d8998e100452d06c",
+      "Size": "79372",
+      "Source": "python-dateutil",
+      "Version": "2.9.0-4",
+      "sourcePin": [
+        "python-dateutil",
+        "2.9.0-4"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-dateutil/python3-dateutil_2.9.0-4_all.deb"
+    },
+    "python3-distro": {
+      "Architecture": "all",
+      "Depends": "lsb-release, python3:any",
+      "Installed-Size": "83",
+      "Package": "python3-distro",
+      "SHA256": "b48975ae9c1c6fcc06301a3febeee390a817b21604576228807f7f37af458473",
+      "Size": "20276",
+      "Source": "python-distro",
+      "Version": "1.9.0-1",
+      "sourcePin": [
+        "python-distro",
+        "1.9.0-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-distro/python3-distro_1.9.0-1_all.deb"
+    },
+    "python3-docutils": {
+      "Architecture": "all",
+      "Breaks": "python-docutils (<< 0.16+dfsg-3), python3-m2r (<< 0.3), python3-sphinx (<< 7.3.0), ruby-github-markup (<< 1.7.0+dfsg-5)",
+      "Depends": "docutils-common (= 0.21.2+dfsg-2), python3-roman, python3:any",
+      "Installed-Size": "1886",
+      "Package": "python3-docutils",
+      "Provides": "docutils",
+      "Recommends": "libpaper-utils, python3-pil, python3-pygments",
+      "SHA256": "342d7d5717940c2af9ebd6c7b5d34c80809fcc200fcbbba146e2088827b2e397",
+      "Size": "403036",
+      "Source": "python-docutils",
+      "Version": "0.21.2+dfsg-2",
+      "sourcePin": [
+        "python-docutils",
+        "0.21.2+dfsg-2"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-docutils/python3-docutils_0.21.2+dfsg-2_all.deb"
+    },
+    "python3-jmespath": {
+      "Architecture": "all",
+      "Depends": "python3:any",
+      "Installed-Size": "95",
+      "Package": "python3-jmespath",
+      "SHA256": "2b4351db7f00a8e4840140572b337a5005f897eaf6c7d9c929991e85a152d388",
+      "Size": "21112",
+      "Source": "python-jmespath",
+      "Version": "1.0.1-1",
+      "sourcePin": [
+        "python-jmespath",
+        "1.0.1-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-jmespath/python3-jmespath_1.0.1-1_all.deb"
+    },
+    "python3-minimal": {
+      "Architecture": "arm64",
+      "Depends": "dpkg (>= 1.13.20)",
+      "Installed-Size": "112",
+      "Package": "python3-minimal",
+      "Pre-Depends": "python3.13-minimal (>= 3.13.5-1~)",
+      "SHA256": "b1dff61d3e68c83c747b03399356ba707d491bcaf6e495b575d46be3143cdec8",
+      "Size": "27244",
+      "Source": "python3-defaults",
+      "Version": "3.13.5-1",
+      "sourcePin": [
+        "python3-defaults",
+        "3.13.5-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3-defaults/python3-minimal_3.13.5-1_arm64.deb"
+    },
+    "python3-prompt-toolkit": {
+      "Architecture": "all",
+      "Depends": "python3-wcwidth, python3:any",
+      "Installed-Size": "1477",
+      "Package": "python3-prompt-toolkit",
+      "Recommends": "python3-pygments",
+      "SHA256": "03b2fe793ee1a2b4d01c9bc74c809cfc29bfabdff91623c01f4919f897888bf5",
+      "Size": "278092",
+      "Source": "prompt-toolkit",
+      "Version": "3.0.51-2",
+      "sourcePin": [
+        "prompt-toolkit",
+        "3.0.51-2"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/prompt-toolkit/python3-prompt-toolkit_3.0.51-2_all.deb"
+    },
+    "python3-pyasn1": {
+      "Architecture": "all",
+      "Depends": "python3:any",
+      "Installed-Size": "436",
+      "Package": "python3-pyasn1",
+      "SHA256": "1c2bb19f7ec957bba4b0a42cecf6a3523e79fb20fb042d99c921e5a038e9d979",
+      "Size": "70100",
+      "Source": "pyasn1",
+      "Version": "0.6.1-1+deb13u3",
+      "sourcePin": [
+        "pyasn1",
+        "0.6.1-1+deb13u3"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/pyasn1/python3-pyasn1_0.6.1-1+deb13u3_all.deb"
+    },
+    "python3-roman": {
+      "Architecture": "all",
+      "Depends": "python3:any",
+      "Installed-Size": "43",
+      "Package": "python3-roman",
+      "SHA256": "5da6c00238cca76fbff5a3aee14f8094eb13a10104c7698e89ec8fd89ff481a3",
+      "Size": "10628",
+      "Source": "python-roman",
+      "Version": "5.0-1",
+      "sourcePin": [
+        "python-roman",
+        "5.0-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-roman/python3-roman_5.0-1_all.deb"
+    },
+    "python3-ruamel.yaml": {
+      "Architecture": "all",
+      "Depends": "python3-ruamel.yaml.clib (>= 0.2.8-2), python3:any",
+      "Installed-Size": "655",
+      "Package": "python3-ruamel.yaml",
+      "SHA256": "366255ee65bea104f920e21928c0e930bc34e8b569d30494f66cfac73047db98",
+      "Size": "146792",
+      "Source": "ruamel.yaml",
+      "Version": "0.18.10+ds-1",
+      "sourcePin": [
+        "ruamel.yaml",
+        "0.18.10+ds-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/ruamel.yaml/python3-ruamel.yaml_0.18.10+ds-1_all.deb"
+    },
+    "python3-ruamel.yaml.clib": {
+      "Architecture": "arm64",
+      "Breaks": "python3-ruamel.yaml (<< 0.18.6)",
+      "Depends": "python3 (<< 3.14), python3 (>= 3.13~), libc6 (>= 2.17)",
+      "Installed-Size": "415",
+      "Package": "python3-ruamel.yaml.clib",
+      "SHA256": "0263c166304ec575210ec641b9a080898ccc1cdb422299cf481d6c17e84576de",
+      "Size": "116520",
+      "Source": "ruamel.yaml.clib (0.2.12+ds-1)",
+      "Version": "0.2.12+ds-1+b1",
+      "sourcePin": [
+        "ruamel.yaml.clib",
+        "0.2.12+ds-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/ruamel.yaml.clib/python3-ruamel.yaml.clib_0.2.12+ds-1+b1_arm64.deb"
+    },
+    "python3-urllib3": {
+      "Architecture": "all",
+      "Depends": "python3:any",
+      "Installed-Size": "471",
+      "Package": "python3-urllib3",
+      "Recommends": "ca-certificates",
+      "SHA256": "8132c30c09060562e540025a5d5b1ee9dd3496234c36eab57339e8b94f9e6b38",
+      "Size": "115344",
+      "Source": "python-urllib3",
+      "Version": "2.3.0-3+deb13u2",
+      "sourcePin": [
+        "python-urllib3",
+        "2.3.0-3+deb13u2"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-urllib3/python3-urllib3_2.3.0-3+deb13u2_all.deb"
+    },
+    "python3-wcwidth": {
+      "Architecture": "all",
+      "Depends": "python3:any",
+      "Installed-Size": "671",
+      "Package": "python3-wcwidth",
+      "SHA256": "99b3595507a172f006953cc83821d207a85295d59be43a726c442b15acf146c2",
+      "Size": "24936",
+      "Source": "wcwidth",
+      "Version": "0.2.13+dfsg1-1",
+      "sourcePin": [
+        "wcwidth",
+        "0.2.13+dfsg1-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/w/wcwidth/python3-wcwidth_0.2.13+dfsg1-1_all.deb"
+    },
+    "python3-zipp": {
+      "Architecture": "all",
+      "Depends": "python3:any",
+      "Installed-Size": "45",
+      "Package": "python3-zipp",
+      "SHA256": "6cd0f768a5e5c574c7ae4b9d56603f8399b31de732167007e42fc17decc5cc6a",
+      "Size": "10584",
+      "Source": "python-zipp",
+      "Version": "3.21.0-1",
+      "sourcePin": [
+        "python-zipp",
+        "3.21.0-1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-zipp/python3-zipp_3.21.0-1_all.deb"
+    },
+    "python3.13": {
+      "Architecture": "arm64",
+      "Breaks": "python3-all (<< 3.6.5~rc1-1), python3-dev (<< 3.6.5~rc1-1), python3-venv (<< 3.6.5-2)",
+      "Depends": "python3.13-minimal (= 3.13.5-2+deb13u5), libpython3.13-stdlib (= 3.13.5-2+deb13u5), media-types | mime-support, tzdata",
+      "Installed-Size": "830",
+      "Package": "python3.13",
+      "Recommends": "ca-certificates",
+      "SHA256": "3d027394c6afd08a2663c3da588824aa9ee0c54e3c2b4382bb9f644584bc99a1",
+      "Size": "757492",
+      "Version": "3.13.5-2+deb13u5",
+      "sourcePin": [
+        "python3.13",
+        "3.13.5-2+deb13u5"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3.13/python3.13_3.13.5-2+deb13u5_arm64.deb"
+    },
+    "python3.13-minimal": {
+      "Architecture": "arm64",
+      "Conflicts": "binfmt-support (<< 1.1.2)",
+      "Depends": "libpython3.13-minimal (= 3.13.5-2+deb13u5), libexpat1 (>= 2.6.0), zlib1g (>= 1:1.2.0)",
+      "Installed-Size": "6613",
+      "Package": "python3.13-minimal",
+      "Pre-Depends": "libc6 (>= 2.38)",
+      "Recommends": "python3.13",
+      "SHA256": "95237a3ad99bf9366308e16f7c79449c9371c4cff9c883772fb7c254652467eb",
+      "Size": "2008016",
+      "Source": "python3.13",
+      "Version": "3.13.5-2+deb13u5",
+      "sourcePin": [
+        "python3.13",
+        "3.13.5-2+deb13u5"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3.13/python3.13-minimal_3.13.5-2+deb13u5_arm64.deb"
+    },
+    "readline-common": {
+      "Architecture": "all",
+      "Conflicts": "libreadline-common, libreadline5 (<< 5.0-11)",
+      "Installed-Size": "89",
+      "Package": "readline-common",
+      "SHA256": "f77e8aa0bf0de618f11cb0b21658a4ed60f177d63b3cf26d7fc3706b6d0eaaa9",
+      "Size": "69360",
+      "Source": "readline",
+      "Version": "8.2-6",
+      "sourcePin": [
+        "readline",
+        "8.2-6"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/readline/readline-common_8.2-6_all.deb"
+    },
+    "sgml-base": {
+      "Architecture": "all",
+      "Installed-Size": "65",
+      "Package": "sgml-base",
+      "SHA256": "a355b832d9f0f4dc9eca1a661080db5dc118e6c435f107a5c4dd201d7af59ba8",
+      "Size": "10868",
+      "Version": "1.31+nmu1",
+      "sourcePin": [
+        "sgml-base",
+        "1.31+nmu1"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/s/sgml-base/sgml-base_1.31+nmu1_all.deb"
+    },
+    "xml-core": {
+      "Architecture": "all",
+      "Depends": "sed (>= 4.1.2-8), sgml-base (>= 1.28)",
+      "Installed-Size": "114",
+      "Package": "xml-core",
+      "SHA256": "079ec5e10b1c49aa23a6c53ae8e55e33aec121d1c87a131d2172bdabc3f4030e",
+      "Size": "20088",
+      "Version": "0.19",
+      "sourcePin": [
+        "xml-core",
+        "0.19"
+      ],
+      "suite": "trixie",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/x/xml-core/xml-core_0.19_all.deb"
+    }
+  },
+  "conflicts": [],
+  "count": 35,
+  "declaredDirectDependencies": 15,
+  "evidence": [
+    "https://packages.debian.org/trixie/awscli",
+    "https://packages.debian.org/trixie/all/awscli/download",
+    "https://sources.debian.org/src/awscli/2.23.6-1/"
+  ],
+  "format": 1,
+  "image": {
+    "base": "Debian 13.7 arm64, unkernel 0.3.0-261211-8c60aa6",
+    "comparison": "Debian 2.23.6-1 is older than Amazon CLI 2.31.0. New dependencies include Python 3.13.5-2+deb13u5 and python3-awscrt 0.24.0+dfsg-1. The original 151 packages satisfy 17 distinct prerequisites. No existing source/version pair covers any of these 28 new source packages.",
+    "installedPackages": [
+      [
+        "apt",
+        "apt",
+        "3.0.4"
+      ],
+      [
+        "base-files",
+        "base-files",
+        "13.8+deb13u7"
+      ],
+      [
+        "base-passwd",
+        "base-passwd",
+        "3.6.7"
+      ],
+      [
+        "bash",
+        "bash",
+        "5.2.37-2"
+      ],
+      [
+        "bsdutils",
+        "util-linux",
+        "2.41.5-0+deb13u1"
+      ],
+      [
+        "ca-certificates",
+        "ca-certificates",
+        "20250419+deb13u1"
+      ],
+      [
+        "coreutils",
+        "coreutils",
+        "9.7-3"
+      ],
+      [
+        "curl",
+        "curl",
+        "8.14.1-2+deb13u7"
+      ],
+      [
+        "dash",
+        "dash",
+        "0.5.12-12"
+      ],
+      [
+        "dbus-bin",
+        "dbus",
+        "1.16.2-2"
+      ],
+      [
+        "dbus-daemon",
+        "dbus",
+        "1.16.2-2"
+      ],
+      [
+        "dbus-session-bus-common",
+        "dbus",
+        "1.16.2-2"
+      ],
+      [
+        "debconf",
+        "debconf",
+        "1.5.91"
+      ],
+      [
+        "debian-archive-keyring",
+        "debian-archive-keyring",
+        "2025.1"
+      ],
+      [
+        "debianutils",
+        "debianutils",
+        "5.23.2"
+      ],
+      [
+        "diffutils",
+        "diffutils",
+        "1:3.10-4"
+      ],
+      [
+        "dpkg",
+        "dpkg",
+        "1.22.22"
+      ],
+      [
+        "findutils",
+        "findutils",
+        "4.10.0-3"
+      ],
+      [
+        "fontconfig-config",
+        "fontconfig",
+        "2.15.0-2.3"
+      ],
+      [
+        "fonts-dejavu-core",
+        "fonts-dejavu",
+        "2.37-8"
+      ],
+      [
+        "fonts-dejavu-mono",
+        "fonts-dejavu",
+        "2.37-8"
+      ],
+      [
+        "gcc-14-base:arm64",
+        "gcc-14",
+        "14.2.0-19"
+      ],
+      [
+        "grep",
+        "grep",
+        "3.11-4"
+      ],
+      [
+        "gzip",
+        "gzip",
+        "1.13-1+deb13u1"
+      ],
+      [
+        "hostname",
+        "hostname",
+        "3.25"
+      ],
+      [
+        "htop",
+        "htop",
+        "3.4.1-5"
+      ],
+      [
+        "init-system-helpers",
+        "init-system-helpers",
+        "1.69~deb13u1"
+      ],
+      [
+        "insserv",
+        "insserv",
+        "1.26.0-1"
+      ],
+      [
+        "iproute2",
+        "iproute2",
+        "6.15.0-1"
+      ],
+      [
+        "less",
+        "less",
+        "668-1"
+      ],
+      [
+        "libacl1:arm64",
+        "acl",
+        "2.3.2-2"
+      ],
+      [
+        "libapparmor1:arm64",
+        "apparmor",
+        "4.1.0-1"
+      ],
+      [
+        "libapt-pkg7.0:arm64",
+        "apt",
+        "3.0.4"
+      ],
+      [
+        "libatomic1:arm64",
+        "gcc-14",
+        "14.2.0-19"
+      ],
+      [
+        "libattr1:arm64",
+        "attr",
+        "1:2.5.2-3"
+      ],
+      [
+        "libaudit-common",
+        "audit",
+        "1:4.0.2-2+deb13u1"
+      ],
+      [
+        "libaudit1:arm64",
+        "audit",
+        "1:4.0.2-2+deb13u1"
+      ],
+      [
+        "libblkid1:arm64",
+        "util-linux",
+        "2.41.5-0+deb13u1"
+      ],
+      [
+        "libbpf1:arm64",
+        "libbpf",
+        "1.5.0-3"
+      ],
+      [
+        "libbrotli1:arm64",
+        "brotli",
+        "1.1.0-2+deb13u1"
+      ],
+      [
+        "libbsd0:arm64",
+        "libbsd",
+        "0.12.2-2"
+      ],
+      [
+        "libbz2-1.0:arm64",
+        "bzip2",
+        "1.0.8-6"
+      ],
+      [
+        "libc-bin",
+        "glibc",
+        "2.41-12+deb13u4"
+      ],
+      [
+        "libc6:arm64",
+        "glibc",
+        "2.41-12+deb13u4"
+      ],
+      [
+        "libcap-ng0:arm64",
+        "libcap-ng",
+        "0.8.5-4"
+      ],
+      [
+        "libcap2-bin",
+        "libcap2",
+        "1:2.75-10+deb13u1"
+      ],
+      [
+        "libcap2:arm64",
+        "libcap2",
+        "1:2.75-10+deb13u1"
+      ],
+      [
+        "libcom-err2:arm64",
+        "e2fsprogs",
+        "1.47.2-3"
+      ],
+      [
+        "libcrypt1:arm64",
+        "libxcrypt",
+        "1:4.4.38-1"
+      ],
+      [
+        "libcurl4t64:arm64",
+        "curl",
+        "8.14.1-2+deb13u7"
+      ],
+      [
+        "libdb5.3t64:arm64",
+        "db5.3",
+        "5.3.28+dfsg2-9"
+      ],
+      [
+        "libdbus-1-3:arm64",
+        "dbus",
+        "1.16.2-2"
+      ],
+      [
+        "libdebconfclient0:arm64",
+        "cdebconf",
+        "0.280"
+      ],
+      [
+        "libelf1t64:arm64",
+        "elfutils",
+        "0.192-4"
+      ],
+      [
+        "libevent-core-2.1-7t64:arm64",
+        "libevent",
+        "2.1.13-stable-1~deb13u1"
+      ],
+      [
+        "libexpat1:arm64",
+        "expat",
+        "2.9.0-1~deb13u1"
+      ],
+      [
+        "libffi8:arm64",
+        "libffi",
+        "3.4.8-2"
+      ],
+      [
+        "libfontconfig1:arm64",
+        "fontconfig",
+        "2.15.0-2.3"
+      ],
+      [
+        "libfreetype6:arm64",
+        "freetype",
+        "2.13.3+dfsg-1+deb13u1"
+      ],
+      [
+        "libgcc-s1:arm64",
+        "gcc-14",
+        "14.2.0-19"
+      ],
+      [
+        "libgmp10:arm64",
+        "gmp",
+        "2:6.3.0+dfsg-3"
+      ],
+      [
+        "libgnutls30t64:arm64",
+        "gnutls28",
+        "3.8.9-3+deb13u4"
+      ],
+      [
+        "libgssapi-krb5-2:arm64",
+        "krb5",
+        "1.21.3-5+deb13u1"
+      ],
+      [
+        "libhogweed6t64:arm64",
+        "nettle",
+        "3.10.1-1"
+      ],
+      [
+        "libidn2-0:arm64",
+        "libidn2",
+        "2.3.8-2"
+      ],
+      [
+        "libjemalloc2:arm64",
+        "jemalloc",
+        "5.3.0-3"
+      ],
+      [
+        "libk5crypto3:arm64",
+        "krb5",
+        "1.21.3-5+deb13u1"
+      ],
+      [
+        "libkeyutils1:arm64",
+        "keyutils",
+        "1.6.3-6"
+      ],
+      [
+        "libkrb5-3:arm64",
+        "krb5",
+        "1.21.3-5+deb13u1"
+      ],
+      [
+        "libkrb5support0:arm64",
+        "krb5",
+        "1.21.3-5+deb13u1"
+      ],
+      [
+        "liblastlog2-2:arm64",
+        "util-linux",
+        "2.41.5-0+deb13u1"
+      ],
+      [
+        "libldap2:arm64",
+        "openldap",
+        "2.6.10+dfsg-1"
+      ],
+      [
+        "liblz4-1:arm64",
+        "lz4",
+        "1.10.0-4"
+      ],
+      [
+        "liblzma5:arm64",
+        "xz-utils",
+        "5.8.1-1+deb13u2"
+      ],
+      [
+        "libmd0:arm64",
+        "libmd",
+        "1.1.0-2"
+      ],
+      [
+        "libmnl0:arm64",
+        "libmnl",
+        "1.0.5-3"
+      ],
+      [
+        "libmount1:arm64",
+        "util-linux",
+        "2.41.5-0+deb13u1"
+      ],
+      [
+        "libncursesw6:arm64",
+        "ncurses",
+        "6.5+20250216-2"
+      ],
+      [
+        "libnettle8t64:arm64",
+        "nettle",
+        "3.10.1-1"
+      ],
+      [
+        "libnghttp2-14:arm64",
+        "nghttp2",
+        "1.64.0-1.1+deb13u1"
+      ],
+      [
+        "libnghttp3-9:arm64",
+        "nghttp3",
+        "1.8.0-1"
+      ],
+      [
+        "libp11-kit0:arm64",
+        "p11-kit",
+        "0.25.5-3"
+      ],
+      [
+        "libpam-modules-bin",
+        "pam",
+        "1.7.0-5"
+      ],
+      [
+        "libpam-modules:arm64",
+        "pam",
+        "1.7.0-5"
+      ],
+      [
+        "libpam-runtime",
+        "pam",
+        "1.7.0-5"
+      ],
+      [
+        "libpam0g:arm64",
+        "pam",
+        "1.7.0-5"
+      ],
+      [
+        "libpcre2-8-0:arm64",
+        "pcre2",
+        "10.46-1~deb13u3"
+      ],
+      [
+        "libpng16-16t64:arm64",
+        "libpng1.6",
+        "1.6.48-1+deb13u6"
+      ],
+      [
+        "libproc2-0:arm64",
+        "procps",
+        "2:4.0.4-9"
+      ],
+      [
+        "libpsl5t64:arm64",
+        "libpsl",
+        "0.21.2-1.1"
+      ],
+      [
+        "librtmp1:arm64",
+        "rtmpdump",
+        "2.4+20151223.gitfa8646d.1-2"
+      ],
+      [
+        "libsasl2-2:arm64",
+        "cyrus-sasl2",
+        "2.1.28+dfsg1-9"
+      ],
+      [
+        "libsasl2-modules-db:arm64",
+        "cyrus-sasl2",
+        "2.1.28+dfsg1-9"
+      ],
+      [
+        "libseccomp2:arm64",
+        "libseccomp",
+        "2.6.0-2"
+      ],
+      [
+        "libselinux1:arm64",
+        "libselinux",
+        "3.8.1-1"
+      ],
+      [
+        "libsemanage-common",
+        "libsemanage",
+        "3.8.1-1"
+      ],
+      [
+        "libsemanage2:arm64",
+        "libsemanage",
+        "3.8.1-1"
+      ],
+      [
+        "libsepol2:arm64",
+        "libsepol",
+        "3.8.1-1"
+      ],
+      [
+        "libsmartcols1:arm64",
+        "util-linux",
+        "2.41.5-0+deb13u1"
+      ],
+      [
+        "libsqlite3-0:arm64",
+        "sqlite3",
+        "3.46.1-7+deb13u2"
+      ],
+      [
+        "libssh2-1t64:arm64",
+        "libssh2",
+        "1.11.1-1+deb13u2"
+      ],
+      [
+        "libssl3t64:arm64",
+        "openssl",
+        "3.5.7-1~deb13u3"
+      ],
+      [
+        "libstdc++6:arm64",
+        "gcc-14",
+        "14.2.0-19"
+      ],
+      [
+        "libsystemd0:arm64",
+        "systemd",
+        "257.13-1~deb13u1"
+      ],
+      [
+        "libtasn1-6:arm64",
+        "libtasn1-6",
+        "4.20.0-2+deb13u1"
+      ],
+      [
+        "libtinfo6:arm64",
+        "ncurses",
+        "6.5+20250216-2"
+      ],
+      [
+        "libtirpc-common",
+        "libtirpc",
+        "1.3.6+ds-1"
+      ],
+      [
+        "libtirpc3t64:arm64",
+        "libtirpc",
+        "1.3.6+ds-1"
+      ],
+      [
+        "libudev1:arm64",
+        "systemd",
+        "257.13-1~deb13u1"
+      ],
+      [
+        "libunistring5:arm64",
+        "libunistring",
+        "1.3-2"
+      ],
+      [
+        "libuuid1:arm64",
+        "util-linux",
+        "2.41.5-0+deb13u1"
+      ],
+      [
+        "libxau6:arm64",
+        "libxau",
+        "1:1.0.11-1"
+      ],
+      [
+        "libxcb-cursor0:arm64",
+        "xcb-util-cursor",
+        "0.1.5-1"
+      ],
+      [
+        "libxcb-image0:arm64",
+        "xcb-util-image",
+        "0.4.0-2"
+      ],
+      [
+        "libxcb-render-util0:arm64",
+        "xcb-util-renderutil",
+        "0.3.10-1"
+      ],
+      [
+        "libxcb-render0:arm64",
+        "libxcb",
+        "1.17.0-2"
+      ],
+      [
+        "libxcb-shm0:arm64",
+        "libxcb",
+        "1.17.0-2"
+      ],
+      [
+        "libxcb-util1:arm64",
+        "xcb-util",
+        "0.4.1-1"
+      ],
+      [
+        "libxcb1:arm64",
+        "libxcb",
+        "1.17.0-2"
+      ],
+      [
+        "libxdmcp6:arm64",
+        "libxdmcp",
+        "1:1.1.5-1"
+      ],
+      [
+        "libxtables12:arm64",
+        "iptables",
+        "1.8.11-2"
+      ],
+      [
+        "libxxhash0:arm64",
+        "xxhash",
+        "0.8.3-2"
+      ],
+      [
+        "libzstd1:arm64",
+        "libzstd",
+        "1.5.7+dfsg-1"
+      ],
+      [
+        "login",
+        "util-linux",
+        "2.41.5-0+deb13u1"
+      ],
+      [
+        "login.defs",
+        "shadow",
+        "1:4.17.4-2"
+      ],
+      [
+        "mawk",
+        "mawk",
+        "1.3.4.20250131-1"
+      ],
+      [
+        "mount",
+        "util-linux",
+        "2.41.5-0+deb13u1"
+      ],
+      [
+        "ncurses-base",
+        "ncurses",
+        "6.5+20250216-2"
+      ],
+      [
+        "ncurses-bin",
+        "ncurses",
+        "6.5+20250216-2"
+      ],
+      [
+        "openssl",
+        "openssl",
+        "3.5.7-1~deb13u3"
+      ],
+      [
+        "openssl-provider-legacy",
+        "openssl",
+        "3.5.7-1~deb13u3"
+      ],
+      [
+        "passwd",
+        "shadow",
+        "1:4.17.4-2"
+      ],
+      [
+        "perl-base",
+        "perl",
+        "5.40.1-6+deb13u1"
+      ],
+      [
+        "procps",
+        "procps",
+        "2:4.0.4-9"
+      ],
+      [
+        "sed",
+        "sed",
+        "4.9-2+deb13u1"
+      ],
+      [
+        "sqv",
+        "rust-sequoia-sqv",
+        "1.3.0-3"
+      ],
+      [
+        "startpar",
+        "startpar",
+        "0.66-1"
+      ],
+      [
+        "sudo",
+        "sudo",
+        "1.9.16p2-3+deb13u2"
+      ],
+      [
+        "sysv-rc",
+        "sysvinit",
+        "3.14-4"
+      ],
+      [
+        "sysvinit-utils",
+        "sysvinit",
+        "3.14-4"
+      ],
+      [
+        "tar",
+        "tar",
+        "1.35+dfsg-3.1"
+      ],
+      [
+        "tmux",
+        "tmux",
+        "3.5a-3"
+      ],
+      [
+        "tzdata",
+        "tzdata",
+        "2026f-0+deb13u1"
+      ],
+      [
+        "unzip",
+        "unzip",
+        "6.0-29+deb13u1"
+      ],
+      [
+        "util-linux",
+        "util-linux",
+        "2.41.5-0+deb13u1"
+      ],
+      [
+        "vim-common",
+        "vim",
+        "2:9.1.1230-2+deb13u2"
+      ],
+      [
+        "vim-tiny",
+        "vim",
+        "2:9.1.1230-2+deb13u2"
+      ],
+      [
+        "wget",
+        "wget",
+        "1.25.0-2"
+      ],
+      [
+        "xz-utils",
+        "xz-utils",
+        "5.8.1-1+deb13u2"
+      ],
+      [
+        "zlib1g:arm64",
+        "zlib",
+        "1:1.3.dfsg+really1.3.1-1+deb13u1"
+      ],
+      [
+        "zstd",
+        "libzstd",
+        "1.5.7+dfsg-1"
+      ]
+    ],
+    "originalDiskBytes": 77791232,
+    "originalDiskSha256": "15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78",
+    "originalInventoryFormat": "binary[:arch]<TAB>source<TAB>source-version<LF>, sorted as below. This is not a raw dpkg binary version list. Re-evaluate if any baseline package differs.",
+    "originalInventorySha256": "c303d8e237130bf7d2a7c65382626e9f10f44250af381aa2411e25d91f8439a8",
+    "pathAssumptions": [
+      "Preinstall and configure at image-build time in a dedicated candidate, not via network from the browser guest. Preserve Python 3.13 system packages, native modules and Debian notices. Do not substitute the separate browser WASI Python runtime.",
+      "The current Amazon installer layout /opt/tenka-cli/dist/aws and /usr/local/bin/aws, aws-dist.tar.gz, and AWS-CLI-THIRD-PARTY-LICENSES.txt are not provided by this candidate. Current browser fixtures and release payload are unchanged.",
+      "zip-arm64 is a separate payload, not implicitly supplied by awscli. Keep all existing loopback, signing, profile and process isolation checks. Re-run actual ARM64 CLI, browser recovery, scoring, reboot and release packaging before any switch."
+    ],
+    "requiredPaths": [
+      "/usr/bin/aws",
+      "/usr/bin/python3",
+      "/usr/lib/python3/dist-packages/awscli",
+      "/usr/share/doc/*/copyright"
+    ],
+    "resolution": "Recursively satisfy Depends and Pre-Depends only, exclude Recommends and Suggests. Consider arm64 and all, virtual Provides, Debian version comparisons and installed packages. Compare Conflicts and Breaks against installed + selected. No alternative among viable providers needed. This is metadata analysis, not an apt transaction.",
+    "upstreamPinFile": "https://github.com/pithings/unkernel/blob/8c60aa603a3e57e385b2abc7217702faf9a6cf81/guest/distro/debian/pins.sh",
+    "upstreamPinSha256": "f4cf077485eda0d35ca2aadcb19c9af264208151cb50d825496cd19baf9d13bc",
+    "upstreamRevision": "8c60aa603a3e57e385b2abc7217702faf9a6cf81"
+  },
+  "install": "awscli=2.23.6-1 (no recommends); no install was performed",
+  "installedKiB": 165346,
+  "origins": [
+    "trixie"
+  ],
+  "packageIndexes": [
+    {
+      "sha256": "be16b37b2f740f066ea93d35d56f04f94d63693e5a3eb421b052bf86fae75bcd",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/dists/trixie/main/binary-arm64/Packages.xz"
+    },
+    {
+      "sha256": "eea860c5dea11680e64299adb2736c2367c4235763a66f2b70ca61ce1b51978a",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/dists/trixie-updates/main/binary-arm64/Packages.xz"
+    },
+    {
+      "sha256": "da10b3ed199a5577402efafbbef2428fb9724168c8bdfd8768efaf17340a67fb",
+      "url": "https://snapshot.debian.org/archive/debian-security/20261116T000000Z/dists/trixie-security/main/binary-arm64/Packages.xz"
+    }
+  ],
+  "satisfiedByGuest": [
+    "dpkg",
+    "libbz2-1.0",
+    "libc6",
+    "libdb5.3t64",
+    "libexpat1",
+    "libffi8",
+    "libgcc-s1",
+    "liblzma5",
+    "libncursesw6",
+    "libsqlite3-0",
+    "libssl3t64",
+    "libstdc++6",
+    "libtinfo6",
+    "libuuid1",
+    "sed",
+    "tzdata",
+    "zlib1g"
+  ],
+  "scope": "Candidate metadata only; Debian 13.7 on arm64, all 3 pinned suite package indexes verified, trixie InRelease and Sources.xz pinned. No installation, production sign-off or OpenPGP assertion.",
+  "snapshot": "20261116T000000Z",
+  "source": {
+    "inReleaseSha256": "0584fba32e13e0ab8285fb16c27adea1ec03a73669c18702821094fd6ca86675",
+    "inReleaseUrl": "https://snapshot.debian.org/archive/debian/20261116T000000Z/dists/trixie/InRelease",
+    "missing": [],
+    "packages": {
+      "aws-crt-python": {
+        "files": [
+          {
+            "bytes": 2261,
+            "sha256": "75df33a6c10d0ac39b478c762deb6c5ee2708a635d82c7e8af4d99f341febf8e",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/a/aws-crt-python/aws-crt-python_0.24.0+dfsg-1.dsc"
+          },
+          {
+            "bytes": 9534940,
+            "sha256": "b30849b9ca9e7a2cc7a633a51b6881ffc27fd10f655b845038bb7d3c1d81101e",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/a/aws-crt-python/aws-crt-python_0.24.0+dfsg.orig.tar.gz"
+          },
+          {
+            "bytes": 5956,
+            "sha256": "5a2b3027c491234ebbb5a6fd39ecda5a9778b8d2d0db266bc75fc9cbb11c0a28",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/a/aws-crt-python/aws-crt-python_0.24.0+dfsg-1.debian.tar.xz"
+          }
+        ],
+        "version": "0.24.0+dfsg-1"
+      },
+      "awscli": {
+        "files": [
+          {
+            "bytes": 2298,
+            "sha256": "1c6f86b680f73012f0e23861705b8aad9d8b1d5cd2efb2b9e1991f9dc7980b0e",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/a/awscli/awscli_2.23.6-1.dsc"
+          },
+          {
+            "bytes": 15936370,
+            "sha256": "25202264726832c37860f7ecd0b49b2b253a6ff48bab42a1a6bdc871b480ff28",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/a/awscli/awscli_2.23.6.orig.tar.gz"
+          },
+          {
+            "bytes": 9568,
+            "sha256": "c5de76b4f5ddc75bdee2667f06a0d29472bd48dabc04f4ebc004a8d91098f73a",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/a/awscli/awscli_2.23.6-1.debian.tar.xz"
+          }
+        ],
+        "version": "2.23.6-1"
+      },
+      "groff": {
+        "files": [
+          {
+            "bytes": 2429,
+            "sha256": "39be343d80e71993c75b4f3d0b899c61e510b8acb198c0fb0698d10ae1c5e2a7",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/g/groff/groff_1.23.0-9.dsc"
+          },
+          {
+            "bytes": 7433031,
+            "sha256": "6b9757f592b7518b4902eb6af7e54570bdccba37a871fddb2d30ae3863511c13",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/g/groff/groff_1.23.0.orig.tar.gz"
+          },
+          {
+            "bytes": 833,
+            "sha256": "7ec23a8550fba8d942da06b1f84a090d80538ac062e8c73de6a4ad7a4f69e09f",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/g/groff/groff_1.23.0.orig.tar.gz.asc"
+          },
+          {
+            "bytes": 46536,
+            "sha256": "e6fa9d34801514330673d3667d359753208a196858b3c7c26987d624e702925e",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/g/groff/groff_1.23.0-9.debian.tar.xz"
+          }
+        ],
+        "version": "1.23.0-9"
+      },
+      "lsb-release-minimal": {
+        "files": [
+          {
+            "bytes": 2132,
+            "sha256": "1fdb0c54b258534c104ec9f9b10ed8ca27e1b6d21f5622e29ace1390f7e0b335",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/l/lsb-release-minimal/lsb-release-minimal_12.1-1.dsc"
+          },
+          {
+            "bytes": 5033,
+            "sha256": "1dcf4ba318203db771bd0f2e47442f84e36241c8aa4633f1e8431a6d74a49071",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/l/lsb-release-minimal/lsb-release-minimal_12.1.orig.tar.gz"
+          },
+          {
+            "bytes": 3404,
+            "sha256": "5cec37d541a7401e0037767f28f2358775f207a7c32501917c5a2de6fdc884f6",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/l/lsb-release-minimal/lsb-release-minimal_12.1-1.debian.tar.xz"
+          }
+        ],
+        "version": "12.1-1"
+      },
+      "media-types": {
+        "files": [
+          {
+            "bytes": 1647,
+            "sha256": "a664c287e8d358da16bae998374c546cf0eaf3e0416f7059a56818eefe018546",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/m/media-types/media-types_13.0.0.dsc"
+          },
+          {
+            "bytes": 62960,
+            "sha256": "bcd40584a3e092fd33e45f324e10652a400fea3b0e206d286d1c2d6414d763e7",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/m/media-types/media-types_13.0.0.tar.xz"
+          }
+        ],
+        "version": "13.0.0"
+      },
+      "netbase": {
+        "files": [
+          {
+            "bytes": 899,
+            "sha256": "e8691899f57c06fcc383b0f2214b662137df539227d9d7811dc8223f32ebe4c7",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/n/netbase/netbase_6.5.dsc"
+          },
+          {
+            "bytes": 32544,
+            "sha256": "9116047aebbaa1698934052d01c6e09b4c3aed643e93df63d2ddcbec243c26d1",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/n/netbase/netbase_6.5.tar.xz"
+          }
+        ],
+        "version": "6.5"
+      },
+      "prompt-toolkit": {
+        "files": [
+          {
+            "bytes": 1746,
+            "sha256": "b0c98a13fc6909e88ff6e1ad69039025d76b210a21793f157601df8d956e269e",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/prompt-toolkit/prompt-toolkit_3.0.51-2.dsc"
+          },
+          {
+            "bytes": 2685076,
+            "sha256": "da33b2636f2d5e69ce7ba86d95d6f9acc308deb142acddb64ba2c4861f4f8341",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/prompt-toolkit/prompt-toolkit_3.0.51.orig.tar.xz"
+          },
+          {
+            "bytes": 4936,
+            "sha256": "6110dce976d286cc2e89ffd14c2a8a763f8e0d89be92c547fb13f3c93851bb8b",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/prompt-toolkit/prompt-toolkit_3.0.51-2.debian.tar.xz"
+          }
+        ],
+        "version": "3.0.51-2"
+      },
+      "pyasn1": {
+        "files": [
+          {
+            "bytes": 2316,
+            "sha256": "bba418ac9b5fe8c734b17096b10b16f9a381942d7f9be1bbb0c70daf24d4d655",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/pyasn1/pyasn1_0.6.1-1+deb13u3.dsc"
+          },
+          {
+            "bytes": 145322,
+            "sha256": "6f580d2bdd84365380830acf45550f2511469f673cb4a5ae3857a3170128b034",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/pyasn1/pyasn1_0.6.1.orig.tar.gz"
+          },
+          {
+            "bytes": 14332,
+            "sha256": "dbcc3d55563558ba54b44b52c894dc0562717f6187fe4f2ebb028a75931c1ec7",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/pyasn1/pyasn1_0.6.1-1+deb13u3.debian.tar.xz"
+          }
+        ],
+        "version": "0.6.1-1+deb13u3"
+      },
+      "python-bcrypt": {
+        "files": [
+          {
+            "bytes": 2308,
+            "sha256": "47326d431b98e697256eac290dbce8a06ab3d4927565bc791eb0f0e4d75c395e",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-bcrypt/python-bcrypt_4.2.0-2.1.dsc"
+          },
+          {
+            "bytes": 15772,
+            "sha256": "77ed4d042731752c411ee8bcd59f9d01cf5b947c2713ce50964d06ca56ce87ea",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-bcrypt/python-bcrypt_4.2.0.orig.tar.xz"
+          },
+          {
+            "bytes": 11408,
+            "sha256": "e1b837e763cb706aef239f3edfa00ae9b2d67a4b2468cd1c9bc3e5e07ae98cec",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-bcrypt/python-bcrypt_4.2.0-2.1.debian.tar.xz"
+          }
+        ],
+        "version": "4.2.0-2.1"
+      },
+      "python-cffi": {
+        "files": [
+          {
+            "bytes": 1995,
+            "sha256": "465ac6632e51996214d8177d1570ece272d1cf5570f0c4759f8365d1e9cd8805",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-cffi/python-cffi_1.17.1-3.dsc"
+          },
+          {
+            "bytes": 516621,
+            "sha256": "1c39c6016c32bc48dd54561950ebd6836e1670f2ae46128f67cf49e789c52824",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-cffi/python-cffi_1.17.1.orig.tar.gz"
+          },
+          {
+            "bytes": 9036,
+            "sha256": "2edcc85676584164c01f9f8f1ec16ee29f033e71b9ebb3564650f3b2e75996ae",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-cffi/python-cffi_1.17.1-3.debian.tar.xz"
+          }
+        ],
+        "version": "1.17.1-3"
+      },
+      "python-colorama": {
+        "files": [
+          {
+            "bytes": 2209,
+            "sha256": "3509460a2bc06b527ee707d6cdec018f428fda6bd0e5444b60ea14bd629bc12a",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-colorama/python-colorama_0.4.6-4.dsc"
+          },
+          {
+            "bytes": 116300,
+            "sha256": "2d0543c3970840160b32656ab83d43b7f3533208c2c5f3ee5b839940d00af0bd",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-colorama/python-colorama_0.4.6.orig.tar.gz"
+          },
+          {
+            "bytes": 6224,
+            "sha256": "08c267517c6ce08d0d00382f4e25b749bfbae503377702dca101a58e987eeb16",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-colorama/python-colorama_0.4.6-4.debian.tar.xz"
+          }
+        ],
+        "version": "0.4.6-4"
+      },
+      "python-cryptography": {
+        "files": [
+          {
+            "bytes": 3144,
+            "sha256": "8619854d8c6c99dcd28f05c9ccfd4513520de8afb3c59d291f93961f35eba79b",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-cryptography/python-cryptography_43.0.0-3+deb13u1.dsc"
+          },
+          {
+            "bytes": 686873,
+            "sha256": "b88075ada2d51aa9f18283532c9f60e72170041bba88d7f37e49cbb10275299e",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-cryptography/python-cryptography_43.0.0.orig.tar.gz"
+          },
+          {
+            "bytes": 14732,
+            "sha256": "d87dee5c6d424f6d21ef1692f8b18fd1237134ba4af8216f0e72787b43b55d1e",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-cryptography/python-cryptography_43.0.0-3+deb13u1.debian.tar.xz"
+          }
+        ],
+        "version": "43.0.0-3+deb13u1"
+      },
+      "python-dateutil": {
+        "files": [
+          {
+            "bytes": 2393,
+            "sha256": "b7f4c4f1a25fb5a0ed807f6a416b65df014ddd5c817337c7fe5a3ba32f9ed743",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-dateutil/python-dateutil_2.9.0-4.dsc"
+          },
+          {
+            "bytes": 342990,
+            "sha256": "78e73e19c63f5b20ffa567001531680d939dc042bf7850431877645523c66709",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-dateutil/python-dateutil_2.9.0.orig.tar.gz"
+          },
+          {
+            "bytes": 12324,
+            "sha256": "c48a33b518dbba9928bea08d40c24c8c512db4d56bc72140084213a84ef3213b",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-dateutil/python-dateutil_2.9.0-4.debian.tar.xz"
+          }
+        ],
+        "version": "2.9.0-4"
+      },
+      "python-distro": {
+        "files": [
+          {
+            "bytes": 1597,
+            "sha256": "3d10b7b313dcf8852c5c69045bce6c8c1d32e086ea2fe5342073c982d287ae6f",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-distro/python-distro_1.9.0-1.dsc"
+          },
+          {
+            "bytes": 54793,
+            "sha256": "6ede051357868ed427ea71d16fc27f4d63cc0d9c8a32788aa11c450ecefcc76f",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-distro/python-distro_1.9.0.orig.tar.gz"
+          },
+          {
+            "bytes": 3440,
+            "sha256": "86b7c77b5b4b88d6152b68accfdd45b259265fdea5dc6f5749ecf9baf490c474",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-distro/python-distro_1.9.0-1.debian.tar.xz"
+          }
+        ],
+        "version": "1.9.0-1"
+      },
+      "python-docutils": {
+        "files": [
+          {
+            "bytes": 2407,
+            "sha256": "acbb5d066520a3a280eadedda3200804487c59ac3c2dccf10c120b30583e6973",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-docutils/python-docutils_0.21.2+dfsg-2.dsc"
+          },
+          {
+            "bytes": 1611488,
+            "sha256": "0027b2369460c622c519e2d177735e0821f0298d10eb4d35cf194eefc88b0e43",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-docutils/python-docutils_0.21.2+dfsg.orig.tar.xz"
+          },
+          {
+            "bytes": 29264,
+            "sha256": "0a29afd3b5af83464a52d592e9cfb69b7da5ee7a9bb98a8c61f5131b12b5ae63",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-docutils/python-docutils_0.21.2+dfsg-2.debian.tar.xz"
+          }
+        ],
+        "version": "0.21.2+dfsg-2"
+      },
+      "python-jmespath": {
+        "files": [
+          {
+            "bytes": 2110,
+            "sha256": "8f053b557f7d2cd5d60a2e3ff618e7ef097c32cb0803a5ed454de8dffcb3ea00",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-jmespath/python-jmespath_1.0.1-1.dsc"
+          },
+          {
+            "bytes": 25843,
+            "sha256": "90261b206d6defd58fdd5e85f478bf633a2901798906be2ad389150c5c60edbe",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-jmespath/python-jmespath_1.0.1.orig.tar.gz"
+          },
+          {
+            "bytes": 2820,
+            "sha256": "aee02acfefb1cf3cb26b445347f689c618290b64eba63be98b9760a565c17dd5",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-jmespath/python-jmespath_1.0.1-1.debian.tar.xz"
+          }
+        ],
+        "version": "1.0.1-1"
+      },
+      "python-roman": {
+        "files": [
+          {
+            "bytes": 2226,
+            "sha256": "934d1ecee63c1c4481d52bac26ec423900946c5a45399065168bfeb3ea4843bd",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-roman/python-roman_5.0-1.dsc"
+          },
+          {
+            "bytes": 8448,
+            "sha256": "c9068177a84dd6e676dce132f2cf97533e4518d238284c2d9cdc5b8182ac2629",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-roman/python-roman_5.0.orig.tar.gz"
+          },
+          {
+            "bytes": 7060,
+            "sha256": "ce5d63b93e353ff4af6d6e73cfa86e44c1099c4dcb73ff268ed6c702748451e6",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-roman/python-roman_5.0-1.debian.tar.xz"
+          }
+        ],
+        "version": "5.0-1"
+      },
+      "python-urllib3": {
+        "files": [
+          {
+            "bytes": 2781,
+            "sha256": "2643b0e2f7e687d48051c13479bfee3a40a1ed2a114d6e832de17c6b660348e7",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-urllib3/python-urllib3_2.3.0-3+deb13u2.dsc"
+          },
+          {
+            "bytes": 307268,
+            "sha256": "f8c5449b3cf0861679ce7e0503c7b44b5ec981bec0d1d3795a07f1ba96f0204d",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-urllib3/python-urllib3_2.3.0.orig.tar.gz"
+          },
+          {
+            "bytes": 44716,
+            "sha256": "6da9c5bf310b34fadee02edadba60d914a8fd0cf72429ef1ebee18f1f7f7b6e8",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-urllib3/python-urllib3_2.3.0-3+deb13u2.debian.tar.xz"
+          }
+        ],
+        "version": "2.3.0-3+deb13u2"
+      },
+      "python-zipp": {
+        "files": [
+          {
+            "bytes": 2292,
+            "sha256": "be0a1f257273df51b3c6d46506819f107faff4ecd79ca00bab0de1605dc94743",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-zipp/python-zipp_3.21.0-1.dsc"
+          },
+          {
+            "bytes": 24545,
+            "sha256": "2c9958f6430a2040341a52eb608ed6dd93ef4392e02ffe219417c1b28b5dd1f4",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-zipp/python-zipp_3.21.0.orig.tar.gz"
+          },
+          {
+            "bytes": 3672,
+            "sha256": "dcfa46b60a13918c014e57a2a9c55d8df969df3ee567ddab3c00a7b695f080a4",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python-zipp/python-zipp_3.21.0-1.debian.tar.xz"
+          }
+        ],
+        "version": "3.21.0-1"
+      },
+      "python3-defaults": {
+        "files": [
+          {
+            "bytes": 2346,
+            "sha256": "206e2f527ca126e46f007b3dd668ae9d35a03c7653bee137a03161df33063d2c",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3-defaults/python3-defaults_3.13.5-1.dsc"
+          },
+          {
+            "bytes": 146839,
+            "sha256": "6260f7e3b3df0c5fc60a95b26bd2da5993c6f8fcd901bab74c1c43df45d361dd",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3-defaults/python3-defaults_3.13.5-1.tar.gz"
+          }
+        ],
+        "version": "3.13.5-1"
+      },
+      "python3.13": {
+        "files": [
+          {
+            "bytes": 4298,
+            "sha256": "4be84e20fb902354fa86955e2fbea6e8bdbd158f54833423488308a9b3532662",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3.13/python3.13_3.13.5-2+deb13u5.dsc"
+          },
+          {
+            "bytes": 22856016,
+            "sha256": "93e583f243454e6e9e4588ca2c2662206ad961659863277afcdb96801647d640",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3.13/python3.13_3.13.5.orig.tar.xz"
+          },
+          {
+            "bytes": 963,
+            "sha256": "da6e013d98dcf8fc6696cdb2872b0051fc8fdeb632f73ef9f54d7b5a68647401",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3.13/python3.13_3.13.5.orig.tar.xz.asc"
+          },
+          {
+            "bytes": 299640,
+            "sha256": "a51f456e654ce2c9b40cc1db8005e5041cdb0b2c3aa96ab0871c49fe95280366",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/p/python3.13/python3.13_3.13.5-2+deb13u5.debian.tar.xz"
+          }
+        ],
+        "version": "3.13.5-2+deb13u5"
+      },
+      "readline": {
+        "files": [
+          {
+            "bytes": 2810,
+            "sha256": "6f94c7144d6b6b1ff88aaebd81480e87f8773b7638031782aac12ef93ffd2e71",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/readline/readline_8.2-6.dsc"
+          },
+          {
+            "bytes": 3043952,
+            "sha256": "3feb7171f16a84ee82ca18a36d7b9be109a52c04f492a053331d7d1095007c35",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/readline/readline_8.2.orig.tar.gz"
+          },
+          {
+            "bytes": 38396,
+            "sha256": "d1cf806644dbce298cf929f1cc9b3af5a50cd7db97b6f69db280c1eb2f544376",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/readline/readline_8.2-6.debian.tar.xz"
+          }
+        ],
+        "version": "8.2-6"
+      },
+      "ruamel.yaml": {
+        "files": [
+          {
+            "bytes": 2138,
+            "sha256": "d24041763359eb754e6a5760efdd1035bf78cf2eca45695a810304efdee889f9",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/ruamel.yaml/ruamel.yaml_0.18.10+ds-1.dsc"
+          },
+          {
+            "bytes": 198084,
+            "sha256": "255aaccd37882cea484167421af851cb5368ea1ecfd355e651ad9343215ca10f",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/ruamel.yaml/ruamel.yaml_0.18.10+ds.orig.tar.xz"
+          },
+          {
+            "bytes": 5428,
+            "sha256": "bccaf51d31fe763627cfd0cf3adb885d475eb5c3b55a754b155bec76ad7f76ac",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/ruamel.yaml/ruamel.yaml_0.18.10+ds-1.debian.tar.xz"
+          }
+        ],
+        "version": "0.18.10+ds-1"
+      },
+      "ruamel.yaml.clib": {
+        "files": [
+          {
+            "bytes": 2243,
+            "sha256": "6616eb69e2ee2d05f1142339a4b69831c66491fb6e8fdecf6794e85921433e82",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/ruamel.yaml.clib/ruamel.yaml.clib_0.2.12+ds-1.dsc"
+          },
+          {
+            "bytes": 165912,
+            "sha256": "27f469c1e998fd3311c54f67a0c76d33eceb5932d47b8d94029e0548f10bdd1d",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/ruamel.yaml.clib/ruamel.yaml.clib_0.2.12+ds.orig.tar.xz"
+          },
+          {
+            "bytes": 4400,
+            "sha256": "6ab9810d1d099bfb1dca64bbaa409cccd024f2122894296de2bf0b46bf30972e",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/ruamel.yaml.clib/ruamel.yaml.clib_0.2.12+ds-1.debian.tar.xz"
+          }
+        ],
+        "version": "0.2.12+ds-1"
+      },
+      "sgml-base": {
+        "files": [
+          {
+            "bytes": 1586,
+            "sha256": "b61e8ea900a6510925d5a049b76bb9218a3e54126a7d12d720cf8de388563f63",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/s/sgml-base/sgml-base_1.31+nmu1.dsc"
+          },
+          {
+            "bytes": 12792,
+            "sha256": "288734750a822c7e5d8bf46136891ee6d60193376e8abe02e142287fd4bb8115",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/s/sgml-base/sgml-base_1.31+nmu1.tar.xz"
+          }
+        ],
+        "version": "1.31+nmu1"
+      },
+      "uchardet": {
+        "files": [
+          {
+            "bytes": 2189,
+            "sha256": "ef8409892723317dd23e7e0a41f1bf17505041614514dfa1a070aa1262c8ab3b",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/u/uchardet/uchardet_0.0.8-1.dsc"
+          },
+          {
+            "bytes": 222648,
+            "sha256": "e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/u/uchardet/uchardet_0.0.8.orig.tar.xz"
+          },
+          {
+            "bytes": 4816,
+            "sha256": "d6529e3352d85a68bc08c968c46be8d293d7fb68414d440d5f33047051445369",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/u/uchardet/uchardet_0.0.8-1.debian.tar.xz"
+          }
+        ],
+        "version": "0.0.8-1"
+      },
+      "wcwidth": {
+        "files": [
+          {
+            "bytes": 2290,
+            "sha256": "a302b03d62660e2d2ef57aa56d902ac623e5486d85034af0dcb055210ad5bfb6",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/w/wcwidth/wcwidth_0.2.13+dfsg1-1.dsc"
+          },
+          {
+            "bytes": 55616,
+            "sha256": "0e88e32d488783ba2a7f5c127d19a542a73ad28847a0b5bba93c444c6f29d4d6",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/w/wcwidth/wcwidth_0.2.13+dfsg1.orig.tar.xz"
+          },
+          {
+            "bytes": 10984,
+            "sha256": "f5c5b90803efdd253ed0658cf539f5fcd9962d9bf6fe4b87bb0a64f107f4ce33",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/w/wcwidth/wcwidth_0.2.13+dfsg1-1.debian.tar.xz"
+          }
+        ],
+        "version": "0.2.13+dfsg1-1"
+      },
+      "xml-core": {
+        "files": [
+          {
+            "bytes": 1550,
+            "sha256": "4c036adf96bed37508eb3694ff08a2ffa1f5277c952c486a124328c42f1824ff",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/x/xml-core/xml-core_0.19.dsc"
+          },
+          {
+            "bytes": 24056,
+            "sha256": "7083d7d3fa7ad7b5da710f90df3045bab6544faa0a6da6c5501b9430c51670d4",
+            "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/x/xml-core/xml-core_0.19.tar.xz"
+          }
+        ],
+        "version": "0.19"
+      }
+    },
+    "sourcesXzSha256": "6002f81f463a2d976d84b34170367cc16da2d60bd0ba9ab9d868d6e1c1a935d9",
+    "sourcesXzUrl": "https://snapshot.debian.org/archive/debian/20261116T000000Z/dists/trixie/main/source/Sources.xz"
+  },
+  "sourceBytes": 66929660,
+  "sourceCount": 28,
+  "sourceFiles": 81,
+  "verifiedAwsCliPackage": {
+    "checkedModelOperations": {
+      "iam": [
+        "CreateRole",
+        "PutRolePolicy",
+        "GetRole",
+        "ListAccessKeys",
+        "UpdateAccessKey"
+      ],
+      "lambda": [
+        "GetFunctionConfiguration",
+        "UpdateFunctionCode"
+      ],
+      "logs": [
+        "DescribeLogGroups",
+        "DescribeLogStreams",
+        "GetLogEvents"
+      ],
+      "s3": [
+        "GetPublicAccessBlock",
+        "PutPublicAccessBlock",
+        "GetObject"
+      ],
+      "ssm": [
+        "GetParameter",
+        "PutParameter"
+      ],
+      "sts": [
+        "AssumeRole"
+      ]
+    },
+    "entry": "/usr/bin/aws",
+    "interpreter": "/usr/bin/python3",
+    "limitations": "The candidate .deb and matching package/source indexes were inspected, not installed. Hashes for the other 34 binaries and the 81 source files come from those pinned indexes. Their individual downloads, AWS operation semantics, browser performance, reproducible rebuild, license compliance and promotion all remain unverified.",
+    "profileFields": [
+      "endpoint_url",
+      "request_checksum_calculation",
+      "response_checksum_validation",
+      "addressing_style",
+      "payload_signing_enabled"
+    ],
+    "sha256": "09645cccbeece0553786ea7532d28901a9e7375d761fe5676490dbb4e7180569",
+    "url": "https://deb.debian.org/debian/pool/main/a/awscli/awscli_2.23.6-1_all.deb"
+  }
+}

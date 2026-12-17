@@ -1,0 +1,340 @@
+{
+  "Vulkan-Headers-1.4.309.tar.gz": {
+    "bytes": 2572820,
+    "sha256": "437925ada160d86ed763d29dcb9318c1bb0d024d7deaf77bc7c170b8eb6b6f10",
+    "url": "https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.309.tar.gz"
+  },
+  "addon-fit-0.11.0.tgz": {
+    "bytes": 5488,
+    "sha256": "26003b4517a132b64e4ff228fd88a5fda3fff5e606c76093f6dcff772e9ecec0",
+    "url": "https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.11.0.tgz"
+  },
+  "alpine-busybox-aports-b52cea3.tar.gz": {
+    "bytes": 76116,
+    "commit": "b52cea3aa8201f39769a614bd1a3d422eafc8a1c",
+    "git": "https://github.com/alpinelinux/aports.git",
+    "prefix": "alpine-busybox-aports/",
+    "scope": "main/busybox",
+    "sha256": "d7791dd217b4aa6b2215970525d85688375292addbca6191aaa3ab15d7aec6fe"
+  },
+  "alpine-musl-aports-b52cea3.tar.gz": {
+    "bytes": 19005,
+    "commit": "b52cea3aa8201f39769a614bd1a3d422eafc8a1c",
+    "git": "https://github.com/alpinelinux/aports.git",
+    "prefix": "alpine-musl-aports/",
+    "scope": "main/musl",
+    "sha256": "83a1a89c0b3999e9b86a4c0456a390d62d16e9dbeb61bbe6f39eae3982561999"
+  },
+  "arrayvec-0.7.8.crate": {
+    "bytes": 33260,
+    "sha256": "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56",
+    "url": "https://static.crates.io/crates/arrayvec/arrayvec-0.7.8.crate"
+  },
+  "autocfg-1.5.1.crate": {
+    "bytes": 18911,
+    "sha256": "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53",
+    "url": "https://static.crates.io/crates/autocfg/autocfg-1.5.1.crate"
+  },
+  "aws-cli-2.31.0.tar.gz": {
+    "bytes": 16936444,
+    "sha256": "5a05d5f7eb73d3a27720af798fd6c8bca9e75db9cff66d2b694480c0cd5b6bc0",
+    "url": "https://github.com/aws/aws-cli/archive/6f9fa926e50628d49139a40c46cd7aa814beeff6.tar.gz"
+  },
+  "binaryen-a631c1445ced72a905b3303b26f148fc706647dd.tar.gz": {
+    "bytes": 7233337,
+    "sha256": "f18112c782f2ab4a596afcaf2208a22732a07983bb59d19d391bbb463149c1ca",
+    "url": "https://github.com/WebAssembly/binaryen/archive/a631c1445ced72a905b3303b26f148fc706647dd.tar.gz"
+  },
+  "bit-set-0.10.0.crate": {
+    "bytes": 20439,
+    "sha256": "09ec2f926cc3060f09db9ebc5b52823d85268d24bb917e472c0c4bea35780a7d",
+    "url": "https://static.crates.io/crates/bit-set/bit-set-0.10.0.crate"
+  },
+  "bit-vec-0.9.1.crate": {
+    "bytes": 29177,
+    "sha256": "b71798fca2c1fe1086445a7258a4bc81e6e49dcd24c8d0dd9a1e57395b603f51",
+    "url": "https://static.crates.io/crates/bit-vec/bit-vec-0.9.1.crate"
+  },
+  "bitflags-2.13.2.crate": {
+    "bytes": 51678,
+    "sha256": "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06",
+    "url": "https://static.crates.io/crates/bitflags/bitflags-2.13.2.crate"
+  },
+  "browser-wasi-shim-0.4.2.tgz": {
+    "bytes": 31373,
+    "sha256": "9c0281520d0e99f027ec7c1c79b4036c0f8168ed9bf98aba19db4737a1333782",
+    "url": "https://registry.npmjs.org/@bjorn3/browser_wasi_shim/-/browser_wasi_shim-0.4.2.tgz"
+  },
+  "busybox-1.37.0.tar.bz2": {
+    "bytes": 2565764,
+    "sha256": "3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4",
+    "url": "https://busybox.net/downloads/busybox-1.37.0.tar.bz2"
+  },
+  "cfg-if-1.0.5.crate": {
+    "bytes": 9578,
+    "sha256": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
+    "url": "https://static.crates.io/crates/cfg-if/cfg-if-1.0.5.crate"
+  },
+  "cfg_aliases-0.2.2.crate": {
+    "bytes": 6527,
+    "sha256": "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527",
+    "url": "https://static.crates.io/crates/cfg_aliases/cfg_aliases-0.2.2.crate"
+  },
+  "codespan-reporting-0.13.1.crate": {
+    "bytes": 57424,
+    "sha256": "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681",
+    "url": "https://static.crates.io/crates/codespan-reporting/codespan-reporting-0.13.1.crate"
+  },
+  "compiler-rt-5f47feeedda059f88c30ca6f11109faa5ce5428c.tar.gz": {
+    "bytes": 4783479,
+    "compilerTree": "325ffab3ec605d64c967bf7022c15fd0d88bdc9e",
+    "sha256": "279bdf64088216c582b02468f2807982564164093877f6b6930669a0dd4212a6",
+    "url": "https://llvm.googlesource.com/llvm-project/+archive/5f47feeedda059f88c30ca6f11109faa5ce5428c/compiler-rt.tar.gz"
+  },
+  "compiler-rt-895aa2c896ada719451be2e3673c83da8ddf1141.tar.gz": {
+    "bytes": 4687365,
+    "compilerTree": "7805f1e48ad7eb4ae3c24fa3589c67b9c1e20247",
+    "sha256": "557f1ebd0fd7e66a8ead07795382b2e8ba1a8735792557e553d94d15c93fa58f",
+    "url": "https://llvm.googlesource.com/llvm-project/+archive/895aa2c896ada719451be2e3673c83da8ddf1141/compiler-rt.tar.gz"
+  },
+  "cpython-2c2462afc5d978d31f3d073001fc202d269917ff.tar.gz": {
+    "bytes": 27821778,
+    "sha256": "0f0c7ecf175ce9bce5aee4e42f0462ee09dace53d9a6bade8e41234cbdbf0336",
+    "url": "https://github.com/python/cpython/archive/2c2462afc5d978d31f3d073001fc202d269917ff.tar.gz"
+  },
+  "crunchy-0.2.4.crate": {
+    "bytes": 3887,
+    "sha256": "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5",
+    "url": "https://static.crates.io/crates/crunchy/crunchy-0.2.4.crate"
+  },
+  "emscripten-build-5f63ff2e370da7e6fffd8f54379860bdd18118f9.tar.gz": {
+    "bytes": 32863414,
+    "sha256": "4d1819e3b296f20204197bb42d79597941f06b195925333979550e4e3f8b084b",
+    "url": "https://github.com/emscripten-core/emscripten/archive/5f63ff2e370da7e6fffd8f54379860bdd18118f9.tar.gz"
+  },
+  "emsdk-build-eb132757325583b787fe9414b09afea9442b72ad.DEPS": {
+    "base64": true,
+    "bytes": 5123,
+    "sha256": "7547b03c84f8e6bfa5d5c7bf3a0bf7a0b484bb03a50d54ccec6f8519e7694a52",
+    "url": "https://chromium.googlesource.com/emscripten-releases/+/eb132757325583b787fe9414b09afea9442b72ad/DEPS?format=TEXT"
+  },
+  "equivalent-1.0.3.crate": {
+    "bytes": 7495,
+    "sha256": "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826",
+    "url": "https://static.crates.io/crates/equivalent/equivalent-1.0.3.crate"
+  },
+  "fixedbitset-0.5.9.crate": {
+    "bytes": 28591,
+    "sha256": "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175",
+    "url": "https://static.crates.io/crates/fixedbitset/fixedbitset-0.5.9.crate"
+  },
+  "foldhash-0.1.5.crate": {
+    "bytes": 21901,
+    "sha256": "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2",
+    "url": "https://static.crates.io/crates/foldhash/foldhash-0.1.5.crate"
+  },
+  "foldhash-0.2.0.crate": {
+    "bytes": 23329,
+    "sha256": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb",
+    "url": "https://static.crates.io/crates/foldhash/foldhash-0.2.0.crate"
+  },
+  "half-2.7.1.crate": {
+    "bytes": 61040,
+    "sha256": "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b",
+    "url": "https://static.crates.io/crates/half/half-2.7.1.crate"
+  },
+  "hashbrown-0.15.5.crate": {
+    "bytes": 140908,
+    "sha256": "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1",
+    "url": "https://static.crates.io/crates/hashbrown/hashbrown-0.15.5.crate"
+  },
+  "hashbrown-0.17.2.crate": {
+    "bytes": 156299,
+    "sha256": "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc",
+    "url": "https://static.crates.io/crates/hashbrown/hashbrown-0.17.2.crate"
+  },
+  "indexmap-2.14.2.crate": {
+    "bytes": 103014,
+    "sha256": "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855",
+    "url": "https://static.crates.io/crates/indexmap/indexmap-2.14.2.crate"
+  },
+  "libm-0.2.16.crate": {
+    "bytes": 164243,
+    "sha256": "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981",
+    "url": "https://static.crates.io/crates/libm/libm-0.2.16.crate"
+  },
+  "libva-2.22.0.tar.gz": {
+    "bytes": 301705,
+    "sha256": "467c418c2640a178c6baad5be2e00d569842123763b80507721ab87eb7af8735",
+    "url": "https://github.com/intel/libva/archive/refs/tags/2.22.0.tar.gz"
+  },
+  "linux-7.3.8.tar.xz": {
+    "bytes": 162697748,
+    "sha256": "92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec",
+    "url": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz"
+  },
+  "log-0.4.35.crate": {
+    "bytes": 54093,
+    "sha256": "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c",
+    "url": "https://static.crates.io/crates/log/log-0.4.35.crate"
+  },
+  "musl-1.2.6.tar.gz": {
+    "bytes": 1082499,
+    "sha256": "d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a",
+    "url": "https://distfiles.alpinelinux.org/distfiles/v3.24/musl-1.2.6.tar.gz"
+  },
+  "naga-30.0.2.crate": {
+    "bytes": 871207,
+    "sha256": "fd0dd362bf26c0ffdd143df6da66a25d287e196eff482f117771010b207ad163",
+    "url": "https://static.crates.io/crates/naga/naga-30.0.2.crate"
+  },
+  "naga-types-30.0.2.crate": {
+    "bytes": 12025,
+    "sha256": "14474170feb673cfb18b3565111a9869797cc1d290fb9ec969c53f5e1e231c6d",
+    "url": "https://static.crates.io/crates/naga-types/naga-types-30.0.2.crate"
+  },
+  "num-traits-0.2.19.crate": {
+    "bytes": 51631,
+    "sha256": "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841",
+    "url": "https://static.crates.io/crates/num-traits/num-traits-0.2.19.crate"
+  },
+  "once_cell-1.21.4.crate": {
+    "bytes": 35010,
+    "sha256": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50",
+    "url": "https://static.crates.io/crates/once_cell/once_cell-1.21.4.crate"
+  },
+  "petgraph-0.8.3.crate": {
+    "bytes": 807555,
+    "sha256": "8701b58ea97060d5e5b155d383a69952a60943f0e6dfe30b04c287beb0b27455",
+    "url": "https://static.crates.io/crates/petgraph/petgraph-0.8.3.crate"
+  },
+  "proc-macro2-1.0.107.crate": {
+    "bytes": 59588,
+    "sha256": "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9",
+    "url": "https://static.crates.io/crates/proc-macro2/proc-macro2-1.0.107.crate"
+  },
+  "quote-1.0.47.crate": {
+    "bytes": 31622,
+    "sha256": "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001",
+    "url": "https://static.crates.io/crates/quote/quote-1.0.47.crate"
+  },
+  "rustc-hash-1.1.0.crate": {
+    "bytes": 9331,
+    "sha256": "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2",
+    "url": "https://static.crates.io/crates/rustc-hash/rustc-hash-1.1.0.crate"
+  },
+  "spirv-0.4.0+sdk-1.4.341.0.crate": {
+    "bytes": 41285,
+    "sha256": "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f",
+    "url": "https://static.crates.io/crates/spirv/spirv-0.4.0+sdk-1.4.341.0.crate"
+  },
+  "sqlite-57520227c95396ce39ba6ecaac8d475b78dd3964.tar.gz": {
+    "bytes": 13458547,
+    "sha256": "11e88a37e198edb4895357a160651017da0fe9cf83e4a988503e35d9bb2d97b8",
+    "url": "https://github.com/sqlite/sqlite/archive/57520227c95396ce39ba6ecaac8d475b78dd3964.tar.gz"
+  },
+  "syn-2.0.119.crate": {
+    "bytes": 307407,
+    "sha256": "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297",
+    "url": "https://static.crates.io/crates/syn/syn-2.0.119.crate"
+  },
+  "syn-3.0.10.crate": {
+    "bytes": 314214,
+    "sha256": "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79",
+    "url": "https://static.crates.io/crates/syn/syn-3.0.10.crate"
+  },
+  "thiserror-2.0.21.crate": {
+    "bytes": 29021,
+    "sha256": "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e",
+    "url": "https://static.crates.io/crates/thiserror/thiserror-2.0.21.crate"
+  },
+  "thiserror-impl-2.0.21.crate": {
+    "bytes": 21637,
+    "sha256": "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524",
+    "url": "https://static.crates.io/crates/thiserror-impl/thiserror-impl-2.0.21.crate"
+  },
+  "unicode-ident-1.0.27.crate": {
+    "bytes": 48807,
+    "sha256": "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563",
+    "url": "https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.27.crate"
+  },
+  "unicode-width-0.2.3.crate": {
+    "bytes": 209503,
+    "sha256": "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557",
+    "url": "https://static.crates.io/crates/unicode-width/unicode-width-0.2.3.crate"
+  },
+  "unkernel-8c60aa6.tar.gz": {
+    "bytes": 5211724,
+    "commit": "8c60aa603a3e57e385b2abc7217702faf9a6cf81",
+    "git": "https://github.com/pithings/unkernel.git",
+    "prefix": "unkernel-8c60aa6/",
+    "sha256": "6fdec736fd289f7109cb7d4524703994084873a189afd320bfacd46fad9d76fa"
+  },
+  "virglrenderer-ca50e008.tar.gz": {
+    "bytes": 1255305,
+    "commit": "ca50e008863837e094747a69974dde3ae148aeaa",
+    "git": "https://gitlab.freedesktop.org/virgl/virglrenderer.git",
+    "prefix": "virglrenderer-1.3.0/",
+    "sha256": "065bc56e89e6f631f96101cd62eba0748e48eb888b434edc86e89d05395e76f3"
+  },
+  "wasi-libc-2e6fb9d8ee0cdf9e431fbcabe8af3115de000a13.tar.gz": {
+    "bytes": 2670964,
+    "sha256": "f25ccd526235f7b351f9b49451b75fdd8e23250b9ad8fc9f8f2a19f517a4892f",
+    "url": "https://github.com/WebAssembly/wasi-libc/archive/2e6fb9d8ee0cdf9e431fbcabe8af3115de000a13.tar.gz"
+  },
+  "wasi-sdk-5a0bf653a1a06e1c18867567c5937006d3394a69.tar.gz": {
+    "bytes": 48817,
+    "sha256": "172899bfe69bd163229091fc463dda25b6788fb068a9d0555e39d56866922c9b",
+    "url": "https://github.com/WebAssembly/wasi-sdk/archive/5a0bf653a1a06e1c18867567c5937006d3394a69.tar.gz"
+  },
+  "wland-e72f4c9-source.tar.gz": {
+    "bytes": 1242287,
+    "commit": "e72f4c9c7577b7549a80096d028f5d255aa86df0",
+    "git": "https://github.com/pithings/wland.git",
+    "prefix": "wland-e72f4c9/",
+    "sha256": "4e5b2594d14a08c76e3136567d49c5b3070e7c2d44ed12efb3c6a8ba9ae135e3"
+  },
+  "xterm-6.0.0.tgz": {
+    "bytes": 1418562,
+    "sha256": "908e66e04af6c8dc6b00dd3b54de088e2e81e5ed866284fd6c2fb3c2d1c7a3f6",
+    "url": "https://registry.npmjs.org/@xterm/xterm/-/xterm-6.0.0.tgz"
+  },
+  "xwayland-satellite-0.8.3-1.fc43.src.rpm": {
+    "bytes": 8310049,
+    "sha256": "f3c094b87e8d6b802c02a11b62252eb9fd52a85cd05aba8dcc9476d7adf631f3",
+    "url": "https://kojipkgs.fedoraproject.org/packages/xwayland-satellite/0.8.3/1.fc43/src/xwayland-satellite-0.8.3-1.fc43.src.rpm"
+  },
+  "zerocopy-0.8.64.crate": {
+    "bytes": 338655,
+    "sha256": "ed43f3060383c64b000f3c630550aebdfa9d3b76d48de32390483dd2cc7e0865",
+    "url": "https://static.crates.io/crates/zerocopy/zerocopy-0.8.64.crate"
+  },
+  "zerocopy-derive-0.8.64.crate": {
+    "bytes": 136813,
+    "sha256": "a5cbd820fe3e35fb38c83b6dc7e6b1618bc46e0cd10073ae94e8d52dc468d8b9",
+    "url": "https://static.crates.io/crates/zerocopy-derive/zerocopy-derive-0.8.64.crate"
+  },
+  "zig-0.16.0.tar.xz": {
+    "bytes": 22503260,
+    "sha256": "43186959edc87d5c7a1be7b7d2a25efffd22ce5807c7af99067f86f99641bfdf",
+    "url": "https://ziglang.org/download/0.16.0/zig-0.16.0.tar.xz"
+  },
+  "zip_3.0-15+deb13u1.debian.tar.xz": {
+    "bytes": 12464,
+    "mirror": "https://deb.debian.org/debian/pool/main/z/zip/zip_3.0-15+deb13u1.debian.tar.xz",
+    "sha256": "c0e284982dcfd6078aa02086dfc786e4f2a5df02ed3a94c6db73cf6c46849136",
+    "url": "https://snapshot.debian.org/file/299aede2ff9becfbf4ea53d5a3dc31e3ae8be5ee"
+  },
+  "zip_3.0-15+deb13u1.dsc": {
+    "bytes": 1471,
+    "mirror": "https://deb.debian.org/debian/pool/main/z/zip/zip_3.0-15+deb13u1.dsc",
+    "sha256": "29ec4bc09dc1c7ee5865a3dbf483a54638cecfc3dccd81eefe2b8c80b9063966",
+    "url": "https://snapshot.debian.org/file/11fe90cf5c87b0629846d144abfbf92045422bf7"
+  },
+  "zip_3.0.orig.tar.gz": {
+    "bytes": 1118845,
+    "mirror": "https://deb.debian.org/debian/pool/main/z/zip/zip_3.0.orig.tar.gz",
+    "sha256": "f0e8bb1f9b7eb0b01285495a2699df3a4b766784c1765a8f1aeedf63c0806369",
+    "url": "https://snapshot.debian.org/file/c9f4099ecf2772b53c2dd4a8e508064ce015d182"
+  }
+}

@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Small offline contract fixtures. No hosted builds, network, or repo writes."""
+from copy import deepcopy
+import io
+import lzma
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import tarfile
+import unittest
+from unittest.mock import patch
+
+import assemble_debian as entry
+from guest_notices import check_dpkg, readpath
+from source_pins import canonical, descriptor_check, digest, package_plan, poolpath, validate_metadata
+
+
+class DebianMaterials(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.raw, cls.lock, cls.rows, cls.locks, cls.profile = entry.inputs()
+
+    def test_replaces_installer_exactly(self):
+        self.assertEqual(entry.report()["expectedFiles"], 556)
+        self.assertEqual(self.profile["profile"], "debian-awscli-2.23.6-1-arm64")
+        self.assertFalse(self.profile["releaseReady"])
+        self.assertFalse(any(x.encode() in self.locks["source-inputs.json"] for x in entry.LEGACY_ORIGINS))
+        self.assertFalse(any(x.encode() in self.locks["notice-inputs.json"] for x in entry.LEGACY_ORIGINS))
+        self.assertEqual(len(self.rows), 81)
+        self.assertEqual(len(self.lock["source"]["packages"]), 28)
+        self.assertEqual(sum(x["bytes"] for x in self.rows.values()), 66929660)
+
+    def test_reject_missing_extra_and_wrong_source_versions(self):
+        mutations = (
+            lambda p: p["candidate"].pop("docutils-common"),
+            lambda p: p["candidate"]["awscli"].update(sourcePin=["awscli", "2.31.0"]),
+            lambda p: p["source"]["packages"]["awscli"]["files"].pop(),
+            lambda p: p["candidate"]["awscli"].update(url=p["candidate"]["awscli"]["url"].replace(
+                "snapshot.debian.org", "example.invalid")),
+        )
+        for mutate in mutations:
+            count = deepcopy(self.lock)
+            mutate(count)
+            with self.assertRaises(ValueError):
+                package_plan(count)
+
+    def test_dsc_checks_all_bytes_and_version(self):
+        data = b"fixture"
+        received = (
+            "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n"
+            "Format: 3.0 (quilt)\nSource: fixture\nVersion: 1.0-1\nChecksums-Sha256:\n "
+            + digest(data) + " 7 fixture_1.0.orig.tar.gz\n-----BEGIN PGP SIGNATURE-----\n"
+        ).encode()
+        packages = {"fixture/fixture_1.0.orig.tar.gz":{"bytes":7,"sha256":digest(data)}}
+        descriptor_check(received, "fixture", {"version":"1.0-1"}, packages)
+        for modified in [received.replace(b" 7 ", b" 8 "), received.replace(b"1.0-1", b"1.0-2")]:
+            with self.assertRaises(ValueError):
+                descriptor_check(modified, "fixture", {"version":"1.0-1"}, packages)
+
+    def test_tar_first_entries_and_determinism(self):
+        # Pure offline stream fixture. Hashes are real for fixture bytes, and a
+        # separate assertion retains the *actual* profile+lock. No validation bypass
+        # or fixture flags are exposed by the entry point.
+        payload = b"test-only host tool"
+        tools = {"fixture.tar.gz": {"bytes":len(payload), "sha256":digest(payload)}}
+        lock_data = self.raw, self.lock, {}, {}, self.profile
+        hashes = []
+        for _ in range(2):
+            sink = io.BytesIO()
+            with tarfile.open(fileobj=sink, mode="w|", format=tarfile.USTAR_FORMAT) as out, \
+                    patch.object(entry, "TOOL_PINS", tools), patch.object(entry.core, "assemble"):
+                entry.stream(entry.CountingTar(out), lambda n,r:payload, lock_data,
+                             Path("."), Path("."), {"Sources.xz":b"fixture"}, b"fixture")
+            hashes.append(digest(sink.getvalue()))
+            with tarfile.open(fileobj=io.BytesIO(sink.getvalue())) as t:
+                self.assertEqual(t.getnames()[:2], ["pins/profile.json", "pins/"+entry.LOCK_FILE])
+                self.assertEqual(t.extractfile("pins/profile.json").read(), canonical(self.profile))
+                self.assertEqual(t.extractfile("pins/"+entry.LOCK_FILE).read(), self.raw)
+        self.assertEqual(*hashes)
+
+    def test_binary_version_cannot_change_in_overlay(self):
+        stock = "".join(f"ii \t{n}\t{v}\tarm64\t{s}\t{v}\n" for n,s,v in self.lock["image"]["installedPackages"])
+        delta = "".join(f"ii \t{n}\t{p['Version']}\t{p['Architecture']}\t" + "\t".join(p["sourcePin"]) + "\n"
+                        for n,p in self.lock["candidate"].items())
+        self.assertEqual(len(check_dpkg(stock, stock+delta, self.lock)), 186)
+        with self.assertRaises(ValueError):
+            check_dpkg(stock, stock.replace("apt\t3.0.4", "apt\t3.0.5", 1)+delta, self.lock)
+        with self.assertRaises(ValueError):
+            check_dpkg(stock, stock+delta.replace("2.23.6-1", "2.31.0"), self.lock)
+
+    def test_guest_license_resolution_is_rooted(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            d = root/"usr/share/doc/fixture"
+            d.mkdir(parents=True)
+            (root/"usr/share/common-licenses").mkdir()
+            (root/"usr/share/common-licenses/Test").write_bytes(b"test text")
+            (d/"copyright").symlink_to("/usr/share/common-licenses/Test")
+            self.assertEqual(readpath(root, "/usr/share/doc/fixture/copyright"),
+                             ("usr/share/common-licenses/Test", b"test text"))
+            (d/"copyright").unlink()
+            (d/"copyright").symlink_to("../../../../../outside")
+            with self.assertRaises(ValueError):
+                readpath(root, "/usr/share/doc/fixture/copyright")
+
+
+    def test_signed_index_cross_check_catches_drift(self):
+        p = self.lock["candidate"]["awscli"]
+        row = self.lock["source"]["packages"]["awscli"]
+        directory = poolpath(row["files"][0]["url"]).rsplit("/", 1)[0]
+        sources = lzma.compress((
+            "Package: awscli\nVersion: 2.23.6-1\nDirectory: "+directory+"\nChecksums-Sha256:\n" +
+            "".join(f" {x['sha256']} {x['bytes']} {x['url'].rsplit('/',1)[-1]}\n" for x in row["files"])
+        ).encode())
+        packages = lzma.compress((
+            "Package: awscli\nVersion: 2.23.6-1\nArchitecture: all\n" +
+            f"Size: {p['Size']}\nSHA256: {p['SHA256']}\nFilename: {poolpath(p['url'])}\n"
+        ).encode())
+        index = {"Sources.xz":{"bytes":len(sources),"sha256":digest(sources)},
+                 "Packages.xz":{"bytes":len(packages),"sha256":digest(packages)}}
+        release = ("Suite: stable\nCodename: trixie\nSHA256:\n"
+                   f" {digest(sources)} {len(sources)} main/source/Sources.xz\n"
+                   f" {digest(packages)} {len(packages)} main/binary-arm64/Packages.xz\n")
+        lock = {"source":{"packages":{"awscli":row}}, "candidate":{"awscli":p}}
+        with patch("source_pins.INDEX", index):
+            validate_metadata(lock, release, sources, packages)
+            with self.assertRaises(ValueError):
+                validate_metadata(lock, release, sources, packages+b"tampered")
+            other = deepcopy(lock)
+            other["candidate"]["awscli"]["sourcePin"] = ["awscli","2.31.0"]
+            with self.assertRaises(ValueError):
+                validate_metadata(other, release, sources, packages)
+
+    def test_strict_pool_url(self):
+        url = self.lock["candidate"]["awscli"]["url"]
+        self.assertTrue(poolpath(url).endswith("awscli_2.23.6-1_all.deb"))
+        for bad in ["../", "%2f../", "%2e%2e/", "%5c"]:
+            with self.assertRaises(ValueError):
+                poolpath(url.replace("/main/", "/main/"+bad))
+
+
+if __name__ == "__main__":
+    unittest.main()

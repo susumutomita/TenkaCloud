@@ -1,0 +1,272 @@
+{
+  "notices": {
+    "AWS-CLI-LICENSE.txt": {
+      "archive": "aws-cli-2.31.0.tar.gz",
+      "bytes": 539,
+      "member": "aws-cli-6f9fa926e50628d49139a40c46cd7aa814beeff6/LICENSE.txt",
+      "sha256": "9b3a0d5c384b013bfc56f2f265afdbbe5c2fb674b1d6ee54190d235f284a1af0"
+    },
+    "AWS-CLI-THIRD-PARTY-LICENSES.txt": {
+      "bytes": 66216,
+      "runtime": "AWS-CLI-THIRD-PARTY-LICENSES.txt",
+      "sha256": "85fce11752b3b8364fb549cdb585657296043c3896251e7809095b2f58d584cd"
+    },
+    "Alpine-musl-COPYRIGHT.txt": {
+      "archive": "musl-1.2.6.tar.gz",
+      "bytes": 6196,
+      "member": "musl-1.2.6/COPYRIGHT",
+      "sha256": "b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b"
+    },
+    "Binaryen-LICENSE.txt": {
+      "archive": "binaryen-a631c1445ced72a905b3303b26f148fc706647dd.tar.gz",
+      "bytes": 11535,
+      "member": "binaryen-a631c1445ced72a905b3303b26f148fc706647dd/LICENSE",
+      "sha256": "64c0d02491e16eced74826440ecd2bcf7722d37fa586faf457b2494293afbffe"
+    },
+    "BusyBox-LICENSE.txt": {
+      "archive": "busybox-1.37.0.tar.bz2",
+      "bytes": 18348,
+      "member": "busybox-1.37.0/LICENSE",
+      "sha256": "bbfc9843646d483c334664f651c208b9839626891d8f17604db2146962f43548"
+    },
+    "Emscripten-LICENSE.txt": {
+      "archive": "emscripten-build-5f63ff2e370da7e6fffd8f54379860bdd18118f9.tar.gz",
+      "bytes": 5093,
+      "member": "emscripten-5f63ff2e370da7e6fffd8f54379860bdd18118f9/LICENSE",
+      "sha256": "620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86"
+    },
+    "Emscripten-compiler-rt-LICENSE.TXT.txt": {
+      "archive": "compiler-rt-5f47feeedda059f88c30ca6f11109faa5ce5428c.tar.gz",
+      "bytes": 16708,
+      "member": "LICENSE.TXT",
+      "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d"
+    },
+    "Emscripten-system-lib-libc-musl-COPYRIGHT.txt": {
+      "archive": "emscripten-build-5f63ff2e370da7e6fffd8f54379860bdd18118f9.tar.gz",
+      "bytes": 6196,
+      "member": "emscripten-5f63ff2e370da7e6fffd8f54379860bdd18118f9/system/lib/libc/musl/COPYRIGHT",
+      "sha256": "b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b"
+    },
+    "Go-1.26.12-LICENSE.txt": {
+      "bytes": 1453,
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "url": "https://raw.githubusercontent.com/golang/go/go1.26.12/LICENSE"
+    },
+    "INFO-ZIP-COPYRIGHT.txt": {
+      "bytes": 3811,
+      "runtime": "INFO-ZIP-COPYRIGHT.txt",
+      "sha256": "03733b4bcdbe83fc4a2d087d3eed34f70c4de08f833eb24a7075b76e80ee8c8d"
+    },
+    "Naga-vendored-notices.txt": {
+      "bytes": 373586,
+      "crates": "Naga",
+      "sha256": "3213521c4a6b0b260b37afeba07a3b6232ab29e0d37a118e4491b6ed308ef84a"
+    },
+    "TenkaCloudSimulator-AZURE-REST-API-SPECS-NOTICES.txt": {
+      "bytes": 1487,
+      "sha256": "94f10eaf2bf61c97cc3d90ad30b2c4d7e5ca8f3954379847c6487bf46a0390d2",
+      "simulator": "internal/legal/assets/AZURE-REST-API-SPECS-NOTICES.txt"
+    },
+    "TenkaCloudSimulator-BOTOCORE-NOTICES.txt": {
+      "bytes": 12952,
+      "sha256": "ebbaefdc18a708be91ee626c15350b5f35912f607545a3594ca9c07b57489a78",
+      "simulator": "internal/legal/assets/BOTOCORE-NOTICES.txt"
+    },
+    "TenkaCloudSimulator-CONSOLE-NOTICES.txt": {
+      "bytes": 96522,
+      "sha256": "f8b7a4acf9de8bfe47539b69999a0c58c964690e985893a780e61e7586337fe9",
+      "simulator": "internal/legal/assets/CONSOLE-NOTICES.txt"
+    },
+    "TenkaCloudSimulator-GO-NOTICES.txt": {
+      "bytes": 50590,
+      "sha256": "6609f4ec52451c28c9cbd843a1fd8020607de60b32391521e1ad37b72340a884",
+      "simulator": "internal/legal/assets/GO-NOTICES.txt"
+    },
+    "TenkaCloudSimulator-GOOGLE-DISCOVERY-NOTICES.txt": {
+      "bytes": 11841,
+      "sha256": "0e2399db6fa67ffe4fa99c44813fe228338b2abb0f49ed12520d0c13577a5d94",
+      "simulator": "internal/legal/assets/GOOGLE-DISCOVERY-NOTICES.txt"
+    },
+    "TenkaCloudSimulator-GUESTTCP-NOTICES.txt": {
+      "bytes": 32054,
+      "sha256": "c611fca59af0c876d8e108ec57bcb3e8ed102be4e140508af8087d9865ade41a",
+      "simulator": "internal/legal/assets/GUESTTCP-NOTICES.txt"
+    },
+    "TenkaCloudSimulator-KUMO-LICENSE.txt": {
+      "bytes": 1065,
+      "sha256": "02f8d83277fea29291727639f45ddafcbcbf7cbc2d92ea1297eb84f0b8ee9fe2",
+      "simulator": "internal/legal/assets/KUMO-LICENSE.txt"
+    },
+    "TenkaCloudSimulator-LIBINJECTION-COPYING.txt": {
+      "bytes": 1575,
+      "sha256": "d0732bc23658db5b9749e3f9cd4fe0f9b3e132b5955adccb08821845fe2a21c8",
+      "simulator": "internal/legal/assets/LIBINJECTION-COPYING.txt"
+    },
+    "TenkaCloudSimulator-LIBINJECTION-PROVENANCE.txt": {
+      "bytes": 1329,
+      "sha256": "4f31bb8f53748cb6f65ac10870c0150c154161e5fbafd0b3687808ef74840ea1",
+      "simulator": "internal/legal/assets/LIBINJECTION-PROVENANCE.txt"
+    },
+    "TenkaCloudSimulator-LICENSE.txt": {
+      "bytes": 1061,
+      "sha256": "1476f81dd9aa0aa3ec6589fd3eaf509fc1b584c0e1f581589735dc609aa7db81",
+      "simulator": "LICENSE"
+    },
+    "TenkaCloudSimulator-PYTHON-NOTICES.txt": {
+      "bytes": 1652111,
+      "sha256": "82dad663657a24338a4d4a450d75bc9b0743d99e6e9acdb515a45926145acc14",
+      "simulator": "internal/legal/assets/PYTHON-NOTICES.txt"
+    },
+    "TenkaCloudSimulator-SCALAR-BUNDLED-NOTICES.txt": {
+      "bytes": 308098,
+      "sha256": "86741c02c767d72255fe72db4c420b77f42886705c83893db8b41194211017ea",
+      "simulator": "internal/legal/assets/SCALAR-BUNDLED-NOTICES.txt"
+    },
+    "TenkaCloudSimulator-SCALAR-LICENSE.txt": {
+      "bytes": 1071,
+      "sha256": "380cd0a6ad700e1f821f2a509f0dd9ff835041cee2d43daf5dedc1adb2bcc620",
+      "simulator": "internal/legal/assets/SCALAR-LICENSE"
+    },
+    "Vulkan-Headers-LICENSE.md.txt": {
+      "archive": "Vulkan-Headers-1.4.309.tar.gz",
+      "bytes": 458,
+      "member": "Vulkan-Headers-1.4.309/LICENSE.md",
+      "sha256": "ac24e5ea920e4318e4d02c4086ae51f53cfb03feed06c18df1019e7ada1ec7bc"
+    },
+    "Vulkan-Headers-LICENSES-Apache-2.0.txt": {
+      "archive": "Vulkan-Headers-1.4.309.tar.gz",
+      "bytes": 11358,
+      "member": "Vulkan-Headers-1.4.309/LICENSES/Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    "Vulkan-Headers-LICENSES-MIT.txt": {
+      "archive": "Vulkan-Headers-1.4.309.tar.gz",
+      "bytes": 1084,
+      "member": "Vulkan-Headers-1.4.309/LICENSES/MIT.txt",
+      "sha256": "1ca3502222d967f3be5751c55f6b7ee735b5383909c3b501495f54b216dbf227"
+    },
+    "Zig-0.16.0-LICENSE.txt": {
+      "archive": "zig-0.16.0.tar.xz",
+      "bytes": 1080,
+      "member": "zig-0.16.0/LICENSE",
+      "sha256": "5c537d6853e005298a285d508cff9ac7192cea23576c840d485b2b586a7ff177"
+    },
+    "Zig-0.16.0-lib-libc-glibc-LICENSES.txt": {
+      "archive": "zig-0.16.0.tar.xz",
+      "bytes": 19665,
+      "member": "zig-0.16.0/lib/libc/glibc/LICENSES",
+      "sha256": "b22a69aa3f80a5201818c66cb0df0f25f9fa13cf5861b0093a058dbd12d50dce"
+    },
+    "Zig-0.16.0-lib-libc-musl-COPYRIGHT.txt": {
+      "archive": "zig-0.16.0.tar.xz",
+      "bytes": 6204,
+      "member": "zig-0.16.0/lib/libc/musl/COPYRIGHT",
+      "sha256": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af"
+    },
+    "Zig-0.16.0-lib-libunwind-LICENSE.TXT.txt": {
+      "archive": "zig-0.16.0.tar.xz",
+      "bytes": 16706,
+      "member": "zig-0.16.0/lib/libunwind/LICENSE.TXT",
+      "sha256": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d"
+    },
+    "addon-fit.LICENSE.txt": {
+      "bytes": 1103,
+      "runtime": "addon-fit.LICENSE.txt",
+      "sha256": "e256f01188af527e4d06d21d06fbf785ae9c50d4b328bf03cbe0ba7f0aa4228f"
+    },
+    "browser-wasi-shim-LICENSE-APACHE.txt": {
+      "archive": "browser-wasi-shim-0.4.2.tgz",
+      "bytes": 11357,
+      "member": "package/LICENSE-APACHE",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    "browser-wasi-shim-LICENSE-MIT.txt": {
+      "archive": "browser-wasi-shim-0.4.2.tgz",
+      "bytes": 1023,
+      "member": "package/LICENSE-MIT",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    "embedded-console.css.LEGAL.txt": {
+      "bytes": 262,
+      "runtime": "embedded-console.css.LEGAL.txt",
+      "sha256": "7c38f7faf3e922a9e33c11431219abeed74143cab1a7a6482a603890e902bf82"
+    },
+    "embedded-console.js.LEGAL.txt": {
+      "bytes": 1519,
+      "runtime": "embedded-console.js.LEGAL.txt",
+      "sha256": "14a90f8294b138d228ef0a64656ee4a7e6db34977710e599cc426e71ee3f09af"
+    },
+    "libva-COPYING.txt": {
+      "archive": "libva-2.22.0.tar.gz",
+      "bytes": 1130,
+      "member": "libva-2.22.0/COPYING",
+      "sha256": "c86a782ee845b52472dae9b9d79fb915d333628ac0efe49cdce63644814931de"
+    },
+    "unkernel-LICENSE-MIT.txt": {
+      "archive": "unkernel-8c60aa6.tar.gz",
+      "bytes": 1083,
+      "member": "unkernel-8c60aa6/LICENSE-MIT",
+      "sha256": "e2aa219a64c76b5bd06d177c4229a95edfff44a0276af9eb4b4b8e20c613e05e"
+    },
+    "unkernel-LICENSE.txt": {
+      "archive": "unkernel-8c60aa6.tar.gz",
+      "bytes": 18002,
+      "member": "unkernel-8c60aa6/LICENSE",
+      "sha256": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c"
+    },
+    "unkernel-THIRD-PARTY.md.txt": {
+      "archive": "unkernel-8c60aa6.tar.gz",
+      "bytes": 7117,
+      "member": "unkernel-8c60aa6/THIRD-PARTY.md",
+      "sha256": "3aaf44e8680f98a5c37918f47397b3b68a5ba426b5ccce21a059b04f7cc1dab4"
+    },
+    "unkernel-guest-notice.txt": {
+      "archive": "unkernel-8c60aa6.tar.gz",
+      "bytes": 1577,
+      "member": "unkernel-8c60aa6/guest/base/rootfs/usr/share/licenses/unkernel",
+      "sha256": "69987cc4c050372654abd6da708b8cfa2b090a19e60c1e957f9d465e29f716a3"
+    },
+    "virglrenderer-COPYING.txt": {
+      "archive": "virglrenderer-ca50e008.tar.gz",
+      "bytes": 1098,
+      "member": "virglrenderer-1.3.0/COPYING",
+      "sha256": "3b32caf16e2402c2aff2b716858713f3e1feded85c25e71bf829816ee5009402"
+    },
+    "wland-LICENSE.txt": {
+      "archive": "wland-e72f4c9-source.tar.gz",
+      "bytes": 18407,
+      "member": "wland-e72f4c9/LICENSE",
+      "sha256": "ff51d9dc16119bbb953d237046ca1d814bafd4cb1911a13f50197d73beaa8869"
+    },
+    "xterm.LICENSE.txt": {
+      "bytes": 1261,
+      "runtime": "xterm.LICENSE.txt",
+      "sha256": "b569f629d00f2626a8100df2a1798210535621e42164dfd426a6fe5aac7b0ccd"
+    },
+    "xwayland-satellite-LICENSE": {
+      "bytes": 16725,
+      "rpm": "./usr/share/licenses/xwayland-satellite/LICENSE",
+      "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+    },
+    "xwayland-satellite-LICENSE.dependencies": {
+      "bytes": 3638,
+      "rpm": "./usr/share/licenses/xwayland-satellite/LICENSE.dependencies",
+      "sha256": "1d00be962bad83b55f0243ec86bcd760b3cc32b244b890909f57e4a4b2f57cd4"
+    },
+    "xwayland-satellite-cargo-vendor.txt": {
+      "bytes": 2513,
+      "rpm": "./usr/share/licenses/xwayland-satellite/cargo-vendor.txt",
+      "sha256": "39392d2a43be26c3aa328fb9199a9f63228df3f3bfbda65263035f86ea03e363"
+    },
+    "xwayland-satellite-vendored-notices.txt": {
+      "bytes": 1212788,
+      "crates": "xwayland-satellite",
+      "sha256": "1cc40d9765fc5bc4b1b1f43a3b7910d669adca5e46fcb417ae78e4fb1c4bb4c4"
+    }
+  },
+  "xwaylandRpm": {
+    "bytes": 1599853,
+    "sha256": "0ddf1e8d5071d54d3edc407a5d9f855a784625c46b6ba7a74f8062f8ac7cf0ea",
+    "url": "https://kojipkgs.fedoraproject.org/packages/xwayland-satellite/0.8.3/1.fc43/aarch64/xwayland-satellite-0.8.3-1.fc43.aarch64.rpm"
+  }
+}
