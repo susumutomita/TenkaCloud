@@ -76,3 +76,60 @@ jobs:
           else
             echo 'Upstream attestation unavailable or unverified; no provenance claim.'
           fi
+      - name: Rebuild exact SQLite Wasm and record only the linked WASI archive members
+        shell: bash
+        run: |
+          set -euo pipefail
+          get() {
+            curl --fail --silent --show-error --location --retry 2 --max-time 150 "$1" -o "$3"
+            printf '%s  %s\n' "$2" "$3" | sha256sum --check --strict
+          }
+          mkdir -p tools/{wasi-sdk,binaryen} sqlite3/ext
+          get 'https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-27/wasi-sdk-27.0-x86_64-linux.tar.gz' 'b7d4d944c88503e4f21d84af07ac293e3440b1b6210bfd7fe78e0afd92c23bc2' "$RUNNER_TEMP/sdk.tar.gz"
+          get 'https://github.com/WebAssembly/binaryen/releases/download/version_124/binaryen-version_124-x86_64-linux.tar.gz' '0290c3779fedf592b8da0ded3032ff55c41a2b7bfa2d6bf7b7bac6f0e6e28963' "$RUNNER_TEMP/binaryen.tar.gz"
+          tar -xzf "$RUNNER_TEMP/sdk.tar.gz" --strip-components=1 -C tools/wasi-sdk
+          tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" --strip-components=1 -C tools/binaryen
+          get 'https://sqlite.org/2025/sqlite-autoconf-3510000.tar.gz' '42e26dfdd96aa2e6b1b1be5c88b0887f9959093f650d693cb02eb9c36d146ca5' "$RUNNER_TEMP/sqlite.tar.gz"
+          test "$(openssl dgst -sha3-256 "$RUNNER_TEMP/sqlite.tar.gz" | awk '{print $NF}')" = 'fa52f9cc74dbca004aa650ae698036a3350611f672649e165078f4eae21d6a2e'
+          tar -xzf "$RUNNER_TEMP/sqlite.tar.gz" --strip-components=1 -C sqlite3 \
+            sqlite-autoconf-3510000/sqlite3.c sqlite-autoconf-3510000/sqlite3.h sqlite-autoconf-3510000/sqlite3ext.h
+          get 'https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/anycollseq.c' 'b2830a264282ba361db7de8f8da797f8d5eaf38b47006f9f85b3ba887a043fd0' 'sqlite3/ext/anycollseq.c'
+          get 'https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/base64.c' '7cd15281d3f71da7e50622e7f1d2fcc998f57f775ff1342ec5857ef89f265c8c' 'sqlite3/ext/base64.c'
+          get 'https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/decimal.c' '24ccda0f4afcdc6b033bfa941aa3c62e1e6de3c4168af8721e57eb60e1deacf6' 'sqlite3/ext/decimal.c'
+          get 'https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/ieee754.c' 'ad65cc47bafa76c030b1f245939a3ac5940d0ed13a3d97b14638f11244eae874' 'sqlite3/ext/ieee754.c'
+          get 'https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/regexp.c' 'edd5624ef0b949a2fc608b266296daf72ca7dad989b47834965b955acbaeee16' 'sqlite3/ext/regexp.c'
+          get 'https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/series.c' '927301a91abb3fe264c6953c387adbc74ecce77d9b996faa34428d6f496f0dc7' 'sqlite3/ext/series.c'
+          get 'https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/spellfix.c' '203a44811a57954a5fea64d207b559923099fb29331abb20f8d553f1df7dbcc4' 'sqlite3/ext/spellfix.c'
+          get 'https://raw.githubusercontent.com/sqlite/sqlite/c2aa8e3875907d84540af7624534e326b26b82ee/ext/misc/uint.c' 'f30401ca32ed58efad924d31d92bf9e163d3c3214756d60cbc09bcf6b8220c37' 'sqlite3/ext/uint.c'
+          printf '%s\n' 'ba1e3e8fb9cfdc6f7fc894eb430c7c8d1ddb99324d5175a6adaf520a5124609a  sqlite3/busy_timeout.patch' '50ad29264c72c6155b4f47400651364ab9092f2b56211765e890ba4f8f4c2bd7  sqlite3/vfs_find.patch' '247cde63a0a1bfe6705034da987e90b9e0756a50eb438fe1312f2147a43ed7af  embed/build.sh' | sha256sum --check --strict
+          (cd sqlite3; LC_ALL=C cat ./*.patch | patch --batch -p0 --no-backup-if-mismatch)
+          cp embed/sqlite3.wasm "$RUNNER_TEMP/sqlite-shipped.wasm"
+          bash embed/build.sh
+          cmp embed/sqlite3.wasm "$RUNNER_TEMP/sqlite-shipped.wasm"
+          echo 'Pinned original build matches upstream SQLite Wasm byte-for-byte.'
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("embed/build.sh")
+          lines = path.read_text().splitlines(keepends=True)
+          matches = [i for i, line in enumerate(lines) if "-Wl,--stack-first" in line]
+          if len(matches) != 1:
+              raise SystemExit("Unexpected original link recipe")
+          lines[matches[0]] = lines[matches[0]].replace("-Wl,--stack-first", "-Wl,--stack-first,-Map,sqlite-link-map.txt")
+          Path("embed/proof-link-map.sh").write_text("".join(lines))
+          PY
+          bash embed/proof-link-map.sh
+          cmp embed/sqlite3.wasm "$RUNNER_TEMP/sqlite-shipped.wasm"
+          test -s embed/sqlite-link-map.txt
+          sha256sum embed/sqlite-link-map.txt
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          text = Path("embed/sqlite-link-map.txt").read_text()
+          archives = sorted(set(re.findall(r"([^\s/]+\.a\([^\r\n)]+\))", text)))
+          if len(archives) > 300:
+              raise SystemExit(f"Unexpected archive member count: {len(archives)}")
+          for member in archives:
+              print("Linked archive member:", member)
+          print("Linked archive member count:", len(archives))
+          PY
+          echo 'This verifies only the embedded SQLite rebuild and link map, not the release source pack.'
