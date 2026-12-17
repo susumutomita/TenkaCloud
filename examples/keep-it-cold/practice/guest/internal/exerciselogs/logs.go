@@ -13,12 +13,13 @@ import (
 )
 
 // ConsolePolicyResources returns exactly the group and two streams read by the participant console.
-func ConsolePolicyResources() (string, []string) {
-	arn := "arn:aws:logs:ap-northeast-1:000000000000:log-group:" + group
+func ConsolePolicyResources(region string) (string, []string) {
+	arn := "arn:aws:logs:" + region + ":000000000000:log-group:" + group
 	return arn, []string{arn + ":log-stream:" + app, arn + ":log-stream:" + changes}
 }
 
 const (
+	ARM64Region = "us-east-1"
 	group       = "/tenkacloud/keep-it-cold"
 	app         = "app.log"
 	changes     = "aws-changes.log"
@@ -28,6 +29,7 @@ const (
 type Log struct {
 	Client            *http.Client
 	Token             string
+	Region            string
 	ReadableGuestLogs bool
 }
 
@@ -45,7 +47,11 @@ func (l Log) call(action string, input any) ([]byte, error) {
 	if l.Token != "" {
 		req.Header.Set("X-Simulator-Token", l.Token)
 	}
-	req.Header.Set("X-Simulator-Region", "ap-northeast-1")
+	region := l.Region
+	if region == "" {
+		region = "ap-northeast-1"
+	}
+	req.Header.Set("X-Simulator-Region", region)
 	req.Header.Set("X-Simulator-Service", "logs")
 	req.Header.Set("X-Amz-Target", "Logs_20140328."+action)
 	req.Header.Set("Content-Type", "application/x-amz-json-1.1")

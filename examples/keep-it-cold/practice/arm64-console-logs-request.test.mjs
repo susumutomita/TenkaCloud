@@ -3,7 +3,7 @@ import test from "node:test";
 import { createArm64LogsRequest } from "./arm64-console-logs-request.mjs";
 
 const group = "/tenkacloud/keep-it-cold";
-const makeRead = (action, body, region = "ap-northeast-1") => ({
+const makeRead = (action, body, region = "us-east-1") => ({
   method: "POST",
   headers: {
     "Content-Type": "application/x-amz-json-1.1",
@@ -32,7 +32,7 @@ test("CloudWatch view sends only typed exercise reads to the participant session
 
   const invalid = [
     ["https://example.invalid/", groups],
-    ["/", makeRead("DescribeLogGroups", { limit: 50 }, "us-east-1")],
+    ["/", makeRead("DescribeLogGroups", { limit: 50 }, "ap-northeast-1")],
     ["/", makeRead("DeleteLogGroup", { logGroupName: group })],
     ["/", makeRead("GetLogEvents", { ...events, logStreamName: "other" })],
     ["/", makeRead("GetLogEvents", { ...events, nextToken: "cursor" })],

@@ -54,12 +54,14 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       practice-revision: ${{ steps.practice-release-order.outputs.revision }}
+      arm64-practice-revision: ${{ steps.arm64-practice-release-order.outputs.revision }}
     steps:
       - name: Check out the code
         # actions/checkout v4.3.1
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: $/.github/actions/bun-install
 
@@ -73,6 +75,21 @@ jobs:
       - name: Verify practice release tooling locally
         if: steps.practice-release-order.outputs.tests == 'true'
         run: python3 -B scripts/release/practice-bundle-test.py
+
+      - name: Check the independent ARM64 practice release receipt
+        id: arm64-practice-release-order
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/arm64-practice-preflight.sh "$EVENT" "$BASE"
+
+      - name: Verify ARM64 candidate and publication guards offline
+        if: steps.arm64-practice-release-order.outputs.tests == 'true' || github.event_name == 'workflow_dispatch'
+        run: |
+          python3 -I -B scripts/release/arm64-practice-candidate-test.py
+          python3 -I -B scripts/release/arm64-practice-release-test.py
+          python3 -I -B scripts/landing/test_arm64_pages_pin.py
 
       - name: Prepare offline platform catalog fixtures
         run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
@@ -351,3 +368,34 @@ jobs:
         run: |
           bash scripts/release/publish-practice-bundle.sh "$RUNNER_TEMP/practice-output" \
             scripts/release/practice-release-request.json "$SOURCE"
+
+  arm64-practice-release:
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'susumutomita/TenkaCloud' &&
+      needs.ci.result == 'success' && needs.gates.result == 'success' &&
+      needs.gates.outputs.arm64-practice-revision != ''
+    needs: [ci, gates]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: keep-it-cold-arm64-practice-publish
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24.22.1"
+      - name: Verify and publish the approved ARM64 archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_COMMIT: ${{ needs.gates.outputs.arm64-practice-revision }}
+        run: |
+          python3 -I -B scripts/release/arm64-practice-release.py publish \
+            scripts/release/arm64-practice-release-request.json "$REVIEWED_COMMIT"

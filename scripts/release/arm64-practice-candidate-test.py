@@ -1,0 +1,294 @@
+"""Tiny offline fixtures, not releasable source or runtime materials."""
+
+import contextlib
+import functools
+import hashlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SCRIPT = Path(__file__).resolve().with_name("arm64-practice-candidate.py")
+spec = importlib.util.spec_from_file_location("candidate", SCRIPT)
+candidate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(candidate)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def encoded(value):
+    return (json.dumps(value, separators=(",", ":")) + "\n").encode()
+
+
+def pin(data):
+    return {"bytes": len(data), "sha256": sha(data)}
+
+
+def fixture_profile_check(case):
+    # On the schema-1 base exercise the real existing Pages validator via the
+    # old tiny fixture, never the old browser payload as Debian CLI input.
+    return contextlib.nullcontext() if case.schema2 else patch.object(candidate, "check_profile_runtime")
+
+
+class CandidateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        code = """
+            import {requiredArm64PagesFiles} from './scripts/landing/stage-arm64-pages-release.mjs';
+            import {arm64PayloadFileLimits} from './examples/keep-it-cold/practice/arm64-practice-payload.mjs';
+            console.log(JSON.stringify([requiredArm64PagesFiles,Object.keys(arm64PayloadFileLimits)]));
+        """
+        cls.required, cls.payload = json.loads(subprocess.check_output(
+            ["node", "--input-type=module", "-e", code], cwd=candidate.ROOT, env={"PATH": os.environ["PATH"]}))
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.inputs = self.root / "input"
+        self.review = self.root / "review.json"
+        self.files = {}
+        self.bom = {"scope": "complete-arm64-corresponding-sources", "profile": candidate.PROFILE,
+                    "productCommit": "a" * 40, "productTree": "b" * 40, "simulatorCommit": "c" * 40,
+                    "simulatorTree": "d" * 40, "format": 1, "files": self.files}
+        self.lock = b"TEST ONLY Debian lock"
+        self.source_names = candidate.SOURCES | {candidate.REMAINING}
+        for name in sorted(self.source_names):
+            data = b"TEST ONLY: no distribution"
+            if name.endswith((".gz", ".tar")):
+                stream = io.BytesIO()
+                with tarfile.open(mode="w:gz" if name.endswith(".gz") else "w", fileobj=stream,
+                                  format=tarfile.USTAR_FORMAT) as tar:
+                    if name == candidate.EXTERNAL:
+                        profile = encoded({"profile": candidate.PROFILE, "scope": "external-inputs-only",
+                                           "releaseReady": False, "debianCliLock": sha(self.lock),
+                                           "unkernelCommit": candidate.UNKERNEL,
+                                           "simulatorCommit": self.bom["simulatorCommit"],
+                                           "simulatorTree": self.bom["simulatorTree"]})
+                        candidate.add(tar, "pins/profile.json", len(profile), io.BytesIO(profile))
+                        candidate.add(tar, f"pins/{candidate.PROFILE}.lock.json", len(self.lock), io.BytesIO(self.lock))
+                    candidate.add(tar, "test-only", len(data), io.BytesIO(data))
+                data = stream.getvalue()
+            self.put("sources/" + name, data)
+        for name in self.required:
+            if name.startswith("runtime/"):
+                self.put(name, b"throw Error('candidate code must never run');")
+        self.schema2 = set(self.payload) == candidate.DEBIAN_PAYLOAD
+        blob = b"fixture"
+        part = sha(blob)
+        payload = encoded({"format": 2 if self.schema2 else 1, "files": {k: dict(pin(blob), parts=[part]) for k in self.payload}})
+        self.put("runtime/arm64-assets.json", payload)
+        self.put("runtime/runtime-pin.mjs", b"export const manifestPin = " + encoded(pin(payload)).strip() + b";\n")
+        self.put(f"runtime/parts/{part}.bin", blob)
+        self.put("disk/arm64-disk-manifest.json", encoded({"byteLength": len(blob), "hashes": [part]}))
+        self.put(f"disk/arm64-parts/{part}.part", blob)
+
+    def put(self, name, data):
+        path = self.inputs / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        self.files[name] = pin(data)
+        if not name.startswith("sources/"):
+            self.files[name]["sources"] = sorted(candidate.PACKS | {candidate.REMAINING})
+
+    def args(self, dest="out"):
+        raw = encoded(self.bom)
+        self.review.write_bytes(raw)
+        return [str(SCRIPT), "build", str(self.inputs), str(self.review), sha(raw), str(self.root / dest)]
+
+    def run_fixture(self, dest="out"):
+        # These local, tiny fixture substitutions are not CLI options.
+        log = io.StringIO()
+        with fixture_profile_check(self), patch.object(candidate, "LOCK_SHA256", sha(self.lock)), \
+                patch.object(candidate, "product_identity", return_value=("a" * 40, "b" * 40)), \
+                patch.object(candidate, "PART", 512), patch.object(sys, "argv", self.args(dest)), \
+                contextlib.redirect_stdout(log):
+            candidate.main()
+        return json.loads(log.getvalue())
+
+    def test_cli_rejects_unapproved_review_and_external_only_review(self):
+        args = self.args()
+        for mode in ("wrong checkout", "wrong digest", "external only", "duplicate"):
+            with self.subTest(mode=mode):
+                invocation = args.copy()
+                if mode == "wrong digest":
+                    invocation[-2] = "0" * 64
+                if mode in ("external only", "duplicate"):
+                    raw = b'{"scope":"external-inputs-only"}' if mode == "external only" else b'{"format":1,"format":1}'
+                    self.review.write_bytes(raw)
+                    invocation[-2] = sha(raw)
+                result = subprocess.run([sys.executable, "-I", "-B", *invocation], capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                message = {"wrong checkout": b"Error", "wrong digest": b"Wrong independent ARM64 review",
+                           "external only": b"Expected complete ARM64 source review", "duplicate": b"Duplicate review key"}
+                self.assertIn(message[mode], result.stderr)
+                self.assertFalse((self.root / "out").exists())
+
+    def test_reproducible_file_only_archive_cold_roundtrip_and_receipt(self):
+        (self.inputs / "runtime/unreviewed.txt").write_text("must never ship")
+        a = self.run_fixture()
+        for name in self.files:
+            path = self.inputs / name
+            os.utime(path, (1234, 1234))
+            path.chmod(0o755)
+        self.assertEqual(a, self.run_fixture("out2"))
+        out = self.root / "out"
+        self.assertEqual([p.name for p in out.iterdir()], ["keep-it-cold-arm64.tar.gz"])
+        artifact = out / candidate.MEMBER
+        self.assertEqual(artifact.read_bytes(), (self.root / "out2" / candidate.MEMBER).read_bytes())
+        with tarfile.open(artifact) as archive:
+            files = archive.getnames()
+            self.assertEqual(files, sorted(set(files)))
+            self.assertNotIn("runtime/unreviewed.txt", files)
+            for item in archive.getmembers():
+                self.assertEqual((item.type, item.mode, item.uid, item.gid, item.mtime, item.pax_headers),
+                                 (tarfile.REGTYPE, 0o644, 0, 0, 0, {}))
+            manifest = archive.extractfile("release-manifest.json").read()
+            self.assertEqual(a, {"expected": dict(pin(artifact.read_bytes()), manifestSha256=sha(manifest),
+                                                   reviewSha256=sha(self.review.read_bytes()))})
+            index = json.load(archive.extractfile("sources/manifest.json"))
+            self.assertGreater(len(index["parts"]), 1)
+            source = b"".join(archive.extractfile("sources/" + p["file"]).read() for p in index["parts"])
+            self.assertEqual(sha(source), index["archiveSha256"])
+        with tarfile.open(fileobj=io.BytesIO(source), mode="r:gz") as src:
+            self.assertEqual(set(src.getnames()), self.source_names | {"review.json"})
+            self.assertEqual(src.extractfile("review.json").read(), self.review.read_bytes())
+            for name in self.source_names:
+                self.assertEqual(src.extractfile(name).read(), (self.inputs / "sources" / name).read_bytes())
+        with self.assertRaisesRegex(ValueError, "must be new"):
+            self.run_fixture()
+
+    def test_missing_inputs_symlinks_and_hash_drift(self):
+        for name in ("sources/remaining-sources.tar.gz", "sources/README.md", "runtime/arm64-game.mjs",
+                     "disk/arm64-disk-manifest.json"):
+            path = self.inputs / name
+            original = path.read_bytes()
+            with self.subTest(name=name):
+                path.unlink()
+                with self.assertRaises(ValueError):
+                    self.run_fixture()
+                path.symlink_to(self.review)
+                with self.assertRaises(ValueError):
+                    self.run_fixture()
+                path.unlink()
+                path.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+                with self.assertRaisesRegex(ValueError, "Wrong input bytes"):
+                    self.run_fixture()
+                path.write_bytes(original)
+                self.assertFalse((self.root / "out").exists())
+
+    def test_no_partial_review_no_unsafe_paths(self):
+        for name in ("sources/build-recipes.tar.gz", "sources/TenkaCloudSimulator.tar.gz", "sources/guest-dpkg.tsv"):
+            entry = self.files.pop(name)
+            with self.assertRaisesRegex(ValueError, "Missing source"):
+                self.run_fixture()
+            self.files[name] = entry
+        for name in ("runtime/../bad", "/disk/x", "sources/internal-qa.zip", "runtime/a//b"):
+            self.files[name] = self.files["runtime/arm64-game.mjs"]
+            with self.assertRaisesRegex(ValueError, "Unexpected ARM64 input"):
+                self.run_fixture()
+            del self.files[name]
+        self.files["runtime/arm64-game.mjs"]["sources"] = []
+        with self.assertRaisesRegex(ValueError, "Missing source mapping"):
+            self.run_fixture()
+
+    def test_unpacked_source_placeholder_rejected_even_if_pinned(self):
+        self.put("sources/remaining-sources.tar.gz", b"unavailable")
+        with self.assertRaisesRegex(ValueError, "Expected gzip source pack"):
+            self.run_fixture()
+        self.assertFalse((self.root / "out").exists())
+
+    def test_exact_debian_profile_rejects_schema1_and_vendor_payload(self):
+        runtime = self.inputs / "runtime"
+        (runtime / "AWS-CLI-THIRD-PARTY-LICENSES.txt").unlink(missing_ok=True)
+        (runtime / "DEBIAN-AWSCLI-NOTICE.txt").write_text("fixture")
+        for mode in ("wrong version", "vendor payload", "vendor notice", "exact Debian"):
+            with self.subTest(mode=mode):
+                payload = {"format": 1 if mode == "wrong version" else 2, "files": dict.fromkeys(candidate.DEBIAN_PAYLOAD)}
+                if mode == "vendor payload":
+                    payload["files"]["aws-dist.tar.gz"] = None
+                path = runtime / "AWS-CLI-THIRD-PARTY-LICENSES.txt"
+                if mode == "vendor notice":
+                    path.write_text("obsolete")
+                (runtime / "arm64-assets.json").write_bytes(encoded(payload))
+                if mode == "exact Debian":
+                    candidate.check_profile_runtime(self.inputs)
+                else:
+                    with self.assertRaisesRegex(ValueError, "without the vendor installer"):
+                        candidate.check_profile_runtime(self.inputs)
+                path.unlink(missing_ok=True)
+
+    def test_external_lock_and_scratch_space_are_fail_closed(self):
+        with patch.object(candidate, "external_profile", wraps=candidate.external_profile):
+            raw = (self.inputs / "sources" / candidate.EXTERNAL).read_bytes()
+            self.put("sources/" + candidate.EXTERNAL, raw.replace(self.lock, b"!" * len(self.lock)))
+            with self.assertRaisesRegex(ValueError, "Wrong pinned Debian CLI lock"):
+                self.run_fixture()
+            self.put("sources/" + candidate.EXTERNAL, raw)
+            self.bom["simulatorTree"] = "e" * 40
+            with self.assertRaisesRegex(ValueError, "Wrong Simulator source revision"):
+                self.run_fixture()
+            self.bom["simulatorTree"] = "d" * 40
+        with patch.object(candidate.shutil, "disk_usage") as usage:
+            usage.return_value.free = 0
+            with self.assertRaisesRegex(ValueError, "Insufficient scratch space"):
+                self.run_fixture()
+        self.assertFalse((self.root / "out").exists())
+
+    def test_source_and_runtime_limits_are_checked_before_copy(self):
+        for prefix, limit in (("sources/", candidate.SOURCE_LIMIT), ("runtime/", candidate.RUNTIME_LIMIT)):
+            key = next(name for name in self.files if name.startswith(prefix))
+            with self.subTest(prefix=prefix):
+                old = self.files[key]["bytes"]
+                self.files[key]["bytes"] = limit + 1
+                raw = encoded(self.bom)
+                with self.assertRaisesRegex(ValueError, "Invalid ARM64 pin"):
+                    candidate.review(raw, sha(raw))
+                self.files[key]["bytes"] = old
+        for name in candidate.SOURCES:
+            self.files["sources/" + name]["bytes"] = candidate.SOURCE_LIMIT // 2
+        raw = encoded(self.bom)
+        with self.assertRaisesRegex(ValueError, "excessive ARM64 inputs"):
+            candidate.review(raw, sha(raw))
+
+    def test_optional_source_pack_must_be_mapped(self):
+        self.files.pop("sources/" + candidate.REMAINING)
+        with self.assertRaisesRegex(ValueError, "Missing source mapping"):
+            self.run_fixture()
+        for name, row in self.files.items():
+            if not name.startswith("sources/"):
+                row["sources"].remove(candidate.REMAINING)
+        self.assertIn("expected", self.run_fixture())
+
+    def test_stale_payload_rejected_even_if_in_review(self):
+        self.put("runtime/parts/" + "f" * 64 + ".bin", b"stale")
+        with self.assertRaisesRegex(ValueError, "Unreferenced"):
+            self.run_fixture()
+        self.assertFalse((self.root / "out").exists())
+
+    def test_cold_check_does_not_leave_artifact_on_failure(self):
+        def damaged(*args):
+            result = real(*args)
+            result["manifestSha256"] = "0" * 64
+            return result
+
+        real = candidate.pack
+        captured = functools.partial(subprocess.check_output, stderr=subprocess.PIPE)
+        with patch.object(candidate, "pack", damaged), patch.object(subprocess, "check_output", captured), \
+                self.assertRaises(subprocess.CalledProcessError) as failure:
+            self.run_fixture()
+        self.assertIn(b"manifest integrity check failed", failure.exception.stderr)
+        self.assertFalse((self.root / "out").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -7,7 +7,7 @@ const logout = "/_simulator/logout";
 const logGroupRequest = {
   method: "POST",
   headers: {
-    "X-Simulator-Region": "ap-northeast-1",
+    "X-Simulator-Region": "us-east-1",
     "X-Simulator-Service": "logs",
     "Content-Type": "application/x-amz-json-1.1",
     "X-Amz-Target": "Logs_20140328.DescribeLogGroups",
@@ -99,4 +99,64 @@ test("closing a frame drops an in-flight response and closes its session only on
   await assert.rejects(transport.open(), { name: "AbortError" });
   await assert.rejects(transport.request(capabilities), { name: "AbortError" });
   assert.deepEqual(calls, ["open", "status", "log-groups", "close"]);
+});
+
+test("stock S3 routes read native state and send only fixed hardening commands", async () => {
+  const { calls, session } = fixture();
+  let saved = false;
+  session.storage = async action => {
+    calls.push(action);
+    if (action === "storage-incident-note") return { status: 200, body: "Sanitized incident note" };
+    if (action === "storage-block-enable") { saved = true; return { status: 204, body: "" }; }
+    return { status: 200, body: saved ? "<BlockOn/>" : "<BlockOff/>" };
+  };
+  const bridge = createArm64ConsoleTransport(session);
+  await bridge.open();
+  const bucket = "/tc-keep-it-cold-defense-browser-retained";
+  const path = bucket + "?publicAccessBlock";
+  const fields = ["BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"];
+  const write = (values) => ({
+    method: "PUT", headers: { "Content-Type": "application/xml" },
+    body: "<PublicAccessBlockConfiguration>" + values.map(([k, v]) => `<${k}>${v}</${k}>`).join("") + "</PublicAccessBlockConfiguration>",
+  });
+  assert.deepEqual((await (await bridge.request(capabilities)).json()).services.s3, { console: true });
+  await bridge.request("/");
+  await bridge.request(bucket + "?list-type=2&max-keys=1000");
+  const note = await bridge.request(bucket + "/incident-report.txt");
+  assert.match(note.headers.get("content-type"), /^text\/plain/);
+  assert.equal(await note.text(), "Sanitized incident note");
+  await assert.rejects(bridge.request(bucket + "/unrelated.txt"));
+  assert.equal(await (await bridge.request(path)).text(), "<BlockOff/>");
+  assert.equal((await bridge.request(path, write(fields.map(k => [k, false])))).status, 400);
+  assert.equal((await bridge.request(path, write(fields.map(() => [fields[0], true])))).status, 400);
+  await assert.rejects(bridge.request("/unrelated?publicAccessBlock", write(fields.map(k => [k, true]))));
+  assert.equal((await bridge.request(path, write(fields.map(k => [k, true])))).status, 204);
+  assert.equal(await (await bridge.request(path)).text(), "<BlockOn/>");
+  assert.deepEqual(calls.filter(x => x.startsWith("storage")), [
+    "storage-list", "storage-objects", "storage-incident-note", "storage-block-read", "storage-block-enable", "storage-block-read",
+  ]);
+});
+
+test("stock IAM reads and exact deactivation use the participant pipe only", async () => {
+  const { calls, session } = fixture();
+  session.iam = async action => {
+    calls.push(action);
+    return { status: 200, xml: "<NativeResult/>" };
+  };
+  const bridge = createArm64ConsoleTransport(session);
+  const options = (action, fields) => ({
+    method: "POST",
+    headers: { "X-Simulator-Service": "iam", "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ Action: action, Version: "2010-05-08", ...fields }),
+  });
+  const user = "tc-keep-it-cold-operations";
+  const key = "SIMK1111111111111111";
+  const read = options("ListAccessKeys", { UserName: user, MaxItems: "100" });
+  assert.equal((await bridge.request("/", read)).status, 401);
+  await bridge.open();
+  assert.equal((await bridge.request("/", read)).status, 200);
+  assert.equal((await bridge.request("/", options("UpdateAccessKey", { UserName: user, AccessKeyId: key, Status: "Inactive" }))).status, 200);
+  assert.equal((await bridge.request("/", options("UpdateAccessKey", { UserName: user, AccessKeyId: key, Status: "Active" }))).status, 403);
+  assert.equal((await bridge.request("/", options("CreateAccessKey", { UserName: user }))).status, 403);
+  assert.deepEqual(calls.filter(action => action.startsWith("iam-")), ["iam-keys", "iam-deactivate:" + key]);
 });

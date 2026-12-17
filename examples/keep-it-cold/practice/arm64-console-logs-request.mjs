@@ -1,11 +1,11 @@
-const region = "ap-northeast-1";
+export const ARM64_PRACTICE_REGION = "us-east-1";
 const group = "/tenkacloud/keep-it-cold";
 
 function scopeOf(path, options) {
   if (path !== "/" || options.method !== "POST" || typeof options.body !== "string"
       || options.body.length > 512) return null;
   const headers = new Headers(options.headers);
-  if (headers.get("X-Simulator-Region") !== region || headers.get("X-Simulator-Service") !== "logs"
+  if (headers.get("X-Simulator-Region") !== ARM64_PRACTICE_REGION || headers.get("X-Simulator-Service") !== "logs"
       || headers.get("Content-Type") !== "application/x-amz-json-1.1") return null;
 
   let body;

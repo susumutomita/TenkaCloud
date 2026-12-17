@@ -1,0 +1,11 @@
+Debian AWS CLI in the ARM64 Keep It Cold practice guest
+=====================================================
+
+The 64-bit guest includes Debian's awscli package, version 2.23.6-1, and
+its Debian package dependencies. It does not contain the standalone
+Amazon AWS CLI installer. The CLI runs against the isolated guest's
+Simulator, not an AWS account.
+
+The package copyright and license files are retained in the guest at
+/usr/share/doc/<package>/copyright. The corresponding source archive and
+its checksum instructions are linked at ../../sources/arm64/.

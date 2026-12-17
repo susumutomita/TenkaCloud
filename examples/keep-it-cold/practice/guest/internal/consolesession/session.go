@@ -157,13 +157,17 @@ func (s *Session) SignOut(ctx context.Context) error {
 }
 
 type consoleReply struct {
-	OK   bool            `json:"ok"`
-	Logs json.RawMessage `json:"logs,omitempty"`
+	OK      bool            `json:"ok"`
+	Logs    json.RawMessage `json:"logs,omitempty"`
+	Storage *storageResult  `json:"storage,omitempty"`
+	IAM     *iamResult      `json:"iam,omitempty"`
+	Lambda  *lambdaResult   `json:"lambda,omitempty"`
 }
 
 type consoleMessage struct {
-	Action string `json:"action"`
-	Token  string `json:"token,omitempty"`
+	Action   string `json:"action"`
+	Token    string `json:"token,omitempty"`
+	Revision string `json:"revision,omitempty"`
 }
 
 // Serve accepts the auth lifecycle on private process stdio. Its response
@@ -202,7 +206,7 @@ func serve(input io.Reader, output io.Writer, expected string, credential func()
 		d := json.NewDecoder(bytes.NewReader(scanner.Bytes()))
 		d.DisallowUnknownFields()
 		result := consoleReply{}
-		if err := d.Decode(&msg); err == nil && d.Decode(new(any)) == io.EOF {
+		if err := d.Decode(&msg); err == nil && d.Decode(new(any)) == io.EOF && (msg.Revision == "" || msg.Action == "lambda-repair") {
 			ctx := context.Background()
 			switch {
 			case msg.Action == "open" && msg.Token == "" && credential != nil:
@@ -213,6 +217,15 @@ func serve(input io.Reader, output io.Writer, expected string, credential func()
 				result.OK = s.Active(ctx)
 			case msg.Token == "" && msg.Action == "sign-out":
 				result.OK = s.SignOut(ctx) == nil
+			case msg.Token == "" && credential != nil && strings.HasPrefix(msg.Action, "storage-"):
+				result.Storage = s.practiceStorage(ctx, msg.Action)
+				result.OK = result.Storage != nil
+			case msg.Token == "" && credential != nil && strings.HasPrefix(msg.Action, "iam-"):
+				result.IAM = s.practiceIAM(ctx, msg.Action)
+				result.OK = result.IAM != nil
+			case msg.Token == "" && credential != nil && strings.HasPrefix(msg.Action, "lambda-"):
+				result.Lambda = s.practiceLambda(ctx, msg.Action, msg.Revision)
+				result.OK = result.Lambda != nil
 			case msg.Token == "" && credential != nil && isLogRead(msg.Action):
 				result.Logs = s.readPracticeLogs(ctx, msg.Action)
 				result.OK = len(result.Logs) != 0
@@ -239,7 +252,7 @@ func (s *Session) readPracticeLogs(ctx context.Context, kind string) json.RawMes
 	}
 	// Read via the native participant session and the same exercise log
 	// allowlist as the existing reader. No host token is sent with this call.
-	data, err := (exerciselogs.Log{Client: s.client}).Read(kind)
+	data, err := (exerciselogs.Log{Client: s.client, Region: exerciselogs.ARM64Region}).Read(kind)
 	if err != nil || len(data) > 120<<10 || !json.Valid(data) {
 		return nil
 	}

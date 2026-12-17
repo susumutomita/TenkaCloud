@@ -60,6 +60,14 @@ reviewers can reconstruct and check the same archive. Verify the archive content
 licences separately before adding the final notices. Checksums do not establish that
 the supplied source is complete.
 
+The separately pinned ARM64 image uses the Debian awscli `2.23.6-1` package
+at `/usr/bin/aws` and retains the Debian package notices inside the disk.
+The ARM64 payload manifest is format 2; it does not carry an AWS CLI
+installer. Include `DEBIAN-AWSCLI-NOTICE.txt` in the packaged runtime
+and provide the matching sources for the added Debian packages with the
+guest sources. This does not change the existing 32-bit pack or enable
+the ARM64 selector; activate it only with separately verified release bytes.
+
 ## Build and acceptance
 
 - Build the 32-bit guest tools with Go 1.26.3 via `build/build-guest-tools.sh ASSET_DIRECTORY`. The only source of the starter is `guest/seed/controller.py`; the binary and the terminal file come from that same file.
