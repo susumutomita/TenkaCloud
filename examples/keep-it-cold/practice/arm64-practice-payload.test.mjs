@@ -14,9 +14,12 @@ function stage({ corrupt = false, badRef = false, long = false } = {}) {
       "zip-arm64", "arm64-provision-repair-profile.sh", "arm64-practice-aws-config"]) {
     const bytes = Buffer.from(name, "utf-8");
     const sha256 = digest(bytes);
-    manifest.files[name] = { bytes: bytes.length, sha256, parts: [name === "console-op" && badRef ? "../../secret" : sha256] };
-    assets.set(new URL("parts/" + sha256 + ".bin", pinnedURL).href,
-      corrupt && name === "console-op" ? Buffer.alloc(bytes.length) : long && name === "console-op" ? Buffer.concat([bytes, bytes]) : bytes);
+    const consoleOp = name === "console-op";
+    manifest.files[name] = { bytes: bytes.length, sha256, parts: [consoleOp && badRef ? "../../secret" : sha256] };
+    let served = bytes;
+    if (consoleOp && corrupt) served = Buffer.alloc(bytes.length);
+    else if (consoleOp && long) served = Buffer.concat([bytes, bytes]);
+    assets.set(new URL("parts/" + sha256 + ".bin", pinnedURL).href, served);
   }
   const serialized = Buffer.from(JSON.stringify(manifest));
   assets.set(pinnedURL.href, serialized);

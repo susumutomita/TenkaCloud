@@ -1,8 +1,3 @@
-import {
-  addArm64IsolationHeaders,
-  readArm64PagesRelease,
-  stageArm64PagesRelease,
-} from "./stage-arm64-pages-release.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
@@ -12,6 +7,11 @@ import {
   withPracticeLauncher,
 } from "./keep-it-cold-practice";
 import { readPracticeSources, writePracticeSources } from "./keep-it-cold-release";
+import {
+  addArm64IsolationHeaders,
+  readArm64PagesRelease,
+  stageArm64PagesRelease,
+} from "./stage-arm64-pages-release.mjs";
 
 /**
  * landing の HTML が参照する `./styles/main.css?v=…` / `./app.js?v=…` の
@@ -172,7 +172,9 @@ function stageVerifiedKeepItCold(
   pack: ReturnType<typeof readPracticePack>,
   arm64?: ReturnType<typeof readArm64PagesRelease>,
 ) {
-  const practiceHref = arm64 ? `./${arm64.path}/` : pack ? `./practice/${pack.id}/` : null;
+  let practiceHref: string | null = null;
+  if (arm64) practiceHref = `./${arm64.path}/`;
+  else if (pack) practiceHref = `./practice/${pack.id}/`;
   const practiceConfig =
     `export const practiceHref = ${JSON.stringify(practiceHref)};\n` +
     (arm64 ? 'export const practiceEntry = "arm64-practice.mjs";\n' : "");
@@ -211,7 +213,8 @@ export function stageKeepItColdProduction(
   consoleDirectory?: string,
   arm64?: ReturnType<typeof readArm64PagesRelease>,
 ) {
-  if (arm64 && !existsSync(packDirectory)) throw new Error("Keep It Cold requires the pinned fallback pack");
+  if (arm64 && !existsSync(packDirectory))
+    throw new Error("Keep It Cold requires the pinned fallback pack");
   if (!existsSync(packDirectory)) {
     stageKeepItCold(destination, packDirectory);
     rmSync(join(destination, "sources"), { recursive: true, force: true });
@@ -268,24 +271,23 @@ export function stageKeepItColdProduction(
   if (arm64) stageArm64PagesRelease(destination, arm64);
 }
 
-function main() {
-  // Version the entire module graph, not just its entry: cached dependencies can otherwise
-  // mix incompatible releases. Normalize generated versions before hashing to stay idempotent.
-  stampCloudMaster(join(landing, "cloud-master"));
-  stampCloudMaster(join(landing, "mail-detective"));
-  stampCloudMaster(join(landing, "work-dm"));
+function stampKeepItColdPages() {
   const pagesInput = process.env.KEEP_IT_COLD_PAGES_INPUT;
   const arm64Directory = process.env.KEEP_IT_COLD_PAGES_ARM64_INPUT;
   const arm64Pin = process.env.KEEP_IT_COLD_PAGES_ARM64_SHA256;
   if ((arm64Directory || arm64Pin) && (!arm64Directory || !arm64Pin || !pagesInput)) {
-    throw new Error("Keep It Cold ARM64 needs both the separately pinned pack and the fallback pack");
+    throw new Error(
+      "Keep It Cold ARM64 needs both the separately pinned pack and the fallback pack",
+    );
   }
   const arm64 =
     arm64Directory && arm64Pin ? readArm64PagesRelease(arm64Directory, arm64Pin) : undefined;
   const headersPath = join(landing, "_headers");
-  const nextHeaders = arm64
-    ? addArm64IsolationHeaders(existsSync(headersPath) ? readFileSync(headersPath, "utf8") : "")
-    : undefined;
+  let nextHeaders: string | undefined;
+  if (arm64) {
+    const existing = existsSync(headersPath) ? readFileSync(headersPath, "utf8") : "";
+    nextHeaders = addArm64IsolationHeaders(existing);
+  }
   if (pagesInput) {
     const packDirectory = join(pagesInput, "release");
     if (!existsSync(packDirectory)) {
@@ -302,6 +304,15 @@ function main() {
     stageKeepItColdProduction(join(landing, "keep-it-cold"));
   }
   if (nextHeaders !== undefined) writeFileSync(headersPath, nextHeaders);
+}
+
+function main() {
+  // Version the entire module graph, not just its entry: cached dependencies can otherwise
+  // mix incompatible releases. Normalize generated versions before hashing to stay idempotent.
+  stampCloudMaster(join(landing, "cloud-master"));
+  stampCloudMaster(join(landing, "mail-detective"));
+  stampCloudMaster(join(landing, "work-dm"));
+  stampKeepItColdPages();
   const mediaVersions = currentMediaVersions();
   for (const name of MEDIA_PAGES) {
     const path = join(landing, name);

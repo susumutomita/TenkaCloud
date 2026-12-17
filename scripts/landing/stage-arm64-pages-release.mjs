@@ -57,13 +57,24 @@ export const requiredArm64PagesFiles = Object.freeze([
   "sources/manifest.json",
 ]);
 const required = new Set(requiredArm64PagesFiles);
-const runtimeFiles = /^runtime\/(?:arm64-(?:practice(?:-entry|-payload|-runtime|-workspace|-cli)?|game|exercise-bootstrap|terminal-view|readback|recovery-runner|console-(?:entry|frame|lifecycle|iam-request|lambda-request|logs-request|session|transport))\.mjs|arm64-console\.html|arm64-assets\.json|runtime-pin\.mjs|embedded-console\.(?:js|css)(?:\.LEGAL\.txt)?|(?:xterm|xterm-fit|addon-fit)\.mjs|xterm\.css|(?:xterm|xterm-fit|addon-fit)\.LICENSE\.txt|(?:parity|shared-mounts|recovery-runtime|recovery-worker)\.mjs|python(?:\.wasm|-files\.json)\.gz|(?:CONSOLE-NOTICES|THIRD-PARTY-NOTICES|PYTHON-NOTICES|AWS-CLI-THIRD-PARTY-LICENSES|INFO-ZIP-COPYRIGHT)\.txt|(?:bundle-digests|bundle-inputs|console-packages)\.json)$/;
-const allowed = (path) => runtimeFiles.test(path) ||
+const optionalRuntimeFiles = new Set([
+  "runtime/xterm-fit.mjs",
+  "runtime/xterm-fit.LICENSE.txt",
+  "runtime/bundle-digests.json",
+  "runtime/bundle-inputs.json",
+  "runtime/console-packages.json",
+]);
+const allowed = (path) => required.has(path) || optionalRuntimeFiles.has(path) ||
   /^runtime\/sdk\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin|txt)$/.test(path) ||
   /^runtime\/package\/(?:LICENSE-(?:APACHE|MIT)|dist\/[a-z_]+\.js)$/.test(path) ||
   /^runtime\/(?:runtime\/)?parts\/[a-f0-9]{64}\.bin$/.test(path) ||
-  /^disk\/arm64-(?:disk-manifest\.json|parts\/[a-f0-9]{64}\.part)$/.test(path) ||
-  /^sources\/(?:manifest\.json|[a-z0-9-]+\.part-[0-9]+)$/.test(path);
+  /^disk\/arm64-parts\/[a-f0-9]{64}\.part$/.test(path) ||
+  /^sources\/[a-z0-9-]+\.part-\d+$/.test(path);
+
+function compareNames(a, b) {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
 
 function regular(root, path, limit) {
   const file = join(root, path);
@@ -117,7 +128,7 @@ function validatePackage(entries) {
   const archive = createHash("sha256");
   const filenames = new Set();
   for (const component of sources.parts) {
-    if (!/^source\.part-[0-9]{3}$/.test(component?.file ?? "") || filenames.has(component.file)) {
+    if (!/^source\.part-\d{3}$/.test(component?.file ?? "") || filenames.has(component.file)) {
       throw new Error("Invalid ARM64 corresponding source part");
     }
     const bytes = entries.get("sources/" + component.file);
@@ -134,8 +145,7 @@ export function createArm64PagesManifest(input) {
   const entries = new Map();
   const totals = { runtime: 0, sources: 0 };
   function collect(path) {
-    for (const entry of readdirSync(join(root, path), { withFileTypes: true }).sort((a, b) =>
-      a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+    for (const entry of readdirSync(join(root, path), { withFileTypes: true }).sort((a, b) => compareNames(a.name, b.name))) {
       const child = path ? path + "/" + entry.name : entry.name;
       if (entry.isSymbolicLink()) throw new Error("ARM64 release cannot contain symlinks");
       if (entry.isDirectory()) {
@@ -156,7 +166,7 @@ export function createArm64PagesManifest(input) {
     if (!entries.has(name)) throw new Error("Missing ARM64 release file: " + name);
   }
   validatePackage(checkedReader(root, entries));
-  const files = Object.fromEntries([...entries.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  const files = Object.fromEntries([...entries.entries()].sort(([a], [b]) => compareNames(a, b)));
   const manifest = Buffer.from(JSON.stringify({ format: 1, runtime: "arm64", files }) + "\n");
   if (manifest.byteLength > 192 * 1024) throw new Error("ARM64 release manifest exceeds the byte limit");
   const pin = hash(manifest);
@@ -205,8 +215,9 @@ export function stageArm64PagesRelease(destination, release) {
   for (const [name] of release.entries) {
     const bytes = release.reader.get(name);
     const [scope, ...parts] = name.split("/");
-    const mapped = scope === "runtime" ? join(release.path, ...parts)
-      : scope === "sources" ? join("sources/arm64", ...parts) : join(...parts);
+    let mapped = join(...parts);
+    if (scope === "runtime") mapped = join(release.path, mapped);
+    else if (scope === "sources") mapped = join("sources/arm64", mapped);
     const target = join(destination, mapped);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, bytes);

@@ -30,7 +30,10 @@ export function iamAction(path, options = {}) {
     return null;
   }
   if (body.length > 512) return null;
-  const fields = new URLSearchParams(body);
+  return iamActionForFields(new URLSearchParams(body));
+}
+
+function iamActionForFields(fields) {
   if (fields.get("Version") !== "2010-05-08") return null;
   const action = fields.get("Action");
   // size counts duplicate parameters; all accepted fields must occur once.
@@ -42,9 +45,9 @@ export function iamAction(path, options = {}) {
   if (action === "ListAccessKeys" && fields.size === 4 && fields.get("MaxItems") === "100") {
     return "iam-keys";
   }
-  if (action === "UpdateAccessKey" && fields.size === 5 && fields.get("Status") === "Inactive") {
-    const command = "iam-deactivate:" + fields.get("AccessKeyId");
-    if (isIAMAction(command)) return command;
+  if (action !== "UpdateAccessKey" || fields.size !== 5 || fields.get("Status") !== "Inactive") {
+    return null;
   }
-  return null;
+  const command = "iam-deactivate:" + fields.get("AccessKeyId");
+  return isIAMAction(command) ? command : null;
 }

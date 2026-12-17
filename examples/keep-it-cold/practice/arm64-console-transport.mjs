@@ -46,6 +46,71 @@ export function createArm64ConsoleTransport(session, { signal, lang = "en" } = {
   };
   const unauthenticated = () => new Response(null, { status: 401, headers: authHeaders });
 
+  async function capabilities(options) {
+    const active = await session.status();
+    check(options.signal);
+    if (!active) return unauthenticated();
+    return Response.json({
+      principal: "fridge-participant",
+      services: {
+        logs: { console: true },
+        ...(session.storage ? { s3: { console: true } } : {}),
+        ...(session.iam ? { iam: { console: true, accessKeyMetadata: true } } : {}),
+        ...(lambda ? { lambda: { console: true } } : {}),
+      },
+    }, { headers: authHeaders });
+  }
+
+  async function signOut(options) {
+    const signedOut = await session.signOut();
+    check(options.signal);
+    return new Response(null, { status: signedOut ? 204 : 503, headers: authHeaders });
+  }
+
+  function denyIAM() {
+    const message = lang === "ja"
+      ? "この演習で確認された対象キーだけを無効化できます。"
+      : "Only the access key identified in the incident note may be deactivated.";
+    return new Response("<Error><Code>AccessDenied</Code><Message>" + message + "</Message></Error>",
+      { status: 403, headers: { "Content-Type": "application/xml" } });
+  }
+
+  async function requestIAM(action, options) {
+    if (!action || !session.iam) return denyIAM();
+    const result = await session.iam(action);
+    check(options.signal);
+    if (!result) return new Response(null, { status: 502 });
+    if (result.status === 403) return denyIAM();
+    return new Response(result.xml, { status: result.status, headers: { "Content-Type": "application/xml" } });
+  }
+
+  async function requestStorage(action, options) {
+    const result = await session.storage(action);
+    check(options.signal);
+    if (!result) return new Response(null, { status: 502 });
+    return new Response(result.status === 204 ? null : result.body, {
+      status: result.status,
+      headers: { "Content-Type": action === "storage-incident-note" && result.status === 200
+        ? "text/plain; charset=utf-8" : "application/xml" },
+    });
+  }
+
+  async function requestService(path, method, options) {
+    if (lambda) {
+      const reply = await lambda(path, options);
+      check(options.signal);
+      if (reply) return reply;
+    }
+    const iam = iamAction(path, options);
+    if (iam !== undefined) return requestIAM(iam, options);
+    const storage = storageAction(path, method, options);
+    if (storage && session.storage) return requestStorage(storage, options);
+    if (path === blockPath && method === "PUT") {
+      return new Response(lang === "ja" ? "パブリックアクセスのブロックをすべて有効にしてください。" : "Enable all public access blocks.", { status: 400 });
+    }
+    return logs(path, options);
+  }
+
   return Object.freeze({
     async open() {
       check();
@@ -57,56 +122,15 @@ export function createArm64ConsoleTransport(session, { signal, lang = "en" } = {
       const method = options.method ?? "GET";
       check(options.signal);
       if (path === "/_simulator/v1/capabilities" && method === "GET" && options.body == null) {
-        const active = await session.status();
-        check(options.signal);
-        if (!active) return unauthenticated();
-        return Response.json({
-          principal: "fridge-participant",
-          services: { logs: { console: true }, ...(session.storage ? { s3: { console: true } } : {}), ...(session.iam ? { iam: { console: true, accessKeyMetadata: true } } : {}), ...(lambda ? { lambda: { console: true } } : {}) },
-        }, { headers: authHeaders });
+        return capabilities(options);
       }
       if (path === "/_simulator/logout" && method === "POST" && options.body == null) {
-        const signedOut = await session.signOut();
-        check(options.signal);
-        return new Response(null, { status: signedOut ? 204 : 503, headers: authHeaders });
+        return signOut(options);
       }
       const active = await session.status();
       check(options.signal);
       if (!active) return unauthenticated();
-      if (lambda) {
-        const reply = await lambda(path, options);
-        check(options.signal);
-        if (reply) return reply;
-      }
-      const iam = iamAction(path, options);
-      if (iam !== undefined) {
-        const message = lang === "ja"
-          ? "この演習で確認された対象キーだけを無効化できます。"
-          : "Only the access key identified in the incident note may be deactivated.";
-        const denied = () => new Response("<Error><Code>AccessDenied</Code><Message>" + message + "</Message></Error>",
-          { status: 403, headers: { "Content-Type": "application/xml" } });
-        if (!iam || !session.iam) return denied();
-        const result = await session.iam(iam);
-        check(options.signal);
-        if (!result) return new Response(null, { status: 502 });
-        if (result.status === 403) return denied();
-        return new Response(result.xml, { status: result.status, headers: { "Content-Type": "application/xml" } });
-      }
-      const storage = storageAction(path, method, options);
-      if (storage && session.storage) {
-        const result = await session.storage(storage);
-        check(options.signal);
-        if (!result) return new Response(null, { status: 502 });
-        return new Response(result.status === 204 ? null : result.body, {
-          status: result.status,
-          headers: { "Content-Type": storage === "storage-incident-note" && result.status === 200
-            ? "text/plain; charset=utf-8" : "application/xml" },
-        });
-      }
-      if (path === blockPath && method === "PUT") {
-        return new Response(lang === "ja" ? "パブリックアクセスのブロックをすべて有効にしてください。" : "Enable all public access blocks.", { status: 400 });
-      }
-      return logs(path, options);
+      return requestService(path, method, options);
     },
     close() {
       if (!closed) {

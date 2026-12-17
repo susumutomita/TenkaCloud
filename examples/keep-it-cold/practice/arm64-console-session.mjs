@@ -9,33 +9,44 @@ function decodeConsoleReply(packet, dataKey) {
     if (Object.keys(value).length !== 1) throw new Error("Invalid console session reply");
     return dataKey ? null : value.ok;
   }
-  if (dataKey === "storage") {
-    const result = value.storage;
-    if (Object.keys(value).length !== 2 || !result || Object.keys(result).length !== 2
-        || ![200, 204, 403, 404].includes(result.status) || typeof result.body !== "string"
-        || (result.status === 204 ? result.body !== "" : result.body.length === 0)) {
-      throw new Error("Invalid console storage response");
-    }
-    return result;
+  switch (dataKey) {
+    case "storage": return decodeStorageReply(value);
+    case "iam": return decodeIAMReply(value);
+    case "lambda": return decodeLambdaReply(value);
+    default: return decodeLogsReply(value, dataKey);
   }
-  if (dataKey === "iam") {
-    const result = value.iam;
-    if (Object.keys(value).length !== 2 || !result || Object.keys(result).length !== 2
-        || ![200, 403].includes(result.status) || typeof result.xml !== "string" || !result.xml) {
-      throw new Error("Invalid console IAM response");
-    }
-    return result;
+}
+
+function hasScopedReply(value, result) {
+  return Object.keys(value).length === 2 && Boolean(result) && Object.keys(result).length === 2;
+}
+
+function decodeStorageReply(value) {
+  const result = value.storage;
+  if (!hasScopedReply(value, result) || ![200, 204, 403, 404].includes(result.status)
+      || typeof result.body !== "string"
+      || (result.status === 204 ? result.body !== "" : result.body.length === 0)) {
+    throw new Error("Invalid console storage response");
   }
-  if (dataKey === "lambda") {
-    const result = value.lambda;
-    if (Object.keys(value).length !== 2 || !result || Object.keys(result).length !== 2
-        || ![200, 401, 403, 404, 412, 502].includes(result.status)
-        || !result.data || typeof result.data !== "object" || Array.isArray(result.data)) {
-      throw new Error("Invalid console Lambda response");
-    }
-    return result;
+  return result;
+}
+
+function decodeIAMReply(value) {
+  const result = value.iam;
+  if (!hasScopedReply(value, result) || ![200, 403].includes(result.status)
+      || typeof result.xml !== "string" || !result.xml) {
+    throw new Error("Invalid console IAM response");
   }
-  return decodeLogsReply(value, dataKey);
+  return result;
+}
+
+function decodeLambdaReply(value) {
+  const result = value.lambda;
+  if (!hasScopedReply(value, result) || ![200, 401, 403, 404, 412, 502].includes(result.status)
+      || !result.data || typeof result.data !== "object" || Array.isArray(result.data)) {
+    throw new Error("Invalid console Lambda response");
+  }
+  return result;
 }
 
 function decodeLogsReply(value, logKey) {

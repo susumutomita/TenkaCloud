@@ -64,4 +64,7 @@ tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -czf \
   build/build-guest-tools.sh build/logging-guest.sha256 \
   guest/go.mod guest/main.go guest/mailbox.go guest/recovery.go guest/defense_readback.go guest/access_key_readback.go guest/iam_access.go guest/storage.go \
   guest/seed/main.go guest/seed/controller.py guest/health/main.go guest/internal/exerciselogs/logs.go \
-  guest/internal/incidentevidence/evidence.go
+  guest/internal/incidentevidence/evidence.go \
+  guest/internal/consolesession/bootstrap.go guest/internal/consolesession/participant_policy.go \
+  guest/internal/consolesession/session.go guest/internal/consolesession/storage.go \
+  guest/internal/consolesession/iam.go guest/internal/consolesession/lambda.go

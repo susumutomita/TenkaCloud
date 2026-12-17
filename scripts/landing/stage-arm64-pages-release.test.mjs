@@ -95,7 +95,7 @@ test("rejects a correctly pinned but incomplete browser runtime", (t) => {
     const { root } = fixture(t);
     const manifestPath = join(root, "release-manifest.json");
     const manifest = JSON.parse(readFileSync(manifestPath));
-    delete manifest.files[missing];
+    manifest.files = Object.fromEntries(Object.entries(manifest.files).filter(([name]) => name !== missing));
     const text = JSON.stringify(manifest);
     writeFileSync(manifestPath, text);
     assert.throws(() => readArm64PagesRelease(root, hash(text)), /Incomplete ARM64 release pack/);
