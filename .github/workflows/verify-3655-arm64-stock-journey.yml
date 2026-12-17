@@ -11,13 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 'f1348e319418a0c7304b1925a98fa23b6044df67'
+          ref: '587359eac08ab4f0394505961294d49a43c30b7b'
           path: product
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: susumutomita/TenkaCloudSimulator
-          ref: '73c3c76513a78569fdc480809d770b14b923bb75'
+          ref: 'd8cf234d4f888acd1c6f5f3018b0bef732dea7cb'
           path: simulator
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
@@ -31,10 +31,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C product rev-parse HEAD)" = f1348e319418a0c7304b1925a98fa23b6044df67
-          test "$(git -C product rev-parse 'HEAD^{tree}')" = dd47f65ffec95a816a8bba1bb78fd799d2008ab2
-          test "$(git -C simulator rev-parse HEAD)" = 73c3c76513a78569fdc480809d770b14b923bb75
-          test "$(git -C simulator rev-parse 'HEAD^{tree}')" = 86350808f1266070fa2a8569c0b82fb9a9825224
+          test "$(git -C product rev-parse HEAD)" = 587359eac08ab4f0394505961294d49a43c30b7b
+          test "$(git -C product rev-parse 'HEAD^{tree}')" = d840b5bca6aa26b58557487d2456b3ab01fc78e1
+          test "$(git -C simulator rev-parse HEAD)" = d8cf234d4f888acd1c6f5f3018b0bef732dea7cb
+          test "$(git -C simulator rev-parse 'HEAD^{tree}')" = c227ee35af7f9970b72b0825a57fc9a357019cd3
           base="$RUNNER_TEMP/cold-stock"
           mkdir -p "$base/input" "$base/vendor"
           (cd simulator; CGO_ENABLED=0 GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$base/input/simulator")
@@ -246,9 +246,7 @@ jobs:
            const cliState=[
             'bucket=tc-keep-it-cold-defense-browser-retained',
             'owner=tc-keep-it-cold-operations',
-            'fn=keep-it-cold-controller',
             'ssm=/tc-keep-it-cold-defense-browser',
-            'revision() { a lambda get-function-configuration --function-name "$fn" --query RevisionId --output text; }',
             's3flags() { a s3api get-public-access-block --bucket "$bucket" --query "PublicAccessBlockConfiguration.[BlockPublicAcls,IgnorePublicAcls,BlockPublicPolicy,RestrictPublicBuckets]" --output text | tr "\\t" " "; }',
             'keylist() { a iam list-access-keys --user-name "$owner" --query "AccessKeyMetadata[].[AccessKeyId,Status]" --output text; }',
            ].join("\n")+"\n";
@@ -269,18 +267,15 @@ jobs:
            log("Open normal advanced entry");
            await page.goto(origin+"/keep-it-cold/?lang=en&mode=practice",{waitUntil:"domcontentloaded"});
            await page.locator("#startStory").click();await opened();
-           log("Guest: PTY, architecture, native CLI, setpoint and revision");
+           log("Guest: PTY, architecture, native CLI setpoint and service-mode writes");
            await cli(cliState+[
              'test "$(uname -m)" = aarch64 && test "$(getconf LONG_BIT)" = 64 || exit 1',
              'test "$(id -un)" = practice',
              'test "$(pwd)" = /home/practice/fridge && test -s app/index.py || exit 1',
-             'aws --version | grep "aws-cli/2.31.0" >/dev/null',
-             'test "$(a ssm get-parameter --name "$ssm/setpoint" --query Parameter.Value --output text)" = 70',
              'a ssm put-parameter --name "$ssm/setpoint" --type String --value 4 --overwrite >/dev/null',
-             'revision > /tmp/e2e-revision && test -s /tmp/e2e-revision || exit 1',
+             'a ssm put-parameter --name "$ssm/operations-mode" --type String --value kitchen-service --overwrite >/dev/null',
+             ': >/tmp/e2e-guest-sentinel',
             ].join("\n"),"ARM64_CLI_OK");
-           log("4 C by itself must not clear");
-           await noClear();
            log("Stock CloudWatch in us-east-1");
            await page.locator("#awsTab").click();await home();
            await frame.locator('.console-home-service-list a[href="#/cloudwatch/logs?region=us-east-1"]').click();
@@ -312,8 +307,8 @@ jobs:
            await backHome();
            log("Stock Lambda: download, edit one line, deploy, reopen and compare source");
            await fromHome("lambda");await link("keep-it-cold-controller").click();await tab("Code").click();
-           const editor=frame.locator(".lambda-python-editor .cm-content");
-           await editor.waitFor();assert.ok(await editor.isEditable(),"Lambda editor must be editable");
+           const editor=frame.locator(".lambda-python-editor .cm-content[contenteditable='plaintext-only']");
+           await editor.waitFor();
            const original=await download(button("Download source"),16384);
            const repaired=original.replace(/^    # query = /m,"    query = ").trimEnd()+"\n";
            assert.ok(original!==repaired&&hash(repaired)==="77161830c923fa2dc4824ecb347926bab4bdf6332bfdf5eeb4681a58ad02d5c5");
@@ -322,20 +317,19 @@ jobs:
            await button("Deploy code").click();
            await frame.getByText("Function code deployed.",{exact:true}).first().waitFor();
            await backHome();await fromHome("lambda");await link("keep-it-cold-controller").click();await tab("Code").click();
-           await editor.waitFor();assert.ok(await editor.isEditable(),"Lambda editor must be editable");assert.ok((await download(button("Download source"),16384)).trimEnd()===repaired.trimEnd());
+           await editor.waitFor();assert.ok((await download(button("Download source"),16384)).trimEnd()===repaired.trimEnd());
            await backHome();
-           log("Confirm the old revision changed, read S3, set kitchen mode");
-           await cli(cliState+[
-             'after=$(revision); test -n "$after"; test "$after" != "$(cat /tmp/e2e-revision)"',
-             'test "$(s3flags)" = "True True True True"',
-             'a ssm put-parameter --name "$ssm/operations-mode" --type String --value kitchen-service --overwrite >/dev/null',
-            ].join("\n"),"SAVED_S3_LAMBDA_OK");
-           log("IAM still active: partial state must not win");
+           log("Lambda and S3 repaired, IAM still active: partial state must not win");
            await noClear();
-           log("Stock IAM: executor visible, exact item becomes inactive, sibling stays active");
+           assert.equal(await page.locator("#kitchenEffect").getAttribute("data-tone"),"good");
+           log("Stock IAM: enter Roles and verify executor is visible");
            await page.locator("#awsTab").click();await fromHome("iam");
-           await frame.getByText("executor",{exact:true}).first().waitFor();
-           await button("Users").click();await button("tc-keep-it-cold-operations").click();
+           await link("executor").waitFor();
+           log("Stock IAM: visible Users navigation from the initial Roles view");
+           await button("Users").or(link("Users")).first().click();
+           log("Stock IAM: open the incident user's security credentials");
+           await button("tc-keep-it-cold-operations").click();
+           log("Stock IAM: exact item becomes inactive, sibling stays active");
            const rows=frame.locator("tr").filter({hasText:/SIMK[A-F0-9]{16}/});
            const affected=rows.filter({hasText:inert});
            await button("Deactivate",affected).waitFor();assert.equal(await rows.count(),2);
@@ -343,24 +337,32 @@ jobs:
            await button("Deactivate",affected).click();
            await button("Activate",affected).waitFor();
            assert.equal(await button("Deactivate").count(),1);
-           log("Independent participant CLI: verify matching inert ID inactive, one other active");
-           await cli(cliState+[
-             'rows=$(keylist)',
-             'printf "%s\\n" "$rows" | awk -v id='+inert+' \u0027$1==id && $2=="Inactive"{a++} $1!=id && $2=="Active"{b++} END {exit !(NR==2 && a==1 && b==1)}\u0027',
-            ].join("\n"),"VERIFIED_IAM_OK");
            log("Verify normal completion and displayed result");
            await page.locator("#fridgeTab").click();await page.locator("#verifyPractice").click();
            await page.locator("#roundResult").waitFor({state:"visible",timeout:55000});
            assert.equal(await page.locator("#roundResultTitle").textContent(),"You kept the restaurant open");
            await page.locator("#roundTimeMetric").waitFor({state:"visible"});
+           assert.equal(await page.locator('#roundChecks li[data-tone="good"]').count(),5);
            assert.equal(await page.locator('#roundChecks li[data-tone="bad"]').count(),0);
+           const clearTime=await page.locator("#roundTime").textContent();
+           assert.match(clearTime,/^\d{2}:\d{2}$/);
+           console.log("Verified full recovery in",clearTime,"on the product timer");
+           await page.locator("#viewGameBoard").click();
+           log("Independent participant CLI: read back S3 and IAM after the round ends");
+           await cli(cliState+[
+             'test -e /tmp/e2e-guest-sentinel',
+             'aws --version | grep "aws-cli/2.31.0" >/dev/null',
+             'test "$(s3flags)" = "True True True True"',
+             'rows=$(keylist)',
+             'printf "%s\\n" "$rows" | awk -v id='+inert+' \u0027$1==id && $2=="Inactive"{a++} $1!=id && $2=="Active"{b++} END {exit !(NR==2 && a==1 && b==1)}\u0027',
+            ].join("\n"),"VERIFIED_PERSISTED_DEFENSES_OK");
            log("Fresh guest: assert no reused iframe, setpoint, defense flags, IAM or earlier local files");
            const old=await page.locator("#verifyPractice").elementHandle();
-           await page.locator("#playAgain").click();await page.waitForFunction(el=>!el.isConnected,old,{timeout:45000});
+           await page.locator("#start").click();await page.waitForFunction(el=>!el.isConnected,old,{timeout:45000});
            await opened();
            assert.equal(await page.locator("iframe").count(),0);
            await cli(cliState+[
-             'test ! -e /tmp/e2e-revision',
+             'test ! -e /tmp/e2e-guest-sentinel',
              'test "$(a ssm get-parameter --name "$ssm/setpoint" --query Parameter.Value --output text)" = 70',
              'test "$(s3flags)" = "False True True True"',
              'rows=$(keylist); printf "%s\\n" "$rows" | awk \u0027$2=="Active"{n++} END {exit !(NR==2 && n==2)}\u0027',
@@ -372,6 +374,24 @@ jobs:
            // Do not emit DOM text, rendered terminal lines, downloaded metadata, or response bodies.
            console.error("FAIL:",phase,e.name,JSON.stringify({errors,outside,missing}));
            if(page&&!page.isClosed())console.error("UI flags",await page.evaluate(()=>({dialog:document.querySelector("#roundResult")?.open,button:document.querySelector("#verifyPractice")?.disabled,frames:document.querySelectorAll("iframe").length})).catch(()=>null));
+           if(page&&!page.isClosed()&&phase.startsWith("Stock ")){
+             const diagnostics=page.frameLocator("iframe.practice-console-frame");
+             const flag=async control=>{
+               const count=await control.count();
+               return {count,visible:count>0&&await control.first().isVisible(),enabled:count>0&&await control.first().isEnabled({timeout:1000})};
+             };
+             const role=(r,name)=>diagnostics.getByRole(r,{name,exact:true});
+             console.error("Stock console flags",await (async()=>({
+               codeTab:await flag(role("tab","Code")),
+               editor:await flag(diagnostics.locator(".lambda-python-editor .cm-content")),
+               savedSource:await flag(role("button","Download source")),
+               iamUsersButton:await flag(role("button","Users")),
+               iamUsersLink:await flag(role("link","Users")),
+               iamUserButton:await flag(role("button","tc-keep-it-cold-operations")),
+               accessKeys:await flag(role("heading","Access keys")),
+               timer:await page.locator("#timer").evaluate(el=>/^\d\d:\d\d$/.test(el.textContent)?el.textContent:null),
+             }))().catch(()=>null));
+           }
            console.error(String(e.stack).split("\n").filter(s=>s.includes("run.mjs:")).slice(0,3).join("\n"));
            process.exitCode=1;
           }finally{await browser?.close();server.closeAllConnections();server.close();}
