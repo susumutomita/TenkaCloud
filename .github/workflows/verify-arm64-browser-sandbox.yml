@@ -1,0 +1,43 @@
+name: Diagnose sandboxed Chromium launch on Linux ARM64
+on:
+  push:
+    branches: ["verify/3655-arm64-browser-sandbox"]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Run sandboxed browser smoke before preparing any candidate
+        shell: bash
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/cold-browser-smoke/browsers
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cold-browser-smoke"
+          cd "$RUNNER_TEMP/cold-browser-smoke"
+          npm install --no-audit --no-fund --ignore-scripts --save-exact playwright@1.62.0
+          npx --no-install playwright install chromium --with-deps
+          cat > smoke.mjs <<'JS'
+          import {chromium} from "playwright";
+          const channel=process.argv[2];
+          const browser=await chromium.launch({headless:true,chromiumSandbox:true,timeout:25000,...(channel?{channel}:{})});
+          try {
+            const page=await browser.newPage();
+            await page.goto("data:text/html,<title>Sandbox smoke</title>");
+            if(await page.title()!=="Sandbox smoke")throw Error("Could not render local page");
+            console.log("Sandboxed browser launched:",channel??"chromium");
+          } finally {
+            await browser.close();
+          }
+          JS
+          printf 'Runner namespace policy: '
+          sysctl -n kernel.apparmor_restrict_unprivileged_userns || true
+          if DEBUG=pw:browser node smoke.mjs; then exit 0; fi
+          echo 'Trying officially packaged Chrome with its normal sandbox still required.'
+          npx --no-install playwright install chrome
+          DEBUG=pw:browser node smoke.mjs chrome
