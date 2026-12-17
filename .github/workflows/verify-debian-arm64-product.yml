@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   proof:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-22.04-arm
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -53,7 +53,19 @@ jobs:
           )
           cd "$base"
           npm install --no-audit --no-fund --ignore-scripts --save-exact unkernel@0.3.0-261211-8c60aa6 playwright@1.62.0 @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0 wrangler@4.173.1
-          PLAYWRIGHT_BROWSERS_PATH="$base/browser-cache" npx --no-install playwright install chromium
+          export PLAYWRIGHT_BROWSERS_PATH="$base/browser-cache"
+          npx --no-install playwright install chromium --with-deps
+          node --input-type=module <<'SANDBOX_SMOKE'
+          import {chromium} from "playwright";
+          const browser=await chromium.launch({headless:true,chromiumSandbox:true,timeout:25000});
+          try {
+            const page=await browser.newPage();
+            await page.goto("data:text/html,<title>Sandbox smoke</title>");
+            if(await page.title()!=="Sandbox smoke")throw Error("Sandboxed browser did not render a local page");
+          } finally {
+            await browser.close();
+          }
+          SANDBOX_SMOKE
           node --input-type=module -e 'import {fetchDistro} from "unkernel"; import {copyFile} from "node:fs/promises"; await copyFile(await fetchDistro("debian"), "debian.erofs");'
           debian_sha=15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78
           printf '%s  debian.erofs\n' "$debian_sha" | sha256sum --check
