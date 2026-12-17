@@ -38,14 +38,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ncruces/go-sqlite3
-          ref: 6d92aa16efb11ad07a8e8a5bf60e8247677aa3f56
+          ref: 6d92aa16efb11ad07a8e8a5bf60e8247677aa3f5
           persist-credentials: false
           submodules: false
       - name: Validate the shipped Wasm and identify source recipe files
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 6d92aa16efb11ad07a8e8a5bf60e8247677aa3f56
+          test "$(git rev-parse HEAD)" = 6d92aa16efb11ad07a8e8a5bf60e8247677aa3f5
           test "$(stat -c %s embed/sqlite3.wasm)" = 1411584
           printf '%s\n' 'e0f1c0053503efb82c5e9df1ccfc4a7d6d5c51beac54b9ad9aed27e22e320a81  embed/sqlite3.wasm' | sha256sum -c -
           git rev-parse 'HEAD^{tree}'
