@@ -5,7 +5,18 @@ readonly archive_url=https://github.com/susumutomita/TenkaCloud/releases/downloa
 readonly archive_sha256=eef606196e17ed5e9d3e68e3fd123c733e496f578c3d2508872c4f6a8fbe3364
 readonly archive_bytes=241647576
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+arm64_work=
+trap 'rm -rf -- "$work"; if [[ -n "$arm64_work" ]]; then rm -rf -- "$arm64_work"; fi' EXIT
+
+# Pages activation comes only from the checked repository pin, not a
+# dashboard environment value left over from a preview.
+unset KEEP_IT_COLD_PAGES_ARM64_INPUT KEEP_IT_COLD_PAGES_ARM64_SHA256
+readonly arm64_pin=scripts/landing/keep-it-cold-arm64-pin.json
+if [[ -e "$arm64_pin" || -L "$arm64_pin" ]]; then
+  arm64_work=$(mktemp -d)
+  arm64_manifest_pin=$(python3 -I -B scripts/landing/fetch-arm64-pages-release.py \
+    "$arm64_pin" "$arm64_work/verified")
+fi
 
 echo "Downloading Keep It Cold practice assets"
 if ! curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
@@ -32,4 +43,9 @@ cat "$work/release-sources"/corresponding-sources.part-* |
 guest_go=$(cd examples/keep-it-cold/practice/guest && GO111MODULE=on GOTOOLCHAIN=go1.26.3 go env GOROOT)
 GO="$guest_go/bin/go" bash examples/keep-it-cold/practice/bundle-console.sh --source-archive \
   "$work/simulator-console-source.tar.gz" "$work/console-workspace"
-KEEP_IT_COLD_PAGES_INPUT="$work" bun run stamp:landing-assets
+if [[ -n "$arm64_work" ]]; then
+  KEEP_IT_COLD_PAGES_INPUT="$work" KEEP_IT_COLD_PAGES_ARM64_INPUT="$arm64_work/verified" \
+    KEEP_IT_COLD_PAGES_ARM64_SHA256="$arm64_manifest_pin" bun run stamp:landing-assets
+else
+  KEEP_IT_COLD_PAGES_INPUT="$work" bun run stamp:landing-assets
+fi
