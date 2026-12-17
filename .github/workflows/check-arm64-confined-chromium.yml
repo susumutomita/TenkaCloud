@@ -1,0 +1,46 @@
+name: Check the standard confined Chromium on Ubuntu ARM
+on:
+  push:
+    branches: ["verify/3655-arm64-native-noble-browser"]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Launch Canonical Chromium with normal confinement and Chromium sandbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v snap >/dev/null
+          sysctl -n kernel.apparmor_restrict_unprivileged_userns
+          sudo -n snap install chromium --channel=stable
+          snap list chromium
+          grep -Eq '^confinement:[[:space:]]*strict$' /snap/chromium/current/meta/snap.yaml
+          mkdir -p "$RUNNER_TEMP/cold-noble-snap-smoke" "$HOME/snap/chromium/common"
+          cd "$RUNNER_TEMP/cold-noble-snap-smoke"
+          npm install --no-audit --no-fund --ignore-scripts --save-exact playwright@1.62.0
+          DEBUG=pw:browser node --input-type=module <<'JS'
+          import {chromium} from "playwright";
+          import {mkdtempSync,rmSync} from "node:fs";
+          import {homedir} from "node:os";
+          import {join} from "node:path";
+          const profile=mkdtempSync(join(homedir(),"snap/chromium/common/ci-profile-"));
+          const context=await chromium.launchPersistentContext(profile,{
+            executablePath:"/snap/bin/chromium",headless:true,chromiumSandbox:true,timeout:30000
+          });
+          try {
+            const page=await context.newPage();
+            await page.goto("data:text/html,<title>Confined Chromium</title>");
+            if(await page.title()!=="Confined Chromium")throw Error("Browser did not render the local fixture");
+            console.log("PASS: strict Snap Chromium and Chromium sandbox");
+          } finally {
+            await context.close();
+            rmSync(profile,{recursive:true,force:true});
+          }
+          JS
+          sysctl -n kernel.apparmor_restrict_unprivileged_userns
