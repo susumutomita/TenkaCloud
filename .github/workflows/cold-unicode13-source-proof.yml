@@ -1,0 +1,50 @@
+name: Measure exact historical Unicode 13 source material
+on:
+  push:
+    branches: [verify/cold-principal-sources]
+    paths: [.github/workflows/cold-unicode13-source-proof.yml]
+permissions: {}
+jobs:
+  source-measure:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify exact upstream text without executing downloaded content
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          cd "$scratch"
+          mkdir source
+          base=https://raw.githubusercontent.com/unicode-org/unicodetools/845c658ed9b9acb64177a6f5ccab273f84d82457
+          get() {
+            local path=$1 name=$2 bytes=$3 hash=$4
+            curl --fail --silent --show-error --proto =https --connect-timeout 12 --max-time 35 --max-filesize "$bytes" "$base/$path" -o "source/$name"
+            test "$(stat -c%s "source/$name")" = "$bytes"
+            printf '%s  %s\n' "$hash" "source/$name" | sha256sum -c
+          }
+          get LICENSE LICENSE 2275 80b381b2f157c31e7f3222bdb932bda9fbd7b335e888beec56820fb2993363de
+          get unicodetools/data/ucd/13.0.0-Update/PropList.txt PropList.txt 126063 485b5a3ed25dbf1f94dfa5a9b69d8b4550ffd0c33045ccc55ccfd7c80b2a40cf
+          get unicodetools/data/ucd/13.0.0-Update/UnicodeData.txt UnicodeData.txt 1851767 bdbffbbfc8ad4d3a6d01b5891510458f3d36f7170422af4ea2bed3211a73e8bb
+          python3 -I -B - <<'PY'
+          from pathlib import Path
+          unicode_data = Path("source/UnicodeData.txt").read_text("utf-8")
+          space = {int(fields[0], 16) for line in unicode_data.splitlines() if (fields := line.split(";"))[2] == "Zs"}
+          assert space == {0x20, 0xa0, 0x1680, *range(0x2000, 0x200b), 0x202f, 0x205f, 0x3000}
+          pattern = set()
+          for line in Path("source/PropList.txt").read_text("utf-8").splitlines():
+              row = line.split("#", 1)[0].strip()
+              if row and row.split(";", 1)[1].strip() == "Pattern_White_Space":
+                  lower, *upper = row.split(";", 1)[0].strip().split("..")
+                  pattern.update(range(int(lower, 16), int(upper[0] if upper else lower, 16) + 1))
+          assert pattern == {*range(0x9, 0xe), 0x20, 0x85, 0x200e, 0x200f, 0x2028, 0x2029}
+          print("Verified exact FormatJS sets: 17 Zs and 11 Pattern_White_Space points")
+          PY
+          chmod 0644 source/*
+          for archive in one two; do
+            tar --sort=name --format=ustar --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - source/LICENSE source/PropList.txt source/UnicodeData.txt | gzip -n -6 > "$archive.tar.gz"
+          done
+          cmp one.tar.gz two.tar.gz
+          sha256sum one.tar.gz
+          stat -c '%s bytes' one.tar.gz
