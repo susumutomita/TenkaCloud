@@ -20,8 +20,8 @@ jobs:
           cd scripts/release/cold-remaining-evidence
           sha256sum -c <<'SHA'
           561378b4e5089e1f36a470c4b5bab3aed1c5a63ace248a45dbd81cd0816b2832  acquire-materials.py
-          7002453f422ae521942adbdf7b7597301ccf204eddb739c10db4629735530963  measure-materials.py
-          2fe007fc6b48e93272e8bb6e7dc82758060d9d099698ae969fa7d55900fdbdd0  remaining-public-inputs.lock.json
+          339e34826ab0f519c03d9eb75db83927a709656b04aad0735545c7d6b41df3b2  measure-materials.py
+          e51edf85dbff1c127c096cb45d593a668b5d5ef78fcadc5da1d095e98f1ad267  remaining-public-inputs.lock.json
           SHA
           work=$(mktemp -d "$RUNNER_TEMP/cold-source-measure.XXXXXX")
           trap 'rm -rf "$work"' EXIT
