@@ -87,8 +87,8 @@
         "members": 63
       },
       "go-16-linked": {
-        "exactMemberPayloadBytes": 36941404,
-        "members": 32
+        "exactMemberPayloadBytes": 36938464,
+        "members": 16
       },
       "go-runtime": {
         "exactMemberPayloadBytes": 34253464,
@@ -101,8 +101,8 @@
     },
     "principalProductSampleExactCompressedBytes": 32984042,
     "principalSimulatorExactCompressedBytes": 28373091,
-    "provisionallyCountedMemberPayloadBytes": 97376016,
-    "rawSubtractionResidualNotFinalCapacity": 65496227,
+    "provisionallyCountedMemberPayloadBytes": 97373076,
+    "rawSubtractionResidualNotFinalCapacity": 65499167,
     "reserveReviewBytes": 524288,
     "sourceLimitBytes": 1073741824
   },
@@ -1172,7 +1172,7 @@
       ]
     },
     "go": {
-      "goModProxyOfflineRule": "Derive exact .mod bytes from original checked ZIP member; do not repeat those 16 files in source pack.",
+      "goModProxyOfflineRule": "Derive exact .mod bytes from original checked ZIP member; do not repeat those 16 files in the corresponding-source pack. Missing .info is not a source gap; only a chosen offline file-proxy replay may require separately measured and pinned official .info metadata.",
       "goSumSha256": "69ffd08828be7b912d093bf64e7a263d34d554f9af0ceeecad275f12ee2a6d91",
       "graphOnlyPolicy": "Not linked and no independent exact .info proof for these two: do not assert they enter the runtime closure. If Go's real closed build requires them, pin the exact proxy sidecars then rerun; do not stage unrelated module ZIPs blindly.",
       "graphOnlySumRows": {
@@ -1188,8 +1188,8 @@
           },
           "goModH1": "h1:bh4zJxiIr62SOf9pRzN7UUYaEDa9HEKafK25+sLc0Gc=",
           "goModZipMember": "github.com/beevik/etree@v1.8.1/go.mod",
-          "info": "go/proxy-info/github.com/beevik/etree/@v/v1.8.1.info",
           "moduleH1": "h1:MchsAnqPGCGsfQezhwcouHPlAHlcAOqWpyCVZoyWfjU=",
+          "optionalReplayInfoProxyPath": "github.com/beevik/etree/@v/v1.8.1.info",
           "proxyModPath": "github.com/beevik/etree/@v/v1.8.1.mod",
           "zip": "go/modules/github.com/beevik/etree@v1.8.1.zip"
         },
@@ -1200,8 +1200,8 @@
           },
           "goModH1": "h1:Ik/+w3UmTWH9yn366RgS9D95K3y7Atb5m/H/gXzzPCk=",
           "goModZipMember": "github.com/corazawaf/libinjection-go@v0.3.5/go.mod",
-          "info": "go/proxy-info/github.com/corazawaf/libinjection-go/@v/v0.3.5.info",
           "moduleH1": "h1:Zj2AAAKnaRtoLCXYqmc/wzCVAVXxe81UpF5JblL4WQA=",
+          "optionalReplayInfoProxyPath": "github.com/corazawaf/libinjection-go/@v/v0.3.5.info",
           "proxyModPath": "github.com/corazawaf/libinjection-go/@v/v0.3.5.mod",
           "zip": "go/modules/github.com/corazawaf/libinjection-go@v0.3.5.zip"
         },
@@ -1212,8 +1212,8 @@
           },
           "goModH1": "h1:7H5d46arM5wE5h/KXGIXFFEKq1Rv1H8jiwxzRUfQ3Ys=",
           "goModZipMember": "github.com/crewjam/saml@v0.6.3/go.mod",
-          "info": "go/proxy-info/github.com/crewjam/saml/@v/v0.6.3.info",
           "moduleH1": "h1:Hs1bP4ttHUsmFuBmCUJr/lwmLbnwey17PQyeouolad0=",
+          "optionalReplayInfoProxyPath": "github.com/crewjam/saml/@v/v0.6.3.info",
           "proxyModPath": "github.com/crewjam/saml/@v/v0.6.3.mod",
           "zip": "go/modules/github.com/crewjam/saml@v0.6.3.zip"
         },
@@ -1224,8 +1224,8 @@
           },
           "goModH1": "h1:fxCRLWMO43lRc8nhHWY6LGqRcf+1gQWArsqaEUEa5bE=",
           "goModZipMember": "github.com/golang-jwt/jwt/v5@v5.3.1/go.mod",
-          "info": "go/proxy-info/github.com/golang-jwt/jwt/v5/@v/v5.3.1.info",
           "moduleH1": "h1:kYf81DTWFe7t+1VvL7eS+jKFVWaUnK9cB1qbwn63YCY=",
+          "optionalReplayInfoProxyPath": "github.com/golang-jwt/jwt/v5/@v/v5.3.1.info",
           "proxyModPath": "github.com/golang-jwt/jwt/v5/@v/v5.3.1.mod",
           "zip": "go/modules/github.com/golang-jwt/jwt/v5@v5.3.1.zip"
         },
@@ -1236,8 +1236,8 @@
           },
           "goModH1": "h1:qOPhT0dTNdNzV6Z/lhRX0YXUafgPLFUh+gZMl761Gm4=",
           "goModZipMember": "github.com/google/btree@v1.1.2/go.mod",
-          "info": "go/proxy-info/github.com/google/btree/@v/v1.1.2.info",
           "moduleH1": "h1:xf4v41cLI2Z6FxbKm+8Bu+m8ifhj15JuZ9sa0jZCMUU=",
+          "optionalReplayInfoProxyPath": "github.com/google/btree/@v/v1.1.2.info",
           "proxyModPath": "github.com/google/btree/@v/v1.1.2.mod",
           "zip": "go/modules/github.com/google/btree@v1.1.2.zip"
         },
@@ -1248,8 +1248,8 @@
           },
           "goModH1": "h1:3mZlmanh0g2NDKO5TWZVJAfofYk64M7XN3SzBPjZF60=",
           "goModZipMember": "github.com/jonboulle/clockwork@v0.5.0/go.mod",
-          "info": "go/proxy-info/github.com/jonboulle/clockwork/@v/v0.5.0.info",
           "moduleH1": "h1:Hyh9A8u51kptdkR+cqRpT1EebBwTn1oK9YfGYbdFz6I=",
+          "optionalReplayInfoProxyPath": "github.com/jonboulle/clockwork/@v/v0.5.0.info",
           "proxyModPath": "github.com/jonboulle/clockwork/@v/v0.5.0.mod",
           "zip": "go/modules/github.com/jonboulle/clockwork@v0.5.0.zip"
         },
@@ -1260,8 +1260,8 @@
           },
           "goModH1": "h1:6mcRKUuA9qvAo7PcQU+wwcT2j/qGimg1qXO/pmj8Ryk=",
           "goModZipMember": "github.com/ncruces/go-sqlite3@v0.30.0/go.mod",
-          "info": "go/proxy-info/github.com/ncruces/go-sqlite3/@v/v0.30.0.info",
           "moduleH1": "h1:EcoP5wtm8lRfRGQmOI782t/matUvzpqI3om9rTDngQ8=",
+          "optionalReplayInfoProxyPath": "github.com/ncruces/go-sqlite3/@v/v0.30.0.info",
           "proxyModPath": "github.com/ncruces/go-sqlite3/@v/v0.30.0.mod",
           "zip": "go/modules/github.com/ncruces/go-sqlite3@v0.30.0.zip"
         },
@@ -1272,8 +1272,8 @@
           },
           "goModH1": "h1:Dusn2KvZrrovOMJuOt0TNXL6tB7U2E8kvza5fFc9G7g=",
           "goModZipMember": "github.com/ncruces/julianday@v1.0.0/go.mod",
-          "info": "go/proxy-info/github.com/ncruces/julianday/@v/v1.0.0.info",
           "moduleH1": "h1:fH0OKwa7NWvniGQtxdJRxAgkBMolni2BjDHaWTxqt7M=",
+          "optionalReplayInfoProxyPath": "github.com/ncruces/julianday/@v/v1.0.0.info",
           "proxyModPath": "github.com/ncruces/julianday/@v/v1.0.0.mod",
           "zip": "go/modules/github.com/ncruces/julianday@v1.0.0.zip"
         },
@@ -1284,8 +1284,8 @@
           },
           "goModH1": "h1:haZkRcLs9W/Xp989fIjP3BrTdbFQveRF0QNZSYoH09w=",
           "goModZipMember": "github.com/russellhaering/goxmldsig@v1.6.1/go.mod",
-          "info": "go/proxy-info/github.com/russellhaering/goxmldsig/@v/v1.6.1.info",
           "moduleH1": "h1:SB7R5ttvrGIDB2juJAK/i7DQ2Ivr7agG+ohfNJjwyYU=",
+          "optionalReplayInfoProxyPath": "github.com/russellhaering/goxmldsig/@v/v1.6.1.info",
           "proxyModPath": "github.com/russellhaering/goxmldsig/@v/v1.6.1.mod",
           "zip": "go/modules/github.com/russellhaering/goxmldsig@v1.6.1.zip"
         },
@@ -1296,8 +1296,8 @@
           },
           "goModH1": "h1:TSbcXCfFP0L2FGkRPxHphadXPjo1T6W+CseNNY7EkjM=",
           "goModZipMember": "github.com/tetratelabs/wazero@v1.9.0/go.mod",
-          "info": "go/proxy-info/github.com/tetratelabs/wazero/@v/v1.9.0.info",
           "moduleH1": "h1:IcZ56OuxrtaEz8UYNRHBrUa9bYeX9oVY93KspZZBf/I=",
+          "optionalReplayInfoProxyPath": "github.com/tetratelabs/wazero/@v/v1.9.0.info",
           "proxyModPath": "github.com/tetratelabs/wazero/@v/v1.9.0.mod",
           "zip": "go/modules/github.com/tetratelabs/wazero@v1.9.0.zip"
         },
@@ -1308,8 +1308,8 @@
           },
           "goModH1": "h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=",
           "goModZipMember": "go.yaml.in/yaml/v3@v3.0.6/go.mod",
-          "info": "go/proxy-info/go.yaml.in/yaml/v3/@v/v3.0.6.info",
           "moduleH1": "h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=",
+          "optionalReplayInfoProxyPath": "go.yaml.in/yaml/v3/@v/v3.0.6.info",
           "proxyModPath": "go.yaml.in/yaml/v3/@v/v3.0.6.mod",
           "zip": "go/modules/go.yaml.in/yaml/v3@v3.0.6.zip"
         },
@@ -1320,8 +1320,8 @@
           },
           "goModH1": "h1:uq0V9dE/fzQuJtbnL+2EhWOE63vo164FY8xqEnV9xis=",
           "goModZipMember": "golang.org/x/crypto@v0.55.0/go.mod",
-          "info": "go/proxy-info/golang.org/x/crypto/@v/v0.55.0.info",
           "moduleH1": "h1:+KWHjbgOaAQ66dh/YlkZKHlz9ZUlq61AFirAR9ntP8M=",
+          "optionalReplayInfoProxyPath": "golang.org/x/crypto/@v/v0.55.0.info",
           "proxyModPath": "golang.org/x/crypto/@v/v0.55.0.mod",
           "zip": "go/modules/golang.org/x/crypto@v0.55.0.zip"
         },
@@ -1332,8 +1332,8 @@
           },
           "goModH1": "h1:A+z0yzpGtvnG90cToK5n2tu8UJVP2XUATh+r+sfOOOc=",
           "goModZipMember": "golang.org/x/exp@v0.0.0-20250711185948-6ae5c78190dc/go.mod",
-          "info": "go/proxy-info/golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.info",
           "moduleH1": "h1:TS73t7x3KarrNd5qAipmspBDS1rkMcgVG/fS1aRb4Rc=",
+          "optionalReplayInfoProxyPath": "golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.info",
           "proxyModPath": "golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.mod",
           "zip": "go/modules/golang.org/x/exp@v0.0.0-20250711185948-6ae5c78190dc.zip"
         },
@@ -1344,8 +1344,8 @@
           },
           "goModH1": "h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=",
           "goModZipMember": "golang.org/x/sys@v0.47.0/go.mod",
-          "info": "go/proxy-info/golang.org/x/sys/@v/v0.47.0.info",
           "moduleH1": "h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=",
+          "optionalReplayInfoProxyPath": "golang.org/x/sys/@v/v0.47.0.info",
           "proxyModPath": "golang.org/x/sys/@v/v0.47.0.mod",
           "zip": "go/modules/golang.org/x/sys@v0.47.0.zip"
         },
@@ -1356,8 +1356,8 @@
           },
           "goModH1": "h1:Y4YMaQmXwGQZoFaVFk4YpCt4FLQMYKZe9oeV/f4MSno=",
           "goModZipMember": "golang.org/x/time@v0.15.0/go.mod",
-          "info": "go/proxy-info/golang.org/x/time/@v/v0.15.0.info",
           "moduleH1": "h1:bbrp8t3bGUeFOx08pvsMYRTCVSMk89u4tKbNOZbp88U=",
+          "optionalReplayInfoProxyPath": "golang.org/x/time/@v/v0.15.0.info",
           "proxyModPath": "golang.org/x/time/@v/v0.15.0.mod",
           "zip": "go/modules/golang.org/x/time@v0.15.0.zip"
         },
@@ -1368,11 +1368,17 @@
           },
           "goModH1": "h1:8aLQqUBHDH8fY5y60lzmwDpMMbQCcT3EBfoSwhfaGCY=",
           "goModZipMember": "gvisor.dev/gvisor@v0.0.0-20260909235104-1db01ca840f4/go.mod",
-          "info": "go/proxy-info/gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.info",
           "moduleH1": "h1:IyKvejmukmnokiyneuLVIMiFYlnRJEy2cceShDCA/3Y=",
+          "optionalReplayInfoProxyPath": "gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.info",
           "proxyModPath": "gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.mod",
           "zip": "go/modules/gvisor.dev/gvisor@v0.0.0-20260909235104-1db01ca840f4.zip"
         }
+      },
+      "optionalReplayMetadata": {
+        "bytes": 12017,
+        "evidenceFilename": "optional-go-replay-cache-info.json",
+        "sha256": "4d4aa582265221102f4683f7b4d556dfdb0e7835d0b339e1408a80827b1215e3",
+        "status": "Optional Go-generated local cache observations, explicitly not official proxy byte pins or release source members."
       },
       "rights": "Retain every listed module LICENSE/NOTICE and upstream go/LICENSE, go/PATENTS and runtime vendor notices present in official source; perform independent runtime notice review."
     },
@@ -2772,134 +2778,6 @@
       "sha256": "c6f1d622c87136ed37789426d79bd54a6b9114a199d447c177ac5f8eabd846ec",
       "url": "https://proxy.golang.org/gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.zip",
       "version": "v0.0.0-20260909235104-1db01ca840f4"
-    },
-    "go/proxy-info/github.com/beevik/etree/@v/v1.8.1.info": {
-      "bytes": 188,
-      "kind": "go-proxy-info",
-      "proxyPath": "github.com/beevik/etree/@v/v1.8.1.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "2e29be91826da2ee13bc0b4435badea2af5003d1986dfbe92c06ef973a463db8",
-      "url": "https://proxy.golang.org/github.com/beevik/etree/@v/v1.8.1.info"
-    },
-    "go/proxy-info/github.com/corazawaf/libinjection-go/@v/v0.3.5.info": {
-      "bytes": 201,
-      "kind": "go-proxy-info",
-      "proxyPath": "github.com/corazawaf/libinjection-go/@v/v0.3.5.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "7ecde094f4683c316f7b6ab633eb788a77a6da4fadab5bbadfce0731c41af0d3",
-      "url": "https://proxy.golang.org/github.com/corazawaf/libinjection-go/@v/v0.3.5.info"
-    },
-    "go/proxy-info/github.com/crewjam/saml/@v/v0.6.3.info": {
-      "bytes": 188,
-      "kind": "go-proxy-info",
-      "proxyPath": "github.com/crewjam/saml/@v/v0.6.3.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "39a4e5868c69ecc56bbb26243a08b88264e5ec238c03e3357f0cbae0eff52da9",
-      "url": "https://proxy.golang.org/github.com/crewjam/saml/@v/v0.6.3.info"
-    },
-    "go/proxy-info/github.com/golang-jwt/jwt/v5/@v/v5.3.1.info": {
-      "bytes": 190,
-      "kind": "go-proxy-info",
-      "proxyPath": "github.com/golang-jwt/jwt/v5/@v/v5.3.1.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "232ad36211bcd6be8342aa763f68ec07c6ae19bc503ec483e5622bb8d4c7ef8c",
-      "url": "https://proxy.golang.org/github.com/golang-jwt/jwt/v5/@v/v5.3.1.info"
-    },
-    "go/proxy-info/github.com/google/btree/@v/v1.1.2.info": {
-      "bytes": 50,
-      "kind": "go-proxy-info",
-      "proxyPath": "github.com/google/btree/@v/v1.1.2.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "bc5349fd3d2f4157385fe8a7af041f825403922a39505c72662fdcb5ef5fb040",
-      "url": "https://proxy.golang.org/github.com/google/btree/@v/v1.1.2.info"
-    },
-    "go/proxy-info/github.com/jonboulle/clockwork/@v/v0.5.0.info": {
-      "bytes": 195,
-      "kind": "go-proxy-info",
-      "proxyPath": "github.com/jonboulle/clockwork/@v/v0.5.0.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "05c043db3b56066b10605dbea617b2d0a831f6ff0edc4d242afab2e0f66d9546",
-      "url": "https://proxy.golang.org/github.com/jonboulle/clockwork/@v/v0.5.0.info"
-    },
-    "go/proxy-info/github.com/ncruces/go-sqlite3/@v/v0.30.0.info": {
-      "bytes": 196,
-      "kind": "go-proxy-info",
-      "proxyPath": "github.com/ncruces/go-sqlite3/@v/v0.30.0.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "14c3d0b5e0aef32d6a2b2a0085768dfaa11ba859b0b5777b9a8e7ea8d8bf14c9",
-      "url": "https://proxy.golang.org/github.com/ncruces/go-sqlite3/@v/v0.30.0.info"
-    },
-    "go/proxy-info/github.com/ncruces/julianday/@v/v1.0.0.info": {
-      "bytes": 193,
-      "kind": "go-proxy-info",
-      "proxyPath": "github.com/ncruces/julianday/@v/v1.0.0.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "ce8f9a5f2cd21566558821254b64878a3a238c2f062c9ec0fc1fd677b8c66f28",
-      "url": "https://proxy.golang.org/github.com/ncruces/julianday/@v/v1.0.0.info"
-    },
-    "go/proxy-info/github.com/russellhaering/goxmldsig/@v/v1.6.1.info": {
-      "bytes": 200,
-      "kind": "go-proxy-info",
-      "proxyPath": "github.com/russellhaering/goxmldsig/@v/v1.6.1.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "be568506d36b34c7ecb2c34c0804a2fdf5bdb9ac63426e36648ba3c881fb9de3",
-      "url": "https://proxy.golang.org/github.com/russellhaering/goxmldsig/@v/v1.6.1.info"
-    },
-    "go/proxy-info/github.com/tetratelabs/wazero/@v/v1.9.0.info": {
-      "bytes": 194,
-      "kind": "go-proxy-info",
-      "proxyPath": "github.com/tetratelabs/wazero/@v/v1.9.0.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "00cdad262c802bde4237b75a4966eebd32314b5f75cc9b614e00b8312c22cbb7",
-      "url": "https://proxy.golang.org/github.com/tetratelabs/wazero/@v/v1.9.0.info"
-    },
-    "go/proxy-info/go.yaml.in/yaml/v3/@v/v3.0.6.info": {
-      "bytes": 188,
-      "kind": "go-proxy-info",
-      "proxyPath": "go.yaml.in/yaml/v3/@v/v3.0.6.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "415aec5289690be5763cc1de6ca82d7a67c36d3838d9cbc5c394709b6fa7e436",
-      "url": "https://proxy.golang.org/go.yaml.in/yaml/v3/@v/v3.0.6.info"
-    },
-    "go/proxy-info/golang.org/x/crypto/@v/v0.55.0.info": {
-      "bytes": 193,
-      "kind": "go-proxy-info",
-      "proxyPath": "golang.org/x/crypto/@v/v0.55.0.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "0d9e60eabe2e015585684bc89f7f93626ae793dc6433509bed37d6f1010f293f",
-      "url": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.55.0.info"
-    },
-    "go/proxy-info/golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.info": {
-      "bytes": 191,
-      "kind": "go-proxy-info",
-      "proxyPath": "golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "648c4fb62d1ad8002d0ceb6bc7a0f9333320b96c2c62412083900e98c9a65e1c",
-      "url": "https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.info"
-    },
-    "go/proxy-info/golang.org/x/sys/@v/v0.47.0.info": {
-      "bytes": 190,
-      "kind": "go-proxy-info",
-      "proxyPath": "golang.org/x/sys/@v/v0.47.0.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "2f567627966f180616deee8874e9547fe34b2271f17ce14901979890510fc959",
-      "url": "https://proxy.golang.org/golang.org/x/sys/@v/v0.47.0.info"
-    },
-    "go/proxy-info/golang.org/x/time/@v/v0.15.0.info": {
-      "bytes": 191,
-      "kind": "go-proxy-info",
-      "proxyPath": "golang.org/x/time/@v/v0.15.0.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "89fe02bf3456a353438b3d1c84f7b2d3cb8aaadf5bd7ab81ddd530b52c8838b2",
-      "url": "https://proxy.golang.org/golang.org/x/time/@v/v0.15.0.info"
-    },
-    "go/proxy-info/gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.info": {
-      "bytes": 192,
-      "kind": "go-proxy-info",
-      "proxyPath": "gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.info",
-      "replayGroup": "go-16-linked",
-      "sha256": "0a505c0ff41541109b5e69aff433e993713c411fe3d1e2f35e5479bf4b87d3a3",
-      "url": "https://proxy.golang.org/gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.info"
     },
     "go/runtime/go1.26.12.src.tar.gz": {
       "bytes": 34253464,
