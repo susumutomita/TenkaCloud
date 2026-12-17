@@ -3,11 +3,11 @@
 # No deploy/login/publish. Never add publishing secrets to this job.
 set -euo pipefail
 umask 077
-noble=()
-if [[ "$#" -eq 10 && "$9" == --noble-gpgv ]]; then
-  noble=(--noble-gpgv "$(realpath -- "${10}")")
+verifier=()
+if [[ "$#" -eq 10 && ("$9" == --noble-gpgv || "$9" == --jammy-gpgv) ]]; then
+  verifier=("$9" "$(realpath -- "${10}")")
 elif [[ "$#" -ne 8 ]]; then
-  echo 'usage: measure-ubuntu-source-only.sh QA_DISK_DIR ROUTED_GAME_DIR TESTED_RUNTIME_DIR BUILD_INPUT_DIR PRODUCT_DIR QA_PRODUCT_SHA QA_PRODUCT_TREE SIMULATOR_DIR [--noble-gpgv PATH]' >&2
+  echo 'usage: measure-ubuntu-source-only.sh QA_DISK_DIR ROUTED_GAME_DIR TESTED_RUNTIME_DIR BUILD_INPUT_DIR PRODUCT_DIR QA_PRODUCT_SHA QA_PRODUCT_TREE SIMULATOR_DIR [--noble-gpgv PATH | --jammy-gpgv PATH]' >&2
   exit 2
 fi
 [[ ${CI:-false} == true && ${RUNNER_OS:-} == Linux && -n ${RUNNER_TEMP:-} ]]
@@ -37,21 +37,24 @@ clean=(env -i "PATH=$PATH" "HOME=$WORK/home" LC_ALL=C TZ=UTC GOTOOLCHAIN=local G
 [[ $("${clean[@]}" git -C "$SIM" rev-parse HEAD) = "$SIM_COMMIT" ]]
 [[ $("${clean[@]}" git -C "$SIM" rev-parse HEAD^{tree}) = "$SIM_TREE" ]]
 
-pin=3651b4da797b7d05b9cb7a1892b850d02e011da1c43e0c3e6fa511eeced26cb4
+pin=ab64c39f32712058c6fc79df6903cc8217491d8c5d84d7bf34063fc3cd8c8519
 "${clean[@]}" python3 -B "$KIT/pack_handoff.py" --manifest-sha256 "$pin" \
-  | grep -F '27157ef951cbf0b33507e732d865c621e086c77adfb10ec8cc8a7638fc8968a4' >/dev/null
+  | grep -F '9b0fd73c81ced1eee81b763c3c7f2fdb2cbd2a42c4358885ab3a60f181da8d7f' >/dev/null
 printf '%s  %s\n' b8a127b0cdbc1e59935174cdb6f087fd27ea2f01eeb1e2ab27a9e055b5e743a2 \
   "$KIT/linked-sqlite-and-npm-sources-addendum.json" | sha256sum -c -
 
 "${clean[@]}" python3 -B - "$QA" "$GAME" "$RUNTIME" "$BUILD" "$KIT" "$QA_COMMIT" "$SIM_COMMIT" "$SIM" \
-  "$WORK/runtime-inputs.json" <<'PY'
+  "$WORK/runtime-inputs.json" "${verifier[0]:-}" <<'PY'
 from pathlib import Path
-import hashlib,json,mmap,re,stat,subprocess,sys
+import hashlib,json,mmap,os,re,stat,subprocess,sys
 
 q,g,r,b,k=map(Path,sys.argv[1:6])
 p_sha,sim_sha=sys.argv[6:8]
 sim=Path(sys.argv[8])
 out=Path(sys.argv[9])
+jammy=sys.argv[10]=="--jammy-gpgv"
+sys.path.insert(0,str(k)) # pack_handoff verified the exact helper bytes above.
+from verify_debian_release_gpgv import sha256_stream
 h=re.compile(r"[a-f0-9]{64}")
 def need(ok,message):
     if not ok: raise SystemExit(message)
@@ -59,7 +62,7 @@ def regular(p):
     need(p.resolve()==p and stat.S_ISREG(p.lstat().st_mode),f"Expected regular path: {p.name}")
     return p
 def sha(p):
-    with regular(p).open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+    with regular(p).open("rb") as f:return sha256_stream(f,os.fstat(f.fileno()).st_size)
 def small(p,limit=256*1024):
     need(regular(p).stat().st_size<=limit,f"Unexpected metadata length: {p.name}")
     return p.read_bytes()
@@ -93,6 +96,10 @@ join_parts(g/"arm64-parts",disk_map["hashes"],".part",disk["bytes"],disk["sha256
 blob=small(r/"arm64-assets.json")
 manifest=json.loads(blob)
 pin={"bytes":len(blob),"sha256":hashlib.sha256(blob).hexdigest()}
+if jammy:
+    need((disk["bytes"],disk["sha256"])==(112340992,"1ad01b3ef9d310ad603b8d8e4165c8a798ab98c43b3c3b21e16ea886fffee16e") and
+         (pin["bytes"],pin["sha256"])==(2755,"bc0ac6c58c205104f957ceea9ba5ac02bb7f8f21fa0ce5e9e1152eb31c91871a"),
+         "Jammy lane is not the exact browser-proven disk and payload")
 expected=("export const manifestPin = "+json.dumps(pin,separators=(",",":"))+";\n").encode()
 need(small(r/"runtime-pin.mjs")==expected,"Untested runtime selector pin")
 names={"simulator","guest-seed","console-op","starter-controller.py","zip-arm64",
@@ -167,15 +174,17 @@ notice_sha="$(sha256sum "$WORK/notices/$NOTICE" | cut -d ' ' -f1)"
 "${clean[@]}" python3 -B "$KIT/assemble_debian.py" \
   --runtime "$RUNTIME" --simulator "$SIM" --simulator-tree "$SIM_TREE" \
   --debian-keyring-dir "$WORK/guest/usr/share/keyrings" --guest-notice-sha256 "$notice_sha" \
-  "${noble[@]}" --output "$WORK/external-inputs.tar" >"$WORK/external-inputs.receipt.json"
+  "${verifier[@]}" --output "$WORK/external-inputs.tar" >"$WORK/external-inputs.receipt.json"
 
-"${clean[@]}" python3 -B - "$WORK" "$notice_sha" <<'PY'
+"${clean[@]}" python3 -B - "$WORK" "$notice_sha" "$KIT" <<'PY'
 from pathlib import Path
 import hashlib,json,sys
+sys.path.insert(0,sys.argv[3])
+from verify_debian_release_gpgv import sha256_stream
 w=Path(sys.argv[1])
 p=w/"external-inputs.tar"
 v=json.loads((w/"external-inputs.receipt.json").read_text())
-with p.open("rb") as f: sha=hashlib.file_digest(f,"sha256").hexdigest()
+with p.open("rb") as f: sha=sha256_stream(f,854568960)
 n=p.stat().st_size
 assert v["profile"]=="debian-awscli-2.23.6-1-arm64" and v["files"]==556 and v["sha256"]==sha and v["bytes"]==n
 assert v["releaseReady"] is False and n<=854568960  # independent bound, including <=8 MiB notice and tar round-up

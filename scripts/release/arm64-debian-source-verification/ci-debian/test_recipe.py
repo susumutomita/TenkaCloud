@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import assemble_debian as entry
 from guest_notices import check_dpkg, readpath
-from source_pins import (_noble_gpgv_cleartext, canonical, checked_index, descriptor_check, digest,
+from source_pins import (_jammy_gpgv_cleartext, _noble_gpgv_cleartext, canonical, checked_index, descriptor_check, digest,
                          package_plan, poolpath, validate_metadata)
 
 
@@ -170,6 +170,36 @@ class DebianMaterials(unittest.TestCase):
             self.assertEqual(_noble_gpgv_cleartext(raw, keys, exe),"verified")
             verify_installed.assert_called_once_with(raw, keys, gpgv=exe,
                 expected_binary_sha256="aa64c9711950d5f6fe3bbc7aecb0fb661e7f57b255939991eb541e0346e2ae25")
+
+    def test_jammy_selection_is_explicit_and_never_falls_back(self):
+        fixtures = {"InRelease": b"immutable signed release", "Sources.xz": b"sources", "Packages.xz": b"packages"}
+        pins = {k: {"bytes": len(v), "sha256": digest(v)} for k,v in fixtures.items()}
+        exe = Path("/runner/gpgv")
+        keys = Path("/guest/keys")
+        with patch("source_pins.INDEX", pins), patch("source_pins.validate_metadata") as checked,                 patch("source_pins._sqv_cleartext") as sqv, patch("source_pins._noble_gpgv_cleartext") as noble,                 patch("source_pins._jammy_gpgv_cleartext", return_value="jammy-verified") as jammy:
+            def call(**kw):
+                return checked_index(lambda name, _:fixtures[name],self.lock,keys,**kw)
+            self.assertEqual(call(jammy_gpgv=exe), fixtures)
+            jammy.assert_called_once_with(fixtures["InRelease"],keys,exe)
+            checked.assert_called_once_with(self.lock,"jammy-verified",fixtures["Sources.xz"],fixtures["Packages.xz"])
+            jammy.side_effect = ValueError("Jammy verification failed")
+            with self.assertRaisesRegex(ValueError,"Jammy verification failed"):
+                call(jammy_gpgv=exe)
+            with self.assertRaisesRegex(ValueError,"at most one"):
+                call(jammy_gpgv=exe,noble_gpgv=exe)
+            sqv.assert_not_called()
+            noble.assert_not_called()
+
+    def test_jammy_requires_its_own_host_exact_binary_and_banner(self):
+        raw,keys,exe = b"fixture",Path("/guest/keys"),Path("/runner/gpgv")
+        with patch("source_pins._jammy_arm64",return_value=False),                 patch("verify_debian_release_gpgv.verified_cleartext") as verify_installed:
+            with self.assertRaisesRegex(ValueError,"requires Ubuntu 22.04 ARM64"):
+                _jammy_gpgv_cleartext(raw,keys,exe)
+            verify_installed.assert_not_called()
+        with patch("source_pins._jammy_arm64",return_value=True),                 patch("verify_debian_release_gpgv.verified_cleartext",return_value="verified") as verify_installed:
+            self.assertEqual(_jammy_gpgv_cleartext(raw,keys,exe),"verified")
+            verify_installed.assert_called_once_with(raw,keys,gpgv=exe,expected_banner="gpgv (GnuPG) 2.2.27",
+                expected_binary_sha256="e8bad70745029fb1e2dc7edfa98cfd68bd6b551e14b1920fbb3d5efeffc01722")
 
     def test_strict_pool_url(self):
         url = self.lock["candidate"]["awscli"]["url"]

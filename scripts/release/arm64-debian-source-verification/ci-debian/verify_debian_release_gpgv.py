@@ -43,16 +43,27 @@ EXACT_VALID_STATUS = {
     ("B8E5F13176D2A7A75220028078DBA3BC47EF2265","2026-09-12","1789199779","0","4","0","1","8","01","04B54C3CDCA79751B16BC6B5225629DF75B188BD"),
     ("41587F7DB8C774BCCF131416762F67A0B2C39DE4","2026-09-12","1789199867","0","4","0","22","8","01","41587F7DB8C774BCCF131416762F67A0B2C39DE4"),
 }
-# These upstream CLI versions were independently tested. Ubuntu patch updates
-# with the same upstream version are not downgrades, but the exact selected
-# ARM64 binary still needs a protected-runner smoke and an immutable receipt.
-COMPATIBLE_BANNERS = {
-    "gpgv (GnuPG) 2.4.4",
-}
+# Caller selects a reviewed executable hash and exactly one expected banner.
+NOBLE_BANNER = "gpgv (GnuPG) 2.4.4"
+JAMMY_BANNER = "gpgv (GnuPG) 2.2.27"
 
 
 def sha(raw):
     return hashlib.sha256(raw).hexdigest()
+
+
+def sha256_stream(file, max_bytes):
+    """One MiB buffer and an explicit read ceiling; works on Python 3.10."""
+    h = hashlib.sha256()
+    remaining = max_bytes
+    while True:
+        block = file.read(min(1 << 20, remaining + 1))
+        if not block:
+            return h.hexdigest()
+        remaining -= len(block)
+        if remaining < 0:
+            raise ValueError("SHA-256 input exceeds its fixed byte ceiling")
+        h.update(block)
 
 
 def probe_status(result):
@@ -85,14 +96,15 @@ def probe_status(result):
     return payload.decode("utf-8")
 
 
-def verified_cleartext(raw, keydir, *, expected_binary_sha256, gpgv=Path("/usr/bin/gpgv")):
+def verified_cleartext(raw, keydir, *, expected_binary_sha256,
+                       gpgv=Path("/usr/bin/gpgv"), expected_banner=NOBLE_BANNER):
     """Consume only pinned archive metadata and trusted public keyring bytes."""
     if (len(raw),sha(raw)) != (RELEASE_SIZE,RELEASE_SHA256):
         raise ValueError("Wrong Debian InRelease")
     gpgv = gpgv.resolve(strict=True)
     with gpgv.open("rb") as exe:
         if not re.fullmatch(r"[a-f0-9]{64}", expected_binary_sha256) or \
-                hashlib.file_digest(exe, "sha256").hexdigest() != expected_binary_sha256:
+                sha256_stream(exe, 1 << 20) != expected_binary_sha256:
             raise ValueError("Unexpected exact gpgv executable")
     with tempfile.TemporaryDirectory(prefix="restricted-debian-gpgv-") as temp:
         home=Path(temp)
@@ -101,7 +113,8 @@ def verified_cleartext(raw, keydir, *, expected_binary_sha256, gpgv=Path("/usr/b
         cmd=[str(gpgv),"--homedir",str(home),"--status-fd","2","--output","-"]
         env={"PATH":"/usr/bin:/bin","HOME":str(home),"LC_ALL":"C","TZ":"UTC","GNUPGHOME":str(home)}
         banner=subprocess.run([str(gpgv),"--version"],env=env,capture_output=True,check=True,timeout=10)
-        if banner.stdout.decode().splitlines()[0] not in COMPATIBLE_BANNERS:
+        if (expected_banner not in {NOBLE_BANNER, JAMMY_BANNER} or
+                banner.stdout.decode().splitlines()[:1] != [expected_banner]):
             raise ValueError("Unreviewed gpgv CLI version")
         for n,(_,want) in KEYS.items():
             with (keydir/n).open("rb") as source:
@@ -121,10 +134,12 @@ def main():
     p.add_argument("--keyring-dir",type=Path,required=True)
     p.add_argument("--gpgv",type=Path,default=Path("/usr/bin/gpgv"))
     p.add_argument("--gpgv-sha256",required=True)
+    p.add_argument("--jammy", action="store_true", help="Smoke test the pinned Jammy 2.2.27 version explicitly")
     a=p.parse_args()
     with a.inrelease.open("rb") as f:
         body=verified_cleartext(f.read(RELEASE_SIZE+1),a.keyring_dir,gpgv=a.gpgv,
-                                expected_binary_sha256=a.gpgv_sha256)
+                                expected_binary_sha256=a.gpgv_sha256,
+                                expected_banner=JAMMY_BANNER if a.jammy else NOBLE_BANNER)
     print(json.dumps({"scope":"exact Debian source archive metadata only","verifier":"gpgv",
                       "binarySha256":a.gpgv_sha256,"primaryFingerprints":sorted(v[0] for v in KEYS.values()),
                       "payloadSha256":sha(body.encode("utf-8")),"releaseReady":False},sort_keys=True))

@@ -1,4 +1,5 @@
 """Small offline status/normalization fixtures; native compatibility smoke is separate."""
+import io
 import types
 import unittest
 from unittest.mock import patch
@@ -41,6 +42,17 @@ class GpgvPolicy(unittest.TestCase):
         for kind in ("BADSIG","NO_PUBKEY","EXPKEYSIG","REVKEYSIG","KEYREVOKED"):
             with self.assertRaisesRegex(ValueError,kind):
                 v.probe_status(self.result(rows+[(kind,"1")]))
+
+    def test_sha256_portable_stream_ceiling_and_chunks(self):
+        class BoundedRead(io.BytesIO):
+            def read(self, size=-1):
+                assert 0 < size <= 1 << 20
+                return super().read(size)
+        payload = bytes(range(256)) * 8193
+        self.assertEqual(v.sha256_stream(BoundedRead(payload),len(payload)),v.sha(payload))
+        self.assertEqual(v.sha256_stream(BoundedRead(b""),0),v.sha(b""))
+        with self.assertRaisesRegex(ValueError,"fixed byte ceiling"):
+            v.sha256_stream(BoundedRead(payload),len(payload)-1)
 
     def test_tampered_release_rejected_before_invoking_gpgv(self):
         with patch.object(v.subprocess,"run") as invoke:

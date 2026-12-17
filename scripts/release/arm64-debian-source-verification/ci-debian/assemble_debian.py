@@ -6,7 +6,6 @@ For a real candidate, see README.md. This tool never approves/publishes a releas
 """
 import argparse
 import contextlib
-from hashlib import file_digest
 from pathlib import Path
 import json
 import os
@@ -19,8 +18,10 @@ sys.dont_write_bytecode = True
 import core
 from core import add, git, verify
 from normalize import MIB, require
-from source_pins import (BASE_IMAGE, INDEX, LOCK_FILE, LOCK_HASH, NOBLE_GPGV_ARM64_SHA256, PROFILE, SIMULATOR, SIMULATOR_TREE, SNAPSHOT,
+from source_pins import (BASE_IMAGE, INDEX, JAMMY_GPGV_ARM64_SHA256, LOCK_FILE, LOCK_HASH,
+                         NOBLE_GPGV_ARM64_SHA256, PROFILE, SIMULATOR, SIMULATOR_TREE, SNAPSHOT,
                          TOOL_PINS, UNKERNEL, canonical, checked_index, descriptor_check, digest, load_lock, poolpath)
+from verify_debian_release_gpgv import sha256_stream
 
 HERE = Path(__file__).resolve().parent
 REVIEW = HERE.parent
@@ -142,8 +143,11 @@ def run():
     p.add_argument("--simulator-tree")
     p.add_argument("--debian-keyring-dir", type=Path, default=Path("/usr/share/keyrings"))
     p.add_argument("--guest-notice-sha256")
-    p.add_argument("--noble-gpgv", type=Path,
-                   help="Explicitly select the exact reviewed Ubuntu 24.04 ARM64 gpgv binary (default: sqv)")
+    selection = p.add_mutually_exclusive_group()
+    selection.add_argument("--noble-gpgv", type=Path,
+                           help="Select the exact reviewed Ubuntu 24.04 ARM64 gpgv binary (default: sqv)")
+    selection.add_argument("--jammy-gpgv", type=Path,
+                           help="Select the exact reviewed Ubuntu 22.04 ARM64 gpgv binary (default: sqv)")
     p.add_argument("--output", type=Path, help="New external-only tar; omission streams checksum with no output file")
     args = p.parse_args()
     base_lock = inputs()
@@ -157,9 +161,13 @@ def run():
     require(notice.is_file() and not notice.is_symlink() and 1 <= notice.stat().st_size <= 8*MIB,
             "Expected bounded notice generated from the exact candidate guest")
     notice = verify(NOTICE, notice.read_bytes(), {"bytes": notice.stat().st_size, "sha256": args.guest_notice_sha256})
-    metadata = checked_index(core.upstream, base_lock[1], args.debian_keyring_dir, noble_gpgv=args.noble_gpgv)
-    verifier = ({"name": "sqv"} if args.noble_gpgv is None else
-                {"name": "noble-arm64-gpgv", "binarySha256": NOBLE_GPGV_ARM64_SHA256})
+    metadata = checked_index(core.upstream, base_lock[1], args.debian_keyring_dir,
+                             noble_gpgv=args.noble_gpgv, jammy_gpgv=args.jammy_gpgv)
+    verifier = {"name": "sqv"}
+    if args.noble_gpgv is not None:
+        verifier = {"name": "noble-arm64-gpgv", "binarySha256": NOBLE_GPGV_ARM64_SHA256}
+    elif args.jammy_gpgv is not None:
+        verifier = {"name": "jammy-arm64-gpgv", "binarySha256": JAMMY_GPGV_ARM64_SHA256}
 
     # Stage inside the chosen output directory; only link the previously validated
     # new file into place. A failed run never creates a misleading output.
@@ -176,7 +184,7 @@ def run():
                        "files": files, "bytes": sink.n, "sha256": sink.sha.hexdigest(), "metadataVerifier": verifier}
         if path is not None:
             with path.open("rb") as check:
-                require(file_digest(check, "sha256").hexdigest() == receipt["sha256"], "Archive output mismatch")
+                require(sha256_stream(check, receipt["bytes"]) == receipt["sha256"], "Archive output mismatch")
             os.link(path, args.output)
         print(json.dumps(receipt))
 

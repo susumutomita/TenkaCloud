@@ -1,0 +1,262 @@
+{
+  "amd64CryptoProof": {
+    "banner": "gpgv (GnuPG) 2.2.27",
+    "exit": 0,
+    "negative": {
+      "debian-archive-bookworm-automatic.pgp": {
+        "exit": 2,
+        "primaries": [
+          "04B54C3CDCA79751B16BC6B5225629DF75B188BD",
+          "41587F7DB8C774BCCF131416762F67A0B2C39DE4"
+        ]
+      },
+      "debian-archive-trixie-automatic.pgp": {
+        "exit": 2,
+        "primaries": [
+          "B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8",
+          "41587F7DB8C774BCCF131416762F67A0B2C39DE4"
+        ]
+      },
+      "debian-archive-trixie-stable.pgp": {
+        "exit": 2,
+        "primaries": [
+          "B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8",
+          "04B54C3CDCA79751B16BC6B5225629DF75B188BD"
+        ]
+      },
+      "tamperedSignedBody": {
+        "exit": 1,
+        "primaries": []
+      }
+    },
+    "rawBytes": 138612,
+    "rawSha256": "ed56aac47e7911e65ee63aae8d67e29f20e023f840e49f8ed037043a33de138a",
+    "sameAfterOneTerminalLF": true,
+    "sqvBytes": 138611,
+    "sqvSha256": "8604eb6fba4e103b48f029f4d945e8c96d07a418b663de8386617d0b78bd3bcf",
+    "validsig": [
+      [
+        "VALIDSIG",
+        "4CB50190207B4758A3F73A796ED0E7B82643E131",
+        "2026-09-12",
+        "1789199778",
+        "0",
+        "4",
+        "0",
+        "1",
+        "8",
+        "01",
+        "B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8"
+      ],
+      [
+        "VALIDSIG",
+        "B8E5F13176D2A7A75220028078DBA3BC47EF2265",
+        "2026-09-12",
+        "1789199779",
+        "0",
+        "4",
+        "0",
+        "1",
+        "8",
+        "01",
+        "04B54C3CDCA79751B16BC6B5225629DF75B188BD"
+      ],
+      [
+        "VALIDSIG",
+        "41587F7DB8C774BCCF131416762F67A0B2C39DE4",
+        "2026-09-12",
+        "1789199867",
+        "0",
+        "4",
+        "0",
+        "22",
+        "8",
+        "01",
+        "41587F7DB8C774BCCF131416762F67A0B2C39DE4"
+      ]
+    ]
+  },
+  "debianInRelease": {
+    "bytes": 140421,
+    "sha256": "0584fba32e13e0ab8285fb16c27adea1ec03a73669c18702821094fd6ca86675",
+    "snapshot": "20261116T000000Z"
+  },
+  "exactBrowserProvenJammy": {
+    "diskBytes": 112340992,
+    "diskSha256": "1ad01b3ef9d310ad603b8d8e4165c8a798ab98c43b3c3b21e16ea886fffee16e",
+    "run": 49976248607,
+    "runtimeManifestBytes": 2755,
+    "runtimeManifestSha256": "bc0ac6c58c205104f957ceea9ba5ac02bb7f8f21fa0ce5e9e1152eb31c91871a",
+    "workflowHead": "a1a45b4d6ac2c5be14065f854be80dff30bcc31c"
+  },
+  "executedPython": {
+    "architecture": "amd64",
+    "binarySha256": "badbe6a9bedb0a7c3ac0effa50119a7b55c20437fb921c67f871052f5d6467b9",
+    "officialDebsIndividuallyVerifiedAndOnlyExtracted": true,
+    "version": "3.10.12-1~22.04.19"
+  },
+  "gap": "Exact native Jammy ARM64 verifier smoke, generated notice staged and source-only materialization for exact browser-proven disk still required. Not a redistribution/release decision.",
+  "scope": "source-only verifier preparation; no installation, hosted ARM64 execution, build, release or remote writes",
+  "ubuntuPackages": {
+    "amd64": {
+      "archiveSigningFingerprint": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+      "gpgv": {
+        "Architecture": "amd64",
+        "Depends": "libbz2-1.0, libc6 (>= 2.34), libgcrypt20 (>= 1.9.0), libgpg-error0 (>= 1.42), zlib1g (>= 1:1.1.4)",
+        "Filename": "pool/main/g/gnupg2/gpgv_2.2.27-3ubuntu2.5_amd64.deb",
+        "Package": "gpgv",
+        "SHA256": "9eae9cfdadad7a40d654f81e39102c401fcd4845b9ccd2af1d111c770025d566",
+        "Size": "137170",
+        "Source": "gnupg2",
+        "Version": "2.2.27-3ubuntu2.5",
+        "binaryBytes": 277544,
+        "binarySha256": "c1bd4addb6df50d8bc010c5fc3550f5b5d2c11063cee1d37587f9b3391815a68",
+        "glibcSymbols": [
+          "GLIBC_2.2.5",
+          "GLIBC_2.3",
+          "GLIBC_2.3.4",
+          "GLIBC_2.4",
+          "GLIBC_2.14",
+          "GLIBC_2.25",
+          "GLIBC_2.33",
+          "GLIBC_2.34"
+        ],
+        "loader": "/lib64/ld-linux-x86-64.so.2",
+        "neededLibs": [
+          "libz.so.1",
+          "libbz2.so.1.0",
+          "libgcrypt.so.20",
+          "libgpg-error.so.0",
+          "libc.so.6"
+        ],
+        "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gnupg2/gpgv_2.2.27-3ubuntu2.5_amd64.deb"
+      },
+      "inRelease": {
+        "bytes": 128927,
+        "date": "Thu, 17 Dec 2026 04:07:00 UTC",
+        "sha256": "da88e104d9e4241ab4a1b3586fcfe2270c0f33f4189ef3849c8e55cf3e7e81f0",
+        "url": "https://archive.ubuntu.com/ubuntu/dists/jammy-security/InRelease"
+      },
+      "packages": {
+        "bytes": 3834288,
+        "sha256": "d4dd69d097ec675032fc3c3d12c95c97dee628bccdf2d5f3a70f940cf986ba38",
+        "url": "https://archive.ubuntu.com/ubuntu/dists/jammy-security/main/binary-amd64/Packages.xz"
+      },
+      "python310ProofPackages": [
+        {
+          "Architecture": "amd64",
+          "Depends": "libc6 (>= 2.14), libssl3 (>= 3.0.0~~alpha1)",
+          "Filename": "pool/main/p/python3.10/libpython3.10-minimal_3.10.12-1~22.04.19_amd64.deb",
+          "Package": "libpython3.10-minimal",
+          "SHA256": "598ef8783e9923172f702ecc1ebe01500e210019f7256490e1f245f3dc3be0e7",
+          "Size": "817432",
+          "Source": "python3.10",
+          "Version": "3.10.12-1~22.04.19",
+          "url": "https://archive.ubuntu.com/ubuntu/pool/main/p/python3.10/libpython3.10-minimal_3.10.12-1~22.04.19_amd64.deb"
+        },
+        {
+          "Architecture": "amd64",
+          "Depends": "libpython3.10-minimal (= 3.10.12-1~22.04.19), media-types | mime-support, libbz2-1.0, libc6 (>= 2.34), libcrypt1 (>= 1:4.1.0), libdb5.3, libffi8 (>= 3.4), liblzma5 (>= 5.1.1alpha+20120614), libmpdec3, libncursesw6 (>= 6.1), libnsl2 (>= 1.0), libreadline8 (>= 7.0~beta), libsqlite3-0 (>= 3.14.0), libtinfo6 (>= 6), libtirpc3 (>= 1.0.2), libuuid1 (>= 2.20.1)",
+          "Filename": "pool/main/p/python3.10/libpython3.10-stdlib_3.10.12-1~22.04.19_amd64.deb",
+          "Package": "libpython3.10-stdlib",
+          "SHA256": "1bcd40f2884d10edec8e077bdc2d3c77cc3269c7a8dcfbe195832f6bc11aca0c",
+          "Size": "1850530",
+          "Source": "python3.10",
+          "Version": "3.10.12-1~22.04.19",
+          "url": "https://archive.ubuntu.com/ubuntu/pool/main/p/python3.10/libpython3.10-stdlib_3.10.12-1~22.04.19_amd64.deb"
+        },
+        {
+          "Architecture": "amd64",
+          "Depends": "libpython3.10-minimal (= 3.10.12-1~22.04.19), libexpat1 (>= 2.4.7-1ubuntu0.12), zlib1g (>= 1:1.2.0)",
+          "Filename": "pool/main/p/python3.10/python3.10-minimal_3.10.12-1~22.04.19_amd64.deb",
+          "Package": "python3.10-minimal",
+          "Pre-Depends": "libc6 (>= 2.35)",
+          "SHA256": "15449f2fcfc4f051c0f30f25856878df4c3e1c6dbbdc6d7d249da2f57ad92bd2",
+          "Size": "2269532",
+          "Source": "python3.10",
+          "Version": "3.10.12-1~22.04.19",
+          "url": "https://archive.ubuntu.com/ubuntu/pool/main/p/python3.10/python3.10-minimal_3.10.12-1~22.04.19_amd64.deb"
+        }
+      ]
+    },
+    "arm64": {
+      "archiveSigningFingerprint": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+      "gpgv": {
+        "Architecture": "arm64",
+        "Depends": "libbz2-1.0, libc6 (>= 2.34), libgcrypt20 (>= 1.9.0), libgpg-error0 (>= 1.42), zlib1g (>= 1:1.1.4)",
+        "Filename": "pool/main/g/gnupg2/gpgv_2.2.27-3ubuntu2.5_arm64.deb",
+        "Package": "gpgv",
+        "SHA256": "ea4ec4e469d0c4e437f36b758b783d646c2a437e9c8713cebcd7e5f6ee97d5f4",
+        "Size": "133778",
+        "Source": "gnupg2",
+        "Version": "2.2.27-3ubuntu2.5",
+        "binaryBytes": 264968,
+        "binarySha256": "e8bad70745029fb1e2dc7edfa98cfd68bd6b551e14b1920fbb3d5efeffc01722",
+        "glibcSymbols": [
+          "GLIBC_2.17",
+          "GLIBC_2.25",
+          "GLIBC_2.33",
+          "GLIBC_2.34"
+        ],
+        "loader": "/lib/ld-linux-aarch64.so.1",
+        "neededLibs": [
+          "libz.so.1",
+          "libbz2.so.1.0",
+          "libgcrypt.so.20",
+          "libgpg-error.so.0",
+          "libc.so.6",
+          "ld-linux-aarch64.so.1"
+        ],
+        "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/g/gnupg2/gpgv_2.2.27-3ubuntu2.5_arm64.deb"
+      },
+      "inRelease": {
+        "bytes": 128927,
+        "date": "Thu, 17 Dec 2026 04:07:00 UTC",
+        "sha256": "da88e104d9e4241ab4a1b3586fcfe2270c0f33f4189ef3849c8e55cf3e7e81f0",
+        "url": "https://ports.ubuntu.com/ubuntu-ports/dists/jammy-security/InRelease"
+      },
+      "packages": {
+        "bytes": 3700052,
+        "sha256": "8b72f352505b273893604d3ace04dd1807cd233240fc62c07fd1d9f0c0f650f0",
+        "url": "https://ports.ubuntu.com/ubuntu-ports/dists/jammy-security/main/binary-arm64/Packages.xz"
+      },
+      "python310ProofPackages": [
+        {
+          "Architecture": "arm64",
+          "Depends": "libc6 (>= 2.17), libssl3 (>= 3.0.0~~alpha1)",
+          "Filename": "pool/main/p/python3.10/libpython3.10-minimal_3.10.12-1~22.04.19_arm64.deb",
+          "Package": "libpython3.10-minimal",
+          "SHA256": "7225b7ddb1106c19db1a88d2c14131baf7704bd927e7d974a73a8c094a0af342",
+          "Size": "815490",
+          "Source": "python3.10",
+          "Version": "3.10.12-1~22.04.19",
+          "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/python3.10/libpython3.10-minimal_3.10.12-1~22.04.19_arm64.deb"
+        },
+        {
+          "Architecture": "arm64",
+          "Depends": "libpython3.10-minimal (= 3.10.12-1~22.04.19), media-types | mime-support, libbz2-1.0, libc6 (>= 2.34), libcrypt1 (>= 1:4.1.0), libdb5.3, libffi8 (>= 3.4), liblzma5 (>= 5.1.1alpha+20120614), libmpdec3, libncursesw6 (>= 6.1), libnsl2 (>= 1.0), libreadline8 (>= 7.0~beta), libsqlite3-0 (>= 3.14.0), libtinfo6 (>= 6), libtirpc3 (>= 1.0.2), libuuid1 (>= 2.20.1)",
+          "Filename": "pool/main/p/python3.10/libpython3.10-stdlib_3.10.12-1~22.04.19_arm64.deb",
+          "Package": "libpython3.10-stdlib",
+          "SHA256": "151b31895166f1555fc0f31926fcbbedb124d3996b7704a99dc49db780eb76d0",
+          "Size": "1848734",
+          "Source": "python3.10",
+          "Version": "3.10.12-1~22.04.19",
+          "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/python3.10/libpython3.10-stdlib_3.10.12-1~22.04.19_arm64.deb"
+        },
+        {
+          "Architecture": "arm64",
+          "Depends": "libpython3.10-minimal (= 3.10.12-1~22.04.19), libexpat1 (>= 2.4.7-1ubuntu0.12), zlib1g (>= 1:1.2.0)",
+          "Filename": "pool/main/p/python3.10/python3.10-minimal_3.10.12-1~22.04.19_arm64.deb",
+          "Package": "python3.10-minimal",
+          "Pre-Depends": "libc6 (>= 2.35)",
+          "SHA256": "ac02e4ce48307de2ba0fe0a823b6e3671d7168dbe7704383a57b804f05f7c556",
+          "Size": "2244650",
+          "Source": "python3.10",
+          "Version": "3.10.12-1~22.04.19",
+          "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/python3.10/python3.10-minimal_3.10.12-1~22.04.19_arm64.deb"
+        }
+      ]
+    }
+  },
+  "ubuntuPublicKeySha256": "85309b698b7bdac6f21de64aa1eaa998470bbd9c8c853ea274d0c27a95013210"
+}

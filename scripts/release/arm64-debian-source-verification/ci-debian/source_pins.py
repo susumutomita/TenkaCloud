@@ -20,6 +20,7 @@ LOCK_HASH = "4ced1fba7abe1dd5125883e8c62a372fd1802ad227c1aeb41d18f8a6685bdd2c"
 BASE_IMAGE = {"bytes": 77791232, "sha256": "15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78"}
 SNAPSHOT = "20261116T000000Z"
 NOBLE_GPGV_ARM64_SHA256 = "aa64c9711950d5f6fe3bbc7aecb0fb661e7f57b255939991eb541e0346e2ae25"
+JAMMY_GPGV_ARM64_SHA256 = "e8bad70745029fb1e2dc7edfa98cfd68bd6b551e14b1920fbb3d5efeffc01722"
 DEBIAN = "https://snapshot.debian.org/archive/debian/" + SNAPSHOT + "/"
 SIMULATOR = "3db2a08c04175af48f28bb7baeb2adcd7fea255f"
 SIMULATOR_TREE = "36eca85acd6bb6237a8ff640a86ae93ba404b8ef"
@@ -262,12 +263,20 @@ def _sqv_cleartext(raw, keydir):
     return release
 
 
-def _noble_arm64():
+def _ubuntu_arm64(version):
     if os.uname().sysname != "Linux" or os.uname().machine != "aarch64":
         return False
     tags = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines()
                 if line and not line.startswith("#") and "=" in line)
-    return tags.get("ID", "").strip('"') == "ubuntu" and tags.get("VERSION_ID", "").strip('"') == "24.04"
+    return tags.get("ID", "").strip('"') == "ubuntu" and tags.get("VERSION_ID", "").strip('"') == version
+
+
+def _noble_arm64():
+    return _ubuntu_arm64("24.04")
+
+
+def _jammy_arm64():
+    return _ubuntu_arm64("22.04")
 
 
 def _noble_gpgv_cleartext(raw, keydir, binary):
@@ -276,17 +285,27 @@ def _noble_gpgv_cleartext(raw, keydir, binary):
     return verified_cleartext(raw, keydir, gpgv=binary, expected_binary_sha256=NOBLE_GPGV_ARM64_SHA256)
 
 
-def checked_index(read, lock, keydir, *, noble_gpgv=None):
+def _jammy_gpgv_cleartext(raw, keydir, binary):
+    require(_jammy_arm64(), "The independently pinned gpgv requires Ubuntu 22.04 ARM64")
+    from verify_debian_release_gpgv import JAMMY_BANNER, verified_cleartext
+    return verified_cleartext(raw, keydir, gpgv=binary, expected_binary_sha256=JAMMY_GPGV_ARM64_SHA256,
+                              expected_banner=JAMMY_BANNER)
+
+
+def checked_index(read, lock, keydir, *, noble_gpgv=None, jammy_gpgv=None):
+    require(noble_gpgv is None or jammy_gpgv is None, "Select at most one explicit gpgv profile")
     artifacts = {}
     for name, pin in sorted(INDEX.items()):
         blob = read(name, pin)
         require((len(blob), digest(blob)) == (pin["bytes"], pin["sha256"]), "Metadata pin mismatch: " + name)
         artifacts[name] = blob
     # Do not change verifier when the selected verifier rejects.
-    if noble_gpgv is None:
-        release = _sqv_cleartext(artifacts["InRelease"], keydir)
-    else:
+    if noble_gpgv is not None:
         release = _noble_gpgv_cleartext(artifacts["InRelease"], keydir, noble_gpgv)
+    elif jammy_gpgv is not None:
+        release = _jammy_gpgv_cleartext(artifacts["InRelease"], keydir, jammy_gpgv)
+    else:
+        release = _sqv_cleartext(artifacts["InRelease"], keydir)
     validate_metadata(lock, release, artifacts["Sources.xz"], artifacts["Packages.xz"])
     return artifacts
 
