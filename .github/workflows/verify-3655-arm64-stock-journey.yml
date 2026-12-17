@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: susumutomita/TenkaCloudSimulator
-          ref: '95458a8981a794f621d82280cef97bc9902f5020'
+          ref: '3db2a08c04175af48f28bb7baeb2adcd7fea255f'
           path: simulator
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
@@ -32,9 +32,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C product rev-parse HEAD)" = 4bba8af9b94a61a4fa011ee2e9cc3d3db7705912
-          test "$(git -C product rev-parse 'HEAD^{tree}')" = d840b5bca6aa26b58557487d2456b3ab01fc78e1
-          test "$(git -C simulator rev-parse HEAD)" = 95458a8981a794f621d82280cef97bc9902f5020
-          test "$(git -C simulator rev-parse 'HEAD^{tree}')" = c227ee35af7f9970b72b0825a57fc9a357019cd3
+          test "$(git -C product rev-parse 'HEAD^{tree}')" = b384ff71a3b12ec14d7dd95e35f94ed306db2a3e
+          test "$(git -C simulator rev-parse HEAD)" = 3db2a08c04175af48f28bb7baeb2adcd7fea255f
+          test "$(git -C simulator rev-parse 'HEAD^{tree}')" = 36eca85acd6bb6237a8ff640a86ae93ba404b8ef
           base="$RUNNER_TEMP/cold-stock"
           mkdir -p "$base/input" "$base/vendor"
           (cd simulator; CGO_ENABLED=0 GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$base/input/simulator")
