@@ -30,6 +30,10 @@
 
 `CLOSURE-REVIEW.json` は `format: 1`、`scope: independent-arm64-profile-source-closure`、対象の `profile` と `target`、`baseRecipeReviewSha256`、上記の項目に対応する `slots` を持ちます。各項目には、実際に配布するファイルの `runtimeSubjects`、既存ソースアーカイブの `existingPacks`、追加ソースの `remainingMembers` と、`closure-evidence/` 以下に保管する `evidence` を記録します。出所や配布条件を確認したレビュー担当者が、項目ごとの `findings` に、判断と根拠、確認したソースの参照先を記載します。101 件に追加するファイルは、少なくとも 1 つの項目に紐づけます。コードは独立レビューの固定値、対象ファイルのバイト、ソースの参照、判断の記録を照合します。コード自体が配布条件を判断するわけではありません。
 
+復旧用の Python と、Simulator が使う Go の SQLite は別の入力です。Python は CPython 3.12.16、SQLite 3.54.1、WASI SDK 34.0 を使います。Go 側は `github.com/ncruces/go-sqlite3@v0.30.0`、SQLite 3.51.0、WASI SDK 27.0 を使います。両方が WASI を使っていても、互いの libc や SDK の出所にはできません。
+
+`recovery-wasi` では、`cpythonWasiSources` に Python の `identity` と外部ソースの `externalMembers` を記録します。外部アーカイブの全体ハッシュだけではなく、対象の 6 ファイルを取り出さずに照合します。`native-go-sqlite` では、`ncrucesWasiSources` に Go 側の `identity` と残りのソースの `remainingMembers` を記録します。各判断は、同じ側の具体的な素材を参照します。Python に追加の元データが必要な場合は `wasi/python/` に置き、Go 側の `wasi/source/` を代用しません。
+
 現在、この形式の実際のレビュー記録はありません。過去の記録に新しい名前を付けても代用できません。レビュー対象の資料が揃うまでは、この工程も未実行です。
 
 

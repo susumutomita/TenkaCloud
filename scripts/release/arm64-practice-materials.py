@@ -40,6 +40,73 @@ EVIDENCE_LIMIT = 64 * 1024
 ORIGINS = {"productCommit": PRODUCT[0], "productTree": PRODUCT[1],
            "simulatorCommit": SIMULATOR[0], "simulatorTree": SIMULATOR[1]}
 
+# CPython origin/artifacts are from Simulator #915 third_party/python.json
+# (blob 1347df04d4d88459d96f76f7b114b2b40521c850), also present at fallback 4e8a224.
+# The Go family is bound to the measured 101-input lock and exact native tuple.
+CPYTHON_WASI_IDENTITY = {
+    "family": "browser-cpython-wasi",
+    "python": "3.12.16",
+    "wasiSdk": "34.0",
+    "sqlite": "3.54.1",
+    "cpython": "2c2462afc5d978d31f3d073001fc202d269917ff",
+    "sqliteCommit": "57520227c95396ce39ba6ecaac8d475b78dd3964",
+    "wasiSdkCommit": "5a0bf653a1a06e1c18867567c5937006d3394a69",
+    "wasiLibcCommit": "2e6fb9d8ee0cdf9e431fbcabe8af3115de000a13",
+    "llvm": "895aa2c896ada719451be2e3673c83da8ddf1141"
+}
+NCRUCES_WASI_IDENTITY = {
+    "family": "ncruces-go-sqlite-wasi",
+    "module": "github.com/ncruces/go-sqlite3@v0.30.0",
+    "sqlite": "3.51.0",
+    "wasiSdk": "27.0",
+    "wasiSdkCommit": "fbdec30656d4099da5c7fd7e8275e4af777ca97e",
+    "wasiLibcCommit": "3f7eb4c7d6ede4dde3c4bffa6ed14e8d656fe93f",
+    "wasiDefinitionsCommit": "59cbe140561db52fc505555e859de884e0ee7f00",
+    "wasmSha256": "e0f1c0053503efb82c5e9df1ccfc4a7d6d5c51beac54b9ad9aed27e22e320a81"
+}
+CPYTHON_EXTERNAL = {
+    "upstream/cpython-2c2462afc5d978d31f3d073001fc202d269917ff.tar.gz": {
+        "bytes": 27821778,
+        "sha256": "0f0c7ecf175ce9bce5aee4e42f0462ee09dace53d9a6bade8e41234cbdbf0336"
+    },
+    "upstream/sqlite-57520227c95396ce39ba6ecaac8d475b78dd3964.tar.gz": {
+        "bytes": 13458547,
+        "sha256": "11e88a37e198edb4895357a160651017da0fe9cf83e4a988503e35d9bb2d97b8"
+    },
+    "upstream/wasi-sdk-5a0bf653a1a06e1c18867567c5937006d3394a69.tar.gz": {
+        "bytes": 48817,
+        "sha256": "172899bfe69bd163229091fc463dda25b6788fb068a9d0555e39d56866922c9b"
+    },
+    "upstream/wasi-libc-2e6fb9d8ee0cdf9e431fbcabe8af3115de000a13.tar.gz": {
+        "bytes": 2670964,
+        "sha256": "f25ccd526235f7b351f9b49451b75fdd8e23250b9ad8fc9f8f2a19f517a4892f"
+    },
+    "upstream/compiler-rt-895aa2c896ada719451be2e3673c83da8ddf1141.tar.gz": {
+        "bytes": 4687365,
+        "sha256": "557f1ebd0fd7e66a8ead07795382b2e8ba1a8735792557e553d94d15c93fa58f"
+    },
+    "upstream/browser-wasi-shim-0.4.2.tgz": {
+        "bytes": 31373,
+        "sha256": "9c0281520d0e99f027ec7c1c79b4036c0f8168ed9bf98aba19db4737a1333782"
+    }
+}
+CPYTHON_RUNTIME_SHA = {
+    "runtime/python.wasm.gz": "6e637be0e159d1430239aa86573c665bd142af43d571b238e6aa43496df5dd72",
+    "runtime/PYTHON-NOTICES.txt": "82dad663657a24338a4d4a450d75bc9b0743d99e6e9acdb515a45926145acc14",
+}
+NCRUCES_PAYLOAD_SHA = "bc0ac6c58c205104f957ceea9ba5ac02bb7f8f21fa0ce5e9e1152eb31c91871a"
+NCRUCES_REQUIRED = ('go/modules/github.com/ncruces/go-sqlite3@v0.30.0.zip', 'go/sqlite/sqlite-autoconf-3510000.tar.gz', 'wasi/source/wasi-definitions-59cbe140.tar.gz', 'wasi/source/wasi-libc-3f7eb4c7.tar.gz')
+WASI_EVIDENCE = {
+    "recovery-wasi": {
+        "linked-libc-and-generated-headers": ('external/upstream/wasi-sdk-5a0bf653a1a06e1c18867567c5937006d3394a69.tar.gz', 'external/upstream/wasi-libc-2e6fb9d8ee0cdf9e431fbcabe8af3115de000a13.tar.gz', 'external/upstream/compiler-rt-895aa2c896ada719451be2e3673c83da8ddf1141.tar.gz'),
+        "python-wasi-build-and-redistribution": ('external/upstream/cpython-2c2462afc5d978d31f3d073001fc202d269917ff.tar.gz', 'external/upstream/sqlite-57520227c95396ce39ba6ecaac8d475b78dd3964.tar.gz', 'external/upstream/browser-wasi-shim-0.4.2.tgz'),
+    },
+    "native-go-sqlite": {
+        "native-go-and-linked-sqlite-source": ('remaining/go/modules/github.com/ncruces/go-sqlite3@v0.30.0.zip', 'remaining/go/sqlite/sqlite-autoconf-3510000.tar.gz'),
+        "wasm-and-native-binary-build-replay": ('remaining/wasi/source/wasi-definitions-59cbe140.tar.gz', 'remaining/wasi/source/wasi-libc-3f7eb4c7.tar.gz'),
+    },
+}
+
 # Distinct linked/generated-material questions raised by the verified 101-input
 # manifest and the fixed Jammy release profile. Cite the actual related shipped
 # files and fixed source packs for each. Do not infer rights or closure from
@@ -62,7 +129,7 @@ SLOTS = {
         "subjects": ("runtime/python.wasm.gz", "runtime/python-files.json.gz", "runtime/PYTHON-NOTICES.txt",
                      "runtime/package/dist/wasi.js"),
         "packs": ("sources/external-inputs.tar", "sources/build-recipes.tar.gz"),
-        "remainingPrefixes": ("wasi/source/",),
+        "remainingPrefixes": (),
         "questions": ("linked-libc-and-generated-headers", "python-wasi-build-and-redistribution"),
     },
     "native-go-sqlite": {
@@ -261,6 +328,45 @@ def subject_pins(bom, names):
     return found
 
 
+def wasi_references(slot, record, remaining, subjects, known):
+    if slot == "recovery-wasi":
+        origin = record["cpythonWasiSources"]
+        keys(origin, {"identity", "externalMembers"}, "browser CPython WASI inputs")
+        require(origin["identity"] == CPYTHON_WASI_IDENTITY and origin["externalMembers"] == CPYTHON_EXTERNAL
+                and all(subjects[name]["sha256"] == digest for name, digest in CPYTHON_RUNTIME_SHA.items())
+                and all(name.startswith("wasi/python/") for name in remaining),
+                "Browser CPython needs its exact WASI SDK 34 sources and runtime, not Go SDK 27")
+        return {"external/" + name for name in CPYTHON_EXTERNAL}
+    if slot == "native-go-sqlite":
+        origin = record["ncrucesWasiSources"]
+        keys(origin, {"identity", "remainingMembers"}, "native ncruces WASI inputs")
+        require(all(name in known and name in remaining for name in NCRUCES_REQUIRED)
+                and origin["identity"] == NCRUCES_WASI_IDENTITY
+                and origin["remainingMembers"] == {name: known[name] for name in NCRUCES_REQUIRED}
+                and subjects["runtime/arm64-assets.json"]["sha256"] == NCRUCES_PAYLOAD_SHA,
+                "Native ncruces SQLite needs its own WASI SDK 27 sources and payload, not browser CPython")
+    return set()
+
+
+def verify_cpython_external(archive, expected=CPYTHON_EXTERNAL, member_count=556):
+    # The caller has already rehashed the full pinned external USTAR. Seek
+    # over unrelated members and hash only the six role-mapped CPython inputs.
+    found = set()
+    count = 0
+    with tarfile.open(fileobj=archive, mode="r:") as tar:
+        for entry in tar:
+            count += 1
+            require(count <= member_count and entry.isreg(), "Unexpected external source archive member")
+            if entry.name not in expected:
+                continue
+            row = expected[entry.name]
+            require(entry.name not in found and entry.size == row["bytes"], "Wrong CPython external source member")
+            with tar.extractfile(entry) as content:
+                release.verify_stream(content, row)
+            found.add(entry.name)
+    require(count == member_count and found == expected.keys(), "Missing mapped CPython external WASI source bytes")
+
+
 def remaining_closure(raw, plan, bom, rows, known):
     require(bridge.sha(raw) == plan["closureReviewSha256"],
             "No independently pinned exact-profile source closure review")
@@ -277,7 +383,8 @@ def remaining_closure(raw, plan, bom, rows, known):
     mapped = set()
     for name, rule in SLOTS.items():
         row = doc["slots"][name]
-        keys(row, {"runtimeSubjects", "existingPacks", "remainingMembers", "evidence"}, "profile source slot")
+        extra = {"recovery-wasi": {"cpythonWasiSources"}, "native-go-sqlite": {"ncrucesWasiSources"}}.get(name, set())
+        keys(row, {"runtimeSubjects", "existingPacks", "remainingMembers", "evidence"} | extra, "profile source slot")
         require(row["runtimeSubjects"] == subject_pins(bom, rule["subjects"])
                 and row["existingPacks"] == subject_pins(bom, rule["packs"]),
                 "Slot coverage is not grounded in the exact runtime and source pack bytes")
@@ -295,7 +402,8 @@ def remaining_closure(raw, plan, bom, rows, known):
         require(ev["member"] == evidence and rows.get(evidence) == pin,
                 "Required independent slot evidence is not retained in the exact source inventory")
         refs = set(row["existingPacks"]) | {"remaining/" + member for member in rem}
-        checks[evidence] = (name, set(rule["questions"]), refs)
+        refs.update(wasi_references(name, row, rem, row["runtimeSubjects"], known))
+        checks[evidence] = (name, set(rule["questions"]), refs, WASI_EVIDENCE.get(name, {}))
     require({path for path in rows if path.startswith("closure-evidence/")} == checks.keys(),
             "Unexpected closure evidence file")
     require(set(rows).difference(known, checks) <= mapped,
@@ -304,7 +412,7 @@ def remaining_closure(raw, plan, bom, rows, known):
 
 
 def check_slot_evidence(raw, check):
-    slot, questions, references = check
+    slot, questions, references, specific_refs = check
     doc = parse(raw)
     keys(doc, {"format", "scope", "profile", "slot", "findings"}, "slot evidence")
     require(type(doc["format"]) is int and doc["format"] == 1
@@ -312,11 +420,12 @@ def check_slot_evidence(raw, check):
             and doc["profile"] == candidate.PROFILE and doc["slot"] == slot,
             "Invalid independently reviewed slot evidence identity")
     keys(doc["findings"], questions, "required slot coverage questions")
-    for row in doc["findings"].values():
+    for question, row in doc["findings"].items():
         keys(row, {"decision", "materialRefs", "basis"}, "slot coverage finding")
         require(row["decision"] in {"covered-by-reviewed-materials", "covered-with-reviewed-build-only-exclusion"}
                 and type(row["materialRefs"]) is list and 0 < len(row["materialRefs"]) <= len(references)
                 and all(isinstance(value, str) and value in references for value in row["materialRefs"])
+                and set(specific_refs.get(question, ())) <= set(row["materialRefs"])
                 and type(row["basis"]) is str and 40 <= len(row["basis"].strip()) <= 2500,
                 "Source slot finding does not resolve the known gap with reviewed material references")
 
@@ -415,6 +524,9 @@ def assemble(raw, simulator, output, plan):
             candidate.regular(orig, row["bytes"])
             with orig.open("rb") as stream:
                 release.verify_stream(stream, row)
+                if name == "sources/external-inputs.tar":
+                    stream.seek(0)
+                    verify_cpython_external(stream)
             local = inputs / name
             local.parent.mkdir(parents=True, exist_ok=True)
             os.link(orig, local, follow_symlinks=False)

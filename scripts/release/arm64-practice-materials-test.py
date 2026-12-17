@@ -127,18 +127,32 @@ class Materializer(unittest.TestCase):
             subjects = {name: bom["files"].setdefault(name, pin(("TEST ONLY " + name).encode())) for name in rule["subjects"]}
             packs = {name: bom["files"].setdefault(name, pin(("TEST ONLY " + name).encode())) for name in rule["packs"]}
             names = [prefix + "test-fixture" for prefix in rule["remainingPrefixes"]]
+            if slot == "recovery-wasi":
+                for name, digest in m.CPYTHON_RUNTIME_SHA.items():
+                    subjects[name]["sha256"] = digest
+            if slot == "native-go-sqlite":
+                names.extend(m.NCRUCES_REQUIRED)
+                subjects["runtime/arm64-assets.json"]["sha256"] = m.NCRUCES_PAYLOAD_SHA
             for name in names:
                 source_only[name] = ("TEST ONLY " + name).encode()
             evidence = m.scope_key(slot)
             result = {"format": 1, "scope": "reviewed-arm64-source-slot-evidence", "profile": m.candidate.PROFILE,
                       "slot": slot, "findings": {
-                          question: {"decision": "covered-by-reviewed-materials", "materialRefs": [next(iter(packs))],
+                          question: {"decision": "covered-by-reviewed-materials",
+                                     "materialRefs": list(m.WASI_EVIDENCE.get(slot, {}).get(question, (next(iter(packs)),))),
                                      "basis": "TEST ONLY source binding fixture, not an independently reviewed evidence file."}
                           for question in rule["questions"]}}
             items[evidence] = m.emit(result)
             closure["slots"][slot] = {"runtimeSubjects": subjects, "existingPacks": packs,
                                      "remainingMembers": {name: pin(source_only[name]) for name in names},
                                      "evidence": {"member": evidence, **pin(items[evidence])}}
+            if slot == "recovery-wasi":
+                closure["slots"][slot]["cpythonWasiSources"] = {
+                    "identity": m.CPYTHON_WASI_IDENTITY, "externalMembers": m.CPYTHON_EXTERNAL}
+            if slot == "native-go-sqlite":
+                closure["slots"][slot]["ncrucesWasiSources"] = {
+                    "identity": m.NCRUCES_WASI_IDENTITY,
+                    "remainingMembers": {name: pin(source_only[name]) for name in m.NCRUCES_REQUIRED}}
         items.update(source_only)
         return closure, bom, items, {k: pin(v) for k, v in source_only.items()}
 
@@ -190,6 +204,51 @@ class Materializer(unittest.TestCase):
         path, stamp = self.remaining("unknown-source.tar.gz", scope, items, closure=closure)
         with self.assertRaisesRegex(ValueError, "substituted source member mapping"):
             m.verify_remaining(path, stamp, self.plan, bom, known)
+
+    def test_python_and_go_wasi_families_cannot_satisfy_each_others_slots(self):
+        scope = "independently-reviewed-public-remaining-sources"
+        closure, bom, items, known = self.closure_fixture()
+        go_libc = next(path for path in m.NCRUCES_REQUIRED if "/wasi-libc-" in path)
+        closure["slots"]["recovery-wasi"]["remainingMembers"][go_libc] = known[go_libc]
+        p, stamp = self.remaining("go-wasi-in-python-slot.tar.gz", scope, items, closure=closure)
+        with self.assertRaisesRegex(ValueError, "not Go SDK 27"):
+            m.verify_remaining(p, stamp, self.plan, bom, known)
+        closure, bom, items, known = self.closure_fixture()
+        closure["slots"]["native-go-sqlite"]["ncrucesWasiSources"]["identity"] = m.CPYTHON_WASI_IDENTITY
+        p, stamp = self.remaining("python-wasi-in-go-slot.tar.gz", scope, items, closure=closure)
+        with self.assertRaisesRegex(ValueError, "not browser CPython"):
+            m.verify_remaining(p, stamp, self.plan, bom, known)
+
+    def test_referring_only_to_the_external_tar_is_not_python_wasi_family_evidence(self):
+        closure, bom, items, known = self.closure_fixture()
+        scope = "independently-reviewed-public-remaining-sources"
+        name = m.scope_key("recovery-wasi")
+        record = m.parse(items[name])
+        record["findings"]["linked-libc-and-generated-headers"]["materialRefs"] = ["sources/external-inputs.tar"]
+        items[name] = m.emit(record)
+        closure["slots"]["recovery-wasi"]["evidence"] = {"member": name, **pin(items[name])}
+        p, stamp = self.remaining("generic-python-reference.tar.gz", scope, items, closure=closure)
+        with self.assertRaisesRegex(ValueError, "does not resolve the known gap"):
+            m.verify_remaining(p, stamp, self.plan, bom, known)
+
+    def test_mapped_python_external_archive_members_are_rehashed_without_extraction(self):
+        name, source = "upstream/test-only-cpython", b"TEST ONLY exact CPython bytes"
+
+        def tar(rows):
+            out = io.BytesIO()
+            with tarfile.open(mode="w", fileobj=out, format=tarfile.USTAR_FORMAT) as stream:
+                for member, body in rows:
+                    m.candidate.add(stream, member, len(body), io.BytesIO(body))
+            out.seek(0)
+            return out
+
+        m.verify_cpython_external(tar([("upstream/test-only-other", b"test only"), (name, source)]),
+                                  {name: pin(source)}, member_count=2)
+        substitute = b"X" + source[1:]
+        with self.assertRaisesRegex(ValueError, "do not match"):
+            m.verify_cpython_external(tar([(name, substitute)]), {name: pin(source)}, member_count=1)
+        with self.assertRaisesRegex(ValueError, "Missing mapped CPython"):
+            m.verify_cpython_external(tar([("upstream/test-only-go-libc", source)]), {name: pin(source)}, member_count=1)
 
     def test_ustar_file_ancestor_conflicts_are_rejected_regardless_of_insertion_order(self):
         closure, bom, items, known = self.closure_fixture()
