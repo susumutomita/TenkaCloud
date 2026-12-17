@@ -1,4 +1,4 @@
-import { arm64PayloadFileLimits, arm64PayloadPartBytes } from "../../examples/keep-it-cold/practice/arm64-practice-payload.mjs";
+import { arm64PayloadFileLimits, arm64PayloadFormat, arm64PayloadPartBytes } from "../../examples/keep-it-cold/practice/arm64-practice-payload.mjs";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, opendirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -15,6 +15,7 @@ const releaseManifest = "release-manifest.json";
 const releaseManifestLimit = 192 * 1024;
 const sourceDirectory = "sources/arm64";
 const diskPartPath = (sha256) => "disk/arm64-parts/" + sha256 + ".part";
+const runtimePartPath = (sha256) => "runtime/parts/" + sha256 + ".bin";
 const manifestLimits = new Map([
   [payloadManifest, 32 * 1024], // arm64-practice-payload.mjs
   [diskManifest, 24 * 1024], // functions/keep-it-cold/arm64-image.js
@@ -59,7 +60,7 @@ export const requiredArm64PagesFiles = Object.freeze([
     "embedded-console.js.LEGAL.txt", "embedded-console.css.LEGAL.txt",
     "xterm.mjs", "xterm.css", "xterm.LICENSE.txt", "addon-fit.mjs", "addon-fit.LICENSE.txt",
     "CONSOLE-NOTICES.txt", "THIRD-PARTY-NOTICES.txt", "PYTHON-NOTICES.txt",
-    "AWS-CLI-THIRD-PARTY-LICENSES.txt", "INFO-ZIP-COPYRIGHT.txt",
+    "DEBIAN-AWSCLI-NOTICE.txt", "INFO-ZIP-COPYRIGHT.txt",
     "recovery-runtime.mjs", "recovery-worker.mjs", "python.wasm.gz", "python-files.json.gz",
     "sdk/web.mjs", "sdk/unkernel.wasm", "sdk/kwvk-naga.wasm", "sdk/virgl.mjs", "sdk/virgl.wasm",
     ...["client", "core", "rolldown-runtime", "vk-host", "vk-shader"].map(name => `sdk/_chunks/${name}.mjs`),
@@ -80,7 +81,7 @@ const optionalRuntimeFiles = new Set([
 const allowed = (path) => required.has(path) || optionalRuntimeFiles.has(path) ||
   /^runtime\/sdk\/(?:_chunks\/)?[\w-][\w.-]*\.(?:mjs|js|wasm|json|bin|txt)$/.test(path) ||
   /^runtime\/package\/(?:LICENSE-(?:APACHE|MIT)|dist\/[a-z_]+\.js)$/.test(path) ||
-  /^runtime\/(?:runtime\/)?parts\/[a-f0-9]{64}\.bin$/.test(path) ||
+  /^runtime\/parts\/[a-f0-9]{64}\.bin$/.test(path) ||
   /^disk\/arm64-parts\/[a-f0-9]{64}\.part$/.test(path) ||
   /^sources\/source\.part-\d{3}$/.test(path);
 
@@ -175,13 +176,14 @@ function readSourceManifest(entries) {
   return { parts, archiveSha256: sources.archiveSha256 };
 }
 
-function checkPartInventory(paths, disk, sources) {
-  // Repeated disk digests at different offsets are valid; a digest names one
-  // physical chunk. Reject only files that no validated manifest references.
-  const used = new Set([diskManifest, sourceManifest, ...disk.hashes.map(diskPartPath),
+function checkPartInventory(paths, payload, disk, sources) {
+  // A digest names one physical chunk even when more than one asset
+  // references it. No stale or unrelated payload pieces may be distributed.
+  const runtimeParts = Object.values(payload.files).flatMap(({ parts }) => parts.map(runtimePartPath));
+  const used = new Set([diskManifest, sourceManifest, ...runtimeParts, ...disk.hashes.map(diskPartPath),
     ...sources.parts.map(({ file }) => "sources/" + file)]);
   for (const path of paths) {
-    if ((path.startsWith("disk/") || path.startsWith("sources/")) && !used.has(path)) {
+    if ((path.startsWith("runtime/parts/") || path.startsWith("disk/") || path.startsWith("sources/")) && !used.has(path)) {
       throw new Error("Unreferenced ARM64 release file: " + path);
     }
   }
@@ -190,14 +192,15 @@ function checkPartInventory(paths, disk, sources) {
 function validatePackage(entries, paths) {
   const payload = readPinnedPayload(entries);
   const names = Object.keys(arm64PayloadFileLimits);
-  if (payload?.format !== 1 || !payload.files || Object.keys(payload.files).length !== names.length) {
+  if (payload?.format !== arm64PayloadFormat || !payload.files || Array.isArray(payload.files) ||
+      Object.keys(payload.files).length !== names.length) {
     throw new Error("Invalid ARM64 browser payload manifest");
   }
   for (const name of names) {
     const file = payload.files[name];
     if (!file || !Number.isSafeInteger(file.bytes) || file.bytes < 1 || file.bytes > arm64PayloadFileLimits[name] ||
       !hashPattern.test(file.sha256 ?? "") ||
-      !digestParts(entries, file.parts, part => "runtime/parts/" + part + ".bin", file.bytes, arm64PayloadPartBytes, file.sha256)) {
+      !digestParts(entries, file.parts, runtimePartPath, file.bytes, arm64PayloadPartBytes, file.sha256)) {
       throw new Error("Incomplete ARM64 browser payload: " + name);
     }
   }
@@ -207,7 +210,7 @@ function validatePackage(entries, paths) {
     throw new Error("Incomplete ARM64 disk image");
   }
   const sources = readSourceManifest(entries);
-  checkPartInventory(paths, disk, sources);
+  checkPartInventory(paths, payload, disk, sources);
   return sources;
 }
 
@@ -249,7 +252,7 @@ export function readArm64PagesRelease(input, pin) {
   }
   const paths = Object.keys(manifest.files);
   if (paths.length > maxReleaseFiles || [...required].some(path => !Object.hasOwn(manifest.files, path)) ||
-      !paths.some(path => /^runtime\/(?:runtime\/)?parts\//.test(path)) || !paths.some(path => path.startsWith("disk/arm64-parts/")) ||
+      !paths.some(path => path.startsWith("runtime/parts/")) || !paths.some(path => path.startsWith("disk/arm64-parts/")) ||
       !paths.some(path => path.startsWith("sources/") && path !== sourceManifest)) {
     throw new Error("Incomplete ARM64 release pack");
   }

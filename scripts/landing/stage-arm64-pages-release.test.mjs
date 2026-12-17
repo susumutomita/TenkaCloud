@@ -40,7 +40,7 @@ function fixture(t, extra) {
   const bytes = Buffer.byteLength(payload);
   const files = Object.fromEntries(Object.keys(arm64PayloadFileLimits)
     .map(key => [key, { bytes, sha256: part, parts: [part] }]));
-  const payloadContents = JSON.stringify({ format: 1, files }) + "\n";
+  const payloadContents = JSON.stringify({ format: 2, files }) + "\n";
   const sourceFiles = new Map([
     ["sources/source.part-000", "first source segment"],
     ["sources/source.part-001", "second source segment"],
@@ -161,7 +161,7 @@ test("rechecks source bytes during staging instead of keeping the archive in mem
 
 test("rejects a correctly pinned but incomplete browser runtime", (t) => {
   for (const missing of ["runtime/sdk/_chunks/core.mjs", "runtime/recovery-worker.mjs",
-    "runtime/package/dist/wasi.js", "runtime/embedded-console.js.LEGAL.txt"]) {
+    "runtime/package/dist/wasi.js", "runtime/embedded-console.js.LEGAL.txt", "runtime/DEBIAN-AWSCLI-NOTICE.txt"]) {
     const { root } = fixture(t);
     const manifestPath = join(root, "release-manifest.json");
     const manifest = JSON.parse(readFileSync(manifestPath));
@@ -173,6 +173,21 @@ test("rejects a correctly pinned but incomplete browser runtime", (t) => {
     rmSync(join(root, missing));
     assert.throws(() => createArm64PagesManifest(root), /Missing ARM64 release file/);
   }
+});
+
+test("rejects old ARM64 payloads and retired installer paths even with correct outer pins", (t) => {
+  const { root } = fixture(t);
+  const old = JSON.parse(readFileSync(join(root, payloadManifest), "utf8"));
+  old.format = 1;
+  const oldData = JSON.stringify(old);
+  const pin = rewritePinnedFiles(root, { [payloadManifest]: oldData, [pinModule]: runtimePin(oldData) });
+  assert.throws(() => readArm64PagesRelease(root, pin), /Invalid ARM64 browser payload manifest/);
+
+  const { root: legacy } = fixture(t);
+  const obsolete = rewritePinnedFiles(legacy, { "runtime/AWS-CLI-THIRD-PARTY-LICENSES.txt": "obsolete" });
+  assert.throws(() => readArm64PagesRelease(legacy, obsolete), /Unsupported ARM64 release path/);
+  rmSync(join(legacy, releaseManifest));
+  assert.throws(() => createArm64PagesManifest(legacy), /Unsupported ARM64 release path/);
 });
 
 test("requires the byte-for-byte generated pin of the real payload manifest", (t) => {
@@ -247,9 +262,9 @@ test("refuses duplicated or reordered source parts even when the archive checksu
   }
 });
 
-test("does not distribute unreferenced disk or source parts even if listed in the outer manifest", (t) => {
+test("does not distribute unreferenced runtime, disk or source parts even if listed in the outer manifest", (t) => {
   const data = "unreferenced package part";
-  for (const name of ["sources/source.part-002", `disk/arm64-parts/${hash(data)}.part`]) {
+  for (const name of ["sources/source.part-002", `disk/arm64-parts/${hash(data)}.part`, `runtime/parts/${hash(data)}.bin`]) {
     const { root } = fixture(t);
     const pin = rewritePinnedFiles(root, { [name]: data });
     assert.throws(() => readArm64PagesRelease(root, pin), /Unreferenced ARM64 release file/);

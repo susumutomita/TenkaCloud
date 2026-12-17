@@ -14,8 +14,13 @@ spec.loader.exec_module(module)
 def source(root, extra=None):
     file = root / "release.tar.gz"
     with tarfile.open(file, "w:gz") as archive:
-        for name in ["release-manifest.json", "runtime/arm64-practice.mjs"]:
-            payload = b"fixture only"
+        files = {
+            "release-manifest.json": b"fixture only",
+            "runtime/arm64-practice.mjs": b"fixture only",
+            "runtime/arm64-assets.json": b'{"format":2,"files":{}}',
+            "runtime/DEBIAN-AWSCLI-NOTICE.txt": b"Debian AWS CLI notice",
+        }
+        for name, payload in files.items():
             member = tarfile.TarInfo(name)
             member.size = len(payload)
             archive.addfile(member, io.BytesIO(payload))
@@ -32,11 +37,12 @@ class Arm64Release(unittest.TestCase):
             output = root / "output"
             module.prepare(archive, module.sha256(archive), output)
             self.assertEqual((output / "runtime/arm64-practice.mjs").read_text(), "fixture only")
+            self.assertEqual((output / "runtime/DEBIAN-AWSCLI-NOTICE.txt").read_text(), "Debian AWS CLI notice")
             with self.assertRaisesRegex(ValueError, "must be new"):
                 module.prepare(archive, module.sha256(archive), output)
 
     def test_denies_archive_or_entry_that_does_not_match_contract(self):
-        for tag in ("bad-hash", "link", "absolute", "outside", "duplicate"):
+        for tag in ("bad-hash", "link", "absolute", "outside", "duplicate", "installer", "retired-notice", "nested-parts"):
             with self.subTest(tag=tag), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 member = None
@@ -44,8 +50,15 @@ class Arm64Release(unittest.TestCase):
                     member = tarfile.TarInfo("runtime/link")
                     member.type = tarfile.SYMTYPE
                     member.linkname = "/etc/passwd"
-                if tag in ("absolute", "outside", "duplicate"):
-                    names = {"absolute":"/etc/passwd", "outside":"runtime/../outside", "duplicate":"runtime/arm64-practice.mjs"}
+                names = {
+                    "absolute": "/etc/passwd",
+                    "outside": "runtime/../outside",
+                    "duplicate": "runtime/arm64-practice.mjs",
+                    "installer": "runtime/aws-dist.tar.gz",
+                    "retired-notice": "runtime/AWS-CLI-THIRD-PARTY-LICENSES.txt",
+                    "nested-parts": "runtime/runtime/parts/" + "a" * 64 + ".bin",
+                }
+                if tag in names:
                     member = tarfile.TarInfo(names[tag])
                     member.size = len(b"unwanted")
                 archive = source(root, member)

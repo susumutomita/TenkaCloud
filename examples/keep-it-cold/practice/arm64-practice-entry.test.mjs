@@ -12,11 +12,11 @@ function packageFixture() {
   const bytes = Buffer.from("fixture asset");
   const h = pin(bytes);
   const files = Object.fromEntries(
-    ["simulator", "guest-seed", "console-op", "starter-controller.py", "aws-dist.tar.gz",
+    ["simulator", "guest-seed", "console-op", "starter-controller.py",
       "zip-arm64", "arm64-provision-repair-profile.sh", "arm64-practice-aws-config"]
       .map(name => [name, { bytes: bytes.length, sha256: h, parts: [h] }]),
   );
-  const manifest = Buffer.from(JSON.stringify({ format: 1, files }));
+  const manifest = Buffer.from(JSON.stringify({ format: 2, files }));
   return {
     manifestURL: "/practice/arm64-assets.json",
     manifestPin: { bytes: manifest.length, sha256: pin(manifest) },

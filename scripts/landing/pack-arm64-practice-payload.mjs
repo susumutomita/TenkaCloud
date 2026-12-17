@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import { lstat, mkdir, mkdtemp, open, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 // Place in scripts/landing when the corresponding production pack is wired.
-import { arm64PayloadFileLimits, arm64PayloadPartBytes } from "../../examples/keep-it-cold/practice/arm64-practice-payload.mjs";
+import { arm64PayloadFileLimits, arm64PayloadFormat, arm64PayloadPartBytes } from "../../examples/keep-it-cold/practice/arm64-practice-payload.mjs";
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const validDigest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -56,7 +56,7 @@ export async function packArm64PracticePayload(inputs, destination) {
     for (const [name, limit] of Object.entries(arm64PayloadFileLimits)) {
       files[name] = await copyAsset(inputs[name].path, inputs[name].sha256, limit, parts);
     }
-    const manifest = Buffer.from(JSON.stringify({ format: 1, files }) + "\n");
+    const manifest = Buffer.from(JSON.stringify({ format: arm64PayloadFormat, files }) + "\n");
     await writeFile(join(scratch, "arm64-assets.json"), manifest);
     await rename(scratch, output);
     return { bytes: manifest.length, sha256: digest(manifest) };

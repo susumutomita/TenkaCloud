@@ -16,6 +16,7 @@ MAX_SOURCE_BYTES = 1024 * 1024 * 1024
 MAX_BYTES = MAX_RUNTIME_BYTES + MAX_SOURCE_BYTES
 MAX_FILES = 1401
 SHA = re.compile(r"^[0-9a-f]{64}$")
+RETIRED_RUNTIME_FILES = {"runtime/aws-dist.tar.gz", "runtime/AWS-CLI-THIRD-PARTY-LICENSES.txt"}
 
 
 def sha256(path: Path) -> str:
@@ -32,6 +33,8 @@ def allowed_name(raw: str) -> bool:
     name = PurePosixPath(raw)
     return (
         raw == str(name)
+        and raw not in RETIRED_RUNTIME_FILES
+        and not raw.startswith("runtime/runtime/parts/")
         and len(raw) < 300
         and len(name.parts) > 1
         and name.parts[0] in {"runtime", "disk", "sources"}

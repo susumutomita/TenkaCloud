@@ -1,11 +1,12 @@
 const MiB = 1024 * 1024;
+// ARM64 format 1 carried the Amazon installer. Format 2 uses the pinned guest disk for the CLI.
+export const arm64PayloadFormat = 2;
 export const arm64PayloadPartBytes = 4 * MiB;
 export const arm64PayloadFileLimits = Object.freeze({
   simulator: 128 * MiB,
   "guest-seed": 16 * MiB,
   "console-op": 16 * MiB,
   "starter-controller.py": 32 * 1024,
-  "aws-dist.tar.gz": 160 * MiB,
   "zip-arm64": 2 * MiB,
   "arm64-provision-repair-profile.sh": 16 * 1024,
   "arm64-practice-aws-config": 4 * 1024,
@@ -56,7 +57,7 @@ export async function loadArm64PracticePayload(manifestURL, expected, {
     !hashPattern.test(expected.sha256 ?? "")) throw new Error("Missing ARM64 practice manifest pin");
   const json = await fetchFixed(url, expected.bytes, expected.sha256, fetchAsset, signal);
   const manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(json));
-  if (!manifest || manifest.format !== 1 || !manifest.files ||
+  if (manifest?.format !== arm64PayloadFormat || !manifest.files || Array.isArray(manifest.files) ||
     Object.keys(manifest.files).length !== Object.keys(arm64PayloadFileLimits).length) {
     throw new Error("Invalid ARM64 practice manifest");
   }

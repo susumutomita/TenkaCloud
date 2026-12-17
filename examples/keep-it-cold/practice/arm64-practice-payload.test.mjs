@@ -7,11 +7,11 @@ globalThis.location = new URL("https://example.test/keep-it-cold/");
 const pinnedURL = new URL("verified/arm64-assets.json", location);
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
-function stage({ corrupt = false, badRef = false, long = false } = {}) {
-  const manifest = { format: 1, files: {} };
+function stage({ corrupt = false, badRef = false, long = false, format = 2, legacyAsset = false } = {}) {
+  const manifest = { format, files: {} };
   const assets = new Map();
-  for (const name of ["simulator", "guest-seed", "console-op", "starter-controller.py", "aws-dist.tar.gz",
-      "zip-arm64", "arm64-provision-repair-profile.sh", "arm64-practice-aws-config"]) {
+  for (const name of ["simulator", "guest-seed", "console-op", "starter-controller.py",
+      legacyAsset ? "aws-dist.tar.gz" : "zip-arm64", "arm64-provision-repair-profile.sh", "arm64-practice-aws-config"]) {
     const bytes = Buffer.from(name, "utf-8");
     const sha256 = digest(bytes);
     const consoleOp = name === "console-op";
@@ -39,10 +39,18 @@ function stage({ corrupt = false, badRef = false, long = false } = {}) {
 test("loads exactly the verified manifest and content-addressed parts", async () => {
   const { calls, expected, fetchAsset } = stage();
   const files = await loadArm64PracticePayload(pinnedURL, expected, { fetchAsset });
-  assert.deepEqual(Object.keys(files), ["simulator", "guest-seed", "console-op", "starter-controller.py", "aws-dist.tar.gz",
+  assert.deepEqual(Object.keys(files), ["simulator", "guest-seed", "console-op", "starter-controller.py",
       "zip-arm64", "arm64-provision-repair-profile.sh", "arm64-practice-aws-config"]);
   assert.equal(new TextDecoder().decode(files["console-op"]), "console-op");
-  assert.equal(calls.length, 9);
+  assert.equal(calls.length, 8);
+});
+
+test("rejects the old payload schema or an installer entry before downloading any part", async () => {
+  for (const options of [{ format: 1 }, { legacyAsset: true }]) {
+    const fixture = stage(options);
+    await assert.rejects(loadArm64PracticePayload(pinnedURL, fixture.expected, fixture), /manifest|descriptor/);
+    assert.deepEqual(fixture.calls, [pinnedURL.href]);
+  }
 });
 
 test("rejects a non-pinned manifest and arbitrary part names before any part fetch", async () => {

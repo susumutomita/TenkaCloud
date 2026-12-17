@@ -13,7 +13,7 @@ async function setup(t) {
   const root = await mkdtemp(join(tmpdir(), "tenka-arm64-payload-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const inputs = {};
-  for (const name of ["simulator", "guest-seed", "console-op", "starter-controller.py", "aws-dist.tar.gz",
+  for (const name of ["simulator", "guest-seed", "console-op", "starter-controller.py",
       "zip-arm64", "arm64-provision-repair-profile.sh", "arm64-practice-aws-config"]) {
     const bytes = name === "simulator" ? Buffer.alloc(4 * 1024 * 1024 + 19, 0x8f) : Buffer.from(name);
     const file = join(root, name);
@@ -26,6 +26,10 @@ async function setup(t) {
 test("installs all bytes using the same content-addressed contract as the browser loader", async (t) => {
   const { inputs, destination } = await setup(t);
   const manifestPin = await packArm64PracticePayload(inputs, destination);
+  const manifest = JSON.parse(await readFile(join(destination, "arm64-assets.json"), "utf8"));
+  assert.equal(manifest.format, 2);
+  assert.equal(Object.keys(manifest.files).length, 7);
+  assert.equal(Object.hasOwn(manifest.files, "aws-dist.tar.gz"), false);
   const result = await loadArm64PracticePayload("/keep-it-cold/arm64-assets.json", manifestPin, {
     async fetchAsset(url) {
       assert.equal(url.origin, location.origin);
@@ -35,6 +39,13 @@ test("installs all bytes using the same content-addressed contract as the browse
   });
   for (const [name, bytes] of Object.entries(result)) assert.equal(pin(bytes), inputs[name].sha256);
   await assert.rejects(packArm64PracticePayload(inputs, destination), /must be new/);
+});
+
+test("does not package a stale Amazon installer", async (t) => {
+  const { inputs, destination } = await setup(t);
+  inputs["aws-dist.tar.gz"] = inputs["zip-arm64"];
+  await assert.rejects(packArm64PracticePayload(inputs, destination), /All required ARM64 payload files/);
+  await assert.rejects(lstat(destination), { code: "ENOENT" });
 });
 
 test("a mismatched source pin produces no publishable pack", async (t) => {
