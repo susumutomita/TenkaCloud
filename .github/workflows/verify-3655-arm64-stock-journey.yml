@@ -311,9 +311,9 @@ jobs:
            assert.ok(await all.isChecked());await button("Cancel").click();
            await backHome();
            log("Stock Lambda: download, edit one line, deploy, reopen and compare source");
-           await fromHome("lambda");await link("keep-it-cold-controller").click();
-           const editor=frame.locator(".lambda-python-editor .cm-content[contenteditable='plaintext-only']");
-           await editor.waitFor();
+           await fromHome("lambda");await link("keep-it-cold-controller").click();await tab("Code").click();
+           const editor=frame.locator(".lambda-python-editor .cm-content");
+           await editor.waitFor();assert.ok(await editor.isEditable(),"Lambda editor must be editable");
            const original=await download(button("Download source"),16384);
            const repaired=original.replace(/^    # query = /m,"    query = ").trimEnd()+"\n";
            assert.ok(original!==repaired&&hash(repaired)==="77161830c923fa2dc4824ecb347926bab4bdf6332bfdf5eeb4681a58ad02d5c5");
@@ -321,8 +321,8 @@ jobs:
            await frame.getByText("Changes not deployed",{exact:true}).waitFor();
            await button("Deploy code").click();
            await frame.getByText("Function code deployed.",{exact:true}).first().waitFor();
-           await backHome();await fromHome("lambda");await link("keep-it-cold-controller").click();
-           await editor.waitFor();assert.ok((await download(button("Download source"),16384)).trimEnd()===repaired.trimEnd());
+           await backHome();await fromHome("lambda");await link("keep-it-cold-controller").click();await tab("Code").click();
+           await editor.waitFor();assert.ok(await editor.isEditable(),"Lambda editor must be editable");assert.ok((await download(button("Download source"),16384)).trimEnd()===repaired.trimEnd());
            await backHome();
            log("Confirm the old revision changed, read S3, set kitchen mode");
            await cli(cliState+[
