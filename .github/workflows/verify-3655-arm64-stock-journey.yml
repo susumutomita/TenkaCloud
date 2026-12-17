@@ -1,0 +1,379 @@
+name: Verify ARM64 Keep It Cold through stock console and CLI
+on:
+  push:
+    branches: ['verify/3655-arm64-stock-journey']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 'f1348e319418a0c7304b1925a98fa23b6044df67'
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: susumutomita/TenkaCloudSimulator
+          ref: '73c3c76513a78569fdc480809d770b14b923bb75'
+          path: simulator
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify the exact trees and build the guest, stock console and Ubuntu-only runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C product rev-parse HEAD)" = f1348e319418a0c7304b1925a98fa23b6044df67
+          test "$(git -C product rev-parse 'HEAD^{tree}')" = dd47f65ffec95a816a8bba1bb78fd799d2008ab2
+          test "$(git -C simulator rev-parse HEAD)" = 73c3c76513a78569fdc480809d770b14b923bb75
+          test "$(git -C simulator rev-parse 'HEAD^{tree}')" = 86350808f1266070fa2a8569c0b82fb9a9825224
+          base="$RUNNER_TEMP/cold-stock"
+          mkdir -p "$base/input" "$base/vendor"
+          (cd simulator; CGO_ENABLED=0 GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$base/input/simulator")
+          (cd simulator/tools/console; npm ci --ignore-scripts --no-audit --no-fund; node build.mjs --embedded-out "$base/console")
+          cp -r "$base/console/"* "$base/vendor/"
+          (
+            cd product/examples/keep-it-cold/practice/guest
+            CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$base/input/console-op" .
+            CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$base/input/guest-seed" ./seed
+          )
+          cd "$base"
+          npm install --no-audit --no-fund --ignore-scripts --save-exact unkernel@0.3.0-261211-8c60aa6 playwright@1.62.0 @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0 wrangler@4.173.1
+          PLAYWRIGHT_BROWSERS_PATH="$base/browser-cache" npx --no-install playwright install chromium
+          node --input-type=module -e 'import {fetchDistro} from "unkernel"; import {copyFile} from "node:fs/promises"; await copyFile(await fetchDistro("debian"), "debian.erofs");'
+          debian_sha=15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78
+          printf '%s  debian.erofs\n' "$debian_sha" | sha256sum --check
+          node "$GITHUB_WORKSPACE/product/scripts/landing/pack-arm64-disk.mjs" debian.erofs "$debian_sha" split
+          cp -r node_modules/unkernel/dist vendor/sdk
+          cp node_modules/unkernel/THIRD-PARTY.md vendor/THIRD-PARTY-NOTICES.txt
+          cp node_modules/@xterm/xterm/lib/xterm.mjs node_modules/@xterm/xterm/css/xterm.css node_modules/@xterm/addon-fit/lib/addon-fit.mjs vendor/
+          cp node_modules/@xterm/xterm/LICENSE vendor/xterm.LICENSE.txt
+          cp node_modules/@xterm/addon-fit/LICENSE vendor/addon-fit.LICENSE.txt
+          release_id=eef606196e17ed5e9d3e68e3fd123c733e496f578c3d2508872c4f6a8fbe3364
+          url="https://github.com/susumutomita/TenkaCloud/releases/download/keep-it-cold-practice-$release_id/keep-it-cold-practice-inputs-$release_id.tar.gz"
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 180 --max-filesize 241647576 "$url" -o grader-inputs.tar.gz
+          printf '%s  grader-inputs.tar.gz\n' "$release_id" | sha256sum --check
+          tar --extract --gzip --file grader-inputs.tar.gz --no-same-owner --no-same-permissions -- release/python.wasm.gz release/python-files.json.gz release/PYTHON-NOTICES.txt release/package
+          cp -r release/. vendor/
+          curl --proto '=https' -fsSL --max-time 180 -o aws.zip 'https://awscli.amazonaws.com/awscli-exe-linux-aarch64-2.31.0.zip'
+          printf '%s  aws.zip\n' daec73b304ffafa595172a6a598a85bd92bde145c25acf97270d44430e42bcd6 | sha256sum --check
+          unzip -q aws.zip
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C aws -czf input/aws-dist.tar.gz dist
+          cp aws/THIRD_PARTY_LICENSES vendor/AWS-CLI-THIRD-PARTY-LICENSES.txt
+          curl --proto '=https' -fsSL --max-time 60 -o zip.deb 'https://deb.debian.org/debian/pool/main/z/zip/zip_3.0-15+deb13u1_arm64.deb'
+          printf '%s  zip.deb\n' 0cc7c9eaa48a761918e2e419693f4d1baf56ea5f6166c06c7e0c63ad551c87c0 | sha256sum --check
+          dpkg-deb -x zip.deb zip-arm64
+          cp zip-arm64/usr/bin/zip input/zip-arm64
+          cp zip-arm64/usr/share/doc/zip/copyright vendor/INFO-ZIP-COPYRIGHT.txt
+      - name: Build an isolated non-distributable QA tree from the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/cold-stock"
+          cat > stage.mjs <<'STAGE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {writeFileSync,readFileSync,mkdirSync,cpSync,copyFileSync,statSync} from 'node:fs';
+          import {resolve,dirname,join} from 'node:path';
+          import {pathToFileURL} from 'node:url';
+          const [prod, supplemental, incoming, disk, destination] = process.argv.slice(2).map(p=>resolve(p));
+          const course=join(prod,'examples/keep-it-cold');
+          const practice=join(course,'practice');
+          const scripts=join(prod,'scripts/landing');
+          const {packArm64PracticePayload}=await import(pathToFileURL(join(scripts,'pack-arm64-practice-payload.mjs')));
+          const {requiredArm64PagesFiles,addArm64IsolationHeaders}=await import(pathToFileURL(join(scripts,'stage-arm64-pages-release.mjs')));
+          const {loadArm64PracticePayload}=await import(pathToFileURL(join(practice,'arm64-practice-payload.mjs')));
+          const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+          const read=file=>readFileSync(file);
+          const inputs={
+            simulator:join(incoming,'simulator'),
+            'console-op':join(incoming,'console-op'),
+            'guest-seed':join(incoming,'guest-seed'),
+            'starter-controller.py':join(practice,'guest/seed/controller.py'),
+            'aws-dist.tar.gz':join(incoming,'aws-dist.tar.gz'),
+            'zip-arm64':join(incoming,'zip-arm64'),
+            'arm64-practice-aws-config':join(practice,'arm64-practice-aws-config'),
+            'arm64-provision-repair-profile.sh':join(practice,'arm64-provision-repair-profile.sh'),
+          };
+          for(const file of ['simulator','console-op','guest-seed','zip-arm64']){
+            const elf=read(inputs[file]);
+            assert.equal(elf.toString('hex',0,6),'7f454c460201');
+            assert.equal(elf.readUInt16LE(18),183);
+          }
+          const trusted=Object.fromEntries(Object.entries(inputs).map(([k,path])=>[k,{path,sha256:hash(read(path))}]));
+          const game=join(destination,'keep-it-cold');
+          const selector='practice/arm64-e2e-proof/';
+          const runtime=join(game,selector);
+          mkdirSync(destination);
+          cpSync(join(course,'web'),game,{recursive:true});
+          mkdirSync(dirname(runtime),{recursive:true});
+          const pin=await packArm64PracticePayload(trusted,runtime);
+          writeFileSync(join(runtime,'runtime-pin.mjs'),'export const manifestPin = '+JSON.stringify(pin)+';\n');
+          for(const path of requiredArm64PagesFiles.filter(x=>x.startsWith('runtime/')).map(x=>x.slice('runtime/'.length))){
+           if(path==='arm64-assets.json'||path==='runtime-pin.mjs')continue;
+           const from=path==='arm64-practice.mjs'?join(scripts,'arm64-practice-release-entry.mjs'):
+             /^(?:arm64-|parity\.|shared-mounts\.|recovery-)/.test(path)?join(practice,path):join(supplemental,path);
+           const to=join(runtime,path);mkdirSync(dirname(to),{recursive:true});copyFileSync(from,to);
+           assert.ok(statSync(to).size>0&&statSync(to).size<=25*1024*1024,path);
+          }
+          const diskMeta=JSON.parse(read(join(disk,'arm64-disk-manifest.json')));
+          const whole=createHash('sha256');let size=0;
+          for (const id of diskMeta.hashes){
+           assert.match(id,/^[a-f0-9]{64}$/);
+           const bytes=read(join(disk,'arm64-parts',id+'.part'));
+           assert.equal(hash(bytes),id);whole.update(bytes);size+=bytes.byteLength;
+          }
+          assert.equal(size,77791232);assert.equal(whole.digest('hex'),'15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78');
+          cpSync(join(disk,'arm64-parts'),join(game,'arm64-parts'),{recursive:true});
+          copyFileSync(join(disk,'arm64-disk-manifest.json'),join(game,'arm64-disk-manifest.json'));
+          copyFileSync(join(prod,'landing/_routes.json'),join(destination,'_routes.json'));
+          copyFileSync(join(prod,'packages/web-kit/src/brand/brand.css'),join(game,'brand.css'));
+          writeFileSync(join(destination,'_headers'),addArm64IsolationHeaders(''));
+          writeFileSync(join(game,'practice-config.js'),'export const practiceHref = "./'+selector+'";\nexport const practiceEntry = "arm64-practice.mjs";\n');
+          globalThis.location=new URL('https://fixture.invalid/keep-it-cold/');
+          const payload=await loadArm64PracticePayload(new URL(selector+'arm64-assets.json',location),pin,{fetchAsset:async url=>{
+           assert.equal(url.origin,location.origin);
+           return new Response(read(join(destination,url.pathname)));
+          }});
+          for(const [k,v]of Object.entries(trusted))assert.equal(hash(payload[k]),v.sha256);
+          console.log('Payload reread and disk hash verified, not a source-distribution or release receipt.',JSON.stringify({pin,inputs:Object.fromEntries(Object.entries(trusted).map(([k,v])=>[k,v.sha256]))}));
+          STAGE
+          node stage.mjs "$GITHUB_WORKSPACE/product" vendor input split/keep-it-cold site
+      - name: Check actual routed Pages responses and play the complete defensive path in sandboxed Chromium
+        shell: bash
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/cold-stock"
+          cd "$base"
+          (cd "$GITHUB_WORKSPACE/product"; exec "$base/node_modules/.bin/wrangler" pages dev "$base/site" --ip 127.0.0.1 --port 8789) > workerd.log 2>&1 &
+          workerd=$!
+          trap 'kill "$workerd" 2>/dev/null || true; tail -n 20 workerd.log' EXIT
+          for n in $(seq 1 45); do if curl -fsS http://127.0.0.1:8789/keep-it-cold/practice-config.js | grep -q arm64-practice; then break; fi; sleep 1; done
+          curl -fsSI http://127.0.0.1:8789/keep-it-cold/ | grep -i 'cross-origin-embedder-policy: require-corp'
+          curl -fsS -D range.headers -H 'Range: bytes=4194299-4194315' http://127.0.0.1:8789/keep-it-cold/arm64-image -o range.body
+          grep -i 'content-range: bytes 4194299-4194315/77791232' range.headers
+          test "$(wc -c <range.body)" = 17
+          dd if=debian.erofs bs=1 skip=4194299 count=17 status=none | cmp - range.body
+          # Temporary, job-private TLS. Only this run's browser profile trusts the loopback fixture.
+          umask 077
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=QA ephemeral issuer' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout issuer-key.pem -out issuer.pem 2>/dev/null
+          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' -keyout proof-key.pem -out server.csr 2>/dev/null
+          printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'extendedKeyUsage=serverAuth' 'subjectAltName=IP:127.0.0.1' > server.ext
+          openssl x509 -req -in server.csr -CA issuer.pem -CAkey issuer-key.pem -CAcreateserial -days 1 -sha256 -extfile server.ext -out proof-cert.pem
+          openssl verify -CAfile issuer.pem -verify_ip 127.0.0.1 proof-cert.pem
+          if ! command -v certutil >/dev/null; then
+            apt-get download libnss3-tools
+            dpkg-deb -x ./libnss3-tools_*.deb nss
+            export PATH="$base/nss/usr/bin:$PATH"
+          fi
+          export HOME="$base/browser-home" PLAYWRIGHT_BROWSERS_PATH="$base/browser-cache"
+          export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+          for db in "$HOME/.pki/nssdb" "$XDG_DATA_HOME/pki/nssdb"; do
+            mkdir -p "$db"
+            certutil -N --empty-password -d "sql:$db"
+            certutil -A -d "sql:$db" -n QA -t 'C,,' -i issuer.pem
+          done
+          cat > run.mjs <<'PROOF'
+          import assert from "node:assert/strict";
+          import {createServer} from "node:https";
+          import {request} from "node:http";
+          import {readFileSync} from "node:fs";
+          import {createHash} from "node:crypto";
+          import {chromium} from "playwright";
+          const server=createServer({key:readFileSync("proof-key.pem"),cert:readFileSync("proof-cert.pem")},(req,res)=>{
+           if(!req.url.startsWith("/keep-it-cold/")||!["GET","HEAD"].includes(req.method))return res.writeHead(404).end();
+           const child=request({hostname:"127.0.0.1",port:8789,path:req.url,method:req.method,headers:{...req.headers,host:"127.0.0.1:8789"}},upstream=>{
+            res.writeHead(upstream.statusCode,upstream.headers);upstream.pipe(res);
+           });
+           res.on("close",()=>child.destroy());child.on("error",()=>res.destroy());child.end();
+          });
+          await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
+          const origin="https://127.0.0.1:"+server.address().port;
+          let browser,phase="launch",page;
+          const errors=[],outside=[],missing=[];
+          const log=name=>{phase=name;console.log(new Date().toISOString(),name)};
+          const hash=s=>createHash("sha256").update(s).digest("hex");
+          try{
+           browser=await chromium.launch({headless:true,chromiumSandbox:true});
+           const context=await browser.newContext({locale:"en-US",viewport:{width:1540,height:1050},acceptDownloads:true,serviceWorkers:"block"});
+           await context.route("**/*",r=>{
+            const u=new URL(r.request().url());
+            if(u.origin===origin&&["GET","HEAD"].includes(r.request().method()))return r.continue();
+            outside.push(u.protocol);return r.abort();
+           });
+           page=await context.newPage();
+           page.setDefaultTimeout(21000);
+           page.on("pageerror",e=>errors.push(e.name));
+           page.on("response",r=>{if(r.status()>=400)missing.push(r.status());});
+           const frame=page.frameLocator("iframe.practice-console-frame");
+           const button=(name,where=frame)=>where.getByRole("button",{name,exact:true});
+           const link=(name,where=frame)=>where.getByRole("link",{name,exact:true});
+           const tab=name=>frame.getByRole("tab",{name,exact:true});
+           const home=()=>frame.getByRole("heading",{name:"Console Home",exact:true}).waitFor();
+           const fromHome=async id=>{
+            await home();
+            await frame.locator('.console-home-service-list a[href="#/'+id+'"]').click();
+           };
+           const backHome=async()=>{
+            await frame.locator('a[href="#/home"]:visible').first().click();await home();
+           };
+           const opened=async()=>{
+            await page.locator("#verifyPractice").waitFor({state:"attached",timeout:300000});
+            assert.equal(await page.evaluate(()=>crossOriginIsolated),true);
+            assert.equal(await page.locator("body").getAttribute("data-play-mode"),"practice");
+           };
+           const cli=async(script,marker)=>{
+            await page.locator("#logsTab").click();
+            await page.locator(".practice-tty-screen .xterm-helper-textarea").focus();
+            const cmd="set -eu\nexport AWS_EC2_METADATA_DISABLED=true AWS_MAX_ATTEMPTS=1 AWS_PAGER=''\n"+
+               'a() { aws --endpoint-url http://127.0.0.1:4566 "$@"; }\n'+script+"\nprintf '\\n"+marker+"\\n'\n";
+            const encoded=Buffer.from(cmd).toString("base64");
+            assert.ok(encoded.length<3600);
+            await page.keyboard.type("printf '%s' '"+encoded+"' | base64 -d | /bin/sh");
+            await page.keyboard.press("Enter");
+            await page.locator(".xterm-rows").getByText(marker,{exact:true}).waitFor({timeout:98000});
+           };
+           const cliState=[
+            'bucket=tc-keep-it-cold-defense-browser-retained',
+            'owner=tc-keep-it-cold-operations',
+            'fn=keep-it-cold-controller',
+            'ssm=/tc-keep-it-cold-defense-browser',
+            'revision() { a lambda get-function-configuration --function-name "$fn" --query RevisionId --output text; }',
+            's3flags() { a s3api get-public-access-block --bucket "$bucket" --query "PublicAccessBlockConfiguration.[BlockPublicAcls,IgnorePublicAcls,BlockPublicPolicy,RestrictPublicBuckets]" --output text | tr "\\t" " "; }',
+            'keylist() { a iam list-access-keys --user-name "$owner" --query "AccessKeyMetadata[].[AccessKeyId,Status]" --output text; }',
+           ].join("\n")+"\n";
+           const noClear=async()=>{
+            await page.locator("#fridgeTab").click();
+            await page.locator("#verifyPractice").click();
+            await page.locator("#practiceEvidence").filter({hasText:"Some recovery checks are not yet complete. Check the recovery status."}).waitFor({timeout:55000});
+            assert.equal(await page.locator("#roundResult").evaluate(el=>el.open),false);
+           };
+           const download=async(control,limit)=>{
+            const [file]=await Promise.all([page.waitForEvent("download"),control.click()]);
+            try{
+             const stream=await file.createReadStream();const chunks=[];let size=0;
+             for await(const data of stream){size+=data.length;assert.ok(size<=limit);chunks.push(data);}
+             return Buffer.concat(chunks).toString("utf8").replaceAll("\r\n","\n");
+            } finally {await file.delete();}
+           };
+           log("Open normal advanced entry");
+           await page.goto(origin+"/keep-it-cold/?lang=en&mode=practice",{waitUntil:"domcontentloaded"});
+           await page.locator("#startStory").click();await opened();
+           log("Guest: PTY, architecture, native CLI, setpoint and revision");
+           await cli(cliState+[
+             'test "$(uname -m)" = aarch64 && test "$(getconf LONG_BIT)" = 64 || exit 1',
+             'test "$(id -un)" = practice',
+             'test "$(pwd)" = /home/practice/fridge && test -s app/index.py || exit 1',
+             'aws --version | grep "aws-cli/2.31.0" >/dev/null',
+             'test "$(a ssm get-parameter --name "$ssm/setpoint" --query Parameter.Value --output text)" = 70',
+             'a ssm put-parameter --name "$ssm/setpoint" --type String --value 4 --overwrite >/dev/null',
+             'revision > /tmp/e2e-revision && test -s /tmp/e2e-revision || exit 1',
+            ].join("\n"),"ARM64_CLI_OK");
+           log("4 C by itself must not clear");
+           await noClear();
+           log("Stock CloudWatch in us-east-1");
+           await page.locator("#awsTab").click();await home();
+           await frame.locator('.console-home-service-list a[href="#/cloudwatch/logs?region=us-east-1"]').click();
+           await link("/tenkacloud/keep-it-cold").click();
+           await link("app.log").click();
+           await frame.getByText(/setpoint changed to 70 C/).first().waitFor();
+           await backHome();
+           log("Stock S3: inert incident metadata and four blocking flags");
+           await fromHome("s3");
+           await link("tc-keep-it-cold-defense-browser-retained").click();
+           await link("incident-report.txt").click();
+           const modal=frame.getByRole("dialog");
+           const note=await download(button("Download object",modal),512);
+           const match=/^Access key ID: (SIMK[A-F0-9]{16})$/m.exec(note);
+           assert.ok(match&&note.includes("This record contains no signing credential.")&&note.includes("IAM user: tc-keep-it-cold-operations"));
+           const inert=match[1];
+           await modal.waitFor({state:"hidden"});
+           await tab("Permissions").click();await button("Edit").click();
+           const all=frame.getByRole("checkbox",{name:"Block all public access",exact:true});
+           assert.ok(!await all.isChecked());
+           await frame.getByText("Block all public access",{exact:true}).click();
+           assert.ok(await all.isChecked());
+           await button("Save changes").click();await modal.locator("input").fill("confirm");
+           await button("Confirm",modal).click();
+           await modal.waitFor({state:"hidden"});
+           await tab("Objects").click();await link("incident-report.txt").waitFor();
+           await tab("Permissions").click();await button("Edit").click();
+           assert.ok(await all.isChecked());await button("Cancel").click();
+           await backHome();
+           log("Stock Lambda: download, edit one line, deploy, reopen and compare source");
+           await fromHome("lambda");await link("keep-it-cold-controller").click();
+           const editor=frame.locator(".lambda-python-editor .cm-content[contenteditable='plaintext-only']");
+           await editor.waitFor();
+           const original=await download(button("Download source"),16384);
+           const repaired=original.replace(/^    # query = /m,"    query = ").trimEnd()+"\n";
+           assert.ok(original!==repaired&&hash(repaired)==="77161830c923fa2dc4824ecb347926bab4bdf6332bfdf5eeb4681a58ad02d5c5");
+           await editor.click();await page.keyboard.press("Control+a");await page.keyboard.insertText(repaired);
+           await frame.getByText("Changes not deployed",{exact:true}).waitFor();
+           await button("Deploy code").click();
+           await frame.getByText("Function code deployed.",{exact:true}).first().waitFor();
+           await backHome();await fromHome("lambda");await link("keep-it-cold-controller").click();
+           await editor.waitFor();assert.ok((await download(button("Download source"),16384)).trimEnd()===repaired.trimEnd());
+           await backHome();
+           log("Confirm the old revision changed, read S3, set kitchen mode");
+           await cli(cliState+[
+             'after=$(revision); test -n "$after"; test "$after" != "$(cat /tmp/e2e-revision)"',
+             'test "$(s3flags)" = "True True True True"',
+             'a ssm put-parameter --name "$ssm/operations-mode" --type String --value kitchen-service --overwrite >/dev/null',
+            ].join("\n"),"SAVED_S3_LAMBDA_OK");
+           log("IAM still active: partial state must not win");
+           await noClear();
+           log("Stock IAM: executor visible, exact item becomes inactive, sibling stays active");
+           await page.locator("#awsTab").click();await fromHome("iam");
+           await frame.getByText("executor",{exact:true}).first().waitFor();
+           await button("Users").click();await button("tc-keep-it-cold-operations").click();
+           const rows=frame.locator("tr").filter({hasText:/SIMK[A-F0-9]{16}/});
+           const affected=rows.filter({hasText:inert});
+           await button("Deactivate",affected).waitFor();assert.equal(await rows.count(),2);
+           assert.equal(await button("Deactivate").count(),2);
+           await button("Deactivate",affected).click();
+           await button("Activate",affected).waitFor();
+           assert.equal(await button("Deactivate").count(),1);
+           log("Independent participant CLI: verify matching inert ID inactive, one other active");
+           await cli(cliState+[
+             'rows=$(keylist)',
+             'printf "%s\\n" "$rows" | awk -v id='+inert+' \u0027$1==id && $2=="Inactive"{a++} $1!=id && $2=="Active"{b++} END {exit !(NR==2 && a==1 && b==1)}\u0027',
+            ].join("\n"),"VERIFIED_IAM_OK");
+           log("Verify normal completion and displayed result");
+           await page.locator("#fridgeTab").click();await page.locator("#verifyPractice").click();
+           await page.locator("#roundResult").waitFor({state:"visible",timeout:55000});
+           assert.equal(await page.locator("#roundResultTitle").textContent(),"You kept the restaurant open");
+           await page.locator("#roundTimeMetric").waitFor({state:"visible"});
+           assert.equal(await page.locator('#roundChecks li[data-tone="bad"]').count(),0);
+           log("Fresh guest: assert no reused iframe, setpoint, defense flags, IAM or earlier local files");
+           const old=await page.locator("#verifyPractice").elementHandle();
+           await page.locator("#playAgain").click();await page.waitForFunction(el=>!el.isConnected,old,{timeout:45000});
+           await opened();
+           assert.equal(await page.locator("iframe").count(),0);
+           await cli(cliState+[
+             'test ! -e /tmp/e2e-revision',
+             'test "$(a ssm get-parameter --name "$ssm/setpoint" --query Parameter.Value --output text)" = 70',
+             'test "$(s3flags)" = "False True True True"',
+             'rows=$(keylist); printf "%s\\n" "$rows" | awk \u0027$2=="Active"{n++} END {exit !(NR==2 && n==2)}\u0027',
+            ].join("\n"),"FRESH_STATE_OK");
+           await noClear();
+           assert.equal(errors.length,0);assert.equal(outside.length,0);assert.equal(missing.length,0);
+           console.log("PASS: ordinary ARM64, stock Logs/S3/Lambda/IAM, CLI readback, partial/final grades, fresh guest and no external calls");
+          }catch(e){
+           // Do not emit DOM text, rendered terminal lines, downloaded metadata, or response bodies.
+           console.error("FAIL:",phase,e.name,JSON.stringify({errors,outside,missing}));
+           if(page&&!page.isClosed())console.error("UI flags",await page.evaluate(()=>({dialog:document.querySelector("#roundResult")?.open,button:document.querySelector("#verifyPractice")?.disabled,frames:document.querySelectorAll("iframe").length})).catch(()=>null));
+           console.error(String(e.stack).split("\n").filter(s=>s.includes("run.mjs:")).slice(0,3).join("\n"));
+           process.exitCode=1;
+          }finally{await browser?.close();server.closeAllConnections();server.close();}
+          PROOF
+          node run.mjs
