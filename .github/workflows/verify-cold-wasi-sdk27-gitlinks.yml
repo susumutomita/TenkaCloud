@@ -1,0 +1,32 @@
+name: Verify Cold WASI SDK source identities
+on:
+  push:
+    branches: [verify/cold-wasi-sdk27-gitlinks]
+    paths: [.github/workflows/verify-cold-wasi-sdk27-gitlinks.yml]
+permissions:
+  contents: read
+jobs:
+  source-identities:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read pinned public WASI SDK source without loading submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: WebAssembly/wasi-sdk
+          ref: fbdec30656d4099da5c7fd7e8275e4af777ca97e
+          persist-credentials: false
+          submodules: false
+      - name: Verify the three recursive source root identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = fbdec30656d4099da5c7fd7e8275e4af777ca97e
+          git rev-parse 'HEAD^{tree}'
+          for path in src/llvm-project src/wasi-libc src/config; do
+            line="$(git ls-tree --full-tree HEAD -- "$path")"
+            printf '%s\n' "$line" | grep -Eq '^160000 commit [0-9a-f]{40}[[:space:]]src/(llvm-project|wasi-libc|config)$'
+            printf '%s\n' "$line"
+          done
+          git show HEAD:.gitmodules
+          git show HEAD:LICENSE >/dev/null
