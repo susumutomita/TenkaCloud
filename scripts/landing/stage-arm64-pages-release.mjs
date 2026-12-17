@@ -102,15 +102,19 @@ function regular(root, path) {
   return bytes;
 }
 
+function firstReleaseEntry(directory, path) {
+  const entry = directory.readSync();
+  if (!entry && path) throw new Error("Empty ARM64 release directory: " + path);
+  return entry;
+}
+
 function walkReleaseFiles(root, visitFile) {
   // Walk incrementally: every branch must end in an accepted file and both
   // callers bound the file count. The depth limit bounds open directories too.
   function walk(path, depth) {
     const directory = opendirSync(join(root, path));
     try {
-      let entry = directory.readSync();
-      if (!entry && path) throw new Error("Empty ARM64 release directory: " + path);
-      for (; entry; entry = directory.readSync()) {
+      for (let entry = firstReleaseEntry(directory, path); entry; entry = directory.readSync()) {
         const child = path ? path + "/" + entry.name : entry.name;
         if (entry.isSymbolicLink()) throw new Error("ARM64 release cannot contain symlinks");
         if (entry.isDirectory()) {
