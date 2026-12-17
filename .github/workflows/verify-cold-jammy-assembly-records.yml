@@ -1,0 +1,1122 @@
+name: Qualify exact Jammy ARM64 release inputs
+on:
+  push:
+    branches: ['verify/cold-jammy-assembly-records']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '1991c369af9ebc89fb14da8643f819626fd07c50'
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: susumutomita/TenkaCloudSimulator
+          ref: '3db2a08c04175af48f28bb7baeb2adcd7fea255f'
+          path: simulator
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: pithings/unkernel
+          ref: '8c60aa603a3e57e385b2abc7217702faf9a6cf81'
+          path: unkernel-pinned
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 'd8a6094d516d78b81c71dab8ea68ed96f34aef95'
+          path: source-kit
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify the exact trees and build the guest, stock console and Ubuntu-only runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C product rev-parse HEAD)" = 1991c369af9ebc89fb14da8643f819626fd07c50
+          test "$(git -C product rev-parse 'HEAD^{tree}')" = 685990091560177c24411081ac77c3ab62d1ec77
+          test "$(git -C simulator rev-parse HEAD)" = 3db2a08c04175af48f28bb7baeb2adcd7fea255f
+          test "$(git -C simulator rev-parse 'HEAD^{tree}')" = 36eca85acd6bb6237a8ff640a86ae93ba404b8ef
+          base="$RUNNER_TEMP/cold-stock"
+          mkdir -p "$base/input" "$base/vendor"
+          (cd simulator; CGO_ENABLED=0 GOOS=linux GOARCH=arm64 make build; cp dist/tenkacloud-simulator "$base/input/simulator")
+          (cd simulator/tools/console; npm ci --ignore-scripts --no-audit --no-fund; node build.mjs --embedded-out "$base/console")
+          cp -r "$base/console/"* "$base/vendor/"
+          (
+            cd product/examples/keep-it-cold/practice/guest
+            CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$base/input/console-op" .
+            CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$base/input/guest-seed" ./seed
+          )
+          cd "$base"
+          npm install --no-audit --no-fund --ignore-scripts --save-exact unkernel@0.3.0-261211-8c60aa6 playwright@1.62.0 @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0 wrangler@4.173.1
+          export PLAYWRIGHT_BROWSERS_PATH="$base/browser-cache"
+          npx --no-install playwright install chromium --with-deps
+          node --input-type=module <<'SANDBOX_SMOKE'
+          import {chromium} from "playwright";
+          const browser=await chromium.launch({headless:true,chromiumSandbox:true,timeout:25000});
+          try {
+            const page=await browser.newPage();
+            await page.goto("data:text/html,<title>Sandbox smoke</title>");
+            if(await page.title()!=="Sandbox smoke")throw Error("Sandboxed browser did not render a local page");
+          } finally {
+            await browser.close();
+          }
+          SANDBOX_SMOKE
+          node --input-type=module -e 'import {fetchDistro} from "unkernel"; import {copyFile} from "node:fs/promises"; await copyFile(await fetchDistro("debian"), "debian.erofs");'
+          debian_sha=15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78
+          printf '%s  debian.erofs\n' "$debian_sha" | sha256sum --check
+          cp -r node_modules/unkernel/dist vendor/sdk
+          cp node_modules/unkernel/THIRD-PARTY.md vendor/THIRD-PARTY-NOTICES.txt
+          cp node_modules/@xterm/xterm/lib/xterm.mjs node_modules/@xterm/xterm/css/xterm.css node_modules/@xterm/addon-fit/lib/addon-fit.mjs vendor/
+          cp node_modules/@xterm/xterm/LICENSE vendor/xterm.LICENSE.txt
+          cp node_modules/@xterm/addon-fit/LICENSE vendor/addon-fit.LICENSE.txt
+          release_id=eef606196e17ed5e9d3e68e3fd123c733e496f578c3d2508872c4f6a8fbe3364
+          url="https://github.com/susumutomita/TenkaCloud/releases/download/keep-it-cold-practice-$release_id/keep-it-cold-practice-inputs-$release_id.tar.gz"
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 180 --max-filesize 241647576 "$url" -o grader-inputs.tar.gz
+          printf '%s  grader-inputs.tar.gz\n' "$release_id" | sha256sum --check
+          tar --extract --gzip --file grader-inputs.tar.gz --no-same-owner --no-same-permissions -- release/python.wasm.gz release/python-files.json.gz release/PYTHON-NOTICES.txt release/package
+          cp -r release/. vendor/
+          curl --proto '=https' -fsSL --max-time 60 -o zip.deb 'https://deb.debian.org/debian/pool/main/z/zip/zip_3.0-15+deb13u1_arm64.deb'
+          printf '%s  zip.deb\n' 0cc7c9eaa48a761918e2e419693f4d1baf56ea5f6166c06c7e0c63ad551c87c0 | sha256sum --check
+          dpkg-deb -x zip.deb zip-arm64
+          cp zip-arm64/usr/bin/zip input/zip-arm64
+          cp zip-arm64/usr/share/doc/zip/copyright vendor/INFO-ZIP-COPYRIGHT.txt
+      - name: Build the ephemeral Debian CLI image and stage only the alternate runtime
+        id: native
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/cold-stock"
+          cd "$base"
+          cat > build-native.sh <<'DEBNATIVE'
+          #!/usr/bin/env bash
+          # QA builder only. This does not publish, upload, or change the repository.
+          set -euo pipefail
+          umask 022
+          export LC_ALL=C TZ=UTC
+          [[ ${CI:-false} == true && ${RUNNER_OS:-} == Linux && $(uname -m) == aarch64 ]]
+          [[ $(getconf PAGESIZE) == 4096 ]] # Keep the pinned kernel/image's 4 KiB ABI.
+          [[ $# == 4 ]] || { echo 'usage: build-native.sh VERIFIED_BASE.EROFS PINNED_UNKERNEL_DIR DEB_LOCK.JSON NEW_QA_DIR' >&2; exit 2; }
+          base=$(realpath "$1")
+          upstream=$(realpath "$2")
+          lock=$(realpath "$3")
+          work=$(realpath -m "$4")
+          here=$(dirname "$(realpath "$0")")
+          [[ -n ${ZIG:-} && $("$ZIG" version) == 0.16.0 ]] # workflow verifies fixed archive hash first.
+          [[ $(git -C "$upstream" rev-parse HEAD) == 8c60aa603a3e57e385b2abc7217702faf9a6cf81 ]]
+          [[ -z $(git -C "$upstream" status --porcelain --untracked-files=no) ]]
+          [[ $(stat -c %s "$base") == 77791232 ]]
+          printf '%s  %s\n' 15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78 "$base" | sha256sum -c -
+          printf '%s  %s\n' 4ced1fba7abe1dd5125883e8c62a372fd1802ad227c1aeb41d18f8a6685bdd2c "$lock" | sha256sum -c -
+          [[ -n ${RUNNER_TEMP:-} && $work == "$(realpath "$RUNNER_TEMP")/"* && ! -e $work ]]
+          mkdir -m 0700 "$work"
+          mkdir "$work/debs" "$work/tools"
+          # Work on a source copy so the published/browser-proven Unkernel checkout is untouched.
+          git -C "$upstream" archive HEAD | tar -x -C "$work/tools"
+          export KW_DISTRO_OUT="$work/images" KW_DISTRO_DIR="$work/tools/guest/distro/debian"
+          export KW_DISTRO_TRACE=0 KW_DISTRO_HINT=1 KW_DISTRO_FORMATS=erofs
+          export KW_EROFS_COMPRESS=zstd,level=15 KW_EROFS_OPTS='-C131072 -Efragments'
+          export SOURCE_DATE_EPOCH=1794781098
+          # Upstream --first reorders paths but GNU tarfile output drops PAX extended
+          # attributes. Preserve them for the extracted filesystem above.
+          python3 - "$work/tools/guest/tools/mktree.py" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          old='with tarfile.open(src) as t, tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as o:'
+          new=old.replace("GNU_FORMAT","PAX_FORMAT")
+          text=p.read_text()
+          if text.count(old)!=1:
+              raise SystemExit("Unexpected upstream tar reordering code")
+          p.write_text(text.replace(old,new))
+          PY
+          # shellcheck source=/dev/null
+          . "$work/tools/guest/lib/env.sh"
+          # shellcheck source=/dev/null
+          . "$work/tools/guest/lib/image.sh"
+          ero=$("$guest/tools/erofs-utils.sh")
+          "$ero/fsck.erofs" "$base"
+          mkdir "$distro_out"
+
+          # The namespace receives only this verified rootfs and minimal synthetic /dev.
+          cat > "$work/chroot-offline" <<'CHROOT'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          root=$1
+          shift
+          mount --make-rprivate /
+          mount -t tmpfs -o mode=0755,nosuid,noexec,size=2m tmpfs "$root/dev"
+          mknod -m 666 "$root/dev/null" c 1 3
+          mknod -m 666 "$root/dev/zero" c 1 5
+          mknod -m 666 "$root/dev/random" c 1 8
+          mknod -m 666 "$root/dev/urandom" c 1 9
+          mount -t tmpfs -o mode=0755,nosuid,nodev,noexec,size=16m tmpfs "$root/run"
+          mkdir -m 1777 "$root/run/lock"
+          mount -t proc -o nosuid,nodev,noexec proc "$root/proc"
+          exec /usr/sbin/chroot "$root" /usr/bin/env -i HOME=/root LC_ALL=C TZ=UTC \
+               PATH=/usr/sbin:/usr/bin:/sbin:/bin SOURCE_DATE_EPOCH=1794781098 \
+               DEBIAN_FRONTEND=noninteractive "$@"
+          CHROOT
+
+          in_guest() {
+            local root=$1
+            shift
+            sudo -n unshare --mount --pid --net --fork --kill-child \
+              /bin/bash "$work/chroot-offline" "$root" "$@"
+          }
+
+          verify_inventory() {
+            in_guest "$1" /usr/bin/dpkg-query -W \
+              -f='${db:Status-Abbrev}\t${binary:Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\n'
+          }
+
+          apt=(
+            /usr/bin/apt-get -q -y --no-install-recommends --no-remove
+            -o APT::Color=0 -o Dpkg::Use-Pty=0 -o Acquire::Retries=0
+            -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=
+            -o Dir::Log::Terminal=/run/qa-apt-terminal.log
+            -o Dir::Log::History=/run/qa-apt-history.log
+            -o Dpkg::Options::=--log=/run/qa-dpkg.log
+            -o 'Dpkg::Options::=--path-include=/usr/share/doc/*'
+            -o Dir::Cache::Archives=/qa-debs/
+          )
+
+          build_once() {
+            local n=$1 stage="$work/root-$1" tar="$work/tree-$1.tar" id uuid mzblocks tar_sha out audit
+            mkdir "$stage"
+            sudo -n "$ero/fsck.erofs" --extract="$stage" --preserve --xattrs "$base"
+            # Neither the posted image nor apt packages are allowed to provide these staging paths.
+            [[ ! -e "$stage/qa-debs" && ! -L "$stage/qa-debs" && ! -e "$stage/usr/sbin/policy-rc.d" && ! -L "$stage/usr/sbin/policy-rc.d" ]]
+            sudo -n install -d -m 0755 "$stage/qa-debs"
+            verify_inventory "$stage" > "$work/before-$n.tsv"
+            in_guest "$stage" "${apt[@]}" --print-uris install awscli=2.23.6-1 > "$work/apt-$n.txt"
+            python3 "$here/verified-debs.py" "$lock" plan "$work/before-$n.tsv" "$work/apt-$n.txt" "$work/debs" "$work/archive-$n.tsv"
+            while IFS=$'\t' read -r file name; do
+              sudo -n install -m 0644 "$file" "$stage/qa-debs/$name"
+            done < "$work/archive-$n.tsv"
+            printf '#!/bin/sh\nexit 101\n' | sudo -n tee "$stage/usr/sbin/policy-rc.d" >/dev/null
+            sudo -n chmod 0755 "$stage/usr/sbin/policy-rc.d"
+            in_guest "$stage" "${apt[@]}" --no-download install awscli=2.23.6-1
+            audit=$(in_guest "$stage" /usr/bin/dpkg --audit)
+            [[ -z $audit ]]
+            verify_inventory "$stage" > "$work/after-$n.tsv"
+            python3 "$here/verified-debs.py" "$lock" compare "$work/before-$n.tsv" "$work/after-$n.tsv"
+            # The executable itself, ABI and system Python, not an application shell shim.
+            in_guest "$stage" /usr/bin/dpkg-query -S /usr/bin/aws | grep -Fx 'awscli: /usr/bin/aws'
+            in_guest "$stage" /usr/bin/aws --version | grep -E '^aws-cli/2\.23\.6 Python/3\.13\.'
+            sudo -n test -r "$stage/usr/share/doc/awscli/copyright"
+            sudo -n rm "$stage/usr/sbin/policy-rc.d"
+            sudo -n rm -r -- "$stage/qa-debs"
+
+            # No byte-affecting wall clock or local uid. Preserve low-level filesystem
+            # attributes; omit only generated package-manager logs and inode-specific cache.
+            sudo -n tar --format=pax --pax-option='exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime' \
+              --numeric-owner --one-file-system --sort=name --acls --xattrs --xattrs-include='*' \
+              --mtime="@$SOURCE_DATE_EPOCH" --clamp-mtime \
+              --exclude='./var/log/alternatives.log' --exclude='./var/cache/ldconfig/aux-cache' \
+              -C "$stage" -cf - . > "$tar"
+            tar_sha=$(sha256sum "$tar" | cut -d' ' -f1)
+            printf 'QA build %s input filesystem tar sha256=%s\n' "$n" "$tar_sha"
+            id="debian-13.7-awscli-2.23.6-1-${tar_sha:0:16}"
+            uuid=$(printf '%s' "$id" | sha256sum | sed -E 's/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*/\1-\2-4\3-8\4-\5/')
+            # Recompute KWDISTRO prefetch/background hints from NEW compressed extent offsets.
+            distro_erofs "qa-$n" "$tar" "$uuid" "$SOURCE_DATE_EPOCH" "$ero"
+            out="$distro_out/qa-$n.erofs.tmp"
+            distro_hint "$out" debian "$id" "$ero" "$distro_out/qa-$n.boot" "$mzblocks" "$distro_out/qa-$n.warm"
+            "$ero/fsck.erofs" --extract "$out" >/dev/null # check every compressed inode, no write path
+            mv "$out" "$work/debian-awscli-$n.erofs"
+          }
+
+          build_once 1
+          build_once 2
+          cmp "$work/debian-awscli-1.erofs" "$work/debian-awscli-2.erofs"
+          mv "$work/debian-awscli-1.erofs" "$work/debian-awscli.erofs"
+          sha=$(sha256sum "$work/debian-awscli.erofs" | cut -d' ' -f1)
+          bytes=$(stat -c %s "$work/debian-awscli.erofs")
+          [[ $bytes -gt 77791232 && $bytes -le $((160 * 1024 * 1024)) ]]
+          printf '{"kind":"qa-only-debian-awscli-arm64","sha256":"%s","bytes":%s,"twoIndependentBuildsMatch":true}\n' "$sha" "$bytes" > "$work/qa-disk.json"
+          cat "$work/qa-disk.json"
+          DEBNATIVE
+          cat > verified-debs.py <<'DEBINVENTORY'
+          #!/usr/bin/env python3
+          """Hosted QA only: verify base/candidate dpkg inventory and lock closed .deb inputs."""
+          import argparse
+          import hashlib
+          import json
+          from pathlib import Path
+          import re
+          import shlex
+          import subprocess
+          import urllib.parse
+
+          LOCK = "4ced1fba7abe1dd5125883e8c62a372fd1802ad227c1aeb41d18f8a6685bdd2c"
+          HOSTS = {"snapshot.debian.org", "snapshot-cloudflare.debian.org", "deb.debian.org"}
+
+          def sha(path):
+              digest = hashlib.sha256()
+              with path.open("rb") as f:
+                  for part in iter(lambda: f.read(1024 * 1024), b""):
+                      digest.update(part)
+              return digest.hexdigest()
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def stock_inventory(path):
+              rows = {}
+              for line in path.read_text().splitlines():
+                  fields = line.split("\t")
+                  require(len(fields) == 6, "Malformed dpkg inventory")
+                  state, name, version, architecture, source, source_version = fields
+                  if state == "ii ":
+                      require(name not in rows, "Duplicate dpkg package " + name)
+                      rows[name] = version, architecture, source, source_version
+                  else:
+                      require(state.startswith("rc "), "Unexpected dpkg state: " + name)
+              return rows
+
+          def checks(raw, downloads):
+              candidate = raw["candidate"]
+              require(len(candidate) == raw["count"] == 35, "Unexpected binary package count")
+              require(sum(int(p["Size"]) for p in candidate.values()) == raw["bytes"] == 21076868, "Unexpected total package bytes")
+              require(candidate["awscli"]["Version"] == "2.23.6-1", "Wrong Debian CLI version")
+              package_paths = {}
+              for name, p in sorted(candidate.items()):
+                  require(re.fullmatch(r"[a-z0-9.+-]+", name) and p["Package"] == name, "Invalid package name")
+                  require(p["Architecture"] in {"arm64", "all"} and re.fullmatch(r"[a-f0-9]{64}", p["SHA256"]), "Invalid package entry: " + name)
+                  path = urllib.parse.urlsplit(p["url"])
+                  pref = "/archive/debian/20261116T000000Z/"
+                  require(path.scheme == "https" and path.netloc == "snapshot.debian.org" and path.path.startswith(pref + "pool/main/")
+                          and not (path.query or path.fragment) and ".." not in path.path.split("/"), "Invalid Debian pool URL")
+                  pool = path.path.removeprefix(pref)
+                  filename = pool.rsplit("/", 1)[-1]
+                  require(re.fullmatch(r"[a-zA-Z0-9._+~:-]+\.deb", filename) and pool not in package_paths, "Invalid package archive path")
+                  package_paths[pool] = (name, p, filename)
+                  target = downloads / filename
+                  if target.exists():
+                      require(target.is_file() and not target.is_symlink(), "Unexpected archive destination")
+                  else:
+                      fallback = "https://deb.debian.org/debian/" + pool
+                      for url in (p["url"], fallback):
+                          result = subprocess.run(
+                              ["curl", "--fail", "--silent", "--show-error", "--location", "--max-redirs", "4",
+                               "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "12",
+                               "--max-time", "75", "--max-filesize", p["Size"], "--output", str(target),
+                               "--write-out", "%{url_effective}", url], capture_output=True, text=True)
+                          if result.returncode != 0:
+                              target.unlink(missing_ok=True)
+                              continue
+                          require(urllib.parse.urlsplit(result.stdout).hostname in HOSTS, "Unexpected Debian redirect host")
+                          break
+                  require(target.is_file() and target.stat().st_size == int(p["Size"]) and sha(target) == p["SHA256"], "Unverified .deb: " + name)
+                  meta = subprocess.check_output(
+                      ["dpkg-deb", "-W", "--showformat", "${Package}\t${Version}\t${Architecture}\n", str(target)], text=True)
+                  require(meta.rstrip("\n").split("\t") == [name, p["Version"], p["Architecture"]], "Control record mismatch for " + name)
+              return package_paths
+
+          def plan(raw, inventory, printed, downloads, out):
+              before = stock_inventory(inventory)
+              want = sorted(tuple(row) for row in raw["image"]["installedPackages"])
+              seen = sorted((name, fields[2], fields[3]) for name, fields in before.items())
+              require(seen == want and len(before) == raw["base"] == 151, "Original disk dpkg inventory differs")
+              package_paths = checks(raw, downloads)
+              files = set()
+              paths = set()
+              rows = []
+              for line in printed.read_text().splitlines():
+                  if not line.startswith("'"):
+                      continue
+                  cols = shlex.split(line)
+                  require(len(cols) == 4 and cols[2].isdigit(), "Unexpected apt plan record")
+                  uri, chosen, size, digest = cols
+                  uri = urllib.parse.urlsplit(uri)
+                  require(uri.scheme in {"https", "http"} and uri.netloc == "deb.debian.org" and
+                          uri.path.startswith("/debian/pool/main/") and not (uri.query or uri.fragment), "Apt chose a non-pinned source")
+                  pool = urllib.parse.unquote(uri.path.removeprefix("/debian/"))
+                  require(pool in package_paths and pool not in paths, "Apt selected an extra or duplicate package")
+                  name, p, filename = package_paths[pool]
+                  require(size == p["Size"] and re.fullmatch(r"[a-zA-Z0-9._+%~:-]+\.deb", chosen) and chosen not in files,
+                          "Apt metadata disagrees for " + name)
+                  if digest.startswith("SHA256:"):
+                      require(digest[7:] == p["SHA256"], "Signed apt digest differs for " + name)
+                  files.add(chosen)
+                  paths.add(pool)
+                  rows.append((str(downloads / filename), chosen))
+              require(paths == set(package_paths) and len(rows) == 35, "Apt did not select the exact locked closure")
+              out.write_text("".join(f"{file}\t{name}\n" for file, name in sorted(rows)))
+
+          def compare(raw, before, after):
+              b = stock_inventory(before)
+              a = stock_inventory(after)
+              require(all(a.get(k) == v for k, v in b.items()), "An existing Debian package changed")
+              delta = {n.split(":", 1)[0]: v for n, v in a.items() if n not in b}
+              require(len(a) - len(b) == len(delta) == 35 and set(delta) == set(raw["candidate"]), "Installed package set is not the lock")
+              for p, v in delta.items():
+                  spec = raw["candidate"][p]
+                  require(v == (spec["Version"], spec["Architecture"], *spec["sourcePin"]), "Installed binary/source pair mismatch for " + p)
+              print(f"Verified {len(b)} unchanged base packages and {len(delta)} exact installed Debian additions")
+
+          def main():
+              p = argparse.ArgumentParser()
+              p.add_argument("lock", type=Path)
+              p.add_argument("step", choices=["plan","compare"])
+              p.add_argument("paths", type=Path, nargs="+")
+              a = p.parse_args()
+              require(sha(a.lock) == LOCK, "Debian awscli lock identity differs")
+              raw = json.loads(a.lock.read_text())
+              if a.step == "plan":
+                  require(len(a.paths) == 4, "plan needs baseline, printed apt plan, download directory and archive map")
+                  plan(raw, *a.paths)
+              else:
+                  require(len(a.paths) == 2, "compare needs baseline and final dpkg inventories")
+                  compare(raw, *a.paths)
+
+          if __name__ == "__main__":
+              main()
+          DEBINVENTORY
+          cat > make-qa-overlay.py <<'DEBOVERLAY'
+          #!/usr/bin/env python3
+          """Prepare only the runtime-source overlay and browser harness for Debian CLI QA."""
+          import argparse
+          import hashlib
+          import json
+          from pathlib import Path
+
+          def one(text, old, new):
+              if text.count(old) != 1:
+                  raise SystemExit(f"Review exact anchor drift: {old[:85]!r}")
+              return text.replace(old, new)
+
+          def changes(harness):
+              patches={}
+              def qa(name, edit):
+                  patches["harness/"+name] = edit((harness/name).read_text())
+              def stage_qa(text):
+                  text=one(text,"  'aws-dist.tar.gz':join(incoming,'aws-dist.tar.gz'),\n",'')
+                  text=one(text, "const diskMeta=JSON.parse(read(join(disk,'arm64-disk-manifest.json')));", """const diskMeta=JSON.parse(read(join(disk,'arm64-disk-manifest.json')));
+          const receipt=JSON.parse(read(process.env.ARM64_QA_DISK_RECORD));
+          assert.equal(receipt.kind,"qa-only-debian-awscli-arm64");
+          assert.equal(receipt.twoIndependentBuildsMatch,true);
+          assert.match(receipt.sha256,/^[a-f0-9]{64}$/);
+          assert.ok(Number.isSafeInteger(receipt.bytes)&&receipt.bytes>77791232&&receipt.bytes<=160*1024*1024);
+          assert.equal(diskMeta.byteLength,receipt.bytes);""")
+                  return one(text,"assert.equal(size,77791232);assert.equal(whole.digest('hex'),'15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78');",
+                             "assert.equal(size,receipt.bytes);assert.equal(whole.digest('hex'),receipt.sha256);")
+              def browser_qa(text):
+                  text = one(text, """   'test "$(id -un)" = practice',
+          """, """   'test "$(id -un)" = practice',
+             'test "$(command -v aws)" = /usr/bin/aws && test ! -e /opt/tenka-cli || exit 1',
+          """)
+                  return one(text, '''aws --version | grep "aws-cli/2.31.0"''', '''aws --version | grep "^aws-cli/2[.]23[.]6 "''')
+              qa("stage.mjs",stage_qa)
+              qa("run.mjs",browser_qa)
+              return patches
+
+          def main():
+              parser=argparse.ArgumentParser()
+              parser.add_argument("harness",type=Path)
+              parser.add_argument("output",type=Path,nargs="?")
+              a=parser.parse_args()
+              patches=changes(a.harness)
+              print(json.dumps({name:hashlib.sha256(content.encode()).hexdigest() for name,content in patches.items()},indent=2))
+              if a.output:
+                  a.output.mkdir()
+                  for name,content in patches.items():
+                      p=a.output/name
+                      p.parent.mkdir(parents=True,exist_ok=True)
+                      p.write_text(content)
+
+          if __name__ == "__main__":
+              main()
+          DEBOVERLAY
+          mkdir baseline-harness
+          cat > baseline-harness/stage.mjs <<'STAGE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {writeFileSync,readFileSync,mkdirSync,cpSync,copyFileSync,statSync} from 'node:fs';
+          import {resolve,dirname,join} from 'node:path';
+          import {pathToFileURL} from 'node:url';
+          const [prod, supplemental, incoming, disk, destination] = process.argv.slice(2).map(p=>resolve(p));
+          const course=join(prod,'examples/keep-it-cold');
+          const practice=join(course,'practice');
+          const scripts=join(prod,'scripts/landing');
+          const {packArm64PracticePayload}=await import(pathToFileURL(join(scripts,'pack-arm64-practice-payload.mjs')));
+          const {requiredArm64PagesFiles,addArm64IsolationHeaders}=await import(pathToFileURL(join(scripts,'stage-arm64-pages-release.mjs')));
+          const {loadArm64PracticePayload}=await import(pathToFileURL(join(practice,'arm64-practice-payload.mjs')));
+          const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+          const read=file=>readFileSync(file);
+          const inputs={
+            simulator:join(incoming,'simulator'),
+            'console-op':join(incoming,'console-op'),
+            'guest-seed':join(incoming,'guest-seed'),
+            'starter-controller.py':join(practice,'guest/seed/controller.py'),
+            'aws-dist.tar.gz':join(incoming,'aws-dist.tar.gz'),
+            'zip-arm64':join(incoming,'zip-arm64'),
+            'arm64-practice-aws-config':join(practice,'arm64-practice-aws-config'),
+            'arm64-provision-repair-profile.sh':join(practice,'arm64-provision-repair-profile.sh'),
+          };
+          for(const file of ['simulator','console-op','guest-seed','zip-arm64']){
+            const elf=read(inputs[file]);
+            assert.equal(elf.toString('hex',0,6),'7f454c460201');
+            assert.equal(elf.readUInt16LE(18),183);
+          }
+          const trusted=Object.fromEntries(Object.entries(inputs).map(([k,path])=>[k,{path,sha256:hash(read(path))}]));
+          const game=join(destination,'keep-it-cold');
+          const selector='practice/arm64-e2e-proof/';
+          const runtime=join(game,selector);
+          mkdirSync(destination);
+          cpSync(join(course,'web'),game,{recursive:true});
+          mkdirSync(dirname(runtime),{recursive:true});
+          const pin=await packArm64PracticePayload(trusted,runtime);
+          writeFileSync(join(runtime,'runtime-pin.mjs'),'export const manifestPin = '+JSON.stringify(pin)+';\n');
+          for(const path of requiredArm64PagesFiles.filter(x=>x.startsWith('runtime/')).map(x=>x.slice('runtime/'.length))){
+           if(path==='arm64-assets.json'||path==='runtime-pin.mjs')continue;
+           const from=path==='arm64-practice.mjs'?join(scripts,'arm64-practice-release-entry.mjs'):
+             /^(?:arm64-|parity\.|shared-mounts\.|recovery-)/.test(path)?join(practice,path):join(supplemental,path);
+           const to=join(runtime,path);mkdirSync(dirname(to),{recursive:true});copyFileSync(from,to);
+           assert.ok(statSync(to).size>0&&statSync(to).size<=25*1024*1024,path);
+          }
+          const diskMeta=JSON.parse(read(join(disk,'arm64-disk-manifest.json')));
+          const whole=createHash('sha256');let size=0;
+          for (const id of diskMeta.hashes){
+           assert.match(id,/^[a-f0-9]{64}$/);
+           const bytes=read(join(disk,'arm64-parts',id+'.part'));
+           assert.equal(hash(bytes),id);whole.update(bytes);size+=bytes.byteLength;
+          }
+          assert.equal(size,77791232);assert.equal(whole.digest('hex'),'15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78');
+          cpSync(join(disk,'arm64-parts'),join(game,'arm64-parts'),{recursive:true});
+          copyFileSync(join(disk,'arm64-disk-manifest.json'),join(game,'arm64-disk-manifest.json'));
+          copyFileSync(join(prod,'landing/_routes.json'),join(destination,'_routes.json'));
+          copyFileSync(join(prod,'packages/web-kit/src/brand/brand.css'),join(game,'brand.css'));
+          writeFileSync(join(destination,'_headers'),addArm64IsolationHeaders(''));
+          writeFileSync(join(game,'practice-config.js'),'export const practiceHref = "./'+selector+'";\nexport const practiceEntry = "arm64-practice.mjs";\n');
+          globalThis.location=new URL('https://fixture.invalid/keep-it-cold/');
+          const payload=await loadArm64PracticePayload(new URL(selector+'arm64-assets.json',location),pin,{fetchAsset:async url=>{
+           assert.equal(url.origin,location.origin);
+           return new Response(read(join(destination,url.pathname)));
+          }});
+          for(const [k,v]of Object.entries(trusted))assert.equal(hash(payload[k]),v.sha256);
+          console.log('Payload reread and disk hash verified, not a source-distribution or release receipt.',JSON.stringify({pin,inputs:Object.fromEntries(Object.entries(trusted).map(([k,v])=>[k,v.sha256]))}));
+          STAGE
+          cat > baseline-harness/run.mjs <<'PROOF'
+          import assert from "node:assert/strict";
+          import {createServer} from "node:https";
+          import {request} from "node:http";
+          import {readFileSync} from "node:fs";
+          import {createHash} from "node:crypto";
+          import {chromium} from "playwright";
+          const server=createServer({key:readFileSync("proof-key.pem"),cert:readFileSync("proof-cert.pem")},(req,res)=>{
+           if(!req.url.startsWith("/keep-it-cold/")||!["GET","HEAD"].includes(req.method))return res.writeHead(404).end();
+           const child=request({hostname:"127.0.0.1",port:8789,path:req.url,method:req.method,headers:{...req.headers,host:"127.0.0.1:8789"}},upstream=>{
+            res.writeHead(upstream.statusCode,upstream.headers);upstream.pipe(res);
+           });
+           res.on("close",()=>child.destroy());child.on("error",()=>res.destroy());child.end();
+          });
+          await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
+          const origin="https://127.0.0.1:"+server.address().port;
+          let browser,phase="launch",page;
+          const errors=[],outside=[],missing=[];
+          const log=name=>{phase=name;console.log(new Date().toISOString(),name)};
+          const hash=s=>createHash("sha256").update(s).digest("hex");
+          try{
+           browser=await chromium.launch({headless:true,chromiumSandbox:true});
+           const context=await browser.newContext({locale:"en-US",viewport:{width:1540,height:1050},acceptDownloads:true,serviceWorkers:"block"});
+           await context.route("**/*",r=>{
+            const u=new URL(r.request().url());
+            if(u.origin===origin&&["GET","HEAD"].includes(r.request().method()))return r.continue();
+            outside.push(u.protocol);return r.abort();
+           });
+           page=await context.newPage();
+           page.setDefaultTimeout(21000);
+           page.on("pageerror",e=>errors.push(e.name));
+           page.on("response",r=>{if(r.status()>=400)missing.push(r.status());});
+           const frame=page.frameLocator("iframe.practice-console-frame");
+           const button=(name,where=frame)=>where.getByRole("button",{name,exact:true});
+           const link=(name,where=frame)=>where.getByRole("link",{name,exact:true});
+           const tab=name=>frame.getByRole("tab",{name,exact:true});
+           const home=()=>frame.getByRole("heading",{name:"Console Home",exact:true}).waitFor();
+           const fromHome=async id=>{
+            await home();
+            await frame.locator('.console-home-service-list a[href="#/'+id+'"]').click();
+           };
+           const backHome=async()=>{
+            await frame.locator('a[href="#/home"]:visible').first().click();await home();
+           };
+           const opened=async()=>{
+            await page.locator("#verifyPractice").waitFor({state:"attached",timeout:300000});
+            assert.equal(await page.evaluate(()=>crossOriginIsolated),true);
+            assert.equal(await page.locator("body").getAttribute("data-play-mode"),"practice");
+           };
+           const cli=async(script,marker)=>{
+            await page.locator("#logsTab").click();
+            await page.locator(".practice-tty-screen .xterm-helper-textarea").focus();
+            const cmd="set -eu\nexport AWS_EC2_METADATA_DISABLED=true AWS_MAX_ATTEMPTS=1 AWS_PAGER=''\n"+
+               'a() { aws --endpoint-url http://127.0.0.1:4566 "$@"; }\n'+script+"\nprintf '\\n"+marker+"\\n'\n";
+            const encoded=Buffer.from(cmd).toString("base64");
+            assert.ok(encoded.length<3600);
+            await page.keyboard.type("printf '%s' '"+encoded+"' | base64 -d | /bin/sh");
+            await page.keyboard.press("Enter");
+            await page.locator(".xterm-rows").getByText(marker,{exact:true}).waitFor({timeout:98000});
+           };
+           const cliState=[
+            'bucket=tc-keep-it-cold-defense-browser-retained',
+            'owner=tc-keep-it-cold-operations',
+            'ssm=/tc-keep-it-cold-defense-browser',
+            's3flags() { a s3api get-public-access-block --bucket "$bucket" --query "PublicAccessBlockConfiguration.[BlockPublicAcls,IgnorePublicAcls,BlockPublicPolicy,RestrictPublicBuckets]" --output text | tr "\\t" " "; }',
+            'keylist() { a iam list-access-keys --user-name "$owner" --query "AccessKeyMetadata[].[AccessKeyId,Status]" --output text; }',
+           ].join("\n")+"\n";
+           const noClear=async()=>{
+            await page.locator("#fridgeTab").click();
+            await page.locator("#verifyPractice").click();
+            await page.locator("#practiceEvidence").filter({hasText:"Some recovery checks are not yet complete. Check the recovery status."}).waitFor({timeout:55000});
+            assert.equal(await page.locator("#roundResult").evaluate(el=>el.open),false);
+           };
+           const download=async(control,limit)=>{
+            const [file]=await Promise.all([page.waitForEvent("download"),control.click()]);
+            try{
+             const stream=await file.createReadStream();const chunks=[];let size=0;
+             for await(const data of stream){size+=data.length;assert.ok(size<=limit);chunks.push(data);}
+             return Buffer.concat(chunks).toString("utf8").replaceAll("\r\n","\n");
+            } finally {await file.delete();}
+           };
+           log("Open normal advanced entry");
+           await page.goto(origin+"/keep-it-cold/?lang=en&mode=practice",{waitUntil:"domcontentloaded"});
+           await page.locator("#startStory").click();await opened();
+           log("Guest: PTY, architecture, native CLI setpoint and service-mode writes");
+           await cli(cliState+[
+             'test "$(uname -m)" = aarch64 && test "$(getconf LONG_BIT)" = 64 || exit 1',
+             'test "$(id -un)" = practice',
+             'test "$(pwd)" = /home/practice/fridge && test -s app/index.py || exit 1',
+             'a ssm put-parameter --name "$ssm/setpoint" --type String --value 4 --overwrite >/dev/null',
+             'a ssm put-parameter --name "$ssm/operations-mode" --type String --value kitchen-service --overwrite >/dev/null',
+             ': >/tmp/e2e-guest-sentinel',
+            ].join("\n"),"ARM64_CLI_OK");
+           log("Stock CloudWatch in us-east-1");
+           await page.locator("#awsTab").click();await home();
+           await frame.locator('.console-home-service-list a[href="#/cloudwatch/logs?region=us-east-1"]').click();
+           await link("/tenkacloud/keep-it-cold").click();
+           await link("app.log").click();
+           await frame.getByText(/setpoint changed to 70 C/).first().waitFor();
+           await backHome();
+           log("Stock S3: inert incident metadata and four blocking flags");
+           await fromHome("s3");
+           await link("tc-keep-it-cold-defense-browser-retained").click();
+           await link("incident-report.txt").click();
+           const modal=frame.getByRole("dialog");
+           const note=await download(button("Download object",modal),512);
+           const match=/^Access key ID: (SIMK[A-F0-9]{16})$/m.exec(note);
+           assert.ok(match&&note.includes("This record contains no signing credential.")&&note.includes("IAM user: tc-keep-it-cold-operations"));
+           const inert=match[1];
+           await modal.waitFor({state:"hidden"});
+           await tab("Permissions").click();await button("Edit").click();
+           const all=frame.getByRole("checkbox",{name:"Block all public access",exact:true});
+           assert.ok(!await all.isChecked());
+           await frame.getByText("Block all public access",{exact:true}).click();
+           assert.ok(await all.isChecked());
+           await button("Save changes").click();await modal.locator("input").fill("confirm");
+           await button("Confirm",modal).click();
+           await modal.waitFor({state:"hidden"});
+           await tab("Objects").click();await link("incident-report.txt").waitFor();
+           await tab("Permissions").click();await button("Edit").click();
+           assert.ok(await all.isChecked());await button("Cancel").click();
+           await backHome();
+           log("Stock Lambda: download, edit one line, deploy, reopen and compare source");
+           await fromHome("lambda");await link("keep-it-cold-controller").click();await tab("Code").click();
+           const editor=frame.locator(".lambda-python-editor .cm-content[contenteditable='plaintext-only']");
+           await editor.waitFor();
+           const original=await download(button("Download source"),16384);
+           const repaired=original.replace(/^    # query = /m,"    query = ").trimEnd()+"\n";
+           assert.ok(original!==repaired&&hash(repaired)==="77161830c923fa2dc4824ecb347926bab4bdf6332bfdf5eeb4681a58ad02d5c5");
+           await editor.click();await page.keyboard.press("Control+a");await page.keyboard.insertText(repaired);
+           await frame.getByText("Changes not deployed",{exact:true}).waitFor();
+           await button("Deploy code").click();
+           await frame.getByText("Function code deployed.",{exact:true}).first().waitFor();
+           await backHome();await fromHome("lambda");await link("keep-it-cold-controller").click();await tab("Code").click();
+           await editor.waitFor();assert.ok((await download(button("Download source"),16384)).trimEnd()===repaired.trimEnd());
+           await backHome();
+           log("Lambda and S3 repaired, IAM still active: partial state must not win");
+           await noClear();
+           assert.equal(await page.locator("#kitchenEffect").getAttribute("data-tone"),"good");
+           log("Stock IAM: enter Roles and verify executor is visible");
+           await page.locator("#awsTab").click();await fromHome("iam");
+           await link("executor").waitFor();
+           log("Stock IAM: visible Users navigation from the initial Roles view");
+           await button("Users").or(link("Users")).first().click();
+           log("Stock IAM: open the incident user's security credentials");
+           await button("tc-keep-it-cold-operations").click();
+           log("Stock IAM: exact item becomes inactive, sibling stays active");
+           const rows=frame.locator("tr").filter({hasText:/SIMK[A-F0-9]{16}/});
+           const affected=rows.filter({hasText:inert});
+           await button("Deactivate",affected).waitFor();assert.equal(await rows.count(),2);
+           assert.equal(await button("Deactivate").count(),2);
+           await button("Deactivate",affected).click();
+           await button("Activate",affected).waitFor();
+           assert.equal(await button("Deactivate").count(),1);
+           log("Verify normal completion and displayed result");
+           await page.locator("#fridgeTab").click();await page.locator("#verifyPractice").click();
+           await page.locator("#roundResult").waitFor({state:"visible",timeout:55000});
+           assert.equal(await page.locator("#roundResultTitle").textContent(),"You kept the restaurant open");
+           await page.locator("#roundTimeMetric").waitFor({state:"visible"});
+           assert.equal(await page.locator('#roundChecks li[data-tone="good"]').count(),5);
+           assert.equal(await page.locator('#roundChecks li[data-tone="bad"]').count(),0);
+           const clearTime=await page.locator("#roundTime").textContent();
+           const displayedTime=/^(\d+)m ([0-5]\d)s$/.exec(clearTime);
+           assert.ok(displayedTime, "Clear time matches the English game UI");
+           const elapsed=Number(displayedTime[1])*60+Number(displayedTime[2]);
+           assert.ok(elapsed>0&&elapsed<180,"Completed inside the three-minute game limit");
+           console.log("Verified full recovery in",clearTime,"on the product timer");
+           await page.locator("#viewGameBoard").click();
+           log("Independent participant CLI: read back S3 and IAM after the round ends");
+           await cli(cliState+[
+             'test -e /tmp/e2e-guest-sentinel',
+             'aws --version | grep "aws-cli/2.31.0" >/dev/null',
+             'test "$(s3flags)" = "True True True True"',
+             'rows=$(keylist)',
+             'printf "%s\\n" "$rows" | awk -v id='+inert+' \u0027$1==id && $2=="Inactive"{a++} $1!=id && $2=="Active"{b++} END {exit !(NR==2 && a==1 && b==1)}\u0027',
+            ].join("\n"),"VERIFIED_PERSISTED_DEFENSES_OK");
+           log("Fresh guest: assert no reused iframe, setpoint, defense flags, IAM or earlier local files");
+           const old=await page.locator("#verifyPractice").elementHandle();
+           await page.locator("#start").click();await page.waitForFunction(el=>!el.isConnected,old,{timeout:45000});
+           await opened();
+           assert.equal(await page.locator("iframe").count(),0);
+           await cli(cliState+[
+             'test ! -e /tmp/e2e-guest-sentinel',
+             'test "$(a ssm get-parameter --name "$ssm/setpoint" --query Parameter.Value --output text)" = 70',
+             'test "$(s3flags)" = "False True True True"',
+             'rows=$(keylist); printf "%s\\n" "$rows" | awk \u0027$2=="Active"{n++} END {exit !(NR==2 && n==2)}\u0027',
+            ].join("\n"),"FRESH_STATE_OK");
+           await noClear();
+           assert.equal(errors.length,0);assert.equal(outside.length,0);assert.equal(missing.length,0);
+           console.log("PASS: ordinary ARM64, stock Logs/S3/Lambda/IAM, CLI readback, partial/final grades, fresh guest and no external calls");
+          }catch(e){
+           // Do not emit DOM text, rendered terminal lines, downloaded metadata, or response bodies.
+           console.error("FAIL:",phase,e.name,JSON.stringify({errors,outside,missing}));
+           if(page&&!page.isClosed())console.error("UI flags",await page.evaluate(()=>({dialog:document.querySelector("#roundResult")?.open,button:document.querySelector("#verifyPractice")?.disabled,frames:document.querySelectorAll("iframe").length})).catch(()=>null));
+           if(page&&!page.isClosed()&&phase.startsWith("Stock ")){
+             const diagnostics=page.frameLocator("iframe.practice-console-frame");
+             const flag=async control=>{
+               const count=await control.count();
+               return {count,visible:count>0&&await control.first().isVisible(),enabled:count>0&&await control.first().isEnabled({timeout:1000})};
+             };
+             const role=(r,name)=>diagnostics.getByRole(r,{name,exact:true});
+             console.error("Stock console flags",await (async()=>({
+               codeTab:await flag(role("tab","Code")),
+               editor:await flag(diagnostics.locator(".lambda-python-editor .cm-content")),
+               savedSource:await flag(role("button","Download source")),
+               iamUsersButton:await flag(role("button","Users")),
+               iamUsersLink:await flag(role("link","Users")),
+               iamUserButton:await flag(role("button","tc-keep-it-cold-operations")),
+               accessKeys:await flag(role("heading","Access keys")),
+               timer:await page.locator("#timer").evaluate(el=>/^\d\d:\d\d$/.test(el.textContent)?el.textContent:null),
+             }))().catch(()=>null));
+           }
+           console.error(String(e.stack).split("\n").filter(s=>s.includes("run.mjs:")).slice(0,3).join("\n"));
+           process.exitCode=1;
+          }finally{await browser?.close();server.closeAllConnections();server.close();}
+          PROOF
+          base64 -d <<'DEB_LOCK' | gzip -dc > debian-awscli-2.23.6-1-arm64.lock.json
+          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
+          DEB_LOCK
+          curl -q --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 15 --max-time 360 --retry 2 --retry-max-time 600 --max-filesize 51211944 \
+            https://ziglang.org/download/0.16.0/zig-aarch64-linux-0.16.0.tar.xz -o zig.tar.xz
+          test "$(wc -c <zig.tar.xz)" -eq 51211944
+          printf '%s  zig.tar.xz\n' ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17 | sha256sum -c -
+          tar -xJf zig.tar.xz --no-same-owner --no-same-permissions
+          export ZIG="$base/zig-aarch64-linux-0.16.0/zig"
+          bash build-native.sh "$base/debian.erofs" "$GITHUB_WORKSPACE/unkernel-pinned" \
+            "$base/debian-awscli-2.23.6-1-arm64.lock.json" "$base/debian-qa"
+          export ARM64_QA_DISK_RECORD="$base/debian-qa/qa-disk.json"
+          sha=$(jq -er .sha256 "$ARM64_QA_DISK_RECORD")
+          tar --version | sed -n '1p'
+          python3 --version
+          # Jammy and Noble have distinct independently reproduced QA images.
+          # Pin the measured Jammy bytes here; never activate either from this run.
+          test "$sha" = 1ad01b3ef9d310ad603b8d8e4165c8a798ab98c43b3c3b21e16ea886fffee16e
+          test "$(jq -er .bytes "$ARM64_QA_DISK_RECORD")" = 112340992
+          node "$GITHUB_WORKSPACE/product/scripts/landing/pack-arm64-disk.mjs" \
+            "$base/debian-qa/debian-awscli.erofs" "$sha" split
+          python3 make-qa-overlay.py baseline-harness overlay
+          kit="$GITHUB_WORKSPACE/source-kit/scripts/release/arm64-debian-source-verification/ci-debian"
+          native="$base/debian-qa"
+          fsck="$native/tools/vendor/toolchain/erofs-utils/bin/fsck.erofs"
+          "$fsck" --extract="$base/selected-guest" "$native/debian-awscli.erofs"
+          env -i PATH="$PATH" HOME="$base" LC_ALL=C TZ=UTC python3 -B "$kit/guest_notices.py" \
+            --guest "$base/selected-guest" --before "$native/before-1.tsv" --after "$native/after-1.tsv" \
+            --output "$base/selected-guest-notices"
+          install -m 0644 "$base/selected-guest-notices/DEBIAN-AWSCLI-NOTICE.txt" vendor/DEBIAN-AWSCLI-NOTICE.txt
+          node --check overlay/harness/stage.mjs
+          node --check overlay/harness/run.mjs
+          node overlay/harness/stage.mjs "$GITHUB_WORKSPACE/product" vendor input split/keep-it-cold site
+      - name: Check actual routed Pages responses and play the complete defensive path in sandboxed Chromium
+        shell: bash
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/cold-stock"
+          cd "$base"
+          (cd "$GITHUB_WORKSPACE/product"; exec "$base/node_modules/.bin/wrangler" pages dev "$base/site" --ip 127.0.0.1 --port 8789) > workerd.log 2>&1 &
+          workerd=$!
+          trap 'kill "$workerd" 2>/dev/null || true; tail -n 20 workerd.log' EXIT
+          for n in $(seq 1 45); do if curl -fsS http://127.0.0.1:8789/keep-it-cold/practice-config.js | grep -q arm64-practice; then break; fi; sleep 1; done
+          curl -fsSI http://127.0.0.1:8789/keep-it-cold/ | grep -i 'cross-origin-embedder-policy: require-corp'
+          curl -fsS -D range.headers -H 'Range: bytes=4194299-4194315' http://127.0.0.1:8789/keep-it-cold/arm64-image -o range.body
+          bytes=$(jq -er .bytes debian-qa/qa-disk.json)
+          tr -d '\r' < range.headers | grep -Fxi "content-range: bytes 4194299-4194315/$bytes"
+          test "$(wc -c <range.body)" = 17
+          dd if=debian-qa/debian-awscli.erofs bs=1 skip=4194299 count=17 status=none | cmp - range.body
+          # Temporary, job-private TLS. Only this run's browser profile trusts the loopback fixture.
+          umask 077
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=QA ephemeral issuer' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout issuer-key.pem -out issuer.pem 2>/dev/null
+          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' -keyout proof-key.pem -out server.csr 2>/dev/null
+          printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'extendedKeyUsage=serverAuth' 'subjectAltName=IP:127.0.0.1' > server.ext
+          openssl x509 -req -in server.csr -CA issuer.pem -CAkey issuer-key.pem -CAcreateserial -days 1 -sha256 -extfile server.ext -out proof-cert.pem
+          openssl verify -CAfile issuer.pem -verify_ip 127.0.0.1 proof-cert.pem
+          if ! command -v certutil >/dev/null; then
+            apt-get download libnss3-tools
+            dpkg-deb -x ./libnss3-tools_*.deb nss
+            export PATH="$base/nss/usr/bin:$PATH"
+          fi
+          export HOME="$base/browser-home" PLAYWRIGHT_BROWSERS_PATH="$base/browser-cache"
+          export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+          for db in "$HOME/.pki/nssdb" "$XDG_DATA_HOME/pki/nssdb"; do
+            mkdir -p "$db"
+            certutil -N --empty-password -d "sql:$db"
+            certutil -A -d "sql:$db" -n QA -t 'C,,' -i issuer.pem
+          done
+          # Copy the variant runner beside node_modules; its imports remain pinned.
+          cp overlay/harness/run.mjs run.mjs
+          node run.mjs
+      - name: Measure signed sources on the same image tested above
+        if: ${{ always() && steps.native.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/cold-stock"
+          kit="$GITHUB_WORKSPACE/source-kit/scripts/release/arm64-debian-source-verification/ci-debian"
+          set -euo pipefail
+          test "$(dpkg --print-architecture)" = arm64
+          grep -qx 'VERSION_ID="22.04"' /etc/os-release
+          python3 -I -B -c 'import sys; assert sys.version_info[:2] == (3, 10)'
+          probe="$(mktemp -d "$RUNNER_TEMP/cold-jammy-gpgv.XXXXXX")"
+          curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 60 --max-filesize 133778 \
+            https://ports.ubuntu.com/ubuntu-ports/pool/main/g/gnupg2/gpgv_2.2.27-3ubuntu2.5_arm64.deb -o "$probe/gpgv.deb"
+          test "$(wc -c < "$probe/gpgv.deb")" -eq 133778
+          printf '%s  %s\n' ea4ec4e469d0c4e437f36b758b783d646c2a437e9c8713cebcd7e5f6ee97d5f4 "$probe/gpgv.deb" | sha256sum -c -
+          dpkg-deb --fsys-tarfile "$probe/gpgv.deb" | tar -xOf - ./usr/bin/gpgv > "$probe/gpgv"
+          chmod 0700 "$probe/gpgv"
+          test "$(wc -c < "$probe/gpgv")" -eq 264968
+          verifier_sha=e8bad70745029fb1e2dc7edfa98cfd68bd6b551e14b1920fbb3d5efeffc01722
+          printf '%s  %s\n' "$verifier_sha" "$probe/gpgv" | sha256sum -c -
+          curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 --retry 2 --max-filesize 140421 \
+            https://snapshot.debian.org/archive/debian/20261116T000000Z/dists/trixie/InRelease -o "$probe/InRelease"
+          printf '%s  %s\n' 0584fba32e13e0ab8285fb16c27adea1ec03a73669c18702821094fd6ca86675 "$probe/InRelease" | sha256sum -c -
+          python3 -I -B "$kit/verify_debian_release_gpgv.py" --jammy \
+            --gpgv "$probe/gpgv" --gpgv-sha256 "$verifier_sha" --inrelease "$probe/InRelease" \
+            --keyring-dir "$base/selected-guest/usr/share/keyrings" \
+            | jq -e '.payloadSha256 == "8604eb6fba4e103b48f029f4d945e8c96d07a418b663de8386617d0b78bd3bcf" and
+                     (.primaryFingerprints | length) == 3 and .releaseReady == false'
+          bash "$kit/measure-ubuntu-source-only.sh" "$base/debian-qa" "$base/site/keep-it-cold" \
+            "$base/site/keep-it-cold/practice/arm64-e2e-proof" "$base/input" "$GITHUB_WORKSPACE/product" \
+            1991c369af9ebc89fb14da8643f819626fd07c50 685990091560177c24411081ac77c3ab62d1ec77 \
+            "$GITHUB_WORKSPACE/simulator" --jammy-gpgv "$probe/gpgv"
+      - name: Retain only allowlisted public build records for independent review
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          base="$RUNNER_TEMP/cold-stock"
+          native="$base/debian-qa"
+          runtime="$base/site/keep-it-cold/practice/arm64-e2e-proof"
+          work=("$RUNNER_TEMP"/cold-arm64-source-only.*)
+          probe=("$RUNNER_TEMP"/cold-jammy-gpgv.*)
+          test "${#work[@]}" = 1 && test "${#probe[@]}" = 1
+          out="$RUNNER_TEMP/cold-arm64-public-build-records"
+          install -d -m 0755 "$out"/{guest,runtime,proof}
+          copy_record() {
+            local from=$1 to=$2
+            test "$(realpath -- "$from")" = "$from"
+            test -f "$from"
+            local n
+            n=$(stat -c %s "$from")
+            test "$n" -gt 0 && test "$n" -le 524288
+            install -m 0644 "$from" "$out/$to"
+          }
+          copy_record "$native/before-1.tsv" guest/before-dpkg.tsv
+          copy_record "$native/after-1.tsv" guest/after-dpkg.tsv
+          copy_record "$native/qa-disk.json" guest/qa-disk.json
+          copy_record "${work[0]}/notices/dpkg-notice-map.json" guest/dpkg-notice-map.json
+          copy_record "$runtime/arm64-assets.json" runtime/arm64-assets.json
+          copy_record "${work[0]}/runtime-inputs.json" proof/runtime-inputs.json
+          copy_record "${work[0]}/source-only-review.json" proof/source-only-review.json
+          jq -e '.externalBytes == 848988160 and .externalSha256 == "930217fb9e4902196fe15de765afcc086873b91cbb6281301832b474b1650e69" and .releaseReady == false' "$out/proof/source-only-review.json" > /dev/null
+          jq -en --arg go "$(go version)" --arg node "$(node --version)" --arg npm "$(npm --version)" \
+            --arg python "$(python3 --version)" --arg gpgv "$("${probe[0]}/gpgv" --version | sed -n '1p')" \
+            --arg zig "$("$base/zig-aarch64-linux-0.16.0/zig" version)" \
+            --arg erofs "$("$native/tools/vendor/toolchain/erofs-utils/bin/mkfs.erofs" -V 2>&1 | sed -n '1p')" \
+            --arg workflowCommit "$GITHUB_WORKFLOW_SHA" --argjson run "$GITHUB_RUN_ID" \
+            '{kind:"partial-same-runtime-qualification-records",runner:"ubuntu-22.04-arm",workflowCommit:$workflowCommit,run:$run,releaseReady:false,versions:{go:$go,node:$node,npm:$npm,python:$python,gpgv:$gpgv,zig:$zig,"mkfs.erofs":$erofs}}' \
+            > "$out/proof/toolchain-observation.json"
+          (cd "$out" && find guest runtime proof -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cold-arm64-build-records-not-a-release
+          path: ${{ runner.temp }}/cold-arm64-public-build-records/
+          if-no-files-found: error
+          retention-days: 1
