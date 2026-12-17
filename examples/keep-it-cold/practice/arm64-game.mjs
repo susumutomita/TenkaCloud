@@ -8,7 +8,7 @@ import { mountPracticeTools } from "./shared-mounts.mjs";
 // Shares the ordinary game layout. A build must supply a verified ARM64 pack
 // and a participant console bound to the same kernel before exposing this mode.
 export async function startArm64Game(document, onVerify, onProgress, {
-  createKernel, distro, files, Terminal, FitAddon, mountParticipantConsole, runHandler, signal,
+  createKernel, distro, files, Terminal, FitAddon, mountParticipantConsole, runHandler, prepareParticipantCLI, signal,
 }) {
   if (typeof mountParticipantConsole !== "function" || typeof runHandler !== "function") {
     throw new TypeError("This build is missing the participant console or recovery runtime");
@@ -74,6 +74,11 @@ export async function startArm64Game(document, onVerify, onProgress, {
       say("演習の初期状態を作っています", "Preparing the initial exercise state"),
     );
     await bootstrapArm64Exercise(guest, { signal: cancel.signal });
+    if (prepareParticipantCLI) {
+      onProgress(say("ターミナルを準備しています", "Preparing the terminal"),
+        say("演習用のAWS CLIを準備しています", "Starting the isolated AWS CLI"));
+      await prepareParticipantCLI(guest, cancel.signal);
+    }
     const reader = await prepareArm64Readbacks(guest, { signal: cancel.signal });
     if ((await reader.readSetpoint()).Setpoint !== "70") throw new Error("Invalid initial device reading");
     // Supply only the console surface and lifecycle. The participant adapter

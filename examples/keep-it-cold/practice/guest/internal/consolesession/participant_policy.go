@@ -9,14 +9,14 @@ import (
 	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/exerciselogs"
 )
 
-// ProvisionPracticeLogReads is called once by the trusted seeder, before the
+// ProvisionPracticeParticipant is called once by the trusted seeder, before the
 // participant signs in. It never runs on a browser request or overwrites policy.
-func ProvisionPracticeLogReads(client *http.Client, operatorToken string) error {
-	errPolicy := errors.New("participant log policy initialization refused")
+func ProvisionPracticeParticipant(client *http.Client, operatorToken string) error {
+	errPolicy := errors.New("participant console policy initialization refused")
 	if !localToken.MatchString(operatorToken) {
 		return errPolicy
 	}
-	group, streams := exerciselogs.ConsolePolicyResources()
+	group, streams := exerciselogs.ConsolePolicyResources(exerciselogs.ARM64Region)
 	type statement struct {
 		Effect   string
 		Action   string
@@ -28,6 +28,19 @@ func ProvisionPracticeLogReads(client *http.Client, operatorToken string) error 
 	}{
 		Version: "2012-10-17",
 		Statement: []statement{
+			{Effect: "Allow", Action: "lambda:ListFunctions", Resource: "*"},
+			{Effect: "Allow", Action: "lambda:GetFunctionConfiguration", Resource: practiceLambdaARN},
+			{Effect: "Allow", Action: "lambda:GetFunction", Resource: practiceLambdaARN},
+			{Effect: "Allow", Action: "lambda:UpdateFunctionCode", Resource: practiceLambdaARN},
+			{Effect: "Allow", Action: "iam:ListRoles", Resource: "*"},
+			{Effect: "Allow", Action: "iam:ListUsers", Resource: "*"},
+			{Effect: "Allow", Action: "iam:ListAccessKeys", Resource: practiceIAMUserARN},
+			{Effect: "Allow", Action: "iam:UpdateAccessKey", Resource: practiceIAMUserARN},
+			{Effect: "Allow", Action: "s3:ListAllMyBuckets", Resource: "*"},
+			{Effect: "Allow", Action: "s3:ListBucket", Resource: "arn:aws:s3:::" + practiceBucket},
+			{Effect: "Allow", Action: "s3:GetObject", Resource: "arn:aws:s3:::" + practiceBucket + "/incident-report.txt"},
+			{Effect: "Allow", Action: "s3:GetBucketPublicAccessBlock", Resource: "arn:aws:s3:::" + practiceBucket},
+			{Effect: "Allow", Action: "s3:PutBucketPublicAccessBlock", Resource: "arn:aws:s3:::" + practiceBucket},
 			// The native DescribeLogGroups API authorizes the list operation on
 			// "*". The per-attempt store is isolated; the helper filters its
 			// response to the single exercise group. Event reads stay scoped.

@@ -95,7 +95,11 @@ func main() {
 	put := func(name, value string) {
 		send("POST", "/", "AmazonSSM.PutParameter", map[string]any{"Name": name, "Type": "String", "Value": value, "Overwrite": true}, 200)
 	}
+	arm64 := os.Getenv("TENKA_FRIDGE_ARM64_PARTICIPANT") == "1"
 	logs := exerciselogs.Log{Client: c, Token: token, ReadableGuestLogs: os.Getenv("TENKA_FRIDGE_READABLE_LOGS") == "1"}
+	if arm64 {
+		logs.Region = exerciselogs.ARM64Region
+	}
 	if len(os.Args) == 2 {
 		// Only the successful actions return normally; unsupported or failed requests exit.
 		defer func() {
@@ -192,9 +196,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Exercise log initialization failed.")
 		os.Exit(9)
 	}
-	if os.Getenv("TENKA_FRIDGE_ARM64_PARTICIPANT") == "1" {
-		if err := consolesession.ProvisionPracticeLogReads(c, token); err != nil {
-			fmt.Fprintln(os.Stderr, "Exercise participant log policy initialization failed.")
+	if arm64 {
+		if err := consolesession.ProvisionPracticeParticipant(c, token); err != nil {
+			fmt.Fprintln(os.Stderr, "Exercise participant console policy initialization failed.")
 			os.Exit(9)
 		}
 	}

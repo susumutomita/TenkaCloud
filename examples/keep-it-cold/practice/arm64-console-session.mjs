@@ -1,13 +1,41 @@
-function decodeConsoleReply(packet, logKey) {
+import { isIAMAction } from "./arm64-console-iam-request.mjs";
+
+function decodeConsoleReply(packet, dataKey) {
   const value = JSON.parse(packet);
   if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.ok !== "boolean") {
     throw new Error("Invalid console session reply");
   }
-  if (!logKey || !value.ok) {
+  if (!dataKey || !value.ok) {
     if (Object.keys(value).length !== 1) throw new Error("Invalid console session reply");
-    return logKey ? null : value.ok;
+    return dataKey ? null : value.ok;
   }
-  return decodeLogsReply(value, logKey);
+  if (dataKey === "storage") {
+    const result = value.storage;
+    if (Object.keys(value).length !== 2 || !result || Object.keys(result).length !== 2
+        || ![200, 204, 403, 404].includes(result.status) || typeof result.body !== "string"
+        || (result.status === 204 ? result.body !== "" : result.body.length === 0)) {
+      throw new Error("Invalid console storage response");
+    }
+    return result;
+  }
+  if (dataKey === "iam") {
+    const result = value.iam;
+    if (Object.keys(value).length !== 2 || !result || Object.keys(result).length !== 2
+        || ![200, 403].includes(result.status) || typeof result.xml !== "string" || !result.xml) {
+      throw new Error("Invalid console IAM response");
+    }
+    return result;
+  }
+  if (dataKey === "lambda") {
+    const result = value.lambda;
+    if (Object.keys(value).length !== 2 || !result || Object.keys(result).length !== 2
+        || ![200, 401, 403, 404, 412, 502].includes(result.status)
+        || !result.data || typeof result.data !== "object" || Array.isArray(result.data)) {
+      throw new Error("Invalid console Lambda response");
+    }
+    return result;
+  }
+  return decodeLogsReply(value, dataKey);
 }
 
 function decodeLogsReply(value, logKey) {
@@ -59,12 +87,12 @@ export function bindArm64ConsoleSession(process, { signal } = {}) {
     }
   }
 
-  function request(action, logs) {
+  function request(action, logs, revision) {
     const task = waiting.then(async () => {
       signal?.throwIfAborted();
       if (closed) throw new Error("Console session ended");
       try {
-        await input.write(encoder.encode(JSON.stringify({ action }) + "\n"));
+        await input.write(encoder.encode(JSON.stringify({ action, ...(revision ? { revision } : {}) }) + "\n"));
         return await readReply(logs);
       } catch {
         await close();
@@ -83,6 +111,23 @@ export function bindArm64ConsoleSession(process, { signal } = {}) {
       const key = { "log-groups": "logGroups", "log-streams": "logStreams", "log-app": "events", "log-changes": "events" };
       if (!Object.hasOwn(key, kind)) return Promise.reject(new TypeError("Unknown console log read"));
       return request(kind, key[kind]);
+    },
+    storage(action) {
+      if (!["storage-list", "storage-objects", "storage-incident-note", "storage-block-read", "storage-block-enable"].includes(action)) {
+        return Promise.reject(new TypeError("Unknown console storage operation"));
+      }
+      return request(action, "storage");
+    },
+    iam(action) {
+      if (!isIAMAction(action)) return Promise.reject(new TypeError("Unknown console IAM operation"));
+      return request(action, "iam");
+    },
+    lambda(action, revision = "") {
+      if (!["lambda-list", "lambda-configuration", "lambda-source", "lambda-repair"].includes(action)
+          || (action === "lambda-repair" ? typeof revision !== "string" || !/^[a-f0-9]{32}$/.test(revision) : revision !== "")) {
+        return Promise.reject(new TypeError("Unknown console Lambda operation"));
+      }
+      return request(action, "lambda", revision);
     },
     close,
   };
