@@ -1,0 +1,28 @@
+.platform-install {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: #0753b3;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.platform-install:hover {
+  background: #064795;
+}
+.platform-install:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+.platform-install[aria-disabled="true"] {
+  cursor: wait;
+}
+.platform-install-status:not(:empty) {
+  color: #fff;
+  font-size: 0.875rem;
+}
+.platform-install-status:empty {
+  position: absolute;
+}
