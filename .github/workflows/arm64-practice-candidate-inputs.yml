@@ -1,0 +1,123 @@
+name: Qualify sealed public Keep It Cold ARM64 inputs
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: arm64-practice-candidate-inputs-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    name: Qualify sealed ARM64 candidate
+    # Only an independently approved, already existing main commit may run.
+    # This environment is an approval boundary, never a confidentiality boundary.
+    if: >-
+      github.repository == 'susumutomita/TenkaCloud' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      vars.ARM64_CANDIDATE_INPUTS_MAIN_SHA == github.sha
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 75
+    environment: keep-it-cold-arm64-public-material-bridge
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ARM64_CANDIDATE_INPUTS_MAIN_SHA: ${{ vars.ARM64_CANDIDATE_INPUTS_MAIN_SHA }}
+    outputs:
+      artifact-id: ${{ steps.inputs.outputs.artifact-id }}
+      artifact-digest: ${{ steps.inputs.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24.22.1"
+      - uses: oven-sh/setup-bun@v2.0.2
+        with:
+          bun-version: "1.4.4"
+      - name: Read only the approved public sealed materials
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARM64_CANDIDATE_INPUTS_APPROVAL: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL }}
+          ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
+        run: >-
+          python3 -I -B scripts/release/arm64-practice-bridge.py intake
+          "$RUNNER_TEMP/arm64-public-material-bridge"
+      - name: Verify final packaged archive from scratch
+        env:
+          ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
+        run: >-
+          python3 -I -B scripts/release/arm64-practice-bridge.py expand
+          "$RUNNER_TEMP/arm64-public-material-bridge"
+      - name: Set up the locked loopback test tools and actual Pages tree
+        env:
+          ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          if ! command -v certutil >/dev/null; then
+            sudo -n apt-get -qq update
+            sudo -n apt-get -qq install --no-install-recommends -y libnss3-tools
+          fi
+          bash scripts/release/arm64-practice-bridge/browser.sh prepare "$RUNNER_TEMP/arm64-public-material-bridge"
+      - name: Verify the complete defensive flow against the sealed candidate in hosted Chromium
+        env:
+          ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/arm64-public-material-bridge"
+          install -d -m 700 "$work/browser-home"
+          # Only loopback can exist while the actual Pages router and sandboxed
+          # Chromium run. Drop all inherited variables and root before launch.
+          sudo -n unshare --net -- bash -eu -c '
+            ip link set lo up
+            exec runuser --user "$1" -- env -i PATH="$2" RUNNER_TEMP="$3" \
+              HOME="$4/browser-home" XDG_DATA_HOME="$4/browser-home/.local/share" \
+              XDG_CONFIG_HOME="$4/browser-home/.config" XDG_CACHE_HOME="$4/browser-home/.cache" \
+              PLAYWRIGHT_BROWSERS_PATH="$4/browser-cache" WRANGLER_SEND_METRICS=false \
+              ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256="$6" CI=true LANG=C.UTF-8 \
+              bash "$5" isolated "$4"
+          ' _ "$(id -un)" "$PATH" "$RUNNER_TEMP" "$work" "$PWD/scripts/release/arm64-practice-bridge/browser.sh" \
+            "$ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256"
+      - name: Recover only the manifest-listed public files and detached proof
+        env:
+          ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
+        run: >-
+          python3 -I -B scripts/release/arm64-practice-bridge.py retain
+          "$RUNNER_TEMP/arm64-public-material-bridge"
+      - name: Confirm the same main head and qualification attempt before upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
+        run: >-
+          python3 -I -B scripts/release/arm64-practice-bridge.py pre-upload
+          "$RUNNER_TEMP/arm64-public-material-bridge"
+      - name: Retain only the independently reviewed public inputs and final proof
+        id: inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: keep-it-cold-arm64-reviewed-inputs
+          path: ${{ runner.temp }}/arm64-public-material-bridge/reviewed/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+          overwrite: false
+          include-hidden-files: false
+          archive: true
+      - name: Record exact approved bridge artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256 }}
+          EXACT_BRIDGE_ARTIFACT_ID: ${{ steps.inputs.outputs.artifact-id }}
+          EXACT_BRIDGE_ARTIFACT_DIGEST: ${{ steps.inputs.outputs.artifact-digest }}
+        run: >-
+          python3 -I -B scripts/release/arm64-practice-bridge.py record-upload
+          "$RUNNER_TEMP/arm64-public-material-bridge"

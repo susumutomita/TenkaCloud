@@ -89,6 +89,9 @@ jobs:
         run: |
           python3 -I -B scripts/release/arm64-base-recipes-test.py
           python3 -I -B scripts/release/arm64-practice-candidate-test.py
+          python3 -I -B scripts/release/arm64-practice-producer-test.py
+          python3 -I -B scripts/release/arm64-practice-bridge-test.py
+          node --test scripts/release/arm64-practice-bridge/contract.test.mjs
           python3 -I -B scripts/release/arm64-practice-release-test.py
           python3 -I -B scripts/landing/test_arm64_pages_pin.py
 
@@ -369,6 +372,67 @@ jobs:
         run: |
           bash scripts/release/publish-practice-bundle.sh "$RUNNER_TEMP/practice-output" \
             scripts/release/practice-release-request.json "$SOURCE"
+
+  arm64-practice-candidate:
+    # A detached approval pins the already-existing main commit. Checking
+    # approval data into that same commit would create a self-reference.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && github.repository == 'susumutomita/TenkaCloud' &&
+      needs.ci.result == 'success' && needs.gates.result == 'success' &&
+      vars.ARM64_CANDIDATE_MAIN_SHA == github.sha
+    needs: [ci, gates]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    environment: keep-it-cold-arm64-candidate
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24.22.1"
+      - name: Read only the approved protected material artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARM64_CANDIDATE_MAIN_SHA: ${{ vars.ARM64_CANDIDATE_MAIN_SHA }}
+          ARM64_CANDIDATE_APPROVAL: ${{ secrets.ARM64_CANDIDATE_APPROVAL }}
+          ARM64_CANDIDATE_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_APPROVAL_SHA256 }}
+        run: |
+          python3 -I -B scripts/release/arm64-practice-producer.py ci-intake \
+            "$RUNNER_TEMP/arm64-candidate-intake.zip"
+      - name: Assemble and re-open the exact qualified archive offline
+        env:
+          ARM64_CANDIDATE_MAIN_SHA: ${{ vars.ARM64_CANDIDATE_MAIN_SHA }}
+          ARM64_CANDIDATE_APPROVAL: ${{ secrets.ARM64_CANDIDATE_APPROVAL }}
+          ARM64_CANDIDATE_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_APPROVAL_SHA256 }}
+        run: |
+          python3 -I -B scripts/release/arm64-practice-producer.py ci-produce \
+            "$RUNNER_TEMP/arm64-candidate-intake.zip" "$RUNNER_TEMP/arm64-candidate-artifact"
+      - name: Verify the exact candidate and current main immediately before upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARM64_CANDIDATE_MAIN_SHA: ${{ vars.ARM64_CANDIDATE_MAIN_SHA }}
+          ARM64_CANDIDATE_APPROVAL: ${{ secrets.ARM64_CANDIDATE_APPROVAL }}
+          ARM64_CANDIDATE_APPROVAL_SHA256: ${{ secrets.ARM64_CANDIDATE_APPROVAL_SHA256 }}
+        run: >-
+          python3 -I -B scripts/release/arm64-practice-producer.py ci-pre-upload
+          "$RUNNER_TEMP/arm64-candidate-artifact"
+      - name: Retain only the verified ARM64 candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: keep-it-cold-arm64-candidate
+          path: ${{ runner.temp }}/arm64-candidate-artifact/keep-it-cold-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          overwrite: false
+          include-hidden-files: false
+          archive: true
 
   arm64-practice-release:
     if: >-

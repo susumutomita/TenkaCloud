@@ -51,6 +51,7 @@
         "scripts/local-host/node-main.ts",
         "scripts/local-host/tests/run.ts",
         "scripts/problem-pack/main.ts",
+        "scripts/release/arm64-practice-bridge/stage.ts",
         "scripts/release/host-candidate.ts",
         "scripts/release/verify-practice-pack.ts",
         "scripts/cloud-hosting/main.ts",
