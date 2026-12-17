@@ -1,0 +1,55 @@
+name: Measure exact cold practice principal source archives
+on:
+  push:
+    branches: [verify/cold-principal-sources]
+    paths: [.github/workflows/cold-principal-sources-proof.yml]
+permissions:
+  contents: read
+jobs:
+  source-measure:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 1991c369af9ebc89fb14da8643f819626fd07c50
+          path: TenkaCloud
+          persist-credentials: false
+          lfs: false
+          submodules: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: susumutomita/TenkaCloudSimulator
+          ref: 3db2a08c04175af48f28bb7baeb2adcd7fea255f
+          path: TenkaCloudSimulator
+          persist-credentials: false
+          lfs: false
+          submodules: false
+      - name: Archive pinned trees without executing repository code
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          cd "$GITHUB_WORKSPACE"
+          measure() {
+            local name=$1 commit=$2 tree=$3 target
+            test "$(git -C "$name" rev-parse HEAD)" = "$commit"
+            test "$(git -C "$name" rev-parse HEAD^{tree})" = "$tree"
+            git -C "$name" ls-tree -r "$commit" | awk '$1=="160000"{print;bad=1}END{exit bad}'
+            for target in first second; do
+              git -C "$name" -c tar.umask=0022 archive --format=tar --prefix="$name/" "$commit" |
+                gzip -n -6 > "$d/$target.tar.gz"
+            done
+            cmp "$d/first.tar.gz" "$d/second.tar.gz"
+            mv "$d/first.tar.gz" "$d/$name.tar.gz"
+            rm "$d/second.tar.gz"
+            tar -tzf "$d/$name.tar.gz" > "$d/$name.files"
+            grep -Fx "$name/LICENSE" "$d/$name.files"
+            printf '%s %s %s %s\n' "$name" "$commit" "$tree" "$(wc -l < "$d/$name.files") files and folders"
+            stat -c '%s bytes' "$d/$name.tar.gz"
+            sha256sum "$d/$name.tar.gz"
+          }
+          measure TenkaCloud 1991c369af9ebc89fb14da8643f819626fd07c50 685990091560177c24411081ac77c3ab62d1ec77
+          printf '%s  %s\n' aae41bec4ca87a14a6323aff4b58010d3696651a0ae6cfc0ce49290562353cb1 "$d/TenkaCloud.tar.gz" | sha256sum -c
+          measure TenkaCloudSimulator 3db2a08c04175af48f28bb7baeb2adcd7fea255f 36eca85acd6bb6237a8ff640a86ae93ba404b8ef
