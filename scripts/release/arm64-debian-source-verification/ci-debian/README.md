@@ -38,6 +38,8 @@ python3 -B ci-debian/assemble_debian.py \
   --output "$RUNNER_TEMP/external-inputs.tar"
 ```
 
+The default verifier is still sqv. On a protected Ubuntu 24.04 ARM64 runner only, after the explicit smoke in [GPGV_NOBLE.md](GPGV_NOBLE.md), append --noble-gpgv /absolute/path/to/gpgv to the assembler or the same-runner source-measurement wrapper. The only accepted binary is the reviewed Noble ARM64 digest; there is no automatic fallback, and the authenticated metadata and 556 source members do not change. The rehearsal receipt records the selected verifier.
+
 Omit --output for a hash-only rehearsal. The guest notice tool checks all 186 packages and all resolved source path/copyright records from the provided image tree. Its receipt cannot prove by itself that the tree belongs to the final EROFS: bind both receipts through the image job. Keep the DPKG source/version inventory and notice map in the separate verified build recipe. Hand the emitted distinct external archive digest/size to independent review, not a self-approved receipt.
 
 ## Archive shape

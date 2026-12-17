@@ -1,12 +1,16 @@
 {
   "files": {
+    "ci-debian/GPGV_NOBLE.md": {
+      "bytes": 4645,
+      "sha256": "26fb8dd7ab0ac2667ffb85b82fda56ad2a9ee0d6bd69ed865b760eba7e7c9209"
+    },
     "ci-debian/README.md": {
-      "bytes": 7640,
-      "sha256": "0f87dbcc944b4eb509f16e71b0f4b7e82dd61ec2f5c73b9c9ffa171c1545b0ea"
+      "bytes": 8105,
+      "sha256": "e4921dfa0adc2c2e807247861f8f09f4fdc3adc4871feb068ddfc2580b86adca"
     },
     "ci-debian/assemble_debian.py": {
-      "bytes": 8574,
-      "sha256": "88b88cf0cdc9d5076556c65aaac58612c0d3104379ede0b45bc7f4f669aaed31"
+      "bytes": 8964,
+      "sha256": "d6458c31621351d34b00c8cceb6a5d5aacdfe235aa77d9548249124363d3bb6a"
     },
     "ci-debian/core.py": {
       "bytes": 8221,
@@ -15,6 +19,10 @@
     "ci-debian/debian-awscli-2.23.6-1-arm64.lock.json": {
       "bytes": 66618,
       "sha256": "4ced1fba7abe1dd5125883e8c62a372fd1802ad227c1aeb41d18f8a6685bdd2c"
+    },
+    "ci-debian/gpgv-evidence.json": {
+      "bytes": 9251,
+      "sha256": "2ba3ce84c62fa275af98788da57f05ec984479bf953b92e22952f77ae5aecbdb"
     },
     "ci-debian/guest_notices.py": {
       "bytes": 6165,
@@ -37,12 +45,20 @@
       "sha256": "7af040e020a6cd47126eb7aaea96e7e6666ef7fdf5343140ff5cac5e4496dd2b"
     },
     "ci-debian/source_pins.py": {
-      "bytes": 12709,
-      "sha256": "7c5e07535d3f901cf1ef4e26378dbe94293422f92003394b4a99e6a2c89b5d83"
+      "bytes": 13801,
+      "sha256": "5bc3c5bb4839ce9e38b5fff152b292e3fbf57a438741a21e84b213d14f1bdb44"
+    },
+    "ci-debian/test_gpgv_policy.py": {
+      "bytes": 2612,
+      "sha256": "1c6673a4e03fb3bfa02b880707313d067d146dd2a016b5a0921939faed537a1c"
     },
     "ci-debian/test_recipe.py": {
-      "bytes": 7590,
-      "sha256": "40cbd7a6580f5b9203e7bd2065f5159431efdc67cca40ac1595c48384de2c580"
+      "bytes": 10358,
+      "sha256": "391c8eee1ef5e033f98beb504d476943fb05d854336d0bd1f1d4387fb97032b7"
+    },
+    "ci-debian/verify_debian_release_gpgv.py": {
+      "bytes": 6550,
+      "sha256": "1563f7fa13d4b552f9827b9d5d85232509955e368486903f3753df4c92000708"
     },
     "ci/debian-inputs.json": {
       "bytes": 84129,

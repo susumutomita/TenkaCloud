@@ -1,0 +1,251 @@
+{
+  "scope": "ephemeral read-only package extraction/verification tests; no host installation, no release",
+  "ubuntuKey": {
+    "fingerprint": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+    "source": "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xF6ECB3762474EDA9D21B7022871920D1991BC93C",
+    "bytes": 4747,
+    "sha256": "85309b698b7bdac6f21de64aa1eaa998470bbd9c8c853ea274d0c27a95013210"
+  },
+  "packages": {
+    "ubuntu24arm": {
+      "proofSidecar": null,
+      "version": "2.4.4-2ubuntu17",
+      "packageSource": "gnupg2",
+      "architecture": "arm64",
+      "binaryBytes": 330648,
+      "binarySha256": "aa64c9711950d5f6fe3bbc7aecb0fb661e7f57b255939991eb541e0346e2ae25",
+      "DT_NEEDED": [
+        "libz.so.1",
+        "libbz2.so.1.0",
+        "libgcrypt.so.20",
+        "libassuan.so.0",
+        "libnpth.so.0",
+        "libgpg-error.so.0",
+        "libc.so.6",
+        "ld-linux-aarch64.so.1"
+      ],
+      "GLIBCSymbolVersions": [
+        "GLIBC_2.17",
+        "GLIBC_2.25",
+        "GLIBC_2.32",
+        "GLIBC_2.33",
+        "GLIBC_2.34",
+        "GLIBC_2.38"
+      ],
+      "Depends": "libassuan0 (>= 2.5.0), libbz2-1.0, libc6 (>= 2.38), libgcrypt20 (>= 1.10.0), libgpg-error0 (>= 1.46), libnpth0t64 (>= 0.90), zlib1g (>= 1:1.1.4)",
+      "deb": {
+        "source": "https://ports.ubuntu.com/ubuntu-ports/pool/main/g/gnupg2/gpgv_2.4.4-2ubuntu17_arm64.deb",
+        "bytes": 149882,
+        "sha256": "cf7dab0cead51db4dbc5b9a91a33537d11b29cf040d9f269bc3fdaba58b889e1"
+      },
+      "index": {
+        "path": "main/binary-arm64/Packages.xz",
+        "bytes": 1376632,
+        "sha256": "4a1901e6124fb0a111f5dffc8f5c14474f449e2ecfa71f2eaf0b29917edb53f9"
+      },
+      "ubuntuReleaseSha256": "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0",
+      "ubuntuReleaseVerified": true
+    },
+    "ubuntu24x64": {
+      "proofSidecar": {
+        "package": "libassuan0",
+        "version": "2.5.6-1build1",
+        "deb": {
+          "source": "https://archive.ubuntu.com/ubuntu/pool/main/liba/libassuan/libassuan0_2.5.6-1build1_amd64.deb",
+          "bytes": 37256,
+          "sha256": "59c6ee6aa6fffb5d181f37373baec18c26791f5d1c907ceeb62163460b11daf2"
+        },
+        "libPath": "./usr/lib/x86_64-linux-gnu/libassuan.so.0.8.6",
+        "libSha256": "ae80d8e06d17cd95d654da3dd52f3a63ad241ea5fc001fa2f52ada5e640cfdd8"
+      },
+      "version": "2.4.4-2ubuntu17",
+      "packageSource": "gnupg2",
+      "architecture": "amd64",
+      "binaryBytes": 310416,
+      "binarySha256": "c32b31ee1d8f4c621794217af4aebe7159e217c63780bbff683df96c1dbd1722",
+      "DT_NEEDED": [
+        "libz.so.1",
+        "libbz2.so.1.0",
+        "libgcrypt.so.20",
+        "libassuan.so.0",
+        "libnpth.so.0",
+        "libgpg-error.so.0",
+        "libc.so.6"
+      ],
+      "GLIBCSymbolVersions": [
+        "GLIBC_2.14",
+        "GLIBC_2.2.5",
+        "GLIBC_2.25",
+        "GLIBC_2.3",
+        "GLIBC_2.3.4",
+        "GLIBC_2.32",
+        "GLIBC_2.33",
+        "GLIBC_2.34",
+        "GLIBC_2.38",
+        "GLIBC_2.4",
+        "GLIBC_2.7"
+      ],
+      "Depends": "libassuan0 (>= 2.5.0), libbz2-1.0, libc6 (>= 2.38), libgcrypt20 (>= 1.10.0), libgpg-error0 (>= 1.46), libnpth0t64 (>= 0.90), zlib1g (>= 1:1.1.4)",
+      "deb": {
+        "source": "https://archive.ubuntu.com/ubuntu/pool/main/g/gnupg2/gpgv_2.4.4-2ubuntu17_amd64.deb",
+        "bytes": 157184,
+        "sha256": "59303f676f8002f2c82698ba76037f8dab4debad2c19619bf4d78bb817201a27"
+      },
+      "index": {
+        "path": "main/binary-amd64/Packages.xz",
+        "bytes": 1401160,
+        "sha256": {
+          "Package": "libassuan0",
+          "Architecture": "amd64",
+          "Version": "2.5.6-1build1",
+          "Multi-Arch": "same",
+          "Priority": "important",
+          "Build-Essential": "yes",
+          "Section": "libs",
+          "Source": "libassuan",
+          "Origin": "Ubuntu",
+          "Maintainer": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>",
+          "Original-Maintainer": "Debian GnuPG-Maintainers <pkg-gnupg-maint@lists.alioth.debian.org>",
+          "Bugs": "https://bugs.launchpad.net/ubuntu/+filebug",
+          "Installed-Size": "100",
+          "Depends": "libc6 (>= 2.38), libgpg-error0 (>= 1.33)",
+          "Filename": "pool/main/liba/libassuan/libassuan0_2.5.6-1build1_amd64.deb",
+          "Size": "37256",
+          "MD5sum": "0fde5a04c9bb7f3f7a1c8b69d49148b5",
+          "SHA1": "b05f2bce388b022c994fd982feebe27f5d3721f7",
+          "SHA256": "59c6ee6aa6fffb5d181f37373baec18c26791f5d1c907ceeb62163460b11daf2",
+          "SHA512": "15bcb7234ae9c262934d049fed3f2d1a00663e747d7b422dd8a317d2c0df841481a9baaafc35264de2c210df6271b994fb4ea179c3104789bc478cabfddb3d62",
+          "Homepage": "https://www.gnupg.org/related_software/libassuan/index.html",
+          "Description": "IPC library for the GnuPG components",
+          "Task": "cloud-minimal, minimal, server-minimal",
+          "Description-md5": "dd1c4727a9c86656f6d8382c59b404ca"
+        }
+      },
+      "ubuntuReleaseSha256": "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0",
+      "ubuntuReleaseVerified": true
+    }
+  },
+  "debianInRelease": {
+    "source": "https://snapshot.debian.org/archive/debian/20261116T000000Z/dists/trixie/InRelease",
+    "bytes": 140421,
+    "sha256": "0584fba32e13e0ab8285fb16c27adea1ec03a73669c18702821094fd6ca86675"
+  },
+  "keyrings": {
+    "debian-archive-trixie-automatic.pgp": {
+      "sha256": "8dbd0029697f8c9b009eeb9a153c6536b62ca031fa0a5b4cec74e8d718fccef6",
+      "fingerprint": "04B54C3CDCA79751B16BC6B5225629DF75B188BD",
+      "bytes": 8698,
+      "signingSubkeys": [
+        "B8E5F13176D2A7A75220028078DBA3BC47EF2265"
+      ]
+    },
+    "debian-archive-trixie-stable.pgp": {
+      "sha256": "abced156a22aa8683b228299ac35c1ea51515eef900cec0e562f56716dfe3915",
+      "fingerprint": "41587F7DB8C774BCCF131416762F67A0B2C39DE4",
+      "bytes": 962,
+      "signingSubkeys": []
+    },
+    "debian-archive-bookworm-automatic.pgp": {
+      "sha256": "59dbde1397f8edc4e4aa24829ba36f9583ea5b4480091c34b89dad9e56360a19",
+      "fingerprint": "B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8",
+      "bytes": 8700,
+      "signingSubkeys": [
+        "4CB50190207B4758A3F73A796ED0E7B82643E131"
+      ]
+    }
+  },
+  "executedAmd64Proof": {
+    "ubuntu24x64": {
+      "sqvBytes": 138611,
+      "sqvSha256": "8604eb6fba4e103b48f029f4d945e8c96d07a418b663de8386617d0b78bd3bcf",
+      "gpgvBytes": 138612,
+      "gpgvSha256": "ed56aac47e7911e65ee63aae8d67e29f20e023f840e49f8ed037043a33de138a",
+      "same": false,
+      "gpgvAddsFinalLF": true,
+      "sqvAddsFinalLF": false,
+      "sameAfterTrimLF": true,
+      "firstByteMismatch": -1,
+      "gpgvLastByte": [
+        122,
+        10
+      ],
+      "sqvLastByte": [
+        120,
+        122
+      ],
+      "digestFromFirstPGPBody": "8604eb6fba4e103b48f029f4d945e8c96d07a418b663de8386617d0b78bd3bcf",
+      "gpgvStatus": [
+        [
+          "VALIDSIG",
+          "4CB50190207B4758A3F73A796ED0E7B82643E131",
+          "2026-09-12",
+          "1789199778",
+          "0",
+          "4",
+          "0",
+          "1",
+          "8",
+          "01",
+          "B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8"
+        ],
+        [
+          "VALIDSIG",
+          "B8E5F13176D2A7A75220028078DBA3BC47EF2265",
+          "2026-09-12",
+          "1789199779",
+          "0",
+          "4",
+          "0",
+          "1",
+          "8",
+          "01",
+          "04B54C3CDCA79751B16BC6B5225629DF75B188BD"
+        ],
+        [
+          "VALIDSIG",
+          "41587F7DB8C774BCCF131416762F67A0B2C39DE4",
+          "2026-09-12",
+          "1789199867",
+          "0",
+          "4",
+          "0",
+          "22",
+          "8",
+          "01",
+          "41587F7DB8C774BCCF131416762F67A0B2C39DE4"
+        ]
+      ],
+      "gpgvSuccess": 0,
+      "versionBanner": "gpgv (GnuPG) 2.4.4",
+      "negative": {
+        "tampered": {
+          "code": 1,
+          "validPrimaries": []
+        },
+        "withoutBookworm": {
+          "code": 2,
+          "validPrimaries": [
+            "04B54C3CDCA79751B16BC6B5225629DF75B188BD",
+            "41587F7DB8C774BCCF131416762F67A0B2C39DE4"
+          ]
+        },
+        "withoutArchive": {
+          "code": 2,
+          "validPrimaries": [
+            "B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8",
+            "41587F7DB8C774BCCF131416762F67A0B2C39DE4"
+          ]
+        },
+        "withoutStable": {
+          "code": 2,
+          "validPrimaries": [
+            "B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8",
+            "04B54C3CDCA79751B16BC6B5225629DF75B188BD"
+          ]
+        }
+      }
+    }
+  },
+  "arm64VerificationBoundary": "Signed Ubuntu packages, ELF architecture, dynamic requirements and identical package source versions verified. Native arm64 execution here was not performed; run exact command once on protected runner and require all signs, never downgrade existing packages.",
+  "validatedScope": "Ubuntu Noble signed release/index/package provenance; Linux x86_64 execution with isolated signed Ubuntu libassuan and managed cloud host libc; exact 3 certs plus negative tests. Ubuntu Noble ARM64 ELF inspected, independent native hosted execution outstanding. No installations, release changes, or credentials."
+}

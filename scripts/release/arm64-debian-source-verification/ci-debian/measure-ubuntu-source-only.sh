@@ -3,10 +3,13 @@
 # No deploy/login/publish. Never add publishing secrets to this job.
 set -euo pipefail
 umask 077
-[[ "$#" -eq 8 ]] || {
-  echo 'usage: measure-ubuntu-source-only.sh QA_DISK_DIR ROUTED_GAME_DIR TESTED_RUNTIME_DIR BUILD_INPUT_DIR PRODUCT_DIR QA_PRODUCT_SHA QA_PRODUCT_TREE SIMULATOR_DIR' >&2
+noble=()
+if [[ "$#" -eq 10 && "$9" == --noble-gpgv ]]; then
+  noble=(--noble-gpgv "$(realpath -- "${10}")")
+elif [[ "$#" -ne 8 ]]; then
+  echo 'usage: measure-ubuntu-source-only.sh QA_DISK_DIR ROUTED_GAME_DIR TESTED_RUNTIME_DIR BUILD_INPUT_DIR PRODUCT_DIR QA_PRODUCT_SHA QA_PRODUCT_TREE SIMULATOR_DIR [--noble-gpgv PATH]' >&2
   exit 2
-}
+fi
 [[ ${CI:-false} == true && ${RUNNER_OS:-} == Linux && -n ${RUNNER_TEMP:-} ]]
 grep -Eq '^ID="?ubuntu"?$' /etc/os-release
 KIT="$(dirname "$(realpath "$0")")"
@@ -34,9 +37,9 @@ clean=(env -i "PATH=$PATH" "HOME=$WORK/home" LC_ALL=C TZ=UTC GOTOOLCHAIN=local G
 [[ $("${clean[@]}" git -C "$SIM" rev-parse HEAD) = "$SIM_COMMIT" ]]
 [[ $("${clean[@]}" git -C "$SIM" rev-parse HEAD^{tree}) = "$SIM_TREE" ]]
 
-pin=d86772946580bf301f3a9be9b0ebd5b337d995d8c06a5dfce2ae3c3cc48c33eb
+pin=3651b4da797b7d05b9cb7a1892b850d02e011da1c43e0c3e6fa511eeced26cb4
 "${clean[@]}" python3 -B "$KIT/pack_handoff.py" --manifest-sha256 "$pin" \
-  | grep -F '146bfe00e5587b064f3020158b6be56dd000eb5ef0949b583715e4ce039bff62' >/dev/null
+  | grep -F '27157ef951cbf0b33507e732d865c621e086c77adfb10ec8cc8a7638fc8968a4' >/dev/null
 printf '%s  %s\n' b8a127b0cdbc1e59935174cdb6f087fd27ea2f01eeb1e2ab27a9e055b5e743a2 \
   "$KIT/linked-sqlite-and-npm-sources-addendum.json" | sha256sum -c -
 
@@ -164,7 +167,7 @@ notice_sha="$(sha256sum "$WORK/notices/$NOTICE" | cut -d ' ' -f1)"
 "${clean[@]}" python3 -B "$KIT/assemble_debian.py" \
   --runtime "$RUNTIME" --simulator "$SIM" --simulator-tree "$SIM_TREE" \
   --debian-keyring-dir "$WORK/guest/usr/share/keyrings" --guest-notice-sha256 "$notice_sha" \
-  --output "$WORK/external-inputs.tar" >"$WORK/external-inputs.receipt.json"
+  "${noble[@]}" --output "$WORK/external-inputs.tar" >"$WORK/external-inputs.receipt.json"
 
 "${clean[@]}" python3 -B - "$WORK" "$notice_sha" <<'PY'
 from pathlib import Path
@@ -180,6 +183,7 @@ r={"externalBytes":n,"externalSha256":sha,"externalMembers":556,"debianGuestNoti
    "remainingGrossSourceCapBytes":1024**3-n,"minimumGrossRemainingBytes":219172864,
    "runtimeInputEvidenceSha256":hashlib.sha256((w/"runtime-inputs.json").read_bytes()).hexdigest(),
    "noticeMapSha256":hashlib.sha256((w/"notices/dpkg-notice-map.json").read_bytes()).hexdigest(),
+   "metadataVerifier":v["metadataVerifier"],
    "scope":"external materials only; gross remaining is not an allowance to drop required inputs",
    "releaseReady":False}
 (w/"source-only-review.json").write_text(json.dumps(r,sort_keys=True,indent=2)+"\n")

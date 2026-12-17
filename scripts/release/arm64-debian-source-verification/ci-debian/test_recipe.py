@@ -11,7 +11,8 @@ from unittest.mock import patch
 
 import assemble_debian as entry
 from guest_notices import check_dpkg, readpath
-from source_pins import canonical, descriptor_check, digest, package_plan, poolpath, validate_metadata
+from source_pins import (_noble_gpgv_cleartext, canonical, checked_index, descriptor_check, digest,
+                         package_plan, poolpath, validate_metadata)
 
 
 class DebianMaterials(unittest.TestCase):
@@ -129,6 +130,46 @@ class DebianMaterials(unittest.TestCase):
             other["candidate"]["awscli"]["sourcePin"] = ["awscli","2.31.0"]
             with self.assertRaises(ValueError):
                 validate_metadata(other, release, sources, packages)
+
+    def test_explicit_verifier_and_no_fallback(self):
+        fixtures = {"InRelease": b"immutable signed release", "Sources.xz": b"sources", "Packages.xz": b"packages"}
+        pins = {k: {"bytes": len(v), "sha256": digest(v)} for k,v in fixtures.items()}
+        caller = lambda **kw: checked_index(lambda name, _pin: fixtures[name], self.lock, Path("/guest/keys"), **kw)
+        with patch("source_pins.INDEX", pins), patch("source_pins.validate_metadata") as checked, \
+                patch("source_pins._sqv_cleartext", return_value="sqv-verified") as sqv, \
+                patch("source_pins._noble_gpgv_cleartext", return_value="gpgv-verified") as gpgv:
+            self.assertEqual(caller(), fixtures)
+            sqv.assert_called_once_with(fixtures["InRelease"], Path("/guest/keys"))
+            gpgv.assert_not_called()
+            checked.assert_called_with(self.lock, "sqv-verified", fixtures["Sources.xz"], fixtures["Packages.xz"])
+            sqv.reset_mock()
+            option = Path("/runner/gpgv")
+            self.assertEqual(caller(noble_gpgv=option), fixtures)
+            gpgv.assert_called_once_with(fixtures["InRelease"], Path("/guest/keys"), option)
+            checked.assert_called_with(self.lock, "gpgv-verified", fixtures["Sources.xz"], fixtures["Packages.xz"])
+            sqv.assert_not_called()
+            gpgv.side_effect = ValueError("gpgv rejects")
+            with self.assertRaisesRegex(ValueError, "gpgv rejects"):
+                caller(noble_gpgv=option)
+            sqv.assert_not_called()
+            gpgv.reset_mock()
+            sqv.side_effect = ValueError("sqv rejects")
+            with self.assertRaisesRegex(ValueError, "sqv rejects"):
+                caller()
+            gpgv.assert_not_called()
+
+    def test_noble_verifier_only_accepts_the_fixed_binary_on_noble_arm64(self):
+        raw,keys,exe = b"fixture",Path("/guest/keys"),Path("/runner/gpgv")
+        with patch("source_pins._noble_arm64", return_value=False), \
+                patch("verify_debian_release_gpgv.verified_cleartext") as verify_installed:
+            with self.assertRaisesRegex(ValueError, "requires Ubuntu 24.04 ARM64"):
+                _noble_gpgv_cleartext(raw, keys, exe)
+            verify_installed.assert_not_called()
+        with patch("source_pins._noble_arm64", return_value=True), \
+                patch("verify_debian_release_gpgv.verified_cleartext", return_value="verified") as verify_installed:
+            self.assertEqual(_noble_gpgv_cleartext(raw, keys, exe),"verified")
+            verify_installed.assert_called_once_with(raw, keys, gpgv=exe,
+                expected_binary_sha256="aa64c9711950d5f6fe3bbc7aecb0fb661e7f57b255939991eb541e0346e2ae25")
 
     def test_strict_pool_url(self):
         url = self.lock["candidate"]["awscli"]["url"]
