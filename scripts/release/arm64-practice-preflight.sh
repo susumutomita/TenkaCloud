@@ -17,7 +17,8 @@ esac
 [[ "$base" != 0000000000000000000000000000000000000000 ]] || exit 0
 git cat-file -e "$base^{commit}"
 if git diff --quiet "$base" HEAD -- ':(glob)scripts/release/arm64-practice*' "${selectors[@]}" \
-  scripts/landing/test_arm64_pages_pin.py \
+  ':(glob)scripts/release/arm64-base-recipes/**' scripts/release/arm64-base-recipes-test.py \
+  scripts/release/stage-arm64-base-recipes.py scripts/landing/test_arm64_pages_pin.py \
   scripts/landing/stage-arm64-pages-release.mjs scripts/landing/prepare-arm64-pages-release.py \
   examples/keep-it-cold/practice/arm64-practice-payload.mjs .github/workflows/ci.yml; then
   :
