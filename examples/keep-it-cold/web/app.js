@@ -15,6 +15,7 @@ import * as practiceConfig from "./practice-config.js";
 import { practiceGuide } from "./practice-guide.js";
 import { showPracticeStartup } from "./practice-startup.js";
 import { setpointRows } from "./setpoint-history.js";
+import { mountTerminalDock } from "./terminal-dock.js";
 import { mountToolOverlay } from "./tool-overlay.js";
 import { mountTooltips } from "./tooltip.js";
 import { applyIncidentPause, visibleIncident } from "./visible-incident.js";
@@ -50,12 +51,10 @@ if (!practiceMode) {
   );
 } else {
   document.body.dataset.playMode = "practice";
-  q("logsTabLabel").textContent = say("ターミナル", "Terminal");
-  q("logsTab").dataset.tip = say(
-    "コマンドを実行して、冷蔵庫の操作やログの調査をします。",
-    "Run commands to operate the refrigerator and inspect logs.",
-  );
-  q("logsTab").querySelector("svg path").setAttribute("d", "M3 5l3 3-3 3M8 11h5");
+  q("logsTab").hidden = true;
+  terminal.setAttribute("role", "region");
+  terminal.setAttribute("aria-labelledby", "terminalTitle");
+  q("closeTerminalDock").hidden = false;
 }
 q("openingRoute").hidden = practiceMode;
 if (!practiceMode) {
@@ -83,7 +82,15 @@ if (!practiceMode) {
 q("hackAlert").addEventListener("close", () => {
   if (state.beginnerNotice) send("dismiss-incident");
 });
-const surfaceTabs = [...q("surfaceTabs").querySelectorAll('[role="tab"]')];
+const surfaceTabs = [...q("surfaceTabs").querySelectorAll('[role="tab"]:not([hidden])')];
+const terminalDock = practiceMode
+  ? mountTerminalDock({
+      panel: terminal,
+      trigger: q("terminalDockTrigger"),
+      dismiss: q("closeTerminalDock"),
+      focusTerminal: () => practiceSession?.focusTerminal(),
+    })
+  : null;
 const toolOverlay = practiceMode ? mountToolOverlay(q("toolOverlay")) : null;
 if (toolOverlay) {
   toolOverlay.bind(q("expandTerminal"), terminal, "terminal", say("ターミナル", "Terminal"));
@@ -641,6 +648,7 @@ function render(s) {
   q("matchMetrics").hidden = idle;
   q("operationsStatus").hidden = idle;
   q("playDeck").hidden = idle;
+  terminalDock?.setAvailable(s.phase === "running");
   q("fridgeReadout").hidden = s.phase === "idle";
   if (was.phase !== "running" && s.phase === "running") showFridge();
   const x = connectionReadout(s);
@@ -873,8 +881,7 @@ q("sendCold").addEventListener("click", () => {
   if (!practiceMode && playing() && state.target !== 4) send("local-cool");
 });
 q("practiceOpenTerminal").addEventListener("click", () => {
-  selectSurface("logs");
-  practiceSession?.focusTerminal();
+  terminalDock?.show(true);
 });
 q("mapThreat").addEventListener("click", () => jumpToLogs(latestWrite(state)?.id));
 q("chatHistory").addEventListener("click", () => {
@@ -953,11 +960,11 @@ commandInput.addEventListener("keydown", (event) => {
   }
 });
 function jumpToLogs(eventKey) {
-  selectSurface("logs", true);
-  if (practiceMode) {
-    terminal.scrollIntoView({ block: "start" });
+  if (terminalDock) {
+    terminalDock.show(true);
     return;
   }
+  selectSurface("logs", true);
   if (compactKeyboard.matches) showCommand(false);
   runCommand(typeof eventKey === "string" ? "logs " + eventKey : "logs", true);
   terminal.scrollIntoView({ block: "start" });

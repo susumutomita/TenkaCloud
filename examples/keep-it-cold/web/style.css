@@ -166,7 +166,7 @@ body[data-play-mode=practice] .workspace:has(#cloudPanel:not([hidden])){grid-tem
 .action-feedback[data-tone=bad]{color:#ffb098}
 body[data-play-mode=beginner] #cloudPanel .source-actions button{min-height:44px}
 
-body[data-play-mode=beginner] .surface-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+body:is([data-play-mode=beginner],[data-play-mode=practice]) .surface-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 body[data-play-mode=beginner] .surface-tabs [aria-selected=true]{cursor:default}
 body[data-play-mode=beginner] :is(#mapCloud,#mapDevice,#mapThreat,#mapWrite,#operationsStatus,#devicePanel,#teamChat,#start){display:none}
 body[data-play-mode=beginner] #arena:not(:has(#kitchenHud:not([hidden]))) .workspace{display:none}
@@ -230,3 +230,43 @@ body:has(#toolOverlay[open]){overflow:hidden}
 #toolOverlay[data-tool=console] #cloudPanel{overflow:visible}
 
 #practiceSimulatorConsole > .practice-console-frame{display:block;width:100%;height:clamp(28rem,72dvh,60rem);border:0}
+
+/* The practice shell is a dock, independent of the selected game surface. */
+#terminalDockTrigger {
+  position: fixed;
+  z-index: 20;
+  inset: auto max(.75rem, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) auto;
+  min-height: 44px;
+  padding-inline: 1rem;
+  color: #e7f8ff;
+  background: #102939;
+  border: 1px solid #73d6e5;
+  box-shadow: 0 4px 18px #0009;
+}
+body[data-play-mode=practice] #termPanel #floatTerm,
+#toolOverlay #closeTerminalDock { display: none; }
+body[data-play-mode=practice] #termPanel:not([hidden]):not(#toolOverlay *) {
+  position: fixed;
+  z-index: 21;
+  inset: auto 0 var(--terminal-bottom, 0px);
+  margin: 0;
+  width: 100%;
+  height: min(62dvh, calc(var(--terminal-viewport, 100dvh) - 12px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px 10px 0 0;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-shadow: 0 -5px 28px #0009;
+}
+body[data-play-mode=practice] #termPanel .practice-tty {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  overscroll-behavior: contain;
+}
+#closeTerminalDock { min-height: 44px; }
+@media (max-width: 600px) {
+  body[data-play-mode=practice] #termPanel:not([hidden]):not(#toolOverlay *) {
+    height: min(68dvh, calc(var(--terminal-viewport, 100dvh) - 12px));
+  }
+}
