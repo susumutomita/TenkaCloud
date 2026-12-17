@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 MEMBER = "keep-it-cold-arm64.tar.gz"
@@ -28,7 +29,24 @@ DEBIAN_PAYLOAD = {"simulator", "guest-seed", "console-op", "starter-controller.p
                   "arm64-practice-aws-config", "arm64-provision-repair-profile.sh"}
 PACKS = {EXTERNAL, "TenkaCloud.tar.gz", "TenkaCloudSimulator.tar.gz"}
 REMAINING = "remaining-sources.tar.gz"
-SOURCES = PACKS | {"build-recipes.tar.gz", "guest-dpkg.tsv", "README.md"}
+RECIPES = "build-recipes.tar.gz"
+SOURCES = PACKS | {RECIPES, "guest-dpkg.tsv", "README.md"}
+NOTICE_RECIPE = "console-notices/console-notice-sources.tar"
+BASE_RECIPE = "reviewed-build-recipes.tar.gz"
+BASE_RECIPE_LIMIT = SOURCE_LIMIT - MIB
+BASE_RECIPE_MAX_ENTRIES = 16_384
+BASE_RECIPE_PATH = re.compile(r"[-A-Za-z0-9_.@+~]+(?:/[-A-Za-z0-9_.@+~]+)*")
+# Scoped, reviewed stock #915 notices. The independent complete-source
+# review still needs the full original source set, not this recipe member.
+# New runtime bytes/notices need their own independent review.
+NOTICE_SOURCE = {"bytes": 696320, "sha256": "2124d166bfbd62e575057745731f4422bc972080209265a93ef582b53b6efa8a"}
+NOTICE_RUNTIME = {
+    "runtime/embedded-console.css": {"bytes": 1358676, "sha256": "bb92f2ca72714651b6f26a8e0f44992887e832c27bb8db3392ded851a7fa763b"},
+    "runtime/embedded-console.css.LEGAL.txt": {"bytes": 278, "sha256": "5d7b34a7c4a1cb6a75b516c512a73c5db433f94e029488bd195df50fc74d975a"},
+    "runtime/embedded-console.js": {"bytes": 4037887, "sha256": "83c02d5de63c5c8e29c4c195efd33ab5a454a24ef06ba05ce230d4f8e29bd8e8"},
+    "runtime/embedded-console.js.LEGAL.txt": {"bytes": 1519, "sha256": "14a90f8294b138d228ef0a64656ee4a7e6db34977710e599cc426e71ee3f09af"},
+    "runtime/CONSOLE-NOTICES.txt": {"bytes": 110951, "sha256": "dedcb0a76799a5fa9b2b0d31ab02846c6493d47d3dd0b3b6c431d0019e7d9da6"},
+}
 SHA = re.compile("[0-9a-f]{64}")
 COMMIT = re.compile("[0-9a-f]{40}")
 
@@ -82,6 +100,10 @@ def review(raw, pin):
             used.update(refs)
     require(used == available and totals["sources"] <= SOURCE_LIMIT and totals["runtime"] <= RUNTIME_LIMIT,
             "Unmapped source pack or excessive ARM64 inputs")
+    for name, pin in NOTICE_RUNTIME.items():
+        row = files.get(name, {})
+        require(all(row.get(key) == value for key, value in pin.items()),
+                f"Missing reviewed stock console bytes or corrected notice: {name}")
     return bom, sum(totals.values())
 
 
@@ -124,6 +146,72 @@ def external_profile(stream, bom):
             and profile.get("simulatorTree") == bom["simulatorTree"], "Wrong Simulator source revision")
     lock = read_small_member(stream, f"pins/{PROFILE}.lock.json", REVIEW_LIMIT)
     require(hashlib.sha256(lock).hexdigest() == LOCK_SHA256, "Wrong pinned Debian CLI lock")
+
+
+def exact_tar_end(stream):
+    tail_limit = tarfile.RECORDSIZE + tarfile.BLOCKSIZE
+    tail = stream.read(tail_limit + 1)
+    require(2 * tarfile.BLOCKSIZE <= len(tail) <= tail_limit and not any(tail),
+            "Extra or incomplete corresponding source archive data")
+
+
+def safe_recipe_name(name):
+    return (len(name) <= 255 and BASE_RECIPE_PATH.fullmatch(name)
+            and not {".", ".."}.intersection(name.split("/")))
+
+
+def verify_base_recipe_archive(stream):
+    """Validate the nested transport, not its recipe inventory or source completeness.
+
+    Accept only sorted normalized USTAR files, with bounded inflation, exact
+    padding/end, and a complete gzip checksum read. Do not extract or execute.
+    The independent source review must still approve the expected file inventory.
+    """
+    previous, seen, total = "", set(), 0
+    try:
+        with gzip.GzipFile(fileobj=stream, mode="rb") as base:
+            while True:
+                raw = base.read(tarfile.BLOCKSIZE)
+                require(len(raw) == tarfile.BLOCKSIZE, "Truncated base recipe tar")
+                if not any(raw):
+                    tail_size = 2 * tarfile.BLOCKSIZE + (-total - 2 * tarfile.BLOCKSIZE) % tarfile.RECORDSIZE
+                    require(seen and not any(base.read(tail_size - tarfile.BLOCKSIZE))
+                            and base.tell() == total + tail_size and not base.read(1),
+                            "Empty, truncated or extra base recipe tar data")
+                    return
+                entry = tarfile.TarInfo.frombuf(raw, "ascii", "strict")
+                require(len(seen) < BASE_RECIPE_MAX_ENTRIES and safe_recipe_name(entry.name) and entry.name > previous
+                        and 0 <= entry.size <= BASE_RECIPE_LIMIT
+                        and raw == header(entry.name, entry.size).tobuf(tarfile.USTAR_FORMAT),
+                        "Expected sorted, normalized, regular files in the base recipe tar")
+                directories = (entry.name[:i] for i, char in enumerate(entry.name) if char == "/")
+                require(not seen.intersection(directories), "Conflicting file and directory in base recipe tar")
+                seen.add(entry.name)
+                total += tarfile.BLOCKSIZE + entry.size + (-entry.size % tarfile.BLOCKSIZE)
+                require(total <= BASE_RECIPE_LIMIT, "Inflated base recipe exceeds byte budget")
+                remaining = entry.size
+                while remaining:
+                    block = base.read(min(remaining, MIB))
+                    require(bool(block), "Truncated base recipe file")
+                    remaining -= len(block)
+                padding(base, entry.size)
+                previous = entry.name
+    except (OSError, EOFError, tarfile.TarError, zlib.error) as error:
+        raise ValueError("Invalid or incomplete base recipe tar.gz") from error
+
+
+def verify_build_recipes(stream):
+    with gzip.GzipFile(fileobj=stream, mode="rb") as source:
+        materials = read_small_member(source, NOTICE_RECIPE, NOTICE_SOURCE["bytes"])
+        require(len(materials) == NOTICE_SOURCE["bytes"]
+                and hashlib.sha256(materials).hexdigest() == NOTICE_SOURCE["sha256"],
+                "Build recipes do not contain the reviewed scoped console notice materials")
+        size = member_size(source, BASE_RECIPE, BASE_RECIPE_LIMIT)
+        base = Checked(source, size)
+        verify_base_recipe_archive(base)
+        require(base.count == size, "Incomplete reviewed build recipe member")
+        padding(source, size)
+        exact_tar_end(source)
 
 
 class Parts:
@@ -191,7 +279,10 @@ def stage(inputs, tree, raw, bom):
                 if name == "sources/" + EXTERNAL:
                     external_profile(file, bom)
                     file.seek(0)
-                if name.startswith("sources/") and name.endswith(".tar.gz"):
+                if name == "sources/" + RECIPES:
+                    verify_build_recipes(file)
+                    file.seek(0)
+                elif name.startswith("sources/") and name.endswith(".tar.gz"):
                     require(file.peek(3)[:3] == b"\x1f\x8b\x08", f"Expected gzip source pack: {name}")
                 checked = Checked(file, row["bytes"])
                 if name.startswith("sources/"):
@@ -259,16 +350,15 @@ def verify_source_members(sources, bom):
         checked = Checked(sources, size)
         if local_name == EXTERNAL:
             external_profile(checked, bom)
-        if name.endswith(".tar.gz"):
+        if local_name == RECIPES:
+            verify_build_recipes(checked)
+        elif name.endswith(".tar.gz"):
             require(checked.read(3) == b"\x1f\x8b\x08", f"Expected gzip source pack: {name}")
         while checked.count < size:
             require(checked.read(MIB), f"Incomplete source member: {name}")
         require(checked.digest.hexdigest() == row["sha256"], f"Wrong source member digest: {name}")
         padding(sources, size)
-    tail_limit = tarfile.RECORDSIZE + tarfile.BLOCKSIZE
-    tail = sources.read(tail_limit + 1)
-    require(2 * tarfile.BLOCKSIZE <= len(tail) <= tail_limit and not any(tail),
-            "Extra or incomplete corresponding source archive data")
+    exact_tar_end(sources)
 
 
 def verify_sources(tree, pin, product_commit, product_tree=None):
@@ -292,6 +382,17 @@ def verify_sources(tree, pin, product_commit, product_tree=None):
     for name, row in reviewed.items():
         require((tree / name).stat().st_size == row["bytes"], f"Wrong reviewed runtime size: {name}")
     check_profile_runtime(tree)
+    check_console_notice_bundle_digest(tree / "runtime")
+
+
+def check_console_notice_bundle_digest(runtime):
+    path = runtime / "bundle-digests.json"
+    if path.exists():
+        regular(path, 4096)
+        data = json.loads(path.read_bytes(), object_pairs_hook=unique)
+        expected = {name.split("/", 1)[1]: row["sha256"] for name, row in NOTICE_RUNTIME.items()
+                    if name != "runtime/CONSOLE-NOTICES.txt"}
+        require(data == expected, "Stock console receipt does not match the reviewed assets and CSS notice")
 
 
 def check_profile_runtime(tree):
@@ -315,6 +416,7 @@ def check_runtime_parts(runtime):
 def pack(tree, output):
     check_profile_runtime(tree)
     check_runtime_parts(tree / "runtime")
+    check_console_notice_bundle_digest(tree / "runtime")
     manifest_pin = validate_pages(tree)
     require(SHA.fullmatch(manifest_pin), "ARM64 manifest was not created")
     paths = json.loads((tree / "release-manifest.json").read_bytes())["files"]
