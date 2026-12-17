@@ -92,6 +92,7 @@ jobs:
           python3 -I -B scripts/release/arm64-practice-producer-test.py
           python3 -I -B scripts/release/arm64-practice-bridge-test.py
           python3 -I -B scripts/release/arm64-practice-materials-test.py
+          python3 -I -B scripts/release/stage-arm64-qualified-public-raw-test.py
           node --test scripts/release/arm64-practice-bridge/contract.test.mjs
           python3 -I -B scripts/release/arm64-practice-release-test.py
           python3 -I -B scripts/landing/test_arm64_pages_pin.py

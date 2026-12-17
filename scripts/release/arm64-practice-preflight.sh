@@ -22,6 +22,8 @@ if git diff --quiet "$base" HEAD -- ':(glob)scripts/release/arm64-practice*' "${
   scripts/landing/stage-arm64-pages-release.mjs scripts/landing/prepare-arm64-pages-release.py \
   ':(glob)scripts/release/arm64-practice-bridge/**' .github/workflows/arm64-practice-candidate-inputs.yml \
   ':(glob)scripts/release/arm64-practice-materials-inputs/**' .github/workflows/arm64-practice-materials.yml .github/workflows/actions.lock \
+  scripts/release/stage-arm64-qualified-public-raw.py scripts/release/stage-arm64-qualified-public-raw-test.py \
+  scripts/release/arm64-qualified-public-raw.md .github/workflows/arm64-practice-qualified-inputs.yml \
   examples/keep-it-cold/practice/arm64-practice-payload.mjs .github/workflows/ci.yml; then
   :
 else
