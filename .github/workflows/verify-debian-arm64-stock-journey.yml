@@ -369,7 +369,7 @@ jobs:
           import hashlib
           import json
           from pathlib import Path
-          from shutil import copytree
+          from shutil import copy2, copytree
 
           P = "examples/keep-it-cold/practice/"
           L = "scripts/landing/"
@@ -448,6 +448,10 @@ jobs:
                   # packages or other heavy data. Do not write into either input tree.
                   copytree(a.product/"examples/keep-it-cold",a.output/"product/examples/keep-it-cold")
                   copytree(a.product/"scripts/landing",a.output/"product/scripts/landing")
+                  for relative in ("landing/_routes.json", "packages/web-kit/src/brand/brand.css"):
+                      target=a.output/"product"/relative
+                      target.parent.mkdir(parents=True,exist_ok=True)
+                      copy2(a.product/relative,target)
                   for name,content in patches.items():
                       p=a.output/name
                       p.parent.mkdir(parents=True,exist_ok=True)
@@ -1000,6 +1004,8 @@ jobs:
             "$base/debian-awscli-2.23.6-1-arm64.lock.json" "$base/debian-qa"
           export ARM64_QA_DISK_RECORD="$base/debian-qa/qa-disk.json"
           sha=$(jq -er .sha256 "$ARM64_QA_DISK_RECORD")
+          test "$sha" = b4e943284848a6d9dacaa099282e751f5476c6581551b24b04797ebf11af2cb2
+          test "$(jq -er .bytes "$ARM64_QA_DISK_RECORD")" = 112340992
           node "$GITHUB_WORKSPACE/product/scripts/landing/pack-arm64-disk.mjs" \
             "$base/debian-qa/debian-awscli.erofs" "$sha" split
           python3 make-qa-overlay.py "$GITHUB_WORKSPACE/product" baseline-harness overlay
