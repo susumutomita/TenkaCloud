@@ -11,13 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '587359eac08ab4f0394505961294d49a43c30b7b'
+          ref: '4bba8af9b94a61a4fa011ee2e9cc3d3db7705912'
           path: product
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: susumutomita/TenkaCloudSimulator
-          ref: 'd8cf234d4f888acd1c6f5f3018b0bef732dea7cb'
+          ref: '95458a8981a794f621d82280cef97bc9902f5020'
           path: simulator
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
@@ -31,9 +31,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C product rev-parse HEAD)" = 587359eac08ab4f0394505961294d49a43c30b7b
+          test "$(git -C product rev-parse HEAD)" = 4bba8af9b94a61a4fa011ee2e9cc3d3db7705912
           test "$(git -C product rev-parse 'HEAD^{tree}')" = d840b5bca6aa26b58557487d2456b3ab01fc78e1
-          test "$(git -C simulator rev-parse HEAD)" = d8cf234d4f888acd1c6f5f3018b0bef732dea7cb
+          test "$(git -C simulator rev-parse HEAD)" = 95458a8981a794f621d82280cef97bc9902f5020
           test "$(git -C simulator rev-parse 'HEAD^{tree}')" = c227ee35af7f9970b72b0825a57fc9a357019cd3
           base="$RUNNER_TEMP/cold-stock"
           mkdir -p "$base/input" "$base/vendor"
@@ -345,7 +345,10 @@ jobs:
            assert.equal(await page.locator('#roundChecks li[data-tone="good"]').count(),5);
            assert.equal(await page.locator('#roundChecks li[data-tone="bad"]').count(),0);
            const clearTime=await page.locator("#roundTime").textContent();
-           assert.match(clearTime,/^\d{2}:\d{2}$/);
+           const displayedTime=/^(\d+)m ([0-5]\d)s$/.exec(clearTime);
+           assert.ok(displayedTime, "Clear time matches the English game UI");
+           const elapsed=Number(displayedTime[1])*60+Number(displayedTime[2]);
+           assert.ok(elapsed>0&&elapsed<180,"Completed inside the three-minute game limit");
            console.log("Verified full recovery in",clearTime,"on the product timer");
            await page.locator("#viewGameBoard").click();
            log("Independent participant CLI: read back S3 and IAM after the round ends");
