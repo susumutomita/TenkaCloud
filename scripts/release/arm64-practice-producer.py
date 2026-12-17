@@ -20,6 +20,13 @@ MAIN = "refs/heads/main"
 WORKFLOW = ".github/workflows/ci.yml"
 BRIDGE = ".github/workflows/arm64-practice-candidate-inputs.yml"
 BRIDGE_JOB = "Qualify sealed ARM64 candidate"
+X64_JOB = "Verify sealed ARM64 candidate on x86-64"
+X64_RUNNER = "ubuntu-22.04"
+X64_STEPS = {
+    "Verify final packaged archive from scratch",
+    "Verify the complete defensive flow against the sealed candidate in hosted Chromium",
+    "Record x86-64 proof of the same sealed archive",
+}
 BRIDGE_ARTIFACT = "keep-it-cold-arm64-reviewed-inputs"
 JOB = "arm64-practice-candidate"
 BRIDGE_STEPS = {
@@ -95,8 +102,10 @@ def read_approval(raw, requested_sha):
         require(digest_field(record[name], commit=name in {"packagerCommit", "packagerTree"}),
                 f"Invalid producer approval pin: {name}")
     bridge = record["bridge"]
-    shape(bridge, {"runId", "jobId", "artifactId", "workflowGitBlob", "bytes", "sha256"}, "material bridge")
-    require(all(identifier(bridge[key]) for key in ("runId", "jobId", "artifactId"))
+    shape(bridge, {"runId", "runAttempt", "jobId", "x64JobId", "artifactId", "workflowGitBlob",
+                   "bytes", "sha256"}, "material bridge")
+    require(all(identifier(bridge[key]) for key in ("runId", "runAttempt", "jobId", "x64JobId", "artifactId"))
+            and bridge["jobId"] != bridge["x64JobId"]
             and digest_field(bridge["workflowGitBlob"], commit=True), "Invalid protected bridge identifiers")
     release.pin(bridge, MAX_INTAKE)
     expected = record["expected"]
@@ -124,6 +133,23 @@ def require_live_head(approval, get=release.api_json):
             "Protected main head has moved past this candidate approval")
 
 
+def check_bridge_job(rows, job_id, bridge, commit, name, runner, steps):
+    attempt = bridge["runAttempt"]
+    found = [j for j in rows if j.get("id") == job_id]
+    require(len(found) == 1, "The pinned qualification job is missing from the approved attempt")
+    job = found[0]
+    require(job.get("run_id") == bridge["runId"]
+            and job.get("head_sha") == commit and job.get("name") == name and job.get("head_branch") == "main"
+            and job.get("status") == "completed" and job.get("conclusion") == "success"
+            and job.get("labels") == [runner] and job.get("runner_group_name") == "GitHub Actions"
+            and job.get("run_attempt", attempt) == attempt,
+            "The pinned hosted qualification job did not complete successfully")
+    for step in steps:
+        matches = [row for row in job.get("steps", []) if row.get("name") == step]
+        require(len(matches) == 1 and matches[0].get("status") == "completed"
+                and matches[0].get("conclusion") == "success", f"Missing successful hosted qualification step: {step}")
+
+
 def check_bridge(approval, get=release.api_json):
     bridge = approval["bridge"]
     commit = approval["packagerCommit"]
@@ -137,24 +163,15 @@ def check_bridge(approval, get=release.api_json):
             and run.get("status") == "completed" and run.get("conclusion") == "success",
             "The exact protected material-bridge run is missing or unapproved")
     attempt = run.get("run_attempt")
-    require(identifier(attempt), "Protected material-bridge run is missing attempt provenance")
+    require(identifier(attempt) and attempt == bridge["runAttempt"],
+            "Protected material-bridge run differs from the approved attempt")
     jobs = get(f"actions/runs/{bridge['runId']}/attempts/{attempt}/jobs", auth=True)
     require(identifier(jobs.get("total_count")) and jobs["total_count"] <= 30
             and isinstance(jobs.get("jobs"), list) and len(jobs["jobs"]) == jobs["total_count"],
             "Unexpected protected material-bridge job inventory")
-    found = [j for j in jobs["jobs"] if j.get("id") == bridge["jobId"]]
-    require(len(found) == 1, "The pinned qualification job is missing from the approved attempt")
-    job = found[0]
-    require(job.get("run_id") == bridge["runId"]
-            and job.get("head_sha") == commit and job.get("name") == BRIDGE_JOB and job.get("head_branch") == "main"
-            and job.get("status") == "completed" and job.get("conclusion") == "success"
-            and job.get("labels") == ["ubuntu-22.04-arm"] and job.get("runner_group_name") == "GitHub Actions"
-            and job.get("run_attempt", attempt) == attempt,
-            "The pinned hosted qualification job did not complete successfully")
-    for name in BRIDGE_STEPS:
-        matches = [row for row in job.get("steps", []) if row.get("name") == name]
-        require(len(matches) == 1 and matches[0].get("status") == "completed"
-                and matches[0].get("conclusion") == "success", f"Missing successful hosted qualification step: {name}")
+    check_bridge_job(jobs["jobs"], bridge["jobId"], bridge, commit,
+                     BRIDGE_JOB, "ubuntu-22.04-arm", BRIDGE_STEPS)
+    check_bridge_job(jobs["jobs"], bridge["x64JobId"], bridge, commit, X64_JOB, X64_RUNNER, X64_STEPS)
     endpoint = f"actions/artifacts/{bridge['artifactId']}"
     artifact = get(endpoint, auth=True)
     origin = artifact.get("workflow_run", {})
@@ -226,10 +243,13 @@ def check_final_proof(raw, approval):
             "Wrong independently reviewed hosted proof")
     proof = parse(raw)
     shape(proof, {"format", "scope", "repository", "runId", "jobId", "workflowGitBlob", "packagerCommit",
-                  "packagerTree", "runner", "conclusion", "checks", "candidate", "releaseReady"}, "hosted proof")
-    require(type(proof["format"]) is int and proof["format"] == 1 and proof["scope"] == "sealed-arm64-defensive-proof-only"
+                  "packagerTree", "runner", "conclusion", "checks", "candidate", "releaseReady",
+                  "runAttempt", "x64JobId", "x64Runner"}, "hosted proof")
+    require(type(proof["format"]) is int and proof["format"] == 2 and proof["scope"] == "sealed-arm64-defensive-proof-only"
             and proof["repository"] == REPO and proof["runner"] == "ubuntu-22.04-arm" and proof["conclusion"] == "success"
-            and proof["runId"] == approval["bridge"]["runId"] and proof["jobId"] == approval["bridge"]["jobId"]
+            and all(identifier(proof[key]) and proof[key] == approval["bridge"][key]
+                    for key in ("runId", "runAttempt", "jobId", "x64JobId"))
+            and proof["jobId"] != proof["x64JobId"] and proof["x64Runner"] == X64_RUNNER
             and proof["workflowGitBlob"] == approval["bridge"]["workflowGitBlob"]
             and proof["packagerCommit"] == approval["packagerCommit"] and proof["packagerTree"] == approval["packagerTree"]
             and proof["candidate"] == approval["expected"] and proof["checks"] == sorted(CHECKS)

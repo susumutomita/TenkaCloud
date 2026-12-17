@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, open, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -18,6 +19,37 @@ test("loopback static routing never forwards auth, cookies, or an arbitrary host
     assert.equal(proxyOptions({ method: "GET",url,headers },8789),null);
   }
   assert.equal(proxyOptions({ method: "POST", url: "/keep-it-cold/", headers },8789),null);
+});
+
+test("guest proof fails closed on a different aws executable with no /opt CLI", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "cold-cli-test-only-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const alternate = join(root, "aws");
+  await writeFile(alternate, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+
+  // Assert the command shape from the journal without executing source text.
+  const checks = ['test "$(command -v aws)" = /usr/bin/aws', 'test ! -e /opt/tenka-cli'];
+  const journey = await readFile(new URL("./browser-flow.mjs", import.meta.url), "utf8");
+  assert.ok(journey.includes(checks.map((line) => "   '" + line + "',").join("\n")));
+  const shell = `set -eu
+test() {
+  if [ "$#" = 3 ] && [ "$1" = '!' ] && [ "$2" = '-e' ] && [ "$3" = '/opt/tenka-cli' ]; then
+    return 0
+  fi
+  command test "$@"
+}
+`;
+  // Simulate only absence of /opt; the real /bin/sh resolves aws from PATH,
+  // evaluates the other test and applies errexit to the production checks.
+  const run = (body) => spawnSync("/bin/sh", ["-c", shell + body], {
+    env: { PATH: root }, encoding: "utf8",
+  });
+  const control = run('test ! -e /opt/tenka-cli\ncommand -v aws\n');
+  assert.equal(control.status, 0);
+  assert.equal(control.stdout.trim(), alternate);
+  const proof = run(checks.join("\n") + "\nprintf 'TEST-ONLY-CLI-PASS\\n'\n");
+  assert.equal(proof.status, 1);
+  assert.equal(proof.stdout, "");
 });
 
 test("exact routed proof rejects wrong bytes, absent headers or non-206 range", async (t) => {

@@ -5,6 +5,21 @@ umask 077
 if [[ $# != 2 ]]; then exit 1; fi
 readonly stage=$1
 readonly work=$2
+host=$(uname -m)
+readonly host
+[[ "$(uname -s)" == Linux ]]
+case "$host:${RUNNER_ARCH:-}" in
+  aarch64:ARM64)
+    chromium_pin=chromiumTreeSha256
+    chromium_path=chrome-linux/headless_shell
+    ;;
+  x86_64:X64)
+    chromium_pin=chromiumX64TreeSha256
+    chromium_path=chrome-headless-shell-linux64/chrome-headless-shell
+    ;;
+  *) echo "Unexpected host architecture for the Chromium proof." >&2; exit 1 ;;
+esac
+readonly chromium_pin chromium_path
 root=$(git rev-parse --show-toplevel)
 readonly root scripts="$root/scripts/release/arm64-practice-bridge" tools="$work/proof-tools"
 [[ "$work" == "$RUNNER_TEMP"/arm64-public-material-bridge && "$(realpath -- "$work")" == "$work" ]]
@@ -37,17 +52,17 @@ JS
   cmp -s "$work/browser-package-lock.json" "$tools/package-lock.json"
   export PLAYWRIGHT_BROWSERS_PATH="$work/browser-cache"
   if ! node "$tools/node_modules/playwright/cli.js" install chromium --only-shell --with-deps >"$work/browser-install.log" 2>&1; then
-    echo "Could not install the locked Playwright ARM64 Chromium shell and signed system libraries." >&2
+    echo "Could not install the locked native Playwright Chromium shell and signed system libraries." >&2
     exit 1
   fi
-  # Playwright 1.62.0 uses this non-CfT executable for Jammy/ARM64.
+  # Exact Playwright 1.62.0 registry paths for Jammy, bound to each native host.
   shopt -s nullglob
-  shells=("$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-linux/headless_shell)
+  shells=("$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/"$chromium_path")
   [[ ${#shells[@]} == 1 ]]
   exe=${shells[0]}
   [[ -x "$exe" && ! -L "$exe" ]]
   browser_root=$(dirname -- "$(dirname -- "$exe")")
-  expected_browser=$(jq -er .chromiumTreeSha256 "$anchor/plan.json")
+  expected_browser=$(jq -er --arg field "$chromium_pin" '.[$field]' "$anchor/plan.json")
   test "$(python3 -I -B "$root/scripts/release/arm64-practice-bridge.py" browser-tree "$browser_root")" = "$expected_browser"
   printf '%s\n' "$exe" >"$work/browser-executable"
   python3 -I -B "$root/scripts/release/arm64-practice-bridge.py" verify-fallback-recipe
@@ -105,4 +120,4 @@ for ((i=0; i<45; i++)); do
   sleep 1
 done
 if [[ "$ready" != 1 ]]; then echo "Workerd did not start in the isolated runner." >&2; exit 1; fi
-NODE_EXTRA_CA_CERTS="$tls/issuer.pem" node "$tools/browser-flow.mjs" "$work" "$tls" "$(cat "$work/browser-executable")" "$anchor/plan.json"
+NODE_EXTRA_CA_CERTS="$tls/issuer.pem" node "$tools/browser-flow.mjs" "$work" "$tls" "$(cat "$work/browser-executable")" "$anchor/plan.json" "$host"

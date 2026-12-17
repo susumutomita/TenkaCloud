@@ -8,7 +8,11 @@ import {chromium} from "playwright";
 // Recovery-only journey adapted from the exact Jammy qualification's fixed
 // browser harness. No exploit attempts, live AWS endpoints, session dumps,
 // screenshots, traces, payload traffic logs, or downloads retained.
-const [work,tls,exe,anchoredPlan] = process.argv.slice(2);
+const [work,tls,exe,anchoredPlan,host] = process.argv.slice(2);
+const hostNode = { aarch64: "arm64", x86_64: "x64" };
+assert.equal(process.platform, "linux");
+assert.ok(Object.hasOwn(hostNode, host));
+assert.equal(process.arch, hostNode[host]);
 const approved = readFileSync(anchoredPlan);
 assert.equal(createHash("sha256").update(approved).digest("hex"),process.env.ARM64_CANDIDATE_INPUTS_APPROVAL_SHA256);
 const {expected} = JSON.parse(approved);
@@ -21,7 +25,7 @@ const hash=s=>createHash("sha256").update(s).digest("hex");
 try{
  log("Actual HTTPS Pages Functions response, isolation and sealed bytes");
  await verifyRouted(origin,join(work,"cold"),expected.manifestSha256);
- log("Chromium sandbox");
+ log("Native Chromium sandbox on Linux " + host);
  browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:exe});
  const context=await browser.newContext({locale:"en-US",viewport:{width:1540,height:1050},acceptDownloads:true,serviceWorkers:"block"});
  await context.route("**/*",r=>{
@@ -88,8 +92,12 @@ try{
  log("Guest: PTY, architecture, native CLI setpoint and service-mode writes");
  await cli(cliState+[
    'test "$(uname -m)" = aarch64 && test "$(getconf LONG_BIT)" = 64 || exit 1',
+   'test "$(dpkg --print-architecture)" = arm64',
    'test "$(id -un)" = practice',
-   'test "$(command -v aws)" = /usr/bin/aws && test ! -e /opt/tenka-cli',
+   'test "$(command -v aws)" = /usr/bin/aws',
+   'test ! -e /opt/tenka-cli',
+   'dpkg-query -S /usr/bin/aws | grep -Fx "awscli: /usr/bin/aws" >/dev/null',
+   'aws --version | grep "^aws-cli/2[.]23[.]6 " >/dev/null',
    'test "$(pwd)" = /home/practice/fridge && test -s app/index.py || exit 1',
    'a ssm put-parameter --name "$ssm/setpoint" --type String --value 4 --overwrite >/dev/null',
    'a ssm put-parameter --name "$ssm/operations-mode" --type String --value kitchen-service --overwrite >/dev/null',
@@ -195,6 +203,8 @@ try{
  browser=undefined;
  writeFileSync(join(work,"browser-pass.json"), JSON.stringify({
    candidate: expected,
+   hostArch: host,
+   guestArch: "aarch64",
    checks: [
     "actual-routed-https-responses-and-isolation",
     "cold-expanded-exact-archive",
@@ -202,7 +212,7 @@ try{
    ],
    releaseReady: false,
  })+"\n", { flag: "wx", mode: 0o600 });
- console.log("PASS: actual HTTPS Pages route, exact ARM64 package, normal recovery, readback and fresh retry");
+ console.log("PASS: Linux " + host + " host, Debian ARM64 guest and AWS CLI, exact routed archive, recovery, readback and retry");
 }catch{
  // Error strings, response bodies, terminal output and downloaded contents
  // can contain runtime information; only static phase and counts are logged.

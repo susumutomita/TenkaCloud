@@ -43,7 +43,7 @@ def plan(lock, review):
     return {"format": 1, "scope": "sealed-arm64-public-materials-only",
             "redistribution": "independently-reviewed-public-actions-artifacts",
             "packagerCommit": H, "packagerTree": T, "baseRecipeReviewSha256": D,
-            "toolsLockSha256": d(lock)["sha256"], "chromiumTreeSha256": D,
+            "toolsLockSha256": d(lock)["sha256"], "chromiumTreeSha256": D, "chromiumX64TreeSha256": "e" * 64,
             "expected": {**d(APK), "reviewSha256": d(review)["sha256"], "manifestSha256": D},
             "material": {"bytes": 1, "sha256": D, "runId": 71, "runAttempt": 1, "jobId": 72, "artifactId": 73,
                          "workflowGitBlob": B}}
@@ -97,6 +97,16 @@ class Bridge(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot carry"):
             self.approve()
 
+    def test_legacy_browser_lock_shape_and_duplicated_host_pins_are_refused(self):
+        pin = self.plan.pop("chromiumX64TreeSha256")
+        with self.assertRaisesRegex(ValueError, "approval fields"):
+            self.approve()
+        self.plan["chromiumX64TreeSha256"] = self.plan["chromiumTreeSha256"]
+        with self.assertRaisesRegex(ValueError, "separately reviewed"):
+            self.approve()
+        self.plan["chromiumX64TreeSha256"] = pin
+        self.assertEqual(self.approve(), self.plan)
+
     def test_later_phase_does_not_trust_plan_rehashed_from_browser_scratch(self):
         work = self.work / "proof-work"
         work.mkdir()
@@ -125,6 +135,13 @@ class Bridge(unittest.TestCase):
                              "GITHUB_WORKFLOW_SHA": B, "ARM64_CANDIDATE_INPUTS_MAIN_SHA": "", "RUNNER_ARCH": "X64"}.items():
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "protected main"):
                 b.hosted({**event(), field: value}, self.plan)
+
+    def test_x64_capability_is_limited_to_the_explicit_linux_job(self):
+        x64 = {**event(), "RUNNER_ARCH": "X64", "GITHUB_JOB": b.X64_JOB}
+        self.assertEqual(b.hosted(x64, self.plan), (81, 2))
+        for change in ({"RUNNER_ARCH": "ARM64"}, {"RUNNER_OS": "macOS"}, {"GITHUB_JOB": "other"}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "protected main"):
+                b.hosted({**x64, **change}, self.plan)
 
     def test_stale_main_is_not_an_approved_attempt(self):
         original = lambda *_a, **_k: {"ref": b.MAIN, "object": {"type": "commit", "sha": B}}
@@ -211,9 +228,11 @@ class Bridge(unittest.TestCase):
         (self.work / b.REVIEW).write_bytes(self.review)
         (self.work / "browser-pass.json").write_bytes(b.encoded({"candidate": self.plan["expected"], "checks": []}))
         with self.assertRaisesRegex(ValueError, "Missing same-archive"):
-            b.retain(self.work, self.plan, identity)
+            b.retain(self.work, self.plan, identity, 84)
         self.assertFalse((self.work / "reviewed").exists())
-        (self.work / "browser-pass.json").write_bytes(b.encoded(b.browser_receipt(self.plan)))
+        (self.work / "browser-pass.json").write_bytes(b.encoded({
+            **b.browser_receipt(self.plan), "hostArch": "aarch64", "guestArch": "aarch64",
+        }))
         runtime, data, source, src_bytes = "runtime/a.txt", b"test runtime", "sources/test-src", b"test source"
         cold = self.work / "cold"
         (cold / "runtime").mkdir(parents=True)
@@ -225,7 +244,7 @@ class Bridge(unittest.TestCase):
             b.candidate.add(tar, "test-src", len(src_bytes), io.BytesIO(src_bytes))
         (cold / "sources/manifest.json").write_bytes(b.encoded({"parts": [{"file": "source.part-000"}]}))
         with patch.object(b.candidate, "review", return_value=({"files": {runtime: d(data), source: d(src_bytes)}}, 1)):
-            b.retain(self.work, self.plan, identity)
+            b.retain(self.work, self.plan, identity, 84)
         out = self.work / "reviewed"
         self.assertEqual({p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()},
                          {b.REVIEW, "final-candidate-proof.json", "inputs/" + runtime, "inputs/" + source})
@@ -233,6 +252,58 @@ class Bridge(unittest.TestCase):
         self.assertIs(proof["releaseReady"], False)
         self.assertEqual(proof["checks"], b.CHECKS)
         self.assertEqual(proof["candidate"], self.plan["expected"])
+        self.assertEqual((proof["format"], proof["runAttempt"], proof["jobId"], proof["x64JobId"]), (2, 2, 82, 84))
+
+    def test_read_only_x64_lane_binds_same_candidate_and_attempt(self):
+        x64 = {"runId": 81, "runAttempt": 2, "jobId": 84, "workflowGitBlob": B}
+        arm64 = {**x64, "jobId": 82}
+        (self.work / b.MEMBER).write_bytes(APK)
+        proof = self.work / "browser-pass.json"
+        output = self.work / "test-job-output"
+        env = {"GITHUB_JOB": b.X64_JOB, "GITHUB_OUTPUT": str(output)}
+        for host, guest in (("aarch64", "aarch64"), ("x86_64", "x86_64")):
+            proof.write_bytes(b.encoded({**b.browser_receipt(self.plan), "hostArch": host, "guestArch": guest}))
+            with self.assertRaisesRegex(ValueError, "Missing same-archive"):
+                b.x64_pass(self.work, self.plan, x64, env)
+            self.assertFalse(output.exists())
+        proof.write_bytes(b.encoded({**b.browser_receipt(self.plan), "hostArch": "x86_64", "guestArch": "aarch64"}))
+        with self.assertRaisesRegex(ValueError, "read-only x86-64"):
+            b.x64_pass(self.work, self.plan, x64, {**env, "GITHUB_JOB": b.JOB})
+        b.x64_pass(self.work, self.plan, x64, env)
+        self.assertEqual(output.read_text().splitlines(), [f"binding={b.x64_binding(self.plan, x64)}", "job-id=84"])
+        bridge = {"ARM64_X64_JOB_ID": "84", "ARM64_X64_BINDING": b.x64_binding(self.plan, x64)}
+        self.assertEqual(b.bound_x64_job(self.plan, arm64, bridge), 84)
+        for env in ({}, {**bridge, "ARM64_X64_JOB_ID": "82"}, {**bridge, "ARM64_X64_BINDING": D}):
+            with self.assertRaisesRegex(ValueError, "same-attempt"):
+                b.bound_x64_job(self.plan, arm64, env)
+        with self.assertRaisesRegex(ValueError, "same-attempt"):
+            b.bound_x64_job(self.plan, {**arm64, "runAttempt": 3}, bridge)
+        different = {**self.plan, "expected": {**self.plan["expected"], "manifestSha256": "f" * 64}}
+        with self.assertRaisesRegex(ValueError, "same-attempt"):
+            b.bound_x64_job(different, arm64, bridge)
+        (self.work / b.MEMBER).write_bytes(APK[:-1] + b"X")
+        with self.assertRaisesRegex(ValueError, "match"):
+            b.x64_pass(self.work, self.plan, x64, {"GITHUB_JOB": b.X64_JOB, "GITHUB_OUTPUT": str(output)})
+
+    def test_x64_origin_requires_exact_completed_sibling_and_named_step(self):
+        identity = {"runId": 81, "runAttempt": 2, "jobId": 82, "workflowGitBlob": B}
+        row = job(81, b.X64_JOB_NAME, b.X64_RUNNER, 84, b.X64_STEP)
+        row["run_attempt"] = 2
+
+        def get(route, *, auth):
+            self.assertTrue(auth)
+            self.assertEqual(route, "actions/runs/81/attempts/2/jobs")
+            return {"total_count": 1, "jobs": [row]}
+
+        b.verify_x64_origin(self.plan, identity, 84, get)
+        for change in ({"run_attempt": 1}, {"labels": [b.RUNNER]}, {"conclusion": "failure"},
+                       {"steps": []}, {"id": 99}):
+            original = dict(row)
+            row.update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                b.verify_x64_origin(self.plan, identity, 84, get)
+            row.clear()
+            row.update(original)
 
     def test_pre_upload_rehashes_all_public_files_and_rejects_extras_or_changed_proof(self):
         out = self.work / "reviewed"
@@ -240,25 +311,25 @@ class Bridge(unittest.TestCase):
         src = out / "inputs/runtime/file"
         src.write_bytes(b"test-only approved")
         identity = {"runId": 81, "runAttempt": 2, "jobId": 82, "workflowGitBlob": B}
-        original = b.encoded(b.final_proof(self.plan, identity))
+        original = b.encoded(b.final_proof(self.plan, identity, 84))
         proof = out / "final-candidate-proof.json"
         proof.write_bytes(original)
         (out / b.REVIEW).write_bytes(self.review)
         bom = {**self.plan, "files": {"runtime/file": d(src.read_bytes())}}
         with patch.object(b.candidate, "review", return_value=(bom, 1)):
-            b.verify_upload_set(out, self.plan, identity)
+            b.verify_upload_set(out, self.plan, identity, 84)
             extra = out / "test-extra"
             extra.write_bytes(b"not reviewed")
             with self.assertRaisesRegex(ValueError, "Unexpected entry"):
-                b.verify_upload_set(out, self.plan, identity)
+                b.verify_upload_set(out, self.plan, identity, 84)
             extra.unlink()
             proof.write_bytes(original + b" ")
             with self.assertRaisesRegex(ValueError, "exact final hosted proof"):
-                b.verify_upload_set(out, self.plan, identity)
+                b.verify_upload_set(out, self.plan, identity, 84)
             proof.write_bytes(original)
             src.write_bytes(b"test-only changed!")
             with self.assertRaisesRegex(ValueError, "do not match"):
-                b.verify_upload_set(out, self.plan, identity)
+                b.verify_upload_set(out, self.plan, identity, 84)
 
     def test_post_upload_failure_warns_that_public_artifact_may_already_exist(self):
         with patch.object(sys, "argv", ["bridge", "record-upload"]), \
@@ -273,18 +344,20 @@ class Bridge(unittest.TestCase):
         identity = {"runId": 81, "runAttempt": 2, "jobId": 82, "workflowGitBlob": B}
         staged = self.work / "reviewed"
         staged.mkdir()
-        proof = b.encoded({"runId": 81, "jobId": 82, "workflowGitBlob": B, "packagerCommit": H, "releaseReady": False})
+        proof = b.encoded(b.final_proof(self.plan, identity, 84))
         (staged / "final-candidate-proof.json").write_bytes(proof)
         summary = self.work / "summary"
         env = {"EXACT_BRIDGE_ARTIFACT_ID": "83", "EXACT_BRIDGE_ARTIFACT_DIGEST": "sha256:" + D,
                "GITHUB_STEP_SUMMARY": str(summary)}
         row = artifact(81, 83, b.BRIDGE_ARTIFACT, {"bytes": 999, "sha256": D})
-        b.record_upload(self.work, identity, env, lambda *_a, **_k: row)
+        b.record_upload(self.work, self.plan, identity, 84, env, lambda *_a, **_k: row)
         self.assertIn(d(proof)["sha256"], summary.read_text())
+        self.assertIn('"x64JobId": 84', summary.read_text())
+        self.assertIn(self.plan["expected"]["sha256"], summary.read_text())
         self.assertNotIn("https://", summary.read_text())
         row["workflow_run"]["id"] = 99
         with self.assertRaisesRegex(ValueError, "Upload provenance"):
-            b.record_upload(self.work, identity, env, lambda *_a, **_k: row)
+            b.record_upload(self.work, self.plan, identity, 84, env, lambda *_a, **_k: row)
 
     def test_normal_ci_gates_cover_nested_bridge_and_both_workflows(self):
         repo = self.work / "selector-fixture"
