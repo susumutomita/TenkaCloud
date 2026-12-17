@@ -1,0 +1,30 @@
+name: Compare Go proxy replay metadata as provenance only
+on:
+  push:
+    branches: [verify/cold-remaining-source-materials]
+    paths: [.github/workflows/verify-cold-go-proxy-info.yml]
+permissions: {}
+jobs:
+  metadata:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 4
+    steps:
+      - name: Read public proxy metadata, without changing source pins
+        shell: bash
+        run: |
+          python3 -I -B - <<'PY'
+          import hashlib, json, re, urllib.request
+          rows = json.loads('''[["go/proxy-info/github.com/beevik/etree/@v/v1.8.1.info","https://proxy.golang.org/github.com/beevik/etree/@v/v1.8.1.info",188,"2e29be91826da2ee13bc0b4435badea2af5003d1986dfbe92c06ef973a463db8"],["go/proxy-info/github.com/corazawaf/libinjection-go/@v/v0.3.5.info","https://proxy.golang.org/github.com/corazawaf/libinjection-go/@v/v0.3.5.info",201,"7ecde094f4683c316f7b6ab633eb788a77a6da4fadab5bbadfce0731c41af0d3"],["go/proxy-info/github.com/crewjam/saml/@v/v0.6.3.info","https://proxy.golang.org/github.com/crewjam/saml/@v/v0.6.3.info",188,"39a4e5868c69ecc56bbb26243a08b88264e5ec238c03e3357f0cbae0eff52da9"],["go/proxy-info/github.com/golang-jwt/jwt/v5/@v/v5.3.1.info","https://proxy.golang.org/github.com/golang-jwt/jwt/v5/@v/v5.3.1.info",190,"232ad36211bcd6be8342aa763f68ec07c6ae19bc503ec483e5622bb8d4c7ef8c"],["go/proxy-info/github.com/google/btree/@v/v1.1.2.info","https://proxy.golang.org/github.com/google/btree/@v/v1.1.2.info",50,"bc5349fd3d2f4157385fe8a7af041f825403922a39505c72662fdcb5ef5fb040"],["go/proxy-info/github.com/jonboulle/clockwork/@v/v0.5.0.info","https://proxy.golang.org/github.com/jonboulle/clockwork/@v/v0.5.0.info",195,"05c043db3b56066b10605dbea617b2d0a831f6ff0edc4d242afab2e0f66d9546"],["go/proxy-info/github.com/ncruces/go-sqlite3/@v/v0.30.0.info","https://proxy.golang.org/github.com/ncruces/go-sqlite3/@v/v0.30.0.info",196,"14c3d0b5e0aef32d6a2b2a0085768dfaa11ba859b0b5777b9a8e7ea8d8bf14c9"],["go/proxy-info/github.com/ncruces/julianday/@v/v1.0.0.info","https://proxy.golang.org/github.com/ncruces/julianday/@v/v1.0.0.info",193,"ce8f9a5f2cd21566558821254b64878a3a238c2f062c9ec0fc1fd677b8c66f28"],["go/proxy-info/github.com/russellhaering/goxmldsig/@v/v1.6.1.info","https://proxy.golang.org/github.com/russellhaering/goxmldsig/@v/v1.6.1.info",200,"be568506d36b34c7ecb2c34c0804a2fdf5bdb9ac63426e36648ba3c881fb9de3"],["go/proxy-info/github.com/tetratelabs/wazero/@v/v1.9.0.info","https://proxy.golang.org/github.com/tetratelabs/wazero/@v/v1.9.0.info",194,"00cdad262c802bde4237b75a4966eebd32314b5f75cc9b614e00b8312c22cbb7"],["go/proxy-info/go.yaml.in/yaml/v3/@v/v3.0.6.info","https://proxy.golang.org/go.yaml.in/yaml/v3/@v/v3.0.6.info",188,"415aec5289690be5763cc1de6ca82d7a67c36d3838d9cbc5c394709b6fa7e436"],["go/proxy-info/golang.org/x/crypto/@v/v0.55.0.info","https://proxy.golang.org/golang.org/x/crypto/@v/v0.55.0.info",193,"0d9e60eabe2e015585684bc89f7f93626ae793dc6433509bed37d6f1010f293f"],["go/proxy-info/golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.info","https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.info",191,"648c4fb62d1ad8002d0ceb6bc7a0f9333320b96c2c62412083900e98c9a65e1c"],["go/proxy-info/golang.org/x/sys/@v/v0.47.0.info","https://proxy.golang.org/golang.org/x/sys/@v/v0.47.0.info",190,"2f567627966f180616deee8874e9547fe34b2271f17ce14901979890510fc959"],["go/proxy-info/golang.org/x/time/@v/v0.15.0.info","https://proxy.golang.org/golang.org/x/time/@v/v0.15.0.info",191,"89fe02bf3456a353438b3d1c84f7b2d3cb8aaadf5bd7ab81ddd530b52c8838b2"],["go/proxy-info/gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.info","https://proxy.golang.org/gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.info",192,"0a505c0ff41541109b5e69aff433e993713c411fe3d1e2f35e5479bf4b87d3a3"]]''')
+          for path, url, prior_length, prior_digest in rows:
+              assert re.fullmatch(r"https://proxy\.golang\.org/[A-Za-z0-9_./!@+~-]+\.info", url)
+              with urllib.request.urlopen(url, timeout=15) as f:
+                  assert f.geturl() == url
+                  data = f.read(4097)
+              assert 0 < len(data) <= 4096
+              got=json.loads(data)
+              expected_version=path.split("/")[-1].removesuffix(".info")
+              assert got["Version"]==expected_version and re.fullmatch(r"[0-9T:Z+.-]{10,45}",got["Time"])
+              h=hashlib.sha256(data).hexdigest()
+              print(json.dumps({"path":path,"bytes":len(data),"sha256":h,"sameAsGoCache":len(data)==prior_length and h==prior_digest,
+                                "hasOrigin": "Origin" in got,"version":got["Version"],"time":got["Time"]},sort_keys=True))
+          PY
