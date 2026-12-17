@@ -36,16 +36,16 @@ python3 -I -B scripts/release/stage-arm64-console-notices.py "$RAW_RUNTIME" \
 --output "$RUNNER_TEMP/arm64-console-notices"
 ```
 
-- `runtime-overlay/` の通知 2 つと、生成された場合は `bundle-digests.json` を、最終候補の `runtime/` に重ねます。元のビルドは上書きしません。バンドルの記録では CSS 通知のハッシュだけを更新します。
-- `build-recipes.tar.gz` は、元の通知と 2 段階の中間通知、データ・ライセンス・生成手順を収めた `console-notices/console-notice-sources.tar` と、別途レビューした `reviewed-build-recipes.tar.gz` を順に含みます。配布時の最上位パスは増えません。
-- `console-notice-receipt.json` が示すのは、この範囲だけです。配布リクエストや全対応ソースのレビューは生成しません。
+- `runtime-overlay/` の通知 2 つと、生成された場合は `bundle-digests.json` を最終候補の `runtime/` に重ねる。元のビルドは上書きしない。バンドルの記録では CSS 通知のハッシュだけを更新する。
+- `build-recipes.tar.gz` は、元の通知と 2 段階の中間通知、データ・ライセンス・生成手順を収めた `console-notices/console-notice-sources.tar` と、別途レビューした `reviewed-build-recipes.tar.gz` を順に含む。配布時の最上位パスは増えない。
+- `console-notice-receipt.json` はコンソール通知の記録である。配布リクエストや対応ソース全体のレビューは生成しない。
 
 別途レビューした手順アーカイブがまだない場合、そのオプションを省略すると通知の根拠だけを組み立てます。
 最終候補に必要な `sources/build-recipes.tar.gz` は作りません。
 
 指定された手順アーカイブは、SHA-256 の一致に加え、順序付きの通常ファイルだけを収めた正規化 USTAR として
 最後まで走査します。これはコンテナ形式の確認です。必須のビルド手順やすべての対応ソースが揃っているかは、
-実際のファイル一覧を固定して別途確認する必要があります。通知の出力やテスト用アーカイブは、配布可否の根拠にしません。
+実際のファイル一覧を固定して別途確認します。通知の出力やテスト用アーカイブは、配布可否の根拠にしません。
 
 ## 保管した入力だけで通知を再生成する
 
