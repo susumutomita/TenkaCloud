@@ -524,7 +524,9 @@ jobs:
           const origin="http://127.0.0.1:8789";
           const profile=mkdtempSync(join(homedir(),"snap/chromium/common/ci-fridge-"));
           let browser,phase="launch",page;
-          const errors=[],outside=[],missing=[];
+          const errors=[],outside=[],missing=[],classes=new Set();
+          const resources={manifest:0,part:0,disk:0,wasm:0};
+          const startupStages=["Loading the exercise","Loading the 64-bit Linux executables","Booting 64-bit Linux","Preparing the simulator","Starting the isolated AWS CLI","Startup failed"];
           const log=name=>{phase=name;console.log(new Date().toISOString(),name)};
           const hash=s=>createHash("sha256").update(s).digest("hex");
           try{
@@ -539,6 +541,23 @@ jobs:
            page.setDefaultTimeout(21000);
            page.on("pageerror",e=>errors.push(e.name));
            page.on("response",r=>{if(r.status()>=400)missing.push(r.status());});
+           page.on("request",r=>{
+            const p=new URL(r.url()).pathname;
+            if(p.endsWith("/arm64-assets.json"))resources.manifest++;
+            if(p.includes("/parts/")&&p.endsWith(".bin"))resources.part++;
+            if(p.endsWith("/arm64-image"))resources.disk++;
+            if(p.endsWith(".wasm"))resources.wasm++;
+           });
+           page.on("requestfailed",r=>{
+            const e=r.failure()?.errorText??"";
+            for(const k of ["ERR_ABORTED","ERR_BLOCKED_BY","ERR_INVALID","ERR_FAILED","ERR_CLEARTEXT","ERR_CONNECTION","ERR_INSUFFICIENT_RESOURCES"])
+             if(e.includes(k))classes.add(k);
+           });
+           page.on("console",m=>{
+            if(m.type()!=="error")return;
+            for(const k of ["Content Security Policy","SharedArrayBuffer","WebAssembly","CORS","Origin","worker","origin private file","TypeError","net::","Opfs","filesystem","MIME","module"])
+             if(m.text().includes(k))classes.add(k);
+           });
            const frame=page.frameLocator("iframe.practice-console-frame");
            const button=(name,where=frame)=>where.getByRole("button",{name,exact:true});
            const link=(name,where=frame)=>where.getByRole("link",{name,exact:true});
@@ -552,7 +571,11 @@ jobs:
             await frame.locator('a[href="#/home"]:visible').first().click();await home();
            };
            const opened=async()=>{
-            await page.locator("#verifyPractice").waitFor({state:"attached",timeout:300000});
+            await Promise.race([
+              page.locator("#verifyPractice").waitFor({state:"attached",timeout:300000}),
+              page.getByText("Startup failed",{exact:true}).waitFor({state:"visible",timeout:300000})
+                .then(()=>{throw Error("Practice startup reported failure")}),
+            ]);
             assert.equal(await page.evaluate(()=>isSecureContext&&crossOriginIsolated),true);
             assert.equal(await page.locator("body").getAttribute("data-play-mode"),"practice");
            };
@@ -590,6 +613,9 @@ jobs:
            };
            log("Open normal advanced entry");
            await page.goto(origin+"/keep-it-cold/?lang=en&mode=practice",{waitUntil:"domcontentloaded"});
+           const contextFlags=await page.evaluate(()=>({secure:isSecureContext,isolated:crossOriginIsolated,shared:typeof SharedArrayBuffer==="function"}));
+           console.log("Browser launch flags:",JSON.stringify(contextFlags));
+           assert.deepEqual(contextFlags,{secure:true,isolated:true,shared:true});
            await page.locator("#startStory").click();await opened();
            log("Guest: PTY, architecture, native CLI setpoint and service-mode writes");
            await cli(cliState+[
@@ -699,7 +725,12 @@ jobs:
            console.log("PASS: ordinary ARM64, stock Logs/S3/Lambda/IAM, CLI readback, partial/final grades, fresh guest and no external calls");
           }catch(e){
            // Do not emit DOM text, rendered terminal lines, downloaded metadata, or response bodies.
-           console.error("FAIL:",phase,e.name,JSON.stringify({errors,outside,missing}));
+           console.error("FAIL:",phase,e.name,JSON.stringify({errors,outside,missing,resources,classes:[...classes].sort()}));
+           if(page&&!page.isClosed())console.error("Startup flags",await page.evaluate(allowed=>{
+            const status=document.querySelector("#practiceStartupStatus")?.textContent?.trim();
+            const stage=allowed.includes(status)?status:status?"other":null;
+            return {stage,secure:isSecureContext,isolated:crossOriginIsolated,shared:typeof SharedArrayBuffer==="function"};
+           },startupStages).catch(()=>null));
            if(page&&!page.isClosed())console.error("UI flags",await page.evaluate(()=>({dialog:document.querySelector("#roundResult")?.open,button:document.querySelector("#verifyPractice")?.disabled,frames:document.querySelectorAll("iframe").length})).catch(()=>null));
            if(page&&!page.isClosed()&&phase.startsWith("Stock ")){
              const diagnostics=page.frameLocator("iframe.practice-console-frame");
