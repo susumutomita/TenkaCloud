@@ -97,7 +97,7 @@
     "ajv": "8.20.0",
     "ajv-formats": "^3.0.1",
     "eslint": "^9.39.2",
-    "eslint-plugin-sonarjs": "^3.0.7",
+    "eslint-plugin-sonarjs": "^4.2.3",
     "husky": "^9.1.7",
     "jscpd": "^5.4.3",
     "jsdom": "^31.0.0",
