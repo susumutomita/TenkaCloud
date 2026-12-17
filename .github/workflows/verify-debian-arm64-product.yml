@@ -966,7 +966,7 @@ jobs:
           h/rUyoc0L+cNxvaRjI1Y1CohQwg+pZAQdJezOJIre74jArWElsN0EBdErWgui6yUKDuZeZE0NfCo
           exvf8XhAVtOq744LvHiwxAMkXj6sbPiv/utX/w894i3wOgQBAA==
           DEB_LOCK
-          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 120 --max-filesize 51211944 \
+          curl -q --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 15 --max-time 360 --retry 2 --retry-max-time 600 --max-filesize 51211944 \
             https://ziglang.org/download/0.16.0/zig-aarch64-linux-0.16.0.tar.xz -o zig.tar.xz
           test "$(wc -c <zig.tar.xz)" -eq 51211944
           printf '%s  zig.tar.xz\n' ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17 | sha256sum -c -
