@@ -56,7 +56,11 @@ test("the editor rejects other edits, operations, identities, and malformed or d
     assert.equal((await request(source, edit(repaired, id))).status, 400);
   }
   const valid = edit(repaired);
-  for (const body of ["{", "null", "[]", valid.body.replace("{", '{"Source":"other",'), valid.body.replace("{", '{"extra":true,')]) {
+  // Construct deliberately malformed request fixtures; do not use a single
+  // replacement as though it were an escaping or validation operation.
+  assert.equal(valid.body[0], "{");
+  const fields = valid.body.slice(1);
+  for (const body of ["{", "null", "[]", `{"Source":"other",${fields}`, `{"extra":true,${fields}`]) {
     assert.equal((await request(source, { ...valid, body })).status, 400);
   }
   for (const options of [
