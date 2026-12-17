@@ -1,0 +1,81 @@
+name: Diagnose Noble ARM64 browser module loading without starting the exercise
+on:
+  push:
+    branches: ["verify/3655-noble-arm64-modules"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '1991c369af9ebc89fb14da8643f819626fd07c50'
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Diagnose exact public module import on localhost under both sandboxes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C product rev-parse 'HEAD^{tree}')" = 685990091560177c24411081ac77c3ab62d1ec77
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
+          sudo -n snap install chromium --channel=stable
+          test "$(snap list chromium | awk 'NR==2{print $3}')" = 3611
+          grep -Eq '^confinement:[[:space:]]*strict$' /snap/chromium/current/meta/snap.yaml
+          mkdir -p "$RUNNER_TEMP/noble-module-probe" "$HOME/snap/chromium/common"
+          cd "$RUNNER_TEMP/noble-module-probe"
+          npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.62.0 unkernel@0.3.0-261211-8c60aa6 @xterm/xterm@6.0.0 @xterm/addon-fit@0.11.0
+          cat > probe.mjs <<'JS'
+          import assert from "node:assert/strict";
+          import {createServer} from "node:http";
+          import {readFileSync,mkdtempSync,rmSync} from "node:fs";
+          import {homedir} from "node:os";
+          import {join} from "node:path";
+          import {pathToFileURL} from "node:url";
+          import {chromium} from "playwright";
+          const root=process.env.GITHUB_WORKSPACE+"/product";
+          const scripts=join(root,"scripts/landing");
+          const src=join(root,"examples/keep-it-cold/practice");
+          const {requiredArm64PagesFiles}=await import(pathToFileURL(join(scripts,"stage-arm64-pages-release.mjs")));
+          const files=new Map([["/","<!doctype html><title>Local module diagnostic</title>"]]);
+          for (const p of requiredArm64PagesFiles) {
+            if(!p.startsWith("runtime/")||!/[.](?:mjs|wasm)$/.test(p))continue;
+            const n=p.slice(8);
+            if(n==="runtime-pin.mjs"){files.set("/"+n,"export const manifestPin={bytes:0,sha256:''};");continue;}
+            const file=n==="arm64-practice.mjs"?join(scripts,"arm64-practice-release-entry.mjs"):
+             n.startsWith("sdk/")?join("node_modules/unkernel/dist",n.slice(4)):
+             n==="xterm.mjs"?join("node_modules/@xterm/xterm/lib",n):
+             n==="addon-fit.mjs"?join("node_modules/@xterm/addon-fit/lib",n):join(src,n);
+            files.set("/"+n,readFileSync(file));
+          }
+          const server=createServer((req,res)=>{
+           const file=req.method==="GET"?files.get(req.url):undefined;
+           if(!file)return res.writeHead(404).end();
+           const type=req.url==="/"?"text/html":req.url.endsWith(".wasm")?"application/wasm":"application/javascript";
+           res.writeHead(200,{"Content-Type":type,"Cross-Origin-Opener-Policy":"same-origin","Cross-Origin-Embedder-Policy":"require-corp","X-Content-Type-Options":"nosniff"});res.end(file);
+          });
+          await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+          const origin="http://127.0.0.1:"+server.address().port;
+          const profile=mkdtempSync(join(homedir(),"snap/chromium/common/module-probe-"));
+          let ctx;
+          try{
+            ctx=await chromium.launchPersistentContext(profile,{executablePath:"/snap/bin/chromium",headless:true,chromiumSandbox:true,timeout:30000,serviceWorkers:"block"});
+            await ctx.route("**/*",r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+            const page=await ctx.newPage();
+            await page.goto(origin+"/");
+            assert.equal(await page.evaluate(()=>isSecureContext&&crossOriginIsolated),true);
+            const result=await page.evaluate(async()=>{
+             try { const x=await import("/arm64-practice.mjs");return {ok:typeof x.startSharedPractice==="function"}; }
+             catch(e){return {ok:false,name:e.name,message:String(e.message).replace(/https?:\/\/127\.0\.0\.1:\d+/g,"[loopback]").slice(0,220)};}
+            });
+            console.log(JSON.stringify(result));assert.ok(result.ok,"Static import diagnostic did not pass");
+          }finally{
+            await ctx?.close();rmSync(profile,{recursive:true,force:true});server.closeAllConnections();server.close();
+          }
+          JS
+          node probe.mjs
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
