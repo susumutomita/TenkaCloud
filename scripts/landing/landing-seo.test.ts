@@ -99,6 +99,19 @@ describe("landing page SEO", () => {
     expect(types).toContain("WebPage");
   });
 
+  it("should publish an English GameDay guide linked from the English landing page", () => {
+    const guide = read("landing/gameday/index.html");
+    expect(guide).toContain('<html lang="en">');
+    expect(guide).toContain("<h1>How to run a cloud resilience game day</h1>");
+    expect(guide).toContain('<link rel="canonical" href="https://tenkacloud.com/gameday/">');
+    expect(guide).toContain(
+      "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel12-bp05.html",
+    );
+    expect(guide).toContain("not a remote team environment");
+    expect(read("landing/index.en.html")).toContain('href="./gameday/"');
+    expect(read("landing/sitemap.xml")).toContain("<loc>https://tenkacloud.com/gameday/</loc>");
+  });
+
   it("should publish crawler policy and a sitemap", () => {
     const robots = read("landing/robots.txt");
     expect(robots).toContain("User-agent: OAI-SearchBot");
