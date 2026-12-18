@@ -9,8 +9,8 @@ test("the legacy fridge CLI only dispatches documented actions with the correct 
   assert.ok(template);
   // Replace only dispatch with an observable no-op; the test never starts the guest.
   const script = template
-    .replaceAll("\\\\", "\\")
-    .replaceAll("\\$", "$")
+    // Decode each template escape once; never reprocess the decoded text.
+    .replace(/\\([\\$])/g, "$1")
     .replaceAll("exec /tmp/guest-seed", "printf '%s\\n'");
   const run = (args) => spawnSync("/bin/sh", ["-c", script, "fridge", ...args], { encoding: "utf8" });
   for (const args of [
