@@ -63,5 +63,16 @@
   <url><loc>https://tenkacloud.com/pricing.en.html</loc><xhtml:link rel="alternate" hreflang="ja" href="https://tenkacloud.com/pricing.html" /></url>
   <url><loc>https://tenkacloud.com/proposal/</loc><xhtml:link rel="alternate" hreflang="en" href="https://tenkacloud.com/proposal/index.en.html" /></url>
   <url><loc>https://tenkacloud.com/proposal/index.en.html</loc><xhtml:link rel="alternate" hreflang="ja" href="https://tenkacloud.com/proposal/" /></url>
-  <url><loc>https://tenkacloud.com/gameday/</loc></url>
+  <url>
+    <loc>https://tenkacloud.com/gameday/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tenkacloud.com/gameday/ja/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tenkacloud.com/gameday/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tenkacloud.com/gameday/" />
+  </url>
+  <url>
+    <loc>https://tenkacloud.com/gameday/ja/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tenkacloud.com/gameday/ja/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tenkacloud.com/gameday/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tenkacloud.com/gameday/" />
+  </url>
 </urlset>
