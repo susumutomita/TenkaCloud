@@ -11,9 +11,20 @@ const assets={simulator:"simulator-386.gz","guest-health":"guest-health","guest-
 const encoder=new TextEncoder();
 const shellFiles={
   fridge:`#!/bin/sh
-case "$1" in
-  cool|protect-storage|reopen) exec /tmp/guest-seed "$1";;
-  *) printf '%s\\n' 'fridge cool 4 | fridge protect-storage | fridge reopen';;
+usage() {
+  printf '%s\\n' 'Usage: fridge cool 4 | fridge protect-storage | fridge reopen' >&2
+  exit 2
+}
+case "\${1-}" in
+  cool)
+    [ "$#" -eq 2 ] && [ "$2" = 4 ] || usage
+    exec /tmp/guest-seed cool
+    ;;
+  protect-storage|reopen)
+    [ "$#" -eq 1 ] || usage
+    exec /tmp/guest-seed "$1"
+    ;;
+  *) usage;;
 esac
 `,
   "app.log":"[training] setpoint changed to 70 C.\n[training] Inventory search disabled after a recorded SQL injection incident. Compare app/index.py with the deployed source in the Lambda console.\n",
