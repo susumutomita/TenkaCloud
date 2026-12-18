@@ -125,6 +125,8 @@
 
   var I18N = {
     ja: {
+      "platform.gameDayHref": "./gameday/ja/",
+      "platform.gameDayLink": "クラウド障害対応訓練（ゲームデイ）の始め方",
       "nav.product": "プロダクト",
       "nav.games": "ゲームで学ぶ",
       "nav.useCases": "活用例",
@@ -612,6 +614,8 @@
       "footer.tokushoho": "特定商取引法に基づく表記",
     },
     en: {
+      "platform.gameDayHref": "./gameday/",
+      "platform.gameDayLink": "How to run a cloud resilience game day",
       "nav.product": "Product",
       "nav.games": "Learn through games",
       "nav.useCases": "Use cases",

@@ -10,6 +10,7 @@ This guide is a map to current sources, not a substitute for checking the code o
 
 | User goal | Read first | First observable result |
 | --- | --- | --- |
+| Plan a cloud resilience game day | [English guide](https://tenkacloud.com/gameday/) or [日本語ガイド](https://tenkacloud.com/gameday/ja/) | A dry run demonstrates the recovery criteria, scoring, and cleanup |
 | Try locally, no AWS | [Organizer manual](https://tenkacloud.com/docs/manual/organizer/index.en.html) | Portal opens, a supported drill starts, and the requested answer produces a result |
 | Host an event on AWS | [Organizer manual](https://tenkacloud.com/docs/manual/organizer/index.en.html) | Admin and participant can sign in; a test team's answer appears in the score |
 | Check cloud readiness or costs | [Cloud implementation status](https://github.com/susumutomita/TenkaCloud/blob/main/infrastructure/README.md) | Separate implemented checks, incomplete features and unverified real-AWS costs |

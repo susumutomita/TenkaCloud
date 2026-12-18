@@ -99,10 +99,80 @@ describe("landing page SEO", () => {
     expect(types).toContain("WebPage");
   });
 
+  it("should expose both cloud resilience game day guides to readers and crawlers", () => {
+    const enUrl = "https://tenkacloud.com/gameday/";
+    const jaUrl = "https://tenkacloud.com/gameday/ja/";
+    const alternates = Object.entries({ ja: jaUrl, en: enUrl, "x-default": enUrl });
+    const sitemap = new JSDOM(read("landing/sitemap.xml"), { contentType: "text/xml" });
+    const entries = [...sitemap.window.document.querySelectorAll("url")];
+
+    for (const [locale, path, canonical, title, lp, lpLink, otherLocale] of [
+      [
+        "en",
+        "landing/gameday/index.html",
+        enUrl,
+        "How to run a cloud resilience game day",
+        "landing/index.en.html",
+        "./gameday/",
+        "ja",
+      ],
+      [
+        "ja",
+        "landing/gameday/ja/index.html",
+        jaUrl,
+        "クラウド障害対応訓練（ゲームデイ）の始め方",
+        "landing/index.html",
+        "./gameday/ja/",
+        "en",
+      ],
+    ]) {
+      const guide = new JSDOM(read(path), { url: canonical });
+      const doc = guide.window.document;
+      expect(doc.documentElement.lang).toBe(locale);
+      expect(doc.querySelector("h1")?.textContent).toBe(title);
+      expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(canonical);
+      expect(doc.querySelector('meta[name="description"]')?.getAttribute("content")).toBeTruthy();
+      expect(doc.querySelector('meta[name="robots"]')).toBeNull();
+      expect(doc.querySelector("[id=example]")).not.toBeNull();
+      expect(doc.querySelector("[id=hosting]")).not.toBeNull();
+      expect(read(path)).toContain(
+        "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel12-bp05.html",
+      );
+      const languageLink = doc.querySelector<HTMLAnchorElement>(`a[hreflang="${otherLocale}"]`);
+      expect(languageLink?.href).toBe(otherLocale === "ja" ? jaUrl : enUrl);
+
+      const matches = entries.filter(
+        (entry) => entry.querySelector("loc")?.textContent === canonical,
+      );
+      expect(matches).toHaveLength(1);
+      for (const [lang, url] of alternates) {
+        const selector = `[hreflang="${lang}"]`;
+        expect(doc.querySelector(`link[rel="alternate"]${selector}`)?.getAttribute("href")).toBe(
+          url,
+        );
+        expect(matches[0]?.querySelector(selector)?.getAttribute("href")).toBe(url);
+      }
+
+      const landing = new JSDOM(read(lp));
+      const anchor = landing.window.document.querySelector('a[data-i18n="platform.gameDayLink"]');
+      expect(anchor?.textContent).toBe(title);
+      expect(anchor?.getAttribute("href")).toBe(lpLink);
+      guide.window.close();
+      landing.window.close();
+    }
+    sitemap.window.close();
+
+    for (const path of ["landing/llms.txt", "landing/llms-full.txt"]) {
+      expect(read(path)).toContain(`(${enUrl})`);
+      expect(read(path)).toContain(`(${jaUrl})`);
+    }
+  });
+
   it("should publish crawler policy and a sitemap", () => {
     const robots = read("landing/robots.txt");
     expect(robots).toContain("User-agent: OAI-SearchBot");
     expect(robots).toContain("User-agent: PerplexityBot");
+    expect(robots).toContain("User-agent: GPTBot\nDisallow: /");
     expect(robots).toContain("Content-Signal: search=yes,ai-input=yes,ai-train=no");
     expect(robots).toContain("Sitemap: https://tenkacloud.com/sitemap.xml");
 

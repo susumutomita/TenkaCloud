@@ -19,6 +19,7 @@
 
 ## Choose by the user's goal
 
+- Plan a cloud resilience drill: [English game day guide](https://tenkacloud.com/gameday/) · [クラウド障害対応訓練（ゲームデイ）の始め方](https://tenkacloud.com/gameday/ja/). Defines recovery checks, isolated team environments, scoring, and cleanup.
 - [Local practice](https://tenkacloud.com/docs/manual/organizer/index.en.html): `make local` / `make down`, Docker requirements, and state-preserving stop/resume.
 - [Host on AWS](https://tenkacloud.com/docs/manual/organizer/index.en.html): reviewed setup, current problem coverage, event/team operations, scoring and teardown.
 - [Cloud status and costs](https://github.com/susumutomita/TenkaCloud/blob/main/infrastructure/README.md): restored CloudFormation and native cloud exercises, local-only Docker scope, retained resources, load measurements and cost limits.
