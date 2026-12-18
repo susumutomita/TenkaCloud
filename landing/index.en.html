@@ -120,6 +120,8 @@
 </script>
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
 <link rel="icon" href="./assets/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="stylesheet" href="./install-app.css?v=c9d28f6c12" />
 <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -174,6 +176,8 @@
 <div class="platform-hero-actions"><a class="platform-primary" href="#film" data-cta="watch-60s" data-i18n="platform.primary">Watch the one-minute introduction ↓</a>
 <p class="platform-muted" data-i18n="platform.primaryNote">See participation, hosting and Simulator in the actual interface</p><a href="#try" data-i18n="platform.choose">Learn the basics or run an exercise ↓</a>
 <a href="./sales/" data-cta="sales-deck" data-i18n="platform.salesDeck">Business presentation (Japanese slides and PDF) →</a>
+<button type="button" id="install-app" class="platform-install" data-i18n="install.button" hidden>Install as an app</button>
+<span id="install-app-status" class="platform-install-status" role="status"></span>
 </div>
 <div class="platform-preview">
 <p  data-i18n="platform.preview">Actual screens recorded in a local environment</p>
@@ -707,7 +711,8 @@
 <script src="./platform-page.js?v=b0701d9579" defer></script>
 <script src="./incident-story.js?v=ba1b4811ea" defer></script>
 <script defer src="./entry-scenes.js?v=996ba16de2"></script>
-<script src="./app.js?v=f3ad9e95dc" defer></script>
+<script src="./install-app.js?v=ae5b511dde" defer></script>
+<script src="./app.js?v=a285fd2034" defer></script>
 
 </body>
 </html>
