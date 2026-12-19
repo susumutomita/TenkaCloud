@@ -15,7 +15,7 @@ test('mock AWS session and terminal investigation serve separate roles',()=>{
  assert.equal(mayAct(lab,'ops-fix'),false);
  assert.equal(inquiry('app restrict'),null);
  assert.equal(inquiry('ops rollback'),null);
- assert.deepEqual(newLab(),{login:false,app:false,ops:false});
+ assert.deepEqual(newLab(),{login:false,app:false,ops:false,preserved:false});
 });
 test('simulated map distinguishes local containment, total cut and restored monitoring',()=>{
  const begin=advance(fresh(),'start');
@@ -37,4 +37,14 @@ test('players cannot disconnect monitoring in this edition',async()=>{
   assert.equal(mayAct({...newLab(),login:true,app:true,ops:true},action),false);
  }
  assert.equal(mayAct(newLab(),'local-cool'),true);
+});
+
+test("AWS containment requires preserved evidence, not just opening the log", () => {
+  const lab = { ...newLab(), login: true, ops: true };
+  for (const action of ["bucket-private", "ops-fix"]) {
+    assert.equal(mayAct(lab, action), false);
+    assert.equal(mayAct({ ...lab, preserved: true }, action), true);
+    assert.equal(mayAct({ ...lab, preserved: true, login: false }, action), false);
+  }
+  assert.equal(mayAct(lab, "local-cool"), true);
 });

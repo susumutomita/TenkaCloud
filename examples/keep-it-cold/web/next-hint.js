@@ -27,6 +27,14 @@ const HINTS = new Map([
     ],
   ],
   [
+    "#saveAwsEvidence",
+    [
+      tab("ログ"),
+      "Lambdaを変更したキーIDと、S3にあったキーIDを見比べ、共通するIDを選び、「この証拠を演習記録に残す」を押そう。",
+      "変更前に、何を根拠に対処するか残すためだから。",
+    ],
+  ],
+  [
     "#mapCloud",
     [
       "",
@@ -137,6 +145,13 @@ const ENGLISH = new Map([
     [
       "In Logs, select “View AWS history”.",
       "The setting changed even after you fixed the app. Look for what changed in AWS.",
+    ],
+  ],
+  [
+    "#saveAwsEvidence",
+    [
+      "In Logs, compare the key ID in the Lambda change with the ID found in S3, select the matching ID, and save the evidence.",
+      "Save what you found before changing AWS settings.",
     ],
   ],
   [

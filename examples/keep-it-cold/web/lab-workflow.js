@@ -1,11 +1,11 @@
-export const newLab = () => ({ login: false, app: false, ops: false });
+export const newLab = () => ({ login: false, app: false, ops: false, preserved: false });
 const cloud = new Set(["app-fix", "ops-fix", "bucket-private", "check"]);
 const device = new Set(["local-cool"]);
 export function mayAct(lab, action) {
   if (device.has(action)) return true;
   if (!cloud.has(action) || !lab.login) return false;
   if (action === "app-fix") return lab.app;
-  if (action === "ops-fix" || action === "bucket-private") return lab.ops;
+  if (action === "ops-fix" || action === "bucket-private") return lab.ops && lab.preserved;
   return true;
 }
 const commandAliases = new Map(

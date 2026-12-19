@@ -23,6 +23,7 @@ export function beginnerStep(s, lab, ui) {
   if (second && !lab.ops) {
     return ["[data-read-log='cat logs/aws-changes.log']", "再発時の変更履歴を見る"];
   }
+  if (second && !lab.preserved) return ["#saveAwsEvidence", "Lambdaの変更記録を照合して残す"];
   if (!ui.consoleOpen) return ["#mapCloud", "AWS演習コンソールを開く"];
   if (!lab.login) return ["#labLogin", "演習アカウントでログイン"];
   return cloudRepair(s, second, ui);

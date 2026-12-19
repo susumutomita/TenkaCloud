@@ -12,6 +12,7 @@ const clicks = (lab, ui, act) => ({
   "#sendCold": () => act("local-cool"),
   "[data-read-log='cat logs/app.log']": () => { lab.app = true; },
   "[data-read-log='cat logs/aws-changes.log']": () => { lab.ops = true; },
+  "#saveAwsEvidence": () => { lab.preserved = true; },
   "#mapCloud": () => { ui.consoleOpen = true; },
   "#labLogin": () => { lab.login = true; },
   "#editApp": () => { ui.editorOpen = true; },

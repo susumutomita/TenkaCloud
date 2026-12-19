@@ -550,9 +550,9 @@ const incidentCopy = {
   ],
   cloud: [
     "HACKED AGAIN｜今度はAWS側",
-    "公開S3から鍵が漏れ、Lambdaが修正前に戻された。同じ穴から冷蔵庫がまた70℃設定に。",
+    "直したはずなのに、冷蔵庫の設定がまた70℃に。AWSの変更履歴で再発時刻を調べる。",
     "HACKED AGAIN | This time, AWS",
-    "A key exposed in public S3 was used to restore the old Lambda version. The same flaw set the fridge to 70°C again.",
+    "The fridge is set to 70°C again. Check the AWS change history for what happened at that time.",
   ],
   "bucket-closed": [
     "S3の公開を停止｜復旧は途中",
@@ -610,8 +610,8 @@ function showHackAlert(was, current) {
     "hackAlertDetail",
     cloud
       ? say(
-          "公開S3から流出した鍵でLambdaが修正前に戻され、同じSQLインジェクションが再発。冷蔵庫の設定がまた70℃に。",
-          "An exposed key from public S3 was used to restore the old Lambda version. SQL injection happened again and the fridge was set to 70°C.",
+          "修正したはずなのに、冷蔵庫の設定がまた70℃に。再発した時刻のAWSの記録を見よう。",
+          "The setting went back to 70°C after the fix. Open AWS history for the time it happened.",
         )
       : say(
           "在庫検索の入力に、温度設定を変える指示が混ざっていた。冷蔵庫の設定は勝手に4℃から70℃に。",
@@ -622,8 +622,8 @@ function showHackAlert(was, current) {
     "hackAlertRoute",
     cloud
       ? say(
-          "公開S3 → 鍵が流出 → Lambdaが旧版に → SQLインジェクション再発",
-          "Public S3 → exposed key → old Lambda version → SQL injection returns",
+          "調査の出発点：冷蔵庫の設定が変わった時刻",
+          "Start with the time the fridge setting changed",
         )
       : say("管理アプリ → AWS → 冷蔵庫", "Management app → AWS → Fridge"),
   );
@@ -721,6 +721,8 @@ function launch() {
   for (const b of document.querySelectorAll("[data-read-log]"))
     b.setAttribute("aria-pressed", "false");
   lab = newLab();
+  q("evidenceKey").value = "";
+  renderAwsEvidence(false);
   myOperations = [];
   q("output").replaceChildren();
   tag("investigationHint", say("❄ 冷蔵庫を4℃に戻す", "❄ Set the refrigerator to 4°C"));
@@ -906,7 +908,7 @@ q("labLogin").addEventListener("click", () => {
 });
 for (const b of buttons)
   b.addEventListener("click", () => {
-    if (!playing() || !mayAct(lab, b.dataset.act)) return;
+    if (actionDisabled(b.dataset.act)) return;
     recordOperation(b.dataset.act);
     send(b.dataset.act);
   });
@@ -1040,10 +1042,148 @@ function logList(kind) {
   }
   return list;
 }
+function responseRows(rows) {
+  return rows.map(([label, detail]) => {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = label;
+    item.append(name, `${language === "en" ? ": " : "："}${detail}`);
+    return item;
+  });
+}
+function renderAwsEvidence(visible) {
+  const evidence = q("awsEvidence");
+  evidence.hidden = !visible || practiceMode;
+  if (evidence.hidden) return;
+  tag("awsEvidenceTitle", say("二つの記録を照合", "Compare two records"));
+  const event = state.checkpoints.find((entry) => entry.stage === "automation");
+  if (!event) return;
+  const keyId = "TRAINING-KEY-01";
+  q("awsEvidenceRows").replaceChildren(
+    ...responseRows([
+      [
+        say("AWSの変更記録", "AWS change record"),
+        say(
+          `${clockAt(event.t)} 在庫検索Lambdaの変更を ${keyId} で試行。${event.blocked ? "AWSで拒否。" : "修正前の実行版に変わった。"}`,
+          `${clockAt(event.t)} Attempt to update the inventory Lambda with ${keyId}. ${event.blocked ? "AWS denied the change." : "The old version began running again."}`,
+        ),
+      ],
+      [
+        say("S3の保管記録", "S3 storage record"),
+        say(
+          `公開されていたバケットのファイルに同じID（${keyId}）。誰がいつファイルを読んだかは、この記録だけでは分からない。`,
+          `The file in the formerly public bucket contains the same ID (${keyId}). This record alone doesn't say who read it or when.`,
+        ),
+      ],
+    ]),
+  );
+  tag("evidenceKeyLabel", say("両方の記録に出ているキーID", "Key ID that appears in both records"));
+  tag("evidenceKeyPrompt", say("キーIDを選ぶ", "Select a key ID"));
+  q("evidenceKey").disabled = lab.preserved;
+  q("saveAwsEvidence").dataset.tip = say(
+    "照合した証拠をこの演習に保存します。",
+    "Save the matching evidence for this round.",
+  );
+  tag("saveAwsEvidence", say("この証拠を演習記録に残す", "Save these records as evidence"));
+  q("saveAwsEvidence").disabled = lab.preserved;
+  q("awsEvidenceStatus").hidden = !lab.preserved;
+  tag(
+    "awsEvidenceStatus",
+    say(
+      "記録しました。次にAWSで対処します。",
+      "Evidence saved. Next, contain the incident in AWS.",
+    ),
+  );
+}
+q("saveAwsEvidence").addEventListener("click", () => {
+  if (practiceMode || !playing() || !lab.ops || lab.preserved) return;
+  if (q("evidenceKey").value !== "TRAINING-KEY-01") {
+    q("awsEvidenceStatus").hidden = false;
+    tag(
+      "awsEvidenceStatus",
+      say(
+        "二つの記録に共通するキーIDを選んでください。",
+        "Select the key ID that appears in both records.",
+      ),
+    );
+    return;
+  }
+  lab.preserved = true;
+  renderAwsEvidence(true);
+  controls();
+  q("awsEvidenceStatus").tabIndex = -1;
+  q("awsEvidenceStatus").focus({ preventScroll: true });
+});
+function renderAwsResponseDebrief(s) {
+  const section = q("awsResponseDebrief");
+  section.hidden = practiceMode || !s.checkpoints.some((entry) => entry.stage === "automation");
+  if (section.hidden) return;
+  const heading = document.createElement("h4");
+  heading.textContent = say(
+    "AWSのインシデント対応と照らし合わせる",
+    "How your response maps to AWS guidance",
+  );
+  const list = document.createElement("ol");
+  const contained = [
+    s.exposedKeyDisabled
+      ? say("該当キーを無効化", "Deactivated the matching key")
+      : say("キーは未対処", "Key not contained"),
+    s.bucketPrivate
+      ? say("S3の公開を停止", "Blocked public access to S3")
+      : say("S3は未対処", "S3 not contained"),
+  ].join(say("。", ". "));
+  list.append(
+    ...responseRows([
+      [
+        say("調査・証拠保全", "Investigate and preserve evidence"),
+        lab.preserved
+          ? say(
+              "再発時刻のLambda変更とS3にあったキーIDを照合して記録。本番ならAWSにも早めに連絡する。",
+              "You recorded the Lambda change and matched its key ID to the S3 record. In a real incident, open an AWS support case early.",
+            )
+          : say(
+              "今回は証拠の照合・保存まで進んでいません。",
+              "You did not finish comparing and saving the evidence this round.",
+            ),
+      ],
+      [
+        say("封じ込め", "Contain"),
+        contained +
+          say(
+            "。公開停止は新たな露出を防ぐ。既出のキーは無効化して止める。",
+            ". Blocking public access prevents further exposure. Deactivation stops use of the already-exposed key.",
+          ),
+      ],
+      [
+        say("復旧・確認", "Recover and verify"),
+        s.verified
+          ? say(
+              "修正版Lambdaを反映し、冷却と厨房への温度監視が戻ったことを確認。4℃に戻すだけでは復旧にならない。",
+              "You restored the fixed Lambda and verified cooling and kitchen monitoring. Resetting to 4°C alone was not recovery.",
+            )
+          : say(
+              "今回は復旧を確認できていません。保存しただけでは復旧になりません。",
+              "Recovery was not verified this round. Saving a change is not enough.",
+            ),
+      ],
+    ]),
+  );
+  const source = document.createElement("a");
+  source.href = say(
+    "https://aws.amazon.com/jp/blogs/news/what-to-do-when-you-suspect-a-security-event-in-your-aws-account/",
+    "https://aws.amazon.com/blogs/security/what-to-do-when-you-suspect-a-security-event-in-your-aws-account/",
+  );
+  source.textContent = say(
+    "AWS公式：セキュリティイベントが疑われる場合の対応",
+    "AWS: What to do when you suspect a security event",
+  );
+  section.replaceChildren(heading, list, source);
+}
 function renderLogFeedback(isApp) {
   const repeated = state.checkpoints.some((entry) => entry.stage === "automation");
   const title = isApp ? say("アプリの履歴", "App history") : say("AWSの履歴", "AWS history");
   const found = isApp ? !repeated && lab.app : repeated && lab.ops;
+  renderAwsEvidence(!isApp && found);
   let evidence = say(
     "この時刻に、外からの不審な変更は記録されていません。",
     "No suspicious external changes were recorded at this time.",
@@ -1055,8 +1195,8 @@ function renderLogFeedback(isApp) {
           "An inventory search unexpectedly set the fridge to 70°C.",
         )
       : say(
-          "公開S3からIAMアクセスキーが流出。その鍵でLambdaが修正前に戻され、在庫検索の穴が再発した。",
-          "A key leaked from a public S3 bucket was used to roll Lambda back. That brought back the inventory search flaw.",
+          "再発時刻にLambdaの変更が記録されていた。どのキーで変えられたか照合しよう。",
+          "A Lambda change was recorded when the problem returned. Compare the key IDs to see which key was used.",
         );
   }
   const line = document.createElement("p");
@@ -1076,6 +1216,7 @@ for (const button of document.querySelectorAll("[data-read-log]")) {
     runCommand(button.dataset.readLog, true);
     if (!practiceMode && playing() && button.dataset.readLog !== "logs")
       renderLogFeedback(button.dataset.readLog === "cat logs/app.log");
+    else renderAwsEvidence(false);
   });
 }
 q("consoleForm").addEventListener("submit", (e) => {
@@ -1320,6 +1461,7 @@ function showResult(s) {
   tag("roundTime", info.clearTime ?? "");
   q("roundDebrief").hidden = practiceMode;
   q("debriefNotReached").hidden = s.checkpoints.some((entry) => entry.stage === "automation");
+  renderAwsResponseDebrief(s);
   tag("roundWasteLabel", say("🧊 廃棄", "🧊 Discarded"));
   tag("roundCancelledLabel", say("🧾 注文取消", "🧾 Cancelled"));
   tag("roundWaste", say(`${s.lost}食分`, String(s.lost)));

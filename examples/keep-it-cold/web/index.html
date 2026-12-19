@@ -107,6 +107,14 @@
    <button type="button" data-read-log="cat logs/aws-changes.log" aria-pressed="false" data-tip="AWSの変更履歴から、設定を変えた操作を調べます。"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 12h7a2.5 2.5 0 0 0 .3-5 3.8 3.8 0 0 0-7.3.7A2.2 2.2 0 1 0 4.5 12Z"/></svg> AWS</button>
   </nav>
   <div id="logFeedback" class="action-feedback log-finding" role="status" hidden></div>
+  <section id="awsEvidence" class="round-debrief" aria-labelledby="awsEvidenceTitle" hidden>
+   <h3 id="awsEvidenceTitle"></h3>
+   <ul id="awsEvidenceRows"></ul>
+   <label for="evidenceKey" id="evidenceKeyLabel"></label>
+   <select id="evidenceKey"><option value="" id="evidenceKeyPrompt"></option><option>TRAINING-KEY-02</option><option>TRAINING-KEY-01</option></select>
+   <button id="saveAwsEvidence" type="button" data-tip="照合した証拠をこの演習に保存します。"></button>
+   <p id="awsEvidenceStatus" role="status" hidden></p>
+  </section>
   <div id="output" tabindex="-1" role="log" aria-label="ターミナルの出力"></div>
   <button type="button" id="commandToggle" aria-expanded="false" aria-controls="consoleForm" data-tip="調査コマンドを直接入力する欄を開きます。">コマンドを入力</button>
   <form id="consoleForm"><label for="consoleInput">❯</label><input id="consoleInput" aria-label="調査コマンド" aria-controls="completions" aria-autocomplete="list" placeholder="help" autocomplete="off" spellcheck="false" autocapitalize="off"><button type="submit">実行</button></form>
@@ -203,6 +211,7 @@
      <p id="debriefCloudFix">直し方：S3の公開を止め、流出したアクセスキーを無効にし、古い版に戻されたLambdaを修正版に戻す。最後に、冷却と監視が戻ったか確かめる。</p>
     </li>
    </ol>
+   <section id="awsResponseDebrief" hidden></section>
    <p class="debrief-takeaway"><strong>4℃に戻すのは応急処置。</strong> アプリを直すだけでなく、S3の公開をブロックし、流出したIAMアクセスキーを無効にするまでが再発防止です。</p>
   </section>
   <ul id="roundChecks"></ul>
