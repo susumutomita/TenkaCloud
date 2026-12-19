@@ -679,6 +679,10 @@ function renderIncidentBrief(incident) {
       : incident.title;
   tag("brief", message, incident.kind);
 }
+function renderFridgeCondition(s) {
+  const temperatureCondition = s.temp > 8 ? "cooling" : "normal";
+  q("fridgeReadout").dataset.fridgeCondition = s.target !== 4 ? "unsafe" : temperatureCondition;
+}
 function render(s) {
   const was = state;
   state = s;
@@ -695,6 +699,7 @@ function render(s) {
   const x = connectionReadout(s);
   tag("fridgeSetPoint", x.setPoint, s.target !== 4 ? "bad" : "");
   q("fridgeReadout").toggleAttribute("data-burning", s.phase === "running" && s.target !== 4);
+  renderFridgeCondition(s);
   renderTemperature(was, s);
   renderActionFeedback(was, s);
   tag("kitchenTemperature", x.kitchen, x.monitoring ? "good" : "bad");
