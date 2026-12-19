@@ -34,6 +34,32 @@ export function investigationRecords(checkpoint, round = 0) {
     { id: "c", ...(round % 2 === 0 ? read : update) },
   ];
 }
+// These sources share the game clock, but a device reading is not a CloudTrail event.
+export function investigationTimeline(checkpoint, round, operations, setpoints) {
+  const recurrenceIndex = setpoints.findIndex(
+    (change) => change.t === checkpoint?.t && change.by === "unknown" && change.to === 70,
+  );
+  return [
+    ...investigationRecords(checkpoint, round).map((record) => ({
+      ...record,
+      source: "cloudtrail",
+      // Record the AWS operation immediately before the resulting fridge change.
+      order: recurrenceIndex < 0 ? 0 : recurrenceIndex * 2 + 0.5,
+    })),
+    ...operations.map((operation, index) => ({
+      ...operation,
+      id: `operation-${index}`,
+      source: "operator",
+      order: (operation.seenSetpoints ?? 0) * 2,
+    })),
+    ...setpoints.map((reading, index) => ({
+      ...reading,
+      id: `setpoint-${index}`,
+      source: "fridge",
+      order: index * 2 + 1,
+    })),
+  ].sort((a, b) => a.t - b.t || a.order - b.order);
+}
 export function preserveInvestigation(lab, records, selectedId, incidentTick) {
   if (!lab.ops || lab.preserved) return false;
   const record = records.find(({ id }) => id === selectedId);

@@ -30,7 +30,7 @@ const HINTS = new Map([
     "#awsEvidence",
     [
       tab("ログ"),
-      "70℃に戻った時刻に、在庫検索のコードを変えた記録を「CloudTrail」で探そう。",
+      "「CloudTrail」で在庫検索のコード更新を開き、気になる操作を調査メモに残そう。",
       "変更前に、何を根拠に対処するか残すためだから。",
     ],
   ],
@@ -150,7 +150,7 @@ const ENGLISH = new Map([
   [
     "#awsEvidence",
     [
-      "In CloudTrail, find the event that changed the inventory function code when the fridge returned to 70°C.",
+      "Follow the timeline, open the CloudTrail change, and save the relevant operation to your notes.",
       "Save what you found before changing AWS settings.",
     ],
   ],

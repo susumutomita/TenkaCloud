@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {advance,fresh} from './web/engine.js';
-import {mayAct,newLab,inquiry,investigationRecords,matchesInvestigatedKey,preserveInvestigation} from './web/lab-workflow.js';
+import {mayAct,newLab,inquiry,investigationRecords,investigationTimeline,matchesInvestigatedKey,preserveInvestigation} from './web/lab-workflow.js';
 import {mapFlow,routes} from './web/heat-map.js';
 test('mock AWS session and terminal investigation serve separate roles',()=>{
  const lab=newLab();
@@ -68,4 +68,32 @@ test("investigation rejects blank and unrelated records, and retry follows the c
   assert.equal(preserveInvestigation(next, retry, "c", event.t), true);
   assert.equal(matchesInvestigatedKey(next, lab.evidenceKey), false);
   assert.equal(matchesInvestigatedKey(next, "TRAINING-KEY-02"), true);
+});
+
+test("timeline connects the player's deployment, the CloudTrail change and the fridge recurrence", () => {
+  const operation = { t: 5, action: "app-fix" };
+  const recurrence = { t: 12, from: 4, to: 70, by: "unknown" };
+  const first = investigationTimeline(null, 0, [operation], [recurrence]);
+  assert.deepEqual(first.map(({ source }) => source), ["operator", "fridge"]);
+  const actual = investigationTimeline({ t: 12 }, 0, [operation], [recurrence]);
+  assert.deepEqual(actual.map(({ source, t }) => [source, t]), [
+    ["operator", 5], ["cloudtrail", 10], ["cloudtrail", 12], ["cloudtrail", 12], ["fridge", 12],
+  ]);
+  assert.equal(actual[2].operation, "UpdateFunctionCode");
+  assert.equal(actual[2].resource, "inventory-search");
+  assert.equal(actual.at(-1).to, 70);
+});
+
+test("same-second actions do not reorder the initial incident or hide what caused recurrence", () => {
+  const rows = investigationTimeline(
+    { t: 12 }, 0,
+    [{ t: 0, action: "login", seenSetpoints: 2 }, { t: 12, action: "check", seenSetpoints: 3 }],
+    [
+      { t: 0, from: 4, to: 70, by: "unknown" },
+      { t: 0, from: 70, to: 4, by: "you" },
+      { t: 12, from: 4, to: 70, by: "unknown" },
+    ],
+  );
+  assert.deepEqual(rows.filter(({ t }) => t === 0).map(({ id }) => id), ["setpoint-0", "setpoint-1", "operation-0"]);
+  assert.deepEqual(rows.filter(({ t }) => t === 12).map(({ id }) => id), ["b", "c", "setpoint-2", "operation-1"]);
 });

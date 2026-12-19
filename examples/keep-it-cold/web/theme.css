@@ -221,4 +221,14 @@ body:has(#openingStory[open]) #reopenStory { visibility: hidden; }
 #iamPanel, #s3Evidence { grid-column: 1 / -1; }
 #iamPanel:not([hidden]) { display: grid; gap: .5rem; padding: .75rem; border: 1px solid #bac6d5; border-radius: 8px; }
 #iamPanel h3, #iamPanel p { margin: 0; }
-#iamPanel select, #evidenceRecord { max-width: 100%; }
+#iamPanel select { max-width: 100%; }
+
+.investigation-timeline { display:grid; gap:.6rem; list-style:none; padding-inline-start:0; }
+.investigation-timeline > li { border-inline-start:3px solid #9cabbc; padding-inline-start:.65rem; min-width:0; overflow-wrap:anywhere; }
+.investigation-timeline time { font-weight:700; font-variant-numeric:tabular-nums; }
+.investigation-timeline details { margin-top:.22rem; }
+.investigation-timeline summary { cursor:pointer; color:#154a8c; padding-block:.2rem; }
+.investigation-timeline dl { margin-block:.45rem; }
+.investigation-timeline dd { margin:0 0 .25rem; font-family:monospace; }
+
+.investigation-timeline [data-event-feedback]:empty { margin:0; }

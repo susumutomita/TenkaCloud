@@ -87,7 +87,6 @@ const attributes = {
   "#cloudFile": ["data-tip", "Open the app code and fix the inventory search."],
   "[data-act=bucket-private]": ["data-tip", "Block public access to this S3 bucket."],
   "#fixOps": ["data-tip", "Deactivate the selected training access key."],
-  "#saveAwsEvidence": ["data-tip", "Save the selected change event for this round."],
   "[data-act=check]": ["data-tip", "Check that all recovery steps are complete."],
   "#mapCloud": ["data-tip", "Open the AWS practice console."],
   "#mapDevice": ["data-tip", "Open the fridge control panel."],

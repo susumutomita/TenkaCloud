@@ -8,6 +8,7 @@ import {
   completions,
   inquiry,
   investigationRecords,
+  investigationTimeline,
   matchesInvestigatedKey,
   mayAct,
   newLab,
@@ -341,7 +342,7 @@ function renderIncidentRecord() {
     renderLogFeedback(selected.dataset.readLog === "cat logs/app.log");
 }
 function recordOperation(action) {
-  myOperations = [...myOperations, { t: state.t, action }];
+  myOperations = [...myOperations, { t: state.t, action, seenSetpoints: state.setpoints.length }];
 }
 function renderNextHint(step) {
   q("nextHint").hidden = practiceMode || !playing();
@@ -762,7 +763,7 @@ function launch() {
     b.setAttribute("aria-pressed", "false");
   lab = newLab();
   investigationRound += 1;
-  q("evidenceRecord").replaceChildren();
+  q("awsEvidenceRows").replaceChildren();
   q("iamKey").value = "";
   q("awsEvidenceStatus").hidden = true;
   renderAwsEvidence(false);
@@ -1107,100 +1108,126 @@ function responseRows(rows) {
     return item;
   });
 }
+function cloudTrailSummary(row) {
+  const resource =
+    row.resource === "inventory-search"
+      ? say("在庫検索", "Inventory search")
+      : say("ダッシュボード", "Dashboard");
+  return row.operation === "GetFunction"
+    ? say(
+        `${resource}の関数情報を取得（変更なし）`,
+        `Read ${resource} function details (no change)`,
+      )
+    : say(`${resource}のコードを更新`, `Updated ${resource} code`);
+}
+function cloudTrailDetails(row, open) {
+  const details = document.createElement("details");
+  details.dataset.eventId = row.id;
+  details.open = open;
+  const summary = document.createElement("summary");
+  summary.textContent = cloudTrailSummary(row);
+  const detailsText = document.createElement("dl");
+  for (const [label, value] of [
+    [say("AWSの操作名", "AWS operation"), row.operation],
+    [say("アクセスキーID", "Access key ID"), row.key],
+  ]) {
+    const term = document.createElement("dt");
+    const definition = document.createElement("dd");
+    term.textContent = label;
+    definition.textContent = value;
+    detailsText.append(term, definition);
+  }
+  const save = document.createElement("button");
+  save.type = "button";
+  save.dataset.preserveEvent = row.id;
+  save.textContent = say("この操作を調査メモに残す", "Save this operation to investigation notes");
+  save.disabled = lab.preserved || !playing();
+  const feedback = document.createElement("p");
+  feedback.dataset.eventFeedback = "";
+  feedback.setAttribute("role", "status");
+  details.append(summary, detailsText, save, feedback);
+  return details;
+}
+function investigationRow(row, open) {
+  const li = document.createElement("li");
+  li.dataset.source = row.source;
+  const time = document.createElement("time");
+  time.textContent = clockAt(row.t);
+  li.append(time);
+  if (row.source === "cloudtrail") {
+    li.append(" CloudTrail ", cloudTrailDetails(row, open));
+  } else if (row.source === "operator") {
+    li.append(` ${operationEntries([row], clockAt, language)[0]?.text ?? ""}`);
+  } else {
+    li.append(
+      say(
+        ` 冷蔵庫の設定：${row.from}℃ → ${row.to}℃`,
+        ` Fridge setting: ${row.from}°C → ${row.to}°C`,
+      ),
+    );
+  }
+  return li;
+}
 function renderAwsEvidence(visible) {
   const evidence = q("awsEvidence");
   evidence.hidden = !visible || practiceMode;
   if (evidence.hidden) return;
   const event = state.checkpoints.find((entry) => entry.stage === "automation");
-  if (!event) return;
-  const records = investigationRecords(event, investigationRound);
-  tag(
-    "awsEvidenceTitle",
-    say("CloudTrail：Lambdaの変更を調べる", "CloudTrail: investigate the Lambda change"),
-  );
+  tag("awsEvidenceTitle", say("冷蔵庫とAWSの操作履歴", "Fridge and AWS activity"));
   tag(
     "awsEvidenceQuestion",
     say(
-      `${clockAt(event.t)} に冷蔵庫の設定がまた70℃になりました。その時刻に「在庫検索」のコードを変更したAWSイベントはどれですか？`,
-      `The fridge was set back to 70°C at ${clockAt(event.t)}. Which AWS event changed the inventory function code at that time?`,
+      "冷蔵庫の設定とAWSの操作を同じ時系列に並べています。AWSの操作を開くと、CloudTrail（AWSの操作ログ）で使われたキーを確認できます。",
+      "Fridge settings and AWS operations share one timeline. Open an AWS operation to see the key that CloudTrail, the AWS activity log, recorded.",
     ),
   );
-  tag(
-    "awsEvidenceTerms",
-    say(
-      "UpdateFunctionCode はコードの更新、GetFunction は情報の取得（変更なし）です。",
-      "UpdateFunctionCode changes the code. GetFunction reads information without making a change.",
-    ),
+  const rows = q("awsEvidenceRows");
+  const open = new Set(
+    [...rows.querySelectorAll("details[open]")].map((row) => row.dataset.eventId),
   );
-  q("awsEvidenceRows").replaceChildren(
-    ...responseRows(
-      records.map((row) => [
-        `${clockAt(row.t)} · ${row.operation}`,
-        say(
-          `${row.resource === "inventory-search" ? "在庫検索" : "ダッシュボード"} · ${row.key}`,
-          `${row.resource === "inventory-search" ? "Inventory search" : "Dashboard"} · ${row.key}`,
-        ),
-      ]),
-    ),
-  );
-  const select = q("evidenceRecord");
-  const previous = select.value;
-  select.replaceChildren(
-    new Option(say("変更イベントを選ぶ", "Select a change event"), ""),
-    ...records.map(
-      (row) =>
-        new Option(
-          `${clockAt(row.t)} · ${row.operation} · ${row.resource === "inventory-search" ? say("在庫検索", "Inventory search") : say("ダッシュボード", "Dashboard")}`,
-          row.id,
-        ),
-    ),
-  );
-  select.value = previous;
-  select.disabled = lab.preserved || !playing();
-  tag("evidenceRecordLabel", say("証拠として保存するイベント", "Event to preserve as evidence"));
-  tag("saveAwsEvidence", say("イベントを保存", "Save event"));
-  q("saveAwsEvidence").disabled = select.disabled || !select.value;
-  if (lab.preserved) {
-    tag(
-      "awsEvidenceStatus",
-      say(
-        `保存しました。記録にある ${lab.evidenceKey} をIAMで確認してください。`,
-        `Saved. Look up ${lab.evidenceKey} from this event in IAM.`,
-      ),
+  const current = document.activeElement;
+  const focusId = rows.contains(current) ? current.closest("details")?.dataset.eventId : null;
+  const timeline = investigationTimeline(event, investigationRound, myOperations, state.setpoints);
+  rows.replaceChildren(...timeline.map((row) => investigationRow(row, open.has(row.id))));
+  if (focusId) {
+    const detail = [...rows.querySelectorAll("details")].find(
+      (row) => row.dataset.eventId === focusId,
     );
-    q("awsEvidenceStatus").hidden = false;
+    detail?.querySelector("summary")?.focus({ preventScroll: true });
   }
 }
-q("evidenceRecord").addEventListener("change", () => {
-  q("awsEvidenceStatus").hidden = true;
-  q("saveAwsEvidence").disabled = !q("evidenceRecord").value || !playing();
-});
-q("saveAwsEvidence").addEventListener("click", () => {
-  if (practiceMode || !playing() || !lab.ops || lab.preserved) return;
-  const event = state.checkpoints.find((entry) => entry.stage === "automation");
-  if (!event) return;
-  if (
-    !preserveInvestigation(
-      lab,
-      investigationRecords(event, investigationRound),
-      q("evidenceRecord").value,
-      event.t,
-    )
-  ) {
-    q("awsEvidenceStatus").hidden = false;
-    tag(
-      "awsEvidenceStatus",
-      say(
-        "この記録では説明できません。再発した時刻・対象の関数・コードを変更した操作の三つを見直してください。",
-        "This event does not explain the recurrence. Check the time, function name, and the operation that changed its code.",
-      ),
+q("awsEvidenceRows").addEventListener("click", (event) => {
+  const save = event.target.closest("button[data-preserve-event]");
+  if (!save || practiceMode || !playing() || !lab.ops || lab.preserved) return;
+  const checkpoint = state.checkpoints.find((entry) => entry.stage === "automation");
+  if (!checkpoint) return;
+  const saved = preserveInvestigation(
+    lab,
+    investigationRecords(checkpoint, investigationRound),
+    save.dataset.preserveEvent,
+    checkpoint.t,
+  );
+  if (!saved) {
+    const feedback = save.closest("details").querySelector("[data-event-feedback]");
+    feedback.textContent = say(
+      "この操作では再発を説明できません。時刻と、在庫検索のコードが変わったかを見直してください。",
+      "This operation does not explain the recurrence. Check the time and whether the inventory code changed.",
     );
     return;
   }
+  const status = q("awsEvidenceStatus");
+  status.hidden = false;
+  tag(
+    "awsEvidenceStatus",
+    say(
+      `調査メモ：在庫検索のコード更新に ${lab.evidenceKey} が使われました。IAMでこのキーだけを止めます。`,
+      `Investigation note: ${lab.evidenceKey} updated the inventory code. Deactivate only this key in IAM.`,
+    ),
+  );
   renderAwsEvidence(true);
   controls();
-  q("awsEvidenceStatus").tabIndex = -1;
-  q("awsEvidenceStatus").focus({ preventScroll: true });
+  status.tabIndex = -1;
+  status.focus({ preventScroll: true });
 });
 function renderAwsResponseDebrief(s) {
   const section = q("awsResponseDebrief");
@@ -1271,7 +1298,7 @@ function renderLogFeedback(isApp) {
   const repeated = state.checkpoints.some((entry) => entry.stage === "automation");
   const title = isApp ? say("アプリの履歴", "App history") : say("AWSの履歴", "AWS history");
   const found = isApp ? !repeated && lab.app : repeated && lab.ops;
-  renderAwsEvidence(!isApp && found);
+  renderAwsEvidence(!isApp);
   let evidence = say(
     "この時刻に、外からの不審な変更は記録されていません。",
     "No suspicious external changes were recorded at this time.",
@@ -1283,14 +1310,14 @@ function renderLogFeedback(isApp) {
           "An inventory search unexpectedly set the fridge to 70°C.",
         )
       : say(
-          "70℃に戻った時刻を手がかりに、CloudTrailから変更の記録を探そう。",
-          "Use the time the fridge returned to 70°C to look for the change in CloudTrail.",
+          "修正版を反映した後、70℃に戻るまでに何が変わったか、下の履歴をたどろう。",
+          "Follow the activity from your deployment to the moment the setting returned to 70°C.",
         );
   }
   const line = document.createElement("p");
   line.textContent = evidence;
   const heading = document.createElement("strong");
-  heading.textContent = `${clockAt(incidentTick())} ｜ ${title}`;
+  heading.textContent = isApp ? `${clockAt(incidentTick())} ｜ ${title}` : title;
   const feedback = q("logFeedback");
   feedback.dataset.tone = found ? "good" : "";
   feedback.replaceChildren(heading, line);
