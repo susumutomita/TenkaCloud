@@ -1,11 +1,64 @@
-export const newLab = () => ({ login: false, app: false, ops: false, preserved: false });
+export const newLab = () => ({
+  login: false,
+  app: false,
+  ops: false,
+  preserved: false,
+  evidenceKey: null,
+});
+const keyIds = ["TRAINING-KEY-01", "TRAINING-KEY-02", "TRAINING-KEY-03"];
+export function investigationRecords(checkpoint, round = 0) {
+  if (!checkpoint) return [];
+  const incidentKey = keyIds[round % keyIds.length];
+  const otherKeys = keyIds.filter((id) => id !== incidentKey);
+  const update = {
+    t: checkpoint.t,
+    operation: "UpdateFunctionCode",
+    resource: "inventory-search",
+    key: incidentKey,
+  };
+  const read = {
+    t: checkpoint.t,
+    operation: "GetFunction",
+    resource: "inventory-search",
+    key: otherKeys[1],
+  };
+  return [
+    {
+      id: "a",
+      t: Math.max(0, checkpoint.t - 2),
+      operation: "UpdateFunctionCode",
+      resource: "dashboard",
+      key: otherKeys[0],
+    },
+    { id: "b", ...(round % 2 === 0 ? update : read) },
+    { id: "c", ...(round % 2 === 0 ? read : update) },
+  ];
+}
+export function preserveInvestigation(lab, records, selectedId, incidentTick) {
+  if (!lab.ops || lab.preserved) return false;
+  const record = records.find(({ id }) => id === selectedId);
+  if (
+    !record ||
+    record.t !== incidentTick ||
+    record.operation !== "UpdateFunctionCode" ||
+    record.resource !== "inventory-search"
+  )
+    return false;
+  lab.preserved = true;
+  lab.evidenceKey = record.key;
+  return true;
+}
+export const matchesInvestigatedKey = (lab, key) =>
+  lab.preserved && Boolean(lab.evidenceKey) && key === lab.evidenceKey;
+
 const cloud = new Set(["app-fix", "ops-fix", "bucket-private", "check"]);
 const device = new Set(["local-cool"]);
 export function mayAct(lab, action) {
   if (device.has(action)) return true;
   if (!cloud.has(action) || !lab.login) return false;
   if (action === "app-fix") return lab.app;
-  if (action === "ops-fix" || action === "bucket-private") return lab.ops && lab.preserved;
+  if (action === "ops-fix" || action === "bucket-private")
+    return lab.ops && lab.preserved && Boolean(lab.evidenceKey);
   return true;
 }
 const commandAliases = new Map(

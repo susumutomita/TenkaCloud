@@ -218,3 +218,7 @@ body:has(#openingStory[open]) #reopenStory { visibility: hidden; }
 .hack-alert p { margin-block: .7rem; line-height: 1.45; }
 .hack-alert-route { font-weight: 700; font-size: .88rem; }
 .hack-alert button { min-height: 44px; }
+#iamPanel, #s3Evidence { grid-column: 1 / -1; }
+#iamPanel:not([hidden]) { display: grid; gap: .5rem; padding: .75rem; border: 1px solid #bac6d5; border-radius: 8px; }
+#iamPanel h3, #iamPanel p { margin: 0; }
+#iamPanel select, #evidenceRecord { max-width: 100%; }

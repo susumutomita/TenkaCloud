@@ -27,10 +27,10 @@ const HINTS = new Map([
     ],
   ],
   [
-    "#saveAwsEvidence",
+    "#awsEvidence",
     [
       tab("ログ"),
-      "Lambdaを変更したキーIDと、S3にあったキーIDを見比べ、共通するIDを選び、「この証拠を演習記録に残す」を押そう。",
+      "70℃に戻った時刻に、在庫検索のコードを変えた記録を「CloudTrail」で探そう。",
       "変更前に、何を根拠に対処するか残すためだから。",
     ],
   ],
@@ -83,10 +83,10 @@ const HINTS = new Map([
     ],
   ],
   [
-    "#fixOps",
+    "#iamPanel",
     [
       tab("AWS"),
-      "「流出したアクセスキーを無効にする」を押そう。",
+      "CloudTrailの記録にあるキーを「IAM」で探し、無効にしよう。",
       "S3を閉じても、すでに持ち出された鍵は使えてしまうから。",
     ],
   ],
@@ -148,9 +148,9 @@ const ENGLISH = new Map([
     ],
   ],
   [
-    "#saveAwsEvidence",
+    "#awsEvidence",
     [
-      "In Logs, compare the key ID in the Lambda change with the ID found in S3, select the matching ID, and save the evidence.",
+      "In CloudTrail, find the event that changed the inventory function code when the fridge returned to 70°C.",
       "Save what you found before changing AWS settings.",
     ],
   ],
@@ -182,9 +182,9 @@ const ENGLISH = new Map([
     ],
   ],
   [
-    "#fixOps",
+    "#iamPanel",
     [
-      "In AWS, select “Deactivate the exposed access key”.",
+      "In IAM, find the access key in your saved CloudTrail event and deactivate it.",
       "Making S3 private doesn't deactivate a key that has already leaked.",
     ],
   ],

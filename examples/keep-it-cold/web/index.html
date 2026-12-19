@@ -109,10 +109,12 @@
   <div id="logFeedback" class="action-feedback log-finding" role="status" hidden></div>
   <section id="awsEvidence" class="round-debrief" aria-labelledby="awsEvidenceTitle" hidden>
    <h3 id="awsEvidenceTitle"></h3>
+   <p id="awsEvidenceQuestion"></p>
+   <p id="awsEvidenceTerms"></p>
    <ul id="awsEvidenceRows"></ul>
-   <label for="evidenceKey" id="evidenceKeyLabel"></label>
-   <select id="evidenceKey"><option value="" id="evidenceKeyPrompt"></option><option>TRAINING-KEY-02</option><option>TRAINING-KEY-01</option></select>
-   <button id="saveAwsEvidence" type="button" data-tip="照合した証拠をこの演習に保存します。"></button>
+   <label for="evidenceRecord" id="evidenceRecordLabel"></label>
+   <select id="evidenceRecord"></select>
+   <button id="saveAwsEvidence" type="button" data-tip="選んだ変更イベントをこの演習に保存します。"></button>
    <p id="awsEvidenceStatus" role="status" hidden></p>
   </section>
   <div id="output" tabindex="-1" role="log" aria-label="ターミナルの出力"></div>
@@ -138,8 +140,15 @@
      <p id="investigationStatus">ターミナルで調査すると対応先を絞れます。</p>
      <div class="controls">
       <button type="button" id="cloudFile" hidden data-tip="原因になったアプリのコードを開いて直します。">アプリのコードを開く</button>
+      <section id="iamPanel" aria-labelledby="iamHeading" hidden>
+       <h3 id="iamHeading">IAM：アクセスキー</h3>
+       <p id="iamStatus" role="status"></p>
+       <label id="iamKeyLabel" for="iamKey">無効化するアクセスキー</label>
+       <select id="iamKey"><option id="iamKeyPrompt" value="">アクセスキーを選ぶ</option><option>TRAINING-KEY-03</option><option>TRAINING-KEY-01</option><option>TRAINING-KEY-02</option></select>
+       <button type="button" data-act="ops-fix" id="fixOps" hidden data-tip="選んだ演習用アクセスキーを無効にします。">選んだアクセスキーを無効にする</button>
+      </section>
+      <p id="s3Evidence" hidden></p>
       <button type="button" data-act="bucket-private" hidden data-tip="公開されていたS3バケットを非公開にします。">S3 バケットを非公開にする</button>
-      <button type="button" data-act="ops-fix" id="fixOps" hidden data-tip="公開S3から流出した演習用のアクセスキーを無効にします。">流出したアクセスキーを無効にする</button>
       <button type="button" data-act="check" data-tip="すべての対処が済んだか確かめて、復旧を完了します。">本復旧を完了する</button>
      </div>
     </div>

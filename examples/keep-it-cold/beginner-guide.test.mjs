@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { beginnerStep } from "./web/beginner-guide.js";
 import { fresh, LIMIT } from "./web/engine.js";
-import { newLab } from "./web/lab-workflow.js";
+import { investigationRecords, newLab, preserveInvestigation } from "./web/lab-workflow.js";
 import { advanceGame } from "./web/player.js";
 import { roundSummary } from "./web/outcome.js";
 
@@ -16,14 +16,14 @@ test("guided controls cover both rounds without text entry or a scoring shortcut
     "#sendCold": () => act("local-cool"),
     "[data-read-log='cat logs/app.log']": () => { lab.app = true; },
     "[data-read-log='cat logs/aws-changes.log']": () => { lab.ops = true; },
-    "#saveAwsEvidence": () => { lab.preserved = true; },
+    "#awsEvidence": () => { const evt = s.checkpoints.find((row) => row.stage === "automation"); assert.equal(preserveInvestigation(lab, investigationRecords(evt), "b", evt.t), true); },
     "#mapCloud": () => { ui.consoleOpen = true; },
     "#labLogin": () => { lab.login = true; },
     "#editApp": () => { ui.editorOpen = true; },
     "#chooseBound": () => { ui.sourceReady = true; },
     "#deployFile": () => { act("app-fix"); ui.editorOpen = false; },
     "[data-act='bucket-private']": () => act("bucket-private"),
-    "#fixOps": () => act("ops-fix"),
+    "#iamPanel": () => act("ops-fix"),
     "[data-act='check']": () => act("check"),
   };
   for (let n = 0; n < LIMIT && s.phase === "running"; n++) {
@@ -35,7 +35,7 @@ test("guided controls cover both rounds without text entry or a scoring shortcut
   assert.equal(s.phase, "win", steps.join(" -> "));
   assert.equal(roundSummary(s).points, 100);
   assert.equal(steps.filter((x) => x === "#deployFile").length, 2);
-  assert.ok(steps.includes("#fixOps"));
+  assert.ok(steps.includes("#iamPanel"));
   assert.equal(beginnerStep(s, lab, ui), null);
 });
 

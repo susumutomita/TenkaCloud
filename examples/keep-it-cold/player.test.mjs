@@ -61,5 +61,5 @@ test('terminal deploy accepts a bound query in an inert editor and never execute
  assert.equal(sourceMode(patchedSource.replaceAll('\n','\r\n')),'bound-parameters');
  assert.equal(acceptsInGame('./deploy.sh'),false);
  assert.equal(mayAct({...newLab(),login:true},'app-fix'),false);
- assert.equal(mayAct({...newLab(),login:true,ops:true,preserved:true},'ops-fix'),true);
+ assert.equal(mayAct({...newLab(),login:true,ops:true,preserved:true,evidenceKey:"TRAINING-KEY-01"},'ops-fix'),true);
 });

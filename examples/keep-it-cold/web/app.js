@@ -3,7 +3,16 @@ import { COLD, fresh, inspect, latestWrite, TICK_MS } from "./engine.js";
 import { mountHeatMap } from "./heat-map.js";
 import { teamMessages } from "./incident-feed.js";
 import { kitchenHud, lunchLoss } from "./kitchen.js";
-import { acceptsInGame, completions, inquiry, mayAct, newLab } from "./lab-workflow.js";
+import {
+  acceptsInGame,
+  completions,
+  inquiry,
+  investigationRecords,
+  matchesInvestigatedKey,
+  mayAct,
+  newLab,
+  preserveInvestigation,
+} from "./lab-workflow.js";
 import { applyGameLanguage, foodLabel, say } from "./language.js";
 import { byTime, logEntries, operationEntries } from "./log-entries.js";
 import { nextHint } from "./next-hint.js";
@@ -173,6 +182,8 @@ function print(text, tone = "") {
 }
 function actionDisabled(action) {
   if (!playing() || !mayAct(lab, action)) return true;
+  if (action === "bucket-private" && !state.exposedKeyDisabled) return true;
+  if (action === "ops-fix" && !q("iamKey").value) return true;
   const applied = {
     "app-fix": state.appPolicy === "restricted",
     "ops-fix": state.exposedKeyDisabled,
@@ -212,7 +223,35 @@ function controls() {
         ),
   );
   renderActionButtons();
+  renderContainment();
   renderGuide();
+}
+function renderContainment() {
+  const iamVisible = lab.login && lab.preserved;
+  q("iamPanel").hidden = !iamVisible;
+  tag("iamHeading", say("IAM：アクセスキー", "IAM: access keys"));
+  tag("iamKeyLabel", say("無効化するアクセスキー", "Access key to deactivate"));
+  tag("iamKeyPrompt", say("アクセスキーを選ぶ", "Select an access key"));
+  tag(
+    "iamStatus",
+    state.exposedKeyDisabled
+      ? say(`${lab.evidenceKey} は無効です。`, `${lab.evidenceKey} is inactive.`)
+      : say(
+          "保存したイベントのキーIDを確認して、対象だけを無効にします。",
+          "Use the key ID in the saved event to deactivate only the affected key.",
+        ),
+  );
+  q("iamKey").disabled = !iamVisible || !playing() || state.exposedKeyDisabled;
+  q("s3Evidence").hidden = !iamVisible || !state.exposedKeyDisabled;
+  if (!q("s3Evidence").hidden) {
+    tag(
+      "s3Evidence",
+      say(
+        `S3の調査結果：公開されていたバックアップに ${lab.evidenceKey} がありました。誰がファイルを読んだかは不明です。`,
+        `S3 finding: a publicly accessible backup contained ${lab.evidenceKey}. The record does not show who read the file.`,
+      ),
+    );
+  }
 }
 function renderPracticeGuide() {
   const guide = practiceGuide(state, language);
@@ -260,6 +299,7 @@ function guideStep() {
   });
 }
 let highlightedControl;
+let investigationRound = -1;
 function nextGuideControl(selector) {
   if (selector === "#mapCloud") return q("awsTab");
   if (selector === "#editApp") selector = "#cloudFile";
@@ -721,7 +761,10 @@ function launch() {
   for (const b of document.querySelectorAll("[data-read-log]"))
     b.setAttribute("aria-pressed", "false");
   lab = newLab();
-  q("evidenceKey").value = "";
+  investigationRound += 1;
+  q("evidenceRecord").replaceChildren();
+  q("iamKey").value = "";
+  q("awsEvidenceStatus").hidden = true;
   renderAwsEvidence(false);
   myOperations = [];
   q("output").replaceChildren();
@@ -906,9 +949,22 @@ q("labLogin").addEventListener("click", () => {
     ),
   );
 });
+q("iamKey").addEventListener("change", renderActionButtons);
 for (const b of buttons)
   b.addEventListener("click", () => {
     if (actionDisabled(b.dataset.act)) return;
+    if (b.dataset.act === "ops-fix" && !matchesInvestigatedKey(lab, q("iamKey").value)) {
+      actionFeedback(
+        "cloudFeedback",
+        say(
+          "無効化していません。保存したCloudTrailの記録を開き、そこに出ているアクセスキーを選んでください。",
+          "No key was deactivated. Open your saved CloudTrail event and select the access key shown there.",
+        ),
+        "bad",
+      );
+      return;
+    }
+    if (b.dataset.act === "ops-fix") actionFeedback("cloudFeedback", "");
     recordOperation(b.dataset.act);
     send(b.dataset.act);
   });
@@ -1055,60 +1111,92 @@ function renderAwsEvidence(visible) {
   const evidence = q("awsEvidence");
   evidence.hidden = !visible || practiceMode;
   if (evidence.hidden) return;
-  tag("awsEvidenceTitle", say("二つの記録を照合", "Compare two records"));
   const event = state.checkpoints.find((entry) => entry.stage === "automation");
   if (!event) return;
-  const keyId = "TRAINING-KEY-01";
-  q("awsEvidenceRows").replaceChildren(
-    ...responseRows([
-      [
-        say("AWSの変更記録", "AWS change record"),
-        say(
-          `${clockAt(event.t)} 在庫検索Lambdaの変更を ${keyId} で試行。${event.blocked ? "AWSで拒否。" : "修正前の実行版に変わった。"}`,
-          `${clockAt(event.t)} Attempt to update the inventory Lambda with ${keyId}. ${event.blocked ? "AWS denied the change." : "The old version began running again."}`,
-        ),
-      ],
-      [
-        say("S3の保管記録", "S3 storage record"),
-        say(
-          `公開されていたバケットのファイルに同じID（${keyId}）。誰がいつファイルを読んだかは、この記録だけでは分からない。`,
-          `The file in the formerly public bucket contains the same ID (${keyId}). This record alone doesn't say who read it or when.`,
-        ),
-      ],
-    ]),
-  );
-  tag("evidenceKeyLabel", say("両方の記録に出ているキーID", "Key ID that appears in both records"));
-  tag("evidenceKeyPrompt", say("キーIDを選ぶ", "Select a key ID"));
-  q("evidenceKey").disabled = lab.preserved;
-  q("saveAwsEvidence").dataset.tip = say(
-    "照合した証拠をこの演習に保存します。",
-    "Save the matching evidence for this round.",
-  );
-  tag("saveAwsEvidence", say("この証拠を演習記録に残す", "Save these records as evidence"));
-  q("saveAwsEvidence").disabled = lab.preserved;
-  q("awsEvidenceStatus").hidden = !lab.preserved;
+  const records = investigationRecords(event, investigationRound);
   tag(
-    "awsEvidenceStatus",
+    "awsEvidenceTitle",
+    say("CloudTrail：Lambdaの変更を調べる", "CloudTrail: investigate the Lambda change"),
+  );
+  tag(
+    "awsEvidenceQuestion",
     say(
-      "記録しました。次にAWSで対処します。",
-      "Evidence saved. Next, contain the incident in AWS.",
+      `${clockAt(event.t)} に冷蔵庫の設定がまた70℃になりました。その時刻に「在庫検索」のコードを変更したAWSイベントはどれですか？`,
+      `The fridge was set back to 70°C at ${clockAt(event.t)}. Which AWS event changed the inventory function code at that time?`,
     ),
   );
+  tag(
+    "awsEvidenceTerms",
+    say(
+      "UpdateFunctionCode はコードの更新、GetFunction は情報の取得（変更なし）です。",
+      "UpdateFunctionCode changes the code. GetFunction reads information without making a change.",
+    ),
+  );
+  q("awsEvidenceRows").replaceChildren(
+    ...responseRows(
+      records.map((row) => [
+        `${clockAt(row.t)} · ${row.operation}`,
+        say(
+          `${row.resource === "inventory-search" ? "在庫検索" : "ダッシュボード"} · ${row.key}`,
+          `${row.resource === "inventory-search" ? "Inventory search" : "Dashboard"} · ${row.key}`,
+        ),
+      ]),
+    ),
+  );
+  const select = q("evidenceRecord");
+  const previous = select.value;
+  select.replaceChildren(
+    new Option(say("変更イベントを選ぶ", "Select a change event"), ""),
+    ...records.map(
+      (row) =>
+        new Option(
+          `${clockAt(row.t)} · ${row.operation} · ${row.resource === "inventory-search" ? say("在庫検索", "Inventory search") : say("ダッシュボード", "Dashboard")}`,
+          row.id,
+        ),
+    ),
+  );
+  select.value = previous;
+  select.disabled = lab.preserved || !playing();
+  tag("evidenceRecordLabel", say("証拠として保存するイベント", "Event to preserve as evidence"));
+  tag("saveAwsEvidence", say("イベントを保存", "Save event"));
+  q("saveAwsEvidence").disabled = select.disabled || !select.value;
+  if (lab.preserved) {
+    tag(
+      "awsEvidenceStatus",
+      say(
+        `保存しました。記録にある ${lab.evidenceKey} をIAMで確認してください。`,
+        `Saved. Look up ${lab.evidenceKey} from this event in IAM.`,
+      ),
+    );
+    q("awsEvidenceStatus").hidden = false;
+  }
 }
+q("evidenceRecord").addEventListener("change", () => {
+  q("awsEvidenceStatus").hidden = true;
+  q("saveAwsEvidence").disabled = !q("evidenceRecord").value || !playing();
+});
 q("saveAwsEvidence").addEventListener("click", () => {
   if (practiceMode || !playing() || !lab.ops || lab.preserved) return;
-  if (q("evidenceKey").value !== "TRAINING-KEY-01") {
+  const event = state.checkpoints.find((entry) => entry.stage === "automation");
+  if (!event) return;
+  if (
+    !preserveInvestigation(
+      lab,
+      investigationRecords(event, investigationRound),
+      q("evidenceRecord").value,
+      event.t,
+    )
+  ) {
     q("awsEvidenceStatus").hidden = false;
     tag(
       "awsEvidenceStatus",
       say(
-        "二つの記録に共通するキーIDを選んでください。",
-        "Select the key ID that appears in both records.",
+        "この記録では説明できません。再発した時刻・対象の関数・コードを変更した操作の三つを見直してください。",
+        "This event does not explain the recurrence. Check the time, function name, and the operation that changed its code.",
       ),
     );
     return;
   }
-  lab.preserved = true;
   renderAwsEvidence(true);
   controls();
   q("awsEvidenceStatus").tabIndex = -1;
@@ -1138,12 +1226,12 @@ function renderAwsResponseDebrief(s) {
         say("調査・証拠保全", "Investigate and preserve evidence"),
         lab.preserved
           ? say(
-              "再発時刻のLambda変更とS3にあったキーIDを照合して記録。本番ならAWSにも早めに連絡する。",
-              "You recorded the Lambda change and matched its key ID to the S3 record. In a real incident, open an AWS support case early.",
+              "再発時刻のLambda変更をCloudTrailで見つけ、操作に使われたキーIDを証拠として記録。本番ならAWSにも早めに連絡する。",
+              "You found the Lambda change in CloudTrail and preserved the event with the key ID. In a real incident, open an AWS support case early.",
             )
           : say(
-              "今回は証拠の照合・保存まで進んでいません。",
-              "You did not finish comparing and saving the evidence this round.",
+              "今回は変更イベントを保存していません。",
+              "You did not save the change event this round.",
             ),
       ],
       [
@@ -1195,8 +1283,8 @@ function renderLogFeedback(isApp) {
           "An inventory search unexpectedly set the fridge to 70°C.",
         )
       : say(
-          "再発時刻にLambdaの変更が記録されていた。どのキーで変えられたか照合しよう。",
-          "A Lambda change was recorded when the problem returned. Compare the key IDs to see which key was used.",
+          "70℃に戻った時刻を手がかりに、CloudTrailから変更の記録を探そう。",
+          "Use the time the fridge returned to 70°C to look for the change in CloudTrail.",
         );
   }
   const line = document.createElement("p");
@@ -1205,7 +1293,8 @@ function renderLogFeedback(isApp) {
   heading.textContent = `${clockAt(incidentTick())} ｜ ${title}`;
   const feedback = q("logFeedback");
   feedback.dataset.tone = found ? "good" : "";
-  feedback.replaceChildren(heading, line, logList(isApp ? "app" : "ops"));
+  feedback.replaceChildren(heading, line);
+  if (isApp) feedback.append(logList("app"));
   feedback.hidden = false;
 }
 for (const button of document.querySelectorAll("[data-read-log]")) {
@@ -1354,13 +1443,14 @@ function commandEvidence(command) {
     );
     return;
   }
-  for (const row of inspect(state, command, language)) {
+  for (const row of command === "ops" && !practiceMode ? [] : inspect(state, command, language)) {
     const line = print(row);
     if (command === "app" && !lab.app && row.includes(say("｜データベース｜", "｜Database｜"))) {
       line.setAttribute("data-guide-evidence", "");
     }
   }
   lab[command] = true;
+  if (command === "ops" && !practiceMode) renderLogFeedback(false);
   controls();
   tag(
     "investigationHint",

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {advance,fresh} from './web/engine.js';
-import {mayAct,newLab,inquiry} from './web/lab-workflow.js';
+import {mayAct,newLab,inquiry,investigationRecords,matchesInvestigatedKey,preserveInvestigation} from './web/lab-workflow.js';
 import {mapFlow,routes} from './web/heat-map.js';
 test('mock AWS session and terminal investigation serve separate roles',()=>{
  const lab=newLab();
@@ -15,7 +15,7 @@ test('mock AWS session and terminal investigation serve separate roles',()=>{
  assert.equal(mayAct(lab,'ops-fix'),false);
  assert.equal(inquiry('app restrict'),null);
  assert.equal(inquiry('ops rollback'),null);
- assert.deepEqual(newLab(),{login:false,app:false,ops:false,preserved:false});
+ assert.deepEqual(newLab(),{login:false,app:false,ops:false,preserved:false,evidenceKey:null});
 });
 test('simulated map distinguishes local containment, total cut and restored monitoring',()=>{
  const begin=advance(fresh(),'start');
@@ -43,8 +43,29 @@ test("AWS containment requires preserved evidence, not just opening the log", ()
   const lab = { ...newLab(), login: true, ops: true };
   for (const action of ["bucket-private", "ops-fix"]) {
     assert.equal(mayAct(lab, action), false);
-    assert.equal(mayAct({ ...lab, preserved: true }, action), true);
+    assert.equal(mayAct({ ...lab, preserved: true, evidenceKey: "TRAINING-KEY-01" }, action), true);
     assert.equal(mayAct({ ...lab, preserved: true, login: false }, action), false);
   }
   assert.equal(mayAct(lab, "local-cool"), true);
+});
+
+test("investigation rejects blank and unrelated records, and retry follows the changed evidence", () => {
+  const event = { t: 10 };
+  const first = investigationRecords(event, 0);
+  const retry = investigationRecords(event, 1);
+  assert.deepEqual(first.map((row) => row.id), retry.map((row) => row.id));
+  const lab = { ...newLab(), login: true, ops: true };
+  for (const choice of ["", "a", "c"]) {
+    assert.equal(preserveInvestigation(lab, first, choice, event.t), false);
+    assert.equal(mayAct(lab, "ops-fix"), false);
+  }
+  assert.equal(preserveInvestigation(lab, first, "b", event.t - 1), false);
+  assert.equal(preserveInvestigation(lab, first, "b", event.t), true);
+  assert.equal(matchesInvestigatedKey(lab, "TRAINING-KEY-01"), true);
+  const next = { ...newLab(), login: true, ops: true };
+  assert.equal(preserveInvestigation(next, retry, "b", event.t), false);
+  assert.equal(matchesInvestigatedKey(next, lab.evidenceKey), false);
+  assert.equal(preserveInvestigation(next, retry, "c", event.t), true);
+  assert.equal(matchesInvestigatedKey(next, lab.evidenceKey), false);
+  assert.equal(matchesInvestigatedKey(next, "TRAINING-KEY-02"), true);
 });
