@@ -30,3 +30,20 @@ test("a player can read the timestamp on the highlighted incident row", () => {
     window.close();
   }
 });
+
+test("the evidence panel text contrasts with its background", () => {
+  const styles = ["../../packages/web-kit/src/brand/brand.css", "./web/style.css", "./web/theme.css"]
+    .map((path) => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
+  const html = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
+  const { window } = new JSDOM(html.replace("</head>", `<style>${styles}</style></head>`));
+  try {
+    const evidence = window.document.querySelector("#awsEvidence");
+    const paint = window.getComputedStyle(evidence);
+    const fg = luminance(paint.color);
+    const bg = luminance(paint.backgroundColor);
+    const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+    assert.ok(ratio >= 4.5, `The evidence panel contrast was ${ratio.toFixed(2)}:1`);
+  } finally {
+    window.close();
+  }
+});

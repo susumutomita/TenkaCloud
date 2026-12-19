@@ -65,7 +65,7 @@ button:hover:not(:disabled) { background: var(--surface-subtle); border-color: v
 }
 .terminal-guide, .terminal-guide code, .map-write-detail, .instrument p,
 .source-workspace label, .source-workspace small, .practice-startup-time { color: var(--muted); }
-#roundResult .round-debrief { background: var(--surface-subtle); color: var(--fg); }
+#roundResult .round-debrief, #awsEvidence { background: var(--surface-subtle); color: var(--fg); }
 #roundResult .round-debrief h4 { color: var(--cyan); }
 #openingStory::backdrop, #roundResult::backdrop { background: #07111f83; }
 .map-marker { color: #b5ecff; background: #102834; }
@@ -218,3 +218,42 @@ body:has(#openingStory[open]) #reopenStory { visibility: hidden; }
 .hack-alert p { margin-block: .7rem; line-height: 1.45; }
 .hack-alert-route { font-weight: 700; font-size: .88rem; }
 .hack-alert button { min-height: 44px; }
+#iamPanel, #s3Evidence { grid-column: 1 / -1; }
+#iamPanel:not([hidden]) { display: grid; gap: .5rem; padding: .75rem; border: 1px solid #bac6d5; border-radius: 8px; }
+#iamPanel h3, #iamPanel p { margin: 0; }
+#iamPanel select { max-width: 100%; }
+
+.investigation-timeline { display:grid; gap:.6rem; list-style:none; padding-inline-start:0; }
+.investigation-timeline > li { border-inline-start:3px solid #9cabbc; padding-inline-start:.65rem; min-width:0; overflow-wrap:anywhere; }
+.investigation-timeline time { font-weight:700; font-variant-numeric:tabular-nums; }
+.investigation-timeline details { margin-top:.22rem; }
+.investigation-timeline summary { cursor:pointer; color:#154a8c; padding-block:.2rem; }
+.investigation-timeline dl { margin-block:.45rem; }
+.investigation-timeline dd { margin:0 0 .25rem; font-family:monospace; }
+
+.investigation-timeline [data-event-feedback]:empty { margin:0; }
+
+/* Playful depth in the appliance, with the controls and all text kept upright. */
+.fridge-readout { grid-template-columns: auto minmax(0,1.6fr) minmax(0,1fr) auto; }
+.fridge-sprite { margin:0; width:clamp(2.65rem, 12vw, 5.2rem); color:#263953; }
+.fridge-sprite svg { display:block; width:100%; height:auto; }
+.fridge-cabinet-front, .fridge-cabinet-side, .fridge-cabinet-top { stroke:#263953; stroke-width:2; stroke-linejoin:round; }
+.fridge-cabinet-front { fill:#bce8f9; }
+.fridge-cabinet-side { fill:#6aa7c2; }
+.fridge-cabinet-top { fill:#e5f8ff; }
+.fridge-screen { stroke:#7ee1f2; }
+.fridge-sprite-hot { display:none; }
+.fridge-readout:is([data-fridge-condition=unsafe], [data-fridge-condition=cooling]) .fridge-sprite-cold { display:none; }
+.fridge-readout:is([data-fridge-condition=unsafe], [data-fridge-condition=cooling]) .fridge-sprite-hot { display:inline; }
+.fridge-readout[data-fridge-condition=unsafe] :is(.fridge-cabinet-front, .fridge-cabinet-top) { fill:#ffc19a; }
+.fridge-readout[data-fridge-condition=unsafe] .fridge-cabinet-side { fill:#cb6855; }
+.fridge-readout[data-fridge-condition=unsafe] .fridge-screen { stroke:#ff8a62; }
+.fridge-readout[data-fridge-condition=cooling] .fridge-screen { stroke:#ffd674; }
+@media (max-width:500px) {
+  .fridge-readout { grid-template-columns:auto minmax(0,1.32fr) minmax(0,1fr); }
+}
+/* An angled shape signals the event without tilting the text or covering actions. */
+.hack-alert header { position:relative; isolation:isolate; margin:.3rem 0 .95rem; padding:.6rem .75rem; color:#fff; }
+.hack-alert header::before { content:""; position:absolute; z-index:-1; inset:.06rem -.15rem; background:#a71936; transform:skewY(-3deg); border-radius:6px; }
+.hack-alert[data-kind=cloud] header::before { background:#28121c; box-shadow:0 2px 0 #f8b349; }
+.hack-alert header strong { flex:0 0 1.65rem; }

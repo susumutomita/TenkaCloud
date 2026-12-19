@@ -8,8 +8,9 @@ function appRepair({ editorOpen, sourceReady }) {
 }
 
 function cloudRepair(s, second, ui) {
+  if (second && !s.exposedKeyDisabled)
+    return ["#iamPanel", "CloudTrailに記録されたキーをIAMで調べる"];
   if (second && !s.bucketPrivate) return ["[data-act='bucket-private']", "S3の公開を止める"];
-  if (second && !s.exposedKeyDisabled) return ["#fixOps", "流出したアクセスキーを無効にする"];
   if (s.appPolicy !== "restricted" || s.lambdaDrift) return appRepair(ui);
   if (!second) return null;
   return s.target !== 4 ? cool : ["[data-act='check']", "本復旧を完了する"];
@@ -23,6 +24,7 @@ export function beginnerStep(s, lab, ui) {
   if (second && !lab.ops) {
     return ["[data-read-log='cat logs/aws-changes.log']", "再発時の変更履歴を見る"];
   }
+  if (second && !lab.preserved) return ["#awsEvidence", "再発時刻の変更イベントを調べる"];
   if (!ui.consoleOpen) return ["#mapCloud", "AWS演習コンソールを開く"];
   if (!lab.login) return ["#labLogin", "演習アカウントでログイン"];
   return cloudRepair(s, second, ui);

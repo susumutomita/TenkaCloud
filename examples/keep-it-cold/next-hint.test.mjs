@@ -2,23 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { beginnerStep } from "./web/beginner-guide.js";
 import { fresh, inspect, LIMIT, TICK_MS } from "./web/engine.js";
-import { newLab } from "./web/lab-workflow.js";
+import { investigationRecords, newLab, preserveInvestigation } from "./web/lab-workflow.js";
 import { byTime, logEntries, operationEntries } from "./web/log-entries.js";
 import { DONE_HINT, hintedSelectors, nextHint, swapHintCount, WAITING_HINT } from "./web/next-hint.js";
 import { advanceGame } from "./web/player.js";
 import { setpointRows } from "./web/setpoint-history.js";
 
-const clicks = (lab, ui, act) => ({
+const clicks = (lab, ui, act, state) => ({
   "#sendCold": () => act("local-cool"),
   "[data-read-log='cat logs/app.log']": () => { lab.app = true; },
   "[data-read-log='cat logs/aws-changes.log']": () => { lab.ops = true; },
+  "#awsEvidence": () => { const evt = state().checkpoints.find((row) => row.stage === "automation"); assert.equal(preserveInvestigation(lab, investigationRecords(evt), "b", evt.t), true); },
   "#mapCloud": () => { ui.consoleOpen = true; },
   "#labLogin": () => { lab.login = true; },
   "#editApp": () => { ui.editorOpen = true; },
   "#chooseBound": () => { ui.sourceReady = true; },
   "#deployFile": () => { act("app-fix"); ui.editorOpen = false; },
   "[data-act='bucket-private']": () => act("bucket-private"),
-  "#fixOps": () => act("ops-fix"),
+  "#iamPanel": () => act("ops-fix"),
   "[data-act='check']": () => act("check"),
 });
 
@@ -26,7 +27,7 @@ function playGuided(observe) {
   let s = advanceGame(fresh(), "start");
   const lab = newLab(), ui = { consoleOpen: false, editorOpen: false, sourceReady: false };
   const act = (name) => { s = advanceGame(s, name); };
-  const press = clicks(lab, ui, act);
+  const press = clicks(lab, ui, act, () => s);
   const hints = [];
   for (let n = 0; n < LIMIT && s.phase === "running"; n++) {
     const step = beginnerStep(s, lab, ui);
