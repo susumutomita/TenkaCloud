@@ -43,7 +43,7 @@ jobs:
         with:
           node-version: "24.22.1"
       - &bun
-        uses: oven-sh/setup-bun@v2.0.2
+        uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: "1.4.4"
       - &intake

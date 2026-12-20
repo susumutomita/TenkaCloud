@@ -357,7 +357,7 @@ jobs:
         if: steps.probe.outputs.build == 'true'
         with:
           node-version: "24.22.1"
-      - uses: oven-sh/setup-bun@v2.0.2
+      - uses: oven-sh/setup-bun@v2.2.0
         if: steps.probe.outputs.build == 'true'
         with:
           bun-version: "1.4.4"
