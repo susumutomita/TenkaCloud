@@ -313,6 +313,7 @@ function main() {
   stampCloudMaster(join(landing, "cloud-master"));
   stampCloudMaster(join(landing, "mail-detective"));
   stampCloudMaster(join(landing, "work-dm"));
+  stampCloudMaster(join(landing, "trace-lab"));
   stampKeepItColdPages();
   const mediaVersions = currentMediaVersions();
   for (const name of MEDIA_PAGES) {

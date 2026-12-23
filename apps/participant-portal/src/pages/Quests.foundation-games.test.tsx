@@ -14,14 +14,14 @@ const defaults: QuestFilterState = {
 };
 describe("browser entries in the shared problem list", () => {
   it.each(["ja", "en"] as const)(
-    "offers three browser games with direct locale-safe links in %s",
+    "offers every browser game with direct locale-safe links in %s",
     (lang) => {
       const entries = browserProblems("/portal-demo/", lang);
-      expect(entries).toHaveLength(3);
       expect(entries.map((x) => x.href)).toEqual([
         "/keep-it-cold/?lang=ja",
         `/mail-detective/?lang=${lang}`,
         `/cloud-master/?lang=${lang}`,
+        `/trace-lab/?lang=${lang}`,
       ]);
       expect(filterBrowserProblems(entries, defaults)).toEqual(entries);
     },
@@ -46,6 +46,10 @@ describe("browser entries in the shared problem list", () => {
         expect(
           filterBrowserProblems(entries, { ...defaults, query }).map((x) => x.browserGame),
         ).toEqual(["keep-it-cold"]);
+      for (const query of ["資金追跡", "Trace Lab", "流出事件"])
+        expect(
+          filterBrowserProblems(entries, { ...defaults, query }).map((x) => x.browserGame),
+        ).toEqual(["trace-lab"]);
       expect(filterBrowserProblems(entries, { ...defaults, query: "no-such-problem" })).toEqual([]);
     },
   );
@@ -61,6 +65,9 @@ describe("browser entries in the shared problem list", () => {
       }),
     ).toHaveLength(3);
     expect(filterBrowserProblems(entries, { ...defaults, difficulty: 2 })).toEqual([]);
+    expect(
+      filterBrowserProblems(entries, { ...defaults, difficulty: 3 }).map((x) => x.browserGame),
+    ).toEqual(["trace-lab"]);
     expect(filterBrowserProblems(entries, { ...defaults, answerStatus: "cleared" })).toEqual([]);
     expect(filterBrowserProblems(entries, { ...defaults, answerStatus: "in-progress" })).toEqual(
       [],

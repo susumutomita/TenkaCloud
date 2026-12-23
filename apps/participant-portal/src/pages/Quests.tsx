@@ -283,7 +283,9 @@ export function QuestsPage() {
                 <Badge color="blue">Challenge</Badge>
                 <Badge color="grey">{t("foundation_games.browser_attribute")}</Badge>
                 <Badge color="grey">
-                  {t("quests.difficulty_label", { label: t("quests.difficulty_1") })}
+                  {t("quests.difficulty_label", {
+                    label: t(`quests.difficulty_${problem.difficulty}`),
+                  })}
                 </Badge>
               </SpaceBetween>
             </SpaceBetween>
