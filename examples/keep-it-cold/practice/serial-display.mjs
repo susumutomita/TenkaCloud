@@ -1,3 +1,8 @@
+// The boot script prints one marker per startup step for the page to wait on.
+// They are not output of anything the player runs, so no transcript shows them.
+const startupMarker = /(?<=^|\n)(?:\r?\n)?PRACTICE_[A-Z_]*(?:\r?\n|\r?$)/g;
+export const withoutStartupMarkers = (text) => text.replace(startupMarker, "");
+
 // A bounded terminal view: decode real guest serial bytes as UTF-8, not Latin-1.
 export function attachSerialDisplay(vm, display, queue = requestAnimationFrame) {
   const decoder = new TextDecoder();
@@ -5,6 +10,10 @@ export function attachSerialDisplay(vm, display, queue = requestAnimationFrame) 
   let pending = false;
   let active = true;
   let text = "";
+  const show = () => {
+    display.value = withoutStartupMarkers(text);
+    display.scrollTop = display.scrollHeight;
+  };
   function push(byte) {
     input[0] = byte;
     text = (text + decoder.decode(input, { stream: true })).slice(-24000);
@@ -12,20 +21,18 @@ export function attachSerialDisplay(vm, display, queue = requestAnimationFrame) 
     pending = true;
     queue(() => {
       pending = false;
-      if (!active) return;
-      display.value = text;
-      display.scrollTop = display.scrollHeight;
+      if (active) show();
     });
   }
   vm.add_listener("serial0-output-byte", push);
   return {
     stop() {
-      if (!active) return text;
-      active = false;
-      vm.remove_listener("serial0-output-byte", push);
-      display.value = text;
-      display.scrollTop = display.scrollHeight;
-      return text;
+      if (active) {
+        active = false;
+        vm.remove_listener("serial0-output-byte", push);
+        show();
+      }
+      return withoutStartupMarkers(text);
     },
     clear() {
       text = "";

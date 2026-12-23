@@ -87,8 +87,9 @@ function advanceUnchecked(state, action) {
 // Before the second incident nobody has seen the S3 findings yet, so naming it would spoil the round.
 function checkBlocker(state, second) {
   if (!second) return "まだ途中です。上の「次にやること」に沿って対処を続けてください。";
-  if (!state.bucketPrivate) return "S3の公開を止めてください。";
+  // The S3 control stays locked until the exposed key is off, so name the key first.
   if (!state.exposedKeyDisabled) return "流出したIAMアクセスキーを無効化してください。";
+  if (!state.bucketPrivate) return "S3の公開を止めてください。";
   return "Lambdaはまだ修正前の版です。修正版を反映してください。";
 }
 function observedAction(state, action) {

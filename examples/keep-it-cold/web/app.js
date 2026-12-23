@@ -531,8 +531,8 @@ function recoveryFeedbackEnglish(s, ok) {
   if (ok) return "Recovery verified.";
   if (!s.checkpoints.some((entry) => entry.stage === "automation"))
     return "Not recovered yet. Follow the next step.";
-  if (!s.bucketPrivate) return "Not recovered yet. Make the S3 bucket private.";
   if (!s.exposedKeyDisabled) return "Not recovered yet. Deactivate the exposed IAM access key.";
+  if (!s.bucketPrivate) return "Not recovered yet. Make the S3 bucket private.";
   if (s.lambdaDrift) return "Not recovered yet. Deploy the fixed Lambda version again.";
   if (s.target !== 4) return "Not recovered yet. Set the refrigerator to 4°C.";
   return "Not recovered yet. Check that the kitchen is receiving temperature readings.";

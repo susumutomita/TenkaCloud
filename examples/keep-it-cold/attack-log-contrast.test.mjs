@@ -47,3 +47,67 @@ test("the evidence panel text contrasts with its background", () => {
     window.close();
   }
 });
+
+function assertReadable(window, element, minimum = 4.5, against = undefined) {
+  const paint = (node) => window.getComputedStyle(node);
+  let surface = against ?? element;
+  while (["", "rgba(0, 0, 0, 0)"].includes(paint(surface).backgroundColor)) {
+    surface = surface.parentElement;
+    assert.ok(surface, "The panel should paint an opaque background");
+  }
+  const text = luminance(against ? paint(element).backgroundColor : paint(element).color);
+  const back = luminance(paint(surface).backgroundColor);
+  const ratio = (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05);
+  assert.ok(ratio >= minimum, `${element.id || element.textContent.trim()}: ${ratio.toFixed(2)}:1`);
+}
+
+function beginnerPage() {
+  const styles = ["../../packages/web-kit/src/brand/brand.css", "./web/style.css", "./web/theme.css"]
+    .map((path) => `<style>${readFileSync(new URL(path, import.meta.url), "utf8")}</style>`).join("");
+  const html = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
+  const { window } = new JSDOM(html.replace("</head>", `${styles}</head>`));
+  window.document.body.dataset.playMode = "beginner";
+  return window;
+}
+
+test("an empty log result and the log buttons stay readable in the light theme", () => {
+  const window = beginnerPage();
+  try {
+    const { document } = window;
+    document.querySelector("#termPanel").hidden = false;
+    const finding = document.querySelector("#logFeedback");
+    finding.hidden = false;
+    finding.innerHTML = "<strong>00:00 ｜ AWSの履歴</strong><p>この時刻に該当する変更はありません。</p>";
+    const buttons = Array.from(document.querySelectorAll(".log-shortcuts button")).slice(1);
+    assert.ok(buttons.length >= 2);
+    for (const active of buttons) {
+      for (const button of buttons) {
+        button.setAttribute("aria-pressed", String(button === active));
+        assertReadable(window, button);
+      }
+    }
+    for (const line of finding.children) assertReadable(window, line);
+    const cloud = document.querySelector("#cloudFeedback");
+    cloud.hidden = false;
+    cloud.textContent = "次に取る操作の案内";
+    assertReadable(window, cloud);
+  } finally {
+    window.close();
+  }
+});
+
+test("the first cooling button stands out from the burning panel", () => {
+  const window = beginnerPage();
+  try {
+    const { document } = window;
+    document.querySelector("#arena").setAttribute("data-first-cooling", "");
+    const readout = document.querySelector("#fridgeReadout");
+    readout.setAttribute("data-burning", "");
+    const cool = document.querySelector("#sendCold");
+    cool.hidden = false;
+    assertReadable(window, cool);
+    assertReadable(window, cool, 3, readout);
+  } finally {
+    window.close();
+  }
+});

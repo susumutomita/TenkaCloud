@@ -32,6 +32,11 @@ test('first deployment only stops the app path; a delayed cloud path needs separ
  assert.equal(revoked.lambdaDrift,true,'revocation does not restore Lambda');
  assert.equal(cmd(second,'bucket-private','app-fix','local-cool','check').checkResult.ok,false);
  assert.equal(cmd(second,'bucket-private','ops-fix','local-cool','check').checkResult.ok,false);
+ // The S3 control is locked until the key is off, so the first reason must be the key.
+ const reason=(...actions)=>cmd(second,...actions,'local-cool','check').checkResult.reason;
+ assert.match(reason(),/IAMアクセスキー/);
+ assert.match(reason('ops-fix'),/S3の公開/);
+ assert.match(reason('ops-fix','bucket-private'),/Lambda/);
 
  const repaired=cmd({...second,temp:12,freezer:-5},'bucket-private','ops-fix','app-fix','local-cool');
  assert.equal(repaired.phase,'running');
