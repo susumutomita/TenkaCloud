@@ -9,7 +9,6 @@ import {
 } from "./participant-aws-contract";
 import type { SimulatorBattle } from "./simulator-battle";
 
-const FEDERATION_ENDPOINT = "https://signin.aws.amazon.com/federation";
 const SESSION_SECONDS = 3600;
 const unitSchema = z.object({
   kind: z.literal("cloudformation"),
@@ -51,7 +50,6 @@ interface AccessStsClient {
 
 export interface ParticipantAwsClients {
   readonly sts: AccessStsClient;
-  readonly federationFetch?: (url: string, init: RequestInit) => Promise<Response>;
   readonly simulatorConsole?: SimulatorConsoleIssuer;
   readonly simulatorInstanceConsole?: boolean;
   readonly simulatorBattle?: Pick<SimulatorBattle, "terminal">;
@@ -132,62 +130,6 @@ async function assume(
   };
 }
 
-async function consoleUrl(
-  credentials: SessionCredentials,
-  target: ConsoleTarget,
-  httpFetch: NonNullable<ParticipantAwsClients["federationFetch"]>,
-  assertCurrent: () => void,
-): Promise<string> {
-  const tokenBody = new URLSearchParams({
-    Action: "getSigninToken",
-    Session: JSON.stringify({
-      sessionId: credentials.accessKeyId,
-      sessionKey: credentials.secretAccessKey,
-      sessionToken: credentials.sessionToken,
-    }),
-  });
-  let response: Response;
-  try {
-    response = await httpFetch(FEDERATION_ENDPOINT, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: tokenBody,
-      redirect: "error",
-      signal: AbortSignal.timeout(4000),
-    });
-  } catch {
-    throw new HostError(502, "AWS console sign-in is unavailable.", "federation_endpoint_failed");
-  }
-  assertCurrent();
-  if (!response.ok)
-    throw new HostError(502, "AWS console sign-in is unavailable.", "federation_endpoint_failed");
-  let raw: unknown;
-  try {
-    raw = await response.json();
-  } catch {
-    throw new HostError(
-      502,
-      "AWS returned an invalid sign-in token.",
-      "federation_token_malformed",
-    );
-  }
-  assertCurrent();
-  const token = z.object({ SigninToken: z.string().min(1).max(16384) }).safeParse(raw);
-  if (!token.success)
-    throw new HostError(
-      502,
-      "AWS returned an invalid sign-in token.",
-      "federation_token_malformed",
-    );
-  const loginUrl = new URL(FEDERATION_ENDPOINT);
-  loginUrl.search = new URLSearchParams({
-    Action: "login",
-    Destination: `https://${target.region}.console.aws.amazon.com/console/home?region=${encodeURIComponent(target.region)}`,
-    SigninToken: token.data.SigninToken,
-  }).toString();
-  return loginUrl.href;
-}
-
 function simulatorConsoleTarget(target: ConsoleTarget, clients: ParticipantAwsClients) {
   if (target.parameterName) return { parameterName: target.parameterName };
   return target.instanceId && clients.simulatorInstanceConsole
@@ -202,10 +144,11 @@ export async function participantAwsAccess(args: {
   readonly team: Team;
   readonly externalId: string;
   readonly clients: ParticipantAwsClients;
-  readonly endpointUrl?: string;
+  /** The Simulator that issues every credential and link here; no path signs in to real AWS. */
+  readonly endpointUrl: string;
   readonly assertCurrent: () => void;
 }): Promise<ParticipantAwsAccess> {
-  if (args.endpointUrl && args.kind === "console" && !args.clients.simulatorConsole)
+  if (args.kind === "console" && !args.clients.simulatorConsole)
     throw new HostError(
       409,
       "This Simulator version does not support participant Console access. Ask the organizer to update Simulator; CLI access remains available.",
@@ -236,7 +179,8 @@ export async function participantAwsAccess(args: {
       kind: "cli",
       credentials: {
         ...viewer,
-        ...(args.endpointUrl ? { simulator: true as const, endpointUrl: args.endpointUrl } : {}),
+        simulator: true,
+        endpointUrl: args.endpointUrl,
         expiration: viewer.expiration.toISOString(),
         region: target.region,
         awsAccountId: target.accountId,
@@ -244,7 +188,7 @@ export async function participantAwsAccess(args: {
     };
   }
   if (args.kind === "terminal") {
-    if (!args.endpointUrl || !target.instanceId || !args.clients.simulatorBattle)
+    if (!target.instanceId || !args.clients.simulatorBattle)
       throw new HostError(409, "This environment has no guest terminal.", "not_ready");
     const terminal = await args.clients.simulatorBattle.terminal(
       { credentials: viewer, instanceId: target.instanceId, region: target.region },
@@ -253,22 +197,13 @@ export async function participantAwsAccess(args: {
     args.assertCurrent();
     return { kind: "terminal", ...terminal };
   }
-  if (args.endpointUrl) {
-    const consoleTargetInput = simulatorConsoleTarget(target, args.clients);
-    if (!consoleTargetInput || !args.clients.simulatorConsole)
-      throw new HostError(409, "This environment has no Simulator Console target.", "not_ready");
-    const loginUrl = await args.clients.simulatorConsole(
-      { credentials: viewer, ...consoleTargetInput, region: target.region },
-      args.assertCurrent,
-    );
-    args.assertCurrent();
-    return { kind: "console", loginUrl };
-  }
-  const loginUrl = await consoleUrl(
-    viewer,
-    target,
-    args.clients.federationFetch ?? fetch,
+  const consoleTargetInput = simulatorConsoleTarget(target, args.clients);
+  if (!consoleTargetInput || !args.clients.simulatorConsole)
+    throw new HostError(409, "This environment has no Simulator Console target.", "not_ready");
+  const loginUrl = await args.clients.simulatorConsole(
+    { credentials: viewer, ...consoleTargetInput, region: target.region },
     args.assertCurrent,
   );
+  args.assertCurrent();
   return { kind: "console", loginUrl };
 }

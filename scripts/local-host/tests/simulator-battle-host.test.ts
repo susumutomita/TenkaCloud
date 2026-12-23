@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { AssumeRoleCommand } from "@aws-sdk/client-sts";
 import { id } from "../auth";
 import { AwsDisruptionAdapter } from "../aws-disruption-adapter";
-import { apiRequest, HOST_KEY } from "../bench/state-setup";
+import { apiRequest, HOST_KEY, loginAdmin } from "../bench/state-setup";
 import { CloudFormationEngine } from "../cloudformation-engine";
 import { CompetitionEngine } from "../competition-engine";
 import type { DisruptionTarget } from "../disruption-model";
@@ -18,7 +18,6 @@ import { HostStore } from "../store";
 import { uptimeGeneration } from "../uptime";
 import { DisruptionAws } from "./disruption-fixture";
 import { FakeAws } from "./fake-aws";
-import { bootstrapOrganizer } from "./organizer-fixture";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const cleanup: (() => void)[] = [];
@@ -208,7 +207,7 @@ test.each(["event", "environment", "seal-failure"] as const)(
     });
     expect(calls.at(-1)).toMatch(/^terminal:i-0123456789abcdef0:/u);
 
-    const token = await bootstrapOrganizer(fixture.service, HOST_KEY);
+    const token = await loginAdmin(fixture.service);
     const path =
       teardown === "event" ? `/events/${eventId}` : `/events/${eventId}/deployments/${jobId}`;
     expect(
@@ -388,7 +387,7 @@ test("tearing down one team's Battle seals only its job and keeps the other acce
   const f = twoTeamHost();
   f.alpha.ready();
   f.beta.ready();
-  const token = await bootstrapOrganizer(f.service, HOST_KEY);
+  const token = await loginAdmin(f.service);
   await f.service.admin(
     apiRequest({
       method: "DELETE",

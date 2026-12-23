@@ -10,7 +10,9 @@ Use the [organizer manual](/developers/docs/manual/organizer/) and `make local`.
 
 <h2 id="connect-a-competitor-account">Connect an optional competitor account</h2>
 
-For AWS exercises, agree on accounts, region, resources and cleanup. Use `infrastructure/templates/competitor-bootstrap.yaml`, the displayed operator account, exact role name and persisted ExternalId. Verify each competitor account before selecting it for a team. Never distribute deployment-role credentials to participants.
+Local hosting deploys AWS exercises to the TenkaCloud Simulator on the same computer; it cannot connect a real AWS account. On the competitor accounts screen, register account ID `000000000000` with the role name `TenkaCloud-SimulatorDeploy-Role`, verify it, then select it for a team.
+
+Run exercises that need real AWS in cloud hosting. Agree on accounts, region, resources and cleanup. Use `infrastructure/templates/competitor-bootstrap.yaml`, the displayed operator account, exact role name and persisted ExternalId. Verify each competitor account before selecting it for a team. Never distribute deployment-role credentials to participants.
 
 <h2 id="deploy-a-problem">Deploy, start and score</h2>
 

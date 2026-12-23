@@ -5,7 +5,6 @@ import {
   seedLegacyAudit,
 } from "./audit-retirement-fixture";
 import { fakeFlag } from "./fake-aws";
-import { createOrganizerSession } from "./organizer-fixture";
 import { createParticipantAwsFixture } from "./participant-aws-fixture";
 import { progressionFixture } from "./progression-fixture";
 
@@ -28,32 +27,16 @@ async function fixture() {
   return { f, event, team, path: `/events/${event.eventId}/progression-gate` };
 }
 
-test("gate policy uses current organizer roles and atomic writes, including canonical paths", async () => {
+test("gate policy writes need an organizer session and are atomic, including canonical paths", async () => {
   const { f, event, path } = await fixture();
-  const operator = await createOrganizerSession(
-    f.service,
-    f.adminToken,
-    "gate-operator",
-    "Operator",
-  );
-  const viewer = await createOrganizerSession(f.service, f.adminToken, "gate-viewer", "Viewer");
   seedLegacyAudit(f.store);
   rejectLegacyAuditWrites(f.store);
   const legacy = legacyAuditSnapshot(f.store);
   expect((await f.flag(true)).status).toBe(200);
-  expect((await f.request(path, "GET", undefined, viewer.token)).status).toBe(200);
-  expect((await f.request(path, "PUT", config, viewer.token)).status).toBe(403);
-  expect(
-    (
-      await f.request(
-        "/feature-flags",
-        "PUT",
-        { key: "challengePrerequisiteGate", enabled: false },
-        operator.token,
-      )
-    ).status,
-  ).toBe(403);
-  expect((await f.request(path, "PUT", config, operator.token)).status).toBe(200);
+  expect((await f.request(path, "GET", undefined, "invalid")).status).toBe(401);
+  expect((await f.request(path, "PUT", config, "invalid")).status).toBe(401);
+  expect((await f.request(path, "GET")).status).toBe(200);
+  expect((await f.request(path, "PUT", config)).status).toBe(200);
   f.store.database.exec(
     "CREATE TRIGGER fail_gate BEFORE UPDATE ON host_events BEGIN SELECT RAISE(ABORT, 'test gate persistence failure'); END;",
   );
@@ -62,13 +45,11 @@ test("gate policy uses current organizer roles and atomic writes, including cano
     path.replace("progression-gate", "%70rogression-gate"),
     path.replace("/events/", "/events//"),
   ])
-    expect(
-      (await f.request(route, "PUT", { ...config, completionBonus: 900 }, operator.token)).status,
-    ).toBe(500);
-  expect((await f.request(path, "DELETE", undefined, operator.token)).status).toBe(500);
+    expect((await f.request(route, "PUT", { ...config, completionBonus: 900 })).status).toBe(500);
+  expect((await f.request(path, "DELETE")).status).toBe(500);
   expect(f.store.event(event.eventId).progressionGate).toMatchObject({ completionBonus: 50 });
   f.store.database.exec("DROP TRIGGER fail_gate");
-  expect((await f.request(path, "DELETE", undefined, operator.token)).status).toBe(200);
+  expect((await f.request(path, "DELETE")).status).toBe(200);
   expect(f.store.event(event.eventId).progressionGate).toBeUndefined();
   expect(legacyAuditSnapshot(f.store)).toEqual(legacy);
 });
@@ -121,13 +102,7 @@ test("gate bonus projects the signed ledger once instead of adding to a floored 
   expect(legacyAuditSnapshot(f.store)).toEqual(legacy);
 });
 
-for (const stage of [
-  "initial",
-  "competitor",
-  "participant_viewer",
-  "federation",
-  "token_body",
-] as const) {
+for (const stage of ["initial", "competitor", "participant_viewer", "console"] as const) {
   test(`a gate change at ${stage} withholds pending AWS console credentials`, async () => {
     const f = await createParticipantAwsFixture();
     cleanups.push(f.close);

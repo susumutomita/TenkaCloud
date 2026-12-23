@@ -11,10 +11,11 @@ import { parse } from "yaml";
 import { z } from "zod";
 import { CloudFormationEngine } from "../cloudformation-engine";
 import type { Job, Team } from "../model";
-import { OPERATOR_ACCOUNT } from "./fake-aws";
+import { SIMULATOR_ACCOUNT } from "../simulator-bootstrap";
+import { noSsm, OPERATOR_ACCOUNT, SIMULATOR_ENDPOINT } from "./fake-aws";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const COMPETITOR_ACCOUNT = "111111111111";
+const COMPETITOR_ACCOUNT = SIMULATOR_ACCOUNT;
 const HOST_EXTERNAL_ID = "host-external-id-0123456789";
 const REGION = "ap-northeast-1";
 const viewerTemplateSchema = z.object({
@@ -162,22 +163,29 @@ for (const problemId of ["hello-world", "hello-world-battle"]) {
         return { $metadata: {}, Stacks: [stack] };
       throw new Error("Unexpected CloudFormation command");
     });
+    const consoleKeys: string[] = [];
     const engine = new CloudFormationEngine(root, {
+      simulatorEndpoint: SIMULATOR_ENDPOINT,
+      simulatorInstanceConsole: true,
+      simulatorConsole: async (input) => {
+        consoleKeys.push(input.credentials.accessKeyId);
+        return `${SIMULATOR_ENDPOINT}/_simulator/login`;
+      },
+      simulatorBattle: {
+        clockDomain: "same-host-clock",
+        probe: () => undefined,
+        seal: async () => undefined,
+        terminal: async () => {
+          throw new Error("No terminal is opened here.");
+        },
+      },
+      ssm: noSsm,
       region: REGION,
       externalId: HOST_EXTERNAL_ID,
       operatorAccountId: async () => OPERATOR_ACCOUNT,
       team: () => team,
       sts,
       cloudFormation: () => cloud,
-      federationFetch: async (_url, init) => {
-        const session = JSON.parse(new URLSearchParams(String(init.body)).get("Session") ?? "null");
-        expect(session).toEqual({
-          sessionId: "viewer-access",
-          sessionKey: "synthetic-secret",
-          sessionToken: "synthetic-token",
-        });
-        return Response.json({ SigninToken: "synthetic-signin-token" });
-      },
       sleep: async () => undefined,
       pollIntervalMs: 0,
       timeoutMs: 1000,
@@ -207,6 +215,7 @@ for (const problemId of ["hello-world", "hello-world-battle"]) {
         ]);
         if (access.kind === "cli") expect(access.credentials.accessKeyId).toBe("viewer-access");
       }
+      expect(consoleKeys).toEqual(["viewer-access"]);
       expect(stsDestroy).not.toHaveBeenCalled();
     } finally {
       cloudSend.mockRestore();

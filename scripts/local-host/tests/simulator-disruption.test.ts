@@ -89,13 +89,6 @@ test("disruption transport uses its configured SSM factory, never the ambient cl
   expect(calls).toEqual({ sts: 1, ssm: 1, factory: 1 });
 });
 
-test("simulator still refuses an absent explicit SSM transport rather than falling back", () => {
-  const { calls, options } = fixture();
-  const engine = new CloudFormationEngine(process.cwd(), { ...options, ssm: undefined });
-  expect(() => engine.disruptionAdapter()).toThrow("Simulator SSM transport is unavailable");
-  expect(calls).toEqual({ sts: 0, ssm: 0, factory: 0 });
-});
-
 test("simulator disruption capability refuses submit, observe and discovery before STS or SSM", async () => {
   const { calls, options } = fixture();
   const adapter = new CloudFormationEngine(process.cwd(), options).disruptionAdapter();

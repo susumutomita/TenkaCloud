@@ -12,8 +12,15 @@ import {
   GetCallerIdentityCommand,
 } from "@aws-sdk/client-sts";
 import type { CredentialsProvider } from "../cloudformation-engine";
+import { SIMULATOR_ACCOUNT } from "../simulator-bootstrap";
 
 export const OPERATOR_ACCOUNT = "999999999999";
+export const SIMULATOR_ENDPOINT = "http://127.0.0.1:4566";
+
+/** For hosts under test that must not run a disruption command. */
+export function noSsm(): never {
+  throw new Error("unexpected SSM client");
+}
 
 interface FakeStack {
   stackId: string;
@@ -26,6 +33,11 @@ interface FakeStack {
 /** The flag a fake stack reports: unique per stack, so one team's flag never fits another's. */
 export function fakeFlag(stackName: string): string {
   return `TC{${stackName}}`;
+}
+
+/** The parameter name a fake stack reports, which its participants may see. */
+export function fakeParameter(stackName: string): string {
+  return `/${stackName}/hello`;
 }
 
 /** STS and CloudFormation as they behave for these calls; each poll moves a stack one step. */
@@ -108,7 +120,7 @@ export class FakeAws {
   seedStack(name: string, tags: Tag[] = []): FakeStack {
     const accountId =
       /^arn:aws:iam::(\d{12}):role\//u.exec(this.assumed.at(-1)?.RoleArn ?? "")?.[1] ??
-      "111111111111";
+      SIMULATOR_ACCOUNT;
     const stack: FakeStack = {
       stackId: `arn:aws:cloudformation:ap-northeast-1:${accountId}:stack/${name}/${this.stacks.length}`,
       name,
@@ -154,6 +166,7 @@ export class FakeAws {
                     OutputValue: this.flagOutput === "blank" ? " " : fakeFlag(stack.name),
                   },
                 ]),
+            { OutputKey: "ParameterName", OutputValue: fakeParameter(stack.name) },
             { OutputKey: "ParameterConsoleUrl", OutputValue: "https://console.example/p" },
             ...(stack.name.includes("hello-world-battle")
               ? [

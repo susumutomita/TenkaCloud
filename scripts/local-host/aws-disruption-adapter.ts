@@ -3,7 +3,7 @@ import {
   GetCommandInvocationCommand,
   ListCommandsCommand,
   SendCommandCommand,
-  SSMClient,
+  type SSMClient,
   type SSMClientConfig,
 } from "@aws-sdk/client-ssm";
 import { AssumeRoleCommand, type STSClient } from "@aws-sdk/client-sts";
@@ -32,7 +32,8 @@ const credentialsSchema = z.object({
 type Ssm = Pick<SSMClient, "send" | "destroy">;
 export interface AwsDisruptionClients {
   readonly sts: Pick<STSClient, "send">;
-  readonly ssm?: (config: SSMClientConfig) => Ssm;
+  /** Always injected: a client built here would send the command to real AWS. */
+  readonly ssm: (config: SSMClientConfig) => Ssm;
 }
 
 function parameters(dispatch: DisruptionDispatch): Record<string, string[]> {
@@ -95,7 +96,6 @@ export class AwsDisruptionAdapter implements DisruptionAdapter {
   }
   private async client(target: DisruptionTarget): Promise<Ssm> {
     this.assertAuthority(target);
-    if (this.simulatorAuthority && !this.clients.ssm) throw authorityUnavailable();
     // Retained recovery work also needs this capability; a failed job is not sufficient.
     if (this.unavailableReason) throw new Error(this.unavailableReason);
     const assumed = await this.clients.sts.send(
@@ -115,9 +115,7 @@ export class AwsDisruptionAdapter implements DisruptionAdapter {
       sessionToken: parsed.SessionToken,
     };
     const config = { region: target.region, credentials, maxAttempts: 1 };
-    return guardAuthorityClient(this.clients.ssm?.(config) ?? new SSMClient(config), () =>
-      this.assertAuthority(target),
-    );
+    return guardAuthorityClient(this.clients.ssm(config), () => this.assertAuthority(target));
   }
   async submit(args: Parameters<DisruptionAdapter["submit"]>[0]): Promise<Submission> {
     let client: Ssm | undefined;

@@ -6,7 +6,7 @@ import type {
 } from "../../packages/problem-sdk/src/metadata-parser.js";
 import type { UptimeFlatScoringMetadata } from "../../packages/problem-sdk/src/scoring-metadata.js";
 import type { ContainerVerifyScoring } from "../lib/problem-presentation";
-import type { Job } from "./model";
+import { HostError, type Job } from "./model";
 
 /** A problem deployed as one CloudFormation stack in each team's own AWS account. */
 export interface StackDefinitionBase {
@@ -56,4 +56,13 @@ export interface StackUnit {
 export function unitOf(job: Job): StackUnit {
   if (!job.unit) throw new Error(`Job ${job.jobId} owns no stack.`);
   return JSON.parse(job.unit) as StackUnit;
+}
+
+/** The refusal for stacks an older revision deployed into a real AWS account. */
+export function retiredAwsRuntime(): HostError {
+  return new HostError(
+    503,
+    "This event contains AWS resources from an older hosting revision. They are not operated by local hosting. Keep their state and use the reviewed cloud or legacy cleanup workflow; no AWS resources were changed.",
+    "aws_not_configured",
+  );
 }

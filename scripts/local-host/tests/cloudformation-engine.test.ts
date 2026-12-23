@@ -10,18 +10,18 @@ import {
   type StackEvent,
 } from "@aws-sdk/client-cloudformation";
 import type { ParticipantProblemView } from "@tenkacloud/portal-contracts";
-import { apiRequest, HOST_KEY } from "../bench/state-setup";
+import { apiRequest, HOST_KEY, loginAdmin } from "../bench/state-setup";
 import { CloudFormationEngine } from "../cloudformation-engine";
 import { startHttpHost } from "../http";
 import { type ApiResponse, HostingService } from "../service";
+import { SIMULATOR_ACCOUNT } from "../simulator-bootstrap";
 import { HostStore } from "../store";
 import {
   legacyAuditSnapshot,
   rejectLegacyAuditWrites,
   seedLegacyAudit,
 } from "./audit-retirement-fixture";
-import { FakeAws, OPERATOR_ACCOUNT } from "./fake-aws";
-import { bootstrapOrganizer, createOrganizerSession } from "./organizer-fixture";
+import { FakeAws, fakeParameter, noSsm, OPERATOR_ACCOUNT, SIMULATOR_ENDPOINT } from "./fake-aws";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const EXTERNAL_ID = "host-external-id-0123456789";
@@ -52,6 +52,8 @@ async function host(
     },
   };
   const engine = new CloudFormationEngine(root, {
+    simulatorEndpoint: SIMULATOR_ENDPOINT,
+    ssm: noSsm,
     region: "ap-northeast-1",
     externalId: EXTERNAL_ID,
     operatorAccountId: async () => OPERATOR_ACCOUNT,
@@ -87,12 +89,12 @@ async function host(
       );
     },
   };
-  const token = await bootstrapOrganizer(service, HOST_KEY);
+  const token = await loginAdmin(service);
   const admin = (method: string, path: string, body: Record<string, unknown> = {}) =>
     service.admin(apiRequest({ method, path, token, body }));
   for (const [awsAccountId, competitorRoleName] of [
-    ["111111111111", "TenkaCloud-local-host-deploy-Role"],
-    ["222222222222", "Agreed-Role"],
+    [SIMULATOR_ACCOUNT, "Agreed-Role"],
+    ["222222222222", "TenkaCloud-local-host-deploy-Role"],
   ]) {
     await admin("POST", "/admin/competitor-accounts", { awsAccountId, competitorRoleName });
     await admin("POST", `/admin/competitor-accounts/${awsAccountId}/verify`);
@@ -100,8 +102,9 @@ async function host(
   return { data, store, aws, engine, service, admin, adminToken: token };
 }
 
-const TEAM_A = { internalSlug: "team-a", awsAccountId: "111111111111" };
-const TEAMS = [TEAM_A, { internalSlug: "team-b", awsAccountId: "222222222222" }];
+// The Simulator has one account, so every team that deploys shares it.
+const TEAM_A = { internalSlug: "team-a", awsAccountId: SIMULATOR_ACCOUNT };
+const TEAMS = [TEAM_A, { internalSlug: "team-b", awsAccountId: SIMULATOR_ACCOUNT }];
 
 async function createEvent(
   admin: (method: string, path: string, body?: Record<string, unknown>) => Promise<ApiResponse>,
@@ -116,20 +119,23 @@ async function createEvent(
   return (created.body as { eventId: string }).eventId;
 }
 
-test("deploys each team's stack into its own account and tears it down", async () => {
+test("deploys each team its own stack through the registered role and tears it down", async () => {
   const { store, aws, engine, service, admin } = await host();
   const eventId = await createEvent(admin);
+  const verifications = aws.assumed.length;
 
   expect((await admin("POST", `/events/${eventId}/deploy`)).status).toBe(202);
   await service.drain();
 
   const jobs = store.jobs(eventId);
   expect(jobs.map((job) => job.status)).toEqual(["COMPLETE", "COMPLETE"]);
-  expect(new Set(aws.assumed.map((input) => input.RoleArn))).toEqual(
-    new Set([
-      "arn:aws:iam::111111111111:role/TenkaCloud-local-host-deploy-Role",
-      "arn:aws:iam::222222222222:role/Agreed-Role",
-    ]),
+  expect(new Set(aws.assumed.slice(verifications).map((input) => input.RoleArn))).toEqual(
+    new Set([`arn:aws:iam::${SIMULATOR_ACCOUNT}:role/Agreed-Role`]),
+  );
+  // Teams share an account, so only the stack's name and ownership tag keep them apart.
+  expect(new Set(aws.created.map((input) => input.StackName)).size).toBe(2);
+  expect(aws.created.map((input) => input.Tags?.[0]?.Value).sort()).toEqual(
+    jobs.map((job) => job.jobId).sort(),
   );
   expect(aws.assumed.every((input) => input.ExternalId === EXTERNAL_ID)).toBe(true);
 
@@ -153,7 +159,9 @@ test("deploys each team's stack into its own account and tears it down", async (
   expect(parameters.FlagSeed).toMatch(/^[A-Za-z0-9]{32}$/u);
 
   if (!jobA) throw new Error("team-a job missing");
-  expect(engine.surface(jobA)).toContain("#/stacks/stackinfo?stackId=");
+  expect(() => engine.surface(jobA)).toThrow(
+    "AWS console access is unavailable in simulator mode.",
+  );
   const view = await engine.view({
     event: store.event(eventId),
     team: store.team(jobA.teamId),
@@ -161,10 +169,10 @@ test("deploys each team's stack into its own account and tears it down", async (
     now: Date.now(),
   });
   expect(view.problems).toMatchObject([
-    { problemId: "hello-world", awsAccountId: "111111111111", region: "ap-northeast-1" },
+    { problemId: "hello-world", awsAccountId: SIMULATOR_ACCOUNT, region: "ap-northeast-1" },
   ]);
   expect((view.problems as { stackOutputs: unknown }[])[0]?.stackOutputs).toEqual({
-    ParameterConsoleUrl: "https://console.example/p",
+    ParameterName: fakeParameter(String(teamA?.StackName)),
   });
 
   expect((await admin("DELETE", `/events/${eventId}`)).status).toBe(202);
@@ -398,40 +406,17 @@ test("registered roles are verified and pinned to event teams; assigned accounts
   ).rejects.toMatchObject({ status: 422 });
   await admin("POST", "/admin/competitor-accounts/333333333333/verify");
   expect((await admin("DELETE", "/admin/competitor-accounts/333333333333")).status).toBe(200);
-  const eventId = await createEvent(admin);
-  expect(store.teams(eventId).map((team) => team.aws?.roleName)).toEqual([
-    "TenkaCloud-local-host-deploy-Role",
-    "Agreed-Role",
+  const eventId = await createEvent(admin, [
+    TEAM_A,
+    { internalSlug: "team-b", awsAccountId: "222222222222" },
   ]);
-  await expect(admin("DELETE", "/admin/competitor-accounts/111111111111")).rejects.toMatchObject({
-    status: 409,
-  });
-});
-
-test("Operator can distribute team keys but only Admin manages competitor connections", async () => {
-  const { admin, service, adminToken } = await host();
-  const eventId = await createEvent(admin);
-  const operator = await createOrganizerSession(service, adminToken, "operator", "Operator");
-  const viewer = await createOrganizerSession(service, adminToken, "viewer", "Viewer");
-  const call = (
-    token: string,
-    method: string,
-    path: string,
-    body: Record<string, unknown> = {},
-    query = new URLSearchParams(),
-  ) => service.admin(apiRequest({ method, path, token, body, query }));
-  const keysQuery = new URLSearchParams({ withTeamLoginKeys: "true" });
-  const operatorEvent = await call(operator.token, "GET", `/events/${eventId}`, {}, keysQuery);
-  expect(operatorEvent.status).toBe(200);
+  expect(store.teams(eventId).map((team) => team.aws?.roleName)).toEqual([
+    "Agreed-Role",
+    "TenkaCloud-local-host-deploy-Role",
+  ]);
   await expect(
-    call(operator.token, "POST", "/admin/competitor-accounts", { awsAccountId: "333333333333" }),
-  ).rejects.toMatchObject({ status: 403 });
-  await expect(
-    call(viewer.token, "GET", `/events/${eventId}`, {}, keysQuery),
-  ).rejects.toMatchObject({ status: 403 });
-  await expect(call(viewer.token, "POST", `/events/${eventId}/deploy`)).rejects.toMatchObject({
-    status: 403,
-  });
+    admin("DELETE", `/admin/competitor-accounts/${SIMULATOR_ACCOUNT}`),
+  ).rejects.toMatchObject({ status: 409 });
 });
 
 test("failed re-verification revokes eligibility without exposing SDK error text", async () => {
@@ -445,25 +430,25 @@ test("failed re-verification revokes eligibility without exposing SDK error text
     },
   };
   await expect(
-    admin("POST", "/admin/competitor-accounts/111111111111/verify"),
+    admin("POST", `/admin/competitor-accounts/${SIMULATOR_ACCOUNT}/verify`),
   ).rejects.toMatchObject({
     status: 422,
     message:
       "Could not verify the competitor role. Check the account, role, ExternalId, and operator trust.",
   });
-  expect(store.account("111111111111")).toMatchObject({ verified: false });
-  expect(store.account("111111111111").verifiedAt).toBeUndefined();
+  expect(store.account(SIMULATOR_ACCOUNT)).toMatchObject({ verified: false });
+  expect(store.account(SIMULATOR_ACCOUNT).verifiedAt).toBeUndefined();
   await expect(
     admin("POST", "/events", {
       name: "rejected after failed check",
-      teams: [{ internalSlug: "team-a", awsAccountId: "111111111111" }],
+      teams: [TEAM_A],
       problems: [{ problemId: "hello-world" }],
     }),
   ).rejects.toMatchObject({ status: 422 });
 });
 
 test("a revoked Admin session cannot save a pending verification result", async () => {
-  const { store, service, adminToken } = await host();
+  const { store, service } = await host();
   const connection = service.accountConnection;
   if (!connection) throw new Error("account connection missing");
   let finish: (() => void) | undefined;
@@ -480,16 +465,24 @@ test("a revoked Admin session cannot save a pending verification result", async 
       });
     },
   };
-  const pendingAdmin = await createOrganizerSession(service, adminToken, "pending-admin", "Admin");
+  const session = await service.admin(
+    apiRequest({
+      method: "POST",
+      path: "/host/login",
+      token: "",
+      body: { key: store.rotateLocalOrganizerKey() },
+    }),
+  );
+  const pendingAdmin = session.body as { idToken: string; refreshToken: string };
   const pending = service.admin(
     apiRequest({
       method: "POST",
-      path: "/admin/competitor-accounts/111111111111/verify",
-      token: pendingAdmin.token,
+      path: `/admin/competitor-accounts/${SIMULATOR_ACCOUNT}/verify`,
+      token: pendingAdmin.idToken,
     }),
   );
   await verificationStarted;
-  store.revokeSession(pendingAdmin.refresh);
+  store.revokeSession(pendingAdmin.refreshToken);
   if (!finish) throw new Error("verification did not start");
   finish();
   await expect(pending).rejects.toMatchObject({ status: 401 });

@@ -11,12 +11,15 @@ import { startHttpHost } from "../http";
 import type { Job } from "../model";
 import type { SimulatorConsoleIssuer } from "../participant-aws-contract";
 import { HostingService } from "../service";
+import { SIMULATOR_ACCOUNT } from "../simulator-bootstrap";
 import { HostStore } from "../store";
 import { createTemporaryDirectory, removeTemporaryDirectory } from "../temporary-directory";
-import { TEST_ORGANIZER_PASSWORD } from "./organizer-fixture";
+import { noSsm, SIMULATOR_ENDPOINT } from "./fake-aws";
+import { organizerToken } from "./organizer-login";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-type Stage = "competitor" | "participant_viewer" | "federation" | "token_body";
+type Stage = "competitor" | "participant_viewer" | "console";
+export const CONSOLE_URL = `${SIMULATOR_ENDPOINT}/_simulator/login#handoff=synthetic`;
 
 function roleStage(input: AssumeRoleCommandInput) {
   return input.RoleArn?.endsWith("/TenkaCloud-CompetitorDeploy-Role")
@@ -28,8 +31,8 @@ export async function createParticipantAwsFixture(
   options: {
     withAws?: boolean;
     staticRoot?: string;
-    simulatorEndpoint?: string;
-    simulatorConsole?: SimulatorConsoleIssuer;
+    /** Replaces the default issuer; `null` is a Simulator version without participant Console access. */
+    simulatorConsole?: SimulatorConsoleIssuer | null;
     simulatorInstanceConsole?: boolean;
     /** Retained outputs name a server instead of a parameter. */
     instanceTarget?: boolean;
@@ -38,19 +41,17 @@ export async function createParticipantAwsFixture(
   const directory = createTemporaryDirectory(root, "tenka-console-");
   const database = join(directory, "host.sqlite");
   const store = new HostStore(new Database(database));
-  // Static UI rehearsals use key auth; historical role tests remain account based.
-  const organizerKey = options.staticRoot ? store.ensureLocalOrganizerKey().key : undefined;
+  const organizerKey = store.ensureLocalOrganizerKey().key;
+  if (!organizerKey) throw new Error("A fresh store must issue an organizer key.");
   const expiry = new Date(Date.now() + 3_500_000);
   const calls: { stage: Stage; input: AssumeRoleCommandInput }[] = [];
-  const federation: { url: string; init: RequestInit }[] = [];
+  const issued: Parameters<SimulatorConsoleIssuer>[0][] = [];
   const logs: unknown[] = [];
   const controls: {
     before?: (stage: Stage) => Promise<void>;
     failed?: Stage;
     missing?: "competitor" | "participant_viewer";
     expired?: "competitor" | "participant_viewer";
-    badToken?: unknown;
-    federationStatus?: number;
   } = {};
   const operatorSts = () => {
     const client = new STSClient({
@@ -78,9 +79,16 @@ export async function createParticipantAwsFixture(
     });
     return client;
   };
+  /** Leaves every recheck to its caller, unlike the real issuer. */
+  const issueConsole: SimulatorConsoleIssuer = async (input) => {
+    issued.push(input);
+    await controls.before?.("console");
+    return CONSOLE_URL;
+  };
   const cloud = new CloudFormationEngine(root, {
-    simulatorEndpoint: options.simulatorEndpoint,
-    simulatorConsole: options.simulatorConsole,
+    simulatorEndpoint: SIMULATOR_ENDPOINT,
+    simulatorConsole:
+      options.simulatorConsole === null ? undefined : (options.simulatorConsole ?? issueConsole),
     simulatorInstanceConsole: options.simulatorInstanceConsole,
     region: "ap-northeast-1",
     externalId: "host-external-id-0123456789",
@@ -89,20 +97,7 @@ export async function createParticipantAwsFixture(
     cloudFormation: () => {
       throw new Error("No CloudFormation call is permitted in access tests");
     },
-    federationFetch: async (url, init) => {
-      federation.push({ url, init });
-      await controls.before?.("federation");
-      if (controls.failed === "federation") throw new Error("LEAKED_SECRET_AND_TOKEN_URL");
-      const response = Response.json(controls.badToken ?? { SigninToken: "viewer-signin-token" }, {
-        status: controls.federationStatus ?? 200,
-      });
-      const read = response.json.bind(response);
-      response.json = async () => {
-        await controls.before?.("token_body");
-        return read();
-      };
-      return response;
-    },
+    ssm: noSsm,
     team: (job) => store.team(job.teamId),
     sleep: async () => undefined,
     pollIntervalMs: 0,
@@ -151,16 +146,7 @@ export async function createParticipantAwsFixture(
       body: z.record(z.string(), z.unknown()).parse(await response.json()),
     };
   }
-  const login = await request(
-    admin.origin,
-    organizerKey ? "/api/host/login" : "/api/host/bootstrap",
-    "",
-    "POST",
-    organizerKey
-      ? { key: organizerKey }
-      : { key: "host-test-key", username: "fixture-admin", password: TEST_ORGANIZER_PASSWORD },
-  );
-  const token = z.string().parse(login.body.idToken);
+  const token = await organizerToken({ admin: admin.origin, key: organizerKey });
   const eventId = id();
   const definition = cloud.catalog()[0];
   if (!definition) throw new Error("Missing reviewed hello-world catalog entry");
@@ -176,7 +162,9 @@ export async function createParticipantAwsFixture(
     scoreboardFreezeMinutes: 0,
     problems: [definition],
   });
-  const teams = ["111111111111", "222222222222"].map((accountId, index) => {
+  // A Simulator has one account that every team deploys into.
+  const accountId = SIMULATOR_ACCOUNT;
+  const teams = [0, 1].map((index) => {
     const team = {
       teamId: id(),
       eventId,
@@ -221,10 +209,7 @@ export async function createParticipantAwsFixture(
   if (!alpha || !beta) throw new Error("Missing test teams");
   return {
     origin: participant.origin,
-    get organizerKey() {
-      if (!organizerKey) throw new Error("This fixture is not in key-only browser mode.");
-      return organizerKey;
-    },
+    organizerKey,
     close,
     store,
     service,
@@ -233,7 +218,7 @@ export async function createParticipantAwsFixture(
     beta,
     expiry,
     calls,
-    federation,
+    issued,
     logs,
     controls,
     get: (path: string, key = alpha.team.loginKey) => request(participant.origin, path, key),
