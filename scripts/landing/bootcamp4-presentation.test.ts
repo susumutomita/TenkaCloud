@@ -46,6 +46,48 @@ test("the closing slide leads to a distinctly numbered Appendix and supports dee
   expect(last.document.querySelectorAll("#deck > .slide")).toHaveLength(15);
 });
 
+test("slide numbers, the footer and the presentations card agree on the slide counts", () => {
+  const { document } = openDeck(appendixPath);
+  const slides = [...document.querySelectorAll<HTMLElement>("#deck > .slide")];
+  const main = slides.filter((slide) => !slide.classList.contains("appendix"));
+  const appendix = slides.slice(main.length);
+  expect(appendix.every((slide) => slide.classList.contains("appendix"))).toBe(true);
+  const expected = [
+    ...main.map((_, index) => `本編 ${index + 1} / ${main.length}`),
+    ...appendix.map((_, index) => `Appendix ${index + 1} / ${appendix.length}`),
+  ];
+  expect(slides.map((slide) => slide.dataset.slideLabel ?? "")).toEqual(expected);
+  expect(
+    slides.map((slide) => slide.querySelector(".slide-foot > span:last-child")?.textContent ?? ""),
+  ).toEqual(expected);
+  expect(document.querySelector("body > footer")?.textContent).toContain(
+    `本編${main.length}枚＋Appendix ${appendix.length}枚`,
+  );
+  expect(document.querySelector("#slide-6")?.textContent).toContain(`ここまでの${main.length}枚`);
+  const cards = new JSDOM(readFileSync("landing/presentations/index.html", "utf8"));
+  windows.push(cards);
+  const card = cards.window.document.querySelector(
+    '[data-presentation-id="ss-bootcamp4-2026-11"] .talk-description',
+  );
+  expect(card?.textContent).toContain(`本編${main.length}枚`);
+  expect(card?.textContent).toContain("Appendix");
+});
+
+test("the Appendix describes current hosting without superseded limits", () => {
+  const { document } = openDeck(appendixPath);
+  const text = (id: number) => document.querySelector(`#slide-${id}`)?.textContent ?? "";
+  expect(text(9)).toContain("Docker / Compose の問題はローカル開催専用です");
+  expect(text(9)).not.toContain("残件");
+  expect(text(12)).not.toContain("旧版");
+  expect(text(13)).toContain("CloudFormation の問題と Cryptography Battle など");
+  expect(text(13)).toContain("実 AWS の大会を通したリハーサルはまだです");
+  expect(text(15)).toContain("動作を確認した一部だけ");
+  const simulator = [...document.querySelectorAll(".slide.appendix")].filter((slide) =>
+    slide.textContent?.includes("Simulator"),
+  );
+  expect(simulator.map((slide) => slide.id)).toEqual(["slide-15"]);
+});
+
 test("leaving a video slide stops media and restores the YouTube play button", () => {
   const { document, paused } = openDeck(appendixPath, "#10");
   const video = document.querySelector("#slide-10 video");
@@ -140,4 +182,8 @@ test("video sizing, responsive and print rules also match the main introduction"
   expect(css).toContain(".video-slide .demo-player { height:auto; aspect-ratio:16/10; }");
   expect(css).toContain(".video-slide .demo-player { display:none; }");
   expect(css).toContain(".video-slide .demo-print { display:block; }");
+  const print = css.slice(css.indexOf("@media print"));
+  expect(print).toContain(
+    ".video-slide .video-layout { grid-template-columns:minmax(0,1fr) 440px; }",
+  );
 });
