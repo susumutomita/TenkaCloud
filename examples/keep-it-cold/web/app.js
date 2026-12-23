@@ -3,7 +3,17 @@ import { COLD, fresh, inspect, latestWrite, TICK_MS } from "./engine.js";
 import { mountHeatMap } from "./heat-map.js";
 import { teamMessages } from "./incident-feed.js";
 import { kitchenHud, lunchLoss } from "./kitchen.js";
-import { acceptsInGame, completions, inquiry, mayAct, newLab } from "./lab-workflow.js";
+import {
+  acceptsInGame,
+  completions,
+  inquiry,
+  investigationRecords,
+  investigationTimeline,
+  matchesInvestigatedKey,
+  mayAct,
+  newLab,
+  preserveInvestigation,
+} from "./lab-workflow.js";
 import { applyGameLanguage, foodLabel, say } from "./language.js";
 import { byTime, logEntries, operationEntries } from "./log-entries.js";
 import { nextHint } from "./next-hint.js";
@@ -173,6 +183,8 @@ function print(text, tone = "") {
 }
 function actionDisabled(action) {
   if (!playing() || !mayAct(lab, action)) return true;
+  if (action === "bucket-private" && !state.exposedKeyDisabled) return true;
+  if (action === "ops-fix" && !q("iamKey").value) return true;
   const applied = {
     "app-fix": state.appPolicy === "restricted",
     "ops-fix": state.exposedKeyDisabled,
@@ -212,7 +224,35 @@ function controls() {
         ),
   );
   renderActionButtons();
+  renderContainment();
   renderGuide();
+}
+function renderContainment() {
+  const iamVisible = lab.login && lab.preserved;
+  q("iamPanel").hidden = !iamVisible;
+  tag("iamHeading", say("IAM：アクセスキー", "IAM: access keys"));
+  tag("iamKeyLabel", say("無効化するアクセスキー", "Access key to deactivate"));
+  tag("iamKeyPrompt", say("アクセスキーを選ぶ", "Select an access key"));
+  tag(
+    "iamStatus",
+    state.exposedKeyDisabled
+      ? say(`${lab.evidenceKey} は無効です。`, `${lab.evidenceKey} is inactive.`)
+      : say(
+          "保存したイベントのキーIDを確認して、対象だけを無効にします。",
+          "Use the key ID in the saved event to deactivate only the affected key.",
+        ),
+  );
+  q("iamKey").disabled = !iamVisible || !playing() || state.exposedKeyDisabled;
+  q("s3Evidence").hidden = !iamVisible || !state.exposedKeyDisabled;
+  if (!q("s3Evidence").hidden) {
+    tag(
+      "s3Evidence",
+      say(
+        `S3の調査結果：公開されていたバックアップに ${lab.evidenceKey} がありました。誰がファイルを読んだかは不明です。`,
+        `S3 finding: a publicly accessible backup contained ${lab.evidenceKey}. The record does not show who read the file.`,
+      ),
+    );
+  }
 }
 function renderPracticeGuide() {
   const guide = practiceGuide(state, language);
@@ -260,6 +300,7 @@ function guideStep() {
   });
 }
 let highlightedControl;
+let investigationRound = -1;
 function nextGuideControl(selector) {
   if (selector === "#mapCloud") return q("awsTab");
   if (selector === "#editApp") selector = "#cloudFile";
@@ -301,7 +342,7 @@ function renderIncidentRecord() {
     renderLogFeedback(selected.dataset.readLog === "cat logs/app.log");
 }
 function recordOperation(action) {
-  myOperations = [...myOperations, { t: state.t, action }];
+  myOperations = [...myOperations, { t: state.t, action, seenSetpoints: state.setpoints.length }];
 }
 function renderNextHint(step) {
   q("nextHint").hidden = practiceMode || !playing();
@@ -550,9 +591,9 @@ const incidentCopy = {
   ],
   cloud: [
     "HACKED AGAIN｜今度はAWS側",
-    "公開S3から鍵が漏れ、Lambdaが修正前に戻された。同じ穴から冷蔵庫がまた70℃設定に。",
+    "直したはずなのに、冷蔵庫の設定がまた70℃に。AWSの変更履歴で再発時刻を調べる。",
     "HACKED AGAIN | This time, AWS",
-    "A key exposed in public S3 was used to restore the old Lambda version. The same flaw set the fridge to 70°C again.",
+    "The fridge is set to 70°C again. Check the AWS change history for what happened at that time.",
   ],
   "bucket-closed": [
     "S3の公開を停止｜復旧は途中",
@@ -610,8 +651,8 @@ function showHackAlert(was, current) {
     "hackAlertDetail",
     cloud
       ? say(
-          "公開S3から流出した鍵でLambdaが修正前に戻され、同じSQLインジェクションが再発。冷蔵庫の設定がまた70℃に。",
-          "An exposed key from public S3 was used to restore the old Lambda version. SQL injection happened again and the fridge was set to 70°C.",
+          "修正したはずなのに、冷蔵庫の設定がまた70℃に。再発した時刻のAWSの記録を見よう。",
+          "The setting went back to 70°C after the fix. Open AWS history for the time it happened.",
         )
       : say(
           "在庫検索の入力に、温度設定を変える指示が混ざっていた。冷蔵庫の設定は勝手に4℃から70℃に。",
@@ -622,8 +663,8 @@ function showHackAlert(was, current) {
     "hackAlertRoute",
     cloud
       ? say(
-          "公開S3 → 鍵が流出 → Lambdaが旧版に → SQLインジェクション再発",
-          "Public S3 → exposed key → old Lambda version → SQL injection returns",
+          "調査の出発点：冷蔵庫の設定が変わった時刻",
+          "Start with the time the fridge setting changed",
         )
       : say("管理アプリ → AWS → 冷蔵庫", "Management app → AWS → Fridge"),
   );
@@ -637,6 +678,10 @@ function renderIncidentBrief(incident) {
       ? say(opening, "The refrigerator is warming up. Keep the food cold and the restaurant open.")
       : incident.title;
   tag("brief", message, incident.kind);
+}
+function renderFridgeCondition(s) {
+  const temperatureCondition = s.temp > 8 ? "cooling" : "normal";
+  q("fridgeReadout").dataset.fridgeCondition = s.target !== 4 ? "unsafe" : temperatureCondition;
 }
 function render(s) {
   const was = state;
@@ -654,6 +699,7 @@ function render(s) {
   const x = connectionReadout(s);
   tag("fridgeSetPoint", x.setPoint, s.target !== 4 ? "bad" : "");
   q("fridgeReadout").toggleAttribute("data-burning", s.phase === "running" && s.target !== 4);
+  renderFridgeCondition(s);
   renderTemperature(was, s);
   renderActionFeedback(was, s);
   tag("kitchenTemperature", x.kitchen, x.monitoring ? "good" : "bad");
@@ -721,6 +767,11 @@ function launch() {
   for (const b of document.querySelectorAll("[data-read-log]"))
     b.setAttribute("aria-pressed", "false");
   lab = newLab();
+  investigationRound += 1;
+  q("awsEvidenceRows").replaceChildren();
+  q("iamKey").value = "";
+  q("awsEvidenceStatus").hidden = true;
+  renderAwsEvidence(false);
   myOperations = [];
   q("output").replaceChildren();
   tag("investigationHint", say("❄ 冷蔵庫を4℃に戻す", "❄ Set the refrigerator to 4°C"));
@@ -904,9 +955,22 @@ q("labLogin").addEventListener("click", () => {
     ),
   );
 });
+q("iamKey").addEventListener("change", renderActionButtons);
 for (const b of buttons)
   b.addEventListener("click", () => {
-    if (!playing() || !mayAct(lab, b.dataset.act)) return;
+    if (actionDisabled(b.dataset.act)) return;
+    if (b.dataset.act === "ops-fix" && !matchesInvestigatedKey(lab, q("iamKey").value)) {
+      actionFeedback(
+        "cloudFeedback",
+        say(
+          "無効化していません。保存したCloudTrailの記録を開き、そこに出ているアクセスキーを選んでください。",
+          "No key was deactivated. Open your saved CloudTrail event and select the access key shown there.",
+        ),
+        "bad",
+      );
+      return;
+    }
+    if (b.dataset.act === "ops-fix") actionFeedback("cloudFeedback", "");
     recordOperation(b.dataset.act);
     send(b.dataset.act);
   });
@@ -1040,10 +1104,206 @@ function logList(kind) {
   }
   return list;
 }
+function responseRows(rows) {
+  return rows.map(([label, detail]) => {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = label;
+    item.append(name, `${language === "en" ? ": " : "："}${detail}`);
+    return item;
+  });
+}
+function cloudTrailSummary(row) {
+  const resource =
+    row.resource === "inventory-search"
+      ? say("在庫検索", "Inventory search")
+      : say("ダッシュボード", "Dashboard");
+  return row.operation === "GetFunction"
+    ? say(
+        `${resource}の関数情報を取得（変更なし）`,
+        `Read ${resource} function details (no change)`,
+      )
+    : say(`${resource}のコードを更新`, `Updated ${resource} code`);
+}
+function cloudTrailDetails(row, open) {
+  const details = document.createElement("details");
+  details.dataset.eventId = row.id;
+  details.open = open;
+  const summary = document.createElement("summary");
+  summary.textContent = cloudTrailSummary(row);
+  const detailsText = document.createElement("dl");
+  for (const [label, value] of [
+    [say("AWSの操作名", "AWS operation"), row.operation],
+    [say("アクセスキーID", "Access key ID"), row.key],
+  ]) {
+    const term = document.createElement("dt");
+    const definition = document.createElement("dd");
+    term.textContent = label;
+    definition.textContent = value;
+    detailsText.append(term, definition);
+  }
+  const save = document.createElement("button");
+  save.type = "button";
+  save.dataset.preserveEvent = row.id;
+  save.textContent = say("この操作を調査メモに残す", "Save this operation to investigation notes");
+  save.disabled = lab.preserved || !playing();
+  const feedback = document.createElement("p");
+  feedback.dataset.eventFeedback = "";
+  feedback.setAttribute("role", "status");
+  details.append(summary, detailsText, save, feedback);
+  return details;
+}
+function investigationRow(row, open) {
+  const li = document.createElement("li");
+  li.dataset.source = row.source;
+  const time = document.createElement("time");
+  time.textContent = clockAt(row.t);
+  li.append(time);
+  if (row.source === "cloudtrail") {
+    li.append(" CloudTrail ", cloudTrailDetails(row, open));
+  } else if (row.source === "operator") {
+    li.append(` ${operationEntries([row], clockAt, language)[0]?.text ?? ""}`);
+  } else {
+    li.append(
+      say(
+        ` 冷蔵庫の設定：${row.from}℃ → ${row.to}℃`,
+        ` Fridge setting: ${row.from}°C → ${row.to}°C`,
+      ),
+    );
+  }
+  return li;
+}
+function renderAwsEvidence(visible) {
+  const evidence = q("awsEvidence");
+  evidence.hidden = !visible || practiceMode;
+  if (evidence.hidden) return;
+  const event = state.checkpoints.find((entry) => entry.stage === "automation");
+  tag("awsEvidenceTitle", say("冷蔵庫とAWSの操作履歴", "Fridge and AWS activity"));
+  tag(
+    "awsEvidenceQuestion",
+    say(
+      "冷蔵庫の設定とAWSの操作を同じ時系列に並べています。AWSの操作を開くと、CloudTrail（AWSの操作ログ）で使われたキーを確認できます。",
+      "Fridge settings and AWS operations share one timeline. Open an AWS operation to see the key that CloudTrail, the AWS activity log, recorded.",
+    ),
+  );
+  const rows = q("awsEvidenceRows");
+  const open = new Set(
+    [...rows.querySelectorAll("details[open]")].map((row) => row.dataset.eventId),
+  );
+  const current = document.activeElement;
+  const focusId = rows.contains(current) ? current.closest("details")?.dataset.eventId : null;
+  const timeline = investigationTimeline(event, investigationRound, myOperations, state.setpoints);
+  rows.replaceChildren(...timeline.map((row) => investigationRow(row, open.has(row.id))));
+  if (focusId) {
+    const detail = [...rows.querySelectorAll("details")].find(
+      (row) => row.dataset.eventId === focusId,
+    );
+    detail?.querySelector("summary")?.focus({ preventScroll: true });
+  }
+}
+q("awsEvidenceRows").addEventListener("click", (event) => {
+  const save = event.target.closest("button[data-preserve-event]");
+  if (!save || practiceMode || !playing() || !lab.ops || lab.preserved) return;
+  const checkpoint = state.checkpoints.find((entry) => entry.stage === "automation");
+  if (!checkpoint) return;
+  const saved = preserveInvestigation(
+    lab,
+    investigationRecords(checkpoint, investigationRound),
+    save.dataset.preserveEvent,
+    checkpoint.t,
+  );
+  if (!saved) {
+    const feedback = save.closest("details").querySelector("[data-event-feedback]");
+    feedback.textContent = say(
+      "この操作では再発を説明できません。時刻と、在庫検索のコードが変わったかを見直してください。",
+      "This operation does not explain the recurrence. Check the time and whether the inventory code changed.",
+    );
+    return;
+  }
+  const status = q("awsEvidenceStatus");
+  status.hidden = false;
+  tag(
+    "awsEvidenceStatus",
+    say(
+      `調査メモ：在庫検索のコード更新に ${lab.evidenceKey} が使われました。IAMでこのキーだけを止めます。`,
+      `Investigation note: ${lab.evidenceKey} updated the inventory code. Deactivate only this key in IAM.`,
+    ),
+  );
+  renderAwsEvidence(true);
+  controls();
+  status.tabIndex = -1;
+  status.focus({ preventScroll: true });
+});
+function renderAwsResponseDebrief(s) {
+  const section = q("awsResponseDebrief");
+  section.hidden = practiceMode || !s.checkpoints.some((entry) => entry.stage === "automation");
+  if (section.hidden) return;
+  const heading = document.createElement("h4");
+  heading.textContent = say(
+    "AWSのインシデント対応と照らし合わせる",
+    "How your response maps to AWS guidance",
+  );
+  const list = document.createElement("ol");
+  const contained = [
+    s.exposedKeyDisabled
+      ? say("該当キーを無効化", "Deactivated the matching key")
+      : say("キーは未対処", "Key not contained"),
+    s.bucketPrivate
+      ? say("S3の公開を停止", "Blocked public access to S3")
+      : say("S3は未対処", "S3 not contained"),
+  ].join(say("。", ". "));
+  list.append(
+    ...responseRows([
+      [
+        say("調査・証拠保全", "Investigate and preserve evidence"),
+        lab.preserved
+          ? say(
+              "再発時刻のLambda変更をCloudTrailで見つけ、操作に使われたキーIDを証拠として記録。本番ならAWSにも早めに連絡する。",
+              "You found the Lambda change in CloudTrail and preserved the event with the key ID. In a real incident, open an AWS support case early.",
+            )
+          : say(
+              "今回は変更イベントを保存していません。",
+              "You did not save the change event this round.",
+            ),
+      ],
+      [
+        say("封じ込め", "Contain"),
+        contained +
+          say(
+            "。公開停止は新たな露出を防ぐ。既出のキーは無効化して止める。",
+            ". Blocking public access prevents further exposure. Deactivation stops use of the already-exposed key.",
+          ),
+      ],
+      [
+        say("復旧・確認", "Recover and verify"),
+        s.verified
+          ? say(
+              "修正版Lambdaを反映し、冷却と厨房への温度監視が戻ったことを確認。4℃に戻すだけでは復旧にならない。",
+              "You restored the fixed Lambda and verified cooling and kitchen monitoring. Resetting to 4°C alone was not recovery.",
+            )
+          : say(
+              "今回は復旧を確認できていません。保存しただけでは復旧になりません。",
+              "Recovery was not verified this round. Saving a change is not enough.",
+            ),
+      ],
+    ]),
+  );
+  const source = document.createElement("a");
+  source.href = say(
+    "https://aws.amazon.com/jp/blogs/news/what-to-do-when-you-suspect-a-security-event-in-your-aws-account/",
+    "https://aws.amazon.com/blogs/security/what-to-do-when-you-suspect-a-security-event-in-your-aws-account/",
+  );
+  source.textContent = say(
+    "AWS公式：セキュリティイベントが疑われる場合の対応",
+    "AWS: What to do when you suspect a security event",
+  );
+  section.replaceChildren(heading, list, source);
+}
 function renderLogFeedback(isApp) {
   const repeated = state.checkpoints.some((entry) => entry.stage === "automation");
   const title = isApp ? say("アプリの履歴", "App history") : say("AWSの履歴", "AWS history");
   const found = isApp ? !repeated && lab.app : repeated && lab.ops;
+  renderAwsEvidence(!isApp);
   let evidence = say(
     "この時刻に、外からの不審な変更は記録されていません。",
     "No suspicious external changes were recorded at this time.",
@@ -1055,17 +1315,18 @@ function renderLogFeedback(isApp) {
           "An inventory search unexpectedly set the fridge to 70°C.",
         )
       : say(
-          "公開S3からIAMアクセスキーが流出。その鍵でLambdaが修正前に戻され、在庫検索の穴が再発した。",
-          "A key leaked from a public S3 bucket was used to roll Lambda back. That brought back the inventory search flaw.",
+          "修正版を反映した後、70℃に戻るまでに何が変わったか、下の履歴をたどろう。",
+          "Follow the activity from your deployment to the moment the setting returned to 70°C.",
         );
   }
   const line = document.createElement("p");
   line.textContent = evidence;
   const heading = document.createElement("strong");
-  heading.textContent = `${clockAt(incidentTick())} ｜ ${title}`;
+  heading.textContent = isApp ? `${clockAt(incidentTick())} ｜ ${title}` : title;
   const feedback = q("logFeedback");
   feedback.dataset.tone = found ? "good" : "";
-  feedback.replaceChildren(heading, line, logList(isApp ? "app" : "ops"));
+  feedback.replaceChildren(heading, line);
+  if (isApp) feedback.append(logList("app"));
   feedback.hidden = false;
 }
 for (const button of document.querySelectorAll("[data-read-log]")) {
@@ -1076,6 +1337,7 @@ for (const button of document.querySelectorAll("[data-read-log]")) {
     runCommand(button.dataset.readLog, true);
     if (!practiceMode && playing() && button.dataset.readLog !== "logs")
       renderLogFeedback(button.dataset.readLog === "cat logs/app.log");
+    else renderAwsEvidence(false);
   });
 }
 q("consoleForm").addEventListener("submit", (e) => {
@@ -1213,13 +1475,14 @@ function commandEvidence(command) {
     );
     return;
   }
-  for (const row of inspect(state, command, language)) {
+  for (const row of command === "ops" && !practiceMode ? [] : inspect(state, command, language)) {
     const line = print(row);
     if (command === "app" && !lab.app && row.includes(say("｜データベース｜", "｜Database｜"))) {
       line.setAttribute("data-guide-evidence", "");
     }
   }
   lab[command] = true;
+  if (command === "ops" && !practiceMode) renderLogFeedback(false);
   controls();
   tag(
     "investigationHint",
@@ -1320,6 +1583,7 @@ function showResult(s) {
   tag("roundTime", info.clearTime ?? "");
   q("roundDebrief").hidden = practiceMode;
   q("debriefNotReached").hidden = s.checkpoints.some((entry) => entry.stage === "automation");
+  renderAwsResponseDebrief(s);
   tag("roundWasteLabel", say("🧊 廃棄", "🧊 Discarded"));
   tag("roundCancelledLabel", say("🧾 注文取消", "🧾 Cancelled"));
   tag("roundWaste", say(`${s.lost}食分`, String(s.lost)));

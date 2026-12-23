@@ -27,6 +27,14 @@ const HINTS = new Map([
     ],
   ],
   [
+    "#awsEvidence",
+    [
+      tab("ログ"),
+      "「CloudTrail」で在庫検索のコード更新を開き、気になる操作を調査メモに残そう。",
+      "変更前に、何を根拠に対処するか残すためだから。",
+    ],
+  ],
+  [
     "#mapCloud",
     [
       "",
@@ -75,10 +83,10 @@ const HINTS = new Map([
     ],
   ],
   [
-    "#fixOps",
+    "#iamPanel",
     [
       tab("AWS"),
-      "「流出したアクセスキーを無効にする」を押そう。",
+      "CloudTrailの記録にあるキーを「IAM」で探し、無効にしよう。",
       "S3を閉じても、すでに持ち出された鍵は使えてしまうから。",
     ],
   ],
@@ -140,6 +148,13 @@ const ENGLISH = new Map([
     ],
   ],
   [
+    "#awsEvidence",
+    [
+      "Follow the timeline, open the CloudTrail change, and save the relevant operation to your notes.",
+      "Save what you found before changing AWS settings.",
+    ],
+  ],
+  [
     "#mapCloud",
     ["Open the AWS tab.", "The app runs in AWS, and that's where you can deploy the fix."],
   ],
@@ -167,9 +182,9 @@ const ENGLISH = new Map([
     ],
   ],
   [
-    "#fixOps",
+    "#iamPanel",
     [
-      "In AWS, select “Deactivate the exposed access key”.",
+      "In IAM, find the access key in your saved CloudTrail event and deactivate it.",
       "Making S3 private doesn't deactivate a key that has already leaked.",
     ],
   ],
