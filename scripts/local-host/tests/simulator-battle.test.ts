@@ -273,42 +273,6 @@ test("seal tolerates a never-registered guest but reports other failures", async
   }
 });
 
-test("terminal codes are signed with the participant's viewer credentials and validated", async () => {
-  const now = Date.now();
-  const { calls, fetchFn } = fakeSimulator({
-    "/_simulator/v1/battle-capabilities/availability": available,
-    "/_simulator/v1/terminal-handoffs": () =>
-      json({ Code: "a".repeat(64), ExpiresAt: new Date(now + 60_000).toISOString() }),
-  });
-  const battle = await connectSimulatorBattle(ENDPOINT, "operator-token", noop, fetchFn);
-  const credentials = {
-    accessKeyId: "ASIAVIEWER",
-    secretAccessKey: "secret",
-    sessionToken: "session",
-    expiration: new Date(now + 3_600_000),
-  };
-  const handoff = await battle?.terminal(
-    { credentials, instanceId: "i-0123456789abcdef0", region: "ap-northeast-1" },
-    noop,
-  );
-  expect(handoff).toEqual({
-    code: "a".repeat(64),
-    terminalUrl: `${ENDPOINT}/_simulator/terminal`,
-    expiresAt: new Date(now + 60_000).toISOString(),
-  });
-  const request = calls.find((call) => call.path === "/_simulator/v1/terminal-handoffs");
-  expect(request?.body).toEqual({ Target: "i-0123456789abcdef0", Region: "ap-northeast-1" });
-  expect(request?.headers.authorization).toContain("Credential=ASIAVIEWER/");
-  expect(request?.headers.authorization).toContain("/ap-northeast-1/sts/aws4_request");
-  expect(request?.headers["X-Simulator-Token"]).toBeUndefined();
-  await expect(
-    battle?.terminal(
-      { credentials, instanceId: "not-an-instance", region: "ap-northeast-1" },
-      noop,
-    ),
-  ).rejects.toMatchObject({ status: 409 });
-});
-
 test("seal uses the retained deployment identity while deleting without admitting probes", async () => {
   const { calls, fetchFn } = fakeSimulator({
     "/_simulator/v1/battle-capabilities/availability": available,

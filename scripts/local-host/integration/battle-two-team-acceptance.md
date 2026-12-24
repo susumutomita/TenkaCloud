@@ -8,7 +8,8 @@ Tracking: [Simulator Battle work](https://github.com/susumutomita/TenkaCloudSimu
 
 Extend `simulator-battle.ts`, which already starts the managed Simulator and real
 Host, deploys the catalog problem through HTTP, registers participant endpoints,
-reads production scores, operates the guest terminal and tears down the event.
+reads production scores, operates the server terminal in the Simulator
+console and tears down the event.
 It currently creates one team and manually restarts nginx. Its successful run
 would not establish two-team isolation or the 600-second automatic revert.
 Do not use the Simulator Python rehearsal's stand-in Host/scoring as evidence.
@@ -47,9 +48,9 @@ that runtime change or move to another environment to evade restrictions.
    both via `/events/:eventId/deploy`. Wait for both COMPLETE jobs, fail on either
    FAILED job, and do not seed jobs, readiness or scores in the live database.
 3. **Operate:** each participant reads `/portal/me` and explicitly registers its
-   frontend and API URLs. Require own job/instance outputs. Exercise both guest
-   terminals using their issued handoffs. Try alpha's key against beta's job ID
-   and vice versa; require 403 and no issued terminal code. Check foreign endpoint
+   frontend and API URLs. Require own job/instance outputs. Open both
+   consoles using their issued sign-in links. Try alpha's key against beta's job ID
+   and vice versa; require 403 and no issued sign-in link. Check foreign endpoint
    registration and foreign credential/resource use are denied by the actual
    authority. Do not infer this from hostnames or a request returning HTTP 200.
 4. **Grade:** start the event and observe nonzero scores for both teams from the

@@ -72,9 +72,6 @@ test("Battle endpoint registration scores the current minute once after EC2 read
       clockDomain: "same-host-clock",
       probe: () => probe,
       seal: async () => undefined,
-      terminal: async () => {
-        throw new Error("No terminal is opened here.");
-      },
     },
     ssm: noSsm,
     region: "ap-northeast-1",

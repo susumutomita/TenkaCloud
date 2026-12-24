@@ -28,6 +28,11 @@ interface Hooks {
   readonly probeFor?: (job: Job) => ProbeFn | undefined;
 }
 
+type HostEndpoint = ReturnType<typeof resolveEndpoints>[number] & {
+  /** Scoring-only address of this team's own server; a browser cannot open it. */
+  readonly scoringTarget?: string;
+};
+
 interface Snapshot {
   readonly jobId: string;
   readonly eventId: string;
@@ -54,6 +59,13 @@ function uptimeDefinition(job: Job): UptimeStackDefinition | undefined {
 
 export function uptimeGeneration(job: Job): string {
   return `${job.jobId}:${job.deployedAt}:${digest(job.unit ?? "")}`;
+}
+
+/** The two addresses this Battle scores, as a participant registers them (without the probe path). */
+function scoringTargets(unit: StackUnit): Readonly<Record<string, string>> | undefined {
+  const hint = unit.outputs?.Ec2HostHint;
+  if (!hint || !hostHintUrls(unit)) return undefined;
+  return { frontend: `http://${hint}`, api: `http://${hint}:8080` };
 }
 
 function hostHintUrls(unit: StackUnit): readonly [string, string] | undefined {
@@ -92,22 +104,23 @@ export class LocalUptime {
     private readonly log: (message: string) => void = console.error,
   ) {}
 
-  view(
-    team: Team,
-    problemId: string,
-  ): { teamId: string; endpoints: ReturnType<typeof resolveEndpoints> } {
+  view(team: Team, problemId: string): { teamId: string; endpoints: readonly HostEndpoint[] } {
     this.hooks().progression.assertAccess(team, problemId);
     const job = this.authorizedJob(team, problemId);
     const definition = uptimeDefinition(job);
     if (!definition)
       throw new HostError(404, "This problem has no endpoint registry.", "no_endpoints");
+    const targets = scoringTargets(unitOf(job));
     return {
       teamId: team.teamId,
       endpoints: hostEndpoints(
         job,
         definition,
         this.store.uptimeOverrides(team.eventId, team.teamId, problemId),
-      ),
+      ).map((endpoint) => {
+        const scoringTarget = endpoint.overridable ? targets?.[endpoint.slot] : undefined;
+        return scoringTarget ? { ...endpoint, scoringTarget } : endpoint;
+      }),
     };
   }
 

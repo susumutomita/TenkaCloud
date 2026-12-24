@@ -103,20 +103,17 @@ function fixture() {
       seal: async () => {
         calls.push("seal");
       },
-      terminal: async () => {
-        calls.push("terminal");
-        return {
-          code: "fixture-code",
-          terminalUrl: "http://127.0.0.1:4566/terminal",
-          expiresAt: new Date().toISOString(),
-        };
-      },
     };
     const options: CloudFormationEngineOptions = {
       simulatorAuthority: binding(name),
       // Deliberately identical endpoint and AWS identifiers; only the connection bundle differs.
       simulatorEndpoint: "http://127.0.0.1:4566",
       simulatorBattle: battle,
+      simulatorInstanceConsole: true,
+      simulatorConsole: async () => {
+        calls.push("console");
+        return "http://127.0.0.1:4566/_simulator/login#handoff=fixture";
+      },
       simulatorServices: ["sts", "iam", "cloudformation", "ssm"],
       region: "ap-northeast-1",
       externalId: "fixture-external-id-0123456789",
@@ -278,7 +275,7 @@ test("an explicit binding is retained before CreateStack, including an ambiguous
   expect(f.beta.aws.created).toHaveLength(1);
 });
 
-test("restart selects the original whole transport for terminal, CLI, probes, recover and teardown", async () => {
+test("restart selects the original whole transport for console, CLI, probes, recover and teardown", async () => {
   const f = fixture();
   f.restart();
   const beta = f.job("beta");
@@ -288,10 +285,10 @@ test("restart selects the original whole transport for terminal, CLI, probes, re
     .cloud()
     .participantAwsAccess({ kind: "cli", job: beta, assertCurrent: current });
   expect(cli).toMatchObject({ kind: "cli", credentials: { endpointUrl: "http://127.0.0.1:4566" } });
-  await f.cloud().participantAwsAccess({ kind: "terminal", job: beta, assertCurrent: current });
+  await f.cloud().participantAwsAccess({ kind: "console", job: beta, assertCurrent: current });
   await required(f.cloud().uptimeProbe(beta))("https://same.simulator.invalid/");
   await f.cloud().stop(beta);
-  expect(f.beta.calls).toEqual(["terminal", "probe", "seal"]);
+  expect(f.beta.calls).toEqual(["console", "probe", "seal"]);
   expect(f.beta.aws.deleted).toHaveLength(1);
   expect(f.alpha.calls).toEqual([]);
   expect(f.alpha.aws.assumed).toEqual([]);
@@ -326,7 +323,7 @@ test.each(["missing", "unknown", "generation", "retained", "foreign"])(
     await expect(f.cloud().recover(job)).rejects.toThrow();
     await expect(f.cloud().stop(job)).rejects.toThrow();
     await expect(
-      f.cloud().participantAwsAccess({ kind: "terminal", job, assertCurrent: current }),
+      f.cloud().participantAwsAccess({ kind: "console", job, assertCurrent: current }),
     ).rejects.toThrow();
     expect(() => f.cloud().uptimeProbe(job)).toThrow();
     expect(f.alpha.aws.assumed).toEqual([]);
@@ -507,7 +504,7 @@ test("a legacy single Simulator keeps unbound jobs, but never adopts bound jobs"
   expect(f.alpha.disruption.attempts).toEqual([]);
 });
 
-test("authority changes while viewer credentials are issued prevent terminal dispatch", async () => {
+test("authority changes while viewer credentials are issued prevent console dispatch", async () => {
   const f = fixture();
   const send = f.beta.aws.sts.send;
   f.beta.aws.sts.send = async (command) => {
@@ -520,9 +517,7 @@ test("authority changes while viewer credentials are issued prevent terminal dis
     return result;
   };
   await expect(
-    f
-      .cloud()
-      .participantAwsAccess({ kind: "terminal", job: f.job("beta"), assertCurrent: current }),
+    f.cloud().participantAwsAccess({ kind: "console", job: f.job("beta"), assertCurrent: current }),
   ).rejects.toThrow();
   expect(f.beta.calls).toEqual([]);
   expect(f.alpha.aws.assumed).toEqual([]);
@@ -669,8 +664,8 @@ test("seal race: unchanged binding after awaited Describe keeps normal cleanup a
   ]);
   await f
     .cloud()
-    .participantAwsAccess({ kind: "terminal", job: f.job("alpha"), assertCurrent: current });
-  expect(f.alpha.calls).toEqual(["terminal"]);
+    .participantAwsAccess({ kind: "console", job: f.job("alpha"), assertCurrent: current });
+  expect(f.alpha.calls).toEqual(["console"]);
   expect(f.alpha.aws.deleted).toEqual([]);
 });
 
@@ -773,6 +768,6 @@ test("probe race: unchanged binding keeps the production probe and other authori
   );
   await f
     .cloud()
-    .participantAwsAccess({ kind: "terminal", job: f.job("alpha"), assertCurrent: current });
-  expect(f.alpha.calls).toEqual(["terminal"]);
+    .participantAwsAccess({ kind: "console", job: f.job("alpha"), assertCurrent: current });
+  expect(f.alpha.calls).toEqual(["console"]);
 });

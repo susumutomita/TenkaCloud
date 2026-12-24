@@ -284,6 +284,10 @@
     "endpoint_not_filled_pre": "Deploy has completed, but CFn Outputs.",
     "endpoint_not_filled_post": "is empty, so this URL will not be filled in automatically. Register the URL as the problem description explains, using \"Register new URL\" below.",
     "endpoint_override_active_label": "Overridden (default:",
+    "endpoint_scoring_target_label": "Address for scoring (your team's server)",
+    "endpoint_scoring_target_use": "Fill in below",
+    "endpoint_scoring_target_use_aria": "Fill in the address for scoring of {label}",
+    "endpoint_scoring_target_note": "Scoring uses this address. A browser cannot open it. Fill it in and press \"Register\".",
     "endpoint_override_input_label": "Register new URL",
     "endpoint_override_url_empty": "Please enter a URL",
     "endpoint_override_submit": "Register",
@@ -364,18 +368,6 @@
       "stage_competitor": "AssumeRole into the competitor account",
       "stage_participant_viewer": "AssumeRole into per-problem ParticipantViewerRole",
       "security_note": "* Credentials are never persisted off-screen. They disappear on reload / navigation. Be careful where you paste — leaks can't be revoked early."
-    },
-    "terminal": {
-      "section_header": "Get inside the server (guest terminal)",
-      "body": "A terminal that runs commands inside this problem's server. No SSH and no private key. Once both URLs are registered and scoring has begun, issue a one-use code and paste it into the terminal page.",
-      "issue_button": "Issue a terminal code",
-      "reissue_button": "Issue a new code",
-      "code_label": "One-use code (valid until {expiresAt})",
-      "copy_button": "Copy the code",
-      "open_button": "Open the terminal page",
-      "steps": "Paste the code into the page that \"Open the terminal page\" shows, then press \"Open terminal / 端末を開く\". Issue a new code if it expires.",
-      "error_header": "The terminal code could not be issued",
-      "mock_blocked": "Terminal codes cannot be issued in mock mode."
     }
   },
   "problem_panel": {

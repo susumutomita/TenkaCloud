@@ -124,9 +124,9 @@ subprocess), and drives the unchanged `hello-world-battle` through the HTTP APIs
 native bootstrap and account verification, deployment of one real guest,
 participant registration of `http://<Ec2HostHint>` and `http://<Ec2HostHint>:8080`,
 a scored healthy minute, the catalog `frontend-down` disruption through the
-separate command role, recovery through a guest terminal code issued by the
-host (redeemed and used the way the Simulator terminal page does), recovery
-points, teardown, and a clean Simulator exit that releases the guest files. It
+separate command role, recovery through the console sign-in link issued by the
+host (redeemed and used the way the Simulator console page does),
+recovery points, teardown, and a clean Simulator exit that releases the guest files. It
 takes about 10 minutes under QEMU TCG because it waits for real scoring minutes.
 
 Success prints a JSON summary of timings and scores, never credentials or codes.

@@ -1,12 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
-import { Sha256 } from "@aws-crypto/sha256-js";
-import { SignatureV4 } from "@smithy/signature-v4";
 import { normalizeSimulatorEndpointUrl } from "@tenkacloud/portal-contracts";
 import { z } from "zod";
 import type { ProbeFn, ProbeResult } from "../lib/http-probe-client";
 import { type StackUnit, unitOf } from "./cloud-runtime-contract";
-import { HostError, type Job } from "./model";
-import type { ParticipantSessionCredentials } from "./participant-aws-contract";
+import type { Job } from "./model";
 
 /**
  * Owner-bound Battle capabilities of a Simulator started with `--battle-runtime-config`.
@@ -23,15 +20,6 @@ export interface SimulatorBattle {
   probe(job: Job, assertCurrent?: () => void): ProbeFn | undefined;
   /** Stop new probe admissions before the stack is deleted. */
   seal(job: Job): Promise<void>;
-  /** A one-use participant terminal code, signed with the participant's viewer credentials. */
-  terminal(
-    input: {
-      readonly credentials: ParticipantSessionCredentials;
-      readonly instanceId: string;
-      readonly region: string;
-    },
-    assertCurrent: () => void,
-  ): Promise<{ readonly code: string; readonly terminalUrl: string; readonly expiresAt: string }>;
 }
 
 export interface BattleOwner {
@@ -89,11 +77,6 @@ const snapshotSchema = z.object({
     .nullable()
     .optional(),
 });
-const terminalSchema = z.object({
-  Code: z.string().regex(/^[A-Za-z0-9_-]{64}$/u),
-  ExpiresAt: z.iso.datetime({ offset: true }),
-});
-
 /** Exactly the Simulator's `battleKey`: length-prefixed fields hashed with SHA-256. */
 export function battleKey(owner: BattleOwner): string {
   const hash = createHash("sha256");
@@ -329,64 +312,6 @@ export async function connectSimulatorBattle(
       // 409: the guest never became ready or was already released; deletion still proceeds.
       if (!response.ok && response.status !== 409)
         throw new Error(`Simulator Battle seal failed (HTTP ${response.status}).`);
-    },
-    async terminal({ credentials, instanceId, region }, assertCurrent) {
-      assertCurrent();
-      guard();
-      if (
-        !/^i-[a-f0-9]{8,32}$/u.test(instanceId) ||
-        !/^(?:af|ap|ca|eu|il|me|mx|sa|us)-[a-z]+-\d{1,2}$/u.test(region) ||
-        credentials.expiration.getTime() <= now()
-      )
-        throw new HostError(409, "This guest terminal target is not ready.", "not_ready");
-      try {
-        const url = new URL("/_simulator/v1/terminal-handoffs", origin);
-        const body = JSON.stringify({ Target: instanceId, Region: region });
-        const signed = await new SignatureV4({
-          credentials,
-          region,
-          service: "sts",
-          sha256: Sha256,
-        }).sign({
-          method: "POST",
-          protocol: url.protocol,
-          hostname: url.hostname,
-          port: Number(url.port),
-          path: url.pathname,
-          headers: { host: url.host, "content-type": "application/json" },
-          body,
-        });
-        assertCurrent();
-        guard();
-        const response = await httpFetch(url.href, {
-          method: "POST",
-          headers: signed.headers,
-          body,
-          redirect: "error",
-          signal: AbortSignal.timeout(10_000),
-        });
-        if (!response.ok) {
-          await response.body?.cancel();
-          throw new Error("Simulator terminal handoff request failed.");
-        }
-        const handoff = terminalSchema.parse(await boundedJson(response, 4096));
-        const expiry = Date.parse(handoff.ExpiresAt);
-        if (expiry <= now() || expiry > now() + 120_000)
-          throw new Error("Simulator returned an invalid terminal handoff lifetime.");
-        assertCurrent();
-        return {
-          code: handoff.Code,
-          terminalUrl: new URL("/_simulator/terminal", origin).href,
-          expiresAt: new Date(expiry).toISOString(),
-        };
-      } catch (error) {
-        if (error instanceof HostError) throw error;
-        throw new HostError(
-          502,
-          "The guest terminal code could not be issued. Retry while the environment is running.",
-          "simulator_terminal_failed",
-        );
-      }
     },
   };
 }

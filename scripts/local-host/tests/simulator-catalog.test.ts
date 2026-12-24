@@ -35,9 +35,6 @@ const readyBattle: SimulatorBattle = {
   clockDomain: "same-host-clock",
   probe: () => async () => ({ ok: true, status: 200, responseTimeMs: 1 }),
   seal: async () => undefined,
-  terminal: async () => {
-    throw new Error("No terminal is opened here.");
-  },
 };
 
 function host(

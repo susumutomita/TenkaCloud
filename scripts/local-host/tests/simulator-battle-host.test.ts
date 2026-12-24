@@ -38,14 +38,6 @@ function fakeBattle() {
     async seal(job) {
       calls.push(`seal:${job.jobId}`);
     },
-    async terminal(input) {
-      calls.push(`terminal:${input.instanceId}:${input.credentials.accessKeyId}`);
-      return {
-        code: "c".repeat(64),
-        terminalUrl: "http://127.0.0.1:4566/_simulator/terminal",
-        expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      };
-    },
   };
   return { battle, calls };
 }
@@ -100,7 +92,7 @@ test("Hello World Battle is offered in simulator mode only with a configured Bat
 });
 
 test.each(["event", "environment", "seal-failure"] as const)(
-  "the Battle runtime seals through %s teardown and offers a gated terminal",
+  "the Battle runtime seals through %s teardown and issues no guest terminal code",
   async (teardown) => {
     const { battle, calls } = fakeBattle();
     const fixture = host(battle);
@@ -176,7 +168,7 @@ test.each(["event", "environment", "seal-failure"] as const)(
     const listed = (
       view.body as { problems: { problemId: string; accessCapabilities?: string[] }[] }
     ).problems[0];
-    expect(listed?.accessCapabilities).toEqual(["guest-terminal", "cli-credentials"]);
+    expect(listed?.accessCapabilities).toEqual(["cli-credentials"]);
 
     // The job's own probe replaces the public HTTP probe.
     expect(fixture.engine.uptimeProbe(job)).toBeDefined();
@@ -184,31 +176,27 @@ test.each(["event", "environment", "seal-failure"] as const)(
     expect(fixture.engine.requiresGuestReadiness({ ...job, unit: null })).toBe(true);
     expect(calls).toContain(`probe:${job.jobId}`);
 
-    const terminal = () =>
-      asTeam(
-        fixture.service,
-        apiRequest({
-          method: "GET",
-          path: "/portal/me/guest-terminal",
-          token: "battle-team-key",
-          query: new URLSearchParams({ jobId: job.jobId }),
-        }),
-      );
-    // Before the guest has answered once, no code is issued (a failed start keeps it busy).
-    await expect(terminal()).rejects.toMatchObject({ status: 409, kind: "guest_not_ready" });
-    expect(calls.some((call) => call.startsWith("terminal:"))).toBe(false);
+    // The retired guest terminal route stays closed even after the guest has answered.
     const state = fixture.store.uptimeState(eventId, teamId, job.problemId);
     fixture.store.putUptimeState(eventId, teamId, job.problemId, {
       ...state,
       generation: uptimeGeneration(job),
       readyAt: now,
     });
-    const issued = await terminal();
-    expect(issued.body).toMatchObject({
-      code: "c".repeat(64),
-      terminalUrl: "http://127.0.0.1:4566/_simulator/terminal",
-    });
-    expect(calls.at(-1)).toMatch(/^terminal:i-0123456789abcdef0:/u);
+    const assumed = fixture.aws.assumed.length;
+    for (const method of ["GET", "POST"])
+      await expect(
+        asTeam(
+          fixture.service,
+          apiRequest({
+            method,
+            path: "/portal/me/guest-terminal",
+            token: "battle-team-key",
+            query: new URLSearchParams({ jobId: job.jobId }),
+          }),
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+    expect(fixture.aws.assumed).toHaveLength(assumed);
 
     const token = await loginAdmin(fixture.service);
     const path =
@@ -272,7 +260,13 @@ test("Battle disruptions assume the separate command role, never the deploy role
 /** Host authorization only: fake AWS/Battle adapters do not attest VM isolation. */
 function twoTeamHost() {
   const { battle, calls } = fakeBattle();
-  const fixture = host(battle);
+  const fixture = host(battle, {
+    simulatorInstanceConsole: true,
+    simulatorConsole: async (input) => {
+      calls.push(`console:${input.instanceId}:${input.credentials.accessKeyId}`);
+      return "http://127.0.0.1:4566/_simulator/login#handoff=synthetic";
+    },
+  });
   const problem = fixture.cloud.catalog().find((entry) => entry.problemId === "hello-world-battle");
   if (!problem) throw new Error("Battle missing from the simulator catalog");
   const now = Date.now();
@@ -332,65 +326,72 @@ function twoTeamHost() {
       }),
     };
     fixture.store.putJob(job);
-    const ready = () =>
-      fixture.store.putUptimeState(eventId, teamId, job.problemId, {
-        ...fixture.store.uptimeState(eventId, teamId, job.problemId),
-        generation: uptimeGeneration(job),
-        readyAt: now,
-      });
-    const terminal = (target = jobId) =>
+    const openConsole = (target = jobId) =>
       asTeam(
         fixture.service,
         apiRequest({
           method: "GET",
-          path: "/portal/me/guest-terminal",
+          path: "/portal/me/console-signin-url",
           token: loginKey,
           query: new URLSearchParams({ jobId: target }),
         }),
       );
-    return { job, instanceId, stack, ready, terminal };
+    return { job, instanceId, loginKey, stack, openConsole };
   });
   const [alpha, beta] = teams;
   if (!alpha || !beta) throw new Error("Expected two fixture teams");
   return { ...fixture, calls, eventId, alpha, beta };
 }
 
-test("two teams sharing an account cannot request each other's Battle terminal", async () => {
+test("two teams sharing an account cannot open each other's Battle server console", async () => {
   const f = twoTeamHost();
-  f.alpha.ready();
-  f.beta.ready();
   for (const [caller, other] of [
     [f.alpha, f.beta],
     [f.beta, f.alpha],
   ] as const) {
-    await expect(caller.terminal(other.job.jobId)).rejects.toMatchObject({
+    await expect(caller.openConsole(other.job.jobId)).rejects.toMatchObject({
       status: 403,
       kind: "unauthorized",
     });
   }
   expect(f.calls).toEqual([]);
   expect(f.aws.assumed).toEqual([]);
-  await f.alpha.terminal();
-  await f.beta.terminal();
+  await f.alpha.openConsole();
+  await f.beta.openConsole();
   expect(f.calls).toHaveLength(2);
-  expect(f.calls[0]).toStartWith(`terminal:${f.alpha.instanceId}:`);
-  expect(f.calls[1]).toStartWith(`terminal:${f.beta.instanceId}:`);
+  expect(f.calls[0]).toStartWith(`console:${f.alpha.instanceId}:`);
+  expect(f.calls[1]).toStartWith(`console:${f.beta.instanceId}:`);
 });
 
-test("one team's readiness cannot unlock the other team's Battle terminal", async () => {
+test("each team is shown only its own server's scoring addresses, and only once it is ready", async () => {
   const f = twoTeamHost();
-  f.alpha.ready();
-  await expect(f.beta.terminal()).rejects.toMatchObject({ status: 409, kind: "guest_not_ready" });
-  expect(f.calls).toEqual([]);
-  expect(f.aws.assumed).toEqual([]);
-  await f.alpha.terminal();
-  expect(f.calls).toHaveLength(1);
+  const targets = async (lane: typeof f.alpha) => {
+    const response = await asTeam(
+      f.service,
+      apiRequest({
+        method: "GET",
+        path: "/portal/me/problems/hello-world-battle/endpoints",
+        token: lane.loginKey,
+      }),
+    );
+    const { endpoints } = response.body as {
+      endpoints: { slot: string; scoringTarget?: string; effectiveUrl?: string }[];
+    };
+    // Showing the address registers nothing: scoring still waits for the participant.
+    expect(endpoints.map((entry) => entry.effectiveUrl)).toEqual([undefined, undefined]);
+    return Object.fromEntries(endpoints.map((entry) => [entry.slot, entry.scoringTarget]));
+  };
+  for (const [lane, host] of [
+    [f.alpha, "ec2-10-0-1-5.ap-northeast-1.compute.simulator.invalid"],
+    [f.beta, "ec2-10-0-1-6.ap-northeast-1.compute.simulator.invalid"],
+  ] as const)
+    expect(await targets(lane)).toEqual({ frontend: `http://${host}`, api: `http://${host}:8080` });
+  f.store.putJob({ ...f.alpha.job, status: "IN_PROGRESS" });
+  await expect(targets(f.alpha)).rejects.toMatchObject({ status: 404, kind: "no_endpoints" });
 });
 
 test("tearing down one team's Battle seals only its job and keeps the other accessible", async () => {
   const f = twoTeamHost();
-  f.alpha.ready();
-  f.beta.ready();
   const token = await loginAdmin(f.service);
   await f.service.admin(
     apiRequest({
@@ -410,14 +411,14 @@ test("tearing down one team's Battle seals only its job and keeps the other acce
   expect(f.aws.deleted).toEqual([f.alpha.stack.stackId]);
   expect(f.alpha.stack.status).toBe("DELETE_COMPLETE");
   expect(f.beta.stack.status).toBe("CREATE_COMPLETE");
-  await expect(f.alpha.terminal()).rejects.toMatchObject({ status: 409, kind: "not_ready" });
-  await f.beta.terminal();
-  expect(f.calls.at(-1)).toStartWith(`terminal:${f.beta.instanceId}:`);
+  await expect(f.alpha.openConsole()).rejects.toMatchObject({ status: 409, kind: "not_ready" });
+  await f.beta.openConsole();
+  expect(f.calls.at(-1)).toStartWith(`console:${f.beta.instanceId}:`);
 });
 
 test.each([
   { instanceConsole: true, capabilities: ["console", "cli-credentials"] },
-  { instanceConsole: false, capabilities: ["guest-terminal", "cli-credentials"] },
+  { instanceConsole: false, capabilities: ["cli-credentials"] },
 ])(
   "Battle console entry follows the Simulator's server console support: $instanceConsole",
   async ({ instanceConsole, capabilities }) => {
