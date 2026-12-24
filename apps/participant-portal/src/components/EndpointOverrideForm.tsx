@@ -198,13 +198,14 @@ export function EndpointOverrideForm({
       {endpoints && endpoints.length > 0 && (
         <SpaceBetween size="m">
           {endpoints.map((ep) => {
+            const label = ep.label ?? ep.slot;
             const state = editState[ep.slot] ?? EMPTY_SLOT_STATE;
             return (
               <Container
                 key={ep.slot}
                 header={
                   <Header variant="h3" description={ep.description ?? undefined}>
-                    {ep.label ?? ep.slot}
+                    {label}
                   </Header>
                 }
               >
@@ -226,7 +227,7 @@ export function EndpointOverrideForm({
                   {ep.scoringTarget !== undefined && ep.overrideUrl !== ep.scoringTarget && (
                     <ScoringTargetNote
                       target={ep.scoringTarget}
-                      label={ep.label ?? ep.slot}
+                      label={label}
                       disabled={state.busy}
                       onUse={() =>
                         patchEditState(ep.slot, { value: ep.scoringTarget, error: undefined })
