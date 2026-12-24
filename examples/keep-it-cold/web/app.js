@@ -739,7 +739,8 @@ function render(s) {
   q("matchMetrics").hidden = idle;
   q("operationsStatus").hidden = idle;
   q("playDeck").hidden = idle;
-  terminalDock?.setAvailable(s.phase === "running");
+  // The guest runs until the next attempt, so its history stays readable after the result.
+  terminalDock?.setAvailable(!idle);
   q("fridgeReadout").hidden = s.phase === "idle";
   if (was.phase !== "running" && s.phase === "running") showFridge();
   const x = connectionReadout(s);

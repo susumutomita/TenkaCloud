@@ -41,13 +41,16 @@ export async function playDefensiveJourney({browser,origin,log,seen:{errors,outs
   await page.locator("#ackHackAlert").click();
  };
  const cli=async(script,marker)=>{
-  await page.locator("#logsTab").click();
+  // The terminal is a dock that covers the bottom of the page, its own opener
+  // included, so open it with the keyboard and close it before the next step.
+  await page.locator("#terminalDockTrigger").press("Enter");
   await page.locator(".practice-tty-screen .xterm-helper-textarea").focus();
   const encoded=Buffer.from(shellScript(script,marker)).toString("base64");
   assert.ok(encoded.length<3600);
   await page.keyboard.type("printf '%s' '"+encoded+"' | base64 -d | /bin/sh");
   await page.keyboard.press("Enter");
   await page.locator(".xterm-rows").getByText(marker,{exact:true}).waitFor({timeout:98000});
+  await page.locator("#closeTerminalDock").click();
  };
  const noClear=async()=>{
   await page.locator("#fridgeTab").click();
