@@ -132,7 +132,7 @@ test("an object read is never confirmed, and missing records are not proof of an
 });
 
 function mounted(readEvidence) {
-  const page = readFileSync(new URL("./web/index.html", import.meta.url), "utf8").replaceAll(/<script\b[^]*?<\/script>/g, "");
+  const page = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
   const { window } = new JSDOM(page);
   // jsdom has no modal dialogs. Only open and close matter here.
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
