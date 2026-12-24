@@ -139,15 +139,11 @@ export async function startArm64Game(document, onVerify, onProgress, {
     mounts.recovery.hidden = false;
     return {
       readSetpoint: reader.readSetpoint,
+      readEvidence: reader.readEvidence,
       focusTerminal: view.focus,
       openConsole: () => consoleSession.open(),
       async verify() {
-        const verdict = await reader.verify(runHandler);
-        const { progress } = verdict;
-        const message = progress.service === true
-          ? say("復旧を確認しました。営業を再開できます。", "Recovery verified. The restaurant can reopen.")
-          : say("未確認の復旧項目があります。復旧状況を確認してください。", "Some recovery checks are not yet complete. Check the recovery status.");
-        return { ...verdict, message };
+        return reader.verify(runHandler);
       },
       stop,
     };

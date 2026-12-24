@@ -54,6 +54,11 @@ try{
   assert.equal(await page.evaluate(()=>crossOriginIsolated),true);
   assert.equal(await page.locator("body").getAttribute("data-play-mode"),"practice");
  };
+ // Each attempt begins with the choice of mode and ends its start with one notice.
+ const begin=async()=>{
+  await page.locator("#startWithoutHints").click();await opened();
+  await page.locator("#ackHackAlert").click();
+ };
  const cli=async(script,marker)=>{
   await page.locator("#logsTab").click();
   await page.locator(".practice-tty-screen .xterm-helper-textarea").focus();
@@ -75,7 +80,7 @@ try{
  const noClear=async()=>{
   await page.locator("#fridgeTab").click();
   await page.locator("#verifyPractice").click();
-  await page.locator("#practiceEvidence").filter({hasText:"Some recovery checks are not yet complete. Check the recovery status."}).waitFor({timeout:55000});
+  await page.locator("#practiceEvidence").filter({hasText:"Not cleared yet."}).waitFor({timeout:55000});
   assert.equal(await page.locator("#roundResult").evaluate(el=>el.open),false);
  };
  const download=async(control,limit)=>{
@@ -88,7 +93,7 @@ try{
  };
  log("Open normal advanced entry");
  await page.goto(origin+"/keep-it-cold/?lang=en&mode=practice",{waitUntil:"domcontentloaded"});
- await page.locator("#startStory").click();await opened();
+ await begin();
  log("Guest: PTY, architecture, native CLI setpoint and service-mode writes");
  await cli(cliState+[
    'test "$(uname -m)" = aarch64 && test "$(getconf LONG_BIT)" = 64 || exit 1',
@@ -138,7 +143,7 @@ try{
  await editor.waitFor();
  const original=await download(button("Download source"),16384);
  const repaired=original.replace(/^ {4}# query = /m,"    query = ").trimEnd()+"\n";
- assert.ok(original!==repaired&&hash(repaired)==="77161830c923fa2dc4824ecb347926bab4bdf6332bfdf5eeb4681a58ad02d5c5");
+ assert.ok(original!==repaired&&hash(repaired)==="2d19df10b61fc00a0174a172fa8db6a4a71a56b1b069ee0572b1c7545d0df13e");
  await editor.click();await page.keyboard.press("Control+a");await page.keyboard.insertText(repaired);
  await frame.getByText("Changes not deployed",{exact:true}).waitFor();
  await button("Deploy code").click();
@@ -189,7 +194,7 @@ try{
  log("Fresh guest: assert no reused iframe, setpoint, defense flags, IAM or earlier local files");
  const old=await page.locator("#verifyPractice").elementHandle();
  await page.locator("#start").click();await page.waitForFunction(el=>!el.isConnected,old,{timeout:45000});
- await opened();
+ await begin();
  assert.equal(await page.locator("iframe").count(),0);
  await cli(cliState+[
    'test ! -e /tmp/e2e-guest-sentinel',

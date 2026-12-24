@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -25,11 +23,7 @@ type savedSource struct {
 func readSavedSource(client *http.Client, token string) (savedSource, error) {
 	var s savedSource
 	status, data, err := perform(operation{Kind: "source"}, client, token)
-	if err != nil || status != 200 || json.Unmarshal(data, &s) != nil || !revision.MatchString(s.Revision) || len(s.Source) > maxMessage {
-		return s, errSnapshot
-	}
-	hash := sha256.Sum256([]byte(s.Source))
-	if !allowedSource(hex.EncodeToString(hash[:])) {
+	if err != nil || status != 200 || json.Unmarshal(data, &s) != nil || !revision.MatchString(s.Revision) || !validSource(s.Source) {
 		return s, errSnapshot
 	}
 	return s, nil

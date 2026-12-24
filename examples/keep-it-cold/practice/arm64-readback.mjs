@@ -27,6 +27,7 @@ export async function prepareArm64Readbacks(guest, { signal } = {}) {
   }
   return {
     readSetpoint: () => read("device-setpoint"),
+    readEvidence: () => read("evidence-snapshot"),
     async verify(runHandler) {
       const observation = await readVerifiedRecovery(
         () => read("recovery-snapshot"), () => read("defense-readback"), runHandler,

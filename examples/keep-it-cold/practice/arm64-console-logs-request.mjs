@@ -31,8 +31,12 @@ function scopeOf(path, options) {
 function eventAction(body) {
   if (Object.keys(body).length !== 4 || body.logGroupName !== group
       || body.limit !== 100 || body.startFromHead !== true) return null;
-  if (body.logStreamName === "app.log") return "log-app";
-  return body.logStreamName === "aws-changes.log" ? "log-changes" : null;
+  switch (body.logStreamName) {
+    case "app.log": return "log-app";
+    case "aws-changes.log": return "log-changes";
+    case "cloudtrail-events.log": return "log-trail";
+    default: return null;
+  }
 }
 
 // The stock console's CloudWatch view can supply its ordinary request options.

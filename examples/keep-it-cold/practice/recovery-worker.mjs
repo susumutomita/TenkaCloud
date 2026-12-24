@@ -6,6 +6,8 @@ async function load(name) {
   return await data.arrayBuffer();
 }
 self.onmessage=async({data})=>{
-  try { self.postMessage({result:await runRecovery(data.snapshot,load,data.event)}); }
-  catch { self.postMessage({error:"Pythonの復旧確認を完了できませんでした。"}); }
+  // From "started" on, the time belongs to the player's code, not to this page.
+  const started=()=>self.postMessage({started:true});
+  try { self.postMessage({result:await runRecovery(data.snapshot,load,data.cases,started)}); }
+  catch { self.postMessage({error:"Python runtime unavailable"}); }
 };

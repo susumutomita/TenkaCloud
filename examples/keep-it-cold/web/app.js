@@ -23,12 +23,13 @@ import { nextSurface } from "./play-cue.js";
 import { advanceGame, patchedSource, sourceMode, starterSource } from "./player.js";
 import * as practiceConfig from "./practice-config.js";
 import { practiceGuide } from "./practice-guide.js";
+import { mountPracticePlay } from "./practice-play.js";
 import { showPracticeStartup } from "./practice-startup.js";
 import { setpointRows } from "./setpoint-history.js";
 import { mountTerminalDock } from "./terminal-dock.js";
 import { mountToolOverlay } from "./tool-overlay.js";
 import { mountTooltips } from "./tooltip.js";
-import { applyIncidentPause, visibleIncident } from "./visible-incident.js";
+import { applyIncidentPause, practiceIncident, visibleIncident } from "./visible-incident.js";
 import { mountWorld } from "./world.js";
 
 const language = applyGameLanguage(document, location.href);
@@ -41,6 +42,8 @@ const { practiceHref } = practiceConfig;
 const practiceMode =
   practiceHref !== null && new URL(location.href).searchParams.get("mode") === "practice";
 let practiceSession,
+  practicePlay,
+  practiceStop,
   practiceWork,
   practiceTimer,
   cloudVisited = false;
@@ -65,6 +68,23 @@ if (!practiceMode) {
   terminal.setAttribute("role", "region");
   terminal.setAttribute("aria-labelledby", "terminalTitle");
   q("closeTerminalDock").hidden = false;
+  q("awsTab").dataset.tip = say(
+    "演習用AWSコンソールを開きます。",
+    "Open the simulated AWS console.",
+  );
+  // The note explains both choices. A tip on the focused one would cover the other.
+  for (const id of ["startStory", "startWithoutHints"]) delete q(id).dataset.tip;
+  q("practiceChoiceNote").hidden = false;
+  q("practiceChoiceNote").textContent = say(
+    "ヒントありは、調査の区切りごとに、見る画面と確認することを短く案内する。ヒントなしは案内を出さない。事件・証跡・復旧の条件・得点は同じ。",
+    "With hints, each stage briefly tells you where to look and what to check. Without hints, there is no guidance. The incident, evidence, recovery conditions and score are the same.",
+  );
+  practicePlay = mountPracticePlay(document, {
+    language,
+    elapsed: () => clock(Math.floor((state.t * TICK_MS) / 1000)),
+    session: () => practiceSession,
+  });
+  offerPracticeStart();
 }
 q("openingRoute").hidden = practiceMode;
 if (!practiceMode) {
@@ -255,7 +275,7 @@ function renderContainment() {
   }
 }
 function renderPracticeGuide() {
-  const guide = practiceGuide(state, language);
+  const guide = practicePlay.hints ? practiceGuide(state, language) : null;
   const terminalButton = q("practiceOpenTerminal");
   terminalButton.hidden = !guide?.showTerminal || q("kitchenHud").hidden;
   q("nextHint").hidden = !guide;
@@ -613,10 +633,30 @@ const incidentCopy = {
     "AWS fixed | Verify recovery",
     "Public access and the running version are fixed. Verify cooling and the kitchen temperature feed.",
   ],
+  "practice-hot": [
+    "冷蔵庫の設定が70℃になっている",
+    "庫内の温度が上がっている。厨房への温度通知も止まっている。",
+    "The refrigerator is set to 70°C",
+    "It is getting warmer inside, and the kitchen receives no temperature notices.",
+  ],
+  "practice-cooled": [
+    "設定が4℃に戻った",
+    "庫内を冷やしているが、原因はまだ残っている。",
+    "The setting is back at 4°C",
+    "It is cooling again, but the cause is still there.",
+  ],
+  "practice-aws": [
+    "AWS側にも変更の記録がある",
+    "冷蔵庫は冷えている途中。最初の温度異常とは別の出来事として残っている。",
+    "Changes are also recorded on the AWS side",
+    "The refrigerator is cooling. These are separate events from the first temperature anomaly.",
+  ],
 };
 function renderVisibleIncident(s) {
   const panel = q("beginnerIncident");
-  const scene = visibleIncident(s, practiceMode);
+  const scene = practiceMode
+    ? practiceIncident(s, practicePlay.awsSeen)
+    : visibleIncident(s, false);
   panel.hidden = scene === null;
   if (scene === null) {
     delete panel.dataset.scene;
@@ -672,6 +712,12 @@ function showHackAlert(was, current) {
   if (!dialog.open) dialog.showModal();
 }
 function renderIncidentBrief(incident) {
+  // In practice the banner is itself a live region in both languages. The
+  // engine's own titles are Japanese only and would be read out as a repeat.
+  if (practiceMode) {
+    tag("brief", "");
+    return;
+  }
   const opening = "ランチ前、冷蔵庫の温度が上がり始めた。食材を守り、営業を続けよう。";
   const message =
     incident.title === opening
@@ -752,7 +798,7 @@ try {
 }
 function launch() {
   if (practiceMode) {
-    void launchPractice();
+    returnToPracticeStart();
     return;
   }
   q("teamChatMessages").dataset.expanded = "false";
@@ -782,7 +828,11 @@ function launch() {
   send("start");
 }
 start.addEventListener("click", launch);
-q("startStory").addEventListener("click", launch);
+q("startStory").addEventListener("click", () => {
+  if (practiceMode) void launchPractice(true);
+  else launch();
+});
+q("startWithoutHints").addEventListener("click", () => void launchPractice(false));
 function openStory() {
   const story = q("openingStory");
   if (!story.open && state.phase === "idle") story.showModal();
@@ -801,6 +851,7 @@ q("playAgain").addEventListener("click", launch);
 function updatePracticeSetpoint(snapshot) {
   if (snapshot.Setpoint !== "4" && snapshot.Setpoint !== "70") return;
   const target = Number(snapshot.Setpoint);
+  if (target === 4) practicePlay.observe("cooled");
   if (target !== state.target) render({ ...state, target, appTarget: target });
 }
 
@@ -825,27 +876,46 @@ async function syncPracticeSetpoint() {
   }
 }
 
-async function launchPractice() {
+function offerPracticeStart() {
+  q("startStory").disabled = false;
+  q("startStory").textContent = say("ヒントありで始める", "Start with hints");
+  q("startWithoutHints").hidden = false;
+}
+
+// Every attempt starts from the choice of mode. Nothing carries over: the guest,
+// notices, guidance, memo and verdicts all belong to one attempt.
+function returnToPracticeStart() {
   if (practiceWork) return;
-  practiceWork = true;
   clearInterval(practiceTimer);
-  const previousSession = practiceSession;
+  practiceStop = practiceSession?.stop();
+  // A failed stop is reported by the next start, which waits for it.
+  practiceStop?.catch(() => undefined);
   practiceSession = undefined;
   if (result.open) result.close();
   resetTerminalPosition();
+  practicePlay.reset();
   render(fresh());
   selectSurface("fridge");
+  offerPracticeStart();
   openStory();
+}
+
+async function launchPractice(withHints) {
+  if (practiceWork) return;
+  practiceWork = true;
   const button = q("startStory");
   button.disabled = true;
   button.textContent = say("環境を立ち上げています…", "Starting the environment…");
+  q("startWithoutHints").hidden = true;
   const startup = showPracticeStartup(document);
   startup.log(
     say("起動を開始", "Startup started"),
     say("演習環境を読み込んでいます", "Loading the exercise"),
   );
   try {
-    await previousSession?.stop();
+    const stopping = practiceStop;
+    practiceStop = undefined;
+    await stopping;
     const entry = practiceConfig.practiceEntry ?? "shared-practice.mjs";
     if (entry !== "shared-practice.mjs" && entry !== "arm64-practice.mjs") {
       throw new Error("Unsupported practice runtime entry");
@@ -861,22 +931,26 @@ async function launchPractice() {
         practiceWork = true;
         try {
           applyPracticeEvidence(await practiceSession.verify());
-        } catch {
-          tag(
-            "practiceEvidence",
-            say("実測を確認できませんでした。", "Could not verify the live reading."),
-          );
+        } catch (error) {
+          console.warn("Could not check the recovery", error);
+          tag("practiceEvidence", practicePlay.unjudged());
         } finally {
           practiceWork = false;
         }
       },
       (message, waiting) => startup.log(message, waiting),
+      (activity) => {
+        practicePlay.observe(activity);
+        if (playing()) renderVisibleIncident(state);
+      },
     );
     if (result.open) result.close();
     render({ ...advanceGame(fresh(), "start"), practice: true, awaitingSample: true });
     const pulse = () => {
-      if (practiceWork || state.phase !== "running") return;
+      // Reading a notice or a hint does not cost game time.
+      if (practiceWork || state.phase !== "running" || practicePlay.paused()) return;
       render(advanceGame(state, "tick"));
+      practicePlay.offerHint();
       // Console visibility must not control the fridge's telemetry clock.
       if (state.t % 3 === 0) void syncPracticeSetpoint();
     };
@@ -884,23 +958,25 @@ async function launchPractice() {
     startup.finish(true);
     cloudVisited = false;
     selectSurface("fridge");
-  } catch {
+    q("fridgeTab").focus({ preventScroll: true });
+    practicePlay.begin(withHints, state.temp.toFixed(1));
+    controls();
+  } catch (error) {
+    console.warn("Could not start the practice environment", error);
     startup.log(
       say("環境を準備できませんでした", "Could not prepare the environment"),
       say("起動できませんでした", "Startup failed"),
     );
     startup.finish(false);
-    button.textContent = say("もう一度試す", "Try again");
+    offerPracticeStart();
   } finally {
-    button.disabled = false;
     practiceWork = false;
   }
 }
 function applyPracticeEvidence(evidence) {
-  const title = evidence.message;
+  const title = practicePlay.report(evidence);
   tag("practiceEvidence", title);
-  if (!evidence.progress) return;
-  const { app, storage, permissions, service } = evidence.progress;
+  const { app, storage, permissions, kitchen, service } = evidence.progress;
   const appPolicy = app ? "restricted" : "legacy";
   const opsPolicy = permissions ? "scoped" : "exception";
   const next = {
@@ -910,11 +986,11 @@ function applyPracticeEvidence(evidence) {
     appPolicy: app === null ? state.appPolicy : appPolicy,
     opsPolicy: permissions === null ? state.opsPolicy : opsPolicy,
     bucketPrivate: storage ?? state.bucketPrivate,
-    awaitingSample: app !== true,
+    awaitingSample: kitchen !== true,
     verified: service === true,
     practiceEvidenceChecked: true,
     practiceReadbacks: [app, storage, permissions, service],
-    sample: app === true ? { temp: evidence.sample, t: state.t } : state.sample,
+    sample: kitchen === true ? { temp: evidence.sample, t: state.t } : state.sample,
     incident: { title, kind: service ? "good" : "info" },
   };
   if (service && next.stock >= 3) {
@@ -1573,6 +1649,7 @@ function runCommand(raw, replace = false) {
 }
 function showResult(s) {
   toolOverlay?.close();
+  if (practiceMode) practicePlay.finish();
   const info = roundSummary(s);
   if (!info) return;
   tag("roundResultTitle", info.title);

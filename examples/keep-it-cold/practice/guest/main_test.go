@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -28,28 +29,51 @@ func TestDispatchAndIsolation(t *testing.T) {
 	}
 }
 
-func TestDeployRequiresPinnedSourceAndRevision(t *testing.T) {
+func TestDeployAcceptsAnyBoundedSourceForTheCurrentRevision(t *testing.T) {
 	initial, err := os.ReadFile("seed/controller.py")
 	if err != nil {
 		t.Fatal(err)
 	}
-	repaired := strings.Replace(string(initial), "    # query = (\"SELECT name, quantity FROM stock WHERE name = ?\", (name,))\n", "    query = (\"SELECT name, quantity FROM stock WHERE name = ?\", (name,))\n", 1)
-	for _, s := range []string{string(initial), repaired} {
+	for _, s := range []string{
+		string(initial),
+		strings.TrimRight(string(initial), "\n"),
+		"def handler(event, context):\n    return {\"ok\": True}\n",
+		"def handler(:\n",
+		strings.Repeat("#", maxSource),
+	} {
 		method, path, body, err := operationRequest(operation{Kind: "replace-source", Revision: "r-1", Source: s})
-		if err != nil || method != "PUT" || path != sourcePath || !bytes.Contains(body, []byte(`"RevisionId":"r-1"`)) {
-			t.Fatal("valid revision did not map")
+		var sent struct{ Source, RevisionId string }
+		if err != nil || method != "PUT" || path != sourcePath || json.Unmarshal(body, &sent) != nil ||
+			sent.Source != s || sent.RevisionId != "r-1" {
+			t.Fatal("the exact source and revision must reach the function")
 		}
 	}
 	for _, o := range []operation{
-		{Kind: "replace-source", Revision: "r-1", Source: repaired + "\n"},
-		{Kind: "replace-source", Source: repaired},
-		{Kind: "replace-source", Revision: "?q=1", Source: repaired},
+		{Kind: "replace-source", Revision: "r-1", Source: strings.Repeat("#", maxSource+1)},
+		{Kind: "replace-source", Revision: "r-1", Source: " \n"},
+		{Kind: "replace-source", Revision: "r-1", Source: "# \xff"},
+		{Kind: "replace-source", Source: string(initial)},
+		{Kind: "replace-source", Revision: "?q=1", Source: string(initial)},
 		{Kind: "source", Source: "unneeded"},
 		{Kind: "invoke"},
 	} {
 		if _, _, _, err := operationRequest(o); err == nil {
 			t.Fatalf("unbounded operation %s", o.Kind)
 		}
+	}
+}
+
+func TestOperationCarriesAFullyEscapedSource(t *testing.T) {
+	source := strings.Repeat("\x01", maxSource)
+	data, err := json.Marshal(operation{Kind: "replace-source", Revision: strings.Repeat("r", 128), Source: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, err := decodeOperation(bytes.NewReader(data)); err != nil || o.Source != source {
+		t.Fatalf("a source within the limit was refused at %d bytes: %v", len(data), err)
+	}
+	if _, err := decodeOperation(strings.NewReader("{\"kind\":\"replace-source\",\"revision\":\"r\",\"source\":\"\xff\"}")); err == nil {
+		t.Fatal("broken UTF-8 must not be saved as different code")
 	}
 }
 

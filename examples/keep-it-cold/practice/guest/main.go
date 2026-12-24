@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/consolesession"
 	"github.com/susumutomita/TenkaCloud/examples/keep-it-cold/practice/guest/internal/exerciselogs"
@@ -23,10 +22,10 @@ const (
 	functionName = "keep-it-cold-controller"
 	functions    = "/2015-03-31/functions"
 	sourcePath   = "/_simulator/v1/lambda/" + functionName + "/source"
-	maxMessage   = 16 << 10
-	maxResponse  = 128 << 10
-	starterHash  = "1e7bb49adc3d6d8fe2a812e5472cf310575d3b820cbf26c8b5843944ee13543b"
-	repairedHash = "77161830c923fa2dc4824ecb347926bab4bdf6332bfdf5eeb4681a58ad02d5c5"
+	maxSource    = 16 << 10
+	// JSON may escape one source byte as six. The decoded source is bounded separately.
+	maxMessage  = 6*maxSource + 1<<10
+	maxResponse = 128 << 10
 )
 
 var revision = regexp.MustCompile("^[A-Za-z0-9_-]{1,128}$")
@@ -51,12 +50,12 @@ func operationRequest(o operation) (string, string, []byte, error) {
 		return "", "", nil, errOperation
 	}
 	switch o.Kind {
-	case "log-groups", "log-streams", "log-app", "log-changes":
+	case "log-groups", "log-streams", "log-app", "log-changes", "log-trail", "trail-events":
 		if o.Revision != "" || o.Source != "" {
 			return "", "", nil, errOperation
 		}
 		return http.MethodPost, "/", nil, nil
-	case "list", "configuration", "source", "recovery-snapshot", "device-setpoint", "defense-readback":
+	case "list", "configuration", "source", "recovery-snapshot", "device-setpoint", "defense-readback", "evidence-snapshot":
 		if o.Revision != "" || o.Source != "" {
 			return "", "", nil, errOperation
 		}
@@ -69,9 +68,9 @@ func operationRequest(o operation) (string, string, []byte, error) {
 			return http.MethodGet, sourcePath, nil, nil
 		}
 	case "replace-source":
-		hash := sha256.Sum256([]byte(o.Source))
-		if len(o.Source) > maxMessage || !revision.MatchString(o.Revision) ||
-			!allowedSource(hex.EncodeToString(hash[:])) {
+		// Saving code and grading it are separate steps. Like Lambda, accept any
+		// source of the supported format, including code that will not work.
+		if !validSource(o.Source) || !revision.MatchString(o.Revision) {
 			return "", "", nil, errOperation
 		}
 		body, err := json.Marshal(map[string]string{"Source": o.Source, "RevisionId": o.Revision})
@@ -81,13 +80,14 @@ func operationRequest(o operation) (string, string, []byte, error) {
 	}
 }
 
-func allowedSource(hash string) bool {
-	return hash == starterHash || hash == repairedHash
+func validSource(source string) bool {
+	return len(source) <= maxSource && utf8.ValidString(source) && strings.TrimSpace(source) != ""
 }
 
 func decodeOperation(reader io.Reader) (operation, error) {
 	data, err := io.ReadAll(io.LimitReader(reader, maxMessage+1))
-	if err != nil || len(data) > maxMessage {
+	// The decoder would replace broken UTF-8, and so save code nobody wrote.
+	if err != nil || len(data) > maxMessage || !utf8.Valid(data) {
 		return operation{}, errOperation
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -139,6 +139,12 @@ func perform(o operation, client *http.Client, token string) (int, []byte, error
 		}
 		return defenseReadback(client, token)
 	}
+	if o.Kind == "evidence-snapshot" {
+		if _, _, _, err := operationRequest(o); err != nil {
+			return 400, nil, err
+		}
+		return evidenceSnapshot(client, token, "")
+	}
 	if o.Kind == "device-setpoint" {
 		if _, _, _, err := operationRequest(o); err != nil {
 			return 400, nil, err
@@ -185,7 +191,11 @@ func perform(o operation, client *http.Client, token string) (int, []byte, error
 		}
 	}
 	if o.Kind == "replace-source" && res.StatusCode == 200 {
-		if err := (exerciselogs.Log{Client: client, Token: token}).Record(o.Kind); err != nil {
+		var saved struct{ RevisionId string }
+		// A trail without the revision is still true, so keep the event.
+		_ = json.Unmarshal(data, &saved)
+		change := exerciselogs.Change{Action: o.Kind, Revision: saved.RevisionId}
+		if err := (exerciselogs.Log{Client: client, Token: token}).Record(change); err != nil {
 			// The deployed revision has already changed. A retry would be misleading.
 			_, _ = os.Stderr.WriteString("Lambda saved; exercise log delivery failed.\n")
 		}
@@ -249,13 +259,23 @@ func main() {
 		// refuses every mutating operation and does not take a URL or token.
 		kind := os.Args[2]
 		switch kind {
-		case "device-setpoint", "recovery-snapshot", "defense-readback":
+		case "device-setpoint", "recovery-snapshot", "defense-readback", "evidence-snapshot":
 		default:
 			os.Exit(2)
 		}
 		token := func() (string, error) {
 			auth, err := os.ReadFile("/home/simhost/server-token")
 			return strings.TrimSpace(string(auth)), err
+		}
+		if kind == "evidence-snapshot" {
+			// Its logs live in the ARM64 edition's Region.
+			auth, err := token()
+			if err != nil {
+				os.Exit(2)
+			}
+			status, body, _ := evidenceSnapshot(client, auth, exerciselogs.ARM64Region)
+			_ = json.NewEncoder(os.Stdout).Encode(reply{status, body})
+			return
 		}
 		operation, err := json.Marshal(operation{Kind: kind})
 		if err != nil {

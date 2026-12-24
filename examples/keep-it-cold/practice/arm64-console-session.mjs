@@ -119,7 +119,7 @@ export function bindArm64ConsoleSession(process, { signal } = {}) {
     status: () => request("status"),
     signOut: () => request("sign-out"),
     readLogs(kind) {
-      const key = { "log-groups": "logGroups", "log-streams": "logStreams", "log-app": "events", "log-changes": "events" };
+      const key = { "log-groups": "logGroups", "log-streams": "logStreams", "log-app": "events", "log-changes": "events", "log-trail": "events" };
       if (!Object.hasOwn(key, kind)) return Promise.reject(new TypeError("Unknown console log read"));
       return request(kind, key[kind]);
     },

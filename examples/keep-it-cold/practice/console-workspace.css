@@ -10,6 +10,16 @@
 	margin: 0.65rem 1rem;
 }
 
+.practice-console-workspace .practice-event-record {
+	max-width: 100%;
+	margin: 0;
+	padding: 0.75rem;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	font-size: 0.8rem;
+	background: #f2f5f8;
+}
+
 /* Standalone styles adapt to viewport width; the embedded console can be narrower. */
 @container (max-width: 850px) {
 	.practice-console-workspace .console-home-grid {

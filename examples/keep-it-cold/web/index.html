@@ -25,7 +25,9 @@
      <ol class="opening-steps"><li id="openingRouteApp">📱 店員が管理アプリで設定温度を変える</li><li id="openingRouteCloud">☁️ AWSがその指示を冷蔵庫に届ける</li><li id="openingRouteFridge">🧊 冷蔵庫が設定に合わせて冷やす</li></ol>
      <small id="openingRouteGoal">まず冷やし、次に設定がまた変えられないようにする。</small>
     </div>
+    <p id="practiceChoiceNote" class="practice-choice-note" hidden></p>
     <button id="startStory" class="primary" type="button" autofocus data-tip="演習を始めて、冷蔵庫の様子を見に行きます。">冷蔵庫を見に行く</button>
+    <button id="startWithoutHints" type="button" hidden data-tip="案内なしで演習を始めます。">ヒントなしで始める</button>
     <button id="closeStory" type="button" data-tip="説明を閉じます。">閉じる</button>
     <div id="practiceStartup" class="practice-startup" hidden>
      <div class="practice-startup-status">
@@ -45,7 +47,16 @@
   <header><strong aria-hidden="true">!</strong><h2 id="hackAlertTitle"></h2></header>
   <p id="hackAlertDetail"></p>
   <p id="hackAlertRoute" class="hack-alert-route"></p>
+  <div id="hackAlertGuide" class="practice-guide" hidden></div>
   <form method="dialog"><button id="ackHackAlert" class="primary" data-tip="案内を閉じて演習の時間を再開します。" autofocus>続ける</button></form>
+ </dialog>
+ <dialog id="practiceHint" class="practice-hint" aria-labelledby="practiceHintTitle" aria-describedby="practiceHintRows">
+  <p id="practiceHintStage" class="eyebrow"></p>
+  <h2 id="practiceHintTitle"></h2>
+  <dl id="practiceHintRows" class="practice-guide-rows"></dl>
+  <button type="button" id="practiceHintDeeper" data-tip="この段階の、もう一段くわしい説明を開閉します。" aria-expanded="false" aria-controls="practiceHintDeeperText"></button>
+  <p id="practiceHintDeeperText" hidden></p>
+  <form method="dialog"><button type="button" id="practiceHintBack" data-tip="前の段階の案内を見ます。"></button><button type="button" id="practiceHintNext" data-tip="次の段階の案内を見ます。"></button><button id="practiceHintClose" class="primary" data-tip="ヒントを閉じて演習の時間を再開します。" autofocus></button></form>
  </dialog>
  <aside id="beginnerIncident" class="beginner-incident" hidden>
   <div class="incident-focus">
@@ -88,6 +99,7 @@
   <button type="button" id="practiceOpenTerminal" class="primary fridge-cool" hidden data-tip="冷蔵庫を操作する演習用Linuxを開きます。">ターミナルで冷蔵庫を操作</button>
  </section>
  <p id="nextHint" class="next-hint" role="status" hidden><span class="next-hint-label">次にやること</span><span class="next-hint-body"><span id="nextHintText"></span><small id="nextHintWhy"></small></span></p>
+ <section id="practiceDesk" class="practice-desk" hidden><button type="button" id="openPracticeHint" data-tip="いまの段階の案内をもう一度開きます。" hidden></button></section>
  <div id="playDeck" class="play-deck" hidden>
   <div id="surfaceTabs" class="surface-tabs" role="tablist" aria-label="競技画面">
    <button id="fridgeTab" data-surface="fridge" type="button" role="tab" aria-controls="kitchenHud" aria-selected="true" data-tip="冷蔵庫の様子と、食材・売上への影響を見ます。"><svg class="tc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="2" width="8" height="12" rx="1.5"/><path d="M4 7h8M6.5 4.5v1M6.5 9v2"/></svg> 冷蔵庫</button>
@@ -97,6 +109,7 @@
    <section id="kitchenHud" class="kitchen" role="tabpanel" aria-labelledby="fridgeTab">
     <h2 id="kitchen-title" class="visually-hidden">厨房</h2>
     <div id="practiceRecoveryActions" class="practice-recovery-actions" hidden></div>
+    <div id="practiceRecoveryRows" class="practice-recovery-rows" hidden></div>
     <div class="kitchen-display">
      <div class="fridge-hud">
       <canvas id="world" aria-hidden="true"></canvas><canvas id="streams" hidden aria-hidden="true"></canvas>
@@ -238,6 +251,7 @@
    <p class="debrief-takeaway"><strong>4℃に戻すのは応急処置。</strong> アプリを直すだけでなく、S3の公開をブロックし、流出したIAMアクセスキーを無効にするまでが再発防止です。</p>
   </section>
   <ul id="roundChecks"></ul>
+  <section id="practiceDebrief" class="round-debrief" hidden></section>
   <p id="practiceNext" class="outcome-next" hidden></p>
   <div class="outcome-actions"><a id="openPractice" class="outcome-share" hidden>実践モードへ</a><a id="shareFridgeResult" class="outcome-share" target="_blank" rel="noopener noreferrer">Xで共有</a><form method="dialog"><button id="viewGameBoard" type="submit">盤面を見る</button></form><button id="playAgain" class="primary" type="button" data-tip="最初からもう一度遊びます。">もう一度遊ぶ</button></div>
  </dialog>

@@ -93,12 +93,16 @@ test("the runtime reports only fixed, recognised startup milestones", () => {
 });
 
 test("the retry dialog opens before the previous terminal is removed", () => {
-  const launch = app.slice(app.indexOf("async function launchPractice()"), app.indexOf("function applyPracticeEvidence"));
-  assert.ok(launch.indexOf("openStory();") > launch.indexOf("if (result.open) result.close();"));
-  assert.ok(launch.indexOf("openStory();") < launch.indexOf("await previousSession?.stop();"));
-  assert.ok(launch.indexOf("practiceSession = undefined;") < launch.indexOf("await previousSession?.stop();"));
-  assert.ok(launch.indexOf("render(fresh());") < launch.indexOf("await previousSession?.stop();"));
-  assert.match(launch, /catch\s*\{[\s\S]+?startup\.finish\(false\)/);
+  const retry = app.slice(app.indexOf("function returnToPracticeStart()"), app.indexOf("async function launchPractice("));
+  assert.ok(retry.indexOf("openStory();") > retry.indexOf("if (result.open) result.close();"));
+  assert.ok(retry.indexOf("practiceSession = undefined;") < retry.indexOf("render(fresh());"));
+  assert.ok(retry.indexOf("render(fresh());") < retry.indexOf("openStory();"));
+  // The dialog does not wait for the old guest. The next start does.
+  assert.doesNotMatch(retry, /await/);
+  const launch = app.slice(app.indexOf("async function launchPractice("), app.indexOf("function applyPracticeEvidence"));
+  assert.ok(launch.indexOf("await stopping;") !== -1);
+  assert.ok(launch.indexOf("await stopping;") < launch.indexOf("await runtime.startSharedPractice("));
+  assert.match(launch, /catch\s*\(error\)\s*\{[\s\S]+?startup\.finish\(false\)/);
 });
 
 test("the recovery action belongs to the fridge panel, not the embedded console", () => {

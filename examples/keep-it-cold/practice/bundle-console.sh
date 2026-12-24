@@ -39,13 +39,14 @@ cd "$root/tools/console"
 tmp=$(mktemp -d ./.practice-console.XXXXXX)
 
 # Leave the pinned checkout untouched. The copied graph only adds integration
-# options for the canonical Home, inline Lambda editor read-only Logs and the S3 exercise workspace.
+# options for the canonical Home, inline Lambda editor, read-only Logs, the event history and the S3 exercise workspace.
 cp -R src "$tmp/src"
 mkdir "$tmp/entry"
 cp "$src/console-entry.jsx" "$src/console-contract.mjs" "$src/console-mailbox.mjs" "$src/console-workspace.css" "$tmp/entry/"
 (cd "$tmp" && patch -s -F 0 -p1 < "$src/build/embedded-console.patch" &&
   patch -s -F 0 -p1 < "$src/build/embedded-logs.patch" &&
-  patch -s -F 0 -p1 < "$src/build/embedded-reference.patch")
+  patch -s -F 0 -p1 < "$src/build/embedded-reference.patch" &&
+  patch -s -F 0 -p1 < "$src/build/embedded-trail.patch")
 ./node_modules/.bin/esbuild "$tmp/entry/console-entry.jsx" --bundle --format=esm --target=es2022 --minify \
   --legal-comments=external --loader:.woff2=file --outfile="$out/console-ui.js"
 
@@ -60,10 +61,10 @@ cp "$tmp/tools/guest-seed" "$tmp/tools/console-op-386" "$tmp/tools/starter-contr
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -czf \
   "$out/console-integration-source.tar.gz" -C "$src" -- \
   README.md bundle-console.sh console-entry.jsx console-workspace.css \
-  console-contract.mjs console-mailbox.mjs build/embedded-console.patch build/embedded-logs.patch build/embedded-reference.patch \
+  console-contract.mjs console-mailbox.mjs build/embedded-console.patch build/embedded-logs.patch build/embedded-reference.patch build/embedded-trail.patch \
   build/build-guest-tools.sh build/logging-guest.sha256 \
-  guest/go.mod guest/main.go guest/mailbox.go guest/recovery.go guest/defense_readback.go guest/access_key_readback.go guest/iam_access.go guest/storage.go \
-  guest/seed/main.go guest/seed/controller.py guest/health/main.go guest/internal/exerciselogs/logs.go \
+  guest/go.mod guest/main.go guest/mailbox.go guest/recovery.go guest/defense_readback.go guest/access_key_readback.go guest/iam_access.go guest/storage.go guest/evidence.go \
+  guest/seed/main.go guest/seed/controller.py guest/health/main.go guest/internal/exerciselogs/logs.go guest/internal/exerciselogs/trail.go \
   guest/internal/incidentevidence/evidence.go \
   guest/internal/consolesession/bootstrap.go guest/internal/consolesession/participant_policy.go \
   guest/internal/consolesession/session.go guest/internal/consolesession/storage.go \

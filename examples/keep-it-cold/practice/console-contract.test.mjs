@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { consoleOperation, functionName, practiceBucket } from "./console-contract.mjs";
+import { consoleOperation, functionName, lookupEventsTarget, practiceBucket } from "./console-contract.mjs";
 
 const functions = "/2015-03-31/functions";
 const source = `/_simulator/v1/lambda/${functionName}/source`;
@@ -61,6 +61,17 @@ test("rejects extra fields, oversized or malformed input, and absent revisions",
     assert.throws(() => consoleOperation(source, { method: "PUT", body }));
   }
 });
+test("the size limit applies to the code, not to its JSON escapes", () => {
+  const deploy = (Source, say) => consoleOperation(source, {
+    method: "PUT", body: JSON.stringify({ Source, RevisionId: "r" }),
+  }, say);
+  const largest = '"'.repeat(16 * 1024 - 1);
+  assert.equal(deploy(largest).source, `${largest}\n`);
+  for (const refused of [`${largest}"`, "", "\n \n", "# \ud800"]) {
+    assert.throws(() => deploy(refused, (_ja, en) => en), /^TypeError: Not deployed\./);
+    assert.throws(() => deploy(refused), /^TypeError: デプロイされませんでした。/);
+  }
+});
 
 const group = "/tenkacloud/keep-it-cold";
 const api = (target, data, path = "/", region = "ap-northeast-1") =>
@@ -75,7 +86,7 @@ const api = (target, data, path = "/", region = "ap-northeast-1") =>
     body: JSON.stringify(data),
   });
 const app = { logGroupName: group, logStreamName: "app.log", startFromHead: false, limit: 100 };
-test("CloudWatch requests map to exactly four fixed reads", () => {
+test("CloudWatch requests map to exactly five fixed reads", () => {
   assert.deepEqual(api("DescribeLogGroups", { limit: 50 }), { kind: "log-groups" });
   assert.deepEqual(api("DescribeLogStreams", { logGroupName: group, limit: 50 }), {
     kind: "log-streams",
@@ -84,6 +95,26 @@ test("CloudWatch requests map to exactly four fixed reads", () => {
   assert.deepEqual(api("GetLogEvents", { ...app, logStreamName: "aws-changes.log" }), {
     kind: "log-changes",
   });
+  assert.deepEqual(api("GetLogEvents", { ...app, logStreamName: "cloudtrail-events.log" }), {
+    kind: "log-trail",
+  });
+});
+test("the event history is one fixed read that carries no filter, cursor or write", () => {
+  const headers = {
+    "X-Simulator-Service": "cloudtrail", "X-Simulator-Region": "ap-northeast-1",
+    "X-Amz-Target": lookupEventsTarget, "Content-Type": "application/x-amz-json-1.1",
+  };
+  const lookup = (change = {}, body = "{}", path = "/") =>
+    consoleOperation(path, { method: "POST", headers: { ...headers, ...change }, body });
+  assert.deepEqual(lookup(), { kind: "trail-events" });
+  assert.deepEqual(consoleOperation("/practice/evidence-snapshot"), { kind: "evidence-snapshot" });
+  assert.throws(() => lookup({}, '{"NextToken":"older-events"}'));
+  assert.throws(() => lookup({}, '{"LookupAttributes":[]}'));
+  assert.throws(() => lookup({ "X-Simulator-Region": "us-east-1" }));
+  assert.throws(() => lookup({ "X-Amz-Target": lookupEventsTarget.replace("LookupEvents", "StopLogging") }));
+  assert.throws(() => lookup({ "X-Simulator-Service": "logs" }));
+  assert.throws(() => lookup({}, "{}", "/other"));
+  assert.throws(() => consoleOperation("/practice/evidence-snapshot", { method: "PUT", body: "{}" }));
 });
 test("CloudWatch cannot send arbitrary resources, cursors, URLs or writes", () => {
   for (const data of [

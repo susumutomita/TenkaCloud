@@ -2,10 +2,41 @@
 
 Practice uses the same kitchen, timer, temperature, and AWS/terminal panels as the guided exercise. The terminal runs inside a browser-local Linux guest. The AWS panel connects only to a loopback TenkaCloud Simulator in that guest. It does not use an AWS account, real credentials, or the participant's host shell.
 
-The terminal contains the start-of-incident copy of the controller at `app/index.py` and the exercise logs under `logs/`. Changes are made in the Lambda console, and recovery checks the current revision, the maintained 4°C setpoint, the forwarded measurement, a successful parameterized inventory lookup, and native defensive settings. The starter refuses inventory searches after the recorded incident. The commented repair binds the search term separately to SQLite; it never executes a vulnerable query. The incident record contains only the ID of an inert key listed by the local IAM simulator. Recovery requires that exact key to be inactive as well as all four S3 public-access blocks. This does not recreate the compromise or use any signing credentials.
+The terminal contains the start-of-incident copy of the controller at `app/index.py` and the exercise logs under `logs/`. Changes are made in the Lambda console, and recovery checks the behavior of the current revision, the maintained 4°C setpoint, the forwarded measurement, and native defensive settings. The starter refuses inventory searches after the recorded incident. The commented repair binds the search term separately to SQLite; it never executes a vulnerable query. The incident record contains only the ID of an inert key listed by the local IAM simulator. Recovery requires that exact key to be inactive as well as all four S3 public-access blocks. This does not recreate the compromise or use any signing credentials.
+
+Saving code and judging it are separate steps. The Lambda editor deploys any
+non-empty UTF-8 source of at most 16 KiB for the current revision, including code
+that does not work. A refused deployment says "Not deployed" and why: a newer
+revision exists, or the format or size is not accepted. The behavior the function
+must keep is written at the top of `guest/seed/controller.py`, which the player
+reads in the editor and in `app/index.py`. The recovery check never compares the
+text of the code. It runs the saved revision in one Python process under controlled
+settings and looks at each result: varying valid readings are forwarded, readings
+outside the specification are refused, 70°C and maintenance mode are not reported as
+ready, known items are found and unknown names are not. One more reading uses the
+live settings and becomes the kitchen notice. Printed text and a fixed success
+response do not pass. The interpreter sees only read-only files inside the page and
+the two SSM values. It has no network, host file or credential access. Exceptions, code that ends the
+process, more than 10 seconds and too much output are failures of the function. A
+runtime that could not start is reported as not verified instead.
+
+Every attempt starts with a choice: with hints or without hints. Both use the same
+incident, evidence, recovery conditions and score. With hints, short guidance opens
+once at each stage (first response, changes on the AWS side, containment, recovery).
+It waits while the player types and can be reopened. The recovery check then lists
+each item as done, not done or not verified. Without hints there is no guidance, and
+the verdict is only "not cleared" or "could not be judged". The clock stops while the
+first notice or a hint is open. A retry returns to the choice and starts a new guest,
+so nothing carries over.
+
+The case memo is optional. Its text and evidence copies stay in the page's memory.
+They are not stored, sent or scored. An evidence copy is one read-only request for the
+function revision, settings, S3 flags, access key states, logs and event history. A
+part that cannot be read is shown as unreadable, not as empty. After the exercise, the
+debrief builds its timeline from the recorded events and a final read of the state.
 
 The browser panel opens the canonical TenkaCloud Simulator Home and service navigation,
-not a separate menu. Its services are Lambda, S3, IAM users and CloudWatch (Logs only).
+not a separate menu. Its services are Lambda, S3, IAM users, CloudWatch (Logs only) and CloudTrail (event history only).
 Home does not call the guest. The Lambda page and any pending reads or unsaved edits
 are kept when returning to Home. In S3, select the exercise bucket, open
 **Permissions**, then edit and save **Block public access (bucket settings)** using
@@ -13,19 +44,32 @@ the standard confirmation. The pinned Simulator panel reads and saves the same
 bucket configuration that recovery checks. Only the fixed exercise bucket is
 visible. Open `incident-report.txt` in Objects to see the IAM user and key ID. In IAM, open **Users** and inspect **Security credentials** for that user. Deactivate the exact key named in the report. The exercise does not expose arbitrary S3 objects or IAM API actions through the console bridge.
 
-In **CloudWatch**, open `/tenkacloud/keep-it-cold`, then `app.log` or
-`aws-changes.log`. Refresh to read the newest 100 events from the same guest.
-The two files under `logs/` also receive these events. Initial messages describe
+In **CloudWatch**, open `/tenkacloud/keep-it-cold`, then `app.log`,
+`aws-changes.log` or `cloudtrail-events.log`. Refresh to read the newest events from the same guest.
+The three files under `logs/` also receive these events. Initial messages describe
 the exercise fixture. Later events record successful setpoint changes, Lambda
 source saves, storage and role changes, and reopening. These are explicit
 exercise events, not automatic Lambda execution logs. No shell input, function
 source, or tokens are logged. The browser has no log write or delete operation.
+
+**CloudTrail** shows the event history: the newest 50 records of `cloudtrail-events.log`
+in the shape of a `LookupEvents` response. The records are synthetic. They start with a
+routine deployment, the bucket setting that was turned off, the function update and the
+setpoint change made with the exposed key, and a routine change made with the same
+user's other key. After that, only the player's own changes are added: cooling, S3
+settings, access key status, function code and reopening. Addresses come from the ranges
+reserved for documentation, and parameter values are hidden. Reading an S3 object is a
+data event and is not recorded, so the exercise never claims that the report file was or
+was not read. A failed read is shown as an error, never as an empty history. The ARM64
+edition stores the starting records, but its stock console has no event history page and
+changes made there or with the AWS CLI are not added.
 
 To rebuild the browser UI, use Go 1.26.3 and install the lockfile dependencies in the exact pinned
 Simulator checkout's `tools/console`, then run `./bundle-console.sh SIMULATOR_CHECKOUT OUTPUT_DIR`.
 The integration overlay in `build/embedded-console.patch` removes the unavailable
 standalone API reference in embedded mode and keeps language changes inside the panel.
 The `build/embedded-logs.patch` overlay limits the Logs view to read-only actions.
+The `build/embedded-trail.patch` overlay lists CloudTrail for the exercise's own event history page.
 The Simulator checkout itself stays unchanged. Validate the resulting UI and navigation
 with `node build/check-console-workspace.cjs OUTPUT_DIR` using TenkaCloud's dependency install.
 The pinned release already supplies the exact upstream source and lockfile.
@@ -37,7 +81,9 @@ after validating updated binaries with `build/check-practice-guest.mjs`. The Lam
 standard single Deploy action; ZIP upload is not supported in this exercise.
 The Test tab runs the saved training handler against a read-only snapshot in the
 browser Worker. It does not change the kitchen, publish a measurement, or save
-logs. Deployment and response classification are separate from scoring.
+logs. An exception is shown as a failed execution with `errorType` and
+`errorMessage`, and the optional log tail shows what the function printed.
+Deployment and response classification are separate from scoring.
 
 ## Production Pages input
 

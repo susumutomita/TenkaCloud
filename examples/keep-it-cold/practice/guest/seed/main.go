@@ -103,7 +103,7 @@ func main() {
 	if len(os.Args) == 2 {
 		// Only the successful actions return normally; unsupported or failed requests exit.
 		defer func() {
-			if err := logs.Record(os.Args[1]); err != nil {
+			if err := logs.Record(exerciselogs.Change{Action: os.Args[1]}); err != nil {
 				fmt.Fprintln(os.Stderr, "Exercise change saved; log delivery failed.")
 			}
 		}()
@@ -141,7 +141,7 @@ func main() {
 		return c.ID
 	}
 	incidentID := createKey()
-	createKey() // A second key must not satisfy incident recovery.
+	routineID := createKey() // A second key must not satisfy incident recovery.
 	if err := os.WriteFile(incidentevidence.RecordPath, []byte(incidentID), 0o600); err != nil {
 		os.Exit(8)
 	}
@@ -185,14 +185,16 @@ func main() {
 	}
 	send("POST", "/2015-03-31/functions", "", map[string]any{"FunctionName": "keep-it-cold-controller", "Runtime": "python3.12", "Handler": "index.handler", "Role": nativeRole.ARN, "Timeout": 30, "Environment": map[string]any{"Variables": map[string]string{"SETPOINT_PARAMETER": setpoint, "MODE_PARAMETER": mode}}, "Code": map[string]any{"ZipFile": payload.Bytes()}}, 201)
 	var savedFunction struct {
-		Role string `json:"Role"`
+		Role     string `json:"Role"`
+		Revision string `json:"RevisionId"`
 	}
 	config := wire("lambda", "GET", "/2015-03-31/functions/keep-it-cold-controller/configuration", "application/json", "", 200)
 	if json.Unmarshal(config, &savedFunction) != nil || savedFunction.Role != nativeRole.ARN {
 		fmt.Fprintln(os.Stderr, "The saved Lambda does not reference the native IAM execution role.")
 		os.Exit(8)
 	}
-	if err := logs.Initialize(); err != nil {
+	seed := exerciselogs.Seed{IncidentKey: incidentID, RoutineKey: routineID, Revision: savedFunction.Revision}
+	if err := logs.Initialize(seed); err != nil {
 		fmt.Fprintln(os.Stderr, "Exercise log initialization failed.")
 		os.Exit(9)
 	}

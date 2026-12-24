@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { prepareArm64Readbacks } from "./arm64-readback.mjs";
+import { runCases } from "./recovery-handler.fixture.mjs";
 
 test("the shared grader reads actual snapshot and defense fields via the dedicated read-only operator", async () => {
   const events = [];
@@ -15,13 +16,8 @@ test("the shared grader reads actual snapshot and defense fields via the dedicat
     },
   });
   assert.equal((await reader.readSetpoint()).Setpoint, "4");
-  const result = await reader.verify(async (_, { operation, name, sampleC }) => {
-    if (operation === "search-inventory") return { revision: "restored", outcome: { ok: true, item: { name, quantity: 3 } } };
-    const outcome = sampleC === undefined ? { ok: false } :
-      { ok: true, setpointC: 4, simulatedSampleC: sampleC, readyForKitchenService: true };
-    return { revision: "restored", outcome };
-  });
-  assert.deepEqual(result.progress, { app: true, storage: true, permissions: true, service: true });
+  const result = await reader.verify(runCases());
+  assert.deepEqual(result.progress, { app: true, storage: true, permissions: true, kitchen: true, service: true });
   assert.deepEqual(events.slice(1).map(([, args, user]) => [args[1], user]), [
     ["device-setpoint", "simhost"], ["recovery-snapshot", "simhost"],
     ["defense-readback", "simhost"], ["recovery-snapshot", "simhost"],

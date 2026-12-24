@@ -17,6 +17,7 @@ const english = {
   "#reopenStory": "Read the mission",
   "#openingTitle": "Stop the fridge hack!",
   "#startStory": "Check the refrigerator",
+  "#startWithoutHints": "Start without hints",
   ".fridge-current .tc-icon-label": "Current temperature",
   ".fridge-setting .tc-icon-label": "Target temperature",
   "#sendCold": "Set the refrigerator to 4°C",
@@ -75,6 +76,11 @@ const english = {
 
 const attributes = {
   "#ackHackAlert": ["data-tip", "Close the alert and resume the timer."],
+  "#practiceHintDeeper": ["data-tip", "Show or hide more detail for this stage."],
+  "#practiceHintBack": ["data-tip", "See the guidance for the previous stage."],
+  "#practiceHintNext": ["data-tip", "See the guidance for the next stage."],
+  "#practiceHintClose": ["data-tip", "Close the hint and resume the timer."],
+  "#openPracticeHint": ["data-tip", "Open the guidance for the current stage again."],
   "#sendCold": [
     "data-tip",
     "Reset the fridge to 4\u00b0C. This starts cooling but doesn't fix the cause.",
@@ -119,6 +125,7 @@ const attributes = {
   ],
   "#awsTab": ["data-tip", "Open the simulated AWS console."],
   "#startStory": ["data-tip", "Start the exercise and check the refrigerator."],
+  "#startWithoutHints": ["data-tip", "Start the exercise without guidance."],
   "#reopenStory": ["data-tip", "Read the mission and current situation."],
   "#start": ["data-tip", "Restart the exercise."],
   "#closeStory": ["data-tip", "Close the mission description."],

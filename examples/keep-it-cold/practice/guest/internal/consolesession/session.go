@@ -240,7 +240,7 @@ func serve(input io.Reader, output io.Writer, expected string, credential func()
 
 func isLogRead(kind string) bool {
 	switch kind {
-	case "log-groups", "log-streams", "log-app", "log-changes":
+	case "log-groups", "log-streams", "log-app", "log-changes", "log-trail":
 		return true
 	}
 	return false

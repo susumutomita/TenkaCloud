@@ -1,4 +1,27 @@
-"""Training fridge controller: process telemetry and read kitchen inventory."""
+"""冷蔵庫コントローラー（演習用） / Training fridge controller.
+
+この関数が守る仕様。書き方は自由で、復旧の確認ではコードの文面ではなく動作を調べる。
+What this function must do. Write it any way you like: the recovery check runs
+it and looks at the behavior, not at the text of the code.
+
+1. 温度 / Temperature: {"operation": "read-temperature", "sampleC": 4}
+   - sampleC は 0 から 8 までの整数。 / sampleC is an integer from 0 to 8.
+   - 設定温度 SETPOINT_PARAMETER と運用モード MODE_PARAMETER は、呼び出しのたびに SSM から読む。
+     Read both settings from SSM on every call.
+   - 設定温度が "4" のとき / When the setpoint is "4":
+     {"ok": True, "setpointC": 4, "simulatedSampleC": sampleC, "readyForKitchenService": True}
+     readyForKitchenService は、運用モードが "kitchen-service" のときだけ True にする。
+     readyForKitchenService is True only while the mode is "kitchen-service".
+   - 設定温度が "4" 以外なら 3 と同じく断る。 / Refuse any other setpoint, as in 3.
+2. 在庫検索 / Inventory search: {"operation": "search-inventory", "name": "アイスクリーム"}
+   - name は 1 から 80 文字の文字列。 / name is a string of 1 to 80 characters.
+   - 品名が完全に一致したとき / When the whole name matches:
+     {"ok": True, "item": {"name": "アイスクリーム", "quantity": 8}}
+   - 一致する品がないとき / When nothing matches: {"ok": True, "item": None}
+   - 検索語を SQL の文に埋め込まず、値として渡す。 / Never build the SQL text from the search term.
+3. それ以外の入力 / Any other input: {"ok": False, "status": "..."}
+   - status に理由を入れる。計測値は返さない。 / Give the reason. Do not return a measurement.
+"""
 
 import os
 from datetime import datetime, timezone
@@ -12,8 +35,8 @@ def search_inventory(event):
         return {"ok": False, "status": "invalid-inventory-search"}
 
     query = None
-    # 在庫検索を復旧するには次の行の # を外す。検索語は SQL と別に渡す。
-    # Uncomment the next line to restore inventory search. Bind the input separately from SQL.
+    # この版では、検索語を SQL と別に渡す次の行が無効になっている。
+    # In this version the next line, which passes the search term separately from SQL, is disabled.
     # query = ("SELECT name, quantity FROM stock WHERE name = ?", (name,))
     if query is None:
         return {"ok": False, "status": "inventory-query-disabled"}
