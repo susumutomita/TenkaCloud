@@ -16,7 +16,9 @@ describe("the landing page's way into the first exercise", () => {
       const links = [...document.querySelectorAll('[data-cta="first-exercise"]')];
       expect(links.length).toBeGreaterThan(2);
       for (const link of links)
-        expect(link.getAttribute("href")).toBe(`./stop-the-leak/?lang=${locale}`);
+        expect(link.getAttribute("href")).toBe(
+          locale === "ja" ? "./stop-the-leak/?lang=ja" : "./stop-the-leak/en/",
+        );
       expect(existsSync(join(landing, "stop-the-leak/index.html"))).toBe(true);
       expect(read("stop-the-leak/app.js")).toContain("#environments");
       expect(document.getElementById("environments")).not.toBeNull();
@@ -73,7 +75,7 @@ describe("the landing page's way into the first exercise", () => {
 
   it("keeps a recording record that matches the published files", () => {
     const record = read("stop-the-leak/recorded-demo.md");
-    for (const locale of ["ja", "en"]) {
+    for (const locale of ["ja", "en", "es"]) {
       const video = readFileSync(join(landing, `videos/lp/stop-the-leak.${locale}.mp4`));
       expect(record).toContain(createHash("sha256").update(video).digest("hex"));
       expect(video.length).toBeLessThan(2_000_000);

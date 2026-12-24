@@ -16,7 +16,7 @@ describe("platform message and retained detail", () => {
       const main = document.querySelector("main");
       const order = [...(main?.children ?? [])].map((node) => node.id);
       expect(hero?.querySelector("h1")?.textContent).toMatch(
-        /ニュースで聞く情報漏洩を自分で体験する。|Data leaks make the news\.Experience one yourself\./,
+        /ニュースで聞く情報漏洩を自分で体験する。|Practice the incident before it pages you\./,
       );
       expect(order.indexOf("platform")).toBeLessThan(order.indexOf("first-exercise"));
       expect(order.indexOf("first-exercise")).toBeLessThan(order.indexOf("why"));
