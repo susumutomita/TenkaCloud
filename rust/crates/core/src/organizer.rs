@@ -12,6 +12,7 @@ use crate::divisions::{event_divisions, supports_divisions, team_division};
 use crate::domain::HostingDomain;
 use crate::engine::AccountConnection;
 use crate::error::{Result, refuse};
+use crate::front::Role;
 use crate::js::{Num, insert_some, iso, parse_date, safe_integer};
 use crate::model::{
     AwsTarget, CompetitorAccount, DefinitionKind, EventStatus, HostedEvent, Job, JobStatus,
@@ -111,6 +112,7 @@ impl HostingDomain {
                 "authMode": "host-key",
             }),
             ("POST", "/host/login") => {
+                self.assert_keys_accepted(Role::Admin)?;
                 let body = object(request.body.as_ref())?;
                 let tenant = self.settings.tenant.as_deref();
                 let length = 43 + tenant.map_or(0, |tenant| tenant.len() + 1);
@@ -160,11 +162,23 @@ impl HostingDomain {
             return self.account_route(request, principal).await.map(Some);
         }
         let body = match (request.method.as_str(), request.path.as_str()) {
-            ("GET", "/host/me") => json!({
-                "user": null,
-                "role": principal.role().as_str(),
-                "authMethod": principal.auth_method(),
-            }),
+            ("GET", "/host/me") => {
+                let mut me = crate::object!({
+                    "user": null,
+                    "role": principal.role().as_str(),
+                    "authMethod": principal.auth_method(),
+                });
+                if self.shared() {
+                    let member = principal.member().map(|member| member.to_string());
+                    insert_some(&mut me, "memberId", member);
+                    insert_some(&mut me, "organization", self.settings.tenant.as_deref());
+                    me.insert(
+                        "teamKeys".into(),
+                        (!self.participants_need_identity()?).into(),
+                    );
+                }
+                Value::Object(me)
+            }
             ("GET", "/feature-flags") => self.feature_flags()?,
             ("PUT", "/feature-flags") => {
                 principal.require(OrganizerPermission::ManageConnections)?;

@@ -129,6 +129,10 @@ impl State {
         };
         Ok(match (method, script.split_once('/')) {
             ("PUT", None) => Some(self.deploy(files, script, kind, body)?),
+            ("GET", Some((script, "settings"))) => {
+                let known = self.scripts.get(script);
+                known.map(|script| answer(200, &json!({ "bindings": script.metadata["bindings"] })))
+            }
             ("DELETE", None) => {
                 let known = self.scripts.remove(script);
                 known.map(|_| answer(200, &Value::Null))

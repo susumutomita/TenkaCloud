@@ -31,7 +31,9 @@
     "auto_refresh_on": "Auto refresh: On",
     "change_team_name": "Change team name",
     "sign_out": "Sign out",
-    "course_tracks": "Course tracks"
+    "course_tracks": "Course tracks",
+    "switch_team": "Choose another team",
+    "member_id": "Your member ID: {id}"
   },
   "switcher": {
     "aria_label": "Language switcher"
@@ -82,7 +84,13 @@
     "legal": "© 2026 TenkaCloud · Apache License 2.0",
     "done_h": "Signed in",
     "done_p": "Loading your problem environments…",
-    "again": "Use a different key"
+    "again": "Use a different key",
+    "stage_lede_member": "Sign in with your organization's account to reach your problem environments, score, and the live leaderboard.",
+    "session_ended_member": "Sign in again with your organization's account.",
+    "choose_team_h": "Choose your team",
+    "choose_team_p": "You take part in more than one event. Choose the team to play for now.",
+    "no_team_h": "You are in no team yet",
+    "no_team_p": "Paste an invitation from your organizer to join a team."
   },
   "team_setup": {
     "title": "Choose your team name",
@@ -684,7 +692,7 @@
     "defending_body": "Keep your endpoints up to keep earning points. Defend them until the event ends."
   },
   "friendly_error": {
-    "auth_expired": "Your session has ended. Sign in again with your team login key.",
+    "auth_expired": "Your session has ended. Sign in again.",
     "invalid_flag": "That flag is incorrect.",
     "invalid_flag_with_remaining": "That flag is incorrect ({remaining} attempt(s) left).",
     "invalid_url": "Invalid URL (must be an absolute URL starting with http:// or https://).",

@@ -4,7 +4,9 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 use tenkacloud_core::bail;
-use tenkacloud_core::engine::{AssertCurrent, AwsAccessKind, ParticipantAwsAccess};
+use tenkacloud_core::engine::{
+    AWS_SESSION_SECONDS, AssertCurrent, AwsAccessKind, ParticipantAwsAccess,
+};
 use tenkacloud_core::error::{AssumeRoleStage, Fault, Result, refuse_as};
 use tenkacloud_core::js::iso;
 use tenkacloud_core::model::{Job, Team};
@@ -16,7 +18,6 @@ use crate::validate;
 use tenkacloud_https::message::{Request, within};
 use url::Url;
 
-const SESSION_SECONDS: u32 = 3600;
 const STS_TIMEOUT_MS: u64 = 4000;
 const SIGN_IN_TIMEOUT_MS: u64 = 10_000;
 /// The role of every problem template that participants use.
@@ -153,7 +154,7 @@ impl Access<'_> {
             role_arn: session.role,
             session_name: target.session_name.clone(),
             external_id: session.external_id,
-            duration_seconds: SESSION_SECONDS,
+            duration_seconds: AWS_SESSION_SECONDS,
             policy: session.policy,
         };
         let assumed = self

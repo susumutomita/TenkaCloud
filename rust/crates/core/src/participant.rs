@@ -15,9 +15,12 @@ use crate::engine::{
     PublishedTarget,
 };
 use crate::error::{ASSUME_ROLE_MESSAGE, Fault, Result, refuse, refuse_as};
+use crate::front::Role;
 use crate::js::{decode_uri_component, insert_some, iso, length, sha256_hex};
+use crate::members::is_member_session;
 use crate::model::{
-    Context, DefinitionKind, Job, JobStatus, Runtime, Team, Verdict, assert_playing, object, text,
+    Context, DefinitionKind, DivisionActor, Job, JobStatus, Runtime, Team, Verdict, assert_playing,
+    object, text,
 };
 use crate::ports::{empty_object, valid_problem_id};
 use crate::score::{listed, projected_score};
@@ -53,6 +56,9 @@ impl HostingDomain {
         if request.path.starts_with("/portal/registration/") {
             bail!(404, "Unknown participant endpoint.");
         }
+        if is_member_session(&request.token) {
+            return self.member(request).await;
+        }
         let identity = self.authenticate_participant(&request)?;
         if exchanges_session(&request) {
             // Sealing the key that signed in keeps the team's two credentials apart afterwards.
@@ -70,6 +76,27 @@ impl HostingDomain {
         self.participant_as(&identity, &request).await
     }
 
+    /// Somebody who signed in with their organization's identity provider plays for their team.
+    async fn member(&self, request: ApiRequest) -> Result<ApiResponse> {
+        let session = self.participating_member(&request.token)?;
+        if let Some(response) = self.member_session_route(&request, &session)? {
+            return Ok(response);
+        }
+        let identity = self.authenticate_participant(&request)?;
+        let team = identity.team.clone();
+        let inside = ApiRequest {
+            token: team.login_key.clone(),
+            ..request.clone()
+        };
+        let response = self.participant_as(&identity, &inside).await?;
+        // They may have been shown out while a cloud was asked.
+        self.authenticate_participant(&request)?;
+        if response.status < 400 {
+            self.audit_member(session.id, &request, &team.team_id)?;
+        }
+        Ok(response)
+    }
+
     /// Issue #3529: the browser sends the long-lived login key only to the exchange. Every other
     /// request carries the sealed session token, which is opened here and nowhere else; the
     /// handlers behind this point keep comparing the login key, so rotating it revokes issued
@@ -78,8 +105,17 @@ impl HostingDomain {
     /// Issue #3591: which key was sealed says whether a person or the team's AI agent is calling,
     /// and the division's rules are applied here too, so every caller gets both checks.
     pub fn authenticate_participant(&self, request: &ApiRequest) -> Result<ParticipantIdentity> {
+        if is_member_session(&request.token) {
+            let session = self.participating_member(&request.token)?;
+            let Some(team_id) = session.team_id else {
+                bail!(409, "team_not_chosen" => "Choose the team to play for.");
+            };
+            let team = self.store.team(&team_id)?;
+            return self.admit(team, DivisionActor::Human, request);
+        }
         if exchanges_session(request) {
             let (team, actor) = self.store.authenticate_actor(&request.token)?;
+            self.assert_key_accepted(actor)?;
             self.assert_division_sign_in(&team, actor, request.body.as_ref())?;
             return Ok(ParticipantIdentity {
                 team,
@@ -100,7 +136,16 @@ impl HostingDomain {
             }
         };
         let (team, actor) = self.store.authenticate_actor(&login_key)?;
+        self.assert_key_accepted(actor)?;
         self.admit(team, actor, request)
+    }
+
+    /// An AI agent has a key of its own, which nobody signs in with as a person.
+    fn assert_key_accepted(&self, actor: DivisionActor) -> Result<()> {
+        match actor {
+            DivisionActor::Agent => Ok(()),
+            DivisionActor::Human => self.assert_keys_accepted(Role::Participant),
+        }
     }
 
     async fn participant_as(

@@ -17,6 +17,8 @@ export interface IdTokenClaims {
   "custom:userRole"?: string;
   "custom:organizerRole"?: "Admin" | "Operator" | "Viewer";
   "custom:tenantTier"?: string;
+  /** False where participants sign in one by one and a team's key opens nothing. */
+  "custom:teamKeys"?: boolean;
 }
 
 export type TenantConsoleRole = "editor" | "viewer";

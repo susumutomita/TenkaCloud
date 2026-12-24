@@ -1,3 +1,4 @@
+import { authorizationHeader } from "@tenkacloud/web-kit/cookie-session";
 import { newOperationKey } from "@tenkacloud/web-kit/pending-operation";
 import { StatusCodes } from "http-status-codes";
 
@@ -64,7 +65,7 @@ export async function submitCoordinationOp(
   const res = await fetch(coordinationUrl(coordinationApiUrl, "portal/me/coordination/op"), {
     method: "POST",
     headers: {
-      authorization: `Bearer ${sessionToken}`,
+      ...authorizationHeader(sessionToken),
       "content-type": "application/json",
       "Idempotency-Key": operationKey,
     },
@@ -82,7 +83,7 @@ export async function getCoordinationProjection(
 ): Promise<CoordinationOutcome> {
   const res = await fetch(
     coordinationUrl(coordinationApiUrl, "portal/me/coordination/projection"),
-    { headers: { authorization: `Bearer ${sessionToken}` }, signal },
+    { headers: authorizationHeader(sessionToken), signal },
   );
   return mapResponse(res);
 }

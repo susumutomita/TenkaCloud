@@ -596,6 +596,7 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
         hostingAccountRejected={hostingAccountRejected}
         bulkDeploySupported={["aws", "local", "native"].includes(providerMode.kind)}
         participantPortalUrl={config.participantPortalUrl}
+        teamKeys={apiClient?.teamKeys}
         teams={deployPromptTarget?.teams ?? []}
         capacityWarnings={deployPromptTarget?.warnings ?? []}
         liteDrillCheckpointCode={revealedFirstEventDrillCode}

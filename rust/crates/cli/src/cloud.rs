@@ -11,19 +11,22 @@ use tenkacloud_cloud::{
 };
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::coordination::shares_a_plugin;
+use tenkacloud_core::domain::HostSettings;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
+use tenkacloud_core::identity::Identity;
 use tenkacloud_core::js::sha256_hex;
 use tenkacloud_files::{io_fault, persistent_key, private_directory};
 use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_https::message::Transport;
+use tenkacloud_oidc::Client;
 use tenkacloud_replica::{
     Remote, Turso, battles_in_use, claim_database, create_organization, organizations,
     stacks_in_use,
 };
 use tenkacloud_worker::{
-    Catalog, Machine, NoContainers, Organization, Parts, Runtimes, battle_module, derive,
+    CALLBACK, Catalog, Machine, NoContainers, Organization, Parts, Runtimes, battle_module, derive,
 };
 
 use crate::assets::Assets;
@@ -34,7 +37,7 @@ use crate::options::Arguments;
 use crate::output::say;
 use crate::platform::LocalPlatform;
 
-const VALUES: [&str; 7] = [
+const VALUES: [&str; 12] = [
     "organization",
     "output",
     "name",
@@ -42,8 +45,21 @@ const VALUES: [&str; 7] = [
     "participant-domain",
     "aws-account",
     "aws-region",
+    "access-team",
+    "access-admin",
+    "access-participant",
+    "issuer",
+    "client-id",
 ];
-const FLAGS: [&str; 2] = ["help", "yes"];
+const FLAGS: [&str; 5] = [
+    "help",
+    "yes",
+    "require-identity",
+    "drop-protection",
+    "participants-with-keys",
+];
+/// How long the first owner of an organization has got to sign in.
+const INVITATION_HOURS: i64 = 72;
 
 /// What the compiled service consists of, next to what is written for each catalog.
 const COMPILED: [&str; 5] = [
@@ -224,6 +240,61 @@ impl Aws {
     }
 }
 
+/// Who is let in at all, before anybody signs in to an organization.
+#[derive(Default)]
+struct Protection {
+    /// Keys open nothing, in any organization.
+    identity_required: bool,
+    /// The team of Cloudflare Access, and the audience tag of its application for each role.
+    access: Option<(String, Vec<(Role, String)>)>,
+}
+
+impl Protection {
+    fn new(options: &Arguments) -> Result<Self> {
+        let given = |name| options.value(name).filter(|value| !value.is_empty());
+        let audiences = [
+            (Role::Admin, given("access-admin")),
+            (Role::Participant, given("access-participant")),
+        ];
+        let audiences = audiences.into_iter();
+        let audiences: Vec<_> = audiences
+            .filter_map(|(role, audience)| Some((role, audience?.to_owned())))
+            .collect();
+        let access = match (given("access-team"), audiences.is_empty()) {
+            (Some(team), false) => Some((team.to_owned(), audiences)),
+            (None, true) => None,
+            _ => fail!(
+                "Name --access-team, and with --access-admin or --access-participant the audience tag of the Access application in front of that address."
+            ),
+        };
+        Ok(Self {
+            identity_required: options.flag("require-identity"),
+            access,
+        })
+    }
+
+    fn audience(&self, role: Role) -> Option<(&str, &str)> {
+        let (team, audiences) = self.access.as_ref()?;
+        let mut of_role = audiences.iter().filter(|(guarded, _)| *guarded == role);
+        of_role.next().map(|(_, tag)| (team.as_str(), tag.as_str()))
+    }
+
+    fn describe(&self, role: Role, deployment: &mut Value) {
+        if self.identity_required {
+            deployment["identityRequired"] = json!(true);
+        }
+        if let Some((team, audience)) = self.audience(role) {
+            deployment["access"] = json!({ "team": team, "audience": audience });
+        }
+    }
+
+    /// Whether the service lets somebody in with these settings whom it refuses now.
+    fn is_less_than(&self, role: Role, deployed: &Value) -> bool {
+        deployed["identityRequired"] == true && !self.identity_required
+            || !deployed["access"].is_null() && self.audience(role).is_none()
+    }
+}
+
 /// The service with this name in the operator's account.
 struct Deployed {
     name: String,
@@ -232,11 +303,7 @@ struct Deployed {
 
 impl Deployed {
     fn new(name: &str, environment: impl Fn(&str) -> Option<String>) -> Result<Self> {
-        let valid = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
-        let edges = [name.bytes().next(), name.bytes().last()];
-        if name.len() > 40 || edges.contains(&Some(b'-')) || !name.bytes().all(valid) {
-            fail!("--name has 1 to 40 lowercase letters, digits and inner hyphens.");
-        }
+        checked_name(name)?;
         let set = |name| environment(name).filter(|value| !value.is_empty());
         let (Some(account), Some(token)) =
             (set("CLOUDFLARE_ACCOUNT_ID"), set("CLOUDFLARE_API_TOKEN"))
@@ -263,9 +330,19 @@ impl Deployed {
         database: &Database,
         domains: Option<(&str, &str)>,
         aws: Option<&Aws>,
+        (protection, may_drop): (&Protection, bool),
     ) -> Result<()> {
         if let Some(aws) = aws {
             aws.check().await?;
+        }
+        for role in [Role::Admin, Role::Participant] {
+            let script = self.script(role);
+            let deployed = self.cloudflare.told(&script, "DEPLOYMENT").await?;
+            if !may_drop && deployed.is_some_and(|it| protection.is_less_than(role, &it)) {
+                fail!(
+                    "{script} is deployed with --require-identity or behind Cloudflare Access, and this deployment names less. Name the same options again, or confirm with --drop-protection."
+                );
+            }
         }
         let key = self.master_key(home, database).await?;
         if aws.is_none() && stacks_in_use(&*database.remote).await? {
@@ -293,6 +370,7 @@ impl Deployed {
             if let Some(aws) = aws {
                 deployment["aws"] = aws.deployment();
             }
+            protection.describe(*role, &mut deployment);
             // Counts wrong credentials for all of the platform's processes together.
             let guesses = u32::from_str_radix(&sha256_hex(&script)[..7], 16).unwrap_or_default();
             let mut bindings = vec![
@@ -329,17 +407,34 @@ impl Deployed {
         }
         say(format_args!("Organizers: {}", origin(&admin)));
         say(format_args!("Participants: {}", origin(&participant)));
-        say(
-            "A new address can take a few minutes to answer. Add an organization with: tenkacloud cloud create --organization <name>",
-        );
+        say(format_args!(
+            "Identity providers of organizations send people back to: {}{CALLBACK} and {}{CALLBACK}",
+            origin(&admin),
+            origin(&participant)
+        ));
+        if protection.access.is_some() {
+            say(
+                "Everybody who signs in through Cloudflare Access takes a seat of your Cloudflare One subscription. Compare its seats with the people you expect before the event.",
+            );
+        }
+        let identity = if protection.identity_required {
+            format!(
+                " --name {} --issuer <https address> --client-id <id>",
+                self.name
+            )
+        } else {
+            String::new()
+        };
+        say(format_args!(
+            "A new address can take a few minutes to answer. Add an organization with: tenkacloud cloud create --organization <name>{identity}"
+        ));
         Ok(())
     }
 
     /// Everything the service signs and seals depends on this key. It is written down here before
     /// anything uses it, and a database accepts no other one.
     async fn master_key(&self, home: &Path, database: &Database) -> Result<String> {
-        let directory = private_directory(&home.join("cloud"))?;
-        let path = directory.join(format!("{}.key", self.name));
+        let path = key_file(home, &self.name)?;
         let known = path.exists();
         let key = persistent_key(&path, &LocalPlatform, true)?;
         if !claim_database(&*database.remote, &derive(&key, "mark", "database")?).await? {
@@ -373,6 +468,23 @@ impl Deployed {
     }
 }
 
+fn checked_name(name: &str) -> Result<()> {
+    let valid = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
+    let edges = [name.bytes().next(), name.bytes().last()];
+    if name.is_empty() || name.len() > 40 || edges.contains(&Some(b'-')) || !name.bytes().all(valid)
+    {
+        fail!("--name has 1 to 40 lowercase letters, digits and inner hyphens.");
+    }
+    Ok(())
+}
+
+/// Where the key of the service with this name is kept.
+fn key_file(home: &Path, service: &str) -> Result<PathBuf> {
+    checked_name(service)?;
+    let directory = private_directory(&home.join("cloud"))?;
+    Ok(directory.join(format!("{service}.key")))
+}
+
 /// The shared database, as the environment names it.
 struct Database {
     address: String,
@@ -398,8 +510,9 @@ impl Database {
         })
     }
 
-    /// The rules on one organization's rows. No exercise runs here, and nobody signs in.
-    async fn organization(&self, name: &str) -> Result<Organization> {
+    /// The rules on one organization's rows. No exercise runs here, and nobody signs in. `key` is
+    /// the one of the service, if anything is sealed for it.
+    async fn organization(&self, name: &str, key: Option<&str>) -> Result<Organization> {
         let machine = Machine {
             remote: Rc::clone(&self.remote),
             platform: Rc::new(LocalPlatform),
@@ -421,14 +534,58 @@ impl Database {
                 account_connection: None,
             })
         };
-        // The service's own key stays with the service; this one never signs anything.
-        let unused = "0".repeat(64);
-        Organization::open(&machine, name, &unused, runtimes).await
+        let key = match key {
+            Some(key) => derive(key, "organization", name)?,
+            // One that never signs anything.
+            None => "0".repeat(64),
+        };
+        let settings = HostSettings {
+            tenant: Some(name.into()),
+            ..HostSettings::new(key)
+        };
+        Organization::open(&machine, settings, runtimes).await
+    }
+
+    /// The key of the service that uses this database, as this machine keeps it.
+    async fn service_key(&self, home: &Path, service: &str) -> Result<String> {
+        let path = key_file(home, service)?;
+        if !path.exists() {
+            fail!(
+                "{} is missing. Only the machine that deployed {service} can do this, or one with its backup.",
+                path.display()
+            );
+        }
+        let key = persistent_key(&path, &LocalPlatform, true)?;
+        if !claim_database(&*self.remote, &derive(&key, "mark", "database")?).await? {
+            fail!("The database belongs to another service than {service}.");
+        }
+        Ok(key)
+    }
+
+    /// Has an organization sign in with its own provider only, and shows a private terminal the
+    /// invitation of an owner.
+    async fn invite(
+        &self,
+        name: &str,
+        key: &str,
+        identity: Option<Identity>,
+        mut display: KeyDisplay,
+    ) -> Result<()> {
+        let organization = self.organization(name, Some(key)).await?;
+        let code = organization
+            .run(async |host| {
+                if let Some(identity) = &identity {
+                    host.register_identity(identity)?;
+                }
+                host.invite_owner(INVITATION_HOURS)
+            })
+            .await?;
+        display.show_invitation(&code, INVITATION_HOURS)
     }
 
     /// Replaces the organizer key, and shows it to a private terminal only.
     async fn reset(&self, name: &str, mut display: KeyDisplay) -> Result<()> {
-        let organization = self.organization(name).await?;
+        let organization = self.organization(name, None).await?;
         let key = organization
             .run(async |host| host.rotate_organizer_key())
             .await?;
@@ -436,9 +593,37 @@ impl Database {
     }
 }
 
-/// Obtained before any change: redirected output must not lose the new key.
-fn private_terminal(name: &str) -> Result<KeyDisplay> {
-    KeyDisplay::open(format!("tenkacloud cloud reset --organization {name}"))
+/// The provider that the operator names, and has asked for its settings.
+async fn provider(
+    options: &Arguments,
+    environment: impl Fn(&str) -> Option<String>,
+) -> Result<Option<Identity>> {
+    let given = |name| options.value(name).filter(|value| !value.is_empty());
+    let (issuer, client_id) = match (given("issuer"), given("client-id")) {
+        (Some(issuer), Some(client_id)) => (issuer, client_id),
+        (None, None) => return Ok(None),
+        _ => fail!("Name both --issuer and --client-id."),
+    };
+    let transport = transport_to(issuer);
+    let client = Client::new(transport, Rc::new(LocalPlatform));
+    client.reachable(issuer).await?;
+    Ok(Some(Identity {
+        issuer: issuer.to_owned(),
+        client_id: client_id.to_owned(),
+        client_secret: environment("TENKACLOUD_OIDC_CLIENT_SECRET").filter(|it| !it.is_empty()),
+        participants: !options.flag("participants-with-keys"),
+        in_force: true,
+    }))
+}
+
+/// What issues the next key, or the next invitation where a service's organization needs one.
+fn again(service: Option<&str>, organization: &str) -> String {
+    match service {
+        Some(service) => {
+            format!("tenkacloud cloud invite-owner --name {service} --organization {organization}")
+        }
+        None => format!("tenkacloud cloud reset --organization {organization}"),
+    }
 }
 
 pub async fn run(
@@ -476,10 +661,12 @@ pub async fn run(
                 (None, None) => None,
                 _ => fail!("Name both --aws-account and --aws-region."),
             };
+            let protection = Protection::new(&options)?;
+            let protection = (&protection, options.flag("drop-protection"));
             let deployed = Deployed::new(required("name")?, &environment)?;
             let database = Database::connect(&environment)?;
             deployed
-                .deploy(home, &database, domains, aws.as_ref())
+                .deploy(home, &database, domains, aws.as_ref(), protection)
                 .await?;
         }
         "aws-operator" => say(OPERATOR_TEMPLATE.trim_end()),
@@ -498,22 +685,53 @@ pub async fn run(
             if !tenkacloud_core::auth::valid_tenant(name) {
                 fail!("An organization's name has 1 to 20 lowercase letters and digits.");
             }
-            let display = private_terminal(name)?;
+            let identity = provider(&options, &environment).await?;
+            let service = identity.as_ref().map(|_| required("name")).transpose()?;
+            // Obtained before any change: redirected output must not lose the new key.
+            let display = KeyDisplay::open(again(service, name))?;
             let database = Database::connect(environment)?;
+            let key = match service {
+                Some(service) => Some(database.service_key(home, service).await?),
+                None => None,
+            };
             if !create_organization(&*database.remote, name).await? {
                 fail!("The organization {name} already exists.");
             }
-            database.reset(name, display).await?;
+            match key {
+                Some(key) => database.invite(name, &key, identity, display).await?,
+                None => database.reset(name, display).await?,
+            }
             say(format_args!("Created the organization {name}."));
         }
         "reset" => {
             let name = required("organization")?;
-            let display = private_terminal(name)?;
+            let display = KeyDisplay::open(again(None, name))?;
             let database = Database::connect(environment)?;
             database.reset(name, display).await?;
             say(format_args!(
                 "Organizer key of {name} rotated; its organizer sessions are revoked. Event and participant data are retained."
             ));
+        }
+        "identity" => {
+            let (service, name) = (required("name")?, required("organization")?);
+            required("issuer")?;
+            let identity = provider(&options, &environment).await?;
+            let display = KeyDisplay::open(again(Some(service), name))?;
+            let database = Database::connect(environment)?;
+            let key = database.service_key(home, service).await?;
+            database.invite(name, &key, identity, display).await?;
+            say(format_args!(
+                "{name} signs in with {} from now on. Its organizer key opens nothing any more; events and results are retained.",
+                required("issuer")?
+            ));
+        }
+        "invite-owner" => {
+            let (service, name) = (required("name")?, required("organization")?);
+            let display = KeyDisplay::open(again(Some(service), name))?;
+            let database = Database::connect(environment)?;
+            let key = database.service_key(home, service).await?;
+            database.invite(name, &key, None, display).await?;
+            say(format_args!("Invited an owner of {name}."));
         }
         "list" => {
             let database = Database::connect(environment)?;

@@ -14,6 +14,7 @@ use tenkacloud_cloud::{CloudHosting, ConnectParts, stack_offer};
 use tenkacloud_core::api::{ApiRequest, ApiResponse};
 use tenkacloud_core::auth::claimed_tenant;
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
+use tenkacloud_core::domain::HostSettings;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::params;
 use tenkacloud_core::platform::Platform;
@@ -62,7 +63,11 @@ impl Service {
             platform: Rc::clone(&self.clock) as _,
             transport: Rc::clone(&self.simulator) as _,
         };
-        Organization::open(&machine, organization, MASTER_KEY, async |parts| {
+        let settings_of = HostSettings {
+            tenant: Some(organization.into()),
+            ..HostSettings::new(MASTER_KEY)
+        };
+        Organization::open(&machine, settings_of, async |parts| {
             let external_id = || Ok("tenkacloud-fixture-external-id".to_owned());
             let connect = ConnectParts {
                 external_id: &external_id,

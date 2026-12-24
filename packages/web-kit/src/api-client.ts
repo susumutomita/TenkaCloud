@@ -1,3 +1,4 @@
+import { authorizationHeader } from "./cookie-session.js";
 import { toErrorMessage } from "./error-message.js";
 
 /**
@@ -44,7 +45,7 @@ export function createCoreApiClient(baseUrl: string, idToken: string): CoreApiCl
       res = await fetch(url, {
         ...init,
         headers: {
-          authorization: `Bearer ${idToken}`,
+          ...authorizationHeader(idToken),
           "content-type": "application/json",
           ...init.headers,
         },

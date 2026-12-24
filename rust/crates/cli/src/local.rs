@@ -483,14 +483,14 @@ pub async fn manage(
 /// A private terminal. Secrets never go to redirected or captured output.
 pub struct KeyDisplay {
     terminal: std::fs::File,
-    /// Issues the next key.
-    reset: String,
+    /// Issues the next one.
+    again: String,
 }
 
 impl KeyDisplay {
-    pub fn open(reset: String) -> Result<Self> {
+    pub fn open(again: String) -> Result<Self> {
         let refusal = format!(
-            "Run {reset} in an interactive terminal. Organizer keys are never written to redirected output."
+            "Run {again} in an interactive terminal. Organizer keys and invitations are never written to redirected output."
         );
         if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
             fail!("{refusal}");
@@ -498,18 +498,26 @@ impl KeyDisplay {
         let mut options = OpenOptions::new();
         let flags = rustix::fs::OFlags::NOCTTY.bits() as i32;
         match options.write(true).custom_flags(flags).open("/dev/tty") {
-            Ok(terminal) if terminal.is_terminal() => Ok(Self { terminal, reset }),
+            Ok(terminal) if terminal.is_terminal() => Ok(Self { terminal, again }),
             Ok(_) => fail!("Organizer keys can only be displayed on an interactive terminal."),
             Err(_) => fail!("{refusal}"),
         }
     }
-    pub fn show(&mut self, key: &str) -> Result<()> {
-        let text = format!(
-            "\nOrganizer key (shown once): {key}\nSave it privately. {} rotates it without deleting event data.\n",
-            self.reset
-        );
+    fn write(&mut self, text: &str) -> Result<()> {
         self.terminal
             .write_all(text.as_bytes())
             .map_err(|error| io_fault(Path::new("/dev/tty"), &error))
+    }
+    pub fn show(&mut self, key: &str) -> Result<()> {
+        self.write(&format!(
+            "\nOrganizer key (shown once): {key}\nSave it privately. {} rotates it without deleting event data.\n",
+            self.again
+        ))
+    }
+    pub fn show_invitation(&mut self, code: &str, hours: i64) -> Result<()> {
+        self.write(&format!(
+            "\nInvitation of an owner (shown once): {code}\nIt makes one person an owner of the organization, within {hours} hours. Hand it over privately. {} issues another one.\n",
+            self.again
+        ))
     }
 }

@@ -27,7 +27,7 @@ import {
 } from "./locale-switcher";
 import { useConsoleAccess } from "./useConsoleAccess";
 
-type Translate = (key: string) => string;
+type Translate = (key: string, params?: Readonly<Record<string, string>>) => string;
 
 export function formatTopNavScore(
   mode: AppConfig["mode"],
@@ -102,9 +102,11 @@ export function buildAutoRefreshUtility(
 export function buildProfileMenuItems(
   t: Translate,
   canRename = true,
+  canSwitch = false,
 ): readonly { readonly id: string; readonly text: string }[] {
   return [
     ...(canRename ? [{ id: "change_team_name", text: t("nav.change_team_name") }] : []),
+    ...(canSwitch ? [{ id: "switch_team", text: t("nav.switch_team") }] : []),
     { id: "logout", text: t("nav.sign_out") },
   ];
 }
@@ -115,10 +117,19 @@ export function buildProfileMenuItems(
  */
 export function handleProfileMenuClick(
   id: string,
-  deps: { readonly logout: () => void; readonly navigate: (href: string) => void },
+  deps: {
+    readonly logout: () => void;
+    readonly navigate: (href: string) => void;
+    readonly leaveTeam?: () => void;
+  },
 ): void {
   if (id === "change_team_name") {
     deps.navigate("/setup");
+    return;
+  }
+  if (id === "switch_team") {
+    deps.leaveTeam?.();
+    deps.navigate("/login");
     return;
   }
   if (id === "logout") {
@@ -193,13 +204,16 @@ export function buildProfileUtility(
   navigate: (href: string) => void,
   t: Translate,
   canRename = true,
+  member: { readonly leaveTeam?: () => void; readonly memberId?: string } = {},
 ): TopNavigationProps.Utility {
+  const { leaveTeam, memberId } = member;
   return {
     type: "menu-dropdown",
     text: teamName,
     iconName: "user-profile",
-    items: buildProfileMenuItems(t, canRename),
-    onItemClick: ({ detail }) => handleProfileMenuClick(detail.id, { logout, navigate }),
+    ...(memberId ? { description: t("nav.member_id", { id: memberId }) } : {}),
+    items: buildProfileMenuItems(t, canRename, leaveTeam !== undefined),
+    onItemClick: ({ detail }) => handleProfileMenuClick(detail.id, { logout, navigate, leaveTeam }),
   };
 }
 
@@ -387,11 +401,10 @@ function ShellInner({ config, children }: { config: AppConfig; children: ReactNo
       // `type: "button"` + onClick で /scoreboard に飛ばす (= dropdown の意図不明
       // affordance を排除)。
       buildScoreRankUtility(score, rank, navigate),
-      buildProfileUtility(auth.session.teamName, auth.logout, navigate, t, !readOnly),
+      buildProfileUtility(auth.session.teamName, auth.logout, navigate, t, !readOnly, auth),
     ];
   }, [
-    auth.session,
-    auth.logout,
+    auth,
     navigate,
     consoleAccess.openConsole,
     teamView.refresh,

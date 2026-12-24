@@ -19,8 +19,10 @@ export function createApiClient(baseUrl: string, idToken: string): ApiClient {
   return {
     ...createCoreApiClient(baseUrl, idToken),
     tenantAccess: resolveTenantConsoleAccess(claims),
+    memberId: claims?.sub,
     organizerRole: claims?.["custom:organizerRole"],
     cloudOrganizerRole: claims?.["custom:userRole"],
+    teamKeys: claims?.["custom:teamKeys"] !== false,
   };
 }
 

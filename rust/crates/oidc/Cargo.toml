@@ -1,0 +1,29 @@
+[package]
+name = "tenkacloud-oidc"
+description = "Signing in with an organization's own identity provider, and checking what Cloudflare Access let through."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+p256.workspace = true
+percent-encoding.workspace = true
+# Only checks signatures; no private key ever exists here.
+rsa = { version = "0.10", default-features = false, features = ["pkcs1v15"] }
+serde.workspace = true
+serde_json.workspace = true
+# The release that the two crates above are built on.
+sha2 = "0.11"
+tenkacloud-core.workspace = true
+tenkacloud-https.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }

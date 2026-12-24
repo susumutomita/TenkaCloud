@@ -1,3 +1,4 @@
+import { isCookieSession } from "@tenkacloud/web-kit/cookie-session";
 import { z } from "zod";
 
 /**
@@ -94,6 +95,8 @@ export function restoreSession(): RestoredSession {
 }
 
 export function saveSession(session: ParticipantSession): void {
+  // A cookie outlives the page by itself, and the server knows whose it is.
+  if (isCookieSession(session.sessionToken)) return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
   } catch {

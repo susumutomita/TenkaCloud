@@ -31,7 +31,9 @@
     "auto_refresh_on": "自動更新: ON",
     "change_team_name": "チーム名を変更",
     "sign_out": "サインアウト",
-    "course_tracks": "講座トラック"
+    "course_tracks": "講座トラック",
+    "switch_team": "別のチームを選ぶ",
+    "member_id": "あなたのメンバー ID: {id}"
   },
   "switcher": {
     "aria_label": "言語切替 / Language"
@@ -82,7 +84,13 @@
     "legal": "© 2026 TenkaCloud · Apache License 2.0",
     "done_h": "サインインしました",
     "done_p": "問題環境を読み込んでいます…",
-    "again": "別のキーでやり直す"
+    "again": "別のキーでやり直す",
+    "stage_lede_member": "所属組織のアカウントでサインインし、自チームの問題環境・スコア・リーダーボードにアクセスします。",
+    "session_ended_member": "所属組織のアカウントで、もう一度サインインしてください。",
+    "choose_team_h": "チームを選択",
+    "choose_team_p": "複数のイベントに参加しています。今回参加するチームを選んでください。",
+    "no_team_h": "まだチームに参加していません",
+    "no_team_p": "運営から受け取った招待コードを貼り付けると、チームに参加できます。"
   },
   "team_setup": {
     "title": "チーム名を決めよう",
@@ -684,7 +692,7 @@
     "defending_body": "エンドポイントを稼働させ続けるほどスコアが伸びます。 競技終了まで守り抜きましょう。"
   },
   "friendly_error": {
-    "auth_expired": "サインインが無効になりました。チームログインキーで、もう一度サインインしてください。",
+    "auth_expired": "サインインが無効になりました。もう一度サインインしてください。",
     "invalid_flag": "flag が違います。",
     "invalid_flag_with_remaining": "flag が違います (残 {remaining} 回 試行可)。",
     "invalid_url": "URL の形式が不正です (http:// または https:// で始まる絶対 URL を指定)。",

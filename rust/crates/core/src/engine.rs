@@ -83,6 +83,9 @@ pub enum AwsAccessKind {
     Cli,
 }
 
+/// How long what AWS issues to a participant stays valid, whatever happens here meanwhile.
+pub const AWS_SESSION_SECONDS: u32 = 3600;
+
 #[derive(Debug, Clone)]
 pub enum ParticipantAwsAccess {
     Console {

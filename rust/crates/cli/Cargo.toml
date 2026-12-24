@@ -37,6 +37,7 @@ tenkacloud-docker.workspace = true
 tenkacloud-files.workspace = true
 tenkacloud-https.workspace = true
 tenkacloud-network.workspace = true
+tenkacloud-oidc.workspace = true
 tenkacloud-replica.workspace = true
 tenkacloud-sqlite.workspace = true
 tenkacloud-worker.workspace = true
@@ -46,8 +47,11 @@ ureq.workspace = true
 url.workspace = true
 
 [dev-dependencies]
-rustix = { workspace = true, features = ["param"] }
 http.workspace = true
+p256.workspace = true
+percent-encoding.workspace = true
+rustix = { workspace = true, features = ["param"] }
+sha2.workspace = true
 tempfile.workspace = true
 
 [build-dependencies]

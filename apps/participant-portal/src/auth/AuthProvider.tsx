@@ -1,3 +1,5 @@
+import { signOutOfOrganization } from "@tenkacloud/web-kit";
+import { authorizationHeader } from "@tenkacloud/web-kit/cookie-session";
 import {
   createContext,
   type ReactNode,
@@ -8,7 +10,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortalSession, getPortalMe, PortalAuthError } from "../api/portal-client";
+import {
+  chooseMemberTeam,
+  createPortalSession,
+  getMemberSession,
+  getPortalMe,
+  MEMBER_SESSION,
+  type MemberSession,
+  type MemberTeam,
+  PortalAuthError,
+} from "../api/portal-client";
 import type { AppConfig } from "../config";
 import { toAsciiSlug } from "../lib/slug";
 import { isDemoAutoLoginRequested } from "./demo-login";
@@ -38,6 +49,42 @@ const DEFAULT_DEV_TTL_MS = 4 * 60 * 60 * 1000;
 // "(unknown)" placeholder を使う。Phase 4 で旧 deployment 行が消えれば削除可能。
 const UNKNOWN_PLACEHOLDER = "(unknown)";
 
+async function signedInSession(
+  config: AppConfig,
+  sessionToken: string,
+  expiresAt: number,
+): Promise<ParticipantSession> {
+  const { team } = await getPortalMe(config.apiBaseUrl, sessionToken);
+  return {
+    sessionToken,
+    teamId: team.teamId ?? UNKNOWN_PLACEHOLDER,
+    teamName: team.teamName,
+    eventId: team.eventId ?? UNKNOWN_PLACEHOLDER,
+    issuedAt: Date.now(),
+    expiresAt,
+    teamNameSetByCompetitor: team.teamNameSetByCompetitor,
+  };
+}
+
+/** The team that somebody plays for. Whoever has a single one need not choose. */
+async function currentTeam(config: AppConfig, who: MemberSession): Promise<string | undefined> {
+  const [only, ...others] = who.teams;
+  if (who.teamId || !only || others.length > 0) return who.teamId;
+  await chooseMemberTeam(config.apiBaseUrl, only.teamId);
+  return only.teamId;
+}
+
+/** Whoever the browser's cookie signs in, or null. */
+async function resumeMember(config: AppConfig): Promise<MemberSession | null> {
+  try {
+    return await getMemberSession(config.apiBaseUrl);
+  } catch (err) {
+    if (!(err instanceof PortalAuthError))
+      console.warn("The sign-in of this browser could not be read.");
+    return null;
+  }
+}
+
 async function exchangeKeyForSession(
   config: AppConfig,
   teamLoginKey: string,
@@ -50,11 +97,9 @@ async function exchangeKeyForSession(
   if (config.mode === "backend") {
     // Issue #3529: teamLoginKey は長期間有効なので、交換に 1 度使うだけでブラウザーに残さない。
     // 以降の request と localStorage は、サーバーが発行した期限付きの token だけを使う。
-    let issued: Awaited<ReturnType<typeof createPortalSession>>;
-    let view: Awaited<ReturnType<typeof getPortalMe>>;
     try {
-      issued = await createPortalSession(config.apiBaseUrl, trimmed);
-      view = await getPortalMe(config.apiBaseUrl, issued.token);
+      const issued = await createPortalSession(config.apiBaseUrl, trimmed);
+      return await signedInSession(config, issued.token, issued.expiresAt);
     } catch (err) {
       if (err instanceof PortalAuthError) throw err;
       // どちらの call も network / parse 失敗時は Error を throw するため、 非 Error fallback は到達不能。
@@ -62,15 +107,6 @@ async function exchangeKeyForSession(
       const message = err instanceof Error ? err.message : "BACKEND_UNREACHABLE";
       throw new Error(message);
     }
-    return {
-      sessionToken: issued.token,
-      teamId: view.team.teamId ?? UNKNOWN_PLACEHOLDER,
-      teamName: view.team.teamName,
-      eventId: view.team.eventId ?? UNKNOWN_PLACEHOLDER,
-      issuedAt: Date.now(),
-      expiresAt: issued.expiresAt,
-      teamNameSetByCompetitor: view.team.teamNameSetByCompetitor,
-    };
   }
 
   const slug = toAsciiSlug(trimmed);
@@ -104,6 +140,14 @@ interface AuthState {
   logout: (reason?: "session_ended") => void;
   /** 使っていた session が終わったため、ログイン画面で案内を出す。 */
   sessionEnded: boolean;
+  /** The teams of somebody who signed in with their organization. Null for everybody else. */
+  teams: readonly MemberTeam[] | null;
+  /** What organizers know that person by. */
+  memberId?: string;
+  /** Plays for one of `teams`. */
+  chooseTeam: (teamId: string) => Promise<void>;
+  /** Goes back to the choice between `teams`. Absent where there is none. */
+  leaveTeam?: () => void;
   /**
    * セッションの一部フィールド (teamName / teamNameSetByCompetitor) を更新する。
    * `PATCH /portal/me` の結果を AuthProvider 経由で反映するための内部 API。
@@ -119,6 +163,8 @@ export function AuthProvider({ config, children }: { config: AppConfig; children
   const [restored] = useState(restoreSession);
   const [session, setSession] = useState<ParticipantSession | null>(restored.session);
   const [sessionEnded, setSessionEnded] = useState(restored.ended);
+  const [member, setMember] = useState<MemberSession | null>(null);
+  const [ready, setReady] = useState(!config.organizations || restored.session !== null);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const login = useCallback(
@@ -130,6 +176,41 @@ export function AuthProvider({ config, children }: { config: AppConfig; children
     },
     [config],
   );
+
+  const enterTeam = useCallback(
+    async (who: MemberSession) => {
+      setSession(await signedInSession(config, MEMBER_SESSION, who.expiresAt));
+      setSessionEnded(false);
+    },
+    [config],
+  );
+  const chooseTeam = useCallback(
+    async (teamId: string) => {
+      if (!member) return;
+      await chooseMemberTeam(config.apiBaseUrl, teamId);
+      await enterTeam(member);
+    },
+    [config, member, enterTeam],
+  );
+  useEffect(() => {
+    if (ready) return;
+    let active = true;
+    const resume = async () => {
+      const who = await resumeMember(config);
+      if (!active || !who) return;
+      setMember(who);
+      const teamId = await currentTeam(config, who);
+      if (active && teamId) await enterTeam(who);
+    };
+    void resume()
+      .catch(() => console.warn("The team of this sign-in could not be read."))
+      .finally(() => {
+        if (active) setReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [config, ready, enterTeam]);
 
   // LP iframe からの demo 起動: `?demo=1` を query に乗せて開くと、 dev-mock モード
   // のときだけ固定 team で auto-login して dashboard を即表示する。 production
@@ -143,21 +224,32 @@ export function AuthProvider({ config, children }: { config: AppConfig; children
 
   const logout = useCallback<AuthState["logout"]>(
     (reason) => {
-      if (config.publicWebSessions && session)
-        void fetch(`${config.apiBaseUrl.replace(/\/?$/u, "/")}portal/me/public-web/logout`, {
-          method: "POST",
-          headers: { authorization: `Bearer ${session.sessionToken}` },
-          keepalive: true,
-        })
-          .then((response) => {
-            if (!response.ok) throw new Error("Web access revocation failed");
-          })
-          .catch(() => console.warn("Public Web access revocation could not be confirmed."));
+      const webLeft =
+        config.publicWebSessions && session
+          ? fetch(`${config.apiBaseUrl.replace(/\/?$/u, "/")}portal/me/public-web/logout`, {
+              method: "POST",
+              headers: authorizationHeader(session.sessionToken),
+              keepalive: true,
+            })
+              .then((response) => {
+                if (!response.ok) throw new Error("Web access revocation failed");
+              })
+              .catch(() => console.warn("Public Web access revocation could not be confirmed."))
+          : Promise.resolve();
+      // The cookie goes last, because it proves whose access to the Web ends.
+      if (member && reason !== "session_ended")
+        void webLeft
+          .then(() => signOutOfOrganization(config.apiBaseUrl, "portal"))
+          .then(
+            () => window.location.assign("/login"),
+            () => window.location.assign("/login?sign-in=sign_out_failed"),
+          );
       clearSession();
       setSession(null);
+      setMember(null);
       setSessionEnded(reason === "session_ended");
     },
-    [config.publicWebSessions, config.apiBaseUrl, session],
+    [config.publicWebSessions, config.apiBaseUrl, session, member],
   );
 
   // Issue #3529: 期限はサーバーが決める。demo の session は backend に渡さないため対象外。
@@ -208,9 +300,35 @@ export function AuthProvider({ config, children }: { config: AppConfig; children
     });
   }, []);
 
+  const teams = member?.teams ?? null;
+  const several = teams !== null && teams.length > 1;
   const value = useMemo<AuthState>(
-    () => ({ session, ready: true, demoLoginPending, login, logout, sessionEnded, updateSession }),
-    [session, demoLoginPending, login, logout, sessionEnded, updateSession],
+    () => ({
+      session,
+      ready,
+      demoLoginPending,
+      login,
+      logout,
+      sessionEnded,
+      updateSession,
+      teams,
+      memberId: member?.memberId,
+      chooseTeam,
+      ...(several ? { leaveTeam: () => setSession(null) } : {}),
+    }),
+    [
+      session,
+      ready,
+      demoLoginPending,
+      login,
+      logout,
+      sessionEnded,
+      updateSession,
+      teams,
+      member?.memberId,
+      chooseTeam,
+      several,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

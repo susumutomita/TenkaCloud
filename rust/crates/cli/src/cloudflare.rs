@@ -59,6 +59,21 @@ impl Cloudflare {
         token: &str,
         content: Option<(String, Vec<u8>)>,
     ) -> Result<Value> {
+        match self.ask(method, path, token, content).await? {
+            (_, Ok(answer)) => Ok(answer),
+            (status, Err(reasons)) => {
+                fail!("Cloudflare refused {method} {path} with status {status}. {reasons}")
+            }
+        }
+    }
+    /// The status, and either the answer or the reasons of a refusal.
+    async fn ask(
+        &self,
+        method: &'static str,
+        path: &str,
+        token: &str,
+        content: Option<(String, Vec<u8>)>,
+    ) -> Result<(u16, std::result::Result<Value, String>)> {
         let url = self.account.join(path);
         let mut request = Request::get(url.map_err(|error| Fault::internal(error.to_string()))?)
             .header("authorization", format!("Bearer {token}"));
@@ -74,10 +89,9 @@ impl Cloudflare {
         if !(200..300).contains(&status) || body["success"] != true {
             let errors = body["errors"].as_array().into_iter().flatten();
             let errors = errors.filter_map(|error| error["message"].as_str());
-            let reasons = errors.collect::<Vec<_>>().join(" ");
-            fail!("Cloudflare refused {method} {path} with status {status}. {reasons}");
+            return Ok((status, Err(errors.collect::<Vec<_>>().join(" "))));
         }
-        Ok(body)
+        Ok((status, Ok(body)))
     }
     async fn json(&self, method: &'static str, path: &str, body: &Value) -> Result<Value> {
         let content = ("application/json".to_owned(), body.to_string().into_bytes());
@@ -177,6 +191,24 @@ impl Cloudflare {
         self.send("PUT", &path, &self.token, Some(form(&parts)))
             .await?;
         Ok(())
+    }
+
+    /// What `script` is told in its binding `name`, or nothing if it is not deployed.
+    pub async fn told(&self, script: &str, name: &str) -> Result<Option<Value>> {
+        let path = format!("scripts/{script}/settings");
+        let settings = match self.ask("GET", &path, &self.token, None).await? {
+            (_, Ok(answer)) => answer,
+            (404, Err(_)) => return Ok(None),
+            (status, Err(reasons)) => {
+                fail!("Cloudflare refused GET {path} with status {status}. {reasons}")
+            }
+        };
+        let bindings = settings["result"]["bindings"].as_array().into_iter();
+        let mut bindings = bindings.flatten().filter(|binding| binding["name"] == name);
+        match bindings.next().map(|binding| &binding["json"]) {
+            Some(value) if !value.is_null() => Ok(Some(value.clone())),
+            _ => fail!("Cloudflare does not say how {script} is set up now."),
+        }
     }
 
     pub async fn schedule(&self, script: &str) -> Result<()> {

@@ -16,6 +16,7 @@ import Alert from "@cloudscape-design/components/alert";
  */
 
 import { EventDivisionsPanel } from "../../components/event-detail/EventDivisionsPanel";
+import { EventInvitationsPanel } from "../../components/event-detail/EventInvitationsPanel";
 import { EventNotificationsPanel } from "../../components/event-detail/EventNotificationsPanel";
 import { EventParticipantsPanel } from "../../components/event-detail/EventParticipantsPanel";
 import { EventProblemSetPanel } from "../../components/event-detail/EventProblemSetPanel";
@@ -150,7 +151,12 @@ export function TeamsTab({
   const localHost = isLocalHost(config);
   return (
     <>
-      <EventParticipantsPanel config={config} detail={detail} t={t} />
+      <EventParticipantsPanel
+        config={config}
+        detail={detail}
+        teamKeys={apiClient?.teamKeys}
+        t={t}
+      />
       {localHost && (
         <LocalEnvironmentsPanel
           apiClient={apiClient}
@@ -160,7 +166,16 @@ export function TeamsTab({
           t={t}
         />
       )}
+      {config.organizations && apiClient?.teamKeys === false && (
+        <EventInvitationsPanel
+          apiClient={apiClient}
+          canMutate={canMutateTenant}
+          detail={detail}
+          portalUrl={config.participantPortalUrl ?? ""}
+        />
+      )}
       <EventTeamsPanel
+        teamKeys={apiClient?.teamKeys}
         apiClient={apiClient}
         canMutateTenant={canMutateTenant}
         detail={detail}

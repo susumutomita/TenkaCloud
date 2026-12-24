@@ -91,10 +91,12 @@ impl Response {
         (200..300).contains(&self.status)
     }
     pub fn header_value(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
+        self.header_values(name).next()
+    }
+    pub fn header_values(&self, name: &str) -> impl Iterator<Item = &str> {
+        let named = move |(key, _): &&(String, String)| key.eq_ignore_ascii_case(name);
+        let named = self.headers.iter().filter(named);
+        named.map(|(_, value)| value.as_str())
     }
     pub async fn chunk(&mut self) -> Result<Option<Bytes>> {
         match &mut self.body {

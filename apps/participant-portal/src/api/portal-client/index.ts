@@ -10,6 +10,7 @@
  *   - team.ts         — `createPortalSession` / `getPortalMe` / `updateTeamName` / `getScoreEvents`
  *   - scoring.ts      — `submitFlag` / `revealHint`
  *   - lifecycle.ts    — `startProblem` / `stopProblem` (local-play on-demand container, #2392)
+ *   - member.ts       — `getMemberSession` / `chooseMemberTeam` (sign-in with one's organization)
  *   - leaderboard.ts  — `getLeaderboard` / `getLeaderboardScoreEvents`
  *   - notifications.ts— `getNotifications`
  *   - sso.ts          — `getConsoleSigninUrl` / `getCliCredentials`
@@ -26,6 +27,7 @@ export * from "./errors";
 export * from "./host-container";
 export * from "./leaderboard";
 export * from "./lifecycle";
+export * from "./member";
 export * from "./network";
 export * from "./notifications";
 export * from "./problems";

@@ -15,8 +15,11 @@
 mod event;
 mod load;
 mod local;
+mod members;
 mod parity;
 mod platform;
+#[path = "../../../oidc/tests/support/mod.rs"]
+mod provider;
 mod terminal;
 mod workers;
 

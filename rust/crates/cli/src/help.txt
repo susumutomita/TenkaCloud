@@ -54,12 +54,24 @@ Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's da
                                   --aws-account <id> --aws-region <region> also offer exercises in AWS accounts of
                                   the competitors, who trust that account. TENKACLOUD_AWS_ACCESS_KEY_ID and
                                   TENKACLOUD_AWS_SECRET_ACCESS_KEY are the key of its user TenkaCloud-Operator
+                                  --require-identity lets nobody in with a key: every organization signs in with an
+                                  identity provider of its own. --access-team <team> with --access-admin <audience tag>
+                                  and --access-participant <audience tag> also has the service refuse everything that did
+                                  not come through these applications of Cloudflare Access; organizers, participants or
+                                  both. A later deployment names them again, or says --drop-protection
   aws-operator                    Print the CloudFormation template that creates this user, which may do nothing
                                   but assume the competitors' roles
   remove --name <service> --yes   Take the service out of the account; its database stays
   build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
   create --organization <name>    Add an organization, and issue its organizer key in this terminal
+                                  With --name <service> --issuer <https address> --client-id <id> it signs in with this
+                                  OpenID Connect provider instead, and its first owner's invitation is shown.
+                                  TENKACLOUD_OIDC_CLIENT_SECRET is the client's secret, if it has one.
+                                  --participants-with-keys leaves the keys of the teams to the participants
   reset --organization <name>     Issue a new organizer key in this terminal; revoke organizer sessions
+  identity --name <service> --organization <name> --issuer <https address> --client-id <id>
+                                  Have an existing organization sign in with this provider from now on
+  invite-owner --name <service> --organization <name>  Invite an owner, for example when none is left
   list                            Show the organizations
 
 Codespaces automatically selects exact HTTPS forwarding origins for native public mode; keep organizer port 5174 Private. Port visibility is never changed.

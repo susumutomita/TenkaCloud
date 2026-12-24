@@ -7,14 +7,15 @@ use std::rc::Rc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::db::{Row, SqlDatabase, SqlValue, integer, text};
 use crate::engine::NetworkRetention;
 use crate::error::{Fault, Result, refuse};
 use crate::js::{same_digest, sha256_hex};
+use crate::members::{MemberId, is_member_session};
 use crate::model::{
     CompetitorAccount, DivisionActor, EventStatus, HostedEvent, Job, JobStatus, SimulatorAuthority,
     Team, UptimeObservation, UptimeOverride, UptimeState, checked_authority,
@@ -26,15 +27,24 @@ use crate::{bail, fail, params};
 #[derive(Debug, Clone, Copy)]
 pub struct OrganizerPrincipal {
     role: OrganizerRole,
+    /// None for whoever holds the console key.
+    member: Option<MemberId>,
 }
 
 impl OrganizerPrincipal {
     pub fn role(self) -> OrganizerRole {
         self.role
     }
-    /// Browser and Local MCP sessions are both issued for the console key.
+    pub fn member(self) -> Option<MemberId> {
+        self.member
+    }
+    /// Browser and Local MCP sessions are both issued for the console key. A member of an
+    /// organization signs in with its identity provider.
     pub fn auth_method(self) -> &'static str {
-        "host-key"
+        match self.member {
+            Some(_) => "oidc",
+            None => "host-key",
+        }
     }
     /// Server-owned role on an issued session; browser JWT claims are never authority.
     pub fn require(self, permission: OrganizerPermission) -> Result<()> {
@@ -57,7 +67,7 @@ impl OrganizerPrincipal {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OrganizerRole {
     Admin,
     Operator,
@@ -80,6 +90,8 @@ pub enum OrganizerPermission {
     RunEvents,
     ManageConnections,
     RevealTeamKeys,
+    /// Who else organizes, and how everybody signs in.
+    ManageMembers,
 }
 
 /// Legacy unbound registrations retain their original 12-digit primary keys.
@@ -144,7 +156,7 @@ fn parse<T: DeserializeOwned>(row: &Row) -> Result<T> {
     Ok(serde_json::from_str(text(row, 0)?)?)
 }
 
-fn encode<T: Serialize>(value: &T) -> Result<String> {
+pub(crate) fn encode<T: Serialize>(value: &T) -> Result<String> {
     Ok(serde_json::to_string(value)?)
 }
 
@@ -159,6 +171,7 @@ impl HostStore {
         store.database.exec(
             "CREATE TABLE host_definitions(id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;",
         )?;
+        store.database.exec(include_str!("sql/members.sql"))?;
         Ok(store)
     }
     fn open_with(
@@ -185,13 +198,17 @@ impl HostStore {
         Ok(store)
     }
 
-    fn first(&self, sql: &str, values: &[SqlValue]) -> Result<Option<Row>> {
+    pub(crate) fn first(&self, sql: &str, values: &[SqlValue]) -> Result<Option<Row>> {
         Ok(self.database.query(sql, values)?.into_iter().next())
     }
-    fn run(&self, sql: &str, values: &[SqlValue]) -> Result<()> {
+    pub(crate) fn run(&self, sql: &str, values: &[SqlValue]) -> Result<()> {
         self.database.query(sql, values).map(|_| ())
     }
-    fn bodies<T: DeserializeOwned>(&self, sql: &str, values: &[SqlValue]) -> Result<Vec<T>> {
+    pub(crate) fn bodies<T: DeserializeOwned>(
+        &self,
+        sql: &str,
+        values: &[SqlValue],
+    ) -> Result<Vec<T>> {
         self.database
             .query(sql, values)?
             .iter()
@@ -241,7 +258,11 @@ impl HostStore {
         }
         encode(&value)
     }
-    fn count(&self, table: &str) -> Result<i64> {
+    /// Whether these are the rows of one organization among others.
+    pub(crate) fn refers(&self) -> bool {
+        self.pinned.is_some()
+    }
+    pub(crate) fn count(&self, table: &str) -> Result<i64> {
         let row = self.first(&format!("SELECT count(*) AS count FROM {table}"), &[])?;
         integer(&row.unwrap_or_default(), 0)
     }
@@ -725,12 +746,12 @@ impl HostStore {
         )
     }
 
-    fn setting(&self, key: &str) -> Result<Option<String>> {
+    pub(crate) fn setting(&self, key: &str) -> Result<Option<String>> {
         self.first("SELECT value FROM host_settings WHERE key=?", params![key])?
             .map(|row| text(&row, 0).map(str::to_owned))
             .transpose()
     }
-    fn put_setting(&self, key: &str, value: &str) -> Result<()> {
+    pub(crate) fn put_setting(&self, key: &str, value: &str) -> Result<()> {
         self.run(
             "INSERT INTO host_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             params![key, value],
@@ -775,6 +796,14 @@ impl HostStore {
             }
             self.rotate_organizer_key(fresh).map(Some)
         })
+    }
+    /// The console key and its sessions stop working, and nothing brings them back by itself.
+    pub(crate) fn remove_organizer_key(&self) -> Result<()> {
+        self.run(
+            "DELETE FROM host_settings WHERE key='local_organizer_key'",
+            &[],
+        )?;
+        self.run("DELETE FROM host_sessions", &[])
     }
     /// The returned secret exists only in memory. Rotation never touches participant credentials.
     pub fn rotate_organizer_key(&self, fresh: [u8; 32]) -> Result<String> {
@@ -834,6 +863,13 @@ impl HostStore {
     /// here, like any session whose organizer-key version is no longer current. A session keeps
     /// its issued eight-hour deadline without an idle limit.
     pub fn authenticate_admin(&self, token: &str, now: i64) -> Result<OrganizerPrincipal> {
+        if is_member_session(token) {
+            let (member, role) = self.organizing_member(token, now)?;
+            return Ok(OrganizerPrincipal {
+                role,
+                member: Some(member),
+            });
+        }
         let hash = sha256_hex(token);
         let row = self.first(
             "SELECT user_id,identity_id,auth_method,auth_version,expires,last_seen FROM host_sessions WHERE token_hash=?",
@@ -858,6 +894,7 @@ impl HostStore {
         }
         Ok(OrganizerPrincipal {
             role: OrganizerRole::Admin,
+            member: None,
         })
     }
     /// A revocation handle only revokes its own session.

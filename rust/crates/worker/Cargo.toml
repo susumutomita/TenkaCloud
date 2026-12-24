@@ -23,6 +23,7 @@ sha2.workspace = true
 tenkacloud-cloud.workspace = true
 tenkacloud-core.workspace = true
 tenkacloud-https.workspace = true
+tenkacloud-oidc.workspace = true
 tenkacloud-replica.workspace = true
 url.workspace = true
 
@@ -35,7 +36,10 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 
 [dev-dependencies]
+base64.workspace = true
 getrandom.workspace = true
+p256.workspace = true
+percent-encoding.workspace = true
 tempfile.workspace = true
 tenkacloud-battle.workspace = true
 tenkacloud-catalog.workspace = true

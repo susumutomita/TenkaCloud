@@ -10,3 +10,15 @@ export function buildInviteLink(participantPortalUrl: string, teamLoginKey: stri
   const base = participantPortalUrl.replace(/(?<!\/)\/+$/, "");
   return `${base}/login#invite=${encodeURIComponent(teamLoginKey)}`;
 }
+
+/** Takes the invitation out of the address, so that neither history nor a shared link keeps it. */
+export function takeInviteFromAddress(): string | null {
+  const invited = new URLSearchParams(window.location.hash.slice(1)).get("invite");
+  if (invited !== null)
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${window.location.search}`,
+    );
+  return invited;
+}

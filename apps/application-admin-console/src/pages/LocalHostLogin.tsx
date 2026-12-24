@@ -1,5 +1,11 @@
 import type { TokenSet } from "@tenkacloud/auth-client";
-import { ConsoleAuthShell, toErrorMessage } from "@tenkacloud/web-kit";
+import {
+  ConsoleAuthShell,
+  cookieSession,
+  isInvitation,
+  OrganizationSignInForm,
+  toErrorMessage,
+} from "@tenkacloud/web-kit";
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
@@ -7,6 +13,7 @@ import { clearLocalHostSession, loadLocalHostSession } from "../auth/local-host-
 import { ArrowIcon, applicationConsoleCopy } from "../components/ProductLoginShell";
 import { type AppConfig, isLocalHost } from "../config";
 import { type LocaleCode, useI18n, useT } from "../i18n";
+import { takeInviteFromAddress } from "../lib/invite-link";
 
 type SessionResponse = Partial<TokenSet> & { message?: unknown };
 
@@ -48,6 +55,34 @@ async function exchangeCredentials(
   };
 }
 
+/** An organizer's session on the service lasts this long; it does not tell when it ends. */
+const COOKIE_SESSION_MS = 8 * 60 * 60_000;
+
+interface Identity {
+  readonly role?: unknown;
+  readonly authMethod?: unknown;
+  readonly memberId?: unknown;
+  readonly organization?: unknown;
+  readonly teamKeys?: unknown;
+}
+
+/** The session of whoever a cookie signs in, or null. Only for display: the cookie proves it. */
+async function readCookieSession(apiBaseUrl: string): Promise<TokenSet | null> {
+  const response = await fetch(`${apiBaseUrl}/host/me`, { cache: "no-store" });
+  if (!response.ok) return null;
+  const who = (await response.json()) as Identity;
+  if (who.authMethod !== "oidc" || typeof who.role !== "string") return null;
+  const token = cookieSession({
+    sub: who.memberId,
+    "custom:tenantId": who.organization,
+    "custom:tenantName": who.organization,
+    "custom:organizerRole": who.role,
+    "custom:userRole": who.role === "Viewer" ? "TenantViewer" : "TenantAdmin",
+    "custom:teamKeys": who.teamKeys !== false,
+  });
+  return { idToken: token, accessToken: token, expiresAt: Date.now() + COOKIE_SESSION_MS };
+}
+
 export function LocalHostLoginPage({
   config,
   returnPath,
@@ -65,6 +100,33 @@ export function LocalHostLoginPage({
   // A reload keeps this tab's session; confirm it with the host before trusting it.
   const [saved, setSaved] = useState(() => loadLocalHostSession());
   const { tokens, setTokens } = auth;
+  const { organizations } = config;
+  const [asked, setAsked] = useState(organizations === undefined);
+  const [invitation, setInvitation] = useState<string | null>(null);
+  useEffect(() => {
+    if (!organizations) return;
+    const take = () => {
+      const invited = takeInviteFromAddress();
+      if (invited && isInvitation(invited)) setInvitation(invited);
+    };
+    take();
+    window.addEventListener("hashchange", take);
+    return () => window.removeEventListener("hashchange", take);
+  }, [organizations]);
+  useEffect(() => {
+    if (asked || saved || tokens) return;
+    let active = true;
+    void readCookieSession(config.apiBaseUrl)
+      .catch(() => null)
+      .then((session) => {
+        if (!active) return;
+        if (session) setTokens(session);
+        setAsked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [asked, config.apiBaseUrl, saved, setTokens, tokens]);
   useEffect(() => {
     if (!saved || tokens) return;
     let active = true;
@@ -89,7 +151,7 @@ export function LocalHostLoginPage({
   }, [config.apiBaseUrl, saved, setTokens, tokens]);
 
   if (tokens) return <Navigate to={returnPath ?? "/events"} replace />;
-  if (saved) return null;
+  if (saved || !asked) return null;
 
   const signIn = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -114,9 +176,9 @@ export function LocalHostLoginPage({
       plane="app"
       copy={applicationConsoleCopy(
         t,
-        t("local_host.login_title"),
-        t("local_host.login_subtitle"),
-        isLocalHost(config),
+        t(organizations ? "members.login_title" : "local_host.login_title"),
+        t(organizations ? "members.login_subtitle" : "local_host.login_subtitle"),
+        isLocalHost(config) && !organizations,
       )}
       locale={locale}
       onLocale={(code) => setLocale(code as LocaleCode)}
@@ -127,34 +189,48 @@ export function LocalHostLoginPage({
           {error}
         </div>
       )}
-      <form onSubmit={(event) => void signIn(event)} noValidate>
-        <div className="field">
-          <label className="label" htmlFor="local-host-key">
-            {t("local_host.login_key_label")}
-          </label>
-          <div className="input">
-            <input
-              id="local-host-key"
-              type="password"
-              value={key}
-              autoComplete="off"
-              aria-describedby="local-host-key-reset"
-              disabled={busy}
-              onChange={(event) => setKey(event.target.value)}
-            />
+      {organizations && (
+        <OrganizationSignInForm
+          apiBaseUrl={config.apiBaseUrl}
+          door="host"
+          invitation={invitation}
+          t={t}
+          buttonClassName="sso"
+          icon={<ArrowIcon />}
+        />
+      )}
+      {organizations?.keys && <div className="or">{t("organization_sign_in.or")}</div>}
+      {organizations?.keys !== false && (
+        <form onSubmit={(event) => void signIn(event)} noValidate>
+          <div className="field">
+            <label className="label" htmlFor="local-host-key">
+              {t("local_host.login_key_label")}
+            </label>
+            <div className="input">
+              <input
+                id="local-host-key"
+                type="password"
+                value={key}
+                autoComplete="off"
+                aria-describedby="local-host-key-reset"
+                disabled={busy}
+                onChange={(event) => setKey(event.target.value)}
+              />
+            </div>
           </div>
-        </div>
-        <button type="submit" className="sso" disabled={busy || !key}>
-          {busy ? t("local_host.login_signing_in") : t("local_host.login_submit")}
-          <ArrowIcon />
-        </button>
-        <div className="note">
-          <span className="ic">i</span>
-          <p id="local-host-key-reset">
-            <b>{t("local_host.login_reset_lead")}</b> {t("local_host.login_reset_body")}
-          </p>
-        </div>
-      </form>
+          <button type="submit" className="sso" disabled={busy || !key}>
+            {busy ? t("local_host.login_signing_in") : t("local_host.login_submit")}
+            <ArrowIcon />
+          </button>
+          <div className="note">
+            <span className="ic">i</span>
+            <p id="local-host-key-reset">
+              <b>{t("local_host.login_reset_lead")}</b>{" "}
+              {t(organizations ? "members.login_reset_body" : "local_host.login_reset_body")}
+            </p>
+          </div>
+        </form>
+      )}
     </ConsoleAuthShell>
   );
 }

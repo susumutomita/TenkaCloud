@@ -13,10 +13,14 @@ use url::Url;
 use crate::api::{ApiRequest, ApiResponse, Query};
 use crate::error::{Fault, Result, refuse};
 use crate::js::{decode_uri_component, number, safe_integer};
+use crate::members::is_member_session;
 use crate::participant::MAX_SUBMISSION_BODY;
 use crate::{bail, object};
 
 pub const MAX_BODY: usize = 64 * 1024;
+/// Holds the session of a member of an organization. No script reads it, and with this prefix
+/// browsers accept it only for this very host, over HTTPS.
+pub const SESSION_COOKIE: &str = "__Host-tenkacloud-session";
 /// Compatibility with the console's memory-only session provider. These are endpoints of this
 /// origin, not calls to an identity service.
 const SIGN_OUT_PAGE: (&str, &str) = ("GET", "/host/logout");
@@ -119,6 +123,38 @@ impl Head {
         Ok(value.strip_prefix("Bearer ").unwrap_or_default().to_owned())
     }
 
+    /// The first cookie with this name.
+    pub fn cookie(&self, name: &str) -> Option<&str> {
+        let headers = self.headers.get_all(header::COOKIE).iter();
+        let lines = headers.filter_map(|line| line.to_str().ok());
+        let mut pairs = lines.flat_map(|line| line.split(';'));
+        pairs.find_map(|pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
+    }
+
+    /// The token that a client sent, or the session that a browser keeps. The latter travels
+    /// with requests that nobody asked for, so whatever it is used for must come from this origin.
+    pub fn credential(&self) -> Result<String> {
+        if self.headers.contains_key(header::AUTHORIZATION) {
+            let token = self.bearer_token()?;
+            if is_member_session(&token) {
+                bail!(401, "Invalid credential.");
+            }
+            return Ok(token);
+        }
+        let session = self.cookie(SESSION_COOKIE);
+        let Some(session) = session.filter(|session| is_member_session(session)) else {
+            return Ok(String::new());
+        };
+        let from = self.header("sec-fetch-site");
+        // An Origin was compared before: any that is present is this one.
+        let own = from == Some("same-origin") || self.headers.contains_key(header::ORIGIN);
+        let read = self.method == Method::GET && from.is_none_or(|from| from == "none");
+        if !own && !read {
+            bail!(403, "Cross-site requests are not allowed.");
+        }
+        Ok(session.to_owned())
+    }
+
     fn idempotency_key(&self) -> Result<Option<String>> {
         let mut values = self.headers.get_all("idempotency-key").iter();
         let Some(first) = values.next() else {
@@ -130,7 +166,8 @@ impl Head {
         }
     }
 
-    fn json(&self, raw: &str) -> Result<Value> {
+    /// What a request says in a body that was read.
+    pub fn json(&self, raw: &str) -> Result<Value> {
         if raw.is_empty() {
             return Ok(Value::Object(Map::new()));
         }
@@ -295,7 +332,7 @@ impl Site {
                 method: "POST".into(),
                 path: "/host/logout".into(),
                 body: Some(json!({ "refreshToken": form.get("token").unwrap_or_default() })),
-                token: head.bearer_token()?,
+                token: head.credential()?,
                 ..ApiRequest::default()
             };
             return call(logout).await.map(Answer::Json);
@@ -317,7 +354,7 @@ impl Site {
             path: path.to_owned(),
             query: Query::parse(query),
             body: Some(body),
-            token: head.bearer_token()?,
+            token: head.credential()?,
             nonce: head.idempotency_key()?,
             external_evaluation_trusted: false,
         };

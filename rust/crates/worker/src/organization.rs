@@ -12,6 +12,7 @@ use tenkacloud_core::api::{ApiRequest, ApiResponse};
 use tenkacloud_core::domain::{HostSettings, HostingDomain, prepare};
 use tenkacloud_core::engine::{AccountConnection, Probe, RuntimeEngine};
 use tenkacloud_core::error::{Fault, Result};
+use tenkacloud_core::fail;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::store::HostStore;
 use tenkacloud_https::message::{Request, Response, Transport};
@@ -95,19 +96,22 @@ pub struct Organization {
 }
 
 impl Organization {
-    /// `name` must exist in the shared database once the first request arrives.
+    /// The organization that `settings` name must exist in the shared database once the first
+    /// request arrives.
     pub async fn open(
         machine: &Machine,
-        name: &str,
-        master_key: &str,
+        settings: HostSettings,
         runtimes: impl AsyncFnOnce(&Parts) -> Result<Runtimes>,
     ) -> Result<Self> {
+        let Some(name) = settings.tenant.clone() else {
+            fail!("No organization was named.");
+        };
         let mut store = None;
         let platform = Rc::clone(&machine.platform);
         let replica = Replica::new(
             Rc::clone(&machine.remote),
             Rc::clone(&platform),
-            name,
+            &name,
             |database| {
                 let opened = HostStore::open_referring(database)?;
                 prepare(&opened)?;
@@ -131,8 +135,7 @@ impl Organization {
         let runtimes = runtimes(&parts).await?;
         let settings = HostSettings {
             account_connection: runtimes.account_connection,
-            tenant: Some(name.into()),
-            ..HostSettings::new(master_key)
+            ..settings
         };
         let host = HostingDomain::new(
             parts.store,

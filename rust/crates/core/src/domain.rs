@@ -14,6 +14,7 @@ use crate::bail;
 use crate::coordination::MatchRow;
 use crate::engine::{AccountConnection, Probe, PublishedServiceId, RuntimeEngine};
 use crate::error::{Result, refuse};
+use crate::front::Role;
 use crate::internet_access::{NetworkLedger, Retentions};
 use crate::js::{decode_uri_component, iso};
 use crate::model::{EventStatus, HostedEvent, Job, Team, object};
@@ -61,6 +62,9 @@ pub struct HostSettings {
     /// only host of its database. Then the stored rows alone say what is being done: accepted work
     /// waits for [`HostingDomain::reconcile`], and every credential names its organization.
     pub tenant: Option<Rc<str>>,
+    /// Whether no key opens anything: everybody signs in with an identity provider, and an
+    /// organization without one is closed.
+    pub identity_required: bool,
 }
 
 impl HostSettings {
@@ -73,6 +77,7 @@ impl HostSettings {
             listener_ports: Vec::new(),
             account_connection: None,
             tenant: None,
+            identity_required: false,
         }
     }
 }
@@ -220,6 +225,7 @@ impl HostingDomain {
     }
     /// Revokes organizer sessions, never participant credentials. The key exists only in memory.
     pub fn rotate_organizer_key(&self) -> Result<String> {
+        self.assert_keys_accepted(Role::Admin)?;
         let key = self.issue_credential();
         self.store.set_organizer_key(&key)?;
         Ok(key)
@@ -295,7 +301,25 @@ impl HostingDomain {
             return Ok(response);
         }
         let principal = self.store.authenticate_admin(&request.token, self.now())?;
-        if let Some(response) = self.organizer_route(&request, principal).await? {
+        if principal.member().is_none() {
+            self.assert_keys_accepted(Role::Admin)?;
+        }
+        if let Some(response) = self.member_route(&request, principal)? {
+            return Ok(response);
+        }
+        let response = self.organize(&request, principal).await?;
+        if self.shared() && request.method != "GET" {
+            self.audit_operation(principal, &request, &response)?;
+        }
+        Ok(response)
+    }
+
+    async fn organize(
+        &self,
+        request: &ApiRequest,
+        principal: OrganizerPrincipal,
+    ) -> Result<ApiResponse> {
+        if let Some(response) = self.organizer_route(request, principal).await? {
             return Ok(response);
         }
         let parts: Vec<&str> = request
@@ -311,7 +335,7 @@ impl HostingDomain {
         }) else {
             bail!(404, "Unknown host endpoint.");
         };
-        self.serial(event_id, self.event_route(event_id, rest, &request))
+        self.serial(event_id, self.event_route(event_id, rest, request))
             .await
     }
 

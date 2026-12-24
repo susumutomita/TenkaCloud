@@ -106,7 +106,6 @@ const PREFIX: &str = "tcps1.";
 const PURPOSE: &[u8] = b"TenkaCloud participant portal session v1";
 const NONCE_BYTES: usize = 12;
 const EXPIRY_BYTES: usize = 8;
-const FRAME_BYTES: usize = NONCE_BYTES + EXPIRY_BYTES + 16;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PortalSession {
@@ -118,10 +117,56 @@ pub enum PortalSession {
     Invalid,
 }
 
+/// Secrets that somebody else keeps for this service, or that lie in its rows. Each purpose has a
+/// key of its own, and is bound into everything sealed for it.
+pub struct Sealer {
+    cipher: Aes256Gcm,
+    purpose: &'static [u8],
+}
+
+impl Sealer {
+    /// `secret` must carry at least 256 bits of entropy.
+    pub fn new(secret: &str, purpose: &'static [u8]) -> Result<Self> {
+        let mut key = [0_u8; 32];
+        Hkdf::<Sha256>::new(Some(b""), secret.as_bytes())
+            .expand(purpose, &mut key)
+            .map_err(|error| Fault::internal(error.to_string()))?;
+        let cipher =
+            Aes256Gcm::new_from_slice(&key).map_err(|error| Fault::internal(error.to_string()))?;
+        Ok(Self { cipher, purpose })
+    }
+
+    pub fn seal(&self, platform: &dyn Platform, message: &[u8]) -> Result<String> {
+        let mut nonce = [0_u8; NONCE_BYTES];
+        platform.random(&mut nonce);
+        let payload = Payload {
+            msg: message,
+            aad: self.purpose,
+        };
+        let sealed = self.cipher.encrypt(Nonce::from_slice(&nonce), payload);
+        let sealed = sealed.map_err(|_| Fault::internal("A secret could not be sealed."))?;
+        let mut frame = nonce.to_vec();
+        frame.extend_from_slice(&sealed);
+        Ok(URL_SAFE_NO_PAD.encode(frame))
+    }
+
+    /// None for anything that was not sealed here, for this purpose, and spelled like this.
+    pub fn open(&self, sealed: &str) -> Option<Vec<u8>> {
+        // The strict decoder refuses nonzero trailing bits: only the spelling we issued passes.
+        let frame = URL_SAFE_NO_PAD.decode(sealed).ok()?;
+        let (nonce, sealed) = frame.split_at_checked(NONCE_BYTES)?;
+        let payload = Payload {
+            msg: sealed,
+            aad: self.purpose,
+        };
+        self.cipher.decrypt(Nonce::from_slice(nonce), payload).ok()
+    }
+}
+
 /// Issue #3529: the token is stateless. The login key travels inside it, sealed under a key only
 /// the server holds, so rotating a team's key revokes every token issued for the old one.
 pub struct PortalSessionSealer {
-    cipher: Aes256Gcm,
+    sealer: Sealer,
     /// What every token of this host begins with.
     prefix: String,
 }
@@ -140,15 +185,9 @@ fn url_safe(value: &str) -> bool {
 impl PortalSessionSealer {
     /// `secret` must carry at least 256 bits of entropy; the host checks its key file.
     pub fn new(secret: &str, tenant: Option<&str>) -> Result<Self> {
-        let mut key = [0_u8; 32];
-        Hkdf::<Sha256>::new(Some(b""), secret.as_bytes())
-            .expand(PURPOSE, &mut key)
-            .map_err(|error| Fault::internal(error.to_string()))?;
-        let cipher =
-            Aes256Gcm::new_from_slice(&key).map_err(|error| Fault::internal(error.to_string()))?;
         let tenant = tenant.map(|tenant| format!("{tenant}-"));
         Ok(Self {
-            cipher,
+            sealer: Sealer::new(secret, PURPOSE)?,
             prefix: format!("{PREFIX}{}", tenant.unwrap_or_default()),
         })
     }
@@ -158,26 +197,10 @@ impl PortalSessionSealer {
             return Err(Fault::internal("Unsupported team login key format."));
         }
         let expires_at = now + PORTAL_SESSION_TTL_MS;
-        let mut nonce = [0_u8; NONCE_BYTES];
-        platform.random(&mut nonce);
         let mut message = expires_at.to_be_bytes().to_vec();
         message.extend_from_slice(key.as_bytes());
-        let sealed = self
-            .cipher
-            .encrypt(
-                Nonce::from_slice(&nonce),
-                Payload {
-                    msg: &message,
-                    aad: PURPOSE,
-                },
-            )
-            .map_err(|_| Fault::internal("Portal session could not be sealed."))?;
-        let mut frame = nonce.to_vec();
-        frame.extend_from_slice(&sealed);
-        Ok((
-            format!("{}{}", self.prefix, URL_SAFE_NO_PAD.encode(frame)),
-            expires_at,
-        ))
+        let sealed = self.sealer.seal(platform, &message)?;
+        Ok((format!("{}{sealed}", self.prefix), expires_at))
     }
 
     pub fn open(&self, token: &str, now: i64) -> PortalSession {
@@ -190,23 +213,11 @@ impl PortalSessionSealer {
         if !(50..=134).contains(&encoded.len()) || !url_safe(encoded) {
             return None;
         }
-        // The strict decoder refuses nonzero trailing bits: only the spelling we issued passes.
-        let frame = URL_SAFE_NO_PAD.decode(encoded).ok()?;
-        if frame.len() <= FRAME_BYTES {
+        let message = self.sealer.open(encoded)?;
+        let (expiry, key) = message.split_at_checked(EXPIRY_BYTES)?;
+        if key.is_empty() {
             return None;
         }
-        let (nonce, sealed) = frame.split_at(NONCE_BYTES);
-        let message = self
-            .cipher
-            .decrypt(
-                Nonce::from_slice(nonce),
-                Payload {
-                    msg: sealed,
-                    aad: PURPOSE,
-                },
-            )
-            .ok()?;
-        let (expiry, key) = message.split_at_checked(EXPIRY_BYTES)?;
         let expires = u64::from_be_bytes(expiry.try_into().ok()?);
         if expires <= u64::try_from(now).ok()? {
             return Some(PortalSession::Expired);

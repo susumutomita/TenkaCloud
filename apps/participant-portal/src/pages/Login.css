@@ -444,6 +444,51 @@
 }
 
 
+.tc-login label.label {
+  display: block;
+  font-size: 13px;
+}
+.tc-login .submit + .note {
+  margin: 18px 0 0;
+}
+.tc-login .or {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 24px 0;
+  color: var(--ink-4);
+  font-size: 12px;
+}
+.tc-login .or::before,
+.tc-login .or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line-soft);
+}
+.tc-login .teams {
+  display: grid;
+  gap: 10px;
+}
+.tc-login .team-choice {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  text-align: left;
+  color: var(--ink);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.tc-login .team-choice:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+.tc-login .team-choice span {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
 .tc-login .panel .legal {
   text-align: center;
   font-size: 11px;

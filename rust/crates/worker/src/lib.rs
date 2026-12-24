@@ -9,6 +9,7 @@ mod deploy;
 mod organization;
 mod probe;
 mod service;
+mod signin;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
@@ -17,3 +18,4 @@ pub use deploy::{COMPATIBILITY_DATE, battle_module};
 pub use organization::{Machine, Organization, Parts, Runtimes};
 pub use probe::PublicProbe;
 pub use service::{Body, Catalog, Deployment, Reply, Service, derive};
+pub use signin::CALLBACK;

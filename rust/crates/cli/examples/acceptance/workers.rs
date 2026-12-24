@@ -17,10 +17,11 @@ use tenkacloud_host::platform::LocalPlatform;
 use tenkacloud_https::http::ProxiedTransport;
 use tenkacloud_worker::COMPATIBILITY_DATE;
 
-use crate::event::{Site, battle, exchange, expect, hello, send};
+use crate::event::{BATTLE, Site, battle, exchange, expect, hello, send};
+use crate::members::Company;
 use crate::platform::Cloudflare;
 use crate::terminal::Terminal;
-use crate::{PATIENCE, Setup, Simulator, io, load, parity, platform};
+use crate::{PATIENCE, Setup, Simulator, io, load, members, parity, platform};
 
 /// The platform's schedule fires each minute. Nothing here depends on how often it does.
 const SCHEDULE: Duration = Duration::from_secs(15);
@@ -308,8 +309,14 @@ fn script(role: &str) -> String {
 }
 
 /// Has the executable deploy the service, as its operator does.
-async fn deploy(setup: &Setup, platform: &Cloudflare, database: &str) -> Result<()> {
-    let arguments = ["cloud", "deploy", "--name", SERVICE].map(OsStr::new);
+async fn deploy(
+    setup: &Setup,
+    platform: &Cloudflare,
+    database: &str,
+    options: &[&str],
+) -> Result<()> {
+    let arguments = ["cloud", "deploy", "--name", SERVICE];
+    let arguments: Vec<&OsStr> = arguments.iter().chain(options).map(OsStr::new).collect();
     let environment = [
         ("CLOUDFLARE_API_BASE_URL", &*platform.address),
         ("CLOUDFLARE_ACCOUNT_ID", platform::ACCOUNT),
@@ -517,8 +524,9 @@ async fn hold(
     }
     let database = Database::start(setup, servers, "rows").await?;
     let platform = Cloudflare::start(setup.home.path().join("service")).await?;
-    deploy(setup, &platform, &database.address).await?;
+    deploy(setup, &platform, &database.address, &[]).await?;
     let first = platform.script(&script("admin"))?.metadata;
+    let company = Company::start().await?;
     let service = Service::new(
         setup,
         servers,
@@ -528,12 +536,37 @@ async fn hold(
         "service",
     )?;
     tokio::select! {
-        done = play(&service, simulator.is_some()) => done?,
+        done = play(&service, &company, simulator.is_some()) => done?,
         failed = service.fire() => failed?,
     }
     decide_alike(setup, servers, &platform.files).await?;
     println!("deployed again, and removed");
-    deploy(setup, &platform, &database.address).await?;
+    let guarded = [
+        "--require-identity",
+        "--access-team",
+        "company",
+        "--access-admin",
+        "tag",
+    ];
+    deploy(setup, &platform, &database.address, &guarded).await?;
+    for (role, access) in [
+        ("admin", json!({ "team": "company", "audience": "tag" })),
+        ("participant", Value::Null),
+    ] {
+        let metadata = platform.script(&script(role))?.metadata;
+        let bindings = metadata["bindings"].as_array().into_iter().flatten();
+        let mut bindings = bindings.filter(|binding| binding["name"] == "DEPLOYMENT");
+        let told = bindings.next().map(|binding| binding["json"].clone());
+        let told = told.unwrap_or_default();
+        if told["identityRequired"] != true || told["access"] != access {
+            fail!("{role} is not protected: {told}");
+        }
+    }
+    match deploy(setup, &platform, &database.address, &[]).await {
+        Err(error) if error.to_string().contains("--drop-protection") => {}
+        other => fail!("The protection was dropped without a word: {other:?}"),
+    }
+    deploy(setup, &platform, &database.address, &["--drop-protection"]).await?;
     for role in ROLES {
         let again = platform.script(&script(role))?.metadata;
         let key = |metadata: &Value| {
@@ -565,9 +598,11 @@ async fn hold(
     Ok(())
 }
 
-async fn play(service: &Service<'_>, simulated: bool) -> Result<()> {
+async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Result<()> {
     let key = service.create(ORGANIZATION).await?;
     let neighbor = service.create(NEIGHBOR).await?;
+    let owner = company.create(service.setup, SERVICE, &service.database);
+    let owner = owner.await?;
     let running = service.start().await?;
     println!("service ready");
     for unknown in [
@@ -582,6 +617,14 @@ async fn play(service: &Service<'_>, simulated: bool) -> Result<()> {
             &json!(401),
         )?;
     }
+    members::meet(
+        company,
+        &owner,
+        &service.admin,
+        &service.participant,
+        BATTLE,
+    )
+    .await?;
     let neighbor = service.enter(&neighbor).await?;
     let site = service.enter(&key).await?;
     let mut events = vec![battle(&site).await?];
@@ -659,7 +702,7 @@ async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
         let way = load::distant(near.port().unwrap_or_default()).await?;
         let address = format!("http://127.0.0.1:{}", way.port);
         if platform.scripts().is_empty() {
-            deploy(setup, &platform, &address).await?;
+            deploy(setup, &platform, &address, &[]).await?;
         }
         // The platform runs a service in as many processes as it likes.
         let mut services = Vec::new();

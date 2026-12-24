@@ -4,8 +4,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use hmac::{Hmac, Mac};
-use http::HeaderMap;
 use http::header::{self, HeaderValue};
+use http::{HeaderMap, Method};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Sha256;
@@ -16,6 +16,7 @@ use tenkacloud_core::api::{ApiRequest, ApiResponse};
 use tenkacloud_core::auth::{claimed_tenant, valid_tenant};
 use tenkacloud_core::bail;
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts, PluginLoader};
+use tenkacloud_core::domain::HostSettings;
 use tenkacloud_core::engine::{Probe, RuntimeEngine};
 use tenkacloud_core::error::{Fault, Result, refuse};
 use tenkacloud_core::fail;
@@ -25,10 +26,12 @@ use tenkacloud_core::front::{
 };
 use tenkacloud_core::js::hex;
 use tenkacloud_core::model::Problem;
+use tenkacloud_oidc::Client;
 use tenkacloud_replica::waiting;
 
 use crate::containers::NoContainers;
 use crate::organization::{Machine, Organization, Parts, Runtimes};
+use crate::signin::{CALLBACK, Step, step};
 
 /// How many organizations a process keeps at hand; any other is read again when it is needed.
 const KEPT: usize = 16;
@@ -59,6 +62,23 @@ pub struct Deployment {
     pub simulator: Option<Simulated>,
     #[serde(default)]
     pub aws: Option<Amazon>,
+    /// Whether every organization has to sign in with an identity provider.
+    #[serde(default)]
+    pub identity_required: bool,
+    /// Cloudflare Access in front of this application, if the operator put it there.
+    #[serde(default)]
+    pub access: Option<Access>,
+}
+
+/// The application that Cloudflare Access protects. It decides who reaches this service, and
+/// nothing about what they may do in it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Access {
+    /// The part of `<team>.cloudflareaccess.com` that is one's own.
+    team: String,
+    /// The application's audience tag.
+    audience: String,
 }
 
 /// The operator's AWS account, which the competitors' accounts trust.
@@ -119,12 +139,13 @@ impl Reply {
 }
 
 pub struct Service {
-    machine: Machine,
+    pub(crate) machine: Machine,
     plugins: Rc<dyn PluginLoader>,
     probe: Rc<dyn Probe>,
     deployment: Deployment,
     catalog: Catalog,
-    site: Site,
+    pub(crate) site: Site,
+    pub(crate) identities: Client,
     limiter: InvalidCredentials,
     /// The latest used one is the last.
     organizations: RefCell<Vec<(String, Rc<Organization>)>>,
@@ -141,9 +162,21 @@ impl Service {
         if deployment.simulator.is_some() && deployment.aws.is_some() {
             fail!("A service deploys to AWS or to a Simulator, not to both.");
         }
+        let plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+        let access = deployment.access.as_ref();
+        if access.is_some_and(|access| {
+            let parts = [&access.team, &access.audience];
+            parts
+                .iter()
+                .any(|it| it.is_empty() || !it.bytes().all(plain))
+        }) {
+            // Never served without the protection that was asked for.
+            fail!("The Access team or audience is invalid.");
+        }
         let portal = deployment.participant_origin.clone();
         Ok(Self {
             site: Site::new(deployment.role, &deployment.origin, portal)?,
+            identities: Client::new(Rc::clone(&machine.transport), Rc::clone(&machine.platform)),
             machine,
             plugins,
             probe,
@@ -178,7 +211,25 @@ impl Service {
         remote: &str,
         body: impl AsyncFnOnce(usize) -> Result<String>,
     ) -> Result<Reply> {
+        // Before anything else, whatever the address, the path or the file is.
+        if let Some(access) = &self.deployment.access {
+            let assertion = head.header("cf-access-jwt-assertion").unwrap_or_default();
+            self.identities
+                .admitted(&access.team, &access.audience, assertion)
+                .await?;
+        }
         let (url, route) = self.site.route(head)?;
+        let now = self.machine.platform.now();
+        if head.method == Method::GET && url.path() == CALLBACK {
+            if self.limiter.assert_allowed(remote, now).is_err() {
+                return redirect("/login?sign-in=too_many");
+            }
+            let reply = self.complete_sign_in(head, &url).await?;
+            if reply.guessed {
+                self.limiter.record(remote.to_owned(), now);
+            }
+            return Ok(reply);
+        }
         let path = match route {
             Route::Health => return Ok(json(200, &self.site.health())),
             Route::Configuration => {
@@ -186,7 +237,9 @@ impl Service {
                 let simulator = simulator.map(|simulator| &*simulator.region);
                 let aws = self.deployment.aws.as_ref().map(|aws| &*aws.region);
                 let region = aws.or(simulator);
-                let configuration = self.site.configuration(region.is_some(), region);
+                let mut configuration = self.site.configuration(region.is_some(), region);
+                configuration["organizations"] = true.into();
+                configuration["keys"] = (!self.deployment.identity_required).into();
                 return Ok(json(200, &configuration));
             }
             Route::File(file) => {
@@ -200,36 +253,42 @@ impl Service {
             }
             Route::Api(path) => path,
         };
-        let now = self.machine.platform.now();
         let guarded = self.site.takes_credentials(head, &path);
-        if guarded {
+        let step = step(self.deployment.role, head, &path);
+        // Whoever holds a session goes on playing next to somebody who guesses: they may share
+        // an address. Only what trades a credential for a session is closed for a while.
+        let trades = head.method == Method::POST
+            && matches!(&*path, "/host/login" | "/portal/session")
+            || step == Some(Step::Begin);
+        if guarded && trades {
             self.limiter.assert_allowed(remote, now)?;
         }
         let mut waiting = None;
-        let call = async |request| {
-            let (response, left) = self.call(request).await?;
-            waiting = left;
-            Ok(response)
+        let answer = match step {
+            Some(Step::Begin) => self.begin_sign_in(head, body).await.map(Answered::Reply),
+            Some(Step::End) => self.sign_out(head).await.map(Answered::Reply),
+            None => {
+                let call = async |request| {
+                    let (response, left) = self.call(request).await?;
+                    waiting = left;
+                    Ok(response)
+                };
+                let query = url.query().unwrap_or_default();
+                let answer = self.site.api(head, &path, query, body, call).await;
+                answer.map(Answered::Rules)
+            }
         };
-        let query = url.query().unwrap_or_default();
-        let answer = self.site.api(head, &path, query, body, call).await;
         if guarded && answer.as_ref().is_err_and(guessed_credential) {
+            self.limiter.assert_allowed(remote, now)?;
             self.limiter.record(remote.to_owned(), now);
         }
         Ok(match answer? {
-            Answer::Json(response) => Reply {
+            Answered::Reply(reply) => reply,
+            Answered::Rules(Answer::Json(response)) => Reply {
                 waiting,
                 ..json(response.status, &response.body)
             },
-            Answer::Redirect(location) => {
-                let mut reply = json(303, &Value::Null);
-                reply.body = Body::Text(String::new());
-                reply.headers.remove(header::CONTENT_TYPE);
-                reply
-                    .headers
-                    .insert(header::LOCATION, HeaderValue::from_static(location));
-                reply
-            }
+            Answered::Rules(Answer::Redirect(location)) => redirect(location)?,
         })
     }
 
@@ -283,7 +342,12 @@ impl Service {
         }
         let key = self.derive("organization", name)?;
         let runtimes = async |parts: &Parts| self.runtimes(name, parts).await;
-        let opened = Organization::open(&self.machine, name, &key, runtimes).await?;
+        let settings = HostSettings {
+            tenant: Some(name.into()),
+            identity_required: self.deployment.identity_required,
+            ..HostSettings::new(key)
+        };
+        let opened = Organization::open(&self.machine, settings, runtimes).await?;
         let opened = Rc::new(opened);
         let mut organizations = self.organizations.borrow_mut();
         organizations.retain(|(kept, _)| kept != name);
@@ -295,7 +359,7 @@ impl Service {
     }
 
     /// What one organization's sessions are signed and sealed with says nothing about another's.
-    fn derive(&self, purpose: &str, name: &str) -> Result<String> {
+    pub(crate) fn derive(&self, purpose: &str, name: &str) -> Result<String> {
         derive(&self.deployment.master_key, purpose, name)
     }
 
@@ -378,7 +442,7 @@ impl Service {
 }
 
 /// Whether an organization exists is not for strangers to know.
-fn unknown_is_invalid(error: Fault) -> Fault {
+pub(crate) fn unknown_is_invalid(error: Fault) -> Fault {
     match error.host_error() {
         Some(refusal) if refusal.kind == "unknown_organization" => {
             refuse(401, "Invalid credential.")
@@ -387,7 +451,23 @@ fn unknown_is_invalid(error: Fault) -> Fault {
     }
 }
 
-fn json(status: u16, body: &Value) -> Reply {
+enum Answered {
+    Reply(Reply),
+    Rules(Answer),
+}
+
+/// To a place on the same origin.
+pub(crate) fn redirect(location: &str) -> Result<Reply> {
+    let location = HeaderValue::from_str(location);
+    let location = location.map_err(|_| Fault::internal("Invalid redirect."))?;
+    let mut reply = json(303, &Value::Null);
+    reply.body = Body::Text(String::new());
+    reply.headers.remove(header::CONTENT_TYPE);
+    reply.headers.insert(header::LOCATION, location);
+    Ok(reply)
+}
+
+pub(crate) fn json(status: u16, body: &Value) -> Reply {
     let headers = JSON_HEADERS.map(|(name, value)| (name, HeaderValue::from_static(value)));
     Reply {
         status,

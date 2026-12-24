@@ -36,6 +36,8 @@ export interface EventCreateDeployPromptModalProps {
   /** Plaintext values from POST /events. They exist only while this modal is open. */
   teams: CreateEventResponse["teams"];
   readonly participantPortalUrl?: string;
+  /** False: people are invited one by one on the event's page, so no team's key is shown. */
+  readonly teamKeys?: boolean;
   /**
    * Issue #2696: Lite mode のオンボーディングドリル 「初回イベント作成」 チェックポイント
    * コード。 caller (= EventCreatePage) が Lite 判定込みで解決し、 非 Lite では undefined。
@@ -57,6 +59,75 @@ export interface EventCreateDeployPromptModalProps {
   onDeployLater: () => void;
 }
 
+function LoginKeysSection({
+  teams,
+  participantPortalUrl,
+  disabled,
+  onPendingChange,
+}: Pick<EventCreateDeployPromptModalProps, "teams" | "participantPortalUrl"> & {
+  readonly disabled: boolean;
+  readonly onPendingChange: (pending: boolean) => void;
+}) {
+  const t = useT();
+  const allLoginKeys = teams.map((team) => `${team.internalSlug}\t${team.teamLoginKey}`).join("\n");
+  return (
+    <SpaceBetween size="m">
+      <Alert type="warning" header={t("event_create.login_keys_header")}>
+        {t("event_create.login_keys_body")}
+      </Alert>
+      <Table
+        variant="embedded"
+        items={[...teams]}
+        columnDefinitions={[
+          {
+            id: "team",
+            header: t("event_create.login_keys_team"),
+            cell: (team) => <code>{team.internalSlug}</code>,
+          },
+          {
+            id: "key",
+            header: t("event_create.login_keys_key"),
+            cell: (team) => <Box variant="code">{team.teamLoginKey}</Box>,
+          },
+          ...(participantPortalUrl
+            ? [
+                {
+                  id: "invite",
+                  header: t("event_create.login_keys_invite"),
+                  cell: (team: CreateEventResponse["teams"][number]) => (
+                    <OneTimeSecretCopyButton
+                      textToCopy={buildInviteLink(participantPortalUrl, team.teamLoginKey)}
+                      copyLabel={t("event_create.login_keys_copy_invite", {
+                        slug: team.internalSlug,
+                      })}
+                      copyingLabel={t("event_create.login_keys_copying")}
+                      copiedLabel={t("event_create.login_keys_copied")}
+                      failedLabel={t("event_create.login_keys_copy_failed")}
+                      disabled={disabled}
+                      onPendingChange={onPendingChange}
+                    />
+                  ),
+                },
+              ]
+            : []),
+        ]}
+        empty={<Box>{t("event_create.login_keys_empty")}</Box>}
+      />
+      <Box float="right">
+        <OneTimeSecretCopyButton
+          textToCopy={allLoginKeys}
+          copyLabel={t("event_create.login_keys_copy_all")}
+          copyingLabel={t("event_create.login_keys_copying")}
+          copiedLabel={t("event_create.login_keys_copied")}
+          failedLabel={t("event_create.login_keys_copy_failed")}
+          disabled={disabled || teams.length === 0}
+          onPendingChange={onPendingChange}
+        />
+      </Box>
+    </SpaceBetween>
+  );
+}
+
 export function EventCreateDeployPromptModal({
   visible,
   canMutateTenant,
@@ -65,6 +136,7 @@ export function EventCreateDeployPromptModal({
   bulkDeploySupported = true,
   teams,
   participantPortalUrl,
+  teamKeys = true,
   liteDrillCheckpointCode,
   capacityWarnings = [],
   onDeployNow,
@@ -73,7 +145,6 @@ export function EventCreateDeployPromptModal({
   const t = useT();
   const [copyPending, setCopyPending] = useState(false);
   const busy = deployStarting || copyPending;
-  const allLoginKeys = teams.map((team) => `${team.internalSlug}\t${team.teamLoginKey}`).join("\n");
   const capacityRefusals = capacityWarnings.filter((warning) => warning.kind === "over");
   const capacityTight = capacityWarnings.filter((warning) => warning.kind === "tight");
 
@@ -114,58 +185,18 @@ export function EventCreateDeployPromptModal({
             </SpaceBetween>
           </Alert>
         )}
-        <Alert type="warning" header={t("event_create.login_keys_header")}>
-          {t("event_create.login_keys_body")}
-        </Alert>
-        <Table
-          variant="embedded"
-          items={[...teams]}
-          columnDefinitions={[
-            {
-              id: "team",
-              header: t("event_create.login_keys_team"),
-              cell: (team) => <code>{team.internalSlug}</code>,
-            },
-            {
-              id: "key",
-              header: t("event_create.login_keys_key"),
-              cell: (team) => <Box variant="code">{team.teamLoginKey}</Box>,
-            },
-            ...(participantPortalUrl
-              ? [
-                  {
-                    id: "invite",
-                    header: t("event_create.login_keys_invite"),
-                    cell: (team: CreateEventResponse["teams"][number]) => (
-                      <OneTimeSecretCopyButton
-                        textToCopy={buildInviteLink(participantPortalUrl, team.teamLoginKey)}
-                        copyLabel={t("event_create.login_keys_copy_invite", {
-                          slug: team.internalSlug,
-                        })}
-                        copyingLabel={t("event_create.login_keys_copying")}
-                        copiedLabel={t("event_create.login_keys_copied")}
-                        failedLabel={t("event_create.login_keys_copy_failed")}
-                        disabled={busy}
-                        onPendingChange={setCopyPending}
-                      />
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-          empty={<Box>{t("event_create.login_keys_empty")}</Box>}
-        />
-        <Box float="right">
-          <OneTimeSecretCopyButton
-            textToCopy={allLoginKeys}
-            copyLabel={t("event_create.login_keys_copy_all")}
-            copyingLabel={t("event_create.login_keys_copying")}
-            copiedLabel={t("event_create.login_keys_copied")}
-            failedLabel={t("event_create.login_keys_copy_failed")}
-            disabled={busy || teams.length === 0}
+        {teamKeys ? (
+          <LoginKeysSection
+            teams={teams}
+            participantPortalUrl={participantPortalUrl}
+            disabled={busy}
             onPendingChange={setCopyPending}
           />
-        </Box>
+        ) : (
+          <Alert type="info" header={t("members.invite_next_header")}>
+            {t("members.invite_next_body")}
+          </Alert>
+        )}
         <AgentKeysSection teams={teams} disabled={busy} onPendingChange={setCopyPending} />
         <Alert type="info" header={t("event_create.deploy_modal_alert_header")}>
           {bulkDeploySupported
