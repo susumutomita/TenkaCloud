@@ -41,8 +41,6 @@ function fixture(simulator = true, triggered = false) {
     "refresh",
     START + 3600_000,
     START,
-    undefined,
-    undefined,
     store.verifyLocalOrganizerKey(key),
   );
   const problem: Problem = {

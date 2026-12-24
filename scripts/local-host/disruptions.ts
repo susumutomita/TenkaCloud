@@ -92,12 +92,12 @@ export class LocalDisruptions {
         },
       };
     if (command === "POST fire") {
-      const organizerId = principal.authMethod === "host-key" ? "host-key" : principal.userId;
-      if (!organizerId) throw new HostError(403, "An organizer identity is required.");
       const parsed = DisruptionFireRequestSchema.safeParse(request.body);
       if (!parsed.success)
         throw new HostError(400, "Invalid disruption request.", "invalid_disruption_request");
-      const row = this.host.store.transaction(() => this.enqueue(event, parsed.data, organizerId));
+      const row = this.host.store.transaction(() =>
+        this.enqueue(event, parsed.data, principal.authMethod),
+      );
       return {
         status: 202,
         body: {

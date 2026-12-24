@@ -2,14 +2,13 @@ import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { CloudFormationClient } from "@aws-sdk/client-cloudformation";
-import { GetCallerIdentityCommand, STSClient } from "@aws-sdk/client-sts";
+import { GetCallerIdentityCommand } from "@aws-sdk/client-sts";
 import { assumeRoleWithExternalId } from "../lib/assume-role";
 import { CloudFormationEngine, type CloudFormationEngineOptions } from "./cloudformation-engine";
 import { hasDatabaseState, persistentKey, privateDirectory } from "./files";
 import { definitionKind, type Job, type Team } from "./model";
 
-/** What `--aws-region` adds to a host: the identity competitor accounts trust, and the engine. */
+/** What a connected Simulator adds to a host: the identity competitor accounts trust, and the engine. */
 export interface CloudHosting {
   readonly region: string;
   readonly operatorAccountId: string;
@@ -27,7 +26,6 @@ type AwsClients = Pick<
   | "sts"
   | "cloudFormation"
   | "ssm"
-  | "federationFetch"
   | "simulatorAuthority"
   | "simulatorEndpoint"
   | "simulatorConsole"
@@ -35,15 +33,6 @@ type AwsClients = Pick<
   | "simulatorInstanceConsole"
   | "simulatorBattle"
 >;
-
-/** Credentials come from the AWS SDK's default chain, never from a flag. */
-function sdkClients(region: string): AwsClients {
-  return {
-    sts: new STSClient({ region }),
-    cloudFormation: (credentials, stackRegion) =>
-      new CloudFormationClient({ region: stackRegion, credentials }),
-  };
-}
 
 /** No AWS-enabled marker is stored; only retained AWS records prove prior use. */
 function hasAwsState(databasePath: string): boolean {
@@ -71,14 +60,15 @@ function hasAwsState(databasePath: string): boolean {
 }
 
 /**
- * The operator account is read once here, so a host without usable credentials refuses to
- * start instead of failing its first deployment.
+ * The operator account is read once here, so a host whose Simulator refuses its operator token
+ * does not start instead of failing its first deployment.
  */
 export async function connectCloudHosting(
   repositoryRoot: string,
   dataDirectory: string,
   region: string,
-  clients: AwsClients = sdkClients(region),
+  /** Always explicit, so local hosting never reaches the AWS SDK's default credential chain. */
+  clients: AwsClients,
 ): Promise<CloudHosting> {
   const directory = privateDirectory(dataDirectory);
   const databasePath = join(directory, "hosting.sqlite");
@@ -95,7 +85,7 @@ export async function connectCloudHosting(
     .send(new GetCallerIdentityCommand({}))
     .catch((error: unknown) => {
       throw new Error(
-        `--aws-region needs usable AWS credentials. STS GetCallerIdentity failed: ${error instanceof Error ? error.message : String(error)}`,
+        `The AWS connection could not read the operator account. STS GetCallerIdentity failed: ${error instanceof Error ? error.message : String(error)}`,
         { cause: error },
       );
     });

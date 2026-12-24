@@ -217,11 +217,6 @@ export async function connectSimulatorHosting(
         new CloudFormationClient({ endpoint, region: stackRegion, credentials, maxAttempts: 1 }),
       ),
     ssm: (config) => guardedSimulatorClient(new SSMClient({ ...config, endpoint })),
-    federationFetch: async () => {
-      throw new Error(
-        "AWS console federation is unavailable in simulator mode. Use temporary CLI credentials with the simulator endpoint.",
-      );
-    },
   });
   if (settings.bootstrap) {
     await bootstrapSimulatorRole(

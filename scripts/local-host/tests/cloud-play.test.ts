@@ -6,15 +6,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SkillEvidenceInput } from "../../../apps/application-admin-console/src/lib/skill-evidence";
 import { buildSkillEvidence } from "../../../apps/application-admin-console/src/lib/skill-evidence";
-import { apiRequest, HOST_KEY } from "../bench/state-setup";
+import { apiRequest, HOST_KEY, loginAdmin } from "../bench/state-setup";
 import { CloudFormationEngine, cloudFormationCatalog } from "../cloudformation-engine";
 import { DockerHostingEngine } from "../docker-engine";
 import type { Context, ScoreEvent } from "../model";
 import { HostingService } from "../service";
+import { SIMULATOR_ACCOUNT } from "../simulator-bootstrap";
 import { HostStore } from "../store";
-import { FakeAws, fakeFlag } from "./fake-aws";
+import { FakeAws, fakeFlag, fakeParameter, noSsm, SIMULATOR_ENDPOINT } from "./fake-aws";
 import { HistoricalCompetitionEngine as CompetitionEngine } from "./historical-competition-fixture";
-import { bootstrapOrganizer } from "./organizer-fixture";
 import { dockerProblemIds } from "./problem-tree";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -57,6 +57,8 @@ async function host(
   const aws = new FakeAws();
   let clock = START;
   const cloud = new CloudFormationEngine(root, {
+    simulatorEndpoint: SIMULATOR_ENDPOINT,
+    ssm: noSsm,
     region: "ap-northeast-1",
     externalId: "host-external-id-0123456789",
     operatorAccountId: async () => "999999999999",
@@ -92,25 +94,24 @@ async function host(
         );
       },
     };
-  const token = await bootstrapOrganizer(service, HOST_KEY);
-  if (withAws)
-    for (const awsAccountId of ["111111111111", "222222222222"]) {
-      await service.admin(
-        apiRequest({
-          method: "POST",
-          path: "/admin/competitor-accounts",
-          token,
-          body: { awsAccountId },
-        }),
-      );
-      await service.admin(
-        apiRequest({
-          method: "POST",
-          path: `/admin/competitor-accounts/${awsAccountId}/verify`,
-          token,
-        }),
-      );
-    }
+  const token = await loginAdmin(service);
+  if (withAws) {
+    await service.admin(
+      apiRequest({
+        method: "POST",
+        path: "/admin/competitor-accounts",
+        token,
+        body: { awsAccountId: SIMULATOR_ACCOUNT },
+      }),
+    );
+    await service.admin(
+      apiRequest({
+        method: "POST",
+        path: `/admin/competitor-accounts/${SIMULATOR_ACCOUNT}/verify`,
+        token,
+      }),
+    );
+  }
   return {
     store,
     aws,
@@ -142,13 +143,13 @@ function stackName(fixture: Host, teamSlug: string): string {
   return name;
 }
 
-/** Battle plus hello-world for two teams with their own AWS accounts, deployed and started. */
+/** Battle plus hello-world for two teams in the Simulator's one account, deployed and started. */
 async function startedEvent(fixture: Host): Promise<Created> {
   const created = await fixture.admin("POST", "/events", {
     name: "cloud and battle",
     teams: [
-      { internalSlug: "alpha", awsAccountId: "111111111111" },
-      { internalSlug: "beta", awsAccountId: "222222222222" },
+      { internalSlug: "alpha", awsAccountId: SIMULATOR_ACCOUNT },
+      { internalSlug: "beta", awsAccountId: SIMULATOR_ACCOUNT },
     ],
     problems: [{ problemId: "crypto-battle" }, { problemId: "hello-world" }],
   });
@@ -207,10 +208,12 @@ test("a mixed Battle and hello-world event deploys every team and shows the stac
     instructions: helloWorld.instructions,
     i18n: { en: { name: helloWorld.i18n.en.name, instructions: helloWorld.i18n.en.instructions } },
     region: "ap-northeast-1",
-    awsAccountId: "111111111111",
+    awsAccountId: SIMULATOR_ACCOUNT,
+    consoleKind: "simulator",
+    accessCapabilities: ["cli-credentials"],
     provider: "aws",
     status: "COMPLETE",
-    stackOutputs: { ParameterConsoleUrl: "https://console.example/p" },
+    stackOutputs: { ParameterName: fakeParameter(stackName(fixture, "alpha")) },
     score: 0,
     scoring: {
       kind: "flag",
@@ -243,7 +246,7 @@ test("stack outputs stay hidden until the event starts", async () => {
   const fixture = await host();
   const created = await fixture.admin("POST", "/events", {
     name: "not started",
-    teams: [{ internalSlug: "alpha", awsAccountId: "111111111111" }],
+    teams: [{ internalSlug: "alpha", awsAccountId: SIMULATOR_ACCOUNT }],
     problems: [{ problemId: "hello-world" }],
   });
   const event = created.body as Created;
@@ -299,7 +302,7 @@ test("a correct flag scores once, trimmed, and a second one is already solved", 
   // Each of the two views reads ownership and events for this team's stack only.
   expect(fixture.aws.assumed.length).toBe(awsCalls + 4);
   expect(new Set(fixture.aws.assumed.slice(awsCalls).map((call) => call.RoleArn))).toEqual(
-    new Set([`arn:aws:iam::111111111111:role/TenkaCloud-CompetitorDeploy-Role`]),
+    new Set([`arn:aws:iam::${SIMULATOR_ACCOUNT}:role/TenkaCloud-CompetitorDeploy-Role`]),
   );
 });
 
@@ -402,7 +405,7 @@ test("a submission is refused until the team's stack is running with its flag ou
   fixture.aws.flagOutput = "missing";
   const created = await fixture.admin("POST", "/events", {
     name: "missing flag",
-    teams: [{ internalSlug: "alpha", awsAccountId: "111111111111" }],
+    teams: [{ internalSlug: "alpha", awsAccountId: SIMULATOR_ACCOUNT }],
     problems: [{ problemId: "hello-world" }],
   });
   const event = created.body as Created;
@@ -455,7 +458,7 @@ test("a stack that finished while the host was down is retried, not reported run
   const fixture = await host();
   const created = await fixture.admin("POST", "/events", {
     name: "interrupted",
-    teams: [{ internalSlug: "alpha", awsAccountId: "111111111111" }],
+    teams: [{ internalSlug: "alpha", awsAccountId: SIMULATOR_ACCOUNT }],
     problems: [{ problemId: "hello-world" }],
   });
   const event = created.body as Created;
@@ -670,7 +673,7 @@ test("local hosting offers no AWS problem and preserves an old stack with a clea
   const fixture = await host();
   const created = await fixture.admin("POST", "/events", {
     name: "cloud then local",
-    teams: [{ internalSlug: "alpha", awsAccountId: "111111111111" }],
+    teams: [{ internalSlug: "alpha", awsAccountId: SIMULATOR_ACCOUNT }],
     problems: [{ problemId: "hello-world" }],
   });
   const event = created.body as Created;

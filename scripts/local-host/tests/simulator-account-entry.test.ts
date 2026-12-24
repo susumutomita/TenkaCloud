@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { id } from "../auth";
-import { apiRequest, HOST_KEY } from "../bench/state-setup";
+import { apiRequest, HOST_KEY, loginAdmin } from "../bench/state-setup";
 import { connectCloudHosting } from "../cloud-hosting";
 import { unitOf } from "../cloud-runtime-contract";
 import type { AccountConnection, Job } from "../model";
@@ -19,9 +19,8 @@ import {
 } from "../simulator-connections";
 import { HostStore } from "../store";
 import { uptimeGeneration } from "../uptime";
-import { FakeAws } from "./fake-aws";
+import { FakeAws, noSsm } from "./fake-aws";
 import { HistoricalCompetitionEngine } from "./historical-competition-fixture";
-import { bootstrapOrganizer } from "./organizer-fixture";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const accountId = "000000000000";
@@ -49,6 +48,7 @@ async function fixture(withBattle = false) {
       const connection = await connectCloudHosting(root, data, "ap-northeast-1", {
         sts: aws.sts as never,
         cloudFormation: aws.cloudFormation as never,
+        ssm: noSsm,
         ...(withBattle
           ? {
               simulatorServices: ["sts", "iam", "cloudformation", "ssm"],
@@ -100,7 +100,7 @@ async function fixture(withBattle = false) {
     HOST_KEY,
   );
   service.accountConnection = connection;
-  const token = await bootstrapOrganizer(service, HOST_KEY);
+  const token = await loginAdmin(service);
   const request = (method: string, path: string, body?: unknown, binding?: typeof alpha) =>
     service.admin(
       apiRequest({

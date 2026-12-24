@@ -5,7 +5,7 @@ import { cloudFormationCatalog } from "../cloudformation-engine";
 
 test("only the new reviewed hello-world definition pins a zero score floor", () => {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
-  const problems = cloudFormationCatalog(root);
+  const problems = cloudFormationCatalog(root, { simulatorBattle: true });
   const hello = JSON.parse(
     problems.find((p) => p.problemId === "hello-world")?.definition ?? "null",
   );

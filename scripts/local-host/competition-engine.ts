@@ -1,3 +1,4 @@
+import { retiredAwsRuntime } from "./cloud-runtime-contract";
 import type { CloudFormationEngine } from "./cloudformation-engine";
 import {
   coordinationCatalog,
@@ -56,7 +57,7 @@ export class CompetitionEngine extends DockerHostingEngine {
     dataDirectory: string,
     /** False in a container: Docker Compose problems publish on a loopback it cannot reach. */
     private readonly dockerProblems = true,
-    /** Explicit adapter seam for cloud contracts and legacy-state rehearsals; never enabled by make local. */
+    /** Present only when the host is connected to a Simulator. */
     private readonly cloud?: CloudFormationEngine,
     networkPool?: string,
     submissionCatalogPath?: string,
@@ -169,12 +170,7 @@ export class CompetitionEngine extends DockerHostingEngine {
     return noCoordinationSurface();
   }
   private aws(): CloudFormationEngine {
-    if (!this.cloud)
-      throw new HostError(
-        503,
-        "This event contains AWS resources from an older hosting revision. They are not operated by local hosting. Keep their state and use the reviewed cloud or legacy cleanup workflow; no AWS resources were changed.",
-        "aws_not_configured",
-      );
+    if (!this.cloud) throw retiredAwsRuntime();
     return this.cloud;
   }
   private only(

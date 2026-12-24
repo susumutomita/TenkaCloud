@@ -1,5 +1,6 @@
 import {
   type FlagStackDefinition,
+  retiredAwsRuntime,
   type StackDefinition,
   type StackDefinitionBase,
   type StackUnit,
@@ -78,7 +79,7 @@ import {
   sameAuthority,
 } from "./simulator-authority";
 import type { SimulatorBattle } from "./simulator-battle";
-import { SIMULATOR_COMMAND_ROLE } from "./simulator-bootstrap";
+import { SIMULATOR_ACCOUNT, SIMULATOR_COMMAND_ROLE } from "./simulator-bootstrap";
 import { skillCatalog } from "./skill-catalog";
 
 /** Short-lived credentials for the team's competitor role; the SDK refreshes them near expiry. */
@@ -100,14 +101,15 @@ export interface CloudFormationEngineOptions extends ParticipantAwsClients {
     binding: SimulatorAuthority,
   ) => CloudFormationEngine | undefined;
   readonly region: string;
-  readonly simulatorEndpoint?: string;
+  /** Every connection has one: local hosting deploys to a Simulator, never to a real AWS account. */
+  readonly simulatorEndpoint: string;
   /** Signing services the connected Simulator's native SDK sessions accept (its capability document). */
   readonly simulatorServices?: readonly string[];
   /** The Simulator Console opens a server (EC2 instance) for Session Manager. */
   readonly simulatorInstanceConsole?: boolean;
   /** Present only when the connected Simulator reports a configured Battle VM runtime. */
   readonly simulatorBattle?: SimulatorBattle;
-  readonly ssm?: AwsDisruptionClients["ssm"];
+  readonly ssm: AwsDisruptionClients["ssm"];
   /** The host's ExternalId. Every competitor role requires it (`competitor-bootstrap.yaml`). */
   readonly externalId: string;
   /** The account the host runs as. Problem templates trust it for participant access. */
@@ -131,20 +133,18 @@ const REVIEWED_STACK_PROBLEMS: readonly {
   readonly problemId: string;
   readonly folder: "challenges" | "battles";
   readonly scoring: "flag" | "uptime-flat";
-  readonly simulator: boolean;
   /** Native SDK services participants call directly, beyond the CloudFormation/STS/SSM baseline. */
   readonly simulatorServices?: readonly string[];
   /** Needs the Simulator's configured Battle VM runtime (a real guest, probes and terminal). */
   readonly simulatorBattle?: true;
 }[] = [
-  { problemId: "hello-world", folder: "challenges", scoring: "flag", simulator: true },
+  { problemId: "hello-world", folder: "challenges", scoring: "flag" },
   // One VPC, one t3.micro guest running nginx and Python; the unchanged rehearsal passes on the
   // Simulator's VM runtime (TenkaCloudSimulator test/battle).
   {
     problemId: "hello-world-battle",
     folder: "battles",
     scoring: "uptime-flat",
-    simulator: true,
     simulatorBattle: true,
   },
   // One Python Lambda, two IAM roles and three SSM Standard parameters; no network endpoint.
@@ -152,7 +152,6 @@ const REVIEWED_STACK_PROBLEMS: readonly {
     problemId: "lambda-settings-viewer",
     folder: "challenges",
     scoring: "flag",
-    simulator: true,
     simulatorServices: ["lambda"],
   },
 ];
@@ -169,7 +168,6 @@ function simulatorProblemSupported(
   return REVIEWED_STACK_PROBLEMS.some(
     (entry) =>
       entry.problemId === problemId &&
-      entry.simulator &&
       (!entry.simulatorBattle || battle) &&
       (entry.simulatorServices ?? []).every((service) => services.includes(service)),
   );
@@ -314,7 +312,6 @@ function stackProblem(
 export function cloudFormationCatalog(
   repositoryRoot: string,
   options: {
-    simulator?: boolean;
     simulatorServices?: readonly string[];
     simulatorBattle?: boolean;
   } = {},
@@ -322,13 +319,11 @@ export function cloudFormationCatalog(
   return selectedCatalogSnapshots(repositoryRoot).flatMap(({ problemRoot: catalog, revision }) =>
     REVIEWED_STACK_PROBLEMS.filter(
       ({ folder, problemId }) =>
-        (!options.simulator ||
-          simulatorProblemSupported(
-            problemId,
-            options.simulatorServices ?? [],
-            Boolean(options.simulatorBattle),
-          )) &&
-        existsSync(join(catalog, folder, problemId, "metadata.json")),
+        simulatorProblemSupported(
+          problemId,
+          options.simulatorServices ?? [],
+          Boolean(options.simulatorBattle),
+        ) && existsSync(join(catalog, folder, problemId, "metadata.json")),
     ).map((entry) => stackProblem(catalog, entry, revision)),
   );
 }
@@ -344,7 +339,7 @@ export class CloudFormationEngine implements RuntimeEngine {
       return this;
     const engine = binding && this.options.simulatorAuthorityEngine?.(binding);
     if (
-      !engine?.options.simulatorEndpoint ||
+      !engine ||
       engine.options.simulatorAuthorityEngine !== this.options.simulatorAuthorityEngine ||
       !sameAuthority(binding, engine.options.simulatorAuthority)
     )
@@ -366,7 +361,19 @@ export class CloudFormationEngine implements RuntimeEngine {
       }
     }
     if (!sameAuthority(selected, retained)) throw authorityUnavailable();
+    this.assertSimulatorAccount(job, team);
     return this.authorityEngine(retained);
+  }
+
+  /**
+   * The Simulator has one account, so a job from any other one is a real stack saved by an older
+   * revision. The Simulator would report that stack as already deleted, and teardown would then
+   * drop the only record of it.
+   */
+  private assertSimulatorAccount(job: Job, team: Team): void {
+    // A damaged unit may name no account; the team it belongs to still does.
+    const accountId = (job.unit ? unitOf(job)?.accountId : undefined) ?? team.aws?.accountId;
+    if (accountId !== undefined && accountId !== SIMULATOR_ACCOUNT) throw retiredAwsRuntime();
   }
 
   private targetAdapter(target: DisruptionTarget): AwsDisruptionAdapter | undefined {
@@ -407,8 +414,6 @@ export class CloudFormationEngine implements RuntimeEngine {
     private readonly options: CloudFormationEngineOptions,
   ) {
     const binding = authorityBinding(options.simulatorAuthority);
-    if ((binding || options.simulatorAuthorityEngine) && !options.simulatorEndpoint)
-      throw authorityUnavailable();
     this.options = {
       ...options,
       ...(binding ? { simulatorAuthority: Object.freeze(binding) } : {}),
@@ -416,14 +421,12 @@ export class CloudFormationEngine implements RuntimeEngine {
     if (!EXTERNAL_ID_PATTERN.test(options.externalId))
       throw new Error("The host ExternalId must be 16–128 characters of [A-Za-z0-9_=,.@:/-].");
     this.problems = cloudFormationCatalog(repositoryRoot, {
-      simulator: Boolean(options.simulatorEndpoint),
       simulatorServices: options.simulatorServices ?? [],
       simulatorBattle: Boolean(options.simulatorBattle),
     });
   }
 
   private assertSimulatorSupport(job: Job): void {
-    if (!this.options.simulatorEndpoint) return;
     const definition = JSON.parse(job.definition) as StackDefinition;
     if (
       job.problemId !== definition.problemId ||
@@ -466,19 +469,17 @@ export class CloudFormationEngine implements RuntimeEngine {
   }
 
   private directDisruptionAdapter(): AwsDisruptionAdapter {
-    if (this.options.simulatorEndpoint && !this.options.ssm)
-      throw new HostError(409, "Simulator SSM transport is unavailable.", "not_ready");
     // A Simulator Battle runtime runs the catalog's SSM command through the bootstrap's separate
     // command role, scoped by instance tags to Battle guests; deploy roles hold no command rights.
     const commandRole = this.options.simulatorBattle
-      ? `arn:aws:iam::000000000000:role/${SIMULATOR_COMMAND_ROLE}`
+      ? `arn:aws:iam::${SIMULATOR_ACCOUNT}:role/${SIMULATOR_COMMAND_ROLE}`
       : undefined;
     return new AwsDisruptionAdapter(
       { sts: this.options.sts, ssm: this.options.ssm },
       this.options.externalId,
-      this.options.simulatorEndpoint && !commandRole
-        ? "AWS disruptions are unavailable in simulator mode. Retained operations require recovery in their original supported hosting mode."
-        : undefined,
+      commandRole
+        ? undefined
+        : "AWS disruptions are unavailable in simulator mode. Retained operations require recovery in their original supported hosting mode.",
       commandRole,
       this.options.simulatorAuthority,
       () => {
@@ -573,7 +574,7 @@ export class CloudFormationEngine implements RuntimeEngine {
 
   /** The Simulator Battle probe for an uptime job; undefined keeps the public HTTP probe. */
   private battleRuntime(job: Job): SimulatorBattle | undefined {
-    if (!this.options.simulatorEndpoint || !this.options.simulatorBattle) return undefined;
+    if (!this.options.simulatorBattle) return undefined;
     const definition = JSON.parse(job.definition) as StackDefinition;
     if (isFlagStackDefinition(definition) || !isSimulatorBattleProblem(definition.problemId))
       return undefined;
@@ -638,22 +639,15 @@ export class CloudFormationEngine implements RuntimeEngine {
     await this.recover(job);
   }
 
-  /** The stack's console page, in the team's own account. */
+  /** A stack has no page to proxy; participants open the Console through `participantAwsAccess`. */
   surface(job: Job): string {
     const engine = this.jobEngine(job);
     if (engine !== this) return engine.surface(job);
-    if (this.options.simulatorEndpoint)
-      throw new HostError(
-        409,
-        "AWS console access is unavailable in simulator mode.",
-        "console_unavailable",
-      );
-    const unit = unitOf(job);
-    const region = encodeURIComponent(unit.region);
-    const base = `https://${unit.region}.console.aws.amazon.com/cloudformation/home?region=${region}`;
-    return unit.stackId
-      ? `${base}#/stacks/stackinfo?stackId=${encodeURIComponent(unit.stackId)}`
-      : `${base}#/stacks?filteringText=${encodeURIComponent(unit.stackName)}`;
+    throw new HostError(
+      409,
+      "AWS console access is unavailable in simulator mode.",
+      "console_unavailable",
+    );
   }
 
   async view(context: Context): Promise<Record<string, unknown>> {
@@ -788,9 +782,8 @@ export class CloudFormationEngine implements RuntimeEngine {
     };
   }
 
-  /** The Simulator console kind and capabilities, or nothing when no Simulator is configured. */
+  /** The Simulator console kind and the ways in that this problem and Simulator support. */
   private simulatorConsoleFields(problemId: string, outputs: StackUnit["outputs"]) {
-    if (!this.options.simulatorEndpoint) return {};
     const hasConsole = Boolean(this.options.simulatorConsole);
     return {
       consoleKind: "simulator" as const,
@@ -806,16 +799,15 @@ export class CloudFormationEngine implements RuntimeEngine {
     };
   }
 
-  /** Participant-visible outputs: never the flag output, nor console URLs on the Simulator. */
+  /** Participant-visible outputs: never the flag, nor real AWS console URLs from the template. */
   private visibleStackOutputs(
     definition: StackDefinition,
     outputs: StackUnit["outputs"],
   ): Record<string, string> {
     const flagKey = isFlagStackDefinition(definition) ? definition.flagOutputKey : undefined;
-    const hideConsoleUrls = Boolean(this.options.simulatorEndpoint);
     return Object.fromEntries(
       Object.entries(outputs ?? {}).filter(
-        ([key]) => key !== flagKey && !(hideConsoleUrls && key.endsWith("ConsoleUrl")),
+        ([key]) => key !== flagKey && !key.endsWith("ConsoleUrl"),
       ),
     );
   }

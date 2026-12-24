@@ -4,11 +4,12 @@ import { fileURLToPath } from "node:url";
 import { CloudFormationEngine } from "../cloudformation-engine";
 import { type HttpHost, startHttpHost } from "../http";
 import { HostingService } from "../service";
+import { SIMULATOR_ACCOUNT } from "../simulator-bootstrap";
 import { HostStore } from "../store";
 import { createTemporaryDirectory, removeTemporaryDirectory } from "../temporary-directory";
-import { FakeAws } from "./fake-aws";
+import { FakeAws, noSsm, SIMULATOR_ENDPOINT } from "./fake-aws";
 import { HistoricalCompetitionEngine as CompetitionEngine } from "./historical-competition-fixture";
-import { organizerToken, REHEARSAL_ORGANIZER } from "./organizer-login";
+import { organizerToken } from "./organizer-login";
 
 export const GATE = "challengePrerequisiteGate";
 export const START = Date.parse("2026-09-30T00:00:00Z");
@@ -25,10 +26,13 @@ export async function progressionFixture(
   const data = createTemporaryDirectory(root, "tenka-progression-");
   const filename = join(data, "host.sqlite");
   let store = new HostStore(new Database(filename));
-  // Keep legacy role tests explicit; a served admin UI always uses the organizer key.
-  const organizerKey = options.adminBuild ? store.ensureLocalOrganizerKey().key : undefined;
+  // Only the key's hash is stored, so the same key signs in again after a restart.
+  const organizerKey = store.ensureLocalOrganizerKey().key;
+  if (!organizerKey) throw new Error("A fresh store must issue an organizer key.");
   const aws = new FakeAws();
   const cloud = new CloudFormationEngine(root, {
+    simulatorEndpoint: SIMULATOR_ENDPOINT,
+    ssm: noSsm,
     region: "ap-northeast-1",
     externalId: "host-test-external-id",
     operatorAccountId: async () => "999999999999",
@@ -74,25 +78,17 @@ export async function progressionFixture(
       service,
       participantOrigin: portal.origin,
     });
-    token = await loginAdmin();
-    for (const awsAccountId of ["111111111111", "222222222222"]) {
-      if (store.accounts().some((account) => account.awsAccountId === awsAccountId)) continue;
-      const registered = await request("/admin/competitor-accounts", "POST", { awsAccountId });
-      if (registered.status !== 201) throw new Error("Account registration failed.");
-      const verified = await request(`/admin/competitor-accounts/${awsAccountId}/verify`, "POST");
-      if (verified.status !== 200) throw new Error("Account verification failed.");
-    }
-  }
-  async function loginAdmin(): Promise<string> {
-    if (organizerKey) return organizerToken({ admin: admin.origin, key: organizerKey });
-    const firstVisit = !store.bootstrapCompleted();
-    const login = await request(firstVisit ? "/host/bootstrap" : "/host/login", "POST", {
-      ...REHEARSAL_ORGANIZER,
-      ...(firstVisit ? { key: "gate-test-host-key" } : {}),
+    token = await organizerToken({ admin: admin.origin, key: organizerKey ?? "" });
+    if (store.accounts().length > 0) return;
+    const registered = await request("/admin/competitor-accounts", "POST", {
+      awsAccountId: SIMULATOR_ACCOUNT,
     });
-    if (login.status !== (firstVisit ? 201 : 200) || typeof login.body.idToken !== "string")
-      throw new Error("Legacy organizer fixture login failed.");
-    return login.body.idToken;
+    if (registered.status !== 201) throw new Error("Account registration failed.");
+    const verified = await request(
+      `/admin/competitor-accounts/${SIMULATOR_ACCOUNT}/verify`,
+      "POST",
+    );
+    if (verified.status !== 200) throw new Error("Account verification failed.");
   }
   async function request(
     path: string,
@@ -127,10 +123,7 @@ export async function progressionFixture(
     data,
     aws,
     engine,
-    get organizerKey() {
-      if (!organizerKey) throw new Error("This fixture is not in key-only browser mode.");
-      return organizerKey;
-    },
+    organizerKey,
     get store() {
       return store;
     },
@@ -151,8 +144,8 @@ export async function progressionFixture(
       const made = await request("/events", "POST", {
         name,
         teams: [
-          { internalSlug: `alpha-${name.replaceAll(" ", "-")}`, awsAccountId: "111111111111" },
-          { internalSlug: `beta-${name.replaceAll(" ", "-")}`, awsAccountId: "222222222222" },
+          { internalSlug: `alpha-${name.replaceAll(" ", "-")}`, awsAccountId: SIMULATOR_ACCOUNT },
+          { internalSlug: `beta-${name.replaceAll(" ", "-")}`, awsAccountId: SIMULATOR_ACCOUNT },
         ],
         problems: [{ problemId: "hello-world" }, { problemId: "crypto-battle" }],
       });

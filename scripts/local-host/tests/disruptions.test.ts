@@ -5,12 +5,11 @@ import {
   seedLegacyAudit,
 } from "./audit-retirement-fixture";
 import { disruptionFixture, START } from "./disruption-fixture";
-import { createOrganizerSession } from "./organizer-fixture";
 
 const one = { scope: "team", targetTeamIds: [] as string[] };
 
 test("key-only organizers retain disruption attribution and reset revokes new requests", async () => {
-  const f = await disruptionFixture({ keyOnly: true });
+  const f = await disruptionFixture();
   try {
     seedLegacyAudit(f.store);
     rejectLegacyAuditWrites(f.store);
@@ -39,21 +38,15 @@ test("key-only organizers retain disruption attribution and reset revokes new re
   }
 });
 
-test("disruption reads keep role boundaries and accepting organizer attribution", async () => {
+test("a cancelled disruption with an unknown outcome stays attributed and recovers once visible", async () => {
   const f = await disruptionFixture();
   try {
     seedLegacyAudit(f.store);
     rejectLegacyAuditWrites(f.store);
     const legacy = legacyAuditSnapshot(f.store);
-    const operator = await createOrganizerSession(
-      f.service,
-      f.token,
-      "disruption-operator",
-      "Operator",
-    );
-    const viewer = await createOrganizerSession(f.service, f.token, "disruption-viewer", "Viewer");
-    expect((await f.api(f.path, "GET", undefined, viewer.token)).status).toBe(200);
-    expect((await f.api(`${f.path}/audit`, "GET", undefined, viewer.token)).status).toBe(200);
+    expect((await f.api(f.path)).status).toBe(200);
+    expect((await f.api(`${f.path}/audit`)).status).toBe(200);
+    expect((await f.api(f.path, "GET", undefined, "invalid")).status).toBe(401);
     expect(
       (
         await f.api(
@@ -63,55 +56,36 @@ test("disruption reads keep role boundaries and accepting organizer attribution"
             problemId: f.problem.problemId,
             disruptionId: "frontend-down",
             scope: "all",
-            requestId: "viewer-cannot-fire",
+            requestId: "no-session-cannot-fire",
           },
-          viewer.token,
+          "invalid",
         )
       ).status,
-    ).toBe(403);
+    ).toBe(401);
     f.aws.timeoutNext = true;
     f.aws.invisible = true;
-    const accepted = await f.api(
-      `${f.path}/fire`,
-      "POST",
-      {
-        problemId: f.problem.problemId,
-        disruptionId: "frontend-down",
-        scope: "team",
-        targetTeamIds: [f.teams[0]?.teamId],
-        requestId: "operator-audited-request",
-      },
-      operator.token,
-    );
+    const accepted = await f.fire({
+      scope: "team",
+      targetTeamIds: [f.teams[0]?.teamId],
+      requestId: "unknown-outcome-request",
+    });
     expect(accepted.status).toBe(202);
-    const acceptingUser = f.store.organizerByUsername("disruption-operator");
-    if (!acceptingUser) throw new Error("Missing accepting organizer");
     const acceptedRequest = f.service.disruptions.store.request(
       f.event.eventId,
-      "operator-audited-request",
+      "unknown-outcome-request",
     );
-    expect(acceptedRequest?.firedBy).toBe(acceptingUser.id);
+    expect(acceptedRequest?.firedBy).toBe("host-key");
     expect(acceptedRequest?.acceptedAudit).toBeUndefined();
     await f.tick();
     expect(f.rows()[0]?.status).toBe("inject_unknown");
     expect(
-      (
-        await f.api(
-          `${f.path}/recurring/operator-audited-request/cancel`,
-          "POST",
-          {},
-          operator.token,
-        )
-      ).status,
-    ).toBe(200);
-    expect(
-      (await f.api(`/host/users/${acceptingUser.id}`, "PATCH", { role: "Viewer" })).status,
+      (await f.api(`${f.path}/recurring/unknown-outcome-request/cancel`, "POST", {})).status,
     ).toBe(200);
     f.aws.invisible = false;
     await f.tick();
     expect(f.rows()[0]?.status).toBe("revert_due");
     const history = (await f.api(`${f.path}/audit`)).body;
-    expect(history.items[0]?.firedBy).toBe(acceptingUser.id);
+    expect(history.items[0]?.firedBy).toBe("host-key");
     expect(history.items[0]?.cancelled).toBe(true);
     expect((await f.api("/admin/audit-log")).status).toBe(404);
     expect(legacyAuditSnapshot(f.store)).toEqual(legacy);

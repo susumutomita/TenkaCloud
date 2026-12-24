@@ -7,16 +7,16 @@ import { fileURLToPath } from "node:url";
 import type { SkillEvidenceInput } from "../../../apps/application-admin-console/src/lib/skill-evidence";
 import { buildSkillEvidence } from "../../../apps/application-admin-console/src/lib/skill-evidence";
 import type { ProbeFn } from "../../lib/http-probe-client";
-import { apiRequest, HOST_KEY } from "../bench/state-setup";
+import { apiRequest, HOST_KEY, loginAdmin } from "../bench/state-setup";
 import { CloudFormationEngine } from "../cloudformation-engine";
 import { CompetitionEngine } from "../competition-engine";
 import { startHttpHost } from "../http";
 import { probePublicEndpoint, publicEndpointUrl } from "../public-probe";
 import { HostingService } from "../service";
+import { SIMULATOR_ACCOUNT } from "../simulator-bootstrap";
 import { HostStore } from "../store";
 import { DisruptionAws } from "./disruption-fixture";
-import { FakeAws } from "./fake-aws";
-import { bootstrapOrganizer } from "./organizer-fixture";
+import { FakeAws, noSsm, SIMULATOR_ENDPOINT } from "./fake-aws";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -66,6 +66,16 @@ test("Battle endpoint registration scores the current minute once after EC2 read
   };
   const aws = new FakeAws();
   const cloud = new CloudFormationEngine(root, {
+    simulatorEndpoint: SIMULATOR_ENDPOINT,
+    simulatorBattle: {
+      clockDomain: "same-host-clock",
+      probe: () => probe,
+      seal: async () => undefined,
+      terminal: async () => {
+        throw new Error("No terminal is opened here.");
+      },
+    },
+    ssm: noSsm,
     region: "ap-northeast-1",
     externalId: "host-external-id-0123456789",
     operatorAccountId: async () => "999999999999",
@@ -84,7 +94,6 @@ test("Battle endpoint registration scores the current minute once after EC2 read
     HOST_KEY,
     () => clock,
     () => undefined,
-    probe,
   );
   service.accountConnection = {
     region: "ap-northeast-1",
@@ -93,19 +102,19 @@ test("Battle endpoint registration scores the current minute once after EC2 read
     verify: async () => undefined,
   };
   try {
-    const admin = await bootstrapOrganizer(service, HOST_KEY);
+    const admin = await loginAdmin(service);
     const request = (method: string, path: string, body: Record<string, unknown> = {}) =>
       service.admin(apiRequest({ method, path, token: admin, body }));
     expect(
-      (await request("POST", "/admin/competitor-accounts", { awsAccountId: "111111111111" }))
+      (await request("POST", "/admin/competitor-accounts", { awsAccountId: SIMULATOR_ACCOUNT }))
         .status,
     ).toBe(201);
-    expect((await request("POST", "/admin/competitor-accounts/111111111111/verify")).status).toBe(
-      200,
-    );
+    expect(
+      (await request("POST", `/admin/competitor-accounts/${SIMULATOR_ACCOUNT}/verify`)).status,
+    ).toBe(200);
     const created = await request("POST", "/events", {
       name: "uptime",
-      teams: [{ internalSlug: "alpha", awsAccountId: "111111111111" }],
+      teams: [{ internalSlug: "alpha", awsAccountId: SIMULATOR_ACCOUNT }],
       problems: [{ problemId: "hello-world-battle" }, { problemId: "hello-world" }],
     });
     expect(created.status).toBe(201);
@@ -211,7 +220,6 @@ test("Battle endpoint registration scores the current minute once after EC2 read
       HOST_KEY,
       () => clock,
       () => undefined,
-      probe,
     );
     await restarted.uptime.tick();
     expect(store.team(team.teamId).score).toBe(100);

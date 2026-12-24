@@ -474,7 +474,7 @@ test("pinDisruption retains authority rather than dropping it while parsing", ()
   expect(pinned.simulatorAuthority).toEqual(binding("beta"));
 });
 
-test("legacy single Simulator and real AWS keep unbound jobs, but never adopt bound jobs", async () => {
+test("a legacy single Simulator keeps unbound jobs, but never adopts bound jobs", async () => {
   const f = fixture();
   const original = f.job("alpha");
   const unit = unitOf(original);
@@ -483,22 +483,10 @@ test("legacy single Simulator and real AWS keep unbound jobs, but never adopt bo
   const team = f.store().team("alpha");
   delete required(team.aws).simulatorAuthority;
   f.store().putTeam(team);
-  const legacy = {
-    ...f.alpha.options,
-    simulatorAuthority: undefined,
-    simulatorEndpoint: undefined,
-  };
-  const single = new CloudFormationEngine(root, {
-    ...legacy,
-    simulatorEndpoint: "http://127.0.0.1:4566",
-  });
-  const aws = new CloudFormationEngine(root, legacy);
+  const legacy = { ...f.alpha.options, simulatorAuthority: undefined };
+  const single = new CloudFormationEngine(root, legacy);
   await single.recover(job);
-  await aws.recover(job);
   f.alpha.aws.assumed.length = 0;
-  await expect(aws.recover(original)).rejects.toMatchObject({
-    kind: "simulator_authority_unavailable",
-  });
   await expect(single.recover(original)).rejects.toMatchObject({
     kind: "simulator_authority_unavailable",
   });
@@ -609,34 +597,6 @@ test.each(["inject", "revert", "observe", "discover"])(
     await f.cloud().recover(f.job("alpha"));
   },
 );
-
-test("a directly bound adapter without SSM transport refuses before STS instead of using real AWS", async () => {
-  const f = fixture();
-  const t = target(f.job("beta"));
-  const adapter = new AwsDisruptionAdapter(
-    { sts: f.beta.aws.sts as never },
-    f.beta.options.externalId,
-    undefined,
-    undefined,
-    binding("beta"),
-  );
-  expect(
-    await adapter.submit({
-      target: t,
-      dispatch: t.inject,
-      operationKey: "no-fallback",
-      assertCurrent: current,
-    }),
-  ).toMatchObject({ kind: "rejected" });
-  expect(await adapter.observe({ target: t, operationId: "command-1" })).toMatchObject({
-    kind: "unknown",
-  });
-  expect(
-    await adapter.discover({ target: t, dispatch: t.inject, operationKey: "same", sentAt: 0 }),
-  ).toMatchObject({ kind: "unknown" });
-  expect(f.beta.aws.assumed).toEqual([]);
-  expect(f.alpha.aws.assumed).toEqual([]);
-});
 
 test("routing refuses a leaf engine without the shared live resolver before transport", async () => {
   const f = fixture();

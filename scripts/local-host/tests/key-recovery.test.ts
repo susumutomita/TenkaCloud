@@ -20,7 +20,7 @@ import { hasDatabaseState, persistentKey, prepareDatabase } from "../files";
 import type { RuntimeEngine } from "../model";
 import { startLocalHost } from "../server";
 import { HostStore } from "../store";
-import { FakeAws } from "./fake-aws";
+import { FakeAws, noSsm, SIMULATOR_ENDPOINT } from "./fake-aws";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const directories: string[] = [];
@@ -128,8 +128,10 @@ function storedState(kind: "local" | "account" | "cloud-job") {
 
 function cloud(directory: string, aws: FakeAws) {
   return connectCloudHosting(root, directory, "ap-northeast-1", {
+    simulatorEndpoint: SIMULATOR_ENDPOINT,
     sts: aws.sts as never,
     cloudFormation: aws.cloudFormation as never,
+    ssm: noSsm,
   });
 }
 

@@ -155,7 +155,12 @@ test("only organizers receive catalog descriptions and goals from the existing a
 });
 
 test("reviewed cloud catalog keeps the same organizer text without including solutions", () => {
-  for (const problem of cloudFormationCatalog(root)) {
+  const problems = cloudFormationCatalog(root, {
+    simulatorServices: ["lambda"],
+    simulatorBattle: true,
+  });
+  expect(problems).toHaveLength(3);
+  for (const problem of problems) {
     expect(Object.keys(problem.organizerContent ?? {}).sort()).toEqual(
       problem.organizerContent?.i18n
         ? ["description", "i18n", "learningGoals"]

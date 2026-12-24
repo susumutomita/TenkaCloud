@@ -17,7 +17,7 @@ import type { HostedEvent, Job, Problem, Team } from "../model";
 import { HostingService } from "../service";
 import { HostStore } from "../store";
 import { createTemporaryDirectory, removeTemporaryDirectory } from "../temporary-directory";
-import { TEST_ORGANIZER_PASSWORD } from "./organizer-fixture";
+import { organizerToken } from "./organizer-login";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 export const START = Date.parse("2026-09-30T00:00:00Z");
@@ -123,14 +123,14 @@ export class DisruptionAws {
   }
 }
 
-export async function disruptionFixture(options: { staticRoot?: string; keyOnly?: boolean } = {}) {
+export async function disruptionFixture(options: { staticRoot?: string } = {}) {
   const directory = createTemporaryDirectory(root, "tenka-disruption-");
   const db = join(directory, "host.sqlite");
   const aws = new DisruptionAws();
   let store = new HostStore(new Database(db));
-  // Browser rehearsals use current key-only auth; unit role cases retain legacy accounts.
-  const organizerKey =
-    options.staticRoot || options.keyOnly ? store.ensureLocalOrganizerKey().key : undefined;
+  // Only the key's hash is stored, so the same key signs in again after a restart.
+  const organizerKey = store.ensureLocalOrganizerKey().key;
+  if (!organizerKey) throw new Error("A fresh store must issue an organizer key.");
   const engine = new CompetitionEngine(root, directory, false);
   engine.disruptionAdapter = () => aws.adapter();
   let service = new HostingService(store, engine, "fixture-host-key", () => aws.now);
@@ -153,17 +153,7 @@ export async function disruptionFixture(options: { staticRoot?: string; keyOnly?
       participantOrigin: "http://127.0.0.1:1",
       service,
     });
-    const firstVisit = !store.bootstrapCompleted();
-    const body = organizerKey
-      ? { key: organizerKey }
-      : {
-          username: "fixture-admin",
-          password: TEST_ORGANIZER_PASSWORD,
-          ...(firstVisit ? { key: "fixture-host-key" } : {}),
-        };
-    const session = await api(firstVisit ? "/host/bootstrap" : "/host/login", "POST", body);
-    if (session.status !== (firstVisit ? 201 : 200)) throw new Error("Organizer login failed.");
-    token = session.body.idToken;
+    token = await organizerToken({ admin: http.origin, key: organizerKey ?? "" });
   }
   await attach();
   const problem: Problem = {
@@ -230,10 +220,7 @@ export async function disruptionFixture(options: { staticRoot?: string; keyOnly?
     api,
     path,
     directory,
-    get organizerKey() {
-      if (!organizerKey) throw new Error("This fixture is not in key-only mode.");
-      return organizerKey;
-    },
+    organizerKey,
     get origin() {
       return http.origin;
     },

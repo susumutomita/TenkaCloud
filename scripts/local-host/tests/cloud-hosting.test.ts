@@ -5,15 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CloudFormationClient, DescribeStacksCommand } from "@aws-sdk/client-cloudformation";
-import { apiRequest, HOST_KEY } from "../bench/state-setup";
+import { apiRequest, HOST_KEY, loginAdmin } from "../bench/state-setup";
 import { assertHostingModule, narrowCatalog, publicMetadata } from "../browser-metadata";
 import { connectCloudHosting } from "../cloud-hosting";
 import { parseOptions } from "../options";
 import { HostingService } from "../service";
+import { SIMULATOR_ACCOUNT } from "../simulator-bootstrap";
 import { digest, HostStore } from "../store";
-import { FakeAws, OPERATOR_ACCOUNT } from "./fake-aws";
+import { FakeAws, noSsm, OPERATOR_ACCOUNT, SIMULATOR_ENDPOINT } from "./fake-aws";
 import { HistoricalCompetitionEngine as CompetitionEngine } from "./historical-competition-fixture";
-import { bootstrapOrganizer } from "./organizer-fixture";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const directories: string[] = [];
@@ -79,7 +79,12 @@ test("version 1 host sessions are revoked while account-registry data remains re
 test("the ExternalId is one private key file, and the operator account is read once per start", async () => {
   const data = temporary();
   const aws = new FakeAws();
-  const clients = { sts: aws.sts as never, cloudFormation: aws.cloudFormation as never };
+  const clients = {
+    simulatorEndpoint: SIMULATOR_ENDPOINT,
+    sts: aws.sts as never,
+    cloudFormation: aws.cloudFormation as never,
+    ssm: noSsm,
+  };
   const hosting = await connectCloudHosting(root, data, "ap-northeast-1", clients);
   const path = join(data, "competitor-external-id");
   expect(hosting.externalIdPath).toBe(path);
@@ -98,24 +103,22 @@ test("the ExternalId is one private key file, and the operator account is read o
     );
     const service = new HostingService(store, engine, HOST_KEY);
     service.accountConnection = hosting;
-    const token = await bootstrapOrganizer(service, HOST_KEY);
-    for (const awsAccountId of ["111111111111", "222222222222"]) {
-      await service.admin(
-        apiRequest({
-          method: "POST",
-          path: "/admin/competitor-accounts",
-          token,
-          body: { awsAccountId },
-        }),
-      );
-      await service.admin(
-        apiRequest({
-          method: "POST",
-          path: `/admin/competitor-accounts/${awsAccountId}/verify`,
-          token,
-        }),
-      );
-    }
+    const token = await loginAdmin(service);
+    await service.admin(
+      apiRequest({
+        method: "POST",
+        path: "/admin/competitor-accounts",
+        token,
+        body: { awsAccountId: SIMULATOR_ACCOUNT },
+      }),
+    );
+    await service.admin(
+      apiRequest({
+        method: "POST",
+        path: `/admin/competitor-accounts/${SIMULATOR_ACCOUNT}/verify`,
+        token,
+      }),
+    );
     const created = await service.admin(
       apiRequest({
         method: "POST",
@@ -124,8 +127,8 @@ test("the ExternalId is one private key file, and the operator account is read o
         body: {
           name: "wiring",
           teams: [
-            { internalSlug: "alpha", awsAccountId: "111111111111" },
-            { internalSlug: "beta", awsAccountId: "222222222222" },
+            { internalSlug: "alpha", awsAccountId: SIMULATOR_ACCOUNT },
+            { internalSlug: "beta", awsAccountId: SIMULATOR_ACCOUNT },
           ],
           problems: [{ problemId: "hello-world" }],
         },
@@ -160,7 +163,7 @@ test("the ExternalId is one private key file, and the operator account is read o
     },
   };
   await expect(connectCloudHosting(root, data, "ap-northeast-1", refused)).rejects.toThrow(
-    "--aws-region needs usable AWS credentials. STS GetCallerIdentity failed: The security token included in the request is invalid.",
+    "The AWS connection could not read the operator account. STS GetCallerIdentity failed: The security token included in the request is invalid.",
   );
   writeFileSync(path, "tampered\n");
   await expect(connectCloudHosting(root, data, "ap-northeast-1", clients)).rejects.toThrow(

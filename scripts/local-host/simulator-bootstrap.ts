@@ -13,7 +13,9 @@ export const SIMULATOR_DEPLOY_ROLE = "TenkaCloud-SimulatorDeploy-Role";
 /** Runs a Battle's catalog SSM commands; the deploy role holds no command permission. */
 export const SIMULATOR_COMMAND_ROLE = "TenkaCloud-SimulatorCommand-Role";
 const STACK_NAME = "tc-simulator-bootstrap";
-const ACCOUNT = "000000000000";
+/** The only account a local Simulator has. */
+export const SIMULATOR_ACCOUNT = "000000000000";
+const ACCOUNT = SIMULATOR_ACCOUNT;
 
 /** Stack-name prefixes of the reviewed problems the Simulator deploy role may create. */
 const SIMULATOR_STACK_PREFIXES = ["tc-hello-world-", "tc-lambda-settings-viewer-"] as const;

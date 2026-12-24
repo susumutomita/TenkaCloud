@@ -1,6 +1,8 @@
 import { afterEach, expect, mock, test } from "bun:test";
 import { z } from "zod";
-import { createParticipantAwsFixture } from "./participant-aws-fixture";
+import { SIMULATOR_ACCOUNT } from "../simulator-bootstrap";
+import { SIMULATOR_ENDPOINT } from "./fake-aws";
+import { CONSOLE_URL, createParticipantAwsFixture } from "./participant-aws-fixture";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -18,13 +20,7 @@ test("console and CLI issue only the authenticated team's retained viewer role",
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-  const login = new URL(z.string().parse(response.body.loginUrl));
-  expect(login.origin + login.pathname).toBe("https://signin.aws.amazon.com/federation");
-  expect(Object.fromEntries(login.searchParams)).toEqual({
-    Action: "login",
-    Destination: "https://ap-northeast-1.console.aws.amazon.com/console/home?region=ap-northeast-1",
-    SigninToken: "viewer-signin-token",
-  });
+  expect(response.body.loginUrl).toBe(CONSOLE_URL);
   expect(
     f.calls.map(({ stage, input }) => ({
       stage,
@@ -36,32 +32,31 @@ test("console and CLI issue only the authenticated team's retained viewer role",
   ).toEqual([
     {
       stage: "competitor",
-      role: "arn:aws:iam::111111111111:role/TenkaCloud-CompetitorDeploy-Role",
+      role: `arn:aws:iam::${SIMULATOR_ACCOUNT}:role/TenkaCloud-CompetitorDeploy-Role`,
       external: "host-external-id-0123456789",
       seconds: 3600,
       session: `tc-${f.alpha.team.teamId.slice(-10)}-${f.alpha.job.jobId}`,
     },
     {
       stage: "participant_viewer",
-      role: "arn:aws:iam::111111111111:role/hello-world-viewer-0",
+      role: `arn:aws:iam::${SIMULATOR_ACCOUNT}:role/hello-world-viewer-0`,
       external: f.alpha.job.jobId,
       seconds: 3600,
       session: `tc-${f.alpha.team.teamId.slice(-10)}-${f.alpha.job.jobId}`,
     },
   ]);
-  const federation = f.federation[0];
-  if (!federation) throw new Error("Missing federation request");
-  const exchange = new URL(federation.url);
-  expect(exchange.origin + exchange.pathname).toBe("https://signin.aws.amazon.com/federation");
-  expect(federation.init.method).toBe("POST");
-  expect(exchange.search).toBe("");
-  const tokenBody = new URLSearchParams(String(federation.init.body));
-  expect(JSON.parse(tokenBody.get("Session") ?? "null")).toEqual({
-    sessionId: "participant_viewer-access",
-    sessionKey: "participant_viewer-secret",
-    sessionToken: "participant_viewer-token",
-  });
-  expect(federation.init.redirect).toBe("error");
+  expect(f.issued).toEqual([
+    {
+      credentials: {
+        accessKeyId: "participant_viewer-access",
+        secretAccessKey: "participant_viewer-secret",
+        sessionToken: "participant_viewer-token",
+        expiration: f.expiry,
+      },
+      parameterName: "/tc-hello-world-team-0/hello",
+      region: "ap-northeast-1",
+    },
+  ]);
   const cli = await f.access("cli", f.beta.job.jobId, f.beta.team.loginKey);
   expect(cli.status).toBe(200);
   expect(cli.body).toEqual({
@@ -71,11 +66,15 @@ test("console and CLI issue only the authenticated team's retained viewer role",
       sessionToken: "participant_viewer-token",
       expiration: f.expiry.toISOString(),
       region: "ap-northeast-1",
-      awsAccountId: "222222222222",
+      awsAccountId: SIMULATOR_ACCOUNT,
+      simulator: true,
+      endpointUrl: SIMULATOR_ENDPOINT,
     },
   });
-  expect(f.federation.length).toBe(1);
-  expect(f.calls.at(-1)?.input.RoleArn).toBe("arn:aws:iam::222222222222:role/hello-world-viewer-1");
+  expect(f.issued).toHaveLength(1);
+  expect(f.calls.at(-1)?.input.RoleArn).toBe(
+    `arn:aws:iam::${SIMULATOR_ACCOUNT}:role/hello-world-viewer-1`,
+  );
   expect(f.logs).toEqual([]);
 });
 
@@ -118,7 +117,7 @@ test("an unconfigured cloud host does not advertise AWS or issue credentials", a
   expect((await enabled.get("/runtime-config.json")).body.hasAws).toBe(true);
 });
 
-for (const stage of ["competitor", "participant_viewer", "federation", "token_body"] as const) {
+for (const stage of ["competitor", "participant_viewer", "console"] as const) {
   test(`ending the event while ${stage} is pending withholds console access`, async () => {
     const f = await fixture();
     f.controls.before = async (current) => {
@@ -160,8 +159,8 @@ for (const mutation of ["key", "lock", "expiry", "operation", "unit", "team"] as
 for (const output of [
   undefined,
   "arn:aws:iam::222222222222:role/viewer",
-  "arn:aws-us-gov:iam::111111111111:role/viewer",
-  "arn:aws:iam::111111111111:role/TenkaCloud-CompetitorDeploy-Role",
+  `arn:aws-us-gov:iam::${SIMULATOR_ACCOUNT}:role/viewer`,
+  `arn:aws:iam::${SIMULATOR_ACCOUNT}:role/TenkaCloud-CompetitorDeploy-Role`,
   "https://evil.example",
 ]) {
   test(`malformed, cross-account and deploy-role viewer targets fail before STS: ${String(output)}`, async () => {
@@ -187,29 +186,9 @@ for (const stage of ["competitor", "participant_viewer"] as const) {
       expect(response.body.stage).toBe(stage);
       expect(JSON.stringify(response.body)).not.toContain("LEAKED_SECRET");
       expect(f.logs).toEqual([]);
-      expect(f.federation.length).toBe(0);
+      expect(f.issued).toEqual([]);
     });
   }
-}
-
-for (const failure of ["network", "status", "empty", "number"] as const) {
-  test(`federation failures and malformed tokens never expose secrets or login URLs: ${failure}`, async () => {
-    const f = await fixture();
-    if (failure === "network") f.controls.failed = "federation";
-    if (failure === "status") f.controls.federationStatus = 503;
-    if (failure === "empty") f.controls.badToken = { SigninToken: "" };
-    if (failure === "number") f.controls.badToken = { SigninToken: 123 };
-    const response = await f.access();
-    expect(response.status).toBe(502);
-    expect(response.body.error).toBe(
-      ["network", "status"].includes(failure)
-        ? "federation_endpoint_failed"
-        : "federation_token_malformed",
-    );
-    expect("loginUrl" in response.body).toBe(false);
-    expect(JSON.stringify(response.body)).not.toContain("secret");
-    expect(f.logs).toEqual([]);
-  });
 }
 
 const EVENT_GATE_CHANGES = [
@@ -237,10 +216,10 @@ for (const unit of [
   "{}",
   JSON.stringify({
     kind: "cloudformation",
-    accountId: "111111111111",
-    roleArn: "arn:aws:iam::111111111111:role/TenkaCloud-CompetitorDeploy-Role",
+    accountId: SIMULATOR_ACCOUNT,
+    roleArn: `arn:aws:iam::${SIMULATOR_ACCOUNT}:role/TenkaCloud-CompetitorDeploy-Role`,
     region: "ap-northeast-1.evil.example",
-    outputs: { ParticipantViewerRoleArn: "arn:aws:iam::111111111111:role/viewer" },
+    outputs: { ParticipantViewerRoleArn: `arn:aws:iam::${SIMULATOR_ACCOUNT}:role/viewer` },
   }),
 ]) {
   test(`corrupt units and injected region destinations fail before AWS calls: ${unit.slice(0, 40)}`, async () => {
@@ -252,25 +231,24 @@ for (const unit of [
   });
 }
 
-test("simulator credentials include their endpoint and console federation is refused before STS", async () => {
-  const f = await createParticipantAwsFixture({ simulatorEndpoint: "http://127.0.0.1:4566" });
+test("a Simulator without participant Console access refuses it before STS and keeps CLI access", async () => {
+  const f = await createParticipantAwsFixture({ simulatorConsole: null });
   cleanups.push(f.close);
   const consoleResponse = await f.access("console");
   expect(consoleResponse.status).toBe(409);
+  expect(consoleResponse.body.error).toBe("console_unavailable");
   expect(f.calls).toHaveLength(0);
-  expect(f.federation).toHaveLength(0);
   const cli = await f.access("cli");
   expect(cli.status).toBe(200);
   expect(cli.body.credentials).toMatchObject({
     simulator: true,
-    endpointUrl: "http://127.0.0.1:4566",
+    endpointUrl: SIMULATOR_ENDPOINT,
   });
 });
 
 test("Simulator Console uses only the current team's retained parameter and viewer session", async () => {
   const issued: unknown[] = [];
   const f = await createParticipantAwsFixture({
-    simulatorEndpoint: "http://127.0.0.1:4566",
     simulatorConsole: async (input, assertCurrent) => {
       assertCurrent();
       issued.push(input);
@@ -292,7 +270,6 @@ test("Simulator Console uses only the current team's retained parameter and view
       region: "ap-northeast-1",
     },
   ]);
-  expect(f.federation).toHaveLength(0);
   expect((await f.access("console", f.beta.job.jobId)).status).toBe(403);
   expect(issued).toHaveLength(1);
   const view = await f.get("/api/portal/me");
@@ -307,7 +284,6 @@ test("Simulator Console uses only the current team's retained parameter and view
 
 test("ending the event during Simulator handoff withholds its one-time URL", async () => {
   const f = await createParticipantAwsFixture({
-    simulatorEndpoint: "http://127.0.0.1:4566",
     simulatorConsole: async () => {
       await end();
       return "http://127.0.0.1:4566/_simulator/login#handoff=must-not-escape";
@@ -329,7 +305,6 @@ const instanceView = (body: unknown) =>
 test("a Simulator that opens servers issues the console from the team's own InstanceId", async () => {
   const issued: unknown[] = [];
   const f = await createParticipantAwsFixture({
-    simulatorEndpoint: "http://127.0.0.1:4566",
     simulatorInstanceConsole: true,
     instanceTarget: true,
     simulatorConsole: async (input, assertCurrent) => {
@@ -354,7 +329,6 @@ for (const status of ["PENDING", "FAILED", "STOPPED", "DELETING", "DELETED"] as 
   test(`a ${status} environment issues no server console`, async () => {
     const issue = mock(async () => "http://127.0.0.1:4566/_simulator/login#handoff=x");
     const f = await createParticipantAwsFixture({
-      simulatorEndpoint: "http://127.0.0.1:4566",
       simulatorInstanceConsole: true,
       instanceTarget: true,
       simulatorConsole: issue,
@@ -369,7 +343,6 @@ for (const status of ["PENDING", "FAILED", "STOPPED", "DELETING", "DELETED"] as 
 test("a Simulator that cannot open servers offers and issues no console for a server", async () => {
   const issue = mock(async () => "http://127.0.0.1:4566/_simulator/login#handoff=x");
   const f = await createParticipantAwsFixture({
-    simulatorEndpoint: "http://127.0.0.1:4566",
     simulatorInstanceConsole: false,
     instanceTarget: true,
     simulatorConsole: issue,
@@ -386,7 +359,6 @@ test("a Simulator that cannot open servers offers and issues no console for a se
 test("a job with neither InstanceId nor ParameterName issues no console", async () => {
   const issue = mock(async () => "http://127.0.0.1:4566/_simulator/login#handoff=x");
   const f = await createParticipantAwsFixture({
-    simulatorEndpoint: "http://127.0.0.1:4566",
     simulatorInstanceConsole: true,
     simulatorConsole: issue,
   });

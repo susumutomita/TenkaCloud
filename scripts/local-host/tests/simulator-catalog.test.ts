@@ -5,17 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { id } from "../auth";
-import { apiRequest, HOST_KEY } from "../bench/state-setup";
+import { apiRequest, HOST_KEY, loginAdmin } from "../bench/state-setup";
 import { CloudFormationEngine, cloudFormationCatalog } from "../cloudformation-engine";
 import { CompetitionEngine } from "../competition-engine";
 import { declaredDisruptions, pinDisruption } from "../disruption-catalog";
 import { type DisruptionExecution, disruptionExecutionSchema } from "../disruption-model";
 import type { Context, Job } from "../model";
 import { HostingService } from "../service";
+import type { SimulatorBattle } from "../simulator-battle";
 import { HostStore } from "../store";
 import { DisruptionAws } from "./disruption-fixture";
-import { FakeAws, OPERATOR_ACCOUNT } from "./fake-aws";
-import { bootstrapOrganizer } from "./organizer-fixture";
+import { FakeAws, OPERATOR_ACCOUNT, SIMULATOR_ENDPOINT } from "./fake-aws";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const unsupported = {
@@ -30,11 +30,22 @@ afterEach(() => {
 });
 
 const LAMBDA_SIMULATOR = ["sts", "iam", "cloudformation", "ssm", "lambda"] as const;
+const readyBattle: SimulatorBattle = {
+  clockDomain: "same-host-clock",
+  probe: () => async () => ({ ok: true, status: 200, responseTimeMs: 1 }),
+  seal: async () => undefined,
+  terminal: async () => {
+    throw new Error("No terminal is opened here.");
+  },
+};
 
 function host(
-  simulator = true,
-  consoleReady = false,
-  simulatorServices: readonly string[] = LAMBDA_SIMULATOR,
+  options: {
+    consoleReady?: boolean;
+    /** The Simulator was started with a configured Battle VM runtime. */
+    battle?: boolean;
+    simulatorServices?: readonly string[];
+  } = {},
 ) {
   const directory = mkdtempSync(join(tmpdir(), "tenka-simulator-catalog-"));
   const store = new HostStore(new Database(":memory:"));
@@ -48,8 +59,10 @@ function host(
   const cloudFormation = mock(aws.cloudFormation);
   const operatorAccountId = mock(async () => OPERATOR_ACCOUNT);
   const cloud = new CloudFormationEngine(root, {
-    ...(simulator ? { simulatorEndpoint: "http://127.0.0.1:4566", simulatorServices } : {}),
-    ...(consoleReady
+    simulatorEndpoint: SIMULATOR_ENDPOINT,
+    simulatorServices: options.simulatorServices ?? LAMBDA_SIMULATOR,
+    ...(options.battle ? { simulatorBattle: readyBattle } : {}),
+    ...(options.consoleReady
       ? { simulatorConsole: async () => "http://127.0.0.1:4566/_simulator/login" }
       : {}),
     region: "ap-northeast-1",
@@ -80,12 +93,16 @@ function host(
 
 type Host = ReturnType<typeof host>;
 
+/** Every reviewed problem, as a Simulator with a Battle runtime offers them. */
+const reviewedCatalog = () =>
+  cloudFormationCatalog(root, { simulatorServices: LAMBDA_SIMULATOR, simulatorBattle: true });
+
 function savedJob(
   fixture: Host,
   problemId = "hello-world-battle",
   parameterName?: string,
 ): Context & { job: Job } {
-  const problem = cloudFormationCatalog(root).find((entry) => entry.problemId === problemId);
+  const problem = reviewedCatalog().find((entry) => entry.problemId === problemId);
   if (!problem) throw new Error(`Missing reviewed problem ${problemId}`);
   const now = Date.now();
   const eventId = id();
@@ -159,19 +176,18 @@ function expectNoAws(fixture: Host) {
   expect(fixture.aws.deleted).toEqual([]);
 }
 
-test("simulator catalog exposes only the reviewed Simulator problems and leaves the AWS catalog unchanged", async () => {
+test("simulator catalog exposes only the reviewed problems this Simulator can run", async () => {
   const fixture = host();
-  const ordinary = cloudFormationCatalog(root);
-  expect(ordinary.map((problem) => problem.problemId)).toEqual([
+  const reviewed = reviewedCatalog();
+  expect(reviewed.map((problem) => problem.problemId)).toEqual([
     "hello-world",
     "hello-world-battle",
     "lambda-settings-viewer",
   ]);
-  expect(host(false).cloud.catalog()).toEqual(ordinary);
   expect(fixture.cloud.catalog()).toEqual(
-    ordinary.filter((problem) => problem.problemId !== "hello-world-battle"),
+    reviewed.filter((problem) => problem.problemId !== "hello-world-battle"),
   );
-  const token = await bootstrapOrganizer(fixture.service, HOST_KEY);
+  const token = await loginAdmin(fixture.service);
   const catalog = await fixture.service.admin(
     apiRequest({ method: "GET", path: "/host/catalog", token }),
   );
@@ -245,7 +261,7 @@ test.each([
 ])(
   "Simulator Console capability requires both native support and own retained target ($consoleReady, $parameterName)",
   async ({ consoleReady, parameterName, capabilities }) => {
-    const fixture = host(true, consoleReady);
+    const fixture = host({ consoleReady });
     const context = savedJob(fixture, "hello-world", parameterName);
     const view = await fixture.engine.view(context);
     expect(view.problems).toMatchObject([
@@ -259,7 +275,7 @@ test.each([
 test.each([false, true])(
   "the Lambda problem offers CLI credentials only, with or without Simulator Console support (%p)",
   async (consoleReady) => {
-    const fixture = host(true, consoleReady);
+    const fixture = host({ consoleReady });
     const context = savedJob(fixture, "lambda-settings-viewer");
     const unit = JSON.parse(context.job.unit ?? "{}");
     unit.outputs = {
@@ -295,7 +311,7 @@ test.each([false, true])(
 );
 
 test("a Simulator that does not advertise Lambda sessions hides the Lambda problem and refuses its saved jobs", async () => {
-  const fixture = host(true, false, ["sts", "iam", "cloudformation", "ssm"]);
+  const fixture = host({ simulatorServices: ["sts", "iam", "cloudformation", "ssm"] });
   expect(fixture.cloud.catalog().map((problem) => problem.problemId)).toEqual(["hello-world"]);
   const context = savedJob(fixture, "lambda-settings-viewer");
   const view = await fixture.engine.view(context);
@@ -343,7 +359,7 @@ test("saved unsupported jobs keep their state and expose no CLI capability in si
     definition: context.job.definition,
     unit: context.job.unit,
   });
-  const token = await bootstrapOrganizer(fixture.service, HOST_KEY);
+  const token = await loginAdmin(fixture.service);
   const result = await fixture.service.admin(
     apiRequest({
       method: "POST",
@@ -363,13 +379,13 @@ test("saved unsupported jobs keep their state and expose no CLI capability in si
 });
 
 test.each([
-  { simulator: true, problemId: "hello-world" },
-  { simulator: true, problemId: "lambda-settings-viewer" },
-  { simulator: false, problemId: "hello-world-battle" },
+  { battle: false, problemId: "hello-world" },
+  { battle: false, problemId: "lambda-settings-viewer" },
+  { battle: true, problemId: "hello-world-battle" },
 ])(
-  "$problemId lifecycle remains available with simulator=$simulator",
-  async ({ simulator, problemId }) => {
-    const fixture = host(simulator);
+  "$problemId lifecycle is available with a Battle runtime=$battle",
+  async ({ battle, problemId }) => {
+    const fixture = host({ battle });
     const { job } = savedJob(fixture, problemId);
     job.unit = null;
     await fixture.engine.start(job, (unit) => {
@@ -487,15 +503,15 @@ function retainDisruption(
 
 test.each(
   retainedStatuses.flatMap((status) => [
-    { status, simulator: true },
-    { status, simulator: false },
+    { status, battle: false },
+    { status, battle: true },
   ]),
 )(
-  "retained $status recovery stays unresolved only in simulator mode ($simulator)",
-  async ({ status, simulator }) => {
-    const fixture = host(simulator);
+  "retained $status recovery completes only with a Battle runtime ($battle)",
+  async ({ status, battle }) => {
+    const fixture = host({ battle });
     const context = savedJob(fixture);
-    if (!simulator) {
+    if (battle) {
       context.job.unit = null;
       await fixture.engine.start(context.job, (unit) => {
         context.job.unit = unit;
@@ -506,7 +522,7 @@ test.each(
     const retainedCommands = fixture.disruptionAws.commands.length;
     await fixture.service.recover();
     expect(fixture.store.job(context.job.jobId)).toMatchObject({
-      status: simulator ? "FAILED" : "COMPLETE",
+      status: battle ? "COMPLETE" : "FAILED",
       unit: context.job.unit,
       deployedAt: context.job.deployedAt,
     });
@@ -514,7 +530,7 @@ test.each(
     await fixture.service.disruptions.tick();
     const after = fixture.service.disruptions.store.executions(context.event.eventId)[0];
     expect(after?.target).toEqual(before.target);
-    if (simulator) {
+    if (!battle) {
       expectNoAws(fixture);
       expect(fixture.disruptionAws.commands).toHaveLength(retainedCommands);
       expect(after?.status).toBe(

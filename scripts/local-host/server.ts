@@ -10,7 +10,6 @@ import { openLocalDatabase } from "./local-database";
 import { localJobDescription, localRuntimeFailure } from "./local-runtime-report";
 import type { AccountConnection, RuntimeEngine, SqlDatabase } from "./model";
 import type { PublicExposure } from "./options";
-import type { OrganizerPasswords } from "./organizer-passwords";
 import { PublishedWebBroker } from "./published-web-broker";
 import { HostingService } from "./service";
 import { digest, HostStore } from "./store";
@@ -88,7 +87,6 @@ export async function startLocalHost(
   announce: (message: string) => void = console.log,
   providers: {
     openDatabase?: (path: string) => Promise<SqlDatabase>;
-    passwords?: OrganizerPasswords;
   } = {},
 ): Promise<RunningLocalHost> {
   assertVpnSettings(settings);
@@ -180,15 +178,7 @@ export async function startLocalHost(
         gatewayPort(settings.gatewayPorts, gatewayOffset(job)),
       );
     }
-    service = new HostingService(
-      store,
-      engine,
-      masterKey,
-      undefined,
-      undefined,
-      undefined,
-      providers.passwords,
-    );
+    service = new HostingService(store, engine, masterKey);
     service.accountConnection = settings.accountConnection;
     service.gatewayPorts = settings.gatewayPorts;
     service.containerLimits = settings.containerLimits ?? DEFAULT_CONTAINER_LIMITS;

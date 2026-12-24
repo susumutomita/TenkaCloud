@@ -5,7 +5,6 @@ import { hostRuntimeImportClosure } from "./host-imports.js";
 const entries = [
   "scripts/local-host/hosting-domain.ts",
   "scripts/lib/hosting-api.ts",
-  "scripts/local-host/organizer-passwords.ts",
   "scripts/local-host/organizer-principal.ts",
 ];
 function moduleReference(node: ts.Node): ts.Node | undefined {
