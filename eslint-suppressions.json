@@ -1938,56 +1938,6 @@
       "count": 2
     }
   },
-  "scripts/lib/cfn-outputs.test.ts": {
-    "sonarjs/no-clear-text-protocols": {
-      "count": 4
-    }
-  },
-  "scripts/lib/ssrf-guard.test.ts": {
-    "sonarjs/no-clear-text-protocols": {
-      "count": 7
-    },
-    "sonarjs/no-hardcoded-ip": {
-      "count": 10
-    }
-  },
-  "scripts/lib/ssrf-guard.ts": {
-    "sonarjs/no-hardcoded-ip": {
-      "count": 6
-    }
-  },
-  "scripts/local-host/container/container-runner.test.ts": {
-    "@typescript-eslint/array-type": {
-      "count": 2
-    },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "scripts/local-host/container/lifecycle.test.ts": {
-    "@typescript-eslint/array-type": {
-      "count": 2
-    },
-    "@typescript-eslint/no-empty-function": {
-      "count": 5
-    },
-    "@typescript-eslint/no-invalid-void-type": {
-      "count": 1
-    }
-  },
-  "scripts/local-host/container/native-compatibility.test.ts": {
-    "@typescript-eslint/array-type": {
-      "count": 1
-    }
-  },
-  "scripts/local-host/container/verifier-only.test.ts": {
-    "@typescript-eslint/array-type": {
-      "count": 2
-    },
-    "sonarjs/publicly-writable-directories": {
-      "count": 1
-    }
-  },
   "scripts/ops/participant-portal-runtime-config.test.ts": {
     "sonarjs/no-os-command-from-path": {
       "count": 1

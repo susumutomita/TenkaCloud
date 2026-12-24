@@ -12,25 +12,29 @@ this branch does not migrate their data automatically.
 ## Prepare and run
 
 ```sh
-make catalog-download catalog-prepare
-bun install --frozen-lockfile --ignore-scripts
-bun run build:host
-make local LOCAL_ARGS="--no-build"
+make install
+make local
 ```
 
-Bun 1.4.4 is pinned. The host serves the organizer and participant applications
-and persists competition state in SQLite. Use a private dedicated data directory.
-Docker problem execution requires Docker; the built-in Battle runs in Bun.
+Bun 1.4.4 builds the interfaces and runs the scripts; Rust, pinned in `rust/rust-toolchain.toml`,
+builds the host. `make local` acquires the problems, builds the interfaces and the host, and
+starts it. `LOCAL_ARGS="--no-build"` starts the host that was built last. The host serves the
+organizer and participant applications and persists competition state in SQLite. Use a private dedicated data directory.
+Docker problem execution requires Docker. The built-in Battle runs in a JavaScript engine inside
+the host, without access to files, the network or processes.
 AWS-service problems are cloud-only. Lambda + Turso/DynamoDB hosting and the full cloud lifecycle remain under verification.
 
 ## Code ownership
 
 | Area | Source |
 | --- | --- |
-| HTTP host, durable state, authentication and runtime adapters | `scripts/local-host/` |
-| Docker verifier/scoring/Compose helpers | `scripts/local-host/container/` |
-| Shared pure helpers and ExternalId boundary | `scripts/lib/` |
-| Cloud APIs, original workflows and CDK resources | `infrastructure/lib/cloud-hosting/`, `infrastructure/lib/problem-deploy/` |
+| Competition rules, HTTP contracts, authentication and scoring, shared by local hosting and Workers | `rust/crates/core/` |
+| The executable, its listeners, gateways and commands | `rust/crates/cli/` |
+| Docker verification, scoring and Compose; team networks | `rust/crates/docker/`, `rust/crates/network/` |
+| Hosting on Workers with a shared database | `rust/crates/worker/`, `rust/crates/replica/` |
+| CloudFormation on the Simulator and AWS, mandatory ExternalId | `rust/crates/cloud/` |
+| Build of the interfaces that the host carries | `scripts/host-build/` |
+| Cloud APIs on AWS, original workflows and CDK resources | `infrastructure/lib/cloud-hosting/`, `infrastructure/lib/problem-deploy/` |
 | Organizer application | `apps/application-admin-console/` |
 | Participant application | `apps/participant-portal/` |
 | Pack authoring and immutable local store | `scripts/problem-pack/` |
@@ -40,9 +44,10 @@ AWS-service problems are cloud-only. Lambda + Turso/DynamoDB hosting and the ful
 
 ## Verify
 
-Run `bun run test:host`, `bun run test:authoring`, `bun run typecheck` and
+Run `bun run test:rust`, `bun run test:host`, `bun run test:authoring`, `bun run typecheck` and
 `make before-commit`. Keep existing lint and coverage thresholds. Test the real
-HTTP/SQLite path for state and authorization changes. Record browser and optional live AWS/IdP evidence
+HTTP/SQLite path for state and authorization changes. The [Rust workspace](https://github.com/susumutomita/TenkaCloud/blob/main/rust/README.md#acceptance)
+describes how to hold a whole event against the built executable. Record browser and optional live AWS/IdP evidence
 separately; local tests do not prove external account access.
 
 `make down` preserves local event and Docker data. Cloud `make deploy` / `make destroy` call the existing CLI with reviewed AWS setup and ownership-checked teardown. Cloud hosting uses Lambda and Cognito, selectable Turso or DynamoDB, generic CloudFormation deployment, flag/multi-flag and scheduled scoring, participant Console/CLI access, and native coordination including Cryptography Battle. Docker/Compose exercises are local-only and are not listed in the cloud catalog. Live AWS and hosted Turso event capacity remain unverified. Use `CLOUD_ARGS="--help"` to inspect either command without AWS access.

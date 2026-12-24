@@ -8,7 +8,7 @@ This documents the draft integration candidate. Local event/team operation is im
 
 <h2 id="local-platform">Local platform</h2>
 
-`make local` runs the unified Bun server and two browser applications with persistent SQLite. `make down` stops owned local runtimes and preserves event data. The removed host target is not a second launch mode. See [getting started](/developers/docs/getting-started/) for bootstrap, event creation and participant login.
+`make local` builds the Rust host, a single executable that serves two browser applications and persists to SQLite, and starts it. `make down` stops owned local runtimes and preserves event data. `make tenkacloud` builds the same host together with its problems for machines without a checkout. See [getting started](/developers/docs/getting-started/) for bootstrap, event creation and participant login.
 
 <h2 id="cloud-platform">Cloud platform: restored competition backend</h2>
 
@@ -17,6 +17,37 @@ This documents the draft integration candidate. Local event/team operation is im
 Cloud events and deployments save `catalogKey` for a private snapshot of catalog maps, hints, plugins and raw sources. An event created with catalog A continues using A after B is deployed or removes its problem. Lambda verifies pinned source hashes; CodeBuild uses the saved source ZIP key and exact S3 `VersionId`. Older unpinned records require recovery of their verified original snapshot through `CDK_LEGACY_CATALOG_KEY`; never assign the current catalog by guesswork. This recovery setting does not authorize upgrading an active original installation; finish its competitions on the installed version and satisfy the no-active-events preflight first.
 
 Each cloud deployment uploads a fresh `<configured-key>.executions/<uuid>.zip` and requires source-bucket versioning. Current unique keys are not removed by the noncurrent-version lifecycle. Archives consume storage until separately reviewed source-bucket cleanup after referencing events finish. Platform destroy removes its owned execution snapshots, while the separate source archive bucket survives. Source tests and synthesis do not establish a live AWS or hosted Turso rehearsal.
+
+<h2 id="shared-service">Shared service: many organizations on Cloudflare Workers</h2>
+
+The host executable that `make tenkacloud` builds can also put the competition on Cloudflare Workers, for any number of organizations, with their data in one libSQL database such as Turso. The rules, the interfaces and the HTTP contracts are those of the local host. Hello World, the other supported AWS exercises and the Cryptography Battle run there; Docker exercises do not. This service and the Lambda hosting above share no data. It has been exercised in Cloudflare's local runtime with a local database; a deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed.
+
+Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the account to deploy to, and `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the database.
+
+```sh
+tenkacloud cloud deploy --name my-service
+tenkacloud cloud create --organization alpha
+```
+
+Use a new, empty database with a single primary and no read replica: a replica may answer with rows that another request has already changed. The first deployment creates the service's key in the `cloud` directory of this user's TenkaCloud data. **Back this file up.** It seals the keys of the teams and derives the ExternalIds that competitors' AWS accounts trust, and nothing else can replace it. `tenkacloud cloud deploy` with the same name replaces the code and keeps the data; finish running events first when the new executable carries other Battles.
+
+<h3 id="shared-service-backup">Back up, restore and move an organization</h3>
+
+```sh
+tenkacloud cloud export --organization alpha --output alpha.export
+tenkacloud cloud restore --input alpha.export
+```
+
+`export` writes everything that one organization stores into a private file while others continue. Test the way back before you rely on it: restore the file into a second, empty database that was deployed with the same service key, sign in and compare the scores. `restore` refuses a database that already has the organization.
+
+To move an organization to another database, exactly one side may serve it at any time:
+
+1. Run `export` with `--close`. From then on nobody can use the organization there, and no schedule fires.
+2. Set the variables of the new database and run `restore`. Check the events, then hand out the new addresses.
+3. To go back before anybody used the new side, run `reopen --organization alpha` against the old database, and `delete --moved` against the new one. After somebody used it, export from the new side with `--close`, delete the old copy as in step 4 and restore the new file there, because the old rows lack what happened since.
+4. Delete the old copy with `delete --organization alpha --moved --yes` when you no longer need the way back.
+
+`tenkacloud cloud remove` takes the Workers out of the account and leaves the database. `tenkacloud cloud history` shows which of these commands were run for which organization.
 
 <h2 id="exercise-deployment">Exercise deployment is separate</h2>
 

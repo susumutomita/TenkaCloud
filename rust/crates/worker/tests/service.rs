@@ -53,7 +53,8 @@ fn service(
     });
     let mut catalog = Catalog {
         battles: vec![duel()],
-        stacks: Vec::new(),
+        notices: vec!["Not offered: escape, because it needs Docker.".into()],
+        ..Catalog::default()
     };
     let nothing = Simulator::new(Rc::clone(clock) as _);
     if aws.is_some() {
@@ -466,6 +467,23 @@ fn an_application_shows_its_own_files_to_its_own_address() {
 }
 
 #[test]
+fn an_organizer_reads_why_a_problem_cannot_be_chosen() {
+    serving(async |stage| {
+        let organizer = stage.sign_in("acme").await?;
+        let catalog = stage
+            .organize(&organizer, "GET", "/api/host/catalog", Value::Null)
+            .await;
+        let catalog = told(&catalog);
+        assert_eq!(
+            catalog["warnings"],
+            json!(["Not offered: escape, because it needs Docker."])
+        );
+        assert_eq!(catalog["items"].as_array().map(Vec::len), Some(1));
+        Ok(())
+    });
+}
+
+#[test]
 fn only_a_bundle_that_events_can_pin_is_deployed() {
     let bundle = "\"use strict\";\nexports.rules = 1;";
     let battle = |bundle: &str, digest: String| Catalog {
@@ -475,7 +493,7 @@ fn only_a_bundle_that_events_can_pin_is_deployed() {
                 .into(),
             ..duel()
         }],
-        stacks: Vec::new(),
+        ..Catalog::default()
     };
     let digest = sha256_hex(bundle);
     let module =

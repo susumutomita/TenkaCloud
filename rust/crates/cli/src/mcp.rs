@@ -1,16 +1,20 @@
 //! The participant MCP server on standard input and output. It uses one team's participant API and
 //! nothing else; the address and credential are process configuration, never tool input.
 
+use std::collections::HashMap;
 use std::io::{BufRead, Write};
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::options::Arguments;
 use crate::output::warn;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::js::iso;
+use tenkacloud_files::{Unreadable, read_private};
 use url::Url;
 
 const TOOLS: &str = include_str!("mcp-tools.json");
@@ -30,6 +34,7 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_RESPONSE: u64 = 2 * 1024 * 1024;
 /// A submission is capped at 128 KiB, including its JSON envelope.
 const MAX_FLAG_JSON: usize = 127 * 1024;
+const MAX_ENV_FILE: u64 = 16 * 1024;
 
 fn now() -> i64 {
     let elapsed = SystemTime::now()
@@ -472,9 +477,49 @@ impl ParticipantMcp {
     }
 }
 
-/// Runs the server for the team named by the process environment.
-pub fn run(environment: impl Fn(&str) -> Option<String>) -> Result<()> {
-    let variable = |name| environment(name).unwrap_or_default();
+/// The variables of a private `NAME=value` file, so that the key need not stand in the shared
+/// configuration of an MCP client.
+fn env_file(path: &Path) -> Result<HashMap<String, String>> {
+    let content = read_private(path, MAX_ENV_FILE).map_err(|reason| {
+        Fault::internal(match reason {
+            Unreadable::Missing => "The --env-file was not found.",
+            Unreadable::Unsafe => {
+                "The --env-file must be a regular file that only this user can read, without links (chmod 600)."
+            }
+            Unreadable::TooLarge => "The --env-file is larger than 16 KiB.",
+            Unreadable::Denied | Unreadable::Other => "The --env-file could not be read.",
+        })
+    })?;
+    let text = String::from_utf8_lossy(&content);
+    let lines = text.lines().map(str::trim);
+    lines
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            // The line may be a key, so the refusal does not repeat it.
+            let Some((name, value)) = line.split_once('=') else {
+                fail!("Every line of the --env-file must be NAME=value.");
+            };
+            let value = value.trim();
+            let quoted = ['"', '\'']
+                .iter()
+                .find_map(|quote| value.strip_prefix(*quote)?.strip_suffix(*quote));
+            Ok((name.trim().to_owned(), quoted.unwrap_or(value).to_owned()))
+        })
+        .collect()
+}
+
+/// Runs the server for the team named by the process environment, or else by `--env-file`.
+pub fn run(arguments: &[String], environment: impl Fn(&str) -> Option<String>) -> Result<()> {
+    let options = Arguments::parse(arguments, &["env-file"], &[])?;
+    let file = match options.value("env-file") {
+        Some(path) => env_file(Path::new(path))?,
+        None => HashMap::new(),
+    };
+    let variable = |name| {
+        environment(name)
+            .or_else(|| file.get(name).cloned())
+            .unwrap_or_default()
+    };
     let server = ParticipantMcp::new(
         &variable("TENKACLOUD_PARTICIPANT_API_URL"),
         &variable("TENKACLOUD_TEAM_KEY"),
@@ -489,6 +534,45 @@ pub fn run(environment: impl Fn(&str) -> Option<String>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    #[test]
+    fn the_team_key_may_stand_in_a_private_file() -> std::io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("mcp.env");
+        let refusal = |path: &Path| env_file(path).err().map(|error| error.to_string());
+        assert!(refusal(&path).is_some_and(|text| text.contains("not found")));
+        std::fs::write(
+            &path,
+            "# team 1\n\nTENKACLOUD_TEAM_KEY=\"abc=\"\nOTHER = plain \n",
+        )?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))?;
+        assert!(refusal(&path).is_some_and(|text| text.contains("only this user")));
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+        let read = env_file(&path).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(read["TENKACLOUD_TEAM_KEY"], "abc=");
+        assert_eq!(read["OTHER"], "plain");
+
+        std::fs::write(&path, "synthetic-key")?;
+        let refused = refusal(&path).unwrap_or_default();
+        assert!(refused.contains("NAME=value") && !refused.contains("synthetic-key"));
+        // The environment comes first, and what it lacks comes from the file.
+        std::fs::write(
+            &path,
+            "TENKACLOUD_PARTICIPANT_API_URL=http://example.test/api\n",
+        )?;
+        let arguments = ["--env-file".to_owned(), path.display().to_string()];
+        let refused = run(&arguments, |_| None)
+            .err()
+            .map(|error| error.to_string());
+        assert!(refused.is_some_and(|text| !text.contains("TENKACLOUD_TEAM_KEY")));
+        let local = |name: &str| {
+            (name == "TENKACLOUD_PARTICIPANT_API_URL").then(|| "http://127.0.0.1:1/api".to_owned())
+        };
+        let refused = run(&arguments, local).err().map(|error| error.to_string());
+        assert!(refused.is_some_and(|text| text.contains("TENKACLOUD_TEAM_KEY")));
+        Ok(())
+    }
 
     fn server() -> ParticipantMcp {
         let server = ParticipantMcp::new("http://127.0.0.1:1/api", "test-only-key", |_| {});

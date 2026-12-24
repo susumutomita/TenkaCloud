@@ -71,7 +71,7 @@ TenkaCloud は、GameDay 型のチーム戦や CTF 型のフラグ問題のよ�
 
 ### ローカルで試す (AWS 不要)
 
-macOS、Linux または WSL2 に Git、Make、**Bun 1.4.4** を用意します。Docker 問題には Docker Engine と Compose v2 が必要です。組み込みの Cryptography Battle は Docker も AWS も使いません。開発ツールのバージョンは [mise.toml](./mise.toml) にあります。
+macOS、Linux または WSL2 に Git、Make、**Bun 1.4.4**、[Rust](https://rustup.rs)（C コンパイラを含む）を用意します。Docker 問題には Docker Engine と Compose v2 が必要です。組み込みの Cryptography Battle は Docker も AWS も使いません。開発ツールのバージョンは [mise.toml](./mise.toml) にあります。
 
 ```bash
 git clone https://github.com/susumutomita/TenkaCloud.git
@@ -81,6 +81,8 @@ make local
 ```
 
 Claude Code があれば、clone したリポジトリで `claude` を起動し、`/tenkacloud-setup` と入力します。Claude Code が環境とポートを確かめ、開催の目的を聞いて `make install` を実行します。最後に、自分の端末で実行する `make local` のコマンドを組み立てます。
+
+最初の `make local` はホストをコンパイルするので、数分かかります。その後 `make tenkacloud` を実行すると、画面と問題を含む同じホストを、1 つの実行ファイル `rust/target/release/tenkacloud` として作ります。OS と CPU が同じ別の PC へコピーして `./tenkacloud` を実行すれば、大会を開けます。その PC に Git・Bun・Node・Rust は要りません。Docker は Docker 問題を使うときだけ必要です。データは `~/.local/share/tenkacloud`（macOS では `~/Library/Application Support/TenkaCloud`）に保存します。ここでの `make down`・`make local-reset`・`make local-clear` に当たる操作は、`tenkacloud down`・`tenkacloud reset`・`tenkacloud clear` です。すべての指定は `tenkacloud help` で確認できます。
 
 1. 表示された開催者 URL を開き、対話ターミナルで `make local` を起動するたびに一度だけ表示される新しい**主催者キー**でログインする。ユーザー名やパスワードは不要である。
 2. 大会・チーム・問題を選び、問題環境を準備して大会を開始する。
@@ -175,7 +177,7 @@ AWS に接続せずヘルプを見るには、`make deploy CLOUD_ARGS="--help"` 
 
 | 開催方法 | 確認する費用・容量 |
 | --- | --- |
-| ローカル | 手元の PC・ディスク・Docker の容量。Cryptography Battle は Bun と SQLite で動作 |
+| ローカル | 手元の PC・ディスク・Docker の容量。Cryptography Battle はホストのプロセスと SQLite で動作 |
 | AWS | 基盤サービス・AWS Secrets Manager のシークレット 1 件・選択した DB・問題のリソース・保持データ。コンソール pipeline は CodeBuild も使用 |
 
 利用料金がゼロになることは保証しません。

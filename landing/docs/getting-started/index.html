@@ -67,7 +67,7 @@
 <article>
 <h1>はじめに <span class="doc-badge doc-badge--preview">Preview</span></h1>
 <p>未公開の統合 candidate の手順です。ローカルの大会・チーム運用は実装されていますが、クラウド基盤の配置や全カタログのプレイ確認が完了した公開版ではありません。</p>
-<h2 id="local-start">ローカル競技を起動する</h2><p>Git、Make、Bun 1.4.4 と確認対象の checkout を用意します。macOS または Linux（WSL2 を含む）が対象です。Docker 問題には Docker Engine と Compose が必要です。リポジトリのルートで実行します。</p>
+<h2 id="local-start">ローカル競技を起動する</h2><p>Git、Make、Bun 1.4.4、<a href="https://rustup.rs">Rust</a>（C コンパイラを含む）と確認対象の checkout を用意します。macOS または Linux（WSL2 を含む）が対象です。Docker 問題には Docker Engine と Compose が必要です。リポジトリのルートで実行します。</p>
 <pre><code class="language-sh">git clone https://github.com/susumutomita/TenkaCloud.git
 cd TenkaCloud
 make install
@@ -80,7 +80,7 @@ make local
 </code></pre>
 <p>開催者は host 自身の <code>http://127.0.0.1:5174</code> を開きます。参加者へは <code>http://100.96.12.34:5175</code> と、そのチームのキーを渡します。参加者側で <code>127.0.0.1</code> を開くと参加者自身の端末へ接続するため、host には届きません。主催者キーは参加者へ渡さないでください。</p>
 <p><code>--unsafe-lan</code> は HTTP での待受への同意です。アプリ自身が TLS を提供するわけではありません。上の LAN 起動では、Docker を使わない native 問題（例: Crypto Battle）を利用できます。Docker / Compose 問題の開始・再開・復旧は、専用の隔離モードがないと <code>network_isolation_required</code> で拒否します。Mac / Docker Desktop はこの隔離モードに未対応です。同じ PC の loopback 演習は従来どおり利用できますが、専用 guard による隔離の保証はありません。</p>
-<p>別端末から Docker 問題を使うには、対応する native Linux 上で <code>--competition-network</code> と、LAN / VPN の経路と重ならない <code>--docker-network-pool</code> を明示する必要があります。Docker 28.4.x、rootful のローカル daemon、firewall / nsenter の権限などの前提を満たさなければ拒否します。<a href="https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/linux-network-guard.ts">guard の前提</a>を先に確認してください。単に LAN の待受 IP を指定しても、firewall や VPN の設定を自動で変更しません。</p>
+<p>別端末から Docker 問題を使うには、対応する native Linux 上で <code>--competition-network</code> と、LAN / VPN の経路と重ならない <code>--docker-network-pool</code> を明示する必要があります。Docker 28.4.x、rootful のローカル daemon、firewall / nsenter の権限などの前提を満たさなければ拒否します。<a href="https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/network/src/guard">guard の前提</a>を先に確認してください。単に LAN の待受 IP を指定しても、firewall や VPN の設定を自動で変更しません。</p>
 <p>Mac や隔離モードを使えない環境で、全員を信頼できる仲間内の開催に限り、<code>--unsafe-docker-lan</code> を足すと別端末から Docker 問題を使えます。</p>
 <pre><code class="language-sh">make local LOCAL_ARGS=&quot;--lan 100.96.12.34 --unsafe-lan --unsafe-docker-lan&quot;
 </code></pre>
@@ -147,7 +147,7 @@ sudo systemctl restart tailscaled
 <p>このリポジトリは headscale を導入も設定もしません。大会の制御プレーンには Tailscale を使います。上記の bulletin は、修正済み headscale の版を示していません。<a href="https://github.com/juanfont/headscale/blob/main/CHANGELOG.md">headscale 0.29.6 の changelog</a>（2026-10-24）は、Tailscale の Go 依存を v1.102.0 へ上げた記録があり、TS-2026-014 から TS-2026-017 には触れていません。この依存は制御サーバーのライブラリです。ノードは自分の Tailscale クライアントで動作します。公開されている <a href="https://tailworm.com/">Tailworm の報告</a> は Tailscale の bulletin ではありません。報告は、headscale 0.29.5 では受理した SSH セッションに転送が付き、policy で転送を切れないと述べ、そのサーバーの認証前の可用性の問題も記述しています。headscale 側が修正を出すまで、headscale 上で Tailscale SSH を許可しないでください。Tailscale 1.104.4 以降のノードでも、クライアントの更新と <code>TS_SSH_DISABLE_FORWARDING=1</code> は必要です。</p>
 <h2 id="changed-host-ip">開催端末の IP が変わったとき</h2><p><code>--lan</code> は起動時に指定した IPv4 に固定され、Tailscale の端末登録や tailnet を変えても自動追従しません。主催者は開催端末自身の <code>tailscale ip -4</code>、選択中の tailnet、共有先で見える端末名と IP を再照合します。参加者自身の IP や、共有時の競合で割り当てられた別 IP を bind 先に使いません。共有先だけ別 IP の場合は、この IP ベースの手順の対応範囲外として接続を止め、管理者と経路を確認します。</p>
 <p>保守時間を決め、データを保持する <code>make down</code> の後、正しい IPv4 を <code>--lan</code> に指定して <code>make local</code> を起動します。<code>--data</code>、<code>CATALOG_SOURCES</code>、隔離・gateway の必要なオプションは元の設定を確認して引き継ぎ、build は省略しません。独自の <code>--data</code> を使う場合は、停止側にも <code>make down LOCAL_ARGS=&quot;--data &lt;同じディレクトリ&gt;&quot;</code> と指定します。これらは主催者が確認して実行する操作です。IP のために <code>local-clear</code> やデータ削除を行う必要はありません。</p>
-<p>起動ログの新しい <code>http://&lt;開催端末のIPv4&gt;:5175/</code> を参加者へ再配布し、<code>/healthz</code>、ログイン、使用する gateway を再確認します。主催者は引き続き <code>http://127.0.0.1:5174</code> を使います。IP に依存する共有・許可の有効範囲は管理者が別途レビューし、Tailscale や OS の設定を起動コマンドが修正するとは扱いません。待受と URL の根拠は <a href="https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/options.ts"><code>options.ts</code></a> と <a href="https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/server.ts"><code>server.ts</code></a>です。</p>
+<p>起動ログの新しい <code>http://&lt;開催端末のIPv4&gt;:5175/</code> を参加者へ再配布し、<code>/healthz</code>、ログイン、使用する gateway を再確認します。主催者は引き続き <code>http://127.0.0.1:5174</code> を使います。IP に依存する共有・許可の有効範囲は管理者が別途レビューし、Tailscale や OS の設定を起動コマンドが修正するとは扱いません。待受と URL の根拠は <a href="https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/options.rs"><code>options.rs</code></a> と <a href="https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/server.rs"><code>server.rs</code></a>です。</p>
 <h2 id="check-local-connection">起動と接続を確認する</h2><p>host 上で開催者画面、参加者の端末で参加者画面の HTTP 応答を確認します。別端末の例の IP は実際の host の IP へ置き換えます。</p>
 <pre><code class="language-sh"># host 上で実行
 curl --fail --silent --output /dev/null --write-out &#39;%{http_code}\n&#39; http://127.0.0.1:5174/
@@ -155,9 +155,9 @@ curl --fail --silent --output /dev/null --write-out &#39;%{http_code}\n&#39; htt
 curl --fail --silent --output /dev/null --write-out &#39;%{http_code}\n&#39; http://100.96.12.34:5175/
 </code></pre>
 <p>どちらも <code>200</code> を確認してから、ブラウザでログイン画面を開きます。応答がない場合は、起動ログの URL、指定 IP が host にあること、端末間の既存の接続経路を確認します。HTTP 応答だけではログイン・採点・問題環境への接続は確認できません。次の大会手順で正答・誤答と得点も確認してください。</p>
-<p>この説明の実装根拠は <a href="https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/options.ts">options.ts</a> 、<a href="https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/server.ts">server.ts</a>、<a href="https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/application.ts">LAN の engine 構成</a>、<a href="https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/docker-engine.ts">Docker の拒否条件</a> です。開発時の回帰確認は次を実行します。待受アドレスと origin、隔離なしの LAN 演習の拒否、取得失敗・snapshot と build の整合性のテストであり、実際のネットワーク隔離の証明ではありません。</p>
+<p>この説明の実装根拠は <a href="https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/options.rs">options.rs</a> 、<a href="https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/server.rs">server.rs</a>、<a href="https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/application.rs">LAN の engine 構成</a>、<a href="https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/docker/src/engine/mod.rs">Docker の拒否条件</a> です。開発時の回帰確認は次を実行します。待受アドレスと origin、隔離なしの LAN 演習の拒否、取得失敗・snapshot と build の整合性のテストであり、実際のネットワーク隔離の証明ではありません。</p>
 <pre><code class="language-sh">make catalog-download catalog-prepare
-bun test scripts/local-host/tests/public-mode.test.ts scripts/local-host/tests/catalog-startup.test.ts scripts/local-host/tests/lan-isolation.test.ts
+cd rust &amp;&amp; cargo test -p tenkacloud -p tenkacloud-docker -p tenkacloud-network
 </code></pre>
 <h2 id="first-event">大会を作成して参加する</h2><ol>
 <li>開催者コンソールで大会、チーム、出題する問題を選びます。</li>

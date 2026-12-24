@@ -1,7 +1,0 @@
-{
-  "extends": "./tsconfig.scripts.json",
-  "compilerOptions": {
-    "noUncheckedIndexedAccess": true
-  },
-  "include": ["scripts/local-host/**/*.ts"]
-}

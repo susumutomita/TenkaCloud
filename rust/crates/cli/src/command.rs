@@ -106,7 +106,7 @@ fn run(arguments: &[String]) -> Result<()> {
     match command {
         "help" | "--help" | "-h" => say(HELP),
         "version" | "--version" => say(format_args!("tenkacloud {}", env!("CARGO_PKG_VERSION"))),
-        "mcp" => return mcp::run(environment),
+        "mcp" => return mcp::run(rest, environment),
         "start" => {
             let home = home()?;
             let options = Options::parse(rest, &home, &environment)?;

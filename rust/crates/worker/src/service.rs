@@ -106,6 +106,9 @@ pub struct Simulated {
 pub struct Catalog {
     pub battles: Vec<Problem>,
     pub stacks: Vec<Problem>,
+    /// What an organizer is told about the problems that cannot be chosen here.
+    #[serde(default)]
+    pub notices: Vec<String>,
 }
 
 /// What a request is answered with.
@@ -417,7 +420,7 @@ impl Service {
             battles: self.catalog.battles.clone(),
             plugins: Rc::clone(&self.plugins),
             submissions: Vec::new(),
-            warnings: Vec::new(),
+            warnings: self.catalog.notices.clone(),
         })?;
         Ok(Runtimes {
             engine: Rc::new(engine),

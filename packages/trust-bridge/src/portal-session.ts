@@ -11,7 +11,8 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:cr
  * A signature keyed by the stored credential was rejected: the SQL backends keep only a digest of
  * the login key, so whoever could read the database could then forge a bearer.
  *
- * Both servers (scripts/local-host and the participant Lambdas) import this file. Keep it free of
+ * The participant Lambdas import this file; the Rust host has its own
+ * implementation of the same token (rust/crates/core). Keep it free of
  * runtime dependencies beyond node:crypto.
  */
 

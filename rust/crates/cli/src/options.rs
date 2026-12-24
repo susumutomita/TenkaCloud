@@ -755,6 +755,35 @@ mod tests {
         }
     }
 
+    /// The skill that sets up a host with `make local` hands these to users.
+    #[test]
+    fn the_setup_skill_names_only_options_that_exist() {
+        let skill = include_str!("../../../../.claude/skills/tenkacloud-setup/SKILL.md");
+        let lines: Vec<String> = skill
+            .split("LOCAL_ARGS=\"")
+            .skip(1)
+            .filter_map(|rest| rest.split_once('"'))
+            .map(|(line, _)| {
+                line.replace("<host-ip>", "100.96.12.34")
+                    .replace("<pool-cidr>", "10.77.0.0/24")
+                    .replace("<data-dir>", "/tenkacloud-data")
+            })
+            .collect();
+        assert!(lines.len() > 5);
+        for line in &lines {
+            parse(line);
+        }
+        let named = skill.split('`').filter(|code| {
+            // The Makefile takes this one itself.
+            code.starts_with("--") && !code.contains(' ') && *code != "--no-build"
+        });
+        for option in named {
+            if let Err(error) = parse_in(option, &[]) {
+                assert!(!error.to_string().contains("nknown option"), "{error}");
+            }
+        }
+    }
+
     const LAN: &str = "--lan 192.168.1.2 --unsafe-lan";
     const PUBLIC: &str = "--public-admin-origin https://admin.example.test --public-participant-origin https://play.example.test";
     const ISOLATED: &str = "--competition-network --docker-network-pool 10.240.0.0/16";

@@ -9,10 +9,11 @@ After=wg-quick@%i.service tenkacloud-vpn-seal@%i.service docker.service
 Type=simple
 User=root
 Group=root
-WorkingDirectory=/opt/tenkacloud
+# Next to the data, because events keep the edition of the catalog they were created with.
+Environment=TENKACLOUD_HOME=/var/lib/tenkacloud
 EnvironmentFile=/etc/tenkacloud/vpn/%i-controller.env
-ExecStart=/usr/local/bin/bun /opt/tenkacloud/scripts/local-host/main.ts --no-build --data /var/lib/tenkacloud/%i --competition-network --docker-network-pool ${TENKACLOUD_VPN_DOCKER_POOL} --vpn-peers /etc/tenkacloud/vpn/%i.json
-ExecStopPost=/usr/local/bin/bun /opt/tenkacloud/scripts/local-host/vpn/boot-seal.ts --config /etc/tenkacloud/vpn/%i.json
+ExecStart=/usr/local/bin/tenkacloud start --data /var/lib/tenkacloud/%i --competition-network --docker-network-pool ${TENKACLOUD_VPN_DOCKER_POOL} --vpn-peers /etc/tenkacloud/vpn/%i.json
+ExecStopPost=/usr/local/bin/tenkacloud vpn-seal --config /etc/tenkacloud/vpn/%i.json
 StateDirectory=tenkacloud/%i
 StateDirectoryMode=0700
 UMask=0077

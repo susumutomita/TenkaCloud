@@ -2,7 +2,7 @@ import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { retainedCatalogRoots } from "../../../scripts/problem-pack/catalog-read.js";
-import { reviewedCoordinationPaths } from "../../../scripts/local-host/coordination-catalog.js";
+import { reviewedCoordinationPaths } from "../../../scripts/host-build/coordination-catalog.js";
 
 /** Ordinary Cloud builds also carry exact older native UI editions for pinned event views. */
 export function retainedCatalogPlugins(): Plugin {

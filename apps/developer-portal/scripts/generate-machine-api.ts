@@ -4,7 +4,7 @@
  *
  * 旧 SaaS の保存資料 `docs/api/machine-api.openapi.json` を portal に写す。
  * 旧 scripts/openapi/generate.ts と対応ルートは撤去済み。現行ローカル仕様は
- * scripts/local-host/openapi.ts と各 listener の /openapi.json を参照する。
+ * rust/crates/cli/src/http/openapi-*.json と各 listener の /openapi.json を参照する。
  *
  *   tsx scripts/generate-machine-api.ts          生成
  *   tsx scripts/generate-machine-api.ts --check  drift があれば非ゼロ終了 (prebuild / CI)
@@ -112,7 +112,7 @@ function formatWithBiome(source: string): string {
 function renderModule(spec: Spec): string {
   return formatWithBiome(`// GENERATED FILE — DO NOT EDIT.
 // Source: docs/api/machine-api.openapi.json (historical SaaS archive; retired routes).
-// Current local contract: scripts/local-host/openapi.ts and each listener /openapi.json.
+// Current local contract: rust/crates/cli/src/http/openapi-*.json and each listener /openapi.json.
 // Regenerate with: bun run --filter @TenkaCloud/developer-portal generate:machine-api
 //
 // The spec is embedded, not fetched at runtime: the portal is a static export and

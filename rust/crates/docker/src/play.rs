@@ -555,3 +555,258 @@ impl Target {
         Response { status: 200, body }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 2026-09-30T00:00:00.000Z.
+    const NOW: i64 = 1_790_726_400_000;
+    const SECRETS: [&str; 6] = [
+        "private answer",
+        "private English answer",
+        "private writeup",
+        "private English writeup",
+        "private hint",
+        "private English hint",
+    ];
+
+    fn problem(id: &str, scoring: Value) -> ContainerProblem {
+        let problem = json!({
+            "problemId": id, "name": "SQL", "description": "private answer",
+            "instructions": "Find the flag", "writeup": "private writeup",
+            "writeupI18n": "private English writeup",
+            "i18n": { "en": { "name": "SQL", "description": "private English answer" } },
+            "problemDir": "/fixture", "composePath": "/fixture/compose.yml",
+            "composeProjectName": "fixture",
+            "challengeEndpoints": { "Web": "http://127.0.0.1:18080/" },
+            "verifyUrl": "http://127.0.0.1:18081/verify", "secretEnv": [], "scoring": scoring,
+        });
+        serde_json::from_value(problem).unwrap_or_else(|error| panic!("{error}"))
+    }
+    fn single() -> ContainerProblem {
+        let hint = json!({
+            "id": "paid", "content": "private hint", "penalty": 5,
+            "i18n": { "en": { "content": "private English hint" } },
+        });
+        let scoring = json!({
+            "kind": "verify", "points": 100, "wrongAnswerPenalty": 10, "hints": [hint],
+        });
+        problem("sqli-demo", scoring)
+    }
+    fn multi() -> ContainerProblem {
+        let check = |id: &str| {
+            json!({
+                "id": id, "label": id, "points": 50, "wrongAnswerPenalty": 1,
+                "hints": [{ "id": format!("{id}-hint"), "content": "look", "penalty": 0 }],
+                "writeup": format!("private {id} explanation"),
+                "writeupI18n": format!("private {id} EN explanation"),
+                "i18n": { "en": { "label": format!("{id} EN") } },
+            })
+        };
+        let checks = [check("read"), check("write")];
+        problem(
+            "steps",
+            json!({ "kind": "multi-verify", "totalPoints": 100, "checks": checks }),
+        )
+    }
+    fn play(problems: Vec<(ContainerProblem, bool)>) -> Play {
+        Play::new("team-1", "Team", problems)
+    }
+
+    /// Submits to a container that accepts `correct` and offers more points than declared.
+    fn submit(play: &mut Play, body: Value) -> (u16, Value) {
+        let judge = async |submission: &Submission<'_>| {
+            assert_eq!(submission.team_id, "team-1");
+            Some(match submission.text {
+                "unjudged" => Err(Fault::internal("no answer")),
+                text => Ok(Verdict {
+                    correct: text == "correct",
+                    points: submission.checkpoint.map(|_| 999.0),
+                    message: (text == "close").then(|| "Almost.".to_owned()),
+                }),
+            })
+        };
+        let Value::Object(body) = body else {
+            panic!("object")
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread().build();
+        let answer = play.submit(&body, NOW, judge);
+        let answer = runtime.unwrap_or_else(|e| panic!("{e}")).block_on(answer);
+        (answer.status, Value::Object(answer.body))
+    }
+    fn hint(play: &mut Play, id: &str, hint: &str) -> (u16, Value) {
+        let answer = play.hint(id, hint, NOW);
+        (answer.status, Value::Object(answer.body))
+    }
+    fn snapshot(play: Play) -> String {
+        let event = json!({
+            "eventId": "e", "name": "Match", "status": "READY", "createdAt": iso(NOW),
+            "updatedAt": iso(NOW), "expiresAt": 0, "scoringLocked": false,
+            "scoreboardFreezeMinutes": 0, "problems": [],
+        });
+        let team = json!({
+            "teamId": "team-1", "eventId": "e", "internalSlug": "t", "displayName": "Team",
+            "loginKey": "k", "snapshot": null, "score": 0, "completedProblems": 0,
+            "scoreEvents": [],
+        });
+        let context = Context {
+            event: serde_json::from_value(event).unwrap_or_else(|error| panic!("{error}")),
+            team: serde_json::from_value(team).unwrap_or_else(|error| panic!("{error}")),
+            jobs: Vec::new(),
+            now: NOW,
+        };
+        let result = play.result(Response::new(200, json!({})), &context);
+        let result = result.unwrap_or_else(|error| panic!("{error}"));
+        result.snapshot.unwrap_or_default()
+    }
+
+    #[test]
+    fn penalties_hints_and_awards_add_up_and_a_solved_problem_is_settled() {
+        let mut own = play(vec![(single(), true)]);
+        let shown = Value::Object(own.view(NOW)).to_string();
+        assert!(SECRETS.iter().all(|secret| !shown.contains(secret)));
+        let answer = |flag: &str| json!({ "problemId": "sqli-demo", "flag": flag });
+        assert_eq!(
+            submit(&mut own, answer("close")).1,
+            json!({
+                "kind": "wrong", "scoreDelta": -10, "totalScore": -10, "wrongCount": 1,
+                "message": "Almost.",
+            })
+        );
+        // An answer nobody judged costs nothing.
+        let unjudged = submit(&mut own, answer("unjudged"));
+        assert_eq!(
+            (unjudged.0, &unjudged.1["error"]),
+            (502, &json!("verify_unavailable"))
+        );
+        let revealed = hint(&mut own, "sqli-demo", "paid").1;
+        assert_eq!(revealed["content"], "private hint");
+        assert_eq!(
+            (&revealed["penaltyApplied"], &revealed["totalScore"]),
+            (&json!(5), &json!(-15))
+        );
+        let again = hint(&mut own, "sqli-demo", "paid").1;
+        assert_eq!(
+            (&again["kind"], &again["totalScore"]),
+            (&json!("already_revealed"), &json!(-15))
+        );
+        assert_eq!(
+            submit(&mut own, answer("correct")).1,
+            json!({ "kind": "ok", "scoreDelta": 100, "totalScore": 85 })
+        );
+        for flag in ["wrong", "correct"] {
+            let settled = json!({ "kind": "already_scored", "totalScore": 85 });
+            assert_eq!(submit(&mut own, answer(flag)).1, settled);
+        }
+        let shown = Value::Object(own.view(NOW)).to_string();
+        assert!(shown.contains("private English writeup") && !shown.contains("private answer"));
+
+        // Byte for byte what the earlier host wrote.
+        let expected = concat!(
+            r#"{"version":1,"teamName":"Team","runtimes":{"sqli-demo":{"solved":["sqli-demo"],"#,
+            r#""revealedHints":[["paid","2026-09-30T00:00:00.000Z"]],"#,
+            r#""wrongCounts":[["sqli-demo",1]],"score":85}},"simulatedRuntimes":{},"#,
+            r#""scoreEvents":[{"jobId":"local-sqli-demo","problemId":"sqli-demo","source":"flag","#,
+            r#""points":100,"result":"ok","occurredAt":"2026-09-30T00:00:00.000Z"},"#,
+            r#"{"jobId":"local-sqli-demo","problemId":"sqli-demo","source":"hint","points":-5,"#,
+            r#""result":"ok","occurredAt":"2026-09-30T00:00:00.000Z"},"#,
+            r#"{"jobId":"local-sqli-demo","problemId":"sqli-demo","source":"flag-wrong","#,
+            r#""points":-10,"result":"wrong","occurredAt":"2026-09-30T00:00:00.000Z"}]}"#,
+        );
+        let saved = snapshot(own);
+        assert_eq!(saved, expected);
+        let mut restored = play(vec![(single(), true)]);
+        restored
+            .restore(&saved)
+            .unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(submit(&mut restored, answer("wrong")).1["totalScore"], 85);
+        assert_eq!(snapshot(restored), expected);
+    }
+
+    #[test]
+    fn a_step_is_worth_what_it_declares_and_opens_only_its_own_explanation() {
+        let mut own = play(vec![(multi(), true)]);
+        let answer =
+            |step: &str, flag: &str| json!({ "problemId": "steps", "flagId": step, "flag": flag });
+        assert_eq!(submit(&mut own, answer("other", "correct")).0, 404);
+        assert_eq!(submit(&mut own, answer("read", "no")).1["flagId"], "read");
+        let shown = |play: &Play| Value::Object(play.view(NOW)).to_string();
+        assert!(!shown(&own).contains("explanation"));
+        // Neither the container's own points nor another step's answer change that.
+        let solved = submit(&mut own, answer("read", "correct")).1;
+        assert_eq!(
+            (&solved["scoreDelta"], &solved["totalScore"]),
+            (&json!(50), &json!(49))
+        );
+        assert!(shown(&own).contains("private read EN explanation"));
+        assert!(!shown(&own).contains("private write"));
+        assert!(own.view(NOW)["problems"][0].get("lastResult").is_none());
+        assert_eq!(hint(&mut own, "steps", "write-hint").1["penaltyApplied"], 0);
+        assert_eq!(hint(&mut own, "steps", "other").0, 404);
+        submit(&mut own, answer("write", "correct"));
+        assert_eq!(own.view(NOW)["problems"][0]["lastResult"], "ok");
+        assert_eq!(own.view(NOW)["problems"][0]["score"], 99);
+    }
+
+    #[test]
+    fn a_stopped_environment_and_an_unknown_problem_take_no_answer() {
+        let mut own = play(vec![(single(), false)]);
+        let stopped = submit(
+            &mut own,
+            json!({ "problemId": "sqli-demo", "flag": "correct" }),
+        );
+        assert_eq!(stopped, (409, json!({ "error": "not_running" })));
+        assert_eq!(hint(&mut own, "sqli-demo", "paid").0, 409);
+        assert_eq!(own.view(NOW)["problems"][0]["stackOutputs"], json!({}));
+        for body in [
+            json!({ "problemId": "other", "flag": "correct" }),
+            json!({ "problemId": "sqli-demo" }),
+            json!({ "flag": "correct" }),
+        ] {
+            assert_eq!(submit(&mut own, body).0, 400);
+        }
+        assert_eq!(hint(&mut own, "other", "paid").0, 404);
+    }
+
+    #[test]
+    fn a_snapshot_of_another_version_or_problem_is_refused() {
+        let saved = |edit: fn(&mut Value)| {
+            let mut value = json!({
+                "version": 1, "teamName": "Team", "runtimes": {}, "simulatedRuntimes": {},
+                "scoreEvents": [],
+            });
+            edit(&mut value);
+            let mut own = play(vec![(single(), true)]);
+            own.restore(&value.to_string())
+                .err()
+                .map(|fault| fault.to_string())
+        };
+        assert_eq!(saved(|_| ()), None);
+        for (refused, reason) in [
+            (
+                saved(|each| each["version"] = 2.into()),
+                "version 2 is unsupported",
+            ),
+            (saved(|each| each["teamName"] = "".into()), "teamName"),
+            (saved(|each| each["teamName"] = 3.into()), "is invalid"),
+            (
+                saved(|each| each["simulatedRuntimes"] = json!({ "cloud": {} })),
+                "unknown simulated problem cloud",
+            ),
+            (
+                saved(|each| {
+                    each["runtimes"] = json!({ "foreign": {
+                        "solved": [], "revealedHints": [], "wrongCounts": [], "score": 1,
+                    } });
+                }),
+                "unknown container problem foreign",
+            ),
+        ] {
+            assert!(
+                refused.is_some_and(|text| text.contains(reason)),
+                "{reason}"
+            );
+        }
+    }
+}

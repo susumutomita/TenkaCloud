@@ -112,6 +112,7 @@ fn service(
     let catalog = Catalog {
         battles: vec![duel()],
         stacks: stack_offer(&[snapshot()], &everything)?.problems,
+        ..Catalog::default()
     };
     let deployment = serde_json::from_value(deployment)?;
     let probe = Rc::new(Internet::default());

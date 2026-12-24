@@ -18,6 +18,7 @@ use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
 use tenkacloud_core::identity::Identity;
 use tenkacloud_core::js::{iso, sha256_hex};
+use tenkacloud_docker::docker_catalog;
 use tenkacloud_files::{io_fault, persistent_key, private_directory};
 use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_https::message::Transport;
@@ -86,13 +87,15 @@ pub struct Bundle {
 
 impl Bundle {
     fn new(assets: &Assets, role: Role, catalog: &Catalog, battles: &str) -> Result<Self> {
-        let embedded = |path: &str| match assets.web.read(path) {
-            Some(content) => Ok(content.into_owned()),
-            None => fail!("This executable was compiled without {path}."),
-        };
         let mut modules = Vec::new();
         for name in COMPILED {
-            modules.push((name.to_owned(), embedded(&format!("worker/{name}"))?));
+            let Some(content) = assets.web.read(&format!("worker/{name}")) else {
+                fail!(
+                    "This executable hosts only on this machine: it was built without the \
+                     Workers. `make tenkacloud` builds one that has them."
+                );
+            };
+            modules.push((name.to_owned(), content.into_owned()));
         }
         modules.push(("battles.js".to_owned(), battles.into()));
         let catalog = serde_json::to_string(catalog)?;
@@ -142,14 +145,25 @@ fn catalog(catalogs: &Catalogs) -> Result<Catalog> {
         left_out,
     } = stack_offer(editions, &everything)?;
     pin_shared_plugins(&mut stacks, editions)?;
-    for (problem_id, reason) in left_out {
-        say(format!("Not offered: {problem_id}, because {reason}."));
-    }
+    let left_out = left_out.into_iter();
+    let mut notices: Vec<String> = left_out
+        .map(|(problem_id, reason)| format!("Not offered: {problem_id}, because {reason}."))
+        .collect();
     let (battles, not_offered) = catalogs.battles(coordination_catalog(editions)?);
-    not_offered.into_iter().for_each(say);
+    notices.extend(not_offered);
+    let exercises = docker_catalog(editions)?;
+    if !exercises.is_empty() {
+        let names: Vec<&str> = exercises.iter().map(|each| &*each.problem_id).collect();
+        notices.push(format!(
+            "Not offered: {}, because they need Docker, which this service does not run. Host them with tenkacloud on a machine of your own.",
+            names.join(", ")
+        ));
+    }
+    notices.iter().for_each(say);
     Ok(Catalog {
         battles,
         stacks: catalogs.described(stacks),
+        notices,
     })
 }
 

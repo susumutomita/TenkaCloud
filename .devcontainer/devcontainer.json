@@ -5,7 +5,8 @@
     "ghcr.io/devcontainers/features/docker-in-docker:4": {},
     "ghcr.io/devcontainers/features/git-lfs:1": {
       "autoPull": false
-    }
+    },
+    "ghcr.io/devcontainers/features/rust:1": {}
   },
   "hostRequirements": {
     "cpus": 8,

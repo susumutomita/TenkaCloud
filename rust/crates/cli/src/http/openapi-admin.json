@@ -3,7 +3,7 @@
   "info": {
     "title": "TenkaCloud local admin API",
     "version": "1.0.0",
-    "description": "Minimal local event lifecycle reference, not all API routes. Served by make local on this listener only. Cloud Cognito/CORS/API URL configuration is separate and Cloud Try It is not supported here."
+    "description": "Minimal local event lifecycle reference, not all API routes. Served by tenkacloud start on this listener only. Cloud Cognito/CORS/API URL configuration is separate and Cloud Try It is not supported here."
   },
   "servers": [
     {

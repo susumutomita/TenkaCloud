@@ -2,6 +2,8 @@
 //!
 //! `TENKACLOUD_ASSETS` names the generated `.tenkacloud` directory of a checkout whose interfaces
 //! are built. Without it the executable has no interfaces and says so instead of starting.
+//! `TENKACLOUD_WORKER` names what `tenkacloud-worker-bundle` wrote. Only an executable that carries
+//! it can host on Cloudflare Workers.
 
 use std::error::Error;
 use std::fmt::Write as _;
@@ -50,6 +52,13 @@ impl Output {
     }
 }
 
+/// The directory that an environment variable names, if it names one.
+fn directory(variable: &str) -> Built<Option<PathBuf>> {
+    println!("cargo:rerun-if-env-changed={variable}");
+    let named = std::env::var_os(variable).filter(|path| !path.is_empty());
+    Ok(named.map(std::path::absolute).transpose()?)
+}
+
 /// What a release carries.
 fn embed(assets: &Path, output: &mut Output) -> Built<Option<(PathBuf, PathBuf)>> {
     let interfaces = assets.join("host-build");
@@ -63,8 +72,9 @@ fn embed(assets: &Path, output: &mut Output) -> Built<Option<(PathBuf, PathBuf)>
     for application in APPLICATIONS {
         output.add_directory(application, &interfaces.join(application))?;
     }
-    // Compiled for Workers before, by `tenkacloud-worker-bundle`.
-    output.add_directory("worker", &assets.join("worker"))?;
+    if let Some(worker) = directory("TENKACLOUD_WORKER")? {
+        output.add_directory("worker", &worker)?;
+    }
     let reference = assets.join("../node_modules/swagger-ui-dist");
     for file in API_REFERENCE {
         output.add(format!("api-docs/{file}"), &reference.join(file))?;
@@ -79,13 +89,12 @@ fn embed(assets: &Path, output: &mut Output) -> Built<Option<(PathBuf, PathBuf)>
 }
 
 fn main() -> Built<()> {
-    println!("cargo:rerun-if-env-changed=TENKACLOUD_ASSETS");
     let mut output = Output {
         directory: std::env::var_os("OUT_DIR").ok_or("No OUT_DIR")?.into(),
         entries: Vec::new(),
     };
-    let catalog = match std::env::var_os("TENKACLOUD_ASSETS").filter(|path| !path.is_empty()) {
-        Some(assets) => embed(&std::path::absolute(assets)?, &mut output)?,
+    let catalog = match directory("TENKACLOUD_ASSETS")? {
+        Some(assets) => embed(&assets, &mut output)?,
         None => None,
     };
     output.entries.sort();

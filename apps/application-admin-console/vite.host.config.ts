@@ -4,7 +4,7 @@ import {
   assertHostingModule,
   narrowCatalog,
   publicMetadata,
-} from "../../scripts/local-host/browser-metadata";
+} from "../../scripts/host-build/browser-metadata";
 import baseConfig from "./vite.config";
 
 // The host allowlist must sanitize raw metadata BEFORE the shared catalog projection.

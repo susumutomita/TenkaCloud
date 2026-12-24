@@ -1,6 +1,6 @@
 // GENERATED FILE — DO NOT EDIT.
 // Source: docs/api/machine-api.openapi.json (historical SaaS archive; retired routes).
-// Current local contract: scripts/local-host/openapi.ts and each listener /openapi.json.
+// Current local contract: rust/crates/cli/src/http/openapi-*.json and each listener /openapi.json.
 // Regenerate with: bun run --filter @TenkaCloud/developer-portal generate:machine-api
 //
 // The spec is embedded, not fetched at runtime: the portal is a static export and

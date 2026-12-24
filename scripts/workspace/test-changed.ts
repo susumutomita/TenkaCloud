@@ -46,11 +46,14 @@ const PATH_ROUTES: readonly (readonly [RegExp, Route])[] = [
   ],
   [/^(?:\.husky|scripts\/workspace)\//u, { kind: "all" }],
   [/^\.claude\//u, { kind: "none" }],
-  [/^(?:scripts\/(?:local-host|lib)|integrations)\//u, { kind: "suite", suite: "host" }],
+  [/^scripts\/host-build\//u, { kind: "suite", suite: "host" }],
   [/^scripts\/(?:problem-pack|onboarding)\//u, { kind: "suite", suite: "authoring" }],
   [/^examples\/keep-it-cold\//u, { kind: "suite", suite: "keepItCold" }],
   [/^rust\//u, { kind: "suite", suite: "rust" }],
-  [/^(?:scripts|docs|landing|release|\.github|\.vscode)\//u, { kind: "suite", suite: "scripts" }],
+  [
+    /^(?:scripts|docs|landing|release|integrations|\.github|\.vscode)\//u,
+    { kind: "suite", suite: "scripts" },
+  ],
   [
     /^(?:[^/]+\.md|biome\.json|eslint\.config\.mjs|eslint-suppressions\.json|knip\.json|\.markdownlint-cli2\.jsonc|\.textlintrc|\.textlintignore|textlint-[a-z-]+\.json|\.jscpd\.json|codecov\.yml)$/u,
     { kind: "suite", suite: "scripts" },
@@ -72,13 +75,17 @@ const LINE_COMMENT = /^[ \t]*(?:\/\/.*|\/\*[\s\S]*?\*\/)/gmu;
 
 /**
  * Workspace files that a root suite reads without naming them: tests scan every manifest by
- * directory, the landing generator builds docs paths from variables, and the landing build and
- * the practice release stage the exercise by directory.
+ * directory, the landing generator builds docs paths from variables, the landing build and
+ * the practice release stage the exercise by directory, and the executable embeds the rest.
  */
 const ALSO_READ_BY: readonly (readonly [RegExp, RootSuite])[] = [
   [/^(?:infrastructure|(?:apps|packages)\/[^/]+)\/package\.json$/u, "scripts"],
   [/^apps\/developer-portal\/(?:src\/app\/developers\/docs|public\/docs)\//u, "scripts"],
   [/^examples\/keep-it-cold\//u, "scripts"],
+  [
+    /^(?:packages\/coordination-plugin-sdk\/src\/|scripts\/problem-pack\/(?:catalog-schema\.json$|test\/fixtures\/)|\.claude\/skills\/tenkacloud-setup\/)/u,
+    "rust",
+  ],
 ];
 
 export interface WorkspaceNode {

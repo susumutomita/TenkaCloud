@@ -2,18 +2,17 @@
 
 | Directory or command | Purpose |
 | --- | --- |
-| `local-host/local.ts` | Managed local start/down, controller ownership and state-preserving shutdown |
+| `host-build/` | Builds the organizer and participant interfaces that the [host executable](../rust/README.md) carries |
 | `cloud-hosting/` | Current cloud deployment, standard CDK bootstrap, coordinated teardown and ownership checks |
-| `local-host/` | Unified event/team HTTP server, SQLite state, authentication and exercise adapters |
-| `local-host/container/` | Compose policy, metadata, verifier/checkpoint scoring and workbench helpers |
-| `lib/` | Shared helpers and required AWS ExternalId boundary |
+| `lib/` | Helpers shared between scripts and the cloud hosting |
 | `problem-pack/` | Authoring, validation and immutable local snapshots; installation is not event integration |
 | `release/` | Unpublished candidate identity checks; no publication command |
 | `quality/`, `workspace/`, `security/` | Quality gates, workspace checks and dependency audit |
 | `landing/` | Documentation and landing page generation |
 | `deploy-battles.sh`, `destroy-battles.sh`, `delete-battles.sh` | Explicit AWS problem-template author tools; never an implicit startup action |
 
-From the repository root, `make local` starts the unified competition system.
+From the repository root, `make local` builds and starts the competition host. The host itself
+is the Rust workspace in [`rust/`](../rust/README.md).
 `make down` stops the owned local process and Docker runtimes, preserving event
 and Docker data. Pass options with `LOCAL_ARGS`; a custom data directory must
 match between start and down. New on-demand Docker jobs remain stopped until a

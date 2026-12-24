@@ -7,7 +7,8 @@ This guide is for changes to the platform. Problem content belongs in
 
 ## Prepare for code changes
 
-Install Git and [mise](https://mise.jdx.dev/), then use the repository's pinned tools:
+Install Git, [mise](https://mise.jdx.dev/) and [rustup](https://rustup.rs) with a C compiler,
+then use the repository's pinned tools:
 
 ```bash
 git clone https://github.com/<your-username>/TenkaCloud.git
@@ -18,23 +19,27 @@ mise exec -- make install
 ```
 
 Review `mise.toml` before trusting it; this allows mise to load the checkout's configuration.
+rustup installs the Rust version that `rust/rust-toolchain.toml` pins when a command first needs it.
 
 Read [AGENTS.md](./AGENTS.md) for platform boundaries. Use the
 [developer manual](./apps/developer-portal/src/app/developers/docs/manual/developer/page.mdx)
 for code ownership, or the [LLM task guide](./landing/llms-full.txt) to locate code
 by symptom. An AWS deployment is needed only when your change requires one.
 
-Build the host interfaces with `bun run build:host`, then run `make local
-LOCAL_ARGS="--no-build"`. Stop with `make down` to keep event and problem data. Docker is required only for Docker problem execution.
-Use `bun run test:host` for real HTTP/SQLite tests and `bun run test:authoring`
-for the retained pack tools.
-The old mode-specific launchers are retired. Cloud hosting selectively reuses the
-serverless backend without SaaS/SBT and is still under integration verification.
+The host is the Rust workspace in [`rust/`](./rust/README.md); its browser interfaces are the
+React applications in `apps/`. `make local` builds both and starts them. With
+`make local LOCAL_ARGS="--no-build"` the last built executable starts again. Stop with
+`make down` to keep event and problem data. Docker is required only for Docker problem execution.
+Use `bun run test:rust` for the host's format, lint, HTTP and SQLite tests, `bun run test:host`
+for the interface build and `bun run test:authoring` for the retained pack tools.
+The shared service on Cloudflare Workers runs the same Rust rules. The earlier AWS hosting in
+`infrastructure/` stays until its removal is approved; see the
+[migration ledger](./docs/architecture/rust-migration-ledger.md).
 
 The default `make help` separates hosting commands from these development commands:
 
 - `make install`: install dependencies without lifecycle scripts
-- `make test`: run root, authoring, host and workspace tests
+- `make test`: run root, authoring, interface build, Rust and workspace tests
 - `make lint`: check Markdown, prose, formatting and typed TypeScript lint
 - `make before-commit`: run lint, dead-code checks and the tests for the changed files
 

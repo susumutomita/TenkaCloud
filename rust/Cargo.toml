@@ -91,6 +91,13 @@ codegen-units = 4
 strip = "symbols"
 panic = "unwind"
 
+# What `make local` builds and starts at once.
+[profile.local]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
 # What runs on Workers is loaded for every new isolate, so it is made small.
 [profile.worker]
 inherits = "release"

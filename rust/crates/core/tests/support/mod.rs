@@ -13,9 +13,9 @@ use tenkacloud_core::db::SqlDatabase;
 use tenkacloud_core::domain::{HostSettings, HostingDomain, SurfaceGateway};
 use tenkacloud_core::engine::{
     ContainerCost, NetworkRetention, NetworkState, Probe, ProbeOptions, ProbeResult, Retain,
-    RuntimeEngine,
+    RuntimeEngine, WorkbenchAction,
 };
-use tenkacloud_core::error::{Fault, Result, refuse};
+use tenkacloud_core::error::{Fault, Result, WorkbenchFailure, refuse};
 use tenkacloud_core::model::{
     Context, EngineResult, Job, Problem, RuntimePorts, ScoreEvent, Team, Verdict,
 };
@@ -73,6 +73,10 @@ pub struct FakeEngine {
     /// Operations that fail, as `start`, `stop`, `pause`, `resume` or `recover`.
     pub failing: RefCell<HashSet<String>>,
     pub on_demand: Cell<bool>,
+    /// Whether it judges for CTFd, edits files in containers and changes Internet permissions.
+    pub extras: Cell<bool>,
+    /// Runs once, after the engine finished an action and before the host reads its state again.
+    pub meanwhile: RefCell<Option<Box<dyn FnOnce()>>>,
     /// The ledger, in which a lifecycle call that is given a `route` stores it.
     pub ledger: RefCell<Option<Rc<dyn NetworkState>>>,
     pub route: RefCell<Option<String>>,
@@ -85,6 +89,10 @@ impl FakeEngine {
             problems: RefCell::new(Rc::new(problems)),
             ..Self::default()
         })
+    }
+    fn finished(&self) {
+        let meanwhile = self.meanwhile.take();
+        meanwhile.into_iter().for_each(|act| act());
     }
     fn record(&self, operation: &str, job: &Job) -> Result<()> {
         self.calls
@@ -209,14 +217,73 @@ impl RuntimeEngine for FakeEngine {
             ScoreEvent::new(&job.job_id, id, "flag-wrong", -10.0, at).with_result(Verdict::Wrong)
         };
         events.insert(0, entry);
+        self.finished();
         Ok(result(
             context,
             events,
             json!({ "correct": correct, "totalScore": 0 }),
         ))
     }
-    async fn hint(&self, _: &Context, _: &str, _: &str) -> Result<EngineResult> {
-        Err(refuse(404, "Unknown hint."))
+    async fn hint(&self, context: &Context, id: &str, hint: &str) -> Result<EngineResult> {
+        let Some(job) = context.job(id).filter(|_| hint == "one") else {
+            return Err(refuse(404, "Unknown hint."));
+        };
+        let at = tenkacloud_core::js::iso(context.now);
+        let mut events = context.team.score_events.clone();
+        events.insert(0, ScoreEvent::new(&job.job_id, id, "hint", -5.0, at));
+        self.finished();
+        let body = json!({ "hintId": hint, "content": "Look closer.", "totalScore": 0 });
+        Ok(result(context, events, body))
+    }
+    fn supports_evaluate(&self) -> bool {
+        self.extras.get()
+    }
+    async fn evaluate(&self, _: &Job, submission: &str) -> Result<bool> {
+        self.finished();
+        Ok(submission == "right")
+    }
+    fn supports_workbench(&self) -> bool {
+        self.extras.get()
+    }
+    async fn workbench(
+        &self,
+        job: &Job,
+        action: WorkbenchAction,
+        body: Option<&Value>,
+    ) -> Result<Value> {
+        self.finished();
+        if self.failing.borrow().contains("workbench") {
+            return Err(Fault::Workbench(WorkbenchFailure::Unavailable));
+        }
+        Ok(json!({ "id": job.problem_id, "action": action.as_str(), "body": body }))
+    }
+    fn internet_access_availability(&self) -> Option<Value> {
+        self.extras.get().then(|| json!({ "available": true }))
+    }
+    fn check_internet_access(&self, addresses: &[String]) -> Result<()> {
+        if self.failing.borrow().contains("internet") {
+            return Err(refuse(
+                409,
+                format!("{} is protected.", addresses.join(", ")),
+            ));
+        }
+        Ok(())
+    }
+    fn supports_internet_updates(&self) -> bool {
+        self.extras.get()
+    }
+    async fn update_internet_access(
+        &self,
+        _event_id: &str,
+        problem_id: &str,
+        persist: &dyn Fn() -> Result<()>,
+        revoke: bool,
+    ) -> Result<()> {
+        let change = if revoke { "revoke" } else { "grant" };
+        self.calls
+            .borrow_mut()
+            .push(format!("{change} {problem_id}"));
+        persist()
     }
     fn surface(&self, job: &Job) -> Result<String> {
         Ok(format!("http://127.0.0.1:{}/start?a=1", 18080 + job.offset))

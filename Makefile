@@ -95,6 +95,7 @@ ci-local: ## Run the full GitHub Actions gate locally | GitHub Actions相当の�
 	$(MAKE) lint-format
 	$(MAKE) lint-ts
 	bun run test:root
+	bun run test:rust
 	$(MAKE) typecheck
 	$(MAKE) test-coverage
 	$(MAKE) build
@@ -168,7 +169,7 @@ pack-list: ## List installed problem packs | install済み問題packを一覧表
 tenkacloud: ## Build the single-executable host with its interfaces and catalog | 画面と問題カタログを含む単一実行ファイルをビルド
 	bun run build:host
 	cd rust && cargo run --locked --package tenkacloud-worker-bundle -- ../.tenkacloud/worker
-	cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" cargo build --release --locked --package tenkacloud
+	cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" TENKACLOUD_WORKER="$(CURDIR)/.tenkacloud/worker" cargo build --release --locked --package tenkacloud
 tenkacloud-acceptance: ## Hold a test competition on that executable (ARGS="--managed-simulator --docker" for more) | 単一実行ファイルで試験大会を開く
 	cd rust && cargo run --locked --package tenkacloud --example acceptance -- target/release/tenkacloud $(ARGS)
 WORKERS_RUNTIME := $(CURDIR)/.cache/workers-runtime
@@ -178,14 +179,26 @@ tenkacloud-workers-acceptance: ## Hold it on the Workers that the executable wri
 	$(MAKE) tenkacloud-acceptance ARGS="--workerd $(WORKERS_RUNTIME)/workerd --sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"
 
 .PHONY: local down local-reset local-clear deploy destroy destroy-all turso-clear turso-reset release-check release-candidate
-local: ## Start the unified local competition console | ローカル競技コンソールを起動
-	@bun run scripts/local-host/local.ts start $(LOCAL_ARGS)
-down: ## Stop owned local runtimes and preserve event data | 所有するローカル環境を停止し大会データを保持
-	bun run scripts/local-host/local.ts down $(LOCAL_ARGS)
-local-reset: ## Rotate the organizer key; preserve event and participant data | 主催者キーを再発行し大会・参加者データを保持
-	bun run scripts/local-host/local.ts reset $(LOCAL_ARGS)
-local-clear: ## Confirm and clear local event history and owned Docker data | 確認してローカル大会履歴と所有Dockerデータを消去
-	bun run scripts/local-host/local.ts clear $(LOCAL_ARGS)
+# The same host as in a released executable, with the interfaces and the problems of this checkout,
+# and with its state in .tenkacloud. LOCAL_ARGS=--no-build starts what was built last.
+LOCAL_EXECUTABLE := rust/target/local/tenkacloud
+LOCAL_HOST := TENKACLOUD_HOME="$(CURDIR)/.tenkacloud" $(LOCAL_EXECUTABLE)
+$(LOCAL_EXECUTABLE):
+	@echo "The local host is not built yet. Run make local first." >&2; exit 1
+.PHONY: local-build
+local-build:
+	@command -v cargo > /dev/null || { echo "The local host is built with Rust. Install it from https://rustup.rs, then run this again." >&2; exit 1; }
+	@bun run catalog download "$(CATALOG_SOURCES)"
+	@bun run build:host --summary
+	@cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" cargo build --profile local --locked --package tenkacloud
+local: $(if $(filter --no-build,$(LOCAL_ARGS)),$(LOCAL_EXECUTABLE),local-build) ## Start the unified local competition console | ローカル競技コンソールを起動
+	@$(LOCAL_HOST) start $(filter-out --no-build,$(LOCAL_ARGS))
+down: $(LOCAL_EXECUTABLE) ## Stop owned local runtimes and preserve event data | 所有するローカル環境を停止し大会データを保持
+	@$(LOCAL_HOST) down $(LOCAL_ARGS)
+local-reset: $(LOCAL_EXECUTABLE) ## Rotate the organizer key; preserve event and participant data | 主催者キーを再発行し大会・参加者データを保持
+	@$(LOCAL_HOST) reset $(LOCAL_ARGS)
+local-clear: $(LOCAL_EXECUTABLE) ## Confirm and clear local event history and owned Docker data | 確認してローカル大会履歴と所有Dockerデータを消去
+	@$(LOCAL_HOST) clear $(LOCAL_ARGS)
 # Current checkout's Lambda/DynamoDB path. See infrastructure/README.md for supported
 # problems, reviewed IAM setup, retained resources and the separate historical pipeline.
 deploy: ## Deploy cloud hosting with reviewed AWS setup | 権限設定を確認してクラウド開催を配置

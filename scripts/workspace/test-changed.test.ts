@@ -41,14 +41,14 @@ describe("planChangedTests routing", () => {
   });
 
   it("runs only the host suite for a host source file nothing references", () => {
-    expect(selected(["scripts/local-host/build.ts"])).toEqual({ suites: ["host"], workspaces: [] });
+    expect(selected(["scripts/host-build/build.ts"])).toEqual({ suites: ["host"], workspaces: [] });
   });
 
   it("runs every test for dependency, toolchain, hook, runner and catalog changes", () => {
     for (const path of [
       "package.json",
       "bun.lock",
-      "tsconfig.host.json",
+      "tsconfig.scripts.json",
       "Makefile",
       "mise.toml",
       "problems",
@@ -73,6 +73,13 @@ describe("planChangedTests routing", () => {
     }
   });
 
+  it("runs the Rust checks for what the executable embeds from elsewhere", () => {
+    expect(selected(["scripts/problem-pack/catalog-schema.json"])).toEqual({
+      suites: ["authoring", "rust"],
+      workspaces: [],
+    });
+  });
+
   it("runs only the Rust checks for the Rust host", () => {
     expect(selected(["rust/crates/core/src/store.rs"])).toEqual({
       suites: ["rust"],
@@ -95,8 +102,9 @@ describe("planChangedTests routing", () => {
   });
 
   it("routes host, integration and authoring paths to their suites", () => {
+    expect(selected(["scripts/host-build/a.ts"])).toEqual({ suites: ["host"], workspaces: [] });
     expect(selected(["scripts/lib/a.ts", "integrations/ctfd/runtime.py"])).toEqual({
-      suites: ["host"],
+      suites: ["scripts"],
       workspaces: [],
     });
     expect(selected(["scripts/problem-pack/a.ts", "scripts/onboarding/a.ts"])).toEqual({
@@ -139,11 +147,11 @@ describe("planChangedTests workspace dependencies", () => {
 describe("planChangedTests references", () => {
   const references = referencesFrom(
     {
-      "scripts/local-host/tests/a.test.ts": 'import { check } from "../../quality/check";',
+      "scripts/host-build/tests/a.test.ts": 'import { check } from "../../quality/check";',
       "scripts/quality/check.ts": 'export * from "./rules.ts";',
       "scripts/quality/rules.ts": "export const rules = [];",
       "scripts/problem-pack/pack.ts": 'import { contract } from "@x/contracts/schema";',
-      "scripts/local-host/app.ts": 'import { view } from "../../apps/console/src/view";',
+      "scripts/host-build/app.ts": 'import { view } from "../../apps/console/src/view";',
       "apps/console/src/view.ts": 'export { x } from "./model.js";',
       "apps/console/src/model.ts": "export const x = 1;",
       "apps/console/src/other.ts": "export const y = 2;",
@@ -158,8 +166,8 @@ describe("planChangedTests references", () => {
       "scripts/cloud-hosting/schema.ts": "export const schema = {};",
       "apps/portal/test/spec.test.ts": 'readFileSync(resolve(ROOT, "docs/api/spec.json"));',
       "apps/portal/test/eval.test.ts":
-        'Bun.spawn(["bun", "-e", `import { m } from "./scripts/local-host/model";`]);',
-      "scripts/local-host/model.ts": "export const m = 1;",
+        'Bun.spawn(["bun", "-e", `import { m } from "./scripts/host-build/model";`]);',
+      "scripts/host-build/model.ts": "export const m = 1;",
       "apps/portal/src/catalog.tsx":
         'import { Authors } from "../../../packages/unrelated/src/authors";',
       "packages/unrelated/src/authors.tsx": "export const Authors = () => null;",
@@ -194,7 +202,7 @@ describe("planChangedTests references", () => {
 
   it("resolves a directory import to its index file", () => {
     expect(selected(["scripts/lib/index.ts"], references)).toEqual({
-      suites: ["scripts", "host"],
+      suites: ["scripts"],
       workspaces: [],
     });
   });
@@ -215,7 +223,7 @@ describe("planChangedTests references", () => {
 
   it("runs a workspace whose tests build a root path from quoted segments", () => {
     expect(selected(["scripts/lib/names.sh"], references)).toEqual({
-      suites: ["host"],
+      suites: ["scripts"],
       workspaces: ["infrastructure"],
     });
   });
@@ -232,7 +240,7 @@ describe("planChangedTests references", () => {
       suites: ["scripts"],
       workspaces: ["apps/portal"],
     });
-    expect(selected(["scripts/local-host/model.ts"], references)).toEqual({
+    expect(selected(["scripts/host-build/model.ts"], references)).toEqual({
       suites: ["host"],
       workspaces: ["apps/portal"],
     });
@@ -242,14 +250,14 @@ describe("planChangedTests references", () => {
     const commented = referencesFrom({
       "apps/portal/src/client.ts": [
         "/**",
-        " * Mirrors scripts/local-host/model.ts; see ../../../scripts/local-host/model.ts.",
+        " * Mirrors scripts/host-build/model.ts; see ../../../scripts/host-build/model.ts.",
         " */",
-        '// import { m } from "../../../scripts/local-host/model";',
+        '// import { m } from "../../../scripts/host-build/model";',
         "export const client = 1;",
       ].join("\n"),
-      "scripts/local-host/model.ts": "export const m = 1;",
+      "scripts/host-build/model.ts": "export const m = 1;",
     });
-    expect(selected(["scripts/local-host/model.ts"], commented)).toEqual({
+    expect(selected(["scripts/host-build/model.ts"], commented)).toEqual({
       suites: ["host"],
       workspaces: [],
     });
@@ -291,7 +299,8 @@ describe("planChangedTests on this repository", () => {
     });
     expect(repoPlan(["package.json"]).all).toBe("package.json");
     expect(repoPlan(["bun.lock"]).all).toBe("bun.lock");
-    expect(repoPlan(["scripts/local-host/build.ts"]).suites).toContain("host");
+    expect(repoPlan(["scripts/host-build/build.ts"]).suites).toContain("host");
+    expect(repoPlan(["packages/coordination-plugin-sdk/src/index.ts"]).suites).toContain("rust");
   });
 
   it("runs the infrastructure tests that read root files", () => {

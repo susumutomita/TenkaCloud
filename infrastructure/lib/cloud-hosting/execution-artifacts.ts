@@ -7,7 +7,7 @@ import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3"
 import { BucketDeployment, Source } from "aws-cdk-lib/aws-s3-deployment";
 import { Construct } from "constructs";
 import { skillDeclarations } from "../../../packages/portal-contracts/src/skill-evidence.js";
-import { publicMetadata as projectPublicMetadata } from "../../../scripts/local-host/browser-public-metadata.js";
+import { publicMetadata as projectPublicMetadata } from "../../../scripts/host-build/browser-public-metadata.js";
 import type {
   PackAsset,
   ProblemsCatalogBundle,

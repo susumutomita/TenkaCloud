@@ -1,6 +1,6 @@
 /**
  * Issue #3226: the organizer's journey through the normal console in local-host mode, against
- * a stubbed host API (the same wire shapes `scripts/local-host/service.ts` serves).
+ * a stubbed host API (the same wire shapes `rust/crates/core` serves).
  */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
@@ -423,9 +423,9 @@ describe("LocalHostLoginPage", () => {
     await screen.findByLabelText("Organizer key");
     fireEvent.click(screen.getByRole("button", { name: "JA" }));
     expect(screen.getByLabelText("主催者キー")).toBeInTheDocument();
-    expect(screen.getByText(/開催PCで make local-reset/u)).toBeInTheDocument();
+    expect(screen.getByText(/開催PCで tenkacloud reset/u)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "EN" }));
     expect(screen.getByLabelText("Organizer key")).toBeInTheDocument();
-    expect(screen.getByText(/Run make local-reset/u)).toBeInTheDocument();
+    expect(screen.getByText(/Run tenkacloud reset/u)).toBeInTheDocument();
   });
 });

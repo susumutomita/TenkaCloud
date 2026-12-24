@@ -95,9 +95,9 @@ before making a small change.
 
 | Symptom or change | Entry point |
 | --- | --- |
-| Local startup or catalog availability | `scripts/local-host/main.ts`, `scripts/local-host/` |
+| Local startup or catalog availability | `rust/crates/cli/src/application.rs`, `rust/crates/catalog/` |
 | Event/team setup | `apps/application-admin-console/src/pages/EventDetail.tsx` |
-| Participant answer or score display | `apps/participant-portal/src/`, then `scripts/local-host/service.ts` or `infrastructure/lib/problem-deploy/handlers/participant-handler/` |
+| Participant answer or score display | `apps/participant-portal/src/`, then `rust/crates/core/src/participant.rs` or `infrastructure/lib/problem-deploy/handlers/participant-handler/` |
 | Deployment or backend configuration | `infrastructure/templates/cloud-pipeline.yaml`, `scripts/cloud-hosting/main.ts`, `infrastructure/lib/problem-deploy/control-data/` |
 | Problem rules, hints, or game UI | Selected source directory `<category>/<problem>/metadata.json`, its runtime/plugin, and `portal/`; `problems/` is a generated snapshot view |
 | Shared API or scoring contract | `packages/portal-contracts/`, `packages/problem-sdk/`, corresponding producers and consumers |

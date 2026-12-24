@@ -2,7 +2,7 @@ sequenceDiagram
   actor Organizer
   actor Participant
   participant CLI as make local / make down
-  participant Host as Managed Bun process
+  participant Host as Host process
   participant DB as SQLite and original keys
   participant Docker as Owned Docker projects
   Organizer->>CLI: make local

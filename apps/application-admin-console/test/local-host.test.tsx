@@ -255,7 +255,7 @@ describe("LocalHostLoginPage", () => {
     const config = await localConfig();
     stubLogin();
     renderLogin(config);
-    expect(screen.getByText(/make local-reset/u)).toHaveTextContent(
+    expect(screen.getByText(/tenkacloud reset/u)).toHaveTextContent(
       "rotate the key and sign out all organizers. Events, participant access, scores, and problem environments are preserved.",
     );
   });

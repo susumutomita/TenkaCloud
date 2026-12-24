@@ -1,6 +1,6 @@
 import type { ParticipantTeamView } from "@tenkacloud/portal-contracts";
 import { metadataToEntry } from "../../../../../packages/portal-contracts/src/problem-catalog.js";
-import { publicMetadata } from "../../../../../scripts/local-host/browser-public-metadata.js";
+import { publicMetadata } from "../../../../../scripts/host-build/browser-public-metadata.js";
 import type { ExecutionCatalog } from "../shared/execution-catalog.js";
 import type { EventGate } from "./event-gate.js";
 
