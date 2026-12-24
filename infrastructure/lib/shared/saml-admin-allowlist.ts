@@ -1,9 +1,9 @@
 import { Duration, RemovalPolicy } from "aws-cdk-lib";
 import { type UserPool, UserPoolOperation } from "aws-cdk-lib/aws-cognito";
-import { Code, Function as LambdaFunction, Runtime } from "aws-cdk-lib/aws-lambda";
+import { Code, Function as LambdaFunction } from "aws-cdk-lib/aws-lambda";
 import { LogGroup } from "aws-cdk-lib/aws-logs";
 import type { Construct } from "constructs";
-import { LAMBDA_LOG_RETENTION } from "../utils/lambda-runtime.js";
+import { LAMBDA_LOG_RETENTION, LAMBDA_NODEJS_RUNTIME } from "../utils/lambda-runtime.js";
 
 /**
  * Issue #1335 Phase 1: System Admin (Control Plane) 側 federated 管理者 allowlist。
@@ -151,7 +151,7 @@ export function attachFederatedAdminAllowlist(
       retention: LAMBDA_LOG_RETENTION,
       removalPolicy: RemovalPolicy.DESTROY,
     }),
-    runtime: Runtime.NODEJS_20_X,
+    runtime: LAMBDA_NODEJS_RUNTIME,
     handler: "index.handler",
     timeout: Duration.seconds(5),
     memorySize: 128,

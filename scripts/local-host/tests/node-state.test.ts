@@ -31,7 +31,7 @@ test("Node and Bun preserve the same SQLite event/session/key state and opaque l
       encoding: "utf8",
     });
     expect(build.status).toBe(0);
-    // eslint-disable-next-line sonarjs/no-os-command-from-path -- CI installs the pinned Node24 runtime; private fixture input stays off argv/logs.
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- CI installs the pinned Node 26 runtime; private fixture input stays off argv/logs.
     const result = spawnSync("node", [join(root, ".tenkacloud/node-host/state.mjs"), directory], {
       cwd: root,
       encoding: "utf8",

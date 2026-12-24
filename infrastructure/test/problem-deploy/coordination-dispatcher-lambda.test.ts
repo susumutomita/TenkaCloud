@@ -84,12 +84,12 @@ describe("CoordinationDispatcherLambda", () => {
   );
 
   it(
-    "should provision a Node.js 22 / arm64 Lambda with a Function URL (AuthType=NONE)",
+    "should provision a Node.js 26 / arm64 Lambda with a Function URL (AuthType=NONE)",
     () => {
       const tpl = synthCoordinationDispatcherLambdaOnly();
       tpl.hasResourceProperties(
         "AWS::Lambda::Function",
-        Match.objectLike({ Runtime: "nodejs22.x", Architectures: ["arm64"] }),
+        Match.objectLike({ Runtime: "nodejs26.x", Architectures: ["arm64"] }),
       );
       tpl.hasResourceProperties("AWS::Lambda::Url", Match.objectLike({ AuthType: "NONE" }));
     },

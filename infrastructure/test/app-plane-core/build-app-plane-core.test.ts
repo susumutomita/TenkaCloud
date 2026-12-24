@@ -2,9 +2,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as cdk from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { Code, Function as LambdaFunction, Runtime } from "aws-cdk-lib/aws-lambda";
+import { Code, Function as LambdaFunction } from "aws-cdk-lib/aws-lambda";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAppPlaneCore } from "../../lib/app-plane-core/index.js";
+import { LAMBDA_NODEJS_RUNTIME } from "../../lib/utils/lambda-runtime.js";
 
 /**
  * BucketDeployment(Source.asset(dist)) は synth 時に path 存在を検証する。
@@ -37,7 +38,7 @@ beforeAll(() => {
 
 function buildStubLambda(scope: cdk.Stack, id: string): LambdaFunction {
   return new LambdaFunction(scope, id, {
-    runtime: Runtime.NODEJS_20_X,
+    runtime: LAMBDA_NODEJS_RUNTIME,
     handler: "index.handler",
     code: Code.fromInline("exports.handler = async () => ({});"),
   });

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CLOUD_COMPOSITION, composeCloudHosting } from "../../lib/cloud-hosting/compose.js";
 import { cloudDeploymentTarget } from "../../lib/cloud-hosting/regions.js";
 import { mcpConfigFixture } from "../problem-deploy/mcp-oauth-fixture.js";
+import { deployedRuntimeConfig } from "./deployed-runtime-config.js";
 
 const directory = mkdtempSync(join(tmpdir(), "tenkacloud-restored-synth-"));
 const target = { ACCOUNT_ID: "123456789012", REGION: "us-east-1", CDK_PARAM_ENVIRONMENT: "test" };
@@ -259,15 +260,7 @@ describe("restored single-installation cloud composition", () => {
       const deployment =
         current.application.toJSON().Resources
           .ApplicationAdminConsoleHostingRuntimeConfigDeploymentCustomResource177335E6;
-      const source = deployment.Properties.SourceObjectKeys[0] as string;
-      let rawConfig = readFileSync(
-        join(current.outdir, `asset.${source.replace(/\.zip$/u, "")}`, "runtime-config.json"),
-        "utf8",
-      );
-      for (const marker of Object.keys(deployment.Properties.SourceMarkers[0])) {
-        rawConfig = rawConfig.replaceAll(marker, JSON.stringify("synthetic-cfn-token"));
-      }
-      const config = JSON.parse(rawConfig);
+      const config = deployedRuntimeConfig(current.outdir, deployment);
       expect(config).toMatchObject({
         tenantId: "local",
         tenantName: "TenkaCloud",

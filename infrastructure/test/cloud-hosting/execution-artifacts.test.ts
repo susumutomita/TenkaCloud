@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -19,6 +19,7 @@ import {
   loadSavedCatalog,
   MAX_EXECUTION_PLUGIN_BYTES,
 } from "../../lib/problem-deploy/handlers/shared/execution-catalog.js";
+import { deployedRuntimeConfig } from "./deployed-runtime-config.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -325,14 +326,7 @@ describe("immutable cloud execution artifacts", () => {
       const runtimeDeployment =
         appTemplate.Resources
           .ApplicationAdminConsoleHostingRuntimeConfigDeploymentCustomResource177335E6;
-      const runtimeSource = runtimeDeployment.Properties.SourceObjectKeys[0] as string;
-      let runtimeJson = readFileSync(
-        join(app.outdir, `asset.${runtimeSource.replace(/\.zip$/u, "")}`, "runtime-config.json"),
-        "utf8",
-      );
-      for (const token of Object.keys(runtimeDeployment.Properties.SourceMarkers[0]))
-        runtimeJson = runtimeJson.replaceAll(token, JSON.stringify("synthetic-cfn-token"));
-      const runtimeConfig = JSON.parse(runtimeJson);
+      const runtimeConfig = deployedRuntimeConfig(app.outdir, runtimeDeployment);
       expect(runtimeConfig).toMatchObject({
         supportedProblemIds: ["fixture"],
         nativeProblemIds: [],

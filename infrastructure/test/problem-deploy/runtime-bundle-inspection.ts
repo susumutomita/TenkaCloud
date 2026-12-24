@@ -1,6 +1,9 @@
 import { resolve } from "node:path";
 import { build } from "esbuild";
-import { LAMBDA_EXTERNAL_MODULES } from "../../lib/utils/lambda-runtime";
+import {
+  LAMBDA_EXTERNAL_MODULES,
+  LAMBDA_NODEJS_BUNDLING_TARGET,
+} from "../../lib/utils/lambda-runtime";
 
 export interface RuntimeBundleInspection {
   readonly bytes: number;
@@ -15,7 +18,7 @@ export async function inspectRuntimeBundle(entry: string): Promise<RuntimeBundle
     metafile: true,
     minify: true,
     platform: "node",
-    target: "node22",
+    target: LAMBDA_NODEJS_BUNDLING_TARGET,
     write: false,
     outfile: "index.js",
     // Issue #2864: `defineNodejsFunction` の `externalModules` と同じ定数を参照し、

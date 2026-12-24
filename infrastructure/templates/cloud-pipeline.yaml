@@ -273,11 +273,11 @@ Resources:
           version: 0.2
           phases:
             install:
-              # Node 22 is the newest version the managed CodeBuild standard image ships;
-              # node 24 is not yet a managed runtime (aws/aws-codebuild-docker-images#795).
+              # Same major version as development, CI and the Lambda runtime. The managed
+              # amazonlinux-x86_64-standard:5.0 image ships it since its 26.08.27 release.
               # bun drives the toolchain and Node only backs the CDK CLI shebang + esbuild.
               runtime-versions:
-                nodejs: 22
+                nodejs: 26
               commands:
                 - |
                   if [ "${REPO_REF}" = "main" ] || [ "${PROBLEMS_REPO_REF}" = "main" ]; then

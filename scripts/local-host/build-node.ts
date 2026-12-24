@@ -15,7 +15,7 @@ await build({
   outExtension: { ".js": ".mjs" },
   bundle: true,
   platform: "node",
-  target: "node24",
+  target: "node26",
   format: "esm",
   plugins: [
     {
@@ -31,4 +31,4 @@ await build({
   ],
   external: ["bun:sqlite"],
 });
-console.log(`Built ${directory}/index.mjs; run from the repository root with Node 24.`);
+console.log(`Built ${directory}/index.mjs; run from the repository root with Node 26.`);

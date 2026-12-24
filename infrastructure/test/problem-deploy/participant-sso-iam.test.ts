@@ -1,17 +1,18 @@
 import { App, Stack } from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
-import { Code, Function as LambdaFunction, Runtime } from "aws-cdk-lib/aws-lambda";
+import { Code, Function as LambdaFunction } from "aws-cdk-lib/aws-lambda";
 import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 import type { Construct } from "constructs";
 import { describe, expect, it, vi } from "vitest";
 import { ParticipantPortalLambda } from "../../lib/problem-deploy/participant-portal-lambda";
 import type { DefineNodejsFunctionProps } from "../../lib/utils/define-nodejs-function";
+import { LAMBDA_NODEJS_RUNTIME } from "../../lib/utils/lambda-runtime.js";
 
 // IAM and environment contract only; the Lambda bundle is verified by handler tests.
 vi.mock("../../lib/utils/define-nodejs-function.js", () => ({
   defineNodejsFunction: (scope: Construct, props: DefineNodejsFunctionProps) =>
     new LambdaFunction(scope, "Function", {
-      runtime: Runtime.NODEJS_22_X,
+      runtime: LAMBDA_NODEJS_RUNTIME,
       handler: "index.handler",
       code: Code.fromInline("exports.handler = async () => ({ statusCode: 200 });"),
       role: props.role,

@@ -18,7 +18,7 @@ function lambda(scope: Stack, id: string, loggingConfig?: CfnFunction.LoggingCon
   return new CfnFunction(scope, id, {
     code: { zipFile: "exports.handler = async () => {};" },
     role: "arn:aws:iam::123456789012:role/synthetic",
-    runtime: "nodejs24.x",
+    runtime: "nodejs26.x",
     handler: "index.handler",
     loggingConfig,
   });
