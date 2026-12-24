@@ -82,3 +82,25 @@ Issues #3545 and #3546: removed the cover draft notice and corrected the two Sim
 At the owner's request, the existing 61-second introduction was moved from the final Appendix position to the second slide. The deck still has 15 slides: five main slides and ten Appendix slides. Slide IDs, accessible heading references, counters and footer labels follow the new order. The other slides retain their relative order; media, release wording and scope disclosures are unchanged. Previous numbered references above describe the historical arrangement.
 
 Navigation and media-pause regression tests cover the new order. Viewport screenshots remain unverified due to the previously recorded Chromium permission limitation; the owner authorized release with that limitation.
+
+## Appendix recheck (2026-12-23)
+
+Rechecked against repository main `854adae00835835c45e77aeaf19da8a2c918de50`, the published releases and the production pages. This section supersedes the rows above where they differ. The five main slides are unchanged.
+
+| Slide | Correction | Evidence |
+| --- | --- | --- |
+| Appendix 4 | Removed the statement that uptime-based AWS Battles are unfinished cloud work. The slide now says that Docker / Compose exercises are for local hosting only. | [Organizer guide](https://tenkacloud.com/docs/manual/organizer/#aws-problems), `infrastructure/lib/cloud-hosting/catalog.ts` |
+| Appendix 7 | The browser demo is a sample of the participant screen, no longer labelled an old version. | [LP](https://tenkacloud.com/) `#try` (the label was removed in #3429), `landing/llms-full.txt` |
+| Appendix 8 | Cloud hosting covers CloudFormation exercises and built-in coordination such as Cryptography Battle, not only hello-world. A full real-AWS event rehearsal is still outstanding. | Organizer guide, `README.ja.md` (the same statement is in v2.7.1) |
+| Appendix 10 | The video solves one problem, Hello World. The Simulator runs only the AWS exercises reviewed for it. | `README.md`, Local AWS simulator |
+| Presentations card | Five main slides, not four. | `landing/ss-bootcamp4-2026-11/index.html` |
+
+TenkaCloud Simulator is released and still under development: v0.1.0 (2026-11-08) to [v0.2.0](https://github.com/susumutomita/TenkaCloudSimulator/releases/tag/v0.2.0) (2026-11-18), none marked as a pre-release.
+
+Browser checks with headless Chromium 159 on Linux, static server rooted at `landing/`:
+
+- 1440 × 900 and 390 × 844: all 15 slides, no horizontal page overflow, no missing images, no console errors.
+- The three MP4 slides start from the native play control at both sizes, pause with the Space key and pause when the slide changes.
+- YouTube: a click creates the 0–60 second embed and leaving the slide removes it. YouTube is blocked in this environment, so playback itself is still not verified.
+- Print: before this change the PDF had 16 pages. Appendix 10 continued on a second page and main slide 2 lost its slide number. The PDF now has 15 pages, one per slide, each with its own number and with all four still images.
+- Production: `/cloud-master/`, `/mail-detective/` and the browser demo open without sign-in. This closes the email-game check left open above.

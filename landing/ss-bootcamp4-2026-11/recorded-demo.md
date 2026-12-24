@@ -11,6 +11,7 @@
 - Print poster: extracted at second 6 with ffmpeg. It shows the problem-selection detail view, not a deployment success.
 - Original inspection: the source README records inspection of all 1,129 frames and enlarged views of key masking, answer submission, score and Removed.
 - Publication inspection for this copy: decode with ffmpeg, OCR at one-second intervals (45 frames), and inspect the contact sheet and enlarged poster. Check masked authentication fields and participant access URLs; check for AWS account IDs. No new capture data is introduced.
+- Second inspection on 2026-12-23: contact sheets of the whole video every 2 seconds and of seconds 13–36 every 0.2 seconds, plus consecutive frames where the key dialog, the sign-in field and the answer field appear. Team keys, the answer and the exercise access URL are masked from the first frame in which each is visible. No AWS account ID appears. One participant portal URL is readable around second 17: `http://127.0.0.1:54066`, a loopback address of the temporary host that cannot be reached from another machine. The one-second OCR pass had missed it.
 
 ## AWS recording
 
@@ -30,6 +31,7 @@ The player loads YouTube only after a click, and removes its iframe on slide nav
 - Source recording on the agent box, 2026-11-10 (Asia/Tokyo): `make local` with a Simulator binary built from TenkaCloudSimulator main `cc30d5e`, against TenkaCloud `f5783ac`. Host and Simulator ran on the same machine. No real AWS account, no production deploy, no Docker host.
 - Operations shown: start Simulator via `make local`, register and verify the Simulator as an account, create an event, deploy Hello World, start the event, solve via AWS CLI, Simulator console GUI and Simulator API Doc GetParameter, submit, Correct +100 pt, scoreboard.
 - Edits: waiting time, failed attempts and private chat removed; problem-statement crop excludes “runs on real AWS” wording. Organizer/team keys, Simulator credentials and the answer flag are local-only throwaway values from this take and are shown unmasked by owner decision. No private conversation remains on screen.
+- Second inspection on 2026-12-23: a contact sheet every 3 seconds. The only account ID in the sampled frames is the Simulator's dummy `000000000000`, and the only endpoints are loopback addresses. The unmasked throwaway team key, temporary Simulator credentials and flag described above are readable.
 - Inspection: ffmpeg decode of the published MP4; midpoints for CLI, GUI Parameter Store value, API Doc 200 OK, Correct and scoreboard reviewed before publication.
 
 ## 60-second introduction
