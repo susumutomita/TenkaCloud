@@ -7,7 +7,6 @@ import {
   type ParticipantSessionCredentials,
   type SimulatorConsoleIssuer,
 } from "./participant-aws-contract";
-import type { SimulatorBattle } from "./simulator-battle";
 
 const SESSION_SECONDS = 3600;
 const unitSchema = z.object({
@@ -52,7 +51,6 @@ export interface ParticipantAwsClients {
   readonly sts: AccessStsClient;
   readonly simulatorConsole?: SimulatorConsoleIssuer;
   readonly simulatorInstanceConsole?: boolean;
-  readonly simulatorBattle?: Pick<SimulatorBattle, "terminal">;
 }
 
 export type { ParticipantAwsAccess } from "./participant-aws-contract";
@@ -186,16 +184,6 @@ export async function participantAwsAccess(args: {
         awsAccountId: target.accountId,
       },
     };
-  }
-  if (args.kind === "terminal") {
-    if (!target.instanceId || !args.clients.simulatorBattle)
-      throw new HostError(409, "This environment has no guest terminal.", "not_ready");
-    const terminal = await args.clients.simulatorBattle.terminal(
-      { credentials: viewer, instanceId: target.instanceId, region: target.region },
-      args.assertCurrent,
-    );
-    args.assertCurrent();
-    return { kind: "terminal", ...terminal };
   }
   const consoleTargetInput = simulatorConsoleTarget(target, args.clients);
   if (!consoleTargetInput || !args.clients.simulatorConsole)

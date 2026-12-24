@@ -48,12 +48,12 @@ const LEGACY_TABLES = `
 
 /** Session rows exactly as the retired password and SAML sign-in wrote them. */
 function insertLegacySessions(database: Database, now: number) {
-  const tokens = { password: randomToken(), saml: randomToken() };
+  const tokens = { account: randomToken(), saml: randomToken() };
   const insert = database.prepare(
     "INSERT INTO host_sessions(token_hash,refresh_hash,user_id,identity_id,auth_method,auth_version,issued_at,last_seen,expires) VALUES (?,?,?,?,?,1,?,?,?)",
   );
   insert.run(
-    digest(tokens.password),
+    digest(tokens.account),
     digest(randomToken()),
     "legacy-admin",
     "local-identity",
@@ -197,7 +197,7 @@ test("a database with organizer accounts, SAML and their sessions starts in orga
   const restarted = await start(directory);
   try {
     expect(restarted.organizerKey).toBeUndefined();
-    for (const token of [tokens.password, tokens.saml]) {
+    for (const token of [tokens.account, tokens.saml]) {
       expect((await call(restarted.admin.origin, "/events", token)).status).toBe(401);
       expect((await call(restarted.admin.origin, "/host/me", token)).status).toBe(401);
     }
@@ -212,9 +212,9 @@ test("a database with organizer accounts, SAML and their sessions starts in orga
         .statement(
           "SELECT auth_method AS method FROM host_sessions WHERE token_hash IN (?,?) ORDER BY auth_method",
         )
-        .all(digest(tokens.password), digest(tokens.saml)),
+        .all(digest(tokens.account), digest(tokens.saml)),
     ).toEqual([{ method: "local-password" }, { method: "saml" }]);
-    for (const token of [tokens.password, tokens.saml])
+    for (const token of [tokens.account, tokens.saml])
       expect(() => reopened.authenticateAdmin(token, Date.now())).toThrow(
         "Host session expired or invalid.",
       );

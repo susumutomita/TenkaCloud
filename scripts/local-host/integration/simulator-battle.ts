@@ -15,7 +15,7 @@ import { connectSimulatorHosting } from "../simulator-hosting";
  * Opt-in rehearsal: the unchanged `hello-world-battle` through this host's real HTTP APIs on a
  * real Simulator Battle VM runtime (managed startup with --battle-bundle, native bootstrap,
  * deployment, participant registration, scoring, the catalog disruption, participant recovery
- * through the guest terminal, teardown). No real AWS endpoint is contacted.
+ * through the Simulator console's Session Manager, teardown). No real AWS endpoint is contacted.
  *
  *   bun run test:simulator-battle --simulator-binary /abs/tenkacloud-simulator --battle-bundle /abs/bundle
  *
@@ -57,8 +57,8 @@ async function until<T>(label: string, timeoutMs: number, check: () => Promise<T
   }
 }
 
-/** The Simulator's participant terminal, driven the way its browser page does. */
-class GuestTerminal {
+/** Session Manager in the Simulator's participant console, driven the way its browser page does. */
+class ConsoleSession {
   private socket?: Socket;
   private sessionId?: string;
   private buffer = Buffer.alloc(0);
@@ -68,17 +68,20 @@ class GuestTerminal {
     private readonly cookie: string,
   ) {}
 
-  static async redeem(terminalUrl: string, code: string): Promise<GuestTerminal> {
-    const origin = new URL(terminalUrl).origin;
-    const response = await fetch(`${origin}/_simulator/terminal-redeem`, {
+  /** Exchange the one-use sign-in link for the console cookie, as the login page's script does. */
+  static async open(loginUrl: string): Promise<ConsoleSession> {
+    const url = new URL(loginUrl);
+    const handoff = new URLSearchParams(url.hash.slice(1)).get("handoff");
+    assert(handoff && url.pathname === "/_simulator/login", "Unexpected console sign-in URL.");
+    const response = await fetch(`${url.origin}/_simulator/login`, {
       method: "POST",
       redirect: "manual",
-      headers: { origin, "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ Code: code }).toString(),
+      headers: { origin: url.origin, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ handoff }).toString(),
     });
     const cookie = (response.headers.get("set-cookie") ?? "").split(";", 1)[0] ?? "";
-    assert(response.status === 303 && cookie.includes("="), "Terminal code was not accepted.");
-    return new GuestTerminal(origin, cookie);
+    assert(response.status === 303 && cookie.includes("="), "Console sign-in was not accepted.");
+    return new ConsoleSession(url.origin, cookie);
   }
 
   private async control(action: string, value: unknown) {
@@ -97,15 +100,11 @@ class GuestTerminal {
     return response.json() as Promise<Record<string, string>>;
   }
 
-  async start(): Promise<void> {
-    const context = z.object({ Target: z.string() }).parse(
-      await (
-        await fetch(`${this.origin}/_simulator/v1/terminal-context`, {
-          headers: { cookie: this.cookie },
-        })
-      ).json(),
-    );
-    const started = await this.control("StartSession", { Target: context.Target });
+  async start(instanceId: string): Promise<void> {
+    const started = await this.control("StartSession", {
+      Target: instanceId,
+      DocumentName: "SSM-SessionManagerRunShell",
+    });
     this.sessionId = started.SessionId;
     const url = new URL(this.origin);
     const socket = connect(Number(url.port), url.hostname);
@@ -129,7 +128,7 @@ class GuestTerminal {
     });
     this.send({ type: "open", token: started.TokenValue });
     const ready = await this.next(30_000);
-    assert(ready?.type === "ready", "Guest terminal did not become ready.");
+    assert(ready?.type === "ready", "The console session did not become ready.");
   }
 
   private send(value: unknown): void {
@@ -165,7 +164,7 @@ class GuestTerminal {
     for (;;) {
       const frame = this.takeFrame();
       if (frame?.op === 1) return JSON.parse(frame.data.toString()) as Record<string, string>;
-      if (frame?.op === 8) throw new Error("Guest terminal closed.");
+      if (frame?.op === 8) throw new Error("The console session closed.");
       if (frame?.op === 9) {
         // Answer liveness pings as a browser does.
         const mask = randomBytes(4);
@@ -198,7 +197,7 @@ class GuestTerminal {
     }
   }
 
-  /** End the session as the terminal page's sign-out does; a dropped socket leaves it retained. */
+  /** End the session as the console's Terminate button does; a dropped socket leaves it retained. */
   async close(): Promise<void> {
     try {
       if (this.sessionId) await this.control("TerminateSession", { SessionId: this.sessionId });
@@ -320,9 +319,10 @@ export async function runSimulatorBattle(options: { binary: string; bundle: stri
       return found;
     };
     const initial = await problem();
-    assert.deepEqual(initial.accessCapabilities, ["guest-terminal", "cli-credentials"]);
+    assert.deepEqual(initial.accessCapabilities, ["console", "cli-credentials"]);
     const hint = initial.stackOutputs.Ec2HostHint ?? "";
     assert.match(hint, /\.simulator\.invalid$/u);
+    const instanceId = initial.stackOutputs.InstanceId ?? "";
     for (const [slot, url] of [
       ["frontend", `http://${hint}`],
       ["api", `http://${hint}:8080`],
@@ -349,20 +349,20 @@ export async function runSimulatorBattle(options: { binary: string; bundle: stri
     });
     report.afterDisruption = afterDisruption;
     log(`Score ${String(afterDisruption)} after the frontend-down disruption`);
-    const handoff = z
-      .object({ code: z.string(), terminalUrl: z.string(), expiresAt: z.string() })
-      .parse(await http(portal, `/portal/me/guest-terminal?jobId=${initial.jobId}`, team));
-    const terminal = await GuestTerminal.redeem(handoff.terminalUrl, handoff.code);
+    const { loginUrl } = z
+      .object({ loginUrl: z.string() })
+      .parse(await http(portal, `/portal/me/console-signin-url?jobId=${initial.jobId}`, team));
+    const session = await ConsoleSession.open(loginUrl);
     try {
-      await terminal.start();
-      const recovered = await terminal.run(
+      await session.start(instanceId);
+      const recovered = await session.run(
         "systemctl is-active nginx; sudo systemctl start nginx && systemctl is-active nginx",
       );
       assert.equal(recovered.code, 0, `Recovery failed: ${recovered.text.slice(-300)}`);
     } finally {
-      await terminal.close();
+      await session.close();
     }
-    log("Participant restarted nginx through the guest terminal");
+    log("Participant restarted nginx through the Simulator console");
     const afterRecovery = await until("recovery points", 5 * MINUTE, async () => {
       const current = await problem();
       return current.score > afterDisruption ? current.score : undefined;

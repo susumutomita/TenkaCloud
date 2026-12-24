@@ -95,7 +95,6 @@ const INTENDED_IDLE_STATUSES: readonly Job["status"][] = ["STOPPED", "DELETED"];
 const AWS_ACCESS_ROUTES = new Map<string, ParticipantAwsAccess["kind"]>([
   ["/portal/me/console-signin-url", "console"],
   ["/portal/me/cli-credentials", "cli"],
-  ["/portal/me/guest-terminal", "terminal"],
 ]);
 /** The one participant request whose bearer is the team login key itself. */
 const isPortalSessionExchange = (request: ApiRequest): boolean =>
@@ -2284,21 +2283,6 @@ export class HostingDomain {
       return { job, team };
     };
     const initial = resolve();
-    if (kind === "terminal") {
-      // A session opened before the guest's relay answers fails and keeps the guest busy. Issue
-      // codes only after this deployment's services have answered at least once.
-      const state = this.store.uptimeState(
-        initial.team.eventId,
-        initial.team.teamId,
-        initial.job.problemId,
-      );
-      if (state.generation !== uptimeGeneration(initial.job) || !state.readyAt)
-        throw new HostError(
-          409,
-          "The server is still starting. Register both endpoints, then open the terminal after scoring begins.",
-          "guest_not_ready",
-        );
-    }
     const assertCurrent = () => {
       const current = resolve();
       if (
@@ -2321,12 +2305,6 @@ export class HostingDomain {
       });
       assertCurrent();
       if (result.kind === "console") return ok({ loginUrl: result.loginUrl });
-      if (result.kind === "terminal")
-        return ok({
-          code: result.code,
-          terminalUrl: result.terminalUrl,
-          expiresAt: result.expiresAt,
-        });
       return ok({ credentials: result.credentials });
     } catch (error) {
       if (error instanceof ParticipantAssumeRoleError)

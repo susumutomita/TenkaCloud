@@ -40,8 +40,7 @@ export function describeAccessError(err: unknown, t: TranslateFn): string {
   if (err instanceof PortalAssumeRoleError) return describeAwsAccessError(err, t);
   if (err instanceof PortalNetworkError || err instanceof PortalValidationError) {
     const code = errorCodeOf(err);
-    if (code === "guest_not_ready" || code === "not_ready")
-      return t("sso_credentials.error_not_ready");
+    if (code === "not_ready") return t("sso_credentials.error_not_ready");
     if (code === "console_unavailable") return t("sso_credentials.error_unsupported");
     return t("sso_credentials.error_generic");
   }

@@ -41,7 +41,7 @@ function directory() {
 async function fixture(withBattle = false) {
   const data = directory();
   const transports = [new FakeAws(), new FakeAws()];
-  const terminalCalls: string[] = [];
+  const consoleCalls: string[] = [];
   const entries = await Promise.all(
     [alpha, beta].map(async (binding, index) => {
       const aws = transports[index];
@@ -57,15 +57,12 @@ async function fixture(withBattle = false) {
                 clockDomain: "synthetic-clock",
                 probe: () => async () => ({ ok: true, status: 200, responseTimeMs: 1 }),
                 seal: async () => undefined,
-                terminal: async (_input, assertCurrent) => {
-                  assertCurrent();
-                  terminalCalls.push(binding.authorityId);
-                  return {
-                    code: "synthetic-terminal",
-                    terminalUrl: `http://127.0.0.1:${4500 + index}/terminal`,
-                    expiresAt: new Date(Date.now() + 60000).toISOString(),
-                  };
-                },
+              },
+              simulatorInstanceConsole: true,
+              simulatorConsole: async (_input, assertCurrent) => {
+                assertCurrent();
+                consoleCalls.push(binding.authorityId);
+                return `http://127.0.0.1:${4500 + index}/_simulator/login#handoff=synthetic`;
               },
             }
           : {}),
@@ -125,7 +122,7 @@ async function fixture(withBattle = false) {
     request("POST", `/admin/competitor-accounts/${accountId}/verify`, {}, binding);
   return {
     data,
-    terminalCalls,
+    consoleCalls,
     path,
     store,
     service,
@@ -466,7 +463,7 @@ async function participantFixture() {
       generation: uptimeGeneration(job),
       readyAt: now,
     });
-    const access = (kind: "cli-credentials" | "guest-terminal", target = job.jobId) =>
+    const access = (kind: "cli-credentials" | "console-signin-url", target = job.jobId) =>
       asTeam(
         f.service,
         apiRequest({
@@ -496,25 +493,25 @@ for (const change of ["removed", "generation", "during-credentials"] as const)
         credentials: { endpointUrl: `http://127.0.0.1:${4500 + index}` },
       });
       expect(JSON.stringify(cli.body)).not.toContain(`http://127.0.0.1:${4501 - index}`);
-      const terminal = await lane.access("guest-terminal");
-      expect(terminal.body).toMatchObject({
-        terminalUrl: `http://127.0.0.1:${4500 + index}/terminal`,
+      const signIn = await lane.access("console-signin-url");
+      expect(signIn.body).toEqual({
+        loginUrl: `http://127.0.0.1:${4500 + index}/_simulator/login#handoff=synthetic`,
       });
-      expect(JSON.stringify(terminal.body)).not.toMatch(/tokenFile|alpha\.token|beta\.token/u);
+      expect(JSON.stringify(signIn.body)).not.toMatch(/tokenFile|alpha\.token|beta\.token/u);
     }
     const beforeForeign = f.transports.map((aws) => aws.assumed.length);
-    const terminalCount = f.terminalCalls.length;
+    const consoleCount = f.consoleCalls.length;
     for (const [caller, other] of [
       [a, b],
       [b, a],
     ] as const)
-      for (const kind of ["cli-credentials", "guest-terminal"] as const)
+      for (const kind of ["cli-credentials", "console-signin-url"] as const)
         await expect(caller.access(kind, other.job.jobId)).rejects.toMatchObject({
           status: 403,
           kind: "unauthorized",
         });
     expect(f.transports.map((aws) => aws.assumed.length)).toEqual(beforeForeign);
-    expect(f.terminalCalls).toHaveLength(terminalCount);
+    expect(f.consoleCalls).toHaveLength(consoleCount);
     const revoke = () => {
       if (change === "removed") f.entries.splice(1, 1);
       else {
@@ -534,8 +531,8 @@ for (const change of ["removed", "generation", "during-credentials"] as const)
       };
     } else revoke();
     await expect(b.access("cli-credentials")).rejects.toMatchObject({ status: 409 });
-    await expect(b.access("guest-terminal")).rejects.toMatchObject({ status: 409 });
-    expect(f.terminalCalls).toHaveLength(terminalCount);
+    await expect(b.access("console-signin-url")).rejects.toMatchObject({ status: 409 });
+    expect(f.consoleCalls).toHaveLength(consoleCount);
     expect((await a.access("cli-credentials")).body).toMatchObject({
       credentials: { endpointUrl: "http://127.0.0.1:4500" },
     });

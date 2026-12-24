@@ -6,7 +6,7 @@ const t = (key: string) => key;
 
 describe("describeAccessError", () => {
   it("turns a not-ready refusal into a next step instead of the API's JSON", () => {
-    const err = new PortalNetworkError(409, '{"error":"guest_not_ready","message":"internal"}');
+    const err = new PortalNetworkError(409, '{"error":"not_ready","message":"internal"}');
     expect(describeAccessError(err, t)).toBe("sso_credentials.error_not_ready");
     expect(describeAccessError(new PortalValidationError("not_ready"), t)).toBe(
       "sso_credentials.error_not_ready",

@@ -175,9 +175,6 @@ for (const problemId of ["hello-world", "hello-world-battle"]) {
         clockDomain: "same-host-clock",
         probe: () => undefined,
         seal: async () => undefined,
-        terminal: async () => {
-          throw new Error("No terminal is opened here.");
-        },
       },
       ssm: noSsm,
       region: REGION,

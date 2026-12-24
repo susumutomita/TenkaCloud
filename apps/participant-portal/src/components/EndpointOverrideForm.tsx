@@ -91,6 +91,40 @@ function EndpointPendingNote({ endpoint }: { readonly endpoint: ParticipantEndpo
   );
 }
 
+/** 自チームの採点用の接続先。ブラウザーでは開けない名前なので、リンクにせず入力欄へ写す。 */
+function ScoringTargetNote({
+  target,
+  label,
+  disabled,
+  onUse,
+}: {
+  readonly target: string;
+  readonly label: string;
+  readonly disabled: boolean;
+  readonly onUse: () => void;
+}) {
+  const t = useT();
+  return (
+    <SpaceBetween size="xxs">
+      <Box variant="awsui-key-label">{t("problem_detail.endpoint_scoring_target_label")}</Box>
+      <SpaceBetween direction="horizontal" size="xs">
+        <Box variant="code">{target}</Box>
+        <Button
+          variant="inline-link"
+          disabled={disabled}
+          ariaLabel={t("problem_detail.endpoint_scoring_target_use_aria", { label })}
+          onClick={onUse}
+        >
+          {t("problem_detail.endpoint_scoring_target_use")}
+        </Button>
+      </SpaceBetween>
+      <Box variant="small" color="text-body-secondary">
+        {t("problem_detail.endpoint_scoring_target_note")}
+      </Box>
+    </SpaceBetween>
+  );
+}
+
 export function EndpointOverrideForm({
   apiBaseUrl,
   sessionToken,
@@ -164,13 +198,14 @@ export function EndpointOverrideForm({
       {endpoints && endpoints.length > 0 && (
         <SpaceBetween size="m">
           {endpoints.map((ep) => {
+            const label = ep.label ?? ep.slot;
             const state = editState[ep.slot] ?? EMPTY_SLOT_STATE;
             return (
               <Container
                 key={ep.slot}
                 header={
                   <Header variant="h3" description={ep.description ?? undefined}>
-                    {ep.label ?? ep.slot}
+                    {label}
                   </Header>
                 }
               >
@@ -188,6 +223,16 @@ export function EndpointOverrideForm({
                       {t("problem_detail.endpoint_override_active_label")}{" "}
                       <code>{ep.defaultUrl ?? "—"}</code>)
                     </Box>
+                  )}
+                  {ep.scoringTarget !== undefined && ep.overrideUrl !== ep.scoringTarget && (
+                    <ScoringTargetNote
+                      target={ep.scoringTarget}
+                      label={label}
+                      disabled={state.busy}
+                      onUse={() =>
+                        patchEditState(ep.slot, { value: ep.scoringTarget, error: undefined })
+                      }
+                    />
                   )}
                   {ep.overridable ? (
                     <FormField

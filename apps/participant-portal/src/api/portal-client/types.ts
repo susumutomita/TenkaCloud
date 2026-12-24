@@ -207,6 +207,11 @@ export interface ParticipantEndpointView {
   readonly defaultUrl?: string;
   readonly overrideUrl?: string;
   readonly effectiveUrl?: string;
+  /**
+   * 登録すると採点される、自チームのサーバーの接続先 (Simulator の Battle のみ)。採点専用の
+   * 名前なのでブラウザーでは開けない。リンクにしない。
+   */
+  readonly scoringTarget?: string;
 }
 
 export interface ParticipantEndpointsResponse {

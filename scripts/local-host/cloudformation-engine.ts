@@ -184,14 +184,9 @@ function simulatorAccessCapabilities(
   services: readonly string[],
   consoleReady: boolean,
   battle: boolean,
-  instanceConsoleReady = false,
 ): readonly TargetAccessCapability[] {
   if (!simulatorProblemSupported(problemId, services, battle)) return [];
-  // The Console's own page says whether the server is still starting, so this entry does not
-  // wait for endpoint registration or scoring; it replaces the guest terminal code.
-  if (instanceConsoleReady) return ["console", "cli-credentials"] as const;
-  if (battle && isSimulatorBattleProblem(problemId))
-    return ["guest-terminal", "cli-credentials"] as const;
+  // A Simulator without a Console page for this problem gives CLI access only; the Portal says why.
   if (consoleReady) return ["console", "cli-credentials"] as const;
   return ["cli-credentials"] as const;
 }
@@ -790,11 +785,12 @@ export class CloudFormationEngine implements RuntimeEngine {
       accessCapabilities: simulatorAccessCapabilities(
         problemId,
         this.options.simulatorServices ?? [],
-        hasConsole && Boolean(outputs?.ParameterName),
-        Boolean(this.options.simulatorBattle),
+        // The Console's own page says whether a server is still starting, so its entry does not
+        // wait for endpoint registration or scoring.
         hasConsole &&
-          Boolean(this.options.simulatorInstanceConsole) &&
-          Boolean(outputs?.InstanceId),
+          (Boolean(outputs?.ParameterName) ||
+            (Boolean(this.options.simulatorInstanceConsole) && Boolean(outputs?.InstanceId))),
+        Boolean(this.options.simulatorBattle),
       ),
     };
   }

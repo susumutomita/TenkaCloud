@@ -132,6 +132,29 @@ describe("EndpointOverrideForm (Issue #607 / #2661)", () => {
     expect(en.container.textContent).not.toContain("will be auto-fetched");
   });
 
+  it("should offer the scoring address as text to register, never as a link to open", async () => {
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- The Simulator's scoring address is HTTP; no connection is made.
+    const target = "http://ec2-10-0-1-5.ap-northeast-1.compute.simulator.invalid:8080";
+    const slot = endpoint({ slot: "api", label: "API", scoringTarget: target });
+    const registered = { ...slot, overrideUrl: target, effectiveUrl: target };
+    mockPut.mockResolvedValue({ teamId: "t", endpoints: [registered] });
+    const user = userEvent.setup();
+    const view = render(withI18n(<EndpointOverrideForm {...baseProps} endpoints={[slot]} />));
+    expect(screen.getByText(target)).toBeInTheDocument();
+    expect(screen.getByText(/ブラウザーでは開けません/)).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "API の採点用の接続先を入力欄に入れる" }));
+    expect(screen.getByRole("textbox")).toHaveValue(target);
+    expect(mockPut).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "登録" }));
+    expect(mockPut).toHaveBeenCalledWith("https://api.x", "k", "p1", "api", target);
+
+    // Once it is registered there is nothing left to suggest.
+    view.rerender(withI18n(<EndpointOverrideForm {...baseProps} endpoints={[registered]} />));
+    expect(screen.queryByText(/採点用の接続先/)).not.toBeInTheDocument();
+  });
+
   it("should keep the wait-for-deploy text before deploy completes", () => {
     const view = render(
       withI18n(
