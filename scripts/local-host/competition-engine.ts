@@ -1,6 +1,6 @@
 import { applicationDefinition } from "./application-runtime/definition";
 import type { ApplicationEngine } from "./application-runtime/engine";
-import { retiredAwsRuntime } from "./cloud-runtime-contract";
+import { retiredAwsRuntime, type StackDefinition } from "./cloud-runtime-contract";
 import type { CloudFormationEngine } from "./cloudformation-engine";
 import type { ContainerProblem } from "./container/manifest";
 import type { VerifyFn } from "./container/state";
@@ -119,7 +119,12 @@ export class CompetitionEngine extends DockerHostingEngine {
   }
   /** Decided by kind alone, so slot allocation still works for old cloud jobs without AWS. */
   requiresGateway(definition: string): boolean {
-    return definitionKind(definition) === "compose";
+    const kind = definitionKind(definition);
+    return (
+      kind === "compose" ||
+      (kind === "cloudformation" &&
+        (JSON.parse(definition) as StackDefinition).webOutputKey !== undefined)
+    );
   }
   coordinationPlugin(problem: Problem) {
     return this.loader.load(problem.definition);
@@ -188,6 +193,21 @@ export class CompetitionEngine extends DockerHostingEngine {
     if (kind === "compose") return super.surface(job);
     if (kind === "cloudformation") return this.aws().surface(job);
     return noCoordinationSurface();
+  }
+  override surfaces(job: Job): Readonly<Record<string, string>> {
+    return definitionKind(job.definition) === "cloudformation"
+      ? this.aws().surfaces(job)
+      : super.surfaces(job);
+  }
+  override gatewayPolicy(job: Job): { applicationRoutes: boolean; deniedPaths: readonly string[] } {
+    return definitionKind(job.definition) === "cloudformation"
+      ? { applicationRoutes: true, deniedPaths: [] }
+      : super.gatewayPolicy(job);
+  }
+  surfaceTransport(job: Job) {
+    return definitionKind(job.definition) === "cloudformation"
+      ? this.aws().surfaceTransport(job)
+      : undefined;
   }
   startProgress(job: Job): string | undefined {
     return this.applications?.progressOf(job);

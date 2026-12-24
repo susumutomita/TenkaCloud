@@ -80,6 +80,7 @@ import {
 } from "./simulator-authority";
 import type { SimulatorBattle } from "./simulator-battle";
 import { SIMULATOR_ACCOUNT, SIMULATOR_COMMAND_ROLE } from "./simulator-bootstrap";
+import { FIRST_REQUEST_TIMEOUT_MS, type SimulatorWeb, stageAddress } from "./simulator-web";
 import { skillCatalog } from "./skill-catalog";
 
 /** Short-lived credentials for the team's competitor role; the SDK refreshes them near expiry. */
@@ -109,6 +110,8 @@ export interface CloudFormationEngineOptions extends ParticipantAwsClients {
   readonly simulatorInstanceConsole?: boolean;
   /** Present only when the connected Simulator reports a configured Battle VM runtime. */
   readonly simulatorBattle?: SimulatorBattle;
+  /** Reaches a deployed API Gateway page, for problems whose participants open one. */
+  readonly simulatorWeb?: SimulatorWeb;
   readonly ssm: AwsDisruptionClients["ssm"];
   /** The host's ExternalId. Every competitor role requires it (`competitor-bootstrap.yaml`). */
   readonly externalId: string;
@@ -137,6 +140,8 @@ const REVIEWED_STACK_PROBLEMS: readonly {
   readonly simulatorServices?: readonly string[];
   /** Needs the Simulator's configured Battle VM runtime (a real guest, probes and terminal). */
   readonly simulatorBattle?: true;
+  /** The stack output with the API Gateway page that participants open. */
+  readonly webOutputKey?: string;
 }[] = [
   { problemId: "hello-world", folder: "challenges", scoring: "flag" },
   // One VPC, one t3.micro guest running nginx and Python; the unchanged rehearsal passes on the
@@ -154,22 +159,31 @@ const REVIEWED_STACK_PROBLEMS: readonly {
     scoring: "flag",
     simulatorServices: ["lambda"],
   },
+  // One Python Lambda behind one throttled API Gateway address, and two IAM roles. No VPC, server
+  // or database; the function reads one optional SSM parameter that only an organizer can create.
+  { problemId: "kintone-aruaru", folder: "challenges", scoring: "flag", webOutputKey: "PlayUrl" },
 ];
+
+/** What the connected Simulator offers; a reviewed problem stays hidden without what it needs. */
+interface SimulatorSupport {
+  readonly simulatorServices?: readonly string[];
+  readonly simulatorBattle?: unknown;
+  readonly simulatorWeb?: unknown;
+}
 
 /**
  * Simulator support requires an unchanged-problem rehearsal, not just catalog discovery, and a
  * connected Simulator whose native SDK sessions accept every service the participant must call.
  */
-function simulatorProblemSupported(
-  problemId: string,
-  services: readonly string[],
-  battle: boolean,
-): boolean {
+function simulatorProblemSupported(problemId: string, support: SimulatorSupport): boolean {
   return REVIEWED_STACK_PROBLEMS.some(
     (entry) =>
       entry.problemId === problemId &&
-      (!entry.simulatorBattle || battle) &&
-      (entry.simulatorServices ?? []).every((service) => services.includes(service)),
+      (!entry.simulatorBattle || Boolean(support.simulatorBattle)) &&
+      (!entry.webOutputKey || Boolean(support.simulatorWeb)) &&
+      (entry.simulatorServices ?? []).every((service) =>
+        support.simulatorServices?.includes(service),
+      ),
   );
 }
 
@@ -181,11 +195,10 @@ function isSimulatorBattleProblem(problemId: string): boolean {
 
 function simulatorAccessCapabilities(
   problemId: string,
-  services: readonly string[],
+  support: SimulatorSupport,
   consoleReady: boolean,
-  battle: boolean,
 ): readonly TargetAccessCapability[] {
-  if (!simulatorProblemSupported(problemId, services, battle)) return [];
+  if (!simulatorProblemSupported(problemId, support)) return [];
   // A Simulator without a Console page for this problem gives CLI access only; the Portal says why.
   if (consoleReady) return ["console", "cli-credentials"] as const;
   return ["cli-credentials"] as const;
@@ -264,7 +277,7 @@ function stackProblem(
   entry: (typeof REVIEWED_STACK_PROBLEMS)[number],
   source: Revision,
 ): Problem {
-  const { problemId, folder, scoring } = entry;
+  const { problemId, folder, scoring, webOutputKey } = entry;
   const directory = join(repositoryRoot, folder, problemId);
   const metadata = catalogMetadata(
     JSON.parse(readFileSync(join(directory, "metadata.json"), "utf8")),
@@ -287,6 +300,7 @@ function stackProblem(
     ...(Object.keys(english).length > 0 ? { english } : {}),
     disruptions: metadata.disruptions ?? [],
     phases: metadata.phases ?? [],
+    ...(webOutputKey ? { webOutputKey } : {}),
     ...(problemId === "hello-world" ? { scoreFloor: 0 } : {}),
   };
   const definition: StackDefinition =
@@ -306,19 +320,13 @@ function stackProblem(
 
 export function cloudFormationCatalog(
   repositoryRoot: string,
-  options: {
-    simulatorServices?: readonly string[];
-    simulatorBattle?: boolean;
-  } = {},
+  options: SimulatorSupport = {},
 ): Problem[] {
   return selectedCatalogSnapshots(repositoryRoot).flatMap(({ problemRoot: catalog, revision }) =>
     REVIEWED_STACK_PROBLEMS.filter(
       ({ folder, problemId }) =>
-        simulatorProblemSupported(
-          problemId,
-          options.simulatorServices ?? [],
-          Boolean(options.simulatorBattle),
-        ) && existsSync(join(catalog, folder, problemId, "metadata.json")),
+        simulatorProblemSupported(problemId, options) &&
+        existsSync(join(catalog, folder, problemId, "metadata.json")),
     ).map((entry) => stackProblem(catalog, entry, revision)),
   );
 }
@@ -415,21 +423,14 @@ export class CloudFormationEngine implements RuntimeEngine {
     };
     if (!EXTERNAL_ID_PATTERN.test(options.externalId))
       throw new Error("The host ExternalId must be 16–128 characters of [A-Za-z0-9_=,.@:/-].");
-    this.problems = cloudFormationCatalog(repositoryRoot, {
-      simulatorServices: options.simulatorServices ?? [],
-      simulatorBattle: Boolean(options.simulatorBattle),
-    });
+    this.problems = cloudFormationCatalog(repositoryRoot, options);
   }
 
   private assertSimulatorSupport(job: Job): void {
     const definition = JSON.parse(job.definition) as StackDefinition;
     if (
       job.problemId !== definition.problemId ||
-      !simulatorProblemSupported(
-        definition.problemId,
-        this.options.simulatorServices ?? [],
-        Boolean(this.options.simulatorBattle),
-      )
+      !simulatorProblemSupported(definition.problemId, this.options)
     )
       throw new HostError(
         409,
@@ -488,8 +489,9 @@ export class CloudFormationEngine implements RuntimeEngine {
     return this.problems;
   }
 
-  requiresGateway(): boolean {
-    return false;
+  requiresGateway(definition: string): boolean {
+    const { webOutputKey } = JSON.parse(definition) as StackDefinition;
+    return webOutputKey !== undefined;
   }
 
   hostPorts(): readonly number[] {
@@ -547,6 +549,22 @@ export class CloudFormationEngine implements RuntimeEngine {
     } else if (!unit.outputs[definition.flagOutputKey]?.trim()) {
       throw new Error(`Stack ${unit.stackName} has no ${definition.flagOutputKey} flag output.`);
     }
+    await this.assertPageOpens(definition, unit);
+  }
+
+  /**
+   * An environment is ready only once its page answers. This also spends the Simulator's slow first
+   * call before a participant arrives.
+   */
+  private async assertPageOpens(definition: StackDefinition, unit: StackUnit): Promise<void> {
+    const web = this.options.simulatorWeb;
+    if (!definition.webOutputKey || !web) return;
+    const address = stageAddress(unit.outputs?.[definition.webOutputKey], unit.region);
+    const page = await web(address, { method: "GET" }, FIRST_REQUEST_TIMEOUT_MS);
+    if (page.status !== 200)
+      throw new Error(
+        `Stack ${unit.stackName} was created, but its page answered HTTP ${String(page.status)}.`,
+      );
   }
 
   async recover(job: Job): Promise<void> {
@@ -565,6 +583,7 @@ export class CloudFormationEngine implements RuntimeEngine {
         `Stack ${unit.stackName} has no retained ${definition.flagOutputKey} flag output.`,
       );
     }
+    await this.assertPageOpens(definition, unit);
   }
 
   /** The Simulator Battle probe for an uptime job; undefined keeps the public HTTP probe. */
@@ -634,15 +653,51 @@ export class CloudFormationEngine implements RuntimeEngine {
     await this.recover(job);
   }
 
-  /** A stack has no page to proxy; participants open the Console through `participantAwsAccess`. */
+  /**
+   * The page of a problem that has one, on the Simulator's own origin. Any other stack has nothing
+   * to relay; its participants open the Console through `participantAwsAccess`.
+   */
   surface(job: Job): string {
     const engine = this.jobEngine(job);
     if (engine !== this) return engine.surface(job);
-    throw new HostError(
-      409,
-      "AWS console access is unavailable in simulator mode.",
-      "console_unavailable",
-    );
+    const { webOutputKey } = JSON.parse(job.definition) as StackDefinition;
+    if (!webOutputKey)
+      throw new HostError(
+        409,
+        "AWS console access is unavailable in simulator mode.",
+        "console_unavailable",
+      );
+    this.assertSimulatorSupport(job);
+    const unit = unitOf(job);
+    const { path } = stageAddress(unit.outputs?.[webOutputKey], unit.region);
+    return new URL(path, this.options.simulatorEndpoint).href;
+  }
+
+  /** The one link participants get, under the name of the output it replaces. */
+  surfaces(job: Job): Readonly<Record<string, string>> {
+    const { webOutputKey } = JSON.parse(job.definition) as StackDefinition;
+    return { [webOutputKey ?? "Web"]: this.surface(job) };
+  }
+
+  /** Every request the gateway relays for this job goes to its own stage address and nowhere else. */
+  surfaceTransport(job: Job): (target: URL, init: RequestInit) => Promise<Response> {
+    const engine = this.jobEngine(job);
+    if (engine !== this) return engine.surfaceTransport(job);
+    return async (target, init) => {
+      if (this.jobEngine(job) !== this) throw authorityUnavailable();
+      const web = this.options.simulatorWeb;
+      if (!web || target.pathname !== new URL(this.surface(job)).pathname)
+        throw new HostError(404, "Challenge route not exposed.");
+      const unit = unitOf(job);
+      const { webOutputKey } = JSON.parse(job.definition) as StackDefinition;
+      const contentType = new Headers(init.headers).get("content-type");
+      return web(stageAddress(unit.outputs?.[webOutputKey ?? ""], unit.region), {
+        method: init.method ?? "GET",
+        search: target.search,
+        ...(contentType ? { contentType } : {}),
+        ...(init.body instanceof ArrayBuffer ? { body: init.body } : {}),
+      });
+    };
   }
 
   async view(context: Context): Promise<Record<string, unknown>> {
@@ -784,18 +839,20 @@ export class CloudFormationEngine implements RuntimeEngine {
       consoleKind: "simulator" as const,
       accessCapabilities: simulatorAccessCapabilities(
         problemId,
-        this.options.simulatorServices ?? [],
+        this.options,
         // The Console's own page says whether a server is still starting, so its entry does not
         // wait for endpoint registration or scoring.
         hasConsole &&
           (Boolean(outputs?.ParameterName) ||
             (Boolean(this.options.simulatorInstanceConsole) && Boolean(outputs?.InstanceId))),
-        Boolean(this.options.simulatorBattle),
       ),
     };
   }
 
-  /** Participant-visible outputs: never the flag, nor real AWS console URLs from the template. */
+  /**
+   * Participant-visible outputs: never the flag, nor addresses that only real AWS answers. The
+   * host adds its own link in place of a page's address.
+   */
   private visibleStackOutputs(
     definition: StackDefinition,
     outputs: StackUnit["outputs"],
@@ -803,7 +860,8 @@ export class CloudFormationEngine implements RuntimeEngine {
     const flagKey = isFlagStackDefinition(definition) ? definition.flagOutputKey : undefined;
     return Object.fromEntries(
       Object.entries(outputs ?? {}).filter(
-        ([key]) => key !== flagKey && !key.endsWith("ConsoleUrl"),
+        ([key]) =>
+          key !== flagKey && key !== definition.webOutputKey && !key.endsWith("ConsoleUrl"),
       ),
     );
   }

@@ -1,0 +1,647 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  TenkaCloud problem (kintone-aruaru). One Lambda function behind one API Gateway address shows
+  an event reception app whose permissions went wrong, and judges the repair. It stores nothing:
+  no database, no bucket, no log group. With a kintone login in Parameter Store the exercise runs
+  on that real kintone; without one it runs in practice mode. Runs unchanged on AWS and on the
+  TenkaCloud Simulator (practice mode).
+
+Parameters:
+  NamePrefix:
+    Type: String
+    MinLength: 5
+    MaxLength: 100
+    AllowedPattern: "^tc-[a-z0-9]+(-[a-z0-9]+)+$"
+    ConstraintDescription: >
+      `tc-{problemSlug}-{teamSlug}` format. The deploy chain injects this value.
+    Description: Common prefix of this team's resources.
+  TenkaCloudAccountId:
+    Type: String
+    AllowedPattern: "^[0-9]{12}$"
+    Description: TenkaCloud operator AWS account ID (passed by deploy chain).
+  ExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    Description: ExternalId for ParticipantViewerRole trust (passed by deploy chain).
+  FlagSeed:
+    Type: String
+    NoEcho: true
+    MinLength: 8
+    MaxLength: 64
+    AllowedPattern: "^[A-Za-z0-9]+$"
+    Description: >
+      Per-deploy random secret (cfnParameters FlagSeed = __RANDOM_PASSWORD__). The code the
+      learner submits, and the key that signs the state of a round.
+
+Conditions:
+  # The Simulator has this account number and runs functions with 128 MB only. On AWS more memory
+  # also means more CPU, and a first page that does not keep a visitor waiting.
+  OnSimulator: !Equals [!Ref "AWS::AccountId", "000000000000"]
+
+Resources:
+  # The exercise needs no AWS access. The role holds only the sign-in baseline that every problem
+  # has, for the portal's Console button. It can read none of the resources below.
+  ParticipantViewerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Tags:
+        - Key: TenkaCloud:Purpose
+          Value: participant-viewer
+        - Key: TenkaCloud:ProblemId
+          Value: kintone-aruaru
+        - Key: TenkaCloud:JobId
+          Value: !Ref ExternalId
+        - Key: TenkaCloud:OperatorAccount
+          Value: !Ref TenkaCloudAccountId
+        - Key: TenkaCloud:StackId
+          Value: !Ref AWS::StackId
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${TenkaCloudAccountId}:root"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      MaxSessionDuration: 3600
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/SignInLocalDevelopmentAccess
+      Policies:
+        - PolicyName: SignInOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: OpenCloudShellSession
+                Effect: Allow
+                Action:
+                  - cloudshell:CreateEnvironment
+                  - cloudshell:CreateSession
+                  - cloudshell:GetEnvironmentStatus
+                  - cloudshell:StartEnvironment
+                  - cloudshell:StopEnvironment
+                  - cloudshell:DeleteEnvironment
+                  - cloudshell:PutCredentials
+                Resource: "*"
+
+  ReceptionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ReadKintoneLogin
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/tenkacloud/kintone-aruaru"
+
+  Reception:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Serves and judges the reception app exercise.
+      Runtime: python3.12
+      Handler: index.handler
+      MemorySize: !If [OnSimulator, 128, 1024]
+      Timeout: 28
+      Role: !GetAtt ReceptionRole.Arn
+      Environment:
+        Variables:
+          FLAG_SEED: !Ref FlagSeed
+          TENANT_PARAMETER: /tenkacloud/kintone-aruaru
+      Code:
+        # Generated from app/ by tools/build.py. Do not edit here.
+        ZipFile: |
+          """The whole exercise: one function behind one address.
+
+          GET   the page.
+          POST  {"do": action, "ticket": text} -> what the page shows next, with a new ticket.
+
+          Nothing is stored on the server. A round travels in its ticket, which only this function can sign,
+          so deleting the stack leaves nothing behind. tools/build.py copies this file into template.yaml.
+          """
+          import base64
+          import hashlib
+          import hmac
+          import json
+          import os
+          import re
+          import time
+
+          PAGE = "5j-JeZ)0?MaAhE9bZu-t3Os-S2MQo;VQyzVB5GkGfB+F3WnpAK3OsFPbYUQ4Xkl`5Wpq6vb#!JeI3ge~ga8>PZeeX@JtB5#Wp{9Ia&#gfV{dMBWo~pmB6n$IbZ9+fWp-&}Wi5dK4G}CLX>MtBX<=+Fb7Ns_Wj!&107oozX>@F5KIN{6<AI~&fuG}nq~n5u<ARFgfv)9`m*l&c<AS2&gO}rjsyr`(04yE~JZx!hYanuEY&{}rV{dLEAZT)BW<4TgVRT_SEQbJ{4QO<9a4ltVb!m1zB13`znGh{gWn*=6X>@rlP;YE$V|j-FvKeG$W?^+~bS-moV<0DPZ*FBLJ0Npoa%pgb024EFXkjunHZ3?aNpyE&R!~u8YDaZ$WO->ZQ#46UQgtzSSxb6GNn%b}Q*vfWM>#TASv`ONLIiYqY-NG~K?`+mb75v>Eop9SX@LM;24in-Ze?SH0A2}YY-T4rAZcx9fdCMJ0L%(IAYx&2Wi54bX@vlh3ubR}Z7pGAbZKvHg8&qQ0PukTXDvPoI&yDsbRc^QV{dG4axHUXXk~3>Iv{LmXJ~Xg3N0;ZZfiOqBQaz$VKQcb01ypxZ)S8lAR{$lHeoj~fB+GI0GbIpAR}ZsWMpJEfB+E*aA9y|aylR*W`O_!fB+H$WMy-J07V96Wo9vDV}Jk=4rg*@Wo|kkBQRt(Vl_C001|`%T?S<^W-w)8fB+W*VQpf8089m9H8x=|fdFrT01|`%DFkL_W-)>Qbpvu`WPkuC1T!-?GJya&19D|#g#aZ5Vr4dEGJpUT18#40fB>s1W@cq&VlX=jW^ZnEEoNbDX>55qAR<U<a$#p_Zf_t{VQzCGEFdCIZ*+nH4Fe!bP=EjsELn9RM{jg!X=5N&Ng^yDO=W3vd2cKrb9r-gWo<2WX)GXfVQzCRb7gXAW`h7-40CCEWjY`+HE?)43V;D911)G}fB{$sIv_DFH8nee0dodAAa-GLD1iZK4JkVcVqs%zXL4_KZe)Z27=Qsi3@JMbeF`cddkSK2cz^&^4{2^^Iv`?ia%5$4En;tYfB+s9VsB)5AbSdJVRC0_ZaN?^I|^-SZiWDG6)-S%XgdmIX>)LFVR<?rW^846I|_gR1_do-X>w(O0v!lCAY*TAb!~2d08SBTF)RvbGAs&kEDCjOEDCRIiU3;#aA9O*fdGU7Fo6Jj6LoZSZ*D9Kb7gF0V{|MEX>M?JfC5s00Rss-AZc!BWpZhBg#hk_01%D<ITJ2$a%pX0a(OHYE^}pLZ*F8^a)1ET1Y>n_bASLk2XJp`ZggdGfB-raI%aQUb#pCtX>(~}Y-J#O3U76Ef&z&WGjMnyb8l>EWFR9lVmD@FG&_U<911OOW@d9`bUGk1fB}yPeF`pgZ*U-ci~$r6VQgt<ZY^naWo>ghAY)~M0C5LrVQ@MiF*JYxIE4WF2Qe^kcpx$`fB+PZ0kwhw&4U2)fC8t50C56nF@pgbgaRD~E-^E5Wo>}~AOmf0WPkw7hX5V}FfKTO03C$@b_FtUcpx!>0KtO+{|a(pWNCGCIv_bYi~x#)0C$f9WP<=|2QF)AZgg*MfB<ri0KtX>kcI%rhX5J@DT4yx0e6D}U;#IP1Dy$d3NCYSVPj=-fB?h>Y-M;lATfae6$Ej0X=Q){5QqR~fCPwy0K@}2ATfmjwFqN%a&l#EbVGmua*Y7w0XB&Nfq(((f&mMP0WkqKgaJ>10C)*HWNC9@Vr*q(fC423aA9L<ba{XPCIK~p03ri#W@dl_8j%4419D|#i~++1bY*ySEr9|dh5{Rf0FQwHod$ghZDDC{hyehF0$&Yha%p5c3NI=kRA^-&fC9M&bZ>Geb0CBPg&TKiZe(wFAY*TKWpZ;MbZBKDY-MJ2AT}~3JAnWW3T9zrWpf~NbYXdc06l;L_6}lYb7^E{AZc_iASy2kfB;|$Ep%mVaBN|8Wi5gO%Mx=sAZ=-GZDDvQFf1T8GG=lqhX4=-GdN~)DT@N}1#@&^a&&_N@PY!|h63;bID-Q40w6Mh0|^Ly3NB-8Z)0nW0?z_6HGu(ujshQn01_B>VRC6<Zgeefb!}yGX=6GdbYWt3Y+-VM01*LmfdEwnaA9s`Y=8s;0b_syX^{b&fd*oL1ucpKAB+Q`0XBvMp@0Q92xwtsZ+AK%Fo6PYfC4=da%W;FGC3eLG9WZJATJ;>G9`io9Rqi7a)1EVivhZV1O$Tt<^(QiWo&>1J&6Mvg99#;0*-?O+<^tfi~{zG16qp!*8w<*0M-FFg#gu#0b&MsXlZn1ErA1sfCFL#cXDBHkOZBC0BDQ^pMwCRhyyZ-1W*KFIbt+`2RMTOpo9QFga8+W1*d}v6@dU#1Z8q^Z-4|3i2*2r16q&-Kmso+fdcFba&>HFEFf}aVPt>+h!h}Za&K)Qba!tcb97~Jb0A@NVR?W8@c}M?04It9eimbFVQp|IF)lZ9Wo;}VGcGZ9cPt<>fdCJT0CE91fB<rf2b2LbfdI6D09OKKZG`|@fC(pn0Z#;SZDDMa1q_7;8wDURE-^KO0r3WRWo%<_ZGZrxkOE490oDg<b#ruSW_gPPeuf3@0W^RC?STL)fCXFvbZ>zIKZyfw0Wg9FAO?L3E@EkCi~t=0GlBz)h656S0`>tkg98$e20nrS#{(^NZ-fA#g#nTbbZByAWgu{6Z*Xj7fdPDj01E|s3T$a}hXEvj1=W!QID`Z<1#o3@b8mnH){Foqk_5g1Ie`Z70cM2<gMkBokq4uR2<`zjiv+uX1PXuzz>WknfdEm21CfUaJOyQ8Vm4ub2BMG#7=#1r26S>^ZgXjY2|R}YDFz@gE;Ms2i328q027A+00k~+VQ_GP1Phu6d5QySiUM?i1ciYBMgcB>1{(+<dkSH0X>DPG3CRj*Z*U+mE;e%@Wq=F~0&jJK1C4_Ld;(}PjRHl20w{(6BLs78VQhd2^N9m80W^gL#f1dj0WyIAIFJPeg91x{2E>H|Oam@+VUz;Ejsy*i3on5HL4yG5fesvk0v!T73WNY8f&dPH2R{O4Y=8ymg9j#p0C@pxf(MlYX>4qP3=solV`G8{umfmeX@Ll?f&du?H)J$nGGc)M83t=*ZggQFivS=5GBYwbg8(1|XlZU?jsPJ9VK_E5fDI=DeF`pv2v~vu8H)*i1#@(AZ)=7C9)bfmf&dkY04#z46oL;71v(%yE;5Ax6Mz6;0b_sz6M+Iff&g*^VRdI{h5(F&4Gf+DSOYOGG>HIM0%~u71k8m1SqCpFAa`hCbb<w%1Z87oaDfg=3UhQ}W@aFBWo2`L1Q3G<u8jg*g92Frbb$rQg#o$*F)%PChyvaOY+-P7fCayU01Ao(ih%>8i2`^5If4Rs2Ym{3Xe<hJfCi|D37UWcbcX}|fCWT|1N(shRE!6EfB^S_0h|GJfDpq1AasBMNQ49yjRN+L0<wVv8;}DBfB}~UWnpV+Zh!@xqXz{9E@NSAfChe&08j^XWG-lFWMqvA8VPb`aAje1X>MnM0L%noaxG_o1mqQEZgeOuG&N*pXDlEiW-(?nW-uTyfB{koEFdFgH)UaEHh=&PfeS~B3+Ryu&V&Rg1Y>M(bAbpUh6b#G0c4O1BBlrY19N3`fB?b=b0BGMAaHVk5VHegWgvkK6@da{ga96g0Cs=?&VmdCh6DM60Uv?`X@meX0zM#s0oZ{In$ZpLgAb*J50eCRbZ>2!0%nf@nV1EZjsPwLb8uma3}%P{cmZ;P5xb`fn~eZq1TJ@BX@CF{gaBxX08D`qf|LThfB_eP3mJ|9H-H0)hX5lEXfrGdE^=jab!>DXXfuos_5nG90Q`puScMO^gaAK<2BnDxYk&Z6rvse>a&LF02#f+{ZGs4kmI5<?1Z;u=kA(pM12u4XfCNIJ1bu-3j|Dy;WNCJe0;quztbhyB0y-dq3)qGLafA$%17m1qfenv^06KycHvui20_lMOK#vh+g8)&45zmAMhJgWMga>wl01g6SV}Jlrl?bSZ0$_m+Ie`)2h5!?U3?+yUOM(J3f&x?pbY*T~Zh!!SkqTOY0D+PVNrnJCjssqV5p{zK;R9uEWP%J-f&!9>2~GxKa&l>QWq=ShiwRMK04;<JiJSqlgaD<37C!+xfCF9#V`VL3WpsCCfCRCD0MG$2g8@^30e^xL526Yrg$mM(3j2ToM}h>(gab{056FZCHiQ6Xkpgp<1sjO~J%a$Kg#?X?65fIX%7g`<g8>l-VQzVMXk~JN37!FDfCI&%1A_x?VR(cAK8FkzfCFQS0ONoI7XdJX0Sg0t3S@*7jfxHZlLD>*WPk?OhZO9B2JQiMfe#Lz1I2>@d4~-|kp(A%1z-d%a&K>d2kU_V?}7m42s$7!ATJ;-F@^#!fEVY60f2)8h6QbDZYVT>4a)&6feB593vz-0d4Lt|i~whq24aH%I)w(dgaUwx06u{h1ELM>fdKc609AwnGKm0H32bRPI$~vJZ*qVFK!pPr1tQ~vyCR1GTZ0700b+m>ZiN8>12HZ(lni{10A>g-a%Ev-Xk}!P0B!{0oRcD`6yyPHfCLQ$dkS!GgAMx$AYo#2Z)|mRWrhHphy@~n01b`^o(E%WX>cuYVSoTH2Wf6|WppStfdR%0eF{KpWqD?DVQpn|gamm4dkTRO0*DmAgAROv8QTInAb|i2fCDK5StvGv3CIC`iU3D|4h{u-3N$b!fD0*+05<_GfCE2-067kAWn^h#ASiHhWoBh^bASo52X$j*WG!uPf&lJ<01yKyAbWurk%t8*fC3Q&AR%dOfE(5WVQzGZ4<C*I9e@C92rnuiK_G5na)1W+f)xM(I)@bOfe}3oW@&PBbSxlZWn*D=bAS+t1!Z|4VRC^02?Zc$Z((eK6#Ik#vw#F2g8_pDI5seFcz^(<gB6gS6&?XGffWsb4+Db`+Jg)KfCGz&5V?pDX#p^m1gZfwfeTlF1f!4zi;WJ;fB-Ls0yBaD4ut_CfDzgTVsCGBXdr_F69XV=bAb~cf)g4CW_5COXk~JN6BvpC4+3d!g$?5ZHZXw!5CdUuWP$(~g%37@02l##g&YTm1R;b5i3EKLJTHSBEdo3*gB|058gGLg@d9OXfD?EJb8|f+bZ>Bh9tH+6AZcVhB7q%x1|mK@FK97<9BzOLN`L?tfD6z8B7^`kfdCByK0Ggg03L(@C4&GPf*4DT03Cn;LV*@{g#bf>01k!#CxRMPfdDB4a%FR6fF5Cj04aeO4+0_}fF8jDJtBetCIKRY1CIkfJTHO(5sCmnfF9cebzx_Q0I!e$Lx=!8fdL){WpX|WJaB;kL4z1zg#bW>01ydsZ){~fB4KQ0fFA*c0E7W>fF6c`0<eJrC<0+=fdE~A00@NuQGf(|g#b>101bc_Q2{N001F2_B5-ePX>@@BP=EkRf*y&30IdXVZ)A0V0ge$0FE1cPc4cyTAa`$aWFT*DfdfheaA9X<fFEoEAYy<5W`qFu1#>PSK_G$x_yZ?%Ab}9k3~6&9V`y)4Wo{s1d4T{r0&8W000;wSb#8(lVg_?%Ze(*VfCXO<b95k7MOaiIJs^7uYGFEn1bu)45(7FQBA_3-10pO6gbo80Iv^tFx3uTKlH-G-<Ac28gNg6Fh=Un82;+gL<AJZ^fr0=<4Zh=no8y9$@4Sg3EDD1FA`ChpBIcZ|=ZUG~fv$r969XbF3WNaU4LTqqMQ&$oX>({IEDC`FFo6It34rB@o#TOv<AQ(yNr3<t0YQKs!vP|N0G|Wnf|7&)CMB-tiniv3i{pW-=7_uFftTZfrsIHt=9z-%sEFf&g66HF<AQ;K0GtY$<A8$Wf{5dSje!6s0fd17y$YG*fs60FpCT*@g909a0PhQwyXl>x<AJE-fv$i7Bn5%0<AIEU0OALX<%oylf{cLxPXU*J0YU<Rf`kAe1divMw1WVDfB;*70B{51fTn=~NCahYVRC^4gaIOe0V;q1Ee4<Eu!855fB;~N0eA-Ef|BIDoPhzKi~vZ17k_{O$OL0@Wnq9HN{ImvfB-fHf{P+73W5e+79#1Oh3A{D<AJE=sHy3hkmG`q<%Oky0K0(zB?EAEVt@g4fC3E#g{<k8i+}+LfdCl>XLV(BbaR0Kst1bYuA<|Cm4E<)2!fL5nY-zXvV{OA1ZHn?XMq8%1LJ{)fdH)mi+}+i7=n`IyOrp^yyJp^A}k7hEDB~}X>4U=RD%L|hybq!=ai`CgpYv%f&q<%0y%*I4}bwzfB<5F06Qo`Z)ABoASiNWVRLV8DIh&QAYkKyx#NPr<Aa0agO%fftL3Ax<ARca0D%I5k%0j;1dro^pn(9l288dth$MT006PeM@4SiQfP!Fv0!{*Sa)2OkfCBjlfrjL`faSWTfC0&X0we*MfC6p-b$|e@30opF<hr`!f|7tBdI{&Ok?En7<AJMy01bly_yvNA<ASe&0LuoV@4SH`U4Q|f0dIo<Sqh}%gPG%lv*Uw^j{)F<0(238g5`jV<hr`%gN5awvEzZSgaecTrhx-Y1dHQ<frkT~g8>!?<A8!9EDC6V2d4)j<&U%Dfv$l7r3Hbm<(sg904M>JfC94uf|7s$J%#{q2d?O-t>vzofdLi-k>i1<hXSXD0V{$4TY(L@13Dmkg%SRN0MCK}Zw9>MgNPz5gdH%802u@Cyoihg<pbk^jDZ4Jf&tzEnScZo0w8^Z0Am48fg%Y6BIb&`fdha6sDlHo1%Zs^i<N}{GJylF1cBp%gn<Ag1+O#Zh=zgyrh*6}fCC8zb75<Ba$$f0u7Lo?0gr(MFp2`ZfB~9;7EOWxCIOLw0%if9fdD3o0jLS+vaIC0yXb(0fB-Ur7GHt@GXb)K1F?VrGlK!l0)ei90bc~G<Aaca07U_afB-Xq0Nj8JE`|V>0(%O86nudJDglpy1#J_T<AJW}o4e?#vFDYl<&U@HfPsYoQiKF^6Q|_3xag*f<AI3cfTrVsg6W!|g8}`40v-eCfu4Z`76G4u1eyV>f&mc$XMzEdg8)?lfq(@RfdbwNuH%7>=C+9Afrx+s?hJy9@4SH^=76Q+fsTLxi3Nb8=e41L03rgNrGWtA0gr(I1_z_#fuZAqgMb6qfdE_qW`YG0f&(ss0GWXTI{~VK0yP8Ufs=s+4+p2^u8HNpgMb4IfdLDH0doX<3UX<J1-XO)M}PsA0)mr)0^f%OU<iS(<&cf%u)lx>*MI=A0h@*Zh6aJI@4TNNi3Dc_fsE#WmVp5W0jhulE{FiAg8)YYfsBX%F@pgF2!e~{zk}(8je!7thyd{cpM?OogaP;hdkTUTVu=K`g96b3k%tE80)Zfe0l@)`fCgxQ02zV<#DW6zfB;qmZE16Jga!PG0P=(dQUQ#B0tW)5iGczofd`d^0I`7p42}j<f&lS=C&vS9WpjiDs|1jZ<%xm=IRU4D0yBUClmVuK2MPn@fvJQ6djX4p14M%XM1%!%0)T>q0K<X>i+};yg#cxM3g!ZDZh<AB0^@*y0xAaOptR$Fje!N}0hoaUP63I82M&M$O@aV83FCl_<Abc@g0q4MEe7YesOg)AfB-fEfs2U%MFN4Yg8&<Y0RsV+gaEdM1`dM<nS=s_h5+XQjDrG-f&$cl2h@N8?*Ws50{nskS^~a>fC55;0Xu^Stc3yQfCH<688CnW>3|9|gaM#|0c3yxL5c#c0)eZC0{H}l<ARHV1FeDqAOUQT0^SILuH%EP<ASh(1RepifB{+pfPsz$Ab<$p1L&%)ga-J70pWuI+lT=02_h^CV{dJ6VQzo{hz8`mn&+gxfCUEuXo3Uxhy+rB0Fwi4Z+3wL3k8Xa>6xT}06YU>Zc>B*6@vp_fd|9}V_|M?Z*+wK8w28ilz;|afeQ@-Iv^s10P}+Zjer0!jsp_{f|82^6M_L@gcM$j0bq>=lm;R!3UzQ~jtI;K=9{$Umav2X9)bWqf&df)<hZSZ2@QY<fdg-Jbb$b?fdUf~uI7t{<-L>WfQ93MjO4$a<*k^40rv#uq>1K$2J?UdWq|;w2B77Sjpmqv2Kj>mae@JRg8;w-aAj_V0uhJ+E`<Y!fCD0i09A$x`+xzv19M?^fdM0g03ZRcfd;(<x#NMRlK^#q05t<)aBzzOAAkT13xcoXg1h5_x#p;;fdd2rWo&@~d<BD*<AS4s16l;D<AaHj04xDzfDB=R0v&-2Yz%L1W$(O*<%Ou_lc9nOoPsHeh6;{=0I7!ne+K8Sq34i>fdNZ_0FHqI!GQp>0i=Kc3<!dP<%Ou}gQ$lBBY_95i~|M%uYwHgfDn6t38{bze}e%kg9KiH4+Mb%B?@w7V{dX~R%vB-fE=lT0Oy7TK?doTvgoF#fdbor044%KWPu`=ivT4C=)b+?ilBu6B?CodX@MN{ivT8q1aXA`CIm!fY-NxDCxrt$1AQzCfGsJ217?H(g#%?|X@Cm&g#bzeeJl!s7UhZp?S%v8h6mb_33&k`fFP=X3giSL<%p$$0nP!YfdSwFvw#8J0)nQ50egW2RE+~bgaBKD2AKhbhyqsw<A8#J0C0c_Ux5f{hYBx&3e5+M=9RGLr;>mNyMhLNiUFJgZ*YMFTZRC~i2!ng1NZ@tfCHlebAS=11t@H9XK8~Ap@jf60jq!lR|J5JBzu7X9RYoT1@r-@iUk^v3Wxz<fdNzjWPt*}hyhZ90KEjL<AQ>M3y^{Z&jNI5fCVf8D1ZP5gbW`6zkvW<1fU=!dw>8I0)1eB1wH{}f&%Y=0Y?etkcjB0fasBlfD0;s0rCNqfC2S{4mbu>Wo~O>Lx2`>fB-86m5=G6jDZEu0h)jSB?5xDfCdZ#vb=x`p$LJfF)%Rag1LnY(SZe~0dRs00)qfnf&dc%X@dndhyZJY29tsUihvch0V040eFB1qf(Y_}2SS1j2ZIa^fCdAA75xP|AX^Gsf(tkYm*u~h<ARKU3YUWm;R1q^hXnTlrho~u0)T;l07{JoS%L?`gbRLv2s42KWC6c{1GRw!0D}Tp0k4Dt8v%)h3Gsjm>jhgP=%}%Q0A>W4<AIKV0D^!3Re}#wh61DkuYmwn1h3<Pn1Kyk0k47tfPe)vhXZPc3Gsjc=LCY}y}y7Bm4E^11gqtch=B<d0h@pYJp!bbg8^lM0DpuF6@&nPf&`C&02Y7(@CM|&mE^jMh6$8`09%9r9s#a`0Gfpd(t!;;0gHqWE`bdsf&ga$U4aJj0(E470)~hU5P<?k2IrEn<)VXv085AhGl2oPi4WlctAr2F0iT2ml!gK@hYd}E09J$pI*I{BvjAWN=8mC&0-u5c2b>6@g#da1l7Rsk0;}kN0{4Lm%LRae=CQhj5kiIzhJp!4g9CmEZE0?GbY*iaAc8J80ds)^ii7|b1|UBmU?h8k01XCx<%otPdxHQc2Yu(Kl3*Y@fB+we01^QyfdE^A37&)!vw$nL0aAq`{T4xRa3EJ@AXI2?b!TXFAXi~?AX8yxfD%}T0jU8{i6FuRC~j|bgbuv{DTx7l1X5*TY=i(BiV~U$=9i`BoUG`oo`({g0aJhuzyTnD7*L85ng~>AX>%ZOb##I(JOp8Ia3FvjI1V6mZy;!IcOYqWAa`MNfffG*b98TTf&e9f6*>kkAV+T?VSohY0Y8ZngAYt^b95kdZ*^m6Aa`kWXo4Lj2zX_3V`+0`E`R|Gf-;H&X>MnZ5@iHJb!lvX1vLU7VTU9!fB=(#8q<I>kOUxkZ*`OsQ~^VQ011Qu#)cA50zqVeBba~~5(8yyWP$+818`+>fehXOZ-6nehZ0i(P=Wvo10ZR1h!Rl<Qe|gpb97~Lf*3r302YW6Ndi!8fF3D;02~2xfEk+tb#Q<H9*q)1fC31B0LlhqZ*^>BAb<hX17c+$f&lyiWn`EVHUdy=fF3&nAY*_av;kp*B|ZXeWq=_|0w5@b5+wpDE{75!22^r+AYo^K76yhA6$MRUYh@sS07HQ(k$?ny1aoa^Y=Hm?0(5VH8AJggh!P5c0u%vhfB`H6AZ2!d9W;pnjsY%!0>c4xg95{W76yS8>kwgVAY^59VQFl0Aa`YQWgvhwfdMXs5%&W|X?TJr4uBRagf6OyDjtItQ-KLw11unQfDU{CAb<_SgaOh5Cv$}(=zsuMkP-8N0_2Gi?1BRJ0Vse76@mbBfDHMD15b<**?|E0fdCPS0_p=nX>EZ5eu4n7g9H+Q0ELhd(g9O}01AKsT7d#Ai4n*FOMn0gfB+i;a&?0MkbwbUiV?a2NPz$ffB+^1aA9(EEr0~8j3+>w5x4_Qc_4ueWdk5?b%6pYfEo9I0at(kashIN0cwT-RDljv1LA<DfG}hRc_4FPX=H>0`hpEtfB@`+5v>AEd4&L00d#;KVt@c$fB+i=As|j~fiz45V_|N90cHhbXdrE6fEXKq0!0XIWpZa_Zew|X07!!m6$(joAZ~9UY;SI7fFzd(Xm59OE+AKc0wI6{`~_@jWo99g5s`uc9)SR60c3y+1_fmxZ*_8l1D63HfCy>?KOj$Tf&+_z1M325bc6t*gAIRz0Dc5cZy;@e9nb}LZ*p>ZfC6d(bc86XfB-~*8!!i9aByW|a&v$fun1veV`*e%ZghhHl8+H=gah6LcWG>Ffdk!u0&xK$hXwfpXkmZ?SOsrzaAjnG07ixpTme&n9Ib)`RRkbtVRnEqodRWUfH?#RZf9j=Aa8OYf)5t~WP$*`hY>sjMRsL^0mpy<6o4J`0cC^%tO6iOfB_zW0EP&3Wo&F9cW7^b0RsYeXn;0!0dIx?9fBjJ0%2}}4Ceu9fC2uB5jchbMh<CXYarr)oI_!4W#WLHfC481NppYz5r7P=fC5GcZ*pXF;((njfB>(902c$|fSrH>XMg}R1}q?RcWHEhA4UWqZ)RqI1}%gF0)YX=0&``81+;+x#{(fCSAs761S}wTWr74p17&z{f(9>u1^j~nf|C&lfdW5+0w94ZVS)nn18#43h7j@rQiUA<j06sX2CsquKL;msAa8eWAb|`2h7i~WPGN0jASi_p-hc;=h7jKYLxKPb0w5@Y5a@sa9fT0+0Z@Shi~%T!5b%HiAB7O{fep@p2g8UE@c~1H0^ywy@&QPJ011c?>4XB11Y~bzbA<wsm=NQD2$_Tc8i)|x0abwj34;ewhY;0)02qY_#E1~o0YiZTy8&~60j>dZfCk|SWMyMzb8~NUAb}8KfdZ(20Fi+q4FY*(fCp)Y5V(N@4T1vvf&$Wu04jtKr2|21Y>5CTfgI6<5RU;+h6mk&1+{|+4TBJei~t^j2o{nMe1;Hk3t4Y<AZ%}MYan4}f(QwK2OR=%aDf9+33+dIAYp8GVR?WCpn(O^2y%IJXlZU|E`$P%31e?{Zgg`XVRMBLSAYcwmk>pO01JczS&tAufC$oz03L@BIEVw6kq|P10&s@_BZd$zfB<@i5G;TIN|q2RfCtln1z!PfhYE#*5EFm`fQ2Wj0&ix80WpCAu7CoJf(99Z2n&ND!T~OUHsFE>VuB&ahzJn{AZBlDY=I%}fB{>C3$K6yM}rUW0Z)JcRe>H^g9FZp0?v&O>H|z~XMg~L0(5VM051VyfdtZo5Ap-zfSrH|QjrhOg%TTp2rC9{X>4h3XMhBkjStWPRDl2yjStKNLvL_^2-AQc5r7NdfeMcUVRLkVH;(}zfB=kw2~q}fZ(?j^ZGj(PfB>n64N8FmwF5CQFoG#?fdK-8550f@S%?p~0YiZR35O4<2UKrlVR<KWf*=M0X=8{AuZ9n!0Y-rX%YXqIg9{gc2#5heg9E*T0aS$pd;xBO2l9XknSw9I1$Az8X>5T55d?5@WpjZ6QicRUfB{s34+a52fC0-2Wn>_9Z*L%Nbz^}5V+cuZAYmYGWp{xBCWHfwhzI6_0<HrfVRV8c+ygEkRDcT9fd{yOHQEJqZy;uAgbI;?3Q~Xu`hX+-0%>%E0C@sPX^H@K0Z4#32ZjT&fdP$x06>8^$$<>;fCIz<WPk}W0&IDL3cmqufDDR*3%>$$Wq=79mJf1=0k#BUb!lvX0GtbHb0B4Ic4=~NZf$@IScnYRfC0;f3b~R1JcR<TiwzV3EP(*K18Q|-fCx1LX>@=HwSWY#fdJHn4nC9y;eY^nv=0`53k?Avh7Se;Aajck7Xl!2gAWz~eStc|24`$<Vqt88A>RTjFM}cN2u4XoOhi*4J%Jpxg%~=97%_|(Dgq!Pf*FefB3*zdet-Z%22e#$P)tRE078Nb41fS7feJZ*011K#uz&zA3oj}vAVF>*VPau!fCJb8WPmzFh5^zBYh`6{AYp(r^MVe617U0+f&}-0B^`nQY6eL}OhsQ!fB>xtF)$!1AT}^xFoG%*fB+o=b!mYjw1y9ffC)|kOoIRp0w^hg3~PV}PXumtY;1!74FN%bCJl!VKMH1HY;$ES3SxD0fGbXd01bgYvxERP41GHaY-MyHY+-YBRDlm=3q2r2VRU6KZf|!efGBx{BTtF|dx9vq0&{eO1IQmeAZ%}AVQf=$Z*pO0WiDrBbV+n&Z73pPa&=*HbuEP?zXvHh3Tb8_D1!hs13f(;fJ3hXAbfm;07rlT5({N+A}JtpWps6NZh`<80Xu*WiGTnO3T|O`X=h<{Z*ne#08s%hf(=^*S7~%;D1ZP<11TUsf&fziI)MO4fF?A80H=U3mjoa^ASi(XdVm5h16y@zg#bo{0r!CdIR;-$K|)1LfB|^{AcX=x13DlgfC;k$A}k<+0z?BkAR>basRJS`Acz7@13DlgfeEDpA|QQ)09Anq5rGNn13e%pfCZy~0EB@tC;})cgEX!ITZaI70b76oBL`hwAU{7KD2D)~h5;@CKY|7513DmJfC~+P543;)5CnZGU@3wEkO5SH0PBMYKmlif39o<$8Ub^G0RjUoAZ~yJoqzxj25n(-Yjtpe0*QqI;|*vibYW*KAYpWLa%p0L1Dg>&AbWi*ATBO0V`yn?WO8M0h5`8jZh!!V20b8TZ)0_U1bP83f)O_ZMQmk&01kivNr5W10djx<^MC*^3|nhuc`P7yVQh6}U4RF{4^LuhWn*+MWo~qGX=QULh5&Q{DS!ZDfC43f04#w3_XKrrWMzO0;{jxV0xE_87l8uKiU1RU0@DF0fkhSsX>N68f&y)TCK-VNJ%I+N0wO7a0J;G#fdCDI0hWOPKm$7pWq<%rg8(v#0$BuaZXzjz05=0+WMqI1C<1g$fDyq1Ze?<U04xV=X=7z5GAV-q-~lO$084-YfPn!m0wyMbCj$a+W`_W=2O?r`Z){~@fCBS?03?6`CIMZG0Fr?Kcz_dLgaIRf09AtkYk>en1axwBWq<<sfCBb}0D%I13W5Ny0dRl|3;`&I0l@?=W^7@A0(l5#X>4?5awsT)02qM-7J&c?0w5uS0Y-oTu7&^-g#m&BDJg~njskCFfiE@-FE1c1EiEk|bYX0P1nPqba)km`fB+r600Dsl+5uC5F&u#gu7Utsfd^iI2eg0`g@Os&fjajGX>=fAZgY2l5*2_3qJaYC1z~e}Zexll9RVnU07n5Vg9v_s0_}zZ;0JPLb8v5NbASLB0bzhG#Rni}Wpra`D1Zd$fB-fDE`Ue30W5$kh6H7FXm5cG2?I}4RDcadfhl=_3x|LSGJ;3A4ODq>Wg<EtB4KcFY-xf3Km#vobAT!K0eyrD;si=lPfmb2j|^#UXK7}6D0?7eZ#shj=m9K&4>5og8<_=Vf&e7~A}NCduz>*60eyf6EQ1Ag0U?9{(gZGVYbk&W7y@s1fe9c1MSwE(2Pj}jR8&wPfD{0O040D1P6KsweSid3g9Yk<2495%4ut?HfB?vV1}OqBFM$hif&qen4M2eed4ULJf&iL<4BUYcj010BWP${m18;61fiZo95*z_8f(9Lc0B8X&f&erDDT)B|0dtZ7^8qY^0GxyXG=&19fdCeQGg|>Fff2=l5)Fa~lz|dZg91o^2@nBfg$y5p07iiT3xEP_gD<Fn2?POhffS;F0#ASkGXrsTWq<>M1t3szZ*71Uj0bXMb8l>RWr+ti17TxyivnkW0%C*!I)MNP1}=1HWo{^f0-%Bhpapvhb!jeu2eN<xZh`<vfCGgAB7g~k0V03{nTP-tfGk;p0pWuHHGl^_1a4$ya)1Dcf&sdN0K<R=(giLqE_G>u2AlzOfj`0mb!mYC=!OB;j{_J2DLaJ#Cjmi#2SkVn9s+e~g+#i81&|0k3Vk4BVRU1FI=G1d9)JX<fB}q#0NaBAFb6L$AWUUpc7h8p10Z#7gc7TP466cRY=8lTfC)(fbA=3ng$q`I2$KP2fJD0maBN{?WrQp1fD`)xZh!}D0egZ10Rb$45+;EFg#mqm2YQPGY5`k=03L$^MSuZcfdMCj06c^Pdjc>lf)%`hHPZoffCfMYZ)0meE@go{CxQsNfdw}LeO-eCZ;k=EfC%S+0Gt6Rf&q{LDS-eSf&dZ&b!jPx0k?nyvx5S}fdV6h0>qg`v48~%hefb~4<!L*gAGZ61AK-s(TNWUfkny#X>K5Z53z~}5P%N~0ZW1aWrqp!2zwx5c4293SAtC!fdC8vNP#cJ1R#ANJ%a#ng#<JLX?lPG`~hHsO;HCVdre_<XfA;SBLOIe07U{IDu6&E1TraoEP^l$13e^rhX7UrePDnx&VdinfB=wy0_K7Nf`ku{1yyovEFgpg5`_>s2q0i^Z*X;REPw$F3q3F_bZ>AyFf1f{fB=yNePAg+E`bXKfdOoW0Puka^nn2Cg9A^30BM06Hh~ANgaBRvDT)CbfH-#pbSNT$06%~V<BR}P0#9~;0oRNGSBnBdhzEHIA!BcDW@&P5D1!<ngd1Lg0wsU~7lQzDf*F;80CI%~hKv~o!3TeY2Zn+H)(2BoM<6{QB7jb!7dkI5cXxL#cQY<;a%V3xFfcGLb9QGUhXn$F0&)c?X=E%QfkGsQ3^@XJXO#*+22N8bQ&vZS8dL&yXMh0T19Ns~iU|UNPqhO=Z+L(Wj(|Ip0W^RB1CjtLf(iBmEFfTkGUx;(due2W2GouKDS<G*f)xXS8pZ;0b%6}9f&i`pVPt>|<pC&w3<Zb_A%g|4p9>O%0Mmc~LbeMUm<kMo0M&yD^MC*<fC3o{I|^ZBWGEtIX>wzM8=eGvAY*udGf@OAAY*xg00@9c00B9G1l|E*ffxsX4zB_tAb<pdfdDyxHW`5cH-HG^3r#X0F*ji`I3O`Nf<EyYATu@~FmWw8Eio-IGc7kQHXt`GGBY4IdLo7ZQGi03f&fu~0{?{q29E$<5HT?zGBI&8Ei@oDATUibGlu{UhX7E5LLij@qYp7MATl*^I3O`GATc%|Fo*z(fkK#q067AEAb|^9kpPDgIW9FIF*q(bY&I=2E;LOuFoXaQ0WE<55tsmrivec>F*Jh#X8|&T0cQd(IEMg@fir)U06GFPHl+YMiva%%G$1oEaW*YBATctP0XG4Cg$W`8c4vtMuYw(U11M=^h6AX82lIjihlLK&0%c`@6r=+nJs^by%z^}L16yfig%3-DMiK!%h5#*q1weodLxDKrfdcq~15JQ5fq)G20d$D~MS}pK3TP+_B5Y|QEDC#s0LX#>SOY&GB7{anfB+DI5AcEj5rGR+iv)B6EDC@CNCRYPc7Om$fE#cGC?aSwfB`cBeS!m!1uP(FC?bJB#e)D9fB=*MDS-et0wQpN0h5FQMFL@YfB<0vAasC6LVy6O0b7Fr-~?SMEDC@C1B?az17>DZfd>(X2SA1aQG*ZugaHu&dw~X417&0^gd4wr2T+Cv?}-2`0b_t0i2*%>4<&;E<$w;(fe7M?4-f(hKY#$=0(4}F0Lg;{=z;*uf&dKzDGEA{04atKCjoti1ZRf<odI)#QL=~uq5&d;0IGojiHHGe0(35e7V`orEQJbDj|W@<Ab|j{iUD_kKdXZPtbh|n0x2Mb61{=}F@XT$0tzC57><Sk<AFs%g8+Ph01p9jg8&QzTXZgh0rdiOE`t%ofB*}D5w?N=VSpPH2wg61VQ?rYc!34sfdEZ`0FeZ9V{dSP6-@(UZ)|}8kOO!rDS`qh0}3K^fDOol0Dgi2z=8lnfdCAF0hfUQCV(R?fB++a0l|U*9Dx9i0V#<95`zGkiU1XZ0HOgRgGI*yB7y>-iUF^J04jkN;ekfz0Y8QSFMtChfJM-O0Jx3-C<1gYg&ZsbAUc8o4uu>cg96-w00V*oCW--|f*dD<0iuEc4TJ*?hzOX03YdUUDgio!O<9Bq!+=d=fk45u2$+QfbAwFlkppj?0=a=t@q_?FgaW{d0P27MxP$_V26b#@TQFUL0$l=SZG{5mfdCf+F<mKz01N>#fCL<l1WJG-8iWK)fB+1f03`!xZ+C+NYJ)lNfB?FH5>Ns<AcX)Dh5*WgPvZq*X=frVfgpW=Pe%bdfCNr}4SfeJAa8DCY-xiG&H{3DfB@?RVB(gxfErzb68eA@ABF>>0bPI^Z;$|?hXa{~BKCy=`UEN}AYg(G%>rN`fB|@d44r@wbAccMg&LfM8U=zOUIBB01ZRp2ih&?o1}JP{Vr6WA4wnOEV{3o~Cx#DEhz2i!040e5*MR^qgaOZiL_~l9!~qI}0X%^K9sy#23QGYBf(iqI06_veAb|h~0xo8O1Zac+a{>x)gAShoI)Dye0(4=3C9;AJSA_y_i3!gEJ%a$G0Vsk1D}qGGfk=6R3^IWby#afGI=qAv(SZk_fDyHTCxCzefdzADZ*p{u23mv~6aiC%13{ApUxNT1h6Z7U9Ycr)TY?w?f)Vh62Z@6hc7YL%ge4(^A5;M;h5#sq02=~zZh<GB0%c@@1V@D*yMY8pg8(<91AB!XV}b##0tzC66HSN!DvSV;fCS@%L1cgg<AxS1mj-@-2kruJVSocLfB+hT0MV@jT!0KDi2^VJbS{D*<(dO<f)V0@0sevjF9ISdfB>t65f*>}LWCg}fdN5-091noeuoIig#eI&NQZ?7ZUHle0Pq80aB!0VG6QmNcZ2{ifC?4?Zh!<Nf&esx9Vm?nGm8wB0(35dAZ-CDf(GORTV`y47&(9j$pKw~2J3<YumXD^fCD}OI)e#hfda{b01bcyGKB%j17UD*fdD`RT`V9dgD9kf08j#NZiER}umJ#p8F-Be+lK(;11T&Df*dM>0L6qEn}q{PfJjUMbBO}#fdEs28KHy&RDl4`0X>Ep<$?f5i30GX0e^!C2#NuDiUCRkU?h8h044!_fd#364+H{zV1)r$f&dYK0b7Frxq%XU1x`;+MIwg*T7e)ofCR{Z133gzML|S?2pNI^CIJe70dJQ8aeyJki2!kc01<}(ae)cQ1Xof?RF(j8f&d<X0CRx=e1ZUTg9b8$0ppeiWPl?*jSFUi9aEYG3W5M6qXdS604<pcz=Qy$fdChP3HgEm6omvVpaedJ1QUl6Oo9OCfB+Gj0SbU3f`$@HfJ2J{WpaQ5(Tfa$188q|fFd>qC~awMY-xobeT5N&f&dW%AUz;~6PN{NY;SLJi2y5rSd4%kkcI-#gaJ^109A(oHHH8%12!-zg&*evASHkR4~YPhf(hu70i}Q+LWTybfdV#y6?6eCf-bp=2DF0>2!JB}0X=~M(S`-Pga_M&01}M>eSinZf&qPs7kGjf7J?TGh8}K!M<NSiZ((v|E_ZTibY*}YVT1$cfB=92E`R{QgBk0A2S9=&GKd!n1TQZjPJkyh1ZHMsa)2nefEus@aBP4>VSyQUfha$OB)$Y~VPj~47LWpOa)BU50bzn7-GB!BfL@(~Bi9RabY)>=E(&L5bW?!<76EC18HE8Zf&d}}L2PV8gB$JvD1iW=2yk*`c4=>QbAu9#15;^YfDW^QM`nT{r+@&n0eOJ}KA{65f&s>x3nGdO7li{nfd!F<2Yvx`f&xs10;+;7A%hhagbiMT1rUe~ae+m<f&gWP1BrnFlz{*gg8(ps03m?@ErI|Jg8(9c0PceTT89QPfh5<10C0u|FMuS<fgLpgO@RjLf(Fch1M`6f>H;8JfB-Im3C4v5!hryRgbsRv1RVigkq}LRBjSb)H3M~ITY(E~jRVGm2;Y+o)Pw^t1aN3!bAcGe1!Zt^EFgdbOad$*fG`9Cb#jseI)X4D0w6tt06BvZpn(7s0V1RgDThkijRh`)0AGO$5{59if(jIbF`<G16#;LA0c?Q)yMhOdfB*}G4|{+T0EPiJfB@MEE@^IKY;|O1bAtdV13w@lgG*P83Il-*m;_~Tb6bD_1_51x0#1SejsyxnAX|<Bl7UbFg8`C;F+c$*g8@f_0mZ2W<)aD<gBQt!5aR)KfesG>T?&K{=Zz0a1b1j}Y=TEE$rs>=4@!U=T>*KC8TXt8jD-wc0X>2MB!L1`gbb>H5!j3jwtxZ-i3h!e07`)nDFHo$F)amVX>MtAf(%{(TZ9Hb0$m`05}StvDux?@13w^Jg%AaR04D)kgaDTUC@F>%Sb+ijj09DHC#8V_{eS>}feaXi6TX50`vG-<0;`4r=YbTlfdDgtCNY5my@C{ofB-T9U5y8g0YiWQw1)vzf?&9Y0ZRfuE{6k-fdPVm0XT{pGlLTSg$jX-7<L0^WpslD=mSD|Nq`nvfl8Kz1Ste^b#88g6}^H0O@SJ2i~(qd9peHZErkGn13`2kflO$D7=(%j^MwFQiUE{`8q)?pAYkH;v4AJnkp<@hAS;9bmjWq$fG6((B7r5jfDk|dMu08nf+`Dw9qj^hI)+*UgBsxib76u5Re&$!0ce0M34kz)fhtdm5JZ3y(F1jEW0Vpci5r}P0fvDKL4pB>h8uZ<0-^$GZh<8qhXMG37dC(^sDKMAh8D~OTQFUHfh)F!7Bi0*HU(XMU@0zuTJ8fVA|QqVtbs16mjT;>E~bM3yMO=;i2;^?0KI_#rU5B|07#1gvVi~^iwT;79)6hyWr80gf&=}9A@hPPRDezif+|@7Z-F)C0&;nS0f&Jee1RzogG;A@2}_G1`2uxmf*q2G0PlbVEdh3f8$ba+fB^o58utP}E`uAef)9NGDS#&~gaAVVI|_vWLWBSbg8)Q<CryF_ZiFXShX5^sIbnebz<~e?hX5Lk0eFH=P=E|piV66f062yz2aNzbh5(R)0c(aKIF$fSgiXT&DLaHI?u1*A13e%ih9P@~03M70bcFyRfg~P*0o#lM=Yj>umH>o-Pd0#4^Ns`*0(4u46hMOjB8Vq-0bqduTmmF}h5#mjAL@lAd;w*E07R7lc!Ez*feNn!b7gdm0NQ~77K8vDg#i_l1KWWin1%&kjRsPN0nq^pjsXCH2e*J%fPo@|g$s8BE-o&E0RNB$(1ZtD0Xl{W+W}pJCzya8#fAnb0y_$Z1hs_(qJje`0wyMt11W(3Y=r<DfeL?y0+I!Bb!BpSf($Z%CG-JXh66+nJt8D~LsL^OWpiU;aAk!6Xap&JB3*_dFMv55fjD3UQ)6;(fDj*nD0_k&QlJ9%jVV3>B7q4DfDkT*B>9Fa@`wYeh${eqE8BnuCk1L@B0CD1CLx6Yd;u(o08D`bIEW)`oC0W<0J()B;ff#Cf;#2}Z)PA{B7<7U17vS^fgo6e01to}Sb{E90eOS~8i4_110r21gd*>a0Cj-?RfGX70Vt9!vH>Z82%!ORfH9DOHQ9v$pp*bpivXU309%Izj)5yufe7^lVQ_SHa)<y_fB|iQ06YVBVQhg7z<~m_11umlfe<i&2fl?qc!V+EgE01iGg*K>C4nX40&{DDQQwI-I)PE%f+h!#GuVg+)_?;-0!D9%BVU6A*o7`d0W*RxQ;!GXg9@U943CB`cYzS~ganO%5nYQO?~fd|0wyMl38#o7+J+<9iU1^q33P=DnS=ms0Y8EOwuK4o0ey@r!GbiuhX=0$X=H&0zKIFDh5{o2K7=r7gaFn7WPvDwg(v_5e0+ca41@-D0Y8TUSAhxifB`&!05XXrrG*1Fg9T!M02F}$hJyg<f+&rG5lw*%=7A>%f&w{!3Izmjb#y3#0LK9=h5?$H0E&Vw-vU2Bg92oLAjgCQ$Ake80Xu+JBY{+KfK>*ARviH^f^;V"
+
+          NAME, COMPANY, PHONE, CAME = "\u304a\u540d\u524d", "\u4f1a\u793e", "\u96fb\u8a71\u756a\u53f7", "\u6765\u5834"
+          FIELDS = (NAME, COMPANY, PHONE, CAME)
+          CAME_OPTION = "\u6765\u5834\u3057\u307e\u3057\u305f"
+          # Fictional guests.
+          GUESTS = (
+              ("\u3055\u304f\u3089", "\u307f\u3069\u308a\u6587\u5177", "090-0000-0001"),
+              ("\u3044\u3064\u304d", "\u304b\u3082\u3081\u904b\u8f38", "090-0000-0002"),
+              ("\u305d\u3089", "\u3072\u3060\u307e\u308a\u4fdd\u80b2\u5712", "090-0000-0003"),
+              ("\u306a\u304e", "\u3042\u304a\u3070\u8fb2\u5712", "090-0000-0004"),
+              ("\u3081\u3044", "\u3064\u304d\u307f\u66f8\u5e97", "090-0000-0005"),
+              ("\u308a\u304f", "\u3053\u3060\u307e\u5de5\u52d9\u5e97", "090-0000-0006"),
+          )
+          RIGHTS = ("recordViewable", "recordAddable", "recordEditable", "recordDeletable")
+          STEPS = ("create", "form", "publish", "guests", "forget")
+          SEED = os.environ.get("FLAG_SEED", "")
+
+
+          class Problem(Exception):
+              """Something the page can name: an answer from kintone, or a tenant setting that is wrong."""
+
+              def __init__(self, reason, status=0):
+                  super().__init__(reason)
+                  self.status = status
+
+
+          # ---- how the three people feel -------------------------------------------------------------------
+          # Decided by what the reception staff can see and do, never by how the settings are written.
+
+
+          def feelings(opened, guests):
+              return {
+                  "sakura": "leak" if any(guest["phone"] is not None for guest in guests) else "fine",
+                  "kenta": "risk" if any(guest["deletable"] for guest in guests) else "fine",
+                  "hinata": work(opened, guests),
+              }
+
+
+          def work(opened, guests):
+              if not opened:
+                  return "closed"
+              if len(guests) < len(GUESTS):
+                  return "missing"
+              if any(guest["name"] is None for guest in guests):
+                  return "nameless"
+              if any(guest["name"] != name for guest, (name, _, _) in zip(guests, GUESTS)):
+                  return "missing"
+              return "fine" if all(guest["checkable"] for guest in guests) else "readonly"
+
+
+          # ---- practice: a small model of the settings, for when there is no kintone -----------------------
+
+
+          def practice_round():
+              app = dict.fromkeys(RIGHTS, True)
+              # The names are hidden as well. The phone numbers were hidden too, but nobody published that.
+              live = {"app": app, "field": {**dict.fromkeys(FIELDS, "WRITE"), NAME: "NONE"}}
+              draft = {"app": app, "field": {**live["field"], PHONE: "NONE"}}
+              return {"mode": "practice", "live": live, "draft": draft, "started": None, "finished": None}
+
+
+          def practice_view(live):
+              app, field = live["app"], live["field"]
+              if not app["recordViewable"]:
+                  return False, []
+              shown = lambda code, value: None if field[code] == "NONE" else value
+              return True, [
+                  {
+                      "name": shown(NAME, name),
+                      "company": shown(COMPANY, company),
+                      "phone": shown(PHONE, phone),
+                      "checkable": app["recordEditable"] and field[CAME] == "WRITE",
+                      "deletable": app["recordDeletable"],
+                  }
+                  for name, company, phone in GUESTS
+              ]
+
+
+          def practice_change(draft, key, value):
+              if key in RIGHTS and isinstance(value, bool):
+                  # Changing or deleting a record needs viewing it.
+                  view = {"recordViewable": True} if value and key != "recordAddable" else {}
+                  return {**draft, "app": {**draft["app"], **view, key: value}}
+              if key in FIELDS and value in ("NONE", "READ", "WRITE"):
+                  return {**draft, "field": {**draft["field"], key: value}}
+              raise ValueError("unknown setting")
+
+
+          # ---- a real kintone ------------------------------------------------------------------------------
+          # Requests follow kintone's OpenAPI description: https://github.com/kintone/openapi-spec
+
+          _tenant = (0, None)
+
+
+          def tenant():
+              """The kintone logins the organizer saved in Parameter Store. None: practice."""
+              global _tenant
+              name = os.environ.get("TENANT_PARAMETER")
+              if not name:
+                  return None
+              if time.time() - _tenant[0] > 60:
+                  _tenant = (time.time(), checked_tenant(read_parameter(name)))
+              return _tenant[1]
+
+
+          def read_parameter(name):
+              import boto3
+
+              try:
+                  answer = boto3.client("ssm").get_parameter(Name=name, WithDecryption=True)
+              except Exception as error:
+                  code = getattr(error, "response", {}).get("Error", {}).get("Code")
+                  if code == "ParameterNotFound":
+                      return None
+                  raise Problem(f"Parameter Store {code or type(error).__name__}") from error
+              return answer["Parameter"]["Value"]
+
+
+          def checked_tenant(text):
+              """Half a configuration is an error, never a silent return to practice."""
+              if text is None:
+                  return None
+              try:
+                  given = {key: str(value).strip() for key, value in json.loads(text).items()}
+              except (ValueError, AttributeError):
+                  raise Problem("tenant: not a JSON object") from None
+              wanted = ("baseUrl", "user", "password", "staffUser", "staffPassword")
+              missing = [key for key in wanted if not given.get(key)]
+              if missing:
+                  raise Problem("tenant: " + ", ".join(missing))
+              host = re.fullmatch(
+                  r"https://([a-z0-9][a-z0-9-]*(?:\.s)?\.(?:cybozu\.com|kintone\.com|cybozu\.cn))/?",
+                  given["baseUrl"],
+              )
+              if not host:
+                  raise Problem("tenant: baseUrl")
+              player = given.get("playerUser") or given["user"]
+              if given["staffUser"] in (given["user"], player):
+                  raise Problem("tenant: staffUser must be another user")
+              return {
+                  "host": host[1],
+                  "manager": (given["user"], given["password"]),
+                  "staff": (given["staffUser"], given["staffPassword"]),
+                  "player": player,
+              }
+
+
+          def kintone(place, login, method, path, query=None, body=None):
+              """One request. http.client follows no redirect, so a login never travels to another host."""
+              import http.client
+              from urllib.parse import urlencode
+
+              headers = {"X-Cybozu-Authorization": base64.b64encode(":".join(login).encode()).decode()}
+              if body is not None:
+                  body = json.dumps(body).encode()
+                  headers["Content-Type"] = "application/json"
+              url = f"/k/v1/{path}" + (f"?{urlencode(query)}" if query else "")
+              connection = http.client.HTTPSConnection(place["host"], timeout=8)
+              try:
+                  connection.request(method, url, body, headers)
+                  answer = connection.getresponse()
+                  text = answer.read()
+              except OSError as error:
+                  raise Problem(type(error).__name__) from error
+              finally:
+                  connection.close()
+              try:
+                  parsed = json.loads(text or b"{}")
+              except ValueError:
+                  parsed = None
+              if answer.status != 200 or parsed is None:
+                  code = parsed.get("code") if isinstance(parsed, dict) else None
+                  raise Problem(f"{answer.status} {code or 'NOT_JSON'}", answer.status)
+              return parsed
+
+
+          def kintone_round(app=None):
+              # Starting over keeps the app: kintone has no public API that deletes one.
+              done = ["create"] if app else []
+              return {"mode": "kintone", "app": app, "done": done, "started": None, "finished": None}
+
+
+          def app_rights(place, deletable=True):
+              """What a new app allows: everyone may do everything with the records."""
+              row = lambda kind, code, manages: {
+                  "entity": {"type": kind, "code": code},
+                  "appEditable": manages,
+                  "recordViewable": True,
+                  "recordAddable": True,
+                  "recordEditable": True,
+                  "recordDeletable": manages or deletable,
+                  "recordImportable": manages,
+                  "recordExportable": manages,
+              }
+              return [row("USER", code, True) for code in managers(place)] + [
+                  row("GROUP", "everyone", False)
+              ]
+
+
+          def managers(place):
+              return sorted({place["manager"][0], place["player"]})
+
+
+          def field_rights(place, *hidden):
+              row = lambda kind, code, access: {
+                  "accessibility": access,
+                  "entity": {"type": kind, "code": code},
+              }
+              return [
+                  {
+                      "code": field,
+                      "entities": [row("USER", code, "WRITE") for code in managers(place)]
+                      + [row("GROUP", "everyone", "NONE")],
+                  }
+                  for field in hidden
+              ]
+
+
+          def records(place, login, app):
+              query = {"app": app, "query": "order by $id asc limit 100"}
+              return kintone(place, login, "GET", "records.json", query)["records"]
+
+
+          def prepare(place, state):
+              """Do the next step, or as much of it as fits in one request, and return the new state."""
+              boss, app = place["manager"], state["app"]
+              call = lambda method, path, **rest: kintone(place, boss, method, path, **rest)
+              step = STEPS[len(state["done"])]
+              new = {**state}
+              if step == "create":
+                  # One app for each team, found again by its name.
+                  title = "\u30a4\u30d9\u30f3\u30c8\u53d7\u4ed8 " + sign("app")[:4]
+                  found = call("GET", "apps.json", query={"name": title})["apps"]
+                  same = [entry["appId"] for entry in found if entry["name"] == title]
+                  new["app"] = int(same[0] if same else call("POST", "preview/app.json", body={"name": title})["app"])
+              elif step == "form":
+                  present = call("GET", "preview/app/form/fields.json", query={"app": app})["properties"]
+                  fields = {
+                      code: {"type": "SINGLE_LINE_TEXT", "code": code, "label": code}
+                      for code in (NAME, COMPANY, PHONE)
+                  }
+                  option = {CAME_OPTION: {"label": CAME_OPTION, "index": "0"}}
+                  fields[CAME] = {"type": "CHECK_BOX", "code": CAME, "label": CAME, "options": option}
+                  fields = {code: field for code, field in fields.items() if code not in present}
+                  if fields:
+                      call("POST", "preview/app/form/fields.json", body={"app": app, "properties": fields})
+                  call("PUT", "preview/app/acl.json", body={"app": app, "rights": app_rights(place)})
+                  call("PUT", "preview/field/acl.json", body={"app": app, "rights": field_rights(place, NAME)})
+              elif step == "publish":
+                  if not state.get("publishing"):
+                      call("POST", "preview/app/deploy.json", body={"apps": [{"app": app}]})
+                  status = call("GET", "preview/app/deploy.json", query={"apps[0]": app})["apps"][0]["status"]
+                  if status == "PROCESSING":
+                      return {**new, "publishing": True}
+                  new["publishing"] = False
+                  if status != "SUCCESS":
+                      raise Problem(f"publish {status}")
+              elif step == "guests":
+                  old = [int(record["$id"]["value"]) for record in records(place, boss, app)]
+                  if old:
+                      call("DELETE", "records.json", body={"app": app, "ids": old})
+                  rows = [
+                      {
+                          NAME: {"value": name},
+                          COMPANY: {"value": company},
+                          PHONE: {"value": phone},
+                          CAME: {"value": []},
+                      }
+                      for name, company, phone in GUESTS
+                  ]
+                  new["ids"] = call("POST", "records.json", body={"app": app, "records": rows})["ids"]
+              else:
+                  call("PUT", "preview/field/acl.json", body={"app": app, "rights": field_rights(place, NAME, PHONE)})
+              return {**new, "done": [*state["done"], step]}
+
+
+          def kintone_view(place, state):
+              """What the reception staff's own login gets from kintone."""
+              app, staff = state["app"], place["staff"]
+              ids = [str(number) for number in state["ids"]]
+              try:
+                  given = {str(record["$id"]["value"]): record for record in records(place, staff, app)}
+                  present = [number for number in ids if number in given]
+                  rights = {}
+                  if present:
+                      query = {"app": app, **{f"ids[{at}]": number for at, number in enumerate(present)}}
+                      answer = kintone(place, staff, "GET", "records/acl/evaluate.json", query)
+                      rights = {str(right["id"]): right for right in answer["rights"]}
+              except Problem as problem:
+                  if problem.status != 403:
+                      raise
+                  return False, []
+              guests = []
+              for number in present:
+                  right, record = rights.get(number), given[number]
+                  if not right or not right["record"]["viewable"]:
+                      continue
+
+                  def shown(code):
+                      # A value that arrives is visible, whatever the evaluation says.
+                      value = record.get(code, {}).get("value")
+                      return (value or "") if value or right["fields"].get(code, {}).get("viewable") else None
+
+                  came = right["fields"].get(CAME, {}).get("editable")
+                  guests.append(
+                      {
+                          "name": shown(NAME),
+                          "company": shown(COMPANY),
+                          "phone": shown(PHONE),
+                          "checkable": bool(right["record"]["editable"] and came),
+                          "deletable": bool(right["record"]["deletable"]),
+                      }
+                  )
+              return True, guests
+
+
+          def phones_kept(place, state):
+              """Emptying the numbers hides them too, and leaves nobody to call."""
+              rows = {str(row["$id"]["value"]): row for row in records(place, place["manager"], state["app"])}
+              return all(
+                  rows.get(str(number), {}).get(PHONE, {}).get("value") == phone
+                  for number, (_, _, phone) in zip(state["ids"], GUESTS)
+              )
+
+
+          # ---- one round -----------------------------------------------------------------------------------
+
+
+          def sign(text):
+              return hmac.new(SEED.encode(), text.encode(), hashlib.sha256).hexdigest()
+
+
+          def seal(state):
+              text = base64.urlsafe_b64encode(json.dumps(state).encode()).decode()
+              return f"{text}.{sign('ticket ' + text)}"
+
+
+          def unseal(ticket):
+              text, _, proof = str(ticket or "").partition(".")
+              if text.isascii() and hmac.compare_digest(proof.encode(), sign("ticket " + text).encode()):
+                  return json.loads(base64.urlsafe_b64decode(text))
+              return None
+
+
+          def play(request):
+              """Apply one action to a round, then say what the page shows."""
+              now, action = int(time.time() * 1000), request.get("do")
+              try:
+                  place = tenant()
+              except Problem as problem:
+                  return {"mode": "kintone", "phase": "failed", "steps": STEPS, "done": [], "failure": str(problem)}
+              mode = "kintone" if place else "practice"
+              state = unseal(request.get("ticket"))
+              if not state or state["mode"] != mode:
+                  state = kintone_round() if place else practice_round()
+              elif action == "again":
+                  state = kintone_round(state["app"]) if place else practice_round()
+
+              ready = not place or len(state["done"]) == len(STEPS)
+              if not ready:
+                  view = {"mode": mode, "phase": "preparing", "steps": STEPS}
+                  try:
+                      state = prepare(place, state)
+                  except Problem as problem:
+                      view = {**view, "phase": "failed", "failure": str(problem)}
+                  return {**view, "done": state["done"], "ticket": seal(state)}
+
+              if action == "start" and not state["started"]:
+                  state["started"] = now
+              playing = state["started"] and not state["finished"]
+              if playing and not place and action == "set":
+                  state["draft"] = practice_change(state["draft"], request.get("key"), request.get("value"))
+              if playing and not place and action == "update":
+                  state["live"] = state["draft"]
+
+              opened, guests = kintone_view(place, state) if place else practice_view(state["live"])
+              people = feelings(opened, guests)
+              happy = set(people.values()) == {"fine"}
+              if happy and place and not state["finished"] and not phones_kept(place, state):
+                  people["sakura"], happy = "gone", False
+              if happy and playing:
+                  state["finished"] = now
+              view = {
+                  "mode": mode,
+                  "phase": "ready",
+                  "people": people,
+                  "screen": {"opened": opened, "guests": guests},
+                  "clock": {
+                      "elapsed": (state["finished"] or now) - state["started"] if state["started"] else None,
+                      "finished": bool(state["finished"]),
+                  },
+                  "ticket": seal(state),
+              }
+              if place:
+                  view["settingsUrl"] = f"https://{place['host']}/k/admin/app/flow?app={state['app']}"
+                  view["player"] = place["player"]
+              else:
+                  view["settings"] = {
+                      **state["draft"],
+                      "pending": state["draft"] != state["live"],
+                      "untouched": state == {**practice_round(), "started": state["started"]},
+                  }
+              if state["finished"]:
+                  view["code"] = f"TC{{smile_{SEED}}}"
+              return view
+
+
+          def reply(status, body, kind="application/json"):
+              headers = {
+                  "Content-Type": f"{kind}; charset=utf-8",
+                  "Cache-Control": "no-store",
+                  "Referrer-Policy": "no-referrer",
+                  "X-Content-Type-Options": "nosniff",
+                  "X-Frame-Options": "DENY",
+              }
+              return {"statusCode": status, "headers": headers, "body": body}
+
+
+          def unpack(text):
+              """Undo tools/build.py's pack(). Not zlib, because the Simulator's Python has none."""
+              data, out, at = base64.b85decode(text), bytearray(), 0
+              while at < len(data):
+                  size = data[at]
+                  if size < 128:  # that many bytes follow as they are
+                      out += data[at + 1 : at + 1 + size]
+                      at += 1 + size
+                  else:  # repeat size - 124 bytes from further back
+                      start = len(out) - data[at + 1] * 256 - data[at + 2]
+                      for index in range(start, start + size - 124):
+                          out.append(out[index])
+                      at += 3
+              return out.decode()
+
+
+          def handler(event, context):
+              if event["httpMethod"] == "GET":
+                  return reply(200, unpack(PAGE), "text/html")
+              if event["httpMethod"] != "POST":
+                  return reply(405, "{}")
+              try:
+                  request = json.loads(event.get("body") or "")
+                  if not isinstance(request, dict):
+                      raise ValueError("not an object")
+                  return reply(200, json.dumps(play(request)))
+              except Problem as problem:
+                  # Looking at kintone failed for now; the page keeps the ticket and asks again.
+                  return reply(503, json.dumps({"error": str(problem)}))
+              except ValueError:
+                  return reply(400, json.dumps({"error": "bad request"}))
+
+  Api:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Ref NamePrefix
+      EndpointConfiguration:
+        Types: [REGIONAL]
+  AnyMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !GetAtt Api.RootResourceId
+      HttpMethod: ANY
+      # Visitors have no login. The address itself is unguessable and shown to one team.
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Reception.Arn}/invocations"
+  ApiDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: AnyMethod
+    Properties:
+      RestApiId: !Ref Api
+  ApiStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref Api
+      DeploymentId: !Ref ApiDeployment
+      StageName: play
+      # One team clicks and polls far below this. It caps the bill if the address leaks.
+      # The simulator has no throttling.
+      MethodSettings: !If
+        - OnSimulator
+        - !Ref AWS::NoValue
+        - - ResourcePath: /*
+            HttpMethod: "*"
+            ThrottlingRateLimit: 10
+            ThrottlingBurstLimit: 20
+  ApiMayInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Reception
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/play/*/"
+
+Outputs:
+  PlayUrl:
+    Description: The exercise. Open it in a browser.
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com/${ApiStage}/"
+  # Canonical answer, scoring engine only. TenkaCloud removes it from what participants see.
+  SmileCode:
+    Description: The code the page shows once all three people smile.
+    Value: !Sub "TC{smile_${FlagSeed}}"
+  ParticipantViewerRoleArn:
+    Description: Role ARN that competitors assume to access their own stack.
+    Value: !GetAtt ParticipantViewerRole.Arn

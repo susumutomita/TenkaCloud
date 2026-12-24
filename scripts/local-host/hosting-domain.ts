@@ -897,7 +897,11 @@ export class HostingDomain {
       );
     this.assertGatewayCapacity(
       body.teams.length *
-        problems.filter((problem) => this.needsGateway(problem.definition) && !demand).length,
+        problems.filter(
+          (problem) =>
+            this.needsGateway(problem.definition) &&
+            !(demand && definitionKind(problem.definition) === "compose"),
+        ).length,
     );
     const timestamp = this.now();
     const eventId = id(timestamp);
@@ -2808,8 +2812,8 @@ export class HostingDomain {
     return problem;
   }
   /**
-   * A stack's outputs or a Docker exercise's Web link, only while the environment runs and the
-   * event is scoring.
+   * A stack's outputs, and the link to the page of an exercise that has one, only while the
+   * environment runs and the event is scoring.
    */
   private async grantAccess(
     problem: Record<string, unknown>,
@@ -2829,7 +2833,8 @@ export class HostingDomain {
       (runtime === "cloudformation" || runtime === "application") && open
         ? problem.stackOutputs
         : {};
-    if (runtime !== "docker" || !current || !open || !this.surfaceLink) return;
+    if (!current || !open || !this.surfaceLink) return;
+    if (runtime !== "docker" && !this.needsGateway(current.definition)) return;
     try {
       const endpoints = this.engine.surfaces?.(current) ?? { Web: this.engine.surface(current) };
       const links: Record<string, string> = {};
@@ -2840,7 +2845,7 @@ export class HostingDomain {
         origins.set(url.origin, new URL(links[name]).origin);
       }
       Object.assign(problem, gatewayText(problem, origins));
-      problem.stackOutputs = links;
+      problem.stackOutputs = { ...object(problem.stackOutputs), ...links };
     } catch (error) {
       // One environment's gateway must not take the whole team view down. The host
       // keeps the reason; the portal shows a translated, detail-free explanation.

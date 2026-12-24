@@ -17,10 +17,25 @@ const STACK_NAME = "tc-simulator-bootstrap";
 export const SIMULATOR_ACCOUNT = "000000000000";
 const ACCOUNT = SIMULATOR_ACCOUNT;
 
-/** Stack-name prefixes of the reviewed problems the Simulator deploy role may create. */
-const SIMULATOR_STACK_PREFIXES = ["tc-hello-world-", "tc-lambda-settings-viewer-"] as const;
-/** Of those, the problems whose stacks contain a Lambda function and its execution role. */
-const SIMULATOR_LAMBDA_PREFIXES = ["tc-lambda-settings-viewer-"] as const;
+/** Stack-name prefixes the deploy role covers, by what the problems' stacks contain. */
+interface ReviewedPrefixes {
+  readonly stacks: readonly string[];
+  /** Stacks with a Lambda function and its execution role. */
+  readonly lambda: readonly string[];
+  /** Of those, stacks that also publish the function through API Gateway. */
+  readonly web: readonly string[];
+}
+const REVIEWED: ReviewedPrefixes = {
+  stacks: ["tc-hello-world-", "tc-lambda-settings-viewer-", "tc-kintone-aruaru-"],
+  lambda: ["tc-lambda-settings-viewer-", "tc-kintone-aruaru-"],
+  web: ["tc-kintone-aruaru-"],
+};
+/** The problems covered before API Gateway pages were supported. Released: do not change it. */
+const REVIEWED_V2: ReviewedPrefixes = {
+  stacks: ["tc-hello-world-", "tc-lambda-settings-viewer-"],
+  lambda: ["tc-lambda-settings-viewer-"],
+  web: [],
+};
 
 function deployRole(
   operatorAccountId: string,
@@ -113,22 +128,35 @@ export function legacyHelloWorldBootstrapTemplate(
 
 /**
  * The second released template (Hello World and Lambda settings viewer), kept byte-for-byte so an
- * installation that owns it is recognised. It is also the template for a Simulator without a
- * Battle runtime: released Simulators before Battle support reject policy conditions. Do not
- * change it.
+ * installation that owns it is recognised and replaced. Do not change it.
  */
 export function reviewedProblemBootstrapTemplateV2(
   operatorAccountId: string,
   externalId: string,
   region: string,
 ): string {
-  const stackPrefixes = ["tc-hello-world-", "tc-lambda-settings-viewer-"];
-  const lambdaPrefixes = ["tc-lambda-settings-viewer-"];
   return deployRole(
     operatorAccountId,
     externalId,
     "ReviewedProblemDeploy",
-    reviewedProblemStatements(region, stackPrefixes, lambdaPrefixes),
+    reviewedProblemStatements(region, REVIEWED_V2),
+  );
+}
+
+/**
+ * The template for a Simulator without a Battle runtime. It has no policy conditions: released
+ * Simulators before Battle support reject them.
+ */
+export function reviewedProblemBootstrapTemplate(
+  operatorAccountId: string,
+  externalId: string,
+  region: string,
+): string {
+  return deployRole(
+    operatorAccountId,
+    externalId,
+    "ReviewedProblemDeploy",
+    reviewedProblemStatements(region, REVIEWED),
   );
 }
 
@@ -271,9 +299,27 @@ export function simulatorBootstrapTemplate(
   externalId: string,
   region: string,
 ): string {
+  return battleBootstrapTemplate(operatorAccountId, externalId, region, REVIEWED);
+}
+
+/** The first released Battle template, kept byte-for-byte so that it is recognised and replaced. */
+export function battleBootstrapTemplateV1(
+  operatorAccountId: string,
+  externalId: string,
+  region: string,
+): string {
+  return battleBootstrapTemplate(operatorAccountId, externalId, region, REVIEWED_V2);
+}
+
+function battleBootstrapTemplate(
+  operatorAccountId: string,
+  externalId: string,
+  region: string,
+  prefixes: ReviewedPrefixes,
+): string {
   const template = JSON.parse(
     deployRole(operatorAccountId, externalId, "ReviewedProblemDeploy", [
-      ...reviewedProblemStatements(region, SIMULATOR_STACK_PREFIXES, SIMULATOR_LAMBDA_PREFIXES),
+      ...reviewedProblemStatements(region, prefixes),
       ...battleDeployStatements(region),
     ]),
   ) as {
@@ -310,8 +356,7 @@ export function simulatorBootstrapTemplate(
 
 function reviewedProblemStatements(
   region: string,
-  stackPrefixes: readonly string[],
-  lambdaPrefixes: readonly string[],
+  { stacks: stackPrefixes, lambda: lambdaPrefixes, web: webPrefixes }: ReviewedPrefixes,
 ): Record<string, unknown>[] {
   const each = (format: (prefix: string) => string, prefixes: readonly string[]) =>
     prefixes.map(format);
@@ -350,6 +395,27 @@ function reviewedProblemStatements(
       Effect: "Allow",
       Action: ["iam:PassRole"],
       Resource: each((prefix) => `arn:aws:iam::${ACCOUNT}:role/${prefix}*`, lambdaPrefixes),
+    },
+    ...(webPrefixes.length > 0 ? webStatements(region, webPrefixes) : []),
+  ];
+}
+
+/** An API Gateway page in front of a problem's own function. */
+function webStatements(region: string, prefixes: readonly string[]): Record<string, unknown>[] {
+  return [
+    {
+      Effect: "Allow",
+      Action: ["lambda:AddPermission", "lambda:RemovePermission"],
+      Resource: prefixes.map((prefix) => `arn:aws:lambda:${region}:${ACCOUNT}:function:${prefix}*`),
+    },
+    // AWS assigns API IDs, so an API's ARN cannot name the problem that owns it.
+    {
+      Effect: "Allow",
+      Action: ["apigateway:GET", "apigateway:POST", "apigateway:PUT", "apigateway:DELETE"],
+      Resource: [
+        `arn:aws:apigateway:${region}::/restapis`,
+        `arn:aws:apigateway:${region}::/restapis/*`,
+      ],
     },
   ];
 }
@@ -446,7 +512,7 @@ export async function bootstrapSimulatorRole(
   if (settings.operatorAccountId !== "999999999999")
     throw new Error("Simulator bootstrap requires the native simulator operator identity.");
   const { operatorAccountId, externalId, region } = settings;
-  const template = (battle ? simulatorBootstrapTemplate : reviewedProblemBootstrapTemplateV2)(
+  const template = (battle ? simulatorBootstrapTemplate : reviewedProblemBootstrapTemplate)(
     operatorAccountId,
     externalId,
     region,
@@ -455,6 +521,8 @@ export async function bootstrapSimulatorRole(
   const replaceableOwnerships = [
     legacyHelloWorldBootstrapTemplate(operatorAccountId, externalId, region),
     reviewedProblemBootstrapTemplateV2(operatorAccountId, externalId, region),
+    battleBootstrapTemplateV1(operatorAccountId, externalId, region),
+    reviewedProblemBootstrapTemplate(operatorAccountId, externalId, region),
     simulatorBootstrapTemplate(operatorAccountId, externalId, region),
   ]
     .map(sha256)

@@ -22,6 +22,8 @@ export interface StackDefinitionBase {
   english?: { name?: string; instructions?: string };
   disruptions?: ProblemDisruptionEntry[];
   phases?: ProblemPhaseEntry[];
+  /** The stack output holding the page participants open, relayed by the exercise gateway. */
+  webOutputKey?: string;
   /** Explicit per-problem projection policy, pinned when the event is created. */
   scoreFloor?: number;
 }

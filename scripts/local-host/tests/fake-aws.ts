@@ -35,6 +35,11 @@ export function fakeFlag(stackName: string): string {
   return `TC{${stackName}}`;
 }
 
+function fakeFlagOutput(stackName: string): string {
+  if (stackName.includes("lambda-settings-viewer")) return "ReleaseTokenValue";
+  return stackName.includes("kintone-aruaru") ? "SmileCode" : "ParameterValue";
+}
+
 /** The parameter name a fake stack reports, which its participants may see. */
 export function fakeParameter(stackName: string): string {
   return `/${stackName}/hello`;
@@ -51,6 +56,8 @@ export class FakeAws {
   /** A template whose stack completes without the flag output, or with a blank one. */
   flagOutput: "flag" | "missing" | "blank" = "flag";
   identityCalls = 0;
+  /** The API Gateway address a stack with a page reports. */
+  pageAddress = "https://0123456789.execute-api.ap-northeast-1.amazonaws.com/play/";
 
   readonly sts = {
     send: async (command: unknown) => {
@@ -160,14 +167,15 @@ export class FakeAws {
               : [
                   {
                     // Each reviewed flag problem names its own flag output.
-                    OutputKey: stack.name.includes("lambda-settings-viewer")
-                      ? "ReleaseTokenValue"
-                      : "ParameterValue",
+                    OutputKey: fakeFlagOutput(stack.name),
                     OutputValue: this.flagOutput === "blank" ? " " : fakeFlag(stack.name),
                   },
                 ]),
             { OutputKey: "ParameterName", OutputValue: fakeParameter(stack.name) },
             { OutputKey: "ParameterConsoleUrl", OutputValue: "https://console.example/p" },
+            ...(stack.name.includes("kintone-aruaru")
+              ? [{ OutputKey: "PlayUrl", OutputValue: this.pageAddress }]
+              : []),
             ...(stack.name.includes("hello-world-battle")
               ? [
                   { OutputKey: "FrontendUrl", OutputValue: "" },
