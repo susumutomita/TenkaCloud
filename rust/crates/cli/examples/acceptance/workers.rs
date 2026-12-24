@@ -19,7 +19,7 @@ use tenkacloud_worker::COMPATIBILITY_DATE;
 
 use crate::event::{Site, battle, exchange, expect, hello, send};
 use crate::terminal::Terminal;
-use crate::{PATIENCE, Setup, Simulator, io};
+use crate::{PATIENCE, Setup, Simulator, io, parity};
 
 /// The platform's schedule fires each minute. Nothing here depends on how often it does.
 const SCHEDULE: Duration = Duration::from_secs(15);
@@ -58,6 +58,33 @@ impl Drop for Running {
         // It may have ended by itself; there is nothing left to do then.
         let _ = self.0.kill();
         let _ = self.0.wait();
+    }
+}
+
+/// A database server without rows.
+struct Database {
+    address: String,
+    _running: Running,
+}
+
+impl Database {
+    async fn start(setup: &Setup, servers: &Servers, name: &str) -> Result<Self> {
+        let listener = format!("127.0.0.1:{}", free_port()?);
+        let directory = setup.home.path().join(name);
+        let arguments: [&OsStr; 5] = [
+            "--no-welcome".as_ref(),
+            "--db-path".as_ref(),
+            directory.as_os_str(),
+            "--http-listen-addr".as_ref(),
+            listener.as_ref(),
+        ];
+        let mut running = Running::start(setup, &servers.sqld, &arguments)?;
+        let address = format!("http://{listener}");
+        answers(&mut running, &address, "/health").await?;
+        Ok(Self {
+            address,
+            _running: running,
+        })
     }
 }
 
@@ -192,29 +219,38 @@ const config :Workerd.Config = (
     }
 }
 
-fn worker(output: &Path, deployment: &Value, database: &str) -> Result<String> {
-    let role = deployment["role"].as_str().unwrap_or_default();
-    let mut modules = Vec::new();
+/// The deployed files of one role, with `main` as what runs. A path is relative to `output`.
+fn modules(output: &Path, role: &str, main: &str) -> Result<String> {
+    let mut modules = vec![(main.to_owned(), main == "worker.js")];
     for entry in std::fs::read_dir(output.join(role).join("modules")).map_err(io)? {
         let name = entry
             .map_err(io)?
             .file_name()
             .to_string_lossy()
             .into_owned();
+        if name != "worker.js" {
+            modules.push((name, true));
+        }
+    }
+    let modules = modules.into_iter().map(|(name, deployed)| {
         let kind = match name.rsplit_once('.') {
             Some((_, "js")) => "esModule",
             Some((_, "wasm")) => "wasm",
             Some((_, "txt")) => "text",
             _ => fail!("Unknown module {name}."),
         };
-        modules.push((
-            name != "worker.js",
-            format!("(name = \"{name}\", {kind} = embed \"{role}/modules/{name}\")"),
-        ));
-    }
-    // The first one is what runs.
-    modules.sort();
-    let modules: Vec<String> = modules.into_iter().map(|(_, module)| module).collect();
+        let path = if deployed {
+            format!("{role}/modules/{name}")
+        } else {
+            name.clone()
+        };
+        Ok(format!("(name = \"{name}\", {kind} = embed \"{path}\")"))
+    });
+    Ok(modules.collect::<Result<Vec<_>>>()?.join(", "))
+}
+
+fn worker(output: &Path, deployment: &Value, database: &str) -> Result<String> {
+    let role = deployment["role"].as_str().unwrap_or_default();
     Ok(format!(
         r#"const {role} :Workerd.Worker = (
   modules = [{}],
@@ -228,11 +264,68 @@ fn worker(output: &Path, deployment: &Value, database: &str) -> Result<String> {
   ],
 );
 "#,
-        modules.join(", "),
+        modules(output, role, "worker.js")?,
         quoted(deployment.to_string()),
         "7".repeat(64),
         quoted(database),
     ))
+}
+
+/// Plays one script in this process and inside a Worker, each on a database of its own.
+async fn decide_alike(setup: &Setup, servers: &Servers) -> Result<()> {
+    println!("native and Worker");
+    let output = setup.home.path().join("service");
+    std::fs::write(output.join("parity.js"), include_str!("parity.js")).map_err(io)?;
+    let native = Database::start(setup, servers, "native").await?;
+    let worker = Database::start(setup, servers, "worker").await?;
+    let port = free_port()?;
+    let [admin, participant] = parity::deployments();
+    let configuration = output.join("parity.capnp");
+    let text = format!(
+        r#"using Workerd = import "/workerd/workerd.capnp";
+const parity :Workerd.Worker = (
+  modules = [{}],
+  compatibilityDate = "{COMPATIBILITY_DATE}",
+  bindings = [
+    (name = "ADMIN", json = {}),
+    (name = "PARTICIPANT", json = {}),
+    (name = "DATABASE_URL", text = {}),
+  ],
+);
+const config :Workerd.Config = (
+  services = [
+    (name = "parity", worker = .parity),
+    (name = "internet", network = (allow = ["private"])),
+  ],
+  sockets = [(name = "parity", address = "127.0.0.1:{port}", http = (), service = "parity")],
+);
+"#,
+        modules(&output, "admin", "parity.js")?,
+        quoted(admin.to_string()),
+        quoted(participant.to_string()),
+        quoted(&*worker.address),
+    );
+    std::fs::write(&configuration, text).map_err(io)?;
+    let arguments = ["serve".as_ref(), configuration.as_os_str()];
+    let _running = Running::start(setup, &servers.workerd, &arguments)?;
+    listening(port).await?;
+    let catalog = std::fs::read_to_string(output.join("admin/modules/catalog.txt")).map_err(io)?;
+    let databases = [&*native.address, &*worker.address];
+    parity::compare(databases, &format!("http://127.0.0.1:{port}"), &catalog).await
+}
+
+async fn listening(port: u16) -> Result<()> {
+    let began = Instant::now();
+    while tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+        .await
+        .is_err()
+    {
+        if began.elapsed() > PATIENCE {
+            fail!("Nothing listens on port {port}.");
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    Ok(())
 }
 
 async fn answers(running: &mut Running, origin: &str, path: &str) -> Result<()> {
@@ -293,23 +386,13 @@ async fn hold(
     servers: &Servers,
     simulator: Option<&SimulatorSettings>,
 ) -> Result<()> {
-    let address = format!("127.0.0.1:{}", free_port()?);
-    let database = format!("http://{address}");
-    let rows = setup.home.path().join("rows");
-    let arguments: [&OsStr; 5] = [
-        "--no-welcome".as_ref(),
-        "--db-path".as_ref(),
-        rows.as_os_str(),
-        "--http-listen-addr".as_ref(),
-        address.as_ref(),
-    ];
-    let mut rows = Running::start(setup, &servers.sqld, &arguments)?;
-    answers(&mut rows, &database, "/health").await?;
-    let service = Service::new(setup, servers, database, simulator)?;
+    let database = Database::start(setup, servers, "rows").await?;
+    let service = Service::new(setup, servers, database.address.clone(), simulator)?;
     tokio::select! {
-        done = play(&service, simulator.is_some()) => done,
-        failed = service.fire() => failed,
+        done = play(&service, simulator.is_some()) => done?,
+        failed = service.fire() => failed?,
     }
+    decide_alike(setup, servers).await
 }
 
 async fn play(service: &Service<'_>, simulated: bool) -> Result<()> {

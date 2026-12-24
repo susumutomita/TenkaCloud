@@ -1,11 +1,10 @@
-// The platform's half of the service: everything that only JavaScript can reach in a Worker.
-// `service.js` and `service_bg.wasm` are the compiled rules; `battles.js` and `catalog.txt` are
-// written when the service is deployed, because a Worker cannot run code that it receives later.
+// What the platform calls. `service.js` and `service_bg.wasm` are the compiled rules; `battles.js`
+// and `catalog.txt` are written when the service is deployed, because a Worker cannot run code
+// that it receives later.
 import { WorkerEntrypoint } from "cloudflare:workers";
-import battles from "./battles.js";
 import catalog from "./catalog.txt";
-import surroundings from "./engine.js";
-import { __wbg_reset_state, compare, initSync, Service, sha256, stopped } from "./service.js";
+import { Exchange, port, report } from "./platform.js";
+import { __wbg_reset_state, initSync, Service, stopped } from "./service.js";
 import rules from "./service_bg.wasm";
 
 // Accepted work begins at once in the request that caused it, for as long as that may last. After
@@ -13,74 +12,6 @@ import rules from "./service_bg.wasm";
 const FOLLOW_UP_MS = 25_000;
 // The schedule runs every minute; one look ends before the next one begins.
 const LOOK_MS = 50_000;
-
-const report = (error) => console.error(error instanceof Error ? error.message : String(error));
-
-class Incoming {
-  #body;
-  constructor(answer) {
-    this.status = answer.status;
-    this.headers = [...answer.headers].flat();
-    this.#body = answer.body?.getReader();
-  }
-  async next() {
-    const part = await this.#body?.read();
-    return part?.value;
-  }
-  cancel() {
-    this.#body?.cancel().catch(report);
-  }
-}
-
-let load;
-const port = {
-  now: () => Date.now(),
-  random: (length) => crypto.getRandomValues(new Uint8Array(length)),
-  log: (message) => console.log(message),
-  sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
-  async send(method, url, pairs, body) {
-    const headers = new Headers();
-    for (let index = 0; index < pairs.length; index += 2)
-      if (pairs[index].toLowerCase() !== "host") headers.append(pairs[index], pairs[index + 1]);
-    const content = method === "GET" ? undefined : body;
-    return new Incoming(await fetch(url, { method, headers, body: content, redirect: "manual" }));
-  },
-  plugin(digest) {
-    if (!Object.hasOwn(battles, digest)) return undefined;
-    load ??= surroundings({ sha256, compare });
-    return load(battles[digest]);
-  },
-};
-
-class Exchange {
-  #request;
-  constructor(request) {
-    const url = new URL(request.url);
-    this.#request = request;
-    this.method = request.method;
-    this.target = `${url.pathname}${url.search}`;
-    this.headers = [...request.headers].flat();
-    // Set by the platform itself, whatever a client sends.
-    this.remote = request.headers.get("cf-connecting-ip") ?? "";
-  }
-  async body(limit) {
-    if (Number(this.#request.headers.get("content-length") ?? 0) > limit) return undefined;
-    const parts = [];
-    let length = 0;
-    for await (const part of this.#request.body ?? []) {
-      length += part.length;
-      if (length > limit) return undefined;
-      parts.push(part);
-    }
-    const body = new Uint8Array(length);
-    let offset = 0;
-    for (const part of parts) {
-      body.set(part, offset);
-      offset += part.length;
-    }
-    return body;
-  }
-}
 
 let service;
 function running(env) {

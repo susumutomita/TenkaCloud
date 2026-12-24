@@ -163,17 +163,19 @@ pack-list: ## List installed problem packs | install済み問題packを一覧表
 	$(PACK) list $(ARGS)
 
 # ===== Host candidate | host candidate =====
+# Within rust/, because that is where rustup finds the pinned toolchain.
 .PHONY: tenkacloud tenkacloud-acceptance tenkacloud-workers-acceptance
 tenkacloud: ## Build the single-executable host with its interfaces and catalog | 画面と問題カタログを含む単一実行ファイルをビルド
 	bun run build:host
-	cargo run --locked --manifest-path rust/Cargo.toml --package tenkacloud-worker-bundle -- .tenkacloud/worker
-	TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" cargo build --release --locked --manifest-path rust/Cargo.toml --package tenkacloud
+	cd rust && cargo run --locked --package tenkacloud-worker-bundle -- ../.tenkacloud/worker
+	cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" cargo build --release --locked --package tenkacloud
 tenkacloud-acceptance: ## Hold a test competition on that executable (ARGS="--managed-simulator --docker" for more) | 単一実行ファイルで試験大会を開く
-	cargo run --locked --manifest-path rust/Cargo.toml --package tenkacloud --example acceptance -- rust/target/release/tenkacloud $(ARGS)
+	cd rust && cargo run --locked --package tenkacloud --example acceptance -- target/release/tenkacloud $(ARGS)
+WORKERS_RUNTIME := $(CURDIR)/.cache/workers-runtime
 tenkacloud-workers-acceptance: ## Hold it on the Workers that the executable writes (Linux x64, uses Docker) | 単一実行ファイルが書き出すWorkersで試験大会を開く
-	scripts/quality/workers-runtime.sh .cache/workers-runtime
-	TENKACLOUD_SQLD="$(CURDIR)/.cache/workers-runtime/sqld" cargo test --locked --manifest-path rust/Cargo.toml --package tenkacloud-replica --test turso -- --include-ignored
-	$(MAKE) tenkacloud-acceptance ARGS="--workerd .cache/workers-runtime/workerd --sqld .cache/workers-runtime/sqld $(ARGS)"
+	scripts/quality/workers-runtime.sh $(WORKERS_RUNTIME)
+	cd rust && TENKACLOUD_SQLD=$(WORKERS_RUNTIME)/sqld cargo test --locked --package tenkacloud-replica --test turso -- --include-ignored
+	$(MAKE) tenkacloud-acceptance ARGS="--workerd $(WORKERS_RUNTIME)/workerd --sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"
 
 .PHONY: local down local-reset local-clear deploy destroy destroy-all turso-clear turso-reset release-check release-candidate
 local: ## Start the unified local competition console | ローカル競技コンソールを起動

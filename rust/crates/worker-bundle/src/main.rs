@@ -67,7 +67,11 @@ fn main() -> Built<()> {
         .remove_producers_section(true)
         .reset_state_function(true)
         .generate(&output)?;
-    for own in ["worker/js/worker.js", "battle/src/engine.js"] {
+    for own in [
+        "worker/js/worker.js",
+        "worker/js/platform.js",
+        "battle/src/engine.js",
+    ] {
         let source = workspace.join("crates").join(own);
         let name = source.file_name().ok_or("A source has no name.")?;
         std::fs::copy(&source, output.join(name))?;

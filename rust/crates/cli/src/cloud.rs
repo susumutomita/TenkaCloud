@@ -29,7 +29,13 @@ const VALUES: [&str; 2] = ["organization", "output"];
 const FLAGS: [&str; 1] = ["help"];
 
 /// What the compiled service consists of, next to what is written for each catalog.
-const COMPILED: [&str; 4] = ["engine.js", "service.js", "service_bg.wasm", "worker.js"];
+const COMPILED: [&str; 5] = [
+    "engine.js",
+    "platform.js",
+    "service.js",
+    "service_bg.wasm",
+    "worker.js",
+];
 
 /// Everything that one Worker needs, by its file name.
 pub struct Bundle {

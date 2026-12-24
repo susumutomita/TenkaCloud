@@ -13,6 +13,7 @@
 
 mod event;
 mod local;
+mod parity;
 mod terminal;
 mod workers;
 
