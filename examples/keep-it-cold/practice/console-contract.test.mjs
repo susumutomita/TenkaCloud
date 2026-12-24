@@ -61,6 +61,17 @@ test("rejects extra fields, oversized or malformed input, and absent revisions",
     assert.throws(() => consoleOperation(source, { method: "PUT", body }));
   }
 });
+test("the size limit applies to the code, not to its JSON escapes", () => {
+  const deploy = (Source, say) => consoleOperation(source, {
+    method: "PUT", body: JSON.stringify({ Source, RevisionId: "r" }),
+  }, say);
+  const largest = '"'.repeat(16 * 1024 - 1);
+  assert.equal(deploy(largest).source, `${largest}\n`);
+  for (const refused of [`${largest}"`, "", "\n \n", "# \ud800"]) {
+    assert.throws(() => deploy(refused, (_ja, en) => en), /^TypeError: Not deployed\./);
+    assert.throws(() => deploy(refused), /^TypeError: デプロイされませんでした。/);
+  }
+});
 
 const group = "/tenkacloud/keep-it-cold";
 const api = (target, data, path = "/", region = "ap-northeast-1") =>

@@ -2,7 +2,23 @@
 
 Practice uses the same kitchen, timer, temperature, and AWS/terminal panels as the guided exercise. The terminal runs inside a browser-local Linux guest. The AWS panel connects only to a loopback TenkaCloud Simulator in that guest. It does not use an AWS account, real credentials, or the participant's host shell.
 
-The terminal contains the start-of-incident copy of the controller at `app/index.py` and the exercise logs under `logs/`. Changes are made in the Lambda console, and recovery checks the current revision, the maintained 4°C setpoint, the forwarded measurement, a successful parameterized inventory lookup, and native defensive settings. The starter refuses inventory searches after the recorded incident. The commented repair binds the search term separately to SQLite; it never executes a vulnerable query. The incident record contains only the ID of an inert key listed by the local IAM simulator. Recovery requires that exact key to be inactive as well as all four S3 public-access blocks. This does not recreate the compromise or use any signing credentials.
+The terminal contains the start-of-incident copy of the controller at `app/index.py` and the exercise logs under `logs/`. Changes are made in the Lambda console, and recovery checks the behavior of the current revision, the maintained 4°C setpoint, the forwarded measurement, and native defensive settings. The starter refuses inventory searches after the recorded incident. The commented repair binds the search term separately to SQLite; it never executes a vulnerable query. The incident record contains only the ID of an inert key listed by the local IAM simulator. Recovery requires that exact key to be inactive as well as all four S3 public-access blocks. This does not recreate the compromise or use any signing credentials.
+
+Saving code and judging it are separate steps. The Lambda editor deploys any
+non-empty UTF-8 source of at most 16 KiB for the current revision, including code
+that does not work. A refused deployment says "Not deployed" and why: a newer
+revision exists, or the format or size is not accepted. The behavior the function
+must keep is written at the top of `guest/seed/controller.py`, which the player
+reads in the editor and in `app/index.py`. The recovery check never compares the
+text of the code. It runs the saved revision in one Python process under controlled
+settings and looks at each result: varying valid readings are forwarded, readings
+outside the specification are refused, 70°C and maintenance mode are not reported as
+ready, known items are found and unknown names are not. One more reading uses the
+live settings and becomes the kitchen notice. Printed text and a fixed success
+response do not pass. The interpreter sees only read-only files inside the page and
+the two SSM values. It has no network, host file or credential access. Exceptions, code that ends the
+process, more than 10 seconds and too much output are failures of the function. A
+runtime that could not start is reported as not verified instead.
 
 The browser panel opens the canonical TenkaCloud Simulator Home and service navigation,
 not a separate menu. Its services are Lambda, S3, IAM users and CloudWatch (Logs only).
@@ -37,7 +53,9 @@ after validating updated binaries with `build/check-practice-guest.mjs`. The Lam
 standard single Deploy action; ZIP upload is not supported in this exercise.
 The Test tab runs the saved training handler against a read-only snapshot in the
 browser Worker. It does not change the kitchen, publish a measurement, or save
-logs. Deployment and response classification are separate from scoring.
+logs. An exception is shown as a failed execution with `errorType` and
+`errorMessage`, and the optional log tail shows what the function printed.
+Deployment and response classification are separate from scoring.
 
 ## Production Pages input
 

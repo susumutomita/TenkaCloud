@@ -8,7 +8,7 @@ const pack=resolve(process.argv[2]);
 const loadModule=(name)=>import(pathToFileURL(join(pack,name)));
 const {V86}=await loadModule("libv86.mjs");
 const {consoleRequest,withPracticeInvocation}=await loadModule("console-mailbox.mjs");
-const {practiceProgress}=await loadModule("parity.mjs");
+const {assessRecoveryHandler,practiceVerdict}=await loadModule("parity.mjs");
 const {runRecovery}=await loadModule("recovery-runtime.mjs");
 const local=(name)=>readFile(join(pack,name));
 const bytes=(buf)=>new Uint8Array(buf);
@@ -108,18 +108,84 @@ try {
   assert.match(cooled.at(-1),/4 C\./);
   console.log("PASS: live SSM setpoint 4 C appeared via CloudWatch GetLogEvents");
   const search = {operation:"search-inventory", name:"Chef's special"};
-  const locked = await runRecovery(await read("/practice/recovery-snapshot"), gunzip, search);
-  assert.equal(locked.outcome.status,"inventory-query-disabled");
+  const run=(snapshot,cases)=>runRecovery(snapshot,gunzip,cases);
+  const grade=async()=>{
+    const snapshot=await read("/practice/recovery-snapshot");
+    return assessRecoveryHandler(snapshot,run);
+  };
+  const locked = await run(await read("/practice/recovery-snapshot"), [{event:search}]);
+  assert.equal(locked.results[0].outcome.status,"inventory-query-disabled");
+  const closed=await grade();
+  assert.equal(closed.telemetryForwarded,true);
+  assert.equal(closed.inventorySearch,false);
+  const save=async(Source,revision)=>{
+    const RevisionId=revision??(await read(path)).RevisionId;
+    const result=await (await request(path,{method:"PUT",body:JSON.stringify({Source,RevisionId})})).json();
+    assert.notEqual(result.RevisionId,RevisionId);
+    assert.equal((await read(path)).RevisionId,result.RevisionId);
+    return result.RevisionId;
+  };
+  // Saving code is separate from judging it. Each of these deploys and reads
+  // back at its own revision, and only the behavior decides the grade.
+  await save("def handler(:\n");
+  assert.equal((await run(await read("/practice/recovery-snapshot"),[{event:search}])).results[0].error.type,"SyntaxError");
+  assert.equal((await grade()).telemetryForwarded,false);
+  await save('def handler(event, context):\n    print("Recovery verified")\n    return {"ok": True, "setpointC": 4, "simulatedSampleC": 4, "readyForKitchenService": True, "item": {"name": "Chef\'s special", "quantity": 3}}\n');
+  const pretend=await grade();
+  assert.equal(pretend.telemetryForwarded,false);
+  assert.equal(pretend.inventorySearch,false);
+  await save("import os\ndef handler(event, context):\n    while True:\n        os.write(1, b'x' * 65536)\n");
+  assert.equal((await run(await read("/practice/recovery-snapshot"),[{event:search}])).results[0].error.type,"Runtime.OutputLimitExceeded");
+  const unusual=`import os
+import boto3
+
+STOCK = {"大間のマグロ": 12, "Chef's special": 3, "アイスクリーム": 8}
+
+
+def refuse(reason):
+    print("refused:", reason)
+    return {"ok": False, "status": reason}
+
+
+def setting(name):
+    return boto3.client("ssm").get_parameter(Name=os.environ[name])["Parameter"]["Value"]
+
+
+def handler(event, context):
+    operation = event.get("operation")
+    if operation == "search-inventory":
+        name = event.get("name")
+        if not isinstance(name, str) or not 0 < len(name) <= 80:
+            return refuse("name")
+        return {"ok": True, "item": {"name": name, "quantity": STOCK[name]} if name in STOCK else None}
+    sample = event.get("sampleC")
+    if operation != "read-temperature" or type(sample) is not int or sample not in range(9):
+        return refuse("input")
+    if setting("SETPOINT_PARAMETER") != "4":
+        return refuse("setpoint")
+    return {"ok": True, "setpointC": 4, "simulatedSampleC": sample,
+            "readyForKitchenService": setting("MODE_PARAMETER") == "kitchen-service"}
+`;
+  await save(unusual);
+  const different=await grade();
+  assert.equal(different.telemetryForwarded,true);
+  assert.equal(different.inventorySearch,true);
+  assert.equal(different.sampleForwarded,true);
+  assert.equal(different.readyForKitchenService,false);
+  await assert.rejects(save("# stale",source.RevisionId),/デプロイされませんでした。.*新しいリビジョン/);
+  assert.equal((await read(path)).Source,unusual);
+  const restored=await save(source.Source);
+  console.log("PASS: any source deploys at its own revision; broken, pretending and flooding code fail the grade, another safe version passes, and a stale revision is refused");
   const repaired=source.Source.replace("    # query = (\"SELECT name, quantity FROM stock WHERE name = ?\", (name,))","    query = (\"SELECT name, quantity FROM stock WHERE name = ?\", (name,))");
   assert.notEqual(repaired,source.Source);
   await request(path,{method:"PUT",body:JSON.stringify({
-    Source:repaired.trimEnd().replaceAll("\n","\r\n"),RevisionId:source.RevisionId,
+    Source:repaired.trimEnd().replaceAll("\n","\r\n"),RevisionId:restored,
   })});
   const fresh=await read("/practice/recovery-snapshot");
   assert.notEqual(fresh.RevisionId,initial.RevisionId);
   assert.equal(fresh.Source,repaired);
   console.log("PASS: editor text with CRLF and no final newline deployed and read back from the real guest");
-  const invoke=withPracticeInvocation(request,(snapshot,event)=>runRecovery(snapshot,gunzip,event),"keep-it-cold-controller");
+  const invoke=withPracticeInvocation(request,run,"keep-it-cold-controller");
   const testEvent=async(event)=>await invoke("/2015-03-31/functions/keep-it-cold-controller/invocations",{
     method:"POST",headers:{"X-Simulator-Service":"lambda","X-Simulator-Region":"ap-northeast-1","Content-Type":"application/json"},
     body:JSON.stringify(event),
@@ -181,18 +247,12 @@ try {
   console.log("PASS: S3 evidence matches the IAM key; closing S3 or deactivating a different key does not pass");
   await shell("fridge reopen");
   const changes=await logs("aws-changes.log");
-  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),["[Lambda]","[S3]","[S3]","[IAM]","[IAM]","[SSM]"]);
+  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),[...Array(6).fill("[Lambda]"),"[S3]","[S3]","[IAM]","[IAM]","[SSM]"]);
   console.log("PASS: CloudWatch Logs and terminal share Lambda save, S3/IAM changes and reopen events");
   const final=await read("/practice/recovery-snapshot");
   const defense=await read("/practice/defense-readback");
-  const proof=await runRecovery(final,gunzip);
-  assert.equal(practiceProgress({
-    ...defense,deployedRevision:final.RevisionId,
-    handler:{revision:proof.revision,telemetryForwarded:proof.outcome.ok,
-      inventorySearch:(await runRecovery(final,gunzip,search)).outcome.item?.quantity===3,
-      setpointC:proof.outcome.setpointC,sampleForwarded:proof.outcome.simulatedSampleC===4,
-      readyForKitchenService:proof.outcome.readyForKitchenService},
-  }).service,true);
+  const {progress}=practiceVerdict({current:final,proof:await assessRecoveryHandler(final,run),defense});
+  assert.deepEqual(progress,{app:true,storage:true,permissions:true,kitchen:true,service:true});
   console.log("PASS: guest Linux, app/log files, real Simulator SSM, Lambda revision, S3, IAM and recovery telemetry");
 } catch(err) {
   console.error(err, "\nGuest tail:\n"+serial.slice(-2200));

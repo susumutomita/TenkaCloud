@@ -900,7 +900,7 @@ function applyPracticeEvidence(evidence) {
   const title = evidence.message;
   tag("practiceEvidence", title);
   if (!evidence.progress) return;
-  const { app, storage, permissions, service } = evidence.progress;
+  const { app, storage, permissions, kitchen, service } = evidence.progress;
   const appPolicy = app ? "restricted" : "legacy";
   const opsPolicy = permissions ? "scoped" : "exception";
   const next = {
@@ -910,11 +910,11 @@ function applyPracticeEvidence(evidence) {
     appPolicy: app === null ? state.appPolicy : appPolicy,
     opsPolicy: permissions === null ? state.opsPolicy : opsPolicy,
     bucketPrivate: storage ?? state.bucketPrivate,
-    awaitingSample: app !== true,
+    awaitingSample: kitchen !== true,
     verified: service === true,
     practiceEvidenceChecked: true,
     practiceReadbacks: [app, storage, permissions, service],
-    sample: app === true ? { temp: evidence.sample, t: state.t } : state.sample,
+    sample: kitchen === true ? { temp: evidence.sample, t: state.t } : state.sample,
     incident: { title, kind: service ? "good" : "info" },
   };
   if (service && next.stock >= 3) {

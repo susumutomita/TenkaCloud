@@ -138,7 +138,7 @@ try{
  await editor.waitFor();
  const original=await download(button("Download source"),16384);
  const repaired=original.replace(/^ {4}# query = /m,"    query = ").trimEnd()+"\n";
- assert.ok(original!==repaired&&hash(repaired)==="77161830c923fa2dc4824ecb347926bab4bdf6332bfdf5eeb4681a58ad02d5c5");
+ assert.ok(original!==repaired&&hash(repaired)==="16fcc6f3089022121402df6b77ef4e7058c5b22ee19c50797dfb65d0ecfa811a");
  await editor.click();await page.keyboard.press("Control+a");await page.keyboard.insertText(repaired);
  await frame.getByText("Changes not deployed",{exact:true}).waitFor();
  await button("Deploy code").click();

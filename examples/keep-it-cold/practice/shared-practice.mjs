@@ -3,7 +3,7 @@ import * as consoleUI from "./console-ui.js";
 import { consoleRequest, withPracticeInvocation } from "./console-mailbox.mjs";
 import { functionName } from "./console-contract.mjs";
 import { mountPracticeTools } from "./shared-mounts.mjs";
-import { practiceVerdict, readVerifiedRecovery } from "./parity.mjs";
+import { createRecoveryRunner, practiceVerdict, readVerifiedRecovery } from "./parity.mjs";
 import { attachSerialDisplay, mountSerialTerminal } from "./serial-display.mjs";
 
 const absolute=name=>new URL(name,import.meta.url).href;
@@ -53,11 +53,7 @@ async function bytes(name,r){
     const data=new Uint8Array(await r.arrayBuffer());
     if(name==="starter-controller.py") {
       const sha=new Uint8Array(await crypto.subtle.digest("SHA-256",data));
-      const known=[
-        "2308b0c5c134e0bcdd1f1f0abb4b5bea04cb7ef117a27272dd0dbef0730c0914",
-        "1e7bb49adc3d6d8fe2a812e5472cf310575d3b820cbf26c8b5843944ee13543b",
-      ];
-      if(!known.includes(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")))throw Error("Controller snapshot hash");
+      if(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")!=="a5570f9b06ae555dfe04db90f8be8a77864df0d617e99d41c54edc3b7e8f63ad")throw Error("Controller snapshot hash");
     }
     return data;
   }
@@ -66,16 +62,6 @@ async function bytes(name,r){
   const sha=new Uint8Array(await crypto.subtle.digest("SHA-256",data));
   if(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")!=="61fc932fdbbcdad988556d350fb6561d84202a337b281f415066e139c8f8f74c")throw Error("Simulator hash");
   return data;
-}
-function runWorker(snapshot, event = { operation: "read-temperature", sampleC: 4 }) {
-  const worker=new Worker(new URL("recovery-worker.mjs",import.meta.url),{type:"module"});
-  return new Promise((resolve,reject)=>{
-    const finish=(callback)=>{clearTimeout(timer);worker.terminate();callback();};
-    const timer=setTimeout(()=>finish(()=>reject(Error("Python timeout"))),20000);
-    worker.onmessage=({data})=>finish(()=>data.result?resolve(data.result):reject(Error("Python rejected")));
-    worker.onerror=()=>finish(()=>reject(Error("Python unavailable")));
-    worker.postMessage({ snapshot, event });
-  });
 }
 export async function startSharedPractice(document,onVerify,onStartupProgress = () => undefined) {
   const say=(ja,en)=>document.documentElement.lang==="en"?en:ja;
@@ -152,7 +138,8 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     queue=reply.then(()=>undefined,()=>undefined);
     return reply;
   };
-  const consoleInvoke = withPracticeInvocation(request, runWorker, functionName);
+  const runHandler = createRecoveryRunner();
+  const consoleInvoke = withPracticeInvocation(request, runHandler, functionName, say);
   const verifyButton=document.createElement("button");
   verifyButton.id="verifyPractice";
   verifyButton.type="button";
@@ -178,7 +165,7 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     openConsole(){if(!closeConsole)closeConsole=mountConsole(mounts.consoleRoot,vm,()=>{status.textContent=say("この画面では演習用Lambdaを操作できます。", "This console shows the simulated Lambda and CloudWatch services.");},consoleInvoke);},
     async verify(){
       const observation = await readVerifiedRecovery(
-        read, async()=>await(await request("/practice/defense-readback")).json(), runWorker
+        read, async()=>await(await request("/practice/defense-readback")).json(), runHandler
       );
       const verdict=practiceVerdict(observation);
       const { progress }=verdict;
@@ -186,7 +173,8 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
       if (progress.storage===false) message=say("S3のパブリックアクセスブロックを確認してください。", "Check S3 Block Public Access.");
       else if (progress.permissions===false) message=say("調査記録のアクセスキーがIAMで無効になっているか確認してください。", "Check that the access key identified in the incident report is inactive in IAM.");
       else if (progress.app===false && observation.proof?.telemetryForwarded) message=say("在庫検索がまだ復旧していません。Lambdaの在庫検索を確認してください。", "Inventory search is still down. Check the Lambda inventory query.");
-      else if (progress.app===false) message=say("厨房に計測が届いていません。設定温度とLambdaを確認してください。", "The kitchen has not received a reading. Check the temperature setting and Lambda.");
+      else if (progress.app===false) message=say("Lambdaが仕様どおりに計測を扱っていません。Lambdaのテストで確認してください。", "Lambda does not handle readings as specified. Check it in the Lambda test.");
+      else if (progress.kitchen===false) message=say("厨房に計測が届いていません。設定温度を確認してください。", "The kitchen has not received a reading. Check the temperature setting.");
       else if (progress.service===null) {
         const status=(value)=>value===null?say("未確認","Not verified"):say("完了","Done");
         message=say(

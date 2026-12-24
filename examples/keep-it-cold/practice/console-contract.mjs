@@ -5,7 +5,10 @@ const blockFlags = ["BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", 
 const functions = "/2015-03-31/functions";
 const configuration = `${functions}/${functionName}/configuration`;
 const source = `/_simulator/v1/lambda/${functionName}/source`;
-const maxBodyBytes = 16 * 1024;
+const maxSourceBytes = 16 * 1024;
+// JSON may escape one source byte as six.
+const maxBodyBytes = 6 * maxSourceBytes + 1024;
+const utf8Bytes = (text) => new TextEncoder().encode(text).length;
 
 const reads = new Map([
   [functions, "list"],
@@ -21,21 +24,27 @@ const reads = new Map([
 ]);
 
 // A console operation is data for an isolated guest, never a URL or request to forward.
-export function consoleOperation(path, { method = "GET", body, headers } = {}) {
+export function consoleOperation(path, { method = "GET", body, headers } = {}, say = (ja) => ja) {
   const read = reads.get(path);
   if (method === "GET" && body === undefined && read) return { kind: read };
   if (method === "POST" && path === "/") return new Headers(headers).get("X-Simulator-Service") === "iam" ? iamAccessOperation(headers, body) : readLogOperation(headers, body);
-  if (method === "PUT" && path === source) return sourceReplacement(body);
+  if (method === "PUT" && path === source) return sourceReplacement(body, say);
   if (method === "PUT" && path === storagePath &&
       new Headers(headers).get("Content-Type") === "application/xml") {
     return { kind: "s3-write", block: storageSettings(body) };
   }
-  throw new TypeError("この操作は冷蔵庫の実践モードでは利用できません。");
+  throw new TypeError(say("この操作は冷蔵庫の実践モードでは利用できません。", "This operation is not available in practice mode."));
 }
 
-function sourceReplacement(body) {
-  if (typeof body !== "string" || new TextEncoder().encode(body).length > maxBodyBytes) {
-    throw new TypeError("ソースの更新形式またはサイズが正しくありません。");
+// The code itself is not judged here. Only the format decides whether it is saved.
+export const notDeployedFormat = (say) => say(
+  "デプロイされませんでした。コードは空にせず、UTF-8 で 16 KiB 以内にしてください。",
+  "Not deployed. The code must be non-empty UTF-8 text of at most 16 KiB.",
+);
+
+function sourceReplacement(body, say) {
+  if (typeof body !== "string" || utf8Bytes(body) > maxBodyBytes) {
+    throw new TypeError(notDeployedFormat(say));
   }
   const data = JSON.parse(body);
   if (
@@ -45,15 +54,23 @@ function sourceReplacement(body) {
     typeof data.RevisionId !== "string" ||
     !/^[A-Za-z0-9_-]{1,128}$/.test(data.RevisionId)
   ) {
-    throw new TypeError("ソースと現在のリビジョンを指定してください。");
+    throw new TypeError(say(
+      "デプロイされませんでした。関数を開き直してから編集してください。",
+      "Not deployed. Reopen the function before you edit it.",
+    ));
   }
-  // Match the guest's canonical Python file format. Editors may change CRLF
-  // or the final blank lines without changing the code. The guest still checks
-  // the exact approved source and revision before it writes anything.
+  // Save one canonical Python file format. Editors may change CRLF or the
+  // final blank lines without changing the code.
   const source = data.Source.replaceAll("\r\n", "\n");
   let end = source.length;
   while (end > 0 && source[end - 1] === "\n") end--;
-  return { kind: "replace-source", revision: data.RevisionId, source: `${source.slice(0, end)}\n` };
+  const saved = `${source.slice(0, end)}\n`;
+  const bytes = new TextEncoder().encode(saved);
+  // Encoding replaces a broken character, so the saved code would differ.
+  if (!saved.trim() || bytes.length > maxSourceBytes || new TextDecoder().decode(bytes) !== saved) {
+    throw new TypeError(notDeployedFormat(say));
+  }
+  return { kind: "replace-source", revision: data.RevisionId, source: saved };
 }
 
 // The upstream CloudWatch view sends SDK-shaped messages. Cross the boundary
