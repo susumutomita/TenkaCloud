@@ -227,6 +227,25 @@ describe("a portal where people sign in with their organization", () => {
     expect(screen.getByText("playing for nobody")).toBeInTheDocument();
   });
 
+  it("says so when it is not sure that the access ended", async () => {
+    const network = serve({ signOut: 503 });
+    const answers = network.getMockImplementation();
+    network.mockImplementation(async (input, init) =>
+      String(input).endsWith("/public-web/logout")
+        ? Response.json({}, { status: 503 })
+        : (answers?.(input, init) ?? Response.error()),
+    );
+    const warned = vi.spyOn(console, "warn").mockReturnValue(undefined);
+    const assign = vi.fn();
+    vi.stubGlobal("location", { origin, href: `${origin}/login`, hash: "", search: "", assign });
+    open();
+    await screen.findByText("playing for Alpha");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "leave" })));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/login?sign-in=sign_out_failed"));
+    expect(warned).toHaveBeenCalledWith("Public Web access revocation could not be confirmed.");
+    expect(calls(network).at(-1)).toBe("POST /portal/sign-out");
+  });
+
   it("says so when the service cannot be read, instead of guessing", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
     const warned = vi.spyOn(console, "warn").mockReturnValue(undefined);

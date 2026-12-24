@@ -305,6 +305,18 @@ impl Usage {
     }
 }
 
+/// The most memory that a process held at a time up to now, in megabytes.
+fn peak_memory(running: &Running) -> Result<f64> {
+    let status = std::fs::read_to_string(format!("/proc/{}/status", running.0.id()));
+    let status = status.map_err(io)?;
+    let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:"));
+    let peak = peak.and_then(|peak| peak.trim().strip_suffix("kB"));
+    match peak.and_then(|kilobytes| kilobytes.trim().parse::<f64>().ok()) {
+        Some(kilobytes) => Ok(kilobytes / 1e3),
+        None => fail!("The memory of a process is missing in {status}"),
+    }
+}
+
 fn script(role: &str) -> String {
     format!("{SERVICE}-{role}")
 }
@@ -769,14 +781,30 @@ async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
             .collect();
         let held = async {
             let mut matches = Vec::new();
+            let mut sites = Vec::new();
             for organization in organizations {
                 let site = first.enter(&first.create(organization).await?).await?;
                 matches.push(load::Match::begin(&site, teams).await?);
+                sites.push(site);
             }
+            // Meanwhile events are prepared, started, ended and removed at their times.
+            let scheduled = async {
+                loop {
+                    for site in &sites {
+                        unattended(site).await?;
+                    }
+                }
+            };
             let before = Usage::of(&services, &database, &way).await?;
-            load::hold(&matches, &origins, 5, time).await?;
+            tokio::select! {
+                played = load::hold(&matches, &origins, 5, time) => played?,
+                failed = scheduled => return failed,
+            }
             let after = Usage::of(&services, &database, &way).await?;
             after.print_since(before);
+            for (running, _) in &services {
+                println!("  {:.0} MB of memory at most", peak_memory(running)?);
+            }
             Ok::<_, Fault>(())
         };
         tokio::select! {

@@ -191,6 +191,27 @@ describe("members", () => {
     );
   });
 
+  it("shows who has no access any more, without a way to withdraw it again", async () => {
+    const gone = {
+      ...player,
+      enabled: false,
+      teams: [{ eventId: EVENT_ID, teamId: "t1" }],
+    };
+    serve("Admin", {
+      "GET /api/members": () => ({ items: [owner, gone] }),
+      [`DELETE /api/members/${owner.memberId}`]: () => ({ ...owner, enabled: false }),
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("/members");
+    const row = (await screen.findByText(player.memberId)).closest("tr") as HTMLElement;
+    expect(within(row).getByText("t1")).toBeInTheDocument();
+    expect(within(row).getByText("No access")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Withdraw access" })).toBeNull();
+    // Nobody's access to a cloud goes on where the service says nothing of it.
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw access" }));
+    expect(screen.queryByText("Cloud access goes on for a while")).toBeNull();
+  });
+
   it("shows why the service refused a change", async () => {
     serve("Admin", {
       [`DELETE /api/members/${player.memberId}`]: () =>
@@ -323,12 +344,20 @@ describe("members", () => {
     expect(screen.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("signs out here and at the service", async () => {
-    const network = serve("Admin");
+  it.each([
+    ["signs out here and at the service", 200, "/login"],
+    ["says so when the service may still know the cookie", 503, "/login?sign-in=sign_out_failed"],
+  ])("%s", async (_, status, next) => {
+    const network = serve("Admin", {
+      "POST /api/host/sign-out": () => Response.json({}, { status }),
+    });
+    const assign = vi.fn();
+    vi.stubGlobal("location", { origin, href: `${origin}/members`, hash: "", search: "", assign });
     open("/members");
     await userEvent.click(await screen.findByRole("button", { name: /acme/u }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
-    await waitFor(() => expect(sent(network, "POST", "/api/host/sign-out")).toHaveLength(1));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(next));
+    expect(sent(network, "POST", "/api/host/sign-out")).toHaveLength(1);
   });
 
   it("saves the identity provider and never shows its secret", async () => {
@@ -442,6 +471,37 @@ describe("an event whose participants sign in one by one", () => {
         { eventId: EVENT_ID, perTeam: 1, hours: 72, teamIds: ["t2"], label: "Night shift" },
       ]),
     );
+  });
+
+  it("counts what is still open, and calls what has no name by what identifies it", async () => {
+    const pending = { invitationId: "i1", eventId: EVENT_ID, teamId: "t2", status: "open" };
+    const times = { createdAt: at, expiresAt: later };
+    serve("Operator", {
+      "GET /api/members": () => ({
+        items: [{ ...player, teams: [{ eventId: EVENT_ID, teamId: "t2" }] }],
+      }),
+      "GET /api/invitations": () => ({
+        items: [
+          { ...pending, ...times },
+          { ...pending, ...times, invitationId: "i2", status: "used" },
+          { ...pending, ...times, invitationId: "i3", eventId: "another" },
+        ],
+      }),
+      [`GET /api/events/${EVENT_ID}`]: () => ({
+        ...event,
+        teams: [{ teamId: "t2", internalSlug: "team-beta" }],
+      }),
+      "POST /api/invitations": () =>
+        Response.json({ message: "The service is busy." }, { status: 503 }),
+    });
+    open(`/events/${EVENT_ID}`);
+    await userEvent.click(await screen.findByRole("tab", { name: /^Teams/u }));
+    expect(await screen.findByText("Open invitations: 1")).toBeInTheDocument();
+    expect(screen.getByText("t2")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /All teams/u }));
+    await userEvent.click(await screen.findByRole("option", { name: "team-beta" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create invitations" }));
+    expect(await screen.findByText(/The service is busy/u)).toBeInTheDocument();
   });
 
   it("shows a viewer who plays, and lets them change nothing", async () => {
