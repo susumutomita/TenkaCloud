@@ -56,6 +56,10 @@ impl Server {
                 !results[step].is_null()
             }
             Some("not") => !Self::holds(&condition["cond"], results),
+            Some("and") => {
+                let conditions = condition["conds"].as_array().expect("conditions");
+                conditions.iter().all(|each| Self::holds(each, results))
+            }
             other => panic!("unexpected condition {other:?}"),
         }
     }
@@ -269,11 +273,35 @@ async fn contract(connect: impl Fn() -> Result<Turso>) -> Result<()> {
         ])
         .await;
     assert!(
-        matches!(refused, Err(RemoteFault::Refused(_))),
+        matches!(&refused, Err(RemoteFault::Refused(_, instead)) if instead.is_empty()),
         "{refused:?}"
     );
     let count = ask(organizations, &[]).await.expect("count");
     assert_eq!(count[0][0], params![1_i64]);
+    // With the refusal comes what holds instead, and nothing otherwise.
+    for (own, answered) in [(None, false), (Some(0), true)] {
+        let own = own.map_or(SqlValue::Null, SqlValue::Integer);
+        let write = "UPDATE tenkacloud_organizations SET generation=? RETURNING generation";
+        let write = vec![Statement::new(write, &[own])];
+        let read = vec![
+            Statement::new(organizations, &[]),
+            Statement::new("SELECT 'read'", &[]),
+        ];
+        let found = match remote.batch_or(write, read).await {
+            Ok(rows) => (true, rows),
+            Err(RemoteFault::Refused(_, rows)) => (false, rows),
+            Err(unknown) => return Err(unknown.into()),
+        };
+        let expected = if answered {
+            vec![vec![params![0_i64].to_vec()]]
+        } else {
+            vec![
+                vec![params![1_i64].to_vec()],
+                vec![params!["read"].to_vec()],
+            ]
+        };
+        assert_eq!(found, (answered, expected));
+    }
 
     // Several processes write at once; everything is kept, and larger than any single answer.
     let first = host(connect()?)?;
@@ -383,7 +411,7 @@ async fn only_a_refused_statement_is_final() -> Result<()> {
         let answer = remote.batch(vec![Statement::new("SELECT 1", &[])]).await;
         let found = match &answer {
             Ok(_) => None,
-            Err(RemoteFault::Refused(_)) => Some(true),
+            Err(RemoteFault::Refused(..)) => Some(true),
             Err(RemoteFault::Unknown(_)) => Some(false),
         };
         assert_eq!(found, refused, "case {index}: {answer:?}");

@@ -17,8 +17,9 @@ use tenkacloud_core::error::{Fault, Result};
 use crate::lease::Lease;
 use crate::replica::{Change, Place, Rejected, Replica, fits, outdated};
 
-/// How often a request starts over because others changed the organization first.
-const ATTEMPTS: u64 = 12;
+/// For how long a request starts over because others changed the organization first. Each time one
+/// of the others is done, so only a crowd that keeps growing can hold it up until then.
+const CROWDED_MS: i64 = 10_000;
 
 /// What the rules want done beyond the database, held back until their section is durable.
 #[derive(Default)]
@@ -174,7 +175,7 @@ impl Work {
 /// What is `likely` to write need not find that out first.
 pub async fn serve<'a, T>(
     work: &Work,
-    likely: bool,
+    mut likely: bool,
     make: impl Fn() -> Pin<Box<dyn Future<Output = T> + 'a>>,
 ) -> Result<T> {
     let replica = &work.replica;
@@ -185,7 +186,8 @@ pub async fn serve<'a, T>(
         Ok::<_, Fault>((section, future, woken))
     };
     replica.pull().await?;
-    for attempt in 0..ATTEMPTS {
+    let since = replica.now();
+    loop {
         let mut begun = if likely { None } else { Some(begin(&[])?) };
         if begun
             .as_ref()
@@ -211,10 +213,12 @@ pub async fn serve<'a, T>(
             };
             match committed {
                 Ok(()) => {}
-                Err(Rejected::Outdated) => {
-                    replica.back_off(attempt).await?;
+                // The latest rows are there already, and whoever waits falls behind.
+                Err(Rejected::Outdated) if replica.now() - since < CROWDED_MS => {
+                    likely = true;
                     continue;
                 }
+                Err(Rejected::Outdated) => return Err(outdated()),
                 Err(Rejected::Failed(fault)) => return Err(fault),
             }
         }
@@ -227,7 +231,6 @@ pub async fn serve<'a, T>(
             Poll::Pending => work.follow(future, woken, section.settling).await,
         };
     }
-    Err(outdated())
 }
 
 /// A task that a durable section began. It ends quietly when its work was taken over.

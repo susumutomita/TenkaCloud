@@ -156,24 +156,68 @@ fn concurrent_requests_of_several_hosts_lose_no_update() {
     run(async || {
         let shared = shared().await?;
         prepared(&shared).await?;
-        let hosts = [
-            host(&shared, "acme")?,
-            host(&shared, "acme")?,
-            host(&shared, "acme")?,
-        ];
+        let hosts = (0..20).map(|_| host(&shared, "acme"));
+        let hosts = hosts.collect::<Result<Vec<_>>>()?;
         let raise = "UPDATE host_teams SET score=score+1 WHERE id='a'";
-        let requests = (0..30).map(|index| exec(&hosts[index % 3], raise));
-        let done = join_all(requests).await;
-        let accepted = done.iter().filter(|result| result.is_ok()).count();
-        assert_eq!(score(&hosts[0]).await?, accepted as i64);
-        assert!(accepted >= 25, "{accepted}");
+        let requests = (0..30).map(|index| exec(&hosts[index % 20], raise));
+        // However many they are, one of them gets on each time.
+        assert!(join_all(requests).await.iter().all(Result::is_ok));
+        assert_eq!(score(&hosts[0]).await?, 30);
         // One process orders its own requests, so they never compete with each other.
         let before = shared.batches.get();
         let requests = (0..30).map(|_| exec(&hosts[1], raise));
         assert!(join_all(requests).await.iter().all(Result::is_ok));
         // Each asked for the latest rows, and few commits were enough for all of them.
         assert!(shared.batches.get() - before <= 30 + 4);
-        assert_eq!(score(&hosts[2]).await?, accepted as i64 + 30);
+        assert_eq!(score(&hosts[2]).await?, 30 + 30);
+        Ok(())
+    });
+}
+
+#[test]
+fn who_comes_too_late_hears_with_the_refusal_what_came_first() {
+    run(async || {
+        let shared = shared().await?;
+        let hosts = [prepared(&shared).await?, host(&shared, "acme")?];
+        assert_eq!(score(&hosts[1]).await?, 0);
+        let before = shared.batches.get();
+        let raise = "UPDATE host_teams SET score=score+1 WHERE id='a'";
+        for done in join_all(hosts.iter().map(|host| exec(host, raise))).await {
+            done?;
+        }
+        // Both asked for the latest rows and committed. The one that was refused committed again.
+        assert_eq!(shared.batches.get() - before, 2 + 2 + 1);
+        assert_eq!(score(&hosts[0]).await?, 2);
+        assert_eq!(score(&hosts[1]).await?, 2);
+        Ok(())
+    });
+}
+
+#[test]
+fn who_was_refused_commits_together_with_those_who_waited_meanwhile() {
+    run(async || {
+        let shared = shared().await?;
+        let (many, one) = (prepared(&shared).await?, host(&shared, "acme")?);
+        assert_eq!(score(&one).await?, 0);
+        let before = shared.batches.get();
+        let raise = "UPDATE host_teams SET score=score+1 WHERE id='a'";
+        let requests = [&one, &many, &many, &many, &many].map(|host| exec(host, raise));
+        for done in join_all(requests).await {
+            done?;
+        }
+        // Each asked for the latest rows. Of the first two commits one was refused, and the next
+        // one was for all that were left.
+        assert_eq!(shared.batches.get() - before, 5 + 2 + 1);
+        // Nor does a refused group fall apart.
+        let before = shared.batches.get();
+        let requests =
+            [&many, &one, &many, &many, &many, &many, &one, &one].map(|host| exec(host, raise));
+        for done in join_all(requests).await {
+            done?;
+        }
+        // One alone from each host, then both groups at once, then the one that was refused.
+        assert_eq!(shared.batches.get() - before, 8 + 2 + 2 + 1);
+        assert_eq!(score(&many).await?, 13);
         Ok(())
     });
 }

@@ -5,9 +5,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use async_trait::async_trait;
-use tenkacloud_core::db::{Row, SqlDatabase};
+use tenkacloud_core::db::SqlDatabase;
 use tenkacloud_core::error::Result;
-use tenkacloud_replica::{Remote, RemoteFault, Statement, create_organization};
+use tenkacloud_replica::{Answer, Remote, RemoteFault, Statement, create_organization};
 use tenkacloud_sqlite::LocalDatabase;
 use tokio::task::yield_now;
 
@@ -28,7 +28,11 @@ pub enum Lost {
 
 #[async_trait(?Send)]
 impl Remote for Shared {
-    async fn batch(&self, statements: Vec<Statement>) -> Result<Vec<Vec<Row>>, RemoteFault> {
+    async fn batch_or(
+        &self,
+        statements: Vec<Statement>,
+        otherwise: Vec<Statement>,
+    ) -> Result<Answer, RemoteFault> {
         yield_now().await;
         self.batches.set(self.batches.get() + 1);
         let writes = statements.iter().any(|each| each.sql.starts_with("UPDATE"));
@@ -40,20 +44,26 @@ impl Remote for Shared {
         if lost == Some(Lost::Request) {
             return Err(RemoteFault::Unknown("lost".into()));
         }
-        let refused = |error: &dyn std::fmt::Display| RemoteFault::Refused(error.to_string());
-        self.database
-            .exec("BEGIN")
-            .map_err(|error| refused(&error))?;
-        let answers = statements
-            .iter()
-            .map(|each| self.database.query(&each.sql, &each.values))
-            .collect::<Result<Vec<_>>>();
-        let end = if answers.is_ok() {
-            "COMMIT"
-        } else {
-            "ROLLBACK"
+        let refused =
+            |error: &dyn std::fmt::Display| RemoteFault::Refused(error.to_string(), Answer::new());
+        let transaction = |statements: &[Statement]| {
+            self.database.exec("BEGIN")?;
+            let answers = statements
+                .iter()
+                .map(|each| self.database.query(&each.sql, &each.values))
+                .collect::<Result<Answer>>();
+            let end = if answers.is_ok() {
+                "COMMIT"
+            } else {
+                "ROLLBACK"
+            };
+            self.database.exec(end)?;
+            answers
         };
-        self.database.exec(end).map_err(|error| refused(&error))?;
+        let answers = transaction(&statements).map_err(|error| {
+            let instead = transaction(&otherwise).unwrap_or_default();
+            RemoteFault::Refused(error.to_string(), instead)
+        });
         yield_now().await;
         if let Some(Lost::Overtaken(times)) = lost {
             for _ in 0..times {
@@ -67,7 +77,7 @@ impl Remote for Shared {
         if lost.is_some() {
             return Err(RemoteFault::Unknown("lost".into()));
         }
-        answers.map_err(|error| refused(&error))
+        answers
     }
 }
 

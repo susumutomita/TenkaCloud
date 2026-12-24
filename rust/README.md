@@ -47,3 +47,7 @@ make tenkacloud-acceptance ARGS="--simulator /absolute/path/to/tenkacloud-simula
 download one, and `--docker` starts real exercise containers on this machine.
 `make tenkacloud-workers-acceptance` holds the event on the Workers instead, in Cloudflare's
 local runtime (Linux x64). Neither of them uses AWS, Cloudflare or Turso accounts.
+
+With `ARGS="--load 1800"` it holds events for 100 people at once instead, for 30 minutes in each
+of three sizes, and fails if a request fails, a submission is lost or the answers take too long.
+[What was measured](../docs/architecture/rust-migration-ledger.md#負荷と費用の記録) is recorded.

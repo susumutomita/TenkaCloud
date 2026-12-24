@@ -10,7 +10,7 @@ use tenkacloud_core::fail;
 use tenkacloud_https::message::{Request, Transport, within};
 use url::Url;
 
-use crate::remote::{Remote, RemoteFault, Statement};
+use crate::remote::{Answer, Remote, RemoteFault, Statement};
 
 /// A batch that did not answer until then is asked about again.
 const DEADLINE_MS: u64 = 10_000;
@@ -102,21 +102,35 @@ fn step(sql: &str, values: &[SqlValue], condition: Option<Value>) -> Value {
 }
 
 /// `BEGIN`, every statement as long as the one before it succeeded, `COMMIT`, and `ROLLBACK`
-/// unless that happened.
-fn pipeline(statements: &[Statement]) -> String {
+/// unless that happened. All of it only if the step `cause` succeeded.
+fn transaction(steps: &mut Vec<Value>, statements: &[Statement], cause: Option<usize>) {
     let writes = statements
         .iter()
         .any(|each| !each.sql.starts_with("SELECT"));
     let begin = if writes { "BEGIN IMMEDIATE" } else { "BEGIN" };
-    let after = |step: usize| Some(json!({ "type": "ok", "step": step }));
-    let mut steps = vec![step(begin, &[], None)];
-    for (index, each) in statements.iter().enumerate() {
-        steps.push(step(&each.sql, &each.values, after(index)));
+    let after = |step: usize| json!({ "type": "ok", "step": step });
+    steps.push(step(begin, &[], cause.map(after)));
+    for each in statements {
+        let before = steps.len() - 1;
+        steps.push(step(&each.sql, &each.values, Some(after(before))));
     }
     let commit = steps.len();
-    steps.push(step("COMMIT", &[], after(commit - 1)));
-    let open = json!({ "type": "not", "cond": after(commit) });
+    steps.push(step("COMMIT", &[], Some(after(commit - 1))));
+    let mut open = json!({ "type": "not", "cond": after(commit) });
+    if let Some(cause) = cause {
+        open = json!({ "type": "and", "conds": [after(cause), open] });
+    }
     steps.push(step("ROLLBACK", &[], Some(open)));
+}
+
+/// `otherwise` runs after the `ROLLBACK` of `statements`, if there was one.
+fn pipeline(statements: &[Statement], otherwise: &[Statement]) -> String {
+    let mut steps = Vec::new();
+    transaction(&mut steps, statements, None);
+    if !otherwise.is_empty() {
+        let rollback = steps.len() - 1;
+        transaction(&mut steps, otherwise, Some(rollback));
+    }
     json!({
         "baton": null,
         "requests": [{ "type": "batch", "batch": { "steps": steps } }, { "type": "close" }],
@@ -132,8 +146,24 @@ fn reason(error: &Value) -> String {
     }
 }
 
-/// What the batch of `count` statements led to.
-fn outcome(answer: &[u8], count: usize) -> Result<Vec<Vec<Row>>, RemoteFault> {
+/// The rows of the `count` statements between the steps `begin` and `COMMIT`.
+fn rows(batch: &mut Value, begin: usize, count: usize) -> Result<Answer> {
+    let rows = |step: usize| {
+        let Value::Array(rows) = batch["step_results"][step]["rows"].take() else {
+            fail!("The database sent no rows.");
+        };
+        rows.into_iter()
+            .map(|row| match row {
+                Value::Array(mut values) => values.iter_mut().map(decode).collect(),
+                _ => fail!("The database sent an invalid row."),
+            })
+            .collect::<Result<Vec<Row>>>()
+    };
+    (begin + 1..=begin + count).map(rows).collect()
+}
+
+/// What the batch of `count` statements led to, or the `otherwise` ones after it.
+fn outcome(answer: &[u8], count: usize, otherwise: usize) -> Result<Answer, RemoteFault> {
     let unknown = |reason: String| RemoteFault::Unknown(reason);
     let mut answer: Value =
         serde_json::from_slice(answer).map_err(|error| unknown(error.to_string()))?;
@@ -155,41 +185,35 @@ fn outcome(answer: &[u8], count: usize) -> Result<Vec<Vec<Row>>, RemoteFault> {
         // Whoever cannot begin or commit now may be able to later.
         let own = (1..commit).contains(&failed) && !busy;
         let reason = reason(error);
-        return Err(if own {
-            RemoteFault::Refused(reason)
-        } else {
-            unknown(reason)
-        });
+        if !own {
+            return Err(unknown(reason));
+        }
+        // Without them the caller asks once more, and hears then what is wrong.
+        let instead = rows(&mut batch, commit + 2, otherwise).unwrap_or_default();
+        return Err(RemoteFault::Refused(reason, instead));
     }
-    let rows = |step: usize| {
-        let Value::Array(rows) = batch["step_results"][step]["rows"].take() else {
-            fail!("The database sent no rows.");
-        };
-        rows.into_iter()
-            .map(|row| match row {
-                Value::Array(mut values) => values.iter_mut().map(decode).collect(),
-                _ => fail!("The database sent an invalid row."),
-            })
-            .collect::<Result<Vec<Row>>>()
-    };
-    let rows = (1..commit).map(rows).collect::<Result<Vec<_>>>();
     // Committed, but unreadable: asking again is the only way to know what holds now.
-    rows.map_err(|fault| unknown(fault.to_string()))
+    rows(&mut batch, 0, count).map_err(|fault| unknown(fault.to_string()))
 }
 
 #[async_trait(?Send)]
 impl Remote for Turso {
-    async fn batch(&self, statements: Vec<Statement>) -> Result<Vec<Vec<Row>>, RemoteFault> {
-        let asked = self.ask(pipeline(&statements)).await;
+    async fn batch_or(
+        &self,
+        statements: Vec<Statement>,
+        otherwise: Vec<Statement>,
+    ) -> Result<Answer, RemoteFault> {
+        let refused = |reason: String| Err(RemoteFault::Refused(reason, Answer::new()));
+        let asked = self.ask(pipeline(&statements, &otherwise)).await;
         let (status, body) =
             asked.map_err(|fault: Fault| RemoteFault::Unknown(fault.to_string()))?;
         let Some(body) = body else {
-            return Err(RemoteFault::Refused("The answer is too large.".into()));
+            return refused("The answer is too large.".into());
         };
         match status {
-            200 => outcome(&body, statements.len()),
+            200 => outcome(&body, statements.len(), otherwise.len()),
             // The token or the address is wrong; trying again does not help.
-            400..=407 | 409..=428 => Err(RemoteFault::Refused(format!("HTTP {status}"))),
+            400..=407 | 409..=428 => refused(format!("HTTP {status}")),
             _ => Err(RemoteFault::Unknown(format!("HTTP {status}"))),
         }
     }

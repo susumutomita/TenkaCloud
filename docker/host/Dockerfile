@@ -36,6 +36,8 @@ FROM rust:1.97.0-slim-bookworm@sha256:6d220bf85c74e842a79da63997af8d2e74455c0b88
 WORKDIR /app
 # The image's own toolchain is the pinned one; it needs no other components here.
 ENV RUSTUP_TOOLCHAIN=1.97.0
+# Carries the version that problem packs declare compatibility with.
+COPY package.json ./
 COPY rust ./rust
 COPY scripts/problem-pack/catalog-schema.json ./scripts/problem-pack/
 COPY packages/coordination-plugin-sdk/src ./packages/coordination-plugin-sdk/src

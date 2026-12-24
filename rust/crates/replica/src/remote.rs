@@ -59,10 +59,14 @@ impl Statement {
     }
 }
 
+/// The rows of each statement of a batch.
+pub type Answer = Vec<Vec<Row>>;
+
 #[derive(Debug)]
 pub enum RemoteFault {
-    /// The database refused the batch. Nothing of it was kept.
-    Refused(String),
+    /// The database refused the batch. Nothing of it was kept. With it comes what was to be read
+    /// then, or nothing if that could not be read either.
+    Refused(String, Answer),
     /// No answer: the batch may or may not have been kept.
     Unknown(String),
 }
@@ -70,7 +74,7 @@ pub enum RemoteFault {
 impl From<RemoteFault> for Fault {
     fn from(fault: RemoteFault) -> Self {
         match fault {
-            RemoteFault::Refused(reason) => {
+            RemoteFault::Refused(reason, _) => {
                 Self::internal(format!("The database refused: {reason}"))
             }
             // The reason can name the database; it belongs in the log of the caller only.
@@ -85,8 +89,18 @@ impl From<RemoteFault> for Fault {
 
 #[async_trait(?Send)]
 pub trait Remote {
-    /// Runs every statement in one transaction and answers with the rows of each.
-    async fn batch(&self, statements: Vec<Statement>) -> Result<Vec<Vec<Row>>, RemoteFault>;
+    /// Runs every statement in one transaction and answers with the rows of each. If the database
+    /// refuses that, `otherwise` is read in another one: whoever is refused wants to know what
+    /// holds instead, and asking again would take as long as the refusal did.
+    async fn batch_or(
+        &self,
+        statements: Vec<Statement>,
+        otherwise: Vec<Statement>,
+    ) -> Result<Answer, RemoteFault>;
+
+    async fn batch(&self, statements: Vec<Statement>) -> Result<Answer, RemoteFault> {
+        self.batch_or(statements, Vec::new()).await
+    }
 }
 
 pub(crate) fn schema() -> Vec<Statement> {

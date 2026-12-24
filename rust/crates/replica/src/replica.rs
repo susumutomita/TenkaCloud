@@ -8,12 +8,12 @@ use serde_json::value::RawValue;
 use tenkacloud_core::db::{Row, SqlDatabase, SqlValue, integer, text};
 use tenkacloud_core::error::{Fault, Result, refuse_as};
 use tenkacloud_core::js::hex;
-use tenkacloud_core::platform::{Platform, random_below};
+use tenkacloud_core::platform::Platform;
 use tenkacloud_core::{fail, params};
 use tenkacloud_sqlite::{LocalDatabase, Touched};
 
 use crate::lease::Lease;
-use crate::remote::{CLOSED, HOST_SCHEMA, INCOMPLETE, Remote, RemoteFault, Statement};
+use crate::remote::{Answer, CLOSED, HOST_SCHEMA, INCOMPLETE, Remote, RemoteFault, Statement};
 
 /// How much is asked for at once. A server refuses to answer with more than 10 MB, and one row
 /// can be several MB of a Battle's state.
@@ -33,9 +33,9 @@ pub const SWEEP: usize = 500;
 /// How often a waiting request looks whether it may commit, and how long one that never comes back
 /// can keep the others from it.
 const TURN_MS: u64 = 3;
+/// Whoever looked for so long ago at most still waits. Timers can be late.
+const WAITING_MS: i64 = 4 * TURN_MS as i64;
 const ABANDONED_MS: i64 = 10_000;
-/// By how much each further attempt can wait longer for other processes.
-const BACKOFF_MS: u64 = 10;
 
 pub(crate) type RowId = (Rc<str>, i64);
 
@@ -75,6 +75,14 @@ pub(crate) fn outdated() -> Fault {
     )
 }
 
+/// The last row that somebody knows, in the order of generations.
+type Last = (i64, String, i64);
+
+/// Who knows everything up to `generation` knows this row last.
+fn known_up_to(generation: i64) -> Last {
+    (generation + 1, String::new(), i64::MIN)
+}
+
 /// One answer to what changed.
 struct Part {
     base: i64,
@@ -110,6 +118,8 @@ pub struct Replica {
     /// the generation is what keeps commits apart. Nobody is woken when it ends: where a process
     /// serves requests, none of them may depend on another, which can be dropped at any time.
     committing: Cell<Option<i64>>,
+    /// When somebody last looked for that right in vain.
+    waited: Cell<i64>,
     /// The group that whoever is committing still lets others join.
     gathering: RefCell<Option<Rc<Group>>>,
 }
@@ -118,7 +128,7 @@ pub struct Replica {
 pub(crate) struct Turn<'a> {
     replica: &'a Replica,
     since: i64,
-    /// Others in this process waited for it as well.
+    /// Others in this process wait for it as well.
     contended: bool,
 }
 
@@ -189,6 +199,7 @@ impl Replica {
             reads_closed: Cell::new(false),
             platform,
             committing: Cell::default(),
+            waited: Cell::default(),
             gathering: RefCell::default(),
         })
     }
@@ -204,6 +215,9 @@ impl Replica {
     }
     pub fn generation(&self) -> i64 {
         self.generation.get()
+    }
+    pub(crate) fn now(&self) -> i64 {
+        self.platform.now()
     }
     /// From now on a closed organization can be read as well.
     pub(crate) fn read_closed(&self) {
@@ -231,34 +245,31 @@ impl Replica {
         Ok(())
     }
     pub(crate) async fn commit_turn(&self) -> Turn<'_> {
-        let mut contended = false;
         loop {
-            if let Some(turn) = self.try_turn(contended) {
+            if let Some(turn) = self.try_turn() {
                 return turn;
             }
-            contended = true;
             self.platform.sleep(TURN_MS).await;
         }
     }
-    fn try_turn(&self, contended: bool) -> Option<Turn<'_>> {
+    fn try_turn(&self) -> Option<Turn<'_>> {
         let now = self.platform.now();
         let since = self.committing.get();
-        since
-            .is_none_or(|since| now - since >= ABANDONED_MS)
-            .then(|| {
-                self.committing.set(Some(now));
-                self.gathering.take();
-                Turn {
-                    replica: self,
-                    since: now,
-                    contended,
-                }
-            })
+        if since.is_some_and(|since| now - since < ABANDONED_MS) {
+            self.waited.set(now);
+            return None;
+        }
+        self.committing.set(Some(now));
+        self.gathering.take();
+        Some(Turn {
+            replica: self,
+            since: now,
+            contended: now - self.waited.get() <= WAITING_MS,
+        })
     }
     /// A place in the next commit of requests, or `alone` in one. Until its next `await` nobody
     /// else gets one.
     pub(crate) async fn place(&self, alone: bool) -> Place<'_> {
-        let mut contended = false;
         loop {
             if let Some(group) = &*self.gathering.borrow()
                 && !alone
@@ -266,7 +277,7 @@ impl Replica {
             {
                 return Place::Later(Rc::clone(group));
             }
-            if let Some(turn) = self.try_turn(contended) {
+            if let Some(turn) = self.try_turn() {
                 let group = Rc::new(Group {
                     generation: self.generation(),
                     writer: self.draw_name(),
@@ -279,7 +290,6 @@ impl Replica {
                 }
                 return Place::First(group, turn);
             }
-            contended = true;
             self.platform.sleep(TURN_MS).await;
         }
     }
@@ -290,7 +300,8 @@ impl Replica {
         turn: Turn<'_>,
         lease: Option<&Lease>,
     ) -> Result<(), Rejected> {
-        // Whoever else waited looks again within a turn's time.
+        // Whoever else waits looks again within a turn's time. Alone, a large process would hardly
+        // ever be the first of several to commit, and each time for one request only.
         if turn.contended && lease.is_none() {
             self.platform.sleep(TURN_MS + 1).await;
         }
@@ -324,9 +335,12 @@ impl Replica {
             if let Some(outcome) = &*group.outcome.borrow() {
                 return outcome.clone();
             }
-            if self.platform.now() - group.since >= ABANDONED_MS {
+            let now = self.platform.now();
+            if now - group.since >= ABANDONED_MS {
                 break;
             }
+            // If the group is refused, all of it looks for a turn again.
+            self.waited.set(now);
             self.platform.sleep(TURN_MS).await;
         }
         let changes = self.close(group);
@@ -343,18 +357,6 @@ impl Replica {
         self.platform.random(&mut bytes);
         hex(&bytes)
     }
-    /// Lets others finish before the next attempt, each time for longer. One attempt more is
-    /// enough when only this process was in the way.
-    pub(crate) async fn back_off(&self, attempt: u64) -> Result<()> {
-        if attempt > 0 {
-            let most = u32::try_from(attempt * BACKOFF_MS).unwrap_or(u32::MAX);
-            let pause = random_below(&*self.platform, most);
-            self.platform.sleep(u64::from(pause)).await;
-            self.pull().await?;
-        }
-        Ok(())
-    }
-
     /// Everything committed before this call is in memory afterwards.
     pub async fn pull(&self) -> Result<()> {
         self.refresh().await.map(drop)
@@ -362,25 +364,34 @@ impl Replica {
 
     /// [`Replica::pull`], and who holds the lease.
     async fn refresh(&self) -> Result<String> {
+        self.refresh_from(self.generation(), Answer::new()).await
+    }
+
+    /// [`Replica::refresh`], where `answer` may already say what changed after `since`.
+    async fn refresh_from(&self, since: i64, answer: Answer) -> Result<String> {
+        let mut holder = self.catch_up(since, answer).await?;
         loop {
-            if let Some(holder) = self.catch_up().await? {
+            if let Some(holder) = holder {
                 return Ok(holder);
             }
+            holder = self.catch_up(self.generation(), Answer::new()).await?;
         }
     }
 
     /// None if what this process knew no longer counted.
-    async fn catch_up(&self) -> Result<Option<String>> {
-        let since = self.generation();
+    async fn catch_up(&self, since: i64, mut answer: Answer) -> Result<Option<String>> {
         let mut base = None;
         let mut rows = HashMap::new();
         // Whoever knows nothing yet need not hear of what is gone.
         let mut known = if since == 0 { i64::MAX } else { since };
-        let mut last = (since + 1, String::new(), i64::MIN);
+        let mut last = known_up_to(since);
         // A server only sends answers of a limited size. What changes between two parts gets a
         // later generation and so comes again: after the last part, all of it is as of then.
         let (latest, holder) = loop {
-            let part = self.part(&last, known).await?;
+            if answer.is_empty() {
+                answer = self.remote.batch(self.changed(&last, known)).await?;
+            }
+            let part = self.part(std::mem::take(&mut answer))?;
             if *base.get_or_insert(part.base) != part.base {
                 return Ok(None);
             }
@@ -444,7 +455,7 @@ impl Replica {
 
     /// The rows after `last`, up to about [`PART`] bytes. Deleted ones only count if they were
     /// deleted after `known`.
-    async fn part(&self, last: &(i64, String, i64), known: i64) -> Result<Part> {
+    fn changed(&self, last: &Last, known: i64) -> Vec<Statement> {
         let current = Statement::new(
             "SELECT generation,schema,holder,base FROM tenkacloud_organizations WHERE id=?",
             params![&self.organization],
@@ -461,7 +472,12 @@ impl Replica {
              WHERE until-own<? ORDER BY generation,name,id",
             params![&self.organization, *generation, name, *id, known, PART],
         );
-        let mut answer = self.remote.batch(vec![current, rows]).await?.into_iter();
+        vec![current, rows]
+    }
+
+    /// What the database answered to [`Replica::changed`].
+    fn part(&self, answer: Answer) -> Result<Part> {
+        let mut answer = answer.into_iter();
         let organization = answer.next().unwrap_or_default();
         let Some(organization) = organization.first() else {
             return Err(refuse_as(
@@ -641,21 +657,21 @@ impl Replica {
                     }
                     return Ok(());
                 }
-                Err(RemoteFault::Refused(_))
+                Err(RemoteFault::Refused(..))
                     if reason.is_some() && self.remembered(generation, writer).await? =>
                 {
                     // An attempt whose answer was lost did it, and others have gone on since.
                     self.refresh().await?;
                     return Ok(());
                 }
-                Err(RemoteFault::Refused(refused)) => {
+                Err(RemoteFault::Refused(refused, latest)) => {
                     // The only constraint such a batch can break is that of the generation.
-                    let holder = self.refresh().await?;
+                    let holder = self.refresh_from(generation, latest).await?;
                     let lost = lease.is_some_and(|lease| *lease.holder != *holder);
                     return Err(if lost {
                         Rejected::Failed(outdated())
                     } else if self.generation() == generation {
-                        RemoteFault::Refused(refused).into()
+                        RemoteFault::Refused(refused, Answer::new()).into()
                     } else {
                         Rejected::Outdated
                     });
@@ -735,7 +751,9 @@ impl Replica {
             values.extend_from_slice(params![&self.organization, generation + 1]);
             statements.push(Statement { sql: write, values });
         }
-        self.remote.batch(statements).await.map(drop)
+        // Who comes too late needs what came first.
+        let latest = self.changed(&known_up_to(generation), generation);
+        self.remote.batch_or(statements, latest).await.map(drop)
     }
 
     /// Moves changes computed on older rows onto the current ones, unless others changed the same
