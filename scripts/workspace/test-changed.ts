@@ -25,6 +25,7 @@ export const ROOT_SUITES = {
   scripts: "test:scripts",
   authoring: "test:authoring",
   host: "test:host",
+  keepItCold: "test:keep-it-cold",
 } as const;
 export type RootSuite = keyof typeof ROOT_SUITES;
 
@@ -46,6 +47,7 @@ const PATH_ROUTES: readonly (readonly [RegExp, Route])[] = [
   [/^\.claude\//u, { kind: "none" }],
   [/^(?:scripts\/(?:local-host|lib)|integrations)\//u, { kind: "suite", suite: "host" }],
   [/^scripts\/(?:problem-pack|onboarding)\//u, { kind: "suite", suite: "authoring" }],
+  [/^examples\/keep-it-cold\//u, { kind: "suite", suite: "keepItCold" }],
   [/^(?:scripts|docs|landing|release|\.github|\.vscode)\//u, { kind: "suite", suite: "scripts" }],
   [
     /^(?:[^/]+\.md|biome\.json|eslint\.config\.mjs|eslint-suppressions\.json|knip\.json|\.markdownlint-cli2\.jsonc|\.textlintrc|\.textlintignore|textlint-[a-z-]+\.json|\.jscpd\.json|codecov\.yml)$/u,
@@ -68,11 +70,13 @@ const LINE_COMMENT = /^[ \t]*(?:\/\/.*|\/\*[\s\S]*?\*\/)/gmu;
 
 /**
  * Workspace files that a root suite reads without naming them: tests scan every manifest by
- * directory, and the landing generator builds docs paths from variables.
+ * directory, the landing generator builds docs paths from variables, and the landing build and
+ * the practice release stage the exercise by directory.
  */
 const ALSO_READ_BY: readonly (readonly [RegExp, RootSuite])[] = [
   [/^(?:infrastructure|(?:apps|packages)\/[^/]+)\/package\.json$/u, "scripts"],
   [/^apps\/developer-portal\/(?:src\/app\/developers\/docs|public\/docs)\//u, "scripts"],
+  [/^examples\/keep-it-cold\//u, "scripts"],
 ];
 
 export interface WorkspaceNode {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachSerialDisplay, mountSerialTerminal } from "./serial-display.mjs";
+import { attachSerialDisplay, mountSerialTerminal, withoutStartupMarkers } from "./serial-display.mjs";
 
 test("serial displays fragmented Japanese UTF-8 and clears bootstrap output", () => {
   let push;
@@ -106,4 +106,23 @@ test("direct terminal sends keyboard bytes, receives the guest prompt, and detac
   output(65);
   terminal.stop();
   assert.deepEqual([...detached].sort(), ["data", "frame", "host", "output", "resize", "terminal"]);
+});
+
+test("startup markers never reach the player's transcript", () => {
+  let push;
+  const vm = {
+    add_listener(_, callback) { push = callback; },
+    remove_listener() { push = undefined; },
+  };
+  const display = { value: "", scrollTop: 0, scrollHeight: 0 };
+  const handle = attachSerialDisplay(vm, display, (callback) => callback());
+  const lines = "guest health: 200\r\n\r\nPRACTICE_SIM_RESPONDED\r\nTraining fixtures ready\r\n\r\nPRACTICE_TOOLS_READY\r\n~% ";
+  for (const byte of new TextEncoder().encode(lines)) {
+    push(byte);
+    assert.doesNotMatch(display.value, /PRACTICE_/);
+  }
+  assert.equal(handle.stop(), "guest health: 200\r\nTraining fixtures ready\r\n~% ");
+  assert.equal(handle.stop(), display.value);
+  // Only the boot script's own whole-line markers are removed.
+  assert.equal(withoutStartupMarkers("echo PRACTICE_X\r\n"), "echo PRACTICE_X\r\n");
 });

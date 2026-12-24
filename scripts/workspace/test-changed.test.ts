@@ -64,6 +64,15 @@ describe("planChangedTests routing", () => {
     expect(selected(["docker/host/Dockerfile"])).toEqual({ all: "docker/host/Dockerfile" });
   });
 
+  it("runs the browser exercise's own tests and the scripts that stage it", () => {
+    for (const path of [
+      "examples/keep-it-cold/web/theme.css",
+      "examples/keep-it-cold/practice/guest/main.go",
+    ]) {
+      expect(selected([path])).toEqual({ suites: ["scripts", "keepItCold"], workspaces: [] });
+    }
+  });
+
   it("routes documents, workflows and generated sites to the script suite that reads them", () => {
     for (const path of [
       "README.md",
