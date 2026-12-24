@@ -40,6 +40,7 @@ describe("EventCreateDeployPromptModal", () => {
     expect(screen.getByText("KEY-A")).toBeInTheDocument();
     expect(screen.getByText("KEY-B")).toBeInTheDocument();
     expect(screen.getByText("event_create.login_keys_key")).toBeInTheDocument();
+    expect(screen.queryByText("divisions.agent_keys_header")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "event_create.login_keys_copy_all" }));
     expect(writeText).toHaveBeenCalledWith("team-a\tKEY-A\nteam-b\tKEY-B");
     await screen.findByRole("button", { name: "event_create.login_keys_copied" });
@@ -49,6 +50,32 @@ describe("EventCreateDeployPromptModal", () => {
     await waitFor(() =>
       expect(writeText).toHaveBeenLastCalledWith("https://portal.example.com/login#invite=KEY-A"),
     );
+  });
+
+  it("should hand out agent keys apart from the login keys (#3591)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(
+      <EventCreateDeployPromptModal
+        {...props({
+          teams: [
+            { teamId: "1", internalSlug: "people", teamLoginKey: "KEY-A", division: "human" },
+            {
+              teamId: "2",
+              internalSlug: "bots",
+              teamLoginKey: "KEY-B",
+              division: "ai",
+              agentKey: "AGENT-B",
+            },
+          ],
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "event_create.login_keys_copy_all" }));
+    expect(writeText).toHaveBeenLastCalledWith("people\tKEY-A\nbots\tKEY-B");
+    await screen.findByRole("button", { name: "event_create.login_keys_copied" });
+    fireEvent.click(screen.getByRole("button", { name: "divisions.agent_keys_copy_all" }));
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("bots\tAGENT-B"));
   });
 
   it("should prevent dismissal until clipboard feedback is available", async () => {

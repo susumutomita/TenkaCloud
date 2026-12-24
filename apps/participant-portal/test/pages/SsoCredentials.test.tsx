@@ -468,3 +468,20 @@ describe("SsoCredentialsPage open-console flow", () => {
     await waitFor(() => expect(buttonB).toBeEnabled());
   });
 });
+
+describe("a read-only division key (#3591)", () => {
+  it("should give the reason instead of controls the host refuses", () => {
+    mockTeamView.mockReturnValue({
+      view: {
+        problems: [problem()],
+        division: { division: "ai", actor: "human", readOnly: true },
+      },
+      error: undefined,
+    });
+    renderPage();
+    expect(screen.getByText("division.read_only_header")).toBeInTheDocument();
+    expect(screen.queryByText("sso_credentials.howto_body")).toBeNull();
+    expect(screen.queryByTestId("cli-job-1")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});

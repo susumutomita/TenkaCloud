@@ -97,6 +97,13 @@ describe("TeamRankingPanel (component)", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("should title the ranking with its division (#3591)", () => {
+    const view = render(<TeamRankingPanel teams={[team("a", "Alpha", [])]} division="pair" />);
+    expect(screen.getByText("divisions.ranking_header")).toBeInTheDocument();
+    view.rerender(<TeamRankingPanel teams={[team("a", "Alpha", [])]} />);
+    expect(screen.getByText("team_ranking_panel.header")).toBeInTheDocument();
+  });
+
   it("should render rank badges (1=green / 2-3=blue / 4+=plain), names, scores and last-update", () => {
     const at = "2026-06-01T12:34:00Z";
     render(

@@ -7,6 +7,7 @@ import Input from "@cloudscape-design/components/input";
 import Select, { type SelectProps } from "@cloudscape-design/components/select";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import Table, { type TableProps } from "@cloudscape-design/components/table";
+import { TEAM_DIVISIONS, type TeamDivision } from "@tenkacloud/portal-contracts";
 import { useState } from "react";
 import type { ApiClient } from "../../api/client";
 import type { CompetitorAccountSummary } from "../../api/competitor-accounts-client";
@@ -43,11 +44,18 @@ export interface EventCreateTeamsSectionProps {
   noVerifiedAccounts: boolean;
   apiClient?: ApiClient | null;
   onUpdateTeamRow: (idx: number, patch: Partial<TeamRow>) => void;
+  /** Issue #3591: the event has divisions, so every team needs one. */
+  readonly divisions?: boolean;
 }
 
-function teamSettingsState(validation: TeamValidation, rows: readonly TeamTableItem[]) {
+function teamSettingsState(
+  validation: TeamValidation,
+  rows: readonly TeamTableItem[],
+  divisions: boolean,
+) {
   const simple =
-    validation.providerMode?.kind === "local" || validation.providerMode?.kind === "native";
+    !divisions &&
+    (validation.providerMode?.kind === "local" || validation.providerMode?.kind === "native");
   const invalid = rows.some((row) => !SLUG_RE.test(row.internalSlug));
   return { simple, invalid, initiallyExpanded: !simple || validation.hasDuplicateSlug || invalid };
 }
@@ -62,6 +70,37 @@ function TeamIdError({ invalid }: { invalid: boolean }) {
   );
 }
 
+function divisionColumns(
+  divisions: boolean,
+  t: ReturnType<typeof useT>,
+  onUpdateTeamRow: EventCreateTeamsSectionProps["onUpdateTeamRow"],
+): TableProps.ColumnDefinition<TeamTableItem>[] {
+  if (!divisions) return [];
+  const options = TEAM_DIVISIONS.map((division) => ({
+    value: division,
+    label: t(`divisions.name_${division}`),
+  }));
+  return [
+    {
+      id: "division",
+      header: t("divisions.col_division"),
+      cell: (row) => (
+        <Select
+          data-testid={`team-division-${row.idx}`}
+          ariaLabel={t("divisions.col_division_aria", { row: row.idx + 1 })}
+          selectedOption={options.find((option) => option.value === row.division) ?? null}
+          options={options}
+          placeholder={t("divisions.select_placeholder")}
+          onChange={({ detail }) =>
+            onUpdateTeamRow(row.idx, { division: detail.selectedOption.value as TeamDivision })
+          }
+          expandToViewport
+        />
+      ),
+    },
+  ];
+}
+
 export function EventCreateTeamsSection({
   teamTableItems,
   teamCount,
@@ -71,6 +110,7 @@ export function EventCreateTeamsSection({
   noVerifiedAccounts,
   apiClient,
   onUpdateTeamRow,
+  divisions = false,
 }: EventCreateTeamsSectionProps) {
   const t = useT();
   // Status keyed by internalSlug (not row index) so a resize/reorder can never
@@ -135,6 +175,7 @@ export function EventCreateTeamsSection({
         />
       ),
     },
+    ...divisionColumns(divisions, t, onUpdateTeamRow),
   ];
   if (showAwsAccount) {
     columns.push({
@@ -273,7 +314,7 @@ export function EventCreateTeamsSection({
   let descriptionKey = "event_create.teams_description";
   if (providerMode?.kind === "local") descriptionKey = "event_create.teams_description_local";
   if (providerMode?.kind === "native") descriptionKey = "event_create.teams_description_native";
-  const teamSettings = teamSettingsState(teamValidation, teamTableItems);
+  const teamSettings = teamSettingsState(teamValidation, teamTableItems, divisions);
   return (
     <Container
       header={

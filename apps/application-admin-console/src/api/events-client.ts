@@ -1,3 +1,4 @@
+import type { EventDivisions, RecoveryJudgement, TeamDivision } from "@tenkacloud/portal-contracts";
 import type { ApiClient } from "./client-contract";
 
 export const EVENT_ID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -45,6 +46,8 @@ export interface EventSummary {
    * 順位非公開、 未設定=default 30 分。 PATCH /events/:eventId/schedule で更新可能。
    */
   scoreboardFreezeMinutes?: number;
+  /** Issue #3591 (local competition host only): fixed when the event is created. */
+  readonly divisions?: EventDivisions;
 }
 
 export interface EventListResponse {
@@ -61,6 +64,13 @@ export interface TeamSummary {
   awsAccountId?: string;
   /** Admin/Operator の明示的な detail expansion でのみ返る。 */
   teamLoginKey?: string;
+  /** Issue #3591: AI エージェントを使える部門のチームだけが持つ、もう 1 つのキー。 */
+  readonly agentKey?: string;
+  readonly division?: TeamDivision;
+  /** AI のみの部門が、開始前の 1 回だけの指示を送った時刻。 */
+  readonly instructionSentAt?: string;
+  /** Host の観測から決めた復旧の判定と、その根拠になった分ごとの観測。 */
+  readonly recovery?: readonly RecoveryJudgement[];
 }
 
 export type EventDeploymentStatus =
@@ -190,6 +200,8 @@ export interface CreateEventTeamInput {
   awsAccountId?: string;
   /** #2563: provider credential teamSlug for non-AWS single-provider events. */
   nonAwsCredentialTeamSlug?: string;
+  /** Required for every team when the event has divisions; refused otherwise. */
+  readonly division?: TeamDivision;
 }
 
 export interface CreateEventRequest {
@@ -199,6 +211,8 @@ export interface CreateEventRequest {
     readonly riskVersion: "hosting-account-self-test-v1";
   };
   name: string;
+  /** Issue #3591 (local competition host only). */
+  readonly divisions?: EventDivisions;
   teams: readonly CreateEventTeamInput[];
   problems: readonly EventProblemTarget[];
 }
@@ -212,6 +226,8 @@ export interface CreateEventResponse {
     teamId: string;
     internalSlug: string;
     teamLoginKey: string;
+    readonly division?: TeamDivision;
+    readonly agentKey?: string;
   }[];
   problems: readonly EventProblemTarget[];
   /**
@@ -288,6 +304,8 @@ export interface RotateTeamLoginKeyResponse {
   readonly kind: "ok";
   readonly teamId: string;
   readonly teamLoginKey: string;
+  /** Rotated together with the login key, for a team whose division has an AI agent. */
+  readonly agentKey?: string;
   readonly rotatedAt: string;
 }
 

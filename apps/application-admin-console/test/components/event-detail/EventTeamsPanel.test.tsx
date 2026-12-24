@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ApiClient } from "../../../src/api/client-contract";
 import type { EventDetail } from "../../../src/api/events-client";
 import { EventTeamsPanel } from "../../../src/components/event-detail/EventTeamsPanel";
 
@@ -91,6 +92,64 @@ describe("EventTeamsPanel", () => {
     await screen.findByRole("button", { name: "event_detail.rotate_key_copied" });
     fireEvent.click(screen.getByRole("button", { name: "event_detail.rotate_key_done" }));
     await waitFor(() => expect(screen.getByText("NEW-ONE-TIME-KEY")).toBeInTheDocument());
+  });
+
+  it("should keep the agent key apart from the login key and rotate both (#3591)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    mocks.rotateTeamLoginKey.mockResolvedValue({
+      kind: "ok",
+      teamId: "team-1",
+      teamLoginKey: "NEW-LOGIN",
+      agentKey: "NEW-AGENT",
+      rotatedAt: "2026-11-03T00:00:00.000Z",
+    });
+    const divided: EventDetail = {
+      ...detail([
+        {
+          teamId: "team-1",
+          internalSlug: "bots",
+          division: "ai",
+          teamLoginKey: "LOGIN",
+          agentKey: "AGENT",
+        },
+        { teamId: "team-2", internalSlug: "people", division: "human", teamLoginKey: "HUMAN" },
+      ]),
+      eventId: "event-1",
+      divisions: { agentModel: "shared model", agentBudget: "10 USD" },
+    };
+    const unused = vi.fn();
+    const apiClient: ApiClient = {
+      get: unused,
+      post: unused,
+      put: unused,
+      patch: unused,
+      del: unused,
+      delJson: unused,
+    };
+    const view = render(<EventTeamsPanel detail={divided} t={t} />);
+    // Somebody who may not manage the event sees neither key.
+    expect(screen.queryByText("AGENT")).not.toBeInTheDocument();
+    view.rerender(<EventTeamsPanel detail={divided} apiClient={apiClient} canMutateTenant t={t} />);
+    expect(screen.getByText("divisions.name_ai")).toBeInTheDocument();
+    expect(screen.getByText("divisions.name_human")).toBeInTheDocument();
+    expect(screen.getByText("AGENT")).toBeInTheDocument();
+    expect(screen.getByText("divisions.agent_key_none")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "event_detail.rotate_key_action" })[0] as Element,
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent("divisions.rotate_both");
+    fireEvent.click(screen.getByRole("button", { name: "event_detail.rotate_key_confirm" }));
+    await waitFor(() => expect(screen.getAllByText("NEW-AGENT")).toHaveLength(2));
+    expect(screen.queryByText("AGENT")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "event_detail.rotate_key_copy" }));
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("NEW-LOGIN"));
+    const copyAgentKey = screen
+      .getAllByRole("button", { name: "divisions.agent_key_copy" })
+      .at(-1) as Element;
+    fireEvent.click(copyAgentKey);
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("NEW-AGENT"));
   });
 
   it("should show a safe error when key rotation fails", async () => {

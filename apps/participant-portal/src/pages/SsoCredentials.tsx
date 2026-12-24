@@ -9,6 +9,7 @@ import type { ParticipantProblemView } from "../api/portal-client";
 import { useAuth } from "../auth/AuthProvider";
 import { useTeamView } from "../auth/TeamViewProvider";
 import { CliCredentialsPanel } from "../components/CliCredentialsPanel";
+import { DivisionReadOnlyNotice } from "../components/DivisionPanel";
 import { useConsoleAccess } from "../components/useConsoleAccess";
 import type { AppConfig } from "../config";
 import { useIsMock } from "../config-context";
@@ -56,7 +57,11 @@ export function SsoCredentialsPage({ config }: { config: AppConfig }) {
   const sessionToken = auth.session?.sessionToken ?? null;
   const { view, error } = useTeamView();
   const isMock = useIsMock();
-  const accessProblems = view?.problems.filter((problem) => problemProvider(problem) !== "native");
+  // Issue #3591: 閲覧だけのキーには環境へのアクセスが発行されない。理由だけを出す。
+  const readOnly = view?.division?.readOnly === true;
+  const accessProblems = readOnly
+    ? undefined
+    : view?.problems.filter((problem) => problemProvider(problem) !== "native");
   const { openConsole, pending, error: openError, dismissError } = useConsoleAccess(config);
 
   return (
@@ -85,9 +90,13 @@ export function SsoCredentialsPage({ config }: { config: AppConfig }) {
         </Alert>
       )}
 
-      <Alert type="info" header={t("sso_credentials.howto_header")}>
-        <Box variant="p">{t("sso_credentials.howto_body")}</Box>
-      </Alert>
+      {readOnly ? (
+        <DivisionReadOnlyNotice division={view.division} />
+      ) : (
+        <Alert type="info" header={t("sso_credentials.howto_header")}>
+          <Box variant="p">{t("sso_credentials.howto_body")}</Box>
+        </Alert>
+      )}
 
       {!isMock && !view && !error && <Box>{t("app.loading")}</Box>}
 

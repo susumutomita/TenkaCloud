@@ -17,6 +17,9 @@
  * 本契約のどの型にも現れない。 field を足すときは「競技者に見せてよいか」 を必ず確認する。
  */
 
+import type { TeamDivision, TeamDivisionView } from "./divisions.js";
+
+export * from "./divisions.js";
 // Issue #2696 / #2707: LP デモポータルのオンボーディングドリル (意図的公開のチェック
 // ポイントコード。 上の回答秘匿の不変条件の例外ではなく、 競技 flag ではない教材用契約)。
 export * from "./lite-drill.js";
@@ -471,6 +474,8 @@ export interface ParticipantTeamView {
    * (unlock 後の再取得で埋まる)。
    */
   readonly progression?: ParticipantProgressionView;
+  /** Issue #3591: 部門を分けた大会 (ローカル開催のみ) でだけ入る。 */
+  readonly division?: TeamDivisionView;
 }
 
 /**
@@ -519,9 +524,19 @@ export interface LeaderboardEntry {
   readonly isMyTeam: boolean;
 }
 
+/** Issue #3591: 自分のチームとは別の部門の順位表。 順位は部門の中だけで付ける。 */
+export interface DivisionLeaderboard {
+  readonly division: TeamDivision;
+  readonly entries: readonly LeaderboardEntry[];
+}
+
 export interface LeaderboardResponse {
   readonly eventId: string;
+  /** 部門を分けた大会では、 自分の部門のチームだけを含む。 */
   readonly entries: readonly LeaderboardEntry[];
+  /** `entries` の部門。 部門を分けた大会でだけ入る。 */
+  readonly division?: TeamDivision;
+  readonly otherDivisions?: readonly DivisionLeaderboard[];
   /**
    * Issue #1038 P1 #9: scoreboard freeze (= 終了 30 分前から最終結果まで順位非公開)。
    * true なら frontend は entries を隠して「凍結中」 メッセージを表示する (= 終盤の

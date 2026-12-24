@@ -10,6 +10,7 @@
  */
 
 import { createI18n, difficultyMessages } from "@tenkacloud/web-kit";
+import { divisionLocaleMessages } from "./division-locales";
 import en from "./locales/en.json";
 import ja from "./locales/ja.json";
 import { resultCardLocaleMessages } from "./result-card-locales";
@@ -23,12 +24,14 @@ const dictionaries = {
     quests: { ...ja.quests, ...difficultyMessages.ja },
     problem_detail: { ...ja.problem_detail, ...difficultyMessages.ja },
     result_card: resultCardLocaleMessages.ja,
+    division: divisionLocaleMessages.ja,
   },
   en: {
     ...en,
     quests: { ...en.quests, ...difficultyMessages.en },
     problem_detail: { ...en.problem_detail, ...difficultyMessages.en },
     result_card: resultCardLocaleMessages.en,
+    division: divisionLocaleMessages.en,
   },
 };
 

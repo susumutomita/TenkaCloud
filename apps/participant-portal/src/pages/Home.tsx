@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
 import { useTeamView } from "../auth/TeamViewProvider";
+import { DivisionPanel } from "../components/DivisionPanel";
 import { NextActionHero } from "../components/NextActionHero";
 import { ScoreTimelineChart } from "../components/ScoreTimelineChart";
 import type { AppConfig } from "../config";
@@ -42,7 +43,7 @@ export function HomePage({ config }: { config: AppConfig }) {
   const t = useT();
   const navigate = useNavigate();
   // Polling は ShellLayout の TeamViewProvider で一括管理される (TopNav も同じデータを共有)。
-  const { view, error, leaderboard } = useTeamView();
+  const { view, error, leaderboard, refreshAfterMutation } = useTeamView();
 
   const teamNameRaw = view?.team.teamName ?? auth.session?.teamName ?? "(unknown)";
   const teamName = truncateTeamName(teamNameRaw);
@@ -90,6 +91,15 @@ export function HomePage({ config }: { config: AppConfig }) {
         leaderboard={leaderboard}
         preferredNextProblemId={courseNext?.problemId}
       />
+
+      {view?.division && sessionToken && (
+        <DivisionPanel
+          view={view}
+          apiBaseUrl={config.apiBaseUrl}
+          sessionToken={sessionToken}
+          onChanged={refreshAfterMutation}
+        />
+      )}
 
       {view && <TeamScorePanel view={view} leaderboard={leaderboard} />}
 

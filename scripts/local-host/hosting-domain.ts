@@ -3,7 +3,11 @@ import {
   type EventArchiveCommandPort,
 } from "../../packages/portal-contracts/src/event-archive-command";
 import type { EventQueryPort } from "../../packages/portal-contracts/src/event-queries";
-import type { PortalSessionResponse } from "../../packages/portal-contracts/src/index";
+import type {
+  LeaderboardEntry,
+  LeaderboardResponse,
+  PortalSessionResponse,
+} from "../../packages/portal-contracts/src/index";
 import {
   type ScoringLockCommandPort,
   scoringLockDecision,
@@ -20,6 +24,15 @@ import { type ContainerLimits, DEFAULT_CONTAINER_LIMITS } from "./container-budg
 import { LocalCoordination } from "./coordination";
 import { assertCoordinationRoster } from "./coordination-roster";
 import { LocalDisruptions } from "./disruptions";
+import {
+  DIVISION_PATH,
+  eventDivisions,
+  LocalDivisions,
+  type ParticipantIdentity,
+  splitByDivision,
+  supportsDivisions,
+  teamDivision,
+} from "./divisions";
 import type { DockerDefinition } from "./docker-catalog";
 import {
   formatGatewayPorts,
@@ -260,6 +273,7 @@ export class HostingDomain {
   private readonly coordination: LocalCoordination = new LocalCoordination(this);
   readonly progression: HostProgression;
   readonly disruptions: LocalDisruptions;
+  readonly divisions: LocalDivisions;
   readonly internetAccess: LocalInternetAccess;
   private readonly tasks = new Set<Promise<void>>();
   private readonly busyEvents = new Map<string, "prepare" | "delete">();
@@ -339,6 +353,7 @@ export class HostingDomain {
     this.terminals = new HostTerminals(this);
     this.progression = new HostProgression(store, now);
     this.disruptions = new LocalDisruptions(this);
+    this.divisions = new LocalDivisions(store, now);
     this.uptime = new LocalUptime(
       store,
       now,
@@ -401,7 +416,13 @@ export class HostingDomain {
                 : {}),
             }
           : {}),
-        ...(query.get("withTeamLoginKeys") === "true" ? { teamLoginKey: team.loginKey } : {}),
+        ...(query.get("withTeamLoginKeys") === "true"
+          ? {
+              teamLoginKey: team.loginKey,
+              ...(team.agentKey ? { agentKey: team.agentKey } : {}),
+            }
+          : {}),
+        ...this.divisions.organizerView(event, team),
       })),
       problems: event.problems.map((problem) => ({
         problemId: problem.problemId,
@@ -552,6 +573,7 @@ export class HostingDomain {
           problemId: problem.problemId,
           name: problem.name,
           runtime: problem.runtime ?? "docker",
+          ...(supportsDivisions(problem) ? { supportsDivisions: true } : {}),
           ...(problem.organizerContent ? { content: problem.organizerContent } : {}),
         })),
       });
@@ -845,6 +867,7 @@ export class HostingDomain {
       throw new HostError(400, "Duplicate problem.");
     const demand = this.engine.supportsOnDemand === true;
     this.validateScoringAuthority(body.scoringAuthority, problems, body.progressionGate);
+    const divisions = eventDivisions(body.divisions, problems);
     if (body.teams.length * problems.length > (demand ? MAX_EVENT_JOBS : MAX_JOBS))
       throw new HostError(
         422,
@@ -865,6 +888,7 @@ export class HostingDomain {
         throw new HostError(400, "Use lowercase letters, digits and hyphens for team slugs.");
       const aws = needsAws ? this.awsTarget(object(value), internalSlug) : undefined;
       return {
+        ...teamDivision(object(value).division, divisions),
         ...(aws ? { aws } : {}),
         teamId: id(timestamp),
         eventId,
@@ -891,6 +915,7 @@ export class HostingDomain {
       problems,
       ...(demand ? { containerMode: "on-demand" as const } : {}),
       ...(body.scoringAuthority === "ctfd" ? { scoringAuthority: "ctfd" as const } : {}),
+      ...(divisions ? { divisions } : {}),
     };
     this.store.transaction(() => {
       this.store.putEvent(event);
@@ -908,6 +933,8 @@ export class HostingDomain {
           teamId: team.teamId,
           internalSlug: team.internalSlug,
           teamLoginKey: team.loginKey,
+          ...(team.division ? { division: team.division } : {}),
+          ...(team.agentKey ? { agentKey: team.agentKey } : {}),
           ...(team.aws
             ? {
                 awsAccountId: team.aws.accountId,
@@ -1165,11 +1192,13 @@ export class HostingDomain {
     const team = this.store.team(teamId);
     if (team.eventId !== event.eventId) throw new HostError(404, "Team not found in this event.");
     team.loginKey = randomToken();
+    if (team.agentKey) team.agentKey = randomToken();
     this.store.putTeam(team);
     return ok({
       kind: "ok",
       teamId: team.teamId,
       teamLoginKey: team.loginKey,
+      ...(team.agentKey ? { agentKey: team.agentKey } : {}),
       rotatedAt: new Date(this.now()).toISOString(),
     });
   }
@@ -1683,7 +1712,9 @@ export class HostingDomain {
     this.store.transaction(() => {
       this.coordination.settle(event);
       event.status = "TEARDOWN";
-      if (event.startsAt) event.endsAt ??= new Date(this.now()).toISOString();
+      // Play stops here even when it was scheduled to go on, so nothing later counts as a gap.
+      if (event.startsAt && !(event.endsAt && Date.parse(event.endsAt) <= this.now()))
+        event.endsAt = new Date(this.now()).toISOString();
       this.saveEvent(event);
       for (const job of jobs) {
         if (job.status === "DELETED") continue;
@@ -1964,20 +1995,28 @@ export class HostingDomain {
   async participant(request: ApiRequest): Promise<ApiResponse> {
     if (request.path.startsWith("/portal/registration/"))
       throw new HostError(404, "Unknown participant endpoint.");
-    const team = this.authenticateParticipant(request);
+    const identity = this.authenticateParticipant(request);
     if (isPortalSessionExchange(request)) {
-      const session: PortalSessionResponse = this.portalSessions.seal(team.loginKey, this.now());
+      // Sealing the key that signed in keeps the team's two credentials apart afterwards.
+      const session: PortalSessionResponse = this.portalSessions.seal(request.token, this.now());
       return ok(session);
     }
-    return this.participantAs(team, { ...request, token: team.loginKey });
+    return this.participantAs(identity, { ...request, token: identity.team.loginKey });
   }
   /**
    * Issue #3529: the browser sends the long-lived login key only to the exchange. Every other
    * request carries the sealed session token, which is opened here and nowhere else; the handlers
    * behind this point keep comparing the login key, so rotating it revokes issued tokens at once.
+   *
+   * Issue #3591: which key was sealed says whether a person or the team's AI agent is calling, and
+   * the division's rules are applied here too, so every caller of this method gets both checks.
    */
-  authenticateParticipant(request: ApiRequest): Team {
-    if (isPortalSessionExchange(request)) return this.store.authenticateTeam(request.token);
+  authenticateParticipant(request: ApiRequest): ParticipantIdentity {
+    if (isPortalSessionExchange(request)) {
+      const { team, actor } = this.store.authenticateActor(request.token);
+      this.divisions.assertSignIn(team, actor, request.body);
+      return { team, actor, readOnly: true };
+    }
     const session = this.portalSessions.open(request.token, this.now());
     if (session.status === "expired")
       throw new HostError(
@@ -1987,9 +2026,15 @@ export class HostingDomain {
       );
     if (session.status === "invalid")
       throw new HostError(401, "Invalid participant session. Sign in with your team login key.");
-    return this.store.authenticateTeam(session.loginKey);
+    const { team, actor } = this.store.authenticateActor(session.loginKey);
+    return this.divisions.admit(team, actor, request);
   }
-  private async participantAs(team: Team, request: ApiRequest): Promise<ApiResponse> {
+  private async participantAs(
+    identity: ParticipantIdentity,
+    request: ApiRequest,
+  ): Promise<ApiResponse> {
+    const { team } = identity;
+    if (request.path.startsWith(DIVISION_PATH)) return this.divisions.route(identity, request);
     if (request.path === "/portal/me/public-web/logout" && request.method === "POST") {
       this.publicWebRevoke?.(team.teamId);
       return ok({ revoked: true });
@@ -2000,9 +2045,13 @@ export class HostingDomain {
       return this.issuePublicWeb(request, team);
     if (/^\/portal\/me\/problems\/[a-z0-9][a-z0-9-]{0,127}\/network$/u.test(request.path))
       return this.participantNetwork(request);
-    return this.dispatchParticipant(request, team);
+    return this.dispatchParticipant(request, identity);
   }
-  private async dispatchParticipant(request: ApiRequest, team: Team): Promise<ApiResponse> {
+  private async dispatchParticipant(
+    request: ApiRequest,
+    identity: ParticipantIdentity,
+  ): Promise<ApiResponse> {
+    const { team } = identity;
     if (/^\/portal\/me\/problems\/[^/]+\/evaluate$/u.test(request.path))
       return this.queue.run(team.eventId, () => this.evaluateParticipant(request));
     if (/^\/portal\/me\/problems\/[^/]+\/container\//u.test(request.path))
@@ -2023,9 +2072,9 @@ export class HostingDomain {
       request.method === "GET" ? AWS_ACCESS_ROUTES.get(request.path) : undefined;
     if (awsAccessKind) return this.awsAccess(request, awsAccessKind);
     if (request.method === "GET")
-      return this.queue.run(team.eventId, () => this.readParticipant(request));
+      return this.queue.run(team.eventId, () => this.readParticipant(request, identity));
     if (request.method === "PATCH" && request.path === "/portal/me")
-      return this.queue.run(team.eventId, () => this.renameParticipant(request));
+      return this.queue.run(team.eventId, () => this.renameParticipant(request, identity));
     if (request.method !== "POST") throw new HostError(404, "Unknown participant endpoint.");
     return this.submitParticipant(request, team);
   }
@@ -2351,19 +2400,25 @@ export class HostingDomain {
       : { problemId: String(body.problemId) };
     return this.queue.run(team.eventId, () => this.score(request, body, action));
   }
-  private async renameParticipant(request: ApiRequest): Promise<ApiResponse> {
+  private async renameParticipant(
+    request: ApiRequest,
+    identity: ParticipantIdentity,
+  ): Promise<ApiResponse> {
     const latest = this.store.authenticateTeam(request.token);
     latest.displayName = text(object(request.body).teamName, "teamName", 80);
     this.store.putTeam(latest);
-    return ok(await this.teamView(this.context(latest)));
+    return ok(await this.teamView(this.context(latest), identity));
   }
-  private readParticipant(request: ApiRequest): Promise<ApiResponse> {
+  private readParticipant(
+    request: ApiRequest,
+    identity: ParticipantIdentity,
+  ): Promise<ApiResponse> {
     const team = this.store.authenticateTeam(request.token);
     this.coordination.advance(this.currentEvent(team.eventId));
     const context = this.context(this.store.team(team.teamId));
     if (request.path === "/portal/me/deploy-logs")
       return this.participantDeploymentLogs(context, request.query);
-    return this.participantRead(context, request.path);
+    return this.participantRead(context, identity, request.path);
   }
   private async participantDeploymentLogs(
     context: Context,
@@ -2475,14 +2530,18 @@ export class HostingDomain {
     });
     return ok(responseBody, result.status);
   }
-  private async participantRead(context: Context, path: string): Promise<ApiResponse> {
+  private async participantRead(
+    context: Context,
+    identity: ParticipantIdentity,
+    path: string,
+  ): Promise<ApiResponse> {
     const problem = /^\/portal\/me\/problems\/([a-z0-9][a-z0-9-]{0,127})(\/state)?$/u.exec(path);
     // One problem's view mints only that problem's exercise handoff, not every running one's;
     // its `/state` variant mints none, for checks that only need readiness.
-    if (problem) return ok(await this.teamView(context, problem[1], !problem[2]));
+    if (problem) return ok(await this.teamView(context, identity, problem[1], !problem[2]));
     switch (path) {
       case "/portal/me":
-        return ok(await this.teamView(context));
+        return ok(await this.teamView(context, identity));
       case "/portal/me/score-events":
         // Newest first, like the cloud endpoint.
         return ok({ entries: context.team.scoreEvents.slice(0, 100) });
@@ -2502,26 +2561,39 @@ export class HostingDomain {
   /** Oldest first per team, teams by cumulative score: the shape the timeline chart consumes. */
   private leaderboardScoreEvents(context: Context) {
     const cutoff = this.freezeCutoff(context.event);
-    const teams = this.store.teams(context.event.eventId).map((team) => {
-      const events = [...team.scoreEvents]
-        .reverse()
-        .filter((event) => cutoff === null || Date.parse(event.occurredAt) < cutoff);
-      const timeline = projectedTimeline(context.event, events);
-      const projected = projectedScore(context.event, events);
-      return {
-        teamId: team.teamId,
-        teamName: team.displayName,
-        isMyTeam: team.teamId === context.team.teamId,
-        events: events.map((entry, index) => ({ ...entry, projectedTotal: timeline[index] })),
-        total: projected.total,
-      };
-    });
-    teams.sort(
-      (left, right) => right.total - left.total || left.teamName.localeCompare(right.teamName),
-    );
+    const timelines = (members: readonly Team[]) => {
+      const teams = members.map((team) => {
+        const events = [...team.scoreEvents]
+          .reverse()
+          .filter((event) => cutoff === null || Date.parse(event.occurredAt) < cutoff);
+        const timeline = projectedTimeline(context.event, events);
+        const projected = projectedScore(context.event, events);
+        return {
+          teamId: team.teamId,
+          teamName: team.displayName,
+          isMyTeam: team.teamId === context.team.teamId,
+          events: events.map((entry, index) => ({ ...entry, projectedTotal: timeline[index] })),
+          total: projected.total,
+        };
+      });
+      teams.sort(
+        (left, right) => right.total - left.total || left.teamName.localeCompare(right.teamName),
+      );
+      return teams.map(({ total: _total, ...team }) => team);
+    };
+    const { own, others } = splitByDivision(context.team, this.store.teams(context.event.eventId));
     return {
       eventId: context.event.eventId,
-      teams: teams.map(({ total: _total, ...team }) => team),
+      teams: timelines(own),
+      ...(context.team.division
+        ? {
+            division: context.team.division,
+            otherDivisions: others.map(({ division, teams }) => ({
+              division,
+              teams: timelines(teams),
+            })),
+          }
+        : {}),
     };
   }
   private freezeCutoff(event: HostedEvent): number | null {
@@ -2530,10 +2602,32 @@ export class HostingDomain {
     const cutoff = Date.parse(event.endsAt) - event.scoreboardFreezeMinutes * 60_000;
     return this.now() >= cutoff ? cutoff : null;
   }
-  private leaderboard(context: Context) {
+  private leaderboard(context: Context): LeaderboardResponse {
     const cutoff = this.freezeCutoff(context.event);
-    const entries = this.store
-      .teams(context.event.eventId)
+    const { own, others } = splitByDivision(context.team, this.store.teams(context.event.eventId));
+    return {
+      eventId: context.event.eventId,
+      scoreboardFrozen: cutoff !== null,
+      // The portal's countdown, freeze-end timestamp and final/live result labels read this.
+      ...(context.event.endsAt ? { endsAt: context.event.endsAt } : {}),
+      entries: this.rankedTeams(context, own, cutoff),
+      ...(context.team.division
+        ? {
+            division: context.team.division,
+            otherDivisions: others.map(({ division, teams }) => ({
+              division,
+              entries: this.rankedTeams(context, teams, cutoff),
+            })),
+          }
+        : {}),
+    };
+  }
+  private rankedTeams(
+    context: Context,
+    teams: readonly Team[],
+    cutoff: number | null,
+  ): LeaderboardEntry[] {
+    const entries = teams
       .map((team) => {
         const historical = team.scoreEvents.filter(
           (event) => cutoff !== null && Date.parse(event.occurredAt) < cutoff,
@@ -2552,19 +2646,14 @@ export class HostingDomain {
       })
       .sort((left, right) => right.score - left.score || left.teamId.localeCompare(right.teamId));
     let rank = 1;
-    return {
-      eventId: context.event.eventId,
-      scoreboardFrozen: cutoff !== null,
-      // The portal's countdown, freeze-end timestamp and final/live result labels read this.
-      ...(context.event.endsAt ? { endsAt: context.event.endsAt } : {}),
-      entries: entries.map((entry, index) => {
-        if (index > 0 && entry.score !== entries[index - 1]?.score) rank = index + 1;
-        return { ...entry, rank };
-      }),
-    };
+    return entries.map((entry, index) => {
+      if (index > 0 && entry.score !== entries[index - 1]?.score) rank = index + 1;
+      return { ...entry, rank };
+    });
   }
   private async teamView(
     context: Context,
+    identity: ParticipantIdentity,
     onlyProblemId?: string,
     withLinks = true,
   ): Promise<Record<string, unknown>> {
@@ -2594,15 +2683,18 @@ export class HostingDomain {
           eventGate.kind,
           ended,
           projected.byProblem,
-          withLinks,
+          // A link or a stack output is access, and a read-only credential has none.
+          withLinks && !identity.readOnly,
         ),
       ),
     );
     const latest = this.context(this.store.team(context.team.teamId));
     const progression = this.progression.view(latest.team);
+    const division = this.divisions.view(identity);
     return {
       ...result,
       progression,
+      ...(division ? { division } : {}),
       team: {
         teamId: context.team.teamId,
         eventId: context.event.eventId,

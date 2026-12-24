@@ -1,4 +1,4 @@
-import type { PortalSessionResponse } from "@tenkacloud/portal-contracts";
+import type { PortalSessionResponse, TeamDivisionView } from "@tenkacloud/portal-contracts";
 import { portalFetch } from "./fetch";
 import type { ParticipantTeamView, ScoreEventsResponse } from "./types";
 
@@ -7,6 +7,7 @@ import type { ParticipantTeamView, ScoreEventsResponse } from "./types";
  *   - createPortalSession: チームログインキーを期限付きの session token に交換
  *   - getPortalMe: team + N 問題の集約 view
  *   - updateTeamName: 表示用 team 名を patch
+ *   - sendDivisionInstruction: AI のみの部門が開始前に 1 回だけ出す指示
  *   - getScoreEvents: 自チームのスコア変動履歴 (時系列降順)
  *
  * 「自チーム全体」 の cross-cut 系を team モジュールに集約。 個別 problem に閉じた
@@ -55,6 +56,23 @@ export async function updateTeamName(
     throwOn400: true,
     signal,
   })) as ParticipantTeamView;
+}
+
+/**
+ * Issue #3591: `POST /portal/me/division/instruction`。受け付けるのは開始前の 1 回だけで、
+ * 送信済み・開始後は 409 (`PortalValidationError`) になる。
+ */
+export async function sendDivisionInstruction(
+  apiBaseUrl: string,
+  sessionToken: string,
+  text: string,
+): Promise<TeamDivisionView> {
+  return (await portalFetch<TeamDivisionView>(
+    apiBaseUrl,
+    "portal/me/division/instruction",
+    sessionToken,
+    { method: "POST", body: { text }, throwOn400: true, throwOn409: true },
+  )) as TeamDivisionView;
 }
 
 /**

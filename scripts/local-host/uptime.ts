@@ -46,6 +46,7 @@ interface Snapshot {
   readonly unit: StackUnit;
   readonly overrides: readonly { slot: string; overrideUrl: string }[];
   readonly state: UptimeState;
+  readonly ownServer: boolean;
   readonly probe: ProbeFn;
 }
 
@@ -66,6 +67,11 @@ function scoringTargets(unit: StackUnit): Readonly<Record<string, string>> | und
   const hint = unit.outputs?.Ec2HostHint;
   if (!hint || !hostHintUrls(unit)) return undefined;
   return { frontend: `http://${hint}`, api: `http://${hint}:8080` };
+}
+
+function isOwnServer(unit: StackUnit, slot: string, value: unknown): boolean {
+  const target = scoringTargets(unit)?.[slot];
+  return target !== undefined && publicEndpointUrl(value)?.href === new URL(target).href;
 }
 
 function hostHintUrls(unit: StackUnit): readonly [string, string] | undefined {
@@ -139,6 +145,13 @@ export class LocalUptime {
     const event = this.store.event(team.eventId);
     if (gate(event, this.now()).kind !== "ok")
       throw new HostError(409, "Scoring is not active.", "scoring_not_active");
+    // Divisions compare who recovered the same server, so nothing else may answer for it.
+    if (method === "POST" && event.divisions && !isOwnServer(unitOf(job), slot, value))
+      throw new HostError(
+        422,
+        "This event accepts only your team's own server for this endpoint.",
+        "not_own_server",
+      );
     if (!this.hooks().progression.allowed(team, problemId))
       throw new HostError(
         409,
@@ -213,6 +226,11 @@ export class LocalUptime {
     // CloudFormation output later gains a default value.
     if (endpoints.length !== 2 || endpoints.some((endpoint) => !endpoint.overrideUrl))
       return undefined;
+    const ownServer = endpoints.every((endpoint) =>
+      isOwnServer(unit, endpoint.slot, endpoint.overrideUrl),
+    );
+    // After a redeploy the team registers its new server again; the old address is not theirs.
+    if (event.divisions && !ownServer) return undefined;
     const state = this.store.uptimeState(job.eventId, job.teamId, job.problemId);
     return {
       jobId: job.jobId,
@@ -227,6 +245,7 @@ export class LocalUptime {
       unit,
       overrides,
       state,
+      ownServer,
       probe: this.hooks().probeFor?.(job) ?? this.probe,
     };
   }
@@ -328,6 +347,7 @@ export class LocalUptime {
           scoreDelta,
           endpointsHealth,
           hostHintHealth: hintHealth,
+          ownServer: snapshot.ownServer,
         };
         this.store.putTeam(updatedTeam);
         this.store.putUptimeState(snapshot.eventId, snapshot.teamId, snapshot.problemId, nextState);

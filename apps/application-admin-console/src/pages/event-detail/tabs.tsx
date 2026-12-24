@@ -15,6 +15,7 @@ import Alert from "@cloudscape-design/components/alert";
  * Tab id は URL fragment (`#tab=schedule` 等) で deep-link 可能。
  */
 
+import { EventDivisionsPanel } from "../../components/event-detail/EventDivisionsPanel";
 import { EventNotificationsPanel } from "../../components/event-detail/EventNotificationsPanel";
 import { EventParticipantsPanel } from "../../components/event-detail/EventParticipantsPanel";
 import { EventProblemSetPanel } from "../../components/event-detail/EventProblemSetPanel";
@@ -26,6 +27,7 @@ import { LocalEnvironmentsPanel } from "../../components/event-detail/LocalEnvir
 import { TeamRankingPanel } from "../../components/TeamRankingPanel";
 import { TeamScoreEventsPanel } from "../../components/TeamScoreEventsPanel";
 import { isCloudHost, isLocalHost } from "../../config";
+import { groupByDivision } from "../../lib/divisions";
 import { DisruptionsPanel } from "./DisruptionsPanel";
 import type { EventTabContentProps } from "./tab-content-props";
 
@@ -174,6 +176,7 @@ export function TeamsTab({
 }
 
 export function ScoreboardTab({ detail, t }: EventTabContentProps) {
+  const divisions = new Map(detail.teams.map((team) => [team.teamId, team.division]));
   return (
     <>
       {detail.scoreHistoryAvailable === false && (
@@ -182,7 +185,17 @@ export function ScoreboardTab({ detail, t }: EventTabContentProps) {
       {detail.scoreEventsByTeam && detail.scoreHistoryAvailable !== false && (
         <TeamScoreEventsPanel teams={detail.scoreEventsByTeam} startsAt={detail.startsAt} />
       )}
-      {detail.scoreEventsByTeam && <TeamRankingPanel teams={detail.scoreEventsByTeam} />}
+      {detail.scoreEventsByTeam &&
+        groupByDivision(detail.scoreEventsByTeam, (team) => divisions.get(team.teamId)).map(
+          (group) => (
+            <TeamRankingPanel
+              key={group.division ?? "all"}
+              teams={group.rows}
+              division={group.division}
+            />
+          ),
+        )}
+      <EventDivisionsPanel detail={detail} t={t} />
     </>
   );
 }

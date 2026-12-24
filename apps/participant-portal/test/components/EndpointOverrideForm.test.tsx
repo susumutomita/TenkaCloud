@@ -162,3 +162,33 @@ describe("EndpointOverrideForm", () => {
     );
   });
 });
+
+describe("divisions (#3591)", () => {
+  it("should show the registered URL without controls to a read-only key", () => {
+    render(<EndpointOverrideForm {...props} endpoints={[usersEp]} readOnly />);
+    expect(screen.getByText("https://override.example/users")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("should not suggest another host where only the team's own server counts", () => {
+    const view = render(<EndpointOverrideForm {...props} endpoints={[usersEp]} ownServerOnly />);
+    expect(view.container).toHaveTextContent("division.endpoint_description");
+    view.rerender(<EndpointOverrideForm {...props} endpoints={[usersEp]} />);
+    expect(view.container).toHaveTextContent("problem_detail.endpoint_description");
+  });
+
+  it("should explain that only the team's own server can be registered", async () => {
+    mockPut.mockRejectedValue(new PortalValidationError("not_own_server"));
+    render(<EndpointOverrideForm {...props} endpoints={[usersEp]} />);
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "https://elsewhere.example" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "problem_detail.endpoint_override_submit" }),
+    );
+    expect(
+      await screen.findByText("problem_detail.endpoint_error_not_own_server"),
+    ).toBeInTheDocument();
+  });
+});

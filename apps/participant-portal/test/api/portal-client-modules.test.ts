@@ -8,6 +8,7 @@ import {
   issueProblemConsoleHandoff,
   resetProblem,
   revealHint,
+  sendDivisionInstruction,
   startProblem,
   stopProblem,
   updateTeamName,
@@ -108,6 +109,18 @@ describe("updateTeamName", () => {
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(String(url)).toContain("/portal/me");
     expect((init as RequestInit)?.method).toBe("PATCH");
+  });
+});
+
+describe("sendDivisionInstruction (#3591)", () => {
+  it("should POST the text and return the division view", async () => {
+    const view = { division: "ai", instruction: { open: false } };
+    const fetchMock = mockFetch(view);
+    expect(await sendDivisionInstruction(API, KEY, "Restore nginx")).toEqual(view);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(url)).toContain("/portal/me/division/instruction");
+    expect((init as RequestInit)?.method).toBe("POST");
+    expect((init as RequestInit)?.body).toBe(JSON.stringify({ text: "Restore nginx" }));
   });
 });
 

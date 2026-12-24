@@ -206,6 +206,23 @@ describe("event-report-stats", () => {
   });
 
   describe("buildScoreboard", () => {
+    it("should rank each division from first place without comparing it with another (#3591)", () => {
+      const teams = [
+        { ...TEAM_ALPHA, division: "ai" as const },
+        { ...TEAM_BRAVO, division: "human" as const },
+        { ...TEAM_CHARLIE, division: "human" as const },
+      ];
+      const rows = buildScoreboard(teams, makeScoreEvents());
+      const overall = buildScoreboard([TEAM_ALPHA, TEAM_BRAVO, TEAM_CHARLIE], makeScoreEvents());
+      expect(overall.map((row) => row.teamId)[0]).toBe("team-A");
+      expect(rows.map((row) => [row.division, row.rank, row.teamId])).toEqual([
+        ["human", 1, "team-B"],
+        ["human", 2, "team-C"],
+        ["ai", 1, "team-A"],
+      ]);
+      expect(overall.every((row) => !("division" in row))).toBe(true);
+    });
+
     it("should rank teams by total score descending with tie-break on earlier last-update", () => {
       const detail = makeDetail();
       const rows = buildScoreboard(detail.teams, makeScoreEvents());

@@ -11,6 +11,7 @@ import { LiteDrillCheckpointAlert } from "../../components/LiteDrillCheckpointAl
 import { OneTimeSecretCopyButton } from "../../components/OneTimeSecretCopyButton";
 import { useT } from "../../i18n";
 import { buildInviteLink } from "../../lib/invite-link";
+import { AgentKeysSection } from "./AgentKeysSection";
 
 /**
  * Issue #1067: Event 作成成功後に operator へ deploy の必要性を明示する modal。
@@ -165,6 +166,7 @@ export function EventCreateDeployPromptModal({
             onPendingChange={setCopyPending}
           />
         </Box>
+        <AgentKeysSection teams={teams} disabled={busy} onPendingChange={setCopyPending} />
         <Alert type="info" header={t("event_create.deploy_modal_alert_header")}>
           {bulkDeploySupported
             ? t("event_create.deploy_modal_alert_body")

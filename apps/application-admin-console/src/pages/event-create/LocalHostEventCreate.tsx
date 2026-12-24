@@ -27,6 +27,7 @@ interface HostCatalogResponse {
   readonly items: readonly {
     readonly problemId: string;
     readonly runtime: string;
+    readonly supportsDivisions?: boolean;
     readonly content?: Pick<ProblemDetail, "description" | "learningGoals" | "i18n" | "authors">;
   }[];
 }
@@ -37,6 +38,8 @@ export interface HostCatalog {
   readonly supported: ReadonlySet<string>;
   readonly cloud: ReadonlySet<string>;
   readonly coordination?: ReadonlySet<string>;
+  /** Issue #3591: problems whose recovery the host can judge. */
+  readonly divisions?: ReadonlySet<string>;
   readonly retry?: () => void;
   readonly error: string | null;
   readonly loading: boolean;
@@ -54,6 +57,7 @@ export function useHostCatalog(apiClient: ApiClient | null): HostCatalog {
   const [supported, setSupported] = useState<ReadonlySet<string>>(EMPTY);
   const [cloud, setCloud] = useState<ReadonlySet<string>>(EMPTY);
   const [coordination, setCoordination] = useState<ReadonlySet<string>>(EMPTY);
+  const [divisions, setDivisions] = useState<ReadonlySet<string>>(EMPTY);
   const [limits, setLimits] = useState<HostLimits>(LEGACY_LIMITS);
   const [content, setContent] = useState<HostCatalog["content"]>(new Map());
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +91,11 @@ export function useHostCatalog(apiClient: ApiClient | null): HostCatalog {
               .map((item) => item.problemId),
           ),
         );
+        setDivisions(
+          new Set(
+            response.items.filter((item) => item.supportsDivisions).map((item) => item.problemId),
+          ),
+        );
         setCloud(
           new Set(
             response.items
@@ -107,7 +116,18 @@ export function useHostCatalog(apiClient: ApiClient | null): HostCatalog {
       active = false;
     };
   }, [apiClient, retryRequest]);
-  return { supported, cloud, coordination, content, error, limits, loading, retry, warnings };
+  return {
+    supported,
+    cloud,
+    coordination,
+    divisions,
+    content,
+    error,
+    limits,
+    loading,
+    retry,
+    warnings,
+  };
 }
 
 function LocalHostEventCreateNotice({

@@ -105,6 +105,21 @@ describe("TeamStatusPanel (#1916)", () => {
     }
   });
 
+  it("should name each team's division, inside which its rank counts (#3591)", () => {
+    const divided: EventDetail = {
+      ...detail,
+      teams: detail.teams.map((team, index) => ({
+        ...team,
+        division: index % 2 ? "ai" : "human",
+      })),
+    };
+    const view = render(<TeamStatusPanel detail={divided} audit={audit} t={t} />);
+    expect(screen.getAllByText("divisions.name_human")).toHaveLength(3);
+    expect(screen.getAllByText("divisions.name_ai")).toHaveLength(2);
+    view.rerender(<TeamStatusPanel detail={detail} audit={audit} t={t} />);
+    expect(screen.queryByText("divisions.col_division")).not.toBeInTheDocument();
+  });
+
   it("should render every deploy state (up / failed / deploying / none)", () => {
     render(<TeamStatusPanel detail={detail} audit={audit} t={t} />);
     // A & E COMPLETE → up (2 cells)

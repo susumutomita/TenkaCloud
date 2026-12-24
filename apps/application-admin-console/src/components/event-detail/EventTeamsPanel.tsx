@@ -16,6 +16,36 @@ import { TeamLoginKeyRotationModal } from "./TeamLoginKeyRotationModal";
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string;
 
+function CopyableKey({
+  value,
+  copyLabel,
+  copiedLabel,
+  t,
+}: {
+  readonly value: string | undefined;
+  readonly copyLabel: string;
+  readonly copiedLabel: string;
+  readonly t: Translate;
+}) {
+  if (!value) {
+    return (
+      <Box variant="small" color="text-status-inactive">
+        {t("event_detail.teams_col_login_key_unavailable")}
+      </Box>
+    );
+  }
+  return (
+    <CopyToClipboard
+      textToCopy={value}
+      copyButtonText={copyLabel}
+      copyButtonAriaLabel={copyLabel}
+      copySuccessText={copiedLabel}
+      copyErrorText={t("event_detail.teams_col_login_key_copy_failed")}
+      variant="inline"
+    />
+  );
+}
+
 export function EventTeamsPanel({
   detail,
   apiClient,
@@ -36,7 +66,9 @@ export function EventTeamsPanel({
   const [rotationResult, setRotationResult] = useState<RotateTeamLoginKeyResponse | null>(null);
   const [rotationError, setRotationError] = useState<string | null>(null);
   const [rotationInFlight, setRotationInFlight] = useState(false);
-  const [rotatedKeys, setRotatedKeys] = useState<Readonly<Record<string, string>>>({});
+  const [rotatedKeys, setRotatedKeys] = useState<
+    Readonly<Record<string, Pick<TeamSummary, "teamLoginKey" | "agentKey">>>
+  >({});
 
   const closeRotation = () => {
     setRotationTeam(null);
@@ -52,7 +84,7 @@ export function EventTeamsPanel({
     try {
       const result = await rotateTeamLoginKey(apiClient, detail.eventId, rotationTeam.teamId);
       setRotationResult(result);
-      setRotatedKeys((current) => ({ ...current, [result.teamId]: result.teamLoginKey }));
+      setRotatedKeys((current) => ({ ...current, [result.teamId]: result }));
       onRefresh?.();
     } catch (error) {
       setRotationError(toErrorMessage(error));
@@ -90,6 +122,16 @@ export function EventTeamsPanel({
                   </Box>
                 ),
             },
+            ...(detail.divisions
+              ? [
+                  {
+                    id: "division",
+                    header: t("divisions.col_division"),
+                    cell: (team: TeamSummary) =>
+                      team.division && t(`divisions.name_${team.division}`),
+                  },
+                ]
+              : []),
             ...(showAccount
               ? [
                   {
@@ -109,24 +151,42 @@ export function EventTeamsPanel({
             {
               id: "loginKey",
               header: t("event_detail.teams_col_login_key"),
-              cell: (team) => {
-                const loginKey = rotatedKeys[team.teamId] ?? team.teamLoginKey;
-                return canMutateTenant && loginKey ? (
-                  <CopyToClipboard
-                    textToCopy={loginKey}
-                    copyButtonText={t("event_detail.teams_col_login_key_copy")}
-                    copyButtonAriaLabel={t("event_detail.teams_col_login_key_copy")}
-                    copySuccessText={t("event_detail.teams_col_login_key_copied")}
-                    copyErrorText={t("event_detail.teams_col_login_key_copy_failed")}
-                    variant="inline"
-                  />
-                ) : (
-                  <Box variant="small" color="text-status-inactive">
-                    {t("event_detail.teams_col_login_key_unavailable")}
-                  </Box>
-                );
-              },
+              cell: (team) => (
+                <CopyableKey
+                  value={
+                    canMutateTenant
+                      ? (rotatedKeys[team.teamId]?.teamLoginKey ?? team.teamLoginKey)
+                      : undefined
+                  }
+                  copyLabel={t("event_detail.teams_col_login_key_copy")}
+                  copiedLabel={t("event_detail.teams_col_login_key_copied")}
+                  t={t}
+                />
+              ),
             },
+            ...(detail.divisions
+              ? [
+                  {
+                    id: "agentKey",
+                    header: t("divisions.agent_key"),
+                    cell: (team: TeamSummary) =>
+                      team.division === "human" ? (
+                        t("divisions.agent_key_none")
+                      ) : (
+                        <CopyableKey
+                          value={
+                            canMutateTenant
+                              ? (rotatedKeys[team.teamId]?.agentKey ?? team.agentKey)
+                              : undefined
+                          }
+                          copyLabel={t("divisions.agent_key_copy")}
+                          copiedLabel={t("divisions.agent_key_copied")}
+                          t={t}
+                        />
+                      ),
+                  },
+                ]
+              : []),
             {
               id: "access",
               header: t("event_detail.teams_col_access"),

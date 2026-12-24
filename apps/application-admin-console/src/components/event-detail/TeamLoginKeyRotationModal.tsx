@@ -52,7 +52,7 @@ export function TeamLoginKeyRotationModal({
       <SpaceBetween size="m">
         {error && <Alert type="error">{error}</Alert>}
         {result ? (
-          <>
+          <SpaceBetween size="s">
             <Alert type="success" header={t("event_detail.rotate_key_success_header")}>
               {t("event_detail.rotate_key_success_body")}
             </Alert>
@@ -65,10 +65,28 @@ export function TeamLoginKeyRotationModal({
               failedLabel={t("event_detail.rotate_key_copy_failed")}
               onPendingChange={setCopyPending}
             />
-          </>
+            {result.agentKey && (
+              <SpaceBetween size="s">
+                <Alert type="info" header={t("divisions.agent_key")}>
+                  {t("divisions.agent_keys_description")}
+                </Alert>
+                <Box variant="code">{result.agentKey}</Box>
+                <OneTimeSecretCopyButton
+                  textToCopy={result.agentKey}
+                  copyLabel={t("divisions.agent_key_copy")}
+                  copyingLabel={t("event_detail.rotate_key_copying")}
+                  copiedLabel={t("event_detail.rotate_key_copied")}
+                  failedLabel={t("event_detail.rotate_key_copy_failed")}
+                  onPendingChange={setCopyPending}
+                />
+              </SpaceBetween>
+            )}
+          </SpaceBetween>
         ) : (
           <Alert type="warning" header={t("event_detail.rotate_key_warning_header")}>
             {t("event_detail.rotate_key_warning_body")}
+            {(team?.division === "pair" || team?.division === "ai") &&
+              ` ${t("divisions.rotate_both")}`}
           </Alert>
         )}
       </SpaceBetween>

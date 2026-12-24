@@ -22,6 +22,8 @@ export function viewIsUnchanged(
   // 黙って取りこぼさない)。 unlock 時は lockedProblemIds 縮小に加え該当 problem の stackOutputs
   // 再充填も起きるが、 後者は下の per-problem JSON 比較が検出する。
   if (JSON.stringify(prev.progression) !== JSON.stringify(next.progression)) return false;
+  // Issue #3591: 指示の送信、開始による閲覧専用への切り替え、復旧の判定はここにしか出ない。
+  if (JSON.stringify(prev.division) !== JSON.stringify(next.division)) return false;
   if (prev.problems.length !== next.problems.length) return false;
   for (let i = 0; i < prev.problems.length; i++) {
     const p = prev.problems[i] as ParticipantProblemView;
@@ -84,7 +86,8 @@ export function leaderboardIsUnchanged(
   next: LeaderboardResponse,
 ): boolean {
   if (!prev) return false;
-  if (prev.eventId !== next.eventId) return false;
+  if (prev.eventId !== next.eventId || prev.division !== next.division) return false;
+  if (JSON.stringify(prev.otherDivisions) !== JSON.stringify(next.otherDivisions)) return false;
   if (prev.entries.length !== next.entries.length) return false;
   for (let i = 0; i < prev.entries.length; i++) {
     const a = prev.entries[i];

@@ -235,6 +235,86 @@ describe("EventCreatePage on the local competition host", () => {
     expect(mocks.createEvent.mock.calls[0]?.[1].scoringAuthority).toBe("ctfd");
   });
 
+  it("creates divisions only once every condition of the comparison is set (#3591)", async () => {
+    get.mockResolvedValue({
+      items: [
+        { problemId: "sqli-demo", runtime: "docker" },
+        { problemId: "cloud-only", runtime: "docker", supportsDivisions: true },
+      ],
+    });
+    const { container } = render(<EventCreatePage config={config} />);
+    await waitFor(() => expect(get).toHaveBeenCalledWith("host/catalog"));
+    const wrapper = createWrapper(container);
+    wrapper.findAllInputs()[1]?.setInputValue("2");
+    wrapper.findAllInputs()[0]?.setInputValue("Divided Cup");
+    const picker = multiselect(container);
+    await waitFor(() => expect(picker?.findOptions().length).toBeGreaterThan(1));
+    picker?.toggleProblem("cloud-only");
+    const submit = screen.getByRole("button", { name: "event_create.submit" });
+    await waitFor(() => expect(submit).toBeEnabled());
+
+    fireEvent.click(screen.getByRole("button", { name: "divisions.create_header" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "divisions.create_enable" }));
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "divisions.agent_model" }), {
+      target: { value: " shared model " },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "divisions.agent_budget" }), {
+      target: { value: "10 USD" },
+    });
+    // No division is picked on the organizer's behalf.
+    expect(screen.getByText("divisions.unassigned_teams")).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    for (const [row, division] of ["human", "ai"].entries()) {
+      const select = wrapper.findSelect(`[data-testid="team-division-${row}"]`);
+      select?.openDropdown();
+      select?.selectOptionByValue(division, { expandToViewport: true });
+    }
+    expect(submit).toBeEnabled();
+    picker?.toggleProblem("sqli-demo");
+    expect(screen.getByText("divisions.unsupported_problems")).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    picker?.toggleProblem("sqli-demo");
+
+    fireEvent.click(submit);
+    await waitFor(() => expect(mocks.createEvent).toHaveBeenCalled());
+    const request = mocks.createEvent.mock.calls[0]?.[1];
+    expect(request.divisions).toEqual({ agentModel: "shared model", agentBudget: "10 USD" });
+    expect(request.teams).toEqual([
+      { internalSlug: "team-1", division: "human" },
+      { internalSlug: "team-2", division: "ai" },
+    ]);
+  });
+
+  it("drops the divisions again when the organizer switches them off (#3591)", async () => {
+    get.mockResolvedValue({
+      items: [{ problemId: "cloud-only", runtime: "docker", supportsDivisions: true }],
+    });
+    const { container } = render(<EventCreatePage config={config} />);
+    await waitFor(() => expect(get).toHaveBeenCalledWith("host/catalog"));
+    const wrapper = createWrapper(container);
+    wrapper.findAllInputs()[1]?.setInputValue("1");
+    wrapper.findAllInputs()[0]?.setInputValue("One ranking");
+    multiselect(container)?.toggleProblem("cloud-only");
+    fireEvent.click(screen.getByRole("button", { name: "divisions.create_header" }));
+    const enable = screen.getByRole("checkbox", { name: "divisions.create_enable" });
+    fireEvent.click(enable);
+    const select = wrapper.findSelect('[data-testid="team-division-0"]');
+    select?.openDropdown();
+    select?.selectOptionByValue("ai", { expandToViewport: true });
+    fireEvent.click(enable);
+    fireEvent.click(screen.getByRole("button", { name: "event_create.submit" }));
+    await waitFor(() => expect(mocks.createEvent).toHaveBeenCalled());
+    const request = mocks.createEvent.mock.calls[0]?.[1];
+    expect(request).not.toHaveProperty("divisions");
+    expect(request.teams).toEqual([{ internalSlug: "team-1" }]);
+  });
+
+  it("does not offer divisions in a cloud console, which cannot run them (#3591)", () => {
+    render(<EventCreatePage config={{ ...config, mode: "cloud-host" }} />);
+    expect(screen.queryByText("divisions.create_header")).not.toBeInTheDocument();
+  });
+
   it("keeps the explicit legacy adapter fixture separate from production local startup", async () => {
     get.mockImplementation(async (path: string) => {
       if (path === "host/catalog")

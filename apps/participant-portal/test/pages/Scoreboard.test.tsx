@@ -104,3 +104,31 @@ describe("ScoreboardPage", () => {
     expect(screen.getByText(/scoreboard\.entries_header/)).toBeInTheDocument();
   });
 });
+
+describe("divisions (#3591)", () => {
+  it("should rank each division in its own table, the viewer's division first", () => {
+    mockIsMock.mockReturnValue(false);
+    mockTeamView.mockReturnValue({
+      leaderboard: {
+        eventId: "event",
+        division: "ai",
+        entries: [entries[0]],
+        otherDivisions: [{ division: "human", entries: [{ ...entries[1], rank: 1 }] }],
+      },
+    });
+    render(<ScoreboardPage config={config} />);
+    const [own, other, ...rest] = screen.getAllByRole("table");
+    expect(rest).toEqual([]);
+    expect(own).toHaveAccessibleName(
+      'division.scoreboard_header|{"name":"division.name_ai","count":1}',
+    );
+    expect(own).toHaveTextContent("Alpha");
+    expect(own).not.toHaveTextContent("Bravo");
+    expect(other).toHaveAccessibleName(
+      'division.scoreboard_header|{"name":"division.name_human","count":1}',
+    );
+    expect(other).toHaveTextContent("#1");
+    expect(other).toHaveTextContent("Bravo");
+    expect(screen.getByText("division.scoreboard_note")).toBeInTheDocument();
+  });
+});

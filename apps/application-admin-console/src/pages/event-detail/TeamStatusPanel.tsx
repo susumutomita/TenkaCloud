@@ -117,6 +117,15 @@ export function TeamStatusPanel({
             cell: (r: TeamStatusRow) => rankCell(r.rank),
             width: 80,
           },
+          ...(rows.some((row) => row.division)
+            ? [
+                {
+                  id: "division",
+                  header: t("divisions.col_division"),
+                  cell: (r: TeamStatusRow) => r.division && t(`divisions.name_${r.division}`),
+                },
+              ]
+            : []),
           {
             id: "team",
             header: t("disruptions.team_status_col_team"),

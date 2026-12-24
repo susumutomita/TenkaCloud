@@ -56,6 +56,11 @@ vi.mock("../../src/data/course-track", async (importOriginal) => ({
 vi.mock("../../src/components/ScoreTimelineChart", () => ({
   ScoreTimelineChart: () => <div data-testid="score-chart" />,
 }));
+vi.mock("../../src/components/DivisionPanel", () => ({
+  DivisionPanel: ({ onChanged }: { onChanged: () => void }) => (
+    <button type="button" data-testid="division-panel" onClick={onChanged} />
+  ),
+}));
 vi.mock("../../src/pages/TeamScorePanel", () => ({
   TeamScorePanel: () => <div data-testid="team-score-panel" />,
 }));
@@ -168,6 +173,21 @@ describe("HomePage", () => {
  * (`showsCourseTracks`) で、 mock (= LP から辿る公開デモ) と real (= 本番イベント) では
  * hero はカタログ既定の順のままにする — その 2 つは受講者ごとの学習経路を持たないから。
  */
+describe("HomePage divisions (#3591)", () => {
+  it("should show the division panel only in an event with divisions, and refetch after a send", () => {
+    const refreshAfterMutation = vi.fn();
+    const { unmount } = renderHome();
+    expect(screen.queryByTestId("division-panel")).toBeNull();
+    unmount();
+    mockTeamView.mockReturnValue(
+      tv({ view: view({ division: { division: "ai" } }), refreshAfterMutation }),
+    );
+    renderHome();
+    fireEvent.click(screen.getByTestId("division-panel"));
+    expect(refreshAfterMutation).toHaveBeenCalledOnce();
+  });
+});
+
 describe("HomePage course-track recommendation", () => {
   const localConfig = { ...config, cloudMode: "local" } as AppConfig;
   // biome-ignore lint/suspicious/noExplicitAny: 最小 track fixture (recommendedNext の有無だけ見る)。

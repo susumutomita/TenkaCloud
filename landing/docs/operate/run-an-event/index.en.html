@@ -76,6 +76,75 @@
 <li>Rehearse participant Start / resume and Stop (keep data), capacity rejection, correct/wrong answers, hints, leaderboard, team separation and a failed environment.</li>
 <li>For AWS Battle, register both endpoints, observe scoring, test a selected-team disruption and verify revert plus actual service health.</li>
 </ol>
+<h2 id="divisions">Split an event into human, pair and AI-only divisions</h2><p>Teams play the same recovery Battle with the same scoring and differ only in who may operate. This works in local hosting only; cloud hosting does not offer it. It accepts only Battles that are scored by service uptime and deployed to the Simulator, such as <code>hello-world-battle</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Division</th>
+<th>Before the start</th>
+<th>During the event</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Humans only</td>
+<td>People check their setup</td>
+<td>Only people operate. No AI agent key is issued</td>
+</tr>
+<tr>
+<td>Human and AI pair</td>
+<td>People check their setup</td>
+<td>Both people and the AI operate. People may instruct and approve</td>
+</tr>
+<tr>
+<td>AI only</td>
+<td>People send one instruction</td>
+<td>Only the AI operates. People watch; they cannot instruct or operate</td>
+</tr>
+</tbody></table>
+<ol>
+<li>On the event creation screen, open <strong>Divisions (advanced)</strong>, write the AI model and the budget, and choose a division for every team. The model and the budget are shared by the divisions that use an AI. Divisions, model and budget cannot be changed after creation.</li>
+<li>Give the login key to people and the <strong>AI agent key</strong> only to the AI agent&#39;s runtime. The agent connects through <a href="https://github.com/susumutomita/TenkaCloud/blob/main/docs/mcp.md">MCP</a> with this key as <code>TENKACLOUD_TEAM_KEY</code>. TenkaCloud does not run the agent; each team provides its own.</li>
+<li>In the AI-only division, a person signs in to the portal before the start and sends one instruction of up to 8,000 characters. It cannot be changed afterwards. The agent can read it once the event has started.</li>
+<li>After the start, play works as in any Battle. Only the server prepared for the team can be registered as a scoring target. Register the endpoints again after redeploying an environment.</li>
+<li>Open <strong>Scoreboard</strong> for each division&#39;s ranking and the <strong>Recovery verdict</strong>. Participants also see one ranking per division.</li>
+</ol>
+<p>The recovery verdict is separate from the score. During the event the host checks every service once a minute and stores the result. It then looks back from the latest finished minute. The same records always give the same verdict.</p>
+<table>
+<thead>
+<tr>
+<th>Verdict</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Recovered</td>
+<td>Every service was healthy for 5 minutes in a row</td>
+</tr>
+<tr>
+<td>Unstable</td>
+<td>Healthy now, but a failure or a redeploy came less than 5 minutes ago</td>
+</tr>
+<tr>
+<td>Down</td>
+<td>A service did not answer in the latest minute</td>
+</tr>
+<tr>
+<td>Not enough observations</td>
+<td>A needed minute has no record. Observation starts once every endpoint is registered and every service has answered once</td>
+</tr>
+<tr>
+<td>Rule violation on record</td>
+<td>A server outside the team&#39;s own environment was observed</td>
+</tr>
+</tbody></table>
+<p>The organizer can stop scoring, end the event and tear it down as usual in every division. Rotating a team&#39;s key revokes both its login key and its AI agent key and issues new ones.</p>
+<p>The host can tell only which key was used. It cannot check the following, so cover them by agreement or by watching the teams:</p>
+<ul>
+<li>An AI tool on somebody&#39;s own computer. TenkaCloud&#39;s MCP server is refused in the humans-only division, but the use of another tool is not visible.</li>
+<li>The AI model and the amount really used. The screens show the conditions the organizer wrote.</li>
+<li>Whether a person used the AI agent key. Everything done with it counts as done by the AI.</li>
+</ul>
+<p>Learning is self-paced and stays outside the divisions. Create an event with a single team and no divisions: there is no other team to be ranked against, and you can create the event again to retry as often as you like.</p>
 <h2 id="finish">Finish safely</h2><p>End Event to stop scoring. Remove owned environments using the organizer teardown actions and verify completion. Retain results and back up the full data directory. For an ordinary local pause use <code>make down</code>; restart with <code>make local</code> and the same directory. Stop is not AWS cleanup. Cloud <code>make deploy</code> requires reviewed IAM setup; <code>make destroy</code> confirms the installation and deletes platform-owned data by default. It leaves external Turso rows; <code>make destroy-all</code> explicitly resets them. Use event Teardown before platform removal for exercise resources. Cloud hosting uses Lambda and Cognito, selectable Turso or DynamoDB, generic CloudFormation deployment, flag/multi-flag and scheduled scoring, participant Console/CLI access, and native coordination including Cryptography Battle. Docker/Compose exercises are local-only and are not listed in the cloud catalog. Live AWS and hosted Turso event capacity remain unverified.</p>
 <p>New Docker events prepare dormant team/problem jobs, up to 512 per event. Participants use <strong>Start / resume</strong> and <strong>Stop (keep data)</strong>. Stop retains the existing writable layer and volumes, not RAM; there is no automatic eviction or reset. Existing events retain their legacy lifecycle.</p>
 <p>Defaults allow 3 active environments per team, 12 across the host and a 4096 MiB sum of configured container-memory caps. These are admission limits, not measured usage or machine-size guarantees. New Compose plans preserve authored caps and add 512 MiB memory, 1 CPU and 256 PIDs where missing. Override admission limits with <code>make local LOCAL_ARGS=&quot;--max-active-per-team 3 --max-active-environments 12 --container-memory-mib 4096&quot;</code> after reviewing the workload.</p>

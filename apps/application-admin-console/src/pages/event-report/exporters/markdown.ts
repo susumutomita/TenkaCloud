@@ -14,6 +14,7 @@
  *     (= POSIX text file の慣習に合わせる)。
  */
 
+import { groupByDivision } from "../../../lib/divisions";
 import type { EventReportExport } from "./html";
 
 /** GFM table cell 用の escape: `|` と改行を escape する (HTML escape は不要)。 */
@@ -69,20 +70,22 @@ function renderScoreboard(exp: EventReportExport): string {
   if (scoreboard.length === 0) {
     return [`## ${labels.sectionScoreboard}`, "", labels.scoreboardEmpty].join("\n");
   }
-  const rows = scoreboard.map(
-    (r) =>
-      [
-        String(r.rank),
-        r.teamName,
-        `${r.totalScore} pt`,
-        String(r.problemsSolved ?? "—"),
-      ] as readonly string[],
+  const tables = groupByDivision(scoreboard, (row) => row.division).flatMap(
+    ({ division, rows }) => [
+      "",
+      ...(division ? [`### ${labels.divisionNames[division]}`, ""] : []),
+      renderTable(
+        [labels.colRank, labels.colTeam, labels.colScore, labels.colProblemsSolved],
+        rows.map((r) => [
+          String(r.rank),
+          r.teamName,
+          `${r.totalScore} pt`,
+          String(r.problemsSolved ?? "—"),
+        ]),
+      ),
+    ],
   );
-  return [
-    `## ${labels.sectionScoreboard}`,
-    "",
-    renderTable([labels.colRank, labels.colTeam, labels.colScore, labels.colProblemsSolved], rows),
-  ].join("\n");
+  return [`## ${labels.sectionScoreboard}`, ...tables].join("\n");
 }
 
 function renderBreakdown(exp: EventReportExport): string {

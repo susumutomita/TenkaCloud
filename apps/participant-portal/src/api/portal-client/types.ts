@@ -16,6 +16,8 @@ export {
   type AttackProbeResult,
   type DeploymentLogEntry,
   type DeploymentStatus,
+  DIVISION_INSTRUCTION_MAX_LENGTH,
+  type DivisionInstructionView,
   type HintRevealMode,
   type LeaderboardEntry,
   type LeaderboardResponse,
@@ -26,12 +28,20 @@ export {
   type ParticipantScoringInfo,
   type ParticipantTeamView,
   type ProblemRuntimeKind,
+  type RecoveryStatus,
+  type RecoveryVerdict,
   type ScoringKind,
   type SubmitFlagOutcome,
   TERMINAL_STATUSES,
+  type TeamDivision,
+  type TeamDivisionView,
 } from "@tenkacloud/portal-contracts";
 
-import type { DeploymentLogEntry, ParticipantProblemView } from "@tenkacloud/portal-contracts";
+import type {
+  DeploymentLogEntry,
+  ParticipantProblemView,
+  TeamDivision,
+} from "@tenkacloud/portal-contracts";
 
 /**
  * [#2392 Phase 2] local-play on-demand container lifecycle。 `lifecycle` は
@@ -122,9 +132,17 @@ export interface TeamScoreEvents {
   readonly events: readonly TeamScoreEventView[];
 }
 
+export interface DivisionScoreEvents {
+  readonly division: TeamDivision;
+  readonly teams: readonly TeamScoreEvents[];
+}
+
+/** Issue #3591: `teams` は自分の部門だけ。 他の部門は `otherDivisions` に分かれる。 */
 export interface LeaderboardScoreEventsResponse {
   readonly eventId: string;
   readonly teams: readonly TeamScoreEvents[];
+  readonly division?: TeamDivision;
+  readonly otherDivisions?: readonly DivisionScoreEvents[];
 }
 
 /**

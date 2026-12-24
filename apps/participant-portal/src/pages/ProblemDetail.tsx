@@ -13,6 +13,7 @@ import { Navigate, useNavigate, useParams } from "react-router";
 import type { ParticipantProblemView, ParticipantTeamView } from "../api/portal-client";
 import { useAuth } from "../auth/AuthProvider";
 import { useTeamView } from "../auth/TeamViewProvider";
+import { DivisionReadOnlyNotice } from "../components/DivisionPanel";
 import { EndpointOverrideForm } from "../components/EndpointOverrideForm";
 import { ProblemDiagram } from "../components/ProblemDiagram";
 import { ProblemPanel } from "../components/ProblemPanel";
@@ -251,6 +252,8 @@ export function ProblemDetailPage({ config }: { config: AppConfig }) {
           endpoints={endpointRegistry.endpoints}
           listError={endpointRegistry.error}
           onEndpointsChange={endpointRegistry.replaceEndpoints}
+          readOnly={view?.division?.readOnly === true}
+          ownServerOnly={view?.division !== undefined}
         />
       )}
     </>
@@ -259,24 +262,28 @@ export function ProblemDetailPage({ config }: { config: AppConfig }) {
     <>
       {/* metadata.dashboard.slots で宣言した problem plugin を
        *   render する。 該当 slot が無い問題は section 全体が render されない。 */}
-      {canRenderBody && problem && metadata?.dashboardSlots && view?.team && (
-        <PortalPluginSlots
-          key={problem.jobId}
-          problemId={problem.problemId}
-          jobId={problem.jobId}
-          coordinationRunId={problem.coordinationRunId}
-          score={problem.score}
-          locale={locale}
-          posture={problem.posture}
-          platform={problem.platform}
-          team={view.team}
-          stackOutputs={problem.stackOutputs}
-          endpoints={endpointRegistry.endpoints}
-          coordinationApiUrl={config.coordinationApiUrl}
-          sessionToken={sessionToken ?? undefined}
-          eventEndsAt={eventEndsAt}
-        />
-      )}
+      {canRenderBody &&
+        problem &&
+        metadata?.dashboardSlots &&
+        view?.team &&
+        !view.division?.readOnly && (
+          <PortalPluginSlots
+            key={problem.jobId}
+            problemId={problem.problemId}
+            jobId={problem.jobId}
+            coordinationRunId={problem.coordinationRunId}
+            score={problem.score}
+            locale={locale}
+            posture={problem.posture}
+            platform={problem.platform}
+            team={view.team}
+            stackOutputs={problem.stackOutputs}
+            endpoints={endpointRegistry.endpoints}
+            coordinationApiUrl={config.coordinationApiUrl}
+            sessionToken={sessionToken ?? undefined}
+            eventEndsAt={eventEndsAt}
+          />
+        )}
     </>
   );
 
@@ -318,6 +325,7 @@ export function ProblemDetailPage({ config }: { config: AppConfig }) {
         view={view}
       />
 
+      <DivisionReadOnlyNotice division={view?.division} />
       {supportContent}
       {pluginContent}
     </SpaceBetween>

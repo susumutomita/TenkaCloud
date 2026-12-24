@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { ParticipantProblemView, ParticipantTeamView } from "../api/portal-client";
-import { viewIsUnchanged } from "./team-view-diff";
+import type {
+  LeaderboardResponse,
+  ParticipantProblemView,
+  ParticipantTeamView,
+  TeamDivisionView,
+} from "../api/portal-client";
+import { leaderboardIsUnchanged, viewIsUnchanged } from "./team-view-diff";
 
 function problem(overrides: Partial<ParticipantProblemView> = {}): ParticipantProblemView {
   return {
@@ -41,5 +46,52 @@ describe("viewIsUnchanged", () => {
     const with_ = view([problem({ lifecycle: { status: "stopped" } })]);
     expect(viewIsUnchanged(without, with_)).toBe(false);
     expect(viewIsUnchanged(with_, without)).toBe(false);
+  });
+});
+
+describe("divisions (#3591)", () => {
+  const division = {
+    division: "ai",
+    actor: "human",
+    readOnly: true,
+    agentModel: "shared-model",
+    agentBudget: "5 USD",
+    instruction: { open: true },
+    recovery: [{ problemId: "p", verdict: "insufficient", healthyMinutes: 0, requiredMinutes: 5 }],
+  } as const;
+  const inDivision = (over: Partial<TeamDivisionView> = {}): ParticipantTeamView => ({
+    ...view([problem()]),
+    division: { ...division, ...over },
+  });
+
+  it.each<Partial<TeamDivisionView>>([
+    { instruction: { open: false, sentAt: "2026-07-27T00:00:00Z" } },
+    { readOnly: false },
+    {
+      recovery: [{ problemId: "p", verdict: "recovered", healthyMinutes: 5, requiredMinutes: 5 }],
+    },
+  ])("applies a refetch that changes only the division: %o", (over) => {
+    expect(viewIsUnchanged(inDivision(), inDivision())).toBe(true);
+    expect(viewIsUnchanged(inDivision(), inDivision(over))).toBe(false);
+  });
+
+  it("applies a refetch that changes only another division's ranking", () => {
+    const entry = {
+      rank: 1,
+      teamId: "other",
+      teamName: "Other",
+      score: 100,
+      completedProblems: 1,
+      totalProblems: 1,
+      isMyTeam: false,
+    };
+    const board = (score: number): LeaderboardResponse => ({
+      eventId: "event",
+      division: "ai",
+      entries: [],
+      otherDivisions: [{ division: "pair", entries: [{ ...entry, score }] }],
+    });
+    expect(leaderboardIsUnchanged(board(100), board(100))).toBe(true);
+    expect(leaderboardIsUnchanged(board(100), board(200))).toBe(false);
   });
 });

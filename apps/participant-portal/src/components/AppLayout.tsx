@@ -97,13 +97,14 @@ export function buildAutoRefreshUtility(
 /**
  * Issue #1191: profile dropdown のメニュー項目を再利用可能な pure function で組む
  * (= unit test で項目構成を pin)。 競技者は「チーム名を変更」「サインアウト」の 2 つを
- * 選べる。
+ * 選べる。 `canRename` が false (Issue #3591: 閲覧だけのキー) のときは改名を出さない。
  */
 export function buildProfileMenuItems(
   t: Translate,
+  canRename = true,
 ): readonly { readonly id: string; readonly text: string }[] {
   return [
-    { id: "change_team_name", text: t("nav.change_team_name") },
+    ...(canRename ? [{ id: "change_team_name", text: t("nav.change_team_name") }] : []),
     { id: "logout", text: t("nav.sign_out") },
   ];
 }
@@ -191,12 +192,13 @@ export function buildProfileUtility(
   logout: () => void,
   navigate: (href: string) => void,
   t: Translate,
+  canRename = true,
 ): TopNavigationProps.Utility {
   return {
     type: "menu-dropdown",
     text: teamName,
     iconName: "user-profile",
-    items: buildProfileMenuItems(t),
+    items: buildProfileMenuItems(t, canRename),
     onItemClick: ({ detail }) => handleProfileMenuClick(detail.id, { logout, navigate }),
   };
 }
@@ -339,8 +341,11 @@ function ShellInner({ config, children }: { config: AppConfig; children: ReactNo
 
   const { locale, setLocale, t } = useI18n();
   const consoleAccess = useConsoleAccess(config);
+  // Issue #3591: a read-only key gets no environment access and cannot rename the team.
+  const readOnly = teamView.view?.division?.readOnly === true;
   const showsAwsFeatures =
     hasAwsFeatures(config) &&
+    !readOnly &&
     (!teamView.view ||
       teamView.view.problems.length === 0 ||
       teamView.view.problems.some((problem) => problemProvider(problem) !== "native"));
@@ -382,7 +387,7 @@ function ShellInner({ config, children }: { config: AppConfig; children: ReactNo
       // `type: "button"` + onClick で /scoreboard に飛ばす (= dropdown の意図不明
       // affordance を排除)。
       buildScoreRankUtility(score, rank, navigate),
-      buildProfileUtility(auth.session.teamName, auth.logout, navigate, t),
+      buildProfileUtility(auth.session.teamName, auth.logout, navigate, t, !readOnly),
     ];
   }, [
     auth.session,
@@ -397,6 +402,7 @@ function ShellInner({ config, children }: { config: AppConfig; children: ReactNo
     teamView.leaderboardNoEvent,
     config.mode,
     showsConsole,
+    readOnly,
     locale,
     setLocale,
     t,

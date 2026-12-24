@@ -71,7 +71,11 @@ vi.mock("../../../src/components/TeamScoreEventsPanel", () => ({
   TeamScoreEventsPanel: () => <div data-testid="score-events-panel" />,
 }));
 vi.mock("../../../src/components/TeamRankingPanel", () => ({
-  TeamRankingPanel: () => <div data-testid="ranking-panel" />,
+  TeamRankingPanel: (p: { division?: string; teams: readonly { teamId: string }[] }) => (
+    <div data-testid="ranking-panel" data-division={p.division}>
+      {p.teams.map((team) => team.teamId).join(",")}
+    </div>
+  ),
 }));
 vi.mock("../../../src/components/event-detail/EventNotificationsPanel", () => ({
   // biome-ignore lint/suspicious/noExplicitAny: stub props。
@@ -191,7 +195,7 @@ describe("tab wrappers", () => {
   it("should render scoreboard panels only when score events exist", () => {
     const withScores = render(
       <ScoreboardTab
-        {...props({ detail: { scoreEventsByTeam: { teamA: [] } } as unknown as EventDetail })}
+        {...props({ detail: { teams: [], scoreEventsByTeam: [] } as unknown as EventDetail })}
       />,
     );
     expect(screen.getByTestId("score-events-panel")).toBeInTheDocument();
@@ -199,7 +203,9 @@ describe("tab wrappers", () => {
     withScores.unmount();
     render(
       <ScoreboardTab
-        {...props({ detail: { scoreEventsByTeam: undefined } as unknown as EventDetail })}
+        {...props({
+          detail: { teams: [], scoreEventsByTeam: undefined } as unknown as EventDetail,
+        })}
       />,
     );
     expect(screen.queryByTestId("ranking-panel")).not.toBeInTheDocument();
@@ -225,6 +231,7 @@ it("shows authoritative totals with an explicit unavailable-history notice inste
     <ScoreboardTab
       {...props({
         detail: {
+          teams: [],
           scoreEventsByTeam: [{ teamId: "t1", teamName: "Alpha", projectedTotal: 75, events: [] }],
           scoreHistoryAvailable: false,
         } as unknown as EventDetail,
@@ -234,4 +241,30 @@ it("shows authoritative totals with an explicit unavailable-history notice inste
   expect(screen.getByTestId("ranking-panel")).toBeInTheDocument();
   expect(screen.queryByTestId("score-events-panel")).not.toBeInTheDocument();
   expect(screen.getByText("event_detail.score_history_unavailable")).toBeInTheDocument();
+});
+
+it("ranks every division apart, so no team is compared with one operated differently (#3591)", () => {
+  render(
+    <ScoreboardTab
+      {...props({
+        detail: {
+          divisions: { agentModel: "shared model", agentBudget: "10 USD" },
+          teams: [
+            { teamId: "t1", internalSlug: "bots", division: "ai" },
+            { teamId: "t2", internalSlug: "people", division: "human" },
+            { teamId: "t3", internalSlug: "more-people", division: "human" },
+          ],
+          scoreEventsByTeam: ["t1", "t2", "t3"].map((teamId) => ({ teamId, events: [] })),
+        } as unknown as EventDetail,
+      })}
+    />,
+  );
+  expect(
+    screen
+      .getAllByTestId("ranking-panel")
+      .map((panel) => [panel.getAttribute("data-division"), panel.textContent]),
+  ).toEqual([
+    ["human", "t2,t3"],
+    ["ai", "t1"],
+  ]);
 });

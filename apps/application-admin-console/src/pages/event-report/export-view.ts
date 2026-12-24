@@ -68,6 +68,11 @@ export function buildExportView(args: {
       failed: summary.failedDeployments,
     }),
     successRateFormatted: formatPercent(summary.successRate),
+    divisionNames: {
+      human: t("divisions.name_human"),
+      pair: t("divisions.name_pair"),
+      ai: t("divisions.name_ai"),
+    },
     colRank: t("event_report.col_rank"),
     colTeam: t("event_report.col_team"),
     colScore: t("event_report.col_score"),

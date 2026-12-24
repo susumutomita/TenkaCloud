@@ -3,6 +3,7 @@ import Button from "@cloudscape-design/components/button";
 import Container from "@cloudscape-design/components/container";
 import Header from "@cloudscape-design/components/header";
 import LineChart from "@cloudscape-design/components/line-chart";
+import SegmentedControl from "@cloudscape-design/components/segmented-control";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import Toggle from "@cloudscape-design/components/toggle";
 import { toErrorMessage, usePolling } from "@tenkacloud/web-kit";
@@ -10,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getLeaderboardScoreEvents,
   type LeaderboardScoreEventsResponse,
+  type TeamDivision,
   type TeamScoreEvents,
 } from "../api/portal-client";
 import { POLL_INTERVAL_MS } from "../constants/polling";
@@ -71,6 +73,12 @@ export function buildCumulativePoints(team: TeamScoreEvents): readonly SeriesPoi
   return points;
 }
 
+/** Issue #3591: 部門ごとの系列。部門を分けていない大会では空になる。 */
+function divisionTimelines(data: LeaderboardScoreEventsResponse | undefined) {
+  if (!data?.division) return [];
+  return [{ division: data.division, teams: data.teams }, ...(data.otherDivisions ?? [])];
+}
+
 export function toScoreTimelineLoadError(err: unknown): ScoreTimelineLoadResult {
   if (err instanceof Error && err.name === "AbortError") return { kind: "skip" };
   return { kind: "error", message: toErrorMessage(err) };
@@ -104,6 +112,7 @@ export function ScoreTimelineChart({
   const [error, setError] = useState<string | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [division, setDivision] = useState<TeamDivision>();
   const fetchInFlightRef = useRef<Promise<void> | null>(null);
 
   const fetchOnce = useCallback(
@@ -150,10 +159,15 @@ export function ScoreTimelineChart({
     enabled: autoRefresh && Boolean(sessionToken),
   });
 
+  const divisions = useMemo(() => divisionTimelines(data), [data]);
+  // 自分の部門が先頭。 選んだ部門のチームが次の取得で居なくなったら、自分の部門に戻る。
+  const shown = divisions.find((candidate) => candidate.division === division) ?? divisions[0];
+  const teams = shown?.teams ?? data?.teams;
+
   const seriesView = useMemo(() => {
-    if (!data) return null;
+    if (!teams) return null;
     // 自チームを最後に push して描画順を「rival 群 → 自チーム」 に揃える (= 自チームを最前面に)。
-    const ordered = [...data.teams].sort((a, b) => {
+    const ordered = [...teams].sort((a, b) => {
       if (a.isMyTeam === b.isMyTeam) return 0;
       return a.isMyTeam ? 1 : -1;
     });
@@ -181,7 +195,7 @@ export function ScoreTimelineChart({
     const minY = allY.length > 0 ? Math.min(0, ...allY) : 0;
     const maxY = allY.length > 0 ? Math.max(10, ...allY) : 10;
     return { built, minX, maxX, minY, maxY };
-  }, [data, t]);
+  }, [teams, t]);
 
   const controls = sessionToken ? (
     <SpaceBetween direction="horizontal" size="s">
@@ -200,6 +214,18 @@ export function ScoreTimelineChart({
     </Header>
   );
 
+  const divisionControl = shown && divisions.length > 1 && (
+    <SegmentedControl
+      label={t("division.timeline_label")}
+      selectedId={shown.division}
+      options={divisions.map((candidate) => ({
+        id: candidate.division,
+        text: t(`division.name_${candidate.division}`),
+      }))}
+      onChange={({ detail }) => setDivision(detail.selectedId as TeamDivision)}
+    />
+  );
+
   if (error) {
     return (
       <Container header={header()}>
@@ -208,7 +234,7 @@ export function ScoreTimelineChart({
     );
   }
 
-  if (!data) {
+  if (!teams) {
     return (
       <Container header={header()}>
         <Box color="text-status-inactive">{t("score_timeline.loading")}</Box>
@@ -216,42 +242,52 @@ export function ScoreTimelineChart({
     );
   }
 
-  const totalEvents = data.teams.reduce((s, te) => s + te.events.length, 0);
+  const totalEvents = teams.reduce((s, te) => s + te.events.length, 0);
   if (totalEvents === 0) {
     return (
       <Container header={header()}>
-        <Box color="text-status-inactive">{t("score_timeline.empty_body")}</Box>
+        <SpaceBetween size="s">
+          {divisionControl}
+          <Box color="text-status-inactive">{t("score_timeline.empty_body")}</Box>
+        </SpaceBetween>
       </Container>
     );
   }
 
-  // data が truthy のここでは seriesView は必ず非 null (= 型 narrowing 用、 true 分岐は不到達)。
+  // teams が truthy のここでは seriesView は必ず非 null (= 型 narrowing 用、 true 分岐は不到達)。
   /* v8 ignore next */
   if (!seriesView) return null;
 
   const localeTag = locale === "ja" ? "ja-JP" : "en-US";
+  const description = shown
+    ? t("division.timeline_description", {
+        name: t(`division.name_${shown.division}`),
+        count: teams.length,
+      })
+    : t("score_timeline.header_description", { count: teams.length });
 
   return (
-    <Container
-      header={header(t("score_timeline.header_description", { count: data.teams.length }))}
-    >
-      <LineChart
-        series={seriesView.built}
-        xDomain={[seriesView.minX, seriesView.maxX]}
-        yDomain={[seriesView.minY, seriesView.maxY]}
-        xScaleType="time"
-        i18nStrings={{
-          xTickFormatter: (d: Date) =>
-            d.toLocaleTimeString(localeTag, { hour: "2-digit", minute: "2-digit" }),
-          yTickFormatter: (n: number) => `${n}`,
-        }}
-        height={280}
-        xTitle={t("score_timeline.x_title")}
-        yTitle={t("score_timeline.y_title")}
-        ariaLabel={t("score_timeline.aria_label")}
-        empty={<Box color="text-status-inactive">{t("score_timeline.no_data")}</Box>}
-        noMatch={<Box color="text-status-inactive">{t("score_timeline.no_match")}</Box>}
-      />
+    <Container header={header(description)}>
+      <SpaceBetween size="s">
+        {divisionControl}
+        <LineChart
+          series={seriesView.built}
+          xDomain={[seriesView.minX, seriesView.maxX]}
+          yDomain={[seriesView.minY, seriesView.maxY]}
+          xScaleType="time"
+          i18nStrings={{
+            xTickFormatter: (d: Date) =>
+              d.toLocaleTimeString(localeTag, { hour: "2-digit", minute: "2-digit" }),
+            yTickFormatter: (n: number) => `${n}`,
+          }}
+          height={280}
+          xTitle={t("score_timeline.x_title")}
+          yTitle={t("score_timeline.y_title")}
+          ariaLabel={t("score_timeline.aria_label")}
+          empty={<Box color="text-status-inactive">{t("score_timeline.no_data")}</Box>}
+          noMatch={<Box color="text-status-inactive">{t("score_timeline.no_match")}</Box>}
+        />
+      </SpaceBetween>
     </Container>
   );
 }

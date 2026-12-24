@@ -412,11 +412,6 @@
       "count": 1
     }
   },
-  "apps/participant-portal/src/components/EndpointOverrideForm.tsx": {
-    "sonarjs/no-nested-conditional": {
-      "count": 1
-    }
-  },
   "apps/participant-portal/src/components/MultiFlagSubmissionPanel.test.tsx": {
     "sonarjs/no-nested-conditional": {
       "count": 1
