@@ -14,6 +14,7 @@ use hyper::{Method, Uri};
 use rustix::process::{Pid, test_kill_process};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tenkacloud_cloud::{Stop, Stopping};
 use tenkacloud_core::db::{SqlDatabase, integer};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
@@ -320,7 +321,8 @@ struct Control {
     session_id: String,
     directory: String,
     host: RefCell<Option<Rc<LocalHost>>>,
-    stop: watch::Sender<bool>,
+    stopping: Stopping,
+    stop: Stop,
     ended: watch::Sender<Option<Outcome>>,
 }
 
@@ -341,7 +343,7 @@ impl Control {
         if request.target == "/reset-organizer-key" {
             return self.rotated(own);
         }
-        self.stop.send_replace(true);
+        self.stopping.stop();
         let mut ended = self.ended.subscribe();
         let outcome = ended.wait_for(Option::is_some).await;
         let failure = match outcome.as_deref() {
@@ -359,7 +361,11 @@ impl Control {
     }
 
     fn rotated(&self, mut own: Value) -> Reply {
-        let host = self.host.borrow().clone().filter(|_| !*self.stop.borrow());
+        let host = self
+            .host
+            .borrow()
+            .clone()
+            .filter(|_| !self.stop.requested());
         let Some(host) = host else {
             return json_reply(503, &own);
         };
@@ -379,14 +385,9 @@ pub struct Lifecycle {
 }
 
 impl Lifecycle {
-    /// Resolves when the organizer, a signal or another terminal asked the host to stop.
-    pub async fn stopped(&self) {
-        let mut stop = self.control.stop.subscribe();
-        // The sender lives in `self`.
-        let _ = stop.wait_for(|stop| *stop).await;
-    }
-    pub fn stopping(&self) -> bool {
-        *self.control.stop.borrow()
+    /// Requested by the organizer's terminal, a signal or another terminal.
+    pub fn stop(&self) -> &Stop {
+        &self.control.stop
     }
     /// Lets other terminals rotate the organizer key of this host.
     pub fn ready(&self, host: &Rc<LocalHost>) {
@@ -394,23 +395,28 @@ impl Lifecycle {
     }
 }
 
-/// Stops on the first signal; a second one ends the process without waiting.
+/// Stops on the first signal, or when the terminal closes. A second signal ends the process
+/// without waiting.
 fn stop_on_signals(control: &Rc<Control>) -> Result<tokio::task::JoinHandle<()>> {
     use tokio::signal::unix::{SignalKind, signal};
     let fault = |error: std::io::Error| Fault::internal(format!("Cannot observe signals: {error}"));
     let mut interrupt = signal(SignalKind::interrupt()).map_err(fault)?;
     let mut terminate = signal(SignalKind::terminate()).map_err(fault)?;
-    let stop = control.stop.clone();
+    let mut hangup = signal(SignalKind::hangup()).map_err(fault)?;
+    let control = Rc::clone(control);
     Ok(tokio::task::spawn_local(async move {
-        for signalled in 0.. {
-            tokio::select! {
-                _ = interrupt.recv() => {}
-                _ = terminate.recv() => {}
-            }
-            if signalled > 0 {
+        let mut signalled = false;
+        loop {
+            let asked = tokio::select! {
+                _ = interrupt.recv() => true,
+                _ = terminate.recv() => true,
+                _ = hangup.recv() => false,
+            };
+            if asked && signalled {
                 std::process::exit(130);
             }
-            stop.send_replace(true);
+            signalled |= asked;
+            control.stopping.stop();
         }
     }))
 }
@@ -425,12 +431,14 @@ pub async fn manage(
     let bound = bind("127.0.0.1", 0).await;
     let (listener, address) =
         bound.map_err(|error| Fault::internal(format!("No local control address: {error}")))?;
+    let (stopping, stop) = Stop::channel();
     let control = Rc::new(Control {
         token: random_token(&LocalPlatform),
         session_id: random_token(&LocalPlatform),
         directory: name,
         host: RefCell::default(),
-        stop: watch::channel(false).0,
+        stopping,
+        stop,
         ended: watch::channel(None).0,
     });
     let session = Session {

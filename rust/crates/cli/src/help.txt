@@ -1,0 +1,48 @@
+TenkaCloud local competition hosting
+
+Usage: tenkacloud [start] [options]
+       tenkacloud down   [--data <directory>]   Stop the host and its environments; keep their data
+       tenkacloud reset  [--data <directory>]   Issue a new organizer key in this terminal; revoke organizer sessions
+       tenkacloud mcp                           Participant tools for an MCP client over standard input and output
+       tenkacloud help | version
+
+Without --data, state is kept in $TENKACLOUD_HOME, or in this user's data directory.
+
+Options of start:
+  --data <directory>      Private directory for events, keys and results
+  --catalog <directory>   An existing catalog-store that selects the same catalog as this executable
+  --admin-port 5174       Host console; loopback unless using public origins
+  --participant-port 5175 Participant portal
+  --gateway-ports 5200-5239  Exercise gateways, leased only by active local environments
+  --submission-catalog <file>  Organizer-owned fixed-edition answer / self-report catalog
+
+AWS exercises on a local Simulator (same-machine hosting starts a verified release automatically):
+  --no-simulator          Start only Docker/browser exercises, without downloading or starting Simulator
+  --update-simulator      Strict update: stop if the newest compatible stable release cannot be checked or verified. Without it, startup still checks every start and falls back to the locked release only when GitHub is unreachable, times out, or answers 403, 429 or 5xx
+  --simulator-binary <executable>  Override the locked native release
+  --battle-bundle <directory>  Guest bundle for the Simulator Battle VM runtime (TenkaCloudSimulator test/battle/image/build_bundle.py). Default: <data>/battle-bundle when it exists
+  --simulator-endpoint http://127.0.0.1:PORT --simulator-token-file <private-file> --simulator-region ap-northeast-1
+                          Explicit local AWS simulator, never real AWS
+  --simulator-token <token>  Alternative to --simulator-token-file; process arguments and shell history may expose it
+  --simulator-bootstrap   Create/reuse this installation's limited local deployment role for the reviewed Simulator problems
+  --simulator-connections <private-json>  Explicit external authority bindings; no process startup or shutdown
+
+Docker exercises:
+  --max-active-per-team 3  Per-team local environment limit
+  --max-active-environments 12  Host-wide active environment limit
+  --container-memory-mib 4096  Sum of container memory caps, not a hardware benchmark
+  --docker-network-pool <CIDR>  Explicit private /16-/24 pool for compact project networks; must not overlap LAN/VPN routes
+  --competition-network   Fail-closed native Linux 28.4.x team isolation (requires pool, root firewall/nsenter access)
+
+Other machines:
+  --lan <private-ip> --unsafe-lan  Explicit unencrypted hosting; Docker exercises require native isolation unless --unsafe-docker-lan is given
+  --unsafe-docker-lan     With --lan --unsafe-lan only: run Docker exercises with no team network isolation, for trusted participants (new events only)
+  --vpn-peers <root-owned-json>  Preconfigured dedicated Linux WireGuard ingress (requires boot seal service)
+  --public-admin-origin https://... --public-participant-origin https://...  Behind a TLS-terminating proxy that passes the original Host header
+  --behind-proxy          Rate-limit by the proxy-appended X-Forwarded-For entry
+  --console-origin https://play.example --web-origin-template https://{target}.labs.example
+                          Native console-only appliance behind an operator-managed TLS proxy
+  --web-port 5176 --web-services web  Loopback Web broker and declared HTTP service IDs
+
+Codespaces automatically selects exact HTTPS forwarding origins for native public mode; keep organizer port 5174 Private. Port visibility is never changed.
+LAN, public proxy and VPN hosting never start a local Simulator. Real AWS is never used by this command.

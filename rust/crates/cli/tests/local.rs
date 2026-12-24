@@ -99,10 +99,10 @@ fn another_terminal_rotates_the_key_and_stops_the_host() {
             assert!(second.contains("another process may own it"), "{second}");
             let clearing = refusal(while_stopped(&data, async |_| Ok(())).await);
             assert!(clearing.contains("The local host is running"), "{clearing}");
-            assert!(!lifecycle.stopping());
+            assert!(!lifecycle.stop().requested());
             let other = data.clone();
             down = Some(tokio::task::spawn_local(async move { stop(&other).await }));
-            lifecycle.stopped().await;
+            lifecycle.stop().wait().await;
             f.host.stop(true).await
         })
         .await?;
@@ -141,7 +141,7 @@ fn a_failed_shutdown_is_reported_to_the_terminal_that_asked() {
         let mut down = None;
         let ended = manage(data.path(), async |lifecycle| {
             down = Some(tokio::task::spawn_local(async move { stop(&path).await }));
-            lifecycle.stopped().await;
+            lifecycle.stop().wait().await;
             fail!("1 owned Docker jobs are not confirmed stopped");
         });
         let ended = refusal(ended.await);
@@ -183,7 +183,7 @@ fn control_requests_need_the_token_and_the_same_directory() {
                 let answer = call(&origin, "POST", "/down", &headers, "").await?;
                 assert_eq!(answer.status, status);
             }
-            assert!(!lifecycle.stopping());
+            assert!(!lifecycle.stop().requested());
             Ok(())
         })
         .await

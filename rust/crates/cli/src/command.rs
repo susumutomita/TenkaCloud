@@ -1,0 +1,121 @@
+//! The commands of the executable.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use tenkacloud_core::error::{Fault, Result};
+use tenkacloud_core::fail;
+use tokio::runtime::Builder;
+use tokio::task::LocalSet;
+
+use crate::application::{self, Installation};
+use crate::assets::Assets;
+use crate::local::{self, KeyDisplay};
+use crate::mcp;
+use crate::options::Options;
+use crate::output::{say, warn};
+
+const HELP: &str = include_str!("help.txt");
+
+fn environment(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+/// Commands on retained state open no hosting listener, so they also work inside the image.
+fn state_environment(name: &str) -> Option<String> {
+    environment(name).filter(|_| name != "TENKACLOUD_HOST_REQUIRE_PUBLIC")
+}
+
+/// Where this user's hosts and catalogs live unless `--data` says otherwise.
+fn home() -> Result<PathBuf> {
+    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
+    if let Some(home) = set("TENKACLOUD_HOME") {
+        return std::path::absolute(&home)
+            .map_err(|error| Fault::internal(format!("TENKACLOUD_HOME: {error}")));
+    }
+    let user = set("HOME").map(PathBuf::from);
+    if cfg!(target_os = "macos") {
+        if let Some(user) = user {
+            return Ok(user.join("Library/Application Support/TenkaCloud"));
+        }
+    } else {
+        // The XDG specification ignores relative values.
+        let data = set("XDG_DATA_HOME").map(PathBuf::from);
+        let data = data.filter(|path| path.is_absolute());
+        if let Some(data) = data.or_else(|| user.map(|user| user.join(".local/share"))) {
+            return Ok(data.join("tenkacloud"));
+        }
+    }
+    fail!("No home directory is known. Set TENKACLOUD_HOME to an absolute directory.")
+}
+
+fn host_locally(work: impl Future<Output = Result<()>>) -> Result<()> {
+    let runtime = Builder::new_current_thread().enable_all().build();
+    let runtime =
+        runtime.map_err(|error| Fault::internal(format!("Cannot start the host: {error}")))?;
+    LocalSet::new().block_on(&runtime, work)
+}
+
+/// Prints a fresh organizer key to a private terminal only.
+async fn reset(data: &Path) -> Result<()> {
+    // Obtained before the change: redirected output must not lose the new key.
+    let mut display = KeyDisplay::open()?;
+    display.show(&local::reset_organizer_key(data).await?)?;
+    say(
+        "Organizer key rotated; organizer sessions revoked. Event and participant data are retained.",
+    );
+    Ok(())
+}
+
+/// Runs the command this process was started with.
+pub fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match run(&arguments) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            warn(error);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(arguments: &[String]) -> Result<()> {
+    let (command, rest) = match arguments.split_first() {
+        Some((command, rest)) => (command.as_str(), rest),
+        None => ("start", arguments),
+    };
+    match command {
+        "help" | "--help" | "-h" => say(HELP),
+        "version" | "--version" => say(format_args!("tenkacloud {}", env!("CARGO_PKG_VERSION"))),
+        "mcp" => return mcp::run(environment),
+        "start" => {
+            let home = home()?;
+            let options = Options::parse(rest, &home, &environment)?;
+            if options.help {
+                say(HELP);
+                return Ok(());
+            }
+            let assets = Assets::embedded();
+            return host_locally(application::start(&options, &Installation { home, assets }));
+        }
+        "down" | "reset" => {
+            let options = Options::parse(rest, &home()?, &state_environment)?;
+            if options.help {
+                say(HELP);
+                return Ok(());
+            }
+            return host_locally(async {
+                if command == "reset" {
+                    return reset(&options.data_directory).await;
+                }
+                say(format_args!(
+                    "{}",
+                    local::stop(&options.data_directory).await?
+                ));
+                Ok(())
+            });
+        }
+        _ => fail!("Unknown command {command:?}. Run tenkacloud help."),
+    }
+    Ok(())
+}

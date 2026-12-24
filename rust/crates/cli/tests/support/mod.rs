@@ -473,7 +473,7 @@ pub struct Opened {
 /// A range no other test of this process uses, from a random start so that a gateway left by an
 /// earlier run is unlikely to matter. Below 32768, where Linux starts handing out ports for
 /// outgoing connections.
-fn gateway_ports() -> PortRange {
+pub fn gateway_ports() -> PortRange {
     static FIRST: OnceLock<u16> = OnceLock::new();
     static TAKEN: AtomicU16 = AtomicU16::new(0);
     let first = FIRST.get_or_init(|| {

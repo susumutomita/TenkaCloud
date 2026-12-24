@@ -12,7 +12,7 @@ workspace = true
 [dependencies]
 tenkacloud-core.workspace = true
 tenkacloud-https.workspace = true
-flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+flate2.workspace = true
 jsonschema = { version = "0.67", default-features = false }
 regex.workspace = true
 serde.workspace = true

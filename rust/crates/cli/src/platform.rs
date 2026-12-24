@@ -6,6 +6,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use futures_util::future::LocalBoxFuture;
 use tenkacloud_core::platform::Platform;
 
+use crate::output::warn;
+
 /// Must run inside a `tokio::task::LocalSet`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LocalPlatform;
@@ -38,7 +40,7 @@ impl Platform for LocalPlatform {
         fill(out);
     }
     fn log(&self, message: &str) {
-        eprintln!("{message}");
+        warn(message);
     }
     fn spawn(&self, task: LocalBoxFuture<'static, ()>) {
         tokio::task::spawn_local(task);

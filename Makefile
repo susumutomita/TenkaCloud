@@ -163,6 +163,11 @@ pack-list: ## List installed problem packs | install済み問題packを一覧表
 	$(PACK) list $(ARGS)
 
 # ===== Host candidate | host candidate =====
+.PHONY: tenkacloud
+tenkacloud: ## Build the single-executable host with its interfaces and catalog | 画面と問題カタログを含む単一実行ファイルをビルド
+	bun run build:host
+	TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" cargo build --release --locked --manifest-path rust/Cargo.toml --package tenkacloud
+
 .PHONY: local down local-reset local-clear deploy destroy destroy-all turso-clear turso-reset release-check release-candidate
 local: ## Start the unified local competition console | ローカル競技コンソールを起動
 	@bun run scripts/local-host/local.ts start $(LOCAL_ARGS)

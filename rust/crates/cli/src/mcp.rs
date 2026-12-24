@@ -5,6 +5,7 @@ use std::io::{BufRead, Write};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::output::warn;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use tenkacloud_core::error::{Fault, Result};
@@ -479,7 +480,7 @@ pub fn run(environment: impl Fn(&str) -> Option<String>) -> Result<()> {
         &variable("TENKACLOUD_TEAM_KEY"),
         |mut entry| {
             entry["component"] = "tenkacloud-mcp".into();
-            eprintln!("{entry}");
+            warn(entry);
         },
     )?;
     server.serve(std::io::stdin().lock(), std::io::stdout())

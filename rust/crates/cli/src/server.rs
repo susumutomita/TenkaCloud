@@ -26,6 +26,7 @@ use crate::http::published_web::PublishedWebBroker;
 use crate::http::transport::{bind, origin};
 use crate::http::web::{Role, WebFiles};
 use crate::options::{ConsoleAppliance, PublicExposure};
+use crate::output::say;
 use tenkacloud_files::{has_database_state, persistent_key, prepare_database, private_directory};
 
 /// The dedicated WireGuard ingress of this host. Sealed, it admits nobody.
@@ -88,13 +89,11 @@ impl Ticker {
     async fn settled(self) {
         self.stop();
         if let Err(error) = self.task.await {
-            announce(&format!("A background task of the host failed: {error}"));
+            say(format_args!(
+                "A background task of the host failed: {error}"
+            ));
         }
     }
-}
-
-fn announce(message: &str) {
-    println!("{message}");
 }
 
 fn quoted(value: &str) -> String {
@@ -286,7 +285,7 @@ impl LocalHost {
             Ok(()) => Ok(host),
             Err(error) => {
                 if let Err(stop) = host.stop(false).await {
-                    announce(&format!(
+                    say(format_args!(
                         "Stopping the partly started host also failed: {stop}"
                     ));
                 }
@@ -355,7 +354,7 @@ impl LocalHost {
                 let engine = Rc::clone(&engine);
                 async move {
                     if engine.audit_networks().await.is_err() {
-                        announce(
+                        say(
                             "Competition network auditing failed; verify retained workload shutdown.",
                         );
                     }
@@ -367,7 +366,7 @@ impl LocalHost {
             let host = Rc::clone(&host);
             async move {
                 if host.disruption_tick().await.is_err() {
-                    announce(
+                    say(
                         "Disruption processing failed; inspect durable execution history before retrying.",
                     );
                 }
@@ -380,7 +379,7 @@ impl LocalHost {
                 let host = Rc::clone(&host);
                 async move {
                     if let Err(error) = host.uptime_tick().await {
-                        announce(&format!("Uptime scheduler failed: {error}"));
+                        say(format_args!("Uptime scheduler failed: {error}"));
                     }
                 }
             }));
@@ -547,12 +546,12 @@ impl LocalHost {
 }
 
 fn report_stopped(result: &tenkacloud_core::environments::LocalStop) -> Vec<String> {
-    announce(&format!(
+    say(format_args!(
         "Stopped {} owned Docker environments; their data is retained.",
         result.stopped
     ));
     if result.cloud > 0 {
-        announce(&format!(
+        say(format_args!(
             "{} AWS environments remain deployed; local down does not remove cloud resources.",
             result.cloud
         ));

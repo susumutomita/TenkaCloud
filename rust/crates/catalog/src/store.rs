@@ -30,7 +30,18 @@ pub struct CatalogStore {
 impl CatalogStore {
     /// The store of a repository checkout or data location: `<root>/.tenkacloud/catalog-store`.
     pub fn below(root: &Path) -> Result<Self> {
-        let directory = resolve(root, Path::new(".tenkacloud/catalog-store"))?;
+        Self::at(&root.join(".tenkacloud/catalog-store"))
+    }
+    /// The store in `directory`, which must be named `catalog-store`: saved events and the public
+    /// projection recognise editions by that part of their path.
+    pub fn at(directory: &Path) -> Result<Self> {
+        let directory = resolve(directory, Path::new(""))?;
+        if directory.file_name() != Some("catalog-store".as_ref()) {
+            fail!(
+                "A catalog store directory must be named catalog-store: {}",
+                directory.display()
+            );
+        }
         Ok(Self { directory })
     }
     pub fn directory(&self) -> &Path {
@@ -63,6 +74,16 @@ impl CatalogStore {
     }
     pub fn selection(&self) -> Result<CatalogLock> {
         from_json(&self.selection_text()?, "Invalid catalog selection")
+    }
+
+    /// Whether exactly the editions of `selection` are selected, in the same order.
+    pub fn selects(&self, selection: &str) -> Result<bool> {
+        let digests = |lock: CatalogLock| -> Vec<String> {
+            let sources = lock.sources.iter();
+            sources.map(|item| item.digest().to_owned()).collect()
+        };
+        let expected = from_json(selection, "Invalid catalog selection")?;
+        Ok(digests(self.selection()?) == digests(expected))
     }
 
     /// Verifies every selected edition against its digest and restores its file modes.
