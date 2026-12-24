@@ -3,8 +3,8 @@
 use std::cell::RefCell;
 use std::path::Path;
 
-use rusqlite::Connection;
 use rusqlite::types::{ToSqlOutput, Value, ValueRef};
+use rusqlite::{Connection, OpenFlags};
 use tenkacloud_core::db::{Row, SqlDatabase, SqlValue};
 use tenkacloud_core::error::{Fault, Result};
 
@@ -31,6 +31,11 @@ fn fault(error: &rusqlite::Error) -> Fault {
 impl LocalDatabase {
     pub fn open(path: &Path) -> Result<Self> {
         Self::adopt(Connection::open(path))
+    }
+    /// Neither creates nor changes the file.
+    pub fn open_read_only(path: &Path) -> Result<Self> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        Self::adopt(Connection::open_with_flags(path, flags))
     }
     pub fn memory() -> Result<Self> {
         Self::adopt(Connection::open_in_memory())

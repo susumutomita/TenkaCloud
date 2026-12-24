@@ -30,16 +30,24 @@ async-trait = "0.1"
 base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
 getrandom = "0.3"
+http-body-util = "0.1"
+hyper = "1"
+hyper-util = { version = "0.1", default-features = false }
 hkdf = "0.12"
 hmac = "0.12"
 percent-encoding = "2"
 regex = "1"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "logging", "std", "tls12"] }
+rustls-native-certs = "0.8"
+rustix = { version = "1", features = ["fs", "process", "stdio", "termios"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", default-features = false }
+tokio-tungstenite = "0.28"
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider"] }
 url = "2"
 
 [workspace.lints.rust]

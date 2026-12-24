@@ -126,6 +126,29 @@ pub fn public_address(address: std::net::IpAddr) -> bool {
     matches!(address, std::net::IpAddr::V4(address) if public_ipv4(address))
 }
 
+/// The canonical origin of a Simulator on this machine; a name could resolve elsewhere.
+pub fn normalize_simulator_endpoint(value: &str) -> Result<String> {
+    let address = value.strip_prefix("http://").unwrap_or_default();
+    let address = address.strip_suffix('/').unwrap_or(address);
+    let port = |port: &str| {
+        let decimal = !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit());
+        port.parse::<u16>().ok().filter(|port| decimal && *port > 0)
+    };
+    let hosts = ["127.0.0.1", "[::1]"].into_iter();
+    let mut parsed = hosts.filter_map(|host| {
+        let rest = address.strip_prefix(host)?.strip_prefix(':')?;
+        Some(format!("http://{host}:{}", port(rest)?))
+    });
+    match parsed.next() {
+        Some(endpoint) => Ok(endpoint),
+        None => {
+            fail!(
+                "Simulator endpoint must be a numeric loopback HTTP address with an explicit port."
+            )
+        }
+    }
+}
+
 /// A participant-registered URL the host may probe: public HTTP(S), IPv4 or DNS, no userinfo.
 pub fn public_endpoint_url(value: &str) -> Option<Url> {
     if value.is_empty() || js::length(value) > 2048 {
