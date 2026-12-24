@@ -70,6 +70,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/release/practice-preflight.sh "$EVENT" "$BASE"
 
       - name: Verify practice release tooling locally

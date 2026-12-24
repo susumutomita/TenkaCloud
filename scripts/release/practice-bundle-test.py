@@ -196,10 +196,11 @@ while [[ $# -gt 1 ]]; do
   case $1 in
     --head) method=HEAD ; shift ;;
     --output) output=$2; shift 2 ;;
+    --header) auth=" $(<"${2#@}")"; shift 2 ;;
     *) shift ;;
   esac
 done
-echo "$method $1" >> "$FIXTURE/network"
+echo "$method $1${auth:-}" >> "$FIXTURE/network"
 case "$method $1" in
   "GET https://api.github.com/"*) cat "$FIXTURE/metadata.json" >"$output"; printf %s "${REST_STATUS:-200}" ;;
   "HEAD https://github.com/"*) printf %s "${CDN_STATUS:-200}" ;;
@@ -230,6 +231,12 @@ esac
             self.assertEqual((root / "output").read_text(), "")
             self.assertEqual([line.split()[0] for line in (root / "network").read_text().splitlines()],
                              ["GET", "HEAD"])
+            # The token avoids the shared anonymous REST limit and never proves public access.
+            (root / "network").unlink()
+            self.assertEqual(preflight(intended, GH_TOKEN="test-only").returncode, 0)
+            metadata_call, asset_call = (root / "network").read_text().splitlines()
+            self.assertTrue(metadata_call.endswith(" Authorization: Bearer test-only"))
+            self.assertTrue(asset_call.startswith("HEAD ") and asset_call.endswith(name))
             for unavailable in ({"REST_STATUS": "404"}, {"CDN_STATUS": "404"}):
                 reply = preflight(intended, **unavailable)
                 self.assertEqual(reply.returncode, 0, reply.stderr.decode())

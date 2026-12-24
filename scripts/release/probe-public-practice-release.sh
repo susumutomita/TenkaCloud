@@ -15,9 +15,17 @@ url=https://github.com/$repo/releases/download/$tag/$name
 curl_options=(-q --silent --show-error --proto '=https' --proto-redir '=https'
   --connect-timeout 10 --max-time 25 --retry 2 --retry-max-time 35 --write-out '%{http_code}')
 
-# No Authorization header, persisted curl config, or GitHub token. REST
-# metadata is bounded and the asset request uses HEAD, never a body download.
-status=$(curl "${curl_options[@]}" --max-filesize 524288 --output "$work/info.json" \
+# Hosted runners share the anonymous REST limit of their IP address, so metadata uses the
+# job's read-only token when there is one. A tag lookup never returns a draft. The asset
+# request below stays anonymous: it is what proves that the archive is public.
+auth=()
+if [[ -n "${GH_TOKEN:-}" ]]; then
+  printf 'Authorization: Bearer %s\n' "$GH_TOKEN" >"$work/auth"
+  auth=(--header "@$work/auth")
+fi
+# No persisted curl config. REST metadata is bounded and the asset request uses HEAD,
+# never a body download.
+status=$(curl "${curl_options[@]}" "${auth[@]}" --max-filesize 524288 --output "$work/info.json" \
   "https://api.github.com/repos/$repo/releases/tags/$tag") || exit 1
 case "$status" in
   404) exit 44 ;;
