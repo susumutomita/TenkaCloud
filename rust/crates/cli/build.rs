@@ -50,6 +50,7 @@ impl Output {
     }
 }
 
+/// What a release carries.
 fn embed(assets: &Path, output: &mut Output) -> Built<Option<(PathBuf, PathBuf)>> {
     let interfaces = assets.join("host-build");
     let store = CatalogStore::at(&assets.join("catalog-store"))?;
@@ -62,6 +63,8 @@ fn embed(assets: &Path, output: &mut Output) -> Built<Option<(PathBuf, PathBuf)>
     for application in APPLICATIONS {
         output.add_directory(application, &interfaces.join(application))?;
     }
+    // Compiled for Workers before, by `tenkacloud-worker-bundle`.
+    output.add_directory("worker", &assets.join("worker"))?;
     let reference = assets.join("../node_modules/swagger-ui-dist");
     for file in API_REFERENCE {
         output.add(format!("api-docs/{file}"), &reference.join(file))?;

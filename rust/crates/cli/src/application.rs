@@ -7,7 +7,7 @@ use tenkacloud_battle::{BundleLoader, coordination_catalog};
 use tenkacloud_catalog::{CatalogStore, import_catalog};
 use tenkacloud_cloud::{
     ConnectParts, Installer, Notice, Notify, PublicProbe, Session, SimulatorHosting,
-    SimulatorSettings, Stop, TeamOf, external_id, load_connections, stack_catalog,
+    SimulatorSettings, SimulatorToken, Stop, TeamOf, external_id, load_connections, stack_catalog,
 };
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::engine::RuntimeEngine;
@@ -138,6 +138,11 @@ impl Application<'_> {
         &self,
         connections: &[SimulatorSettings],
     ) -> Result<Option<SimulatorHosting>> {
+        if matches!(connections, [only, ..] if matches!(only.token, SimulatorToken::Direct(_))) {
+            warn(
+                "WARNING: --simulator-token exposes the operator token in process arguments and may leave it in shell history. Prefer automatic startup or --simulator-token-file. The token is not printed or saved by the host.",
+            );
+        }
         let key = || external_id(&self.options.data_directory, &*self.platform);
         let parts = ConnectParts {
             external_id: &key,
@@ -319,7 +324,7 @@ impl Application<'_> {
 /// Acquires the private terminal before rotating an existing key. A headless start keeps the
 /// current key and sends no secret to captured logs.
 fn display_organizer_key(host: &LocalHost) -> Result<()> {
-    let Ok(mut display) = KeyDisplay::open() else {
+    let Ok(mut display) = KeyDisplay::open("tenkacloud reset".to_owned()) else {
         let state = match host.organizer_key {
             Some(_) => "initialized",
             None => "retained",

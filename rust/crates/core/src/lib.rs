@@ -18,6 +18,7 @@ pub mod domain;
 pub mod engine;
 pub mod environments;
 pub mod error;
+pub mod front;
 pub mod internet_access;
 pub mod js;
 pub mod model;

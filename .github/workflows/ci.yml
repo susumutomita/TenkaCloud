@@ -89,6 +89,10 @@ jobs:
         run: make tenkacloud
       - name: Hold a Battle on the executable
         run: make tenkacloud-acceptance
+      # The same rules on the runtime that Cloudflare uses and the database server that Turso uses.
+      - name: Hold a Battle on Workers
+        if: matrix.os == 'ubuntu-latest'
+        run: make tenkacloud-workers-acceptance
       # Needs GitHub Releases and Docker Hub, so an outage there must not block a merge.
       - name: Rehearse with the released Simulator and Docker
         if: runner.os == 'Linux'

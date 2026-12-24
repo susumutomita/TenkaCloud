@@ -22,12 +22,10 @@ use tenkacloud_core::ports::{PortRange, gateway_offset};
 use tenkacloud_core::{bail, fail};
 use url::Url;
 
-use super::listener::authority;
 use super::proxy::{Application, Authorization, cookie, proxy_application, same_deployment};
-use super::transport::{
-    MAX_BODY, Reply, Request, Server, bind, error_reply, handler, origin, reply,
-};
+use super::transport::{Reply, Request, Server, bind, error_reply, handler, origin, reply};
 use super::upstream::{DEADLINE, fetch, literal_address};
+use tenkacloud_core::front::{MAX_BODY, authority};
 
 const SESSION_LIMIT: usize = 256;
 const TICKET_MS: i64 = 60_000;

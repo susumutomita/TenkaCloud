@@ -19,10 +19,10 @@ use tenkacloud_core::platform::random_token;
 use tokio::net::TcpListener;
 use url::Url;
 
-use super::listener::authority;
 use super::proxy::{Application, Authorization, cookie, proxy_application};
 use super::transport::{Reply, Request, Server, error_reply, handler, origin, reply};
 use crate::options::ConsoleAppliance;
+use tenkacloud_core::front::authority;
 
 const COOKIE: &str = "__Host-tc_public";
 const TICKET_MS: i64 = 30_000;

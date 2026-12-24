@@ -1,12 +1,13 @@
 //! What the shared database holds, and the one kind of access this crate needs to it.
 
 use async_trait::async_trait;
-use tenkacloud_core::db::{Row, SqlValue};
+use tenkacloud_core::db::{Row, SqlValue, text};
 use tenkacloud_core::error::{Fault, Result, refuse_as};
 use tenkacloud_core::params;
 
 /// Every organization's rows, in the shape of the host's tables: `body` is the JSON array of the
-/// columns of the row `id` in the table `name`, or NULL once that row was deleted. `due` is when
+/// columns of the row `id` in the table `name`, or NULL once that row was deleted. A column that holds
+/// JSON is that JSON, any other text is a string. `due` is when
 /// (in Unix seconds) the organization's unfinished work wants to be looked at, and `holder` the
 /// one [`Lease`](crate::Lease) under which that happens until `held_until`.
 pub const SCHEMA: [&str; 4] = [
@@ -73,17 +74,25 @@ pub trait Remote {
     async fn batch(&self, statements: Vec<Statement>) -> Result<Vec<Vec<Row>>, RemoteFault>;
 }
 
-/// Adds an organization without rows; an existing one stays as it is.
-pub async fn create_organization(remote: &dyn Remote, id: &str) -> Result<()> {
+/// Adds an organization without rows. False if there is one already; it stays as it is.
+pub async fn create_organization(remote: &dyn Remote, id: &str) -> Result<bool> {
     let mut statements: Vec<Statement> = SCHEMA
         .iter()
         .map(|table| Statement::new(*table, &[]))
         .collect();
     statements.push(Statement::new(
         "INSERT INTO tenkacloud_organizations(id,schema,generation,writer,due,holder,held_until)
-         VALUES(?,?,0,'',0,'',0) ON CONFLICT(id) DO NOTHING",
+         VALUES(?,?,0,'',0,'',0) ON CONFLICT(id) DO NOTHING RETURNING id",
         params![id, HOST_SCHEMA],
     ));
-    remote.batch(statements).await?;
-    Ok(())
+    let answer = remote.batch(statements).await?;
+    Ok(answer.last().is_some_and(|rows| !rows.is_empty()))
+}
+
+/// The names of all organizations.
+pub async fn organizations(remote: &dyn Remote) -> Result<Vec<String>> {
+    let names = Statement::new("SELECT id FROM tenkacloud_organizations ORDER BY id", &[]);
+    let answer = remote.batch(vec![names]).await?;
+    let rows = answer.iter().flatten();
+    rows.map(|row| text(row, 0).map(str::to_owned)).collect()
 }

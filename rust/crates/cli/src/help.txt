@@ -4,6 +4,7 @@ Usage: tenkacloud [start] [options]
        tenkacloud down   [--data <directory>]   Stop the host and its environments; keep their data
        tenkacloud reset  [--data <directory>]   Issue a new organizer key in this terminal; revoke organizer sessions
        tenkacloud clear  [--data <directory>] [--plan] [--yes]  Delete all events, their history and their environments after confirmation; --plan only lists them
+       tenkacloud cloud <command>               Host for many organizations on Cloudflare Workers, see below
        tenkacloud mcp                           Participant tools for an MCP client over standard input and output
        tenkacloud vpn-seal --config <root-owned-json>  Close the VPN ingress; the boot service runs it before WireGuard starts
        tenkacloud help | version
@@ -45,6 +46,12 @@ Other machines:
   --console-origin https://play.example --web-origin-template https://{target}.labs.example
                           Native console-only appliance behind an operator-managed TLS proxy
   --web-port 5176 --web-services web  Loopback Web broker and declared HTTP service IDs
+
+Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database:
+  build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
+  create --organization <name>    Add an organization, and issue its organizer key in this terminal
+  reset --organization <name>     Issue a new organizer key in this terminal; revoke organizer sessions
+  list                            Show the organizations
 
 Codespaces automatically selects exact HTTPS forwarding origins for native public mode; keep organizer port 5174 Private. Port visibility is never changed.
 LAN, public proxy and VPN hosting never start a local Simulator. Real AWS is never used by this command.

@@ -4,135 +4,31 @@
 mod shared;
 #[path = "../../cloud/tests/support/mod.rs"]
 mod stage;
+mod support;
 
-use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
 
-use futures_util::future::{LocalBoxFuture, join_all};
-use serde_json::{Map, Value, json};
+use futures_util::future::join_all;
+use serde_json::{Value, json};
 use tenkacloud_cloud::{ConnectParts, SimulatorHosting, stack_catalog};
 use tenkacloud_core::api::{ApiRequest, ApiResponse};
 use tenkacloud_core::auth::claimed_tenant;
-use tenkacloud_core::battle::HostPlugin;
-use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts, PluginLoader};
+use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::error::{Fault, Result};
-use tenkacloud_core::model::{Problem, Runtime};
 use tenkacloud_core::params;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_replica::waiting;
 use tenkacloud_worker::{Machine, NoContainers, Organization, Runtimes};
 use tokio::task::{LocalSet, yield_now};
-use tokio::time::Instant;
 
 use shared::Shared;
 use stage::simulator::{ACCOUNT, Simulator};
-use stage::{NoProbe, START, refusal, request, settings, snapshot};
+use stage::{NoProbe, refusal, request, settings, snapshot};
+use support::{Clock, DUEL, Plugins, duel};
 
 const HELLO: &str = "hello-world";
-const DUEL: &str = "crypto-battle";
 const UPTIME: &str = "hello-world-battle";
 const MASTER_KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
-/// Time stands still unless every task waits for it.
-struct Clock {
-    zero: Instant,
-    log: RefCell<Vec<String>>,
-}
-
-impl Platform for Clock {
-    fn now(&self) -> i64 {
-        START + i64::try_from(self.zero.elapsed().as_millis()).expect("time")
-    }
-    fn random(&self, out: &mut [u8]) {
-        getrandom::fill(out).expect("random bytes");
-    }
-    fn log(&self, message: &str) {
-        self.log.borrow_mut().push(message.to_owned());
-    }
-    fn spawn(&self, _task: LocalBoxFuture<'static, ()>) {
-        panic!("a process of a shared service keeps no work of its own");
-    }
-    fn sleep(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
-        Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))
-    }
-    fn ports_free(&self, _ports: Vec<u16>, _host: String) -> LocalBoxFuture<'static, bool> {
-        panic!("a shared service has no ports of its own");
-    }
-}
-
-/// Counts moves; every tick is a move of nobody, so a lost or repeated one shows.
-struct Counting;
-
-impl HostPlugin for Counting {
-    fn state_schema_version(&self) -> i64 {
-        1
-    }
-    fn ticks_on_request(&self) -> bool {
-        true
-    }
-    fn initial_state(&self, context: &Value) -> Result<Value> {
-        Ok(
-            json!({ "secret": context["matchSecret"], "ticks": [], "scores": {
-            "teams": context["teamIds"],
-        }, "moves": [] }),
-        )
-    }
-    fn tick(&self, state: &Value, elapsed_ms: i64, _timing: Option<&Value>) -> Result<Value> {
-        let mut state = state.clone();
-        let ticks = state["ticks"].as_array_mut().expect("ticks");
-        if ticks.last().and_then(Value::as_i64) != Some(elapsed_ms) {
-            ticks.push(elapsed_ms.into());
-        }
-        Ok(state)
-    }
-    fn dispatch(
-        &self,
-        state: &Value,
-        team_id: &str,
-        operation: &Value,
-    ) -> Result<std::result::Result<Value, String>> {
-        let mut state = state.clone();
-        let moves = state["moves"].as_array_mut().expect("moves");
-        moves.push(json!([team_id, operation["n"]]));
-        Ok(Ok(state))
-    }
-    fn project_for_team(&self, state: &Value, _team_id: &str) -> Result<Value> {
-        Ok(state.clone())
-    }
-    fn team_scores(&self, state: &Value) -> Result<Option<Map<String, Value>>> {
-        let moves = state["moves"].as_array().expect("moves");
-        let teams = state["scores"]["teams"].as_array().expect("teams");
-        let score = |team: &Value| moves.iter().filter(|each| each[0] == *team).count();
-        let scores = teams.iter().map(|team| {
-            let name = team.as_str().expect("team").to_owned();
-            (name, score(team).into())
-        });
-        Ok(Some(scores.collect()))
-    }
-    fn migrate_state(&self, _state: &Value, _from_version: i64) -> Result<Option<Value>> {
-        Ok(None)
-    }
-}
-
-struct Plugins;
-
-impl PluginLoader for Plugins {
-    fn load(&self, _definition: &str) -> Result<Rc<dyn HostPlugin>> {
-        Ok(Rc::new(Counting))
-    }
-}
-
-fn duel() -> Problem {
-    let definition = json!({ "kind": "coordination", "metadata": {} });
-    Problem {
-        runtime: Some(Runtime::Coordination),
-        ..serde_json::from_value(json!({
-            "problemId": DUEL, "name": "Duel", "definition": definition.to_string(),
-        }))
-        .expect("problem")
-    }
-}
 
 /// The shared database, the outside world, and the clock that every process sees.
 struct Service {
@@ -143,10 +39,7 @@ struct Service {
 
 impl Service {
     async fn start(battle: bool) -> Result<Self> {
-        let clock = Rc::new(Clock {
-            zero: Instant::now(),
-            log: RefCell::default(),
-        });
+        let clock = Clock::start();
         let service = Self {
             shared: Shared::with(&["acme", "other"]).await?,
             simulator: if battle {
@@ -201,9 +94,7 @@ impl Service {
     }
 
     fn failures(&self) -> Vec<String> {
-        let log = self.clock.log.borrow();
-        let failures = log.iter().filter(|line| !line.starts_with("WARNING"));
-        failures.cloned().collect()
+        self.clock.log.borrow().clone()
     }
     async fn later(&self, milliseconds: u64) {
         self.clock.sleep(milliseconds).await;
@@ -497,8 +388,11 @@ fn a_battle_keeps_every_move_and_every_tick_that_anybody_saw() {
         );
         let game = Game::create(&first, DUEL).await?;
         game.ask(&first, "POST", "/deploy", Value::Null).await?;
-        first.attend(service.clock.now() + 60_000).await?;
+        let asked = service.clock.now();
+        first.attend(asked + 60_000).await?;
         assert_eq!(game.status(&second).await?.0, "READY");
+        // Both environments were ready together, and the event with them.
+        assert!(service.clock.now() - asked < 1_000);
         game.begin(&first).await?;
         service.later(10_000).await;
         let look = async |process: &Organization| {

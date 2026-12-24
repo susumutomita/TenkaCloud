@@ -4,9 +4,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use serde_json::Value;
+use serde_json::value::RawValue;
 use tenkacloud_core::db::{Row, SqlDatabase, SqlValue, integer, text};
-use tenkacloud_core::error::{Fault, Result, refuse, refuse_as};
+use tenkacloud_core::error::{Fault, Result, refuse_as};
 use tenkacloud_core::js::hex;
 use tenkacloud_core::platform::{Platform, random_below};
 use tenkacloud_core::{fail, params};
@@ -15,6 +15,13 @@ use tenkacloud_sqlite::{LocalDatabase, Touched};
 use crate::lease::Lease;
 use crate::remote::{HOST_SCHEMA, Remote, RemoteFault, Statement};
 
+/// How much is asked for at once. A server refuses to answer with more than 10 MB, and one row
+/// can be several MB of a Battle's state.
+const PART: i64 = 2 * 1024 * 1024;
+/// Nor does it keep a longer value.
+const MAX_BODY: usize = 5_000_000;
+/// How many rows one statement writes.
+const ROWS: usize = 500;
 const COMMIT_ATTEMPTS: usize = 3;
 /// How often a waiting request looks whether it may commit, and how long one that never comes back
 /// can keep the others from it.
@@ -58,6 +65,15 @@ pub(crate) fn outdated() -> Fault {
         "Another operation changed the same data first. Review the current state and retry.",
         "concurrent_change",
     )
+}
+
+/// One answer to what changed.
+struct Part {
+    generation: i64,
+    holder: String,
+    rows: Vec<(i64, String, i64, Option<Rc<str>>)>,
+    /// Whether more may follow.
+    full: bool,
 }
 
 struct Table {
@@ -136,7 +152,7 @@ impl Replica {
     pub(crate) fn remote(&self) -> &dyn Remote {
         &*self.remote
     }
-    pub(crate) fn generation(&self) -> i64 {
+    pub fn generation(&self) -> i64 {
         self.generation.get()
     }
     pub(crate) async fn commit_turn(&self) -> Turn<'_> {
@@ -179,40 +195,86 @@ impl Replica {
     /// [`Replica::pull`], and who holds the lease.
     async fn refresh(&self) -> Result<String> {
         let since = self.generation();
-        let current = Statement::new(
-            "SELECT generation,schema,holder FROM tenkacloud_organizations WHERE id=?",
-            params![&self.organization],
-        );
-        let rows = Statement::new(
-            "SELECT name,id,body FROM tenkacloud_rows
-             WHERE organization=? AND generation>? AND (?=1 OR body IS NOT NULL)",
-            params![&self.organization, since, i64::from(since > 0)],
-        );
-        let mut answer = self.remote.batch(vec![current, rows]).await?.into_iter();
-        let organization = answer.next().unwrap_or_default();
-        let Some(organization) = organization.first() else {
-            return Err(refuse(404, "Unknown organization."));
+        let mut rows = HashMap::new();
+        // Whoever knows nothing yet need not hear of what is gone.
+        let mut known = if since == 0 { i64::MAX } else { since };
+        let mut last = (since + 1, String::new(), i64::MIN);
+        // A server only sends answers of a limited size. What changes between two parts gets a
+        // later generation and so comes again: after the last part, all of it is as of then.
+        let (latest, holder) = loop {
+            let part = self.part(&last, known).await?;
+            known = known.min(part.generation);
+            let full = part.full;
+            for (generation, name, id, body) in part.rows {
+                last = (generation, name.clone(), id);
+                rows.insert((name, id), body);
+            }
+            if !full {
+                break (part.generation, part.holder);
+            }
         };
-        if integer(organization, 1)? != HOST_SCHEMA {
-            fail!("The organization's rows belong to another version of the host.");
-        }
-        let latest = integer(organization, 0)?;
-        let holder = text(organization, 2)?.to_owned();
         // Others in this process may have learned more while the answer was on its way.
         if latest <= self.generation() {
             return Ok(holder);
         }
+        let rows = rows
+            .into_iter()
+            .map(|((name, id), body)| Ok((self.table(&name)?, id, body)));
+        self.adopt(&rows.collect::<Result<Vec<_>>>()?)?;
+        self.generation.set(latest);
+        Ok(holder)
+    }
+
+    /// The rows after `last`, up to about [`PART`] bytes. Deleted ones only count if they were
+    /// deleted after `known`.
+    async fn part(&self, last: &(i64, String, i64), known: i64) -> Result<Part> {
+        let current = Statement::new(
+            "SELECT generation,schema,holder FROM tenkacloud_organizations WHERE id=?",
+            params![&self.organization],
+        );
+        let (generation, name, id) = last;
+        let rows = Statement::new(
+            "SELECT name,id,body,generation,until FROM (
+               SELECT name,id,body,generation,ifnull(length(CAST(body AS BLOB)),0) AS own,
+                 sum(ifnull(length(CAST(body AS BLOB)),0)) OVER (
+                   ORDER BY generation,name,id ROWS UNBOUNDED PRECEDING) AS until
+               FROM tenkacloud_rows
+               WHERE organization=? AND (generation,name,id)>(?,?,?)
+                 AND (body IS NOT NULL OR generation>?))
+             WHERE until-own<? ORDER BY generation,name,id",
+            params![&self.organization, *generation, name, *id, known, PART],
+        );
+        let mut answer = self.remote.batch(vec![current, rows]).await?.into_iter();
+        let organization = answer.next().unwrap_or_default();
+        let Some(organization) = organization.first() else {
+            return Err(refuse_as(
+                404,
+                "Unknown organization.",
+                "unknown_organization",
+            ));
+        };
+        if integer(organization, 1)? != HOST_SCHEMA {
+            fail!("The organization's rows belong to another version of the host.");
+        }
         let rows = answer.next().unwrap_or_default();
+        let full = match rows.last() {
+            Some(last) => integer(last, 4)? >= PART,
+            None => false,
+        };
         let rows = rows.iter().map(|row| {
             let body = match row.get(2) {
                 Some(SqlValue::Null) => None,
                 _ => Some(Rc::from(text(row, 2)?)),
             };
-            Ok((self.table(text(row, 0)?)?, integer(row, 1)?, body))
+            let name = text(row, 0)?.to_owned();
+            Ok((integer(row, 3)?, name, integer(row, 1)?, body))
         });
-        self.adopt(&rows.collect::<Result<Vec<_>>>()?)?;
-        self.generation.set(latest);
-        Ok(holder)
+        Ok(Part {
+            generation: integer(organization, 0)?,
+            holder: text(organization, 2)?.to_owned(),
+            rows: rows.collect::<Result<_>>()?,
+            full,
+        })
     }
 
     fn table(&self, name: &str) -> Result<&Table> {
@@ -304,21 +366,21 @@ impl Replica {
             return Err(Rejected::Outdated);
         }
         let next = generation + 1;
-        let rows: Vec<Value> = changes
+        let full = |body: &Rc<str>| body.len() > MAX_BODY;
+        if changes
             .iter()
-            .map(|change| {
-                let (name, id) = &change.row;
-                Value::Array(vec![
-                    (&**name).into(),
-                    (*id).into(),
-                    change.after.as_deref().into(),
-                ])
-            })
-            .collect();
-        let rows = Value::Array(rows).to_string();
+            .any(|each| each.after.as_ref().is_some_and(full))
+        {
+            // The request is fine; what it would lead to is more than the database can keep.
+            return Err(Rejected::Failed(refuse_as(
+                507,
+                "The result is larger than this service can store. Nothing was changed.",
+                "state_over_budget",
+            )));
+        }
         let mut reason = String::new();
         for _ in 0..COMMIT_ATTEMPTS {
-            match self.write(&rows, generation, writer, lease).await {
+            match self.write(changes, generation, writer, lease).await {
                 Ok(()) => {
                     if self.generation() == generation {
                         let rows = changes.iter().map(|change| {
@@ -350,7 +412,7 @@ impl Replica {
 
     async fn write(
         &self,
-        rows: &str,
+        changes: &[Change],
         generation: i64,
         writer: &str,
         lease: Option<&Lease>,
@@ -372,15 +434,27 @@ impl Replica {
                 &self.organization
             ],
         );
-        let write = Statement::new(
-            "INSERT INTO tenkacloud_rows(organization,name,id,generation,body)
-             SELECT ?,json_extract(value,'$[0]'),json_extract(value,'$[1]'),?,json_extract(value,'$[2]')
-             FROM json_each(?) WHERE true
-             ON CONFLICT(organization,name,id) DO UPDATE
-             SET generation=excluded.generation, body=excluded.body",
-            params![&self.organization, generation + 1, rows],
-        );
-        self.remote.batch(vec![advance, write]).await.map(drop)
+        let mut statements = vec![advance];
+        for changes in changes.chunks(ROWS) {
+            let slots = vec!["(?,?,?)"; changes.len()].join(",");
+            let write = format!(
+                "WITH new(name,id,body) AS (VALUES{slots})
+                 INSERT INTO tenkacloud_rows(organization,name,id,generation,body)
+                 SELECT ?,name,id,?,body FROM new WHERE true
+                 ON CONFLICT(organization,name,id) DO UPDATE
+                 SET generation=excluded.generation, body=excluded.body"
+            );
+            let mut values = Vec::with_capacity(3 * changes.len() + 2);
+            for change in changes {
+                let (name, id) = &change.row;
+                let body = change.after.as_deref();
+                let body = body.map_or(SqlValue::Null, SqlValue::from);
+                values.extend([(&**name).into(), (*id).into(), body]);
+            }
+            values.extend_from_slice(params![&self.organization, generation + 1]);
+            statements.push(Statement { sql: write, values });
+        }
+        self.remote.batch(statements).await.map(drop)
     }
 
     /// Moves changes computed on older rows onto the current ones, unless others changed the same
@@ -444,29 +518,40 @@ fn tables(database: &LocalDatabase) -> Result<Vec<Table>> {
     names.iter().map(table).collect()
 }
 
+/// No column is JSON to the database, but most text is: an object or array stands in the row as it
+/// is, because as a string of its own it would grow with every quote in it.
 fn body(row: &Row) -> Result<Rc<str>> {
-    let values: Vec<Value> = row
-        .iter()
-        .map(|value| match value {
-            SqlValue::Null => Value::Null,
-            SqlValue::Integer(value) => (*value).into(),
-            SqlValue::Text(value) => value.as_str().into(),
-        })
-        .collect();
-    Ok(serde_json::to_string(&values)?.into())
+    let mut body = String::from("[");
+    for value in row {
+        if body.len() > 1 {
+            body.push(',');
+        }
+        match value {
+            SqlValue::Null => body.push_str("null"),
+            SqlValue::Integer(value) => body.push_str(&value.to_string()),
+            SqlValue::Text(value) if embeddable(value) => body.push_str(value),
+            SqlValue::Text(value) => body.push_str(&serde_json::to_string(value)?),
+        }
+    }
+    body.push(']');
+    Ok(body.into())
+}
+
+fn embeddable(text: &str) -> bool {
+    text.starts_with(['{', '['])
+        && serde_json::from_str::<&RawValue>(text).is_ok_and(|raw| raw.get().len() == text.len())
 }
 
 fn columns(body: &str) -> Result<Vec<SqlValue>> {
-    let values: Vec<Value> = serde_json::from_str(body)?;
-    let column = |value| match value {
-        Value::Null => Ok(SqlValue::Null),
-        Value::String(value) => Ok(SqlValue::Text(value)),
-        Value::Number(value) if value.is_i64() => {
-            Ok(SqlValue::Integer(value.as_i64().unwrap_or_default()))
-        }
-        _ => Err(Fault::internal(
-            "A stored row has a column of another type.",
-        )),
+    let values: Vec<&RawValue> = serde_json::from_str(body)?;
+    let column = |value: &RawValue| {
+        let raw = value.get();
+        Ok(match raw.as_bytes().first() {
+            Some(b'n') => SqlValue::Null,
+            Some(b'{' | b'[') => raw.into(),
+            Some(b'"') => serde_json::from_str::<String>(raw)?.into(),
+            _ => serde_json::from_str::<i64>(raw)?.into(),
+        })
     };
     values.into_iter().map(column).collect()
 }

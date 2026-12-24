@@ -413,7 +413,7 @@ pub async fn call(
     let parse = |error: &dyn std::fmt::Display| Fault::internal(error.to_string());
     let origin = Url::parse(origin).map_err(|error| parse(&error))?;
     let url = origin.join(path).map_err(|error| parse(&error))?;
-    let host = tenkacloud_host::http::listener::authority(&origin);
+    let host = tenkacloud_core::front::authority(&origin);
     let mut sent = HeaderMap::new();
     for (name, value) in [("host", host.as_str())].iter().chain(headers) {
         let name = HeaderName::try_from(*name).map_err(|error| parse(&error))?;

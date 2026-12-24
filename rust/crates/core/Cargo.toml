@@ -16,6 +16,7 @@ base64.workspace = true
 futures-util.workspace = true
 hkdf.workspace = true
 hmac.workspace = true
+http.workspace = true
 icu_collator = "2"
 icu_locale = "2"
 percent-encoding.workspace = true

@@ -13,6 +13,7 @@ use tokio::task::LocalSet;
 use crate::application::{self, Installation};
 use crate::assets::Assets;
 use crate::clear::{self, ClearOptions};
+use crate::cloud;
 use crate::local::{self, KeyDisplay};
 use crate::mcp;
 use crate::options::Options;
@@ -62,7 +63,7 @@ fn host_locally(work: impl Future<Output = Result<()>>) -> Result<()> {
 /// Prints a fresh organizer key to a private terminal only.
 async fn reset(data: &Path) -> Result<()> {
     // Obtained before the change: redirected output must not lose the new key.
-    let mut display = KeyDisplay::open()?;
+    let mut display = KeyDisplay::open("tenkacloud reset".to_owned())?;
     display.show(&local::reset_organizer_key(data).await?)?;
     say(
         "Organizer key rotated; organizer sessions revoked. Event and participant data are retained.",
@@ -144,6 +145,15 @@ fn run(arguments: &[String]) -> Result<()> {
                 let engine = clear::docker_environments;
                 clear::clear_history(data, &options, &mut write, clear::confirm, engine).await
             }));
+        }
+        "cloud" => {
+            let home = home()?;
+            return host_locally(async {
+                if !cloud::run(rest, &home, environment).await? {
+                    say(HELP);
+                }
+                Ok(())
+            });
         }
         "vpn-seal" => return seal_vpn(rest),
         _ => fail!("Unknown command {command:?}. Run tenkacloud help."),

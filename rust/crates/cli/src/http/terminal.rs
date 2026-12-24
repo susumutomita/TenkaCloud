@@ -24,8 +24,8 @@ use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
 use url::Url;
 
-use super::listener::authority;
 use super::transport::{Reply, Request, reply};
+use tenkacloud_core::front::authority;
 
 const MAX_SOCKETS: usize = 256;
 const CLOSE_GRACE: Duration = Duration::from_secs(1);

@@ -481,27 +481,34 @@ pub async fn manage(
 }
 
 /// A private terminal. Secrets never go to redirected or captured output.
-pub struct KeyDisplay(std::fs::File);
+pub struct KeyDisplay {
+    terminal: std::fs::File,
+    /// Issues the next key.
+    reset: String,
+}
 
 impl KeyDisplay {
-    pub fn open() -> Result<Self> {
-        const REFUSAL: &str = "Run tenkacloud reset in an interactive terminal. Organizer keys are never written to redirected output.";
+    pub fn open(reset: String) -> Result<Self> {
+        let refusal = format!(
+            "Run {reset} in an interactive terminal. Organizer keys are never written to redirected output."
+        );
         if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
-            fail!("{REFUSAL}");
+            fail!("{refusal}");
         }
         let mut options = OpenOptions::new();
         let flags = rustix::fs::OFlags::NOCTTY.bits() as i32;
         match options.write(true).custom_flags(flags).open("/dev/tty") {
-            Ok(terminal) if terminal.is_terminal() => Ok(Self(terminal)),
+            Ok(terminal) if terminal.is_terminal() => Ok(Self { terminal, reset }),
             Ok(_) => fail!("Organizer keys can only be displayed on an interactive terminal."),
-            Err(_) => fail!("{REFUSAL}"),
+            Err(_) => fail!("{refusal}"),
         }
     }
     pub fn show(&mut self, key: &str) -> Result<()> {
         let text = format!(
-            "\nOrganizer key (shown once): {key}\nSave it privately. tenkacloud reset rotates it without deleting event data.\n"
+            "\nOrganizer key (shown once): {key}\nSave it privately. {} rotates it without deleting event data.\n",
+            self.reset
         );
-        self.0
+        self.terminal
             .write_all(text.as_bytes())
             .map_err(|error| io_fault(Path::new("/dev/tty"), &error))
     }

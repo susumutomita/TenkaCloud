@@ -77,8 +77,8 @@ impl Gateway {
                 async move {
                     let body = request.text(4 * MIB).await?;
                     let seen = Seen {
-                        target: request.target,
-                        headers: request.headers,
+                        target: request.head.target.clone(),
+                        headers: request.head.headers.clone(),
                         body,
                     };
                     let answer = challenge(&seen, &state);

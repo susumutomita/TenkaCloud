@@ -37,6 +37,9 @@ impl Assets {
 struct Embedded;
 
 impl WebFiles for Embedded {
+    fn names(&self) -> Vec<String> {
+        WEB.iter().map(|(name, _)| (*name).to_owned()).collect()
+    }
     fn read(&self, path: &str) -> Option<Cow<'static, [u8]>> {
         let found = WEB.binary_search_by(|(name, _)| (*name).cmp(path)).ok()?;
         let mut content = Vec::new();

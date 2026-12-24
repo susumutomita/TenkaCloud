@@ -5,7 +5,13 @@
 //! in memory: see `tenkacloud-replica` for how a request's writes become durable.
 
 mod containers;
+mod deploy;
 mod organization;
+mod service;
+#[cfg(target_arch = "wasm32")]
+mod wasm;
 
 pub use containers::NoContainers;
+pub use deploy::{COMPATIBILITY_DATE, battle_module};
 pub use organization::{Machine, Organization, Parts, Runtimes};
+pub use service::{Body, Catalog, Deployment, Reply, Service};

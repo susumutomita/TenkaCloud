@@ -13,6 +13,7 @@ members = [
   "crates/cloud",
   "crates/battle",
   "crates/worker",
+  "crates/worker-bundle",
   "crates/cli",
 ]
 
@@ -35,6 +36,7 @@ tenkacloud-network = { path = "crates/network" }
 tenkacloud-docker = { path = "crates/docker" }
 tenkacloud-cloud = { path = "crates/cloud" }
 tenkacloud-battle = { path = "crates/battle" }
+tenkacloud-worker = { path = "crates/worker" }
 
 aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
 async-trait = "0.1"
@@ -42,6 +44,7 @@ base64 = "0.22"
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
 getrandom = "0.3"
+http = "1"
 http-body-util = "0.1"
 hyper = "1"
 hyper-util = { version = "0.1", default-features = false }
@@ -55,7 +58,7 @@ rustls-native-certs = "0.8"
 rustix = { version = "1", features = ["fs", "process", "stdio", "termios"] }
 rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", default-features = false }
@@ -81,3 +84,11 @@ lto = "thin"
 codegen-units = 4
 strip = "symbols"
 panic = "unwind"
+
+# What runs on Workers is loaded for every new isolate, so it is made small.
+[profile.worker]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+strip = "debuginfo"

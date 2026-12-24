@@ -46,7 +46,6 @@ impl Connection {
             transport,
             ..
         } = parts;
-        settings.warn_exposed_token(&**platform);
         let token = settings.token.read()?;
         let api = SimulatorApi::new(
             &settings.endpoint,

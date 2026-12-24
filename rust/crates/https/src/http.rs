@@ -156,7 +156,7 @@ impl Transport for DirectTransport {
     }
 }
 
-/// HTTPS downloads through the user's proxy. Redirects are returned, never followed.
+/// HTTPS through the user's proxy. Redirects are returned, never followed.
 pub struct ProxiedTransport;
 
 /// Bounds a download whose reader has gone away; the reader has its own, shorter limit.
@@ -178,11 +178,23 @@ fn download(request: &Request, head: oneshot::Sender<Result<Head>>) {
             .http_status_as_error(false)
             .timeout_global(Some(ABANDONED))
             .user_agent("tenkacloud-host");
-        let mut outgoing = config.build().new_agent().get(request.url.as_str());
+        let mut outgoing = ureq::http::Request::builder()
+            .method(request.method)
+            .uri(request.url.as_str());
         for (name, value) in &request.headers {
             outgoing = outgoing.header(name, value);
         }
-        outgoing.call().map_err(|error| failed(&error))
+        let agent = config.build().new_agent();
+        let answer = if request.body.is_empty() {
+            outgoing.body(()).map(|request| agent.run(request))
+        } else {
+            outgoing
+                .body(request.body.as_slice())
+                .map(|request| agent.run(request))
+        };
+        answer
+            .map_err(|_| Fault::internal("The request has an invalid header or URL."))?
+            .map_err(|error| failed(&error))
     };
     let mut response = match respond() {
         Ok(response) => response,
@@ -224,9 +236,6 @@ fn download(request: &Request, head: oneshot::Sender<Result<Head>>) {
 #[async_trait(?Send)]
 impl Transport for ProxiedTransport {
     async fn send(&self, request: Request) -> Result<Response> {
-        if request.method != "GET" {
-            fail!("Downloads only read.");
-        }
         let (head, answered) = oneshot::channel();
         // A thread of its own: the process may exit while a stalled server still holds it.
         std::thread::spawn(move || download(&request, head));

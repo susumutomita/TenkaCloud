@@ -154,6 +154,15 @@ impl Organization {
         &self.host
     }
 
+    /// Whether something accepted can be done now.
+    pub fn waiting(&self) -> Result<bool> {
+        self.host.waiting()
+    }
+    /// Whether this process still does, or never finished, what an [`Organization::attend`] began.
+    pub fn attending(&self) -> bool {
+        self.host.attending()
+    }
+
     fn work(&self, lease: Option<Rc<Lease>>, tasks: &Tasks) -> Work {
         let tasks = Rc::clone(tasks);
         Work {
@@ -220,8 +229,14 @@ impl Organization {
             // What ended before this look is known to it.
             let mut ended = false;
             running.extend(tasks.take());
+            let generation = self.replica.generation();
             loop {
                 let now = self.platform.now();
+                // Tasks that end together do not know of each other. Only this look does.
+                let last = ended && running.is_empty() && self.replica.generation() != generation;
+                if last && now < until {
+                    break;
+                }
                 let idle = running.is_empty() && next.is_none_or(|next| next > until);
                 if now >= until || idle {
                     let known = !ended && running.is_empty();

@@ -1,0 +1,386 @@
+//! What an organizer and two teams do over HTTP, on whatever serves the rules.
+
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde_json::{Value, json};
+use tenkacloud_cloud::{Credentials, sign};
+use tenkacloud_core::error::Result;
+use tenkacloud_core::fail;
+use tenkacloud_https::http::DirectTransport;
+use tenkacloud_https::message::Request;
+use url::Url;
+
+use crate::{PATIENCE, io};
+
+const BATTLE: &str = "crypto-battle";
+const HELLO: &str = "hello-world";
+pub const DOCKER: &str = "sqli-demo";
+const ACCOUNT: &str = "000000000000";
+
+/// Where a competition is held, with the organizer signed in.
+pub struct Site {
+    pub admin: String,
+    pub participant: String,
+    pub organizer: String,
+}
+
+impl Site {
+    pub async fn enter(admin: String, participant: String, key: &str) -> Result<Self> {
+        let login = json!({ "key": key });
+        let session = send(&admin, "", "POST", "/api/host/login", login).await?;
+        Ok(Self {
+            organizer: field(&session, "/idToken")?,
+            admin,
+            participant,
+        })
+    }
+
+    pub async fn organize(&self, method: &'static str, path: &str, body: Value) -> Result<Value> {
+        send(&self.admin, &self.organizer, method, path, body).await
+    }
+}
+
+/// The JSON answer to one request; `null` as `body` sends none.
+pub async fn exchange(
+    origin: &str,
+    token: &str,
+    method: &'static str,
+    path: &str,
+    body: Value,
+) -> Result<(u16, Value)> {
+    let url = Url::parse(origin)
+        .and_then(|origin| origin.join(path))
+        .map_err(io)?;
+    let mut request = Request::post(
+        url,
+        if body.is_null() {
+            String::new()
+        } else {
+            body.to_string()
+        },
+    );
+    request.method = method;
+    let mut request = request.header("content-type", "application/json");
+    if !token.is_empty() {
+        request = request.header("authorization", format!("Bearer {token}"));
+    }
+    receive(request).await
+}
+
+pub async fn receive(request: Request) -> Result<(u16, Value)> {
+    let address = request.url.socket_addrs(|| None).map_err(io)?;
+    let Some(address) = address.first() else {
+        fail!("{} has no address.", request.url)
+    };
+    let response = DirectTransport::new().send_to(*address, request).await?;
+    let status = response.status;
+    let body = response.read(8 << 20).await?;
+    Ok((status, serde_json::from_slice(&body).unwrap_or(Value::Null)))
+}
+
+pub async fn send(
+    origin: &str,
+    token: &str,
+    method: &'static str,
+    path: &str,
+    body: Value,
+) -> Result<Value> {
+    let (status, answer) = exchange(origin, token, method, path, body).await?;
+    if status >= 300 {
+        fail!("{method} {path} answered {status}: {answer}");
+    }
+    Ok(answer)
+}
+
+pub fn field(value: &Value, pointer: &str) -> Result<String> {
+    match value.pointer(pointer).and_then(Value::as_str) {
+        Some(text) => Ok(text.to_owned()),
+        None => fail!("{pointer} is missing in {value}"),
+    }
+}
+
+pub fn expect(what: &str, actual: &Value, expected: &Value) -> Result<()> {
+    if actual != expected {
+        fail!("{what}: expected {expected}, got {actual}");
+    }
+    println!("  {what}: {actual}");
+    Ok(())
+}
+
+/// An event with one problem and the teams `alpha` and `beta`.
+pub struct Event {
+    pub problem: &'static str,
+    pub path: String,
+    teams: [String; 2],
+}
+
+impl Event {
+    async fn create(host: &Site, problem: &'static str) -> Result<Self> {
+        println!("{problem}");
+        let account = if problem == HELLO {
+            json!(ACCOUNT)
+        } else {
+            Value::Null
+        };
+        let mut teams = [
+            json!({ "internalSlug": "alpha" }),
+            json!({ "internalSlug": "beta" }),
+        ];
+        if !account.is_null() {
+            // The Simulator has one account, so one team uses it.
+            teams[0]["awsAccountId"] = account;
+        }
+        let teams = if problem == HELLO {
+            &teams[..1]
+        } else {
+            &teams[..]
+        };
+        let request =
+            json!({ "name": problem, "teams": teams, "problems": [{ "problemId": problem }] });
+        let event = host.organize("POST", "/api/events", request).await?;
+        let path = format!("/api/events/{}", field(&event, "/eventId")?);
+        let mut keys = [String::new(), String::new()];
+        for (index, key) in keys.iter_mut().enumerate().take(teams.len()) {
+            let login = field(&event, &format!("/teams/{index}/teamLoginKey"))?;
+            let play = &host.participant;
+            let session = send(play, &login, "POST", "/api/portal/session", Value::Null).await?;
+            *key = field(&session, "/token")?;
+        }
+        host.organize("POST", &format!("{path}/deploy"), json!({}))
+            .await?;
+        let event = Self {
+            problem,
+            path,
+            teams: keys,
+        };
+        if problem == DOCKER {
+            // Participants start their own containers.
+        } else {
+            event.wait(host, "READY", "COMPLETE").await?;
+        }
+        let schedule = format!("{}/schedule", event.path);
+        host.organize("PATCH", &schedule, json!({ "startNow": true }))
+            .await?;
+        Ok(event)
+    }
+
+    /// The event's status, and its environments.
+    async fn state(&self, host: &Site) -> Result<(Value, Vec<Value>)> {
+        let mut event = host.organize("GET", &self.path, Value::Null).await?;
+        let jobs = &event["deploymentsByProblem"][self.problem];
+        let jobs = jobs.as_array().cloned().unwrap_or_default();
+        Ok((event["status"].take(), jobs))
+    }
+
+    /// Until the event has the status `event`, and all of its environments the status `status`.
+    pub async fn wait(&self, host: &Site, event: &str, status: &str) -> Result<()> {
+        let began = Instant::now();
+        loop {
+            let (current, jobs) = self.state(host).await?;
+            if current == event
+                && !jobs.is_empty()
+                && jobs.iter().all(|job| job["status"] == status)
+            {
+                println!("  {status} after {:.1} s", began.elapsed().as_secs_f64());
+                return Ok(());
+            }
+            if began.elapsed() > PATIENCE || jobs.iter().any(|job| job["status"] == "FAILED") {
+                fail!("{} is {current} without {status}: {jobs:?}", self.problem);
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    async fn play(&self, host: &Site, team: usize, path: &str, body: Value) -> Result<Value> {
+        let method = if body.is_null() { "GET" } else { "POST" };
+        let path = format!("/api/portal{path}");
+        send(&host.participant, &self.teams[team], method, &path, body).await
+    }
+
+    pub async fn problem(&self, host: &Site, team: usize) -> Result<Value> {
+        let mut me = self.play(host, team, "/me", Value::Null).await?;
+        let mut problems = me["problems"].as_array_mut().into_iter().flatten();
+        match problems.find(|problem| problem["problemId"] == self.problem) {
+            Some(problem) => Ok(problem.take()),
+            None => fail!("{} is not shown to its team.", self.problem),
+        }
+    }
+
+    async fn submit(&self, host: &Site, team: usize, flag: &str) -> Result<Value> {
+        let body = json!({ "problemId": self.problem, "flag": flag });
+        self.play(host, team, "/me/submit-flag", body).await
+    }
+
+    pub async fn tear_down(&self, host: &Site) -> Result<()> {
+        host.organize("DELETE", &self.path, Value::Null).await?;
+        self.wait(host, "TEARDOWN", "DELETED").await
+    }
+}
+
+pub async fn battle(host: &Site) -> Result<Event> {
+    let event = Event::create(host, BATTLE).await?;
+    let ready = json!({ "op": { "kind": "ready" } });
+    for team in 0..2 {
+        event
+            .play(host, team, "/me/coordination/op", ready.clone())
+            .await?;
+    }
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let view = event
+        .play(host, 0, "/me/coordination/projection", Value::Null)
+        .await?;
+    let orders = view
+        .pointer("/projection/myContracts")
+        .and_then(Value::as_array);
+    let leak = orders.into_iter().flatten().find(|order| {
+        let methods = order["allowedMethods"].as_array();
+        methods.is_some_and(|methods| methods.iter().any(|method| method == "leak"))
+    });
+    let Some(order) = leak else {
+        fail!("No order can be leaked: {view}")
+    };
+    let leak = json!({ "op": { "kind": "leak", "contractId": order["id"] } });
+    event
+        .play(host, 0, "/me/coordination/op", leak.clone())
+        .await?;
+    let path = "/api/portal/me/coordination/op";
+    let (status, _) = exchange(&host.participant, &event.teams[0], "POST", path, leak).await?;
+    expect(
+        "a repeated move is refused with",
+        &json!(status),
+        &json!(422),
+    )?;
+    let scores = [event.problem(host, 0).await?, event.problem(host, 1).await?];
+    let scores = json!([scores[0]["score"], scores[1]["score"]]);
+    expect("scores", &scores, &json!([10, 0]))?;
+    Ok(event)
+}
+
+/// Reads one parameter of the exercise with the team's own temporary credentials.
+async fn parameter(host: &Site, event: &Event, name: &str) -> Result<(u16, Value)> {
+    let (_, jobs) = event.state(host).await?;
+    let job = field(&json!(jobs), "/0/jobId")?;
+    let path = format!("/me/cli-credentials?jobId={job}");
+    let issued = event.play(host, 0, &path, Value::Null).await?;
+    let issued = &issued["credentials"];
+    let credentials = Credentials {
+        access_key_id: field(issued, "/accessKeyId")?,
+        secret_access_key: field(issued, "/secretAccessKey")?,
+        session_token: Some(field(issued, "/sessionToken")?),
+        expiration: None,
+    };
+    let url = Url::parse(&field(issued, "/endpointUrl")?).map_err(io)?;
+    let request = Request::post(url, json!({ "Name": name }).to_string())
+        .header("content-type", "application/x-amz-json-1.1")
+        .header("x-amz-target", "AmazonSSM.GetParameter");
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(io)?;
+    let region = field(issued, "/region")?;
+    let now = i64::try_from(now.as_millis()).map_err(io)?;
+    receive(sign(request, &credentials, &region, "ssm", now)?).await
+}
+
+pub async fn hello(host: &Site) -> Result<Event> {
+    let accounts = "/api/admin/competitor-accounts";
+    let account = json!({
+        "awsAccountId": ACCOUNT, "competitorRoleName": "TenkaCloud-SimulatorDeploy-Role",
+    });
+    host.organize("POST", accounts, account).await?;
+    host.organize("POST", &format!("{accounts}/{ACCOUNT}/verify"), Value::Null)
+        .await?;
+    let event = Event::create(host, HELLO).await?;
+    let problem = event.problem(host, 0).await?;
+    let name = field(&problem, "/stackOutputs/ParameterName")?;
+    let (status, answer) = parameter(host, &event, &name).await?;
+    expect(
+        "the team reads its parameter with",
+        &json!(status),
+        &json!(200),
+    )?;
+    let (status, _) = parameter(host, &event, "/outside/hello").await?;
+    expect(
+        "another parameter is refused with",
+        &json!(status),
+        &json!(400),
+    )
+    .or_else(|_| {
+        expect(
+            "another parameter is refused with",
+            &json!(status),
+            &json!(403),
+        )
+    })?;
+    event.submit(host, 0, "TC{wrong}").await?;
+    let solved = event
+        .submit(host, 0, &field(&answer, "/Parameter/Value")?)
+        .await?;
+    expect("the answer is", &solved["kind"], &json!("ok"))?;
+    Ok(event)
+}
+
+/// Follows the access link and logs in the way the exercise teaches.
+async fn injected_flag(link: &str) -> Result<String> {
+    let link = Url::parse(link).map_err(io)?;
+    let address = link.socket_addrs(|| None).map_err(io)?[0];
+    let entered = DirectTransport::new()
+        .send_to(address, Request::get(link.clone()))
+        .await?;
+    let cookie = entered
+        .header_value("set-cookie")
+        .unwrap_or_default()
+        .to_owned();
+    let cookie = cookie.split(';').next().unwrap_or_default();
+    let origin = link.origin().ascii_serialization();
+    let login = link.join("/login").map_err(io)?;
+    let request = Request::post(login, "username=admin%27+--&password=x")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .header("origin", origin)
+        .header("cookie", cookie);
+    let (status, answer) = receive(request).await?;
+    if status != 200 {
+        fail!("The exercise answered {status}: {answer}");
+    }
+    field(&answer, "/flag")
+}
+
+pub async fn docker(host: &Site) -> Result<Event> {
+    let event = Event::create(host, DOCKER).await?;
+    let flags = [
+        running(host, &event, 0).await?,
+        running(host, &event, 1).await?,
+    ];
+    if flags[0] == flags[1] {
+        fail!("Both teams have the same flag.");
+    }
+    let foreign = event.submit(host, 0, &flags[1]).await?;
+    expect(
+        "the other team's flag is",
+        &foreign["kind"],
+        &json!("wrong"),
+    )?;
+    let own = event.submit(host, 0, &flags[0]).await?;
+    expect("the team's own flag is", &own["kind"], &json!("ok"))?;
+    Ok(event)
+}
+
+/// Starts the team's containers unless they run, and solves the exercise in them.
+pub async fn running(host: &Site, event: &Event, team: usize) -> Result<String> {
+    let began = Instant::now();
+    let path = format!("/me/problems/{DOCKER}/container/start");
+    if event.problem(host, team).await?["stackOutputs"]["Web"].is_null() {
+        event.play(host, team, &path, json!({})).await?;
+    }
+    loop {
+        let problem = event.problem(host, team).await?;
+        if let Some(link) = problem["stackOutputs"]["Web"].as_str() {
+            println!(
+                "  team {team} plays after {:.1} s",
+                began.elapsed().as_secs_f64()
+            );
+            return injected_flag(link).await;
+        }
+        if began.elapsed() > PATIENCE {
+            fail!("The containers did not start: {problem}");
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}

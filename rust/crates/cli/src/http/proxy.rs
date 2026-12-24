@@ -10,9 +10,10 @@ use tenkacloud_core::js::{decode_uri_component, sha256_hex};
 use tenkacloud_core::model::Job;
 use url::Url;
 
-use super::listener::{authority, path_and_query};
+use super::listener::path_and_query;
 use super::transport::{Reply, Request, reply};
 use super::upstream::{DEADLINE, MAX_BYTES, UpstreamResponse, fetch, literal_address};
+use tenkacloud_core::front::authority;
 
 const METHODS: [Method; 7] = [
     Method::GET,

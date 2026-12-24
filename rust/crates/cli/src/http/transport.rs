@@ -6,6 +6,7 @@ use std::convert::Infallible;
 use std::future::Future;
 use std::io;
 use std::net::SocketAddr;
+use std::ops::Deref;
 use std::pin::{Pin, pin};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -15,22 +16,21 @@ use std::time::Duration;
 
 use futures_util::future::LocalBoxFuture;
 use http_body_util::{BodyExt, Full};
+use hyper::StatusCode;
 use hyper::body::{Bytes, Incoming};
-use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
+use hyper::header::{self, HeaderName, HeaderValue};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
-use hyper::{Method, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tenkacloud_core::bail;
 use tenkacloud_core::error::{Fault, Result, refuse};
+use tenkacloud_core::front::{Head, JSON_HEADERS, error_body};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, sleep_until, timeout_at};
-use url::Url;
 
-pub const MAX_BODY: usize = 64 * 1024;
 const HEADERS_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(15);
@@ -39,10 +39,7 @@ const MAX_HEADERS: usize = 40;
 pub type Reply = hyper::Response<Full<Bytes>>;
 
 pub struct Request {
-    pub method: Method,
-    /// The request target exactly as the client sent it.
-    pub target: String,
-    pub headers: HeaderMap,
+    pub head: Head,
     pub remote: SocketAddr,
     /// Pending when the client asked to change protocols.
     pub upgrade: Option<hyper::upgrade::OnUpgrade>,
@@ -63,26 +60,16 @@ impl Request {
         let upgrade = upgrades.then(|| hyper::upgrade::on(&mut request));
         let (head, body) = request.into_parts();
         Self {
-            method: head.method,
-            target: head.uri.to_string(),
-            headers: head.headers,
+            head: Head {
+                method: head.method,
+                target: head.uri.to_string(),
+                headers: head.headers,
+            },
             remote,
             upgrade,
             body: Some(body),
             deadline: Instant::now() + REQUEST_TIMEOUT,
         }
-    }
-
-    /// The first value of a header, when it is text.
-    pub fn header(&self, name: impl header::AsHeaderName) -> Option<&str> {
-        self.headers.get(name)?.to_str().ok()
-    }
-
-    /// The target resolved against `origin`, which it may still leave.
-    pub fn url(&self, origin: &Url) -> Result<Url> {
-        origin
-            .join(&self.target)
-            .map_err(|_| refuse(400, "Malformed request target."))
     }
 
     /// The whole body, or a 413 with `message`.
@@ -123,6 +110,14 @@ impl Request {
     }
 }
 
+impl Deref for Request {
+    type Target = Head;
+
+    fn deref(&self) -> &Head {
+        &self.head
+    }
+}
+
 /// A response from trusted parts. A header value from elsewhere must be checked by the caller.
 pub fn reply(status: u16, headers: &[(HeaderName, &str)], body: impl Into<Bytes>) -> Reply {
     let mut reply = Reply::new(Full::new(body.into()));
@@ -136,30 +131,13 @@ pub fn reply(status: u16, headers: &[(HeaderName, &str)], body: impl Into<Bytes>
 }
 
 pub fn json_reply(status: u16, body: &Value) -> Reply {
-    reply(
-        status,
-        &[
-            (header::CONTENT_TYPE, "application/json; charset=utf-8"),
-            (header::CACHE_CONTROL, "no-store"),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-            (header::REFERRER_POLICY, "no-referrer"),
-        ],
-        body.to_string(),
-    )
+    reply(status, &JSON_HEADERS, body.to_string())
 }
 
 pub fn error_reply(error: &Fault) -> Reply {
-    let known = error.host_error();
-    let kind = known.map_or("internal_error", |error| &error.kind);
-    let message = known.map_or(
-        "Local-host request failed. Check the host terminal.",
-        |error| &error.message,
-    );
-    let status = known.map_or(500, |error| error.status);
-    let mut reply = json_reply(
-        status,
-        &json!({ "error": kind, "kind": kind, "message": message }),
-    );
+    let internal = "Local-host request failed. Check the host terminal.";
+    let (status, body) = error_body(error, internal);
+    let mut reply = json_reply(status, &body);
     if matches!(status, 408 | 413) {
         // A rejected request still has unread bytes; its connection cannot carry another one.
         reply

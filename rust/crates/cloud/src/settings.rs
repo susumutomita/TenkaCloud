@@ -4,7 +4,6 @@ use tenkacloud_core::cloud::normalize_simulator_endpoint;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::model::SimulatorAuthority;
-use tenkacloud_core::platform::Platform;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::local::private_input;
@@ -71,11 +70,5 @@ impl SimulatorSettings {
     /// Fails before catalog downloads or host state; connecting reads the token again.
     pub fn preflight(&self) -> Result<()> {
         self.token.read().map(drop)
-    }
-
-    pub(crate) fn warn_exposed_token(&self, platform: &dyn Platform) {
-        if matches!(self.token, SimulatorToken::Direct(_)) {
-            platform.log("WARNING: --simulator-token exposes the operator token in process arguments and may leave it in shell history. Prefer automatic startup or --simulator-token-file. The token is not printed or saved by the host.");
-        }
     }
 }
