@@ -130,7 +130,7 @@ fn catalog_problem(directory: &Path, snapshot: Option<CatalogSnapshot>) -> Resul
         organizer_content: organizer_problem_content(&metadata),
         runtime: Some(Runtime::Docker),
         skill_catalog: skill_catalog(&metadata, &definition)?,
-        definition,
+        definition: definition.into(),
         extra: Map::new(),
     }))
 }

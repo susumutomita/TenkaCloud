@@ -12,7 +12,7 @@ use url::Url;
 
 use crate::{PATIENCE, io};
 
-const BATTLE: &str = "crypto-battle";
+pub const BATTLE: &str = "crypto-battle";
 const HELLO: &str = "hello-world";
 pub const DOCKER: &str = "sqli-demo";
 const ACCOUNT: &str = "000000000000";

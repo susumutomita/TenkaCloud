@@ -247,7 +247,7 @@ fn stack_problem(entry: &Reviewed, source: &Snapshot) -> Result<Problem> {
         skill_catalog: skill_catalog(&metadata, &definition)?,
         organizer_content: organizer_problem_content(&metadata),
         runtime: Some(Runtime::Cloudformation),
-        definition,
+        definition: definition.into(),
         extra: Map::new(),
     })
 }

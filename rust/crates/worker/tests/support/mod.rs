@@ -10,6 +10,7 @@ use tenkacloud_core::battle::HostPlugin;
 use tenkacloud_core::competition::PluginLoader;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::model::{Problem, Runtime};
+use tenkacloud_core::pinned::Definition;
 use tenkacloud_core::platform::Platform;
 use tokio::time::Instant;
 
@@ -110,7 +111,7 @@ impl HostPlugin for Counting {
 pub struct Plugins;
 
 impl PluginLoader for Plugins {
-    fn load(&self, _definition: &str) -> Result<Rc<dyn HostPlugin>> {
+    fn load(&self, _definition: &Definition) -> Result<Rc<dyn HostPlugin>> {
         Ok(Rc::new(Counting))
     }
 }

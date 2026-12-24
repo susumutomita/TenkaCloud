@@ -5,15 +5,17 @@ use tenkacloud_core::db::{Row, SqlValue, text};
 use tenkacloud_core::error::{Fault, Result, refuse_as};
 use tenkacloud_core::params;
 
+use crate::replica::columns;
+
 /// Every organization's rows, in the shape of the host's tables: `body` is the JSON array of the
 /// columns of the row `id` in the table `name`, or NULL once that row was deleted. A column that holds
 /// JSON is that JSON, any other text is a string. `due` is when
 /// (in Unix seconds) the organization's unfinished work wants to be looked at, and `holder` the
 /// one [`Lease`](crate::Lease) under which that happens until `held_until`.
-pub const SCHEMA: [&str; 4] = [
+pub const SCHEMA: [&str; 5] = [
     "CREATE TABLE IF NOT EXISTS tenkacloud_organizations(
        id TEXT PRIMARY KEY, schema INTEGER NOT NULL,
-       generation INTEGER NOT NULL, writer TEXT NOT NULL,
+       generation INTEGER NOT NULL, writers TEXT NOT NULL,
        due INTEGER NOT NULL, holder TEXT NOT NULL, held_until INTEGER NOT NULL
      ) STRICT",
     "CREATE INDEX IF NOT EXISTS tenkacloud_organizations_due
@@ -25,6 +27,9 @@ pub const SCHEMA: [&str; 4] = [
      ) STRICT, WITHOUT ROWID",
     "CREATE INDEX IF NOT EXISTS tenkacloud_rows_generation
        ON tenkacloud_rows(organization, generation)",
+    "CREATE TABLE IF NOT EXISTS tenkacloud_service(
+       id INTEGER PRIMARY KEY CHECK(id=1), mark TEXT NOT NULL
+     ) STRICT",
 ];
 
 /// The version of the host tables whose rows this host reads and writes.
@@ -74,19 +79,68 @@ pub trait Remote {
     async fn batch(&self, statements: Vec<Statement>) -> Result<Vec<Vec<Row>>, RemoteFault>;
 }
 
+fn schema() -> Vec<Statement> {
+    let tables = SCHEMA.iter();
+    tables.map(|table| Statement::new(*table, &[])).collect()
+}
+
+/// Prepares the database for the service whose key has this `mark`. False if it is another
+/// service's: what that one sealed, nobody could read with a new key.
+pub async fn claim_database(remote: &dyn Remote, mark: &str) -> Result<bool> {
+    let mut statements = schema();
+    statements.push(Statement::new(
+        "INSERT INTO tenkacloud_service(id,mark) VALUES(1,?) ON CONFLICT(id) DO NOTHING",
+        params![mark],
+    ));
+    statements.push(Statement::new("SELECT mark FROM tenkacloud_service", &[]));
+    let answer = remote.batch(statements).await?;
+    let owner = answer.last().and_then(|rows| rows.first());
+    Ok(owner
+        .map(|row| text(row, 0))
+        .transpose()?
+        .is_some_and(|owner| owner == mark))
+}
+
 /// Adds an organization without rows. False if there is one already; it stays as it is.
 pub async fn create_organization(remote: &dyn Remote, id: &str) -> Result<bool> {
-    let mut statements: Vec<Statement> = SCHEMA
-        .iter()
-        .map(|table| Statement::new(*table, &[]))
-        .collect();
+    let mut statements = schema();
     statements.push(Statement::new(
-        "INSERT INTO tenkacloud_organizations(id,schema,generation,writer,due,holder,held_until)
+        "INSERT INTO tenkacloud_organizations(id,schema,generation,writers,due,holder,held_until)
          VALUES(?,?,0,'',0,'',0) ON CONFLICT(id) DO NOTHING RETURNING id",
         params![id, HOST_SCHEMA],
     ));
     let answer = remote.batch(statements).await?;
     Ok(answer.last().is_some_and(|rows| !rows.is_empty()))
+}
+
+/// The definitions of the Battles that unfinished events of any organization were made with, each
+/// once. Their code has to stay deployed.
+pub async fn battles_in_use(remote: &dyn Remote) -> Result<Vec<String>> {
+    let used = Statement::new(
+        "SELECT DISTINCT json_extract(pinned.body,'$[0]') AS id
+         FROM tenkacloud_rows AS pinned JOIN tenkacloud_rows AS event
+           ON event.organization=pinned.organization AND event.name='host_events'
+           AND json_extract(event.body,'$[1].status')<>'ARCHIVED'
+           AND instr(event.body,json_extract(pinned.body,'$[0]'))
+         WHERE pinned.name='host_definitions'
+           AND json_extract(pinned.body,'$[1].kind')='coordination' ORDER BY id",
+        &[],
+    );
+    let answer = remote.batch(vec![used]).await?;
+    let mut definitions = Vec::new();
+    for row in answer.iter().flatten() {
+        // Each is large, and an answer is not.
+        let definition = Statement::new(
+            "SELECT body FROM tenkacloud_rows
+             WHERE name='host_definitions' AND json_extract(body,'$[0]')=? LIMIT 1",
+            params![text(row, 0)?],
+        );
+        let answer = remote.batch(vec![definition]).await?;
+        for row in answer.iter().flatten() {
+            definitions.push(text(&columns(text(row, 0)?)?, 1)?.to_owned());
+        }
+    }
+    Ok(definitions)
 }
 
 /// The names of all organizations.

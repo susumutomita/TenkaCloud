@@ -48,6 +48,10 @@ Other machines:
   --web-port 5176 --web-services web  Loopback Web broker and declared HTTP service IDs
 
 Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database:
+  deploy --name <service>         Create or update the service in the account that CLOUDFLARE_ACCOUNT_ID and
+                                  CLOUDFLARE_API_TOKEN name. --admin-domain <host> --participant-domain <host>
+                                  give it domains of the account instead of workers.dev
+  remove --name <service> --yes   Take the service out of the account; its database stays
   build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
   create --organization <name>    Add an organization, and issue its organizer key in this terminal
   reset --organization <name>     Issue a new organizer key in this terminal; revoke organizer sessions

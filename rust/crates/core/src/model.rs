@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use crate::bail;
 use crate::error::{Fault, Result, refuse};
 use crate::js::{self, Num};
+use crate::pinned::Definition;
 
 type Extra = Map<String, Value>;
 
@@ -48,7 +49,7 @@ impl Runtime {
 pub struct Problem {
     pub problem_id: String,
     pub name: String,
-    pub definition: String,
+    pub definition: Definition,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<Runtime>,
     /// Organizer-only catalog text; never copied into a participant response.
@@ -77,18 +78,13 @@ pub enum DefinitionKind {
     Submission,
 }
 
-pub fn definition_kind(definition: &str) -> Result<DefinitionKind> {
-    #[derive(Deserialize)]
-    struct Kind {
-        kind: Option<Value>,
-    }
-    let parsed: Kind = serde_json::from_str(definition)?;
-    match parsed.kind {
-        None => Ok(DefinitionKind::Compose),
-        Some(Value::String(kind)) if kind == "coordination" => Ok(DefinitionKind::Coordination),
-        Some(Value::String(kind)) if kind == "cloudformation" => Ok(DefinitionKind::Cloudformation),
-        Some(Value::String(kind)) if kind == "submission" => Ok(DefinitionKind::Submission),
-        Some(kind) => Err(Fault::internal(format!(
+pub fn definition_kind(definition: &Definition) -> Result<DefinitionKind> {
+    match definition.member("kind")? {
+        Value::Null => Ok(DefinitionKind::Compose),
+        Value::String(kind) if kind == "coordination" => Ok(DefinitionKind::Coordination),
+        Value::String(kind) if kind == "cloudformation" => Ok(DefinitionKind::Cloudformation),
+        Value::String(kind) if kind == "submission" => Ok(DefinitionKind::Submission),
+        kind => Err(Fault::internal(format!(
             "Unknown problem definition kind: {kind}"
         ))),
     }
@@ -423,7 +419,7 @@ pub struct Job {
     pub event_id: String,
     pub team_id: String,
     pub problem_id: String,
-    pub definition: String,
+    pub definition: Definition,
     pub offset: i64,
     /// Exact Compose port ownership, retained while stopped. Missing means a legacy offset plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]

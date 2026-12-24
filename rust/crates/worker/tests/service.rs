@@ -296,20 +296,24 @@ fn only_a_bundle_that_events_can_pin_is_deployed() {
     let bundle = "\"use strict\";\nexports.rules = 1;";
     let battle = |bundle: &str, digest: String| Catalog {
         battles: vec![Problem {
-            definition: json!({ "bundle": bundle, "digest": digest }).to_string(),
+            definition: json!({ "bundle": bundle, "digest": digest })
+                .to_string()
+                .into(),
             ..duel()
         }],
         stacks: Vec::new(),
     };
     let digest = sha256_hex(bundle);
-    let module = battle_module(&battle(bundle, digest.clone())).expect("module");
+    let module =
+        |catalog: &Catalog| battle_module(catalog.battles.iter().map(|battle| &*battle.definition));
+    let written = module(&battle(bundle, digest.clone())).expect("module");
     assert_eq!(
-        module,
+        written,
         format!(
             "export default {{\n\"{digest}\": function (exports, require, module) {{{bundle}\n}},\n}};\n"
         )
     );
-    assert!(battle_module(&battle(bundle, sha256_hex("another"))).is_err());
+    assert!(module(&battle(bundle, sha256_hex("another"))).is_err());
     let sloppy = "exports.rules = 1;";
-    assert!(battle_module(&battle(sloppy, sha256_hex(sloppy))).is_err());
+    assert!(module(&battle(sloppy, sha256_hex(sloppy))).is_err());
 }

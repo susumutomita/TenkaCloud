@@ -9,9 +9,11 @@
 //!   the release that the executable downloads.
 //! - `--docker` adds an exercise on this machine's Docker.
 //! - `--workerd <executable> --sqld <executable>` holds it on the Workers that the executable
-//!   writes, instead of on the executable's own host.
+//!   writes, instead of on the executable's own host. `--load <seconds>` only lets 100 people play
+//!   at once, first in one organization and then in two, and counts what that uses.
 
 mod event;
+mod load;
 mod local;
 mod parity;
 mod terminal;
@@ -50,6 +52,7 @@ struct Setup {
     simulator: Simulator,
     docker: bool,
     servers: Option<Servers>,
+    load: Option<Duration>,
 }
 
 impl Setup {
@@ -59,8 +62,16 @@ impl Setup {
         };
         let mut simulator = Simulator::Off;
         let mut docker = false;
-        let (mut workerd, mut sqld) = (None, None);
+        let (mut workerd, mut sqld, mut load) = (None, None, None);
         while let Some(argument) = arguments.next() {
+            if argument == "--load" {
+                let seconds = arguments.next().and_then(|seconds| seconds.parse().ok());
+                let Some(seconds) = seconds else {
+                    fail!("--load needs a number of seconds.");
+                };
+                load = Some(Duration::from_secs(seconds));
+                continue;
+            }
             let mut executable = || match arguments.next() {
                 Some(path) => std::path::absolute(path).map_err(io),
                 None => fail!("{argument} needs an executable."),
@@ -82,6 +93,9 @@ impl Setup {
         if servers.is_some() && (docker || matches!(simulator, Simulator::Managed)) {
             fail!("Workers run no Docker exercises, and download no Simulator.");
         }
+        if servers.is_none() && load.is_some() {
+            fail!("--load is for the Workers.");
+        }
         let private = Permissions::from_mode(0o700);
         let home = tempfile::Builder::new().permissions(private).tempdir();
         Ok(Self {
@@ -90,6 +104,7 @@ impl Setup {
             simulator,
             docker,
             servers,
+            load,
         })
     }
 

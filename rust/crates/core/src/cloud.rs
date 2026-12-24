@@ -8,6 +8,7 @@ use crate::error::{Fault, Result};
 use crate::fail;
 use crate::js::{self, Num};
 use crate::model::{Job, SimulatorAuthority};
+use crate::pinned::Definition;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,14 +62,13 @@ pub struct UptimeDefinition {
 }
 
 /// `None` for every definition other than an `uptime-flat` CloudFormation stack.
-pub fn uptime_definition(definition: &str) -> Result<Option<UptimeDefinition>> {
-    let value: Value = serde_json::from_str(definition)?;
-    let uptime = value.get("kind").and_then(Value::as_str) == Some("cloudformation")
-        && value.pointer("/scoring/kind").and_then(Value::as_str) == Some("uptime-flat");
+pub fn uptime_definition(definition: &Definition) -> Result<Option<UptimeDefinition>> {
+    let uptime = definition.member("kind")? == "cloudformation"
+        && definition.member("scoring")?["kind"] == "uptime-flat";
     if !uptime {
         return Ok(None);
     }
-    Ok(Some(serde_json::from_value(value)?))
+    Ok(Some(serde_json::from_str(definition)?))
 }
 
 /// Recorded before CreateStack, so an interrupted create can still be cleaned up.

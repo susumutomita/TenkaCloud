@@ -22,6 +22,8 @@ pub struct Shared {
 pub enum Lost {
     Request,
     Answer,
+    /// The answer, and others commit this often before anything else arrives.
+    Overtaken(usize),
 }
 
 #[async_trait(?Send)]
@@ -53,7 +55,16 @@ impl Remote for Shared {
         };
         self.database.exec(end).map_err(|error| refused(&error))?;
         yield_now().await;
-        if lost == Some(Lost::Answer) {
+        if let Some(Lost::Overtaken(times)) = lost {
+            for _ in 0..times {
+                let commit = "UPDATE tenkacloud_organizations
+                              SET generation=generation+1, writers=substr('other '||writers,1,2176)";
+                self.database
+                    .exec(commit)
+                    .map_err(|error| refused(&error))?;
+            }
+        }
+        if lost.is_some() {
             return Err(RemoteFault::Unknown("lost".into()));
         }
         answers.map_err(|error| refused(&error))

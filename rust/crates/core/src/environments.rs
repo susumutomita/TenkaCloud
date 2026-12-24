@@ -17,6 +17,7 @@ use crate::model::{
     DefinitionKind, Diagnostic, EventStatus, FailedOperation, HostedEvent, Job, JobOperation,
     JobStatus, Problem, Team, assert_playing, definition_kind,
 };
+use crate::pinned::Definition;
 use crate::platform::identifier;
 use crate::ports::{
     MAX_JOBS, PortConstraints, PortRange, SLOT_STRIDE, allocate_runtime_ports,
@@ -137,7 +138,7 @@ impl HostingDomain {
 
     /// Whether every host port a slot needs is free: the problem's published ports on loopback
     /// (where Compose binds them) and its exercise gateway on the gateways' listen address.
-    async fn slot_free(&self, definition: &str, offset: i64) -> Result<bool> {
+    async fn slot_free(&self, definition: &Definition, offset: i64) -> Result<bool> {
         let needed = self.engine.host_ports(definition, offset, None)?;
         let dense = |job: &Job| {
             job.status != JobStatus::Deleted
@@ -220,7 +221,7 @@ impl HostingDomain {
     /// The lowest free port block whose host ports are actually unbound. SQLite only knows this
     /// host's own jobs; an unrelated process, another data directory's containers or a lazily
     /// allocated exercise gateway can hold a block that no recorded job owns.
-    async fn free_slot(&self, definition: &str, occupied: &mut HashSet<i64>) -> Result<i64> {
+    async fn free_slot(&self, definition: &Definition, occupied: &mut HashSet<i64>) -> Result<i64> {
         if !self.engine.requires_gateway(definition)? {
             return Ok(0);
         }

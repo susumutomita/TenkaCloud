@@ -68,7 +68,7 @@ fn coordination_problem(
         organizer_content: organizer_problem_content(&metadata),
         runtime: Some(Runtime::Coordination),
         skill_catalog: None,
-        definition,
+        definition: definition.into(),
         extra: Map::new(),
     })
 }

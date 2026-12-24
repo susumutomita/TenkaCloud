@@ -33,6 +33,17 @@ const KEPT: usize = 16;
 /// How many organizations one look at the waiting ones takes on.
 const TAKEN: i64 = 50;
 
+/// A key of its own for each `purpose`, or a mark that recognizes the master key.
+pub fn derive(master_key: &str, purpose: &str, name: &str) -> Result<String> {
+    if master_key.len() < 32 {
+        fail!("The service needs a longer master key.");
+    }
+    let mut key = Hmac::<Sha256>::new_from_slice(master_key.as_bytes())
+        .map_err(|_| Fault::internal("The master key is invalid."))?;
+    key.update(format!("{purpose}:{name}").as_bytes());
+    Ok(hex(&key.finalize().into_bytes()))
+}
+
 /// How this service was set up. Its secrets come from the platform's own store for them.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -265,14 +276,7 @@ impl Service {
 
     /// What one organization's sessions are signed and sealed with says nothing about another's.
     fn derive(&self, purpose: &str, name: &str) -> Result<String> {
-        let master_key = self.deployment.master_key.as_bytes();
-        if master_key.len() < 32 {
-            fail!("The service needs a longer master key.");
-        }
-        let mut key = Hmac::<Sha256>::new_from_slice(master_key)
-            .map_err(|_| Fault::internal("The master key is invalid."))?;
-        key.update(format!("{purpose}:{name}").as_bytes());
-        Ok(hex(&key.finalize().into_bytes()))
+        derive(&self.deployment.master_key, purpose, name)
     }
 
     async fn runtimes(&self, parts: &Parts) -> Result<Runtimes> {

@@ -9,6 +9,7 @@ use crate::engine::RuntimeEngine;
 use crate::error::Result;
 use crate::model::definition_kind;
 use crate::model::{DefinitionKind, HostedEvent, Job, JobOperation, JobStatus, RuntimePorts};
+use crate::pinned::Definition;
 use crate::platform::Platform;
 use crate::{bail, fail};
 
@@ -184,7 +185,7 @@ impl Default for ContainerLimits {
     }
 }
 
-pub fn on_demand_container(event: &HostedEvent, definition: &str) -> Result<bool> {
+pub fn on_demand_container(event: &HostedEvent, definition: &Definition) -> Result<bool> {
     Ok(event.on_demand() && definition_kind(definition)? == DefinitionKind::Compose)
 }
 

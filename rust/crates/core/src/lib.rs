@@ -24,6 +24,7 @@ pub mod js;
 pub mod model;
 pub mod organizer;
 pub mod participant;
+pub mod pinned;
 pub mod platform;
 pub mod ports;
 pub mod presentation;

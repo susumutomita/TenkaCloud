@@ -23,6 +23,11 @@ const MAX_BODY: usize = 5_000_000;
 /// How many rows one statement writes.
 const ROWS: usize = 500;
 const COMMIT_ATTEMPTS: usize = 3;
+/// How many commits an organization remembers by name, the latest first. Whoever lost an answer
+/// finds its own among them, unless it waited for so long that it cannot tell any more.
+const REMEMBERED: i64 = 128;
+/// Hexadecimal digits of a name.
+const NAME: usize = 16;
 /// How often a waiting request looks whether it may commit, and how long one that never comes back
 /// can keep the others from it.
 const TURN_MS: u64 = 3;
@@ -41,6 +46,7 @@ pub(crate) struct Change {
 }
 
 /// Why a commit did not happen.
+#[derive(Clone)]
 pub(crate) enum Rejected {
     /// Others changed the organization since the changes were computed.
     Outdated,
@@ -96,12 +102,16 @@ pub struct Replica {
     /// the generation is what keeps commits apart. Nobody is woken when it ends: where a process
     /// serves requests, none of them may depend on another, which can be dropped at any time.
     committing: Cell<Option<i64>>,
+    /// The group that whoever is committing still lets others join.
+    gathering: RefCell<Option<Rc<Group>>>,
 }
 
 /// The right to commit; whoever holds it computes on the latest rows of this process.
 pub(crate) struct Turn<'a> {
     replica: &'a Replica,
     since: i64,
+    /// Others in this process waited for it as well.
+    contended: bool,
 }
 
 impl Drop for Turn<'_> {
@@ -109,8 +119,36 @@ impl Drop for Turn<'_> {
         let committing = &self.replica.committing;
         if committing.get() == Some(self.since) {
             committing.set(None);
+            self.replica.gathering.take();
         }
     }
+}
+
+/// Requests of one process that become durable together or not at all: each computes on what
+/// those before it changed. Without this, every one of many simultaneous writers would wait for
+/// an answer of the database to each writer before it.
+pub(crate) struct Group {
+    generation: i64,
+    writer: String,
+    since: i64,
+    changes: RefCell<Vec<Change>>,
+    outcome: RefCell<Option<Result<(), Rejected>>>,
+}
+
+impl Group {
+    /// What the next member computes on, beyond the committed rows.
+    pub(crate) fn changes(&self) -> Vec<Change> {
+        self.changes.borrow().clone()
+    }
+    pub(crate) fn add(&self, changes: Vec<Change>) {
+        self.changes.replace(changes);
+    }
+}
+
+pub(crate) enum Place<'a> {
+    /// The first member commits for all.
+    First(Rc<Group>, Turn<'a>),
+    Later(Rc<Group>),
 }
 
 impl Replica {
@@ -140,6 +178,7 @@ impl Replica {
             generation: Cell::new(0),
             platform,
             committing: Cell::default(),
+            gathering: RefCell::default(),
         })
     }
 
@@ -156,22 +195,115 @@ impl Replica {
         self.generation.get()
     }
     pub(crate) async fn commit_turn(&self) -> Turn<'_> {
+        let mut contended = false;
         loop {
-            let now = self.platform.now();
-            let since = self.committing.get();
-            if since.is_none_or(|since| now - since >= ABANDONED_MS) {
-                self.committing.set(Some(now));
-                return Turn {
-                    replica: self,
-                    since: now,
-                };
+            if let Some(turn) = self.try_turn(contended) {
+                return turn;
             }
+            contended = true;
             self.platform.sleep(TURN_MS).await;
         }
     }
+    fn try_turn(&self, contended: bool) -> Option<Turn<'_>> {
+        let now = self.platform.now();
+        let since = self.committing.get();
+        since
+            .is_none_or(|since| now - since >= ABANDONED_MS)
+            .then(|| {
+                self.committing.set(Some(now));
+                self.gathering.take();
+                Turn {
+                    replica: self,
+                    since: now,
+                    contended,
+                }
+            })
+    }
+    /// A place in the next commit of requests, or `alone` in one. Until its next `await` nobody
+    /// else gets one.
+    pub(crate) async fn place(&self, alone: bool) -> Place<'_> {
+        let mut contended = false;
+        loop {
+            if let Some(group) = &*self.gathering.borrow()
+                && !alone
+                && group.generation == self.generation()
+            {
+                return Place::Later(Rc::clone(group));
+            }
+            if let Some(turn) = self.try_turn(contended) {
+                let group = Rc::new(Group {
+                    generation: self.generation(),
+                    writer: self.draw_name(),
+                    since: turn.since,
+                    changes: RefCell::default(),
+                    outcome: RefCell::default(),
+                });
+                if !alone {
+                    self.gathering.replace(Some(Rc::clone(&group)));
+                }
+                return Place::First(group, turn);
+            }
+            contended = true;
+            self.platform.sleep(TURN_MS).await;
+        }
+    }
+    /// Commits what the members changed.
+    pub(crate) async fn commit_group(
+        &self,
+        group: &Group,
+        turn: Turn<'_>,
+        lease: Option<&Lease>,
+    ) -> Result<(), Rejected> {
+        // Whoever else waited looks again within a turn's time.
+        if turn.contended && lease.is_none() {
+            self.platform.sleep(TURN_MS + 1).await;
+        }
+        let changes = self.close(group);
+        let generation = group.generation;
+        let outcome = if changes.is_empty() {
+            Ok(())
+        } else if self.generation() == generation {
+            self.write_all(&changes, generation, &group.writer, lease, false)
+                .await
+        } else {
+            Err(Rejected::Outdated)
+        };
+        group.outcome.replace(Some(outcome.clone()));
+        outcome
+    }
+    /// Nobody joins any more; what was changed until then is what gets written.
+    fn close(&self, group: &Group) -> Vec<Change> {
+        let mut gathering = self.gathering.borrow_mut();
+        if gathering
+            .as_deref()
+            .is_some_and(|open| std::ptr::eq(open, group))
+        {
+            *gathering = None;
+        }
+        group.changes()
+    }
+    /// What became of the group. Should the first member never come back, others finish its work.
+    pub(crate) async fn outcome(&self, group: &Group) -> Result<(), Rejected> {
+        loop {
+            if let Some(outcome) = &*group.outcome.borrow() {
+                return outcome.clone();
+            }
+            if self.platform.now() - group.since >= ABANDONED_MS {
+                break;
+            }
+            self.platform.sleep(TURN_MS).await;
+        }
+        let changes = self.close(group);
+        let (generation, writer) = (group.generation, &group.writer);
+        let outcome = self
+            .write_all(&changes, generation, writer, None, true)
+            .await;
+        group.outcome.replace(Some(outcome.clone()));
+        outcome
+    }
     /// A name that recognizes one commit, or one lease, again.
     pub fn draw_name(&self) -> String {
-        let mut bytes = [0; 16];
+        let mut bytes = [0; NAME / 2];
         self.platform.random(&mut bytes);
         hex(&bytes)
     }
@@ -331,12 +463,30 @@ impl Replica {
         rows.first().map(body).transpose()
     }
 
-    /// What a section of work wrote. The database in memory returns to the committed rows, so no
-    /// other work ever sees a change that is not durable yet.
-    pub(crate) fn take_changes(&self) -> Result<Vec<Change>> {
+    /// Lets the next section see changes that are not durable yet.
+    pub(crate) fn lay_over(&self, changes: &[Change]) -> Result<()> {
+        if changes.is_empty() {
+            return Ok(());
+        }
+        let rows = changes.iter().map(|change| {
+            let (name, id) = &change.row;
+            Ok((self.table(name)?, *id, change.after.clone()))
+        });
+        self.replace(&rows.collect::<Result<Vec<_>>>()?)
+    }
+
+    /// What a section of work wrote, together with what was laid `under` it. The database in
+    /// memory returns to the committed rows, so no other work ever sees a change that is not
+    /// durable yet.
+    pub(crate) fn take_changes(&self, under: &[Change]) -> Result<Vec<Change>> {
         let mut changes = Vec::new();
         let mut undo = Vec::new();
-        for (name, id) in self.touched.take() {
+        let mut touched = self.touched.take();
+        touched.extend(under.iter().map(|change| {
+            let (name, id) = &change.row;
+            (name.to_string(), *id)
+        }));
+        for (name, id) in touched {
             let table = self.table(&name)?;
             let row = (Rc::clone(&table.name), id);
             let before = self.rows.borrow().get(&row).cloned();
@@ -361,24 +511,25 @@ impl Replica {
         generation: i64,
         lease: Option<&Lease>,
     ) -> Result<(), Rejected> {
-        let writer = &self.draw_name();
         if self.generation() != generation {
             return Err(Rejected::Outdated);
         }
-        let next = generation + 1;
-        let full = |body: &Rc<str>| body.len() > MAX_BODY;
-        if changes
-            .iter()
-            .any(|each| each.after.as_ref().is_some_and(full))
-        {
-            // The request is fine; what it would lead to is more than the database can keep.
-            return Err(Rejected::Failed(refuse_as(
-                507,
-                "The result is larger than this service can store. Nothing was changed.",
-                "state_over_budget",
-            )));
-        }
-        let mut reason = String::new();
+        fits(changes)?;
+        let writer = &self.draw_name();
+        self.write_all(changes, generation, writer, lease, false)
+            .await
+    }
+
+    /// `repeated` if somebody else may already have written the same as `writer`.
+    async fn write_all(
+        &self,
+        changes: &[Change],
+        generation: i64,
+        writer: &str,
+        lease: Option<&Lease>,
+        repeated: bool,
+    ) -> Result<(), Rejected> {
+        let mut reason = repeated.then(String::new);
         for _ in 0..COMMIT_ATTEMPTS {
             match self.write(changes, generation, writer, lease).await {
                 Ok(()) => {
@@ -388,8 +539,15 @@ impl Replica {
                             Ok((self.table(name)?, *id, change.after.clone()))
                         });
                         self.adopt(&rows.collect::<Result<Vec<_>>>()?)?;
-                        self.generation.set(next);
+                        self.generation.set(generation + 1);
                     }
+                    return Ok(());
+                }
+                Err(RemoteFault::Refused(_))
+                    if reason.is_some() && self.remembered(generation, writer).await? =>
+                {
+                    // An attempt whose answer was lost did it, and others have gone on since.
+                    self.refresh().await?;
                     return Ok(());
                 }
                 Err(RemoteFault::Refused(refused)) => {
@@ -404,10 +562,31 @@ impl Replica {
                         Rejected::Outdated
                     });
                 }
-                Err(RemoteFault::Unknown(unknown)) => reason = unknown,
+                Err(RemoteFault::Unknown(unknown)) => reason = Some(unknown),
             }
         }
-        Err(RemoteFault::Unknown(reason).into())
+        Err(RemoteFault::Unknown(reason.unwrap_or_default()).into())
+    }
+
+    /// Whether the commit `writer`, computed on `generation`, was kept.
+    async fn remembered(&self, generation: i64, writer: &str) -> Result<bool> {
+        let statement = Statement::new(
+            "SELECT generation,instr(writers,?)>0 FROM tenkacloud_organizations WHERE id=?",
+            params![writer, &self.organization],
+        );
+        let answer = self.remote.batch(vec![statement]).await?;
+        let Some(organization) = answer.iter().flatten().next() else {
+            return Ok(false);
+        };
+        let kept = integer(organization, 1)? != 0;
+        if !kept && integer(organization, 0)? - generation > REMEMBERED {
+            return Err(refuse_as(
+                503,
+                "The database did not say whether this was stored. Review the current state before you repeat it.",
+                "outcome_unknown",
+            ));
+        }
+        Ok(kept)
     }
 
     async fn write(
@@ -421,9 +600,11 @@ impl Replica {
         // Whatever was written may be work to look at.
         let advance = Statement::new(
             "UPDATE tenkacloud_organizations
-             SET generation=CASE WHEN (generation=? OR (generation=? AND writer=?))
+             SET generation=CASE WHEN (generation=? OR (generation=? AND instr(writers,?)=1))
                    AND coalesce(?=holder,1) THEN ? END,
-                 writer=?, due=0 WHERE id=? RETURNING generation",
+                 writers=CASE WHEN instr(writers,?)=1 THEN writers
+                   ELSE substr(?||' '||writers,1,?) END,
+                 due=0 WHERE id=? RETURNING generation",
             params![
                 generation,
                 generation + 1,
@@ -431,6 +612,8 @@ impl Replica {
                 holder,
                 generation + 1,
                 writer,
+                writer,
+                REMEMBERED * (NAME as i64 + 1),
                 &self.organization
             ],
         );
@@ -500,6 +683,25 @@ impl Replica {
     }
 }
 
+/// Whether the shared database can keep every row.
+pub(crate) fn fits(changes: &[Change]) -> Result<()> {
+    let full = |change: &Change| {
+        change
+            .after
+            .as_ref()
+            .is_some_and(|body| body.len() > MAX_BODY)
+    };
+    if changes.iter().any(full) {
+        // The request is fine; what it would lead to is more than the database can keep.
+        return Err(refuse_as(
+            507,
+            "The result is larger than this service can store. Nothing was changed.",
+            "state_over_budget",
+        ));
+    }
+    Ok(())
+}
+
 fn tables(database: &LocalDatabase) -> Result<Vec<Table>> {
     let names =
         "SELECT name FROM sqlite_master WHERE type='table' AND name<>'host_schema' ORDER BY name";
@@ -542,7 +744,7 @@ fn embeddable(text: &str) -> bool {
         && serde_json::from_str::<&RawValue>(text).is_ok_and(|raw| raw.get().len() == text.len())
 }
 
-fn columns(body: &str) -> Result<Vec<SqlValue>> {
+pub(crate) fn columns(body: &str) -> Result<Vec<SqlValue>> {
     let values: Vec<&RawValue> = serde_json::from_str(body)?;
     let column = |value: &RawValue| {
         let raw = value.get();

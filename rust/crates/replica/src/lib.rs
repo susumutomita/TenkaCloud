@@ -14,7 +14,10 @@ mod run;
 mod turso;
 
 pub use lease::{Lease, waiting};
-pub use remote::{Remote, RemoteFault, SCHEMA, Statement, create_organization, organizations};
+pub use remote::{
+    Remote, RemoteFault, SCHEMA, Statement, battles_in_use, claim_database, create_organization,
+    organizations,
+};
 pub use replica::Replica;
 pub use run::{Effects, Work, serve};
 pub use turso::Turso;

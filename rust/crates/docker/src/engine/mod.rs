@@ -27,6 +27,7 @@ use tenkacloud_core::error::{Fault, Result, refuse};
 use tenkacloud_core::model::{
     Context, DefinitionKind, EngineResult, Job, JobStatus, Problem, RuntimePorts, definition_kind,
 };
+use tenkacloud_core::pinned::Definition;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::{bail, fail};
 use tenkacloud_network::{
@@ -396,7 +397,7 @@ impl RuntimeEngine for DockerHostingEngine {
     }
     fn host_ports(
         &self,
-        definition: &str,
+        definition: &Definition,
         offset: i64,
         runtime_ports: Option<&RuntimePorts>,
     ) -> Result<Vec<u16>> {
@@ -404,10 +405,10 @@ impl RuntimeEngine for DockerHostingEngine {
         let (_, ports) = remap_compose(&definition.compose_text, offset, runtime_ports)?;
         Ok(ports.into_values().collect())
     }
-    fn declared_ports(&self, definition: &str) -> Result<Vec<u16>> {
+    fn declared_ports(&self, definition: &Definition) -> Result<Vec<u16>> {
         published_ports(&DockerDefinition::parse(definition)?.compose_text)
     }
-    fn container_cost(&self, definition: &str) -> Result<Option<ContainerCost>> {
+    fn container_cost(&self, definition: &Definition) -> Result<Option<ContainerCost>> {
         let definition = DockerDefinition::parse(definition)?;
         Ok(Some(bounded_compose(&definition.compose_text)?.1))
     }
@@ -572,7 +573,7 @@ impl RuntimeEngine for DockerHostingEngine {
             .update_internet_access(event_id, problem_id, persist, revoke)
             .await
     }
-    fn network_requirement(&self, definition: &str) -> Result<Option<i64>> {
+    fn network_requirement(&self, definition: &Definition) -> Result<Option<i64>> {
         let required = (self.0.competition_network || self.0.isolation_mandatory.get())
             && definition_kind(definition)? == DefinitionKind::Compose;
         Ok(required.then_some(1))

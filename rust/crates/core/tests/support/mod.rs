@@ -19,6 +19,7 @@ use tenkacloud_core::error::{Fault, Result, refuse};
 use tenkacloud_core::model::{
     Context, EngineResult, Job, Problem, RuntimePorts, ScoreEvent, Team, Verdict,
 };
+use tenkacloud_core::pinned::Definition;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::store::HostStore;
 use tenkacloud_sqlite::LocalDatabase;
@@ -131,7 +132,7 @@ impl RuntimeEngine for FakeEngine {
     }
     fn host_ports(
         &self,
-        _definition: &str,
+        _definition: &Definition,
         offset: i64,
         ports: Option<&RuntimePorts>,
     ) -> Result<Vec<u16>> {
@@ -140,13 +141,13 @@ impl RuntimeEngine for FakeEngine {
             None => vec![u16::try_from(18080 + offset).map_err(|_| Fault::internal("port"))?],
         })
     }
-    fn container_cost(&self, _definition: &str) -> Result<Option<ContainerCost>> {
+    fn container_cost(&self, _definition: &Definition) -> Result<Option<ContainerCost>> {
         Ok(Some(ContainerCost {
             services: 1,
             memory_mib: 256,
         }))
     }
-    fn declared_ports(&self, _definition: &str) -> Result<Vec<u16>> {
+    fn declared_ports(&self, _definition: &Definition) -> Result<Vec<u16>> {
         Ok(vec![18080])
     }
     async fn start(&self, job: &Job, retain: Retain<'_>) -> Result<()> {

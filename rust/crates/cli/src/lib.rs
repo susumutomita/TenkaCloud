@@ -5,6 +5,7 @@ pub mod application;
 pub mod assets;
 pub mod clear;
 pub mod cloud;
+pub mod cloudflare;
 pub mod command;
 pub mod http;
 pub mod local;

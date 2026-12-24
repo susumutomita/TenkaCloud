@@ -14,4 +14,4 @@ mod wasm;
 pub use containers::NoContainers;
 pub use deploy::{COMPATIBILITY_DATE, battle_module};
 pub use organization::{Machine, Organization, Parts, Runtimes};
-pub use service::{Body, Catalog, Deployment, Reply, Service};
+pub use service::{Body, Catalog, Deployment, Reply, Service, derive};

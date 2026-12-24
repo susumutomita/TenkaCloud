@@ -20,6 +20,7 @@ use tenkacloud_core::model::{
     project_problem_authors,
 };
 use tenkacloud_core::object;
+use tenkacloud_core::pinned::Definition;
 use tenkacloud_core::platform::{Platform, random_below};
 use tenkacloud_core::score::{project, projected_score};
 
@@ -464,7 +465,7 @@ impl RuntimeEngine for CloudFormationEngine {
     fn has_aws(&self) -> bool {
         true
     }
-    fn requires_gateway(&self, _definition: &str) -> Result<bool> {
+    fn requires_gateway(&self, _definition: &Definition) -> Result<bool> {
         Ok(false)
     }
 

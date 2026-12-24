@@ -6,6 +6,7 @@ use std::cell::Cell;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
+use std::task::Poll;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures_util::future::{LocalBoxFuture, join_all};
@@ -34,12 +35,17 @@ async fn shared() -> Result<Rc<Shared>> {
     Shared::with(&["acme", "other"]).await
 }
 
+thread_local! {
+    /// By how many milliseconds the clock of these hosts is ahead.
+    static AHEAD: Cell<i64> = const { Cell::new(0) };
+}
+
 struct Machine;
 
 impl Platform for Machine {
     fn now(&self) -> i64 {
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
-        i64::try_from(now.expect("time").as_millis()).expect("time")
+        i64::try_from(now.expect("time").as_millis()).expect("time") + AHEAD.get()
     }
     fn random(&self, out: &mut [u8]) {
         getrandom::fill(out).expect("random bytes");
@@ -76,14 +82,14 @@ fn write(work: &Work, sql: &str, values: &[SqlValue]) -> Result<()> {
 /// One request that only runs a statement.
 async fn exec(work: &Work, sql: &str) -> Result<()> {
     let run = || -> Section<'_, Result<()>> { Box::pin(async { write(work, sql, &[]) }) };
-    serve(work, run).await?
+    serve(work, false, run).await?
 }
 
 async fn read(work: &Work, sql: &str) -> Result<Vec<Row>> {
     let run = || -> Section<'_, Result<Vec<Row>>> {
         Box::pin(async { work.replica.database().query(sql, &[]) })
     };
-    serve(work, run).await?
+    serve(work, false, run).await?
 }
 
 async fn score(work: &Work) -> Result<i64> {
@@ -159,8 +165,11 @@ fn concurrent_requests_of_several_hosts_lose_no_update() {
         assert_eq!(score(&hosts[0]).await?, accepted as i64);
         assert!(accepted >= 25, "{accepted}");
         // One process orders its own requests, so they never compete with each other.
+        let before = shared.batches.get();
         let requests = (0..30).map(|_| exec(&hosts[1], raise));
         assert!(join_all(requests).await.iter().all(Result::is_ok));
+        // Each asked for the latest rows, and few commits were enough for all of them.
+        assert!(shared.batches.get() - before <= 30 + 4);
         assert_eq!(score(&hosts[2]).await?, accepted as i64 + 30);
         Ok(())
     });
@@ -189,6 +198,97 @@ fn a_lost_answer_is_neither_repeated_nor_forgotten() {
 }
 
 /// A deployment: records the intent, asks the outside world, records the answer.
+#[test]
+fn a_commit_that_others_followed_is_not_made_again() {
+    run(async || {
+        let shared = shared().await?;
+        let work = prepared(&shared).await?;
+        let before = score(&work).await?;
+        shared.lose.borrow_mut().push(Lost::Overtaken(3));
+        exec(&work, "UPDATE host_teams SET score=score+1 WHERE id='a'").await?;
+        assert_eq!(score(&work).await?, before + 1);
+        // After too many others nobody can tell any more, and then nobody claims to.
+        shared.lose.borrow_mut().push(Lost::Overtaken(1_000));
+        let unknown = exec(&work, "UPDATE host_teams SET score=score+1 WHERE id='a'").await;
+        let unknown = unknown.expect_err("unknown");
+        let refusal = unknown.host_error().expect("refusal");
+        assert_eq!((refusal.status, &*refusal.kind), (503, "outcome_unknown"));
+        assert_eq!(score(&work).await?, before + 2);
+        Ok(())
+    });
+}
+
+#[test]
+fn requests_that_become_durable_together_see_each_other_and_fail_alone() {
+    run(async || {
+        let shared = shared().await?;
+        let work = prepared(&shared).await?;
+        let add = |id: &'static str| {
+            let work = &work;
+            async move {
+                let insert =
+                    "INSERT INTO host_teams VALUES(?,'e',(SELECT count(*) FROM host_teams),NULL)";
+                let write = || -> Section<'_, Result<()>> {
+                    Box::pin(async move { write(work, insert, params![id]) })
+                };
+                serve(work, false, write).await?
+            }
+        };
+        let done = join_all(["c", "d", "d", "f", "g"].map(add)).await;
+        assert_eq!(done.iter().filter(|done| done.is_err()).count(), 1);
+        let scores = "SELECT id,score FROM host_teams ORDER BY rowid";
+        let rows = read(&host(&shared, "acme")?, scores).await?;
+        let rows = rows.iter().skip(2);
+        let rows: Vec<_> = rows
+            .map(|row| Ok((text(row, 0)?, integer(row, 1)?)))
+            .collect::<Result<_>>()?;
+        assert_eq!(rows, [("c", 2), ("d", 3), ("f", 4), ("g", 5)]);
+        Ok(())
+    });
+}
+
+#[test]
+fn a_group_whose_first_member_vanishes_is_finished_by_the_others() {
+    run(async || {
+        let shared = shared().await?;
+        let work = prepared(&shared).await?;
+        let raise = "UPDATE host_teams SET score=score+1 WHERE id='a'";
+        // Its commit either reached the database or not. Nobody can tell from here.
+        for lost in [None, Some(Lost::Request)] {
+            let score_before = score(&work).await?;
+            let before = shared.batches.get();
+            let mut requests: Vec<_> = (0..4).map(|_| Box::pin(exec(&work, raise))).collect();
+            let mut done = [false; 4];
+            let mut vanished = None;
+            while done.iter().filter(|done| **done).count() < 3 {
+                for (index, request) in requests.iter_mut().enumerate() {
+                    if done[index] || vanished == Some(index) {
+                        continue;
+                    }
+                    let sent = shared.batches.get() - before;
+                    if let Poll::Ready(ended) = futures_util::poll!(request.as_mut()) {
+                        ended?;
+                        done[index] = true;
+                    }
+                    // Four ask for the latest rows, one commits alone, and the next for the rest.
+                    match (sent, shared.batches.get() - before) {
+                        (4, 5) => shared.lose.borrow_mut().extend(lost),
+                        (5, 6) => {
+                            vanished = Some(index);
+                            AHEAD.set(AHEAD.get() + 10_000);
+                        }
+                        _ => {}
+                    }
+                }
+                yield_now().await;
+            }
+            assert!(vanished.is_some());
+            assert_eq!(score(&work).await?, score_before + 4);
+        }
+        Ok(())
+    });
+}
+
 fn deployment<'a>(work: &'a Work, outside: &'a Cell<usize>) -> Section<'a, Result<()>> {
     Box::pin(async {
         write(work, "UPDATE host_teams SET note='asked' WHERE id='a'", &[])?;
@@ -227,7 +327,7 @@ fn an_intent_is_durable_before_its_effect_and_later_sections_move_on() {
             // Changes another column of the row that the deployment is about to change.
             exec(&second, "UPDATE host_teams SET score=5 WHERE id='a'").await
         };
-        let deploy = serve(&first, || deployment(&first, &outside));
+        let deploy = serve(&first, false, || deployment(&first, &outside));
         let (deployed, watched) = futures_util::join!(deploy, watch);
         deployed??;
         watched?;
@@ -263,7 +363,7 @@ fn a_later_section_never_overwrites_what_others_changed() {
                 }
                 exec(&second, interference).await
             };
-            let deploy = serve(&first, || deployment(&first, &outside));
+            let deploy = serve(&first, false, || deployment(&first, &outside));
             let (deployed, interfered) = futures_util::join!(deploy, interfere);
             interfered?;
             let refused = deployed.and_then(|result| result);
@@ -306,8 +406,8 @@ fn a_task_starts_once_and_only_after_its_section() {
         };
         // Both compute on the same rows; one of them starts over.
         let both = futures_util::join!(
-            serve(&first, || accept(&first)),
-            serve(&second, || accept(&second))
+            serve(&first, false, || accept(&first)),
+            serve(&second, false, || accept(&second))
         );
         both.0??;
         both.1??;
@@ -388,7 +488,7 @@ fn work_whose_lease_was_taken_over_changes_nothing_more() {
             expire(&shared, "acme")?;
             Lease::acquire(&second.replica, "two").await
         };
-        let deploy = serve(&working, || deployment(&working, &outside));
+        let deploy = serve(&working, false, || deployment(&working, &outside));
         let (deployed, taken) = futures_util::join!(deploy, take_over);
         assert!(taken?.is_some());
         assert!(deployed.is_err_and(|error| error.to_string().starts_with("Another operation")));

@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 
-use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::error::Result;
@@ -42,17 +41,11 @@ impl Projection {
 
 /// Reads only the event's pinned definitions; never re-opens the current catalog.
 pub fn policies(event: &HostedEvent) -> Result<Vec<Policy>> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Pinned {
-        score_floor: Option<Value>,
-    }
     let mut result: Vec<Policy> = Vec::with_capacity(event.problems.len());
     for problem in &event.problems {
-        let pinned: Pinned = serde_json::from_str(&problem.definition)?;
-        let floor = match pinned.score_floor {
-            None => None,
-            Some(value) => match value.as_f64().filter(|floor| floor.is_finite()) {
+        let floor = match problem.definition.member("scoreFloor")? {
+            Value::Null => None,
+            value => match value.as_f64().filter(|floor| floor.is_finite()) {
                 Some(floor) => Some(floor),
                 None => fail!("Invalid pinned score floor for {}.", problem.problem_id),
             },

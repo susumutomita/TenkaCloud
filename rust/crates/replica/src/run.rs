@@ -15,7 +15,7 @@ use std::future::poll_fn;
 use tenkacloud_core::error::{Fault, Result};
 
 use crate::lease::Lease;
-use crate::replica::{Change, Rejected, Replica, outdated};
+use crate::replica::{Change, Place, Rejected, Replica, fits, outdated};
 
 /// How often a request starts over because others changed the organization first.
 const ATTEMPTS: u64 = 12;
@@ -105,14 +105,16 @@ impl Work {
         &self,
         future: Pin<&mut (dyn Future<Output = T> + '_)>,
         woken: &Arc<Woken>,
+        under: &[Change],
     ) -> Result<Section<T>> {
         let waker = Waker::from(Arc::clone(woken));
         let generation = self.replica.generation();
+        self.replica.lay_over(under)?;
         self.effects.settling.set(false);
         let result = future.poll(&mut Context::from_waker(&waker));
         Ok(Section {
             result,
-            changes: self.replica.take_changes()?,
+            changes: self.replica.take_changes(under)?,
             spawned: self.effects.spawned.take(),
             settling: self.effects.settling.get(),
             generation,
@@ -137,7 +139,7 @@ impl Work {
             if !settling {
                 self.replica.pull().await?;
             }
-            let section = self.section(future.as_mut(), &woken)?;
+            let section = self.section(future.as_mut(), &woken, &[])?;
             if !section.changes.is_empty() {
                 let _turn = self.replica.commit_turn().await;
                 let mut changes = section.changes;
@@ -169,35 +171,56 @@ impl Work {
 
 /// Runs `make`'s future on the latest rows. Until its first section is durable nothing has left
 /// this process, so it starts over whenever others changed the organization in the meantime.
+/// What is `likely` to write need not find that out first.
 pub async fn serve<'a, T>(
     work: &Work,
+    likely: bool,
     make: impl Fn() -> Pin<Box<dyn Future<Output = T> + 'a>>,
 ) -> Result<T> {
-    let mut turn = None;
-    work.replica.pull().await?;
-    for attempt in 0..ATTEMPTS {
+    let replica = &work.replica;
+    let begin = |under: &[Change]| {
         let woken = Arc::<Woken>::default();
         let mut future = make();
-        let section = work.section(future.as_mut(), &woken)?;
-        if !section.changes.is_empty() {
-            if turn.is_none() {
-                turn = Some(work.replica.commit_turn().await);
-            }
+        let section = work.section(future.as_mut(), &woken, under)?;
+        Ok::<_, Fault>((section, future, woken))
+    };
+    replica.pull().await?;
+    for attempt in 0..ATTEMPTS {
+        let mut begun = if likely { None } else { Some(begin(&[])?) };
+        if begun
+            .as_ref()
+            .is_none_or(|(section, ..)| !section.changes.is_empty())
+        {
             let lease = work.lease.as_deref();
-            let committed = work
-                .replica
-                .commit(&section.changes, section.generation, lease)
-                .await;
+            let place = replica.place(lease.is_some()).await;
+            let (Place::First(group, _) | Place::Later(group)) = &place;
+            let under = group.changes();
+            let current = |(section, ..): &(Section<T>, _, _)| {
+                under.is_empty() && section.generation == replica.generation()
+            };
+            let mut begins = match begun.take().filter(current) {
+                Some(begun) => begun,
+                None => begin(&under)?,
+            };
+            fits(&begins.0.changes)?;
+            group.add(std::mem::take(&mut begins.0.changes));
+            begun = Some(begins);
+            let committed = match place {
+                Place::First(group, turn) => replica.commit_group(&group, turn, lease).await,
+                Place::Later(group) => replica.outcome(&group).await,
+            };
             match committed {
                 Ok(()) => {}
                 Err(Rejected::Outdated) => {
-                    work.replica.back_off(attempt).await?;
+                    replica.back_off(attempt).await?;
                     continue;
                 }
                 Err(Rejected::Failed(fault)) => return Err(fault),
             }
         }
-        drop(turn);
+        let Some((section, future, woken)) = begun else {
+            continue;
+        };
         work.release(section.spawned);
         return match section.result {
             Poll::Ready(result) => Ok(result),

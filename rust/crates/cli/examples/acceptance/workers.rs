@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tenkacloud_cloud::{Installer, Notify, Session, SimulatorSettings, SimulatorToken, Stop};
-use tenkacloud_core::error::Result;
+use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_host::platform::LocalPlatform;
@@ -19,10 +19,12 @@ use tenkacloud_worker::COMPATIBILITY_DATE;
 
 use crate::event::{Site, battle, exchange, expect, hello, send};
 use crate::terminal::Terminal;
-use crate::{PATIENCE, Setup, Simulator, io, parity};
+use crate::{PATIENCE, Setup, Simulator, io, load, parity};
 
 /// The platform's schedule fires each minute. Nothing here depends on how often it does.
 const SCHEDULE: Duration = Duration::from_secs(15);
+/// How many processes serve the 100 people.
+const PROCESSES: usize = 3;
 const ORGANIZATION: &str = "acme";
 const NEIGHBOR: &str = "neighbor";
 
@@ -64,6 +66,8 @@ impl Drop for Running {
 /// A database server without rows.
 struct Database {
     address: String,
+    /// Where it tells how much it read and wrote.
+    statistics: String,
     _running: Running,
 }
 
@@ -71,18 +75,22 @@ impl Database {
     async fn start(setup: &Setup, servers: &Servers, name: &str) -> Result<Self> {
         let listener = format!("127.0.0.1:{}", free_port()?);
         let directory = setup.home.path().join(name);
-        let arguments: [&OsStr; 5] = [
+        let statistics = format!("127.0.0.1:{}", free_port()?);
+        let arguments: [&OsStr; 7] = [
             "--no-welcome".as_ref(),
             "--db-path".as_ref(),
             directory.as_os_str(),
             "--http-listen-addr".as_ref(),
             listener.as_ref(),
+            "--admin-listen-addr".as_ref(),
+            statistics.as_ref(),
         ];
         let mut running = Running::start(setup, &servers.sqld, &arguments)?;
         let address = format!("http://{listener}");
         answers(&mut running, &address, "/health").await?;
         Ok(Self {
             address,
+            statistics: format!("http://{statistics}"),
             _running: running,
         })
     }
@@ -114,12 +122,15 @@ impl<'a> Service<'a> {
         servers: &'a Servers,
         database: String,
         simulator: Option<&SimulatorSettings>,
+        name: &str,
     ) -> Result<Self> {
         let ports = [free_port()?, free_port()?, free_port()?];
         let [admin, participant, schedule] = ports.map(|port| format!("http://127.0.0.1:{port}"));
         let output = setup.home.path().join("service");
-        let build = ["cloud", "build", "--output"].map(OsStr::new);
-        setup.run(&[&build[..], &[output.as_os_str()]].concat())?;
+        if !output.exists() {
+            let build = ["cloud", "build", "--output"].map(OsStr::new);
+            setup.run(&[&build[..], &[output.as_os_str()]].concat())?;
+        }
         let mut common = json!({});
         if let Some(settings) = simulator {
             let token = match &settings.token {
@@ -169,7 +180,7 @@ const config :Workerd.Config = (
             admin_assets = quoted(output.join("admin/assets").to_string_lossy()),
             participant_assets = quoted(output.join("participant/assets").to_string_lossy()),
         ));
-        let configuration = output.join("service.capnp");
+        let configuration = output.join(format!("{name}.capnp"));
         std::fs::write(&configuration, text).map_err(io)?;
         Ok(Self {
             setup,
@@ -210,12 +221,58 @@ const config :Workerd.Config = (
         loop {
             tokio::time::sleep(SCHEDULE).await;
             // It goes on when the runtime does not run for a moment.
-            if let Ok((_, answer)) = exchange(&self.schedule, "", "GET", "/", Value::Null).await
+            if let Ok(answer) = self.fire_once().await
                 && answer["outcome"] != "ok"
             {
                 fail!("The schedule failed: {answer}");
             }
         }
+    }
+
+    async fn fire_once(&self) -> Result<Value> {
+        Ok(exchange(&self.schedule, "", "GET", "/", Value::Null)
+            .await?
+            .1)
+    }
+}
+
+/// What the platform and the database would charge for, as far as it can be counted here.
+#[derive(Clone, Copy)]
+struct Usage {
+    processor_ms: f64,
+    read: f64,
+    written: f64,
+    transferred: u64,
+    stored: f64,
+}
+
+impl Usage {
+    async fn of(
+        services: &[(Running, Service<'_>)],
+        database: &Database,
+        way: &load::Way,
+    ) -> Result<Self> {
+        let used = services.iter().map(|(running, _)| processor_ms(running));
+        let path = "/v1/namespaces/default/stats";
+        let rows = send(&database.statistics, "", "GET", path, Value::Null).await?;
+        let rows = |name: &str| rows[name].as_f64().unwrap_or(f64::NAN);
+        Ok(Self {
+            processor_ms: used.sum::<Result<f64>>()?,
+            read: rows("rows_read_count"),
+            written: rows("rows_written_count"),
+            transferred: way.transferred.get(),
+            stored: rows("storage_bytes_used"),
+        })
+    }
+    fn print_since(self, before: Self) {
+        println!(
+            "  {:.1} s of processor time, {} rows read, {} rows written, {:.1} MB between the Worker and the database, {:.1} MB stored",
+            (self.processor_ms - before.processor_ms) / 1_000.0,
+            self.read - before.read,
+            self.written - before.written,
+            (self.transferred - before.transferred) as f64 / 1e6,
+            self.stored / 1e6,
+        );
     }
 }
 
@@ -260,7 +317,6 @@ fn worker(output: &Path, deployment: &Value, database: &str) -> Result<String> {
     (name = "MASTER_KEY", text = "{}"),
     (name = "DATABASE_URL", text = {}),
     (name = "ASSETS", service = "{role}-assets"),
-    (name = "ATTENDANT", service = (name = "{role}", entrypoint = "Attendant")),
   ],
 );
 "#,
@@ -386,8 +442,17 @@ async fn hold(
     servers: &Servers,
     simulator: Option<&SimulatorSettings>,
 ) -> Result<()> {
+    if let Some(time) = setup.load {
+        return carry(setup, servers, time).await;
+    }
     let database = Database::start(setup, servers, "rows").await?;
-    let service = Service::new(setup, servers, database.address.clone(), simulator)?;
+    let service = Service::new(
+        setup,
+        servers,
+        database.address.clone(),
+        simulator,
+        "service",
+    )?;
     tokio::select! {
         done = play(&service, simulator.is_some()) => done?,
         failed = service.fire() => failed?,
@@ -460,6 +525,90 @@ async fn play(service: &Service<'_>, simulated: bool) -> Result<()> {
         drop(last);
         last = service.start().await?;
         event.wait(&site, "TEARDOWN", "DELETED").await?;
+    }
+    Ok(())
+}
+
+/// Processor time that a process used up to now, in milliseconds.
+fn processor_ms(running: &Running) -> Result<f64> {
+    let path = format!("/proc/{}/stat", running.0.id());
+    let status = std::fs::read_to_string(path).map_err(io)?;
+    // The name in parentheses may hold anything; user and system time are the 14th and 15th field.
+    let fields = status
+        .rsplit_once(')')
+        .map(|(_, rest)| rest.split_whitespace());
+    let ticks = fields.into_iter().flatten().skip(11).take(2);
+    let ticks: f64 = ticks.filter_map(|field| field.parse::<f64>().ok()).sum();
+    Ok(ticks * 1_000.0 / rustix::param::clock_ticks_per_second() as f64)
+}
+
+/// 100 people at once: in 20 teams of one organization, then in 10 teams of each of two. The 50
+/// people in between tell whether the two organizations slowed each other down.
+async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
+    let sizes: [(&[&str], usize); 3] = [(&["one"], 20), (&["alone"], 10), (&["left", "right"], 10)];
+    for (organizations, teams) in sizes {
+        println!("{teams} teams in each of {organizations:?}");
+        let database = Database::start(setup, servers, organizations[0]).await?;
+        let near = url::Url::parse(&database.address).map_err(io)?;
+        let way = load::distant(near.port().unwrap_or_default()).await?;
+        let address = format!("http://127.0.0.1:{}", way.port);
+        // The platform runs a service in as many processes as it likes.
+        let mut services = Vec::new();
+        for index in 0..PROCESSES {
+            let name = format!("{}-{index}", organizations[0]);
+            let service = Service::new(setup, servers, address.clone(), None, &name)?;
+            services.push((service.start().await?, service));
+        }
+        let (_, first) = &services[0];
+        let origins: Vec<String> = services
+            .iter()
+            .map(|(_, each)| each.participant.clone())
+            .collect();
+        let held = async {
+            let mut matches = Vec::new();
+            for organization in organizations {
+                let site = first.enter(&first.create(organization).await?).await?;
+                matches.push(load::Match::begin(&site, teams).await?);
+            }
+            let before = Usage::of(&services, &database, &way).await?;
+            load::hold(&matches, &origins, 5, time).await?;
+            let after = Usage::of(&services, &database, &way).await?;
+            after.print_since(before);
+            Ok::<_, Fault>(())
+        };
+        tokio::select! {
+            done = held => done?,
+            failed = first.fire() => failed?,
+        }
+    }
+    rest(setup, servers).await
+}
+
+/// What organizations cost in which nothing happens.
+async fn rest(setup: &Setup, servers: &Servers) -> Result<()> {
+    const HOUR: usize = 60;
+    let database = Database::start(setup, servers, "rest").await?;
+    let near = url::Url::parse(&database.address).map_err(io)?;
+    let way = load::distant(near.port().unwrap_or_default()).await?;
+    let address = format!("http://127.0.0.1:{}", way.port);
+    let service = Service::new(setup, servers, address, None, "rest")?;
+    let mut created = 0;
+    let services = [(service.start().await?, service)];
+    for organizations in [1, 10] {
+        while created < organizations {
+            created += 1;
+            services[0].1.create(&format!("empty{created}")).await?;
+        }
+        // What is new gets looked at once.
+        services[0].1.fire_once().await?;
+        let before = Usage::of(&services, &database, &way).await?;
+        for _ in 0..HOUR {
+            services[0].1.fire_once().await?;
+        }
+        println!("{organizations} organizations at rest for an hour");
+        Usage::of(&services, &database, &way)
+            .await?
+            .print_since(before);
     }
     Ok(())
 }

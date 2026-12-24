@@ -1,7 +1,8 @@
 //! Durable host state. One exclusive connection: two host processes must not independently award
 //! one submission. Table shapes and row bodies are those of host schema version 5.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use base64::Engine as _;
@@ -18,6 +19,7 @@ use crate::model::{
     CompetitorAccount, DivisionActor, EventStatus, HostedEvent, Job, JobStatus, SimulatorAuthority,
     Team, UptimeObservation, UptimeOverride, UptimeState, checked_authority,
 };
+use crate::pinned::Definition;
 use crate::{bail, fail, params};
 
 /// Durable proof that a session was checked. Only [`HostStore::authenticate_admin`] mints one.
@@ -115,6 +117,27 @@ pub struct HostStore {
     pub database: Rc<dyn SqlDatabase>,
     closed: Cell<bool>,
     depth: Cell<u32>,
+    /// Definitions by reference, where rows only refer to them.
+    pinned: Option<RefCell<HashMap<String, Definition>>>,
+}
+
+/// A row that holds definitions.
+trait Pinning: Clone + Serialize + DeserializeOwned {
+    fn definitions(&mut self) -> impl Iterator<Item = &mut Definition>;
+}
+
+impl Pinning for HostedEvent {
+    fn definitions(&mut self) -> impl Iterator<Item = &mut Definition> {
+        self.problems
+            .iter_mut()
+            .map(|problem| &mut problem.definition)
+    }
+}
+
+impl Pinning for Job {
+    fn definitions(&mut self) -> impl Iterator<Item = &mut Definition> {
+        std::iter::once(&mut self.definition)
+    }
 }
 
 fn parse<T: DeserializeOwned>(row: &Row) -> Result<T> {
@@ -127,10 +150,26 @@ fn encode<T: Serialize>(value: &T) -> Result<String> {
 
 impl HostStore {
     pub fn open(database: Rc<dyn SqlDatabase>) -> Result<Self> {
+        Self::open_with(database, None)
+    }
+    /// For rows that travel: an event and each of its environments refer to one row with their
+    /// definition instead of all having a copy of it. Not the format of a host's own file.
+    pub fn open_referring(database: Rc<dyn SqlDatabase>) -> Result<Self> {
+        let store = Self::open_with(database, Some(RefCell::default()))?;
+        store.database.exec(
+            "CREATE TABLE host_definitions(id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;",
+        )?;
+        Ok(store)
+    }
+    fn open_with(
+        database: Rc<dyn SqlDatabase>,
+        pinned: Option<RefCell<HashMap<String, Definition>>>,
+    ) -> Result<Self> {
         let store = Self {
             database,
             closed: Cell::new(false),
             depth: Cell::new(0),
+            pinned,
         };
         store.database.exec(
             "PRAGMA busy_timeout=1000; PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;",
@@ -158,6 +197,49 @@ impl HostStore {
             .iter()
             .map(parse)
             .collect()
+    }
+    fn pinning<T: Pinning>(&self, sql: &str, values: &[SqlValue]) -> Result<Vec<T>> {
+        let mut found: Vec<T> = self.bodies(sql, values)?;
+        if let Some(pinned) = &self.pinned {
+            for definition in found.iter_mut().flat_map(T::definitions) {
+                *definition = self.resolved(definition, &mut pinned.borrow_mut())?;
+            }
+        }
+        Ok(found)
+    }
+    fn resolved(
+        &self,
+        reference: &str,
+        pinned: &mut HashMap<String, Definition>,
+    ) -> Result<Definition> {
+        if let Some(definition) = pinned.get(reference) {
+            return Ok(definition.clone());
+        }
+        let select = "SELECT body FROM host_definitions WHERE id=?";
+        let Some(row) = self.first(select, params![reference])? else {
+            fail!("The definition of a problem is missing.");
+        };
+        let definition = Definition::from(text(&row, 0)?);
+        pinned.insert(reference.to_owned(), definition.clone());
+        Ok(definition)
+    }
+    fn encode_pinning<T: Pinning>(&self, value: &T) -> Result<String> {
+        if self.pinned.is_none() {
+            return encode(value);
+        }
+        let mut value = value.clone();
+        for definition in value.definitions() {
+            let reference = format!("sha256:{}", definition.digest());
+            let known = "SELECT 1 FROM host_definitions WHERE id=?";
+            if self.first(known, params![&reference])?.is_none() {
+                self.run(
+                    "INSERT INTO host_definitions(id,body) VALUES (?,?)",
+                    params![&reference, &**definition],
+                )?;
+            }
+            *definition = reference.into();
+        }
+        encode(&value)
     }
     fn count(&self, table: &str) -> Result<i64> {
         let row = self.first(&format!("SELECT count(*) AS count FROM {table}"), &[])?;
@@ -313,24 +395,24 @@ impl HostStore {
     }
 
     pub fn events(&self) -> Result<Vec<HostedEvent>> {
-        self.bodies("SELECT body FROM host_events ORDER BY rowid DESC", &[])
+        self.pinning("SELECT body FROM host_events ORDER BY rowid DESC", &[])
     }
     /// The events that are being prepared or can be played.
     pub fn open_events(&self) -> Result<Vec<HostedEvent>> {
-        self.bodies(
+        self.pinning(
             "SELECT body FROM host_events WHERE json_extract(body,'$.status') IN ('DEPLOYING','READY') ORDER BY rowid",
             &[],
         )
     }
     pub fn event(&self, id: &str) -> Result<HostedEvent> {
-        self.first("SELECT body FROM host_events WHERE id=?", params![id])?
-            .map(|row| parse(&row))
-            .ok_or_else(|| refuse(404, "Event not found."))?
+        self.pinning("SELECT body FROM host_events WHERE id=?", params![id])?
+            .pop()
+            .ok_or_else(|| refuse(404, "Event not found."))
     }
     pub fn put_event(&self, event: &HostedEvent) -> Result<()> {
         self.run(
             "INSERT INTO host_events(id,body) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
-            params![&event.event_id, encode(event)?],
+            params![&event.event_id, self.encode_pinning(event)?],
         )
     }
 
@@ -476,7 +558,7 @@ impl HostStore {
             .collect()
     }
     pub fn all_jobs(&self) -> Result<Vec<Job>> {
-        self.bodies("SELECT body FROM host_jobs ORDER BY rowid", &[])
+        self.pinning("SELECT body FROM host_jobs ORDER BY rowid", &[])
     }
     /// What a network adapter learned about environments, all or nothing.
     pub fn retain_networks(&self, updates: &[NetworkRetention]) -> Result<()> {
@@ -496,13 +578,13 @@ impl HostStore {
         })
     }
     pub fn event_jobs(&self, event_id: &str) -> Result<Vec<Job>> {
-        self.bodies(
+        self.pinning(
             "SELECT body FROM host_jobs WHERE event_id=? ORDER BY rowid",
             params![event_id],
         )
     }
     pub fn jobs_of(&self, event_id: &str, team_id: &str) -> Result<Vec<Job>> {
-        self.bodies(
+        self.pinning(
             "SELECT body FROM host_jobs WHERE event_id=? AND team_id=? ORDER BY rowid",
             params![event_id, team_id],
         )
@@ -522,14 +604,20 @@ impl HostStore {
         .transpose()
     }
     pub fn job(&self, id: &str) -> Result<Job> {
-        self.first("SELECT body FROM host_jobs WHERE id=?", params![id])?
-            .map(|row| parse(&row))
-            .ok_or_else(|| refuse(404, "Deployment not found."))?
+        self.pinning("SELECT body FROM host_jobs WHERE id=?", params![id])?
+            .pop()
+            .ok_or_else(|| refuse(404, "Deployment not found."))
     }
     pub fn put_job(&self, job: &Job) -> Result<()> {
         self.run(
             "INSERT INTO host_jobs(id,event_id,team_id,problem_id,body) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
-            params![&job.job_id, &job.event_id, &job.team_id, &job.problem_id, encode(job)?],
+            params![
+                &job.job_id,
+                &job.event_id,
+                &job.team_id,
+                &job.problem_id,
+                self.encode_pinning(job)?
+            ],
         )
     }
 

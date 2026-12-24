@@ -238,7 +238,7 @@ async fn run(work: &Work, sql: &str, values: &[SqlValue]) -> Result<Vec<Vec<SqlV
     let make = || -> LocalBoxFuture<'_, _> {
         Box::pin(async { work.replica.database().query(sql, values) })
     };
-    serve(work, make).await?
+    serve(work, false, make).await?
 }
 
 const COUNT: &str = "SELECT count(*),sum(length(body)) FROM host_notes";
@@ -261,7 +261,7 @@ async fn contract(connect: impl Fn() -> Result<Turso>) -> Result<()> {
     let refused = remote
         .batch(vec![
             Statement::new(
-                "INSERT INTO tenkacloud_organizations(id,schema,generation,writer,due,holder,held_until)
+                "INSERT INTO tenkacloud_organizations(id,schema,generation,writers,due,holder,held_until)
                  VALUES('other',5,0,'',0,'',0)",
                 &[],
             ),

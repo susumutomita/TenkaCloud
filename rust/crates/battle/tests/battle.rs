@@ -126,7 +126,7 @@ fn script(body: &str, limits: Limits) -> Rc<dyn HostPlugin> {
     let definition =
         json!({ "kind": "coordination", "digest": sha256_hex(&bundle), "bundle": bundle });
     let loader = BundleLoader::with_limits(limits);
-    loader.load(&definition.to_string()).expect("plugin")
+    loader.load(&definition.to_string().into()).expect("plugin")
 }
 
 fn answer(body: &str) -> std::result::Result<Value, String> {
@@ -241,7 +241,7 @@ fn metadata_must_name_the_reviewed_battle() {
 #[test]
 fn a_changed_bundle_is_refused() {
     let changed = json!({ "kind": "coordination", "bundle": "x", "digest": sha256_hex("y") });
-    let result = BundleLoader::new().load(&changed.to_string());
+    let result = BundleLoader::new().load(&changed.to_string().into());
     let error = result.err().expect("refused").to_string();
     assert_eq!(error, "Invalid pinned coordination bundle.");
 }

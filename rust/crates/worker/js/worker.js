@@ -64,7 +64,7 @@ async function respond(request, env, ctx) {
   return new Response(file.body, { status: answer.status, headers });
 }
 
-/** Reached only through this Worker's own binding, so that each organization has its own limits. */
+/** Only this Worker itself calls it, once for each organization, so that each has its own limits. */
 export class Attendant extends WorkerEntrypoint {
   attend(organization, until) {
     return running(this.env).attend(organization, until);
@@ -78,10 +78,10 @@ export default {
     ctx.waitUntil(answered);
     return answered;
   },
-  async scheduled(_controller, env) {
+  async scheduled(_controller, env, ctx) {
     const until = Date.now() + LOOK_MS;
     const waiting = await running(env).waiting();
-    const looks = waiting.map((name) => env.ATTENDANT.attend(name, until).catch(report));
+    const looks = waiting.map((name) => ctx.exports.Attendant.attend(name, until).catch(report));
     await Promise.all(looks);
   },
 };

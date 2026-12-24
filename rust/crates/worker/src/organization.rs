@@ -109,7 +109,7 @@ impl Organization {
             Rc::clone(&platform),
             name,
             |database| {
-                let opened = HostStore::open(database)?;
+                let opened = HostStore::open_referring(database)?;
                 prepare(&opened)?;
                 store = Some(Rc::new(opened));
                 Ok(())
@@ -179,10 +179,17 @@ impl Organization {
         &'a self,
         operation: impl Fn(&'a HostingDomain) -> F,
     ) -> Result<T> {
+        self.run_likely(false, operation).await
+    }
+    async fn run_likely<'a, T, F: Future<Output = Result<T>> + 'a>(
+        &'a self,
+        writes: bool,
+        operation: impl Fn(&'a HostingDomain) -> F,
+    ) -> Result<T> {
         let tasks = Tasks::default();
         let work = self.work(None, &tasks);
         let make = || Box::pin(operation(&self.host)) as Pin<Box<dyn Future<Output = Result<T>>>>;
-        let answer = serve(&work, make).await?;
+        let answer = serve(&work, writes, make).await?;
         if !tasks.borrow().is_empty() {
             // The rows alone say what was accepted; a task would end with this request.
             return Err(Fault::internal("A request left work behind."));
@@ -191,10 +198,14 @@ impl Organization {
     }
 
     pub async fn admin(&self, request: ApiRequest) -> Result<ApiResponse> {
-        self.run(|host| host.admin(request.clone())).await
+        self.run_likely(request.method != "GET", |host| host.admin(request.clone()))
+            .await
     }
     pub async fn participant(&self, request: ApiRequest) -> Result<ApiResponse> {
-        self.run(|host| host.participant(request.clone())).await
+        self.run_likely(request.method != "GET", |host| {
+            host.participant(request.clone())
+        })
+        .await
     }
 
     /// Does the organization's unfinished work until nothing is left that happens by itself, or
@@ -225,7 +236,7 @@ impl Organization {
             let look = || -> Pin<Box<dyn Future<Output = Result<Option<i64>>>>> {
                 Box::pin(async { self.host.reconcile() })
             };
-            let next = serve(&work, look).await??;
+            let next = serve(&work, false, look).await??;
             // What ended before this look is known to it.
             let mut ended = false;
             running.extend(tasks.take());

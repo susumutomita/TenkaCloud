@@ -41,7 +41,7 @@ fn a_trusted_lan_gives_up_isolation_explicitly_and_only_once() {
     run(async {
         let f = Fixture::with(None, false);
         f.engine.allow_unisolated_docker_lan().unwrap();
-        assert_eq!(f.engine.network_requirement("{}").unwrap(), None);
+        assert_eq!(f.engine.network_requirement(&"{}".into()).unwrap(), None);
         assert!(f.engine.require_network_isolation().is_err());
         assert!(Fixture::new().engine.allow_unisolated_docker_lan().is_err());
         f.start(&f.pending("alpha", Extra::default()))

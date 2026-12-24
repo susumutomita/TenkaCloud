@@ -154,7 +154,7 @@ pub fn submission_catalog(raw: &str) -> Result<Vec<Problem>> {
         problems.push(Problem {
             problem_id: problem_id.to_owned(),
             name: name.to_owned(),
-            definition: serde_json::to_string(&definition)?,
+            definition: serde_json::to_string(&definition)?.into(),
             runtime: Some(crate::model::Runtime::Submission),
             organizer_content: None,
             public_catalog: None,

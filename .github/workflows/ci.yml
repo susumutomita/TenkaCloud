@@ -85,6 +85,10 @@ jobs:
       - uses: $/.github/actions/bun-install
       - name: Prepare offline platform catalog fixtures
         run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
+      # Apple's own compiler has no WebAssembly target.
+      - name: Provide a compiler for WebAssembly
+        if: runner.os == 'macOS'
+        run: ls -d "$(brew --prefix)"/opt/llvm*/bin/clang || brew install llvm
       - name: Build the executable
         run: make tenkacloud
       - name: Hold a Battle on the executable

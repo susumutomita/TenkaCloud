@@ -6,22 +6,19 @@ use serde::Deserialize;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::js::sha256_hex;
-use tenkacloud_core::model::Problem;
-
-use crate::service::Catalog;
 
 /// The behavior of the platform that the service is written and tested for.
 pub const COMPATIBILITY_DATE: &str = "2026-12-01";
 
-/// The module that holds the Battle plugins of `catalog`, each under the digest that events pin.
-pub fn battle_module(catalog: &Catalog) -> Result<String> {
+/// The module that holds the plugins of these Battles, each under the digest that events pin.
+pub fn battle_module<'a>(definitions: impl IntoIterator<Item = &'a str>) -> Result<String> {
     #[derive(Deserialize)]
     struct Pinned {
         bundle: String,
         digest: String,
     }
     let mut bundles = BTreeMap::new();
-    for Problem { definition, .. } in &catalog.battles {
+    for definition in definitions {
         let pinned: Pinned = serde_json::from_str(definition)?;
         // A module is always strict, and the embedded engine of the local host decides by this.
         if sha256_hex(&pinned.bundle) != pinned.digest

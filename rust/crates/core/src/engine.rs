@@ -13,6 +13,7 @@ use crate::js::Num;
 use crate::model::{
     Context, EngineResult, Job, JobStatus, Problem, RuntimePorts, SimulatorAuthority,
 };
+use crate::pinned::Definition;
 
 /// Persists the runtime descriptor before the runtime it names can be created.
 pub type Retain<'a> = &'a mut dyn FnMut(Option<String>) -> Result<()>;
@@ -317,24 +318,24 @@ pub trait RuntimeEngine {
         false
     }
     /// Decided by kind alone, so slot allocation still works for retained jobs of absent runtimes.
-    fn requires_gateway(&self, _definition: &str) -> Result<bool> {
+    fn requires_gateway(&self, _definition: &Definition) -> Result<bool> {
         Ok(true)
     }
     /// Host ports the problem would publish at `offset`, so a slot can be probed before use.
     fn host_ports(
         &self,
-        _definition: &str,
+        _definition: &Definition,
         _offset: i64,
         _runtime_ports: Option<&RuntimePorts>,
     ) -> Result<Vec<u16>> {
         Ok(Vec::new())
     }
     /// Host ports the pinned problem declares, before any remapping: unique and ascending.
-    fn declared_ports(&self, _definition: &str) -> Result<Vec<u16>> {
+    fn declared_ports(&self, _definition: &Definition) -> Result<Vec<u16>> {
         Ok(Vec::new())
     }
     /// `None` when this host cannot account for container memory.
-    fn container_cost(&self, _definition: &str) -> Result<Option<ContainerCost>> {
+    fn container_cost(&self, _definition: &Definition) -> Result<Option<ContainerCost>> {
         Ok(None)
     }
 
@@ -428,7 +429,7 @@ pub trait RuntimeEngine {
     ) -> Result<()> {
         persist()
     }
-    fn network_requirement(&self, _definition: &str) -> Result<Option<i64>> {
+    fn network_requirement(&self, _definition: &Definition) -> Result<Option<i64>> {
         Ok(None)
     }
     fn network_supported(&self, _job: &Job) -> Result<bool> {

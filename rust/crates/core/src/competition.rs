@@ -20,13 +20,14 @@ use crate::model::{
     Context, DefinitionKind, EngineResult, HostedEvent, Job, Problem, RuntimePorts,
     definition_kind, project_problem_authors,
 };
+use crate::pinned::Definition;
 use crate::score::projected_score;
 use crate::submission::{SubmissionDefinition, submission_problem_view, submit_study};
 use crate::{bail, fail};
 
 /// Loads a pinned coordination bundle after checking its digest.
 pub trait PluginLoader {
-    fn load(&self, definition: &str) -> Result<Rc<dyn HostPlugin>>;
+    fn load(&self, definition: &Definition) -> Result<Rc<dyn HostPlugin>>;
 }
 
 pub struct CompetitionParts {
@@ -100,8 +101,7 @@ fn combined(result: EngineResult, context: &Context, kinds: &Kinds) -> Result<En
 }
 
 fn battle_view(problem: &Problem, context: &Context) -> Result<Value> {
-    let definition: Value = serde_json::from_str(&problem.definition)?;
-    let metadata = &definition["metadata"];
+    let metadata = problem.definition.member("metadata")?;
     let scores =
         context.team.score_events.iter().filter(|entry| {
             entry.problem_id == problem.problem_id && entry.source == "coordination"
@@ -176,7 +176,7 @@ impl CompetitionEngine {
         &*self.parts.docker
     }
 
-    fn compose(definition: &str) -> Result<bool> {
+    fn compose(definition: &Definition) -> Result<bool> {
         Ok(definition_kind(definition)? == DefinitionKind::Compose)
     }
 }
@@ -195,12 +195,12 @@ impl RuntimeEngine for CompetitionEngine {
     fn has_aws(&self) -> bool {
         self.parts.cloud.is_some()
     }
-    fn requires_gateway(&self, definition: &str) -> Result<bool> {
+    fn requires_gateway(&self, definition: &Definition) -> Result<bool> {
         Self::compose(definition)
     }
     fn host_ports(
         &self,
-        definition: &str,
+        definition: &Definition,
         offset: i64,
         ports: Option<&RuntimePorts>,
     ) -> Result<Vec<u16>> {
@@ -209,10 +209,10 @@ impl RuntimeEngine for CompetitionEngine {
         }
         self.docker().host_ports(definition, offset, ports)
     }
-    fn declared_ports(&self, definition: &str) -> Result<Vec<u16>> {
+    fn declared_ports(&self, definition: &Definition) -> Result<Vec<u16>> {
         self.docker().declared_ports(definition)
     }
-    fn container_cost(&self, definition: &str) -> Result<Option<ContainerCost>> {
+    fn container_cost(&self, definition: &Definition) -> Result<Option<ContainerCost>> {
         self.docker().container_cost(definition)
     }
 
@@ -409,7 +409,7 @@ impl RuntimeEngine for CompetitionEngine {
             .update_internet_access(event_id, problem_id, persist, revoke)
             .await
     }
-    fn network_requirement(&self, definition: &str) -> Result<Option<i64>> {
+    fn network_requirement(&self, definition: &Definition) -> Result<Option<i64>> {
         if !Self::compose(definition)? {
             return Ok(None);
         }

@@ -451,7 +451,7 @@ impl Fixture {
     fn definition(&self, extra: Extra) -> String {
         let definition = &self.engine.catalog()[0].definition;
         if extra.publications == 0 && !extra.egress {
-            return definition.clone();
+            return definition.to_string();
         }
         let mut definition: Value = serde_json::from_str(definition).unwrap();
         if extra.publications > 0 {

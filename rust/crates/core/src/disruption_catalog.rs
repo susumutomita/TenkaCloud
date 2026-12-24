@@ -210,7 +210,7 @@ fn disruption(value: &Value) -> Option<Disruption> {
 
 /// The disruptions and phases the event pinned; refuses metadata it cannot read exactly.
 pub fn declared_disruptions(problem: &Problem) -> Result<(Vec<Disruption>, Vec<Phase>)> {
-    let definition: Value = serde_json::from_str(&problem.definition)?;
+    let definition = problem.definition.outline()?;
     let entries = |key: &str| match definition.get(key) {
         None => Ok(&[][..]),
         Some(Value::Array(entries)) => Ok(entries.as_slice()),

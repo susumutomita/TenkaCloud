@@ -11,6 +11,7 @@ use tenkacloud_core::competition::PluginLoader;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::js::sha256_hex;
+use tenkacloud_core::pinned::Definition;
 
 use crate::engine::{Arg, Contract, Failure, Instance, Limits};
 
@@ -35,7 +36,7 @@ impl BundleLoader {
 }
 
 impl PluginLoader for BundleLoader {
-    fn load(&self, definition: &str) -> Result<Rc<dyn HostPlugin>> {
+    fn load(&self, definition: &Definition) -> Result<Rc<dyn HostPlugin>> {
         #[derive(Deserialize)]
         struct Pinned {
             kind: String,

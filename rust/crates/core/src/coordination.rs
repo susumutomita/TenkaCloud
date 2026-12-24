@@ -46,9 +46,10 @@ pub fn assert_roster(problems: &[Problem], teams: usize) -> Result<()> {
         .iter()
         .filter(|p| p.runtime == Some(Runtime::Coordination))
     {
-        let definition: Value = serde_json::from_str(&problem.definition)?;
-        if let Some(budget) = definition
-            .pointer("/metadata/interTeamCoordination/stateBudget")
+        if let Some(budget) = problem
+            .definition
+            .member("metadata")?
+            .pointer("/interTeamCoordination/stateBudget")
             .filter(|b| !b.is_null())
         {
             let base = crate::js::safe_integer(&budget["baseBytes"]).filter(|value| *value >= 0);

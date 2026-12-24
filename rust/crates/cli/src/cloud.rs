@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use serde_json::json;
 use tenkacloud_battle::{BundleLoader, coordination_catalog};
 use tenkacloud_catalog::{CatalogStore, Snapshot, import_catalog};
 use tenkacloud_cloud::{Features, PublicProbe, stack_catalog};
@@ -10,23 +11,33 @@ use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
-use tenkacloud_files::io_fault;
+use tenkacloud_core::js::sha256_hex;
+use tenkacloud_files::{io_fault, persistent_key, private_directory};
 use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_https::message::Transport;
-use tenkacloud_replica::{Remote, Turso, create_organization, organizations};
+use tenkacloud_replica::{
+    Remote, Turso, battles_in_use, claim_database, create_organization, organizations,
+};
 use tenkacloud_worker::{
-    Catalog, Machine, NoContainers, Organization, Parts, Runtimes, battle_module,
+    Catalog, Machine, NoContainers, Organization, Parts, Runtimes, battle_module, derive,
 };
 
 use crate::assets::Assets;
+use crate::cloudflare::Cloudflare;
 use crate::http::web::read;
 use crate::local::KeyDisplay;
 use crate::options::Arguments;
 use crate::output::say;
 use crate::platform::LocalPlatform;
 
-const VALUES: [&str; 2] = ["organization", "output"];
-const FLAGS: [&str; 1] = ["help"];
+const VALUES: [&str; 5] = [
+    "organization",
+    "output",
+    "name",
+    "admin-domain",
+    "participant-domain",
+];
+const FLAGS: [&str; 2] = ["help", "yes"];
 
 /// What the compiled service consists of, next to what is written for each catalog.
 const COMPILED: [&str; 5] = [
@@ -45,7 +56,7 @@ pub struct Bundle {
 }
 
 impl Bundle {
-    pub fn new(assets: &Assets, role: Role, catalog: &Catalog) -> Result<Self> {
+    fn new(assets: &Assets, role: Role, catalog: &Catalog, battles: &str) -> Result<Self> {
         let embedded = |path: &str| match assets.web.read(path) {
             Some(content) => Ok(content.into_owned()),
             None => fail!("This executable was compiled without {path}."),
@@ -54,7 +65,7 @@ impl Bundle {
         for name in COMPILED {
             modules.push((name.to_owned(), embedded(&format!("worker/{name}"))?));
         }
-        modules.push(("battles.js".to_owned(), battle_module(catalog)?.into()));
+        modules.push(("battles.js".to_owned(), battles.into()));
         let catalog = serde_json::to_string(catalog)?;
         modules.push(("catalog.txt".to_owned(), catalog.into()));
         let application = format!("{}/", role.application());
@@ -102,13 +113,12 @@ fn catalog(snapshots: &[Snapshot]) -> Result<Catalog> {
     })
 }
 
-fn build(assets: Option<&Assets>, home: &Path, output: &Path) -> Result<()> {
-    let Some(assets) = assets else {
+/// Both Workers of the service with the selected catalog: the organizer's, then the participants'.
+/// Battles `in_use` keep their code, even if the catalog has another version of them now.
+fn bundles(home: &Path, in_use: &[String]) -> Result<[(Role, Bundle); 2]> {
+    let Some(assets) = &Assets::embedded() else {
         fail!("This executable was compiled without the web interfaces and the service.");
     };
-    if output.exists() {
-        fail!("{} already exists. Name a new directory.", output.display());
-    }
     let store = CatalogStore::at(&home.join("catalog-store"))?;
     if !store.is_selected() || !store.selects(assets.catalog.selection)? {
         import_catalog(
@@ -117,15 +127,171 @@ fn build(assets: Option<&Assets>, home: &Path, output: &Path) -> Result<()> {
         )?;
     }
     let catalog = catalog(&store.selected()?)?;
-    for role in [Role::Admin, Role::Participant] {
-        Bundle::new(assets, role, &catalog)?.write(&output.join(role.as_str()))?;
+    let offered = catalog.battles.iter().map(|battle| &*battle.definition);
+    let battles = battle_module(offered.chain(in_use.iter().map(String::as_str)))?;
+    let bundle = |role| Bundle::new(assets, role, &catalog, &battles);
+    Ok([
+        (Role::Admin, bundle(Role::Admin)?),
+        (Role::Participant, bundle(Role::Participant)?),
+    ])
+}
+
+fn build(home: &Path, output: &Path) -> Result<()> {
+    if output.exists() {
+        fail!("{} already exists. Name a new directory.", output.display());
+    }
+    for (role, bundle) in bundles(home, &[])? {
+        bundle.write(&output.join(role.as_str()))?;
     }
     say(format_args!("Wrote the service to {}.", output.display()));
     Ok(())
 }
 
+/// Only a server on this machine is spoken to without encryption, and never by a proxy.
+fn transport_to(address: &str) -> Rc<dyn Transport> {
+    if address.starts_with("http://") {
+        Rc::new(DirectTransport::new())
+    } else {
+        Rc::new(ProxiedTransport)
+    }
+}
+
+/// The service with this name in the operator's account.
+struct Deployed {
+    name: String,
+    cloudflare: Cloudflare,
+}
+
+impl Deployed {
+    fn new(name: &str, environment: impl Fn(&str) -> Option<String>) -> Result<Self> {
+        let valid = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
+        let edges = [name.bytes().next(), name.bytes().last()];
+        if name.len() > 40 || edges.contains(&Some(b'-')) || !name.bytes().all(valid) {
+            fail!("--name has 1 to 40 lowercase letters, digits and inner hyphens.");
+        }
+        let set = |name| environment(name).filter(|value| !value.is_empty());
+        let (Some(account), Some(token)) =
+            (set("CLOUDFLARE_ACCOUNT_ID"), set("CLOUDFLARE_API_TOKEN"))
+        else {
+            fail!(
+                "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to the account to deploy to."
+            );
+        };
+        let api = set("CLOUDFLARE_API_BASE_URL");
+        let transport = transport_to(api.as_deref().unwrap_or_default());
+        Ok(Self {
+            name: name.to_owned(),
+            cloudflare: Cloudflare::new(transport, api.as_deref(), &account, token)?,
+        })
+    }
+    fn script(&self, role: Role) -> String {
+        format!("{}-{}", self.name, role.as_str())
+    }
+
+    /// Creates the service, or replaces its code and settings. What it stored stays.
+    async fn deploy(
+        &self,
+        home: &Path,
+        database: &Database,
+        domains: Option<(&str, &str)>,
+    ) -> Result<()> {
+        let key = self.master_key(home, database).await?;
+        let bundles = bundles(home, &battles_in_use(&*database.remote).await?)?;
+        let (admin, participant) = match domains {
+            Some((admin, participant)) => (admin.to_owned(), participant.to_owned()),
+            None => {
+                let account = self.cloudflare.subdomain().await?;
+                let host = |role| format!("{}.{account}.workers.dev", self.script(role));
+                (host(Role::Admin), host(Role::Participant))
+            }
+        };
+        let origin = |host: &str| format!("https://{host}");
+        for (role, bundle) in &bundles {
+            let script = self.script(*role);
+            let mut deployment = json!({ "role": role.as_str(), "origin": origin(&participant) });
+            if *role == Role::Admin {
+                deployment["origin"] = json!(origin(&admin));
+                deployment["participantOrigin"] = json!(origin(&participant));
+            }
+            // Counts wrong credentials for all of the platform's processes together.
+            let guesses = u32::from_str_radix(&sha256_hex(&script)[..7], 16).unwrap_or_default();
+            let mut bindings = vec![
+                json!({ "type": "json", "name": "DEPLOYMENT", "json": deployment }),
+                json!({ "type": "secret_text", "name": "MASTER_KEY", "text": key }),
+                json!({ "type": "plain_text", "name": "DATABASE_URL", "text": database.address }),
+                json!({
+                    "type": "ratelimit", "name": "GUESSES",
+                    "namespace_id": (guesses + 1).to_string(),
+                    "simple": { "limit": 10, "period": 60 },
+                }),
+            ];
+            if let Some(token) = &database.token {
+                bindings.push(
+                    json!({ "type": "secret_text", "name": "DATABASE_TOKEN", "text": token }),
+                );
+            }
+            self.cloudflare.deploy(&script, bundle, &bindings).await?;
+            say(format_args!("Deployed {script}."));
+        }
+        // One of them is enough to look after unfinished work.
+        self.cloudflare.schedule(&self.script(Role::Admin)).await?;
+        for (role, host) in [(Role::Admin, &admin), (Role::Participant, &participant)] {
+            let script = self.script(role);
+            if domains.is_some() {
+                self.cloudflare.attach(&script, host).await?;
+            }
+            self.cloudflare.publish(&script, domains.is_none()).await?;
+        }
+        say(format_args!("Organizers: {}", origin(&admin)));
+        say(format_args!("Participants: {}", origin(&participant)));
+        say(
+            "A new address can take a few minutes to answer. Add an organization with: tenkacloud cloud create --organization <name>",
+        );
+        Ok(())
+    }
+
+    /// Everything the service signs and seals depends on this key. It is written down here before
+    /// anything uses it, and a database accepts no other one.
+    async fn master_key(&self, home: &Path, database: &Database) -> Result<String> {
+        let directory = private_directory(&home.join("cloud"))?;
+        let path = directory.join(format!("{}.key", self.name));
+        let known = path.exists();
+        let key = persistent_key(&path, &LocalPlatform, true)?;
+        if !claim_database(&*database.remote, &derive(&key, "mark", "database")?).await? {
+            if !known {
+                std::fs::remove_file(&path).map_err(|error| io_fault(&path, &error))?;
+            }
+            fail!(
+                "The database belongs to a service with another key. Restore {} from the backup of the machine that deployed it.",
+                path.display()
+            );
+        }
+        if !known {
+            say(format_args!(
+                "Created the service's key in {}. Back it up: without it the stored keys of the teams and the trust of the connected AWS accounts are lost.",
+                path.display()
+            ));
+        }
+        Ok(key)
+    }
+
+    async fn remove(&self) -> Result<()> {
+        for role in [Role::Admin, Role::Participant] {
+            let script = self.script(role);
+            self.cloudflare.delete(&script).await?;
+            say(format_args!("Removed {script}."));
+        }
+        say(
+            "The database and the service's key are unchanged. Deploying again continues with them.",
+        );
+        Ok(())
+    }
+}
+
 /// The shared database, as the environment names it.
 struct Database {
+    address: String,
+    token: Option<String>,
     remote: Rc<dyn Remote>,
     transport: Rc<dyn Transport>,
 }
@@ -136,15 +302,12 @@ impl Database {
         let Some(address) = set("TURSO_DATABASE_URL") else {
             fail!("Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to the service's database.");
         };
-        // Only a server on this machine is spoken to without encryption, and never by a proxy.
-        let transport: Rc<dyn Transport> = if address.starts_with("http://") {
-            Rc::new(DirectTransport::new())
-        } else {
-            Rc::new(ProxiedTransport)
-        };
+        let transport = transport_to(&address);
         let token = set("TURSO_AUTH_TOKEN");
         let remote = Turso::new(Rc::clone(&transport), &address, token.as_deref())?;
         Ok(Self {
+            address,
+            token,
             remote: Rc::new(remote),
             transport,
         })
@@ -212,7 +375,30 @@ pub async fn run(
     match command.as_str() {
         "build" => {
             let output = PathBuf::from(required("output")?);
-            build(Assets::embedded().as_ref(), home, &output)?;
+            build(home, &output)?;
+        }
+        "deploy" => {
+            let given = |name| options.value(name).filter(|value| !value.is_empty());
+            let domains = match (given("admin-domain"), given("participant-domain")) {
+                (Some(admin), Some(participant)) if admin != participant => {
+                    Some((admin, participant))
+                }
+                (None, None) => None,
+                _ => fail!("Name two different domains, --admin-domain and --participant-domain."),
+            };
+            let deployed = Deployed::new(required("name")?, &environment)?;
+            let database = Database::connect(&environment)?;
+            deployed.deploy(home, &database, domains).await?;
+        }
+        "remove" => {
+            let deployed = Deployed::new(required("name")?, &environment)?;
+            if !options.flag("yes") {
+                fail!(
+                    "This stops the service {0} for all of its organizations at once. Their data stays in the database. Confirm with: tenkacloud cloud remove --name {0} --yes",
+                    deployed.name
+                );
+            }
+            deployed.remove().await?;
         }
         "create" => {
             let name = required("organization")?;

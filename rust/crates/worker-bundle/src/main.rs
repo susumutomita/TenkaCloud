@@ -11,6 +11,30 @@ use wasm_bindgen_cli_support::Bindgen;
 
 type Built<T> = Result<T, Box<dyn Error>>;
 
+/// The variable with which a C compiler for WebAssembly can be chosen.
+const COMPILER: &str = "CC_wasm32_unknown_unknown";
+
+/// SQLite is C, and Apple's own compiler has no WebAssembly target. The one of Homebrew has.
+fn compiler() -> Built<Option<PathBuf>> {
+    if !cfg!(target_os = "macos") || std::env::var_os(COMPILER).is_some() {
+        return Ok(None);
+    }
+    let mut found = Vec::new();
+    for packages in ["/opt/homebrew/opt", "/usr/local/opt"] {
+        for package in std::fs::read_dir(packages).into_iter().flatten() {
+            let package = package?;
+            let compiler = package.path().join("bin/clang");
+            if package.file_name().to_string_lossy().starts_with("llvm") && compiler.exists() {
+                found.push(compiler);
+            }
+        }
+    }
+    let missing =
+        format!("Install LLVM with `brew install llvm`, or name a compiler in {COMPILER}.");
+    found.sort();
+    Ok(Some(found.pop().ok_or(missing)?))
+}
+
 /// Compiles the crate and answers with the path of its WebAssembly module.
 fn compile(workspace: &Path) -> Built<PathBuf> {
     let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
@@ -24,6 +48,7 @@ fn compile(workspace: &Path) -> Built<PathBuf> {
         .args(["--crate-type", "cdylib"])
         .args(["--target", "wasm32-unknown-unknown", "--profile", "worker"])
         .arg("--message-format=json-render-diagnostics")
+        .envs(compiler()?.map(|compiler| (COMPILER, compiler)))
         .current_dir(workspace)
         .stderr(Stdio::inherit())
         .output()?;

@@ -19,6 +19,7 @@ use tenkacloud_core::competition::PluginLoader;
 use tenkacloud_core::engine::{Probe, ProbeOptions, ProbeResult};
 use tenkacloud_core::error::{Fault, Result, refuse, refuse_as};
 use tenkacloud_core::front::Head;
+use tenkacloud_core::pinned::Definition;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::{fail, js};
 use tenkacloud_https::message::{Chunks, Request, Response, Transport};
@@ -182,22 +183,15 @@ struct DeployedPlugins {
 }
 
 impl PluginLoader for DeployedPlugins {
-    fn load(&self, definition: &str) -> Result<Rc<dyn HostPlugin>> {
-        #[derive(Deserialize)]
-        struct Pinned {
-            kind: String,
-            digest: String,
-        }
-        let Ok(pinned) = serde_json::from_str::<Pinned>(definition) else {
+    fn load(&self, definition: &Definition) -> Result<Rc<dyn HostPlugin>> {
+        let digest = definition.member("digest")?.as_str();
+        let (true, Some(digest)) = (definition.member("kind")? == "coordination", digest) else {
             fail!("Invalid pinned coordination bundle.");
         };
-        if pinned.kind != "coordination" {
-            fail!("Invalid pinned coordination bundle.");
-        }
-        if let Some(plugin) = self.loaded.borrow().get(&pinned.digest) {
+        if let Some(plugin) = self.loaded.borrow().get(digest) {
             return Ok(Rc::clone(plugin) as Rc<dyn HostPlugin>);
         }
-        let hooks = self.port.plugin(&pinned.digest);
+        let hooks = self.port.plugin(digest);
         let Some(hooks) = hooks.map_err(|error| plugin_failure(&error))? else {
             // A Worker cannot run code that was not deployed with it.
             return Err(refuse_as(
@@ -219,7 +213,7 @@ impl PluginLoader for DeployedPlugins {
         });
         self.loaded
             .borrow_mut()
-            .insert(pinned.digest, Rc::clone(&plugin));
+            .insert(digest.to_owned(), Rc::clone(&plugin));
         Ok(plugin)
     }
 }

@@ -252,7 +252,7 @@ mod tests {
         fn definition(&mut self, change: impl FnOnce(&mut Value)) {
             let mut definition = serde_json::from_str(&self.job.definition).unwrap();
             change(&mut definition);
-            self.job.definition = definition.to_string();
+            self.job.definition = definition.to_string().into();
         }
     }
 
