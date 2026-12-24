@@ -1,0 +1,88 @@
+name: Measure the next Keep It Cold ARM64 candidate
+
+# Temporary. Builds, plays and measures one exact pair of commits on this working
+# branch and prints byte counts and SHA-256 values only. No secrets, artifacts,
+# caches, releases or approvals. It is removed before this branch is merged.
+on:
+  push:
+    branches: [claude/eager-thompson-3o79cg]
+    paths:
+      - .github/workflows/arm64-practice-measure-candidate.yml
+      - scripts/release/arm64-practice-qualification/**
+      - scripts/release/arm64-practice-bridge/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm64-practice-measure-candidate
+  cancel-in-progress: true
+
+env:
+  PRODUCT: 4ac58515f5f5227b1917c811c50ea8e82e0bf2a1
+  SIMULATOR: 973896b36a80c047bd3c44669c37824b53f008e0
+
+jobs:
+  measure:
+    name: Build, play and measure without retaining anything
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: packager
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.PRODUCT }}
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: susumutomita/TenkaCloudSimulator
+          ref: ${{ env.SIMULATOR }}
+          path: simulator
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pithings/unkernel
+          ref: 8c60aa603a3e57e385b2abc7217702faf9a6cf81
+          path: unkernel-pinned
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: d8a6094d516d78b81c71dab8ea68ed96f34aef95
+          path: source-kit
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+      - name: Build the exact inputs
+        run: bash packager/scripts/release/arm64-practice-qualification/build-inputs.sh "$PWD" "$RUNNER_TEMP/cold-stock"
+      - name: Build the guest disk twice and stage the site
+        id: stage
+        run: bash packager/scripts/release/arm64-practice-qualification/stage.sh "$PWD" "$RUNNER_TEMP/cold-stock"
+      - name: Print the measured bytes
+        run: python3 -I -B packager/scripts/release/arm64-practice-qualification/report.py "$RUNNER_TEMP/cold-stock"
+      - name: Play the complete journey on this build
+        run: bash packager/scripts/release/arm64-practice-qualification/play.sh "$PWD" "$RUNNER_TEMP/cold-stock"
+      - name: Measure the signed sources of the same build
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          qualification=packager/scripts/release/arm64-practice-qualification
+          runtime="$RUNNER_TEMP/cold-stock/site/keep-it-cold/practice/arm64-e2e-proof/arm64-assets.json"
+          # First measurement only: the payload pin is what this run finds out.
+          if jq -e '.payload.bytes == 0' "$qualification/source-kit-changes.json" >/dev/null; then
+            jq --argjson bytes "$(stat -c %s "$runtime")" --arg sha "$(sha256sum "$runtime" | cut -d' ' -f1)" \
+              '.payload = {bytes: $bytes, sha256: $sha}' "$qualification/source-kit-changes.json" >"$RUNNER_TEMP/changes.json"
+            cp "$RUNNER_TEMP/changes.json" "$qualification/source-kit-changes.json"
+          fi
+          bash "$qualification/measure-sources.sh" "$PWD" "$RUNNER_TEMP/cold-stock"
+          measured=("$RUNNER_TEMP"/cold-arm64-source-only.*)
+          test "${#measured[@]}" = 1
+          python3 -I -B "$qualification/report.py" "$RUNNER_TEMP/cold-stock" --measured "${measured[0]}" | grep -E '"(sources|guest|proof)/'
