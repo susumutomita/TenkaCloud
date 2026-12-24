@@ -29,6 +29,7 @@ regex.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tenkacloud-battle.workspace = true
 tenkacloud-catalog.workspace = true
 tenkacloud-cloud.workspace = true
 tenkacloud-core.workspace = true

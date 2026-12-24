@@ -3,15 +3,15 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use tenkacloud_battle::{BundleLoader, coordination_catalog};
 use tenkacloud_catalog::{CatalogStore, import_catalog};
 use tenkacloud_cloud::{
     ConnectParts, Installer, Notice, Notify, PublicProbe, Session, SimulatorHosting,
     SimulatorSettings, Stop, load_connections,
 };
-use tenkacloud_core::battle::HostPlugin;
-use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts, PluginLoader};
+use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::engine::RuntimeEngine;
-use tenkacloud_core::error::{Result, refuse};
+use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::model::{Job, Problem};
 use tenkacloud_core::platform::Platform;
@@ -220,8 +220,7 @@ impl Application<'_> {
             )?,
             None => Vec::new(),
         };
-        let mut warnings = vec![NOT_PORTED.to_owned()];
-        warnings.extend(docker.unavailable.map(str::to_owned));
+        let warnings = docker.unavailable.map(str::to_owned).into_iter().collect();
         let offers_docker = docker.offered(self.options);
         let problems = if offers_docker {
             docker_catalog(&catalogs)?
@@ -233,8 +232,8 @@ impl Application<'_> {
             docker: Rc::new(docker),
             offers_docker,
             cloud: cloud.map(|cloud| Rc::new(cloud) as Rc<dyn RuntimeEngine>),
-            battles: Vec::new(),
-            plugins: Rc::new(NotPorted),
+            battles: coordination_catalog(&catalogs)?,
+            plugins: Rc::new(BundleLoader::new()),
             submissions,
             warnings,
         })?;
@@ -422,15 +421,4 @@ fn vpn_listener(options: &Options, vpn: &VpnIngress) -> Result<(String, u16)> {
         appliance.map(|appliance| appliance.web_port),
     )?;
     Ok((hostname, port))
-}
-
-const NOT_PORTED: &str = "Coordination exercises are not available in this build yet.";
-
-/// Refuses the exercises this build does not have, instead of pretending to run them.
-struct NotPorted;
-
-impl PluginLoader for NotPorted {
-    fn load(&self, _: &str) -> Result<Rc<dyn HostPlugin>> {
-        Err(refuse(503, NOT_PORTED))
-    }
 }
