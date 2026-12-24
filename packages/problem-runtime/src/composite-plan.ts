@@ -10,7 +10,6 @@ import {
   type CompositeInputBinding,
   type CompositeOutputDeclaration,
   type CompositeRuntimeDescriptor,
-  MAX_COMPOSITE_TARGETS,
   MIN_COMPOSITE_TARGETS,
   RuntimeValidationError,
 } from "./index.js";
@@ -114,11 +113,11 @@ export function buildCompositeDeploymentPlan(
 ): CompositeDeploymentPlan {
   const { targets } = runtime;
   const issues: { problemId: string; path: string; message: string }[] = [];
-  if (targets.length < MIN_COMPOSITE_TARGETS || targets.length > MAX_COMPOSITE_TARGETS) {
+  if (targets.length < MIN_COMPOSITE_TARGETS) {
     issues.push({
       problemId: "<unknown>",
       path: "runtime.targets",
-      message: `composite runtime requires ${MIN_COMPOSITE_TARGETS}..${MAX_COMPOSITE_TARGETS} targets, got ${targets.length}`,
+      message: `composite runtime requires at least ${MIN_COMPOSITE_TARGETS} targets, got ${targets.length}`,
     });
   }
 

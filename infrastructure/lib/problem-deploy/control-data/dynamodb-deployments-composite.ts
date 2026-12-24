@@ -1,4 +1,3 @@
-import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { type DynamoDbDeploymentsCore, itemToRecord } from "./dynamodb-deployments-core.js";
 import type {
   CompositeParentDeploymentRecord,
@@ -21,17 +20,14 @@ export class DynamoDbDeploymentsComposite implements DeploymentsCompositePort {
   // -- GSI3: composite targets --------------------------------------------
 
   async listCompositeTargets(parentDeploymentId: string): Promise<readonly DeploymentRecord[]> {
-    // Single page — verbatim `deploy-handler/composite-repository.ts`.
-    const out = await this.core.ddb.send(
-      new QueryCommand({
-        TableName: this.core.tableName,
-        IndexName: "GSI3",
-        KeyConditionExpression: "GSI3PK = :pk",
-        ExpressionAttributeValues: { ":pk": `PARENT_DEPLOYMENT#${parentDeploymentId}` },
-        ScanIndexForward: true,
-      }),
-    );
-    return (out.Items ?? []).map((item) => itemToRecord(item as Record<string, unknown>));
+    // Every page: a target that is left out would never be deployed, scored or torn down.
+    const items = await this.core.queryAllPages({
+      IndexName: "GSI3",
+      KeyConditionExpression: "GSI3PK = :pk",
+      ExpressionAttributeValues: { ":pk": `PARENT_DEPLOYMENT#${parentDeploymentId}` },
+      ScanIndexForward: true,
+    });
+    return items.map(itemToRecord);
   }
 
   async forEachCompositeDeployReconcilablePage(

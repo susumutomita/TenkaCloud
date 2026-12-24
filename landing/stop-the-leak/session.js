@@ -6,7 +6,7 @@ const START_TIMEOUT_MS = 15_000;
 const ANSWER_TIMEOUT_MS = 4_000;
 
 const newWorker = () =>
-  new Worker(new URL("./server-worker.js?v=cc8aa84a5b", import.meta.url), { type: "module" });
+  new Worker(new URL("./server-worker.js?v=fac72cd656", import.meta.url), { type: "module" });
 
 export function openSession(locale, { onLost, createWorker = newWorker } = {}) {
   const pending = new Map();

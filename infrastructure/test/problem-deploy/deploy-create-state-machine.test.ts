@@ -481,6 +481,26 @@ describe("DeployCreateStateMachine immutable source replay", () => {
     expect(definition.States.StartDeployCodeBuildCrossAccount).toBeUndefined();
   });
 
+  it("fails a target with its own template instead of deploying template.yaml through CodeBuild", () => {
+    const { States: states } = JSON.parse(definitionJson(buildTestStack().template));
+
+    expect(states.MarkInProgress.Next).toBe("RouteTargetTemplate");
+    expect(states.RouteTargetTemplate).toMatchObject({
+      Choices: [
+        {
+          Variable: "$.detail.templateEntry",
+          IsPresent: true,
+          Next: "UnsupportedTargetTemplate",
+        },
+      ],
+      Default: "RouteCapturedSource",
+    });
+    expect(states.UnsupportedTargetTemplate).toMatchObject({
+      Result: { Cause: expect.stringContaining("target_template_unsupported") },
+      Next: "MarkFailedWithoutBuildId",
+    });
+  });
+
   it("retains legacy unconfigured inputs without reading a missing sourceVersion JSONPath", () => {
     const definition = JSON.parse(definitionJson(buildTestStack().template));
     expect(definition.States.StartDeployCodeBuild.Parameters).not.toHaveProperty("SourceVersion.$");

@@ -1,7 +1,7 @@
 <!-- markdownlint-disable MD033 -->
 <div align="center">
 
-[English](./README.md) | **日本語**
+[English](./README.md) | **日本語** | [Español](./README.es.md)
 
 # TenkaCloud
 
@@ -36,6 +36,8 @@ TenkaCloud は、GameDay 型のチーム戦や CTF 型のフラグ問題のよ�
 </a>
 <br>
 <sub>1 分でわかる TenkaCloud (61 秒・音楽あり・ナレーションなし)。画面はすべてローカルで起動して撮影した実物です。Simulator の場面で動かしているのは Hello World です。<a href="./docs/assets/lp-60s/README.md">収録条件</a>。現在の起動手順は以下を参照してください。以前の 30 秒版 (音声なし): <a href="./landing/videos/lp/tenkacloud-30s.mp4">16:9 MP4</a> · <a href="./landing/videos/lp/tenkacloud-30s-vertical.mp4">9:16 MP4</a></sub>
+
+**[▶ 情報漏洩を止める1問を、ブラウザーで試す](https://tenkacloud.com/stop-the-leak/?lang=ja)** <sub>(登録・インストール・AWS アカウント不要。データは架空です)</sub>
 
 [ランディングページ](https://tenkacloud.com) · [役割別マニュアル](https://tenkacloud.com/docs/manual/) · [デモポータル](https://tenkacloud.com/portal-demo/?demo=1) · [クイックスタート](#クイックスタート) · [自分の問題を追加する](#自分の問題を追加する)
 
@@ -84,6 +86,8 @@ Claude Code があれば、clone したリポジトリで `claude` を起動し�
 2. 大会・チーム・問題を選び、問題環境を準備して大会を開始する。
 3. 各チームへ参加者 URL とそのチームのキーを配る。Docker 問題は参加者が必要なときに **Start / resume** で起動する。
 4. 問題を解いて指定された解答を送信し、得点を確認する。
+
+**自分のアプリを問題にするには:** `make local LOCAL_ARGS="--application /absolute/path/to/application"` で、このマシンのアプリをそのアプリ自身のコマンド（Makefile の `local` ターゲット、または `package.json` の `local` スクリプト）で起動し、大会につなぎます。TenkaCloud はアプリの CDK の出力を読み取り、すべてのスタックの進捗を数の上限なしに表示し、アプリの模擬 AWS アカウントを使って答えを判定します。アプリのファイルは変更しません。最初の起動でデータディレクトリに問題の下書きを作るので、問題文・配点・判定方法を書いてください。アプリは自分の権限で動くため、信頼できるものだけを取り込んでください。同じマシンでの開催だけで使えます。詳しくは[問題作成者マニュアル](apps/developer-portal/src/app/developers/docs/manual/problem-author/page.ja.mdx)を参照してください。
 
 **起動中に主催者キーを再発行するには:** 別の対話ターミナルで、同じデータディレクトリを指定して `make local-reset` を実行します。対話ターミナルで `make local` を起動するたびにも新しいキーを発行します。どちらも古い主催者キーとログインを失効させますが、大会・得点・参加者キー・問題のデータを保持します。非対話起動と public/container 起動では既存のキーを保持し、ログにキーを出力しません。`make local-clear` は主催者キーを保持し、大会履歴を削除します。
 

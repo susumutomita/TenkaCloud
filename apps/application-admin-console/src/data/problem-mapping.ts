@@ -28,9 +28,13 @@ import {
   EXECUTABLE_ENGINE,
   EXECUTABLE_PROVIDER,
 } from "../../../../packages/problem-runtime/src/index";
-import type { ProblemCostEstimateSummary, ProblemDetail, ProblemMetadata } from "./problem-types";
+import type {
+  HostProblemMetadata,
+  ProblemCostEstimateSummary,
+  ProblemDetail,
+} from "./problem-types";
 
-export function metadataRuntimeToSummary(metadata: ProblemMetadata): ProblemDetail["runtime"] {
+export function metadataRuntimeToSummary(metadata: HostProblemMetadata): ProblemDetail["runtime"] {
   const runtime = metadata.runtime;
   if (runtime && "kind" in runtime) {
     return {
@@ -44,7 +48,10 @@ export function metadataRuntimeToSummary(metadata: ProblemMetadata): ProblemDeta
   };
 }
 
-export function metadataToDetail(metadata: ProblemMetadata, templateYaml?: string): ProblemDetail {
+export function metadataToDetail(
+  metadata: HostProblemMetadata,
+  templateYaml?: string,
+): ProblemDetail {
   const authors = projectProblemAuthors(metadata.authors);
   const costEstimate = templateYaml
     ? summarizeProblemCost(analyzeProblemCost(templateYaml))

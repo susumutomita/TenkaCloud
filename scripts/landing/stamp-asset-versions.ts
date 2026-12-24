@@ -12,6 +12,7 @@ import {
   readArm64PagesRelease,
   stageArm64PagesRelease,
 } from "./stage-arm64-pages-release.mjs";
+import { writeExercisePages } from "./stop-the-leak-pages.mjs";
 
 /**
  * landing の HTML が参照する `./styles/main.css?v=…` / `./app.js?v=…` の
@@ -317,6 +318,7 @@ function main() {
   stampCloudMaster(join(landing, "mail-detective"));
   stampCloudMaster(join(landing, "work-dm"));
   stampCloudMaster(join(landing, "stop-the-leak"));
+  writeExercisePages();
   stampCloudMaster(join(landing, "trace-lab"));
   stampKeepItColdPages();
   const mediaVersions = currentMediaVersions();

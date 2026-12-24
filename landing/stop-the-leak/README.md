@@ -12,7 +12,8 @@ The server is a program running in a module Web Worker inside the visitor’s ow
 | `exercise-server.js` | Records, the active rule, reads and the check |
 | `server-worker.js` | Runs the exercise server in a worker |
 | `session.js` | One worker per visit, timeouts and crashes |
-| `app.js`, `copy.js`, `style.css` | Page, Japanese and English text, layout |
+| `app.js`, `copy.js`, `style.css` | Page, Japanese, English and Spanish text, layout |
+| `en/index.html`, `es/index.html` | Generated from `index.html` and `copy.js`; do not edit |
 
 ## Source of the evaluator
 
@@ -34,7 +35,15 @@ If the worker crashes or does not answer within 4 seconds (15 seconds for the fi
 
 ## Data and measurement
 
-Names, addresses and contacts are fictional. There are no input fields. The Content Security Policy blocks every connection, and the page has no analytics, so choices, results and records are not sent anywhere.
+Names, addresses and contacts are fictional. There are no input fields. The Content Security Policy blocks every connection, and the page has no analytics, so choices, results and records are not sent anywhere on their own.
+
+After a pass, the visitor can share a short text: one square per check up to the first pass, and the page’s address. It never names the rule that passed. Nothing is sent until they press a button, which opens X, Reddit or LinkedIn in a new tab with that text or address.
+
+## Languages and shared links
+
+A `?lang=` value wins, then the language of the page (`en/`, `es/`), then the browser’s languages; anything else gets English. X, Reddit and Slack build a link preview from the served HTML, so each language has its own page with its own title, description and image. The address bar follows the language on screen, so a copied link previews correctly.
+
+`bun run stamp:landing-assets` and `bun run generate:landing-locales` write the generated pages. The images come from `scripts/landing/onboarding-videos/render-og-cards.ts`, which draws a record really returned by the exercise server.
 
 ## Verify
 
@@ -44,7 +53,7 @@ bun run stamp:landing-assets
 python3 -m http.server 19980 --bind 127.0.0.1 --directory landing
 ```
 
-Open `http://127.0.0.1:19980/stop-the-leak/?lang=en`.
+Open `http://127.0.0.1:19980/stop-the-leak/en/`.
 
 ## Video
 

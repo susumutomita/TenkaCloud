@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import { COPY } from "../../landing/stop-the-leak/copy.js";
@@ -158,10 +158,43 @@ describe("the page", () => {
       typeof value === "object" && value
         ? Object.fromEntries(Object.entries(value).map(([key, child]) => [key, shape(child)]))
         : typeof value;
-    expect(shape(COPY.en)).toEqual(shape(COPY.ja));
-    expect(`${html}${JSON.stringify(COPY)}`).not.toMatch(/[3３三]\s*分|three[- ]minute|3[- ]min/iu);
+    for (const locale of ["en", "es"] as const) expect(shape(COPY[locale])).toEqual(shape(COPY.ja));
+    expect(`${html}${JSON.stringify(COPY)}`).not.toMatch(
+      /[3３三]\s*分|three[- ]minute|3[- ]min|tres minutos/iu,
+    );
     expect(COPY.ja.where).toContain("このブラウザーのタブの中で動くプログラム");
     expect(COPY.en.where).toContain("a program running inside this browser tab");
+    expect(COPY.es.where).toContain("se ejecuta dentro de esta pestaña del navegador");
+  });
+
+  it("should give each language a link whose preview and static text are in it", () => {
+    for (const [locale, path] of [
+      ["ja", "index.html"],
+      ["en", "en/index.html"],
+      ["es", "es/index.html"],
+    ] as const) {
+      const { document } = new JSDOM(read(`landing/stop-the-leak/${path}`)).window;
+      const copy = COPY[locale];
+      const meta = (name: string) =>
+        document.querySelector(`meta[property="og:${name}"]`)?.getAttribute("content");
+      const url = `https://tenkacloud.com/stop-the-leak/${path.replace("index.html", "")}`;
+      expect(document.documentElement.lang).toBe(locale);
+      expect(document.querySelector("h1")?.textContent).toBe(copy.title);
+      expect([meta("title"), meta("description"), meta("image:alt"), meta("url")]).toEqual([
+        copy.pageTitle,
+        copy.description,
+        copy.imageAlt,
+        url,
+      ]);
+      expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(url);
+      const image = meta("image")?.replace("https://tenkacloud.com/", "landing/") ?? "";
+      expect(image).toEndWith(`og.${locale}.png`);
+      expect(readFileSync(join(root, image)).readUInt32BE(16)).toBe(1200);
+      for (const node of document.querySelectorAll("script[src], link[rel=stylesheet]")) {
+        const asset = (node.getAttribute("src") ?? node.getAttribute("href") ?? "").split("?")[0];
+        expect(existsSync(join(root, "landing/stop-the-leak", path, "..", asset))).toBe(true);
+      }
+    }
   });
 
   it("should allow no connection, inline code or outside resource", () => {
@@ -184,14 +217,28 @@ describe("the page", () => {
       );
   });
 
-  it("should reach the pass only through a verdict, and call a lost server unverified", async () => {
-    const dom = new JSDOM(html, { url: "https://preview.example/stop-the-leak/?lang=ja" });
+  let visits = 0;
+  /** Run the page's own script against a fresh document, as a visitor with these languages. */
+  async function visit(
+    path: string,
+    languages: string[],
+    play: (page: {
+      node: (id: string) => HTMLButtonElement;
+      press: (id: string) => Promise<void>;
+      solve: (scope: string) => Promise<void>;
+      copied: string[];
+      address: () => string;
+    }) => Promise<void>,
+  ) {
+    const dom = new JSDOM(html, { url: `https://preview.example${path}` });
     const { document } = dom.window;
     dom.window.HTMLElement.prototype.scrollIntoView = () => undefined;
+    const copied: string[] = [];
     const globals = {
       document,
       location: dom.window.location,
       history: dom.window.history,
+      navigator: { languages, clipboard: { writeText: async (text: string) => copied.push(text) } },
       matchMedia: () => ({ matches: true }),
       scrollTo: () => undefined,
       Worker: FakeWorker,
@@ -208,17 +255,29 @@ describe("the page", () => {
       node(id).click();
       await settle();
     };
-    const play = async (scope: string) => {
+    const solve = async (scope: string) => {
       for (const id of ["read-self", "read-other"]) await press(id);
       document.querySelector<HTMLInputElement>(`input[value="${scope}"]`)?.click();
       await press("apply");
       await press("verify");
     };
     try {
-      await import(`../../landing/stop-the-leak/app.js?test=${Date.now()}`);
+      await import(`../../landing/stop-the-leak/app.js?test=${++visits}`);
       await settle();
+      const address = () => dom.window.location.pathname + dom.window.location.search;
+      await play({ node, press, solve, copied, address });
+    } finally {
+      for (const [key, descriptor] of Object.entries(before))
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      dom.window.close();
+    }
+  }
+
+  it("should reach the pass only through a verdict, and call a lost server unverified", async () => {
+    await visit("/stop-the-leak/?lang=ja", [], async ({ node, press, solve }) => {
       expect(node("step-2-body").hidden).toBe(true);
-      await play("deny");
+      await solve("deny");
       expect(node("result-title").textContent).toBe(COPY.ja.failed);
       expect(node("result").textContent).toContain(COPY.ja.ownBlocked);
       expect(node("learning").hidden).toBe(true);
@@ -226,7 +285,7 @@ describe("the page", () => {
       await press("restart");
       expect(liveWorkers.size).toBe(1);
       expect(node("step-2-body").hidden).toBe(true);
-      await play("owner");
+      await solve("owner");
       expect(node("result-title").textContent).toBe(COPY.ja.passed);
       expect(node("learning").hidden).toBe(false);
 
@@ -240,18 +299,59 @@ describe("the page", () => {
         await press("lost-restart");
         expect(node("lost").hidden).toBe(true);
       }
-    } finally {
-      for (const [key, descriptor] of Object.entries(before))
-        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-        else Reflect.deleteProperty(globalThis, key);
-      dom.window.close();
-    }
+    });
+  });
+
+  it("should open in the visitor's language, and keep an address that previews in it", async () => {
+    for (const [path, languages, locale, address] of [
+      ["/stop-the-leak/", ["en-US"], "en", "/stop-the-leak/en/"],
+      ["/stop-the-leak/", ["fr-FR", "es-MX", "en"], "es", "/stop-the-leak/es/"],
+      ["/stop-the-leak/", ["ja-JP", "en"], "ja", "/stop-the-leak/"],
+      ["/stop-the-leak/", ["de-DE"], "en", "/stop-the-leak/en/"],
+      ["/stop-the-leak/?lang=en", ["ja-JP"], "en", "/stop-the-leak/en/"],
+      ["/stop-the-leak/?lang=ja", ["en-US"], "ja", "/stop-the-leak/?lang=ja"],
+    ] as const)
+      await visit(path, [...languages], async (page) => {
+        expect(page.node("step-1-title").textContent).toBe(`1${COPY[locale].step1}`);
+        expect(page.address()).toBe(address);
+      });
+    await visit("/stop-the-leak/", ["ja"], async ({ press, address }) => {
+      await press("es");
+      expect(address()).toBe("/stop-the-leak/es/");
+      await press("ja");
+      expect(address()).toBe("/stop-the-leak/?lang=ja");
+    });
+  });
+
+  it("should share the checks up to the first pass, without naming the rule", async () => {
+    await visit("/stop-the-leak/", ["en-US"], async ({ node, press, solve, copied }) => {
+      await solve("deny");
+      await solve("owner");
+      await solve("all");
+      await solve("owner");
+      await press("share-copy");
+      expect(copied).toEqual([
+        `${COPY.en.shareName} 🟥🟩\n${COPY.en.shareHook}\nhttps://tenkacloud.com/stop-the-leak/en/`,
+      ]);
+      expect(node("share-copy").textContent).toBe(COPY.en.shareCopied);
+      for (const [site, host] of [
+        ["x", "x.com"],
+        ["reddit", "www.reddit.com"],
+        ["linkedin", "www.linkedin.com"],
+      ]) {
+        const link = new URL(node(`share-${site}`).getAttribute("href") ?? "");
+        expect(link.host).toBe(host);
+        expect(link.searchParams.get("url")).toBe("https://tenkacloud.com/stop-the-leak/en/");
+        expect(decodeURIComponent(link.href)).not.toContain(COPY.en.rules.owner);
+      }
+    });
   });
 
   it("should be listed where search engines and assistants look", () => {
-    expect(read("landing/sitemap.xml")).toContain(
-      "<loc>https://tenkacloud.com/stop-the-leak/</loc>",
-    );
+    for (const path of ["", "en/", "es/"])
+      expect(read("landing/sitemap.xml")).toContain(
+        `<loc>https://tenkacloud.com/stop-the-leak/${path}</loc>`,
+      );
     for (const path of ["landing/llms.txt", "landing/llms-full.txt"])
       expect(read(path)).toContain("https://tenkacloud.com/stop-the-leak/?lang=ja");
   });

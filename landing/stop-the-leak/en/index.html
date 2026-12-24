@@ -1,0 +1,112 @@
+<!DOCTYPE html><html lang="en" data-static-lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="A fictional membership site shows you someone else’s address. Fix the rule behind it, then prove the leak stopped and owners can still get in. One exercise in your browser, no signup.">
+  <meta name="format-detection" content="telephone=no,email=no,address=no">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Stop the leak: one exercise | TenkaCloud</title>
+  <link rel="canonical" href="https://tenkacloud.com/stop-the-leak/en/">
+  <link rel="alternate" hreflang="ja" href="https://tenkacloud.com/stop-the-leak/?lang=ja">
+  <link rel="alternate" hreflang="en" href="https://tenkacloud.com/stop-the-leak/en/">
+  <link rel="alternate" hreflang="es" href="https://tenkacloud.com/stop-the-leak/es/">
+  <link rel="alternate" hreflang="x-default" href="https://tenkacloud.com/stop-the-leak/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TenkaCloud">
+  <meta property="og:title" content="Stop the leak: one exercise | TenkaCloud">
+  <meta property="og:description" content="A fictional membership site shows you someone else’s address. Fix the rule behind it, then prove the leak stopped and owners can still get in. One exercise in your browser, no signup.">
+  <meta property="og:url" content="https://tenkacloud.com/stop-the-leak/en/">
+  <meta property="og:image" content="https://tenkacloud.com/assets/stop-the-leak/og.en.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Changing one number in a request returned another member’s address">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css?v=fac72cd656">
+  <script type="module" src="../app.js?v=fac72cd656"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand-links"><a id="home" href="/index.en.html">TenkaCloud</a><a id="games" href="/portal-demo/?demo=1&amp;goto=%2Fproblems%3Flang%3Den" data-t="games">All games</a></div>
+    <div class="language" role="group" aria-label="Language"><button id="ja" type="button" lang="ja" aria-pressed="false">日本語</button><button id="en" type="button" lang="en" aria-pressed="true">English</button><button id="es" type="button" lang="es" aria-pressed="false">Español</button></div>
+  </header>
+  <main>
+    <div class="mission">
+      <div class="inner">
+        <h1 data-t="title">Someone else’s data is showing. Make it stop.</h1>
+        <p data-t="lead">This is a fictional membership site, and you are signed in as “Member A”. It shows you information you should not see. Fix the site’s setting.</p>
+        <p class="where" data-t="where">Every address and contact is fictional. The server’s part is played by a program running inside this browser tab.</p>
+      </div>
+    </div>
+    <div class="inner">
+      <noscript><p class="notice">この演習には JavaScript が必要です。 / This exercise needs JavaScript. / <span lang="es">Este ejercicio necesita JavaScript.</span></p></noscript>
+      <div id="lost" class="notice" role="alert" hidden=""><strong data-t="lostTitle">Nothing has been verified.</strong><p data-t="lostBody">The program playing the server stopped or did not answer. This is neither a pass nor a fail. Please start again.</p><button id="lost-restart" class="primary" type="button" data-t="restart">Start over</button></div>
+      <p id="live" class="sr-only" role="status" aria-live="polite"></p>
+      <div class="board">
+        <section class="step" id="step-1" aria-labelledby="step-1-title">
+          <h2 id="step-1-title"><span class="number">1</span><span data-t="step1">Compare</span></h2>
+          <p data-t="step1Body">A server is a computer that keeps the members’ information. Ask with a number and it returns the record with that number. Open your own record first, then change only the number to Member B’s.</p>
+          <div class="actions">
+            <button id="read-self" type="button" disabled="" data-t="readSelf">Open my own record (Member A)</button>
+            <button id="read-other" type="button" disabled="" data-t="readOther">Change the number, open Member B’s</button>
+          </div>
+          <p id="step-1-done" class="finding" hidden="" data-t="step1Done">Only Member A is signed in, yet changing the number showed Member B’s address and contact. That is a data leak. Next, fix the rule.</p>
+        </section>
+        <section class="answer" id="answer" aria-labelledby="answer-title">
+          <h2 id="answer-title" data-t="answerTitle">The server’s answer</h2>
+          <p id="answer-empty" data-t="answerEmpty">Press a button and what the server returned appears here.</p>
+          <div id="answer-body" hidden=""></div>
+        </section>
+        <section class="step" id="step-2" aria-labelledby="step-2-title">
+          <h2 id="step-2-title" tabindex="-1"><span class="number">2</span><span data-t="step2">Fix the rule</span></h2>
+          <p id="step-2-locked" class="locked" data-t="step2Locked">Open both your own and Member B’s record to continue here.</p>
+          <div id="step-2-body" hidden="">
+            <p data-t="step2Body">The server checks this rule before it returns a record. Choose a rule that keeps Member B’s record from Member A, while each member can still see their own.</p>
+            <fieldset id="rules"><legend data-t="ruleLegend">Who may receive a record</legend><div id="rule-options"></div></fieldset>
+            <details class="hint"><summary data-t="hint">Show a hint</summary><p data-t="hintBody">Every record has an owner. To keep working as members join, a rule should compare the person asking with the owner, not list numbers.</p></details>
+            <div class="actions"><button id="apply" type="button" data-t="apply">Use this rule</button></div>
+            <p id="applied" class="finding calm" hidden="" data-t="applied">The rule is changed. It applies from the next request.</p>
+          </div>
+        </section>
+        <section class="step" id="step-3" aria-labelledby="step-3-title">
+          <h2 id="step-3-title"><span class="number">3</span><span data-t="step3">Check</span></h2>
+          <p id="step-3-locked" class="locked" data-t="step3Locked">Change the rule to continue here.</p>
+          <div id="step-3-body" hidden="">
+            <p data-t="step3Body">Eight reads check that the leak has stopped and owners can still use the site. They act as both Member A and Member B, on the existing records and on new ones created on the spot.</p>
+            <div class="actions"><button id="verify" type="button" data-t="verify">Check it</button></div>
+            <div id="result" hidden=""></div>
+          </div>
+        </section>
+      </div>
+      <section class="learning" id="learning" aria-labelledby="learning-title" hidden="">
+        <h2 id="learning-title" data-t="learnTitle">What was wrong here</h2>
+        <p data-t="learn">Signing in only proves who you are (authentication). Whether you may see a record is a separate check, needed every time a record is returned (authorization). This site was missing that second check.</p>
+        <p data-t="learnName">This kind of bug is called IDOR (insecure direct object reference) or BOLA (broken object level authorization). It is number one in the OWASP API Security Top 10 (2023 edition).</p>
+        <p data-t="limits">This stops future reads only. Information that was already seen cannot be taken back. Passing this one exercise does not guarantee that any other site is safe.</p>
+        <div class="share">
+          <h3 data-t="shareTitle">Share your result</h3>
+          <p data-t="shareLead">No spoilers. The squares are your checks, in order.</p>
+          <pre id="share-text" tabindex="0"></pre>
+          <div class="actions"><button id="share-copy" type="button" data-t="shareCopy">Copy the text</button><a id="share-x" target="_blank" rel="noopener noreferrer"></a><a id="share-reddit" target="_blank" rel="noopener noreferrer"></a><a id="share-linkedin" target="_blank" rel="noopener noreferrer"></a></div>
+        </div>
+        <details><summary data-t="workTitle">Where is this in real code?</summary>
+          <p data-t="work1">Inside the server, the rule you chose became this setting.</p>
+          <pre id="policy" tabindex="0"></pre>
+          <p data-t="work2">The server compares the person asking with the owner just before it returns a record. Hiding a button on the page is not enough, because the number can still be requested directly.</p>
+          <pre tabindex="0">if (matcher.ownerIs === "actor") return draft.ownerId === actor.id;</pre>
+          <p data-t="work3">Write tests in pairs: the owner can open the record, and someone else is refused. With only the refusal test, you would miss a mistake that locks everyone out.</p>
+        </details>
+        <h3 data-t="nextTitle">What you can do next</h3>
+        <ul class="next">
+          <li><a id="next-host" href="/docs/getting-started/index.en.html#local-start" data-t="nextHost">Host a team exercise on your own PC</a></li>
+          <li><a href="https://github.com/susumutomita/TenkaCloudChallenge/tree/main/challenges/stackstack-defend" target="_blank" rel="noopener noreferrer" data-t="nextLong">See the full-length exercise on this topic (an organizer runs it with Docker)</a></li>
+          <li><a id="next-compare" href="/index.en.html#environments" data-t="nextCompare">Compare the browser, the Simulator and real AWS</a></li>
+        </ul>
+      </section>
+      <div class="reset"><button id="restart" type="button" data-t="restart">Start over</button></div>
+      <p class="footer-note" data-t="footer">This page has no input fields, and it does not send your actions or results anywhere unless you press a share button. Reloading or closing the tab removes the server and its records.</p>
+    </div>
+  </main>
+
+
+</body></html>

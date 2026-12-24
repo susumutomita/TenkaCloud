@@ -447,7 +447,19 @@ export class DeployCreateStateMachine extends Construct {
     invalidAssumeRoleMetadata.next(markFailedWithoutBuildId);
     invalidCapturedSource.next(markFailedWithoutBuildId);
 
-    return markInProgress.next(routeCapturedSource);
+    // deploy-battles.sh knows only template.yaml; it must not deploy that in place of the named one.
+    const unsupportedTemplate = new Pass(this, "UnsupportedTargetTemplate", {
+      result: Result.fromObject({
+        Cause:
+          "target_template_unsupported: this target names its own template, which only the Lambda deploy path supports (CDK_PARAM_DEPLOY_VIA_LAMBDA)",
+      }),
+      resultPath: "$.error",
+    }).next(markFailedWithoutBuildId);
+    const routeTargetTemplate = new Choice(this, "RouteTargetTemplate")
+      .when(Condition.isPresent("$.detail.templateEntry"), unsupportedTemplate)
+      .otherwise(routeCapturedSource);
+
+    return markInProgress.next(routeTargetTemplate);
   }
 
   /**

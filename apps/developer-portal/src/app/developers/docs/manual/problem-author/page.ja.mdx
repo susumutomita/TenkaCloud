@@ -66,6 +66,57 @@ field名を推測せず、生成済みの
 [pack manifest](/developers/docs/reference/pack-manifest/)と
 [problem metadata](/developers/docs/reference/problem-metadata/)を参照してください。
 
+## 自分のアプリを問題にする
+
+コマンド1つで自分のマシンに起動するアプリは、そのまま問題にできます。同じマシンでの
+開催を始めるときに、アプリのディレクトリを指定します。
+
+```bash
+make local LOCAL_ARGS="--application /absolute/path/to/order-desk"
+```
+
+TenkaCloudはアプリ自身のファイルを読み取り、アプリのファイルは変更しません。
+
+- 起動コマンド。Makefileの`local`ターゲット、または`package.json`の`local`スクリプトを使う。
+- CDKのプロジェクトと、起動のたびにそこから作られたすべてのスタック。スタック数に上限はない。
+- 起動したアプリの模擬AWSアカウント、スタックの出力とイベント。
+
+最初の起動で、データディレクトリ（既定は`.tenkacloud/host`）の`applications/<name>`に
+問題の下書きを作ります。作成者が書くのは、問題文、配点、答えの判定方法です。問題文と
+配点は`metadata.json`、それ以外は`application.json`に書きます。
+
+```json
+{
+  "version": 1,
+  "directory": "../order-desk",
+  "ready": "Order Desk is ready",
+  "share": [{ "label": "Order Desk", "line": "Portal: https://" }],
+  "outputs": ["orders-web.PortalUrl"],
+  "checks": {
+    "queue": { "output": "orders-worker.QueueName" },
+    "repair": { "command": ["./checks/repair.sh"] }
+  }
+}
+```
+
+| キー | 意味 |
+| --- | --- |
+| `directory` | アプリの場所。絶対パス、またはこのファイルからの相対パス。 |
+| `command` | アプリのファイルから分からないときの起動コマンド。起動したまま終了しないものを指定する。 |
+| `ready` | 準備ができたことを示す出力行の文字列。既定では、CDKのすべてのスタックがデプロイされ、コマンドが待つだけになった時点を完了とする。 |
+| `share`、`outputs` | 参加者に見せる出力行とスタックの出力。 |
+| `checks` | 採点項目ごとの判定方法。スタックの出力、または自作のプログラム。プログラムは標準入力で答えを受け取り、正解なら0、不正解なら1で終了する。 |
+| `environment` | 追加の環境変数。`{name}`は環境ごとの名前、`{port}`は空いているポートに置き換わる。 |
+| `instances` | 同時に動かせる環境の数。既定は1。 |
+| `startTimeoutMinutes` | 起動を待つ時間（分）。既定は60。 |
+
+判定プログラムは、そのチームの模擬AWSアカウントにアクセスできる状態で動きます。`aws`や
+AWS SDKの設定は不要です。`$TENKACLOUD_STACKS`は、スタックとその出力を書いたJSON
+ファイルを指します。
+
+アプリは自分のマシンで自分の権限で動くため、信頼できるものだけを取り込んでください。環境を
+停止するとアプリの状態は失われます。LAN、公開、VPNでの開催では使えません。
+
 ## 実際の操作をリハーサルする
 
 validationは契約と参照fileを検査しますが、問題が理解でき、解けることまでは証明

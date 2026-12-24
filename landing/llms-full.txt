@@ -10,7 +10,7 @@ This guide is a map to current sources, not a substitute for checking the code o
 
 | User goal | Read first | First observable result |
 | --- | --- | --- |
-| Try one exercise now, in the browser | [Stop the leak](https://tenkacloud.com/stop-the-leak/?lang=en) or [情報漏洩を止める1問](https://tenkacloud.com/stop-the-leak/?lang=ja) | The check reports that other members are refused and owners can still read; the server is a program inside the browser tab, not AWS or the Simulator |
+| Try one exercise now, in the browser | [Stop the leak](https://tenkacloud.com/stop-the-leak/en/), [Detén la fuga](https://tenkacloud.com/stop-the-leak/es/) or [情報漏洩を止める1問](https://tenkacloud.com/stop-the-leak/?lang=ja) | The check reports that other members are refused and owners can still read; the server is a program inside the browser tab, not AWS or the Simulator |
 | Plan a cloud resilience game day | [English guide](https://tenkacloud.com/gameday/) or [日本語ガイド](https://tenkacloud.com/gameday/ja/) | A dry run demonstrates the recovery criteria, scoring, and cleanup |
 | Try locally, no AWS | [Organizer manual](https://tenkacloud.com/docs/manual/organizer/index.en.html) | Portal opens, a supported drill starts, and the requested answer produces a result |
 | Host an event on AWS | [Organizer manual](https://tenkacloud.com/docs/manual/organizer/index.en.html) | Admin and participant can sign in; a test team's answer appears in the score |

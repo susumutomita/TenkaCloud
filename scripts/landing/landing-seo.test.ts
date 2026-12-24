@@ -77,12 +77,18 @@ describe("landing page SEO", () => {
     const english = read("landing/index.en.html");
     expect(english).toContain('<html lang="en" data-static-lang="en">');
     expect(english).toContain(
-      "<title>TenkaCloud | Open-source AWS cloud competition platform</title>",
+      "<title>TenkaCloud | Open-source, self-hosted cloud game days and CTFs</title>",
     );
     expect(english).toContain(
       '<link rel="canonical" href="https://tenkacloud.com/index.en.html" />',
     );
-    expect(english).toContain("Data leaks make the news.");
+    expect(english).toContain("incident before ");
+    // Link previews on X, Reddit and Slack come from this static page.
+    for (const name of ['property="og:image"', 'name="twitter:image"'])
+      expect(english).toContain(
+        `<meta ${name} content="https://tenkacloud.com/assets/og-image.en.png" />`,
+      );
+    expect(existsSync(join(root, "landing/assets/og-image.en.png"))).toBe(true);
     expect(english).toContain("Build cloud capability across the org.");
   });
 
@@ -319,8 +325,8 @@ describe("platform-first landing entry", () => {
     const english = read("landing/index.en.html");
     const hero = heroSection(english);
     expect(hero).toContain("open-source platform");
-    expect(hero).toContain("Experience one yourself.");
-    expect(hero).toContain('class="platform-primary" href="./stop-the-leak/?lang=en"');
+    expect(hero).toContain("it pages you.");
+    expect(hero).toContain('class="platform-primary" href="./stop-the-leak/en/"');
     expect(hero).not.toContain("Three minutes");
     expect(english).toContain("Build your service architecture and internal rules");
     expect(english).toContain("explanatory demo using fictional data");

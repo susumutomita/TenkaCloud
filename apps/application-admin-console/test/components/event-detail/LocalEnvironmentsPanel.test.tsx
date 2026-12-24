@@ -51,6 +51,21 @@ afterEach(() => vi.clearAllMocks());
 
 const apiClient = createApiClient("http://127.0.0.1:5174/api", "a.e30.c");
 
+it("shows how far a start that is still running has come", () => {
+  const progress = "3 / 12 stacks. Deploying the order database";
+  const running = { jobId: "JOB-A", teamId: "A", status: "IN_PROGRESS" as const, progress };
+  render(
+    <LocalEnvironmentsPanel
+      apiClient={apiClient}
+      canMutateTenant
+      detail={{ ...detail("DEPLOYING"), deploymentsByProblem: { "sqli-demo": [running] } }}
+      onRefresh={vi.fn()}
+      t={t}
+    />,
+  );
+  expect(screen.getByText(progress)).toBeInTheDocument();
+});
+
 describe("allowedLocalOperations", () => {
   it("mirrors the host's rules for each environment state", () => {
     expect(allowedLocalOperations("READY", { status: "COMPLETE" })).toEqual({

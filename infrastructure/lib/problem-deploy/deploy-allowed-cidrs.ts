@@ -54,7 +54,7 @@ export function parseDeployAllowedCidrs(raw: string | undefined): readonly strin
   return cidrs;
 }
 
-export function resolveAllowedCidrParameterType(templateBody: string): string | undefined {
+function templateParameters(templateBody: string): Record<string, unknown> | undefined {
   // CFN templates use short-form intrinsics (!Ref/!Sub/...). yaml@1 keeps the
   // scalar's string value for unrecognized tags and records a warning rather
   // than throwing, and collects genuine syntax errors on `doc.errors` instead
@@ -63,11 +63,18 @@ export function resolveAllowedCidrParameterType(templateBody: string): string | 
   const firstError = doc.errors[0];
   if (firstError) {
     throw new Error(
-      `template.yaml could not be parsed while checking ${ALLOWED_CIDR_PARAMETER_NAME}: ${firstError.message}`,
+      `The CloudFormation template could not be parsed while checking ${ALLOWED_CIDR_PARAMETER_NAME}: ${firstError.message}`,
     );
   }
-  const root = asRecord(doc.toJSON());
-  const parameters = asRecord(root?.Parameters);
+  return asRecord(asRecord(doc.toJSON())?.Parameters);
+}
+
+export function templateParameterNames(templateBody: string): ReadonlySet<string> {
+  return new Set(Object.keys(templateParameters(templateBody) ?? {}));
+}
+
+export function resolveAllowedCidrParameterType(templateBody: string): string | undefined {
+  const parameters = templateParameters(templateBody);
   if (!parameters || !(ALLOWED_CIDR_PARAMETER_NAME in parameters)) return undefined;
   const allowedCidr = asRecord(parameters[ALLOWED_CIDR_PARAMETER_NAME]);
   const rawType = allowedCidr?.Type;

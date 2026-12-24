@@ -26,6 +26,7 @@ import {
   findProblem,
   listProblemSummaries,
   type ProblemSummary,
+  problemCatalog,
   runtimeProviders,
 } from "../data/problems";
 import { useI18n, useT } from "../i18n";
@@ -167,12 +168,19 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
   // 問題 option 化 (#1414 の disabled 出し分け) と検索 / filter (#1776) は
   // EventCreateProblemsetSection 側の責務。 ここは catalog 全件を渡すだけ。
   const cloudHost = isCloudHost(config);
+  // Issue #3226: the local competition host deploys Docker environments on this computer.
+  const localHost = isLocalHost(config);
+  const hostCatalog = useHostCatalog(localHost ? apiClient : null);
+  // The host can name problems that are not in this build, once its list has arrived.
+  const knownProblems = problemCatalog();
   const allProblems = useMemo(() => {
-    const catalog = listProblemSummaries().map((problem) => localizeProblemText(problem, locale));
+    const catalog = listProblemSummaries(knownProblems).map((problem) =>
+      localizeProblemText(problem, locale),
+    );
     return cloudHost || config.supportedProblemIds !== undefined
       ? catalog.filter((problem) => config.supportedProblemIds?.includes(problem.id))
       : catalog;
-  }, [cloudHost, config.supportedProblemIds, locale]);
+  }, [cloudHost, config.supportedProblemIds, knownProblems, locale]);
 
   // Phase 2.2 (Issue #459): verified=true な CompetitorAccounts のみを Select の選択肢にする。
   // fetch + window focus 再取得は hook に切り出し済 (Issue #1241)。
@@ -262,9 +270,6 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
 
   // teamRows ベースの validation を 1 pass に集約 (= 4 つ .every() / IIFE を回す代わり)。
   // teamRows 変更時のみ再評価され、render path の負担を減らす。
-  // Issue #3226: the local competition host deploys Docker environments on this computer.
-  const localHost = isLocalHost(config);
-  const hostCatalog = useHostCatalog(localHost ? apiClient : null);
   const providerMode = useMemo<ReturnType<typeof resolveEventProviderMode>>(() => {
     if (!localHost) return resolveEventProviderMode(problemRows);
     return problemRows.some((row) => hostCatalog.cloud.has(row.problemId))

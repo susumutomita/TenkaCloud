@@ -82,7 +82,13 @@ const COMPOSITE_OUTPUT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/;
 const AWS_PARAMETER_PATTERN = /^[A-Za-z][A-Za-z0-9]{0,254}$/;
 const IDENTIFIER_PARAMETER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 export const MIN_COMPOSITE_TARGETS = 2;
-export const MAX_COMPOSITE_TARGETS = 8;
+const TEMPLATE_ENTRY_PATTERN =
+  /^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:yaml|yml|json)$/;
+
+/** A CloudFormation template of a problem: a relative path without hidden or parent directories. */
+export function isTemplateEntry(entry: unknown): entry is string {
+  return typeof entry === "string" && TEMPLATE_ENTRY_PATTERN.test(entry);
+}
 
 /**
  * [#2747] Platform-injected parameter/variable/env names per provider — the identifiers each
@@ -309,6 +315,15 @@ function validateCompositeTargetShape(
   for (const key of ["provider", "engine", "entry"] as const) {
     pushTargetStringIssue(issues, problemId, path, target, key);
   }
+  if (target.engine === EXECUTABLE_ENGINE && !isTemplateEntry(target.entry)) {
+    issues.push(
+      issue(
+        problemId,
+        `${path}.entry`,
+        "entry must be a template file inside the problem directory",
+      ),
+    );
+  }
   if (typeof target.id !== "string" || !COMPOSITE_TARGET_ID_PATTERN.test(target.id)) {
     issues.push(issue(problemId, `${path}.id`, "id must match ^[a-z][a-z0-9-]{0,31}$"));
   } else if (seen.has(target.id)) {
@@ -501,9 +516,6 @@ function validateCompositeRuntime(
     issues.push(
       issue(problemId, "runtime.targets", "composite runtime requires at least 2 targets"),
     );
-  }
-  if (runtime.targets.length > MAX_COMPOSITE_TARGETS) {
-    issues.push(issue(problemId, "runtime.targets", "composite runtime allows at most 8 targets"));
   }
   const seen = new Set<string>();
   runtime.targets.forEach((target, index) => {

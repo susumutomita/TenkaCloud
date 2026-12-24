@@ -26,6 +26,8 @@ import { makeTestControlDataRuntime } from "./control-data/runtime.test-helpers"
 
 const NOW_ISO = "2026-06-28T00:00:00.000Z";
 const EXPIRES_AT = 9_999_999_999;
+/** DynamoDB returns at most 1 MB at once, so a caller has to read every page. */
+const QUERY_PAGE_SIZE = 3;
 
 interface FakeDdb {
   deps: CompositeDeploymentRepositoryDeps;
@@ -61,7 +63,12 @@ function handleQuery(cmd: QueryCommand, store: Map<string, Record<string, unknow
   const matched = [...store.values()].filter((r) => r.GSI3PK === pk);
   matched.sort((a, b) => String(a.GSI3SK).localeCompare(String(b.GSI3SK)));
   const ordered = cmd.input.ScanIndexForward === false ? matched.reverse() : matched;
-  return { Items: ordered.map((r) => ({ ...r })) };
+  const start = Number(cmd.input.ExclusiveStartKey?.offset ?? 0);
+  const end = start + QUERY_PAGE_SIZE;
+  return {
+    Items: ordered.slice(start, end).map((r) => ({ ...r })),
+    ...(end < ordered.length ? { LastEvaluatedKey: { offset: end } } : {}),
+  };
 }
 
 function makeFakeDdb(): FakeDdb {
@@ -448,14 +455,30 @@ describe("composite deployment repository (#2061)", () => {
     expect(parent?.targetCount).toBe(2);
   });
 
-  it("rejects a targetCount outside 2..8", async () => {
+  it.each([1, 2.5])("rejects a targetCount of %s", async (targetCount) => {
     const fake = makeFakeDdb();
     await expect(
-      createCompositeParent(fake.deps, parentInput({ targetCount: 1 })),
+      createCompositeParent(fake.deps, parentInput({ targetCount })),
     ).rejects.toBeInstanceOf(RangeError);
-    await expect(
-      createCompositeParent(fake.deps, parentInput({ targetCount: 9 })),
-    ).rejects.toBeInstanceOf(RangeError);
+  });
+
+  it("keeps any number of targets, complete and in order", async () => {
+    const fake = makeFakeDdb();
+    await createCompositeParent(fake.deps, parentInput({ targetCount: 1_050 }));
+    const ordinals = [0, 9, 10, 98, 99, 100, 101, 999, 1_000, 1_049];
+    for (const targetOrdinal of [...ordinals].reverse())
+      await createCompositeTarget(
+        fake.deps,
+        targetInput({
+          targetDeploymentId: `t${targetOrdinal}`,
+          targetId: `target-${targetOrdinal}`,
+          targetOrdinal,
+        }),
+      );
+
+    const targets = await listCompositeTargets(fake.deps, "parent-1");
+
+    expect(targets.map((target) => target.targetOrdinal)).toEqual(ordinals);
   });
 
   it("retries an identical parent write idempotently", async () => {
