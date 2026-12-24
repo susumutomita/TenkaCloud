@@ -9,6 +9,7 @@ use tenkacloud_cloud::{SimulatorSettings, SimulatorToken};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::ports::{ContainerLimits, DEFAULT_GATEWAY_PORTS, PortRange};
+use tenkacloud_network::parse_docker_network_pool;
 use url::Url;
 
 const VALUES: [&str; 26] = [
@@ -687,7 +688,7 @@ impl Options {
                     maximum_memory,
                 )?),
             },
-            docker_network_pool: pool.map(str::to_owned),
+            docker_network_pool: pool.map(parse_docker_network_pool).transpose()?,
             competition_network,
             unsafe_docker_lan: arguments.flag("unsafe-docker-lan"),
             vpn_peer_path: vpn.map(absolute).transpose()?,
@@ -973,6 +974,7 @@ mod tests {
         refused(&[
             ("--vpn-peers peers.json", "requires --competition-network"),
             ("--competition-network", "requires --docker-network-pool"),
+            ("--docker-network-pool 10.0.0.0/8", "private"),
         ]);
     }
 

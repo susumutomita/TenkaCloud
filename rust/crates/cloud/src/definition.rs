@@ -4,11 +4,14 @@ use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use tenkacloud_catalog::presentation::{
+    Hint, english, hint_reveal, hint_translations, hints, non_negative, text,
+};
 use tenkacloud_catalog::{Snapshot, public_catalog_entry, read_metadata, skill_catalog};
 use tenkacloud_core::cloud::EndpointSlot;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
-use tenkacloud_core::js::{Num, insert_some, number, trim};
+use tenkacloud_core::js::{Num, insert_some, number};
 use tenkacloud_core::model::{
     Problem, Runtime, organizer_problem_content, project_problem_authors,
 };
@@ -79,15 +82,6 @@ pub fn is_battle(problem_id: &str) -> bool {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct Hint {
-    pub id: String,
-    pub content: String,
-    pub penalty: Num,
-    #[serde(default)]
-    pub i18n: Option<Value>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all_fields = "camelCase")]
 pub enum Scoring {
     #[serde(rename = "flag")]
@@ -149,79 +143,8 @@ impl StackDefinition {
     }
 }
 
-fn text(value: Option<&Value>) -> Option<&str> {
-    value?.as_str().filter(|text| !trim(text).is_empty())
-}
-
 fn nonempty(value: Option<&Value>) -> Option<&str> {
     value?.as_str().filter(|text| !text.is_empty())
-}
-
-fn required<'a>(value: Option<&'a Value>, field: &str) -> Result<&'a str> {
-    match text(value) {
-        Some(text) => Ok(text),
-        None => fail!("{field} must be a non-empty string"),
-    }
-}
-
-fn non_negative(value: Option<&Value>, field: &str, fallback: Option<f64>) -> Result<f64> {
-    let candidate = match value {
-        None => fallback,
-        Some(value) => value.as_f64(),
-    };
-    match candidate.filter(|number| number.is_finite() && *number >= 0.0) {
-        Some(number) => Ok(number),
-        None => fail!("{field} must be a non-negative number"),
-    }
-}
-
-fn english(metadata: &Map<String, Value>) -> Option<&Value> {
-    metadata.get("i18n")?.get("en")
-}
-
-fn hints(metadata: &Map<String, Value>, scoring: &Value) -> Result<Vec<Value>> {
-    let Some(hints) = scoring.get("hints") else {
-        return Ok(Vec::new());
-    };
-    let Some(hints) = hints.as_array() else {
-        fail!("scoring.hints must be an array")
-    };
-    let translations: Vec<(&str, &str)> = english(metadata)
-        .and_then(|english| english.get("hints")?.as_array())
-        .map(|entries| {
-            entries
-                .iter()
-                .filter_map(|entry| Some((text(entry.get("id"))?, text(entry.get("content"))?)))
-                .collect()
-        })
-        .unwrap_or_default();
-    hints
-        .iter()
-        .enumerate()
-        .map(|(index, hint)| {
-            if !hint.is_object() && !hint.is_array() {
-                fail!("scoring.hints[{index}] must be an object");
-            }
-            let field = |name: &str| format!("scoring.hints[{index}].{name}");
-            let id = required(hint.get("id"), &field("id"))?;
-            let content = required(hint.get("content"), &field("content"))?;
-            let penalty = non_negative(hint.get("penalty"), &field("penalty"), Some(0.0))?;
-            let mut result = tenkacloud_core::object!({
-                "id": id,
-                "content": content,
-                "penalty": number(penalty),
-            });
-            // The last translation of an ID wins.
-            let translated = translations.iter().rev().find(|(key, _)| *key == id);
-            if let Some((_, content)) = translated {
-                result.insert(
-                    "i18n".into(),
-                    serde_json::json!({ "en": { "content": content } }),
-                );
-            }
-            Ok(Value::Object(result))
-        })
-        .collect()
 }
 
 fn add_flag_scoring(
@@ -245,15 +168,15 @@ fn add_flag_scoring(
         "scoring.wrongAnswerPenalty",
         Some(0.0),
     )?;
+    let translations = english(metadata).and_then(|english| english.get("hints"));
+    let translations = hint_translations(translations);
     let mut result = tenkacloud_core::object!({
         "kind": "flag",
         "points": number(points),
         "wrongAnswerPenalty": number(penalty),
-        "hints": hints(metadata, scoring)?,
+        "hints": hints(scoring.get("hints"), &translations)?,
     });
-    let reveal = scoring.get("hintReveal").and_then(Value::as_str);
-    let reveal = reveal.filter(|mode| matches!(*mode, "flat" | "sequential"));
-    insert_some(&mut result, "hintReveal", reveal);
+    insert_some(&mut result, "hintReveal", hint_reveal(scoring));
     definition.insert("flagOutputKey".into(), output.into());
     definition.insert("scoring".into(), Value::Object(result));
     Ok(())

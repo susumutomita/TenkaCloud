@@ -13,8 +13,8 @@ use tenkacloud_core::js::parse_date;
 use tenkacloud_core::platform::Platform;
 use url::{Url, form_urlencoded};
 
-use crate::http::{Request, Response, Transport, within};
 use crate::sigv4::{Credentials, sign};
+use tenkacloud_https::http::{Request, Response, Transport, within};
 
 const RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
 /// The Simulator answers a stack mutation when it has finished, within its own five-minute budget.

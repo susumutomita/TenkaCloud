@@ -14,13 +14,9 @@ async-trait.workspace = true
 base64.workspace = true
 futures-util.workspace = true
 hmac.workspace = true
-http-body-util.workspace = true
-hyper = { workspace = true, features = ["client", "http1"] }
-hyper-util = { workspace = true, features = ["tokio"] }
 regex.workspace = true
 roxmltree = "0.20"
 rustix.workspace = true
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -30,8 +26,6 @@ tenkacloud-files.workspace = true
 tenkacloud-https.workspace = true
 tenkacloud-sqlite.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
-ureq.workspace = true
 url.workspace = true
 
 [dev-dependencies]

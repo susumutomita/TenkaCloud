@@ -24,9 +24,9 @@ use crate::bootstrap::{
 use crate::console::{Capabilities, ConsoleIssuer};
 use crate::definition::Features;
 use crate::disruption::SsmDisruptions;
-use crate::http::Transport;
 use crate::settings::SimulatorSettings;
 use crate::sigv4::Credentials;
+use tenkacloud_https::http::Transport;
 
 const SESSION_SECONDS: u32 = 900;
 

@@ -12,7 +12,6 @@ mod console;
 mod definition;
 mod disruption;
 mod engine;
-pub mod http;
 mod logs;
 mod managed;
 mod notice;

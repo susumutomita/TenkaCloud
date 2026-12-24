@@ -32,8 +32,10 @@ serde_json.workspace = true
 tenkacloud-catalog.workspace = true
 tenkacloud-cloud.workspace = true
 tenkacloud-core.workspace = true
+tenkacloud-docker.workspace = true
 tenkacloud-files.workspace = true
 tenkacloud-https.workspace = true
+tenkacloud-network.workspace = true
 tenkacloud-sqlite.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "signal", "sync", "time"] }
 tokio-tungstenite.workspace = true

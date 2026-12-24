@@ -2,9 +2,11 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::rc::Rc;
 
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
+use tenkacloud_network::{NetworkGuard, VpnIngress, load_vpn_plan};
 use tokio::runtime::Builder;
 use tokio::task::LocalSet;
 
@@ -67,6 +69,21 @@ async fn reset(data: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Closes the VPN ingress before WireGuard comes up. Installed by the operator as a boot
+/// prerequisite, and repeated when the host stops.
+fn seal_vpn(arguments: &[String]) -> Result<()> {
+    let path = match arguments {
+        [option, path] if option == "--config" => path.as_str(),
+        [option] => option.strip_prefix("--config=").unwrap_or_default(),
+        _ => "",
+    };
+    if path.is_empty() {
+        fail!("Supply the root-owned public peer registration with --config.");
+    }
+    let guard = Rc::new(NetworkGuard::native()?);
+    VpnIngress::native(load_vpn_plan(Path::new(path))?, guard).seal()
+}
+
 /// Runs the command this process was started with.
 pub fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -115,6 +132,7 @@ fn run(arguments: &[String]) -> Result<()> {
                 Ok(())
             });
         }
+        "vpn-seal" => return seal_vpn(rest),
         _ => fail!("Unknown command {command:?}. Run tenkacloud help."),
     }
     Ok(())

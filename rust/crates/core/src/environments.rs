@@ -450,7 +450,8 @@ impl HostingDomain {
 
     async fn restore_demand_runtime(&self, job: &mut Job) -> Result<()> {
         if job.unit.is_some() && job.deployed_at.is_some() {
-            return self.engine.resume(job).await;
+            self.engine.resume(job).await?;
+            return self.keep_retained_unit(job);
         }
         // A first start that never became playable can leave partial resources. Retain ownership
         // until cleanup succeeds; never take this path for a played generation.
@@ -470,6 +471,7 @@ impl HostingDomain {
                 succeed(&mut job, JobStatus::Complete);
             } else {
                 self.engine.pause(&job).await?;
+                self.keep_retained_unit(&mut job)?;
                 succeed(&mut job, JobStatus::Stopped);
                 job.gateway_slot = None;
             }
@@ -534,6 +536,13 @@ impl HostingDomain {
         self.engine.start(&requested, &mut retain).await
     }
 
+    /// An engine may have stored a newer descriptor while it worked, such as the routes of a
+    /// publication. What `job` was read with must not replace it.
+    fn keep_retained_unit(&self, job: &mut Job) -> Result<()> {
+        job.unit = self.store.job(&job.job_id)?.unit;
+        Ok(())
+    }
+
     /// A network adapter may have stopped the runtime itself and kept it; that is not a loss.
     fn record_failure(
         &self,
@@ -544,13 +553,13 @@ impl HostingDomain {
     ) -> Result<()> {
         job.diagnostic = None;
         let retained = self.store.job(&job.job_id)?;
+        job.unit = retained.unit;
         if job.network_isolation_version == Some(1)
             && retained.status == JobStatus::Stopped
-            && retained.unit.is_some()
+            && job.unit.is_some()
             && self.retention(&job.job_id) != before
         {
             job.status = JobStatus::Stopped;
-            job.unit = retained.unit;
             job.error = retained.error;
             job.gateway_slot = None;
             return Ok(());
@@ -971,6 +980,7 @@ impl HostingDomain {
             JobOperation::Stop => {
                 self.close_surface(&job.job_id).await?;
                 self.engine.pause(job).await?;
+                self.keep_retained_unit(job)?;
                 succeed(job, JobStatus::Stopped);
                 if job.runtime_ports.is_some() {
                     job.gateway_slot = None;
@@ -979,6 +989,7 @@ impl HostingDomain {
             JobOperation::Restart => {
                 self.close_surface(&job.job_id).await?;
                 self.engine.resume(job).await?;
+                self.keep_retained_unit(job)?;
                 succeed(job, JobStatus::Complete);
             }
             JobOperation::Teardown => self.remove_environment(job).await?,
@@ -1123,7 +1134,10 @@ impl HostingDomain {
                 job.status = JobStatus::Deleted;
                 job.unit = None;
             }
-            Ok(()) => succeed(&mut job, JobStatus::Complete),
+            Ok(()) => {
+                self.keep_retained_unit(&mut job)?;
+                succeed(&mut job, JobStatus::Complete);
+            }
             Err(error) => {
                 let operation = job.operation.map_or(FailedOperation::Recover, Into::into);
                 self.record_failure(&mut job, &error, before, operation)?;
@@ -1142,6 +1156,7 @@ impl HostingDomain {
         let before = self.retention(&job.job_id);
         match self.engine.resume(&job).await {
             Ok(()) => {
+                self.keep_retained_unit(&mut job)?;
                 succeed(&mut job, JobStatus::Complete);
                 job.resume_after_local_down = false;
             }

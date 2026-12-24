@@ -28,7 +28,7 @@ use crate::aws::{CloudFormation, CredentialsProvider, Guard, NewStack, Stack};
 use crate::battle::SimulatorBattle;
 use crate::bootstrap::SIMULATOR_ACCOUNT;
 use crate::connection::{Connection, SimulatorHosting, select};
-use crate::definition::{Hint, Scoring, StackDefinition, is_battle, stack_catalog, supported};
+use crate::definition::{Scoring, StackDefinition, is_battle, stack_catalog, supported};
 use crate::disruption::{RoutedDisruptions, SsmDisruptions};
 use crate::logs::{Cursor, LogView, page};
 use crate::participant::Access;
@@ -218,21 +218,6 @@ fn revealed_at<'a>(events: &[&'a ScoreEvent], hint: &str) -> Option<&'a str> {
     Some(&reveal.occurred_at)
 }
 
-/// Translations stay behind the reveal too.
-fn hint_view(hint: &Hint, revealed_at: Option<&str>) -> Value {
-    let mut view = object!({
-        "id": hint.id,
-        "penalty": hint.penalty,
-        "revealed": revealed_at.is_some(),
-    });
-    if let Some(at) = revealed_at {
-        view.insert("content".into(), hint.content.clone().into());
-        view.insert("revealedAt".into(), at.into());
-        insert_some(&mut view, "i18n", hint.i18n.clone());
-    }
-    Value::Object(view)
-}
-
 /// The team after one action. Other runtimes' snapshot and points are kept as they are.
 fn outcome(
     context: &Context,
@@ -412,7 +397,7 @@ impl CloudFormationEngine {
             } => {
                 let hints = hints
                     .iter()
-                    .map(|hint| hint_view(hint, revealed_at(&events, &hint.id)));
+                    .map(|hint| hint.view(revealed_at(&events, &hint.id)));
                 let mut scoring = object!({
                     "kind": "flag",
                     "points": points,

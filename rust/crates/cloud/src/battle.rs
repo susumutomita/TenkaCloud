@@ -23,7 +23,7 @@ use tenkacloud_core::object;
 use url::Url;
 
 use crate::aws::SimulatorApi;
-use crate::http::{Request, within};
+use tenkacloud_https::http::{Request, within};
 
 /// A fixed service of `hello-world-battle`, as the Simulator's receipt names it.
 #[derive(Debug, PartialEq, Eq)]

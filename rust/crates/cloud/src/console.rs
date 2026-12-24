@@ -9,9 +9,9 @@ use tenkacloud_core::fail;
 use tenkacloud_core::js::parse_date;
 
 use crate::aws::SimulatorApi;
-use crate::http::{Request, within};
 use crate::sigv4::{Credentials, sign};
 use crate::validate::{self, made_of};
+use tenkacloud_https::http::{Request, within};
 
 const TIMEOUT_MS: u64 = 4000;
 const HANDOFF_LIFETIME_MS: i64 = 120_000;

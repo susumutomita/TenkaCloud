@@ -1,1 +1,33 @@
-//! See crate docs once ported.
+//! Docker Compose exercises.
+//!
+//! A problem's container owns the challenge and judges it; this crate owns everything around it:
+//! what a composition may contain, whose ports, networks and files it uses, and when it runs.
+
+mod budget;
+mod compatibility;
+mod compose;
+mod definition;
+mod engine;
+mod loopback;
+mod play;
+mod policy;
+mod ports;
+mod problem;
+mod relay;
+mod runtime_directory;
+mod terminal;
+#[cfg(test)]
+mod testing;
+mod unit;
+mod verify;
+mod workbench;
+
+pub use compose::DockerCli;
+pub use definition::docker_catalog;
+pub use engine::{DockerHosting, DockerHostingEngine};
+
+/// A fixed pattern, exercised by the tests of the module that declares it.
+#[expect(clippy::expect_used, reason = "every caller passes a constant")]
+fn pattern(source: &str) -> regex::Regex {
+    regex::Regex::new(source).expect("a valid pattern")
+}

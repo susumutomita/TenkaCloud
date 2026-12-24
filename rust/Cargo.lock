@@ -1691,8 +1691,10 @@ dependencies = [
  "tenkacloud-catalog",
  "tenkacloud-cloud",
  "tenkacloud-core",
+ "tenkacloud-docker",
  "tenkacloud-files",
  "tenkacloud-https",
+ "tenkacloud-network",
  "tenkacloud-sqlite",
  "tokio",
  "tokio-tungstenite",
@@ -1737,13 +1739,9 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "hmac",
- "http-body-util",
- "hyper",
- "hyper-util",
  "regex",
  "roxmltree",
  "rustix",
- "rustls",
  "serde",
  "serde_json",
  "sha2",
@@ -1754,8 +1752,6 @@ dependencies = [
  "tenkacloud-https",
  "tenkacloud-sqlite",
  "tokio",
- "tokio-rustls",
- "ureq",
  "url",
 ]
 
@@ -1787,9 +1783,24 @@ dependencies = [
 name = "tenkacloud-docker"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "futures-util",
+ "hmac",
+ "indexmap",
+ "regex",
+ "rustix",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
+ "tenkacloud-catalog",
  "tenkacloud-core",
+ "tenkacloud-files",
+ "tenkacloud-https",
+ "tenkacloud-network",
+ "tenkacloud-yaml",
+ "tokio",
+ "url",
 ]
 
 [[package]]
@@ -1807,10 +1818,18 @@ dependencies = [
 name = "tenkacloud-https"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "rustls",
  "rustls-native-certs",
+ "serde_json",
  "tenkacloud-core",
+ "tokio",
+ "tokio-rustls",
  "ureq",
+ "url",
 ]
 
 [[package]]

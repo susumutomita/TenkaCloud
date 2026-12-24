@@ -8,10 +8,10 @@ use std::rc::Rc;
 use async_trait::async_trait;
 use futures_util::future::LocalBoxFuture;
 use serde_json::{Value, json};
-use tenkacloud_cloud::http::{Request, Response, Transport};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::iso;
 use tenkacloud_core::platform::Platform;
+use tenkacloud_https::http::{Request, Response, Transport};
 
 pub const OPERATOR: &str = "999999999999";
 pub const ACCOUNT: &str = "000000000000";

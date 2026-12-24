@@ -6,12 +6,12 @@ mod support;
 use serde_json::{Value, json};
 use support::simulator::{COMMAND_ROLE, Simulator};
 use support::{Entrant, Stage, fault, platform, refusal, run};
-use tenkacloud_cloud::http::Response;
 use tenkacloud_core::engine::{ProbeOptions, RuntimeEngine};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::js::sha256_hex;
 use tenkacloud_core::model::{Job, JobStatus};
 use tenkacloud_core::uptime::uptime_generation;
+use tenkacloud_https::http::Response;
 
 const ID: &str = "hello-world-battle";
 const TEAMS: [&str; 2] = ["alpha", "beta"];

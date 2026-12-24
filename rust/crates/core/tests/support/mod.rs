@@ -12,7 +12,8 @@ use tenkacloud_core::api::{ApiRequest, ApiResponse, Query};
 use tenkacloud_core::db::SqlDatabase;
 use tenkacloud_core::domain::{HostSettings, HostingDomain, SurfaceGateway};
 use tenkacloud_core::engine::{
-    ContainerCost, Probe, ProbeOptions, ProbeResult, Retain, RuntimeEngine,
+    ContainerCost, NetworkRetention, NetworkState, Probe, ProbeOptions, ProbeResult, Retain,
+    RuntimeEngine,
 };
 use tenkacloud_core::error::{Fault, Result, refuse};
 use tenkacloud_core::model::{
@@ -61,6 +62,9 @@ pub struct FakeEngine {
     /// Operations that fail, as `start`, `stop`, `pause`, `resume` or `recover`.
     pub failing: RefCell<HashSet<String>>,
     pub on_demand: Cell<bool>,
+    /// The ledger, in which a lifecycle call that is given a `route` stores it.
+    pub ledger: RefCell<Option<Rc<dyn NetworkState>>>,
+    pub route: RefCell<Option<String>>,
 }
 
 impl FakeEngine {
@@ -75,6 +79,14 @@ impl FakeEngine {
         self.calls
             .borrow_mut()
             .push(format!("{operation} {}", job.problem_id));
+        if let (Some(ledger), Some(route)) = (&*self.ledger.borrow(), &*self.route.borrow()) {
+            ledger.retain(&[NetworkRetention {
+                job_id: job.job_id.clone(),
+                unit: format!("{route}-{operation}"),
+                status: None,
+                error: None,
+            }])?;
+        }
         if self.failing.borrow().contains(operation) {
             return Err(Fault::internal(format!("{operation} failed")));
         }
@@ -109,6 +121,10 @@ fn result(context: &Context, events: Vec<ScoreEvent>, body: Value) -> EngineResu
 impl RuntimeEngine for FakeEngine {
     fn catalog(&self) -> Rc<Vec<Problem>> {
         Rc::clone(&self.problems.borrow())
+    }
+    fn bind_network_state(&self, state: Rc<dyn NetworkState>) -> Result<()> {
+        self.ledger.replace(Some(state));
+        Ok(())
     }
     fn supports_on_demand(&self) -> bool {
         self.on_demand.get()

@@ -386,8 +386,8 @@ impl RuntimeEngine for CompetitionEngine {
         self.docker().workbench(job, action, body).await
     }
 
-    fn bind_network_state(&self, state: Rc<dyn NetworkState>) {
-        self.docker().bind_network_state(state);
+    fn bind_network_state(&self, state: Rc<dyn NetworkState>) -> Result<()> {
+        self.docker().bind_network_state(state)
     }
     fn internet_access_availability(&self) -> Option<Value> {
         self.docker().internet_access_availability()

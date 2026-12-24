@@ -249,6 +249,25 @@ fn one_environment_can_fail_be_retried_stopped_and_restarted() {
         f.host.drain().await?;
         assert_eq!(f.calls(), ["pause alpha", "resume alpha"]);
         assert_eq!(f.statuses(&event)?["COMPLETE"], 1);
+
+        // What the engine stored while it worked outlives the operation, whatever its outcome.
+        f.engine.route.replace(Some("routed".into()));
+        for (operation, fails) in [("stop", false), ("restart", false), ("restart", true)] {
+            if fails {
+                f.engine.failing.borrow_mut().insert("resume".into());
+                f.engine.route.replace(Some("failed".into()));
+            }
+            f.admin("POST", &format!("{path}/{operation}"), None)
+                .await?;
+            f.host.drain().await?;
+            let unit = f.store.job(&job.job_id)?.unit;
+            let expected = match (operation, fails) {
+                ("stop", _) => "routed-pause",
+                (_, false) => "routed-resume",
+                _ => "failed-resume",
+            };
+            assert_eq!(unit.as_deref(), Some(expected));
+        }
         Ok(())
     });
 }

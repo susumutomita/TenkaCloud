@@ -14,7 +14,6 @@ use serde_json::{Value, json};
 use support::simulator::{ACCOUNT, DEPLOY_ROLE, JOB_TAG, REGION, Simulator, TOKEN};
 use support::{START, TestPlatform, authority, fault, platform, refusal, run, snapshot};
 use tempfile::TempDir;
-use tenkacloud_cloud::http::{Request, Response, Transport};
 use tenkacloud_cloud::{
     CloudFormationEngine, ConnectParts, SimulatorHosting, SimulatorSettings, SimulatorToken,
 };
@@ -24,6 +23,7 @@ use tenkacloud_core::engine::{
 };
 use tenkacloud_core::error::Result;
 use tenkacloud_core::model::{AwsTarget, Job, Problem, SimulatorAuthority, Team};
+use tenkacloud_https::http::{Request, Response, Transport};
 
 const ID: &str = "hello-world-battle";
 const NAMES: [&str; 2] = ["alpha", "beta"];

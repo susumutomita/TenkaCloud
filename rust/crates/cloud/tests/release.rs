@@ -16,10 +16,10 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use support::{fault, platform, run};
 use tempfile::TempDir;
-use tenkacloud_cloud::http::{Request, Response, Transport};
 use tenkacloud_cloud::{Installer, Notice, Notify, ReleaseLimits};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::sha256_hex;
+use tenkacloud_https::http::{Request, Response, Transport};
 use tokio::sync::mpsc;
 
 const REPOSITORY: &str = "https://github.com/susumutomita/TenkaCloudSimulator";

@@ -11,9 +11,9 @@ use std::rc::Rc;
 use support::simulator::{ACCOUNT, OPERATOR, REGION, Simulator, TOKEN, failure};
 use support::{Stage, TestPlatform, fault, platform, run, settings};
 use tempfile::TempDir;
-use tenkacloud_cloud::http::{Response, Transport};
 use tenkacloud_cloud::{ConnectParts, SimulatorHosting};
 use tenkacloud_core::error::Result;
+use tenkacloud_https::http::{Response, Transport};
 
 struct Installation {
     platform: Rc<TestPlatform>,

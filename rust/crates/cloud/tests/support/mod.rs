@@ -16,7 +16,6 @@ use futures_util::future::LocalBoxFuture;
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 use tenkacloud_catalog::{GitRevision, Revision, Snapshot};
-use tenkacloud_cloud::http::Transport;
 use tenkacloud_cloud::{
     CloudFormationEngine, ConnectParts, SimulatorHosting, SimulatorSettings, SimulatorToken,
 };
@@ -29,6 +28,7 @@ use tenkacloud_core::model::{Context, Job, SimulatorAuthority, Team};
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::store::HostStore;
 use tenkacloud_files::persistent_key;
+use tenkacloud_https::http::Transport;
 use tenkacloud_sqlite::LocalDatabase;
 
 use simulator::{ACCOUNT, REGION, Simulator, TOKEN};

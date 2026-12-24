@@ -3,31 +3,32 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use async_trait::async_trait;
-use serde_json::{Map, Value};
 use tenkacloud_catalog::{CatalogStore, import_catalog};
-use tenkacloud_cloud::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_cloud::{
     ConnectParts, Installer, Notice, Notify, PublicProbe, Session, SimulatorHosting,
     SimulatorSettings, Stop, load_connections,
 };
 use tenkacloud_core::battle::HostPlugin;
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts, PluginLoader};
-use tenkacloud_core::engine::{Retain, RuntimeEngine};
+use tenkacloud_core::engine::RuntimeEngine;
 use tenkacloud_core::error::{Result, refuse};
 use tenkacloud_core::fail;
-use tenkacloud_core::model::{Context, EngineResult, Job, Problem};
+use tenkacloud_core::model::{Job, Problem};
 use tenkacloud_core::platform::Platform;
+use tenkacloud_core::ports::gateway_offset;
 use tenkacloud_core::store::HostStore;
 use tenkacloud_core::submission::submission_catalog;
+use tenkacloud_docker::{DockerCli, DockerHosting, DockerHostingEngine, docker_catalog};
 use tenkacloud_files::io_fault;
+use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
+use tenkacloud_network::{NetworkGuard, VpnIngress, load_vpn_plan};
 
 use crate::assets::Assets;
 use crate::local::{KeyDisplay, Lifecycle, manage};
-use crate::options::{Options, SimulatorChoice};
+use crate::options::{Options, SimulatorChoice, assert_listener_ports};
 use crate::output::{say, warn};
 use crate::platform::LocalPlatform;
-use crate::server::{HostParts, LocalHost, Runtimes, ServerSettings};
+use crate::server::{self, HostParts, LocalHost, Runtimes, ServerSettings};
 
 /// What the executable brings, and where this user's state lives.
 pub struct Installation {
@@ -161,24 +162,32 @@ impl Application<'_> {
             return Ok(());
         }
         let options = self.options;
+        let docker = Docker::find(options).await?;
+        if let Some(reason) = docker.unavailable {
+            warn(reason);
+        }
+        let (hostname, participant_port) = match &docker.vpn {
+            Some(vpn) => vpn_listener(options, vpn)?,
+            None => (options.hostname.clone(), options.participant_port),
+        };
         let settings = ServerSettings {
             data_directory: options.data_directory.clone(),
-            hostname: options.hostname.clone(),
+            hostname,
             admin_port: options.admin_port,
-            participant_port: options.participant_port,
+            participant_port,
             gateway_ports: options.gateway_ports,
             public: options.public.clone(),
             console_appliance: options.console_appliance.clone(),
             container_limits: options.container_limits,
-            vpn: None,
+            vpn: docker.vpn.clone().map(|vpn| Rc::new(vpn) as _),
         };
         let parts = HostParts {
             files: Rc::clone(&self.assets.web),
             platform: Rc::clone(&self.platform),
         };
-        let host = LocalHost::start(settings, parts, |_, store| {
+        let host = LocalHost::start(settings, parts, |directory, store| {
             Ok(Runtimes {
-                engine: self.engine(simulators.as_ref(), store)?,
+                engine: self.engine(directory, docker, simulators.as_ref(), store)?,
                 account_connection: simulators
                     .as_ref()
                     .map(SimulatorHosting::account_connection),
@@ -193,6 +202,8 @@ impl Application<'_> {
 
     fn engine(
         &self,
+        directory: &Path,
+        docker: Docker,
         simulators: Option<&SimulatorHosting>,
         store: &Rc<HostStore>,
     ) -> Result<Rc<dyn RuntimeEngine>> {
@@ -209,14 +220,23 @@ impl Application<'_> {
             )?,
             None => Vec::new(),
         };
+        let mut warnings = vec![NOT_PORTED.to_owned()];
+        warnings.extend(docker.unavailable.map(str::to_owned));
+        let offers_docker = docker.offered(self.options);
+        let problems = if offers_docker {
+            docker_catalog(&catalogs)?
+        } else {
+            Vec::new()
+        };
+        let docker = docker.engine(self.options, problems, directory, &self.platform)?;
         let engine = CompetitionEngine::new(CompetitionParts {
-            docker: Rc::new(NotPorted),
-            offers_docker: false,
+            docker: Rc::new(docker),
+            offers_docker,
             cloud: cloud.map(|cloud| Rc::new(cloud) as Rc<dyn RuntimeEngine>),
             battles: Vec::new(),
             plugins: Rc::new(NotPorted),
             submissions,
-            warnings: vec![NOT_PORTED.into()],
+            warnings,
         })?;
         Ok(Rc::new(engine))
     }
@@ -313,47 +333,104 @@ fn display_organizer_key(host: &LocalHost) -> Result<()> {
     }
 }
 
-const NOT_PORTED: &str = "Docker and coordination exercises are not available in this build yet.";
+/// The container exercises' connections to this machine.
+struct Docker {
+    cli: DockerCli,
+    guard: Rc<NetworkGuard>,
+    vpn: Option<VpnIngress>,
+    /// Why no container exercise can be offered.
+    unavailable: Option<&'static str>,
+}
 
-/// Refuses the runtimes this build does not have, instead of pretending to run them.
+impl Docker {
+    async fn find(options: &Options) -> Result<Self> {
+        let guard = Rc::new(NetworkGuard::native()?);
+        let vpn = options.vpn_peer_path.as_deref().map(|path| -> Result<_> {
+            let plan = load_vpn_plan(path)?;
+            Ok(VpnIngress::native(plan, Rc::clone(&guard)))
+        });
+        let cli = DockerCli::native();
+        // A public host cannot reach the loopback that Docker publishes on, so it never asks.
+        let unavailable = match options.public {
+            Some(_) => None,
+            None => cli.unavailable_reason().await,
+        };
+        Ok(Self {
+            vpn: vpn.transpose()?,
+            cli,
+            guard,
+            unavailable,
+        })
+    }
+
+    fn offered(&self, options: &Options) -> bool {
+        options.public.is_none() && self.unavailable.is_none()
+    }
+
+    /// Listener exposure requires isolation unless `--unsafe-docker-lan` opts out; it never
+    /// enables changes of the host's firewall by itself.
+    fn engine(
+        self,
+        options: &Options,
+        problems: Vec<Problem>,
+        directory: &Path,
+        platform: &Rc<dyn Platform>,
+    ) -> Result<DockerHostingEngine> {
+        let hosting = DockerHosting {
+            problems,
+            data: directory.to_owned(),
+            network_pool: options.docker_network_pool.clone(),
+            competition_network: options.competition_network,
+        };
+        let platform = Rc::clone(platform);
+        let engine = DockerHostingEngine::new(hosting, self.cli, self.guard, platform);
+        if options.public.is_none() && options.hostname != "127.0.0.1" {
+            engine.require_network_isolation()?;
+            if options.unsafe_docker_lan {
+                engine.allow_unisolated_docker_lan()?;
+            }
+        }
+        if let Some(vpn) = self.vpn {
+            let gateways = options.gateway_ports;
+            let port = move |job: &Job| gateways.port(gateway_offset(job));
+            engine.bind_vpn_ingress(vpn, Some(Box::new(port)))?;
+        }
+        Ok(engine)
+    }
+}
+
+impl server::VpnIngress for VpnIngress {
+    fn listener(&self) -> (String, u16) {
+        (
+            self.plan().server_ipv4.clone(),
+            self.plan().participant_port,
+        )
+    }
+    fn seal(&self) -> Result<()> {
+        Self::seal(self)
+    }
+}
+
+/// The root-owned VPN registration owns the participant listener's address and port.
+fn vpn_listener(options: &Options, vpn: &VpnIngress) -> Result<(String, u16)> {
+    let (hostname, port) = server::VpnIngress::listener(vpn);
+    let appliance = options.console_appliance.as_ref();
+    assert_listener_ports(
+        options.admin_port,
+        Some(port),
+        options.gateway_ports,
+        appliance.map(|appliance| appliance.web_port),
+    )?;
+    Ok((hostname, port))
+}
+
+const NOT_PORTED: &str = "Coordination exercises are not available in this build yet.";
+
+/// Refuses the exercises this build does not have, instead of pretending to run them.
 struct NotPorted;
 
 impl PluginLoader for NotPorted {
     fn load(&self, _: &str) -> Result<Rc<dyn HostPlugin>> {
-        Err(refuse(503, NOT_PORTED))
-    }
-}
-
-#[async_trait(?Send)]
-impl RuntimeEngine for NotPorted {
-    fn catalog(&self) -> Rc<Vec<Problem>> {
-        Rc::default()
-    }
-    async fn start(&self, _: &Job, _: Retain<'_>) -> Result<()> {
-        Err(refuse(503, NOT_PORTED))
-    }
-    async fn recover(&self, _: &Job) -> Result<()> {
-        Err(refuse(503, NOT_PORTED))
-    }
-    async fn stop(&self, _: &Job) -> Result<()> {
-        Err(refuse(503, NOT_PORTED))
-    }
-    async fn pause(&self, _: &Job) -> Result<()> {
-        Err(refuse(503, NOT_PORTED))
-    }
-    async fn resume(&self, _: &Job) -> Result<()> {
-        Err(refuse(503, NOT_PORTED))
-    }
-    async fn view(&self, _: &Context) -> Result<Map<String, Value>> {
-        Ok(Map::new())
-    }
-    async fn submit(&self, _: &Context, _: &Map<String, Value>) -> Result<EngineResult> {
-        Err(refuse(503, NOT_PORTED))
-    }
-    async fn hint(&self, _: &Context, _: &str, _: &str) -> Result<EngineResult> {
-        Err(refuse(503, NOT_PORTED))
-    }
-    fn surface(&self, _: &Job) -> Result<String> {
         Err(refuse(503, NOT_PORTED))
     }
 }

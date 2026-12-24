@@ -15,12 +15,12 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use support::{fault, platform, run};
 use tempfile::TempDir;
-use tenkacloud_cloud::http::{Request, Response, Transport};
 use tenkacloud_cloud::{
     Exit, Installer, Launch, ManagedSimulator, Notice, Notify, Session, SimulatorToken, Stop,
 };
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::platform::Platform;
+use tenkacloud_https::http::{Request, Response, Transport};
 use tokio::time::sleep;
 
 const READY: &str = r#"printf 'AWS simulation endpoint http://127.0.0.1:43210\n'"#;

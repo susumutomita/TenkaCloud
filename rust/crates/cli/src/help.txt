@@ -4,6 +4,7 @@ Usage: tenkacloud [start] [options]
        tenkacloud down   [--data <directory>]   Stop the host and its environments; keep their data
        tenkacloud reset  [--data <directory>]   Issue a new organizer key in this terminal; revoke organizer sessions
        tenkacloud mcp                           Participant tools for an MCP client over standard input and output
+       tenkacloud vpn-seal --config <root-owned-json>  Close the VPN ingress; the boot service runs it before WireGuard starts
        tenkacloud help | version
 
 Without --data, state is kept in $TENKACLOUD_HOME, or in this user's data directory.

@@ -349,6 +349,37 @@ fn content_start(text: &str, start: usize, end: usize) -> Result<usize> {
     }
 }
 
+/// The length of a scalar without the space and comment the parser counts as part of it.
+fn scalar_length(text: &str, style: Style) -> usize {
+    let bytes = text.as_bytes();
+    let mut at = 1;
+    match style {
+        Style::DoubleQuoted => {
+            while bytes.get(at).is_some_and(|byte| *byte != b'"') {
+                at += if bytes[at] == b'\\' { 2 } else { 1 };
+            }
+            (at + 1).min(text.len())
+        }
+        Style::SingleQuoted => {
+            while bytes.get(at) != Some(&b'\'') || bytes.get(at + 1) == Some(&b'\'') {
+                if at >= bytes.len() {
+                    return bytes.len();
+                }
+                at += if bytes[at] == b'\'' { 2 } else { 1 };
+            }
+            at + 1
+        }
+        Style::Plain => {
+            let comment = text
+                .match_indices('#')
+                .map(|(at, _)| at)
+                .find(|at| text[..*at].ends_with(char::is_whitespace));
+            text[..comment.unwrap_or(text.len())].trim_end().len()
+        }
+        Style::Block => text.len(),
+    }
+}
+
 /// Parses one YAML 1.2 document. Anything a reviewed Compose file has no use for is refused:
 /// directives, several documents, custom tags, duplicate or non-scalar keys and cyclic aliases.
 pub fn parse(text: &str) -> Result<Document> {
@@ -413,7 +444,8 @@ pub fn parse(text: &str) -> Result<Document> {
                 }
                 let value = scalar(&value, style, tag.as_deref())?;
                 builder.check_scalar_indent(&text[start..end])?;
-                let id = builder.add(NodeKind::Scalar { value, style }, anchor, (start, end));
+                let range = (start, start + scalar_length(&text[start..end], style));
+                let id = builder.add(NodeKind::Scalar { value, style }, anchor, range);
                 builder.place(id);
             }
             Event::SequenceStart(anchor, tag) => {

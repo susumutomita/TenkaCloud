@@ -142,22 +142,29 @@ impl Response {
             body: Body::Received(body),
         }
     }
-    pub async fn read(mut self, limit: usize) -> Result<Vec<u8>> {
+    /// The whole body, or `None` once it exceeds `limit` bytes.
+    pub async fn read_within(mut self, limit: usize) -> Result<Option<Vec<u8>>> {
         let mut result = Vec::new();
         while let Some(chunk) = self.chunk().await? {
             if result.len() + chunk.len() > limit {
-                fail!("Simulator response exceeded its size limit.");
+                return Ok(None);
             }
             result.extend_from_slice(&chunk);
         }
-        Ok(result)
+        Ok(Some(result))
+    }
+    pub async fn read(self, limit: usize) -> Result<Vec<u8>> {
+        match self.read_within(limit).await? {
+            Some(body) => Ok(body),
+            None => fail!("The response exceeded its size limit."),
+        }
     }
     pub async fn json(self, limit: usize) -> Result<serde_json::Value> {
         Ok(serde_json::from_slice(&self.read(limit).await?)?)
     }
 }
 
-/// The seam between the AWS/Simulator protocols and the network.
+/// The seam between a protocol client and the network.
 #[async_trait(?Send)]
 pub trait Transport {
     async fn send(&self, request: Request) -> Result<Response>;
@@ -188,7 +195,7 @@ impl DirectTransport {
             return Ok(Arc::clone(tls));
         }
         let mut roots = RootCertStore::empty();
-        roots.add_parsable_certificates(tenkacloud_https::trusted_roots()?);
+        roots.add_parsable_certificates(crate::trusted_roots()?);
         let tls =
             ClientConfig::builder_with_provider(Arc::new(crypto::aws_lc_rs::default_provider()))
                 .with_safe_default_protocol_versions()
@@ -258,7 +265,7 @@ const CHUNK: usize = 64 * 1024;
 fn download(request: &Request, head: oneshot::Sender<Result<Response>>) {
     let failed = |error: &ureq::Error| Fault::internal(format!("Unable to connect: {error}"));
     let respond = || {
-        let config = tenkacloud_https::config()?
+        let config = crate::config()?
             .max_redirects(0)
             .http_status_as_error(false)
             .timeout_global(Some(ABANDONED))

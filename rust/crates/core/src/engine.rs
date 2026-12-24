@@ -402,7 +402,10 @@ pub trait RuntimeEngine {
         ))
     }
 
-    fn bind_network_state(&self, _state: Rc<dyn NetworkState>) {}
+    /// Refuses a ledger whose environments this host may not run.
+    fn bind_network_state(&self, _state: Rc<dyn NetworkState>) -> Result<()> {
+        Ok(())
+    }
     /// `{ available, reason? }`; `None` when this runtime has no isolated network adapter.
     fn internet_access_availability(&self) -> Option<Value> {
         None

@@ -5,7 +5,7 @@ use sha2::Sha256;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::{hex, iso, sha256_hex};
 
-use crate::http::{Request, host_header};
+use tenkacloud_https::http::{Request, host_header};
 
 /// Explicit credentials only; no profile, environment or metadata lookup exists in this crate.
 #[derive(Clone, PartialEq, Eq)]

@@ -1,5 +1,6 @@
 [package]
 name = "tenkacloud-docker"
+description = "Docker Compose exercises: their catalog, composition policy, lifecycle and scoring."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -9,6 +10,23 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
-tenkacloud-core.workspace = true
+async-trait.workspace = true
+futures-util.workspace = true
+hmac.workspace = true
+indexmap.workspace = true
+regex.workspace = true
+rustix = { workspace = true, features = ["fs", "process", "pty", "termios"] }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+tenkacloud-catalog.workspace = true
+tenkacloud-core.workspace = true
+tenkacloud-files.workspace = true
+tenkacloud-https.workspace = true
+tenkacloud-network.workspace = true
+tenkacloud-yaml.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

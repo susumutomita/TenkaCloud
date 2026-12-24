@@ -22,9 +22,9 @@ use tenkacloud_files::{
 use tokio::time::timeout;
 use url::{Host, Url};
 
-use crate::http::{Request, Response, Transport};
 use crate::notice::Notify;
 use crate::validate;
+use tenkacloud_https::http::{Request, Response, Transport};
 
 const REPOSITORY: &str = "https://github.com/susumutomita/TenkaCloudSimulator";
 const RELEASE_API: &str = "https://api.github.com/repos/susumutomita/TenkaCloudSimulator/releases";

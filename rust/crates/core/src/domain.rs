@@ -151,7 +151,7 @@ impl HostingDomain {
         engine.bind_network_state(Rc::new(NetworkLedger {
             store: Rc::clone(&store),
             retentions: Rc::clone(&retentions),
-        }));
+        }))?;
         Ok(Rc::new_cyclic(|this| Self {
             store,
             engine,

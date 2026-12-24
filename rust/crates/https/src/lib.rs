@@ -1,4 +1,7 @@
-//! Outbound HTTPS with verified certificates, honouring the user's proxy and trust store.
+//! Outbound HTTP. [`config`] is for HTTPS downloads through the user's proxy and trust store;
+//! [`http`] holds single exchanges with a local or directly reachable server.
+
+pub mod http;
 
 use std::env;
 use std::sync::Arc;

@@ -10,7 +10,7 @@ use tenkacloud_core::engine::{Probe, ProbeOptions, ProbeResult};
 use tokio::time::timeout;
 use url::{Host, Url};
 
-use crate::http::{DirectTransport, Request, within};
+use tenkacloud_https::http::{DirectTransport, Request, within};
 
 const TIMEOUT_MS: u64 = 8_000;
 
