@@ -363,16 +363,39 @@ describe("loadConfig", () => {
       return loadConfig(env);
     }
 
+    const TEMPLATE_URL =
+      "https://templates.s3.ap-northeast-1.amazonaws.com/competitor-bootstrap.yaml";
+
     it("should pass through string participantPortalUrl / competitorBootstrapTemplateUrl and isolation=silo", async () => {
       const config = await loadWithRuntime({
         participantPortalUrl: "https://portal.example.com",
-        competitorBootstrapTemplateUrl: "https://s3.example/bootstrap.yaml",
+        competitorBootstrapTemplateUrl: TEMPLATE_URL,
         isolation: "silo",
       });
       expect(config.participantPortalUrl).toBe("https://portal.example.com");
-      expect(config.competitorBootstrapTemplateUrl).toBe("https://s3.example/bootstrap.yaml");
+      expect(config.competitorBootstrapTemplateUrl).toBe(TEMPLATE_URL);
       expect(config.isolation).toBe("silo");
     });
+
+    it.each([
+      ["participantPortalUrl", "http://portal.example.com"],
+      // eslint-disable-next-line sonarjs/code-eval -- Rejected protocol fixture; never evaluated.
+      ["participantPortalUrl", "javascript:alert(1)"],
+      ["competitorBootstrapTemplateUrl", "https://evil.example.com/competitor-bootstrap.yaml"],
+      ["competitorBootstrapTemplateUrl", TEMPLATE_URL.replace("https:", "http:")],
+    ])("should reject the whole runtime-config when %s is %s", async (name, url) => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      // Production has no VITE_* fallback, so the rejection stops the boot instead of hiding it.
+      const config = await loadWithRuntime({
+        mode: "cloud-host",
+        supportedProblemIds: [],
+        [name]: url,
+      });
+      expect(config.mode).toBeUndefined();
+      expect(config.tenantId).toBe("dev-local");
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining(name), { [name]: url });
+    });
+
     it("does not fall back to another hosting mode for invalid explicit runtime mode", async () => {
       await expect(loadWithRuntime({ mode: "unsupported" })).rejects.toThrow(
         "Unsupported cloud hosting runtime mode",

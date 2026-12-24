@@ -7,6 +7,7 @@
  *
  *   - `isHttpsUrl(value)`: `https://` であることを確認 (= mixed content / MITM 防御)
  *   - `isCognitoDomain(value)`: `https://` かつ host が `.amazoncognito.com` 終端 (= Cognito Hosted UI ドメインの allowlist)
+ *   - `isS3TemplateUrl(value)`: `https://` かつ S3 の host (= CloudFormation の `TemplateURL` が受け付ける場所)
  *
  * 検証失敗時は false を返し、 caller を env-based dev fallback に倒す
  * (= production deploy では env が空なので throw に倒れ、 早期に検知できる)。
@@ -24,6 +25,18 @@ export function isCognitoDomain(value: string): boolean {
   try {
     const u = new URL(value);
     return u.protocol === "https:" && u.host.endsWith(".amazoncognito.com");
+  } catch {
+    return false;
+  }
+}
+
+/** `<bucket>.s3.<region>.amazonaws.com` か `s3.<region>.amazonaws.com/<bucket>`。 */
+const S3_HOST = /^(?:[a-z0-9][a-z0-9.-]*\.)?s3[.-][a-z0-9-]+\.amazonaws\.com$/u;
+
+export function isS3TemplateUrl(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" && S3_HOST.test(u.host);
   } catch {
     return false;
   }

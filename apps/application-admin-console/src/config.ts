@@ -1,4 +1,4 @@
-import { isCognitoDomain, isHttpsUrl } from "@tenkacloud/auth-client";
+import { isCognitoDomain, isHttpsUrl, isS3TemplateUrl } from "@tenkacloud/auth-client";
 import { resolveFeatureFlags } from "@tenkacloud/web-kit";
 import { type AppFeatures, FEATURE_REGISTRY } from "./features";
 import { LOCAL_HOST_BUILD } from "./local-host-build";
@@ -146,8 +146,28 @@ function cloudEventLimits(value: unknown): EventLimits | undefined {
   return { maxTeams: limits.maxTeams, maxProblems: limits.maxProblems };
 }
 
-// Issue #871 / #1246: runtime-config.json URL validators (isHttpsUrl / isCognitoDomain) are
-// imported from @tenkacloud/auth-client to keep the allowlist identical across admin SPAs.
+// Issue #871 / #1246: runtime-config.json URL validators (isHttpsUrl / isCognitoDomain /
+// isS3TemplateUrl) are imported from @tenkacloud/auth-client to keep the allowlist identical
+// across admin SPAs.
+
+/**
+ * Issue #3530: the optional URLs reach other people. Organizers send the portal URL with team login
+ * keys, and competitors create an IAM role from the template. A tampered one rejects the file, as
+ * `apiUrl` does: dropping only that field would hide the tampering. Absent and non-string stay
+ * unset.
+ */
+function configuredUrl(
+  name: "participantPortalUrl" | "competitorBootstrapTemplateUrl",
+  value: unknown,
+  allowed: (value: string) => boolean,
+): { readonly rejected: boolean; readonly url?: string } {
+  if (typeof value !== "string" || value === "") return { rejected: false };
+  if (allowed(value)) return { rejected: false, url: value };
+  console.error(`[config] runtime-config.json ${name} failed validation, rejecting`, {
+    [name]: value,
+  });
+  return { rejected: true };
+}
 
 function cloudRuntimeCapabilities(data: Partial<RuntimeConfig>) {
   if (data.mode !== undefined && data.mode !== "cloud-host")
@@ -206,6 +226,13 @@ async function fetchRuntimeConfig(): Promise<RuntimeConfig | null> {
       });
       return null;
     }
+    const portal = configuredUrl("participantPortalUrl", data.participantPortalUrl, isHttpsUrl);
+    const template = configuredUrl(
+      "competitorBootstrapTemplateUrl",
+      data.competitorBootstrapTemplateUrl,
+      isS3TemplateUrl,
+    );
+    if (portal.rejected || template.rejected) return null;
     return {
       ...cloudRuntimeCapabilities(data),
       eventLimits: cloudEventLimits(data.eventLimits),
@@ -214,12 +241,8 @@ async function fetchRuntimeConfig(): Promise<RuntimeConfig | null> {
       tenantId: data.tenantId,
       tenantName: data.tenantName,
       apiUrl: data.apiUrl,
-      participantPortalUrl:
-        typeof data.participantPortalUrl === "string" ? data.participantPortalUrl : undefined,
-      competitorBootstrapTemplateUrl:
-        typeof data.competitorBootstrapTemplateUrl === "string"
-          ? data.competitorBootstrapTemplateUrl
-          : undefined,
+      participantPortalUrl: portal.url,
+      competitorBootstrapTemplateUrl: template.url,
       competitorRoleName: configuredCompetitorRole(data.competitorRoleName),
       isolation: data.isolation === "silo" ? "silo" : "pooled",
       // Issue #1340 Phase 2: SAML 未設定 stack も無音で動かすため空 object fallback。

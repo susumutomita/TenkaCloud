@@ -10,7 +10,7 @@
  *   - Storage hygiene: `purgeLegacyTokenStorage` evicts pre-upgrade persisted tokens
  *   - Token shape: `TokenSet` is held in memory by the caller and never persisted
  *   - Config contract: `CognitoOAuthConfig` (subset of each SPA's `AppConfig`)
- *   - runtime-config.json URL validators: `isHttpsUrl`, `isCognitoDomain` (Issue #871 reuse)
+ *   - runtime-config.json URL validators: `isHttpsUrl`, `isCognitoDomain`, `isS3TemplateUrl` (Issue #871 reuse)
  *
  * Browser-only (relies on `sessionStorage` for PKCE transients, `window.location`,
  * `crypto.subtle`). Bearer tokens are returned to the caller, not stored here.
@@ -27,4 +27,4 @@ export {
   type TokenSet,
 } from "./cognito";
 export { deriveChallenge, generateVerifier } from "./pkce";
-export { isCognitoDomain, isHttpsUrl } from "./runtime-config";
+export { isCognitoDomain, isHttpsUrl, isS3TemplateUrl } from "./runtime-config";
