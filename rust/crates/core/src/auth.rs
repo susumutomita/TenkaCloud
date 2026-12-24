@@ -1,0 +1,198 @@
+//! Issued credentials: the organizer session, the participant portal's short-lived bearer, and
+//! the per-key queue that protects read/verify/write across asynchronous verifiers.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::future::Future;
+use std::rc::Rc;
+
+use aes_gcm::aead::{Aead, KeyInit, Payload};
+use aes_gcm::{Aes256Gcm, Nonce};
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use hkdf::Hkdf;
+use hmac::{Hmac, Mac};
+use serde_json::{Map, Value, json};
+use sha2::Sha256;
+
+use crate::error::{Fault, Result};
+use crate::platform::{Platform, random_token};
+use crate::store::HostStore;
+
+const ORGANIZER_SESSION_MS: i64 = 8 * 60 * 60 * 1000;
+
+/// Membership in the store is the authority; the browser's copy of the claims is display only.
+pub fn issue_organizer_session(
+    store: &HostStore,
+    platform: &dyn Platform,
+    master_key: &str,
+    now: i64,
+    key_version: i64,
+) -> Result<Map<String, Value>> {
+    let expires_at = now + ORGANIZER_SESSION_MS;
+    let encode = |value: Value| URL_SAFE_NO_PAD.encode(value.to_string());
+    let payload = format!(
+        "{}.{}",
+        encode(json!({ "alg": "HS256", "typ": "JWT" })),
+        encode(json!({
+            "sub": "local-host",
+            "jti": random_token(platform),
+            "iss": "tenkacloud-local-host",
+            "aud": "host-console",
+            "custom:userRole": "TenantAdmin",
+            "custom:organizerRole": "Admin",
+            "custom:tenantId": "local-host",
+            "custom:tenantName": "Local competition",
+            "iat": now.div_euclid(1000),
+            "exp": expires_at.div_euclid(1000),
+        }))
+    );
+    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(master_key.as_bytes())
+        .map_err(|error| Fault::internal(error.to_string()))?;
+    mac.update(payload.as_bytes());
+    let token = format!(
+        "{payload}.{}",
+        URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
+    );
+    let refresh = random_token(platform);
+    store.add_session(&token, &refresh, expires_at, now, key_version)?;
+    Ok(crate::object!({
+        "idToken": token,
+        "accessToken": token,
+        "refreshToken": refresh,
+        "expiresAt": expires_at,
+    }))
+}
+
+/// Absolute lifetime. A session is never extended; the participant signs in again.
+pub const PORTAL_SESSION_TTL_MS: i64 = 12 * 60 * 60 * 1000;
+const PREFIX: &str = "tcps1.";
+/// Bound into both the derived key and every token, so another use of the secret cannot pass.
+const PURPOSE: &[u8] = b"TenkaCloud participant portal session v1";
+const NONCE_BYTES: usize = 12;
+const EXPIRY_BYTES: usize = 8;
+const FRAME_BYTES: usize = NONCE_BYTES + EXPIRY_BYTES + 16;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PortalSession {
+    Active {
+        login_key: String,
+    },
+    /// Authentic, but past its lifetime.
+    Expired,
+    Invalid,
+}
+
+/// Issue #3529: the token is stateless. The login key travels inside it, sealed under a key only
+/// the server holds, so rotating a team's key revokes every token issued for the old one.
+pub struct PortalSessionSealer {
+    cipher: Aes256Gcm,
+}
+
+/// Recognises the format only; it says nothing about authenticity.
+pub fn is_portal_session_token(value: &str) -> bool {
+    value.starts_with(PREFIX)
+}
+
+fn url_safe(value: &str) -> bool {
+    value
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+}
+
+impl PortalSessionSealer {
+    /// `secret` must carry at least 256 bits of entropy; the host checks its key file.
+    pub fn new(secret: &str) -> Result<Self> {
+        let mut key = [0_u8; 32];
+        Hkdf::<Sha256>::new(Some(b""), secret.as_bytes())
+            .expand(PURPOSE, &mut key)
+            .map_err(|error| Fault::internal(error.to_string()))?;
+        let cipher =
+            Aes256Gcm::new_from_slice(&key).map_err(|error| Fault::internal(error.to_string()))?;
+        Ok(Self { cipher })
+    }
+
+    pub fn seal(&self, platform: &dyn Platform, key: &str, now: i64) -> Result<(String, i64)> {
+        if !(1..=64).contains(&key.len()) || !url_safe(key) {
+            return Err(Fault::internal("Unsupported team login key format."));
+        }
+        let expires_at = now + PORTAL_SESSION_TTL_MS;
+        let mut nonce = [0_u8; NONCE_BYTES];
+        platform.random(&mut nonce);
+        let mut message = expires_at.to_be_bytes().to_vec();
+        message.extend_from_slice(key.as_bytes());
+        let sealed = self
+            .cipher
+            .encrypt(
+                Nonce::from_slice(&nonce),
+                Payload {
+                    msg: &message,
+                    aad: PURPOSE,
+                },
+            )
+            .map_err(|_| Fault::internal("Portal session could not be sealed."))?;
+        let mut frame = nonce.to_vec();
+        frame.extend_from_slice(&sealed);
+        Ok((
+            format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(frame)),
+            expires_at,
+        ))
+    }
+
+    pub fn open(&self, token: &str, now: i64) -> PortalSession {
+        self.open_frame(token, now)
+            .unwrap_or(PortalSession::Invalid)
+    }
+
+    fn open_frame(&self, token: &str, now: i64) -> Option<PortalSession> {
+        let encoded = token.strip_prefix(PREFIX)?;
+        if !(50..=134).contains(&encoded.len()) || !url_safe(encoded) {
+            return None;
+        }
+        // The strict decoder refuses nonzero trailing bits: only the spelling we issued passes.
+        let frame = URL_SAFE_NO_PAD.decode(encoded).ok()?;
+        if frame.len() <= FRAME_BYTES {
+            return None;
+        }
+        let (nonce, sealed) = frame.split_at(NONCE_BYTES);
+        let message = self
+            .cipher
+            .decrypt(
+                Nonce::from_slice(nonce),
+                Payload {
+                    msg: sealed,
+                    aad: PURPOSE,
+                },
+            )
+            .ok()?;
+        let (expiry, key) = message.split_at_checked(EXPIRY_BYTES)?;
+        let expires = u64::from_be_bytes(expiry.try_into().ok()?);
+        if expires <= u64::try_from(now).ok()? {
+            return Some(PortalSession::Expired);
+        }
+        Some(PortalSession::Active {
+            login_key: String::from_utf8(key.to_vec()).ok()?,
+        })
+    }
+}
+
+/// Operations of one key run one at a time, in arrival order; other keys are unaffected.
+#[derive(Default)]
+pub struct SerialQueue {
+    tails: RefCell<HashMap<String, Rc<tokio::sync::Mutex<()>>>>,
+}
+
+impl SerialQueue {
+    pub async fn run<T>(&self, key: &str, operation: impl Future<Output = T>) -> T {
+        let lock = Rc::clone(self.tails.borrow_mut().entry(key.to_owned()).or_default());
+        let result = {
+            let _turn = lock.lock().await;
+            operation.await
+        };
+        // This call and the map hold the last two references once nobody else is waiting.
+        if Rc::strong_count(&lock) == 2 {
+            self.tails.borrow_mut().remove(key);
+        }
+        result
+    }
+}

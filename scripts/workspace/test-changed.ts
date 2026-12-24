@@ -26,6 +26,7 @@ export const ROOT_SUITES = {
   authoring: "test:authoring",
   host: "test:host",
   keepItCold: "test:keep-it-cold",
+  rust: "test:rust",
 } as const;
 export type RootSuite = keyof typeof ROOT_SUITES;
 
@@ -48,6 +49,7 @@ const PATH_ROUTES: readonly (readonly [RegExp, Route])[] = [
   [/^(?:scripts\/(?:local-host|lib)|integrations)\//u, { kind: "suite", suite: "host" }],
   [/^scripts\/(?:problem-pack|onboarding)\//u, { kind: "suite", suite: "authoring" }],
   [/^examples\/keep-it-cold\//u, { kind: "suite", suite: "keepItCold" }],
+  [/^rust\//u, { kind: "suite", suite: "rust" }],
   [/^(?:scripts|docs|landing|release|\.github|\.vscode)\//u, { kind: "suite", suite: "scripts" }],
   [
     /^(?:[^/]+\.md|biome\.json|eslint\.config\.mjs|eslint-suppressions\.json|knip\.json|\.markdownlint-cli2\.jsonc|\.textlintrc|\.textlintignore|textlint-[a-z-]+\.json|\.jscpd\.json|codecov\.yml)$/u,

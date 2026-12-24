@@ -1,0 +1,33 @@
+[package]
+name = "tenkacloud-core"
+description = "Portable competition rules: no network, SQLite driver, process or system clock."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aes-gcm.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+hkdf.workspace = true
+hmac.workspace = true
+icu_collator = "2"
+icu_locale = "2"
+percent-encoding.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+url.workspace = true
+
+[dev-dependencies]
+tenkacloud-sqlite.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "time", "sync", "net"] }
+getrandom.workspace = true
+tempfile.workspace = true

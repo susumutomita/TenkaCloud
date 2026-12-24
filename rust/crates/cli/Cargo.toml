@@ -1,0 +1,12 @@
+[package]
+name = "tenkacloud"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tenkacloud-core.workspace = true

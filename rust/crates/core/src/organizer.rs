@@ -1,0 +1,1145 @@
+//! What the organizer console reads and changes: sessions, competitor accounts and events.
+
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use serde_json::{Map, Value, json};
+
+use crate::api::{ApiRequest, ApiResponse, Query};
+use crate::auth::issue_organizer_session;
+use crate::coordination::{assert_roster, truthy};
+use crate::divisions::{event_divisions, supports_divisions, team_division};
+use crate::domain::{EventWork, HostingDomain};
+use crate::engine::AccountConnection;
+use crate::error::{Result, refuse};
+use crate::js::{Num, insert_some, iso, parse_date, safe_integer};
+use crate::model::{
+    AwsTarget, CompetitorAccount, DefinitionKind, EventStatus, HostedEvent, Job, JobStatus,
+    Problem, Runtime, SimulatorAuthority, Team, authority_binding, authority_unavailable, object,
+    text,
+};
+use crate::platform::{identifier, random_token};
+use crate::ports::{MAX_EVENT_JOBS, MAX_JOBS, SLOT_STRIDE, gateway_offset};
+use crate::score::{projected_score, projected_timeline, public_entry};
+use crate::store::{OrganizerPermission, OrganizerPrincipal, competitor_account_key};
+use crate::{bail, fail};
+
+/// Existing bootstrap default; the form may propose a host-scoped name explicitly.
+const DEFAULT_COMPETITOR_ROLE: &str = "TenkaCloud-CompetitorDeploy-Role";
+const ACCOUNTS_PATH: &str = "/admin/competitor-accounts";
+const YEAR_SECONDS: i64 = 365 * 24 * 3600;
+
+fn aws_account(value: &str) -> bool {
+    value.len() == 12 && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+fn role_name(value: &str) -> bool {
+    (1..=64).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_+=,.@-".contains(&byte))
+}
+fn team_slug(value: &str) -> bool {
+    let edge = |byte: &u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
+    let bytes = value.as_bytes();
+    bytes.first().is_some_and(edge)
+        && bytes.last().is_some_and(edge)
+        && bytes.iter().all(|byte| edge(byte) || *byte == b'-')
+}
+
+/// The connection a request or stored record names; an ambiguous or unknown name is refused.
+fn select_connection(
+    connection: &Rc<dyn AccountConnection>,
+    binding: Option<&SimulatorAuthority>,
+) -> Result<Rc<dyn AccountConnection>> {
+    match (connection.selects_authority(), binding) {
+        (true, Some(binding)) => connection.select_authority(binding),
+        (false, None) => Ok(Rc::clone(connection)),
+        _ => Err(authority_unavailable()),
+    }
+}
+
+fn query_binding(query: &Query) -> Result<Option<SimulatorAuthority>> {
+    let (id, generation) = (query.get("authorityId"), query.get("generation"));
+    if id.is_none() && generation.is_none() {
+        return Ok(None);
+    }
+    let generation = generation.filter(|raw| {
+        !raw.starts_with('0') && !raw.is_empty() && raw.bytes().all(|byte| byte.is_ascii_digit())
+    });
+    let generation = generation.and_then(|raw| raw.parse::<i64>().ok());
+    if query.count("authorityId") != 1 || query.count("generation") != 1 || generation.is_none() {
+        return Err(authority_unavailable());
+    }
+    authority_binding(Some(
+        &json!({ "authorityId": id, "generation": generation }),
+    ))
+}
+
+/// How the organizer prepares an account for `cloud`; the ExternalId only when asked for.
+fn connection_setup(
+    host: Option<&Rc<dyn AccountConnection>>,
+    cloud: Option<&Rc<dyn AccountConnection>>,
+    disclose_external_id: bool,
+) -> Map<String, Value> {
+    let mut setup = Map::new();
+    let Some(cloud) = cloud else { return setup };
+    if let Some(authorities) = cloud.authorities() {
+        setup.insert("authorities".into(), json!(authorities));
+    } else if host.is_some_and(|host| host.authorities().is_some()) {
+        return setup;
+    } else if let Some(simulator) = cloud.simulator() {
+        setup.insert("simulator".into(), json!(simulator));
+    } else if disclose_external_id {
+        setup.insert("externalId".into(), cloud.external_id().into());
+    }
+    setup
+}
+
+fn json_map(value: &impl serde::Serialize) -> Result<Map<String, Value>> {
+    match serde_json::to_value(value)? {
+        Value::Object(map) => Ok(map),
+        _ => fail!("Expected a JSON object."),
+    }
+}
+
+/// Sessions and settings.
+impl HostingDomain {
+    pub(crate) fn organizer_login(&self, request: &ApiRequest) -> Result<Option<ApiResponse>> {
+        let body = match (request.method.as_str(), request.path.as_str()) {
+            ("GET", "/host/bootstrap-status") => json!({
+                "bootstrapCompleted": self.store.organizer_key_enabled()?,
+                "authMode": "host-key",
+            }),
+            ("POST", "/host/login") => {
+                let body = object(request.body.as_ref())?;
+                let key = body.get("key").and_then(Value::as_str).filter(|key| {
+                    body.len() == 1
+                        && key.len() == 43
+                        && key.bytes().all(|byte| {
+                            byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+                        })
+                });
+                let Some(key) = key else {
+                    bail!(401, "Invalid organizer key.")
+                };
+                self.store
+                    .transaction(|| {
+                        let version = self.store.verify_organizer_key(key)?;
+                        let key = &self.settings.master_key;
+                        issue_organizer_session(
+                            &self.store,
+                            &*self.platform,
+                            key,
+                            self.now(),
+                            version,
+                        )
+                    })
+                    .map(Value::Object)?
+            }
+            ("POST", "/host/logout") => {
+                // A revocation handle only revokes itself and works after its session expires.
+                let body = object(request.body.as_ref())?;
+                self.store
+                    .revoke_session(&text(body.get("refreshToken"), "refreshToken", 128)?)?;
+                json!({ "revoked": true })
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(ApiResponse::ok(body)))
+    }
+
+    pub(crate) async fn organizer_route(
+        &self,
+        request: &ApiRequest,
+        principal: OrganizerPrincipal,
+    ) -> Result<Option<ApiResponse>> {
+        if request.path.starts_with(ACCOUNTS_PATH) {
+            return self.account_route(request, principal).await.map(Some);
+        }
+        let body = match (request.method.as_str(), request.path.as_str()) {
+            ("GET", "/host/me") => json!({
+                "user": null,
+                "role": principal.role().as_str(),
+                "authMethod": principal.auth_method(),
+            }),
+            ("GET", "/feature-flags") => self.feature_flags()?,
+            ("PUT", "/feature-flags") => {
+                principal.require(OrganizerPermission::ManageConnections)?;
+                let body = object(request.body.as_ref())?;
+                if body.get("key").and_then(Value::as_str) != Some("challengePrerequisiteGate") {
+                    bail!(400, "Unknown feature flag.");
+                }
+                let Some(enabled) = body.get("enabled").and_then(Value::as_bool) else {
+                    bail!(400, "Flag enabled must be boolean.");
+                };
+                self.store.transaction(|| {
+                    self.store.set_prerequisite_gate(enabled)?;
+                    if enabled {
+                        self.capture_all_events()
+                    } else {
+                        Ok(())
+                    }
+                })?;
+                self.feature_flags()?
+            }
+            ("GET", "/host/catalog") => self.host_catalog()?,
+            ("GET", "/events") => {
+                let mut items = Vec::new();
+                for event in self.store.events()? {
+                    let event = self.current_event(&event.event_id)?;
+                    items.push(Value::Object(self.event_summary(&event)?));
+                }
+                json!({ "items": items })
+            }
+            ("POST", "/events") => {
+                principal.require(OrganizerPermission::RunEvents)?;
+                let created = self.create_event(object(request.body.as_ref())?)?;
+                return Ok(Some(ApiResponse::new(201, created)));
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(ApiResponse::ok(body)))
+    }
+
+    fn feature_flags(&self) -> Result<Value> {
+        Ok(json!({ "flags": { "challengePrerequisiteGate": self.store.prerequisite_gate()? } }))
+    }
+
+    fn host_catalog(&self) -> Result<Value> {
+        let mut items = Vec::new();
+        for problem in self.engine.catalog().iter() {
+            let mut item = crate::object!({
+                "problemId": problem.problem_id,
+                "name": problem.name,
+                "runtime": problem.runtime(),
+            });
+            if supports_divisions(problem)? {
+                item.insert("supportsDivisions".into(), true.into());
+            }
+            insert_some(&mut item, "content", problem.organizer_content.clone());
+            items.push(Value::Object(item));
+        }
+        let demand = self.engine.supports_on_demand();
+        Ok(json!({
+            "warnings": self.engine.catalog_warnings(),
+            "limits": {
+                "maxTeams": MAX_JOBS,
+                "maxEventJobs": if demand { MAX_EVENT_JOBS } else { MAX_JOBS },
+            },
+            "items": items,
+        }))
+    }
+}
+
+/// Competitor accounts.
+impl HostingDomain {
+    fn connection(&self) -> Result<&Rc<dyn AccountConnection>> {
+        self.settings.account_connection.as_ref().ok_or_else(|| {
+            refuse(
+                422,
+                "Start an explicitly configured simulator or cloud host to manage competitor accounts.",
+            )
+        })
+    }
+
+    async fn account_route(
+        &self,
+        request: &ApiRequest,
+        principal: OrganizerPrincipal,
+    ) -> Result<ApiResponse> {
+        let rest = &request.path[ACCOUNTS_PATH.len()..];
+        let host = self.settings.account_connection.as_ref();
+        if rest.is_empty() && request.method == "GET" {
+            let mut body = crate::object!({ "items": self.store.accounts()? });
+            body.extend(connection_setup(host, host, false));
+            return Ok(ApiResponse::ok(Value::Object(body)));
+        }
+        principal.require(OrganizerPermission::ManageConnections)?;
+        if rest.is_empty() && request.method == "POST" {
+            let account = self.register_account(object(request.body.as_ref())?)?;
+            let cloud =
+                select_connection(self.connection()?, account.simulator_authority.as_ref())?;
+            let mut body = json_map(&account)?;
+            body.extend(connection_setup(host, Some(&cloud), true));
+            body.insert(
+                "tenkaCloudAccountId".into(),
+                cloud.operator_account_id().into(),
+            );
+            return Ok(ApiResponse::new(201, Value::Object(body)));
+        }
+        if rest == "/bulk" && request.method == "POST" {
+            return self.register_accounts(object(request.body.as_ref())?);
+        }
+        let unknown = || refuse(404, "Unknown host endpoint.");
+        let rest = rest.strip_prefix('/').ok_or_else(unknown)?;
+        let (account_id, verifies) = match rest.split_once('/') {
+            None => (rest, false),
+            Some((account_id, "verify")) => (account_id, true),
+            Some(_) => return Err(unknown()),
+        };
+        if !aws_account(account_id) {
+            return Err(unknown());
+        }
+        let binding = query_binding(&request.query)?;
+        let binding = binding.as_ref();
+        if binding.is_some() || host.is_some_and(|host| host.selects_authority()) {
+            select_connection(self.connection()?, binding)?;
+        }
+        let key = format!("account:{}", competitor_account_key(account_id, binding)?);
+        let token = &request.token;
+        match (request.method.as_str(), verifies) {
+            ("POST", true) => {
+                self.serial(&key, self.verify_account(account_id, token, binding))
+                    .await
+            }
+            ("DELETE", false) => {
+                self.serial(&key, async {
+                    self.remove_account(account_id, token, binding)
+                })
+                .await
+            }
+            _ => Err(unknown()),
+        }
+    }
+
+    fn register_account(&self, body: &Map<String, Value>) -> Result<CompetitorAccount> {
+        let binding = authority_binding(body.get("simulatorAuthority"))?;
+        let connection = select_connection(self.connection()?, binding.as_ref())?;
+        let account_id = text(body.get("awsAccountId"), "awsAccountId", 12)?;
+        if !aws_account(&account_id) {
+            bail!(422, "Use a 12-digit AWS account ID.");
+        }
+        let simulator = connection.simulator();
+        if simulator
+            .as_ref()
+            .is_some_and(|simulator| simulator.aws_account_id != account_id)
+        {
+            bail!(
+                422,
+                "This simulator connection supports only its local competitor account."
+            );
+        }
+        if account_id == connection.operator_account_id() {
+            bail!(422, "The operator account cannot be a competitor account.");
+        }
+        let region = match body.get("region") {
+            None => connection.region().to_owned(),
+            region => text(region, "region", 32)?,
+        };
+        if region != connection.region() {
+            bail!(
+                422,
+                "This host deploys AWS problems in {}.",
+                connection.region()
+            );
+        }
+        let competitor_role_name = match body.get("competitorRoleName") {
+            None => simulator.map_or_else(
+                || DEFAULT_COMPETITOR_ROLE.to_owned(),
+                |simulator| simulator.bootstrap_role_name,
+            ),
+            role => text(role, "competitorRoleName", 64)?,
+        };
+        if !role_name(&competitor_role_name) {
+            bail!(422, "Invalid competitor IAM role name.");
+        }
+        let alias = match body.get("alias") {
+            None => None,
+            alias => Some(text(alias, "alias", 120)?),
+        };
+        let registered = self.store.accounts()?.iter().any(|account| {
+            account.aws_account_id == account_id && account.simulator_authority == binding
+        });
+        if registered {
+            bail!(409, "Competitor account is already registered.");
+        }
+        let now = iso(self.now());
+        let account = CompetitorAccount {
+            registration_id: binding
+                .as_ref()
+                .map(|_| identifier(&*self.platform, self.now())),
+            simulator_authority: binding,
+            aws_account_id: account_id,
+            region,
+            competitor_role_name,
+            alias,
+            verified: false,
+            verified_at: None,
+            created_at: now.clone(),
+            updated_at: now,
+            extra: Map::new(),
+        };
+        self.store
+            .transaction(|| self.store.put_account(&account))?;
+        Ok(account)
+    }
+
+    fn register_accounts(&self, body: &Map<String, Value>) -> Result<ApiResponse> {
+        let accounts = body.get("accounts").and_then(Value::as_array);
+        let Some(accounts) = accounts.filter(|entries| (1..=100).contains(&entries.len())) else {
+            bail!(400, "Choose 1–100 competitor accounts.");
+        };
+        let defaults = match body.get("defaults") {
+            None => Map::new(),
+            defaults => object(defaults)?.clone(),
+        };
+        let mut counts = [
+            ("created", 0),
+            ("duplicate", 0),
+            ("invalid", 0),
+            ("failed", 0),
+        ];
+        let mut results = Vec::with_capacity(accounts.len());
+        for value in accounts {
+            let mut result = Map::new();
+            let account_id = value
+                .get("awsAccountId")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            result.insert("awsAccountId".into(), account_id.into());
+            let registered = object(Some(value)).and_then(|entry| {
+                let mut merged = defaults.clone();
+                merged.extend(entry.clone());
+                self.register_account(&merged)
+            });
+            let outcome = match &registered {
+                Ok(_) => "created",
+                Err(error) if error.kind() == "simulator_authority_unavailable" => "invalid",
+                Err(error) if error.status() == 409 => "duplicate",
+                Err(error) if error.status() < 500 => "invalid",
+                Err(_) => "failed",
+            };
+            if let Ok(account) = &registered {
+                let authority = account.simulator_authority.as_ref().map(|each| json!(each));
+                insert_some(&mut result, "simulatorAuthority", authority);
+            }
+            result.insert("outcome".into(), outcome.into());
+            if let Err(error) = registered {
+                let message = error.host_error().map(|error| error.message.clone());
+                let message = message.unwrap_or_else(|| "Registration failed.".into());
+                result.insert("message".into(), message.into());
+            }
+            for (name, count) in &mut counts {
+                *count += i64::from(*name == outcome);
+            }
+            results.push(Value::Object(result));
+        }
+        let cloud = self.connection()?;
+        let created = counts[0].1 > 0;
+        let mut body = crate::object!({ "results": results });
+        body.extend(counts.map(|(name, count)| (name.to_owned(), count.into())));
+        body.extend(connection_setup(Some(cloud), Some(cloud), created));
+        body.insert(
+            "tenkaCloudAccountId".into(),
+            cloud.operator_account_id().into(),
+        );
+        Ok(ApiResponse::ok(Value::Object(body)))
+    }
+
+    async fn verify_account(
+        &self,
+        account_id: &str,
+        token: &str,
+        binding: Option<&SimulatorAuthority>,
+    ) -> Result<ApiResponse> {
+        let authorize = || {
+            self.store
+                .authenticate_admin(token, self.now())?
+                .require(OrganizerPermission::ManageConnections)
+        };
+        authorize()?;
+        let account = self.store.account(account_id, binding)?;
+        let cloud = select_connection(self.connection()?, binding)?;
+        let verified = cloud
+            .verify(&account.aws_account_id, &account.competitor_role_name)
+            .await;
+        // The registration, its session and its connection may have changed during the check.
+        authorize()?;
+        if !Rc::ptr_eq(&select_connection(self.connection()?, binding)?, &cloud)
+            || self.store.account(account_id, binding)? != account
+        {
+            return Err(authority_unavailable());
+        }
+        let at = iso(self.now());
+        let updated = CompetitorAccount {
+            verified: verified.is_ok(),
+            verified_at: verified.is_ok().then(|| at.clone()),
+            updated_at: at,
+            ..account
+        };
+        self.store
+            .transaction(|| self.store.put_account(&updated))?;
+        if verified.is_err() {
+            bail!(
+                422,
+                "Could not verify the competitor role. Check the account, role, ExternalId, and operator trust."
+            );
+        }
+        Ok(ApiResponse::ok(serde_json::to_value(updated)?))
+    }
+
+    fn remove_account(
+        &self,
+        account_id: &str,
+        token: &str,
+        binding: Option<&SimulatorAuthority>,
+    ) -> Result<ApiResponse> {
+        let principal = self.store.authenticate_admin(token, self.now())?;
+        principal.require(OrganizerPermission::ManageConnections)?;
+        self.store.account(account_id, binding)?;
+        if self.store.account_referenced(account_id, binding)? {
+            bail!(
+                409,
+                "Competitor account is assigned to an event or has resources awaiting cleanup."
+            );
+        }
+        self.store
+            .transaction(|| self.store.delete_account(account_id, binding))?;
+        Ok(ApiResponse::ok(json!({ "deleted": true })))
+    }
+
+    fn aws_target(&self, team: &Map<String, Value>, slug: &str) -> Result<AwsTarget> {
+        let account_id = team.get("awsAccountId").and_then(Value::as_str);
+        let Some(account_id) = account_id.filter(|id| aws_account(id)) else {
+            bail!(422, "Team {slug} needs a registered AWS account.");
+        };
+        if team.contains_key("awsRoleName") {
+            bail!(
+                422,
+                "Select a registered account; event requests cannot override its IAM role."
+            );
+        }
+        let binding = authority_binding(team.get("simulatorAuthority"))?;
+        let connection = select_connection(self.connection()?, binding.as_ref())?;
+        let region = connection.region();
+        if team
+            .get("region")
+            .is_some_and(|value| value.as_str() != Some(region))
+        {
+            bail!(422, "This host deploys AWS problems in {region}.");
+        }
+        let account = self.store.accounts()?.into_iter().find(|account| {
+            account.aws_account_id == account_id && account.simulator_authority == binding
+        });
+        let Some(account) = account else {
+            bail!(422, "Competitor account {account_id} is not registered.");
+        };
+        if !account.verified {
+            bail!(
+                422,
+                "Competitor account {account_id} must be verified before event creation."
+            );
+        }
+        if account.region != region {
+            bail!(
+                422,
+                "Competitor account {account_id} is registered in another region."
+            );
+        }
+        Ok(AwsTarget {
+            simulator_authority: account.simulator_authority,
+            account_id: account_id.to_owned(),
+            role_name: account.competitor_role_name,
+        })
+    }
+}
+
+fn insert_aws(view: &mut Map<String, Value>, team: &Team) {
+    if let Some(aws) = &team.aws {
+        view.insert("awsAccountId".into(), aws.account_id.clone().into());
+        let authority = aws
+            .simulator_authority
+            .as_ref()
+            .map(|authority| json!(authority));
+        insert_some(view, "simulatorAuthority", authority);
+    }
+}
+
+fn problem_entries(event: &HostedEvent) -> Value {
+    let entries = event.problems.iter().map(|problem| {
+        let mut entry =
+            crate::object!({ "problemId": problem.problem_id, "defaultRegion": "local" });
+        insert_some(&mut entry, "skillCatalog", problem.skill_catalog.clone());
+        Value::Object(entry)
+    });
+    entries.collect()
+}
+
+/// Events: creation and views.
+impl HostingDomain {
+    fn validate_scoring_authority(
+        &self,
+        authority: Option<&Value>,
+        problems: &[Problem],
+        gated: bool,
+    ) -> Result<()> {
+        if gated
+            && problems
+                .iter()
+                .any(|problem| problem.runtime() == Runtime::Submission)
+        {
+            bail!(
+                400,
+                "Submission-only competitions do not support progression gates."
+            );
+        }
+        let Some(authority) = authority else {
+            return Ok(());
+        };
+        if authority != "ctfd" {
+            bail!(400, "Invalid scoring authority.");
+        }
+        let mut supported = self.engine.supports_on_demand() && self.engine.supports_evaluate();
+        for problem in problems {
+            let definition: Value = serde_json::from_str(&problem.definition)?;
+            supported &= crate::model::definition_kind(&problem.definition)?
+                == DefinitionKind::Compose
+                && definition
+                    .pointer("/problem/scoring/kind")
+                    .is_some_and(|kind| kind == "verify");
+        }
+        if !supported {
+            bail!(
+                422,
+                "CTFd scoring requires single-verdict Docker exercises."
+            );
+        }
+        Ok(())
+    }
+
+    fn selected_problems(&self, body: &Map<String, Value>) -> Result<Vec<Problem>> {
+        let catalog = self.engine.catalog();
+        let requested = body.get("problems").and_then(Value::as_array);
+        let max = MAX_JOBS.max(catalog.len());
+        let Some(requested) = requested.filter(|all| (1..=max).contains(&all.len())) else {
+            bail!(400, "Choose at least one supported problem.");
+        };
+        requested
+            .iter()
+            .map(|value| {
+                let id = text(object(Some(value))?.get("problemId"), "problemId", 120)?;
+                let Some(problem) = catalog.iter().find(|problem| problem.problem_id == id) else {
+                    bail!(422, "Problem is not supported by local hosting: {id}");
+                };
+                Ok(Problem {
+                    organizer_content: None,
+                    ..problem.clone()
+                })
+            })
+            .collect()
+    }
+
+    fn create_event(&self, body: &Map<String, Value>) -> Result<Value> {
+        let name = text(body.get("name"), "name", 120)?;
+        let teams = body.get("teams").and_then(Value::as_array);
+        let Some(requested) = teams.filter(|teams| (1..=MAX_JOBS).contains(&teams.len())) else {
+            bail!(400, "Choose 1–40 teams.");
+        };
+        let problems = self.selected_problems(body)?;
+        let battles = problems
+            .iter()
+            .filter(|each| each.runtime() == Runtime::Coordination);
+        if battles.count() > 1 {
+            bail!(422, "Choose at most one coordination Battle per event.");
+        }
+        assert_roster(&problems, requested.len())?;
+        let distinct: HashSet<&String> = problems.iter().map(|each| &each.problem_id).collect();
+        if distinct.len() != problems.len() {
+            bail!(400, "Duplicate problem.");
+        }
+        let demand = self.engine.supports_on_demand();
+        let authority = body.get("scoringAuthority");
+        self.validate_scoring_authority(
+            authority,
+            &problems,
+            body.contains_key("progressionGate"),
+        )?;
+        let divisions = event_divisions(body.get("divisions"), &problems)?;
+        let max_jobs = if demand { MAX_EVENT_JOBS } else { MAX_JOBS };
+        if requested.len() * problems.len() > max_jobs {
+            if demand {
+                bail!(
+                    422,
+                    "Choose at most {MAX_EVENT_JOBS} team/problem entries per event."
+                );
+            }
+            bail!(
+                422,
+                "Local hosting supports at most 40 simultaneous team/problem environments."
+            );
+        }
+        let mut gateways = 0;
+        for problem in &problems {
+            gateways += usize::from(!demand && self.engine.requires_gateway(&problem.definition)?);
+        }
+        self.assert_gateway_capacity(requested.len() * gateways)?;
+        let now = self.now();
+        let event = HostedEvent {
+            event_id: identifier(&*self.platform, now),
+            name,
+            status: EventStatus::Draft,
+            created_at: iso(now),
+            updated_at: iso(now),
+            starts_at: None,
+            ends_at: None,
+            expires_at: now.div_euclid(1000) + YEAR_SECONDS,
+            scoring_locked: false,
+            scoring_locked_at: None,
+            coordination_paused_ms: None,
+            scoreboard_freeze_minutes: 0,
+            problems,
+            progression_gate: None,
+            container_mode: demand.then(|| "on-demand".to_owned()),
+            network_isolation_version: None,
+            scoring_authority: authority.map(|_| "ctfd".to_owned()),
+            divisions,
+            extra: Map::new(),
+        };
+        let teams = self.create_teams(&event, requested)?;
+        self.store.transaction(|| {
+            self.store.put_event(&event)?;
+            teams.iter().try_for_each(|team| self.store.put_team(team))
+        })?;
+        let mut view = self.event_summary(&event)?;
+        view.insert("problems".into(), problem_entries(&event));
+        let teams = teams.iter().map(|team| {
+            let mut view = crate::object!({
+                "teamId": team.team_id,
+                "internalSlug": team.internal_slug,
+                "teamLoginKey": team.login_key,
+            });
+            insert_some(
+                &mut view,
+                "division",
+                team.division.map(|division| json!(division)),
+            );
+            insert_some(&mut view, "agentKey", team.agent_key.clone());
+            insert_aws(&mut view, team);
+            Value::Object(view)
+        });
+        view.insert("teams".into(), teams.collect());
+        Ok(Value::Object(view))
+    }
+
+    fn create_teams(&self, event: &HostedEvent, requested: &[Value]) -> Result<Vec<Team>> {
+        let needs_aws = event
+            .problems
+            .iter()
+            .any(|p| p.runtime() == Runtime::Cloudformation);
+        let mut slugs = HashSet::new();
+        let mut teams = Vec::with_capacity(requested.len());
+        for value in requested {
+            let value = object(Some(value))?;
+            let slug = text(value.get("internalSlug"), "internalSlug", 40)?;
+            if !team_slug(&slug) {
+                bail!(
+                    400,
+                    "Use lowercase letters, digits and hyphens for team slugs."
+                );
+            }
+            let aws = if needs_aws {
+                Some(self.aws_target(value, &slug)?)
+            } else {
+                None
+            };
+            let (division, agent_key) = team_division(
+                value.get("division"),
+                event.divisions.is_some(),
+                &*self.platform,
+            )?;
+            slugs.insert(slug.clone());
+            teams.push(Team {
+                team_id: identifier(&*self.platform, self.now()),
+                event_id: event.event_id.clone(),
+                display_name: slug.clone(),
+                internal_slug: slug,
+                login_key: random_token(&*self.platform),
+                snapshot: None,
+                score: Num(0.0),
+                completed_problems: 0,
+                score_events: Vec::new(),
+                aws,
+                division,
+                agent_key,
+                extra: Map::new(),
+            });
+        }
+        if slugs.len() != teams.len() {
+            bail!(400, "Duplicate team slug.");
+        }
+        Ok(teams)
+    }
+
+    /// TEARDOWN retains event history; only runtime ownership proves cleanup is complete.
+    fn teardown_status(&self, event_id: &str) -> Result<&'static str> {
+        let jobs = self.store.event_jobs(event_id)?;
+        let busy = self.busy_jobs.borrow();
+        if self.busy_events.borrow().contains_key(event_id)
+            || jobs.iter().any(|job| busy.contains_key(&job.job_id))
+        {
+            return Ok("in_progress");
+        }
+        let removed = |job: &Job| {
+            job.status == JobStatus::Deleted && job.unit.is_none() && job.operation.is_none()
+        };
+        Ok(if jobs.iter().all(removed) {
+            "complete"
+        } else {
+            "incomplete"
+        })
+    }
+
+    fn event_summary(&self, event: &HostedEvent) -> Result<Map<String, Value>> {
+        // Problems hold whole pinned definitions; drop them before serializing, not after.
+        let mut view = json_map(&HostedEvent {
+            problems: Vec::new(),
+            ..event.clone()
+        })?;
+        view.remove("problems");
+        if event.status == EventStatus::Teardown {
+            view.insert(
+                "teardownStatus".into(),
+                self.teardown_status(&event.event_id)?.into(),
+            );
+        }
+        if !self.gate_config_valid(event)? {
+            view.remove("progressionGate");
+            view.insert(
+                "progressionGateError".into(),
+                "invalid_progression_gate".into(),
+            );
+        }
+        view.insert(
+            "teamCount".into(),
+            self.store.teams(&event.event_id)?.len().into(),
+        );
+        view.insert("problemCount".into(), event.problems.len().into());
+        Ok(view)
+    }
+
+    pub(crate) fn event_detail(&self, event: &HostedEvent, query: &Query) -> Result<Value> {
+        let teams = self.store.teams(&event.event_id)?;
+        let jobs = self.store.event_jobs(&event.event_id)?;
+        let mut detail = self.event_summary(event)?;
+        let mut views = Vec::with_capacity(teams.len());
+        for team in &teams {
+            let mut view = crate::object!({
+                "teamId": team.team_id,
+                "internalSlug": team.internal_slug,
+                "displayName": team.display_name,
+            });
+            insert_aws(&mut view, team);
+            if query.get("withTeamLoginKeys") == Some("true") {
+                view.insert("teamLoginKey".into(), team.login_key.clone().into());
+                insert_some(&mut view, "agentKey", team.agent_key.clone());
+            }
+            view.extend(self.division_organizer_view(event, team)?);
+            views.push(Value::Object(view));
+        }
+        detail.insert("teams".into(), views.into());
+        detail.insert("problems".into(), problem_entries(event));
+        let mut deployments = Map::new();
+        for problem in &event.problems {
+            let own = jobs
+                .iter()
+                .filter(|job| job.problem_id == problem.problem_id);
+            let views = own
+                .map(|job| self.deployment_view(job))
+                .collect::<Result<Value>>()?;
+            deployments.insert(problem.problem_id.clone(), views);
+        }
+        detail.insert("deploymentsByProblem".into(), Value::Object(deployments));
+        if query.get("withScoreEvents") == Some("true") {
+            let timelines = teams.iter().map(|team| score_timeline(event, team));
+            detail.insert(
+                "scoreEventsByTeam".into(),
+                timelines.collect::<Result<Value>>()?,
+            );
+        }
+        Ok(Value::Object(detail))
+    }
+
+    fn deployment_view(&self, job: &Job) -> Result<Value> {
+        let mut view = crate::object!({
+            "jobId": job.job_id,
+            "teamId": job.team_id,
+            "status": job.status,
+            "stopSupported": job.kind()? != DefinitionKind::Cloudformation,
+        });
+        let error = job.error.clone().filter(|error| !error.is_empty());
+        insert_some(&mut view, "error", error);
+        if job.status == JobStatus::Failed {
+            insert_some(
+                &mut view,
+                "diagnostic",
+                job.diagnostic.as_ref().map(|each| json!(each)),
+            );
+        }
+        insert_some(
+            &mut view,
+            "operation",
+            job.operation.map(|operation| json!(operation)),
+        );
+        // Display only: the gateway itself reports an out-of-range slot when it is opened.
+        if let Some(range) = self.settings.gateway_ports
+            && job.status != JobStatus::Deleted
+            && self.engine.requires_gateway(&job.definition)?
+        {
+            let offset = gateway_offset(job);
+            let slot = offset / SLOT_STRIDE;
+            if offset % SLOT_STRIDE == 0 && (1..=range.slots()).contains(&slot) {
+                view.insert("gatewayPort".into(), range.port(offset)?.into());
+            }
+        }
+        Ok(Value::Object(view))
+    }
+}
+
+/// One team's scoring history, oldest first, as the organizer's chart consumes it.
+fn score_timeline(event: &HostedEvent, team: &Team) -> Result<Value> {
+    let entries: Vec<_> = team.score_events.iter().rev().cloned().collect();
+    let timeline = projected_timeline(event, &entries)?;
+    let projected = projected_score(event, &entries)?;
+    let events = entries.iter().zip(timeline).map(|(entry, total)| {
+        let mut view = public_entry(entry);
+        view.insert("projectedTotal".into(), Num(total).into());
+        Value::Object(view)
+    });
+    Ok(json!({
+        "teamId": team.team_id,
+        "teamName": team.display_name,
+        "projectedTotal": Num(projected.total),
+        "projectedByProblem": projected.by_problem_json(),
+        "events": events.collect::<Vec<_>>(),
+    }))
+}
+
+/// The end a chosen match length sets. That end follows the host clock, so a match length
+/// accompanies only `startNow` alone.
+fn match_length_end(body: &Map<String, Value>, now: i64) -> Result<Option<String>> {
+    let starts_now = match body.get("startNow") {
+        None => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => bail!(400, "startNow must be true."),
+    };
+    if starts_now && body.contains_key("startsAt") {
+        bail!(400, "Choose startNow or startsAt, not both.");
+    }
+    let Some(minutes) = body.get("durationMinutes") else {
+        return Ok(None);
+    };
+    let Some(minutes) = safe_integer(minutes).filter(|minutes| (5..=240).contains(minutes)) else {
+        bail!(
+            400,
+            "The match length must be a whole number of minutes from 5 to 240."
+        );
+    };
+    if !starts_now {
+        bail!(400, "A match length can only be chosen when starting now.");
+    }
+    if body.contains_key("endsAt") {
+        bail!(400, "Choose a match length or an end time, not both.");
+    }
+    Ok(Some(iso(now + minutes * 60_000)))
+}
+
+fn timestamp(value: &Value) -> Result<String> {
+    let input = text(Some(value), "timestamp", 40)?;
+    let bytes = input.as_bytes();
+    let shape = |pattern: &[u8], at: &[u8]| {
+        pattern.len() == at.len()
+            && pattern
+                .iter()
+                .zip(at)
+                .all(|(expected, byte)| match expected {
+                    b'0' => byte.is_ascii_digit(),
+                    expected => expected == byte,
+                })
+    };
+    let dated = bytes.len() > 11 && shape(b"0000-00-00T", &bytes[..11]);
+    let zoned = bytes.ends_with(b"Z")
+        || bytes.len().checked_sub(6).is_some_and(|at| {
+            at >= 11 && (shape(b"+00:00", &bytes[at..]) || shape(b"-00:00", &bytes[at..]))
+        });
+    match parse_date(&input).filter(|_| dated && zoned) {
+        Some(at) => Ok(iso(at)),
+        None => Err(refuse(400, "An ISO timestamp with a timezone is required.")),
+    }
+}
+
+/// Events: the organizer's changes. Each runs inside one transaction under the event queue.
+impl HostingDomain {
+    pub(crate) fn schedule_event(
+        &self,
+        event: &mut HostedEvent,
+        body: &Map<String, Value>,
+    ) -> Result<Value> {
+        const KEYS: [&str; 5] = [
+            "startNow",
+            "startsAt",
+            "endsAt",
+            "durationMinutes",
+            "scoreboardFreezeMinutes",
+        ];
+        if event.status != EventStatus::Ready {
+            bail!(409, "Deploy the event before scheduling it.");
+        }
+        if body.keys().any(|key| !KEYS.contains(&key.as_str())) {
+            bail!(
+                422,
+                "Automatic deploy/teardown schedules are not supported locally."
+            );
+        }
+        // One clock reading: a 10-minute start must end exactly 10 minutes after it began.
+        let now = self.now();
+        let length_end = match_length_end(body, now)?;
+        assert_roster(&event.problems, self.store.teams(&event.event_id)?.len())?;
+        self.assert_match_schedule(event, body)?;
+        if truthy(body.get("startNow")) {
+            event.starts_at = Some(iso(now));
+        }
+        if let Some(starts) = body.get("startsAt") {
+            event.starts_at = Some(timestamp(starts)?);
+        }
+        if let Some(ends) = body.get("endsAt") {
+            event.ends_at = Some(timestamp(ends)?);
+        }
+        if length_end.is_some() {
+            event.ends_at = length_end;
+        }
+        if event
+            .starts()
+            .zip(event.ends())
+            .is_some_and(|(starts, ends)| ends <= starts)
+        {
+            bail!(400, "The end must be after the start.");
+        }
+        if let Some(minutes) = body.get("scoreboardFreezeMinutes") {
+            let minutes = safe_integer(minutes).filter(|minutes| (0..=180).contains(minutes));
+            let Some(minutes) = minutes else {
+                bail!(400, "Freeze minutes must be an integer from 0 to 180.");
+            };
+            event.scoreboard_freeze_minutes = minutes;
+        }
+        self.save_event(event)?;
+        let mut view = Map::new();
+        insert_some(&mut view, "startsAt", event.starts_at.clone());
+        insert_some(&mut view, "endsAt", event.ends_at.clone());
+        let jobs = self.store.event_jobs(&event.event_id)?.len();
+        view.insert("updatedDeployments".into(), jobs.into());
+        Ok(Value::Object(view))
+    }
+
+    pub(crate) fn end_event(&self, event: &mut HostedEvent) -> Result<Value> {
+        if !matches!(event.status, EventStatus::Ready | EventStatus::Ended) {
+            bail!(409, "Only a ready or ended event can end.");
+        }
+        // Fix one server cutoff before settling. Retries, including after a scheduled end, keep
+        // it, so pending scoring can settle without extending or reopening the match.
+        let running = event.status == EventStatus::Ready;
+        if running {
+            event.ends_at = Some(iso(self.now()));
+        }
+        self.tick_match(event, true)?;
+        if running {
+            event.status = EventStatus::Ended;
+            self.save_event(event)?;
+        }
+        let mut view = Map::new();
+        insert_some(&mut view, "endsAt", event.ends_at.clone());
+        let jobs = self.store.event_jobs(&event.event_id)?.len();
+        view.insert("updatedDeployments".into(), jobs.into());
+        Ok(Value::Object(view))
+    }
+
+    pub(crate) fn lock_scoring(&self, event: &mut HostedEvent, locked: bool) -> Result<Value> {
+        if !matches!(event.status, EventStatus::Ready | EventStatus::Ended) {
+            bail!(409, "Event is not lockable.");
+        }
+        if event.scoring_locked != locked {
+            self.tick_match(event, true)?;
+            self.account_unlock(event, locked);
+            event.scoring_locked = locked;
+            event.scoring_locked_at = locked.then(|| iso(self.now()));
+            self.save_event(event)?;
+        }
+        let mut view = crate::object!({ "scoringLocked": event.scoring_locked });
+        insert_some(
+            &mut view,
+            "scoringLockedAt",
+            event.scoring_locked_at.clone(),
+        );
+        Ok(Value::Object(view))
+    }
+
+    pub(crate) fn archive_event(&self, event: &mut HostedEvent) -> Result<Value> {
+        use EventStatus::{Draft, Ended, Teardown};
+        if !matches!(event.status, Draft | Ended | Teardown) {
+            bail!(409, "Event is not archivable.");
+        }
+        for job in self.store.event_jobs(&event.event_id)? {
+            // Native Battle units identify stored match state; they own no external resources.
+            let native = matches!(
+                job.kind()?,
+                DefinitionKind::Coordination | DefinitionKind::Submission
+            );
+            if job.unit.is_some() && !native {
+                bail!(409, "environments_remain" => "Tear down all environments before archiving.");
+            }
+        }
+        event.status = EventStatus::Archived;
+        self.save_event(event)?;
+        Ok(json!({ "archivedAt": event.updated_at }))
+    }
+
+    pub(crate) fn notify_teams(
+        &self,
+        event: &HostedEvent,
+        body: &Map<String, Value>,
+    ) -> Result<Value> {
+        let severity = match body.get("severity") {
+            None | Some(Value::Null) => "info",
+            Some(Value::String(severity)) if severity == "info" || severity == "warning" => {
+                severity
+            }
+            Some(_) => bail!(400, "Invalid notification severity."),
+        };
+        let id = identifier(&*self.platform, self.now());
+        let occurred_at = iso(self.now());
+        let notification = json!({
+            "notificationId": id,
+            "occurredAt": occurred_at,
+            "title": text(body.get("title"), "title", 120)?,
+            "body": text(body.get("body"), "body", 2000)?,
+            "severity": severity,
+        });
+        self.store.notify(&event.event_id, &id, &notification)?;
+        Ok(json!({ "notificationId": id, "occurredAt": occurred_at }))
+    }
+
+    pub(crate) fn rotate_team_key(&self, event: &HostedEvent, team_id: &str) -> Result<Value> {
+        let mut team = self.store.team(team_id)?;
+        if team.event_id != event.event_id {
+            bail!(404, "Team not found in this event.");
+        }
+        team.login_key = random_token(&*self.platform);
+        if team.agent_key.is_some() {
+            team.agent_key = Some(random_token(&*self.platform));
+        }
+        self.store.put_team(&team)?;
+        let mut view = crate::object!({
+            "kind": "ok",
+            "teamId": team.team_id,
+            "teamLoginKey": team.login_key,
+        });
+        insert_some(&mut view, "agentKey", team.agent_key);
+        view.insert("rotatedAt".into(), iso(self.now()).into());
+        Ok(Value::Object(view))
+    }
+
+    pub(crate) fn busy_with(&self, event_id: &str, work: EventWork) {
+        self.busy_events
+            .borrow_mut()
+            .insert(event_id.to_owned(), work);
+    }
+}

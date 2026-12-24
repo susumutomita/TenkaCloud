@@ -48,6 +48,22 @@ jobs:
       - name: Verify workflow dependency lockfile (read-only)
         run: gh actions-lock --verify --no-interactive
 
+  # The Rust host (Issue #3650). rustup reads the pinned toolchain from rust/rust-toolchain.toml.
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Format, lint and test the Rust workspace
+        working-directory: rust
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked
+          cargo test --workspace --locked
+
   # Cheap contract gates: dependency lifecycle audit, dead code,
   # prose, formatting, and the repo-root script tests. Together ~25s, so they share one leg.
   gates:
@@ -297,7 +313,7 @@ jobs:
 
   # Stable required check: fail when any surviving gate fails or is skipped.
   ci:
-    needs: [gates, lint-ts, typecheck, build, coverage, source-bundle, actions-lock]
+    needs: [gates, rust, lint-ts, typecheck, build, coverage, source-bundle, actions-lock]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -306,6 +322,7 @@ jobs:
           failed=""
           for entry in \
             "gates:${{ needs.gates.result }}" \
+            "rust:${{ needs.rust.result }}" \
             "lint-ts:${{ needs.lint-ts.result }}" \
             "typecheck:${{ needs.typecheck.result }}" \
             "build:${{ needs.build.result }}" \

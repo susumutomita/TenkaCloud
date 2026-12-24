@@ -1,0 +1,388 @@
+//! The local hosting application. Each concern of the rules is an `impl HostingDomain` block in
+//! its own module; this one owns construction, shared state and the organizer's router.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::{Rc, Weak};
+
+use async_trait::async_trait;
+use serde_json::Value;
+
+use crate::api::{ApiRequest, ApiResponse};
+use crate::auth::{PortalSessionSealer, SerialQueue};
+use crate::bail;
+use crate::coordination::MatchRow;
+use crate::engine::{AccountConnection, Probe, PublishedServiceId, RuntimeEngine};
+use crate::error::{Result, refuse};
+use crate::internet_access::{NetworkLedger, Retentions};
+use crate::js::{decode_uri_component, iso};
+use crate::model::{EventStatus, HostedEvent, Job, Team, object};
+use crate::platform::Platform;
+use crate::ports::{ContainerLimits, PortRange};
+use crate::progression::present_body;
+use crate::store::{HostStore, OrganizerPermission, OrganizerPrincipal};
+use crate::terminals::HostTerminals;
+
+/// Browser access to running exercises, provided by the local HTTP adapter.
+#[async_trait(?Send)]
+pub trait SurfaceGateway {
+    /// A one-use link to `path` of this job's exercise for this team.
+    async fn link(&self, job: &Job, team: &Team, path: &str) -> Result<String>;
+    /// Closes every connection to the job's exercise.
+    async fn close(&self, job_id: &str) -> Result<()>;
+}
+
+/// Server-side browsing of services other teams published.
+#[async_trait(?Send)]
+pub trait PublicWeb {
+    fn offers(&self, service_id: &str) -> bool;
+    fn revoke(&self, team_id: &str);
+    async fn handoff(
+        &self,
+        team: &Team,
+        own_problem_id: &str,
+        target: &PublishedServiceId,
+    ) -> Result<String>;
+}
+
+/// What the person starting the host decided.
+#[derive(Clone)]
+pub struct HostSettings {
+    /// At least 256 bits of entropy; derives the portal-session key.
+    pub master_key: String,
+    /// Fixed exercise-gateway ports; a runtime slot is only used when its gateway port is free.
+    pub gateway_ports: Option<PortRange>,
+    /// The address the gateways listen on (loopback, or the `--lan` address).
+    pub gateway_hostname: String,
+    pub container_limits: ContainerLimits,
+    pub listener_ports: Vec<u16>,
+    pub account_connection: Option<Rc<dyn AccountConnection>>,
+}
+
+impl HostSettings {
+    pub fn new(master_key: impl Into<String>) -> Self {
+        Self {
+            master_key: master_key.into(),
+            gateway_ports: None,
+            gateway_hostname: "127.0.0.1".into(),
+            container_limits: ContainerLimits::default(),
+            listener_ports: Vec::new(),
+            account_connection: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EventWork {
+    Prepare,
+    Delete,
+}
+
+pub(crate) struct NetworkRequest {
+    pub(crate) at: i64,
+    pub(crate) pending: bool,
+}
+
+pub struct HostingDomain {
+    pub store: Rc<HostStore>,
+    pub engine: Rc<dyn RuntimeEngine>,
+    pub platform: Rc<dyn Platform>,
+    pub settings: HostSettings,
+    pub(crate) public_probe: Rc<dyn Probe>,
+    pub(crate) portal_sessions: PortalSessionSealer,
+    pub(crate) surfaces: RefCell<Option<Rc<dyn SurfaceGateway>>>,
+    pub(crate) public_web: RefCell<Option<Rc<dyn PublicWeb>>>,
+    pub(crate) terminals: HostTerminals,
+    /// Battle state by event; see [`crate::coordination`].
+    pub(crate) matches: RefCell<HashMap<String, MatchRow>>,
+    pub(crate) disruption_work: tokio::sync::Mutex<()>,
+    pub(crate) network_requests: RefCell<HashMap<String, NetworkRequest>>,
+    pub(crate) retentions: Rc<Retentions>,
+    pub(crate) busy_events: RefCell<HashMap<String, EventWork>>,
+    /// jobId → eventId of single-environment operations still running.
+    pub(crate) busy_jobs: RefCell<HashMap<String, String>>,
+    queue: SerialQueue,
+    tasks: Cell<usize>,
+    idle: tokio::sync::Notify,
+    this: Weak<Self>,
+}
+
+/// Decodes each segment; a segment can never smuggle another separator in.
+fn admin_path(path: &str) -> Result<String> {
+    let mut result = String::new();
+    for part in path.split('/').filter(|part| !part.is_empty()) {
+        match decode_uri_component(part).filter(|part| !part.contains('/')) {
+            Some(part) => {
+                result.push('/');
+                result.push_str(&part);
+            }
+            None => bail!(400, "Invalid host endpoint."),
+        }
+    }
+    if result.is_empty() {
+        result.push('/');
+    }
+    Ok(result)
+}
+
+/// A 26-character identifier this host issued.
+pub(crate) fn valid_identifier(value: &str) -> bool {
+    value.len() == 26
+        && value.bytes().all(|byte| {
+            byte.is_ascii_digit()
+                || (byte.is_ascii_uppercase() && !matches!(byte, b'I' | b'L' | b'O' | b'U'))
+        })
+}
+
+impl HostingDomain {
+    pub fn new(
+        store: Rc<HostStore>,
+        engine: Rc<dyn RuntimeEngine>,
+        platform: Rc<dyn Platform>,
+        public_probe: Rc<dyn Probe>,
+        settings: HostSettings,
+    ) -> Result<Rc<Self>> {
+        crate::internet_access::create_table(&store)?;
+        crate::disruptions::create_tables(&store)?;
+        // The sealer derives its own key, so a session token never exposes or depends on another
+        // use of the master key.
+        let portal_sessions = PortalSessionSealer::new(&settings.master_key)?;
+        let retentions = Rc::<Retentions>::default();
+        engine.bind_network_state(Rc::new(NetworkLedger {
+            store: Rc::clone(&store),
+            retentions: Rc::clone(&retentions),
+        }));
+        Ok(Rc::new_cyclic(|this| Self {
+            store,
+            engine,
+            platform,
+            settings,
+            public_probe,
+            portal_sessions,
+            surfaces: RefCell::default(),
+            public_web: RefCell::default(),
+            terminals: HostTerminals::default(),
+            matches: RefCell::default(),
+            disruption_work: tokio::sync::Mutex::default(),
+            network_requests: RefCell::default(),
+            retentions,
+            busy_events: RefCell::default(),
+            busy_jobs: RefCell::default(),
+            queue: SerialQueue::default(),
+            tasks: Cell::new(0),
+            idle: tokio::sync::Notify::new(),
+            this: Weak::clone(this),
+        }))
+    }
+
+    pub fn connect_surfaces(&self, surfaces: Rc<dyn SurfaceGateway>) {
+        *self.surfaces.borrow_mut() = Some(surfaces);
+    }
+    pub fn connect_public_web(&self, web: Rc<dyn PublicWeb>) {
+        *self.public_web.borrow_mut() = Some(web);
+    }
+    pub(crate) fn surfaces(&self) -> Option<Rc<dyn SurfaceGateway>> {
+        self.surfaces.borrow().clone()
+    }
+    pub(crate) fn public_web(&self) -> Option<Rc<dyn PublicWeb>> {
+        self.public_web.borrow().clone()
+    }
+
+    pub fn weak(&self) -> Weak<Self> {
+        Weak::clone(&self.this)
+    }
+    pub fn now(&self) -> i64 {
+        self.platform.now()
+    }
+    /// Runs `operation` after every earlier one of the same key.
+    pub(crate) async fn serial<T>(&self, key: &str, operation: impl Future<Output = T>) -> T {
+        self.queue.run(key, operation).await
+    }
+
+    /// Accepted work continues after its request was answered. It is logged when it fails and
+    /// awaited by [`HostingDomain::drain`] before shutdown.
+    pub(crate) fn track<F: Future<Output = Result<()>> + 'static>(
+        &self,
+        event_id: &str,
+        work: impl FnOnce(Rc<Self>) -> F,
+    ) {
+        let Some(host) = self.this.upgrade() else {
+            return;
+        };
+        let work = work(Rc::clone(&host));
+        let event_id = event_id.to_owned();
+        self.tasks.set(self.tasks.get() + 1);
+        self.platform.spawn(Box::pin(async move {
+            if let Err(error) = work.await {
+                host.platform.log(&format!(
+                    "Local-host operation failed for {event_id}: {error}"
+                ));
+            }
+            host.tasks.set(host.tasks.get() - 1);
+            host.idle.notify_waiters();
+        }));
+    }
+
+    pub async fn drain(&self) -> Result<()> {
+        loop {
+            let idle = self.idle.notified();
+            if self.tasks.get() == 0 {
+                break;
+            }
+            idle.await;
+        }
+        self.drain_disruptions().await;
+        self.engine.drain_network_checks().await
+    }
+
+    /// The stored event, moved to `ENDED` once its scheduled end has passed.
+    pub(crate) fn current_event(&self, event_id: &str) -> Result<HostedEvent> {
+        let mut event = self.store.event(event_id)?;
+        if event.status == EventStatus::Ready && event.ends().is_some_and(|ends| ends <= self.now())
+        {
+            event.status = EventStatus::Ended;
+            self.save_event(&mut event)?;
+        }
+        Ok(event)
+    }
+    pub(crate) fn save_event(&self, event: &mut HostedEvent) -> Result<()> {
+        event.updated_at = iso(self.now());
+        self.store.put_event(event)
+    }
+
+    /// The organizer's API. HTTP authentication headers were already turned into `token`.
+    pub async fn admin(&self, request: ApiRequest) -> Result<ApiResponse> {
+        let request = ApiRequest {
+            path: admin_path(&request.path)?,
+            ..request
+        };
+        if let Some(response) = self.organizer_login(&request)? {
+            return Ok(response);
+        }
+        let principal = self.store.authenticate_admin(&request.token, self.now())?;
+        if let Some(response) = self.organizer_route(&request, principal).await? {
+            return Ok(response);
+        }
+        let parts: Vec<&str> = request
+            .path
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .collect();
+        let Some((event_id, rest)) = (match parts.as_slice() {
+            ["events", event_id, rest @ ..] if valid_identifier(event_id) => {
+                Some((*event_id, rest))
+            }
+            _ => None,
+        }) else {
+            bail!(404, "Unknown host endpoint.");
+        };
+        self.serial(event_id, self.event_route(event_id, rest, &request))
+            .await
+    }
+
+    async fn event_route(
+        &self,
+        event_id: &str,
+        parts: &[&str],
+        request: &ApiRequest,
+    ) -> Result<ApiResponse> {
+        // Authenticate again: the session may have ended while this request was queued.
+        let principal = self.store.authenticate_admin(&request.token, self.now())?;
+        let reads = request.method == "GET";
+        if reads && parts == ["progression-gate"] {
+            let mut body = serde_json::Map::new();
+            let configured = self.current_event(event_id)?.progression_gate;
+            crate::js::insert_some(&mut body, "progressionGate", configured);
+            return Ok(ApiResponse::ok(Value::Object(body)));
+        }
+        if reads && parts.is_empty() {
+            let keys = request.query.get("withTeamLoginKeys") == Some("true");
+            principal.require(if keys {
+                OrganizerPermission::RevealTeamKeys
+            } else {
+                OrganizerPermission::Read
+            })?;
+            let event = self.current_event(event_id)?;
+            self.tick_match(&event, false)?;
+            return Ok(ApiResponse::ok(self.event_detail(&event, &request.query)?));
+        }
+        principal.require(match parts.first() {
+            Some(&"teams") => OrganizerPermission::RevealTeamKeys,
+            Some(&("disruptions" | "internet-access")) if reads => OrganizerPermission::Read,
+            _ => OrganizerPermission::RunEvents,
+        })?;
+        self.mutate_event(self.current_event(event_id)?, parts, request, principal)
+            .await
+    }
+
+    async fn mutate_event(
+        &self,
+        mut event: HostedEvent,
+        parts: &[&str],
+        request: &ApiRequest,
+        principal: OrganizerPrincipal,
+    ) -> Result<ApiResponse> {
+        match parts {
+            ["internet-access", rest @ ..] => {
+                return self.internet_route(&event, rest, request).await;
+            }
+            ["disruptions", rest @ ..] => {
+                return self.disruption_route(&event, rest, request, principal);
+            }
+            _ => {}
+        }
+        let running = self.busy_events.borrow().get(&event.event_id).copied();
+        if let Some(running) = running {
+            let state = if running == EventWork::Prepare {
+                "prepared"
+            } else {
+                "deleted"
+            };
+            bail!(
+                409,
+                "An environment operation is already in progress: the event's environments are being {state}. Retry this action once it finishes."
+            );
+        }
+        let body = || object(request.body.as_ref());
+        let event = &mut event;
+        let answered = |body: Value| Ok(ApiResponse::ok(body));
+        match (request.method.as_str(), parts) {
+            ("PUT", ["progression-gate"]) => self.store.transaction(|| {
+                answered(self.configure_gate(event, present_body(request.body.as_ref()), false)?)
+            }),
+            ("DELETE", ["progression-gate"]) => self
+                .store
+                .transaction(|| answered(self.configure_gate(event, None, true)?)),
+            ("PATCH", ["schedule"]) => self
+                .store
+                .transaction(|| answered(self.schedule_event(event, body()?)?)),
+            ("POST", ["end"]) => self.store.transaction(|| answered(self.end_event(event)?)),
+            ("POST", ["notifications"]) => self
+                .store
+                .transaction(|| answered(self.notify_teams(event, body()?)?)),
+            ("POST" | "DELETE", ["lock-scoring"]) => {
+                let locked = request.method == "POST";
+                self.store
+                    .transaction(|| answered(self.lock_scoring(event, locked)?))
+            }
+            ("POST", ["archive"]) => self
+                .store
+                .transaction(|| answered(self.archive_event(event)?)),
+            ("POST", ["deploy"]) => self.deploy_event(event, body()?, &request.token).await,
+            ("DELETE", []) => self.teardown_event(event),
+            ("POST", ["teams", team_id, "rotate-login-key"]) => self
+                .store
+                .transaction(|| answered(self.rotate_team_key(event, team_id)?)),
+            _ => match crate::environments::job_operation(&request.method, parts) {
+                Some((job_id, operation)) => {
+                    self.operate_job(event, job_id, operation, &request.token)
+                        .await
+                }
+                None => Err(refuse(
+                    404,
+                    "This operation is not available in local hosting.",
+                )),
+            },
+        }
+    }
+}

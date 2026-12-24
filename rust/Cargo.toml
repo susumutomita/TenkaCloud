@@ -1,0 +1,62 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/core",
+  "crates/sqlite",
+  "crates/catalog",
+  "crates/docker",
+  "crates/cloud",
+  "crates/battle",
+  "crates/cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license-file = "../LICENSE"
+publish = false
+rust-version = "1.97"
+
+[workspace.dependencies]
+tenkacloud-core = { path = "crates/core" }
+tenkacloud-sqlite = { path = "crates/sqlite" }
+tenkacloud-catalog = { path = "crates/catalog" }
+tenkacloud-docker = { path = "crates/docker" }
+tenkacloud-cloud = { path = "crates/cloud" }
+tenkacloud-battle = { path = "crates/battle" }
+
+aes-gcm = "0.10"
+async-trait = "0.1"
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
+getrandom = "0.3"
+hkdf = "0.12"
+hmac = "0.12"
+percent-encoding = "2"
+regex = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", default-features = false }
+url = "2"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "symbols"
+panic = "unwind"

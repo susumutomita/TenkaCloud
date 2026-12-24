@@ -73,6 +73,13 @@ describe("planChangedTests routing", () => {
     }
   });
 
+  it("runs only the Rust checks for the Rust host", () => {
+    expect(selected(["rust/crates/core/src/store.rs"])).toEqual({
+      suites: ["rust"],
+      workspaces: [],
+    });
+  });
+
   it("routes documents, workflows and generated sites to the script suite that reads them", () => {
     for (const path of [
       "README.md",

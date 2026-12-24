@@ -80,6 +80,7 @@ test("dependency installation has no catalog work and CI consumers prepare offli
   expect(commands).not.toContain("validate-problems");
   expect(workflow.jobs.ci?.needs).toEqual([
     "gates",
+    "rust",
     "lint-ts",
     "typecheck",
     "build",
