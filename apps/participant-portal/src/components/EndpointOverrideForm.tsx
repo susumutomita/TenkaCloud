@@ -40,6 +40,10 @@ interface EndpointOverrideFormProps {
   readonly endpoints: readonly ParticipantEndpointView[] | undefined;
   readonly listError: string | undefined;
   readonly onEndpointsChange: (endpoints: readonly ParticipantEndpointView[]) => void;
+  /** Issue #3591: 登録済みの URL だけを見せ、サーバーが断る入力欄は出さない。 */
+  readonly readOnly?: boolean;
+  /** Issue #3591: 部門を分けた大会で採点されるのは、チームに用意されたサーバーだけ。 */
+  readonly ownServerOnly?: boolean;
 }
 
 interface SlotEditState {
@@ -67,6 +71,9 @@ function formatValidationError(err: unknown, t: TFn): string {
         return t("problem_detail.endpoint_error_unknown_slot");
       case "no_endpoints":
         return t("problem_detail.endpoint_error_no_endpoints");
+      // Issue #3591: 部門を分けた大会では、自チームの環境のサーバーだけを登録できる。
+      case "not_own_server":
+        return t("problem_detail.endpoint_error_not_own_server");
       // Issue #2283: Progression Gate。 locked 問題への endpoint 登録 / 更新 / 削除は
       // backend が 409 challenge_prerequisite_not_met で拒否する (UI は通常 lock 表示で
       // 到達しない — defense-in-depth)。
@@ -125,6 +132,52 @@ function ScoringTargetNote({
   );
 }
 
+function SlotRegistration({
+  endpoint,
+  state,
+  onChange,
+  onSave,
+  onDelete,
+}: {
+  readonly endpoint: ParticipantEndpointView;
+  readonly state: SlotEditState;
+  readonly onChange: (value: string) => void;
+  readonly onSave: () => void;
+  readonly onDelete: () => void;
+}) {
+  const t = useT();
+  if (!endpoint.overridable) {
+    return (
+      <Box variant="small" color="text-status-inactive">
+        {t("problem_detail.endpoint_not_overridable")}
+      </Box>
+    );
+  }
+  return (
+    <FormField
+      label={t("problem_detail.endpoint_override_input_label")}
+      {...(state.error ? { errorText: state.error } : {})}
+    >
+      <SpaceBetween direction="horizontal" size="xs">
+        <Input
+          value={state.value}
+          onChange={(e) => onChange(e.detail.value)}
+          placeholder="https://example.com/api"
+          disabled={state.busy}
+        />
+        <Button variant="primary" onClick={onSave} loading={state.busy}>
+          {t("problem_detail.endpoint_override_submit")}
+        </Button>
+        {endpoint.overrideUrl && (
+          <Button variant="normal" onClick={onDelete} disabled={state.busy}>
+            {t("problem_detail.endpoint_override_clear")}
+          </Button>
+        )}
+      </SpaceBetween>
+    </FormField>
+  );
+}
+
 export function EndpointOverrideForm({
   apiBaseUrl,
   sessionToken,
@@ -132,6 +185,8 @@ export function EndpointOverrideForm({
   endpoints,
   listError,
   onEndpointsChange,
+  readOnly = false,
+  ownServerOnly = false,
 }: EndpointOverrideFormProps) {
   const t = useT();
   const [editState, setEditState] = useState<Record<string, SlotEditState>>({});
@@ -184,7 +239,18 @@ export function EndpointOverrideForm({
   return (
     <Container
       header={
-        <Header variant="h2" description={t("problem_detail.endpoint_description")}>
+        <Header
+          variant="h2"
+          {...(readOnly
+            ? {}
+            : {
+                description: t(
+                  ownServerOnly
+                    ? "division.endpoint_description"
+                    : "problem_detail.endpoint_description",
+                ),
+              })}
+        >
           {t("problem_detail.endpoint_header")}
         </Header>
       }
@@ -224,50 +290,26 @@ export function EndpointOverrideForm({
                       <code>{ep.defaultUrl ?? "—"}</code>)
                     </Box>
                   )}
-                  {ep.scoringTarget !== undefined && ep.overrideUrl !== ep.scoringTarget && (
-                    <ScoringTargetNote
-                      target={ep.scoringTarget}
-                      label={label}
-                      disabled={state.busy}
-                      onUse={() =>
-                        patchEditState(ep.slot, { value: ep.scoringTarget, error: undefined })
-                      }
+                  {!readOnly &&
+                    ep.scoringTarget !== undefined &&
+                    ep.overrideUrl !== ep.scoringTarget && (
+                      <ScoringTargetNote
+                        target={ep.scoringTarget}
+                        label={label}
+                        disabled={state.busy}
+                        onUse={() =>
+                          patchEditState(ep.slot, { value: ep.scoringTarget, error: undefined })
+                        }
+                      />
+                    )}
+                  {!readOnly && (
+                    <SlotRegistration
+                      endpoint={ep}
+                      state={state}
+                      onChange={(value) => patchEditState(ep.slot, { value })}
+                      onSave={() => void handleSave(ep.slot)}
+                      onDelete={() => void handleDelete(ep.slot)}
                     />
-                  )}
-                  {ep.overridable ? (
-                    <FormField
-                      label={t("problem_detail.endpoint_override_input_label")}
-                      {...(state.error ? { errorText: state.error } : {})}
-                    >
-                      <SpaceBetween direction="horizontal" size="xs">
-                        <Input
-                          value={state.value}
-                          onChange={(e) => patchEditState(ep.slot, { value: e.detail.value })}
-                          placeholder="https://example.com/api"
-                          disabled={state.busy}
-                        />
-                        <Button
-                          variant="primary"
-                          onClick={() => handleSave(ep.slot)}
-                          loading={state.busy}
-                        >
-                          {t("problem_detail.endpoint_override_submit")}
-                        </Button>
-                        {ep.overrideUrl && (
-                          <Button
-                            variant="normal"
-                            onClick={() => handleDelete(ep.slot)}
-                            disabled={state.busy}
-                          >
-                            {t("problem_detail.endpoint_override_clear")}
-                          </Button>
-                        )}
-                      </SpaceBetween>
-                    </FormField>
-                  ) : (
-                    <Box variant="small" color="text-status-inactive">
-                      {t("problem_detail.endpoint_not_overridable")}
-                    </Box>
                   )}
                 </SpaceBetween>
               </Container>

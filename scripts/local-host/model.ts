@@ -1,3 +1,4 @@
+import type { EventDivisions, TeamDivision } from "../../packages/portal-contracts/src/divisions";
 import {
   type ProblemAuthor,
   problemAuthorFields,
@@ -112,6 +113,8 @@ export interface HostedEvent {
   networkIsolationVersion?: 1;
   /** Omission preserves native host scoring for existing events. Fixed at creation. */
   scoringAuthority?: "ctfd";
+  /** Issue #3591: every team of this event belongs to a division. Fixed at creation. */
+  divisions?: EventDivisions;
 }
 
 export interface ScoreEvent {
@@ -144,6 +147,10 @@ export interface Team {
   scoreEvents: ScoreEvent[];
   /** Where this team's cloud problems are deployed; required when the event has one. */
   aws?: AwsTarget;
+  /** Set for every team of an event with divisions, and for no other team. */
+  division?: TeamDivision;
+  /** The AI agent's own credential in the `pair` and `ai` divisions; stored like `loginKey`. */
+  agentKey?: string;
 }
 
 /** A competitor account prepared with `competitor-bootstrap.yaml`. */
@@ -248,6 +255,8 @@ export interface UptimeObservation {
   scoreDelta: number;
   endpointsHealth: string;
   hostHintHealth: UptimeState["hostHintHealth"];
+  /** Whether both registrations named this team's own server. Absent on older rows. */
+  ownServer?: boolean;
 }
 
 /** Organizer operations on one team/problem environment. */

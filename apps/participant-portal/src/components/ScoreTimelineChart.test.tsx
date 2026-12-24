@@ -254,3 +254,32 @@ describe("ScoreTimelineChart", () => {
     await waitFor(() => expect(mockGet).not.toHaveBeenCalled());
   });
 });
+
+describe("divisions (#3591)", () => {
+  it("should chart the viewer's division first and another division only when chosen", async () => {
+    mockGet.mockResolvedValue({
+      ...response([team({ isMyTeam: true, events: [event()] })]),
+      division: "ai",
+      otherDivisions: [
+        {
+          division: "human",
+          teams: [team({ teamId: "h1", teamName: "Rival", events: [event()] })],
+        },
+        { division: "pair", teams: [team({ teamId: "p1", teamName: "Pair" })] },
+      ],
+    } satisfies LeaderboardScoreEventsResponse);
+    renderChart();
+    expect(await screen.findByText(/score_timeline\.you_suffix/)).toBeInTheDocument();
+    expect(screen.queryByText("Rival")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "division.name_human" }));
+    expect(screen.getByText("Rival")).toBeInTheDocument();
+    expect(screen.queryByText(/score_timeline\.you_suffix/)).toBeNull();
+
+    // A division without a score yet keeps the control, so the way back stays open.
+    fireEvent.click(screen.getByRole("button", { name: "division.name_pair" }));
+    expect(screen.getByText("score_timeline.empty_body")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "division.name_ai" }));
+    expect(screen.getByText(/score_timeline\.you_suffix/)).toBeInTheDocument();
+  });
+});

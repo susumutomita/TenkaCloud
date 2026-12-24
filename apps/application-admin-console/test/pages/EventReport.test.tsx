@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EventDetail } from "../../src/api/events-client";
 import type { AppConfig } from "../../src/config";
@@ -180,6 +180,26 @@ describe("EventReportPage", () => {
     expect(mockBuildMd).toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("event-report-print-button"));
     expect(window.print).toHaveBeenCalled();
+  });
+
+  it("should print one ranking per division (#3591)", () => {
+    const row = { rank: 1, totalScore: 100, problemsSolved: 2 };
+    mockScoreboard.mockReturnValue([
+      { ...row, teamId: "t1", teamName: "People", division: "human" },
+      { ...row, teamId: "t2", teamName: "Bots", division: "ai" },
+    ]);
+    renderPage();
+    const section = screen.getByRole("region", { name: "event_report.section_scoreboard" });
+    const [people, bots, ...rest] = within(section).getAllByRole("table");
+    expect(rest).toHaveLength(0);
+    expect(people).toHaveTextContent("People");
+    expect(people).not.toHaveTextContent("Bots");
+    expect(bots).toHaveTextContent("Bots");
+    expect(
+      within(section)
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["divisions.name_human", "divisions.name_ai"]);
   });
 
   it("should render an em-dash schedule for missing / unparseable dates", () => {

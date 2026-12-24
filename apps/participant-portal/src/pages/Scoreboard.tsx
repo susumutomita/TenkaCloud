@@ -6,12 +6,103 @@ import SpaceBetween from "@cloudscape-design/components/space-between";
 import Spinner from "@cloudscape-design/components/spinner";
 import Table from "@cloudscape-design/components/table";
 import { useEffect } from "react";
-import type { LeaderboardEntry } from "../api/portal-client";
+import type { LeaderboardEntry, LeaderboardResponse } from "../api/portal-client";
 import { useTeamView } from "../auth/TeamViewProvider";
 import { ResultCard } from "../components/ResultCard";
 import type { AppConfig } from "../config";
 import { useIsMock } from "../config-context";
 import { useT } from "../i18n";
+
+function RankingTable({
+  title,
+  entries,
+}: {
+  readonly title: string;
+  readonly entries: readonly LeaderboardEntry[];
+}) {
+  const t = useT();
+  return (
+    <Container header={<Header variant="h2">{title}</Header>}>
+      <Table<LeaderboardEntry>
+        variant="embedded"
+        ariaLabels={{ tableLabel: title }}
+        items={[...entries]}
+        columnDefinitions={[
+          {
+            id: "rank",
+            header: t("scoreboard.col_rank"),
+            cell: (e: LeaderboardEntry) => (
+              <Box variant="strong" color={e.isMyTeam ? "text-status-success" : "inherit"}>
+                #{e.rank}
+              </Box>
+            ),
+            width: 80,
+          },
+          {
+            id: "team",
+            header: t("scoreboard.col_team"),
+            cell: (e: LeaderboardEntry) => (
+              <Box variant={e.isMyTeam ? "strong" : "p"}>
+                {e.teamName}
+                {e.isMyTeam && (
+                  <Box display="inline" variant="small" color="text-status-info">
+                    {" "}
+                    {t("scoreboard.you_suffix")}
+                  </Box>
+                )}
+              </Box>
+            ),
+          },
+          {
+            id: "score",
+            header: t("scoreboard.col_score"),
+            cell: (e: LeaderboardEntry) => (
+              <Box variant="strong" color="text-status-success">
+                {e.score} pt
+              </Box>
+            ),
+          },
+          {
+            id: "progress",
+            header: t("scoreboard.col_progress"),
+            cell: (e: LeaderboardEntry) => `${e.completedProblems} / ${e.totalProblems}`,
+            width: 120,
+          },
+        ]}
+        empty={<Box>{t("scoreboard.empty")}</Box>}
+      />
+    </Container>
+  );
+}
+
+/** Issue #3591: 部門を分けた大会では、自分の部門を先頭に、部門ごとの表へ分ける。 */
+function RankingTables({ leaderboard }: { readonly leaderboard: LeaderboardResponse }) {
+  const t = useT();
+  const { division, entries, otherDivisions = [] } = leaderboard;
+  if (!division) {
+    return (
+      <RankingTable
+        title={t("scoreboard.entries_header", { count: entries.length })}
+        entries={entries}
+      />
+    );
+  }
+  return (
+    <SpaceBetween size="l">
+      <Box color="text-body-secondary">{t("division.scoreboard_note")}</Box>
+      {[{ division, entries }, ...otherDivisions].map((ranking) => (
+        <RankingTable
+          key={ranking.division}
+          title={t("division.scoreboard_header", {
+            name: t(`division.name_${ranking.division}`),
+            count: ranking.entries.length,
+          })}
+          entries={ranking.entries}
+        />
+      ))}
+    </SpaceBetween>
+  );
+}
 
 /**
  * Event scope の team ランキング。`TeamViewProvider` 経由の共有 leaderboard state を
@@ -73,63 +164,7 @@ export function ScoreboardPage({ config }: { config: AppConfig }) {
         </Alert>
       )}
 
-      {leaderboard && !leaderboard.scoreboardFrozen && (
-        <Container
-          header={
-            <Header variant="h2">
-              {t("scoreboard.entries_header", { count: leaderboard.entries.length })}
-            </Header>
-          }
-        >
-          <Table<LeaderboardEntry>
-            variant="embedded"
-            items={[...leaderboard.entries]}
-            columnDefinitions={[
-              {
-                id: "rank",
-                header: t("scoreboard.col_rank"),
-                cell: (e: LeaderboardEntry) => (
-                  <Box variant="strong" color={e.isMyTeam ? "text-status-success" : "inherit"}>
-                    #{e.rank}
-                  </Box>
-                ),
-                width: 80,
-              },
-              {
-                id: "team",
-                header: t("scoreboard.col_team"),
-                cell: (e: LeaderboardEntry) => (
-                  <Box variant={e.isMyTeam ? "strong" : "p"}>
-                    {e.teamName}
-                    {e.isMyTeam && (
-                      <Box display="inline" variant="small" color="text-status-info">
-                        {" "}
-                        {t("scoreboard.you_suffix")}
-                      </Box>
-                    )}
-                  </Box>
-                ),
-              },
-              {
-                id: "score",
-                header: t("scoreboard.col_score"),
-                cell: (e: LeaderboardEntry) => (
-                  <Box variant="strong" color="text-status-success">
-                    {e.score} pt
-                  </Box>
-                ),
-              },
-              {
-                id: "progress",
-                header: t("scoreboard.col_progress"),
-                cell: (e: LeaderboardEntry) => `${e.completedProblems} / ${e.totalProblems}`,
-                width: 120,
-              },
-            ]}
-            empty={<Box>{t("scoreboard.empty")}</Box>}
-          />
-        </Container>
-      )}
+      {leaderboard && !leaderboard.scoreboardFrozen && <RankingTables leaderboard={leaderboard} />}
 
       {leaderboard && !leaderboard.scoreboardFrozen && (
         <ResultCard leaderboard={leaderboard} eventTitle={config.eventTitle} />

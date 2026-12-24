@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
+import { startHttpHost } from "../http";
 import { createParticipantMcp } from "../mcp";
 import { apiDocsFixture } from "./api-docs-fixture";
+import { BATTLE, divisionHost, OWN_SERVER } from "./division-fixture";
 
 async function connect(apiBaseUrl: string, teamKey: string) {
   const audit: unknown[] = [];
@@ -59,6 +61,10 @@ test("MCP initialize/list and real HTTP exercise lifecycle preserve team boundar
       "start_exercise",
       "submit_flag",
       "get_score_events",
+      "get_division",
+      "get_aws_credentials",
+      "list_endpoints",
+      "register_endpoint",
     ]);
     expect(data(await call("list_problems")).data.problems[0].problemId).toBe("sqli-demo");
     expect(data(await call("start_exercise", { problem_id: "sqli-demo" })).status).toBe(409);
@@ -121,6 +127,68 @@ test("MCP initialize/list and real HTTP exercise lifecycle preserve team boundar
   } finally {
     await Promise.all(clients.map((client) => client.close()));
     await f.close();
+  }
+});
+
+test("an agent operates its division's Battle with the agent key and leaves no credential in the audit", async () => {
+  const f = await divisionHost();
+  const clients: Awaited<ReturnType<typeof connect>>[] = [];
+  const participant = await startHttpHost({
+    kind: "participant",
+    hostname: "127.0.0.1",
+    port: 0,
+    staticRoot: f.directory,
+    service: f.service,
+  });
+  const attach = async (key: string) => {
+    const connected = await connect(`${participant.origin}/api`, key);
+    clients.push(connected);
+    return async (name: string, args: Record<string, unknown> = {}) =>
+      data(await connected.client.callTool({ name, arguments: args }));
+  };
+  try {
+    const { eventId, team } = await f.prepared();
+    const ai = team("ai");
+    const agent = await attach(ai.agentKey ?? "");
+    // The login key belongs to a person, so an MCP client holding it is not let in.
+    for (const slug of ["human", "pair", "ai"])
+      expect((await (await attach(team(slug).teamLoginKey))("get_division")).status).toBe(403);
+    await f.portal(ai.teamLoginKey, "POST", "/portal/me/division/instruction", { text: "Go." });
+    expect((await agent("get_division")).data.instruction.text).toBeUndefined();
+    await f.start(eventId);
+    expect((await agent("get_division")).data).toMatchObject({
+      actor: "agent",
+      division: "ai",
+      instruction: { text: "Go." },
+    });
+    const problem = { problem_id: BATTLE };
+    const { jobId } = (await agent("get_problem", problem)).data.problems[0];
+    const issued = await agent("get_aws_credentials", { job_id: jobId });
+    expect(issued.data.credentials).toMatchObject({
+      endpointUrl: expect.any(String),
+      simulator: true,
+    });
+    const slots = (await agent("list_endpoints", problem)).data.endpoints as { slot: string }[];
+    expect(slots.map((entry) => entry.slot)).toEqual(["frontend", "api"]);
+    for (const [slot, url] of Object.entries(OWN_SERVER))
+      expect((await agent("register_endpoint", { ...problem, slot, url })).status).toBe(200);
+    expect(
+      (
+        await agent("register_endpoint", {
+          ...problem,
+          slot: "api",
+          url: "http://ec2-203-0-113-99.example.com:8080",
+        })
+      ).status,
+    ).toBe(422);
+    const audit = clients[0]?.audit as Record<string, unknown>[];
+    expect(audit.map((entry) => entry.tool)).toContain("get_aws_credentials");
+    for (const entry of audit)
+      expect(Object.keys(entry).toSorted()).toEqual(["at", "status", "tool"]);
+  } finally {
+    await Promise.all(clients.map((client) => client.close()));
+    await participant.close();
+    f.close();
   }
 });
 
@@ -216,7 +284,7 @@ test("HTTP denials, redirects and invalid responses fail closed without replay o
     const escaped = await c.client.callTool({ name: "list_problems", arguments: {} });
     expect(JSON.stringify(escaped)).not.toContain(key);
     expect(data(escaped).data.nested[0]).toEqual({ "[REDACTED]": "[REDACTED]" });
-    expect((await c.client.listTools()).tools).toHaveLength(6);
+    expect((await c.client.listTools()).tools).toHaveLength(10);
     const before = calls;
     const invalid = await c.client.callTool({
       name: "submit_flag",
@@ -247,7 +315,7 @@ test("stdio CLI initializes without stdout diagnostics and lists the same tools"
   });
   try {
     await client.connect(transport);
-    expect((await client.listTools()).tools).toHaveLength(6);
+    expect((await client.listTools()).tools).toHaveLength(10);
     const failed = await client.callTool({ name: "list_problems", arguments: {} });
     expect(failed.isError).toBe(true);
   } finally {

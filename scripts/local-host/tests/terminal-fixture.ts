@@ -190,7 +190,7 @@ export async function terminalFixture(
     ...(authorizePeer
       ? {
           authorizePeer: (remote: string, request: ApiRequest) =>
-            authorizePeer(remote, service.authenticateParticipant(request)),
+            authorizePeer(remote, service.authenticateParticipant(request).team),
           authorizeTerminalPeer: authorizePeer,
         }
       : {}),

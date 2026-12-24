@@ -1004,3 +1004,16 @@ it("does not inherit newer catalog credits for an uncredited hosted detail", () 
   render(<ProblemDetailPage config={{ ...config, problemAuthorsSource: "runtime" }} />);
   expect(screen.queryByText("後から追加された作者")).not.toBeInTheDocument();
 });
+
+it("shows a read-only division key the reason, and no plugin or endpoint controls (#3591)", () => {
+  mockFindMeta.mockReturnValue(meta());
+  mockTeamView.mockReturnValue(
+    teamView({ view: viewWith({ division: { division: "ai", actor: "human", readOnly: true } }) }),
+  );
+  renderPage();
+  expect(screen.getByText("division.read_only_header")).toBeInTheDocument();
+  expect(screen.queryByTestId("plugin-slots")).toBeNull();
+  expect(mockEndpointOverrideForm).toHaveBeenLastCalledWith(
+    expect.objectContaining({ readOnly: true }),
+  );
+});

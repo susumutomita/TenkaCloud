@@ -23,6 +23,8 @@ const HISTORY_TABLES = [
   "host_audit_records",
   "host_audit_status",
   "host_registration_claims",
+  "host_agent_keys",
+  "host_division_instructions",
   "host_registrations",
   "host_problem_completions",
   "host_uptime_observations",

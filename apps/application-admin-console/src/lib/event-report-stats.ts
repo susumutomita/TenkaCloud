@@ -6,6 +6,7 @@
  * `lib/event-wizard.ts`: derive numbers in `lib/`, render in `pages/`.
  */
 
+import type { TeamDivision } from "@tenkacloud/portal-contracts";
 import type {
   EventDeploymentStatus,
   EventDeploymentSummary,
@@ -13,6 +14,7 @@ import type {
   TeamScoreEvents,
   TeamSummary,
 } from "../api/events-client";
+import { groupByDivision } from "./divisions";
 
 /**
  * 「deploy が成功した」 とみなす status。`COMPLETE` は現役、 `AUTO_DELETED` / `DELETED` / `DELETING`
@@ -90,6 +92,8 @@ export function summarizeEvent(detail: EventDetail): EventReportSummary {
 }
 
 export interface ScoreboardRow {
+  /** Issue #3591: 順位は部門の中だけで付ける。部門を分けていない大会では入らない。 */
+  readonly division?: TeamDivision;
   readonly rank: number;
   readonly teamId: string;
   readonly teamName: string;
@@ -103,11 +107,25 @@ export interface ScoreboardRow {
  * 同 contract (= 累計点降順、 同点は last-update 早い方を上位)。 ここでは「solved 数」
  * column を追加するため、 同等の集計を再実装して dependency direction を保つ (UI component
  * → lib の片方向 import を維持)。
+ *
+ * 部門を分けた大会 (Issue #3591) では、部門ごとに 1 位から順位を付けて部門順に並べる。
  */
 export function buildScoreboard(
   teams: readonly TeamSummary[],
   scoreEvents: readonly TeamScoreEvents[] | undefined,
   historyAvailable = true,
+): readonly ScoreboardRow[] {
+  return groupByDivision(teams, (team) => team.division).flatMap(({ division, rows }) =>
+    rankTeams(rows, scoreEvents, historyAvailable).map((row) =>
+      division ? { division, ...row } : row,
+    ),
+  );
+}
+
+function rankTeams(
+  teams: readonly TeamSummary[],
+  scoreEvents: readonly TeamScoreEvents[] | undefined,
+  historyAvailable: boolean,
 ): readonly ScoreboardRow[] {
   const eventsByTeam = new Map<string, TeamScoreEvents>();
   if (scoreEvents) {

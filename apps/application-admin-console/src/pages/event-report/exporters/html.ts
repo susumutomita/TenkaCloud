@@ -37,6 +37,8 @@
  *     </html>
  */
 
+import type { TeamDivision } from "@tenkacloud/portal-contracts";
+import { groupByDivision } from "../../../lib/divisions";
 import type {
   DisruptionEntry,
   EventReportSummary,
@@ -88,6 +90,8 @@ export interface EventReportLabels {
   readonly statSuccessRate: string;
   /** プレフォーマット済の "{ok} ok / {failed} failed" (= page 側で interpolate)。 */
   readonly statSuccessRateBreakdown: string;
+  /** Issue #3591: 部門を分けた大会の、部門ごとの順位表の見出し。 */
+  readonly divisionNames: Readonly<Record<TeamDivision, string>>;
   readonly colRank: string;
   readonly colTeam: string;
   readonly colScore: string;
@@ -207,22 +211,26 @@ function renderScoreboard(exp: EventReportExport): string {
     <p>${escapeHtml(labels.scoreboardEmpty)}</p>
   </section>`;
   }
-  const rows = scoreboard
-    .map(
-      (r) =>
-        `        <tr><td>${r.rank}</td><td>${escapeHtml(r.teamName)}</td><td>${r.totalScore} pt</td><td>${r.problemsSolved ?? "—"}</td></tr>`,
-    )
-    .join("\n");
-  return `<section aria-label="${escapeHtml(labels.sectionScoreboard)}">
-    <h2>${escapeHtml(labels.sectionScoreboard)}</h2>
-    <table>
+  const tables = groupByDivision(scoreboard, (row) => row.division).map(({ division, rows }) => {
+    const body = rows
+      .map(
+        (r) =>
+          `        <tr><td>${r.rank}</td><td>${escapeHtml(r.teamName)}</td><td>${r.totalScore} pt</td><td>${r.problemsSolved ?? "—"}</td></tr>`,
+      )
+      .join("\n");
+    const heading = division ? `<h3>${escapeHtml(labels.divisionNames[division])}</h3>\n    ` : "";
+    return `${heading}<table>
       <thead>
         <tr><th>${escapeHtml(labels.colRank)}</th><th>${escapeHtml(labels.colTeam)}</th><th>${escapeHtml(labels.colScore)}</th><th>${escapeHtml(labels.colProblemsSolved)}</th></tr>
       </thead>
       <tbody>
-${rows}
+${body}
       </tbody>
-    </table>
+    </table>`;
+  });
+  return `<section aria-label="${escapeHtml(labels.sectionScoreboard)}">
+    <h2>${escapeHtml(labels.sectionScoreboard)}</h2>
+    ${tables.join("\n    ")}
   </section>`;
 }
 

@@ -3,6 +3,7 @@ import Box from "@cloudscape-design/components/box";
 import Container from "@cloudscape-design/components/container";
 import Header from "@cloudscape-design/components/header";
 import Table from "@cloudscape-design/components/table";
+import type { TeamDivision } from "@tenkacloud/portal-contracts";
 import { useMemo } from "react";
 import type { TeamScoreEvents } from "../api/events-client";
 import { useT } from "../i18n";
@@ -58,7 +59,14 @@ function formatLastUpdate(ms: number | undefined): string {
   return `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
 }
 
-export function TeamRankingPanel({ teams }: { teams: readonly TeamScoreEvents[] }) {
+export function TeamRankingPanel({
+  teams,
+  division,
+}: {
+  teams: readonly TeamScoreEvents[];
+  /** Issue #3591: `teams` がこの部門のチームだけのときに、見出しへ部門名を出す。 */
+  readonly division?: TeamDivision;
+}) {
   const t = useT();
   const rows = useMemo(() => computeRanking(teams), [teams]);
   if (rows.length === 0) {
@@ -68,7 +76,12 @@ export function TeamRankingPanel({ teams }: { teams: readonly TeamScoreEvents[] 
     <Container
       header={
         <Header variant="h2" description={t("team_ranking_panel.description")}>
-          {t("team_ranking_panel.header", { count: rows.length })}
+          {division
+            ? t("divisions.ranking_header", {
+                name: t(`divisions.name_${division}`),
+                count: rows.length,
+              })
+            : t("team_ranking_panel.header", { count: rows.length })}
         </Header>
       }
     >

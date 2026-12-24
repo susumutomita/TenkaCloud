@@ -12,6 +12,7 @@
  * (`lib/event-report-stats.ts` と同じ役割分担: lib で数を出し、 pages/components で描画)。
  */
 
+import type { TeamDivision } from "@tenkacloud/portal-contracts";
 import type { DisruptionAuditRow } from "../api/disruptions-client";
 import type { EventDeploymentStatus, EventDetail } from "../api/events-client";
 import { buildScoreboard } from "./event-report-stats";
@@ -34,6 +35,8 @@ export interface TeamLatestScoring {
 }
 
 export interface TeamStatusRow {
+  /** Issue #3591: 部門を分けた大会では、rank はこの部門の中の順位になる。 */
+  readonly division?: TeamDivision;
   readonly rank: number;
   readonly teamId: string;
   readonly teamName: string;
@@ -103,6 +106,7 @@ export function assembleTeamStatus(
   ).map((row) => {
     const { count, lastFiredAt } = disruptionsForTeam(audit, row.teamId);
     return {
+      ...(row.division ? { division: row.division } : {}),
       rank: row.rank,
       teamId: row.teamId,
       teamName: row.teamName,

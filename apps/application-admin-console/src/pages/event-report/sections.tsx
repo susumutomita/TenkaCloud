@@ -9,7 +9,9 @@
 import Button from "@cloudscape-design/components/button";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import Textarea from "@cloudscape-design/components/textarea";
+import { Fragment } from "react";
 import type { EventDetail } from "../../api/events-client";
+import { groupByDivision } from "../../lib/divisions";
 import {
   type DisruptionEntry,
   formatPercent,
@@ -188,6 +190,37 @@ export function SummarySection({
   );
 }
 
+function ScoreboardTable({
+  rows,
+  t,
+}: {
+  readonly rows: readonly ScoreboardRow[];
+  readonly t: Translate;
+}) {
+  return (
+    <table data-tenkacloud-print-table="true">
+      <thead>
+        <tr>
+          <th>{t("event_report.col_rank")}</th>
+          <th>{t("event_report.col_team")}</th>
+          <th>{t("event_report.col_score")}</th>
+          <th>{t("event_report.col_problems_solved")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.teamId}>
+            <td>{row.rank}</td>
+            <td>{row.teamName}</td>
+            <td>{row.totalScore} pt</td>
+            <td>{row.problemsSolved ?? "—"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function ScoreboardSection({
   rows,
   t,
@@ -205,26 +238,12 @@ export function ScoreboardSection({
       {rows.length === 0 ? (
         <p>{t("event_report.scoreboard_empty")}</p>
       ) : (
-        <table data-tenkacloud-print-table="true">
-          <thead>
-            <tr>
-              <th>{t("event_report.col_rank")}</th>
-              <th>{t("event_report.col_team")}</th>
-              <th>{t("event_report.col_score")}</th>
-              <th>{t("event_report.col_problems_solved")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.teamId}>
-                <td>{row.rank}</td>
-                <td>{row.teamName}</td>
-                <td>{row.totalScore} pt</td>
-                <td>{row.problemsSolved ?? "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        groupByDivision(rows, (row) => row.division).map((group) => (
+          <Fragment key={group.division ?? "all"}>
+            {group.division && <h3>{t(`divisions.name_${group.division}`)}</h3>}
+            <ScoreboardTable rows={group.rows} t={t} />
+          </Fragment>
+        ))
       )}
     </section>
   );

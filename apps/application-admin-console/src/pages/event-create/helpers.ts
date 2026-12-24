@@ -10,6 +10,7 @@
  * の 3 者から共有される。
  */
 import type { MultiselectProps, SelectProps } from "@cloudscape-design/components";
+import type { TeamDivision } from "@tenkacloud/portal-contracts";
 import type { CompetitorAccountSummary } from "../../api/competitor-accounts-client";
 import { competitorAccountKey } from "../../api/competitor-accounts-client";
 import { AWS_REGIONS } from "../../data/aws-regions";
@@ -55,6 +56,8 @@ export interface TeamRow {
    * and one region's service limits for the whole event.
    */
   region: string;
+  /** Issue #3591: required for every team once the event has divisions. */
+  division?: TeamDivision;
 }
 
 export interface ProblemRow {

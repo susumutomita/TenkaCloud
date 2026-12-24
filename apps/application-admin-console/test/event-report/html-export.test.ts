@@ -24,6 +24,7 @@ const LABELS = {
   statSuccessRate: "Deploy success rate",
   statSuccessRateBreakdown: "1 ok / 1 failed",
   successRateFormatted: "50.0%",
+  divisionNames: { human: "Humans only", pair: "Pair", ai: "AI only" },
   colRank: "Rank",
   colTeam: "Team",
   colScore: "Score",
@@ -209,4 +210,22 @@ it("preserves unavailable history and missing values in the exported report", ()
   expect(result).toContain("History is unavailable.");
   expect(result).toContain("—");
   expect(result).not.toContain("null");
+});
+
+it("prints one ranking per division, each from first place (#3591)", () => {
+  const row = { totalScore: 100, problemsSolved: 1 };
+  const report = buildEventReportHtml(
+    makeExport({
+      scoreboard: [
+        { ...row, division: "human", rank: 1, teamId: "p", teamName: "People" },
+        { ...row, division: "ai", rank: 1, teamId: "b", teamName: "Bots" },
+      ],
+    }),
+  );
+  const order = ["<h3>Humans only</h3>", "People", "<h3>AI only</h3>", "Bots"].map((part) =>
+    report.indexOf(part),
+  );
+  expect(order.every((index) => index >= 0)).toBe(true);
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(report).not.toContain("Pair");
 });

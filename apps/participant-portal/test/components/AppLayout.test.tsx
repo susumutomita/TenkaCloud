@@ -522,6 +522,35 @@ describe("ShellLayout", () => {
     expect(screen.getAllByText("nav.open_console").length).toBeGreaterThan(0);
   });
 
+  it("offers no environment access and no rename to a read-only division key (#3591)", () => {
+    const view = simulatorTeamView([10]);
+    const division = {
+      division: "ai",
+      actor: "human",
+      readOnly: true,
+      agentModel: "shared-model",
+      agentBudget: "5 USD",
+      recovery: [],
+    } as const;
+    mockTeamView.mockReturnValue(tv({ view: { ...view, division } }));
+    const profileMenu = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Blue" }));
+      return screen.getAllByRole("menuitem").map((item) => item.textContent);
+    };
+    const { unmount } = renderShell();
+    expect(screen.queryByText("nav.open_simulator_console")).not.toBeInTheDocument();
+    expect(screen.queryByText("nav.sso_credentials")).not.toBeInTheDocument();
+    expect(profileMenu()).toEqual(["nav.sign_out"]);
+    unmount();
+
+    mockTeamView.mockReturnValue(
+      tv({ view: { ...view, division: { ...division, readOnly: false } } }),
+    );
+    renderShell();
+    expect(screen.getAllByText("nav.open_simulator_console").length).toBeGreaterThan(0);
+    expect(profileMenu()).toEqual(["nav.change_team_name", "nav.sign_out"]);
+  });
+
   it("opens the single Simulator Console again when its shortcut is clicked repeatedly", () => {
     const openConsole = vi.fn();
     mockConsoleAccess.mockReturnValue(consoleAccess({ openConsole }));

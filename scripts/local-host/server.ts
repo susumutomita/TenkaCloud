@@ -70,7 +70,7 @@ function vpnHttpAuthorization(settings: LocalHostSettings, service: HostingServi
   return vpn
     ? {
         authorizePeer: (remote: string, request: ApiRequest) =>
-          vpn.authorize(remote, service.authenticateParticipant(request)),
+          vpn.authorize(remote, service.authenticateParticipant(request).team),
         authorizeTerminalPeer: (remote: string, grant: import("./host-terminal").TerminalGrant) =>
           vpn.authorize(remote, grant),
       }

@@ -31,9 +31,11 @@ import {
 import { useI18n, useT } from "../i18n";
 import { filterVerifiedAccounts } from "../lib/competitor-accounts-filter";
 import { liteDrillCheckpointCode, markLiteDrillCheckpointShown } from "../lib/lite-drill";
+import { type DivisionDraft, EMPTY_DIVISION_DRAFT, planDivisions } from "./event-create/divisions";
 import { EventCreateAccountsAlerts } from "./event-create/EventCreateAccountsAlerts";
 import { EventCreateBasicInfoSection } from "./event-create/EventCreateBasicInfoSection";
 import { EventCreateDeployPromptModal } from "./event-create/EventCreateDeployPromptModal";
+import { EventCreateDivisionsSection } from "./event-create/EventCreateDivisionsSection";
 import { EventCreateProblemsetSection } from "./event-create/EventCreateProblemsetSection";
 import {
   EventCreateSelfTestModal,
@@ -203,6 +205,7 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
     })),
   );
   const [ctfdScoring, setCtfdScoring] = useState(false);
+  const [divisionDraft, setDivisionDraft] = useState<DivisionDraft>(EMPTY_DIVISION_DRAFT);
   const [selectedProblems, setSelectedProblems] = useState<readonly MultiselectProps.Option[]>([]);
   const [problemRows, setProblemRows] = useState<ProblemRow[]>([]);
   // Names are presentation only: changing locale must retain IDs and chosen regions.
@@ -286,6 +289,13 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
   const { maxTeams, teamCountInvalid, jobCountInvalid, problemCountInvalid } = capacity;
   const coordinationInvalid =
     problemRows.filter((row) => hostCatalog.coordination?.has(row.problemId)).length > 1;
+  const divisions = planDivisions({
+    local: localHost,
+    draft: divisionDraft,
+    teamRows,
+    problemRows: displayedProblemRows,
+    supported: hostCatalog.divisions,
+  });
   const nameInvalid = name.length === 0 || name.length > NAME_MAX;
   const canSubmit =
     !!apiClient &&
@@ -296,6 +306,7 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
     !jobCountInvalid &&
     !problemCountInvalid &&
     !coordinationInvalid &&
+    divisions.ready &&
     problemRows.length > 0 &&
     teamValidation.allSlugsValid &&
     teamValidation.allAccountsValid &&
@@ -342,8 +353,10 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
     const body: CreateEventRequest = {
       name,
       ...ctfdScoringSelection(localHost, ctfdScoring),
+      ...divisions.request,
       teams: teamRows.map((tr) => ({
         internalSlug: tr.internalSlug,
+        ...divisions.teamRequest(tr),
         ...(providerMode.kind === "aws" ||
         (providerMode.kind === "composite" && providerMode.providers.includes("aws"))
           ? {
@@ -511,7 +524,15 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
             />
           )}
 
+          <EventCreateDivisionsSection
+            local={localHost}
+            draft={divisionDraft}
+            plan={divisions}
+            onChange={(patch) => setDivisionDraft((draft) => ({ ...draft, ...patch }))}
+          />
+
           <EventCreateTeamsSection
+            divisions={divisions.enabled}
             teamTableItems={teamTableItems}
             teamCount={teamRows.length}
             teamValidation={teamValidation}

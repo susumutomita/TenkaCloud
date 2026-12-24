@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { DivisionActor } from "../../packages/portal-contracts/src/divisions";
 import { competitorAccountKey } from "./account-binding";
 import {
   type CompetitorAccount,
@@ -132,6 +133,14 @@ export class HostStore {
           FOREIGN KEY(team_id,event_id) REFERENCES host_teams(id,event_id)
         ) STRICT;
         CREATE TABLE IF NOT EXISTS host_accounts(account_id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;
+        CREATE TABLE IF NOT EXISTS host_agent_keys(
+          team_id TEXT PRIMARY KEY REFERENCES host_teams(id), key_hash TEXT NOT NULL UNIQUE
+        ) STRICT;
+        -- The primary key is what makes an AI team's instruction a single use.
+        CREATE TABLE IF NOT EXISTS host_division_instructions(
+          team_id TEXT PRIMARY KEY REFERENCES host_teams(id),
+          sent_at TEXT NOT NULL, body TEXT NOT NULL
+        ) STRICT;
       `);
       const version = this.statement("SELECT version FROM host_schema").get() as {
         version: number;
@@ -296,10 +305,42 @@ export class HostStore {
     if (!row) throw new HostError(401, "Invalid team login key.");
     return JSON.parse(row.body) as Team;
   }
+  /** Which credential of which team this is; only the participant entry accepts an agent key. */
+  authenticateActor(key: string): { team: Team; actor: DivisionActor } {
+    const row = this.statement(
+      "SELECT t.body FROM host_agent_keys k JOIN host_teams t ON t.id=k.team_id WHERE k.key_hash=?",
+    ).get(digest(key)) as BodyRow | undefined;
+    return row
+      ? { team: JSON.parse(row.body) as Team, actor: "agent" }
+      : { team: this.authenticateTeam(key), actor: "human" };
+  }
   putTeam(team: Team): void {
+    const { agentKey } = team;
+    if (agentKey === undefined) this.putTeamRow(team);
+    else
+      this.transaction(() => {
+        this.putTeamRow(team);
+        this.statement(
+          "INSERT INTO host_agent_keys(team_id,key_hash) VALUES (?,?) ON CONFLICT(team_id) DO UPDATE SET key_hash=excluded.key_hash",
+        ).run(team.teamId, digest(agentKey));
+      });
+  }
+  private putTeamRow(team: Team): void {
     this.statement(
       "INSERT INTO host_teams(id,event_id,login_hash,body) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET login_hash=excluded.login_hash,body=excluded.body",
     ).run(team.teamId, team.eventId, digest(team.loginKey), JSON.stringify(team));
+  }
+  divisionInstruction(teamId: string): { sentAt: string; text: string } | undefined {
+    const row = this.statement(
+      "SELECT sent_at,body FROM host_division_instructions WHERE team_id=?",
+    ).get(teamId) as { sent_at: string; body: string } | undefined;
+    return row ? { sentAt: row.sent_at, text: row.body } : undefined;
+  }
+  /** False when this team already used its one instruction; the stored text never changes. */
+  putDivisionInstruction(teamId: string, sentAt: string, body: string): boolean {
+    return !!this.statement(
+      "INSERT INTO host_division_instructions(team_id,sent_at,body) VALUES (?,?,?) ON CONFLICT(team_id) DO NOTHING RETURNING team_id",
+    ).get(teamId, sentAt, body);
   }
   accounts(): CompetitorAccount[] {
     return (
@@ -431,6 +472,20 @@ export class HostStore {
       observation.minute,
       JSON.stringify(observation),
     );
+  }
+  /** Oldest first, both minutes included. */
+  uptimeObservations(
+    eventId: string,
+    teamId: string,
+    problemId: string,
+    firstMinute: number,
+    lastMinute: number,
+  ): UptimeObservation[] {
+    return (
+      this.statement(
+        "SELECT body FROM host_uptime_observations WHERE event_id=? AND team_id=? AND problem_id=? AND minute BETWEEN ? AND ? ORDER BY minute",
+      ).all(eventId, teamId, problemId, firstMinute, lastMinute) as BodyRow[]
+    ).map((row) => JSON.parse(row.body) as UptimeObservation);
   }
   private setting(key: string): string | undefined {
     const row = this.statement("SELECT value FROM host_settings WHERE key=?").get(key) as

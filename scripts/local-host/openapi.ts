@@ -1,3 +1,9 @@
+import {
+  DIVISION_INSTRUCTION_MAX_LENGTH,
+  DIVISION_TEXT_MAX_LENGTH,
+  TEAM_DIVISIONS,
+} from "../../packages/portal-contracts/src/divisions";
+
 /** Curated local-host contract. service.ts remains the routing/validation authority. */
 const string = { type: "string" };
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({
@@ -12,6 +18,7 @@ const problemId = {
   required: true,
   schema: { type: "string", pattern: "^[a-z0-9][a-z0-9-]{0,127}$" },
 };
+const slot = { name: "slot", in: "path", required: true, schema: string };
 const eventId = { name: "eventId", in: "path", required: true, schema: string };
 const error = { description: "Request rejected; JSON error, kind and message." };
 const bearer = (description: string) => ({ type: "http", scheme: "bearer", description });
@@ -115,10 +122,22 @@ export function localOpenApi(role: "admin" | "participant") {
                     description:
                       "Optional, fixed at creation. Omission uses native host scoring. CTFd requires single-verdict Docker exercises.",
                   },
+                  divisions: {
+                    ...object(
+                      {
+                        agentModel: { ...string, maxLength: DIVISION_TEXT_MAX_LENGTH },
+                        agentBudget: { ...string, maxLength: DIVISION_TEXT_MAX_LENGTH },
+                      },
+                      ["agentModel", "agentBudget"],
+                    ),
+                    description:
+                      "Optional, fixed at creation. Splits the event into a human, a pair and an ai division; every team then needs teams[].division. Accepts only problems whose host/catalog item has supportsDivisions:true. Model and budget are the organizer's notes shown to every team; the host does not enforce them.",
+                  },
                   teams: {
                     ...array(
                       object(
                         {
+                          division: { type: "string", enum: [...TEAM_DIVISIONS] },
                           internalSlug: {
                             type: "string",
                             maxLength: 40,
@@ -140,7 +159,7 @@ export function localOpenApi(role: "admin" | "participant") {
               ),
             ),
             description:
-              "Select problemId from host/catalog. This minimal reference describes local problems only; AWS account configuration is outside its scope. Response includes eventId and teams[].teamLoginKey. Keep those keys private.",
+              "Select problemId from host/catalog. This minimal reference describes local problems only; AWS account configuration is outside its scope. Response includes eventId and teams[].teamLoginKey, plus teams[].agentKey for the pair and ai divisions. Keep those keys private.",
           },
         },
         "/events/{eventId}": {
@@ -155,7 +174,7 @@ export function localOpenApi(role: "admin" | "participant") {
               { name: "withScoreEvents", in: "query", schema: { type: "boolean", default: false } },
             ]),
             description:
-              "Poll deploymentsByProblem for job status/operation/error for environment readiness. teams contains identifiers and names; withScoreEvents=true adds scoreEventsByTeam with projected totals and history. Identifiers are not capabilities; authorization and event ownership still apply. Team keys require reveal-team-keys permission.",
+              "Poll deploymentsByProblem for job status/operation/error for environment readiness. teams contains identifiers and names; withScoreEvents=true adds scoreEventsByTeam with projected totals and history. In an event with divisions, teams[].recovery holds the host's verdict (recovered, unstable, down, insufficient or violation) with the observed minutes it was judged from. Identifiers are not capabilities; authorization and event ownership still apply. Team keys require reveal-team-keys permission.",
           },
         },
         "/events/{eventId}/deploy": {
@@ -215,7 +234,10 @@ export function localOpenApi(role: "admin" | "participant") {
     : {
         "/portal/session": {
           post: {
-            ...operation("startSession", "Exchange the team login key for a session token"),
+            ...operation(
+              "startSession",
+              "Exchange the team login key or agent key for a session token",
+            ),
             responses: {
               ...operation("startSession", "").responses,
               200: {
@@ -232,14 +254,36 @@ export function localOpenApi(role: "admin" | "participant") {
             },
             security: [{ teamKey: [] }],
             description:
-              "The only operation that accepts teamLoginKey. Copy token to Authorize as participantSession. The session ends after twelve hours and cannot be extended; exchange the key again. Rotating the team's key ends its sessions at once.",
+              'The only operation that accepts teamLoginKey, or the agentKey of a team in the pair or ai division. The key decides whether later requests act as a person or as the AI agent; no request field can change it. An MCP client sends {"client":"mcp"} and is refused with 403 agent_key_required when it presents the login key of a team in a division. Copy token to Authorize as participantSession. The session ends after twelve hours and cannot be extended; exchange the key again. Rotating the team\'s key ends its sessions at once.',
           },
         },
         "/portal/me": {
           get: {
             ...operation("joinEvent", "Read the team's competition state"),
             description:
-              "Authorize with the token from POST /portal/session. An expired session returns 401 with kind session_expired. There is no join mutation. Poll problems[].containerSession.status for on-demand Docker readiness: stopped, starting, running, stopping or error. Start a stopped environment through container/start and wait for running before submitting. Host session tokens are not team credentials.",
+              "Authorize with the token from POST /portal/session. An expired session returns 401 with kind session_expired. There is no join mutation. Poll problems[].containerSession.status for on-demand Docker readiness: stopped, starting, running, stopping or error. Start a stopped environment through container/start and wait for running before submitting. Host session tokens are not team credentials. In an event with divisions, division tells who may operate this team, whether this credential only reads, and the host's recovery verdict. Read-only credentials receive no exercise links or stack outputs. In the ai division every operation of a person answers 403 division_read_only, and an operation of the agent outside play answers 409.",
+          },
+        },
+        "/portal/me/division": {
+          get: {
+            ...operation("readDivision", "Read this team's division rules and recovery verdict"),
+            description:
+              "The division object of GET /portal/me. Teams outside a division get 404. In the ai division, instruction.text reaches the agent only after the event has started.",
+          },
+        },
+        "/portal/me/division/instruction": {
+          post: {
+            ...operation(
+              "sendDivisionInstruction",
+              "Send the ai division's one instruction before the start",
+              201,
+              object(
+                { text: { ...string, minLength: 1, maxLength: DIVISION_INSTRUCTION_MAX_LENGTH } },
+                ["text"],
+              ),
+            ),
+            description:
+              "People of an ai division team only. Accepted once: a second or concurrent send answers 409 instruction_already_sent, and a send after the start 409 instruction_closed. It cannot be edited or withdrawn.",
           },
         },
         "/portal/me/problems/{problemId}": {
@@ -280,6 +324,48 @@ export function localOpenApi(role: "admin" | "participant") {
               ...operation("startContainer", "", 202).responses,
               200: { description: "Already running; jobId and containerSession returned." },
             },
+          },
+        },
+        "/portal/me/problems/{problemId}/endpoints": {
+          get: operation(
+            "listEndpoints",
+            "List the scored endpoints and their registrations",
+            200,
+            undefined,
+            [problemId],
+          ),
+        },
+        "/portal/me/problems/{problemId}/endpoints/{slot}": {
+          post: {
+            ...operation(
+              "registerEndpoint",
+              "Register the URL the host scores for one endpoint",
+              200,
+              object({ url: { ...string, format: "uri" } }, ["url"]),
+              [problemId, slot],
+            ),
+            description:
+              "Uptime Battles only, while scoring is active. In an event with divisions only the team's own server is accepted; anything else answers 422 not_own_server.",
+          },
+          delete: operation(
+            "unregisterEndpoint",
+            "Remove one endpoint registration",
+            200,
+            undefined,
+            [problemId, slot],
+          ),
+        },
+        "/portal/me/cli-credentials": {
+          get: {
+            ...operation(
+              "issueCliCredentials",
+              "Issue temporary credentials for one team environment",
+              200,
+              undefined,
+              [{ name: "jobId", in: "query", required: true, schema: string }],
+            ),
+            description:
+              "jobId is problems[].jobId of the authenticated team. Credentials are limited to the participant viewer role of that environment and expire; use endpointUrl for a Simulator.",
           },
         },
         "/portal/me/score-events": {
@@ -341,7 +427,9 @@ export function localOpenApi(role: "admin" | "participant") {
         role === "admin"
           ? { hostSession: bearer("idToken from local host/login; expires after eight hours") }
           : {
-              teamKey: bearer("Team login key issued by the host; POST /portal/session only"),
+              teamKey: bearer(
+                "Team login key or agent key issued by the host; POST /portal/session only",
+              ),
               participantSession: bearer(
                 "token from POST /portal/session; expires after twelve hours",
               ),
