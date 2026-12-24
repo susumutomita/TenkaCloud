@@ -22,6 +22,7 @@ WORKFLOW = ".github/workflows/arm64-practice-materials.yml"
 JOB = "materialize"
 RAW_ARTIFACT = "keep-it-cold-arm64-qualified-public-raw"
 KNOWN_LOCK = "e51edf85dbff1c127c096cb45d593a668b5d5ef78fcadc5da1d095e98f1ad267"
+KNOWN_COUNT = 101
 KNOWN_SCOPE = "bounded-public-source-materials-review-not-release"
 PRODUCT = ("1991c369af9ebc89fb14da8643f819626fd07c50", "685990091560177c24411081ac77c3ab62d1ec77")
 SIMULATOR = ("3db2a08c04175af48f28bb7baeb2adcd7fea255f", "36eca85acd6bb6237a8ff640a86ae93ba404b8ef")
@@ -32,7 +33,6 @@ PRINCIPALS = {
     "sources/TenkaCloudSimulator.tar.gz": ("TenkaCloudSimulator", SIMULATOR,
         {"bytes": 28373091, "sha256": "2a96b6b95fc1b573ec5e3253167c1ec1a78394f8664ee4dae8f9f4adcb504542"}),
 }
-KNOWN_MEASURED = {"bytes": 90580636, "sha256": "242995e353a4ad739e74a9fe691c39671079d9b40b28b5290a1513acf8361a9b"}
 REMAINING = "sources/remaining-sources.tar.gz"
 INVENTORY = "SOURCE-INVENTORY.json"
 CLOSURE = "CLOSURE-REVIEW.json"
@@ -40,9 +40,9 @@ EVIDENCE_LIMIT = 64 * 1024
 ORIGINS = {"productCommit": PRODUCT[0], "productTree": PRODUCT[1],
            "simulatorCommit": SIMULATOR[0], "simulatorTree": SIMULATOR[1]}
 
-# CPython origin/artifacts are from Simulator #915 third_party/python.json
+# CPython origin/artifacts are from the pinned Simulator third_party/python.json
 # (blob 1347df04d4d88459d96f76f7b114b2b40521c850), also present at fallback 4e8a224.
-# The Go family is bound to the measured 101-input lock and exact native tuple.
+# The Go family is bound to the measured public-input lock and exact native tuple.
 CPYTHON_WASI_IDENTITY = {
     "family": "browser-cpython-wasi",
     "python": "3.12.16",
@@ -107,7 +107,7 @@ WASI_EVIDENCE = {
     },
 }
 
-# Distinct linked/generated-material questions raised by the verified 101-input
+# Distinct linked/generated-material questions raised by the verified public-input
 # manifest and the fixed Jammy release profile. Cite the actual related shipped
 # files and fixed source packs for each. Do not infer rights or closure from
 # counts or from package license names.
@@ -296,10 +296,10 @@ def non_linked(member):
 
 def known_sources():
     raw = read(KNOWN_ROOT / "remaining-public-inputs.lock.json.orig", candidate.REVIEW_LIMIT)
-    require(bridge.sha(raw) == KNOWN_LOCK, "Previously verified 101-source inventory changed")
+    require(bridge.sha(raw) == KNOWN_LOCK, "Previously verified public-source inventory changed")
     old = parse(raw)
     require(old["scope"] == KNOWN_SCOPE and old.get("releaseReady") is False and old["target"] == ORIGINS
-            and len(old["inputs"]) == 101, "Incorrect bounded public source evidence")
+            and len(old["inputs"]) == KNOWN_COUNT, "Incorrect bounded public source evidence")
     return {name: {k: row[k] for k in ("sha256", "bytes")} for name, row in old["inputs"].items()}
 
 
@@ -446,7 +446,7 @@ def verify_remaining(path, expected, plan, bom, known=None):
             keys(index, {"format", "scope", "target", "members"}, "remaining-source inventory")
             require(type(index["format"]) is int and index["format"] == 1 and index["target"] == ORIGINS
                     and index["scope"] == "independently-reviewed-public-remaining-sources",
-                    "Historical 101-input evidence cannot be used as a full reviewed source pack")
+                    "Historical public-input evidence cannot be used as a full reviewed source pack")
             rows = index["members"]
             require(type(rows) is dict and len(known) <= len(rows) <= 1024
                     and all(rows.get(key) == pin for key, pin in known.items()),
