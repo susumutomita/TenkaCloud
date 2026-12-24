@@ -289,7 +289,7 @@ describe("readInbox", () => {
     const out = await readInbox(shared, TEAM_KEY, SENDER_JOB, NOW_MS - 5 * 60_000, NOW_MS);
     expect(out.kind).toBe("ok");
     if (out.kind !== "ok") return;
-    expect(out.events.length).toBe(2);
+    expect(out.events).toHaveLength(2);
     expect(out.events[0]?.kind).toBe("attack-launch");
     expect(out.events[1]?.kind).toBe("alliance-propose");
 

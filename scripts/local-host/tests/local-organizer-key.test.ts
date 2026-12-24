@@ -62,7 +62,7 @@ test("key-only login uses a separate hashed key and offers no account or SAML ro
   const f = fixture();
   try {
     const key = enable(f.store);
-    expect(key === f.signingKey).toBe(false);
+    expect(key).not.toBe(f.signingKey);
     expect(/^[A-Za-z0-9_-]{43}$/u.test(key)).toBe(true);
     expect((await f.call("GET", "/host/bootstrap-status")).body).toEqual({
       bootstrapCompleted: true,
@@ -72,7 +72,7 @@ test("key-only login uses a separate hashed key and offers no account or SAML ro
       count: 0,
     });
     const session = await f.login(key);
-    expect(session.idToken === session.accessToken).toBe(true);
+    expect(session.idToken).toBe(session.accessToken);
     expect((await f.call("GET", "/host/me", {}, session.idToken)).body).toEqual({
       user: null,
       role: "Admin",
@@ -170,7 +170,7 @@ test("rotation retains participants and event progress and revokes every earlier
       .statement("SELECT * FROM host_sessions WHERE token_hash=?")
       .get(digest(oldSession.idToken)) as Record<string, string | number | null>;
     const nextKey = f.store.rotateLocalOrganizerKey();
-    expect(nextKey === key).toBe(false);
+    expect(nextKey).not.toBe(key);
     expect(() => f.store.verifyLocalOrganizerKey(key)).toThrow();
     expect(await rejectedStatus(f.call("GET", "/events", {}, oldSession.idToken))).toBe(401);
     expect(() => {
@@ -197,7 +197,7 @@ test("rotation retains participants and event progress and revokes every earlier
       uptime: f.store.uptimeState(eventId, team.teamId, "sqli-demo"),
       receipt: f.store.receipt(team.teamId, "nonce", "fingerprint"),
     };
-    expect(JSON.stringify(retained) === JSON.stringify(before)).toBe(true);
+    expect(JSON.stringify(retained)).toBe(JSON.stringify(before));
     const current = await f.login(nextKey);
     expect((await f.call("GET", "/events", {}, current.idToken)).status).toBe(200);
   } finally {
@@ -216,7 +216,7 @@ test("key state and sessions survive restart without retaining the login key", a
     first.store.close();
     expect(readFileSync(path).includes(Buffer.from(key))).toBe(false);
     reopened = new HostStore(new Database(path));
-    expect(Object.keys(reopened.ensureLocalOrganizerKey()).length).toBe(0);
+    expect(Object.keys(reopened.ensureLocalOrganizerKey())).toHaveLength(0);
     expect(reopened.verifyLocalOrganizerKey(key)).toBe(1);
     expect(reopened.authenticateAdmin(session.idToken, Date.now()).authMethod).toBe("host-key");
     reopened.rotateLocalOrganizerKey();

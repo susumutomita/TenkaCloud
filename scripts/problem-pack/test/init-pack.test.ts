@@ -97,7 +97,7 @@ describe("writePackScaffold (#2089) — validator-passing output", () => {
 
     expect(result.diagnostics).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.problemIds.length).toBe(1);
+    expect(result.problemIds).toHaveLength(1);
   });
 
   it.each([...SCAFFOLD_RUNTIMES])(

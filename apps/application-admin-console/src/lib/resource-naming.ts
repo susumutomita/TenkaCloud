@@ -19,7 +19,7 @@
  */
 
 const SLUG_NON_ALPHANUM = /[^A-Za-z0-9]+/g;
-const SLUG_TRIM_DASH = /^-+|-+$/g;
+const SLUG_TRIM_DASH = /^-+|(?<!-)-+$/g;
 
 export function slugify(input: string): string {
   return input
@@ -52,7 +52,7 @@ const IAM_ROLE_SANITIZE_RE = /[^A-Za-z0-9_+=,.@-]+/g;
 const IAM_ROLE_MAX_LENGTH = 64;
 
 function sanitizeRoleSegment(segment: string): string {
-  return segment.replace(IAM_ROLE_SANITIZE_RE, "-").replace(/^-+|-+$/g, "");
+  return segment.replace(IAM_ROLE_SANITIZE_RE, "-").replace(/^-+|(?<!-)-+$/g, "");
 }
 
 export function defaultCompetitorRoleName(opts: { tenantId: string; namespace?: string }): string {

@@ -20,20 +20,20 @@
   "dependencies": {
     "@mdx-js/loader": "^3.1.0",
     "@mdx-js/react": "^3.1.0",
-    "@next/mdx": "16.4.3",
+    "@next/mdx": "16.4.6",
     "@scalar/api-reference-react": "0.9.87",
     "@tenkacloud/problem-runtime": "workspace:*",
     "@tenkacloud/problem-sdk": "workspace:*",
     "@types/mdx": "^2.0.13",
     "gray-matter": "^4.0.3",
-    "next": "16.4.3",
+    "next": "16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "@tenkacloud/portal-contracts": "workspace:*"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",
-    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
     "@types/node": "^26.6.6",

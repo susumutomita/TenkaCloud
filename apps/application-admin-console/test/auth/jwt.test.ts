@@ -4,7 +4,10 @@ import { decodeIdToken } from "../../src/auth/jwt";
 function base64UrlEncode(obj: Record<string, unknown>): string {
   const json = JSON.stringify(obj);
   const base64 = btoa(json);
-  return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return base64
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/={1,2}$/, "");
 }
 
 function buildToken(payload: Record<string, unknown>): string {

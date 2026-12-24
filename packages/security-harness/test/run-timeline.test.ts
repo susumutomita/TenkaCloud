@@ -80,7 +80,7 @@ describe("TimelineRecorder", () => {
     recorder.recordStateTransition("QUEUED");
     const snapshot = recorder.toArray();
     recorder.recordStateTransition("BUILDING");
-    expect(snapshot.length).toBe(1);
+    expect(snapshot).toHaveLength(1);
   });
 });
 

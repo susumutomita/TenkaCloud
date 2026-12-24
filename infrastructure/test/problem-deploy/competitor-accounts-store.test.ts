@@ -73,7 +73,7 @@ describe("createCompetitorAccount", () => {
     expect(putParamCall.input.Overwrite).toBe(false);
     // ExternalId は 64 文字の hex
     expect(typeof putParamCall.input.Value).toBe("string");
-    expect((putParamCall.input.Value as string).length).toBe(64);
+    expect(putParamCall.input.Value as string).toHaveLength(64);
 
     // DDB Put が verified=false の正しい shape を書く
     const ddbPut = ddbSend.mock.calls[1]?.[0] as PutCommand;
@@ -135,7 +135,7 @@ describe("createCompetitorAccount", () => {
     );
 
     // PutParameter は呼ばれない
-    expect(ssmSend.mock.calls.length).toBe(1);
+    expect(ssmSend.mock.calls).toHaveLength(1);
     expect(out.externalId).toBe("existing-external-id-xyz");
   });
 
@@ -280,8 +280,8 @@ describe("deleteCompetitorAccount", () => {
     ).rejects.toBeInstanceOf(CompetitorAccountNotFoundError);
 
     // 残行 Count Query は呼ばない (= Delete 失敗で短絡)
-    expect(ddbSend.mock.calls.length).toBe(1);
-    expect(ssmSend.mock.calls.length).toBe(0);
+    expect(ddbSend.mock.calls).toHaveLength(1);
+    expect(ssmSend.mock.calls).toHaveLength(0);
   });
 
   it("should also delete the ExternalId from SSM when the last remaining row is removed", async () => {
@@ -297,7 +297,7 @@ describe("deleteCompetitorAccount", () => {
     await deleteCompetitorAccount(shared, "tenant-acme", "222222222222");
 
     expect(ddbSend.mock.calls[0]?.[0]).toBeInstanceOf(DeleteCommand);
-    expect(ssmSend.mock.calls.length).toBe(1);
+    expect(ssmSend.mock.calls).toHaveLength(1);
   });
 
   it("should not touch SSM ExternalId while other rows remain", async () => {
@@ -309,7 +309,7 @@ describe("deleteCompetitorAccount", () => {
 
     await deleteCompetitorAccount(shared, "tenant-acme", "222222222222");
 
-    expect(ssmSend.mock.calls.length).toBe(0);
+    expect(ssmSend.mock.calls).toHaveLength(0);
   });
 
   it("should carry the awsAccountId and a verify-first hint on CompetitorAccountNotVerifiedError (#868 gate contract)", () => {

@@ -101,7 +101,7 @@ describe("verifyCompetitorAccount", () => {
     ).rejects.toBeInstanceOf(CompetitorAccountNotFoundError);
 
     // STS は呼ばれない
-    expect(stsSend.mock.calls.length).toBe(0);
+    expect(stsSend.mock.calls).toHaveLength(0);
   });
 
   it("should throw ExternalIdMissingError without calling STS when ExternalId is missing in SSM", async () => {
@@ -126,7 +126,7 @@ describe("verifyCompetitorAccount", () => {
         nowMs: NOW_MS,
       }),
     ).rejects.toBeInstanceOf(ExternalIdMissingError);
-    expect(stsSend.mock.calls.length).toBe(0);
+    expect(stsSend.mock.calls).toHaveLength(0);
   });
 
   it("should convert STS AssumeRole failure to AssumeRoleSanityCheckFailedError (show AccessDenied to operator)", async () => {
@@ -157,7 +157,7 @@ describe("verifyCompetitorAccount", () => {
     expect((thrown as AssumeRoleSanityCheckFailedError).underlyingErrorName).toBe("AccessDenied");
 
     // verify 失敗時は DDB.Update は呼ばれない (= verified=false のまま残る)
-    expect(ddbSend.mock.calls.length).toBe(1);
+    expect(ddbSend.mock.calls).toHaveLength(1);
   });
 
   it("#856: should retry with the previous-generation ExternalId on AccessDenied when version > 1 (rotate race grace)", async () => {

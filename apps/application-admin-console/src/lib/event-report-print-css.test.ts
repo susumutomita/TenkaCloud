@@ -43,10 +43,10 @@ describe("event-report-print-css", () => {
 
   it("should use a visibility-whitelist (not display:none on chrome) to stop blank print preview (#1317)", () => {
     // 1) すべて visibility: hidden で隠す
-    expect(EVENT_REPORT_PRINT_CSS).toMatch(/body\s*\*\s*\{\s*[^}]*visibility:\s*hidden/);
+    expect(EVENT_REPORT_PRINT_CSS).toMatch(/body\s*\*\s*\{[^}]*visibility:\s*hidden/);
     // 2) .event-report-page とその子孫だけ visibility: visible
     expect(EVENT_REPORT_PRINT_CSS).toMatch(
-      /\.event-report-page,\s*\.event-report-page\s*\*\s*\{\s*[^}]*visibility:\s*visible/,
+      /\.event-report-page,\s*\.event-report-page\s*\*\s*\{[^}]*visibility:\s*visible/,
     );
   });
 

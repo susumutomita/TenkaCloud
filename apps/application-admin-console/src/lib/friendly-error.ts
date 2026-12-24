@@ -150,9 +150,9 @@ const KNOWN_ERRORS: Readonly<Record<string, FriendlyError>> = {
 function extractBackendEnvelope(rawMessage: string): BackendErrorEnvelope | null {
   let body = rawMessage;
   while (true) {
-    const m = body.match(/^API \d+:\s*(.*)$/s);
+    const m = body.match(/^API \d+:\s*(\S.*)?$/s);
     if (!m) break;
-    body = m[1];
+    body = m[1] ?? "";
   }
   if (!body.startsWith("{")) return null;
   try {

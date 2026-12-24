@@ -200,8 +200,8 @@ describe("EventReportPage", () => {
         <EventReportPage config={config} />
       </>,
     );
-    expect(screen.getAllByText("Spring Battle").length).toBe(2);
-    expect(document.querySelectorAll("#tenkacloud-event-report-print-style").length).toBe(1);
+    expect(screen.getAllByText("Spring Battle")).toHaveLength(2);
+    expect(document.querySelectorAll("#tenkacloud-event-report-print-style")).toHaveLength(1);
   });
 
   it("should render empty states and omit the disruption section when there is no data", () => {

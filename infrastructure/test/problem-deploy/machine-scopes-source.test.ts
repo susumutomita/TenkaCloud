@@ -24,7 +24,7 @@ function readRepoFile(relativePath: string): string {
 describe("#2948 T-20: machine-scopes.ts stays CDK-free", () => {
   it("should not import aws-cdk-lib or constructs", () => {
     const source = readRepoFile("lib/problem-deploy/handlers/shared/machine-scopes.ts");
-    const imports = [...source.matchAll(/^\s*import\s[^;]*?from\s+"([^"]+)"/gm)].map(
+    const imports = [...source.matchAll(/^[ \t]*import\s[^;]*?from\s+"([^"]+)"/gm)].map(
       (match) => match[1] as string,
     );
     expect(imports.filter((specifier) => /aws-cdk-lib|^constructs$/.test(specifier))).toEqual([]);
@@ -41,7 +41,7 @@ describe("#2948 T-21 / #2955: TenantMachine is only widened on the declared muta
       (match[1] as string).includes("TENANT_MACHINE_ROLE"),
     );
     const mutatingRoutes = MACHINE_ROUTE_SCOPES.filter((route) => route.method === "POST");
-    expect(callSites.length).toBe(mutatingRoutes.length);
+    expect(callSites).toHaveLength(mutatingRoutes.length);
   });
 
   it.each([["/problems/:problemId/deploy"], ["/deployments/retry"]])(

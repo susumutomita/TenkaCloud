@@ -16,25 +16,15 @@ const originalLanguage = navigator.language;
 afterEach(() => setLanguage(originalLanguage));
 
 describe("detectBrowserLocale", () => {
-  it("should return en for an en-* browser language", () => {
-    setLanguage("en-US");
-    expect(detectBrowserLocale()).toBe("en");
-  });
-
-  it("should return ja for a ja-* browser language", () => {
-    setLanguage("ja-JP");
-    expect(detectBrowserLocale()).toBe("ja");
-  });
-
-  it("should fall back to ja for an unsupported browser language", () => {
-    setLanguage("fr-FR");
-    expect(detectBrowserLocale()).toBe("ja");
-  });
-
-  it("should fall back to ja when navigator.language is empty", () => {
+  it.each([
+    ["should return en for an en-* browser language", "en-US", "en"],
+    ["should return ja for a ja-* browser language", "ja-JP", "ja"],
+    ["should fall back to ja for an unsupported browser language", "fr-FR", "ja"],
     // `navigator.language || "ja"` の RHS 経路。
-    setLanguage("");
-    expect(detectBrowserLocale()).toBe("ja");
+    ["should fall back to ja when navigator.language is empty", "", "ja"],
+  ])("%s", (_name, language, locale) => {
+    setLanguage(language);
+    expect(detectBrowserLocale()).toBe(locale);
   });
 });
 

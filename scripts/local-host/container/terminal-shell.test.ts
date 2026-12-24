@@ -177,7 +177,7 @@ for (const rows of [
 ]) {
   test(`cleanup confirms stopped/absent pinned container with ${rows.length} Docker rows`, async () => {
     const { cleanupTerminal } = await import("./terminal-shell");
-    await cleanupTerminal(
+    const cleanup = cleanupTerminal(
       "a".repeat(64),
       "42",
       "12345",
@@ -187,6 +187,7 @@ for (const rows of [
       },
       async () => (rows.length === 1 ? rows[0] : rows),
     );
+    expect(await cleanup).toBeUndefined();
   });
 }
 

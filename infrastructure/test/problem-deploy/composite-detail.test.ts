@@ -287,28 +287,16 @@ describe("buildCompositeDetail dataflow metadata (#2747)", () => {
     expect(detail.targets[0]?.dependencyState).toBe("complete");
   });
 
-  it("should classify dependencyState complete for a COMPLETE target", async () => {
+  it.each([
+    ["complete", "COMPLETE"],
+    ["blocked", "FAILED"],
+    ["running", "IN_PROGRESS"],
+  ] as const)("should classify dependencyState %s for a %s target", async (expected, status) => {
     ddbSend.mockResolvedValueOnce({
-      Items: [targetRow({ targetId: "edge", status: "COMPLETE", compositeDependsOn: [] })],
+      Items: [targetRow({ targetId: "edge", status, compositeDependsOn: [] })],
     });
     const detail = await buildCompositeDetail(shared, PARENT_ID);
-    expect(detail.targets[0]?.dependencyState).toBe("complete");
-  });
-
-  it("should classify dependencyState blocked for a terminally-failed target", async () => {
-    ddbSend.mockResolvedValueOnce({
-      Items: [targetRow({ targetId: "edge", status: "FAILED", compositeDependsOn: [] })],
-    });
-    const detail = await buildCompositeDetail(shared, PARENT_ID);
-    expect(detail.targets[0]?.dependencyState).toBe("blocked");
-  });
-
-  it("should classify dependencyState running for a non-PENDING, non-terminal target", async () => {
-    ddbSend.mockResolvedValueOnce({
-      Items: [targetRow({ targetId: "edge", status: "IN_PROGRESS", compositeDependsOn: [] })],
-    });
-    const detail = await buildCompositeDetail(shared, PARENT_ID);
-    expect(detail.targets[0]?.dependencyState).toBe("running");
+    expect(detail.targets[0]?.dependencyState).toBe(expected);
   });
 
   it("should classify dependencyState blocked for a PENDING target with a failed dependency", async () => {

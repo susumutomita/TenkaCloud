@@ -53,6 +53,27 @@ export default [
   ...tseslint.configs.stylistic,
   sonarjs.configs.recommended,
   {
+    // eslint-plugin-sonarjs 4 dropped these from `recommended` but still ships them. Version 3
+    // enforced them here, so they stay on. (`super-invocation` is gone from the plugin; `tsc`
+    // reports a missing or misplaced `super()`.)
+    rules: {
+      "sonarjs/confidential-information-logging": "error",
+      "sonarjs/frame-ancestors": "error",
+      "sonarjs/hidden-files": "error",
+      "sonarjs/no-commented-code": "error",
+      "sonarjs/no-intrusive-permissions": "error",
+      "sonarjs/no-ip-forward": "error",
+      "sonarjs/no-mixed-content": "error",
+      "sonarjs/no-unsafe-unzip": "error",
+      "sonarjs/os-command": "error",
+    },
+  },
+  {
+    // Version 4 reports every file without a test, so this one is scoped to test files.
+    files: ["**/*.{test,spec}.{ts,tsx,js,mjs}"],
+    rules: { "sonarjs/no-empty-test-file": "error" },
+  },
+  {
     files: ["**/*.{ts,tsx,mts,cts}"],
     rules: {
       // #2861 set `assertionStyle: "never"` (= ban every `as`) on a gate that never ran. When it

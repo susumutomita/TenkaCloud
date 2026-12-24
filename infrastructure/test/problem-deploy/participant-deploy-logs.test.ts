@@ -436,7 +436,7 @@ describe("getParticipantDeployLogs", () => {
     if (out.kind !== "ok") return;
     const message = out.response.entries[0]?.message ?? "";
     expect(message.endsWith("... [truncated]")).toBe(true);
-    expect(message.length).toBe(4_000 + "... [truncated]".length);
+    expect(message).toHaveLength(4_000 + "... [truncated]".length);
   });
 
   it("should return empty entries when a CodeBuild build reports no log group/stream", async () => {

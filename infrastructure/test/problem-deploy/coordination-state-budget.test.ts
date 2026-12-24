@@ -188,7 +188,7 @@ describe("classifyCoordinationStateSize (#3151)", () => {
 
   it("should report the used percentage for the operator's log line", () => {
     expect(budgetUsedPercent(500, budget)).toBe(50);
-    expect(budgetUsedPercent(753, budget)).toBe(75.3);
+    expect(budgetUsedPercent(753, budget)).toBeCloseTo(75.3, 10);
   });
 });
 

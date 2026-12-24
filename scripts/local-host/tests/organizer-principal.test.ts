@@ -1,16 +1,13 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { expect, expectTypeOf, test } from "bun:test";
 import { randomToken } from "../auth";
 import { requireOrganizerPermission } from "../organizer-access";
 import type { OrganizerIdentityRecord, OrganizerPrincipal } from "../organizer-principal";
 import { HostStore } from "../store";
 
-// This assignment also fails CI typecheck if the authenticated capability becomes raw claims again.
-const rawClaimsArePrincipal: OrganizerIdentityRecord extends OrganizerPrincipal ? true : false =
-  false;
-
 test("raw identity fields cannot stand in for an authenticated principal", () => {
-  expect(rawClaimsArePrincipal).toBe(false);
+  // Checked by the CI typecheck: this line stops compiling if the capability becomes raw claims.
+  expectTypeOf<OrganizerIdentityRecord>().not.toExtend<OrganizerPrincipal>();
 });
 
 test("a server-issued organizer-key session authenticates Admin before permission checks", () => {

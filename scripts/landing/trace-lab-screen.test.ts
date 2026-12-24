@@ -221,9 +221,9 @@ describe("trace lab screen", () => {
     open(storage);
     expect(find("progress").getAttribute("aria-label")).toContain("0か所");
     click("#reset");
-    expect(storage.length).toBe(1);
+    expect(storage).toHaveLength(1);
     click("#reset-yes");
-    expect(storage.length).toBe(0);
+    expect(storage).toHaveLength(0);
     expect(find(".episode-card .primary").textContent).toBe("第1話を始める");
   });
 

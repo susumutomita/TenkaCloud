@@ -1,4 +1,3 @@
-/* eslint-disable sonarjs/no-clear-text-protocols -- Loopback HTTP is the explicit simulator contract; remote HTTP examples must be rejected. */
 import { afterEach, expect, test } from "bun:test";
 import {
   chmodSync,

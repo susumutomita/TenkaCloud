@@ -26,7 +26,6 @@ describe("redactSecrets", () => {
 
   it("should redact password/apiKey/token/sessionId/privateKey JSON fields", () => {
     const input = JSON.stringify({
-      // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- fixture value for a redaction test, never a real credential
       password: "hunter2",
       apiKey: "sk-live-abc",
       token: "tok-123",

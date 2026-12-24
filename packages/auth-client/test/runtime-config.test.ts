@@ -60,7 +60,6 @@ describe("isS3TemplateUrl (Issue #3530)", () => {
   it("should reject other protocols and malformed URLs without throwing", () => {
     // eslint-disable-next-line sonarjs/no-clear-text-protocols -- Rejected protocol fixture; never fetched.
     expect(isS3TemplateUrl("http://b.s3.us-east-1.amazonaws.com/t.yaml")).toBe(false);
-    // eslint-disable-next-line sonarjs/code-eval -- Rejected protocol fixture; never evaluated.
     expect(isS3TemplateUrl("javascript:alert(1)")).toBe(false);
     expect(isS3TemplateUrl("garbled")).toBe(false);
   });

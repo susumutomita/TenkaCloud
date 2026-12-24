@@ -6,7 +6,7 @@ test("challenge text follows only the authenticated job's public gateway origins
     instructions:
       "Open http://127.0.0.1:19080/app?step=2 and http://localhost:19080/help. Keep http://127.0.0.1:19081/verify internal.",
     i18n: { en: { instructions: "`http://127.0.0.1:19080`" } },
-    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- Non-network malformed-port fixture.
+
     hints: [{ content: "http://127.0.0.1:190800 is a different port" }],
   };
   const result = gatewayText(

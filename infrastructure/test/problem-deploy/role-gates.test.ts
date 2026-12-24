@@ -650,15 +650,13 @@ describe("competitor-accounts-handler route role gates (#948)", () => {
 });
 
 describe("Issue #2200: event-handler /admin/* blanket role guard", () => {
-  it("GET /admin/audit-log は TenantViewer で 403 (= blanket guard が fail-closed)", async () => {
-    process.env.DEFAULT_USER_ROLE = "TenantViewer";
-    const res = await eventApp.request("/admin/audit-log");
-    await expectForbidden(res);
-  });
-
-  it("GET /admin/audit-log/export は TenantOperator で 403", async () => {
-    process.env.DEFAULT_USER_ROLE = "TenantOperator";
-    const res = await eventApp.request("/admin/audit-log/export");
+  it.each([
+    ["/admin/audit-log", "TenantViewer", "blanket guard が fail-closed"],
+    ["/admin/audit-log/export", "TenantOperator", "閲覧と同じ権限が要る"],
+    ["/admin/does-not-exist", "TenantViewer", "route 未定義でも handler 到達前に止まる"],
+  ])("GET %s は %s で 403 (= %s)", async (path, role) => {
+    process.env.DEFAULT_USER_ROLE = role;
+    const res = await eventApp.request(path);
     await expectForbidden(res);
   });
 
@@ -666,11 +664,5 @@ describe("Issue #2200: event-handler /admin/* blanket role guard", () => {
     process.env.DEFAULT_USER_ROLE = "TenantAdmin";
     const res = await eventApp.request("/admin/audit-log");
     await expectNotForbidden(res);
-  });
-
-  it("route 未定義の /admin/* も handler 到達前に 403 (= 将来の requireRole 書き忘れ耐性)", async () => {
-    process.env.DEFAULT_USER_ROLE = "TenantViewer";
-    const res = await eventApp.request("/admin/does-not-exist");
-    await expectForbidden(res);
   });
 });

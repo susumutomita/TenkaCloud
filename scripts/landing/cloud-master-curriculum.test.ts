@@ -64,7 +64,7 @@ function generate(id: string, danger: boolean) {
 }
 test("all normal and flagged cases have exactly one introduction and cumulative pool", () => {
   const ids = LESSONS.flatMap((l) => l.scenarios);
-  expect(ids.length).toBe(260);
+  expect(ids).toHaveLength(260);
   expect(new Set(ids).size).toBe(260);
   expect(new Set(ids)).toEqual(new Set(availableScenarios(catalog).map((s) => s.id)));
   expect(() => scenarioLevel("missing-case")).toThrow();
@@ -168,15 +168,15 @@ test("the introductory pool blocks active duplicates and waits without consuming
       });
   const outcomes = [...s.outcomes],
     turn = s.practiceTurn;
-  expect(nextQuestion(s)).toBe(null);
+  expect(nextQuestion(s)).toBeNull();
   expect(s.outcomes).toEqual(outcomes);
   expect(s.practiceTurn).toBe(turn);
   s.history = s.active.map((x) => ({ question: x.question, at: 0 }));
   s.active = [];
   s.elapsed = 7999;
-  expect(nextQuestion(s)).not.toBe(null);
+  expect(nextQuestion(s)).not.toBeNull();
   s.elapsed = 8000;
-  expect(nextQuestion(s)).not.toBe(null);
+  expect(nextQuestion(s)).not.toBeNull();
 });
 test("clock alone does not introduce a rule and earned notices cannot skip unseen lessons", () => {
   const s = game();
@@ -184,16 +184,16 @@ test("clock alone does not introduce a rule and earned notices cannot skip unsee
   s.nextSpawnAt = Infinity;
   tick(s, 300000);
   expect(s.level).toBe(1);
-  expect(s.lessonNotice).toBe(null);
+  expect(s.lessonNotice).toBeNull();
   expect(s.taughtLevel).toBe(1);
   pending(s);
   tickFrame(s, 20000);
-  expect(s.lessonNotice.shownAt).toBe(null);
+  expect(s.lessonNotice.shownAt).toBeNull();
   expect(s.taughtLevel).toBe(1);
   showLesson(s);
   tick(s, LESSON_NOTICE_MS + LESSON_GRACE_MS);
   expect(s.taughtLevel).toBe(2);
-  expect(s.lessonNotice).toBe(null);
+  expect(s.lessonNotice).toBeNull();
 });
 test("paint acknowledgment and finite reading precede new-rule admission without blocking old cards", () => {
   const s = pending();
@@ -208,7 +208,7 @@ test("paint acknowledgment and finite reading precede new-rule admission without
   tick(s, LESSON_NOTICE_MS + LESSON_GRACE_MS - 101);
   expect(s.taughtLevel).toBe(1);
   tick(s, 1);
-  expect(s.lessonNotice).toBe(null);
+  expect(s.lessonNotice).toBeNull();
   expect(s.taughtLevel).toBe(2);
   expect(s.active.every((x) => x.question.lessonLevel <= 2)).toBe(true);
 });
@@ -230,7 +230,7 @@ test("reading survives pause and acknowledgment never extends existing card dead
   expect({ uid: old.uid, born: old.born, deadline: old.deadline }).toEqual(identity);
   tick(s, LESSON_NOTICE_MS + LESSON_GRACE_MS - 500);
   expect(old.decisionDeadline).toBeUndefined();
-  expect(s.lessonNotice).toBe(null);
+  expect(s.lessonNotice).toBeNull();
   expect(collect(s, 999999)).toBe(false);
   expect(s.history).toHaveLength(0);
 });

@@ -913,7 +913,7 @@ describe.each(backends)("EventsRepository mutations parity: %s", (_name, makeRep
       expect(result).toEqual({ outcome: "conflict" });
       // 原子性: team 側の衝突でも event 行は書かれない。
       expect(await events.getEvent("tenant-a", "01EVENTAAAAAAAAAAAAAAAAAAA")).toBeUndefined();
-      expect((await teams.listTeamsByEvent("01EVENTAAAAAAAAAAAAAAAAAAA")).length).toBe(1);
+      expect(await teams.listTeamsByEvent("01EVENTAAAAAAAAAAAAAAAAAAA")).toHaveLength(1);
     });
 
     it("should accept 99 teams (event 1 + 99 = the 100-row atomic write max)", async () => {
@@ -932,7 +932,7 @@ describe.each(backends)("EventsRepository mutations parity: %s", (_name, makeRep
       );
 
       expect(result).toEqual({ outcome: "created" });
-      expect((await teams.listTeamsByEvent("01EVENTAAAAAAAAAAAAAAAAAAA")).length).toBe(99);
+      expect(await teams.listTeamsByEvent("01EVENTAAAAAAAAAAAAAAAAAAA")).toHaveLength(99);
     });
 
     it("should throw on 100 teams (exceeds the 100-row atomic write cap)", async () => {

@@ -8,7 +8,7 @@
  * trailing slash, so both call sites build a valid origin.
  */
 export function cognitoOrigin(cognitoDomain: string): string {
-  const trimmed = cognitoDomain.trim().replace(/\/+$/, "");
+  const trimmed = cognitoDomain.trim().replace(/(?<!\/)\/+$/, "");
   if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) return trimmed;
   return `https://${trimmed}`;
 }

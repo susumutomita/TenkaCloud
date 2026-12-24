@@ -144,7 +144,7 @@ test("clearing the opening field schedules one finite arrival without changing l
     const item = s.active[0];
     expect(item.question.danger).toBe(true);
     expect(collect(s, item.uid)).toBe(true);
-    expect(s.active.length).toBe(0);
+    expect(s.active).toHaveLength(0);
     const score = s.score;
     expect(collect(s, item.uid)).toBe(false);
     expect(s.score).toBe(score);
@@ -158,9 +158,9 @@ test("clearing the opening field schedules one finite arrival without changing l
       resume(s);
       if (s.grace) tickFrame(s, s.grace);
       tickFrame(s, EMPTY_REFILL_MS - 1);
-      expect(s.active.length).toBe(0);
+      expect(s.active).toHaveLength(0);
       tickFrame(s, 1);
-      expect(s.active.length).toBe(1);
+      expect(s.active).toHaveLength(1);
       expect(s.active[0].uid).not.toBe(item.uid);
     }
   }

@@ -90,7 +90,7 @@ test("authentication, job ownership and request-selected targets cannot be bypas
     `jobId=${f.alpha.job.jobId}&accountId=222222222222`,
   ])
     expect((await f.get(`/api/portal/me/console-signin-url?${query}`)).status).toBe(400);
-  expect(f.calls.length).toBe(0);
+  expect(f.calls).toHaveLength(0);
 });
 
 for (const status of [
@@ -105,7 +105,7 @@ for (const status of [
     const f = await fixture();
     f.store.putJob({ ...f.alpha.job, status });
     expect((await f.access("cli")).status).toBe(409);
-    expect(f.calls.length).toBe(0);
+    expect(f.calls).toHaveLength(0);
   });
 }
 
@@ -152,7 +152,7 @@ for (const mutation of ["key", "lock", "expiry", "operation", "unit", "team"] as
     const response = await f.access("cli");
     expect(response.status).toBe(mutation === "key" ? 401 : 409);
     expect("credentials" in response.body).toBe(false);
-    expect(f.calls.length).toBe(1);
+    expect(f.calls).toHaveLength(1);
   });
 }
 
@@ -171,7 +171,7 @@ for (const output of [
       unit: JSON.stringify({ ...unit, outputs: { ParticipantViewerRoleArn: output } }),
     });
     expect((await f.access()).status).toBe(409);
-    expect(f.calls.length).toBe(0);
+    expect(f.calls).toHaveLength(0);
   });
 }
 
@@ -206,7 +206,7 @@ for (const change of EVENT_GATE_CHANGES) {
     f.store.putEvent({ ...f.store.event(f.eventId), ...change });
     const response = await f.access();
     expect(response.status).toBe(409);
-    expect(f.calls.length).toBe(0);
+    expect(f.calls).toHaveLength(0);
   });
 }
 
@@ -226,7 +226,7 @@ for (const unit of [
     const f = await fixture();
     f.store.putJob({ ...f.alpha.job, unit });
     expect((await f.access()).status).toBe(409);
-    expect(f.calls.length).toBe(0);
+    expect(f.calls).toHaveLength(0);
     expect(f.logs).toEqual([]);
   });
 }

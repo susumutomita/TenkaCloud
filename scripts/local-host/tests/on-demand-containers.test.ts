@@ -678,7 +678,7 @@ test("dormant isolation requirement survives an engine restart without the optio
       const event = f.store.event(f.eventId);
       expect(event?.networkIsolationVersion).toBe(1);
       const jobs = f.store.jobs(f.eventId);
-      expect(jobs.length).toBe(100);
+      expect(jobs).toHaveLength(100);
       expect(jobs.every((job) => !job.unit && job.networkIsolationVersion === 1)).toBe(true);
       const restarted = new DockerHostingEngine(
         root,

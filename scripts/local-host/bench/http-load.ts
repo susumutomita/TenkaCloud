@@ -60,7 +60,7 @@ function scheduleTick(
       fire();
       interval = setInterval(fire, intervalMs);
     },
-    // eslint-disable-next-line sonarjs/pseudo-random -- spreads simulated tabs' polling phase; not security-sensitive.
+
     Math.random() * intervalMs,
   );
   return () => {

@@ -1,4 +1,3 @@
-/* eslint-disable sonarjs/no-clear-text-protocols -- These fixtures verify the explicit loopback HTTP simulator contract. */
 import { describe, expect, it } from "vitest";
 import { normalizeSimulatorEndpointUrl } from "../src/index";
 

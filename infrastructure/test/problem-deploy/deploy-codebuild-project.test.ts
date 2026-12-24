@@ -37,7 +37,7 @@ describe("DeployCodeBuildProject — concurrent build limit (#538)", () => {
     const tpl = synth();
     const projects = tpl.findResources("AWS::CodeBuild::Project");
     const projectKeys = Object.keys(projects);
-    expect(projectKeys.length).toBe(1);
+    expect(projectKeys).toHaveLength(1);
     const project = projects[projectKeys[0] as string];
     expect(project?.Properties?.ConcurrentBuildLimit).toBeUndefined();
   });

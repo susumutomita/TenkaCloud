@@ -130,7 +130,7 @@ describe("deploy cost model (#2291)", () => {
   });
 
   it("should expose the SFN Standard price and a 30s default poll interval", () => {
-    expect(SFN_STANDARD_USD_PER_1K_TRANSITIONS).toBe(0.025);
+    expect(SFN_STANDARD_USD_PER_1K_TRANSITIONS).toBeCloseTo(0.025, 10);
     expect(DEPLOY_STATUS_POLL_INTERVAL_SECONDS).toBe(30);
   });
 
