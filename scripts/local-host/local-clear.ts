@@ -145,6 +145,10 @@ function historyPlan(database: SqlDatabase) {
       throw new Error(
         `AWS ownership remains for job ${JSON.stringify(job.jobId)}; use the reviewed cloud cleanup workflow before clearing local history.`,
       );
+    if (kind === "application" && job.unit !== null)
+      throw new Error(
+        `The application of job ${JSON.stringify(job.jobId)} may still run; start the host with its --application option and tear the environment down before clearing local history.`,
+      );
     if (!/^[A-Za-z0-9_-]+$/u.test(job.jobId))
       throw new Error("Unsafe runtime job ID; history retained.");
   }

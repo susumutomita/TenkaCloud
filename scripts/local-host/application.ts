@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { ApplicationEngine } from "./application-runtime/engine";
 import { assertHostCatalogBuild, buildHosting } from "./build";
 import type { CloudFormationEngine } from "./cloudformation-engine";
 import { CompetitionEngine } from "./competition-engine";
@@ -114,6 +115,7 @@ export function localCompetitionEngine(
   options: ReturnType<typeof parseOptions>,
   docker: ReturnType<typeof dockerAvailability> = { available: true },
   cloud?: CloudFormationEngine,
+  simulatorBinary?: string,
 ): CompetitionEngine {
   const engine = new CompetitionEngine(
     root,
@@ -124,6 +126,13 @@ export function localCompetitionEngine(
     options.submissionCatalogPath,
     options.competitionNetwork,
     docker.reason ? [docker.reason] : [],
+    options.applicationPaths
+      ? new ApplicationEngine({
+          dataDirectory: directory,
+          paths: options.applicationPaths,
+          ...(simulatorBinary ? { simulatorBinary } : {}),
+        })
+      : undefined,
   );
   if (options.public || options.hostname === "127.0.0.1") return engine;
   const isolated = engine.requireNetworkIsolation();
@@ -143,7 +152,7 @@ export async function runLocalHost(
   const options = parseOptions(args, root);
   if (options.help) {
     console.log(
-      `TenkaCloud local competition hosting\n\nmake local LOCAL_ARGS="[--data <directory>] [--no-build]"\n  --update-simulator  Strict update: stop if the newest compatible stable release cannot be checked or verified. Without it, same-machine startup still checks every start and falls back to the locked release only when GitHub is unreachable, times out, or answers 403, 429 or 5xx\n  --no-simulator  Start only Docker/browser exercises, without downloading or starting Simulator\n  --simulator-binary <executable>  Override the locked native release for same-machine startup\n  --battle-bundle <directory>  Guest bundle for the Simulator Battle VM runtime (TenkaCloudSimulator test/battle/image/build_bundle.py). Default for same-machine startup: <data>/battle-bundle when it exists\n  --simulator-connections <private-json>  Explicit external authority bindings; no process startup or shutdown\n  --simulator-token <token>  Alternative to --simulator-token-file; process arguments and shell history may expose it\n  --simulator-endpoint http://127.0.0.1:PORT --simulator-token-file <private-file> --simulator-region ap-northeast-1  Explicit local AWS simulator, never real AWS\n  --simulator-bootstrap  Explicitly create/reuse this installation's limited local deployment role for the reviewed Simulator problems\n  --submission-catalog <file>  Organizer-owned fixed-edition answer / self-report catalog\n  --admin-port 5174       Host console; loopback unless using public origins\n  --participant-port 5175 Participant portal\n  --gateway-ports ${DEFAULT_GATEWAY_PORTS}  Exercise gateways, leased only by active local environments\n  --max-active-per-team 3  Per-team local environment limit\n  --max-active-environments 12  Host-wide active environment limit\n  --container-memory-mib 4096  Sum of container memory caps, not a hardware benchmark\n  --docker-network-pool <CIDR>  Explicit private /16–/24 pool for compact project networks; must not overlap LAN/VPN routes\n  --competition-network  Fail-closed native Linux 28.4.x team isolation (requires pool, root firewall/nsenter access)\n  --console-origin https://play.example --web-origin-template https://{target}.labs.example  Native console-only appliance behind an operator-managed TLS proxy\n  --web-port 5176 --web-services web  Loopback Web broker and declared HTTP service IDs\n  --vpn-peers <root-owned-json>  Preconfigured dedicated Linux WireGuard ingress (requires boot seal service)\n  --lan <private-ip> --unsafe-lan  Explicit unencrypted hosting; Docker exercises require native isolation unless --unsafe-docker-lan is given\n  --unsafe-docker-lan     With --lan --unsafe-lan only: run Docker exercises with no team network isolation, for trusted participants (new events only)\n  --public-admin-origin https://… --public-participant-origin https://…  Behind a TLS-terminating proxy that passes the original Host header\n  --behind-proxy          Rate-limit by the proxy-appended X-Forwarded-For entry\n\nCodespaces automatically selects exact HTTPS forwarding origins for native public mode; keep organizer port 5174 Private. Port visibility is never changed.\nThe local host uses Bun, or the Node 26 development entry with built interfaces and SQLite. The local Challenge catalog requires Docker Compose. Same-machine loopback hosting starts a locally locked native Simulator automatically. AWS service problems require cloud hosting or local simulator configuration. LAN, public proxy and VPN hosting never start a local Simulator.\nmake local opens the unified competition console. make down stops local environments while retaining their data.`,
+      `TenkaCloud local competition hosting\n\nmake local LOCAL_ARGS="[--data <directory>] [--no-build]"\n  --update-simulator  Strict update: stop if the newest compatible stable release cannot be checked or verified. Without it, same-machine startup still checks every start and falls back to the locked release only when GitHub is unreachable, times out, or answers 403, 429 or 5xx\n  --no-simulator  Start only Docker/browser exercises, without downloading or starting Simulator\n  --simulator-binary <executable>  Override the locked native release for same-machine startup\n  --battle-bundle <directory>  Guest bundle for the Simulator Battle VM runtime (TenkaCloudSimulator test/battle/image/build_bundle.py). Default for same-machine startup: <data>/battle-bundle when it exists\n  --simulator-connections <private-json>  Explicit external authority bindings; no process startup or shutdown\n  --simulator-token <token>  Alternative to --simulator-token-file; process arguments and shell history may expose it\n  --simulator-endpoint http://127.0.0.1:PORT --simulator-token-file <private-file> --simulator-region ap-northeast-1  Explicit local AWS simulator, never real AWS\n  --simulator-bootstrap  Explicitly create/reuse this installation's limited local deployment role for the reviewed Simulator problems\n  --submission-catalog <file>  Organizer-owned fixed-edition answer / self-report catalog\n  --application <directory>  Run an application of this machine with its own start command and use it as a problem (repeatable, same-machine hosting only). The directory is the application itself, which gets a draft problem, or a problem directory with an application.json\n  --admin-port 5174       Host console; loopback unless using public origins\n  --participant-port 5175 Participant portal\n  --gateway-ports ${DEFAULT_GATEWAY_PORTS}  Exercise gateways, leased only by active local environments\n  --max-active-per-team 3  Per-team local environment limit\n  --max-active-environments 12  Host-wide active environment limit\n  --container-memory-mib 4096  Sum of container memory caps, not a hardware benchmark\n  --docker-network-pool <CIDR>  Explicit private /16–/24 pool for compact project networks; must not overlap LAN/VPN routes\n  --competition-network  Fail-closed native Linux 28.4.x team isolation (requires pool, root firewall/nsenter access)\n  --console-origin https://play.example --web-origin-template https://{target}.labs.example  Native console-only appliance behind an operator-managed TLS proxy\n  --web-port 5176 --web-services web  Loopback Web broker and declared HTTP service IDs\n  --vpn-peers <root-owned-json>  Preconfigured dedicated Linux WireGuard ingress (requires boot seal service)\n  --lan <private-ip> --unsafe-lan  Explicit unencrypted hosting; Docker exercises require native isolation unless --unsafe-docker-lan is given\n  --unsafe-docker-lan     With --lan --unsafe-lan only: run Docker exercises with no team network isolation, for trusted participants (new events only)\n  --public-admin-origin https://… --public-participant-origin https://…  Behind a TLS-terminating proxy that passes the original Host header\n  --behind-proxy          Rate-limit by the proxy-appended X-Forwarded-For entry\n\nCodespaces automatically selects exact HTTPS forwarding origins for native public mode; keep organizer port 5174 Private. Port visibility is never changed.\nThe local host uses Bun, or the Node 26 development entry with built interfaces and SQLite. The local Challenge catalog requires Docker Compose. Same-machine loopback hosting starts a locally locked native Simulator automatically. AWS service problems require cloud hosting or local simulator configuration. LAN, public proxy and VPN hosting never start a local Simulator.\nmake local opens the unified competition console. make down stops local environments while retaining their data.`,
     );
     return;
   }
@@ -160,8 +169,8 @@ export async function runLocalHost(
     preflightSimulatorHosting(options.simulator);
     if (options.build) await buildHosting(root, "summary");
     else assertHostCatalogBuild(root);
-    await withSimulatorSession(options, shutdown.signal, async (simulator, signal) => {
-      await runSimulatorHost(root, options, lifecycle, simulator, signal, connections);
+    await withSimulatorSession(options, shutdown.signal, async (simulator, signal, binary) => {
+      await runSimulatorHost(root, options, lifecycle, { simulator, binary }, signal, connections);
     });
   } finally {
     shutdown.close();
@@ -190,7 +199,7 @@ async function runSimulatorHost(
   root: string,
   options: ReturnType<typeof parseOptions>,
   lifecycle: { onReady?: (host: RunningLocalHost) => void; stopLocalEnvironments?: boolean },
-  simulator: SimulatorSettings | undefined,
+  { simulator, binary }: { simulator?: SimulatorSettings; binary?: string },
   signal: AbortSignal,
   connections?: readonly SimulatorSettings[],
 ): Promise<void> {
@@ -218,6 +227,7 @@ async function runSimulatorHost(
       options,
       docker,
       connection?.engine((job) => store.team(job.teamId)),
+      binary,
     ),
   );
   await serveHost(host, settings, lifecycle, signal);

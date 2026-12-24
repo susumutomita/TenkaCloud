@@ -1,5 +1,9 @@
+import { applicationDefinition } from "./application-runtime/definition";
+import type { ApplicationEngine } from "./application-runtime/engine";
 import { retiredAwsRuntime } from "./cloud-runtime-contract";
 import type { CloudFormationEngine } from "./cloudformation-engine";
+import type { ContainerProblem } from "./container/manifest";
+import type { VerifyFn } from "./container/state";
 import {
   coordinationCatalog,
   coordinationProblemView,
@@ -27,11 +31,18 @@ import {
   submitStudy,
 } from "./submission-runtime";
 
+function cannotPause(): HostError {
+  return new HostError(409, "This environment cannot be paused. Tear it down instead.");
+}
+
 function problemKinds(event: HostedEvent): ReadonlyMap<string, DefinitionKind> {
   return new Map(
     event.problems.map((problem) => [problem.problemId, definitionKind(problem.definition)]),
   );
 }
+
+/** Kinds whose answers a verifier judges; they share one persisted progress snapshot. */
+const VERIFIED: readonly DefinitionKind[] = ["compose", "application"];
 
 /** Runtime dispatch only; cryptography and scoring rules belong to the catalog plugin. */
 export class CompetitionEngine extends DockerHostingEngine {
@@ -63,6 +74,8 @@ export class CompetitionEngine extends DockerHostingEngine {
     submissionCatalogPath?: string,
     competitionNetwork = false,
     readonly catalogWarnings: readonly string[] = [],
+    /** Present only when the organizer named an application to run on this machine. */
+    private readonly applications?: ApplicationEngine,
   ) {
     super(root, dataDirectory, networkPool, competitionNetwork);
     this.battles = coordinationCatalog(root);
@@ -72,6 +85,7 @@ export class CompetitionEngine extends DockerHostingEngine {
       ...this.battles,
       ...(cloud?.catalog() ?? []),
       ...this.submissions,
+      ...(applications?.catalog() ?? []),
     ].map((problem) => problem.problemId);
     if (new Set(ids).size !== ids.length) throw new Error("Duplicate problem catalog identity.");
     this.loader = new LocalPluginLoader(dataDirectory);
@@ -100,6 +114,7 @@ export class CompetitionEngine extends DockerHostingEngine {
       ...this.battles,
       ...this.submissions,
       ...(this.cloud?.catalog() ?? []),
+      ...(this.applications?.catalog() ?? []),
     ];
   }
   /** Decided by kind alone, so slot allocation still works for old cloud jobs without AWS. */
@@ -122,6 +137,7 @@ export class CompetitionEngine extends DockerHostingEngine {
     const kind = definitionKind(job.definition);
     if (kind === "compose") return super.start(job, retain);
     if (kind === "cloudformation") return this.aws().start(job, retain);
+    if (kind === "application") return this.ownCommand().start(job, retain);
     if (kind === "submission") {
       submissionDefinition(job);
       retain(JSON.stringify({ kind, eventId: job.eventId, problemId: job.problemId }));
@@ -136,6 +152,7 @@ export class CompetitionEngine extends DockerHostingEngine {
     const kind = definitionKind(job.definition);
     if (kind === "compose") return super.recover(job);
     if (kind === "cloudformation") return this.aws().recover(job);
+    if (kind === "application") return this.ownCommand().recover(job);
     if (kind === "submission") {
       submissionDefinition(job);
       return;
@@ -146,11 +163,13 @@ export class CompetitionEngine extends DockerHostingEngine {
     const kind = definitionKind(job.definition);
     if (kind === "compose") return super.pause(job);
     if (kind === "cloudformation") return this.aws().pause();
+    if (kind === "application") throw cannotPause();
   }
   override async resume(job: Job): Promise<void> {
     const kind = definitionKind(job.definition);
     if (kind === "compose") return super.resume(job);
     if (kind === "cloudformation") return this.aws().resume(job);
+    if (kind === "application") throw cannotPause();
     if (kind === "submission") {
       submissionDefinition(job);
       return;
@@ -161,6 +180,7 @@ export class CompetitionEngine extends DockerHostingEngine {
     const kind = definitionKind(job.definition);
     if (kind === "compose") return super.stop(job);
     if (kind === "cloudformation") return this.aws().stop(job);
+    if (kind === "application") return this.ownCommand().stop(job);
     // Shared match state and scores survive a team's stop/restart/teardown.
   }
   override surface(job: Job): string {
@@ -169,6 +189,22 @@ export class CompetitionEngine extends DockerHostingEngine {
     if (kind === "cloudformation") return this.aws().surface(job);
     return noCoordinationSurface();
   }
+  startProgress(job: Job): string | undefined {
+    return this.applications?.progressOf(job);
+  }
+  maximumInstances(definition: string): number | undefined {
+    return definitionKind(definition) === "application"
+      ? applicationDefinition(definition).application.instances
+      : undefined;
+  }
+  private ownCommand(): ApplicationEngine {
+    if (!this.applications)
+      throw new HostError(
+        409,
+        "This environment runs an application of this machine. Start the host with the same --application option.",
+      );
+    return this.applications;
+  }
   private aws(): CloudFormationEngine {
     if (!this.cloud) throw retiredAwsRuntime();
     return this.cloud;
@@ -176,16 +212,55 @@ export class CompetitionEngine extends DockerHostingEngine {
   private only(
     context: Context,
     kinds: ReadonlyMap<string, DefinitionKind>,
-    kind: DefinitionKind,
+    selected: readonly DefinitionKind[],
   ): Context {
+    const included = (problemId: string) => {
+      const kind = kinds.get(problemId);
+      return kind !== undefined && selected.includes(kind);
+    };
     return {
       ...context,
       event: {
         ...context.event,
-        problems: context.event.problems.filter((problem) => kinds.get(problem.problemId) === kind),
+        problems: context.event.problems.filter((problem) => included(problem.problemId)),
       },
-      jobs: context.jobs.filter((job) => kinds.get(job.problemId) === kind),
+      jobs: context.jobs.filter((job) => included(job.problemId)),
     };
+  }
+  /** An application's links take the place of the ports that a container problem publishes. */
+  protected override startedRuntime(job: Job): { problem: ContainerProblem } | undefined {
+    if (definitionKind(job.definition) !== "application") return super.startedRuntime(job);
+    const access = this.applications?.access(job);
+    return (
+      access && {
+        problem: { ...applicationDefinition(job.definition).problem, challengeEndpoints: access },
+      }
+    );
+  }
+  protected override verifier(context: Context): VerifyFn {
+    const container = super.verifier(context);
+    return (url, submission, verifyContext, options) => {
+      const job = context.jobs.find((entry) => entry.problemId === verifyContext.problemId);
+      return job && definitionKind(job.definition) === "application"
+        ? this.ownCommand().verify(job, submission, options?.checkpointId)
+        : container(url, submission, verifyContext, options);
+    };
+  }
+  /** The application's stack events; a failed read must not hide the problem itself. */
+  private async withDeployLogs(problems: unknown[], context: Context): Promise<unknown[]> {
+    return Promise.all(
+      problems.map(async (entry) => {
+        const problem = entry as { problemId: string };
+        const job = context.jobs.find((candidate) => candidate.problemId === problem.problemId);
+        if (!job?.unit || definitionKind(job.definition) !== "application") return entry;
+        const deployLog = await this.deploymentLogs(context, job.jobId).catch(() => ({
+          cursor: "",
+          entries: [],
+          error: "unavailable" as const,
+        }));
+        return { ...problem, deployLog };
+      }),
+    );
   }
   async deploymentLogs(
     context: Context,
@@ -195,14 +270,15 @@ export class CompetitionEngine extends DockerHostingEngine {
     const job = context.jobs.find((candidate) => candidate.jobId === jobId);
     if (!job)
       throw new HostError(403, "This environment does not belong to your team.", "unauthorized");
-    return definitionKind(job.definition) === "cloudformation"
-      ? this.aws().deploymentLogs(context, jobId, options)
-      : { cursor: "", entries: [] };
+    const kind = definitionKind(job.definition);
+    if (kind === "cloudformation") return this.aws().deploymentLogs(context, jobId, options);
+    if (kind === "application") return this.ownCommand().deploymentLogs(job, options);
+    return { cursor: "", entries: [] };
   }
   override async view(context: Context): Promise<Record<string, unknown>> {
     const kinds = problemKinds(context.event);
-    const docker = this.only(context, kinds, "compose");
-    const base = docker.event.problems.length ? await super.view(docker) : { problems: [] };
+    const verified = this.only(context, kinds, VERIFIED);
+    const base = verified.event.problems.length ? await super.view(verified) : { problems: [] };
     const battles = context.event.problems
       .filter((problem) => kinds.get(problem.problemId) === "coordination")
       .map((problem) => {
@@ -222,7 +298,7 @@ export class CompetitionEngine extends DockerHostingEngine {
     const submissions = context.event.problems
       .filter((problem) => kinds.get(problem.problemId) === "submission")
       .map((problem) => submissionProblemView(problem, context));
-    const cloud = this.only(context, kinds, "cloudformation");
+    const cloud = this.only(context, kinds, ["cloudformation"]);
     const stacks = cloud.event.problems.length ? await this.aws().view(cloud) : { problems: [] };
     return {
       ...base,
@@ -230,7 +306,7 @@ export class CompetitionEngine extends DockerHostingEngine {
         ? { problemCatalog: context.event.problems.map((problem) => problem.publicCatalog) }
         : {}),
       problems: [
-        ...(base.problems as unknown[]),
+        ...(await this.withDeployLogs(base.problems as unknown[], context)),
         ...battles,
         ...submissions,
         ...(stacks.problems as unknown[]),
@@ -280,7 +356,7 @@ export class CompetitionEngine extends DockerHostingEngine {
     if (kinds.get(String(body.problemId)) === "cloudformation")
       return this.aws().submit(context, body);
     return this.combined(
-      await super.submit(this.only(context, kinds, "compose"), body),
+      await super.submit(this.only(context, kinds, VERIFIED), body),
       context,
       kinds,
     );
@@ -292,7 +368,7 @@ export class CompetitionEngine extends DockerHostingEngine {
     if (kinds.get(problemId) === "cloudformation")
       return this.aws().hint(context, problemId, hintId);
     return this.combined(
-      await super.hint(this.only(context, kinds, "compose"), problemId, hintId),
+      await super.hint(this.only(context, kinds, VERIFIED), problemId, hintId),
       context,
       kinds,
     );

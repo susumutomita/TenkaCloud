@@ -11,7 +11,9 @@ export function createContainerState(
   options: {
     readonly teamName: string;
     readonly verify: VerifyFn;
-    readonly startContainer: (problem: ContainerProblem) => Promise<StartedContainer>;
+    readonly startContainer: (
+      problem: ContainerProblem,
+    ) => Promise<Pick<StartedContainer, "problem">>;
   },
 ): ContainerState & SnapshotState & { readonly lifecycle: ProblemLifecycle } {
   const runtimes = createProblemRuntimes(problems);

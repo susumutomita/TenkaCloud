@@ -26,9 +26,11 @@ export interface Problem {
   problemId: string;
   name: string;
   definition: string;
-  runtime?: "docker" | "coordination" | "cloudformation" | "submission";
+  runtime?: "docker" | "coordination" | "cloudformation" | "submission" | "application";
   /** Organizer-only catalog text; never copied into a participant response. */
   organizerContent?: OrganizerProblemContent;
+  /** Public metadata of a problem that the organizer console's build cannot contain. */
+  organizerMetadata?: Readonly<Record<string, unknown>>;
   publicCatalog?: import("../../packages/portal-contracts/src/problem-catalog").ProblemCatalogEntry;
   skillCatalog?: import("../../packages/portal-contracts/src/skill-evidence").SkillCatalogSnapshot;
 }
@@ -84,13 +86,31 @@ export function organizerProblemContent(metadata: {
 }
 
 /** Which runtime owns a pinned problem definition. */
-export type DefinitionKind = "compose" | "coordination" | "cloudformation" | "submission";
+export type DefinitionKind =
+  | "compose"
+  | "coordination"
+  | "cloudformation"
+  | "submission"
+  | "application";
+
+const NAMED_KINDS: readonly DefinitionKind[] = [
+  "coordination",
+  "cloudformation",
+  "submission",
+  "application",
+];
 
 export function definitionKind(definition: string): DefinitionKind {
   const { kind } = JSON.parse(definition) as { kind?: unknown };
   if (kind === undefined) return "compose";
-  if (kind === "coordination" || kind === "cloudformation" || kind === "submission") return kind;
+  const named = NAMED_KINDS.find((candidate) => candidate === kind);
+  if (named) return named;
   throw new Error(`Unknown problem definition kind: ${JSON.stringify(kind)}`);
+}
+
+/** Whether a stopped environment keeps its state; without that it can only be removed. */
+export function pausable(definition: string): boolean {
+  return !["cloudformation", "application"].includes(definitionKind(definition));
 }
 
 export interface HostedEvent {
@@ -349,6 +369,10 @@ export interface RuntimeEngine {
   pause(job: Job): Promise<void>;
   /** Restart a halted or running environment in place and wait until it is reachable. */
   resume(job: Job): Promise<void>;
+  /** Organizer-only: how far a start that is still running has come. */
+  startProgress?(job: Job): string | undefined;
+  /** How many environments of this problem can run at once; undefined when there is no limit. */
+  maximumInstances?(definition: string): number | undefined;
   deploymentLogs?(
     context: Context,
     jobId: string,

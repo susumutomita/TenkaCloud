@@ -65,6 +65,7 @@ import {
   type JobOperation,
   object,
   type Problem,
+  pausable,
   type RuntimeEngine,
   scoringEnded,
   type Team,
@@ -146,6 +147,7 @@ const PROVIDERS: Record<Runtime, string> = {
   coordination: "local",
   cloudformation: "aws",
   submission: "native",
+  application: "local",
 };
 
 function withEnglish(
@@ -438,7 +440,8 @@ export class HostingDomain {
               jobId: job.jobId,
               teamId: job.teamId,
               status: job.status,
-              stopSupported: definitionKind(job.definition) !== "cloudformation",
+              stopSupported: pausable(job.definition),
+              ...this.startProgressField(job),
               ...(job.error ? { error: job.error } : {}),
               ...(job.status === "FAILED" && job.diagnostic ? { diagnostic: job.diagnostic } : {}),
               ...(job.operation ? { operation: job.operation } : {}),
@@ -575,6 +578,7 @@ export class HostingDomain {
           runtime: problem.runtime ?? "docker",
           ...(supportsDivisions(problem) ? { supportsDivisions: true } : {}),
           ...(problem.organizerContent ? { content: problem.organizerContent } : {}),
+          ...(problem.organizerMetadata ? { metadata: problem.organizerMetadata } : {}),
         })),
       });
     }
@@ -839,6 +843,21 @@ export class HostingDomain {
     )
       throw new HostError(422, "CTFd scoring requires single-verdict Docker exercises.");
   }
+  /** Refuse at creation what could only fail while the environments are being prepared. */
+  private assertInstances(problems: readonly Problem[], teams: number): void {
+    for (const { problemId, definition } of problems) {
+      const maximum = this.engine.maximumInstances?.(definition);
+      if (maximum !== undefined && teams > maximum)
+        throw new HostError(
+          422,
+          `${problemId} runs at most ${maximum} time(s) at once on this machine. Choose at most ${maximum} team(s), or raise "instances" in its application.json when the application can run several times.`,
+        );
+    }
+  }
+  private startProgressField(job: Job): { progress?: string } {
+    const progress = job.status === "IN_PROGRESS" ? this.engine.startProgress?.(job) : undefined;
+    return progress ? { progress } : {};
+  }
   private createEvent(body: Record<string, unknown>): ApiResponse {
     const name = text(body.name, "name");
 
@@ -858,6 +877,7 @@ export class HostingDomain {
         throw new HostError(422, `Problem is not supported by local hosting: ${problemId}`);
       const pinnedProblem = { ...problem };
       delete pinnedProblem.organizerContent;
+      delete pinnedProblem.organizerMetadata;
       return pinnedProblem;
     });
     if (problems.filter((problem) => problem.runtime === "coordination").length > 1)
@@ -881,6 +901,7 @@ export class HostingDomain {
     );
     const timestamp = this.now();
     const eventId = id(timestamp);
+    this.assertInstances(problems, body.teams.length);
     const needsAws = problems.some((problem) => problem.runtime === "cloudformation");
     const teams: Team[] = body.teams.map((value) => {
       const internalSlug = text(object(value).internalSlug, "internalSlug", 40);
@@ -1807,18 +1828,25 @@ export class HostingDomain {
       }
     });
     for (const job of local) await this.runJobOperation(job.jobId, "stop");
+    // An application of this machine keeps no state between two starts, so it is removed.
+    const applications = jobs.filter(
+      (job) => definitionKind(job.definition) === "application" && job.unit !== null,
+    );
+    for (const job of applications) await this.runJobOperation(job.jobId, "teardown");
     const failed = this.store
       .jobs()
       .filter(
         (job) =>
-          definitionKind(job.definition) === "compose" &&
+          ["compose", "application"].includes(definitionKind(job.definition)) &&
           job.unit !== null &&
           job.status !== "STOPPED" &&
           job.status !== "DELETED",
       );
     for (const job of failed) onFailure?.(job);
     return {
-      stopped: local.filter((job) => this.store.job(job.jobId).status === "STOPPED").length,
+      stopped: [...local, ...applications].filter((job) =>
+        ["STOPPED", "DELETED"].includes(this.store.job(job.jobId).status),
+      ).length,
       failed: failed.length,
       cloud: jobs.filter(
         (job) => definitionKind(job.definition) === "cloudformation" && job.unit !== null,
@@ -1939,7 +1967,7 @@ export class HostingDomain {
       return;
     }
     if (job.operation) {
-      if (job.operation === "stop" && definitionKind(job.definition) === "cloudformation") {
+      if (job.operation === "stop" && !pausable(job.definition)) {
         await this.recoverUnsupportedStop(job);
         return;
       }
@@ -2797,7 +2825,10 @@ export class HostingDomain {
       linkable(current) &&
       gateKind === "ok" &&
       this.progression.allowed(context.team, current.problemId);
-    problem.stackOutputs = runtime === "cloudformation" && open ? problem.stackOutputs : {};
+    problem.stackOutputs =
+      (runtime === "cloudformation" || runtime === "application") && open
+        ? problem.stackOutputs
+        : {};
     if (runtime !== "docker" || !current || !open || !this.surfaceLink) return;
     try {
       const endpoints = this.engine.surfaces?.(current) ?? { Web: this.engine.surface(current) };
@@ -2849,7 +2880,7 @@ function assertJobOperation(event: HostedEvent, job: Job, operation: JobOperatio
     return;
   }
   if (operation === "stop") {
-    if (definitionKind(job.definition) === "cloudformation")
+    if (!pausable(job.definition))
       throw new HostError(409, "This environment cannot be paused. Tear it down instead.");
     if (!["DEPLOYING", "READY", "ENDED"].includes(event.status))
       throw new HostError(409, "Environments of this event can no longer be stopped.");

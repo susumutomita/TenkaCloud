@@ -16,6 +16,7 @@ function parseHostArgs(args: string[]) {
       options: {
         data: { type: "string" },
         "submission-catalog": { type: "string" },
+        application: { type: "string", multiple: true },
         lan: { type: "string" },
         "unsafe-lan": { type: "boolean", default: false },
         "unsafe-docker-lan": { type: "boolean", default: false },
@@ -154,12 +155,14 @@ export function parseOptions(
   const simulator = simulatorSettings(values);
   const explicitSimulator = isExplicitSimulator(simulator, connectionsPath);
   assertSimulatorOptions(values, explicitSimulator, hostname, Boolean(exposure || appliance));
-  const managedSimulator = managedSimulatorOptions(
-    values,
-    explicitSimulator,
-    localSimulatorListener(hostname, Boolean(exposure ?? appliance), values["vpn-peers"]),
+  const loopback = localSimulatorListener(
+    hostname,
+    Boolean(exposure ?? appliance),
+    values["vpn-peers"],
   );
+  const managedSimulator = managedSimulatorOptions(values, explicitSimulator, loopback);
   return {
+    ...applicationOption(values, loopback),
     ...externalSimulatorOption(connectionsPath),
     ...(simulator ? { simulator } : {}),
     ...(managedSimulator ? { managedSimulator } : {}),
@@ -187,6 +190,25 @@ export function parseOptions(
     build: !values["no-build"],
     help: values.help,
   };
+}
+
+/** Naming a directory is the organizer's decision to run its start command on this machine. */
+function applicationOption(
+  values: {
+    application?: readonly string[];
+    "behind-proxy"?: boolean;
+    "competition-network"?: boolean;
+  },
+  loopback: boolean,
+): { applicationPaths?: readonly string[] } {
+  const paths = values.application;
+  if (!paths) return {};
+  const sameMachine = loopback && !values["behind-proxy"] && !values["competition-network"];
+  if (!sameMachine || paths.some((path) => !path.trim()))
+    throw new Error(
+      "--application names an application or problem directory for same-machine hosting only; it cannot be combined with LAN, VPN, public or isolated-network hosting.",
+    );
+  return { applicationPaths: paths.map((path) => resolve(path)) };
 }
 
 /** The Battle bundle is used only by a Simulator this host starts on the same machine. */
