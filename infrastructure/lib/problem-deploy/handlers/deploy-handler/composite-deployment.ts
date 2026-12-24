@@ -29,10 +29,6 @@ export const COMPOSITE_RUNTIME_KIND = "composite" as const;
 /** Schema version of the composite parent row, bumped on breaking shape changes. */
 export const COMPOSITE_VERSION = 1 as const;
 
-/** Inclusive bounds on the number of targets a composite problem may declare. */
-export const MIN_COMPOSITE_TARGETS = 2;
-export const MAX_COMPOSITE_TARGETS = 8;
-
 /**
  * Composite parent row. A lightweight coordination record — it owns the
  * problem-level identity and target count, not a single provider's deploy
@@ -84,9 +80,14 @@ export function compositeTargetGsi3Sk(targetOrdinal: number, targetId: string): 
   return `ORDINAL#${padOrdinal(targetOrdinal)}#TARGET#${targetId}`;
 }
 
-/** Two digits is enough for 0..7 (MAX_COMPOSITE_TARGETS); keeps lexical = numeric order. */
+/**
+ * Lexical order equals numeric order for any number of targets. Up to 99 it is the two digits
+ * that existing rows have; each further digit adds a letter that sorts after them: a100, b1000.
+ */
 function padOrdinal(targetOrdinal: number): string {
-  return String(targetOrdinal).padStart(2, "0");
+  const digits = String(targetOrdinal);
+  if (digits.length <= 2) return digits.padStart(2, "0");
+  return `${String.fromCharCode("a".charCodeAt(0) + digits.length - 3)}${digits}`;
 }
 
 /** True when a row is a composite parent coordination record. */

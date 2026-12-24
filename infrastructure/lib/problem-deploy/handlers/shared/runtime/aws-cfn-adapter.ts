@@ -88,6 +88,7 @@ export class AwsCloudFormationRuntimeAdapter implements ProblemRuntimeAdapter {
       // [Composite Runtime / #2747] Bound Composite input values, forwarded verbatim so
       // create-stack.ts (deployViaLambda) can merge them into the CFn Parameters it builds.
       ...optionalParametersField(input.parameters),
+      ...(input.templateEntry ? { templateEntry: input.templateEntry } : {}),
     };
     await publishProblemEvent({
       client: this.ctx.events,

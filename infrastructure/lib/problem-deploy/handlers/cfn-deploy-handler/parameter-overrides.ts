@@ -77,6 +77,12 @@ export interface BuildParameterOverridesArgs {
    * parameter.
    */
   readonly boundParameters?: Readonly<Record<string, string>>;
+  /**
+   * The parameters of a Composite target's own template. The platform's and the problem's values
+   * are for all targets, so each stack gets those that it declares; CloudFormation refuses others.
+   * Bound values are for this target alone and stay, so a misspelled one is still reported.
+   */
+  readonly declaredParameters?: ReadonlySet<string>;
 }
 
 const RESERVED_AWS_PARAMETER_NAMES = new Set(RESERVED_COMPOSITE_PARAMETER_NAMES.aws);
@@ -150,6 +156,10 @@ export function buildParameterOverrides(args: BuildParameterOverridesArgs): CfnP
     });
   }
   appendProblemParameters(overrides, args, allowedCidrOverride);
-  appendBoundParameters(overrides, args.boundParameters);
-  return overrides;
+  const { declaredParameters } = args;
+  const used = declaredParameters
+    ? overrides.filter(({ ParameterKey }) => declaredParameters.has(ParameterKey))
+    : overrides;
+  appendBoundParameters(used, args.boundParameters);
+  return used;
 }
