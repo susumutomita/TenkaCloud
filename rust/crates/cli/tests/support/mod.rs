@@ -6,6 +6,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -468,11 +470,18 @@ pub struct Opened {
     pub flag: String,
 }
 
-/// Below 32768, where Linux starts handing out ports for outgoing connections.
+/// A range no other test of this process uses, from a random start so that a gateway left by an
+/// earlier run is unlikely to matter. Below 32768, where Linux starts handing out ports for
+/// outgoing connections.
 fn gateway_ports() -> PortRange {
-    let mut random = [0; 2];
-    LocalPlatform.random(&mut random);
-    let start = 20_000 + u16::from_le_bytes(random) % 250 * 50;
+    static FIRST: OnceLock<u16> = OnceLock::new();
+    static TAKEN: AtomicU16 = AtomicU16::new(0);
+    let first = FIRST.get_or_init(|| {
+        let mut random = [0; 2];
+        LocalPlatform.random(&mut random);
+        u16::from_le_bytes(random) % 250
+    });
+    let start = 20_000 + (first + TAKEN.fetch_add(1, Ordering::Relaxed)) % 250 * 50;
     PortRange {
         start,
         end: start + 39,
