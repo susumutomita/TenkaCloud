@@ -63,7 +63,7 @@ SCRIPT_RUNTIME = {
         "arm64-recovery-runner.mjs", "arm64-console.html", "arm64-console-entry.mjs",
         "arm64-console-frame.mjs", "arm64-console-lifecycle.mjs", "arm64-console-logs-request.mjs",
         "arm64-console-iam-request.mjs", "arm64-console-lambda-request.mjs", "arm64-console-session.mjs",
-        "arm64-console-transport.mjs", "parity.mjs", "shared-mounts.mjs",
+        "arm64-console-trail-request.mjs", "arm64-console-transport.mjs", "parity.mjs", "shared-mounts.mjs",
         "recovery-runtime.mjs", "recovery-worker.mjs",
     )},
 }

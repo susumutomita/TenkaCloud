@@ -1,6 +1,7 @@
 import { createArm64LambdaRequest } from "./arm64-console-lambda-request.mjs";
 import { iamAction } from "./arm64-console-iam-request.mjs";
 import { createArm64LogsRequest } from "./arm64-console-logs-request.mjs";
+import { createArm64TrailRequest } from "./arm64-console-trail-request.mjs";
 
 // Only verified, typed exercise operations are exposed. Browser paths,
 // cookies, auth headers and SDK credentials never cross this boundary.
@@ -39,6 +40,7 @@ export function createArm64ConsoleTransport(session, { signal, lang = "en" } = {
   const attemptSignal = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
   const logs = createArm64LogsRequest(session, { signal: attemptSignal, lang });
   const lambda = session.lambda ? createArm64LambdaRequest(session, { signal: attemptSignal, lang }) : null;
+  const trail = session.trail ? createArm64TrailRequest(session, { signal: attemptSignal, lang }) : null;
   let closed;
   const check = (requestSignal) => {
     attemptSignal.throwIfAborted();
@@ -57,6 +59,7 @@ export function createArm64ConsoleTransport(session, { signal, lang = "en" } = {
         ...(session.storage ? { s3: { console: true } } : {}),
         ...(session.iam ? { iam: { console: true, accessKeyMetadata: true } } : {}),
         ...(lambda ? { lambda: { console: true } } : {}),
+        ...(trail ? { cloudtrail: { eventHistory: true } } : {}),
       },
     }, { headers: authHeaders });
   }
@@ -98,6 +101,11 @@ export function createArm64ConsoleTransport(session, { signal, lang = "en" } = {
   async function requestService(path, method, options) {
     if (lambda) {
       const reply = await lambda(path, options);
+      check(options.signal);
+      if (reply) return reply;
+    }
+    if (trail) {
+      const reply = await trail(path, options);
       check(options.signal);
       if (reply) return reply;
     }

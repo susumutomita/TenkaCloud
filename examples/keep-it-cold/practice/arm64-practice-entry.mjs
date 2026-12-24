@@ -11,7 +11,7 @@ export function createArm64PracticeEntry({
   if (typeof compose !== "function" || typeof mountParticipantConsole !== "function") {
     throw new TypeError("The ARM64 practice release is incomplete");
   }
-  return async function startSharedPractice(document, onVerify, onProgress = () => undefined) {
+  return async function startSharedPractice(document, onVerify, onProgress = () => undefined, onActivity = () => undefined) {
     const attempt = new AbortController();
     const active = signal ? AbortSignal.any([signal, attempt.signal]) : attempt.signal;
     const say = (ja, en) => document.documentElement.lang === "ja" ? ja : en;
@@ -25,6 +25,7 @@ export function createArm64PracticeEntry({
         createKernel, distro, files, Terminal, FitAddon, mountParticipantConsole,
         prepareParticipantCLI: prepareArm64PracticeCLI,
         runHandler: createArm64RecoveryRunner({ signal: active, WorkerClass }),
+        onActivity,
         signal: active,
       });
       if (active.aborted) {

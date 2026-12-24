@@ -60,9 +60,19 @@ user's other key. After that, only the player's own changes are added: cooling, 
 settings, access key status, function code and reopening. Addresses come from the ranges
 reserved for documentation, and parameter values are hidden. Reading an S3 object is a
 data event and is not recorded, so the exercise never claims that the report file was or
-was not read. A failed read is shown as an error, never as an empty history. The ARM64
-edition stores the starting records, but its stock console has no event history page and
-changes made there or with the AWS CLI are not added.
+was not read. A failed read is shown as an error, never as an empty history.
+
+The ARM64 edition has no `cloudtrail-events.log`. Its history is the one the Simulator
+keeps: the setup supplies the same five starting records through the operator-only
+control, marked `"additionalEventData": {"synthetic": true}`, and the Simulator records
+every later call, whether it comes from the stock console or from the AWS CLI. The
+**CloudTrail** page, `aws cloudtrail lookup-events`, the evidence copy and the debrief
+therefore read the same events. The browser sends one typed lookup to the guest; it
+cannot add, change or stop records. The bucket and the parameters are created by a
+CloudFormation stack, which the Simulator does not record, so the setup leaves no trace
+in the history. This needs a Simulator with supplied events, `PutParameter` events and
+the embedded event history page. The ARM64 candidate pins an earlier Simulator commit,
+so it must be repinned before the next candidate is built.
 
 To rebuild the browser UI, use Go 1.26.3 and install the lockfile dependencies in the exact pinned
 Simulator checkout's `tools/console`, then run `./bundle-console.sh SIMULATOR_CHECKOUT OUTPUT_DIR`.

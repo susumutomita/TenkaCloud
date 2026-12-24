@@ -68,4 +68,4 @@ tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -czf \
   guest/internal/incidentevidence/evidence.go \
   guest/internal/consolesession/bootstrap.go guest/internal/consolesession/participant_policy.go \
   guest/internal/consolesession/session.go guest/internal/consolesession/storage.go \
-  guest/internal/consolesession/iam.go guest/internal/consolesession/lambda.go
+  guest/internal/consolesession/iam.go guest/internal/consolesession/lambda.go guest/internal/consolesession/trail.go

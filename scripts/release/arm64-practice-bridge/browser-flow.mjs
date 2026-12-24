@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {startProxy} from "./https-proxy.mjs";
-import {cliState,defenseWrites,shellScript} from "./participant-cli.mjs";
+import {cliState,defenseWrites,sameHistory,shellScript} from "./participant-cli.mjs";
 import {verifyRouted} from "./routed-proof.mjs";
 import {createHash} from "node:crypto";
 import {chromium} from "playwright";
@@ -188,6 +188,28 @@ try{
    'rows=$(keylist)',
    'printf "%s\\n" "$rows" | awk -v id='+inert+' \u0027$1==id && $2=="Inactive"{a++} $1!=id && $2=="Active"{b++} END {exit !(NR==2 && a==1 && b==1)}\u0027',
   ].join("\n"),"VERIFIED_PERSISTED_DEFENSES_OK");
+ log("Stock CloudTrail: the change made with the leaked key, the player's own changes, and the same history in the CLI");
+ await page.locator("#awsTab").click();await backHome();await fromHome("cloudtrail?region=us-east-1");
+ const events=frame.locator("tbody tr");
+ const lookup=async(attribute,value)=>{
+  await frame.getByRole("button",{name:/^Lookup attribute/}).click();
+  await frame.getByRole("option",{name:attribute,exact:true}).click();
+  await frame.getByRole("textbox",{name:"Attribute value",exact:true}).fill(value);
+  await button("Look up events").click();
+ };
+ await lookup("AccessKeyId",inert);
+ await frame.getByText("(2)",{exact:true}).waitFor();
+ await frame.getByRole("button",{name:/^Open the record of UpdateFunctionCode20150331v2 /}).click();
+ const record=JSON.parse(await frame.locator("pre").textContent());
+ assert.equal(record.sourceIPAddress,"203.0.113.77");
+ assert.equal(record.userIdentity.accessKeyId,inert);
+ assert.equal(record.requestParameters.functionName,"keep-it-cold-controller");
+ // Five starting records, five changes in the round and five by the CLI after it.
+ await lookup("ReadOnly","false");
+ await frame.getByText("(15)",{exact:true}).waitFor();
+ const shown=await events.allInnerTexts();
+ assert.equal(shown.filter(row=>/\bfridge-(participant|repair)\b/.test(row)).length,10);
+ await cli(sameHistory(shown.map(row=>/[0-9a-f-]{36}\s*$/.exec(row)[0].trim())),"SAME_HISTORY_OK");
  log("Fresh guest: assert no reused iframe, setpoint, defense flags, IAM or earlier local files");
  const old=await page.locator("#verifyPractice").elementHandle();
  await page.locator("#start").click();await page.waitForFunction(el=>!el.isConnected,old,{timeout:45000});
@@ -197,6 +219,7 @@ try{
    'test ! -e /tmp/e2e-guest-sentinel',
    'test "$(a ssm get-parameter --name "$ssm/setpoint" --query Parameter.Value --output text)" = 70',
    'test "$(s3flags)" = "False True True True"',
+   'test "$(changes | wc -l)" = 5',
    'rows=$(keylist); printf "%s\\n" "$rows" | awk \u0027$2=="Active"{n++} END {exit !(NR==2 && n==2)}\u0027',
   ].join("\n"),"FRESH_STATE_OK");
  await noClear();

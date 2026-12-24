@@ -13,6 +13,10 @@ import (
 // shape. It starts from fixed events and then gains only the player's own
 // defensive changes. Object reads are data events and are never recorded, so
 // their absence here says nothing about whether an object was read.
+//
+// The 32-bit edition keeps this trail in a log stream. In the 64-bit edition
+// the Simulator's event history holds it: supply adds the fixed events, and the
+// Simulator itself records what the player changes.
 const (
 	trail          = "cloudtrail-events.log"
 	functionName   = "keep-it-cold-controller"
@@ -172,6 +176,41 @@ func (l Log) writeTrail(start bool, records ...record) error {
 	return l.write(trail, start, entries...)
 }
 
+// supply hands the starting events to the Simulator's operator-only control,
+// which marks each one as synthetic. AWS has no such call, and no participant
+// session can make it.
+func (l Log) supply(records []record) error {
+	type event struct {
+		Time       string           `json:"eventTime"`
+		Source     string           `json:"eventSource"`
+		Name       string           `json:"eventName"`
+		Principal  string           `json:"principalArn"`
+		KeyID      string           `json:"accessKeyId,omitempty"`
+		Address    string           `json:"sourceIPAddress"`
+		Parameters map[string]any   `json:"requestParameters"`
+		Response   map[string]any   `json:"responseElements,omitempty"`
+		Resources  []lookupResource `json:"resources"`
+	}
+	events := make([]event, 0, len(records))
+	for _, r := range records {
+		events = append(events, event{
+			r.EventTime, r.EventSource, r.EventName, r.UserIdentity.ARN, r.UserIdentity.AccessKeyID, r.SourceIPAddress,
+			r.RequestParameters, r.ResponseElements, r.resources(),
+		})
+	}
+	data, err := l.post("/_simulator/v1/cloudtrail/events", "", "", map[string]any{
+		"synthetic": true, "region": l.region(), "events": events,
+	})
+	var saved struct {
+		Synthetic bool     `json:"synthetic"`
+		IDs       []string `json:"eventIds"`
+	}
+	if err != nil || json.Unmarshal(data, &saved) != nil || !saved.Synthetic || len(saved.IDs) != len(events) {
+		return errLogs
+	}
+	return nil
+}
+
 func eventID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
@@ -226,6 +265,41 @@ func (r record) username() string {
 	return r.UserIdentity.ARN
 }
 
+// LookupTarget is the one CloudTrail operation the exercise uses.
+const LookupTarget = "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.LookupEvents"
+
+type lookupPage struct {
+	Events    []lookupEvent `json:"Events"`
+	NextToken string        `json:"NextToken,omitempty"`
+}
+
+// nativeEvents returns the newest changes of the Simulator's own history, in the
+// same shape as Events. Reads are left out: the player's own lookups are events
+// too, and would soon fill the page.
+func (l Log) nativeEvents() ([]byte, error) {
+	data, err := l.post("/", "cloudtrail", LookupTarget, map[string]any{
+		"LookupAttributes": []map[string]string{{"AttributeKey": "ReadOnly", "AttributeValue": "false"}},
+		"MaxResults":       maxRecords,
+	})
+	var page lookupPage
+	if err != nil || json.Unmarshal(data, &page) != nil || page.Events == nil || len(page.Events) > maxRecords {
+		return nil, errLogs
+	}
+	for _, event := range page.Events {
+		if event.ID == "" || event.Name == "" || !json.Valid([]byte(event.Record)) {
+			return nil, errLogs
+		}
+	}
+	if page.NextToken != "" {
+		page.NextToken = olderEvents
+	}
+	return json.Marshal(page)
+}
+
+// olderEvents says that older records exist. It is not a cursor: the fixed
+// reads never return those records.
+const olderEvents = "older-events"
+
 // Events returns the stored trail in the LookupEvents response shape, newest
 // first. One unreadable record fails the whole read: a shorter history must
 // never look like a complete one.
@@ -234,10 +308,7 @@ func (l Log) Events() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := struct {
-		Events    []lookupEvent `json:"Events"`
-		NextToken string        `json:"NextToken,omitempty"`
-	}{Events: make([]lookupEvent, 0, len(lines))}
+	result := lookupPage{Events: make([]lookupEvent, 0, len(lines))}
 	for i := len(lines) - 1; i >= 0; i-- {
 		var r record
 		if json.Unmarshal([]byte(lines[i].Message), &r) != nil || r.EventID == "" || r.EventName == "" {
@@ -253,8 +324,7 @@ func (l Log) Events() ([]byte, error) {
 		})
 	}
 	if len(lines) == maxRecords {
-		// Older records exist but this fixed read does not return them.
-		result.NextToken = "older-events"
+		result.NextToken = olderEvents
 	}
 	data, err := json.Marshal(result)
 	if err != nil || len(data) > maxResponse {

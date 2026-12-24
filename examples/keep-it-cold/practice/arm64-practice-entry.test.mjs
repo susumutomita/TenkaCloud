@@ -34,12 +34,15 @@ test("ordinary entry checks pack bytes before composing and closes the previous 
       assert.equal(document, doc);
       assert.equal(onVerify, empty);
       assert.equal(typeof options.runHandler, "function");
+      options.onActivity("trail-read");
       assert.equal(new TextDecoder().decode(options.files.simulator), "fixture asset");
       signals.push(options.signal);
       return { async stop() { stopped.push(options.signal); } };
     },
   });
-  const first = await start(doc, empty);
+  const heard = [];
+  const first = await start(doc, empty, empty, (activity) => heard.push(activity));
+  assert.deepEqual(heard, ["trail-read"]);
   const stop = first.stop();
   assert.equal(first.stop(), stop);
   await stop;

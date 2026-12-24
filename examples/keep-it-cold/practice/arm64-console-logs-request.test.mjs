@@ -29,16 +29,17 @@ test("CloudWatch view sends only typed exercise reads to the participant session
   const result = await read("/", makeRead("GetLogEvents", events));
   assert.deepEqual(await result.json(), { events: [{ message: "native simulator receipt" }] });
   await read("/", makeRead("GetLogEvents", { ...events, logStreamName: "aws-changes.log" }));
-  await read("/", makeRead("GetLogEvents", { ...events, logStreamName: "cloudtrail-events.log" }));
 
   const invalid = [
     ["https://example.invalid/", groups],
     ["/", makeRead("DescribeLogGroups", { limit: 50 }, "ap-northeast-1")],
     ["/", makeRead("DeleteLogGroup", { logGroupName: group })],
     ["/", makeRead("GetLogEvents", { ...events, logStreamName: "other" })],
+    // The event history is the CloudTrail page, not a log stream.
+    ["/", makeRead("GetLogEvents", { ...events, logStreamName: "cloudtrail-events.log" })],
     ["/", makeRead("GetLogEvents", { ...events, nextToken: "cursor" })],
   ];
   for (const [path, options] of invalid) await assert.rejects(read(path, options), /only reads/);
   await assert.rejects(read("/", { ...groups, signal: AbortSignal.abort() }), { name: "AbortError" });
-  assert.deepEqual(calls, ["log-groups", "log-streams", "log-app", "log-changes", "log-trail"]);
+  assert.deepEqual(calls, ["log-groups", "log-streams", "log-app", "log-changes"]);
 });
