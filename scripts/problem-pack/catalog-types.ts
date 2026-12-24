@@ -10,12 +10,15 @@ export interface PackAsset {
   readonly version: string;
   /** Absolute path to the pack snapshot's problems root (the `BucketDeployment` source). */
   readonly problemsRootAbs: string;
-  /**
-   * Set when `pack-problems/<packId>/<version>` is too long for a `BucketDeployment` prefix (S3 tag
-   * keys end at 128 characters). This directory holds that whole path, so its content is copied to
-   * the bucket root and lands on the same keys.
-   */
-  readonly uploadRootAbs?: string;
+}
+
+/**
+ * A pack prepared for the cloud source bucket. `pack-problems/<packId>/<version>` of a downloaded
+ * catalog is too long for a `BucketDeployment` prefix (S3 tag keys end at 128 characters), so
+ * `uploadRootAbs` holds that whole path and its content is copied to the bucket root.
+ */
+export interface UploadablePackAsset extends PackAsset {
+  readonly uploadRootAbs: string;
 }
 
 export interface ProblemsCatalogBundle {

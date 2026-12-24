@@ -7,7 +7,7 @@ import type { ILogGroup } from "aws-cdk-lib/aws-logs";
 import { Bucket, type IBucket } from "aws-cdk-lib/aws-s3";
 import { BucketDeployment, Source } from "aws-cdk-lib/aws-s3-deployment";
 import type { Construct } from "constructs";
-import type { PackAsset } from "../app-config/types.js";
+import type { UploadablePackAsset } from "../app-config/types.js";
 import { deploymentLogGroup } from "../utils/deployment-log-group.js";
 import { BulkDeployCreateStateMachine } from "./bulk-deploy-create-state-machine.js";
 import { CfnDeployLambda } from "./cfn-deploy-lambda.js";
@@ -60,7 +60,7 @@ export interface BuildDeployPipelineArgs {
    * Only consumed on the Lambda deploy path (`deployViaLambda`); undefined / empty (the default and
    * SaaS — pooled activation wiring is #2459) adds no resource = CFn byte-identical.
    */
-  readonly packAssets?: readonly PackAsset[];
+  readonly packAssets?: readonly UploadablePackAsset[];
   /** Downloaded catalogs use immutable prefixes; preserve historical core objects. */
   readonly skipCoreArtifacts?: boolean;
 }
@@ -108,7 +108,7 @@ export interface DeployPipelineOutputs {
  * normalized to `[A-Za-z0-9]` runs joined by `-`. The fragment stays UNIQUE per (packId, version)
  * — a collision would make CDK throw on duplicate sibling ids (fail-loud, not a silent overwrite).
  */
-function packAssetConstructId(asset: PackAsset): string {
+function packAssetConstructId(asset: UploadablePackAsset): string {
   const normalize = (value: string): string => value.replace(/[^A-Za-z0-9]+/g, "-");
   return `${normalize(asset.packId)}-${normalize(asset.version)}`;
 }
@@ -116,11 +116,11 @@ function packAssetConstructId(asset: PackAsset): string {
 function uploadPackArtifacts(
   scope: Construct,
   sourceBucket: IBucket,
-  packAssets: readonly PackAsset[],
+  packAssets: readonly UploadablePackAsset[],
 ): void {
   // Issue #2462: materialize each active pack's immutable snapshot problems root NEXT TO the core
-  // tree, under `pack-problems/<packId>/<version>/`. `packAssets[].problemsRootAbs` is the pack's
-  // problems root, so its `<category>/<id>/{template.yaml,metadata.json}` children land at
+  // tree, under `pack-problems/<packId>/<version>/`. `packAssets[].uploadRootAbs` holds that
+  // whole path, so its `<category>/<id>/{template.yaml,metadata.json}` children land at
   // `pack-problems/<packId>/<version>/<category>/<id>/…` — byte-for-byte the directory keys the
   // catalog emits (`buildPackProblemDirectory`) and the resolver reads (create-stack.ts). Empty /
   // undefined (default core-only, and SaaS pooled which is #2459) adds no resource = byte-identical.
@@ -142,14 +142,9 @@ function uploadPackArtifacts(
   for (const asset of packAssets) {
     new BucketDeployment(scope, `PackArtifacts-${packAssetConstructId(asset)}`, {
       logGroup: deploymentLogGroup(scope, `PackArtifactsLogs-${packAssetConstructId(asset)}`),
-      sources: [
-        Source.asset(asset.uploadRootAbs ?? asset.problemsRootAbs, { exclude: ["node_modules"] }),
-      ],
+      // The upload root already contains the key prefix, which would exceed CDK's limit here.
+      sources: [Source.asset(asset.uploadRootAbs, { exclude: ["node_modules"] })],
       destinationBucket: sourceBucket,
-      // An upload root already contains the key prefix, which would exceed CDK's limit here.
-      ...(asset.uploadRootAbs
-        ? {}
-        : { destinationKeyPrefix: `pack-problems/${asset.packId}/${asset.version}` }),
       prune: false,
       memoryLimit: 256,
     });

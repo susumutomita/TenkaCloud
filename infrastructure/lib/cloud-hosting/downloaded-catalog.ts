@@ -22,6 +22,7 @@ import { LocalCatalogSource } from "../../../scripts/problem-pack/catalog-source
 import type {
   PackAsset,
   ProblemsCatalogBundle,
+  UploadablePackAsset,
 } from "../../../scripts/problem-pack/catalog-types.js";
 import { cloudCatalog } from "./catalog.js";
 
@@ -109,14 +110,14 @@ function mergeBundles(bundles: ProblemsCatalogBundle[]): ProblemsCatalogBundle {
 /** Build only explicitly selected catalogs; keep every accepted edition's asset prefix immutable. */
 export function downloadedCloudCatalog(repositoryRoot: string): {
   bundle: ProblemsCatalogBundle;
-  packAssets: PackAsset[];
+  packAssets: UploadablePackAsset[];
 } {
   return withCatalogMutation(repositoryRoot, () => {
     const selected = selectedCatalogSnapshots(repositoryRoot);
     const retained = retainedCatalogSnapshots(repositoryRoot);
     const buildRoot = join(repositoryRoot, ".tenkacloud/catalog-build");
     mkdirSync(buildRoot, { recursive: true });
-    const packAssets: PackAsset[] = [];
+    const packAssets: UploadablePackAsset[] = [];
     const bundles: ProblemsCatalogBundle[] = [];
     for (const source of retained) {
       const identity = {
