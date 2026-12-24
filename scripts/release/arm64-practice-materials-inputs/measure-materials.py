@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 MIB = 1 << 20
 MAX_RAW = 128*MIB
 LOCK_SHA = "e51edf85dbff1c127c096cb45d593a668b5d5ef78fcadc5da1d095e98f1ad267"
+INPUTS = 101
 SCOPE = "bounded-public-source-materials-review-not-release"
 OUTPUT = "remaining-public-inputs.evidence.tar.gz"
 DEFAULT_LOCK = Path(__file__).resolve().with_name("remaining-public-inputs.lock.json.orig")
@@ -74,7 +75,7 @@ def prepare_lock(lock):
     val = decode(raw)
     require(val.get("scope") == SCOPE and val.get("releaseReady") is False, "Wrong material review scope")
     rows = val["inputs"]
-    require(len(rows) == 101 and sum(x["bytes"] for x in rows.values()) <= MAX_RAW, "Exact bounded input set missing")
+    require(len(rows) == INPUTS and sum(x["bytes"] for x in rows.values()) <= MAX_RAW, "Exact bounded input set missing")
     for name,row in rows.items():
         require_member(name)
         require(type(row["bytes"]) is int and 0 < row["bytes"] < 64*MIB
