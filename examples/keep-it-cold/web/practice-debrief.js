@@ -2,7 +2,9 @@
 // end. Missing data stays "not verified"; nothing here is assumed from a click.
 import { say } from "./language.js";
 
-const player = "practice-session";
+// The 32-bit edition names one identity for the player. The 64-bit edition has
+// one for the console and one for the AWS CLI.
+const players = new Set(["practice-session", "fridge-participant", "fridge-repair"]);
 const setpointName = "/tc-keep-it-cold-defense-browser/setpoint";
 const blockFlags = [
   "BlockPublicAcls",
@@ -14,14 +16,17 @@ const blockFlags = [
 const target = (event) => event.Resources[0]?.ResourceName;
 const requestOf = (event) => JSON.parse(event.CloudTrailEvent).requestParameters ?? {};
 const at = (event) => event.EventTime * 1000;
+// A refused call is in the history too, but it changed nothing.
+const refused = (event) => JSON.parse(event.CloudTrailEvent).errorCode !== undefined;
 const isCodeUpdate = (event) => event.EventName.startsWith("UpdateFunctionCode");
+const isStorageUpdate = (event) => /^(Put|Delete)BucketPublicAccessBlock$/.test(event.EventName);
 const isSetpoint = (event) => event.EventName === "PutParameter" && target(event) === setpointName;
 
 function openedStorage(event) {
   const block = requestOf(event).PublicAccessBlockConfiguration;
   return (
     event.EventName === "PutBucketPublicAccessBlock" &&
-    event.Username !== player &&
+    !players.has(event.Username) &&
     blockFlags.some((flag) => block?.[flag] === false)
   );
 }
@@ -146,7 +151,7 @@ function changeText(event, evidence, checked, text) {
       text("Lambdaのコードを反映した。", "You deployed the Lambda code."),
       codeResult(evidence, checked, text),
     ];
-  if (event.EventName === "PutBucketPublicAccessBlock")
+  if (isStorageUpdate(event))
     return [
       text("S3の公開設定を保存した。", "You saved the S3 public access settings."),
       storageResult(evidence, text),
@@ -163,8 +168,9 @@ function changeText(event, evidence, checked, text) {
 function actions(events, evidence, checked, text) {
   const last = new Map();
   for (const event of events) {
-    if (event.Username !== player) continue;
-    const change = `${event.EventName} ${requestOf(event).accessKeyId ?? target(event)}`;
+    if (!players.has(event.Username) || refused(event)) continue;
+    const what = isStorageUpdate(event) ? "storage" : event.EventName;
+    const change = `${what} ${requestOf(event).accessKeyId ?? target(event)}`;
     last.delete(change);
     last.set(change, event);
   }

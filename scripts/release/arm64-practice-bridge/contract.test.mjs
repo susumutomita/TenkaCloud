@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { proxyOptions } from "./https-proxy.mjs";
-import { defenseWrites, shellScript } from "./participant-cli.mjs";
+import { defenseWrites, sameHistory, shellScript } from "./participant-cli.mjs";
 import { verifyRouted } from "./routed-proof.mjs";
 
 const hash = (data) => createHash("sha256").update(data).digest("hex");
@@ -102,6 +102,17 @@ esac
   for (const [service, marker] of [["s3api", "S3_WRITE_OK"], ["iam", "IAM_WRITE_OK"], ["lambda", "LAMBDA_WRITE_OK"]]) {
     for (const fault of ["refused", "ignored"]) assert.deepEqual(await run(`${service}-${fault}`), [marker]);
   }
+});
+
+test("the CLI history must be the one the console shows, in the same order", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "cold-cli-test-only-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "aws"), '#!/bin/sh\n[ "$3 $4" = "cloudtrail lookup-events" ] || exit 2\nprintf "$EVENTS"\n', { mode: 0o700 });
+  const passes = (events) => spawnSync("/bin/sh", ["-c", shellScript(sameHistory(["e2", "e1"]), "SAME")], {
+    encoding: "utf8", env: { PATH: `${root}:/usr/bin:/bin`, EVENTS: events },
+  }).stdout.split("\n").includes("SAME");
+  assert.ok(passes("e2\\ne1\\n"));
+  for (const events of ["e1\\ne2\\n", "e2\\n", "e3\\ne2\\ne1\\n", ""]) assert.ok(!passes(events), events);
 });
 
 test("exact routed proof rejects wrong bytes, absent headers or non-206 range", async (t) => {

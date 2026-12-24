@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 // Shell the browser journey types into the participant's terminal. It uses the
 // ordinary aws command and its defaults: no option that a participant would have
 // to know about, so a Simulator that refuses the real CLI fails here.
@@ -10,8 +12,13 @@ export const cliState = [
   "owner=tc-keep-it-cold-operations",
   "ssm=/tc-keep-it-cold-defense-browser",
   's3flags() { a s3api get-public-access-block --bucket "$bucket" --query "PublicAccessBlockConfiguration.[BlockPublicAcls,IgnorePublicAcls,BlockPublicPolicy,RestrictPublicBuckets]" --output text | tr "\\t" " "; }',
+  'changes() { a cloudtrail lookup-events --lookup-attributes AttributeKey=ReadOnly,AttributeValue=false --query "Events[].[EventId]" --output text; }',
   'keylist() { a iam list-access-keys --user-name "$owner" --query "AccessKeyMetadata[].[AccessKeyId,Status]" --output text; }',
 ].join("\n") + "\n";
+
+// The console and the CLI read one history: the same events in the same order.
+export const sameHistory = (eventIds) =>
+  cliState + 'test "$(changes | sha256sum | cut -d" " -f1)" = ' + createHash("sha256").update(eventIds.join("\n") + "\n").digest("hex");
 
 // S3 and IAM are weakened and restored, so a write that is accepted but not
 // stored cannot pass on the state that the console left behind. The read-back

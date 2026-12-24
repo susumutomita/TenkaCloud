@@ -162,12 +162,15 @@ type consoleReply struct {
 	Storage *storageResult  `json:"storage,omitempty"`
 	IAM     *iamResult      `json:"iam,omitempty"`
 	Lambda  *lambdaResult   `json:"lambda,omitempty"`
+	Trail   *trailResult    `json:"trail,omitempty"`
 }
 
 type consoleMessage struct {
 	Action   string `json:"action"`
 	Token    string `json:"token,omitempty"`
 	Revision string `json:"revision,omitempty"`
+	// Set for trail-events only.
+	Lookup *trailLookup `json:"lookup,omitempty"`
 }
 
 // Serve accepts the auth lifecycle on private process stdio. Its response
@@ -206,7 +209,8 @@ func serve(input io.Reader, output io.Writer, expected string, credential func()
 		d := json.NewDecoder(bytes.NewReader(scanner.Bytes()))
 		d.DisallowUnknownFields()
 		result := consoleReply{}
-		if err := d.Decode(&msg); err == nil && d.Decode(new(any)) == io.EOF && (msg.Revision == "" || msg.Action == "lambda-repair") {
+		if err := d.Decode(&msg); err == nil && d.Decode(new(any)) == io.EOF && (msg.Revision == "" || msg.Action == "lambda-repair") &&
+			(msg.Lookup != nil) == (msg.Action == "trail-events") {
 			ctx := context.Background()
 			switch {
 			case msg.Action == "open" && msg.Token == "" && credential != nil:
@@ -226,6 +230,9 @@ func serve(input io.Reader, output io.Writer, expected string, credential func()
 			case msg.Token == "" && credential != nil && strings.HasPrefix(msg.Action, "lambda-"):
 				result.Lambda = s.practiceLambda(ctx, msg.Action, msg.Revision)
 				result.OK = result.Lambda != nil
+			case msg.Token == "" && credential != nil && msg.Action == "trail-events":
+				result.Trail = s.practiceTrail(ctx, *msg.Lookup)
+				result.OK = result.Trail != nil
 			case msg.Token == "" && credential != nil && isLogRead(msg.Action):
 				result.Logs = s.readPracticeLogs(ctx, msg.Action)
 				result.OK = len(result.Logs) != 0
@@ -240,7 +247,7 @@ func serve(input io.Reader, output io.Writer, expected string, credential func()
 
 func isLogRead(kind string) bool {
 	switch kind {
-	case "log-groups", "log-streams", "log-app", "log-changes", "log-trail":
+	case "log-groups", "log-streams", "log-app", "log-changes":
 		return true
 	}
 	return false

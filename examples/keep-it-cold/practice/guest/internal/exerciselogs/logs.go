@@ -15,7 +15,7 @@ import (
 // ConsolePolicyResources returns exactly the group and the streams read by the participant console.
 func ConsolePolicyResources(region string) (string, []string) {
 	arn := "arn:aws:logs:" + region + ":000000000000:log-group:" + group
-	return arn, []string{arn + ":log-stream:" + app, arn + ":log-stream:" + changes, arn + ":log-stream:" + trail}
+	return arn, []string{arn + ":log-stream:" + app, arn + ":log-stream:" + changes}
 }
 
 const (
@@ -55,12 +55,20 @@ func (l Log) region() string {
 	return l.Region
 }
 
+// native reports whether the Simulator of this edition keeps the event history
+// itself. It is then the only trail: the logs get no second copy.
+func (l Log) native() bool { return l.Region == ARM64Region }
+
 func (l Log) call(action string, input any) ([]byte, error) {
+	return l.post("/", "logs", "Logs_20140328."+action, input)
+}
+
+func (l Log) post(path, service, target string, input any) ([]byte, error) {
 	data, err := json.Marshal(input)
 	if err != nil {
 		return nil, errLogs
 	}
-	req, err := http.NewRequest(http.MethodPost, "http://127.0.0.1:4566/", bytes.NewReader(data))
+	req, err := http.NewRequest(http.MethodPost, "http://127.0.0.1:4566"+path, bytes.NewReader(data))
 	if err != nil {
 		return nil, errLogs
 	}
@@ -68,9 +76,13 @@ func (l Log) call(action string, input any) ([]byte, error) {
 		req.Header.Set("X-Simulator-Token", l.Token)
 	}
 	req.Header.Set("X-Simulator-Region", l.region())
-	req.Header.Set("X-Simulator-Service", "logs")
-	req.Header.Set("X-Amz-Target", "Logs_20140328."+action)
-	req.Header.Set("Content-Type", "application/x-amz-json-1.1")
+	if service != "" {
+		req.Header.Set("X-Simulator-Service", service)
+		req.Header.Set("X-Amz-Target", target)
+		req.Header.Set("Content-Type", "application/x-amz-json-1.1")
+	} else {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	res, err := l.Client.Do(req)
 	if err != nil {
 		return nil, errLogs
@@ -96,7 +108,11 @@ func (l Log) Initialize(seed Seed) error {
 	if err != nil {
 		return err
 	}
-	for _, stream := range []string{app, changes, trail} {
+	streams := []string{app, changes, trail}
+	if l.native() {
+		streams = streams[:2]
+	}
+	for _, stream := range streams {
 		if _, err = l.call("CreateLogStream", map[string]string{"logGroupName": group, "logStreamName": stream}); err != nil {
 			return err
 		}
@@ -121,7 +137,11 @@ func (l Log) Initialize(seed Seed) error {
 	); err != nil {
 		return err
 	}
-	return l.writeTrail(true, startingEvents(seed, now)...)
+	events := startingEvents(seed, now)
+	if l.native() {
+		return l.supply(events)
+	}
+	return l.writeTrail(true, events...)
 }
 
 // Change is one saved defensive action. Identifiers and settings only: it never
@@ -153,6 +173,9 @@ func (l Log) Record(change Change) error {
 		return errLogs
 	}
 	now := time.Now()
+	if l.native() {
+		return l.write(stream, false, entry{now, line})
+	}
 	event, _ := change.event(now)
 	return errors.Join(l.write(stream, false, entry{now, line}), l.writeTrail(false, event))
 }
@@ -245,6 +268,9 @@ func (l Log) Read(kind string) ([]byte, error) {
 			return json.Marshal(map[string]any{"logStreams": found})
 		}
 	case "log-app", "log-changes", "log-trail":
+		if kind == "log-trail" && l.native() {
+			return nil, errLogs
+		}
 		stream := map[string]string{"log-app": app, "log-changes": changes, "log-trail": trail}[kind]
 		events, err := l.lines(stream)
 		if err != nil {
@@ -252,6 +278,9 @@ func (l Log) Read(kind string) ([]byte, error) {
 		}
 		return json.Marshal(map[string]any{"events": events})
 	case "trail-events":
+		if l.native() {
+			return l.nativeEvents()
+		}
 		return l.Events()
 	}
 	return nil, errLogs

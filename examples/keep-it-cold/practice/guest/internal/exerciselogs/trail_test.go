@@ -145,6 +145,70 @@ func TestTrailStartsWithOneIncidentAmongOrdinaryWork(t *testing.T) {
 	}
 }
 
+// The 64-bit edition has one trail: the event history of its Simulator.
+func TestNativeHistoryHoldsTheOnlyTrail(t *testing.T) {
+	var logs memoryLogs
+	l := logs.log(t)
+	l.Region, l.Token = ARM64Region, "operator"
+	var supplied struct {
+		Synthetic bool
+		Region    string
+		Events    []map[string]any
+	}
+	lookup := ""
+	wire := l.Client.Transport
+	l.Client = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		reply := ""
+		switch {
+		case r.URL.Path == "/_simulator/v1/cloudtrail/events":
+			if json.NewDecoder(r.Body).Decode(&supplied) != nil || r.Header.Get("X-Simulator-Token") != "operator" {
+				t.Error("the starting events need the operator")
+			}
+			reply = `{"synthetic":true,"eventIds":["1","2","3","4","5"]}`
+		case r.Header.Get("X-Amz-Target") == LookupTarget:
+			body, _ := io.ReadAll(r.Body)
+			if r.Header.Get("X-Simulator-Service") != "cloudtrail" || r.Header.Get("X-Simulator-Region") != ARM64Region ||
+				!strings.Contains(string(body), `"AttributeKey":"ReadOnly","AttributeValue":"false"`) {
+				t.Errorf("unexpected lookup: %s", body)
+			}
+			reply = lookup
+		default:
+			return wire.RoundTrip(r)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(reply))}, nil
+	})}
+	if err := l.Initialize(Seed{incidentKey, routineKey, "revision-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if !supplied.Synthetic || supplied.Region != ARM64Region || len(supplied.Events) != 5 {
+		t.Fatalf("unexpected starting events: %+v", supplied)
+	}
+	if e := supplied.Events[2]; e["accessKeyId"] != incidentKey || e["sourceIPAddress"] != unknownAddress ||
+		e["principalArn"] != "arn:aws:iam::000000000000:user/tc-keep-it-cold-operations" ||
+		e["responseElements"].(map[string]any)["revisionId"] != "revision-1" {
+		t.Fatalf("unexpected incident event: %v", e)
+	}
+	if err := l.Record(Change{Action: "protect-storage"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, second := logs.streams[trail]; second || len(logs.streams[changes]) != 5 {
+		t.Fatal("the logs hold a second trail or miss the change")
+	}
+	if _, err := l.Read("log-trail"); err == nil {
+		t.Fatal("this edition has no trail stream")
+	}
+	const event = `{"EventId":"1","EventName":"UpdateAccessKey","EventTime":1766500000,"Resources":[],"CloudTrailEvent":"{}"}`
+	lookup = `{"Events":[` + event + `],"NextToken":"private-cursor"}`
+	if data, err := l.Read("trail-events"); err != nil || !strings.Contains(string(data), olderEvents) || strings.Contains(string(data), "private-cursor") {
+		t.Fatalf("%s %v", data, err)
+	}
+	for _, lookup = range []string{`{}`, `{"Events":[{"EventId":"1","EventName":"x","CloudTrailEvent":"{"}]}`} {
+		if _, err := l.Read("trail-events"); err == nil {
+			t.Fatalf("%s must not look like a history", lookup)
+		}
+	}
+}
+
 func TestTrailGainsOnlyDefensiveChanges(t *testing.T) {
 	var store memoryLogs
 	l := store.log(t)

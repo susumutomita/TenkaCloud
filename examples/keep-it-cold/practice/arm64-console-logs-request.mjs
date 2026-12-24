@@ -34,7 +34,6 @@ function eventAction(body) {
   switch (body.logStreamName) {
     case "app.log": return "log-app";
     case "aws-changes.log": return "log-changes";
-    case "cloudtrail-events.log": return "log-trail";
     default: return null;
   }
 }

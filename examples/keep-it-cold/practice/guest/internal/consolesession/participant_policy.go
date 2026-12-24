@@ -41,6 +41,9 @@ func ProvisionPracticeParticipant(client *http.Client, operatorToken string) err
 			{Effect: "Allow", Action: "s3:GetObject", Resource: "arn:aws:s3:::" + practiceBucket + "/incident-report.txt"},
 			{Effect: "Allow", Action: "s3:GetBucketPublicAccessBlock", Resource: "arn:aws:s3:::" + practiceBucket},
 			{Effect: "Allow", Action: "s3:PutBucketPublicAccessBlock", Resource: "arn:aws:s3:::" + practiceBucket},
+			// CloudTrail authorizes a lookup on "*" only. It reads events and
+			// changes nothing.
+			{Effect: "Allow", Action: "cloudtrail:LookupEvents", Resource: "*"},
 			// The native DescribeLogGroups API authorizes the list operation on
 			// "*". The per-attempt store is isolated; the helper filters its
 			// response to the single exercise group. Event reads stay scoped.
