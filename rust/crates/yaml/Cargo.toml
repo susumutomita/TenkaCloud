@@ -1,0 +1,15 @@
+[package]
+name = "tenkacloud-yaml"
+description = "The reviewed Compose subset of YAML, written back exactly as the pinned editions expect."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+saphyr-parser = "0.4.1"
+serde_json.workspace = true
+tenkacloud-core.workspace = true

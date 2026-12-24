@@ -212,9 +212,12 @@ mod tests {
             Some("next".into()),
         )
         .unwrap();
+        let next = r#"{"jobId":"job-1","offset":1,"pageToken":"page"}"#;
+        let next = URL_SAFE_NO_PAD.encode(next);
         assert_eq!(
             first.to_string(),
-            r#"{"cursor":"61d1c62d1b8f38428e4f0fd3cf75bbd5eee8a82dea14a0723e222c0f21e1fcd4","entries":[{"id":"c6ac884e59d64277978242c80feaf9092ae010bacab4e276fd1e289158ea5606","timestamp":"1970-01-01T00:00:01.000Z","source":"deployment","level":"info","message":"Param (AWS::SSM::Parameter): CREATE_IN_PROGRESS"}],"nextToken":"eyJqb2JJZCI6ImpvYi0xIiwib2Zmc2V0IjoxLCJwYWdlVG9rZW4iOiJwYWdlIn0"}"#
+            r#"{"cursor":"61d1c62d1b8f38428e4f0fd3cf75bbd5eee8a82dea14a0723e222c0f21e1fcd4","entries":[{"id":"c6ac884e59d64277978242c80feaf9092ae010bacab4e276fd1e289158ea5606","timestamp":"1970-01-01T00:00:01.000Z","source":"deployment","level":"info","message":"Param (AWS::SSM::Parameter): CREATE_IN_PROGRESS"}],"nextToken":"NEXT"}"#
+                .replace("NEXT", &next)
         );
         let token = first["nextToken"].as_str();
         let cursor = Cursor::parse("job-1", token).unwrap();

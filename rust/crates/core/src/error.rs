@@ -43,7 +43,7 @@ pub enum Fault {
     Internal(String),
 }
 
-pub type Result<T> = std::result::Result<T, Fault>;
+pub type Result<T, E = Fault> = std::result::Result<T, E>;
 
 pub const ASSUME_ROLE_MESSAGE: &str =
     "AWS access could not be issued. Ask the organizer to check the role trust.";

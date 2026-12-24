@@ -6,6 +6,8 @@ members = [
   "crates/https",
   "crates/sqlite",
   "crates/catalog",
+  "crates/yaml",
+  "crates/network",
   "crates/docker",
   "crates/cloud",
   "crates/battle",
@@ -25,6 +27,8 @@ tenkacloud-files = { path = "crates/files" }
 tenkacloud-https = { path = "crates/https" }
 tenkacloud-sqlite = { path = "crates/sqlite" }
 tenkacloud-catalog = { path = "crates/catalog" }
+tenkacloud-yaml = { path = "crates/yaml" }
+tenkacloud-network = { path = "crates/network" }
 tenkacloud-docker = { path = "crates/docker" }
 tenkacloud-cloud = { path = "crates/cloud" }
 tenkacloud-battle = { path = "crates/battle" }
@@ -40,6 +44,7 @@ hyper = "1"
 hyper-util = { version = "0.1", default-features = false }
 hkdf = "0.12"
 hmac = "0.12"
+indexmap = { version = "2", features = ["serde"] }
 percent-encoding = "2"
 regex = "1"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "logging", "std", "tls12"] }
