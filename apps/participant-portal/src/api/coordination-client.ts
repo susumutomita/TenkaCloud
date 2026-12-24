@@ -55,7 +55,7 @@ async function mapResponse(res: Response): Promise<CoordinationOutcome> {
 /** Submit a team operation; runId pins retries to the cloud coordination pointer or local jobId. */
 export async function submitCoordinationOp(
   coordinationApiUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   op: unknown,
   signal?: AbortSignal,
   operationKey: string = newOperationKey(),
@@ -64,7 +64,7 @@ export async function submitCoordinationOp(
   const res = await fetch(coordinationUrl(coordinationApiUrl, "portal/me/coordination/op"), {
     method: "POST",
     headers: {
-      authorization: `Bearer ${teamLoginKey}`,
+      authorization: `Bearer ${sessionToken}`,
       "content-type": "application/json",
       "Idempotency-Key": operationKey,
     },
@@ -77,12 +77,12 @@ export async function submitCoordinationOp(
 /** Reads the private team projection; the authoritative server tick may persist state/scoring. */
 export async function getCoordinationProjection(
   coordinationApiUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   signal?: AbortSignal,
 ): Promise<CoordinationOutcome> {
   const res = await fetch(
     coordinationUrl(coordinationApiUrl, "portal/me/coordination/projection"),
-    { headers: { authorization: `Bearer ${teamLoginKey}` }, signal },
+    { headers: { authorization: `Bearer ${sessionToken}` }, signal },
   );
   return mapResponse(res);
 }

@@ -1,5 +1,6 @@
 import { StatusCodes } from "http-status-codes";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { servePortalSessionSecret, sessionHeader } from "./portal-session.test-helpers";
 
 /**
  * Hono の dispatch path 通しの integration テスト (route → outcome → JSON)。
@@ -37,10 +38,11 @@ vi.mock("../../lib/problem-deploy/handlers/problem-endpoints-handler/endpoints",
   deleteProblemEndpointOverride: mocks.deleteProblemEndpointOverride,
 }));
 
+servePortalSessionSecret();
 const { app } = await import("../../lib/problem-deploy/handlers/participant-handler/index");
 
-function bearer(token: string): HeadersInit {
-  return { authorization: `Bearer ${token}`, "content-type": "application/json" };
+function bearer(loginKey: string): HeadersInit {
+  return { ...sessionHeader(loginKey), "content-type": "application/json" };
 }
 
 describe("GET /portal/me/problems/:problemId/endpoints", () => {

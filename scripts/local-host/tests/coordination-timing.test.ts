@@ -10,6 +10,7 @@ import { startHttpHost } from "../http";
 import { HostingService } from "../service";
 import { HostStore } from "../store";
 import { HistoricalCompetitionEngine } from "./historical-competition-fixture";
+import { signIn } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const START = Date.parse("2026-10-22T10:00:00Z");
@@ -86,7 +87,7 @@ async function fixture() {
   const event = created.body as { eventId: string; teams: { teamLoginKey: string }[] };
   await call(admin.origin, `/events/${event.eventId}/deploy`, organizer, "POST", {});
   await service.drain();
-  const teamKey = String(event.teams[0]?.teamLoginKey);
+  const session = await signIn(service, String(event.teams[0]?.teamLoginKey));
   return {
     clock,
     schedule: (body: unknown) =>
@@ -94,7 +95,7 @@ async function fixture() {
     lock: (method: "POST" | "DELETE") =>
       call(admin.origin, `/events/${event.eventId}/lock-scoring`, organizer, method, {}),
     projection: async () =>
-      (await call(portal.origin, "/portal/me/coordination/projection", teamKey)).body.projection,
+      (await call(portal.origin, "/portal/me/coordination/projection", session)).body.projection,
   };
 }
 

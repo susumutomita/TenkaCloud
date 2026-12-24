@@ -43,7 +43,7 @@ const endpoint = (overrides: Partial<ParticipantEndpointView> = {}): Participant
 
 const baseProps = {
   apiBaseUrl: "https://api.x",
-  teamLoginKey: "k",
+  sessionToken: "k",
   problemId: "p1",
   listError: undefined,
   onEndpointsChange,

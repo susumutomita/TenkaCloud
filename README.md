@@ -198,7 +198,7 @@ To inspect commands without AWS access, use `make deploy CLOUD_ARGS="--help"` or
 | Hosting | What to budget for |
 | --- | --- |
 | Local | Your computer, disk and Docker capacity; native Cryptography Battle runs in Bun and SQLite |
-| AWS | Hosting services, your chosen database, selected problem resources and retained data; the console pipeline also uses CodeBuild |
+| AWS | Hosting services, one AWS Secrets Manager secret, your chosen database, selected problem resources and retained data; the console pipeline also uses CodeBuild |
 
 No hosting option promises a zero bill.
 

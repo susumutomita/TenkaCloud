@@ -7,6 +7,7 @@ import type { Asset } from "aws-cdk-lib/aws-s3-assets";
 import { afterEach, describe, expect, it } from "vitest";
 import { CfnDeployLambda } from "../lib/problem-deploy/cfn-deploy-lambda";
 import { CoordinationDispatcherLambda } from "../lib/problem-deploy/coordination-dispatcher-lambda";
+import { createPortalSessionSecret } from "../lib/problem-deploy/portal-session-secret";
 import { MAX_DEFINE_VALUE_BYTES } from "../lib/utils/define-nodejs-function";
 import { discoverProblemsCoordination } from "../lib/utils/discover-problems-catalog";
 import { SYNTH_TIMEOUT_MS } from "./problem-deploy-backend-stack.test-helpers";
@@ -69,6 +70,7 @@ describe("NodejsFunction real-bundling smoke test (Issue #2515)", () => {
         MAX_DEFINE_VALUE_BYTES,
       );
       const dispatcher = new CoordinationDispatcherLambda(stack, "CoordinationDispatcher", {
+        portalSessionSecret: createPortalSessionSecret(stack),
         environmentName: "development",
         controlDataBackend: "turso",
         tursoDatabaseUrl: "https://example.turso.io",

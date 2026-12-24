@@ -24,7 +24,7 @@ const { EndpointOverrideForm } = await import("../../src/components/EndpointOver
 const onEndpointsChange = vi.fn();
 const props = {
   apiBaseUrl: "https://api.example.com",
-  teamLoginKey: "KEY",
+  sessionToken: "KEY",
   problemId: "p1",
   listError: undefined,
   onEndpointsChange,

@@ -10,7 +10,7 @@ import { portalFetch } from "./fetch";
  * `issueProblemConsoleHandoff` (simulated-cloud の認証 console handoff) と同じ 2 段構え:
  *   1. `POST .../terminal-handoff` (Bearer team key) で一度きりの ticket を発行する。
  *   2. その ticket を query string に載せて WebSocket を張る (= bearer を WS URL に直接
- *      載せない。 ticket は短命 + one-time なので流出しても teamLoginKey ほどの被害にならない)。
+ *      載せない。 ticket は短命 + one-time なので流出しても sessionToken ほどの被害にならない)。
  */
 
 interface TerminalHandoffResponse {
@@ -29,14 +29,14 @@ interface TerminalHandoffResponse {
  */
 export async function issueProblemTerminalHandoff(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   signal?: AbortSignal,
 ): Promise<string> {
   const response = (await portalFetch<TerminalHandoffResponse>(
     apiBaseUrl,
     `portal/me/problems/${encodeURIComponent(problemId)}/terminal-handoff`,
-    teamLoginKey,
+    sessionToken,
     {
       method: "POST",
       // Issue #2846: 409 not_running を PortalValidationError に変換する (= throwConflictError

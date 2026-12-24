@@ -62,7 +62,7 @@ async function readTeamProjection(
       apiRequest({
         method: "GET",
         path: "/portal/me/coordination/projection",
-        token: team.teamLoginKey,
+        token: team.sessionToken,
       }),
     );
     if (response.status >= 300) throw new Error(`status ${String(response.status)}`);
@@ -96,7 +96,7 @@ async function leakOpenContracts(
         apiRequest({
           method: "POST",
           path: "/portal/me/coordination/op",
-          token: team.teamLoginKey,
+          token: team.sessionToken,
           body: { op: { kind: "leak", contractId: contract.id } },
         }),
       );

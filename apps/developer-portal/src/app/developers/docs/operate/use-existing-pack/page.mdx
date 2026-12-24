@@ -70,6 +70,19 @@ Use a dedicated problem directory. Copying excludes dot files/directories, `node
 
 Cloud requires a separate `make deploy` after selection. It changes real AWS resources: review the target, permissions and costs and follow the normal deployment procedure. Do not rewrite existing event pins or reset all data to replace a problem. See [`downloaded-catalog.ts`](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/problem-pack/downloaded-catalog.ts) for acquisition/retention and [`downloaded-catalog-http.test.ts`](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/tests/downloaded-catalog-http.test.ts) for old/new event separation. For remote participation, also check [Tailscale prerequisites and connectivity](/developers/docs/getting-started/#tailscale-first-connection) and [binding/URL updates after an IP change](/developers/docs/getting-started/#changed-host-ip). That Tailscale section requires client and local `tailscaled` 1.104.4 or newer, with SSH forwarding disabled on the event host.
 
+<h2 id="review-portal-code">Review portal code before hosting</h2>
+
+A problem can ship its own screens in `portal/*.tsx`. The build bundles these files into the participant portal, where they run as **trusted code on the portal's own origin, without a sandbox**. They can read the participant's session token, call the participant API as that team and change any part of the page. The portal keeps an expiring session token instead of the team login key, which limits the damage but does not prevent it. Catalog acquisition and Pack validation check paths and declarations, not what this code does.
+
+The host must review and explicitly accept this code before using the catalog:
+
+1. Pin the Git source to a reviewed full commit, or select a local directory that you control.
+2. List the files with `find <catalog> -path '*/portal/*.tsx'` and read each one, together with everything it imports. Check network requests, reads of `localStorage` and `sessionStorage`, dynamically loaded code and injected HTML.
+3. Record who accepted which commit. Review again whenever the commit or the local content changes.
+4. If nobody can review the code, leave that problem out of the catalog.
+
+The two build paths differ. Local hosting bundles portal code only for the Battles listed in [`coordination-catalog.ts`](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/coordination-catalog.ts). A cloud build bundles every `portal/*.tsx` in the selected catalog, so this review is the only check before participants run the code.
+
 <h2 id="runtime-boundary">Execution and Pack CLI boundaries</h2>
 
 Catalog acceptance does not enable every runtime. Local native execution retains its reviewed problem allowlist; remote Docker exercises require supported Linux isolation. CloudFormation problems require Cloud hosting and retain their existing reviewed support boundary. Cloud excludes Docker/Compose. Validate participant solving, scoring and teardown for each supported problem before an event; metadata discovery alone proves none of those runtime outcomes.

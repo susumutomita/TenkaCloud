@@ -1,6 +1,6 @@
 # @TenkaCloud/participant-portal
 
-Web portal for TenkaCloud competitors. Authentication is via a short-lived per-team login key; the portal provides click-through access to problems deployed for that team. The main views are scoreboard / score events / operator notifications.
+Web portal for TenkaCloud competitors. Competitors sign in with a per-team login key, which is exchanged for an expiring session; the portal provides click-through access to problems deployed for that team. The main views are scoreboard / score events / operator notifications.
 
 Competitors solve problems in the AWS Console, so the portal minimizes hosting cost: **static S3 + CloudFront hosting** + **Lambda backend**.
 
@@ -37,7 +37,10 @@ feature must be manually reloaded once to acquire the update checker.
 
 ## Authentication
 
-- Enter the per-team **login key** (issued by the deploy backend when the Event is created). The backend matches it against DynamoDB and issues a session token.
+- Enter the per-team **login key** (issued by the deploy backend when the Event is created). `POST /portal/session` exchanges it for a session token that the server ends after twelve hours. Every other request uses that token.
+- The browser stores the session token, never the login key. A session saved by an older version, which held the key, is deleted when the portal loads.
+- When the session expires, or the organizer rotates the key, the API answers `401` and the login page asks the competitor to sign in again.
+- `localTeamLoginKey` in `runtime-config.json` is a plaintext credential for self-study. The portal refuses to start with it unless both the page and the API are on loopback.
 - No per-user accounts are created — operators are not responsible for personal-information management.
 - Dev mode bypasses the backend and uses a mock validator (`mode=dev-mock` in `runtime-config.json`).
 

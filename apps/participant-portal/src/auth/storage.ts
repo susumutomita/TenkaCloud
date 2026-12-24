@@ -3,8 +3,9 @@ import { z } from "zod";
 /**
  * Participant session の `localStorage` 永続化層。
  *
- * Cognito ではなく per-team ログインキーで認証する。session の生存期間 (TTL) は
- * `expiresAt` で持っているので、保存は `localStorage` で十分かつ tab/reload を
+ * Cognito ではなく per-team ログインキーで認証する。保存するのは、キーと引き換えにサーバーが
+ * 発行した期限付きの session token だけで、キーは保存しない (Issue #3529)。生存期間 (TTL) は
+ * サーバーが決めた `expiresAt` で持っているので、保存は `localStorage` で十分かつ tab/reload を
  * またいで保たれる。`sessionStorage` だと tab を閉じる / 別 tab を開くたびに再
  * ログインが必要になり、競技中の UX を著しく損なう (Issue #495 報告)。
  *
@@ -12,7 +13,9 @@ import { z } from "zod";
  * setter / getter とも throw せず無効化扱いにする (graceful degradation)。
  */
 
-export const STORAGE_KEY = "TenkaCloud.participant.session";
+export const STORAGE_KEY = "TenkaCloud.participant.portalSession";
+/** Issue #3529 より前の保存先。チームログインキーそのものを持つため、移行せずに消す。 */
+export const LEGACY_STORAGE_KEY = "TenkaCloud.participant.session";
 
 export const ParticipantSessionSchema = z.object({
   sessionToken: z.string().min(1),
@@ -67,6 +70,27 @@ export function loadSession(
     return null;
   }
   return result.data;
+}
+
+export interface RestoredSession {
+  readonly session: ParticipantSession | null;
+  /** 前回のサインインが残っていたが、もう使えない。参加者はもう一度サインインする必要がある。 */
+  readonly ended: boolean;
+}
+
+/** 起動時に 1 度だけ呼ぶ。旧版が残したログインキーもここで消す。 */
+export function restoreSession(): RestoredSession {
+  let signedInBefore: boolean;
+  try {
+    signedInBefore = [STORAGE_KEY, LEGACY_STORAGE_KEY].some(
+      (key) => localStorage.getItem(key) !== null,
+    );
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {
+    return { session: null, ended: false };
+  }
+  const session = loadSession();
+  return { session, ended: signedInBefore && session === null };
 }
 
 export function saveSession(session: ParticipantSession): void {

@@ -18,6 +18,7 @@ import { HostStore } from "../store";
 import { uptimeGeneration } from "../uptime";
 import { DisruptionAws } from "./disruption-fixture";
 import { FakeAws } from "./fake-aws";
+import { asTeam } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const cleanup: (() => void)[] = [];
@@ -168,7 +169,8 @@ test.each(["event", "environment", "seal-failure"] as const)(
       }),
     };
     fixture.store.putJob(job);
-    const view = await fixture.service.participant(
+    const view = await asTeam(
+      fixture.service,
       apiRequest({ method: "GET", path: "/portal/me", token: "battle-team-key" }),
     );
     const listed = (
@@ -183,7 +185,8 @@ test.each(["event", "environment", "seal-failure"] as const)(
     expect(calls).toContain(`probe:${job.jobId}`);
 
     const terminal = () =>
-      fixture.service.participant(
+      asTeam(
+        fixture.service,
         apiRequest({
           method: "GET",
           path: "/portal/me/guest-terminal",
@@ -336,7 +339,8 @@ function twoTeamHost() {
         readyAt: now,
       });
     const terminal = (target = jobId) =>
-      fixture.service.participant(
+      asTeam(
+        fixture.service,
         apiRequest({
           method: "GET",
           path: "/portal/me/guest-terminal",
@@ -482,13 +486,15 @@ test.each([
         },
       }),
     });
-    const view = await fixture.service.participant(
+    const view = await asTeam(
+      fixture.service,
       apiRequest({ method: "GET", path: "/portal/me", token: "battle-team-key" }),
     );
     const listed = (view.body as { problems: { accessCapabilities?: string[] }[] }).problems[0];
     expect(listed?.accessCapabilities).toEqual([...capabilities]);
     // Neither endpoint is registered and scoring has not succeeded, yet the console is issued.
-    const response = fixture.service.participant(
+    const response = asTeam(
+      fixture.service,
       apiRequest({
         method: "GET",
         path: "/portal/me/console-signin-url",

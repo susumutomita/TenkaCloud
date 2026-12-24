@@ -20,6 +20,7 @@ import { portsFree } from "../ports";
 import { HostingService } from "../service";
 import { HostStore } from "../store";
 import { ExerciseFixture } from "./exercise-fixture";
+import { asTeam, portalBearer } from "./participant-session";
 
 // eslint-disable-next-line sonarjs/no-hardcoded-ip -- RFC1918 parser test vector; no connection is made.
 const TEST_PRIVATE_ADDRESS = "192.168.1.2";
@@ -145,6 +146,8 @@ async function createFixture() {
       },
     });
   }
+  const apiBearer = async (origin: string, path: string, credential: string) =>
+    credential && path.startsWith("/api/portal/") ? portalBearer(origin, credential) : credential;
   async function request<Body = Record<string, unknown>>(
     role: "admin" | "participant",
     path: string,
@@ -154,7 +157,8 @@ async function createFixture() {
     extraHeaders: Record<string, string> = {},
   ): Promise<ResponseData<Body>> {
     const origin = role === "admin" ? admin.origin : participant.origin;
-    const bearer = token ?? (role === "admin" ? adminToken : "");
+    const credential = token ?? (role === "admin" ? adminToken : "");
+    const bearer = await apiBearer(origin, path, credential);
     const response = await fetch(`${origin}${path}`, {
       method,
       headers: {
@@ -1385,7 +1389,7 @@ test("Without a Docker daemon, deployment reports that cause and retry advice", 
     await call("PATCH", `/events/${eventId}/schedule`, { startNow: true });
     for (let attempt = 0; attempt < 2; attempt++) {
       for (const team of store.teams(eventId)) {
-        await service.participant({
+        await asTeam(service, {
           method: "POST",
           path: `/portal/me/problems/${problem.problemId}/container/start`,
           query: new URLSearchParams(),

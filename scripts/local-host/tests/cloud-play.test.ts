@@ -15,6 +15,7 @@ import { SIMULATOR_ACCOUNT } from "../simulator-bootstrap";
 import { HostStore } from "../store";
 import { FakeAws, fakeFlag, fakeParameter, noSsm, SIMULATOR_ENDPOINT } from "./fake-aws";
 import { HistoricalCompetitionEngine as CompetitionEngine } from "./historical-competition-fixture";
+import { asTeam } from "./participant-session";
 import { dockerProblemIds } from "./problem-tree";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -125,10 +126,10 @@ async function host(
       service.admin(apiRequest({ method, path, token, body })),
     as: (team: Created["teams"][number]) => ({
       get: async (path: string) =>
-        (await service.participant(apiRequest({ method: "GET", path, token: team.teamLoginKey })))
+        (await asTeam(service, apiRequest({ method: "GET", path, token: team.teamLoginKey })))
           .body as Record<string, unknown>,
       post: (path: string, body: Record<string, unknown> = {}) =>
-        service.participant(apiRequest({ method: "POST", path, token: team.teamLoginKey, body })),
+        asTeam(service, apiRequest({ method: "POST", path, token: team.teamLoginKey, body })),
     }),
   };
 }

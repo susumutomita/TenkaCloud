@@ -4,11 +4,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { apiRequest, type CreatedEvent, HOST_KEY, loginAdmin } from "../bench/state-setup";
+import { apiRequest, HOST_KEY, loginAdmin } from "../bench/state-setup";
 import { type HttpHost, startHttpHost } from "../http";
 import { HostingService } from "../service";
 import { HostStore } from "../store";
 import { HistoricalCompetitionEngine as CompetitionEngine } from "./historical-competition-fixture";
+import { signIn } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const endpoint = "/portal/me/coordination/op";
@@ -65,7 +66,10 @@ for (const problemId of ["crypto-battle"]) {
           }),
         );
         expect(result.status).toBe(201);
-        const event = result.body as unknown as CreatedEvent;
+        const event = result.body as {
+          eventId: string;
+          teams: { teamId: string; teamLoginKey: string }[];
+        };
         expect(
           (
             await service.admin(
@@ -93,11 +97,11 @@ for (const problemId of ["crypto-battle"]) {
       const [a, b] = own.teams,
         [foreign] = other.teams;
       if (!a || !b || !foreign) throw new Error("Expected both rosters");
-      const teamKey = a.teamLoginKey;
+      const session = await signIn(service, a.teamLoginKey);
       const job = store.jobs(own.eventId, a.teamId)[0];
       if (!job) throw new Error("Current deployment absent");
       await attach();
-      const initial = await request(a.teamLoginKey);
+      const initial = await request(session);
       expect(initial.status).toBe(200);
       const op = { kind: "ready" };
       const body = { op, runId: job.jobId };
@@ -113,7 +117,7 @@ for (const problemId of ["crypto-battle"]) {
           pluginCalls = plugin.mock.calls.length;
         const receiptCalls = receipt.mock.calls.length;
         clock += 10_000;
-        const rejected = await request(teamKey, { ...body, runId }, key);
+        const rejected = await request(session, { ...body, runId }, key);
         expect(rejected.status).toBe(409);
         expect(rejected.body.error).toBe("stale_run");
         expect(plugin.mock.calls.length).toBe(pluginCalls);
@@ -131,9 +135,9 @@ for (const problemId of ["crypto-battle"]) {
       ])
         await rejectRun(runId);
       // Rejections must not reserve the key; the real current-run operation succeeds once.
-      const accepted = await request(a.teamLoginKey, body, nonce);
+      const accepted = await request(session, body, nonce);
       expect(accepted.status).toBe(200);
-      expect(await request(a.teamLoginKey, body, nonce)).toEqual(accepted);
+      expect(await request(session, body, nonce)).toEqual(accepted);
       receipt.mockRestore();
       await portal?.close();
       service.flush();
@@ -142,7 +146,7 @@ for (const problemId of ["crypto-battle"]) {
       service = new HostingService(store, engine, HOST_KEY, () => clock);
       await service.recover();
       await attach();
-      expect(await request(a.teamLoginKey, body, nonce)).toEqual(accepted);
+      expect(await request(session, body, nonce)).toEqual(accepted);
       // Model a retained old Portal request after the persisted deployment ID changes.
       // Only deployment identity changes; the real match and its old receipt stay intact.
       const successor = { ...job, jobId: `successor-${job.jobId}` };
@@ -151,7 +155,7 @@ for (const problemId of ["crypto-battle"]) {
         .run(successor.jobId, JSON.stringify(successor), job.jobId);
       const before = snapshot(),
         pluginCalls = plugin.mock.calls.length;
-      const stale = await request(a.teamLoginKey, body, nonce);
+      const stale = await request(session, body, nonce);
       expect(stale.status).toBe(409);
       expect(stale.body.error).toBe("stale_run");
       expect(plugin.mock.calls.length).toBe(pluginCalls);
@@ -159,7 +163,9 @@ for (const problemId of ["crypto-battle"]) {
       expect(snapshot()).toEqual(before);
       // Older clients that omit runId retain their existing operation contract.
       const legacyOp = { kind: "ready" };
-      expect((await request(b.teamLoginKey, { op: legacyOp })).status).toBe(200);
+      expect((await request(await signIn(service, b.teamLoginKey), { op: legacyOp })).status).toBe(
+        200,
+      );
     } finally {
       plugin.mockRestore();
       await portal?.close();

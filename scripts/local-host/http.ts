@@ -229,7 +229,7 @@ export async function startHttpHost(options: {
   advertised?: string;
   behindProxy?: boolean;
   /** Native ingress already rejects spoofed source addresses; headers are never identities. */
-  authorizePeer?: (socketAddress: string, token: string) => void;
+  authorizePeer?: (socketAddress: string, request: ApiRequest) => void;
   authorizeTerminalPeer?: (
     socketAddress: string,
     grant: import("./host-terminal").TerminalGrant,
@@ -335,7 +335,10 @@ export async function startHttpHost(options: {
       : options.service.participant(apiRequest);
   }
   function recordCredentialFailure(error: unknown, remote: string): void {
-    if (error instanceof HostError && error.status === 401) limiter.record(remote);
+    // An expired session was issued here, so it is not a guess. Counting it would let a room of
+    // idle tabs behind one address lock everyone out of signing in again.
+    if (error instanceof HostError && error.status === 401 && error.kind !== "session_expired")
+      limiter.record(remote);
   }
   async function handleApi(
     request: IncomingMessage,
@@ -366,7 +369,7 @@ export async function startHttpHost(options: {
             (header) => request.headers[header] !== undefined,
           ),
       };
-      options.authorizePeer?.(request.socket.remoteAddress ?? "", apiRequest.token);
+      options.authorizePeer?.(request.socket.remoteAddress ?? "", apiRequest);
       const result = await dispatch(apiRequest);
       sendApiResponse(response, result);
     } catch (error) {

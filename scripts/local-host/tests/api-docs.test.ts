@@ -99,9 +99,13 @@ test("docs and real HTTP lifecycle preserve role, origin, expiry and replay boun
     const created = await call("admin", "/events", "POST", create, idToken);
     expect(created.status).toBe(201);
     const { eventId, teams } = await created.json();
-    const teamKey = teams[0].teamLoginKey;
-    expect((await call("admin", "/events", "GET", undefined, teamKey)).status).toBe(401);
-    expect((await call("participant", "/events", "GET", undefined, teamKey)).status).toBe(404);
+    const loginKey = teams[0].teamLoginKey;
+    expect((await call("participant", "/portal/me", "GET", undefined, loginKey)).status).toBe(401);
+    const exchanged = await call("participant", "/portal/session", "POST", undefined, loginKey);
+    expect(exchanged.status).toBe(200);
+    const { token: session } = await exchanged.json();
+    expect((await call("admin", "/events", "GET", undefined, session)).status).toBe(401);
+    expect((await call("participant", "/events", "GET", undefined, session)).status).toBe(404);
     expect((await call("admin", "/portal/me", "GET", undefined, idToken)).status).toBe(404);
     expect(
       (
@@ -143,10 +147,10 @@ test("docs and real HTTP lifecycle preserve role, origin, expiry and replay boun
         )
       ).status,
     ).toBe(200);
-    expect((await call("participant", "/portal/me", "GET", undefined, teamKey)).status).toBe(200);
+    expect((await call("participant", "/portal/me", "GET", undefined, session)).status).toBe(200);
     const submission = { problemId: "sqli-demo", flag: "synthetic-wrong-answer" };
     expect(
-      (await call("participant", "/portal/me/submit-flag", "POST", submission, teamKey)).status,
+      (await call("participant", "/portal/me/submit-flag", "POST", submission, session)).status,
     ).toBe(409);
     expect(
       (
@@ -155,13 +159,13 @@ test("docs and real HTTP lifecycle preserve role, origin, expiry and replay boun
           "/portal/me/problems/sqli-demo/container/start",
           "POST",
           {},
-          teamKey,
+          session,
         )
       ).status,
     ).toBe(202);
     await f.service.drain();
     const playable = await (
-      await call("participant", "/portal/me", "GET", undefined, teamKey)
+      await call("participant", "/portal/me", "GET", undefined, session)
     ).json();
     expect(playable.problems[0].containerSession.status).toBe("running");
     expect(
@@ -171,7 +175,7 @@ test("docs and real HTTP lifecycle preserve role, origin, expiry and replay boun
           "/portal/me/problems/sqli-demo/container/start",
           "POST",
           {},
-          teamKey,
+          session,
         )
       ).status,
     ).toBe(200);
@@ -180,7 +184,7 @@ test("docs and real HTTP lifecycle preserve role, origin, expiry and replay boun
       "/portal/me/submit-flag",
       "POST",
       submission,
-      teamKey,
+      session,
       "rehearsal-0001",
     );
     expect(first.status).toBe(200);
@@ -192,7 +196,7 @@ test("docs and real HTTP lifecycle preserve role, origin, expiry and replay boun
           "/portal/me/submit-flag",
           "POST",
           submission,
-          teamKey,
+          session,
           "rehearsal-0001",
         )
       ).json(),
@@ -204,7 +208,7 @@ test("docs and real HTTP lifecycle preserve role, origin, expiry and replay boun
           "/portal/me/submit-flag",
           "POST",
           { ...submission, flag: "changed" },
-          teamKey,
+          session,
           "rehearsal-0001",
         )
       ).status,
@@ -218,7 +222,7 @@ test("docs and real HTTP lifecycle preserve role, origin, expiry and replay boun
     expect(scored.teams[0]).not.toHaveProperty("score");
     // Only a wrong answer was recorded, so nothing has scored yet.
     for (const path of ["/portal/me", "/portal/me/problems/sqli-demo"]) {
-      const view = await (await call("participant", path, "GET", undefined, teamKey)).json();
+      const view = await (await call("participant", path, "GET", undefined, session)).json();
       expect(
         view.problems.find((problem: { problemId: string }) => problem.problemId === "sqli-demo")
           .lastScoredAt,
@@ -232,13 +236,13 @@ test("docs and real HTTP lifecycle preserve role, origin, expiry and replay boun
           "/portal/me/submit-flag",
           "POST",
           submission,
-          teamKey,
+          session,
           "rehearsal-0002",
         )
       ).status,
     ).toBe(409);
     expect(
-      (await call("participant", "/portal/me/score-events", "GET", undefined, teamKey)).status,
+      (await call("participant", "/portal/me/score-events", "GET", undefined, session)).status,
     ).toBe(200);
     f.advance(8 * 3600 * 1000 + 1);
     expect((await call("admin", "/events", "GET", undefined, idToken)).status).toBe(401);

@@ -4,8 +4,7 @@
  * `PortalAuthError` / `PortalValidationError` 等の internal error class を、
  * 競技 (event-day) 文脈で意味のあるメッセージに変える:
  *
- *  - 401 (PortalAuthError) → 「ログイン期限切れ。 organizer から再配布された login key で
- *    再ログインしてください」
+ *  - 401 (PortalAuthError) → 「サインインが無効になりました。もう一度サインインしてください」
  *  - 400 (PortalValidationError) で `invalid_flag` → 「flag が違います (残 N 回 試行可)」
  *  - その他 → 既存 message (= 生 HTTP status は出さない)
  *

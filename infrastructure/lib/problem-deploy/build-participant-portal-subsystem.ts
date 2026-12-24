@@ -15,6 +15,7 @@ import {
   type ParticipantPortalRuntimeConfig,
 } from "./participant-portal-hosting.js";
 import { ParticipantPortalLambda } from "./participant-portal-lambda.js";
+import { createPortalSessionSecret } from "./portal-session-secret.js";
 
 export interface BuildParticipantPortalSubsystemArgs {
   readonly mcpOAuth?: import("./mcp-oauth-config.js").McpOAuthConfig;
@@ -114,7 +115,9 @@ export function buildParticipantPortalSubsystem(
   scope: Construct,
   args: BuildParticipantPortalSubsystemArgs,
 ): ParticipantPortalSubsystemOutputs {
+  const portalSessionSecret = createPortalSessionSecret(scope);
   const portalLambda = new ParticipantPortalLambda(scope, "ParticipantPortalLambda", {
+    portalSessionSecret,
     mcpOAuth: args.mcpOAuth,
     deploymentsTable: args.deploymentsTable,
     eventsTable: args.eventsTable,
@@ -136,7 +139,8 @@ export function buildParticipantPortalSubsystem(
   });
   new CfnOutput(scope, "ParticipantPortalApiUrl", {
     value: portalLambda.url.url,
-    description: "Participant Portal Lambda Function URL (auth via teamLoginKey bearer).",
+    description:
+      "Participant Portal Lambda Function URL (session token exchanged from the team login key).",
   });
   new CfnOutput(scope, "ParticipantMcpUrl", {
     value: `${portalLambda.url.url}mcp`,
@@ -154,6 +158,7 @@ export function buildParticipantPortalSubsystem(
     ? new CoordinationArtifactBucket(scope, "CoordinationArtifacts").bucket
     : undefined;
   const coordinationDispatcher = new CoordinationDispatcherLambda(scope, "CoordinationDispatcher", {
+    portalSessionSecret,
     deploymentsTable: args.deploymentsTable,
     eventsTable: args.eventsTable,
     environmentName: args.environmentName,
@@ -178,7 +183,7 @@ export function buildParticipantPortalSubsystem(
   new CfnOutput(scope, "CoordinationDispatcherApiUrl", {
     value: coordinationDispatcher.url.url,
     description:
-      "Coordination Dispatcher Lambda Function URL (scoped IAM、 teamLoginKey bearer 認証)。",
+      "Coordination Dispatcher Lambda Function URL (scoped IAM、 参加者セッショントークン認証)。",
   });
 
   const portal = new ParticipantPortalHosting(scope, "ParticipantPortal");

@@ -68,7 +68,7 @@ export function useScoreEventsData(config: AppConfig): ScoreEventsData {
         setError(null);
       } catch (err) {
         if (err instanceof PortalAuthError) {
-          auth.logout();
+          auth.logout("session_ended");
           return;
         }
         setError(toErrorMessage(err));

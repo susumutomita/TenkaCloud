@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { servePortalSessionSecret, sessionHeader } from "./portal-session.test-helpers";
 
 const mocks = vi.hoisted(() => ({
   lookupTeamByLoginKey: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock(
   }),
 );
 
+servePortalSessionSecret();
 const { app } = await import("../../lib/problem-deploy/handlers/participant-handler/index");
 
 const VALID_PARENT_ID = "01HPARENTAAAAAAAAAAAAAAAAA";
@@ -79,7 +81,7 @@ describe("GET /portal/me", () => {
       ],
     });
     const res = await app.request("/portal/me", {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -113,7 +115,7 @@ describe("GET /portal/me", () => {
   it("lookup が undefined なら 401 (no_team_found)", async () => {
     mocks.lookupTeamByLoginKey.mockResolvedValueOnce(undefined);
     const res = await app.request("/portal/me", {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(401);
   });
@@ -121,7 +123,7 @@ describe("GET /portal/me", () => {
   it("lookup 例外は 500", async () => {
     mocks.lookupTeamByLoginKey.mockRejectedValueOnce(new Error("ddb down"));
     const res = await app.request("/portal/me", {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(500);
     const body = await res.json();
@@ -134,7 +136,7 @@ describe("GET /portal/me/deploy-logs", () => {
 
   it("should return 400 when jobId is missing", async () => {
     const res = await app.request("/portal/me/deploy-logs", {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
 
     expect(res.status).toBe(400);
@@ -144,7 +146,7 @@ describe("GET /portal/me/deploy-logs", () => {
   it("should return 400 when limit is invalid", async () => {
     const res = await app.request(
       "/portal/me/deploy-logs?jobId=01H8XGJWBWBAQ4N6RZHM4S2KMV&limit=101",
-      { headers: { authorization: `Bearer ${VALID_KEY}` } },
+      { headers: sessionHeader(VALID_KEY) },
     );
 
     expect(res.status).toBe(400);
@@ -167,7 +169,7 @@ describe("GET /portal/me/deploy-logs", () => {
 
     const res = await app.request(
       "/portal/me/deploy-logs?jobId=01H8XGJWBWBAQ4N6RZHM4S2KMV&limit=10&nextToken=prev",
-      { headers: { authorization: `Bearer ${VALID_KEY}` } },
+      { headers: sessionHeader(VALID_KEY) },
     );
 
     expect(res.status).toBe(200);
@@ -184,7 +186,7 @@ describe("GET /portal/me/deploy-logs", () => {
     mocks.getParticipantDeployLogs.mockResolvedValueOnce({ kind: "not_found" });
 
     const res = await app.request("/portal/me/deploy-logs?jobId=01H8XGJWBWBAQ4N6RZHM4S2KMV", {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
 
     expect(res.status).toBe(404);
@@ -192,7 +194,7 @@ describe("GET /portal/me/deploy-logs", () => {
 
   it("should return 400 validation_failed for non-ULID jobId (zod schema)", async () => {
     const res = await app.request("/portal/me/deploy-logs?jobId=not-a-ulid", {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -207,7 +209,7 @@ describe("PATCH /portal/me (Issue #1242 zod body validation)", () => {
   it("should return 400 invalid_body for malformed JSON", async () => {
     const res = await app.request("/portal/me", {
       method: "PATCH",
-      headers: { authorization: `Bearer ${VALID_KEY}`, "content-type": "application/json" },
+      headers: { ...sessionHeader(VALID_KEY), "content-type": "application/json" },
       body: "{not-json",
     });
     expect(res.status).toBe(400);
@@ -218,7 +220,7 @@ describe("PATCH /portal/me (Issue #1242 zod body validation)", () => {
   it("should return 400 validation_failed for missing teamName", async () => {
     const res = await app.request("/portal/me", {
       method: "PATCH",
-      headers: { authorization: `Bearer ${VALID_KEY}`, "content-type": "application/json" },
+      headers: { ...sessionHeader(VALID_KEY), "content-type": "application/json" },
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(400);
@@ -229,7 +231,7 @@ describe("PATCH /portal/me (Issue #1242 zod body validation)", () => {
   it("should return 400 validation_failed for wrong-type teamName", async () => {
     const res = await app.request("/portal/me", {
       method: "PATCH",
-      headers: { authorization: `Bearer ${VALID_KEY}`, "content-type": "application/json" },
+      headers: { ...sessionHeader(VALID_KEY), "content-type": "application/json" },
       body: JSON.stringify({ teamName: 42 }),
     });
     expect(res.status).toBe(400);
@@ -244,7 +246,7 @@ describe("POST /portal/me/submit-flag (Issue #1242 zod body validation)", () => 
   it("should return 400 validation_failed for missing flag", async () => {
     const res = await app.request("/portal/me/submit-flag", {
       method: "POST",
-      headers: { authorization: `Bearer ${VALID_KEY}`, "content-type": "application/json" },
+      headers: { ...sessionHeader(VALID_KEY), "content-type": "application/json" },
       body: JSON.stringify({ problemId: "ddos-uptime" }),
     });
     expect(res.status).toBe(400);
@@ -255,7 +257,7 @@ describe("POST /portal/me/submit-flag (Issue #1242 zod body validation)", () => 
   it("should return 400 validation_failed for non-regex problemId", async () => {
     const res = await app.request("/portal/me/submit-flag", {
       method: "POST",
-      headers: { authorization: `Bearer ${VALID_KEY}`, "content-type": "application/json" },
+      headers: { ...sessionHeader(VALID_KEY), "content-type": "application/json" },
       body: JSON.stringify({ problemId: "BadProblem", flag: "x" }),
     });
     expect(res.status).toBe(400);
@@ -266,7 +268,7 @@ describe("POST /portal/me/submit-flag (Issue #1242 zod body validation)", () => 
   it("should return 400 invalid_body for malformed JSON", async () => {
     const res = await app.request("/portal/me/submit-flag", {
       method: "POST",
-      headers: { authorization: `Bearer ${VALID_KEY}`, "content-type": "application/json" },
+      headers: { ...sessionHeader(VALID_KEY), "content-type": "application/json" },
       body: "{",
     });
     expect(res.status).toBe(400);
@@ -287,7 +289,7 @@ describe("GET /portal/me/composite/:parent/targets/:target/console-signin-url", 
 
   it("should return 400 validation_failed for a non-ULID target id", async () => {
     const res = await app.request(compositeConsolePath(VALID_PARENT_ID, "not-a-ulid"), {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -302,7 +304,7 @@ describe("GET /portal/me/composite/:parent/targets/:target/console-signin-url", 
       loginUrl: "https://signin.aws.amazon.com/federation?Action=login",
     });
     const res = await app.request(compositeConsolePath(VALID_PARENT_ID, VALID_TARGET_ID), {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -324,7 +326,7 @@ describe("GET /portal/me/composite/:parent/targets/:target/console-signin-url", 
       provider: "gcp",
     });
     const res = await app.request(compositeConsolePath(VALID_PARENT_ID, VALID_TARGET_ID), {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(409);
     const body = await res.json();
@@ -335,7 +337,7 @@ describe("GET /portal/me/composite/:parent/targets/:target/console-signin-url", 
   it("should return 404 not_found for a cross-team or missing target", async () => {
     mocks.bridgeCompositeConsoleSignin.mockResolvedValueOnce({ kind: "not_found" });
     const res = await app.request(compositeConsolePath(VALID_PARENT_ID, VALID_TARGET_ID), {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(404);
   });
@@ -343,7 +345,7 @@ describe("GET /portal/me/composite/:parent/targets/:target/console-signin-url", 
   it("should return 400 not_ready for a non-complete target", async () => {
     mocks.bridgeCompositeConsoleSignin.mockResolvedValueOnce({ kind: "not_ready" });
     const res = await app.request(compositeConsolePath(VALID_PARENT_ID, VALID_TARGET_ID), {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(400);
   });
@@ -365,7 +367,7 @@ describe("GET /portal/me/composite/:parent/targets/:target/cli-credentials", () 
       },
     });
     const res = await app.request(compositeCliPath(VALID_PARENT_ID, VALID_TARGET_ID), {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -387,7 +389,7 @@ describe("GET /portal/me/composite/:parent/targets/:target/cli-credentials", () 
       provider: "azure",
     });
     const res = await app.request(compositeCliPath(VALID_PARENT_ID, VALID_TARGET_ID), {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(409);
     const body = await res.json();
@@ -398,7 +400,7 @@ describe("GET /portal/me/composite/:parent/targets/:target/cli-credentials", () 
   it("should return 404 not_found for a cross-team or missing target", async () => {
     mocks.bridgeCompositeCliCredentials.mockResolvedValueOnce({ kind: "not_found" });
     const res = await app.request(compositeCliPath(VALID_PARENT_ID, VALID_TARGET_ID), {
-      headers: { authorization: `Bearer ${VALID_KEY}` },
+      headers: sessionHeader(VALID_KEY),
     });
     expect(res.status).toBe(404);
   });

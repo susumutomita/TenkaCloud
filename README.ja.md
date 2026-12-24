@@ -172,7 +172,7 @@ AWS に接続せずヘルプを見るには、`make deploy CLOUD_ARGS="--help"` 
 | 開催方法 | 確認する費用・容量 |
 | --- | --- |
 | ローカル | 手元の PC・ディスク・Docker の容量。Cryptography Battle は Bun と SQLite で動作 |
-| AWS | 基盤サービス・選択した DB・問題のリソース・保持データ。コンソール pipeline は CodeBuild も使用 |
+| AWS | 基盤サービス・AWS Secrets Manager のシークレット 1 件・選択した DB・問題のリソース・保持データ。コンソール pipeline は CodeBuild も使用 |
 
 利用料金がゼロになることは保証しません。
 

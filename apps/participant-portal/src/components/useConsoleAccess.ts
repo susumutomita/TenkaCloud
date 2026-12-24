@@ -107,7 +107,7 @@ export function useConsoleAccess(config: AppConfig): ConsoleAccess {
         consoleWindow?.close();
         const message = describeOpenConsoleError(err, t);
         if (message === "auth_logout") {
-          auth.logout();
+          auth.logout("session_ended");
           return;
         }
         setError({ message, isMock: false });

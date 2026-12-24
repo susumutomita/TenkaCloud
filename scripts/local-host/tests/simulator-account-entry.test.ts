@@ -21,6 +21,7 @@ import { HostStore } from "../store";
 import { uptimeGeneration } from "../uptime";
 import { FakeAws, noSsm } from "./fake-aws";
 import { HistoricalCompetitionEngine } from "./historical-competition-fixture";
+import { asTeam } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const accountId = "000000000000";
@@ -466,7 +467,8 @@ async function participantFixture() {
       readyAt: now,
     });
     const access = (kind: "cli-credentials" | "guest-terminal", target = job.jobId) =>
-      f.service.participant(
+      asTeam(
+        f.service,
         apiRequest({
           method: "GET",
           path: `/portal/me/${kind}`,

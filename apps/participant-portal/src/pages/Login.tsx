@@ -138,6 +138,7 @@ interface SignInFormProps {
   readonly teamLoginKey: string;
   readonly show: boolean;
   readonly submitting: boolean;
+  readonly sessionEnded: boolean;
   readonly error: string | null;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly onToggleShow: () => void;
@@ -157,6 +158,14 @@ function SignInForm(props: SignInFormProps) {
         {eventLabel}
       </p>
 
+      {props.sessionEnded && (
+        <div className="note" role="status">
+          <span className="ic">!</span>
+          <p>
+            <b>{t("login.session_ended_lead")}</b> {t("login.session_ended_body")}
+          </p>
+        </div>
+      )}
       <div className="note">
         <span className="ic">i</span>
         <p>
@@ -218,9 +227,17 @@ export function LoginPage({ config }: { config: AppConfig }) {
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // 読み取り後は fragment を落とし、 login key をアドレスバー / 履歴に残さない。
+  // 読み取り後は fragment を落とし、 login key をアドレスバー / 履歴に残さない。 この画面を開いた
+  // tab で招待リンクを開くと fragment だけが変わり、 再 mount しないため、 その都度読む。
   useEffect(() => {
-    clearInviteHash();
+    const takeInvite = () => {
+      const invited = readInviteKeyFromHash(window.location.hash);
+      clearInviteHash();
+      if (invited) setTeamLoginKey(invited);
+    };
+    takeInvite();
+    window.addEventListener("hashchange", takeInvite);
+    return () => window.removeEventListener("hashchange", takeInvite);
   }, []);
 
   // success 画面を見せたあと home へ遷移する (= 実サインイン済みの transition)。 reset で取り消せる。
@@ -298,6 +315,7 @@ export function LoginPage({ config }: { config: AppConfig }) {
               teamLoginKey={teamLoginKey}
               show={show}
               submitting={submitting}
+              sessionEnded={auth.sessionEnded}
               error={error}
               inputRef={inputRef}
               onToggleShow={() => setShow((s) => !s)}

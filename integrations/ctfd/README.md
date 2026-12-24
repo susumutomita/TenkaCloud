@@ -61,7 +61,9 @@ runs but TenkaCloud cannot issue its link, the dialog says so and retries every
 5 seconds instead of showing it as ready; flag submission still works. If a start
 or stop fails, the dialog says the data was kept and asks the participant to start
 again or contact the organizer; the host's failure detail stays on the host.
-Closing the dialog clears the key and stops polling. Keys are not saved in
+For each operation the plugin exchanges the key for an expiring token at
+`POST /portal/session` and uses that token for the requests above.
+Closing the dialog clears the key and stops polling. Keys and tokens are not saved in
 cookies, browser storage, CTFd configuration or a credential table.
 
 Stopping uses the existing non-destructive participant operation: containers

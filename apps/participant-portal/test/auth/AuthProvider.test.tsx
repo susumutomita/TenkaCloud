@@ -19,6 +19,29 @@ const prodConfig: AppConfig = {
   cloudMode: "real",
 };
 
+const LOGIN_KEY = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE";
+const SESSION = {
+  token: "tcps1.issued-by-the-server",
+  expiresAt: Date.now() + 12 * 60 * 60 * 1000,
+};
+const bearerOf = (init?: RequestInit) => new Headers(init?.headers).get("authorization");
+
+/** The exchange and the team view, answered as the server does. */
+function portalNetwork(answer: { expiresAt?: number; team?: object } = {}) {
+  const { expiresAt, team } = {
+    expiresAt: SESSION.expiresAt,
+    team: { teamName: "Alpha", teamNameSetByCompetitor: false, eventId: "EV1", teamId: "T1" },
+    ...answer,
+  };
+  const network = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
+    String(input).endsWith("/portal/session")
+      ? Response.json({ token: SESSION.token, expiresAt })
+      : Response.json({ team, problems: [] }),
+  );
+  vi.stubGlobal("fetch", network);
+  return network;
+}
+
 const renderAuth = (config: AppConfig) =>
   renderHook(() => useAuth(), {
     wrapper: ({ children }) => <AuthProvider config={config}>{children}</AuthProvider>,
@@ -80,44 +103,53 @@ describe("AuthProvider", () => {
     expect(result.current.session).toBeNull();
   });
 
-  it("backend mode: should call /portal/me with Bearer and build a session", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            team: {
-              teamName: "Alpha",
-              teamNameSetByCompetitor: false,
-              eventId: "EV1",
-              teamId: "T1",
-            },
-            problems: [
-              {
-                jobId: "JOB1",
-                problemId: "p",
-                region: "ap-northeast-1",
-                status: "COMPLETE",
-                stackOutputs: {},
-                expiresAt: 1_700_000_000,
-                score: 0,
-              },
-            ],
-          }),
-          { status: 200 },
-        ),
-      ),
-    );
+  it("backend mode: should exchange the login key and keep only the issued session (#3529)", async () => {
+    const network = portalNetwork();
     const { result } = renderAuth(prodConfig);
     await act(async () => {
-      await result.current.login("AbCdEfGhIjKlMnOpQrStUvWx");
+      await result.current.login(LOGIN_KEY);
     });
-    expect(result.current.session).not.toBeNull();
-    expect(result.current.session?.teamId).toBe("T1");
-    expect(result.current.session?.teamName).toBe("Alpha");
-    expect(result.current.session?.eventId).toBe("EV1");
-    expect(result.current.session?.sessionToken).toBe("AbCdEfGhIjKlMnOpQrStUvWx");
-    expect(result.current.session?.expiresAt).toBe(1_700_000_000_000);
+    expect(result.current.session).toMatchObject({
+      sessionToken: SESSION.token,
+      expiresAt: SESSION.expiresAt,
+      teamId: "T1",
+      teamName: "Alpha",
+      eventId: "EV1",
+    });
+    expect(network.mock.calls.map(([url, init]) => [String(url), bearerOf(init)])).toEqual([
+      ["https://api.example.com/prod/portal/session", `Bearer ${LOGIN_KEY}`],
+      ["https://api.example.com/prod/portal/me", `Bearer ${SESSION.token}`],
+    ]);
+    const stored = JSON.stringify([{ ...localStorage }, { ...sessionStorage }]);
+    expect(stored).toContain(SESSION.token);
+    expect(stored).not.toContain(LOGIN_KEY);
+  });
+
+  it("backend mode: should end the session just before the server expiry and say so (#3529)", async () => {
+    vi.useFakeTimers();
+    try {
+      const expiresAt = Date.now() + 60 * 60 * 1000;
+      const network = portalNetwork({ expiresAt });
+      const { result } = renderAuth({ ...prodConfig, publicWebSessions: true });
+      await act(async () => {
+        await result.current.login(LOGIN_KEY);
+      });
+      act(() => void vi.advanceTimersByTime(59 * 60 * 1000));
+      expect(result.current.session).not.toBeNull();
+      act(() => void vi.advanceTimersByTime(60 * 1000));
+      expect(result.current.session).toBeNull();
+      expect(result.current.sessionEnded).toBe(true);
+      expect(localStorage).toHaveLength(0);
+      expect(String(network.mock.calls.at(-1)?.[0])).toContain("/portal/me/public-web/logout");
+      await act(async () => {
+        await result.current.login(LOGIN_KEY);
+      });
+      expect(result.current.sessionEnded).toBe(false);
+      act(() => result.current.logout());
+      expect(result.current.sessionEnded).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([
@@ -130,16 +162,10 @@ describe("AuthProvider", () => {
   ] as const)(
     "%s logout revokes published Web sessions only where the host serves them",
     async (_host, config, revocations) => {
-      const fetchMock = vi.fn().mockImplementation(async () =>
-        Response.json({
-          team: { teamName: "Alpha", teamNameSetByCompetitor: false, eventId: "EV1", teamId: "T1" },
-          problems: [],
-        }),
-      );
-      vi.stubGlobal("fetch", fetchMock);
+      const fetchMock = portalNetwork();
       const { result } = renderAuth(config);
       await act(async () => {
-        await result.current.login("AbCdEfGhIjKlMnOpQrStUvWx");
+        await result.current.login(LOGIN_KEY);
       });
       fetchMock.mockClear();
       act(() => {
@@ -155,7 +181,7 @@ describe("AuthProvider", () => {
     const { result } = renderAuth(prodConfig);
     await act(async () => {
       // Issue #873: regex regression を回避。
-      await expect(result.current.login("AbCdEfGhIjKlMnOpQrStUvWx")).rejects.toMatchObject({
+      await expect(result.current.login(LOGIN_KEY)).rejects.toMatchObject({
         message: expect.stringContaining("チームログインキーが無効"),
       });
     });
@@ -166,32 +192,23 @@ describe("AuthProvider", () => {
     expect(() => renderHook(() => useAuth())).toThrow(/AuthProvider/);
   });
 
-  it("backend mode: should wrap a non-auth getPortalMe failure as a login error", async () => {
+  it("backend mode: should wrap a non-auth exchange failure as a login error", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
     const { result } = renderAuth(prodConfig);
     await act(async () => {
-      await expect(result.current.login("AbCdEfGhIjKlMnOpQrStUvWx")).rejects.toBeInstanceOf(Error);
+      await expect(result.current.login(LOGIN_KEY)).rejects.toBeInstanceOf(Error);
     });
     expect(result.current.session).toBeNull();
   });
 
-  it("backend mode: should fall back to placeholders + default TTL when team/problem fields are absent", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ team: { teamName: "Alpha" }, problems: [] }), {
-          status: 200,
-        }),
-      ),
-    );
+  it("backend mode: should fall back to placeholders when team fields are absent", async () => {
+    portalNetwork({ team: { teamName: "Alpha" } });
     const { result } = renderAuth(prodConfig);
     await act(async () => {
-      await result.current.login("AbCdEfGhIjKlMnOpQrStUvWx");
+      await result.current.login(LOGIN_KEY);
     });
     expect(result.current.session?.teamId).toBe("(unknown)");
     expect(result.current.session?.eventId).toBe("(unknown)");
-    // expiresAt が default TTL (= 起動時刻 + 4h 付近) で 0 ではない。
-    expect(result.current.session?.expiresAt).toBeGreaterThan(Date.now());
   });
 
   it("dev-mock + ?demo=1: should auto-login a fixed demo team", async () => {

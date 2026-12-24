@@ -40,61 +40,61 @@ function workbenchPath(problemId: string, action: string): string {
 /** A 404 means this running container has no generic editor capability. */
 export async function getWorkbenchConfig(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   signal?: AbortSignal,
 ): Promise<WorkbenchConfig | undefined> {
   return portalFetch<WorkbenchConfig>(
     apiBaseUrl,
     workbenchPath(problemId, "config"),
-    teamLoginKey,
+    sessionToken,
     { signal, returnUndefinedOn404: true },
   );
 }
 
 export async function getWorkbenchStarter(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   signal?: AbortSignal,
 ): Promise<WorkbenchFiles> {
   return (await portalFetch<WorkbenchFiles>(
     apiBaseUrl,
     workbenchPath(problemId, "starter"),
-    teamLoginKey,
+    sessionToken,
     { signal },
   )) as WorkbenchFiles;
 }
 
 export async function inspectWorkbench(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
 ): Promise<WorkbenchInspectResult> {
   return (await portalFetch<WorkbenchInspectResult>(
     apiBaseUrl,
     workbenchPath(problemId, "inspect"),
-    teamLoginKey,
+    sessionToken,
   )) as WorkbenchInspectResult;
 }
 
 export async function testWorkbench(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   files: WorkbenchFiles,
 ): Promise<WorkbenchTestResult> {
   return (await portalFetch<WorkbenchTestResult>(
     apiBaseUrl,
     workbenchPath(problemId, "test"),
-    teamLoginKey,
+    sessionToken,
     { method: "POST", body: { files } },
   )) as WorkbenchTestResult;
 }
 
 export async function prepareWorkbench(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   files: WorkbenchFiles,
   manual: Readonly<Record<string, string>>,
@@ -102,7 +102,7 @@ export async function prepareWorkbench(
   return (await portalFetch<WorkbenchPrepareResult>(
     apiBaseUrl,
     workbenchPath(problemId, "prepare"),
-    teamLoginKey,
+    sessionToken,
     { method: "POST", body: { files, manual } },
   )) as WorkbenchPrepareResult;
 }

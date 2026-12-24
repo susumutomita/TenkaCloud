@@ -170,6 +170,10 @@ learning objective and verifier.</p>
 <li>Validate before committing.</li>
 <li>Pin installation to the full 40-character Git commit SHA.</li>
 <li>Do not put secrets, mutable remote assets, or install-time scripts in a pack.</li>
+<li>Expect hosts to read every <code>portal/*.tsx</code> and its imports before they accept the pack.
+This code runs in the participant portal as
+<a href="/docs/operate/use-existing-pack/index.en.html#review-portal-code">trusted same-origin code</a>,
+so keep it small and never touch the participant&#39;s session or browser storage.</li>
 <li>Keep author-only answers out of participant-visible metadata and endpoints.</li>
 <li>Give organizers a separate rehearsal note for required accounts, region,
 expected start time, teardown, and costs.</li>

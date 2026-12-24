@@ -7,6 +7,7 @@ import { type RunningLocalHost, startLocalHost } from "../server";
 import type { HostStore } from "../store";
 import { createTemporaryDirectory, removeTemporaryDirectory } from "../temporary-directory";
 import { organizerToken } from "./organizer-login";
+import { portalBearer } from "./participant-session";
 
 export const FORENSIC_PROBLEM = "forensic-casebook";
 export const forensicRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -52,10 +53,13 @@ export async function forensicFixture(catalogRoot = forensicRoot) {
     path: string,
     options: ForensicRequest = {},
   ): Promise<{ status: number; body: T }> {
-    const response = await fetch(`${required(host)[role].origin}/api${path}`, {
+    const { origin } = required(host)[role];
+    const credential = options.token ?? (role === "admin" ? token : "");
+    const bearer = role === "admin" ? credential : await portalBearer(origin, credential);
+    const response = await fetch(`${origin}/api${path}`, {
       method: options.method ?? "GET",
       headers: {
-        authorization: `Bearer ${options.token ?? (role === "admin" ? token : "")}`,
+        authorization: `Bearer ${bearer}`,
         "content-type": "application/json",
         ...(options.nonce ? { "idempotency-key": options.nonce } : {}),
       },

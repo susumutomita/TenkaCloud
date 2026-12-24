@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { loadContainerProblem } from "../container/manifest";
 import { assertPublicServiceSeparation, normalizePublicServices } from "../network-publication";
+import { portalBearer } from "./participant-session";
 import { terminalFixture } from "./terminal-fixture";
 
 test("catalog publication IDs are bounded capabilities, never arbitrary network selectors", () => {
@@ -72,7 +73,10 @@ test("real participant auth scopes publication to the current team's fixed probl
   const call = async (key: string, body: unknown, query = "") =>
     fetch(`${f.participant.origin}/api/portal/me/problems/terminal-lab/network${query}`, {
       method: "POST",
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      headers: {
+        authorization: `Bearer ${await portalBearer(f.participant.origin, key)}`,
+        "content-type": "application/json",
+      },
       body: JSON.stringify(body),
     });
   try {
@@ -167,7 +171,9 @@ test("a pending network observation cannot occupy the event queue, and duplicate
     return { supported: true, declared: [], shared: [] };
   };
   const url = `${f.participant.origin}/api/portal/me/problems/terminal-lab/network`;
-  const headers = { authorization: `Bearer ${f.a.team.loginKey}` };
+  const headers = {
+    authorization: `Bearer ${await portalBearer(f.participant.origin, f.a.team.loginKey)}`,
+  };
   const pending = fetch(url, { headers });
   try {
     await started;

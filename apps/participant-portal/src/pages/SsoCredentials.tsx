@@ -156,7 +156,7 @@ export function SsoCredentialsPage({ config }: { config: AppConfig }) {
                   apiBaseUrl={config.apiBaseUrl}
                   sessionToken={sessionToken}
                   jobId={problem.jobId}
-                  onAuthError={auth.logout}
+                  onAuthError={() => auth.logout("session_ended")}
                   mockBlocked={isMock}
                 />
               )}
@@ -165,7 +165,7 @@ export function SsoCredentialsPage({ config }: { config: AppConfig }) {
                   apiBaseUrl={config.apiBaseUrl}
                   sessionToken={sessionToken}
                   jobId={problem.jobId}
-                  onAuthError={auth.logout}
+                  onAuthError={() => auth.logout("session_ended")}
                   mockBlocked={isMock}
                 />
               )}

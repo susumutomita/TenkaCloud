@@ -71,9 +71,11 @@
     "stage_h1_em": "skill gets measured.",
     "stage_lede": "Use the team login key your organizer issued to reach your problem environments, score, and the live leaderboard.",
     "kicker": "Participant Portal",
+    "session_ended_lead": "Your session has ended.",
+    "session_ended_body": "Sign in again with your team login key. If your previous key no longer works, ask your organizer for the new one.",
     "note_lead": "Authenticated with a team login key.",
     "note_body": "Enter the per-team key shared by your organizer. No individual accounts are created.",
-    "field_desc": "A short-lived key your organizer issues at deploy time. It is never kept in the address bar or history.",
+    "field_desc": "The key your organizer issues to each team. It is used only to sign in and is not saved in this browser.",
     "reveal": "Show",
     "hide": "Hide",
     "err_empty": "Enter your login key to continue.",
@@ -689,7 +691,7 @@
     "defending_body": "Keep your endpoints up to keep earning points. Defend them until the event ends."
   },
   "friendly_error": {
-    "auth_expired": "Your session has expired. Please sign in again with the login key your operator re-distributed.",
+    "auth_expired": "Your session has ended. Sign in again with your team login key.",
     "invalid_flag": "That flag is incorrect.",
     "invalid_flag_with_remaining": "That flag is incorrect ({remaining} attempt(s) left).",
     "invalid_url": "Invalid URL (must be an absolute URL starting with http:// or https://).",

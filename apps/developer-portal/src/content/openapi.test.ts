@@ -14,7 +14,10 @@ describe("OpenAPI artifact security", () => {
     expect(serialized).not.toMatch(/"(?:example|default)":"[^"\s]+"/u);
     expect(OPENAPI_ARTIFACT.paths["/host/login"]?.post?.security).toEqual([]);
     expect(OPENAPI_ARTIFACT.paths["/events"]?.post?.security).toEqual([{ hostSession: [] }]);
-    expect(OPENAPI_ARTIFACT.paths["/portal/me"]?.get?.security).toEqual([{ teamKey: [] }]);
+    expect(OPENAPI_ARTIFACT.paths["/portal/session"]?.post?.security).toEqual([{ teamKey: [] }]);
+    expect(OPENAPI_ARTIFACT.paths["/portal/me"]?.get?.security).toEqual([
+      { participantSession: [] },
+    ]);
   });
 
   it("should label every operation with exactly one capability", () => {

@@ -1,5 +1,6 @@
 import { StatusCodes } from "http-status-codes";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { servePortalSessionSecret, sessionHeader } from "./portal-session.test-helpers";
 
 /**
  * Issue #1420: 専用 CoordinationDispatcherLambda (coordination-dispatcher-handler) の
@@ -55,17 +56,18 @@ vi.mock("../../lib/problem-deploy/handlers/participant-handler/coordination-hand
   }),
 }));
 
+servePortalSessionSecret();
 const { app, handler } = await import(
   "../../lib/problem-deploy/handlers/coordination-dispatcher-handler/index"
 );
 
 const BASE_KEY = "AbCdEfGhIjKlMnOpQrStUvWxYzAbCdEfGhIjKlMnOpQ"; // 43-char base64url
 let tokenSeq = 0;
-/** request 毎に unique な 43-char token を返し、 in-memory rate limiter の bucket を分ける。 */
+/** request 毎に unique な team の session を返し、 in-memory rate limiter の bucket を分ける。 */
 const auth = (): Record<string, string> => {
   tokenSeq += 1;
   const suffix = String(tokenSeq).padStart(5, "0");
-  return { authorization: `Bearer ${BASE_KEY.slice(0, 43 - suffix.length)}${suffix}` };
+  return sessionHeader(`${BASE_KEY.slice(0, 43 - suffix.length)}${suffix}`);
 };
 const get = (path: string) => app.request(path, { headers: auth() });
 const send = (method: string, path: string, body?: unknown) =>

@@ -34,7 +34,7 @@ import { useT } from "../i18n";
 
 interface EndpointOverrideFormProps {
   readonly apiBaseUrl: string;
-  readonly teamLoginKey: string;
+  readonly sessionToken: string;
   readonly problemId: string;
   /** ProblemDetail が取得した server-side の集約 view。undefined は loading。 */
   readonly endpoints: readonly ParticipantEndpointView[] | undefined;
@@ -93,7 +93,7 @@ function EndpointPendingNote({ endpoint }: { readonly endpoint: ParticipantEndpo
 
 export function EndpointOverrideForm({
   apiBaseUrl,
-  teamLoginKey,
+  sessionToken,
   problemId,
   endpoints,
   listError,
@@ -120,7 +120,7 @@ export function EndpointOverrideForm({
     try {
       const res = await putProblemEndpointOverride(
         apiBaseUrl,
-        teamLoginKey,
+        sessionToken,
         problemId,
         slot,
         trimmed,
@@ -135,7 +135,7 @@ export function EndpointOverrideForm({
   async function handleDelete(slot: string): Promise<void> {
     patchEditState(slot, { busy: true, error: undefined });
     try {
-      const res = await deleteProblemEndpointOverride(apiBaseUrl, teamLoginKey, problemId, slot);
+      const res = await deleteProblemEndpointOverride(apiBaseUrl, sessionToken, problemId, slot);
       onEndpointsChange(res.endpoints);
       patchEditState(slot, EMPTY_SLOT_STATE);
     } catch (err) {

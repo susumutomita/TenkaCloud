@@ -14,7 +14,7 @@ const { useProblemEndpoints } = await import("../../src/hooks/useProblemEndpoint
 
 const args = {
   apiBaseUrl: "https://api.example.com",
-  teamLoginKey: "TEAM-KEY",
+  sessionToken: "TEAM-KEY",
   problemId: "stackstack",
   enabled: true,
 };
@@ -40,7 +40,7 @@ describe("useProblemEndpoints", () => {
     expect(mockListProblemEndpoints).toHaveBeenCalledOnce();
     expect(mockListProblemEndpoints).toHaveBeenCalledWith(
       args.apiBaseUrl,
-      args.teamLoginKey,
+      args.sessionToken,
       args.problemId,
       expect.any(AbortSignal),
     );

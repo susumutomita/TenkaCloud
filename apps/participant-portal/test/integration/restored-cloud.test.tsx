@@ -15,6 +15,7 @@ import {
   eventId,
   gateId,
   hintContent,
+  sessionToken,
   teamKey,
   teamRegion,
 } from "./cloud-network-fixture";
@@ -66,7 +67,7 @@ async function signIn(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByPlaceholderText("Key distributed to your team"), teamKey);
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByRole("heading", { level: 1, name: /Welcome/ });
-  expect(loadSession()).toMatchObject({ sessionToken: teamKey, teamId: "cloud-team", eventId });
+  expect(loadSession()).toMatchObject({ sessionToken, teamId: "cloud-team", eventId });
 }
 
 function callsTo(path: string) {
@@ -87,10 +88,12 @@ function expectTeamAuthorization() {
   expect(calls.length).toBeGreaterThan(0);
   for (const call of calls) {
     expect(call.url.origin).toBe(cloudRuntime.apiBaseUrl);
-    expect(new Headers(call.init.headers).get("authorization")).toBe(`Bearer ${teamKey}`);
+    expect(new Headers(call.init.headers).get("authorization")).toBe(`Bearer ${sessionToken}`);
     expect(call.init.cache).toBe("no-store");
     expect(call.url.href).not.toContain(teamKey);
   }
+  expect(callsTo("/portal/session")).toHaveLength(1);
+  expect(`${storedValues(localStorage)}${storedValues(sessionStorage)}`).not.toContain(teamKey);
 }
 
 describe("restored cloud participant journey (synthetic network, real SPA)", () => {
@@ -103,7 +106,8 @@ describe("restored cloud participant journey (synthetic network, real SPA)", () 
     );
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     await screen.findByText("チームログインキーが無効か、デプロイが既に削除されています。");
-    expect(callsTo("/portal/me")).toHaveLength(1);
+    expect(callsTo("/portal/session")).toHaveLength(1);
+    expect(callsTo("/portal/me")).toHaveLength(0);
     expect(loadSession()).toBeNull();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(callsTo("/portal/leaderboard")).toHaveLength(0);
@@ -140,6 +144,18 @@ describe("restored cloud participant journey (synthetic network, real SPA)", () 
     await act(() => router.navigate("/problems/cloud-next-job"));
     expect(await screen.findByRole("button", { name: "Submit flag (+100 pt)" })).toBeEnabled();
     expectTeamAuthorization();
+  });
+
+  it("asks for a new sign-in when the server ends the session, and recovers with the key", async () => {
+    const user = userEvent.setup();
+    const { router } = await boot();
+    await signIn(user);
+    network.expireSession();
+    await act(() => router.navigate("/score-events"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Your session has ended.");
+    expect(loadSession()).toBeNull();
+    await signIn(user);
+    expect(screen.queryByText("Your session has ended.")).not.toBeInTheDocument();
   });
 
   it("keeps notification, leaderboard and score-history routes active for the old config", async () => {
@@ -215,7 +231,7 @@ describe("restored cloud participant journey (synthetic network, real SPA)", () 
     await user.click(screen.getByRole("button", { name: "Start with this name" }));
     expect(await screen.findByRole("heading", { level: 1, name: /Welcome/ })).toBeInTheDocument();
     expect(loadSession()).toMatchObject({
-      sessionToken: teamKey,
+      sessionToken,
       teamName: "Restored Cloud Team",
       teamNameSetByCompetitor: true,
     });

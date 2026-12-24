@@ -8,11 +8,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { getPortalMe, PortalAuthError } from "../api/portal-client";
+import { createPortalSession, getPortalMe, PortalAuthError } from "../api/portal-client";
 import type { AppConfig } from "../config";
 import { toAsciiSlug } from "../lib/slug";
 import { isDemoAutoLoginRequested } from "./demo-login";
-import { clearSession, loadSession, type ParticipantSession, saveSession } from "./storage";
+import { clearSession, type ParticipantSession, restoreSession, saveSession } from "./storage";
 
 /**
  * Issue #859: participant portal の idle session 自動ログアウト。
@@ -25,6 +25,12 @@ import { clearSession, loadSession, type ParticipantSession, saveSession } from 
  */
 const PARTICIPANT_IDLE_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 const IDLE_EVENTS = ["mousedown", "keydown", "touchstart", "focus", "scroll"] as const;
+
+/**
+ * サーバーは期限を過ぎた token を受け付けない。公開 Web の失効要求がまだ通るうちに終えるため、
+ * 期限の少し前にログアウトする。
+ */
+const SESSION_END_MARGIN_MS = 5_000;
 
 const DEFAULT_DEV_TTL_MS = 4 * 60 * 60 * 1000;
 // Phase 1 以前 (jobId-based) の deployment は eventId / teamId を持たない。
@@ -42,34 +48,27 @@ async function exchangeKeyForSession(
   }
 
   if (config.mode === "backend") {
-    // teamLoginKey 自体が bearer。backend が view を返したらそれを session 化する。
-    // sessionToken には teamLoginKey そのものを保管 (localStorage は same-origin
-    // 隔離されている前提) し、以降の polling でも同じキーを Authorization に乗せる。
+    // Issue #3529: teamLoginKey は長期間有効なので、交換に 1 度使うだけでブラウザーに残さない。
+    // 以降の request と localStorage は、サーバーが発行した期限付きの token だけを使う。
+    let issued: Awaited<ReturnType<typeof createPortalSession>>;
     let view: Awaited<ReturnType<typeof getPortalMe>>;
     try {
-      view = await getPortalMe(config.apiBaseUrl, trimmed);
+      issued = await createPortalSession(config.apiBaseUrl, trimmed);
+      view = await getPortalMe(config.apiBaseUrl, issued.token);
     } catch (err) {
       if (err instanceof PortalAuthError) throw err;
-      // getPortalMe は network / parse 失敗時も Error を throw するため、 非 Error fallback は到達不能。
+      // どちらの call も network / parse 失敗時は Error を throw するため、 非 Error fallback は到達不能。
       /* v8 ignore next */
       const message = err instanceof Error ? err.message : "BACKEND_UNREACHABLE";
       throw new Error(message);
     }
-    const now = Date.now();
-    // Phase 2c: teamLoginKey で引いた view は team scope。teamId / eventId は team から、
-    // expiresAt は最初の problem から取る (= team の全 problems で同じ TTL を持つ前提)。
-    const firstProblem = view.problems[0];
-    const expiresAtMs =
-      firstProblem && firstProblem.expiresAt > 0
-        ? firstProblem.expiresAt * 1000
-        : now + DEFAULT_DEV_TTL_MS;
     return {
-      sessionToken: trimmed,
+      sessionToken: issued.token,
       teamId: view.team.teamId ?? UNKNOWN_PLACEHOLDER,
       teamName: view.team.teamName,
       eventId: view.team.eventId ?? UNKNOWN_PLACEHOLDER,
-      issuedAt: now,
-      expiresAt: expiresAtMs,
+      issuedAt: Date.now(),
+      expiresAt: issued.expiresAt,
       teamNameSetByCompetitor: view.team.teamNameSetByCompetitor,
     };
   }
@@ -98,7 +97,13 @@ interface AuthState {
   demoLoginPending: boolean;
   /** team login key を渡してセッションを発行。失敗時は throw する。 */
   login: (teamLoginKey: string) => Promise<void>;
-  logout: () => void;
+  /**
+   * `"session_ended"` は、参加者の操作ではなく期限切れや 401 で終えるときに渡す。ログイン画面が
+   * もう一度サインインするよう案内する。
+   */
+  logout: (reason?: "session_ended") => void;
+  /** 使っていた session が終わったため、ログイン画面で案内を出す。 */
+  sessionEnded: boolean;
   /**
    * セッションの一部フィールド (teamName / teamNameSetByCompetitor) を更新する。
    * `PATCH /portal/me` の結果を AuthProvider 経由で反映するための内部 API。
@@ -111,7 +116,9 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ config, children }: { config: AppConfig; children: ReactNode }) {
-  const [session, setSession] = useState<ParticipantSession | null>(() => loadSession());
+  const [restored] = useState(restoreSession);
+  const [session, setSession] = useState<ParticipantSession | null>(restored.session);
+  const [sessionEnded, setSessionEnded] = useState(restored.ended);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const login = useCallback(
@@ -119,6 +126,7 @@ export function AuthProvider({ config, children }: { config: AppConfig; children
       const next = await exchangeKeyForSession(config, teamLoginKey);
       saveSession(next);
       setSession(next);
+      setSessionEnded(false);
     },
     [config],
   );
@@ -133,20 +141,34 @@ export function AuthProvider({ config, children }: { config: AppConfig; children
     void login("demo-team");
   }, [demoLoginPending, login]);
 
-  const logout = useCallback(() => {
-    if (config.publicWebSessions && session)
-      void fetch(`${config.apiBaseUrl.replace(/\/?$/u, "/")}portal/me/public-web/logout`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${session.sessionToken}` },
-        keepalive: true,
-      })
-        .then((response) => {
-          if (!response.ok) throw new Error("Web access revocation failed");
+  const logout = useCallback<AuthState["logout"]>(
+    (reason) => {
+      if (config.publicWebSessions && session)
+        void fetch(`${config.apiBaseUrl.replace(/\/?$/u, "/")}portal/me/public-web/logout`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${session.sessionToken}` },
+          keepalive: true,
         })
-        .catch(() => console.warn("Public Web access revocation could not be confirmed."));
-    clearSession();
-    setSession(null);
-  }, [config.publicWebSessions, config.apiBaseUrl, session]);
+          .then((response) => {
+            if (!response.ok) throw new Error("Web access revocation failed");
+          })
+          .catch(() => console.warn("Public Web access revocation could not be confirmed."));
+      clearSession();
+      setSession(null);
+      setSessionEnded(reason === "session_ended");
+    },
+    [config.publicWebSessions, config.apiBaseUrl, session],
+  );
+
+  // Issue #3529: 期限はサーバーが決める。demo の session は backend に渡さないため対象外。
+  useEffect(() => {
+    if (!session || config.mode !== "backend") return;
+    const timer = setTimeout(
+      () => logout("session_ended"),
+      session.expiresAt - Date.now() - SESSION_END_MARGIN_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [session, config.mode, logout]);
 
   // Issue #859: session 存在中のみ 6 時間 idle timer を回す。 user 操作で reset。
   useEffect(() => {
@@ -187,8 +209,8 @@ export function AuthProvider({ config, children }: { config: AppConfig; children
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ session, ready: true, demoLoginPending, login, logout, updateSession }),
-    [session, demoLoginPending, login, logout, updateSession],
+    () => ({ session, ready: true, demoLoginPending, login, logout, sessionEnded, updateSession }),
+    [session, demoLoginPending, login, logout, sessionEnded, updateSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -181,6 +181,7 @@ export async function runHttpMode(options: HttpRunOptions): Promise<HttpRunResul
     };
     const created = await createEvent(
       running.info.adminOrigin,
+      running.info.participantOrigin,
       adminToken,
       options.teams,
       PROBLEM_ID,
@@ -214,7 +215,7 @@ export async function runHttpMode(options: HttpRunOptions): Promise<HttpRunResul
           running.info.participantOrigin,
           "/portal/me/coordination/op",
           "POST",
-          team.teamLoginKey,
+          team.sessionToken,
           {
             op: { kind: "ready" },
           },
@@ -234,7 +235,7 @@ export async function runHttpMode(options: HttpRunOptions): Promise<HttpRunResul
         const team = created.teams[activeTabCount % created.teams.length];
         if (!team) break;
         stopTabs.push(
-          startParticipantTab(running.info.participantOrigin, team.teamLoginKey, recorder),
+          startParticipantTab(running.info.participantOrigin, team.sessionToken, recorder),
         );
         activeTabCount += 1;
       }

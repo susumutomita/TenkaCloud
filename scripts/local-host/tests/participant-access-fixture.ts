@@ -7,6 +7,7 @@ import { HostingService } from "../service";
 import { HostStore } from "../store";
 import { createTemporaryDirectory, removeTemporaryDirectory } from "../temporary-directory";
 import { HistoricalCompetitionEngine as CompetitionEngine } from "./historical-competition-fixture";
+import { portalBearer } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 interface AccessEvent {
@@ -41,10 +42,12 @@ export async function participantAccessFixture() {
     token?: string,
   ) {
     const origin = role === "admin" ? admin.origin : participant.origin;
+    const credential = token ?? (role === "admin" ? adminToken : "");
+    const bearer = role === "admin" ? credential : await portalBearer(origin, credential);
     const response = await fetch(`${origin}/api${path}`, {
       method,
       headers: {
-        authorization: `Bearer ${token ?? (role === "admin" ? adminToken : "")}`,
+        authorization: `Bearer ${bearer}`,
         "content-type": "application/json",
       },
       body: body === undefined ? undefined : JSON.stringify(body),

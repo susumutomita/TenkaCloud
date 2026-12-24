@@ -35,8 +35,10 @@ or capacity. Rehearse the selected problems and expected concurrency.
 Cognito organizer claims keep the original `TenantAdmin`, `TenantOperator` and
 `TenantViewer` role values. The console maps them to organizer roles. The internal
 `tenantId=local` is fixed compatibility data for one installation, not a user-facing
-tenant or an invitation to restore SaaS/SBT. Participants authenticate with their
-team key; deployment credentials are never participant credentials.
+tenant or an invitation to restore SaaS/SBT. Participants sign in with their team
+key, which `POST /portal/session` exchanges for a token that ends after twelve
+hours; every other participant route accepts only that token. Rotating a team key
+ends its sessions. Deployment credentials are never participant credentials.
 
 ## Existing installations and resource identity
 

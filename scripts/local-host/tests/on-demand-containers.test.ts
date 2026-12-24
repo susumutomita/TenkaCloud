@@ -13,6 +13,7 @@ import { listen, startHttpHost } from "../http";
 import type { Context, Job } from "../model";
 import { type ApiRequest, HostingService } from "../service";
 import { HostStore } from "../store";
+import { asTeam, signIn } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 // These fixtures replace the native lifecycle; fingerprint the immutable test catalog once.
@@ -192,7 +193,8 @@ test("per-team/global limits serialize starts; stop/resume preserves progress, p
     if (!a || !b) throw new Error("Expected teams");
     const jobs = f.store.jobs(f.eventId, a.teamId);
     const action = (job: Job, verb: string, key = a.teamLoginKey) =>
-      f.service.participant(
+      asTeam(
+        f.service,
         request("POST", `/portal/me/problems/${job.problemId}/container/${verb}`, key),
       );
     for (const job of jobs.slice(0, 3)) {
@@ -235,7 +237,8 @@ test("per-team/global limits serialize starts; stop/resume preserves progress, p
     expect(f.engine.calls.remove).toEqual([]);
     expect(f.engine.calls.pause).toEqual([first.jobId]);
     await expect(
-      f.service.participant(
+      asTeam(
+        f.service,
         request("POST", `/portal/me/problems/${first.problemId}/container/start`, a.teamLoginKey, {
           teamId: b.teamId,
         }),
@@ -251,7 +254,8 @@ test("memory budget and failed resumes preserve owned state; administrative rest
     const job = f.store.jobs(f.eventId, team.teamId)[0];
     if (!job) throw new Error("Expected job");
     const action = (verb: string) =>
-      f.service.participant(
+      asTeam(
+        f.service,
         request(
           "POST",
           `/portal/me/problems/${job.problemId}/container/${verb}`,
@@ -299,11 +303,12 @@ test("external evaluation uses only the owned running job and never writes score
     if (!job) throw new Error("Expected job");
     const path = `/portal/me/problems/${job.problemId}/evaluate`;
     const evaluate = (key: string, body: unknown, method = "POST") =>
-      f.service.participant(request(method, path, key, body));
+      asTeam(f.service, request(method, path, key, body));
     await expect(evaluate(first.teamLoginKey, { submission: first.teamId })).rejects.toMatchObject({
       status: 409,
     });
-    await f.service.participant(
+    await asTeam(
+      f.service,
       request("POST", `/portal/me/problems/${job.problemId}/container/start`, first.teamLoginKey),
     );
     await f.service.drain();
@@ -334,7 +339,7 @@ test("external evaluation uses only the owned running job and never writes score
     });
     const queryRequest = request("POST", path, first.teamLoginKey, { submission: "answer" });
     queryRequest.query.set("teamId", first.teamId);
-    await expect(f.service.participant(queryRequest)).rejects.toMatchObject({ status: 400 });
+    await expect(asTeam(f.service, queryRequest)).rejects.toMatchObject({ status: 400 });
     await f.service.admin(request("POST", `/events/${f.eventId}/lock-scoring`, f.admin));
     await expect(evaluate(first.teamLoginKey, { submission: first.teamId })).rejects.toMatchObject({
       kind: "scoring_locked",
@@ -350,7 +355,8 @@ test("one problem's view issues only that environment's link and reports link fa
     const [first, second] = f.store.jobs(f.eventId, team.teamId);
     if (!first || !second) throw new Error("Expected two jobs");
     for (const job of [first, second]) {
-      await f.service.participant(
+      await asTeam(
+        f.service,
         request("POST", `/portal/me/problems/${job.problemId}/container/start`, team.teamLoginKey),
       );
       await f.service.drain();
@@ -362,7 +368,7 @@ test("one problem's view issues only that environment's link and reports link fa
       return `http://127.0.0.1:5200/handoff/${job.jobId}`;
     };
     const read = (path: string) =>
-      f.service.participant(request("GET", path, team.teamLoginKey)) as Promise<{
+      asTeam(f.service, request("GET", path, team.teamLoginKey)) as Promise<{
         body: { problems: { problemId: string; stackOutputs: object; accessError?: string }[] };
       }>;
     const scoped = await read(`/portal/me/problems/${first.problemId}`);
@@ -392,7 +398,8 @@ test("one problem's state read reports readiness without issuing any link", asyn
     if (!team) throw new Error("Expected team");
     const [first] = f.store.jobs(f.eventId, team.teamId);
     if (!first) throw new Error("Expected a job");
-    await f.service.participant(
+    await asTeam(
+      f.service,
       request("POST", `/portal/me/problems/${first.problemId}/container/start`, team.teamLoginKey),
     );
     await f.service.drain();
@@ -403,7 +410,7 @@ test("one problem's state read reports readiness without issuing any link", asyn
       return `http://127.0.0.1:5200/handoff/${job.jobId}`;
     };
     const read = (path: string) =>
-      f.service.participant(request("GET", path, team.teamLoginKey)) as Promise<{
+      asTeam(f.service, request("GET", path, team.teamLoginKey)) as Promise<{
         body: {
           problems: {
             problemId: string;
@@ -432,7 +439,8 @@ test("external verdict is discarded when the team key is revoked during the veri
     if (!team) throw new Error("Expected team");
     const job = f.store.jobs(f.eventId, team.teamId)[0];
     if (!job) throw new Error("Expected job");
-    await f.service.participant(
+    await asTeam(
+      f.service,
       request("POST", `/portal/me/problems/${job.problemId}/container/start`, team.teamLoginKey),
     );
     await f.service.drain();
@@ -442,7 +450,8 @@ test("external verdict is discarded when the team key is revoked during the veri
       f.store.putTeam(current);
     };
     await expect(
-      f.service.participant(
+      asTeam(
+        f.service,
         request("POST", `/portal/me/problems/${job.problemId}/evaluate`, team.teamLoginKey, {
           submission: team.teamId,
         }),
@@ -460,7 +469,8 @@ test.each(["event-ended", "runtime-replaced"])(
       if (!team) throw new Error("Expected team");
       const job = f.store.jobs(f.eventId, team.teamId)[0];
       if (!job) throw new Error("Expected job");
-      await f.service.participant(
+      await asTeam(
+        f.service,
         request("POST", `/portal/me/problems/${job.problemId}/container/start`, team.teamLoginKey),
       );
       await f.service.drain();
@@ -476,7 +486,8 @@ test.each(["event-ended", "runtime-replaced"])(
         }
       };
       await expect(
-        f.service.participant(
+        asTeam(
+          f.service,
           request("POST", `/portal/me/problems/${job.problemId}/evaluate`, team.teamLoginKey, {
             submission: team.teamId,
           }),
@@ -507,7 +518,8 @@ test("native events reject external evaluation before invoking a verifier", asyn
     if (!job) throw new Error("Missing fixture job");
     expect(f.store.event(f.eventId).scoringAuthority).toBeUndefined();
     await expect(
-      f.service.participant(
+      asTeam(
+        f.service,
         request("POST", `/portal/me/problems/${job.problemId}/evaluate`, team.teamLoginKey, {
           submission: "wrong",
         }),
@@ -532,7 +544,7 @@ test("CTFd authority persists and rejects native answers and hints without write
     expect(f.store.event(f.eventId).progressionGate).toBeUndefined();
     for (const trusted of [undefined, false]) {
       await expect(
-        f.service.participant({
+        asTeam(f.service, {
           ...request("POST", `/portal/me/problems/${job.problemId}/evaluate`, team.teamLoginKey, {
             submission: team.teamId,
           }),
@@ -546,7 +558,7 @@ test("CTFd authority persists and rejects native answers and hints without write
       [`/portal/me/problems/${job.problemId}/hints/test/reveal`, {}],
     ] as const) {
       await expect(
-        f.service.participant({
+        asTeam(f.service, {
           ...request("POST", path, team.teamLoginKey, body),
           nonce: "receipt-key-123",
         }),
@@ -609,7 +621,8 @@ test.each([
       const job = f.store.jobs(f.eventId, team.teamId)[0];
       if (!job) throw new Error("Missing fixture job");
       const path = `/portal/me/problems/${job.problemId}/evaluate`;
-      await f.service.participant(
+      await asTeam(
+        f.service,
         request("POST", `/portal/me/problems/${job.problemId}/container/start`, team.teamLoginKey),
       );
       await f.service.drain();
@@ -638,12 +651,13 @@ test.each([
             privateStatus: 400,
           },
         ];
+        const session = await signIn(f.service, team.teamLoginKey);
         for (const entry of cases) {
           const response = await fetch(`http://127.0.0.1:${port}/api${path}`, {
             method: "POST",
             headers: {
               "content-type": "application/json",
-              authorization: `Bearer ${team.teamLoginKey}`,
+              authorization: `Bearer ${session}`,
               ...entry.headers,
             },
             body: JSON.stringify({ submission: team.teamId, ...entry.body }),
@@ -690,7 +704,7 @@ test("failure references correlate only the authenticated team's safe details wi
     if (!job) throw new Error("Expected job");
     const controlPath = `/portal/me/problems/${job.problemId}/container`;
     const action = (verb: "start" | "stop") =>
-      f.service.participant(request("POST", `${controlPath}/${verb}`, team.teamLoginKey));
+      asTeam(f.service, request("POST", `${controlPath}/${verb}`, team.teamLoginKey));
     await action("start");
     await f.service.drain();
     await action("stop");
@@ -703,14 +717,12 @@ test("failure references correlate only the authenticated team's safe details wi
     expect(failed.diagnostic).toMatchObject({ operation: "start", problemId: job.problemId });
     const reference = failed.diagnostic?.reference;
     expect(reference).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/u);
-    const participant = await f.service.participant(
-      request("GET", "/portal/me", team.teamLoginKey),
-    );
+    const participant = await asTeam(f.service, request("GET", "/portal/me", team.teamLoginKey));
     const publicBody = JSON.stringify(participant.body);
     expect(publicBody).toContain(reference as string);
     for (const secret of ["synthetic-secret", "/private/host/path", "stderr"])
       expect(publicBody).not.toContain(secret);
-    const otherView = await f.service.participant(request("GET", "/portal/me", other.teamLoginKey));
+    const otherView = await asTeam(f.service, request("GET", "/portal/me", other.teamLoginKey));
     expect(JSON.stringify(otherView.body)).not.toContain(reference as string);
     await expect(
       f.service.admin(request("GET", `/events/${f.eventId}`, team.teamLoginKey)),

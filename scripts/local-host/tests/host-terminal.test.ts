@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { portalBearer } from "./participant-session";
 import { terminalFixture } from "./terminal-fixture";
 
 test("terminal tickets are bounded, one-use and scoped to a declared running team problem", async () => {
@@ -68,7 +69,9 @@ test("host terminal capability is explicit and does not restore lifecycle contro
     const read = async () =>
       (
         await fetch(`${f.participant.origin}/api/portal/me`, {
-          headers: { authorization: `Bearer ${f.a.team.loginKey}` },
+          headers: {
+            authorization: `Bearer ${await portalBearer(f.participant.origin, f.a.team.loginKey)}`,
+          },
         })
       ).json() as Promise<{
         problems: { problemId: string; terminal?: true; lifecycle?: unknown }[];

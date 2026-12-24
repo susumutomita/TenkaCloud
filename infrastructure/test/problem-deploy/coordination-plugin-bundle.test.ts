@@ -3,6 +3,7 @@ import { Match, type Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
 import { CoordinationDispatcherLambda } from "../../lib/problem-deploy/coordination-dispatcher-lambda";
 import { CoordinationPluginBundle } from "../../lib/problem-deploy/coordination-plugin-bundle";
+import { createPortalSessionSecret } from "../../lib/problem-deploy/portal-session-secret";
 import { SYNTH_TIMEOUT_MS } from "../problem-deploy-backend-stack.test-helpers";
 
 const SAMPLE_PLUGIN =
@@ -27,6 +28,7 @@ function synthDispatcherWithBucket(): Template {
   const events = new cdk.aws_dynamodb.Table(stack, "Events", tableProps);
   const bucket = new cdk.aws_s3.Bucket(stack, "PluginBucket");
   new CoordinationDispatcherLambda(stack, "Dispatcher", {
+    portalSessionSecret: createPortalSessionSecret(stack),
     deploymentsTable: deployments,
     eventsTable: events,
     environmentName: "development",

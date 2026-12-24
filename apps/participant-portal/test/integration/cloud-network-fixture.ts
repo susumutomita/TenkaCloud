@@ -18,6 +18,7 @@ export const cloudRuntime = {
   mode: "backend",
 };
 export const teamKey = "k".repeat(43);
+export const sessionToken = "tcps1.synthetic-cloud-session";
 export const eventId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 export const gateId = "cloud-gate-fixture";
 export const nextId = "cloud-next-fixture";
@@ -47,6 +48,7 @@ export function createCloudNetwork(options: { teamNameSetByCompetitor?: boolean 
   let revealed = false;
   let solved = false;
   let teamName = "Cloud team";
+  let sessionExpired = false;
   let teamNameSetByCompetitor = options.teamNameSetByCompetitor ?? true;
   const unexpected: string[] = [];
   const calls: { url: URL; method: string; init: RequestInit }[] = [];
@@ -174,9 +176,16 @@ export function createCloudNetwork(options: { teamNameSetByCompetitor?: boolean 
   }
 
   function apiResponse(url: URL, method: string, init: RequestInit): Response | undefined {
-    if (new Headers(init.headers).get("authorization") !== `Bearer ${teamKey}`) {
+    const exchange = method === "POST" && url.pathname === "/portal/session";
+    const credential = exchange ? teamKey : sessionToken;
+    if (new Headers(init.headers).get("authorization") !== `Bearer ${credential}`) {
       return Response.json({ error: "unauthorized" }, { status: 401 });
     }
+    if (exchange) {
+      sessionExpired = false;
+      return Response.json({ token: sessionToken, expiresAt: Date.now() + 12 * 3600_000 });
+    }
+    if (sessionExpired) return Response.json({ error: "session_expired" }, { status: 401 });
     return route(url, method, init);
   }
 
@@ -191,5 +200,12 @@ export function createCloudNetwork(options: { teamNameSetByCompetitor?: boolean 
     unexpected.push(`${method} ${url}`);
     throw new Error(`Unmocked cloud request: ${method} ${url}`);
   });
-  return { fetcher, calls, unexpected };
+  return {
+    fetcher,
+    calls,
+    unexpected,
+    expireSession: () => {
+      sessionExpired = true;
+    },
+  };
 }

@@ -155,7 +155,7 @@ export function TeamViewProvider({ config, children }: { config: AppConfig; chil
   const applyPortalMeDecision = useCallback(
     (decision: PortalMeRefreshDecision): boolean => {
       if (decision.kind === "auth-error") {
-        auth.logout();
+        auth.logout("session_ended");
         return false;
       }
       if (decision.kind === "error") {
@@ -256,7 +256,7 @@ export function TeamViewProvider({ config, children }: { config: AppConfig; chil
       setLastSeenAt(loadLastSeenAt(eventIdForKey));
     } catch (err) {
       if (err instanceof PortalAuthError) {
-        auth.logout();
+        auth.logout("session_ended");
         return;
       }
       setNotificationsError(toErrorMessage(err));
