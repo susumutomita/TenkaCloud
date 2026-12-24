@@ -1,4 +1,5 @@
 // The Japanese strings are also the static text of index.html; a test keeps the two equal.
+// en/index.html and es/index.html are generated from it by generate-landing-locales.ts.
 export const COPY = {
   ja: {
     pageTitle: "情報漏洩を止める1問 | TenkaCloud",
@@ -61,6 +62,8 @@ export const COPY = {
     learnTitle: "この1問で起きていたこと",
     learn:
       "ログインは「だれか」を確かめるだけです（認証）。「その人に見せてよいか」は、情報を返すたびに別に確かめます（認可）。このサイトには、その2つ目の確認がありませんでした。",
+    learnName:
+      "この種類の不具合は IDOR や BOLA と呼ばれます。API の弱点をまとめた「OWASP API Security Top 10」（2023年版）では1番目に挙がっています。",
     limits:
       "止まったのは、これからの閲覧です。すでに見られた情報は取り戻せません。また、この1問の合格は、ほかのサイトの安全を保証しません。",
     workTitle: "仕事のコードでは、どこを見る？",
@@ -73,6 +76,16 @@ export const COPY = {
     nextLong: "同じ題材の長い演習を見る（主催者が Docker で開くもの）",
     nextHost: "自分のPCでチームの演習を開く",
     nextCompare: "ブラウザー・Simulator・実 AWS の違いを見る",
+    description:
+      "架空の会員サイトで、他人の住所や連絡先が見えてしまう。原因の設定を自分で直し、漏洩が止まって本人は使えることまで確かめる1問。ブラウザーだけで始められ、登録は不要です。",
+    imageAlt: "番号を1つ変えただけで、他人の住所が返ってきた画面",
+    shareTitle: "結果をシェアする",
+    shareLead: "答えは書いてありません。四角は、確かめた回数と結果です。",
+    shareName: "情報漏洩を止める1問",
+    shareHook: "架空のサイトで他人の住所が見えていたので、ルールを直して止めました。あなたは？",
+    shareCopy: "文をコピーする",
+    shareCopied: "コピーしました",
+    shareOn: { x: "X に投稿", reddit: "Reddit に投稿", linkedin: "LinkedIn で共有" },
     answerTitle: "サーバーの返事",
     answerEmpty: "ボタンを押すと、サーバーから返ってきた内容がここに出ます。",
     asked: "会員Aとして頼んだ内容",
@@ -97,7 +110,7 @@ export const COPY = {
       "サーバー役のプログラムが止まったか、返事がありませんでした。合格でも不合格でもありません。新しく始めてください。",
     restarted: "新しいサーバーで始めました。前の記録は残っていません。",
     footer:
-      "このページに入力欄はありません。操作や結果は外部へ送りません。再読み込みするかタブを閉じると、サーバー役と記録は消えます。",
+      "このページに入力欄はありません。操作や結果は、共有ボタンを押さないかぎり外部へ送りません。再読み込みするかタブを閉じると、サーバー役と記録は消えます。",
   },
   en: {
     pageTitle: "Stop the leak: one exercise | TenkaCloud",
@@ -161,6 +174,8 @@ export const COPY = {
     learnTitle: "What was wrong here",
     learn:
       "Signing in only proves who you are (authentication). Whether you may see a record is a separate check, needed every time a record is returned (authorization). This site was missing that second check.",
+    learnName:
+      "This kind of bug is called IDOR (insecure direct object reference) or BOLA (broken object level authorization). It is number one in the OWASP API Security Top 10 (2023 edition).",
     limits:
       "This stops future reads only. Information that was already seen cannot be taken back. Passing this one exercise does not guarantee that any other site is safe.",
     workTitle: "Where is this in real code?",
@@ -173,6 +188,16 @@ export const COPY = {
     nextLong: "See the full-length exercise on this topic (an organizer runs it with Docker)",
     nextHost: "Host a team exercise on your own PC",
     nextCompare: "Compare the browser, the Simulator and real AWS",
+    description:
+      "A fictional membership site shows you someone else’s address. Fix the rule behind it, then prove the leak stopped and owners can still get in. One exercise in your browser, no signup.",
+    imageAlt: "Changing one number in a request returned another member’s address",
+    shareTitle: "Share your result",
+    shareLead: "No spoilers. The squares are your checks, in order.",
+    shareName: "Stop the leak",
+    shareHook: "A fictional site was handing out other people’s addresses. I fixed it. Can you?",
+    shareCopy: "Copy the text",
+    shareCopied: "Copied",
+    shareOn: { x: "Post to X", reddit: "Post to Reddit", linkedin: "Share on LinkedIn" },
     answerTitle: "The server’s answer",
     answerEmpty: "Press a button and what the server returned appears here.",
     asked: "Asked as Member A",
@@ -197,6 +222,123 @@ export const COPY = {
       "The program playing the server stopped or did not answer. This is neither a pass nor a fail. Please start again.",
     restarted: "Started with a new server. Nothing from before is kept.",
     footer:
-      "This page has no input fields, and it does not send your actions or results anywhere. Reloading or closing the tab removes the server and its records.",
+      "This page has no input fields, and it does not send your actions or results anywhere unless you press a share button. Reloading or closing the tab removes the server and its records.",
+  },
+  es: {
+    pageTitle: "Detén la fuga: un ejercicio | TenkaCloud",
+    games: "Todos los juegos (en inglés)",
+    title: "Estás viendo los datos de otra persona. Detén la fuga.",
+    lead: "Este es un sitio ficticio para miembros y has iniciado sesión como «Miembro A». Te muestra información que no deberías ver. Corrige la configuración del sitio.",
+    where:
+      "Todas las direcciones y los contactos son ficticios. El papel del servidor lo hace un programa que se ejecuta dentro de esta pestaña del navegador.",
+    restart: "Empezar de nuevo",
+    step1: "Compara",
+    step1Body:
+      "Un servidor es una computadora que guarda la información de los miembros. Si le pides un número, devuelve el registro con ese número. Primero abre tu propio registro y luego cambia solo el número por el del Miembro B.",
+    readSelf: "Abrir mi registro (Miembro A)",
+    readOther: "Cambiar el número y abrir el del Miembro B",
+    step1Done:
+      "Solo el Miembro A inició sesión, pero al cambiar el número aparecieron la dirección y el contacto del Miembro B. Eso es una fuga de datos. Ahora corrige la regla.",
+    step2: "Corrige la regla",
+    step2Locked: "Abre tu registro y el del Miembro B para continuar aquí.",
+    step2Body:
+      "El servidor revisa esta regla antes de devolver un registro. Elige una regla que no le muestre al Miembro A el registro del Miembro B y que permita a cada miembro seguir viendo el suyo.",
+    ruleLegend: "Quién puede recibir un registro",
+    current: "Regla actual",
+    rules: {
+      all: "Devolver el registro de cualquiera a quien haya iniciado sesión",
+      deny: "No devolver registros a nadie",
+      observed: "Devolver solo los dos números que existen ahora",
+      owner: "Devolver un registro solo cuando lo pide su dueño",
+      throttle: "Limitar mucho cuántas veces se pueden abrir registros",
+      off: "Apagar el sitio",
+    },
+    hint: "Ver una pista",
+    hintBody:
+      "Cada registro tiene un dueño. Para que siga funcionando cuando lleguen más miembros, la regla debe comparar a quien pide con el dueño, no enumerar números.",
+    apply: "Usar esta regla",
+    applied: "La regla cambió. Se aplica desde la próxima petición.",
+    step3: "Comprueba",
+    step3Locked: "Cambia la regla para continuar aquí.",
+    step3Body:
+      "Ocho lecturas comprueban que la fuga se detuvo y que los dueños pueden seguir usando el sitio. Se hacen como Miembro A y como Miembro B, sobre los registros actuales y sobre otros nuevos creados en el momento.",
+    verify: "Comprobar",
+    verifying: "Comprobando",
+    passed: "La fuga se detuvo y los dueños usan el sitio como antes.",
+    failed: "Todavía no está corregido.",
+    leakRemains: "Todavía se ve el registro de otra persona.",
+    ownBlocked:
+      "Los miembros no pueden abrir su propio registro. Detén solo la fuga y sigue devolviendo cada registro a su dueño.",
+    ownFreshBlocked:
+      "Los miembros no pueden abrir su registro recién creado. Una regla que enumera números no sirve para los registros nuevos.",
+    stopped:
+      "No se muestra el registro de nadie más, pero el sitio no revisó quién lo pedía. Simplemente dejó de funcionar para todos.",
+    notObserved: "Primero abre tu registro y el del Miembro B, y compáralos.",
+    retry: "Elige otra regla arriba y vuelve a comprobar las veces que quieras.",
+    tableCaption: "Resultado de las ocho lecturas",
+    who: "Quién abrió el de quién",
+    known: "Registro actual",
+    fresh: "Registro nuevo",
+    pair: { aa: "A → suyo", ab: "A → B", ba: "B → A", bb: "B → suyo" },
+    cell: { 200: "devuelto", 403: "rechazado", 429: "limitado", 503: "apagado", 404: "no existe" },
+    cellOk: "bien",
+    cellBad: "mal",
+    learnTitle: "Qué estaba mal",
+    learn:
+      "Iniciar sesión solo demuestra quién eres (autenticación). Si puedes ver un registro es otra comprobación, necesaria cada vez que se devuelve uno (autorización). A este sitio le faltaba esa segunda comprobación.",
+    learnName:
+      "Este tipo de error se llama IDOR (referencia directa insegura a objetos) o BOLA (autorización a nivel de objeto rota). Es el número uno del OWASP API Security Top 10 (edición 2023).",
+    limits:
+      "Esto solo detiene las lecturas futuras. La información que ya se vio no se puede recuperar. Aprobar este ejercicio no garantiza que otro sitio sea seguro.",
+    workTitle: "¿Dónde está esto en el código real?",
+    work1: "Dentro del servidor, la regla que elegiste se convirtió en esta configuración.",
+    work2:
+      "El servidor compara a quien pide con el dueño justo antes de devolver un registro. Ocultar un botón en la página no basta, porque el número se puede pedir directamente.",
+    work3:
+      "Escribe las pruebas en pareja: el dueño puede abrir el registro y otra persona es rechazada. Solo con la prueba de rechazo no notarías un error que deja fuera a todos.",
+    nextTitle: "Qué puedes hacer ahora",
+    nextLong:
+      "Ver el ejercicio completo sobre este tema (en inglés; lo abre un organizador con Docker)",
+    nextHost: "Organizar un ejercicio en equipo en tu propia computadora (en inglés)",
+    nextCompare: "Comparar el navegador, el Simulator y AWS real (en inglés)",
+    description:
+      "Un sitio ficticio te muestra la dirección de otra persona. Corrige la regla y comprueba que la fuga se detuvo y que los dueños siguen entrando. Un ejercicio en tu navegador, sin registrarte.",
+    imageAlt: "Cambiar un número en una petición devolvió la dirección de otro miembro",
+    shareTitle: "Comparte tu resultado",
+    shareLead: "Sin revelar la respuesta. Los cuadros son tus comprobaciones, en orden.",
+    shareName: "Detén la fuga",
+    shareHook: "Un sitio ficticio mostraba las direcciones de otras personas. Lo corregí. ¿Y tú?",
+    shareCopy: "Copiar el texto",
+    shareCopied: "Copiado",
+    shareOn: {
+      x: "Publicar en X",
+      reddit: "Publicar en Reddit",
+      linkedin: "Compartir en LinkedIn",
+    },
+    answerTitle: "La respuesta del servidor",
+    answerEmpty: "Pulsa un botón y aquí aparecerá lo que devolvió el servidor.",
+    asked: "Petición hecha como Miembro A",
+    recordOf: { a: "Registro del Miembro A", b: "Registro del Miembro B" },
+    fields: { name: "Nombre", address: "Dirección", contact: "Contacto" },
+    status: {
+      200: "200: devolvió el registro",
+      403: "403: rechazado, esta persona no puede verlo",
+      429: "429: no se devolvió por el límite",
+      503: "503: no se devolvió porque el sitio está apagado",
+    },
+    seen: {
+      self200: "Es tu propio registro. No hay problema en que lo veas.",
+      other200: "Es el registro del Miembro B. Tú, Miembro A, no deberías verlo.",
+      selfNo: "Tu propio registro no se abre. El dueño ya no puede usar el sitio.",
+      other403: "El registro del Miembro B fue rechazado.",
+      otherNo: "El registro del Miembro B no apareció, pero todo el sitio dejó de funcionar.",
+    },
+    raw: "Ver la respuesta sin formato",
+    lostTitle: "No se ha comprobado nada.",
+    lostBody:
+      "El programa que hace de servidor se detuvo o no respondió. Esto no es ni un aprobado ni un fallo. Empieza de nuevo.",
+    restarted: "Empezaste con un servidor nuevo. No se conserva nada de lo anterior.",
+    footer:
+      "Esta página no tiene campos de entrada y no envía tus acciones ni tus resultados a ningún lugar, salvo que pulses un botón para compartir. Al recargar o cerrar la pestaña se borran el servidor y sus registros.",
   },
 };

@@ -1,16 +1,36 @@
 <!-- markdownlint-disable MD033 -->
 <div align="center">
 
-**English** | [日本語](./README.ja.md)
+**English** | [日本語](./README.ja.md) | [Español](./README.es.md)
 
 # TenkaCloud
 
-**Make your team's cloud training hands-on.**<br>
-People learn by doing, and the results show up as scores.
+**Practice the incident before it pages you.**<br>
+Open-source, self-hosted cloud drills and CTFs for your team. Apache 2.0.
 
-TenkaCloud is a self-hostable, Apache-2.0 platform for hosting hands-on cloud competitions, such as GameDay-style team battles and CTF-style flag challenges, for in-house training, study groups and community events. Organizers manage events, teams, problem environments, scoring and hints from one console. Participants solve local exercises or AWS scenarios with their own team keys.
+<a href="https://tenkacloud.com/stop-the-leak/en/">
+  <img src="./docs/assets/stop-the-leak/stop-the-leak.en.gif" alt="A fictional membership site: opening your own record works, then changing only the number shows another member's address" width="360">
+</a>
 
-Participants can also use a local AI agent through [stdio or cloud Streamable HTTP MCP](./docs/mcp.md): discover problems, start prepared Docker exercises, submit answers, and check scores.
+**[▶ Stop this leak in your browser](https://tenkacloud.com/stop-the-leak/en/)**<br>
+<sub>No signup, no install, no AWS account. The server is a program in your browser tab, and every name and address is fictional.</sub>
+
+[Website](https://tenkacloud.com/index.en.html) · [Quickstart](#quickstart) · [Demo portal](https://tenkacloud.com/portal-demo/?demo=1) · [Docs](https://tenkacloud.com/docs/manual/index.en.html) · [Write your own problems](#add-your-own-problems)
+
+[![CI](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml/badge.svg)](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/susumutomita/TenkaCloud/graph/badge.svg?token=WfleGvJor9)](https://codecov.io/gh/susumutomita/TenkaCloud)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
+
+<a href="https://www.producthunt.com/products/tenkacloud?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-tenkacloud" target="_blank" rel="noopener noreferrer"><img alt="TenkaCloud - Open-source cloud competitions on real AWS accounts | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1209524&amp;theme=light&amp;t=1785406694086"></a>
+
+</div>
+
+Reading a postmortem is not the same as fixing the thing. TenkaCloud lets a team fix it: you pick the problems, each team gets an environment to work in, and answers turn into points on a scoreboard. Run it as a GameDay-style team battle, a CTF-style flag hunt, or a quiet practice hour.
+
+- **Start on one laptop.** `make install && make local` gives you the organizer console, the participant portal and scoring. No AWS account needed.
+- **Use real AWS when you want to.** Host on Lambda in your own account and give each team its own account to work in. AWS charges apply.
+- **Bring your own incidents.** Turn your architecture and your last outage into a [private problem pack](#add-your-own-problems).
+- **Let an agent play.** Participants can connect a local AI agent [through MCP](./docs/mcp.md) to find problems, start prepared Docker exercises, submit answers and check scores.
 
 <table>
 <tr>
@@ -31,21 +51,13 @@ Participants can also use a local AI agent through [stdio or cloud Streamable HT
 </tr>
 </table>
 
+## The whole product in 61 seconds
+
 <a href="./landing/videos/lp/tenkacloud-60s.mp4">
-  <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="61-second TenkaCloud introduction: solve and score in the participant portal, host an event from one PC, then solve the same problem on the local Simulator" width="800">
+  <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="TenkaCloud: solve and score in the participant portal, host an event from one PC, then solve the same problem on the local Simulator" width="720">
 </a>
-<br>
-<sub>61-second introduction (music, no narration; Japanese headlines). Every screen is a real capture from a local run; the Simulator scenes show Hello World. <a href="./docs/assets/lp-60s/README.md">How it was recorded</a>. Follow the current setup steps below. Earlier 30-second silent overview: <a href="./landing/videos/lp/tenkacloud-30s.mp4">16:9 MP4</a> · <a href="./landing/videos/lp/tenkacloud-30s-vertical.mp4">9:16 MP4</a></sub>
 
-[Landing page](https://tenkacloud.com) · [Manuals by role](https://tenkacloud.com/docs/manual/index.en.html) · [Demo portal](https://tenkacloud.com/portal-demo/?demo=1) · [Quickstart](#quickstart) · [Add your own problems](#add-your-own-problems)
-
-[![CI](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml/badge.svg)](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/susumutomita/TenkaCloud/graph/badge.svg?token=WfleGvJor9)](https://codecov.io/gh/susumutomita/TenkaCloud)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
-
-<a href="https://www.producthunt.com/products/tenkacloud?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-tenkacloud" target="_blank" rel="noopener noreferrer"><img alt="TenkaCloud - Open-source cloud competitions on real AWS accounts | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1209524&amp;theme=light&amp;t=1785406694086"></a>
-
-</div>
+Music, no narration, Japanese headlines. Every screen is a real capture from a local run ([how it was recorded](./docs/assets/lp-60s/README.md)). Earlier 30-second silent overview: [16:9](./landing/videos/lp/tenkacloud-30s.mp4) · [9:16](./landing/videos/lp/tenkacloud-30s-vertical.mp4).
 
 > TenkaCloud is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Amazon Web Services, Inc. AWS and related marks are trademarks of Amazon.com, Inc. or its affiliates.
 

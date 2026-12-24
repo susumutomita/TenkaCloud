@@ -11,7 +11,16 @@ const ACTORS = [
 ];
 const PEOPLE = {
   ja: { a: "架空 太郎", b: "架空 花子", address: "架空県サンプル市1-2-3（実在しません）" },
-  en: { a: "Taro Example", b: "Hanako Example", address: "1-2-3 Sample City (does not exist)" },
+  en: {
+    a: "Alex Example",
+    b: "Sam Example",
+    address: "123 Example Street, Sampletown (does not exist)",
+  },
+  es: {
+    a: "Ana Ejemplo",
+    b: "Luis Ejemplo",
+    address: "Calle Ejemplo 123, Ciudad Muestra (no existe)",
+  },
 };
 
 function newId() {
