@@ -3,23 +3,23 @@
 use std::rc::Rc;
 
 use futures_util::StreamExt;
-use futures_util::future::{join, join_all};
+use futures_util::future::join;
 use serde_json::{Map, Value, json};
 
 use crate::bail;
 use crate::cloud::{
-    EndpointSlot, StackUnit, UptimeDefinition, join_url, private_output_key, public_endpoint_url,
-    resolve_default_url, uptime_definition,
+    EndpointSlot, StackUnit, private_output_key, public_endpoint_url, resolve_default_url,
 };
 use crate::domain::HostingDomain;
 use crate::engine::{Probe, ProbeOptions};
 use crate::error::{Result, refuse_as};
-use crate::js::{insert_some, iso, sha256_hex};
+use crate::js::{Num, insert_some, iso, sha256_hex};
 use crate::model::{
     Gate, HostHintHealth, Job, JobStatus, ScoreEvent, Team, UptimeObservation, UptimeOverride,
     UptimeState, Verdict, gate,
 };
 use crate::score::projected_score;
+use crate::scoring::{Field, Round, UPTIME_KINDS, UptimeDefinition, uptime_definition};
 
 const MINUTE_MS: i64 = 60_000;
 
@@ -39,7 +39,8 @@ struct Snapshot {
     unit: StackUnit,
     overrides: Vec<UptimeOverride>,
     state: UptimeState,
-    own_server: bool,
+    /// Whether the registrations name the team's own server, where the Battle is about it.
+    own_server: Option<bool>,
     probe: Rc<dyn Probe>,
 }
 
@@ -138,53 +139,25 @@ fn resolve(
         .collect()
 }
 
-/// Every probe target of the scoring contract, or `None` while one is unregistered.
-fn probe_targets(snapshot: &Snapshot) -> Option<Vec<(String, String, Vec<u16>)>> {
-    let targets: Option<Vec<_>> = snapshot
-        .definition
-        .scoring
-        .endpoints
+/// Whether the two addresses that a Battle about the team's own server needs are those of that
+/// server; `None` while one is not registered.
+fn registered_server(
+    definition: &UptimeDefinition,
+    unit: &StackUnit,
+    overrides: &[UptimeOverride],
+) -> Option<bool> {
+    host_hint_urls(unit)?;
+    // The participants' two explicit registrations are a precondition, even when a
+    // CloudFormation output later gains a default value.
+    let endpoints = resolve(&definition.endpoints, unit, overrides);
+    let url = |endpoint: &Endpoint| endpoint.override_url.clone().filter(|url| !url.is_empty());
+    let registered: Option<Vec<(&str, String)>> = endpoints
         .iter()
-        .map(|endpoint| {
-            let (base, key) = if let Some(slot) = endpoint.slot.as_ref().filter(|s| !s.is_empty()) {
-                let registered = snapshot
-                    .overrides
-                    .iter()
-                    .find(|entry| &entry.slot == slot && !entry.override_url.is_empty());
-                let base = if let Some(entry) = registered {
-                    entry.override_url.clone()
-                } else {
-                    let declared = snapshot
-                        .definition
-                        .endpoints
-                        .iter()
-                        .find(|entry| &entry.slot == slot)?;
-                    let output = snapshot
-                        .unit
-                        .output(&declared.default.key)
-                        .filter(|v| !v.is_empty())?;
-                    resolve_default_url(output, declared.default.append_path.as_deref())?
-                };
-                (base, slot.clone())
-            } else {
-                let key = endpoint.output_key.as_ref()?;
-                (
-                    snapshot
-                        .unit
-                        .output(key)
-                        .filter(|v| !v.is_empty())?
-                        .to_owned(),
-                    key.clone(),
-                )
-            };
-            Some((
-                join_url(&base, &endpoint.path),
-                key,
-                endpoint.expect_status.clone(),
-            ))
-        })
+        .map(|endpoint| Some((endpoint.slot.as_str(), url(endpoint)?)))
         .collect();
-    targets.filter(|targets| !targets.is_empty())
+    let registered = registered.filter(|registered| registered.len() == 2)?;
+    let own = |(slot, url): &(&str, String)| own_server(unit, slot, url);
+    Some(registered.iter().all(own))
 }
 
 impl HostingDomain {
@@ -216,7 +189,7 @@ impl HostingDomain {
         let endpoints: Vec<Value> = resolve(&definition.endpoints, &unit, &overrides)
             .into_iter()
             .map(|mut endpoint| {
-                if endpoint.overridable {
+                if endpoint.overridable && definition.own_server {
                     let target = scoring_target(&unit, &endpoint.slot);
                     insert_some(&mut endpoint.view, "scoringTarget", target);
                 }
@@ -331,31 +304,18 @@ impl HostingDomain {
             return Ok(None);
         }
         let unit = StackUnit::of(&job)?;
-        if host_hint_urls(&unit).is_none() {
-            return Ok(None);
-        }
         let overrides = self.store.uptime_overrides(event_id, team_id, problem_id)?;
-        let endpoints = resolve(&definition.endpoints, &unit, &overrides);
-        // The Battle's two explicit participant registrations are a precondition, even when a
-        // CloudFormation output later gains a default value.
-        let registered: Vec<(&str, &str)> = endpoints
-            .iter()
-            .filter_map(|endpoint| {
-                let url = endpoint
-                    .override_url
-                    .as_deref()
-                    .filter(|url| !url.is_empty())?;
-                Some((endpoint.slot.as_str(), url))
-            })
-            .collect();
-        if endpoints.len() != 2 || registered.len() != 2 {
-            return Ok(None);
-        }
-        let own_server = registered
-            .iter()
-            .all(|(slot, url)| own_server(&unit, slot, url));
+        let own_server = match definition.own_server {
+            false => None,
+            true => {
+                let Some(own) = registered_server(&definition, &unit, &overrides) else {
+                    return Ok(None);
+                };
+                Some(own)
+            }
+        };
         // After a redeploy the team registers its new server again; the old address is not theirs.
-        if event.divisions.is_some() && !own_server {
+        if event.divisions.is_some() && own_server != Some(true) {
             return Ok(None);
         }
         let state = self.store.uptime_state(event_id, team_id, problem_id)?;
@@ -377,9 +337,13 @@ impl HostingDomain {
         }))
     }
 
-    async fn probe_and_commit(&self, snapshot: Snapshot) -> Result<()> {
+    /// Whether each service of the team's own server answers, whatever the team registered.
+    async fn server_health(&self, snapshot: &Snapshot) -> Result<Option<HostHintHealth>> {
+        if snapshot.own_server.is_none() {
+            return Ok(None);
+        }
         let Some([frontend, api]) = host_hint_urls(&snapshot.unit) else {
-            return Ok(());
+            return Ok(None);
         };
         let expect_ok = || ProbeOptions {
             expect_status: Some(vec![200]),
@@ -395,19 +359,23 @@ impl HostingDomain {
                 return Err(fault.clone());
             }
         }
-        let now_iso = iso(self.now());
-        let hint = HostHintHealth {
+        Ok(Some(HostHintHealth {
             frontend: frontend.ok,
             api: api.ok,
-            checked_at: now_iso.clone(),
-        };
+            checked_at: iso(self.now()),
+        }))
+    }
+
+    async fn probe_and_commit(&self, snapshot: Snapshot) -> Result<()> {
+        let hint = self.server_health(&snapshot).await?;
         let same_generation = snapshot.state.generation.as_deref() == Some(&snapshot.generation);
         let ready_at = snapshot
             .state
             .ready_at
             .filter(|at| same_generation && *at != 0);
         let job = &snapshot.job;
-        if ready_at.is_none() && !(hint.frontend && hint.api) {
+        let starting = |hint: &HostHintHealth| !(hint.frontend && hint.api);
+        if ready_at.is_none() && hint.as_ref().is_some_and(starting) {
             return self
                 .serial(&job.event_id, async {
                     if !self.uptime_current(&snapshot)? {
@@ -415,7 +383,7 @@ impl HostingDomain {
                     }
                     let mut state = snapshot.state.clone();
                     state.generation = Some(snapshot.generation.clone());
-                    state.host_hint_health = Some(hint);
+                    state.host_hint_health = hint;
                     self.store.put_uptime_state(
                         &job.event_id,
                         &job.team_id,
@@ -425,87 +393,86 @@ impl HostingDomain {
                 })
                 .await;
         }
-        // Every required slot must exist before the first probe or point.
-        let Some(targets) = probe_targets(&snapshot) else {
+        let known = match same_generation {
+            true => snapshot.state.clone(),
+            false => UptimeState {
+                revision: snapshot.state.revision,
+                bonus_awarded: snapshot.state.bonus_awarded.clone(),
+                ..UptimeState::default()
+            },
+        };
+        let elapsed = self.now() - job.deployed_at.unwrap_or_default();
+        let field = Field {
+            definition: &snapshot.definition,
+            unit: &snapshot.unit,
+            overrides: &snapshot.overrides,
+            state: &known,
+            elapsed_minutes: elapsed.max(0) as f64 / MINUTE_MS as f64,
+            probe: &*snapshot.probe,
+        };
+        // Until its services are registered, a team neither earns nor loses.
+        let Some(round) = field.round().await? else {
             return Ok(());
         };
-        let results = join_all(targets.into_iter().map(|(url, key, expect_status)| {
-            let probe = &snapshot.probe;
-            async move {
-                let options = ProbeOptions {
-                    expect_status: Some(expect_status),
-                    ..Default::default()
-                };
-                let probed = probe.probe(&url, options).await;
-                match probed.fault {
-                    Some(fault) => Err(fault),
-                    None => Ok((key, probed.ok)),
-                }
-            }
-        }))
-        .await
-        .into_iter()
-        .collect::<Result<Vec<_>>>()?;
-        let previous = snapshot
-            .state
-            .endpoints_health
-            .as_deref()
-            .filter(|_| same_generation);
-        let (health, healthy) = endpoint_health(&results, previous, &now_iso);
-        let scoring = &snapshot.definition.scoring;
-        let score_delta = if healthy {
-            scoring.points_per_success
-        } else {
-            scoring.failure_penalty.unwrap_or_default()
-        };
+        let now = iso(self.now());
+        let mut state = remembered(&round, &known, &now);
+        state.generation = Some(snapshot.generation.clone());
+        state.ready_at = Some(ready_at.unwrap_or_else(|| self.now()));
+        state.host_hint_health = hint;
         self.serial(&job.event_id, async {
             self.store.transaction(|| {
                 if !self.uptime_current(&snapshot)? {
                     return Ok(());
                 }
-                let mut team = self.store.team(&job.team_id)?;
-                let event = self.store.event(&job.event_id)?;
-                let verdict = if healthy { Verdict::Ok } else { Verdict::Wrong };
-                let entry = ScoreEvent::new(
-                    &job.job_id,
-                    &job.problem_id,
-                    "uptime",
-                    score_delta.0,
-                    now_iso.clone(),
-                )
-                .with_result(verdict);
-                team.score_events.insert(0, entry);
-                team.score.0 = projected_score(&event, &team.score_events)?.total;
-                let mut state = snapshot.state.clone();
-                state.generation = Some(snapshot.generation.clone());
-                state.ready_at = Some(ready_at.unwrap_or_else(|| self.now()));
-                state.endpoints_health = Some(health.clone());
-                state.last_result = Some(if healthy { "ok" } else { "fail" }.to_owned());
-                state.host_hint_health = Some(hint.clone());
-                self.store.put_team(&team)?;
-                self.store.put_uptime_state(
-                    &job.event_id,
-                    &job.team_id,
-                    &job.problem_id,
-                    &state,
-                )?;
-                self.store.put_uptime_observation(&UptimeObservation {
-                    event_id: job.event_id.clone(),
-                    team_id: job.team_id.clone(),
-                    problem_id: job.problem_id.clone(),
-                    minute: snapshot.minute,
-                    generation: snapshot.generation.clone(),
-                    checked_at: now_iso.clone(),
-                    score_delta,
-                    endpoints_health: health.clone(),
-                    host_hint_health: Some(hint.clone()),
-                    own_server: Some(snapshot.own_server),
-                })?;
-                self.capture_team(&team)?;
-                self.capture_triggers(&event)
+                self.commit_round(&snapshot, &round, &state, &now)
             })
         })
         .await
+    }
+
+    /// The minute's ledger entries, scorer state and observation, all or none of them.
+    fn commit_round(
+        &self,
+        snapshot: &Snapshot,
+        round: &Round,
+        state: &UptimeState,
+        now: &str,
+    ) -> Result<()> {
+        let job = &snapshot.job;
+        let event = self.store.event(&job.event_id)?;
+        let mut team = self.store.team(&job.team_id)?;
+        for (source, points) in &round.entries {
+            let good = *source == "uptime" && round.healthy();
+            let verdict = if good { Verdict::Ok } else { Verdict::Wrong };
+            let entry = ScoreEvent::new(
+                &job.job_id,
+                &job.problem_id,
+                source,
+                *points,
+                now.to_owned(),
+            );
+            team.score_events.insert(0, entry.with_result(verdict));
+        }
+        if !round.entries.is_empty() {
+            team.score.0 = projected_score(&event, &team.score_events)?.total;
+            self.store.put_team(&team)?;
+        }
+        self.store
+            .put_uptime_state(&job.event_id, &job.team_id, &job.problem_id, state)?;
+        self.store.put_uptime_observation(&UptimeObservation {
+            event_id: job.event_id.clone(),
+            team_id: job.team_id.clone(),
+            problem_id: job.problem_id.clone(),
+            minute: snapshot.minute,
+            generation: snapshot.generation.clone(),
+            checked_at: now.to_owned(),
+            score_delta: Num(round.points()),
+            endpoints_health: state.endpoints_health.clone().unwrap_or_default(),
+            host_hint_health: state.host_hint_health.clone(),
+            own_server: snapshot.own_server,
+        })?;
+        self.capture_team(&team)?;
+        self.capture_triggers(&event)
     }
 
     /// Whether the minute, deployment and registrations probed are still the scored ones.
@@ -544,12 +511,10 @@ impl HostingDomain {
         problem: &mut Map<String, Value>,
         job: Option<&Job>,
     ) -> Result<()> {
-        if problem
+        let kind = problem
             .get("scoring")
-            .and_then(|scoring| scoring.get("kind"))
-            .and_then(Value::as_str)
-            != Some("uptime-flat")
-        {
+            .and_then(|each| each["kind"].as_str());
+        if !kind.is_some_and(|kind| UPTIME_KINDS.contains(&kind)) {
             return Ok(());
         }
         let problem_id = problem
@@ -591,8 +556,11 @@ impl HostingDomain {
             checked.filter(|at| !at.is_empty()),
         );
         problem.insert("applicationStatus".into(), Value::Object(status));
-        if current && let Some(result) = &state.last_result {
-            problem.insert("lastResult".into(), result.clone().into());
+        if current {
+            insert_some(problem, "lastResult", state.last_result);
+            insert_some(problem, "attackProbeStatus", state.attack_probes);
+            insert_some(problem, "posture", state.posture);
+            insert_some(problem, "platform", state.platform);
         }
         if let Some(at) = job.and_then(|job| job.deployed_at).filter(|at| *at != 0) {
             problem.insert("createdAt".into(), iso(at).into());
@@ -612,13 +580,26 @@ impl HostingDomain {
     }
 }
 
-/// The new health record and whether every endpoint answered. `since` marks when an ongoing
-/// failure began, so a defender can see which service has been down longest.
-fn endpoint_health(
-    results: &[(String, bool)],
-    previous: Option<&str>,
-    now: &str,
-) -> (String, bool) {
+/// The scorer's state after a minute. A service that did not describe itself this time is still
+/// what it last said.
+fn remembered(round: &Round, known: &UptimeState, now: &str) -> UptimeState {
+    let mut state = known.clone();
+    let previous = known.endpoints_health.as_deref();
+    state.endpoints_health = Some(endpoint_health(&round.health, previous, now));
+    state.last_result = Some(if round.healthy() { "ok" } else { "fail" }.to_owned());
+    if let Some(probes) = &round.attacks {
+        state.attack_probes = Some(json!({ "checkedAt": now, "probes": probes }));
+    }
+    state.attack_count = round.attack_count.or(known.attack_count);
+    state.posture = round.posture.clone().or(state.posture);
+    state.platform = round.platform.clone().or(state.platform);
+    state.bonus_awarded.extend(round.awarded.iter().cloned());
+    state
+}
+
+/// The new health record. `since` marks when an ongoing failure began, so a defender can see
+/// which service has been down longest.
+fn endpoint_health(results: &[(String, bool)], previous: Option<&str>, now: &str) -> String {
     let previous: Value = previous
         .and_then(|raw| serde_json::from_str(raw).ok())
         .unwrap_or(Value::Null);
@@ -636,8 +617,5 @@ fn endpoint_health(
         }
         health.insert(key.clone(), Value::Object(entry));
     }
-    (
-        Value::Object(health).to_string(),
-        results.iter().all(|(_, ok)| *ok),
-    )
+    Value::Object(health).to_string()
 }

@@ -8,9 +8,10 @@ use serde_json::{Map, Value};
 
 use crate::cloud::StackUnit;
 use crate::engine::{DisruptionDispatch, DisruptionTarget};
-use crate::error::{Fault, Result, refuse_as};
+use crate::error::{Result, refuse_as};
 use crate::js::{Num, sha256_hex};
 use crate::model::{Job, JobStatus, Problem, Team, authority_unavailable, checked_authority};
+use crate::pinned::Definition;
 use crate::{bail, fail};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -18,6 +19,12 @@ use crate::{bail, fail};
 pub struct Phase {
     pub name: String,
     pub after_minutes: Num,
+    /// Where services are asked for their score from then on.
+    #[serde(skip)]
+    pub score_path: Option<String>,
+    /// The platforms that earn less from then on.
+    #[serde(skip)]
+    pub degraded: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -208,42 +215,52 @@ fn disruption(value: &Value) -> Option<Disruption> {
     })
 }
 
-/// The disruptions and phases the event pinned; refuses metadata it cannot read exactly.
-pub fn declared_disruptions(problem: &Problem) -> Result<(Vec<Disruption>, Vec<Phase>)> {
-    let definition = problem.definition.outline()?;
-    let entries = |key: &str| match definition.get(key) {
-        None => Ok(&[][..]),
-        Some(Value::Array(entries)) => Ok(entries.as_slice()),
-        Some(_) => Err(Fault::internal(format!(
-            "Pinned {key} metadata is not a list."
-        ))),
-    };
-    let invalid = |what: &str| {
+/// A list the event pinned; `None` stands for an entry that `read` could not read exactly.
+fn declared<T>(
+    definition: &Definition,
+    (key, what): (&str, &str),
+    read: impl Fn(&Value) -> Option<T>,
+) -> Result<Vec<T>> {
+    let invalid = || {
         refuse_as(
             422,
             format!("Pinned {what} metadata is invalid."),
             "invalid_disruption",
         )
     };
-    let disruptions = entries("disruptions")?
-        .iter()
-        .map(|raw| disruption(raw).ok_or_else(|| invalid("disruption")))
-        .collect::<Result<_>>()?;
-    let phases = entries("phases")?
-        .iter()
-        .map(|raw| {
-            let name = string(raw.get("name"));
-            let after_minutes = num(raw.get("afterMinutes"));
-            let phase = name.zip(after_minutes);
-            phase
-                .map(|(name, after_minutes)| Phase {
-                    name,
-                    after_minutes,
-                })
-                .ok_or_else(|| invalid("phase"))
-        })
-        .collect::<Result<_>>()?;
-    Ok((disruptions, phases))
+    match definition.outline()?.get(key) {
+        None => Ok(Vec::new()),
+        Some(Value::Array(entries)) => {
+            let entries = entries.iter();
+            entries
+                .map(|raw| read(raw).ok_or_else(invalid))
+                .collect::<Result<_>>()
+        }
+        Some(_) => fail!("Pinned {key} metadata is not a list."),
+    }
+}
+
+fn phase(raw: &Value) -> Option<Phase> {
+    let effect = &raw["effect"];
+    let degraded = effect["switchPlatformToDegraded"].as_array();
+    let degraded = degraded.into_iter().flatten().filter_map(Value::as_str);
+    Some(Phase {
+        name: string(raw.get("name"))?,
+        after_minutes: num(raw.get("afterMinutes"))?,
+        score_path: string(effect.get("scorePathOverride")),
+        degraded: degraded.map(str::to_owned).collect(),
+    })
+}
+
+pub fn declared_phases(definition: &Definition) -> Result<Vec<Phase>> {
+    declared(definition, ("phases", "phase"), phase)
+}
+
+/// The disruptions and phases the event pinned; refuses metadata it cannot read exactly.
+pub fn declared_disruptions(problem: &Problem) -> Result<(Vec<Disruption>, Vec<Phase>)> {
+    let definition = &problem.definition;
+    let disruptions = declared(definition, ("disruptions", "disruption"), disruption)?;
+    Ok((disruptions, declared_phases(definition)?))
 }
 
 /// The phase a deployment is in after `elapsed_min` minutes.

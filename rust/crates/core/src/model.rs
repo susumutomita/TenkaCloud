@@ -186,6 +186,12 @@ pub struct ScoreEvent {
     /// The revealed hint of a `hint` event whose runtime keeps no other record of reveals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hint_id: Option<String>,
+    /// Which answer of a problem that asks for several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flag_id: Option<String>,
+    /// An accepted answer that leaves others of the same problem to be found.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assurance: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -204,6 +210,8 @@ impl ScoreEvent {
             result: Verdict::Ok,
             occurred_at: at,
             hint_id: None,
+            flag_id: None,
+            partial: false,
             assurance: None,
             edition: None,
             extra: Extra::new(),
@@ -216,7 +224,9 @@ impl ScoreEvent {
     }
     /// An accepted answer. A problem counts as completed once it has one.
     pub fn is_solve(&self) -> bool {
-        (self.source == "flag" || self.source == "self-report") && self.result == Verdict::Ok
+        (self.source == "flag" || self.source == "self-report")
+            && self.result == Verdict::Ok
+            && !self.partial
     }
 }
 
@@ -483,6 +493,19 @@ pub struct UptimeState {
     pub last_result: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_hint_health: Option<HostHintHealth>,
+    /// How the last minute's attacks ended: `{ checkedAt, probes }`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attack_probes: Option<Value>,
+    /// Where the counter of blocked attacks stood.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attack_count: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posture: Option<Map<String, Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    /// Kinds of the bonuses that are paid once. A new deployment does not earn them again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bonus_awarded: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

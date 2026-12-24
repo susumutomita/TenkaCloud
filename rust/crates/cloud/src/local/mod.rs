@@ -14,7 +14,7 @@ mod stop;
 pub use installation::external_id;
 pub use managed::{Exit, Launch, ManagedSimulator};
 pub use notice::{Notice, Notify};
-pub use offer::stack_catalog;
+pub use offer::{StackOffer, stack_offer};
 pub use private_input::load_connections;
 pub use probe::PublicProbe;
 pub use release::{Installer, ReleaseLimits};

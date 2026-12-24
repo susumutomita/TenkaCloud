@@ -174,8 +174,7 @@ struct DeployedPlugins {
 
 impl PluginLoader for DeployedPlugins {
     fn load(&self, definition: &Definition) -> Result<Rc<dyn HostPlugin>> {
-        let digest = definition.member("digest")?.as_str();
-        let (true, Some(digest)) = (definition.member("kind")? == "coordination", digest) else {
+        let Some(digest) = definition.member("digest")?.as_str() else {
             fail!("Invalid pinned coordination bundle.");
         };
         if let Some(plugin) = self.loaded.borrow().get(digest) {

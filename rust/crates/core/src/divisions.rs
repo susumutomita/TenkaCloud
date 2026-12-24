@@ -4,7 +4,6 @@ use serde_json::{Map, Value, json};
 
 use crate::api::{ApiRequest, ApiResponse};
 use crate::bail;
-use crate::cloud::uptime_definition;
 use crate::domain::HostingDomain;
 use crate::error::Result;
 use crate::js::{self, insert_some, iso};
@@ -14,6 +13,7 @@ use crate::model::{
 };
 use crate::ports::valid_problem_id;
 use crate::recovery::{Judgement, Observation, finished_minutes, judge};
+use crate::scoring::uptime_definition;
 
 pub const DIVISION_PATH: &str = "/portal/me/division";
 const INSTRUCTION_PATH: &str = "/portal/me/division/instruction";
@@ -60,7 +60,7 @@ fn reads(request: &ApiRequest) -> bool {
 
 /// Divisions compare recovery, which the host can observe only in an uptime Battle.
 pub fn supports_divisions(problem: &Problem) -> Result<bool> {
-    Ok(uptime_definition(&problem.definition)?.is_some())
+    Ok(uptime_definition(&problem.definition)?.is_some_and(|battle| battle.own_server))
 }
 
 /// The optional `divisions` of an event request, with the problems it may be combined with.
@@ -318,7 +318,8 @@ impl HostingDomain {
         let minutes = finished_minutes(event, self.now());
         let mut judgements = Vec::new();
         for problem in &event.problems {
-            let Some(definition) = uptime_definition(&problem.definition)? else {
+            let definition = uptime_definition(&problem.definition)?;
+            let Some(definition) = definition.filter(|battle| battle.own_server) else {
                 continue;
             };
             let services: Vec<String> = definition

@@ -143,6 +143,15 @@ pub fn solved_problems(entries: &[ScoreEvent]) -> i64 {
     solved.len() as i64
 }
 
+/// The attacks that hurt a Battle are shown beside the problem. Its totals include them, but they
+/// are no scores to list.
+pub fn listed(entry: &ScoreEvent) -> bool {
+    entry.source != ATTACK
+}
+
+/// The source of an entry for an attack that landed, or for services that stopped answering.
+pub const ATTACK: &str = "attack-detected";
+
 /// A ledger entry as score-event endpoints show it.
 pub fn public_entry(entry: &ScoreEvent) -> Map<String, Value> {
     let mut result = crate::object!({

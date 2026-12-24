@@ -40,6 +40,25 @@ pub fn is_reviewed_battle(problem_id: &str) -> bool {
     REVIEWED_BATTLES.iter().any(|(id, _)| *id == problem_id)
 }
 
+/// Reviewed plugins that the teams of a CloudFormation Battle share beside their own stacks.
+const SHARED_PLUGINS: [&str; 1] = ["microservice-migration-battle"];
+
+pub fn shares_a_plugin(problem_id: &str) -> bool {
+    SHARED_PLUGINS.contains(&problem_id)
+}
+
+/// Whether the teams of an event meet in this problem's plugin.
+pub(crate) fn coordinates(problem: &Problem) -> bool {
+    let pinned = || {
+        problem
+            .definition
+            .member("digest")
+            .is_ok_and(Value::is_string)
+    };
+    problem.runtime == Some(Runtime::Coordination)
+        || (shares_a_plugin(&problem.problem_id) && pinned())
+}
+
 /// Rejects an incompatible roster before issuing keys or preparing a match.
 pub fn assert_roster(problems: &[Problem], teams: usize) -> Result<()> {
     for problem in problems
@@ -633,10 +652,7 @@ impl HostingDomain {
 }
 
 pub(crate) fn battle(event: &HostedEvent) -> Option<&Problem> {
-    event
-        .problems
-        .iter()
-        .find(|problem| problem.runtime == Some(Runtime::Coordination))
+    event.problems.iter().find(|problem| coordinates(problem))
 }
 
 pub(crate) fn truthy(value: Option<&Value>) -> bool {

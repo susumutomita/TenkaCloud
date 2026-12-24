@@ -46,7 +46,8 @@ impl PluginLoader for BundleLoader {
         let Ok(pinned) = serde_json::from_str::<Pinned>(definition) else {
             fail!("Invalid pinned coordination bundle.");
         };
-        if pinned.kind != "coordination" || sha256_hex(&pinned.bundle) != pinned.digest {
+        let coordinates = matches!(&*pinned.kind, "coordination" | "cloudformation");
+        if !coordinates || sha256_hex(&pinned.bundle) != pinned.digest {
             fail!("Invalid pinned coordination bundle.");
         }
         if let Some(plugin) = self.plugins.borrow().get(&pinned.digest) {

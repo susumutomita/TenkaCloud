@@ -4,11 +4,11 @@
 
 use std::rc::Rc;
 
-use crate::cloud::uptime_definition;
 use crate::disruption_catalog::declared_disruptions;
 use crate::domain::HostingDomain;
 use crate::error::Result;
 use crate::model::{EventStatus, HostedEvent, Problem};
+use crate::scoring::uptime_definition;
 
 /// How often running work is looked after, and a competition that something happens in by itself.
 const WORK_MS: i64 = 5_000;

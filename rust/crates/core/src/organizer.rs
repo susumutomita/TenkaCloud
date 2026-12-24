@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::api::{ApiRequest, ApiResponse, Query};
 use crate::auth::issue_organizer_session;
-use crate::coordination::{assert_roster, truthy};
+use crate::coordination::{assert_roster, coordinates, truthy};
 use crate::divisions::{event_divisions, supports_divisions, team_division};
 use crate::domain::HostingDomain;
 use crate::engine::AccountConnection;
@@ -20,7 +20,7 @@ use crate::model::{
 };
 use crate::platform::identifier;
 use crate::ports::{MAX_EVENT_JOBS, MAX_JOBS, SLOT_STRIDE, gateway_offset};
-use crate::score::{projected_score, projected_timeline, public_entry};
+use crate::score::{listed, projected_score, projected_timeline, public_entry};
 use crate::store::{OrganizerPermission, OrganizerPrincipal, competitor_account_key};
 use crate::{bail, fail};
 
@@ -639,9 +639,7 @@ impl HostingDomain {
             bail!(400, "Choose 1–40 teams.");
         };
         let problems = self.selected_problems(body)?;
-        let battles = problems
-            .iter()
-            .filter(|each| each.runtime() == Runtime::Coordination);
+        let battles = problems.iter().filter(|each| coordinates(each));
         if battles.count() > 1 {
             bail!(422, "Choose at most one coordination Battle per event.");
         }
@@ -899,7 +897,9 @@ fn score_timeline(event: &HostedEvent, team: &Team) -> Result<Value> {
     let entries: Vec<_> = team.score_events.iter().rev().cloned().collect();
     let timeline = projected_timeline(event, &entries)?;
     let projected = projected_score(event, &entries)?;
-    let events = entries.iter().zip(timeline).map(|(entry, total)| {
+    let events = entries.iter().zip(timeline);
+    let events = events.filter(|(entry, _)| listed(entry));
+    let events = events.map(|(entry, total)| {
         let mut view = public_entry(entry);
         view.insert("projectedTotal".into(), Num(total).into());
         Value::Object(view)

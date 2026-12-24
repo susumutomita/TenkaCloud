@@ -5,7 +5,7 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tenkacloud_catalog::{Revision, Snapshot, public_catalog_entry, read_metadata};
-use tenkacloud_core::coordination::REVIEWED_BATTLES;
+use tenkacloud_core::coordination::{REVIEWED_BATTLES, shares_a_plugin};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::js::sha256_hex;
@@ -36,6 +36,34 @@ pub fn coordination_catalog(snapshots: &[Snapshot]) -> Result<Vec<Problem>> {
         }
     }
     Ok(problems)
+}
+
+/// Adds the plugins that teams share beside their stacks to the definitions of `stacks`.
+pub fn pin_shared_plugins(stacks: &mut [Problem], snapshots: &[Snapshot]) -> Result<()> {
+    for problem in stacks {
+        if !shares_a_plugin(&problem.problem_id) {
+            continue;
+        }
+        let relative = Path::new("battles").join(&problem.problem_id);
+        let mut directories = snapshots
+            .iter()
+            .map(|each| (each, each.problem_root.join(&relative)));
+        let found = directories.find(|(_, directory)| directory.join("metadata.json").exists());
+        let Some((snapshot, directory)) = found else {
+            fail!("No catalog contains {}.", problem.problem_id);
+        };
+        let metadata = read_metadata(&directory)?;
+        let coordination = metadata.get("interTeamCoordination");
+        let Some(plugin) = coordination.and_then(|each| each["plugin"].as_str()) else {
+            fail!("{} names no plugin.", problem.problem_id);
+        };
+        let bundle = bundle(&snapshot.problem_root, &directory.join(plugin))?;
+        let mut definition: Map<String, Value> = serde_json::from_str(&problem.definition)?;
+        definition.insert("digest".into(), sha256_hex(&bundle).into());
+        definition.insert("bundle".into(), bundle.into());
+        problem.definition = Value::Object(definition).to_string().into();
+    }
+    Ok(())
 }
 
 fn coordination_problem(

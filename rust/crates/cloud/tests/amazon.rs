@@ -10,8 +10,9 @@ use support::simulator::{
     ACCESS_KEY, ACCOUNT, COMPETITOR, COMPETITOR_ROLE, Call, Creation, DEPLOY_ROLE, JOB_TAG,
     OPERATOR, REGION, Simulator, failure, parameters,
 };
-use support::{Stage, amazon, fault, platform, refusal, run};
-use tenkacloud_cloud::AmazonSettings;
+use support::{Entrant, Stage, amazon, fault, metadata, platform, refusal, run, snapshot};
+use tenkacloud_cloud::{AmazonSettings, stack_offer};
+use tenkacloud_core::engine::RuntimeEngine;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::iso;
 use tenkacloud_core::model::{Job, JobStatus};
@@ -63,8 +64,6 @@ fn a_team_plays_in_its_own_account() {
         assert_eq!(verified[0].field("RoleArn"), COMPETITOR_ROLE);
         assert_eq!(verified[0].field("ExternalId"), external_id);
         assert_eq!(verified[0].caller, "operator");
-        // Without the right ExternalId the role trusts nobody.
-        assert!(!verified[0].field("ExternalId").is_empty() && verified[0].caller == "operator");
 
         let (event, teams) = stage.create(&[ID], &["red", "blue"]).await?;
         stage.deploy(&event).await?;
@@ -358,6 +357,229 @@ fn only_the_dedicated_users_own_key_is_accepted() {
                 "{message}"
             );
         }
+        Ok(())
+    });
+}
+
+#[test]
+fn every_problem_that_can_be_scored_is_offered() {
+    run(async {
+        let stage = Stage::amazon().await?;
+        let catalog = stage.engine.catalog();
+        let mut offered: Vec<&str> = catalog.iter().map(|each| &*each.problem_id).collect();
+        offered.sort_unstable();
+        assert_eq!(
+            offered,
+            [
+                "hello-world",
+                "hello-world-battle",
+                "lambda-settings-viewer",
+                "microservice-migration-battle",
+                "security-battle-royale",
+                "stackstack",
+                "wp2shell-friday-night-patch",
+            ]
+        );
+        // What stays out is said, with its reason.
+        let offer = stack_offer(&[snapshot()], stage.hosting.features())?;
+        let reason =
+            "it also deploys to clouds that this host does not operate: gcp, azure, sakura";
+        let left_out = [("hello-multicloud".to_owned(), reason.to_owned())];
+        assert_eq!(offer.left_out, left_out);
+        // A Simulator rehearsed none of these.
+        let simulated = Stage::battle().await?;
+        let offer = stack_offer(&[snapshot()], simulated.hosting.features())?;
+        assert_eq!((offer.problems.len(), offer.left_out.len()), (3, 0));
+        Ok(())
+    });
+}
+
+/// Scores the next minute.
+async fn minute(stage: &Stage) -> Result<()> {
+    stage.advance(60_000);
+    stage.host.uptime_tick().await
+}
+
+async fn register(stage: &Stage, team: &Entrant, path: &str, url: &str) -> Result<Value> {
+    let path = format!("/portal/me/problems/{path}");
+    stage.post(team, &path, json!({ "url": url })).await
+}
+
+#[test]
+fn a_defended_service_loses_points_until_the_attacks_fail() {
+    run(async {
+        const DEFENCE: &str = "security-battle-royale";
+        let stage = Stage::amazon().await?;
+        let (_, teams) = stage.play(&[DEFENCE], &["red", "blue"]).await?;
+        let red = &teams[0];
+        // Nobody is asked, and nobody scores, before anything is registered.
+        minute(&stage).await?;
+        assert!(stage.internet.probed.take().is_empty());
+
+        let (web, api) = ("https://red.example", "http://api.red.example:8080");
+        let slots = register(&stage, red, &format!("{DEFENCE}/endpoints/frontend"), web).await?;
+        assert_eq!(slots["endpoints"][0]["effectiveUrl"], web);
+        // Where the team's server listens is for the team to find out.
+        assert!(slots["endpoints"][0].get("scoringTarget").is_none());
+        register(&stage, red, &format!("{DEFENCE}/endpoints/api"), api).await?;
+        stage.internet.answer("https://red.example/", 200, "");
+        let status = "http://api.red.example:8080/api/v1/apistatus";
+        let login = "http://api.red.example:8080/api/v1/auth";
+        stage.internet.answer(status, 200, "{}");
+        stage.internet.answer(login, 200, "{}");
+        minute(&stage).await?;
+        assert_eq!(stage.team(red).score.0, 60.0);
+
+        let view = stage.get(red, "/portal/me").await?;
+        let problem = &view["problems"][0];
+        assert_eq!(
+            problem["scoring"],
+            json!({ "kind": "uptime-multi", "pointsAllOk": 100 })
+        );
+        assert_eq!(problem["applicationStatus"]["overall"], "healthy");
+        assert_eq!(problem["lastResult"], "ok");
+        let probes = &problem["attackProbeStatus"]["probes"];
+        assert_eq!(probes[1], json!({ "penalty": 20, "outcome": "landed" }));
+        assert!(!view.to_string().contains("api/v1/auth"));
+
+        stage.internet.answer(login, 401, "{}");
+        minute(&stage).await?;
+        assert_eq!(stage.team(red).score.0, 160.0);
+        stage.internet.answer(status, 500, "");
+        minute(&stage).await?;
+        assert_eq!(stage.team(red).score.0, 160.0);
+
+        // The marks of attacks are listed by themselves, not among the scores.
+        let job = stage.job(red, DEFENCE);
+        let attacks = format!("/portal/me/battle-attacks?jobId={}", job.job_id);
+        let attacks = stage.get(red, &attacks).await?;
+        assert_eq!(attacks["problemId"], DEFENCE);
+        let events = attacks["events"].as_array().unwrap();
+        assert_eq!(events.len(), 2);
+        assert!(events[0]["recoveredAt"].is_null() && events[1]["recoveredAt"].is_string());
+        let scores = stage.get(red, "/portal/me/score-events").await?;
+        assert_eq!(scores["entries"].as_array().unwrap().len(), 2);
+        let foreign = format!("/portal/me/battle-attacks?jobId={}", job.job_id);
+        let refused = stage.get(&teams[1], &foreign).await;
+        assert_eq!(refusal(refused).0, (404, "not_found".to_owned()));
+        assert_eq!(stage.team(&teams[1]).score.0, 0.0);
+        Ok(())
+    });
+}
+
+#[test]
+fn a_production_ready_service_earns_its_bonus_once() {
+    run(async {
+        const APP: &str = "stackstack";
+        let stage = Stage::amazon().await?;
+        let (event, teams) = stage.play(&[APP], &["red"]).await?;
+        let red = &teams[0];
+        let base = "http://app.red.example";
+        register(&stage, red, &format!("{APP}/endpoints/app"), base).await?;
+        let describe = |platform: &str| {
+            let body = json!({ "platform": platform, "posture": { "waf": true } }).to_string();
+            for path in ["meta", "posture"] {
+                stage.internet.answer(&format!("{base}/{path}"), 200, &body);
+            }
+        };
+        describe("posture-1");
+        stage.internet.answer(&format!("{base}/score"), 200, "");
+        minute(&stage).await?;
+        assert_eq!(stage.team(red).score.0, 100.0);
+        let view = stage.get(red, "/portal/me").await?;
+        let problem = &view["problems"][0];
+        let scoring = json!({ "kind": "phased-polling", "pointsPerSuccess": 800 });
+        assert_eq!(problem["scoring"], scoring);
+        assert_eq!(problem["posture"], json!({ "waf": true }));
+        assert_eq!(problem["platform"], "posture-1");
+
+        describe("production");
+        minute(&stage).await?;
+        minute(&stage).await?;
+        assert_eq!(stage.team(red).score.0, 100.0 + 600.0 + 30_000.0 + 600.0);
+        // The last phase asks for the score somewhere else.
+        stage.advance(80 * 60_000);
+        stage.internet.probed.take();
+        minute(&stage).await?;
+        assert_eq!(stage.team(red).score.0, 31_300.0 - 100.0);
+        let probed = stage.internet.probed.take();
+        assert!(probed.contains(&format!("{base}/score?incident=true")));
+
+        // Divisions compare how teams recover one and the same server.
+        let divided = json!({
+            "name": "Divided", "problems": [{ "problemId": APP }],
+            "divisions": { "agentModel": "m", "agentBudget": "b" },
+            "teams": [{ "internalSlug": "red", "awsAccountId": COMPETITOR, "division": "human" }],
+        });
+        let refused = stage.admin("POST", "/events", divided).await;
+        assert_eq!(refusal(refused).0.0, 422);
+        stage.remove(&event).await
+    });
+}
+
+#[test]
+fn each_answer_of_a_problem_is_found_and_scored_by_itself() {
+    run(async {
+        const RESPONSE: &str = "wp2shell-friday-night-patch";
+        let stage = Stage::amazon().await?;
+        let (_, teams) = stage.play(&[RESPONSE], &["red", "blue"]).await?;
+        let red = &teams[0];
+        let submit = async |flag: &str, id: Option<&str>| {
+            let mut body = json!({ "problemId": RESPONSE, "flag": flag });
+            if let Some(id) = id {
+                body["flagId"] = id.into();
+            }
+            stage.post(red, "/portal/me/submit-flag", body).await
+        };
+        let job = stage.job(red, RESPONSE);
+        let unit: Value = serde_json::from_str(job.unit.as_deref().unwrap())?;
+        let answer = |key: &str| unit["outputs"][key].as_str().unwrap().to_owned();
+        let flags = metadata(&format!("challenges/{RESPONSE}"))["scoring"]["flags"].take();
+        let flags = flags.as_array().unwrap();
+
+        for id in [None, Some("nothing")] {
+            let refused = refusal(submit("x", id).await).0;
+            assert_eq!(refused, (404, "unknown_flag".to_owned()));
+        }
+        let first = flags[0]["id"].as_str().unwrap();
+        // The answer to another question is no answer to this one.
+        let other = answer(flags[1]["flagOutputKey"].as_str().unwrap());
+        let wrong = json!({ "kind": "wrong", "scoreDelta": -3, "wrongCount": 1, "totalScore": 0 });
+        assert_eq!(submit(&other, Some(first)).await?, wrong);
+        let hint = format!("/portal/me/problems/{RESPONSE}/hints/{first}-1/reveal");
+        assert_eq!(stage.post(red, &hint, json!({})).await?["kind"], "ok");
+
+        for (index, flag) in flags.iter().enumerate() {
+            let id = flag["id"].as_str().unwrap();
+            let right = answer(flag["flagOutputKey"].as_str().unwrap());
+            let view = stage.get(red, "/portal/me").await?;
+            let problem = &view["problems"][0];
+            assert_eq!(problem["scoring"]["flags"][index]["solved"], false);
+            assert!(problem.get("writeup").is_none());
+            assert_eq!(stage.team(red).completed_problems, 0);
+            let accepted = submit(&right, Some(id)).await?;
+            assert_eq!(
+                (&accepted["kind"], &accepted["flagId"]),
+                (&json!("ok"), &json!(id))
+            );
+            assert_eq!(submit(&right, Some(id)).await?["kind"], "already_scored");
+        }
+        assert_eq!(stage.team(red).completed_problems, 1);
+        let view = stage.get(red, "/portal/me").await?;
+        let problem = &view["problems"][0];
+        assert_eq!(problem["scoring"]["points"], 300);
+        assert!(problem["writeup"].is_string() && problem["i18n"]["en"]["writeup"].is_string());
+        let outputs = problem["stackOutputs"].as_object().unwrap();
+        assert!(outputs.contains_key("BriefingParameterName"));
+        assert!(!view.to_string().contains("TC{"));
+
+        // The other team sees the points, not which answers they were for.
+        let board = stage
+            .get(&teams[1], "/portal/leaderboard/score-events")
+            .await?;
+        assert!(!board.to_string().contains(first));
+        let board = stage.get(&teams[1], "/portal/leaderboard").await?;
+        assert_eq!(board["entries"][0]["completedProblems"], 1);
         Ok(())
     });
 }

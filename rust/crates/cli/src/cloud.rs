@@ -4,10 +4,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use serde_json::{Value, json};
-use tenkacloud_battle::{BundleLoader, coordination_catalog};
+use tenkacloud_battle::{BundleLoader, coordination_catalog, pin_shared_plugins};
 use tenkacloud_catalog::{CatalogStore, Snapshot, import_catalog};
-use tenkacloud_cloud::{AmazonSettings, Features, OPERATOR_TEMPLATE, PublicProbe, stack_catalog};
+use tenkacloud_cloud::{
+    AmazonSettings, Features, OPERATOR_TEMPLATE, PublicProbe, StackOffer, stack_offer,
+};
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
+use tenkacloud_core::coordination::shares_a_plugin;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
@@ -110,9 +113,17 @@ fn catalog(snapshots: &[Snapshot]) -> Result<Catalog> {
         amazon: true,
         ..Features::default()
     };
+    let StackOffer {
+        problems: mut stacks,
+        left_out,
+    } = stack_offer(snapshots, &everything)?;
+    pin_shared_plugins(&mut stacks, snapshots)?;
+    for (problem_id, reason) in left_out {
+        say(format!("Not offered: {problem_id}, because {reason}."));
+    }
     Ok(Catalog {
         battles: coordination_catalog(snapshots)?,
-        stacks: stack_catalog(snapshots, &everything)?,
+        stacks,
     })
 }
 
@@ -130,7 +141,10 @@ fn bundles(home: &Path, in_use: &[String]) -> Result<[(Role, Bundle); 2]> {
         )?;
     }
     let catalog = catalog(&store.selected()?)?;
-    let offered = catalog.battles.iter().map(|battle| &*battle.definition);
+    let stacks = catalog.stacks.iter();
+    let sharing = stacks.filter(|stack| shares_a_plugin(&stack.problem_id));
+    let offered = catalog.battles.iter().chain(sharing);
+    let offered = offered.map(|battle| &*battle.definition);
     let battles = battle_module(offered.chain(in_use.iter().map(String::as_str)))?;
     let bundle = |role| Bundle::new(assets, role, &catalog, &battles);
     Ok([

@@ -16,7 +16,7 @@ use crate::model::{
 use crate::participant::set_or_remove;
 use crate::ports::{container_session, on_demand_container};
 use crate::progression::locked_problem;
-use crate::score::{Projection, projected_score, projected_timeline, solved_problems};
+use crate::score::{Projection, listed, projected_score, projected_timeline, solved_problems};
 
 type View = Map<String, Value>;
 
@@ -165,6 +165,7 @@ fn last_scored_at(team: &Team, problem_id: &str) -> Option<String> {
             && entry.points.0 != 0.0
             && entry.source != "hint"
             && entry.source != "flag-wrong"
+            && listed(entry)
     });
     let latest = scored.reduce(|latest, entry| {
         if occurred(entry) > occurred(latest) {
@@ -486,8 +487,19 @@ fn timelines(context: &Context, teams: &[Team], cutoff: Option<i64>) -> Result<V
             .collect();
         let totals = projected_timeline(&context.event, &entries)?;
         let mut events = Vec::with_capacity(entries.len());
-        for (entry, total) in entries.iter().zip(totals) {
-            let mut view = serde_json::to_value(entry)?;
+        for (entry, total) in entries
+            .iter()
+            .zip(totals)
+            .filter(|(entry, _)| listed(entry))
+        {
+            // Which answers a team found, or works on, is nobody else's business.
+            let hint_id = entry.hint_id.clone().filter(|_| entry.flag_id.is_none());
+            let mut view = serde_json::to_value(ScoreEvent {
+                hint_id,
+                flag_id: None,
+                partial: false,
+                ..entry.clone()
+            })?;
             view["projectedTotal"] = Num(total).into();
             events.push(view);
         }

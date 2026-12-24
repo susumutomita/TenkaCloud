@@ -7,7 +7,7 @@ use tenkacloud_battle::{BundleLoader, coordination_catalog};
 use tenkacloud_catalog::{CatalogStore, import_catalog};
 use tenkacloud_cloud::{
     CloudHosting, ConnectParts, Installer, Notice, Notify, PublicProbe, Session, SimulatorSettings,
-    SimulatorToken, Stop, TeamOf, external_id, load_connections, stack_catalog,
+    SimulatorToken, Stop, TeamOf, external_id, load_connections, stack_offer,
 };
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::engine::RuntimeEngine;
@@ -212,7 +212,7 @@ impl Application<'_> {
         let teams = Rc::clone(store);
         let cloud = simulators
             .map(|simulators| {
-                let problems = stack_catalog(&catalogs, simulators.features())?;
+                let problems = stack_offer(&catalogs, simulators.features())?.problems;
                 let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
                 Ok::<_, Fault>(simulators.engine(problems, team))
             })

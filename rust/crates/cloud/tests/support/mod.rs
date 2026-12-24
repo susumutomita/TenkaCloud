@@ -5,6 +5,7 @@
 pub mod simulator;
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -18,7 +19,7 @@ use tempfile::TempDir;
 use tenkacloud_catalog::{GitRevision, Revision, Snapshot};
 use tenkacloud_cloud::{
     AmazonSettings, CloudFormationEngine, CloudHosting, ConnectParts, SimulatorSettings,
-    SimulatorToken, external_id, stack_catalog,
+    SimulatorToken, external_id, stack_offer,
 };
 use tenkacloud_core::api::{ApiRequest, ApiResponse, Query};
 use tenkacloud_core::db::SqlDatabase;
@@ -83,6 +84,13 @@ static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
         "challenges/hello-world",
         "challenges/lambda-settings-viewer",
         "battles/hello-world-battle",
+        // Only a host on AWS offers the problems below.
+        "challenges/hello-multicloud",
+        "challenges/wp2shell-friday-night-patch",
+        "battles/crypto-battle",
+        "battles/microservice-migration-battle",
+        "battles/security-battle-royale",
+        "battles/stackstack",
     ];
     for problem in problems {
         let directory = root.join(problem);
@@ -92,6 +100,9 @@ static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
             fs::copy(from, directory.join(name)).unwrap();
         }
     }
+    let router = "battles/microservice-migration-battle/coordination/router.ts";
+    fs::create_dir_all(root.join(router).parent().unwrap()).unwrap();
+    fs::copy(source.join(format!("{router}.fixture")), root.join(router)).unwrap();
     (owned, root)
 });
 
@@ -120,12 +131,41 @@ pub fn template(problem: &str) -> String {
     fs::read_to_string(CATALOG.1.join(problem).join("template.yaml")).unwrap()
 }
 
-pub struct NoProbe;
+/// What the public addresses that teams register answer.
+#[derive(Default)]
+pub struct Internet {
+    pub answers: RefCell<BTreeMap<String, (u16, String)>>,
+    pub probed: RefCell<Vec<String>>,
+    /// The host has reason to ask it.
+    pub open: Cell<bool>,
+}
+
+impl Internet {
+    pub fn answer(&self, url: &str, status: u16, body: &str) {
+        let mut answers = self.answers.borrow_mut();
+        answers.insert(url.to_owned(), (status, body.to_owned()));
+    }
+}
 
 #[async_trait(?Send)]
-impl Probe for NoProbe {
-    async fn probe(&self, url: &str, _options: ProbeOptions) -> ProbeResult {
-        panic!("a Battle guest is never fetched from the host: {url}")
+impl Probe for Internet {
+    async fn probe(&self, url: &str, options: ProbeOptions) -> ProbeResult {
+        assert!(
+            self.open.get(),
+            "a Battle guest is never fetched from the host: {url}"
+        );
+        self.probed.borrow_mut().push(url.to_owned());
+        let Some((status, body)) = self.answers.borrow().get(url).cloned() else {
+            return ProbeResult::default();
+        };
+        ProbeResult {
+            ok: options
+                .expect_status
+                .map_or(status == 200, |expected| expected.contains(&status)),
+            status: Some(status),
+            body: options.read_body.then_some(body),
+            ..ProbeResult::default()
+        }
     }
 }
 
@@ -179,6 +219,7 @@ pub struct Stage {
     pub directory: PathBuf,
     pub platform: Rc<TestPlatform>,
     pub simulator: Rc<Simulator>,
+    pub internet: Rc<Internet>,
     pub hosting: CloudHosting,
     pub engine: Rc<CloudFormationEngine>,
     pub store: Rc<HostStore>,
@@ -242,17 +283,19 @@ impl Stage {
         let store = Rc::new(HostStore::open(database)?);
         let teams = Rc::clone(&store);
         let engine = hosting.engine(
-            stack_catalog(&[snapshot()], hosting.features())?,
+            stack_offer(&[snapshot()], hosting.features())?.problems,
             Rc::new(move |job| teams.team(&job.team_id)),
         );
         let engine = Rc::new(engine);
+        let internet = Rc::new(Internet::default());
+        internet.open.set(simulator.amazon);
         let mut settings = HostSettings::new(master_key);
         settings.account_connection = Some(hosting.account_connection());
         let host = HostingDomain::new(
             Rc::clone(&store),
             Rc::clone(&engine) as Rc<dyn RuntimeEngine>,
             platform.clone(),
-            Rc::new(NoProbe),
+            Rc::clone(&internet) as Rc<dyn Probe>,
             settings,
         )?;
         host.recover().await?;
@@ -267,6 +310,7 @@ impl Stage {
             directory,
             platform,
             simulator,
+            internet,
             hosting,
             engine,
             store,

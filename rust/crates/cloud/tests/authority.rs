@@ -18,7 +18,7 @@ use support::{START, TestPlatform, authority, fault, platform, refusal, run, sna
 use tempfile::TempDir;
 use tenkacloud_cloud::{
     CloudFormationEngine, CloudHosting, ConnectParts, SimulatorSettings, SimulatorToken,
-    external_id, stack_catalog,
+    external_id, stack_offer,
 };
 use tenkacloud_core::engine::{
     AwsAccessKind, Discovery, DisruptionDispatch, DisruptionTarget, Observation, ProbeOptions,
@@ -97,7 +97,7 @@ impl Lanes {
             team.ok_or_else(|| tenkacloud_core::error::refuse(404, "Unknown team."))
         };
         let engine = hosting.engine(
-            stack_catalog(&[snapshot()], hosting.features())?,
+            stack_offer(&[snapshot()], hosting.features())?.problems,
             Rc::new(team),
         );
         let catalog = engine.catalog();

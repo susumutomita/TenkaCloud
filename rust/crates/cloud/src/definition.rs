@@ -1,12 +1,13 @@
 //! The reviewed CloudFormation problems and their definitions, as events pin them.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::js::Num;
 use tenkacloud_core::presentation::Hint;
 use tenkacloud_core::score::Policy;
+use tenkacloud_core::scoring::{FlatScoring, MultiScoring, PhasedScoring};
 
 /// What the connected Simulator can run and open. AWS itself can run every problem.
 #[derive(Debug, Clone, Default)]
@@ -70,6 +71,7 @@ pub fn is_battle(problem_id: &str) -> bool {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all_fields = "camelCase")]
 pub enum Scoring {
+    /// One answer.
     #[serde(rename = "flag")]
     Flag {
         points: Num,
@@ -78,8 +80,32 @@ pub enum Scoring {
         #[serde(default)]
         hint_reveal: Option<String>,
     },
+    /// Several answers, each found and scored by itself.
+    #[serde(rename = "multi-flag")]
+    MultiFlag {
+        flags: Vec<Flag>,
+        #[serde(default)]
+        hint_reveal: Option<String>,
+    },
     #[serde(rename = "uptime-flat")]
-    UptimeFlat { points_per_success: Num },
+    UptimeFlat(FlatScoring),
+    #[serde(rename = "uptime-multi")]
+    UptimeMulti(MultiScoring),
+    #[serde(rename = "phased-polling")]
+    PhasedPolling(PhasedScoring),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Flag {
+    pub id: String,
+    pub label: String,
+    /// The stack output holding the answer. Participants never see it through the host.
+    pub flag_output_key: String,
+    pub points: Num,
+    pub wrong_answer_penalty: Num,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hints: Vec<Hint>,
 }
 
 /// A pinned definition, read back from an event or a job.
@@ -95,11 +121,17 @@ pub struct StackDefinition {
     pub instructions: String,
     #[serde(default)]
     pub english: Option<Value>,
+    /// The solution, which a team may read once it needs it no longer.
+    #[serde(default)]
+    pub writeup: Option<String>,
     #[serde(default)]
     pub score_floor: Option<Num>,
     /// The stack output holding the flag. Participants never see it through the host.
     #[serde(default)]
     flag_output_key: Option<String>,
+    /// Set for a Battle about the team's own server, whose address this output names.
+    #[serde(default)]
+    host_hint_output_key: Option<String>,
     pub scoring: Scoring,
 }
 
@@ -114,12 +146,39 @@ impl StackDefinition {
         }
         Ok(parsed)
     }
-    /// `None` for a Battle, which has no flag.
-    pub fn flag_key(&self) -> Option<&str> {
-        match self.scoring {
-            Scoring::Flag { .. } => self.flag_output_key.as_deref(),
-            Scoring::UptimeFlat { .. } => None,
+    /// The outputs which hold answers. A Battle has none.
+    pub fn answer_keys(&self) -> Vec<&str> {
+        match &self.scoring {
+            Scoring::Flag { .. } => self.flag_output_key.iter().map(String::as_str).collect(),
+            Scoring::MultiFlag { flags, .. } => {
+                let keys = flags.iter().map(|flag| flag.flag_output_key.as_str());
+                keys.collect()
+            }
+            _ => Vec::new(),
         }
+    }
+    /// The outputs without which nobody could play. Other Battles leave their addresses empty
+    /// until the team has a service to register.
+    pub fn required_outputs(&self) -> Vec<&str> {
+        match &self.host_hint_output_key {
+            Some(host) => vec![host, "InstanceId"],
+            None => self.answer_keys(),
+        }
+    }
+    pub fn hints(&self) -> Vec<&Hint> {
+        match &self.scoring {
+            Scoring::Flag { hints, .. } => hints.iter().collect(),
+            Scoring::MultiFlag { flags, .. } => flags.iter().flat_map(|flag| &flag.hints).collect(),
+            _ => Vec::new(),
+        }
+    }
+    /// The answer that a hint is about, where a problem has several.
+    pub fn flag_of(&self, hint_id: &str) -> Option<&str> {
+        let Scoring::MultiFlag { flags, .. } = &self.scoring else {
+            return None;
+        };
+        let helps = |flag: &&Flag| flag.hints.iter().any(|hint| hint.id == hint_id);
+        flags.iter().find(helps).map(|flag| flag.id.as_str())
     }
     pub fn policy(&self) -> Policy {
         Policy {

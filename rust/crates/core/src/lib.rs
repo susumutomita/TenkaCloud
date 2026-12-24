@@ -32,6 +32,7 @@ pub mod progression;
 pub mod reconcile;
 pub mod recovery;
 pub mod score;
+pub mod scoring;
 pub mod store;
 pub mod submission;
 pub mod terminals;

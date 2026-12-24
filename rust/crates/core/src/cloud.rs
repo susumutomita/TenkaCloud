@@ -6,9 +6,8 @@ use url::{Host, Url};
 
 use crate::error::{Fault, Result};
 use crate::fail;
-use crate::js::{self, Num};
+use crate::js;
 use crate::model::{Job, SimulatorAuthority};
-use crate::pinned::Definition;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,45 +29,6 @@ pub struct EndpointSlot {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FlatEndpoint {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slot: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output_key: Option<String>,
-    pub path: String,
-    pub expect_status: Vec<u16>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub points_per_success: Option<Num>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FlatScoring {
-    pub endpoints: Vec<FlatEndpoint>,
-    pub points_per_success: Num,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub failure_penalty: Option<Num>,
-}
-
-/// The parts of an uptime-scored stack problem the host's own scorer reads.
-#[derive(Debug, Clone, Deserialize)]
-pub struct UptimeDefinition {
-    pub endpoints: Vec<EndpointSlot>,
-    pub scoring: FlatScoring,
-}
-
-/// `None` for every definition other than an `uptime-flat` CloudFormation stack.
-pub fn uptime_definition(definition: &Definition) -> Result<Option<UptimeDefinition>> {
-    let uptime = definition.member("kind")? == "cloudformation"
-        && definition.member("scoring")?["kind"] == "uptime-flat";
-    if !uptime {
-        return Ok(None);
-    }
-    Ok(Some(serde_json::from_str(definition)?))
 }
 
 /// Recorded before CreateStack, so an interrupted create can still be cleaned up.

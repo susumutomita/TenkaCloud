@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use futures_util::future::join_all;
 use serde_json::{Value, json};
-use tenkacloud_cloud::{CloudHosting, ConnectParts, stack_catalog};
+use tenkacloud_cloud::{CloudHosting, ConnectParts, stack_offer};
 use tenkacloud_core::api::{ApiRequest, ApiResponse};
 use tenkacloud_core::auth::claimed_tenant;
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
@@ -23,7 +23,7 @@ use tokio::task::{LocalSet, yield_now};
 
 use shared::Shared;
 use stage::simulator::{ACCOUNT, Simulator};
-use stage::{NoProbe, refusal, request, settings, snapshot};
+use stage::{Internet, refusal, request, settings, snapshot};
 use support::{Clock, DUEL, Plugins, duel};
 
 const HELLO: &str = "hello-world";
@@ -72,7 +72,7 @@ impl Service {
             let hosting = CloudHosting::connect(&settings(), &connect).await?;
             let teams = Rc::clone(&parts.store);
             let stacks = hosting.engine(
-                stack_catalog(&[snapshot()], hosting.features())?,
+                stack_offer(&[snapshot()], hosting.features())?.problems,
                 Rc::new(move |job| teams.team(&job.team_id)),
             );
             let engine = CompetitionEngine::new(CompetitionParts {
@@ -86,7 +86,7 @@ impl Service {
             })?;
             Ok(Runtimes {
                 engine: Rc::new(engine),
-                public_probe: Rc::new(NoProbe),
+                public_probe: Rc::new(Internet::default()),
                 account_connection: Some(hosting.account_connection()),
             })
         })

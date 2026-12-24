@@ -15,12 +15,12 @@ use crate::engine::{
     PublishedTarget,
 };
 use crate::error::{ASSUME_ROLE_MESSAGE, Fault, Result, refuse, refuse_as};
-use crate::js::{decode_uri_component, insert_some, length, sha256_hex};
+use crate::js::{decode_uri_component, insert_some, iso, length, sha256_hex};
 use crate::model::{
-    Context, DefinitionKind, Job, JobStatus, Runtime, Team, assert_playing, object, text,
+    Context, DefinitionKind, Job, JobStatus, Runtime, Team, Verdict, assert_playing, object, text,
 };
 use crate::ports::{empty_object, valid_problem_id};
-use crate::score::projected_score;
+use crate::score::{listed, projected_score};
 
 const PROBLEMS: &str = "/portal/me/problems/";
 /// Bytes accepted for one submitted answer.
@@ -240,9 +240,11 @@ impl HostingDomain {
             "/portal/me" => self.team_view(context, identity, None, true).await?,
             // Newest first, like the cloud endpoint.
             "/portal/me/score-events" => {
-                let entries = &context.team.score_events;
-                json!({ "entries": &entries[..entries.len().min(100)] })
+                let entries = context.team.score_events.iter();
+                let entries = entries.filter(|entry| listed(entry)).take(100);
+                json!({ "entries": entries.collect::<Vec<_>>() })
             }
+            "/portal/me/battle-attacks" => battle_attacks(&context, &request.query)?,
             "/portal/me/notifications" => json!({
                 "eventId": context.event.event_id,
                 "items": self.store.notifications(&context.event.event_id)?,
@@ -514,6 +516,46 @@ impl HostingDomain {
         }
         Ok(ApiResponse::ok(json!({ "correct": correct })))
     }
+}
+
+/// The attacks that hurt one of the team's Battles lately, and when it scored again.
+fn battle_attacks(context: &Context, query: &Query) -> Result<Value> {
+    let job_id = query.get("jobId").unwrap_or("");
+    if !valid_identifier(job_id) {
+        bail!(400, "invalid_jobid" => "Specify one valid jobId.");
+    }
+    let minutes = query.get("sinceMin").unwrap_or("30").parse::<i64>().ok();
+    let Some(minutes) = minutes.filter(|minutes| (1..=60).contains(minutes)) else {
+        bail!(400, "invalid_sincemin" => "sinceMin must be from 1 to 60.");
+    };
+    let Some(job) = context.jobs.iter().find(|job| job.job_id == job_id) else {
+        bail!(404, "not_found" => "Deployment not found.");
+    };
+    let since = iso(context.now - minutes * 60_000);
+    // Newest first.
+    let mut recovered = Value::Null;
+    let mut events = Vec::new();
+    for entry in &context.team.score_events {
+        if entry.job_id != job_id || entry.occurred_at < since {
+            continue;
+        }
+        if entry.source == "uptime" && entry.result == Verdict::Ok {
+            recovered = entry.occurred_at.clone().into();
+        } else if !listed(entry) {
+            events.push(json!({
+                "occurredAt": entry.occurred_at,
+                "source": entry.source,
+                "result": "down",
+                "recoveredAt": recovered,
+            }));
+        }
+    }
+    Ok(json!({
+        "jobId": job_id,
+        "problemId": job.problem_id,
+        "sinceMin": minutes,
+        "events": events,
+    }))
 }
 
 /// AWS access and competition networks: capabilities that are checked before and after they are

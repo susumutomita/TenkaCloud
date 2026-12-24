@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use futures_util::future::LocalBoxFuture;
 use serde_json::{Map, Value, json};
+use tenkacloud_battle::BundleLoader;
 use tenkacloud_core::battle::HostPlugin;
 use tenkacloud_core::competition::PluginLoader;
 use tenkacloud_core::error::Result;
@@ -111,7 +112,10 @@ impl HostPlugin for Counting {
 pub struct Plugins;
 
 impl PluginLoader for Plugins {
-    fn load(&self, _definition: &Definition) -> Result<Rc<dyn HostPlugin>> {
+    fn load(&self, definition: &Definition) -> Result<Rc<dyn HostPlugin>> {
+        if definition.member("digest")?.is_string() {
+            return BundleLoader::new().load(definition);
+        }
         Ok(Rc::new(Counting))
     }
 }

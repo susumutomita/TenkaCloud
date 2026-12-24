@@ -10,7 +10,8 @@ use std::rc::Rc;
 
 use http::{HeaderMap, HeaderValue, Method};
 use serde_json::{Value, json};
-use tenkacloud_cloud::{Features, stack_catalog};
+use tenkacloud_battle::pin_shared_plugins;
+use tenkacloud_cloud::{Features, stack_offer};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::front::Head;
 use tenkacloud_core::js::sha256_hex;
@@ -22,7 +23,7 @@ use tokio::task::LocalSet;
 
 use shared::Shared;
 use stage::simulator::{ACCESS_KEY, COMPETITOR, COMPETITOR_ROLE, OPERATOR, REGION, Simulator};
-use stage::{NoProbe, snapshot};
+use stage::{Internet, snapshot};
 use support::{Clock, DUEL, Plugins, duel};
 
 const ADMIN: &str = "https://admin.example";
@@ -62,7 +63,8 @@ fn service(
             amazon: true,
             ..Features::default()
         };
-        catalog.stacks = stack_catalog(&[snapshot()], &everything)?;
+        catalog.stacks = stack_offer(&[snapshot()], &everything)?.problems;
+        pin_shared_plugins(&mut catalog.stacks, &[snapshot()])?;
     }
     let machine = Machine {
         remote: Rc::clone(shared) as _,
@@ -71,7 +73,8 @@ fn service(
     };
     let deployment = serde_json::from_value(deployment)?;
     let plugins = Rc::new(Plugins);
-    Service::new(machine, plugins, Rc::new(NoProbe), deployment, catalog)
+    let probe = Rc::new(Internet::default());
+    Service::new(machine, plugins, probe, deployment, catalog)
 }
 
 fn serving(test: impl AsyncFnOnce(Stage) -> Result<()>) {
@@ -296,6 +299,88 @@ fn each_organization_deploys_with_an_external_id_of_its_own() {
         stage.portal.attend("acme", later).await?;
         assert_eq!(aws.statuses(), ["DELETE_COMPLETE"]);
         assert!(!stacks_in_use(&*stage.shared).await?);
+        Ok(())
+    });
+}
+
+#[test]
+fn teams_of_a_battle_on_aws_meet_in_its_plugin() {
+    serving(async |mut stage| {
+        const MIGRATION: &str = "microservice-migration-battle";
+        let aws = Simulator::amazon(Rc::clone(&stage.clock) as _);
+        let open = |role: &str| service(&stage.shared, &stage.clock, role, Some(&aws));
+        (stage.admin, stage.portal) = (open("admin")?, open("participant")?);
+        let organizer = stage.sign_in("acme").await?;
+        let organize = async |method: &str, target: &str, body: Value| {
+            let reply = stage.organize(&organizer, method, target, body).await;
+            assert!((200..300).contains(&reply.status), "{}", told(&reply));
+            told(&reply)
+        };
+        let accounts = "/api/admin/competitor-accounts";
+        let account = json!({ "awsAccountId": COMPETITOR });
+        let added = organize("POST", accounts, account).await;
+        let trusted = added["externalId"].as_str().expect("id").to_owned();
+        aws.roles
+            .borrow_mut()
+            .insert(COMPETITOR_ROLE.to_owned(), trusted);
+        let verify = format!("{accounts}/{COMPETITOR}/verify");
+        organize("POST", &verify, Value::Null).await;
+
+        let team = |slug: &str| json!({ "internalSlug": slug, "awsAccountId": COMPETITOR });
+        let match_of = |problems: &[&str]| {
+            let problem = |id: &&str| json!({ "problemId": id });
+            json!({
+                "name": "Match", "teams": [team("red"), team("blue")],
+                "problems": problems.iter().map(problem).collect::<Vec<_>>(),
+            })
+        };
+        // The teams of an event meet in one place at most.
+        let both = match_of(&[MIGRATION, DUEL]);
+        let refused = stage
+            .organize(&organizer, "POST", "/api/events", both)
+            .await;
+        assert_eq!(refused.status, 422);
+        let created = organize("POST", "/api/events", match_of(&[MIGRATION])).await;
+        let event = format!("/api/events/{}", created["eventId"].as_str().expect("id"));
+        organize("POST", &format!("{event}/deploy"), Value::Null).await;
+        let later = stage.clock.now() + 600_000;
+        stage.admin.attend("acme", later).await?;
+        let now = json!({ "startNow": true });
+        organize("PATCH", &format!("{event}/schedule"), now).await;
+
+        let mut sessions = Vec::new();
+        for team in created["teams"].as_array().expect("teams") {
+            let key = team["teamLoginKey"].as_str().expect("key");
+            let target = "/api/portal/session";
+            let session = ask(&stage.portal, key, "POST", target, Value::Null).await;
+            let token = told(&session)["token"].as_str().expect("token").to_owned();
+            sessions.push((team["teamId"].clone(), token));
+        }
+        let [(red, own), (_, other)] = &sessions[..] else {
+            panic!("two teams")
+        };
+        let view = ask(&stage.portal, own, "GET", "/api/portal/me", Value::Null).await;
+        let run = told(&view)["problems"][0]["jobId"].take();
+        let register = async |url: &str| {
+            let operation = json!({ "kind": "register", "service": "users", "url": url });
+            let body = json!({ "runId": run, "op": operation });
+            let target = "/api/portal/me/coordination/op";
+            ask(&stage.portal, own, "POST", target, body).await
+        };
+        let refused = register("http://users.red.example").await;
+        assert_eq!(
+            (refused.status, told(&refused)),
+            (422, json!({ "error": "must_be_https" }))
+        );
+        assert_eq!(register("https://users.red.example").await.status, 200);
+        let target = "/api/portal/me/coordination/projection";
+        let shown = told(&ask(&stage.portal, other, "GET", target, Value::Null).await);
+        let routes = &shown["projection"]["directory"][red.as_str().expect("team")];
+        assert_eq!(*routes, json!({ "users": "https://users.red.example" }));
+        // What teams tell each other is no part of the score.
+        let board = "/api/portal/leaderboard";
+        let board = told(&ask(&stage.portal, own, "GET", board, Value::Null).await);
+        assert_eq!(board["entries"][0]["score"], 0);
         Ok(())
     });
 }

@@ -2634,6 +2634,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "tenkacloud-battle",
  "tenkacloud-catalog",
  "tenkacloud-cloud",
  "tenkacloud-core",

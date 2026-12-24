@@ -123,7 +123,7 @@ pub async fn battles_in_use(remote: &dyn Remote) -> Result<Vec<String>> {
            AND json_extract(event.body,'$[1].status')<>'ARCHIVED'
            AND instr(event.body,json_extract(pinned.body,'$[0]'))
          WHERE pinned.name='host_definitions'
-           AND json_extract(pinned.body,'$[1].kind')='coordination' ORDER BY id",
+           AND json_type(pinned.body,'$[1].digest') IS NOT NULL ORDER BY id",
         &[],
     );
     let answer = remote.batch(vec![used]).await?;

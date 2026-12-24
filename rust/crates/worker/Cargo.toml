@@ -37,6 +37,7 @@ wasm-bindgen-futures = "0.4"
 [dev-dependencies]
 getrandom.workspace = true
 tempfile.workspace = true
+tenkacloud-battle.workspace = true
 tenkacloud-catalog.workspace = true
 tenkacloud-files.workspace = true
 tenkacloud-sqlite.workspace = true

@@ -22,13 +22,14 @@ use tenkacloud_core::model::{
 use tenkacloud_core::object;
 use tenkacloud_core::pinned::Definition;
 use tenkacloud_core::platform::{Platform, random_below};
+use tenkacloud_core::presentation::Hint;
 use tenkacloud_core::score::{project, projected_score};
 
 use crate::aws::{CloudFormation, CredentialsProvider, Guard, NewStack, Stack};
 use crate::battle::SimulatorBattle;
 use crate::bootstrap::SIMULATOR_ACCOUNT;
 use crate::connection::{CloudHosting, Connection, select};
-use crate::definition::{Features, Scoring, StackDefinition, is_battle, supported};
+use crate::definition::{Features, Flag, Scoring, StackDefinition, is_battle, supported};
 use crate::disruption::{RoutedDisruptions, SsmDisruptions};
 use crate::logs::{Cursor, LogView, page};
 use crate::participant::Access;
@@ -196,16 +197,12 @@ impl StackClient {
 
 /// Which required output a finished stack did not return.
 fn missing_output<'a>(definition: &'a StackDefinition, unit: &StackUnit) -> Option<&'a str> {
-    let present = |key: &str| unit.output(key).is_some_and(|value| !value.is_empty());
-    match definition.flag_key() {
-        Some(key) => {
-            let flag = unit.output(key).is_some_and(|flag| !trim(flag).is_empty());
-            (!flag).then_some(key)
-        }
-        None => ["Ec2HostHint", "InstanceId"]
-            .into_iter()
-            .find(|key| !present(key)),
-    }
+    let present = |key: &str| {
+        unit.output(key)
+            .is_some_and(|value| !trim(value).is_empty())
+    };
+    let mut required = definition.required_outputs().into_iter();
+    required.find(|key| !present(key))
 }
 
 fn no_logs() -> Value {
@@ -218,6 +215,79 @@ fn revealed_at<'a>(events: &[&'a ScoreEvent], hint: &str) -> Option<&'a str> {
     let reveal = oldest_first
         .find(|event| event.source == "hint" && event.hint_id.as_deref() == Some(hint))?;
     Some(&reveal.occurred_at)
+}
+
+/// Whether the team found this answer.
+fn found(events: &[&ScoreEvent], flag: &str) -> bool {
+    events.iter().any(|event| {
+        event.source == "flag"
+            && event.result == Verdict::Ok
+            && event.flag_id.as_deref() == Some(flag)
+    })
+}
+
+/// What participants see of the rules, and of their own progress by them.
+fn scoring_view(definition: &StackDefinition, events: &[&ScoreEvent]) -> Value {
+    let hints = |hints: &[Hint]| -> Value {
+        let views = hints.iter();
+        let views = views.map(|hint| hint.view(revealed_at(events, &hint.id)));
+        views.collect()
+    };
+    let (mut view, hint_reveal) = match &definition.scoring {
+        Scoring::Flag {
+            points,
+            hints: every,
+            hint_reveal,
+            ..
+        } => {
+            let view = object!({
+                "kind": "flag",
+                "points": points,
+                "flagSubmitted": events.iter().any(|event| event.is_solve()),
+                "hints": hints(every),
+            });
+            (view, hint_reveal.clone())
+        }
+        Scoring::MultiFlag { flags, hint_reveal } => {
+            let flag = |flag: &Flag| {
+                let mut view = object!({
+                    "id": flag.id,
+                    "label": flag.label,
+                    "points": flag.points,
+                    "solved": found(events, &flag.id),
+                });
+                if !flag.hints.is_empty() {
+                    view.insert("hints".into(), hints(&flag.hints));
+                }
+                Value::Object(view)
+            };
+            let points = flags.iter().map(|flag| flag.points.0).sum();
+            let view = object!({
+                "kind": "multi-flag",
+                "points": Num(points),
+                "flags": flags.iter().map(flag).collect::<Vec<_>>(),
+            });
+            (view, hint_reveal.clone())
+        }
+        Scoring::UptimeFlat(flat) => {
+            let points = flat.points_per_success;
+            let view = object!({ "kind": "uptime-flat", "pointsPerSuccess": points });
+            (view, None)
+        }
+        Scoring::UptimeMulti(multi) => {
+            let points = multi.points_all_ok;
+            let view = object!({ "kind": "uptime-multi", "pointsAllOk": points });
+            (view, None)
+        }
+        Scoring::PhasedPolling(phased) => {
+            let points = phased.platform_rules.values().map(|rule| rule.points.0);
+            let best = Num(points.fold(0.0, f64::max));
+            let view = object!({ "kind": "phased-polling", "pointsPerSuccess": best });
+            (view, None)
+        }
+    };
+    insert_some(&mut view, "hintReveal", hint_reveal);
+    Value::Object(view)
 }
 
 /// The team after one action. Other runtimes' snapshot and points are kept as they are.
@@ -240,6 +310,19 @@ fn outcome(
         completed_problems: team.completed_problems + solved,
         score_events,
     })
+}
+
+/// What one submission is judged by.
+struct Answer<'a> {
+    /// The stack output that holds the right one.
+    key: Option<&'a str>,
+    points: Num,
+    penalty: Num,
+    accepted: bool,
+    /// Its name, where the problem asks for several.
+    flag: Option<&'a str>,
+    /// No other answer of the problem is missing.
+    last: bool,
 }
 
 /// A team's running stack of one problem, and its score events so far.
@@ -352,7 +435,7 @@ impl CloudFormationEngine {
             return Ok(None);
         };
         let definition = StackDefinition::parse(&job.definition)?;
-        let probed = definition.flag_key().is_none() && is_battle(&definition.problem_id);
+        let probed = definition.answer_keys().is_empty() && is_battle(&definition.problem_id);
         Ok(probed.then(|| Rc::clone(battle)))
     }
 
@@ -375,6 +458,8 @@ impl CloudFormationEngine {
             "instructions".into(),
             definition.instructions.clone().into(),
         );
+        // Who may read it already is decided where every runtime's view is cut for its reader.
+        insert_some(&mut view, "writeup", definition.writeup.clone());
         if let Some(english) = &definition.english {
             view.insert("i18n".into(), json!({ "en": english }));
         }
@@ -395,30 +480,7 @@ impl CloudFormationEngine {
         let score = project(&[definition.policy()], &own)?.total;
         view.insert("score".into(), Num(score).into());
         insert_some(&mut view, "lastResult", solved.then_some("ok"));
-        let scoring = match &definition.scoring {
-            Scoring::Flag {
-                points,
-                hints,
-                hint_reveal,
-                ..
-            } => {
-                let hints = hints
-                    .iter()
-                    .map(|hint| hint.view(revealed_at(&events, &hint.id)));
-                let mut scoring = object!({
-                    "kind": "flag",
-                    "points": points,
-                    "flagSubmitted": solved,
-                    "hints": hints.collect::<Vec<_>>(),
-                });
-                insert_some(&mut scoring, "hintReveal", hint_reveal.clone());
-                Value::Object(scoring)
-            }
-            Scoring::UptimeFlat { points_per_success } => {
-                json!({ "kind": "uptime-flat", "pointsPerSuccess": points_per_success })
-            }
-        };
-        view.insert("scoring".into(), scoring);
+        view.insert("scoring".into(), scoring_view(&definition, &events));
         Ok(view)
     }
 }
@@ -453,9 +515,9 @@ fn visible_outputs(
     simulated: bool,
 ) -> Map<String, Value> {
     let outputs = unit.and_then(|unit| unit.outputs).unwrap_or_default();
-    let flag = definition.flag_key();
+    let answers = definition.answer_keys();
     let visible = |key: &String| {
-        Some(key.as_str()) != flag
+        !answers.contains(&key.as_str())
             && !private_output_key(key)
             && !(simulated && key.ends_with("ConsoleUrl"))
     };
@@ -561,13 +623,12 @@ impl RuntimeEngine for CloudFormationEngine {
         stack.unit.outputs = Some(outputs.map(|(key, value)| (key, value.into())).collect());
         stack.unit.stack_id = stack.unit.stack_id.or(settled.id);
         retain(Some(serde_json::to_string(&stack.unit)?))?;
-        match (
-            missing_output(&definition, &stack.unit),
-            definition.flag_key(),
-        ) {
-            (None, _) => Ok(()),
-            (Some(key), Some(_)) => fail!("Stack {name} has no {key} flag output."),
-            _ => fail!("The uptime stack did not return its EC2 host and instance outputs."),
+        match missing_output(&definition, &stack.unit) {
+            None => Ok(()),
+            Some(key) if definition.answer_keys().contains(&key) => {
+                fail!("Stack {name} has no {key} flag output.")
+            }
+            Some(_) => fail!("The uptime stack did not return its EC2 host and instance outputs."),
         }
     }
 
@@ -580,13 +641,12 @@ impl RuntimeEngine for CloudFormationEngine {
             fail!("Stack {name} is {}.", status.as_deref().unwrap_or("gone"));
         }
         let definition = StackDefinition::parse(&job.definition)?;
-        match (
-            missing_output(&definition, &stack.unit),
-            definition.flag_key(),
-        ) {
-            (None, _) => Ok(()),
-            (Some(key), Some(_)) => fail!("Stack {name} has no retained {key} flag output."),
-            _ => fail!("The uptime stack has no retained EC2 host and instance outputs."),
+        match missing_output(&definition, &stack.unit) {
+            None => Ok(()),
+            Some(key) if definition.answer_keys().contains(&key) => {
+                fail!("Stack {name} has no retained {key} flag output.")
+            }
+            Some(_) => fail!("The uptime stack has no retained EC2 host and instance outputs."),
         }
     }
 
@@ -664,38 +724,67 @@ impl RuntimeEngine for CloudFormationEngine {
     /// Scored against the flag output retained at deploy time; nothing is read from the stack.
     async fn submit(&self, context: &Context, body: &Map<String, Value>) -> Result<EngineResult> {
         let deployed = Deployed::of(context, &argument(body, "problemId"))?;
-        let Scoring::Flag {
-            points,
-            wrong_answer_penalty,
-            ..
-        } = &deployed.definition.scoring
-        else {
-            bail!(409, "not_flag_problem" => "This Battle scores through its registered endpoints.")
+        let events = &deployed.events;
+        let answer = match &deployed.definition.scoring {
+            Scoring::Flag {
+                points,
+                wrong_answer_penalty,
+                ..
+            } => Answer {
+                key: deployed.definition.answer_keys().first().copied(),
+                points: *points,
+                penalty: *wrong_answer_penalty,
+                accepted: events.iter().any(|event| event.is_solve()),
+                flag: None,
+                last: true,
+            },
+            Scoring::MultiFlag { flags, .. } => {
+                let asked = body.get("flagId").and_then(Value::as_str);
+                let Some(flag) = flags.iter().find(|flag| Some(flag.id.as_str()) == asked) else {
+                    bail!(404, "unknown_flag" => "This problem has no such answer to submit.")
+                };
+                let mut others = flags.iter().filter(|each| each.id != flag.id);
+                Answer {
+                    key: Some(&flag.flag_output_key),
+                    points: flag.points,
+                    penalty: flag.wrong_answer_penalty,
+                    accepted: found(events, &flag.id),
+                    flag: Some(&flag.id),
+                    last: others.all(|each| found(events, &each.id)),
+                }
+            }
+            _ => {
+                bail!(409, "not_flag_problem" => "This Battle scores through its registered endpoints.")
+            }
         };
-        if deployed.events.iter().any(|event| event.is_solve()) {
+        if answer.accepted {
             return outcome(context, object!({ "kind": "already_scored" }), None);
         }
         let unit = deployed.job.unit.is_some();
         let unit = unit.then(|| StackUnit::of(deployed.job)).transpose()?;
         let expected = unit
             .as_ref()
-            .and_then(|unit| unit.output(deployed.definition.flag_key()?))
+            .and_then(|unit| unit.output(answer.key?))
             .filter(|flag| !trim(flag).is_empty());
         let Some(expected) = expected else {
             bail!(409, "not_deployed" => "This team's stack has no flag output yet. Ask the organizer to redeploy it.")
         };
         let digest = |flag: &str| sha256_hex(trim(flag));
         if same_digest(&digest(&argument(body, "flag")), &digest(expected)) {
-            let event = deployed.record("flag", points.0, Verdict::Ok);
-            let body = object!({ "kind": "ok", "scoreDelta": event.points });
+            let mut event = deployed.record("flag", answer.points.0, Verdict::Ok);
+            event.flag_id = answer.flag.map(str::to_owned);
+            event.partial = !answer.last;
+            let mut body = object!({ "kind": "ok", "scoreDelta": event.points });
+            insert_some(&mut body, "flagId", answer.flag);
             return outcome(context, body, Some(event));
         }
-        let event = deployed.deduct("flag-wrong", *wrong_answer_penalty, Verdict::Wrong);
+        let mut event = deployed.deduct("flag-wrong", answer.penalty, Verdict::Wrong);
+        event.flag_id = answer.flag.map(str::to_owned);
         let wrong = |event: &&&ScoreEvent| event.source == "flag-wrong";
         let body = object!({
             "kind": "wrong",
             "scoreDelta": event.points,
-            "wrongCount": deployed.events.iter().filter(wrong).count() + 1,
+            "wrongCount": events.iter().filter(wrong).count() + 1,
         });
         outcome(context, body, Some(event))
     }
@@ -707,10 +796,11 @@ impl RuntimeEngine for CloudFormationEngine {
         hint_id: &str,
     ) -> Result<EngineResult> {
         let deployed = Deployed::of(context, problem_id)?;
-        let Scoring::Flag { hints, .. } = &deployed.definition.scoring else {
+        if deployed.definition.answer_keys().is_empty() {
             bail!(404, "unknown_hint" => "This Battle has no hints.")
-        };
-        let Some(hint) = hints.iter().find(|hint| hint.id == hint_id) else {
+        }
+        let hints = deployed.definition.hints();
+        let Some(hint) = hints.into_iter().find(|hint| hint.id == hint_id) else {
             bail!(404, "unknown_hint" => "This problem has no such hint.")
         };
         let body = |kind: &str, penalty: Num, at: &str| {
@@ -725,6 +815,7 @@ impl RuntimeEngine for CloudFormationEngine {
         }
         let mut event = deployed.deduct("hint", hint.penalty, Verdict::Ok);
         event.hint_id = Some(hint.id.clone());
+        event.flag_id = deployed.definition.flag_of(&hint.id).map(str::to_owned);
         let body = body("ok", hint.penalty, &event.occurred_at);
         outcome(context, body, Some(event))
     }

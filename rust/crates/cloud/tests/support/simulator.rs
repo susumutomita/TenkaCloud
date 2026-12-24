@@ -137,6 +137,16 @@ fn json_answer(status: u16, body: &Value) -> Response {
     Response::new(status, body.to_string())
 }
 
+pub const WP2SHELL_FLAGS: [&str; 7] = [
+    "TimelineIocsFlag",
+    "WafContainmentFlag",
+    "PatchedWorkloadFlag",
+    "PersistenceRemovalFlag",
+    "CredentialRotationFlag",
+    "EvidencePreservationFlag",
+    "UptimeLegitTrafficFlag",
+];
+
 impl Simulator {
     pub fn new(platform: Rc<dyn Platform>) -> Rc<Self> {
         Rc::new(Self::of(platform, false))
@@ -270,6 +280,26 @@ impl Simulator {
             output("ApiUrl", String::new());
             output("Ec2HostHint", host_hint(index));
             output("InstanceId", format!("i-{index:017}"));
+            return outputs;
+        }
+        // The outputs that the templates of these problems have.
+        if name.starts_with("tc-security-battle-royale") || name.starts_with("tc-stackstack") {
+            for empty in ["FrontendUrl", "ApiUrl", "RegisteredUrl"] {
+                output(empty, String::new());
+            }
+            output("Ec2HostHint", host_hint(index));
+            output("InstanceId", format!("i-{index:017}"));
+            return outputs;
+        }
+        if name.starts_with("tc-microservice") {
+            output("BaseUrl", String::new());
+            return outputs;
+        }
+        if name.starts_with("tc-wp2shell") {
+            for key in WP2SHELL_FLAGS {
+                output(key, format!("TC{{{key}-{name}}}"));
+            }
+            output("BriefingParameterName", format!("/{name}/briefing"));
             return outputs;
         }
         let lambda = name.contains("lambda-settings-viewer");
