@@ -759,6 +759,10 @@
       "title": "Keep It Cold (Japanese)",
       "description": "Investigate a temperature spike and save the sushi restaurant’s ingredients."
     },
+    "trace-lab": {
+      "title": "Trace Lab",
+      "description": "Based on a real theft: follow stolen funds through fictional transactions, code and logs."
+    },
     "page_title": "Problems",
     "page_description": "Find problems to play in your browser and exercises to put into practice.",
     "competition_title": "Hands-on problems",
