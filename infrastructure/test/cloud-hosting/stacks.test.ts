@@ -1,10 +1,20 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { downloadCatalog } from "../../../scripts/problem-pack/downloaded-catalog.js";
 import { CLOUD_COMPOSITION, composeCloudHosting } from "../../lib/cloud-hosting/compose.js";
+import { downloadedCloudCatalog } from "../../lib/cloud-hosting/downloaded-catalog.js";
 import { cloudDeploymentTarget } from "../../lib/cloud-hosting/regions.js";
 import { mcpConfigFixture } from "../problem-deploy/mcp-oauth-fixture.js";
 import { deployedRuntimeConfig } from "./deployed-runtime-config.js";
@@ -73,6 +83,56 @@ function fixture(index = 0) {
 }
 
 describe("restored single-installation cloud composition", () => {
+  // `make deploy` stopped here for every downloaded catalog: a 64-character digest and a
+  // 40-character commit do not fit in the prefix that CDK records as an S3 tag key.
+  it("uploads a downloaded catalog to the exact keys its problems are deployed from", () => {
+    const root = mkdtempSync(join(directory, "catalog-"));
+    downloadCatalog(
+      root,
+      {
+        schemaVersion: 1,
+        sources: [{ url: "https://example.invalid/pack.git", ref: "a".repeat(40) }],
+      },
+      {
+        fetcher: ({ destinationDir }) =>
+          cpSync(
+            resolve(
+              import.meta.dirname,
+              "../../../scripts/problem-pack/test/fixtures/sample-aws-flag",
+            ),
+            destinationDir,
+            { recursive: true },
+          ),
+      },
+    );
+    const { bundle, packAssets } = downloadedCloudCatalog(root);
+    const problemsCatalog = bundle.catalog as Record<string, string>;
+    const outdir = join(directory, "downloaded-catalog");
+    const app = new App({ outdir, context: { "aws:cdk:bundling-stacks": [] } });
+    const { backend } = composeCloudHosting(app, target, {
+      sourceBucketName: "synthetic-source-bucket",
+      sourceObjectKey: "source.zip",
+      problemsCatalog,
+      packAssets,
+      skipCoreArtifacts: true,
+      problemsScoring: {},
+      problemsEndpoints: {},
+      deployViaLambda: true,
+    });
+    app.synth();
+    const [upload] = Object.entries(
+      Template.fromStack(backend).findResources("Custom::CDKBucketDeployment"),
+    ).filter(([id]) => id.startsWith("PackArtifacts"));
+    const properties = upload?.[1].Properties;
+    expect(properties).toMatchObject({ Prune: false });
+    expect(properties).not.toHaveProperty("DestinationBucketKeyPrefix");
+    const asset = String(properties.SourceObjectKeys[0]).replace(/\.zip$/u, "");
+    const problems = Object.values(problemsCatalog);
+    expect(problems).toHaveLength(1);
+    for (const problem of problems)
+      expect(existsSync(join(outdir, `asset.${asset}`, problem, "template.yaml"))).toBe(true);
+  });
+
   it("wires opt-in OAuth to the participant Lambda on both durable backends without creating another pool", () => {
     for (const backendKind of ["dynamodb", "turso"]) {
       const config = mcpConfigFixture();

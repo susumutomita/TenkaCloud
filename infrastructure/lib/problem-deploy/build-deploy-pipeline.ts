@@ -113,6 +113,49 @@ function packAssetConstructId(asset: PackAsset): string {
   return `${normalize(asset.packId)}-${normalize(asset.version)}`;
 }
 
+function uploadPackArtifacts(
+  scope: Construct,
+  sourceBucket: IBucket,
+  packAssets: readonly PackAsset[],
+): void {
+  // Issue #2462: materialize each active pack's immutable snapshot problems root NEXT TO the core
+  // tree, under `pack-problems/<packId>/<version>/`. `packAssets[].problemsRootAbs` is the pack's
+  // problems root, so its `<category>/<id>/{template.yaml,metadata.json}` children land at
+  // `pack-problems/<packId>/<version>/<category>/<id>/…` — byte-for-byte the directory keys the
+  // catalog emits (`buildPackProblemDirectory`) and the resolver reads (create-stack.ts). Empty /
+  // undefined (default core-only, and SaaS pooled which is #2459) adds no resource = byte-identical.
+  //
+  // Known scope limits (this slice is Lite `make deploy` only):
+  //   - Scoring/endpoints/phases/visibility/runtimes/disruptions/writeups projections ARE now
+  //     composed into the effective bundle (`catalog-source.ts` `SnapshotCatalogSource`, #2463) —
+  //     a pack is no longer catalog + deploy body only.
+  //   - The store's bytes DO travel in the CodeBuild deploy path's `source.zip` since #2505
+  //     (`scripts/package-source-bundle.sh`), but nothing on the SaaS/CodeBuild synth path
+  //     consumes them (`bin/infrastructure.ts` passes no catalog source), and a SaaS synth with
+  //     any pack activation present now fails loud instead of silently ignoring them
+  //     (`saas-pack-guard.ts`, #2459). Pack problems remain Lambda-path (`deployViaLambda`) only,
+  //     which is why the only call is inside the `deployViaLambda` branch.
+  //
+  // prune:false is MANDATORY for the same reason as the core deployment below (the source bucket
+  // also holds source.zip + the core `problems/` tree). Each pack targets a DISTINCT key prefix, so
+  // packs never clobber the core tree or each other.
+  for (const asset of packAssets) {
+    new BucketDeployment(scope, `PackArtifacts-${packAssetConstructId(asset)}`, {
+      logGroup: deploymentLogGroup(scope, `PackArtifactsLogs-${packAssetConstructId(asset)}`),
+      sources: [
+        Source.asset(asset.uploadRootAbs ?? asset.problemsRootAbs, { exclude: ["node_modules"] }),
+      ],
+      destinationBucket: sourceBucket,
+      // An upload root already contains the key prefix, which would exceed CDK's limit here.
+      ...(asset.uploadRootAbs
+        ? {}
+        : { destinationKeyPrefix: `pack-problems/${asset.packId}/${asset.version}` }),
+      prune: false,
+      memoryLimit: 256,
+    });
+  }
+}
+
 export function buildDeployPipeline(
   scope: Construct,
   args: BuildDeployPipelineArgs,
@@ -185,37 +228,7 @@ export function buildDeployPipeline(
         memoryLimit: 256,
       });
 
-    // Issue #2462: materialize each active pack's immutable snapshot problems root NEXT TO the core
-    // tree, under `pack-problems/<packId>/<version>/`. `packAssets[].problemsRootAbs` is the pack's
-    // problems root, so its `<category>/<id>/{template.yaml,metadata.json}` children land at
-    // `pack-problems/<packId>/<version>/<category>/<id>/…` — byte-for-byte the directory keys the
-    // catalog emits (`buildPackProblemDirectory`) and the resolver reads (create-stack.ts). Empty /
-    // undefined (default core-only, and SaaS pooled which is #2459) adds no resource = byte-identical.
-    //
-    // Known scope limits (this slice is Lite `make deploy` only):
-    //   - Scoring/endpoints/phases/visibility/runtimes/disruptions/writeups projections ARE now
-    //     composed into the effective bundle (`catalog-source.ts` `SnapshotCatalogSource`, #2463) —
-    //     a pack is no longer catalog + deploy body only.
-    //   - The store's bytes DO travel in the CodeBuild deploy path's `source.zip` since #2505
-    //     (`scripts/package-source-bundle.sh`), but nothing on the SaaS/CodeBuild synth path
-    //     consumes them (`bin/infrastructure.ts` passes no catalog source), and a SaaS synth with
-    //     any pack activation present now fails loud instead of silently ignoring them
-    //     (`saas-pack-guard.ts`, #2459). Pack problems remain Lambda-path (`deployViaLambda`) only,
-    //     which is why this loop lives inside the `deployViaLambda` branch.
-    //
-    // prune:false is MANDATORY for the same reason as the core deployment above (the source bucket
-    // also holds source.zip + the core `problems/` tree). Each pack targets a DISTINCT key prefix, so
-    // packs never clobber the core tree or each other.
-    for (const asset of args.packAssets ?? []) {
-      new BucketDeployment(scope, `PackArtifacts-${packAssetConstructId(asset)}`, {
-        logGroup: deploymentLogGroup(scope, `PackArtifactsLogs-${packAssetConstructId(asset)}`),
-        sources: [Source.asset(asset.problemsRootAbs, { exclude: ["node_modules"] })],
-        destinationBucket: sourceBucket,
-        destinationKeyPrefix: `pack-problems/${asset.packId}/${asset.version}`,
-        prune: false,
-        memoryLimit: 256,
-      });
-    }
+    uploadPackArtifacts(scope, sourceBucket, args.packAssets ?? []);
   }
 
   const pureSqlBackend = args.controlDataBackend === "turso";
