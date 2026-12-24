@@ -176,6 +176,14 @@ pub struct Options {
     pub simulator: SimulatorChoice,
 }
 
+/// Where the state of the selected host lives.
+pub(crate) fn data_directory(arguments: &Arguments, home: &Path) -> Result<PathBuf> {
+    match arguments.value("data") {
+        Some(data) => absolute(data),
+        None => Ok(home.join("host")),
+    }
+}
+
 pub type Environment<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 fn absolute(path: &str) -> Result<PathBuf> {
@@ -655,10 +663,7 @@ impl Options {
         let maximum_memory = 1024 * 1024;
         Ok(Self {
             help: arguments.flag("help"),
-            data_directory: match arguments.value("data") {
-                Some(data) => absolute(data)?,
-                None => home.join("host"),
-            },
+            data_directory: data_directory(arguments, home)?,
             catalog: arguments.value("catalog").map(absolute).transpose()?,
             submission_catalog: arguments
                 .value("submission-catalog")

@@ -371,20 +371,7 @@ impl NetworkState for NetworkLedger {
         self.store.all_jobs()
     }
     fn retain(&self, updates: &[NetworkRetention]) -> Result<()> {
-        self.store.transaction(|| {
-            for update in updates {
-                let mut job = self.store.job(&update.job_id)?;
-                job.unit = Some(update.unit.clone());
-                if let Some(status) = update.status {
-                    job.status = status;
-                }
-                if update.error.is_some() {
-                    job.error.clone_from(&update.error);
-                }
-                self.store.put_job(&job)?;
-            }
-            Ok(())
-        })?;
+        self.store.retain_networks(updates)?;
         let mut retentions = self.retentions.borrow_mut();
         for update in updates
             .iter()

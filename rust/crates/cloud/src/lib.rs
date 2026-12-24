@@ -32,4 +32,5 @@ pub use probe::PublicProbe;
 pub use release::{Installer, ReleaseLimits};
 pub use session::Session;
 pub use settings::{SimulatorSettings, SimulatorToken, load_connections};
+pub use sigv4::{Credentials, sign};
 pub use stop::{Stop, Stopping};

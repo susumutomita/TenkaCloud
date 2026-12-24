@@ -16,10 +16,10 @@ use tenkacloud_files::{
     Unreadable, create_new, io_fault, lstat, owned, private_directory, read_private, resolve,
 };
 
-const OWNER_FILE: &str = ".tenkacloud-runtime-owner";
-const SECRET_FILE: &str = "problem-secrets.key";
+pub(crate) const OWNER_FILE: &str = ".tenkacloud-runtime-owner";
+pub(crate) const SECRET_FILE: &str = "problem-secrets.key";
 
-fn owner(job_id: &str) -> String {
+pub(crate) fn owner(job_id: &str) -> String {
     format!("tenkacloud-runtime-v1:{job_id}\n")
 }
 

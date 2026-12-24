@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use crate::db::{Row, SqlDatabase, SqlValue, integer, text};
+use crate::engine::NetworkRetention;
 use crate::error::{Fault, Result, refuse};
 use crate::js::{same_digest, sha256_hex};
 use crate::model::{
@@ -456,6 +457,23 @@ impl HostStore {
 
     pub fn all_jobs(&self) -> Result<Vec<Job>> {
         self.bodies("SELECT body FROM host_jobs ORDER BY rowid", &[])
+    }
+    /// What a network adapter learned about environments, all or nothing.
+    pub fn retain_networks(&self, updates: &[NetworkRetention]) -> Result<()> {
+        self.transaction(|| {
+            for update in updates {
+                let mut job = self.job(&update.job_id)?;
+                job.unit = Some(update.unit.clone());
+                if let Some(status) = update.status {
+                    job.status = status;
+                }
+                if update.error.is_some() {
+                    job.error.clone_from(&update.error);
+                }
+                self.put_job(&job)?;
+            }
+            Ok(())
+        })
     }
     pub fn event_jobs(&self, event_id: &str) -> Result<Vec<Job>> {
         self.bodies(

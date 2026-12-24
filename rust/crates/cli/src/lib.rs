@@ -3,6 +3,7 @@
 
 pub mod application;
 pub mod assets;
+pub mod clear;
 pub mod command;
 pub mod http;
 pub mod local;

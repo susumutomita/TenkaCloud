@@ -64,6 +64,33 @@ jobs:
           cargo clippy --workspace --all-targets --locked
           cargo test --workspace --locked
 
+  # The single executable that operators run, with its interfaces and the offline fixture catalog.
+  # The acceptance command holds a competition on it: no Git, Node, Bun or Rust is used by the host.
+  executable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/bun-install
+      - name: Prepare offline platform catalog fixtures
+        run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
+      - name: Build the executable
+        run: make tenkacloud
+      - name: Hold a Battle on the executable
+        run: make tenkacloud-acceptance
+      # Needs GitHub Releases and Docker Hub, so an outage there must not block a merge.
+      - name: Rehearse with the released Simulator and Docker
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: make tenkacloud-acceptance ARGS="--managed-simulator --docker"
+
   # Cheap contract gates: dependency lifecycle audit, dead code,
   # prose, formatting, and the repo-root script tests. Together ~25s, so they share one leg.
   gates:
@@ -313,7 +340,7 @@ jobs:
 
   # Stable required check: fail when any surviving gate fails or is skipped.
   ci:
-    needs: [gates, rust, lint-ts, typecheck, build, coverage, source-bundle, actions-lock]
+    needs: [gates, rust, executable, lint-ts, typecheck, build, coverage, source-bundle, actions-lock]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -323,6 +350,7 @@ jobs:
           for entry in \
             "gates:${{ needs.gates.result }}" \
             "rust:${{ needs.rust.result }}" \
+            "executable:${{ needs.executable.result }}" \
             "lint-ts:${{ needs.lint-ts.result }}" \
             "typecheck:${{ needs.typecheck.result }}" \
             "build:${{ needs.build.result }}" \

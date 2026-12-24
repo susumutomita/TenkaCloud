@@ -14,6 +14,7 @@ mod policy;
 mod ports;
 mod problem;
 mod relay;
+mod remains;
 mod runtime_directory;
 mod terminal;
 #[cfg(test)]
@@ -25,6 +26,7 @@ mod workbench;
 pub use compose::DockerCli;
 pub use definition::docker_catalog;
 pub use engine::{DockerHosting, DockerHostingEngine};
+pub use remains::{RuntimeDirectory, runtime_directories};
 
 /// A fixed pattern, exercised by the tests of the module that declares it.
 #[expect(clippy::expect_used, reason = "every caller passes a constant")]

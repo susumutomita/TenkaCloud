@@ -12,6 +12,7 @@ use tokio::task::LocalSet;
 
 use crate::application::{self, Installation};
 use crate::assets::Assets;
+use crate::clear::{self, ClearOptions};
 use crate::local::{self, KeyDisplay};
 use crate::mcp;
 use crate::options::Options;
@@ -131,6 +132,18 @@ fn run(arguments: &[String]) -> Result<()> {
                 ));
                 Ok(())
             });
+        }
+        "clear" => {
+            let options = ClearOptions::parse(rest, &home()?)?;
+            if options.help {
+                say(HELP);
+                return Ok(());
+            }
+            return host_locally(local::while_stopped(&options.directory, async |data| {
+                let mut write = |line: String| say(line);
+                let engine = clear::docker_environments;
+                clear::clear_history(data, &options, &mut write, clear::confirm, engine).await
+            }));
         }
         "vpn-seal" => return seal_vpn(rest),
         _ => fail!("Unknown command {command:?}. Run tenkacloud help."),
