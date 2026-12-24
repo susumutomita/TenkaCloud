@@ -12,10 +12,12 @@ describe("legacy redirects", () => {
 
   it("should preserve the destination regardless of a trailing slash on the legacy path", () => {
     expect(resolveRedirect("/docs/")).toBe("/developers/docs/getting-started/");
+    expect(resolveRedirect("/docs///")).toBe("/developers/docs/getting-started/");
   });
 
   it("should return undefined for a path with no redirect rule", () => {
     expect(resolveRedirect("/not-a-legacy-route")).toBeUndefined();
+    expect(resolveRedirect("/")).toBeUndefined();
   });
 
   it("should only redirect to routes the app actually serves (no dead redirects)", () => {
