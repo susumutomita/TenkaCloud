@@ -26,9 +26,7 @@
           "pattern": "^[a-z0-9][a-z0-9-]{0,127}$"
         }
       },
-      "required": [
-        "problem_id"
-      ],
+      "required": ["problem_id"],
       "additionalProperties": false
     },
     "annotations": {
@@ -49,9 +47,7 @@
           "pattern": "^[a-z0-9][a-z0-9-]{0,127}$"
         }
       },
-      "required": [
-        "problem_id"
-      ],
+      "required": ["problem_id"],
       "additionalProperties": false
     },
     "annotations": {
@@ -72,9 +68,7 @@
           "pattern": "^[a-z0-9][a-z0-9-]{0,127}$"
         }
       },
-      "required": [
-        "problem_id"
-      ],
+      "required": ["problem_id"],
       "additionalProperties": false
     },
     "annotations": {
@@ -102,11 +96,7 @@
           "pattern": "^[A-Za-z0-9_-]{8,128}$"
         }
       },
-      "required": [
-        "problem_id",
-        "flag",
-        "idempotency_key"
-      ],
+      "required": ["problem_id", "flag", "idempotency_key"],
       "additionalProperties": false
     },
     "annotations": {
@@ -157,9 +147,7 @@
           "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
         }
       },
-      "required": [
-        "job_id"
-      ],
+      "required": ["job_id"],
       "additionalProperties": false
     },
     "annotations": {
@@ -180,9 +168,7 @@
           "pattern": "^[a-z0-9][a-z0-9-]{0,127}$"
         }
       },
-      "required": [
-        "problem_id"
-      ],
+      "required": ["problem_id"],
       "additionalProperties": false
     },
     "annotations": {
@@ -212,11 +198,7 @@
           "format": "uri"
         }
       },
-      "required": [
-        "problem_id",
-        "slot",
-        "url"
-      ],
+      "required": ["problem_id", "slot", "url"],
       "additionalProperties": false
     },
     "annotations": {

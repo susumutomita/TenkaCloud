@@ -250,10 +250,16 @@ impl Connection {
                 }
             }
         };
+        let stalled = async {
+            // A session that ended drops its sender, but its last frames still have to go out.
+            if self.stalling.wait_for(|stalled| *stalled).await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        };
         tokio::select! {
             () = write => {}
             () = read => {}
-            _ = self.stalling.wait_for(|stalled| *stalled) => {}
+            () = stalled => {}
             _ = self.closing.wait_for(|closing| *closing) => {}
         }
         if let Some(session) = session {

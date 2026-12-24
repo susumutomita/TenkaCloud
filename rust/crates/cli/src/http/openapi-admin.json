@@ -112,9 +112,7 @@
                     "uniqueItems": true
                   }
                 },
-                "required": [
-                  "requestIds"
-                ]
+                "required": ["requestIds"]
               }
             }
           }
@@ -222,9 +220,7 @@
                     "writeOnly": true
                   }
                 },
-                "required": [
-                  "key"
-                ]
+                "required": ["key"]
               }
             }
           }
@@ -352,9 +348,7 @@
                   },
                   "scoringAuthority": {
                     "type": "string",
-                    "enum": [
-                      "ctfd"
-                    ],
+                    "enum": ["ctfd"],
                     "description": "Optional, fixed at creation. Omission uses native host scoring. CTFd requires single-verdict Docker exercises."
                   },
                   "divisions": {
@@ -369,10 +363,7 @@
                         "maxLength": 120
                       }
                     },
-                    "required": [
-                      "agentModel",
-                      "agentBudget"
-                    ],
+                    "required": ["agentModel", "agentBudget"],
                     "description": "Optional, fixed at creation. Splits the event into a human, a pair and an ai division; every team then needs teams[].division. Accepts only problems whose host/catalog item has supportsDivisions:true. Model and budget are the organizer's notes shown to every team; the host does not enforce them."
                   },
                   "teams": {
@@ -382,11 +373,7 @@
                       "properties": {
                         "division": {
                           "type": "string",
-                          "enum": [
-                            "human",
-                            "pair",
-                            "ai"
-                          ]
+                          "enum": ["human", "pair", "ai"]
                         },
                         "internalSlug": {
                           "type": "string",
@@ -394,9 +381,7 @@
                           "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$"
                         }
                       },
-                      "required": [
-                        "internalSlug"
-                      ]
+                      "required": ["internalSlug"]
                     },
                     "minItems": 1,
                     "maxItems": 40
@@ -410,18 +395,12 @@
                           "type": "string"
                         }
                       },
-                      "required": [
-                        "problemId"
-                      ]
+                      "required": ["problemId"]
                     },
                     "minItems": 1
                   }
                 },
-                "required": [
-                  "name",
-                  "teams",
-                  "problems"
-                ]
+                "required": ["name", "teams", "problems"]
               }
             }
           }
@@ -545,9 +524,7 @@
                 "properties": {
                   "retryFailedOnly": {
                     "type": "boolean",
-                    "enum": [
-                      true
-                    ]
+                    "enum": [true]
                   }
                 },
                 "required": [],
@@ -613,31 +590,18 @@
                 "not": {
                   "anyOf": [
                     {
-                      "required": [
-                        "startNow",
-                        "startsAt"
-                      ]
+                      "required": ["startNow", "startsAt"]
                     },
                     {
-                      "required": [
-                        "durationMinutes",
-                        "startsAt"
-                      ]
+                      "required": ["durationMinutes", "startsAt"]
                     },
                     {
-                      "required": [
-                        "durationMinutes",
-                        "endsAt"
-                      ]
+                      "required": ["durationMinutes", "endsAt"]
                     },
                     {
-                      "required": [
-                        "durationMinutes"
-                      ],
+                      "required": ["durationMinutes"],
                       "not": {
-                        "required": [
-                          "startNow"
-                        ]
+                        "required": ["startNow"]
                       }
                     }
                   ]
@@ -646,9 +610,7 @@
                 "properties": {
                   "startNow": {
                     "type": "boolean",
-                    "enum": [
-                      true
-                    ]
+                    "enum": [true]
                   },
                   "startsAt": {
                     "type": "string",

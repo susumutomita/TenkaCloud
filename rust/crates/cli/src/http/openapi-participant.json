@@ -51,10 +51,7 @@
                       "type": "integer"
                     }
                   },
-                  "required": [
-                    "token",
-                    "expiresAt"
-                  ]
+                  "required": ["token", "expiresAt"]
                 }
               }
             }
@@ -180,9 +177,7 @@
                     "maxLength": 8000
                   }
                 },
-                "required": [
-                  "text"
-                ]
+                "required": ["text"]
               }
             }
           }
@@ -461,9 +456,7 @@
                     "format": "uri"
                   }
                 },
-                "required": [
-                  "url"
-                ]
+                "required": ["url"]
               }
             }
           }
@@ -666,9 +659,7 @@
                     "writeOnly": true
                   }
                 },
-                "required": [
-                  "submission"
-                ],
+                "required": ["submission"],
                 "additionalProperties": false
               }
             }
@@ -737,10 +728,7 @@
                     "writeOnly": true
                   }
                 },
-                "required": [
-                  "problemId",
-                  "flag"
-                ]
+                "required": ["problemId", "flag"]
               }
             }
           }
