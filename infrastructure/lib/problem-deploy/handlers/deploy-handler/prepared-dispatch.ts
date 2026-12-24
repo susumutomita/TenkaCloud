@@ -6,6 +6,7 @@
  * supplied as `parameters`; single-provider callers omit them and preserve their previous payload.
  */
 
+import { DEFAULT_ENTRY } from "@tenkacloud/problem-runtime";
 import {
   optionalParametersField,
   type ProblemRuntimeAdapter,
@@ -30,6 +31,26 @@ export interface PreparedDeploymentDispatch {
   readonly challengePayloadUrl?: string;
   /** Explicit Composite output bindings after all sensitivity and dependency checks. */
   readonly parameters?: Readonly<Record<string, string>>;
+  /** A Composite target's own CloudFormation template; absent for the problem's `template.yaml`. */
+  readonly templateEntry?: string;
+}
+
+/**
+ * Each AWS target of a Composite deploys the template that it names. The other providers read
+ * `entry` in their adapter, and a problem with a single runtime has its `template.yaml`.
+ */
+export function compositeTemplateField(row: {
+  readonly parentDeploymentId?: string;
+  readonly runtimeProvider?: string;
+  readonly runtimeEntry?: string;
+}): Pick<PreparedDeploymentDispatch, "templateEntry"> {
+  const { parentDeploymentId, runtimeProvider, runtimeEntry } = row;
+  return parentDeploymentId &&
+    runtimeProvider === "aws" &&
+    runtimeEntry &&
+    runtimeEntry !== DEFAULT_ENTRY
+    ? { templateEntry: runtimeEntry }
+    : {};
 }
 
 export async function dispatchPreparedDeployment(input: PreparedDeploymentDispatch): Promise<void> {
@@ -52,6 +73,7 @@ export async function dispatchPreparedDeployment(input: PreparedDeploymentDispat
       : {}),
     ...(input.challengePayloadUrl ? { challengePayloadUrl: input.challengePayloadUrl } : {}),
     ...optionalParametersField(input.parameters),
+    ...(input.templateEntry ? { templateEntry: input.templateEntry } : {}),
   };
   await input.adapter.deploy(deployInput);
 }

@@ -557,6 +557,22 @@ describe("buildS3ArtifactsResolver (#2291)", () => {
     });
   });
 
+  it("should read the template that a Composite target names", async () => {
+    const s3 = {
+      send: vi.fn(async (command: unknown) => {
+        const key = (command as GetObjectCommand).input.Key as string;
+        return { Body: { transformToString: async () => (key.endsWith(".json") ? "{}" : key) } };
+      }),
+    };
+    const resolve = buildS3ArtifactsResolver(s3 as unknown as Pick<S3Client, "send">, {
+      sourceBucket: "src-bucket",
+    });
+
+    const out = await resolve(validDetail({ templateEntry: "stacks/network.yaml" }) as never);
+
+    expect(out.templateBody).toBe("problems/challenges/sample-flag/stacks/network.yaml");
+  });
+
   it("should throw loudly on an empty / unreadable S3 object body (fail loud)", async () => {
     const s3 = { send: vi.fn(async () => ({ Body: undefined })) };
     const resolve = buildS3ArtifactsResolver(s3 as unknown as Pick<S3Client, "send">, {
@@ -598,6 +614,21 @@ describe("buildArtifactsResolver (#2291)", () => {
     expect(resolveFromS3).toHaveBeenCalledOnce();
     expect(fetchPayloadArtifacts).not.toHaveBeenCalled();
     expect(out).toBe(artifacts);
+  });
+
+  it("should refuse another template than the one of a private payload", async () => {
+    const fetchPayloadArtifacts = vi.fn();
+    const resolve = buildArtifactsResolver({ resolveFromS3: vi.fn(), fetchPayloadArtifacts });
+
+    await expect(
+      resolve(
+        validDetail({
+          challengePayloadUrl: "https://s3.example/presigned?sig=x",
+          templateEntry: "stacks/network.yaml",
+        }) as never,
+      ),
+    ).rejects.toThrow(/template\.yaml only/);
+    expect(fetchPayloadArtifacts).not.toHaveBeenCalled();
   });
 
   it("should treat an empty-string challengePayloadUrl as public (source bucket)", async () => {
@@ -705,6 +736,46 @@ describe("createStackForDeployment cross-account (#2291)", () => {
       ParameterValue: "https://gcp.example",
     });
   });
+
+  it("should give a target's own template the shared values that it declares", async () => {
+    const state: FakeCfnState = { describeResponses: [{ notFound: true }], commands: [] };
+    const deps = {
+      ...crossAccountDeps(fakeCfn(state)),
+      resolveArtifacts: vi.fn(async () => ({
+        templateBody:
+          "Parameters:\n  NamePrefix: { Type: String }\n  Size: { Type: String }\n" +
+          "  UpstreamUrl: { Type: String }\nResources: {}\n",
+        cfnParameters: { Size: "small", OtherStackOnly: "x" },
+      })),
+    };
+
+    const detail = validDetail({
+      templateEntry: "stacks/web.yaml",
+      parameters: { UpstreamUrl: "https://upstream.example" },
+    });
+    await createStackForDeployment({ detail }, deps as never);
+
+    const create = state.commands.find((command) => command instanceof CreateStackCommand);
+    expect((create as CreateStackCommand).input.Parameters).toEqual([
+      { ParameterKey: "NamePrefix", ParameterValue: "tc-sample-flag-demo-team" },
+      { ParameterKey: "Size", ParameterValue: "small" },
+      { ParameterKey: "UpstreamUrl", ParameterValue: "https://upstream.example" },
+    ]);
+  });
+
+  it.each(["../template.yaml", "/template.yaml", "stacks/run.sh"])(
+    "should reject the template entry %s before any AWS call",
+    async (templateEntry) => {
+      const state: FakeCfnState = { describeResponses: [], commands: [] };
+      const deps = crossAccountDeps(fakeCfn(state));
+
+      await expect(
+        createStackForDeployment({ detail: validDetail({ templateEntry }) }, deps as never),
+      ).rejects.toThrow(/templateEntry/);
+      expect(deps.resolveArtifacts).not.toHaveBeenCalled();
+      expect(state.commands).toEqual([]);
+    },
+  );
 
   it("should fail loudly instead of deploying when detail.parameters collides with a reserved name (#2747)", async () => {
     const cfn = fakeCfn({ describeResponses: [{ notFound: true }], commands: [] });

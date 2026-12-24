@@ -244,6 +244,74 @@ describe("dispatchCompositeDeployment (#2066)", () => {
     ]);
   });
 
+  it("sends the template that an AWS target names, and nothing extra to the others", async () => {
+    const fake = makeFake();
+    await seedComposite(fake);
+    const { adapters } = makeAdapters();
+
+    await dispatchCompositeDeployment(makeDeps(fake, adapters), PARENT);
+
+    expect(adapters.aws.deploy).toHaveBeenCalledWith(
+      expect.objectContaining({ templateEntry: "aws/template.yaml" }),
+    );
+    for (const provider of ["gcp", "azure", "sakura"])
+      expect(adapters[provider].deploy).toHaveBeenCalledWith(
+        expect.not.objectContaining({ templateEntry: expect.anything() }),
+      );
+  });
+
+  it("starts any number of targets, a few at a time", async () => {
+    const fake = makeFake();
+    const targetCount = 40;
+    await createCompositeParent(fake.deps, {
+      parentDeploymentId: PARENT,
+      tenantId: "tenant-acme",
+      problemId: "cross-cloud",
+      targetCount,
+      createdAt: NOW_ISO,
+      expiresAt: EXPIRES_AT,
+    });
+    for (let ordinal = 0; ordinal < targetCount; ordinal += 1)
+      await createCompositeTarget(fake.deps, {
+        targetDeploymentId: `target-${ordinal}`,
+        parentDeploymentId: PARENT,
+        targetId: `stack-${ordinal}`,
+        targetOrdinal: ordinal,
+        tenantId: "tenant-acme",
+        problemId: "cross-cloud",
+        provider: "aws",
+        engine: "cloudformation",
+        entry: ordinal === 0 ? "template.yaml" : `stacks/${ordinal}.yaml`,
+        awsAccountId: "123456789012",
+        region: "ap-northeast-1",
+        teamName: "Alpha",
+        namePrefix: `tc-cross-cloud-alpha-${ordinal}`,
+        teamLoginKey: "team-key-1",
+        createdAt: NOW_ISO,
+        expiresAt: EXPIRES_AT,
+      });
+    let active = 0;
+    let most = 0;
+    const templates: unknown[] = [];
+    const deploy = vi.fn(async (input: { templateEntry?: string }) => {
+      templates.push(input.templateEntry);
+      active += 1;
+      most = Math.max(most, active);
+      await new Promise((resolve) => setImmediate(resolve));
+      active -= 1;
+      return { status: "IN_PROGRESS" as const };
+    });
+
+    const result = await dispatchCompositeDeployment(makeDeps(fake, { aws: { deploy } }), PARENT);
+
+    expect(result.targets.map((target) => [target.targetId, target.outcome])).toEqual(
+      Array.from({ length: targetCount }, (_, ordinal) => [`stack-${ordinal}`, "started"]),
+    );
+    expect(new Set(templates).size).toBe(targetCount);
+    expect(templates).toContain(undefined);
+    expect(most).toBeLessThanOrEqual(8);
+  });
+
   it("continues dispatching remaining targets after one preflight failure", async () => {
     const fake = makeFake();
     await seedComposite(fake);

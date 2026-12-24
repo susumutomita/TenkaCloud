@@ -75,6 +75,8 @@ export interface RuntimeDeployInput {
    * behavior for every problem that does not declare Composite `inputs`.
    */
   readonly parameters?: Readonly<Record<string, string>>;
+  /** A Composite target's own CloudFormation template. AWS adapter only. */
+  readonly templateEntry?: string;
 }
 
 /**

@@ -31,6 +31,7 @@ import {
   listCompositeTargets,
 } from "./composite-repository.js";
 import type { TeardownOutcome } from "./delete.js";
+import { inGroups } from "./in-groups.js";
 import { resolveDeploymentsRepository } from "./shared.js";
 
 export type CompositeTeardownOutcome =
@@ -159,9 +160,6 @@ export async function requestCompositeTeardown(
     (a, b) => a.targetOrdinal - b.targetOrdinal,
   );
 
-  const results: CompositeTeardownTargetResult[] = [];
-  for (const target of targets) {
-    results.push(await teardownOneTarget(deps, target));
-  }
+  const results = await inGroups(targets, (target) => teardownOneTarget(deps, target));
   return { parentDeploymentId: input.parentDeploymentId, targets: results };
 }

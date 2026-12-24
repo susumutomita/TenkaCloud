@@ -56,7 +56,7 @@ export interface ReferenceData {
   readonly providers: readonly string[];
   readonly manifestFields: readonly ManifestFieldReference[];
   readonly metadataFields: readonly MetadataFieldReference[];
-  readonly compositeTargetBounds: { readonly min: number; readonly max: number };
+  readonly compositeTargetBounds: { readonly min: number };
   readonly runtimeMatrix: readonly RuntimeCapabilityRow[];
   readonly cliCommands: readonly CliCommandReference[];
   readonly validationErrors: readonly ValidationErrorReference[];
@@ -177,7 +177,6 @@ export const REFERENCE_DATA: ReferenceData = {
   ],
   compositeTargetBounds: {
     min: 2,
-    max: 8,
   },
   runtimeMatrix: [
     {

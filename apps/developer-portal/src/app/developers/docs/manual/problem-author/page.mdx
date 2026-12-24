@@ -71,6 +71,62 @@ Use the generated [pack manifest](/developers/docs/reference/pack-manifest/) and
 [problem metadata](/developers/docs/reference/problem-metadata/) references
 instead of guessing field names.
 
+## Use an application of your own
+
+An application that already starts on your machine with one command can be a
+problem as it is. Name its directory when you start same-machine hosting:
+
+```bash
+make local LOCAL_ARGS="--application /absolute/path/to/order-desk"
+```
+
+TenkaCloud reads what the application's own files say and changes none of them:
+
+- the start command, from the `local` target of its Makefile or the `local`
+  script of its `package.json`;
+- the CDK projects, and after each start every stack that they produced. The
+  number of stacks has no limit;
+- the simulated AWS account, stack outputs and stack events of the running
+  application.
+
+The first start writes a draft problem to `applications/<name>` in the data
+directory (`.tenkacloud/host` by default). You write the question, the points
+and how answers are judged: `metadata.json` holds the text and the scoring, and
+`application.json` holds the rest.
+
+```json
+{
+  "version": 1,
+  "directory": "../order-desk",
+  "ready": "Order Desk is ready",
+  "share": [{ "label": "Order Desk", "line": "Portal: https://" }],
+  "outputs": ["orders-web.PortalUrl"],
+  "checks": {
+    "queue": { "output": "orders-worker.QueueName" },
+    "repair": { "command": ["./checks/repair.sh"] }
+  }
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `directory` | The application, absolute or relative to this file. |
+| `command` | The start command, when the application's files do not name one. It must keep running. |
+| `ready` | Text of the output line that says the application is ready. Default: every stack of its CDK projects is deployed and the command only waits. |
+| `share`, `outputs` | Output lines and stack outputs that participants see. |
+| `checks` | One judge for each scored check: a stack output, or your own program. A program reads the answer on standard input and exits with 0 for correct or 1 for wrong. |
+| `environment` | Extra variables. `{name}` becomes the environment's own name and `{port}` a free port. |
+| `instances` | How many environments can run at once. The default is 1. |
+| `startTimeoutMinutes` | How long a start may take. The default is 60. |
+
+The program of a check runs with AWS access to that team's simulated account,
+so `aws` and the AWS SDKs need no settings. `$TENKACLOUD_STACKS` names a JSON
+file with the stacks and their outputs.
+
+The application runs with your rights on your machine, so import only one that
+you trust. Its state is lost when the environment stops. LAN, public and VPN
+hosting cannot use this option.
+
 ## Rehearse the real interaction
 
 Validation checks the contract and referenced files, but it does not prove that

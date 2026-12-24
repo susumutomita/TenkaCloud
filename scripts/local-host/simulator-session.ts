@@ -51,7 +51,12 @@ function resolveBattleBundle(
 export async function withSimulatorSession(
   options: Options,
   signal: AbortSignal,
-  run: (settings: SimulatorSettings | undefined, signal: AbortSignal) => Promise<void>,
+  /** `binary` is the simulator that this session started, for the applications it hosts. */
+  run: (
+    settings: SimulatorSettings | undefined,
+    signal: AbortSignal,
+    binary?: string,
+  ) => Promise<void>,
   dependencies: Dependencies = {},
 ): Promise<void> {
   if (signal.aborted) return;
@@ -99,7 +104,7 @@ export async function withSimulatorSession(
     }
   });
   try {
-    if (!signal.aborted) await run(simulator.settings, running.signal);
+    if (!signal.aborted) await run(simulator.settings, running.signal, binary);
     if (unexpectedExit)
       throw new Error(
         "Managed Simulator exited unexpectedly. The local host was stopped; retained data and token remain. Restart make local after checking local resources. No real AWS fallback was attempted.",

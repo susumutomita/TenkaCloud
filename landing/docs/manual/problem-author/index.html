@@ -138,6 +138,77 @@ packを雛形作成、検証、不変Git commitへの固定、install、ロー�
 <p>field名を推測せず、生成済みの
 <a href="/docs/reference/pack-manifest/">pack manifest</a>と
 <a href="/docs/reference/problem-metadata/">problem metadata</a>を参照してください。</p>
+<h2>自分のアプリを問題にする</h2>
+<p>コマンド1つで自分のマシンに起動するアプリは、そのまま問題にできます。同じマシンでの
+開催を始めるときに、アプリのディレクトリを指定します。</p>
+<pre><code class="language-bash">make local LOCAL_ARGS=&quot;--application /absolute/path/to/order-desk&quot;
+</code></pre>
+<p>TenkaCloudはアプリ自身のファイルを読み取り、アプリのファイルは変更しません。</p>
+<ul>
+<li>起動コマンド。Makefileの<code>local</code>ターゲット、または<code>package.json</code>の<code>local</code>スクリプトを使う。</li>
+<li>CDKのプロジェクトと、起動のたびにそこから作られたすべてのスタック。スタック数に上限はない。</li>
+<li>起動したアプリの模擬AWSアカウント、スタックの出力とイベント。</li>
+</ul>
+<p>最初の起動で、データディレクトリ（既定は<code>.tenkacloud/host</code>）の<code>applications/&lt;name&gt;</code>に
+問題の下書きを作ります。作成者が書くのは、問題文、配点、答えの判定方法です。問題文と
+配点は<code>metadata.json</code>、それ以外は<code>application.json</code>に書きます。</p>
+<pre><code class="language-json">{
+  &quot;version&quot;: 1,
+  &quot;directory&quot;: &quot;../order-desk&quot;,
+  &quot;ready&quot;: &quot;Order Desk is ready&quot;,
+  &quot;share&quot;: [{ &quot;label&quot;: &quot;Order Desk&quot;, &quot;line&quot;: &quot;Portal: https://&quot; }],
+  &quot;outputs&quot;: [&quot;orders-web.PortalUrl&quot;],
+  &quot;checks&quot;: {
+    &quot;queue&quot;: { &quot;output&quot;: &quot;orders-worker.QueueName&quot; },
+    &quot;repair&quot;: { &quot;command&quot;: [&quot;./checks/repair.sh&quot;] }
+  }
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>キー</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>directory</code></td>
+<td>アプリの場所。絶対パス、またはこのファイルからの相対パス。</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>アプリのファイルから分からないときの起動コマンド。起動したまま終了しないものを指定する。</td>
+</tr>
+<tr>
+<td><code>ready</code></td>
+<td>準備ができたことを示す出力行の文字列。既定では、CDKのすべてのスタックがデプロイされ、コマンドが待つだけになった時点を完了とする。</td>
+</tr>
+<tr>
+<td><code>share</code>、<code>outputs</code></td>
+<td>参加者に見せる出力行とスタックの出力。</td>
+</tr>
+<tr>
+<td><code>checks</code></td>
+<td>採点項目ごとの判定方法。スタックの出力、または自作のプログラム。プログラムは標準入力で答えを受け取り、正解なら0、不正解なら1で終了する。</td>
+</tr>
+<tr>
+<td><code>environment</code></td>
+<td>追加の環境変数。<code>{name}</code>は環境ごとの名前、<code>{port}</code>は空いているポートに置き換わる。</td>
+</tr>
+<tr>
+<td><code>instances</code></td>
+<td>同時に動かせる環境の数。既定は1。</td>
+</tr>
+<tr>
+<td><code>startTimeoutMinutes</code></td>
+<td>起動を待つ時間（分）。既定は60。</td>
+</tr>
+</tbody></table>
+<p>判定プログラムは、そのチームの模擬AWSアカウントにアクセスできる状態で動きます。<code>aws</code>や
+AWS SDKの設定は不要です。<code>$TENKACLOUD_STACKS</code>は、スタックとその出力を書いたJSON
+ファイルを指します。</p>
+<p>アプリは自分のマシンで自分の権限で動くため、信頼できるものだけを取り込んでください。環境を
+停止するとアプリの状態は失われます。LAN、公開、VPNでの開催では使えません。</p>
 <h2>実際の操作をリハーサルする</h2>
 <p>validationは契約と参照fileを検査しますが、問題が理解でき、解けることまでは証明
 しません。</p>

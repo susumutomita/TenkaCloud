@@ -143,6 +143,82 @@ database unless that concept is the learning objective.</p>
 <p>Use the generated <a href="/docs/reference/pack-manifest/index.en.html">pack manifest</a> and
 <a href="/docs/reference/problem-metadata/index.en.html">problem metadata</a> references
 instead of guessing field names.</p>
+<h2>Use an application of your own</h2>
+<p>An application that already starts on your machine with one command can be a
+problem as it is. Name its directory when you start same-machine hosting:</p>
+<pre><code class="language-bash">make local LOCAL_ARGS=&quot;--application /absolute/path/to/order-desk&quot;
+</code></pre>
+<p>TenkaCloud reads what the application&#39;s own files say and changes none of them:</p>
+<ul>
+<li>the start command, from the <code>local</code> target of its Makefile or the <code>local</code>
+script of its <code>package.json</code>;</li>
+<li>the CDK projects, and after each start every stack that they produced. The
+number of stacks has no limit;</li>
+<li>the simulated AWS account, stack outputs and stack events of the running
+application.</li>
+</ul>
+<p>The first start writes a draft problem to <code>applications/&lt;name&gt;</code> in the data
+directory (<code>.tenkacloud/host</code> by default). You write the question, the points
+and how answers are judged: <code>metadata.json</code> holds the text and the scoring, and
+<code>application.json</code> holds the rest.</p>
+<pre><code class="language-json">{
+  &quot;version&quot;: 1,
+  &quot;directory&quot;: &quot;../order-desk&quot;,
+  &quot;ready&quot;: &quot;Order Desk is ready&quot;,
+  &quot;share&quot;: [{ &quot;label&quot;: &quot;Order Desk&quot;, &quot;line&quot;: &quot;Portal: https://&quot; }],
+  &quot;outputs&quot;: [&quot;orders-web.PortalUrl&quot;],
+  &quot;checks&quot;: {
+    &quot;queue&quot;: { &quot;output&quot;: &quot;orders-worker.QueueName&quot; },
+    &quot;repair&quot;: { &quot;command&quot;: [&quot;./checks/repair.sh&quot;] }
+  }
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>directory</code></td>
+<td>The application, absolute or relative to this file.</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>The start command, when the application&#39;s files do not name one. It must keep running.</td>
+</tr>
+<tr>
+<td><code>ready</code></td>
+<td>Text of the output line that says the application is ready. Default: every stack of its CDK projects is deployed and the command only waits.</td>
+</tr>
+<tr>
+<td><code>share</code>, <code>outputs</code></td>
+<td>Output lines and stack outputs that participants see.</td>
+</tr>
+<tr>
+<td><code>checks</code></td>
+<td>One judge for each scored check: a stack output, or your own program. A program reads the answer on standard input and exits with 0 for correct or 1 for wrong.</td>
+</tr>
+<tr>
+<td><code>environment</code></td>
+<td>Extra variables. <code>{name}</code> becomes the environment&#39;s own name and <code>{port}</code> a free port.</td>
+</tr>
+<tr>
+<td><code>instances</code></td>
+<td>How many environments can run at once. The default is 1.</td>
+</tr>
+<tr>
+<td><code>startTimeoutMinutes</code></td>
+<td>How long a start may take. The default is 60.</td>
+</tr>
+</tbody></table>
+<p>The program of a check runs with AWS access to that team&#39;s simulated account,
+so <code>aws</code> and the AWS SDKs need no settings. <code>$TENKACLOUD_STACKS</code> names a JSON
+file with the stacks and their outputs.</p>
+<p>The application runs with your rights on your machine, so import only one that
+you trust. Its state is lost when the environment stops. LAN, public and VPN
+hosting cannot use this option.</p>
 <h2>Rehearse the real interaction</h2>
 <p>Validation checks the contract and referenced files, but it does not prove that
 the problem is understandable or solvable.</p>

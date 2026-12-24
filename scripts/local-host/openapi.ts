@@ -105,7 +105,13 @@ export function localOpenApi(role: "admin" | "participant") {
               "Local key mode only. Copy idToken to Authorize. Do not use a team key here. Credentials stay in this page's memory; refresh clears authorization.",
           },
         },
-        "/host/catalog": { get: operation("hostCatalog", "List supported problems") },
+        "/host/catalog": {
+          get: {
+            ...operation("hostCatalog", "List supported problems"),
+            description:
+              "An imported application problem (--application) is not in the bundled catalog, so its item also carries metadata: the public part of its metadata.json.",
+          },
+        },
         "/events": {
           get: operation("listEvents", "List events"),
           post: {
@@ -174,7 +180,7 @@ export function localOpenApi(role: "admin" | "participant") {
               { name: "withScoreEvents", in: "query", schema: { type: "boolean", default: false } },
             ]),
             description:
-              "Poll deploymentsByProblem for job status/operation/error for environment readiness. teams contains identifiers and names; withScoreEvents=true adds scoreEventsByTeam with projected totals and history. In an event with divisions, teams[].recovery holds the host's verdict (recovered, unstable, down, insufficient or violation) with the observed minutes it was judged from. Identifiers are not capabilities; authorization and event ownership still apply. Team keys require reveal-team-keys permission.",
+              "Poll deploymentsByProblem for job status/operation/error for environment readiness. While an imported application starts, progress names its deployed stacks and its last output line. teams contains identifiers and names; withScoreEvents=true adds scoreEventsByTeam with projected totals and history. In an event with divisions, teams[].recovery holds the host's verdict (recovered, unstable, down, insufficient or violation) with the observed minutes it was judged from. Identifiers are not capabilities; authorization and event ownership still apply. Team keys require reveal-team-keys permission.",
           },
         },
         "/events/{eventId}/deploy": {

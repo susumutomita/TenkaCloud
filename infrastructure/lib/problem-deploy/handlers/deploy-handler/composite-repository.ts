@@ -23,9 +23,10 @@
  */
 
 import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import type {
-  CompositeInputBinding,
-  CompositeOutputDeclaration,
+import {
+  type CompositeInputBinding,
+  type CompositeOutputDeclaration,
+  MIN_COMPOSITE_TARGETS,
 } from "@tenkacloud/problem-runtime";
 import type {
   DeploymentsCompositePort,
@@ -40,8 +41,6 @@ import {
   compositeTargetGsi3Pk,
   compositeTargetGsi3Sk,
   deploymentPk,
-  MAX_COMPOSITE_TARGETS,
-  MIN_COMPOSITE_TARGETS,
 } from "./composite-deployment.js";
 import { resolveDeploymentsRepository } from "./shared.js";
 import type { DeploymentStatus } from "./types.js";
@@ -87,7 +86,7 @@ export interface CreateCompositeParentInput {
   readonly parentDeploymentId: string;
   readonly tenantId: string;
   readonly problemId: string;
-  /** 2..8 — mirrors the composite metadata target count. */
+  /** At least 2 — mirrors the composite metadata target count, which has no upper limit. */
   readonly targetCount: number;
   readonly createdAt: string;
   readonly updatedAt?: string;
@@ -148,13 +147,9 @@ export async function createCompositeParent(
   deps: CompositeDeploymentRepositoryDeps,
   input: CreateCompositeParentInput,
 ): Promise<CompositeParentDeploymentItem> {
-  if (
-    !Number.isInteger(input.targetCount) ||
-    input.targetCount < MIN_COMPOSITE_TARGETS ||
-    input.targetCount > MAX_COMPOSITE_TARGETS
-  ) {
+  if (!Number.isSafeInteger(input.targetCount) || input.targetCount < MIN_COMPOSITE_TARGETS) {
     throw new RangeError(
-      `composite targetCount must be an integer in [${MIN_COMPOSITE_TARGETS}, ${MAX_COMPOSITE_TARGETS}], got ${input.targetCount}`,
+      `composite targetCount must be an integer of at least ${MIN_COMPOSITE_TARGETS}, got ${input.targetCount}`,
     );
   }
 

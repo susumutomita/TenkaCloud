@@ -154,6 +154,11 @@ export function LocalEnvironmentsPanel({
                       ? t(`local_host.env_operation_${row.operation}`)
                       : t(`local_host.env_status_${row.status}`)}
                   </StatusIndicator>
+                  {row.progress && (
+                    <Box variant="small" color="text-body-secondary">
+                      {row.progress}
+                    </Box>
+                  )}
                   {row.diagnostic && (
                     <Box variant="small">
                       <code>

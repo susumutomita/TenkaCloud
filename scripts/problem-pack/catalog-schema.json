@@ -494,7 +494,6 @@
             "targets": {
               "type": "array",
               "minItems": 2,
-              "maxItems": 8,
               "description": "展開先 target の宣言順リスト (= deploy の ordinal 順)。 各 target の outputs は targetId で名前空間化され、 採点 (composite-probe) は targetId で参照する。",
               "items": {
                 "type": "object",
@@ -519,7 +518,7 @@
                   "entry": {
                     "type": "string",
                     "pattern": "^[A-Za-z0-9._/-]+$",
-                    "description": "問題ディレクトリ相対 path の deployable artifact。 aws/cloudformation target はライブ CFn 経路の制約により root の `template.yaml` 固定 (validator が enforce)。"
+                    "description": "問題ディレクトリ相対 path の deployable artifact。 aws/cloudformation target は target ごとに自分の CloudFormation template (`.yaml` / `.yml` / `.json`) を指す。"
                   }
                 }
               }

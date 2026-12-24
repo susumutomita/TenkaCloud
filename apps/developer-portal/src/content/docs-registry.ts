@@ -198,6 +198,10 @@ export const DOC_PAGES: readonly DocPage[] = [
         text: "The problem contract",
       },
       {
+        id: "use-an-application-of-your-own",
+        text: "Use an application of your own",
+      },
+      {
         id: "rehearse-the-real-interaction",
         text: "Rehearse the real interaction",
       },

@@ -136,22 +136,37 @@ describe("composite runtime normalization", () => {
     ).toThrow(RuntimeValidationError);
   });
 
-  it("should reject composite runtime with more than eight targets", () => {
-    expect(() =>
-      normalizeRuntime({
-        id: "too-large",
-        runtime: {
-          kind: "composite",
-          targets: Array.from({ length: 9 }, (_, index) => ({
-            id: `target-${index}`,
-            provider: "aws",
-            engine: "cloudformation",
-            entry: "template.yaml",
-          })),
-        },
-      }),
-    ).toThrow(/too-large:runtime.targets/);
+  it("should accept any number of targets, each with a template of its own", () => {
+    const targets = Array.from({ length: 150 }, (_, index) => ({
+      id: `target-${index}`,
+      provider: "aws",
+      engine: "cloudformation",
+      entry: `stacks/target-${index}.template.json`,
+    }));
+
+    expect(
+      normalizeRuntime({ id: "many-stacks", runtime: { kind: "composite", targets } }),
+    ).toMatchObject({ kind: "composite", targets });
   });
+
+  it.each(["../other/template.yaml", "/etc/template.yaml", ".git/a.yaml", "stacks", "a//b.yaml"])(
+    "should reject the template entry %s of a target",
+    (entry) => {
+      const target = { provider: "aws", engine: "cloudformation" };
+      expect(() =>
+        normalizeRuntime({
+          id: "outside",
+          runtime: {
+            kind: "composite",
+            targets: [
+              { ...target, id: "inside", entry: "template.yaml" },
+              { ...target, id: "outside", entry },
+            ],
+          },
+        }),
+      ).toThrow(/outside:runtime\.targets\[1\]\.entry/);
+    },
+  );
 
   it("should reject duplicate target ids", () => {
     expect(() =>

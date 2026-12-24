@@ -1,5 +1,6 @@
 import type { EventBridgeClient, PutEventsRequestEntry } from "@aws-sdk/client-eventbridge";
 import { PutEventsCommand } from "@aws-sdk/client-eventbridge";
+import { isTemplateEntry } from "@tenkacloud/problem-runtime";
 import { z } from "zod";
 import { HostingAccountSelfTestDispatchSchema } from "./competitor-account-policy.js";
 import { logDeployTrace } from "./trace-log.js";
@@ -160,6 +161,11 @@ export const DeployCreateRequestedDetailSchema = z.object({
    * `Parameters` it builds; the default CodeBuild path does not yet consume this field.
    */
   parameters: z.record(z.string(), z.string()).optional(),
+  /**
+   * A Composite target's own template inside `problemDir`. Absent for `template.yaml`, so every
+   * other deploy keeps its event unchanged. Only the Lambda deploy path reads it.
+   */
+  templateEntry: z.string().refine(isTemplateEntry).optional(),
 });
 export type DeployCreateRequestedDetail = z.infer<typeof DeployCreateRequestedDetailSchema>;
 
