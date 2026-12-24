@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, open, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { proxyOptions } from "./https-proxy.mjs";
+import { proxyOptions, relayable } from "./https-proxy.mjs";
 import { defenseWrites, sameHistory, shellScript } from "./participant-cli.mjs";
 import { verifyRouted } from "./routed-proof.mjs";
 
@@ -20,6 +20,16 @@ test("loopback static routing never forwards auth, cookies, or an arbitrary host
     assert.equal(proxyOptions({ method: "GET",url,headers },8789),null);
   }
   assert.equal(proxyOptions({ method: "POST", url: "/keep-it-cold/", headers },8789),null);
+});
+
+test("the loopback proxy passes on the Pages redirect of a .html page, and no other way out", () => {
+  const answer = (statusCode, location) => relayable({ statusCode, headers: location === undefined ? {} : { location } });
+  assert.ok(answer(200) && answer(206) && answer(304) && answer(404));
+  assert.ok(answer(308, "/keep-it-cold/practice/arm64-e2e-proof/arm64-console"));
+  for (const location of [undefined, "/", "/api/recovery", "/keep-it-cold/../api/recovery", "//elsewhere.invalid/keep-it-cold/",
+    "https://elsewhere.invalid/keep-it-cold/"]) {
+    assert.equal(answer(308, location), false, String(location));
+  }
 });
 
 test("guest proof fails closed on a different aws executable with no /opt CLI", async (t) => {
