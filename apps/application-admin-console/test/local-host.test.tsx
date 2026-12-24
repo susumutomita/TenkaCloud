@@ -85,7 +85,7 @@ describe("loadConfig in the local hosting build", () => {
     { ...runtime, participantPortalUrl: "ftp://127.0.0.1:5175" },
     { ...runtime, participantPortalUrl: "https://play.example.com/path" },
     { ...runtime, participantPortalUrl: "//play.example.com" },
-    // eslint-disable-next-line sonarjs/code-eval -- Rejected protocol fixture; never evaluated.
+
     { ...runtime, participantPortalUrl: "javascript:alert(1)" },
   ])("refuses a configuration that does not describe this host: %o", async (body) => {
     stubRuntime(body);

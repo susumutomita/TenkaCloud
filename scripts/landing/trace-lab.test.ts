@@ -171,7 +171,7 @@ describe("episode 1", () => {
     const fromC0 = rows("locked").filter(([, , sender]) => sender === "C0");
     const arrived = fromC0.map(([nonce, , , locked]) => {
       const match = released.get(String(2_000_000 + Number(nonce)));
-      expect(amount(match?.paid)).toBe(amount(locked) * 0.9995);
+      expect(amount(match?.paid)).toBeCloseTo(amount(locked) * 0.9995, 10);
       return { to: match?.to, paid: amount(match?.paid) };
     });
     expect(sum(fromC0.map(([, , , locked]) => amount(locked)))).toBe(4_425_000);

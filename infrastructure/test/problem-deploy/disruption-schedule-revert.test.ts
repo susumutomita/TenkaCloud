@@ -67,7 +67,7 @@ describe("revertScheduleName", () => {
     const dirty = { ...detail, requestId: "req/1 weird", teamId: "team#1" };
     expect(revertScheduleName(dirty)).toBe("tc-revert-req-1-weird-team-1");
     const long = { ...detail, requestId: "r".repeat(100) };
-    expect(revertScheduleName(long).length).toBe(64);
+    expect(revertScheduleName(long)).toHaveLength(64);
   });
 });
 
@@ -110,7 +110,7 @@ describe("scheduleRevert (#1419)", () => {
 describe("injectScheduleName", () => {
   it("should be the idempotent tc-inject- twin of revert (requestId/teamId)", () => {
     expect(injectScheduleName(detail)).toBe("tc-inject-req-1-team-1");
-    expect(injectScheduleName({ ...detail, requestId: "r".repeat(100) }).length).toBe(64);
+    expect(injectScheduleName({ ...detail, requestId: "r".repeat(100) })).toHaveLength(64);
   });
 });
 

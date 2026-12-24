@@ -60,6 +60,9 @@ describe("runtime-status-reconciler — mapRuntimeStatus", () => {
 });
 
 describe("runtime-status-reconciler — reconcileRuntimeDeployment", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.unstubAllGlobals());
+
   it("never calls a provider adapter or writes native coordination deployments", async () => {
     const send = vi.fn();
     const ssm = vi.fn();
@@ -81,8 +84,6 @@ describe("runtime-status-reconciler — reconcileRuntimeDeployment", () => {
     expect(ssm).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   });
-  beforeEach(() => vi.clearAllMocks());
-  afterEach(() => vi.unstubAllGlobals());
 
   function stubSakuraFetch(status: string, publicUrl?: string) {
     const app = {

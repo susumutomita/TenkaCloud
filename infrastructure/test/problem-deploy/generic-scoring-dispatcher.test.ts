@@ -208,7 +208,7 @@ describe("generic scoring dispatcher: hello-world-battle (= legacy uptime) 挙�
     const updateCalls = ddbSend.mock.calls
       .map((c) => c[0] as { constructor: { name: string }; input?: Record<string, unknown> })
       .filter((c) => c.constructor.name === "UpdateCommand");
-    expect(updateCalls.length).toBe(1);
+    expect(updateCalls).toHaveLength(1);
     const updateCmd = updateCalls[0] as {
       input: {
         UpdateExpression: string;
@@ -222,7 +222,7 @@ describe("generic scoring dispatcher: hello-world-battle (= legacy uptime) 挙�
     const putCalls = ddbSend.mock.calls
       .map((c) => c[0] as { constructor: { name: string } })
       .filter((c) => c.constructor.name === "PutCommand");
-    expect(putCalls.length).toBe(1);
+    expect(putCalls).toHaveLength(1);
   });
 
   it("should skip problemIds without scoring config (scoring disabled)", async () => {
@@ -254,8 +254,8 @@ describe("generic scoring dispatcher: hello-world-battle (= legacy uptime) 挙�
     expect(
       ddbSend.mock.calls.filter(
         (c) => (c[0] as { constructor: { name: string } }).constructor.name === "UpdateCommand",
-      ).length,
-    ).toBe(0);
+      ),
+    ).toHaveLength(0);
     // fetch も呼ばない (= probe 経路に入らない)
     expect(fetchMock).not.toHaveBeenCalled();
   });

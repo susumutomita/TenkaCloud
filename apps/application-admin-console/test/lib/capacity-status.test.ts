@@ -47,7 +47,7 @@ describe("totalThrottleEvents", () => {
 
 describe("peakUtilization", () => {
   it("should divide peak consumption by provisioned capacity", () => {
-    expect(peakUtilization(4, 5)).toBe(0.8);
+    expect(peakUtilization(4, 5)).toBeCloseTo(0.8, 10);
   });
 
   it("should treat non-positive provisioning as zero utilization", () => {

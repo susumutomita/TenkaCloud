@@ -407,7 +407,7 @@ test("binary fallback rejects ambiguous, spoofed, incomplete, or unsafe official
     await expect(ensureSimulatorBinary(options, { ...platform, ...deps })).rejects.toThrow(
       "asset API",
     );
-    expect(deps.calls.length).toBe(2);
+    expect(deps.calls).toHaveLength(2);
     expect(await readdir(options.cacheDirectory)).toEqual([]);
   }
 });
@@ -431,7 +431,7 @@ test("binary recovery keeps checksum, length, streamed bounds, and one-attempt e
     await expect(
       ensureSimulatorBinary(options, { ...platform, ...deps, maxBytes: 100 }),
     ).rejects.toThrow("Simulator");
-    expect(deps.calls.length).toBe(3);
+    expect(deps.calls).toHaveLength(3);
     expect(await readdir(options.cacheDirectory)).toEqual([]);
   }
 });
@@ -474,7 +474,7 @@ test("binary API metadata and body obey cancellation, deadline, and metadata siz
   await expect(ensureSimulatorBinary(options, { ...platform, ...deps })).rejects.toThrow(
     "metadata exceeds",
   );
-  expect(deps.calls.length).toBe(2);
+  expect(deps.calls).toHaveLength(2);
   expect(await readdir(options.cacheDirectory)).toEqual([]);
 });
 

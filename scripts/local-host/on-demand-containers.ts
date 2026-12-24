@@ -76,7 +76,7 @@ export function assertContainerBudget(
 export function containerSession(job: Job): {
   status: "stopped" | "starting" | "running" | "stopping" | "error";
   error?: string;
-  diagnostic?: Job["diagnostic"];
+  diagnostic?: NonNullable<Job["diagnostic"]>;
 } {
   if (job.operation === "stop") return { status: "stopping" };
   if (job.operation === "restart" || job.status === "IN_PROGRESS") return { status: "starting" };

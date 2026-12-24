@@ -32,7 +32,7 @@ test("down never signals an unrelated live PID or accepts a different controller
   try {
     await expect(stopManagedLocal(data)).rejects.toThrow("no PID was signalled");
     expect(process.kill(process.pid, 0)).toBe(true);
-    expect(readFileSync(join(data, sessionFile), "utf8") === JSON.stringify(session)).toBe(true);
+    expect(readFileSync(join(data, sessionFile), "utf8")).toBe(JSON.stringify(session));
     expect(readFileSync(sentinel, "utf8")).toBe("keep");
   } finally {
     await server.stop(true);

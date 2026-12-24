@@ -119,7 +119,7 @@ export function findSensitiveMaterial(serialized: string): string[] {
     { label: "JWT", re: new RegExp(`\\b${"ey"}J[A-Za-z0-9._-]{20,}`) },
     { label: "AWS access key id", re: new RegExp(`\\b${"AK"}IA[0-9A-Z]{16}\\b`) },
     { label: "private key block", re: new RegExp(`BEGIN [A-Z ]*${"PRIVATE"} KEY`) },
-    { label: "email address", re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/ },
+    { label: "email address", re: /[A-Za-z0-9._%+-]@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/ },
   ];
   return patterns.filter(({ re }) => re.test(serialized)).map(({ label }) => label);
 }

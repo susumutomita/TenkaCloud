@@ -158,7 +158,7 @@ describe("Pre-Token Generation V2 handler (#1327 / #1358)", () => {
     )) as PreTokenGenerationV2TriggerEvent;
     const groupOverride = result.response.claimsAndScopeOverrideDetails?.groupOverrideDetails;
     expect(groupOverride).toBeDefined();
-    expect(Object.keys(groupOverride ?? {}).length).toBe(0);
+    expect(Object.keys(groupOverride ?? {})).toHaveLength(0);
   });
 
   it("should export constants matching the Application Plane handler expectations", () => {

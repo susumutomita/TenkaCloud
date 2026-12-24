@@ -173,7 +173,7 @@ describe("condition-triggered disruption fire", () => {
 
     // 2nd UpdateCommand persists firedDisruptions (1st = score).
     const updates = updateCommands();
-    expect(updates.length).toBe(2);
+    expect(updates).toHaveLength(2);
     const state = JSON.parse(
       (updates[1].input.ExpressionAttributeValues as Record<string, string>)[":state"],
     );
@@ -216,7 +216,7 @@ describe("condition-triggered disruption fire", () => {
     mockDdb({ scoringState: JSON.stringify({ firedDisruptions: ["latency"] }) });
     await runHandler();
     expect(ebSend).not.toHaveBeenCalled();
-    expect(updateCommands().length).toBe(1); // score only, no fired-persist
+    expect(updateCommands()).toHaveLength(1); // score only, no fired-persist
   });
 
   it("should not fire when the event bus is unwired", async () => {
@@ -234,7 +234,7 @@ describe("condition-triggered disruption fire", () => {
     await runHandler();
     expect(ebSend).toHaveBeenCalledTimes(1);
     // publish 失敗 → 2nd UpdateCommand (firedDisruptions) は走らない (score の 1 件のみ)。
-    expect(updateCommands().length).toBe(1);
+    expect(updateCommands()).toHaveLength(1);
   });
 
   it("should not persist firedDisruptions when the whole PutEvents request rejects (issue #2210)", async () => {
@@ -243,7 +243,7 @@ describe("condition-triggered disruption fire", () => {
     mockDdb();
     await runHandler();
     expect(ebSend).toHaveBeenCalledTimes(1);
-    expect(updateCommands().length).toBe(1);
+    expect(updateCommands()).toHaveLength(1);
   });
 });
 
@@ -284,7 +284,7 @@ describe("scoring-side disruption effect (#1665)", () => {
     await runHandler();
 
     const updates = updateCommands();
-    expect(updates.length).toBe(2); // score + fired-persist
+    expect(updates).toHaveLength(2); // score + fired-persist
     const state = JSON.parse(
       (updates[1].input.ExpressionAttributeValues as Record<string, string>)[":state"],
     );
@@ -307,7 +307,7 @@ describe("scoring-side disruption effect (#1665)", () => {
 
     // 再 fire は無い (idempotency) → UpdateCommand は score 適用の 1 件のみ。
     const updates = updateCommands();
-    expect(updates.length).toBe(1);
+    expect(updates).toHaveLength(1);
     const values = updates[0].input.ExpressionAttributeValues as Record<string, unknown>;
     // uptime +100 から penalty 40 を引いて +60。
     expect(values[":pts"]).toBe(60);
@@ -329,7 +329,7 @@ describe("scoring-side disruption effect (#1665)", () => {
     await runHandler();
 
     const updates = updateCommands();
-    expect(updates.length).toBe(1);
+    expect(updates).toHaveLength(1);
     const values = updates[0].input.ExpressionAttributeValues as Record<string, unknown>;
     expect(values[":pts"]).toBe(100); // no penalty — full uptime score
     const state = JSON.parse(values[":state"] as string);
@@ -398,7 +398,7 @@ describe("operator-fired disruption effect (#1665)", () => {
     // No condition trigger declared → no fire publish → only the score UpdateCommand.
     expect(ebSend).not.toHaveBeenCalled();
     const updates = updateCommands();
-    expect(updates.length).toBe(1);
+    expect(updates).toHaveLength(1);
     const values = updates[0].input.ExpressionAttributeValues as Record<string, unknown>;
     expect(values[":pts"]).toBe(60); // uptime +100 − operator penalty 40
   });

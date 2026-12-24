@@ -165,7 +165,7 @@ describe("simulator-only AWS CLI shell wrapper", () => {
       "aws sts get-caller-identity",
       true,
       { NO_PROXY: "unrelated.example" },
-      // eslint-disable-next-line sonarjs/no-clear-text-protocols -- The Simulator accepts loopback HTTP only.
+
       "http://[::1]:4566",
     );
     expect(result.status).toBe(0);

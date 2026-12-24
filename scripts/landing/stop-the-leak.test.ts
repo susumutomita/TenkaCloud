@@ -173,9 +173,9 @@ describe("the page", () => {
     expect(policy).toContain("connect-src 'none'");
     expect(policy).toContain("worker-src 'self'");
     expect(policy).not.toMatch(/unsafe|https?:|\*/u);
-    expect(document.querySelectorAll("script:not([src]), style, [style], input, form").length).toBe(
-      0,
-    );
+    expect(
+      document.querySelectorAll("script:not([src]), style, [style], input, form"),
+    ).toHaveLength(0);
     for (const node of document.querySelectorAll("script[src], link[rel=stylesheet], img"))
       expect(node.getAttribute("src") ?? node.getAttribute("href")).toMatch(/^\.\.?\//u);
     for (const file of ["app.js", "session.js", "server-worker.js", "exercise-server.js"])

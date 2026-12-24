@@ -195,7 +195,7 @@ function buildPackProblemDirectoryMap(
 }
 
 function buildPackProblemDirectory(manifest: PackManifest, packRelativeDir: string): string {
-  const problemsRoot = toPosixPath(manifest.problemsRoot ?? "problems").replace(/\/+$/g, "");
+  const problemsRoot = toPosixPath(manifest.problemsRoot ?? "problems").replace(/(?<!\/)\/+$/, "");
   const problemDir = toPosixPath(packRelativeDir);
   const prefix = `${problemsRoot}/`;
   if (!problemDir.startsWith(prefix) || problemDir.length === prefix.length) {

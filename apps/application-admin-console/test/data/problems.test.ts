@@ -193,7 +193,7 @@ describe("findProblem", () => {
 describe("listProblemSummaries", () => {
   it("should project each catalog entry to the summary shape without deploy internals", () => {
     const summaries = listProblemSummaries();
-    expect(summaries.length).toBe(PROBLEM_CATALOG.length);
+    expect(summaries).toHaveLength(PROBLEM_CATALOG.length);
     for (const s of summaries) {
       expect(s.id).toBeTruthy();
       expect(s.name).toBeTruthy();

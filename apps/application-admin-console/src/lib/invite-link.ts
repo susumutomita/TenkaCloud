@@ -7,6 +7,6 @@
  * portal 側 (participant-portal の readInviteKeyFromHash) と encode/decode が対になる。
  */
 export function buildInviteLink(participantPortalUrl: string, teamLoginKey: string): string {
-  const base = participantPortalUrl.replace(/\/+$/, "");
+  const base = participantPortalUrl.replace(/(?<!\/)\/+$/, "");
   return `${base}/login#invite=${encodeURIComponent(teamLoginKey)}`;
 }

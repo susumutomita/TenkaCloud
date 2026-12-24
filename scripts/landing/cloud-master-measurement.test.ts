@@ -113,7 +113,7 @@ test("one anomalous visible frame and background suspension never manufacture a 
   expect(s.phase).toBe("playing");
   pause(s);
   frameStep(s, 10000);
-  expect(s.end).toBe(null);
+  expect(s.end).toBeNull();
 });
 test("eight sustained foreground slow frames are qualified evidence,not a single hitch", () => {
   const s = tracked(1000);
@@ -150,7 +150,7 @@ test("limit results are idempotent,share their context without claiming failure,
   expect(share.text).toContain("device-specific");
   expect(share.text).toContain("1440×900");
   const fresh = createGame(catalog, 37);
-  expect(fresh.end).toBe(null);
+  expect(fresh.end).toBeNull();
   expect(fresh.level).toBe(1);
   expect(fresh.renderBudget.samples).toEqual([]);
   expect(fresh.score).toBe(0);
@@ -240,7 +240,7 @@ test("long-run review keeps result DOM bounded while retaining mistakes and fina
   expect(selected.some((x) => x.uid === 0)).toBe(true);
   expect(selected.some((x) => x.uid === 25000)).toBe(true);
   expect(selected[0].uid).toBe(49999);
-  expect(rows.length).toBe(50000);
+  expect(rows).toHaveLength(50000);
 });
 
 test("sustained-delay sharing labels the limiting median without falsely calling it p90", () => {

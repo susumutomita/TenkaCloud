@@ -28,7 +28,7 @@ describe("MarketingPreviews", () => {
       );
       // Both panels are present and decorative.
       const panels = container.querySelectorAll(".portal-preview[aria-hidden='true']");
-      expect(panels.length).toBe(2);
+      expect(panels).toHaveLength(2);
       cleanup();
     }
   });
@@ -37,6 +37,6 @@ describe("MarketingPreviews", () => {
     const { container } = render(<SsoPreview locale="en" />);
     expect(container.querySelector(".sso-preview")).toHaveAttribute("aria-hidden", "true");
     // Decorative only — it must not introduce anchors into the marketing surface.
-    expect(container.querySelectorAll("a").length).toBe(0);
+    expect(container.querySelectorAll("a")).toHaveLength(0);
   });
 });

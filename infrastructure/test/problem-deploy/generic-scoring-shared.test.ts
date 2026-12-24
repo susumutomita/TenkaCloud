@@ -300,7 +300,7 @@ describe("probeUrl (SSRF revalidation + bounded body read)", () => {
     const result = await probeUrl("https://team.example.com/meta", { readBody: true });
     expect(result.ok).toBe(true);
     expect(result.body).toBeDefined();
-    expect((result.body as string).length).toBe(4096);
+    expect(result.body as string).toHaveLength(4096);
   });
 
   it("should treat a redirect that lands on a blocked host as not-ok and not reflect its body", async () => {

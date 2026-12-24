@@ -6,7 +6,7 @@ describe("generateVerifier", () => {
   describe("when called with a specified length", () => {
     it("should return a string of that length (within the 43-128 range)", () => {
       const verifier = generateVerifier(64);
-      expect(verifier.length).toBe(64);
+      expect(verifier).toHaveLength(64);
     });
 
     it("should contain only the RFC 7636 character set ([A-Za-z0-9\\-._~])", () => {

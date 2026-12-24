@@ -35,18 +35,67 @@ describe("CodeTextarea", () => {
     expect(field).toHaveFocus();
   });
 
-  it("indents every line the selection touches", async () => {
-    const { user, field } = await setup("a = 1\nb = 2");
-    place(field, 0, field.value.length);
-    await user.keyboard("{Tab}");
-    expect(field.value).toBe("    a = 1\n    b = 2");
-  });
-
-  it("outdents with Shift+Tab and stops at the margin", async () => {
-    const { user, field } = await setup("    a = 1\n  b = 2");
-    place(field, 0, field.value.length);
-    await user.keyboard("{Shift>}{Tab}{/Shift}");
-    expect(field.value).toBe("a = 1\nb = 2");
+  // The selection is the whole text, only its end, or the first N characters.
+  it.each<[string, string, "all" | "end" | number, string, string]>([
+    [
+      "indents every line the selection touches",
+      "a = 1\nb = 2",
+      "all",
+      "{Tab}",
+      "    a = 1\n    b = 2",
+    ],
+    [
+      "outdents with Shift+Tab and stops at the margin",
+      "    a = 1\n  b = 2",
+      "all",
+      "{Shift>}{Tab}{/Shift}",
+      "a = 1\nb = 2",
+    ],
+    [
+      "keeps blank lines out of the comment toggle",
+      "a = 1\n\nb = 2",
+      "all",
+      "{Control>}/{/Control}",
+      "# a = 1\n\n# b = 2",
+    ],
+    ["carries the indentation to the next line", "    a = 1", "end", "{Enter}", "    a = 1\n    "],
+    ["deepens the indentation after a colon", "def f():", "end", "{Enter}", "def f():\n    "],
+    ["leaves an all-blank selection alone", "\n\n", "all", "{Control>}/{/Control}", "\n\n"],
+    [
+      "uncomments a bare # with no following space",
+      "#a = 1",
+      "all",
+      "{Control>}/{/Control}",
+      "a = 1",
+    ],
+    [
+      "comments the last line when the file has no trailing newline",
+      "a = 1",
+      "end",
+      "{Control>}/{/Control}",
+      "# a = 1",
+    ],
+    [
+      "leaves Shift+Enter to the browser, so the new line is not indented",
+      "    a = 1",
+      "end",
+      "{Shift>}{Enter}{/Shift}",
+      "    a = 1\n",
+    ],
+    [
+      "comments only the lines the selection reaches",
+      "a = 1\nb = 2",
+      3,
+      "{Control>}/{/Control}",
+      "# a = 1\nb = 2",
+    ],
+    ["toggles comments with Meta as well as Control", "a = 1", "all", "{Meta>}/{/Meta}", "# a = 1"],
+  ])("%s", async (_name, text, selection, keys, expected) => {
+    const { user, field } = await setup(text);
+    const end = typeof selection === "number" ? selection : field.value.length;
+    place(field, selection === "end" ? end : 0, end);
+    await user.keyboard(keys);
+    expect(field.value).toBe(expected);
   });
 
   it("releases focus when Escape arms the next Tab", async () => {
@@ -67,73 +116,10 @@ describe("CodeTextarea", () => {
     expect(field.value).toBe("    a = 1\n    b = 2");
   });
 
-  it("keeps blank lines out of the comment toggle", async () => {
-    const { user, field } = await setup("a = 1\n\nb = 2");
-    place(field, 0, field.value.length);
-    await user.keyboard("{Control>}/{/Control}");
-    expect(field.value).toBe("# a = 1\n\n# b = 2");
-  });
-
-  it("carries the indentation to the next line", async () => {
-    const { user, field } = await setup("    a = 1");
-    place(field, field.value.length);
-    await user.keyboard("{Enter}");
-    expect(field.value).toBe("    a = 1\n    ");
-  });
-
-  it("deepens the indentation after a colon", async () => {
-    const { user, field } = await setup("def f():");
-    place(field, field.value.length);
-    await user.keyboard("{Enter}");
-    expect(field.value).toBe("def f():\n    ");
-  });
-
   it("still types normal characters", async () => {
     const { user, field } = await setup("");
     await user.keyboard("x = 1");
     expect(field.value).toBe("x = 1");
-  });
-
-  it("leaves an all-blank selection alone", async () => {
-    const { user, field } = await setup("\n\n");
-    place(field, 0, field.value.length);
-    await user.keyboard("{Control>}/{/Control}");
-    expect(field.value).toBe("\n\n");
-  });
-
-  it("uncomments a bare # with no following space", async () => {
-    const { user, field } = await setup("#a = 1");
-    place(field, 0, field.value.length);
-    await user.keyboard("{Control>}/{/Control}");
-    expect(field.value).toBe("a = 1");
-  });
-
-  it("comments the last line when the file has no trailing newline", async () => {
-    const { user, field } = await setup("a = 1");
-    place(field, field.value.length);
-    await user.keyboard("{Control>}/{/Control}");
-    expect(field.value).toBe("# a = 1");
-  });
-
-  it("leaves Shift+Enter to the browser, so the new line is not indented", async () => {
-    const { user, field } = await setup("    a = 1");
-    place(field, field.value.length);
-    await user.keyboard("{Shift>}{Enter}{/Shift}");
-    expect(field.value).toBe("    a = 1\n");
-  });
-
-  it("comments only the lines the selection reaches", async () => {
-    const { user, field } = await setup("a = 1\nb = 2");
-    place(field, 0, 3);
-    await user.keyboard("{Control>}/{/Control}");
-    expect(field.value).toBe("# a = 1\nb = 2");
-  });
-
-  it("toggles comments with Meta as well as Control", async () => {
-    const { user, field } = await setup("a = 1");
-    place(field, 0, field.value.length);
-    await user.keyboard("{Meta>}/{/Meta}");
-    expect(field.value).toBe("# a = 1");
   });
 
   it("does nothing while disabled", async () => {

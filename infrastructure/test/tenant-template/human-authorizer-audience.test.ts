@@ -67,7 +67,7 @@ describe("#2953: identityValidationExpression is opt-in", () => {
   it("should pin the human app client id when the flag is on", () => {
     const template = synth({ [HUMAN_AUTHORIZER_REJECTS_ACCESS_TOKENS_FEATURE_KEY]: true });
     const found = authorizers(template);
-    expect(found.length).toBe(1);
+    expect(found).toHaveLength(1);
     const expression = found[0]?.Properties?.IdentityValidationExpression;
     // `Fn::Join` で `^<Ref clientId>$` になる。Ref が入っていること、そして式が
     // ID token を全部落とす `^$` ではないことを確認する。

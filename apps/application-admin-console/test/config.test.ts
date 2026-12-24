@@ -379,7 +379,6 @@ describe("loadConfig", () => {
 
     it.each([
       ["participantPortalUrl", "http://portal.example.com"],
-      // eslint-disable-next-line sonarjs/code-eval -- Rejected protocol fixture; never evaluated.
       ["participantPortalUrl", "javascript:alert(1)"],
       ["competitorBootstrapTemplateUrl", "https://evil.example.com/competitor-bootstrap.yaml"],
       ["competitorBootstrapTemplateUrl", TEMPLATE_URL.replace("https:", "http:")],

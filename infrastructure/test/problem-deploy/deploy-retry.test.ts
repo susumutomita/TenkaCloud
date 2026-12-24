@@ -104,7 +104,7 @@ describe("validateRetryRequest", () => {
     const res = validateRetryRequest({
       failedJobIds: [VALID_JOB_ID, VALID_JOB_ID, VALID_JOB_ID_2],
     });
-    expect(res.failedJobIds.length).toBe(2);
+    expect(res.failedJobIds).toHaveLength(2);
     expect(res.failedJobIds).toContain(VALID_JOB_ID);
     expect(res.failedJobIds).toContain(VALID_JOB_ID_2);
   });
@@ -209,7 +209,7 @@ describe("retryDeployments", () => {
       failedJobIds: [VALID_JOB_ID, VALID_JOB_ID_2],
     });
 
-    expect(res.items.length).toBe(2);
+    expect(res.items).toHaveLength(2);
     expect(res.items[0]?.action).toBe("requeued");
     expect(res.items[1]?.action).toBe("skipped");
     expect(res.items[1]?.reason).toBe("not_found");

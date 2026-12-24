@@ -26,7 +26,7 @@ describe("buildCognitoDomainPrefix", () => {
     const uuid = "e6d84953-426b-481c-9c89-bb1027fc54a4";
     const prefix = buildCognitoDomainPrefix("development", uuid, ACCOUNT_ID);
 
-    expect(`tenkacloud-development-${uuid}-${ACCOUNT_ID}`.length).toBe(72);
+    expect(`tenkacloud-development-${uuid}-${ACCOUNT_ID}`).toHaveLength(72);
     expect(prefix.length).toBeLessThanOrEqual(COGNITO_LIMIT);
   });
 
@@ -92,7 +92,7 @@ describe("buildCognitoDomainPrefix", () => {
     const longTid = `${"a".repeat(40)}0123456789abcdef`;
     const prefix = buildCognitoDomainPrefix("development", longTid, ACCOUNT_ID);
 
-    expect(prefix.length).toBe(COGNITO_LIMIT);
+    expect(prefix).toHaveLength(COGNITO_LIMIT);
     expect(prefix).toContain("0123456789abcdef");
   });
 

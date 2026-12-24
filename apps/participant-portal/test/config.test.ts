@@ -216,80 +216,21 @@ describe("loadConfig", () => {
     expect(cfg.cloudMode).toBe("mock");
   });
 
-  it("Issue #871: should fall back when apiBaseUrl is an unparseable URL in backend mode", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        // `http://` 検査以前に `new URL()` 自体が throw する不正値。 HTTPS 強制ガードが
-        // 例外を握り潰して 「HTTPS でない」 = fallback に倒すこと (= fail closed) を確認。
-        apiBaseUrl: "not-a-valid-url",
-        mode: "backend",
-      }),
-    });
-    const cfg = await loadConfig();
-    expect(cfg.apiBaseUrl).toContain("dev-mock");
-    expect(cfg.mode).toBe("dev-mock");
-  });
-
   // Issue #1975: local self-paced mode は backend を loopback http で立てる。 loopback だけは
   // 同一マシン内で外部に出ず bearer 漏洩経路にならないため、 backend mode でも例外的に許容する。
-  it("Issue #1975: should allow http://127.0.0.1 loopback apiBaseUrl in backend mode", async () => {
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        apiBaseUrl: "http://127.0.0.1:3199",
-        eventTitle: "Local Self-Paced",
-        eventRegion: "ap-northeast-1",
-        mode: "backend",
-      }),
-    });
-    const cfg = await loadConfig();
-    expect(cfg.apiBaseUrl).toBe("http://127.0.0.1:3199");
-    expect(cfg.mode).toBe("backend");
-    expect(cfg.cloudMode).toBe("real");
-  });
-
-  it("Issue #1975: should allow http://localhost loopback apiBaseUrl in backend mode", async () => {
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        apiBaseUrl: "http://localhost:5175",
-        mode: "backend",
-      }),
-    });
-    const cfg = await loadConfig();
-    expect(cfg.apiBaseUrl).toBe("http://localhost:5175");
-    expect(cfg.mode).toBe("backend");
-  });
-
-  it("Issue #1975: should allow http://[::1] loopback apiBaseUrl in backend mode", async () => {
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        apiBaseUrl: "http://[::1]:3199",
-        mode: "backend",
-      }),
-    });
-    const cfg = await loadConfig();
-    expect(cfg.apiBaseUrl).toBe("http://[::1]:3199");
-    expect(cfg.mode).toBe("backend");
-  });
-
-  it("Issue #1975: should still reject non-loopback http apiBaseUrl in backend mode", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        // http かつ非 loopback (= hostname が loopback いずれにも一致しない) → 依然 fallback。
-        apiBaseUrl: "http://evil.example.com",
-        mode: "backend",
-      }),
-    });
-    const cfg = await loadConfig();
-    expect(cfg.apiBaseUrl).toContain("dev-mock");
-    expect(cfg.mode).toBe("dev-mock");
-  });
+  it.each(["http://127.0.0.1:3199", "http://localhost:5175", "http://[::1]:3199"])(
+    "Issue #1975: should allow the loopback apiBaseUrl %s in backend mode",
+    async (apiBaseUrl) => {
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ok: true,
+        json: async () => ({ apiBaseUrl, mode: "backend" }),
+      });
+      const cfg = await loadConfig();
+      expect(cfg.apiBaseUrl).toBe(apiBaseUrl);
+      expect(cfg.mode).toBe("backend");
+      expect(cfg.cloudMode).toBe("real");
+    },
+  );
 
   it("Issue #1975: should allow an HTTPS apiBaseUrl in backend mode (loopback gate not reached)", async () => {
     (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -304,32 +245,17 @@ describe("loadConfig", () => {
     expect(cfg.mode).toBe("backend");
   });
 
-  it("Issue #1975: should reject a non-http loopback scheme in backend mode (protocol guard)", async () => {
+  // HTTPS でも loopback の http でもない値は、例外も含めてすべて fallback に倒す (= fail closed)。
+  it.each([
+    ["`new URL()` が throw する値", "not-a-valid-url"],
+    ["scheme の形をした解析不能な値", "ht!tp://%%%"],
+    ["loopback でない http", "http://evil.example.com"],
+    ["http でも https でもない loopback", "ftp://localhost:3199"],
+  ])("Issue #871 / #1975: should fall back in backend mode for %s", async (_name, apiBaseUrl) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
-      json: async () => ({
-        // 解析可能だが http: でも https: でもない (= ftp:) loopback。 isHttpsUrl が false の後
-        // isLoopbackHttpUrl の `protocol !== "http:"` 早期 return (= false) を踏ませて fallback。
-        apiBaseUrl: "ftp://localhost:3199",
-        mode: "backend",
-      }),
-    });
-    const cfg = await loadConfig();
-    expect(cfg.apiBaseUrl).toContain("dev-mock");
-    expect(cfg.mode).toBe("dev-mock");
-  });
-
-  it("Issue #1975: should fall back when apiBaseUrl is unparseable in backend mode (loopback catch)", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        // isHttpsUrl が false の後 isLoopbackHttpUrl が呼ばれ、 `new URL()` が throw して
-        // try/catch が false を返す → fallback に倒す (= fail closed)。
-        apiBaseUrl: "ht!tp://%%%",
-        mode: "backend",
-      }),
+      json: async () => ({ apiBaseUrl, mode: "backend" }),
     });
     const cfg = await loadConfig();
     expect(cfg.apiBaseUrl).toContain("dev-mock");

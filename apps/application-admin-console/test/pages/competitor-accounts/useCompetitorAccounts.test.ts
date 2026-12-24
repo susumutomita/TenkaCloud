@@ -242,7 +242,7 @@ describe("useCompetitorAccounts verifyAll", () => {
     });
 
     // The second unverified row was still attempted after the first threw.
-    expect(mockVerify.mock.calls.length).toBe(2);
+    expect(mockVerify.mock.calls).toHaveLength(2);
     expect(result.current.error).not.toBeNull();
   });
 

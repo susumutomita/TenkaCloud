@@ -135,6 +135,6 @@ describe("useDeploymentDetail", () => {
 
     // polling 間隔経過 → interval tick が走るが stopPollingRef=true なので再 fetch しない。
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
-    expect(mockGetDeployment.mock.calls.length).toBe(afterMount);
+    expect(mockGetDeployment.mock.calls).toHaveLength(afterMount);
   });
 });

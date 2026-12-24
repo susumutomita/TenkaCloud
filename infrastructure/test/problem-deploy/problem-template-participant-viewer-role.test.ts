@@ -127,12 +127,12 @@ describe("problem template ParticipantViewerRole (#744)", () => {
       // を禁止する。 旧 ssm:DescribeParameters / GetParametersByPath / cloudformation:ListStacks
       // を Resource:* で付与していた policy が platform / 他 tenant の Parameter Store と
       // CFn stack を CLI 越しに leak していた問題 (= security 事故) の再発防止。
-      const statements = role.split(/^\s+- Sid: /m).slice(1);
+      const statements = role.split(/^ +- Sid: /m).slice(1);
       for (const stmt of statements) {
         const sid = stmt.split(/\s/, 1)[0] ?? "";
         const hasWildcard = stmt.includes('Resource: "*"') || stmt.includes("Resource: '*'");
         if (!hasWildcard) continue;
-        const hasCondition = /^\s+Condition:/m.test(stmt);
+        const hasCondition = /^ +Condition:/m.test(stmt);
         const sidAllowlisted = RESOURCE_STAR_OK_SIDS.has(sid);
         expect(
           hasCondition || sidAllowlisted,

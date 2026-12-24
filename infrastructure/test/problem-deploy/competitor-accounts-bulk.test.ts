@@ -70,9 +70,9 @@ describe("bulkCreateCompetitorAccounts", () => {
     });
 
     const puts = ssmSend.mock.calls.filter(([cmd]) => cmd instanceof PutParameterCommand);
-    expect(puts.length).toBe(1);
+    expect(puts).toHaveLength(1);
     expect(out.created).toBe(3);
-    expect(ddbSend.mock.calls.length).toBe(4);
+    expect(ddbSend.mock.calls).toHaveLength(4);
     // The one value is handed back once for all three rows.
     const putCommand = puts[0]?.[0] as PutParameterCommand | undefined;
     expect(putCommand).toBeInstanceOf(PutParameterCommand);
@@ -166,7 +166,7 @@ describe("bulkCreateCompetitorAccounts", () => {
       outcome: "invalid",
     });
     expect(out.results[1]?.message).toContain("competitorRoleName");
-    expect(ddbSend.mock.calls.length).toBe(1);
+    expect(ddbSend.mock.calls).toHaveLength(1);
   });
 
   it("should name a repeated row in the same request as such, not as already registered", async () => {
@@ -185,7 +185,7 @@ describe("bulkCreateCompetitorAccounts", () => {
     expect(out.invalid).toBe(1);
     expect(out.results[1]?.message).toContain("within this request");
     // The repeat never reaches the repository.
-    expect(ddbSend.mock.calls.length).toBe(1);
+    expect(ddbSend.mock.calls).toHaveLength(1);
   });
 
   it("should apply per-entry region and role name over the request defaults", async () => {

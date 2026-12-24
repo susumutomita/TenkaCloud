@@ -56,7 +56,7 @@ export function createSakuraAppRunRestClient(
   credential: SakuraCredential,
   options: SakuraAppRunRestClientOptions = {},
 ): SakuraAppRunClient {
-  const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+  const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/(?<!\/)\/+$/, "");
   const doFetch = options.fetchImpl ?? fetch;
   const authHeader = `Basic ${Buffer.from(
     `${credential.accessToken}:${credential.accessTokenSecret}`,

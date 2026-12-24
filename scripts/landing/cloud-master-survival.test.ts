@@ -106,7 +106,7 @@ test("clock advancement never catches up unearned pressure", () => {
   expect(s.elapsed).toBe(300000);
   expect(s.level).toBe(1);
   expect(s.pressureIndex).toBe(0);
-  expect(s.lessonNotice).toBe(null);
+  expect(s.lessonNotice).toBeNull();
 });
 test("viewport caps and earned pressure preserve finite, readable arrival cadence", () => {
   for (const { s, births, capacity } of paths) {

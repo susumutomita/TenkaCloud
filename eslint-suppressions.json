@@ -24,11 +24,6 @@
       "count": 2
     }
   },
-  "apps/application-admin-console/src/auth/demo-session.tsx": {
-    "sonarjs/slow-regex": {
-      "count": 1
-    }
-  },
   "apps/application-admin-console/src/components/TeamRankingPanel.tsx": {
     "sonarjs/no-nested-conditional": {
       "count": 1
@@ -56,41 +51,6 @@
   },
   "apps/application-admin-console/src/hooks/useEventOperations.ts": {
     "sonarjs/no-nested-conditional": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/src/lib/cognito.ts": {
-    "sonarjs/slow-regex": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/src/lib/event-report-print-css.test.ts": {
-    "sonarjs/slow-regex": {
-      "count": 2
-    }
-  },
-  "apps/application-admin-console/src/lib/friendly-error.ts": {
-    "sonarjs/slow-regex": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/src/lib/invite-link.ts": {
-    "sonarjs/slow-regex": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/src/lib/resource-naming.ts": {
-    "sonarjs/slow-regex": {
-      "count": 2
-    }
-  },
-  "apps/application-admin-console/src/pages/EventCreate.tsx": {
-    "sonarjs/no-nested-functions": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/src/pages/Problems.tsx": {
-    "sonarjs/no-nested-functions": {
       "count": 1
     }
   },
@@ -141,21 +101,6 @@
   },
   "apps/application-admin-console/test/AuthProvider.test.tsx": {
     "@typescript-eslint/no-empty-function": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/test/api/client.test.ts": {
-    "sonarjs/slow-regex": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/test/auth/jwt.test.ts": {
-    "sonarjs/slow-regex": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/test/claims.test.ts": {
-    "sonarjs/slow-regex": {
       "count": 1
     }
   },
@@ -227,9 +172,6 @@
     }
   },
   "apps/application-admin-console/test/config.test.ts": {
-    "sonarjs/code-eval": {
-      "count": 1
-    },
     "sonarjs/no-clear-text-protocols": {
       "count": 1
     }
@@ -325,9 +267,6 @@
       "count": 2
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "sonarjs/slow-regex": {
       "count": 1
     }
   },
@@ -448,11 +387,6 @@
       "count": 1
     }
   },
-  "apps/developer-portal/src/content/machine-api-copy.ts": {
-    "sonarjs/no-hardcoded-secrets": {
-      "count": 1
-    }
-  },
   "apps/developer-portal/src/content/machine-api.generated.ts": {
     "@typescript-eslint/consistent-indexed-object-style": {
       "count": 2
@@ -460,11 +394,6 @@
   },
   "apps/developer-portal/src/content/openapi.ts": {
     "@typescript-eslint/array-type": {
-      "count": 1
-    }
-  },
-  "apps/developer-portal/src/lib/redirects.ts": {
-    "sonarjs/slow-regex": {
       "count": 1
     }
   },
@@ -573,11 +502,6 @@
       "count": 2
     }
   },
-  "apps/participant-portal/src/pages/Quests.tsx": {
-    "sonarjs/no-nested-functions": {
-      "count": 1
-    }
-  },
   "apps/participant-portal/src/pages/RootEntry.test.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
@@ -660,7 +584,7 @@
   },
   "apps/participant-portal/test/config.test.ts": {
     "sonarjs/no-clear-text-protocols": {
-      "count": 3
+      "count": 1
     }
   },
   "apps/participant-portal/test/pages/Home.test.tsx": {
@@ -1003,19 +927,11 @@
   "infrastructure/lib/problem-deploy/runtime-clients/sakura-apprun-rest-client.ts": {
     "@typescript-eslint/no-invalid-void-type": {
       "count": 1
-    },
-    "sonarjs/slow-regex": {
-      "count": 1
     }
   },
   "infrastructure/lib/problem-deploy/runtime-clients/ssrf-guard.ts": {
     "sonarjs/no-hardcoded-ip": {
       "count": 6
-    }
-  },
-  "infrastructure/lib/tenant-template/identity-provider.ts": {
-    "sonarjs/no-hardcoded-passwords": {
-      "count": 1
     }
   },
   "infrastructure/lib/utils/define-nodejs-function.ts": {
@@ -1084,9 +1000,6 @@
       "count": 2
     },
     "sonarjs/aws-s3-bucket-insecure-http": {
-      "count": 1
-    },
-    "sonarjs/aws-s3-bucket-public-access": {
       "count": 1
     },
     "sonarjs/aws-s3-bucket-versioning": {
@@ -1372,9 +1285,6 @@
     "sonarjs/aws-s3-bucket-insecure-http": {
       "count": 1
     },
-    "sonarjs/aws-s3-bucket-public-access": {
-      "count": 1
-    },
     "sonarjs/aws-s3-bucket-versioning": {
       "count": 1
     },
@@ -1536,7 +1446,7 @@
   },
   "infrastructure/test/problem-deploy/disruption-executor-lambda.test.ts": {
     "sonarjs/assertions-in-tests": {
-      "count": 5
+      "count": 4
     },
     "sonarjs/constructor-for-side-effects": {
       "count": 3
@@ -1685,14 +1595,6 @@
   "infrastructure/test/problem-deploy/generic-scoring-shared.test.ts": {
     "@typescript-eslint/no-dynamic-delete": {
       "count": 1
-    },
-    "sonarjs/no-clear-text-protocols": {
-      "count": 2
-    }
-  },
-  "infrastructure/test/problem-deploy/generic-scoring-uptime-multi.test.ts": {
-    "sonarjs/no-hardcoded-passwords": {
-      "count": 3
     }
   },
   "infrastructure/test/problem-deploy/job-progress-log.test.ts": {
@@ -1718,11 +1620,6 @@
   },
   "infrastructure/test/problem-deploy/machine-route-guard.test.ts": {
     "@typescript-eslint/array-type": {
-      "count": 1
-    }
-  },
-  "infrastructure/test/problem-deploy/machine-scopes-source.test.ts": {
-    "sonarjs/slow-regex": {
       "count": 1
     }
   },
@@ -1764,12 +1661,7 @@
       "count": 1
     },
     "sonarjs/no-clear-text-protocols": {
-      "count": 13
-    }
-  },
-  "infrastructure/test/problem-deploy/problem-template-participant-viewer-role.test.ts": {
-    "sonarjs/slow-regex": {
-      "count": 2
+      "count": 5
     }
   },
   "infrastructure/test/problem-deploy/runtime-status-reconciler.test.ts": {
@@ -1822,7 +1714,7 @@
   },
   "infrastructure/test/problem-deploy/ssrf-guard.test.ts": {
     "sonarjs/no-clear-text-protocols": {
-      "count": 14
+      "count": 7
     },
     "sonarjs/no-hardcoded-ip": {
       "count": 10
@@ -1882,15 +1774,7 @@
       "count": 1
     }
   },
-  "infrastructure/test/tenant-template/saml-admin-allowlist.test.ts": {
-    "sonarjs/assertions-in-tests": {
-      "count": 2
-    }
-  },
   "infrastructure/test/tenant-template/saml-identity-providers.test.ts": {
-    "sonarjs/assertions-in-tests": {
-      "count": 1
-    },
     "sonarjs/no-clear-text-protocols": {
       "count": 1
     }
@@ -1898,16 +1782,6 @@
   "infrastructure/test/tenkacloud-lite/tenkacloud-lite-stack.test.ts": {
     "sonarjs/assertions-in-tests": {
       "count": 9
-    }
-  },
-  "packages/ai-eval/src/dataset.ts": {
-    "sonarjs/slow-regex": {
-      "count": 1
-    }
-  },
-  "packages/auth-client/src/pkce.ts": {
-    "sonarjs/slow-regex": {
-      "count": 1
     }
   },
   "packages/auth-client/test/runtime-config.test.ts": {
@@ -1962,11 +1836,6 @@
     },
     "sonarjs/regex-complexity": {
       "count": 3
-    }
-  },
-  "packages/problem-sdk/test/no-forbidden-deps.test.ts": {
-    "sonarjs/slow-regex": {
-      "count": 1
     }
   },
   "packages/problem-sdk/test/report.test.ts": {
@@ -2052,9 +1921,6 @@
   "packages/trust-bridge/test/verify.test.ts": {
     "sonarjs/pseudo-random": {
       "count": 1
-    },
-    "sonarjs/slow-regex": {
-      "count": 1
     }
   },
   "packages/web-kit/src/feature-flags.ts": {
@@ -2082,14 +1948,9 @@
       "count": 4
     }
   },
-  "scripts/lib/http-probe-client.test.ts": {
-    "sonarjs/no-clear-text-protocols": {
-      "count": 2
-    }
-  },
   "scripts/lib/ssrf-guard.test.ts": {
     "sonarjs/no-clear-text-protocols": {
-      "count": 14
+      "count": 7
     },
     "sonarjs/no-hardcoded-ip": {
       "count": 10
@@ -2119,11 +1980,6 @@
       "count": 1
     }
   },
-  "scripts/local-host/container/loopback.test.ts": {
-    "sonarjs/no-clear-text-protocols": {
-      "count": 2
-    }
-  },
   "scripts/local-host/container/native-compatibility.test.ts": {
     "@typescript-eslint/array-type": {
       "count": 1
@@ -2149,11 +2005,6 @@
   },
   "scripts/problem-pack/git-fetcher.ts": {
     "sonarjs/no-os-command-from-path": {
-      "count": 1
-    }
-  },
-  "scripts/problem-pack/pack-activation.ts": {
-    "sonarjs/slow-regex": {
       "count": 1
     }
   },

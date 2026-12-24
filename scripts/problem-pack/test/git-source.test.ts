@@ -287,37 +287,18 @@ describe("installGitPack rejections before fetch (#2097)", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("should reject a tag and never call the fetcher", () => {
+  it.each([
+    ["should reject a tag", { commit: "v1.0.0" }],
+    ["should reject a short SHA", { commit: "0123456" }],
+    ["should reject HEAD", { commit: "HEAD" }],
+    ["should reject a non-HTTPS URL", { url: "ssh://git@github.com/x/y.git" }],
+    [
+      "should reject a URL with embedded credentials",
+      { url: "https://user:pass@github.com/x/y.git" },
+    ],
+  ])("%s and never call the fetcher", (_name, source) => {
     const fetcher = vi.fn<GitArchiveFetcher>();
-    const result = installGit({ commit: "v1.0.0" }, fetcher);
-    expect(result.ok).toBe(false);
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it("should reject a short SHA and never call the fetcher", () => {
-    const fetcher = vi.fn<GitArchiveFetcher>();
-    const result = installGit({ commit: "0123456" }, fetcher);
-    expect(result.ok).toBe(false);
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it("should reject HEAD and never call the fetcher", () => {
-    const fetcher = vi.fn<GitArchiveFetcher>();
-    const result = installGit({ commit: "HEAD" }, fetcher);
-    expect(result.ok).toBe(false);
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it("should reject a non-HTTPS URL and never call the fetcher", () => {
-    const fetcher = vi.fn<GitArchiveFetcher>();
-    const result = installGit({ url: "ssh://git@github.com/x/y.git" }, fetcher);
-    expect(result.ok).toBe(false);
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it("should reject a URL with embedded credentials and never call the fetcher", () => {
-    const fetcher = vi.fn<GitArchiveFetcher>();
-    const result = installGit({ url: "https://user:pass@github.com/x/y.git" }, fetcher);
+    const result = installGit(source, fetcher);
     expect(result.ok).toBe(false);
     expect(fetcher).not.toHaveBeenCalled();
   });

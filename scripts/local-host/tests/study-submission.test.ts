@@ -226,7 +226,7 @@ test("Node 26 organizer / separate participant process: fixed edition, gates, si
     const malformedAnswer = await submit(token, { ...envelope, answer: 42 });
     expect(malformedAnswer.status).toBe(400);
     expect(malformedAnswer.body.kind).toBe("request_failed");
-    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- Negative SSRF input is never fetched.
+
     expect((await submit(token, { ...envelope, url: "http://169.254.169.254/" })).status).toBe(400);
     expect((await submit(token, { ...envelope, points: 9999 })).status).toBe(400);
     expect((await submit(token, envelope, undefined, { teamId: teams[1]?.teamId })).status).toBe(

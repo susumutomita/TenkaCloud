@@ -552,7 +552,7 @@ describe("compose-policy: the real catalog (selected problem catalog)", () => {
 
   if (entries.length === 0) {
     it.skip("selected problem catalog is not prepared — run `make catalog-download catalog-prepare`", () => {
-      expect(entries.length).toBe(0);
+      expect(entries).toHaveLength(0);
     });
   } else {
     it(`every one of the catalog's ${entries.length} compose-engine problems passes the Phase A policy`, () => {

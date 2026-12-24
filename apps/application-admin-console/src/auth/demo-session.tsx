@@ -12,7 +12,10 @@ import { useAuth } from "./AuthProvider";
  */
 
 function base64Url(value: object): string {
-  return btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(JSON.stringify(value))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/={1,2}$/, "");
 }
 
 const DEMO_CLAIMS = {

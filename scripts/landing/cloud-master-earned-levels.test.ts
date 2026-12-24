@@ -92,11 +92,11 @@ test("a normal pass resolves exactly once and refills promptly, including while 
   for (let i = 0; i < 5; i++) pass(s);
   const count = s.passed,
     score = s.score;
-  expect(s.lessonNotice.shownAt).toBe(null);
-  expect(s.active.length).toBe(0);
+  expect(s.lessonNotice.shownAt).toBeNull();
+  expect(s.active).toHaveLength(0);
   expect(s.nextSpawnAt - s.elapsed).toBeLessThanOrEqual(EMPTY_REFILL_MS);
   tickFrame(s, EMPTY_REFILL_MS);
-  expect(s.active.length).toBe(1);
+  expect(s.active).toHaveLength(1);
   expect(s.active[0].question.lessonLevel).toBe(1);
   expect(s.passed).toBe(count);
   expect(s.score).toBe(score);
@@ -115,7 +115,7 @@ test("a normal pass resolves exactly once and refills promptly, including while 
   showLesson(s);
   tick(s, LESSON_NOTICE_MS + LESSON_GRACE_MS - 1000);
   expect(s.taughtLevel).toBe(2);
-  expect(s.lessonNotice).toBe(null);
+  expect(s.lessonNotice).toBeNull();
   expect(s.level).toBe(2);
 });
 test("an empty intro field can reuse an eligible older case without waiting for all cooldowns", () => {
@@ -165,7 +165,7 @@ test.each(paths)(
       expect(seen.has(e.uid)).toBe(false);
       seen.add(e.uid);
     }
-    expect(s.history.filter((e) => e.correct).length).toBe(s.correct + s.passed);
+    expect(s.history.filter((e) => e.correct)).toHaveLength(s.correct + s.passed);
   },
 );
 test("the hidden post-notice grace finishes without needing the cue to remain visible", () => {
@@ -181,7 +181,7 @@ test("the hidden post-notice grace finishes without needing the cue to remain vi
   resume(s);
   tick(s, LESSON_GRACE_MS);
   expect(s.taughtLevel).toBe(2);
-  expect(s.lessonNotice).toBe(null);
+  expect(s.lessonNotice).toBeNull();
 });
 
 test("fractional RAF notice boundaries cannot retain an unrepresentable clock remainder", () => {
@@ -200,7 +200,7 @@ test("fractional RAF notice boundaries cannot retain an unrepresentable clock re
   expect(s.elapsed + s.lessonNotice.readRemaining).toBe(s.elapsed);
   tickFrame(s, 16.6666667);
   expect(s.taughtLevel).toBe(2);
-  expect(s.lessonNotice).toBe(null);
+  expect(s.lessonNotice).toBeNull();
   expect(s.elapsed).toBeGreaterThan(12345.678901);
 });
 
@@ -220,5 +220,5 @@ test("a hidden notice also completes a sub-ULP grace remainder", () => {
   expect(s.elapsed + s.lessonNotice.graceRemaining).toBe(s.elapsed);
   tickFrame(s, 16.6666667);
   expect(s.taughtLevel).toBe(2);
-  expect(s.lessonNotice).toBe(null);
+  expect(s.lessonNotice).toBeNull();
 });

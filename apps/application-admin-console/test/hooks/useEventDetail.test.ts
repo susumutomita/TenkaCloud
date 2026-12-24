@@ -130,7 +130,7 @@ describe("useEventDetail", () => {
     await act(async () => {
       await result.current.manualRefresh();
     });
-    expect(mockGetEvent.mock.calls.length).toBe(callsWhileInFlight);
+    expect(mockGetEvent.mock.calls).toHaveLength(callsWhileInFlight);
 
     // 1st を解決して後始末。
     await act(async () => {
@@ -184,7 +184,7 @@ describe("useEventDetail auto-refresh (Issue 2987)", () => {
       await vi.advanceTimersByTimeAsync(POLL_MS * 2);
     });
     // 2 tick 分だけ増えていること。mount 時の 1 回と区別して数える。
-    expect(mockGetEvent.mock.calls.length).toBe(afterMount + 2);
+    expect(mockGetEvent.mock.calls).toHaveLength(afterMount + 2);
   });
 
   it("should not poll once the event has ended", async () => {
@@ -195,7 +195,7 @@ describe("useEventDetail auto-refresh (Issue 2987)", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POLL_MS * 3);
     });
-    expect(mockGetEvent.mock.calls.length).toBe(afterMount);
+    expect(mockGetEvent.mock.calls).toHaveLength(afterMount);
   });
 
   it("should not poll before the event starts", async () => {
@@ -204,7 +204,7 @@ describe("useEventDetail auto-refresh (Issue 2987)", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POLL_MS * 3);
     });
-    expect(mockGetEvent.mock.calls.length).toBe(afterMount);
+    expect(mockGetEvent.mock.calls).toHaveLength(afterMount);
   });
 
   it("should still refresh an event whose bounds are not specified", async () => {
@@ -216,7 +216,7 @@ describe("useEventDetail auto-refresh (Issue 2987)", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POLL_MS);
     });
-    expect(mockGetEvent.mock.calls.length).toBe(afterMount + 1);
+    expect(mockGetEvent.mock.calls).toHaveLength(afterMount + 1);
   });
 });
 

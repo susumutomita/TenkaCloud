@@ -28,7 +28,7 @@ describe("workbench draft storage", () => {
     expect(workbenchDraftKey(API, jobId, "problem-a")).toBeUndefined();
     expect(readWorkbenchDraft(undefined, STARTER)).toEqual({ files: STARTER, issue: "unscoped" });
     expect(saveWorkbenchDraft(undefined, STARTER)).toBe("unscoped");
-    expect(window.localStorage.length).toBe(0);
+    expect(window.localStorage).toHaveLength(0);
   });
 
   it.each([
@@ -43,7 +43,7 @@ describe("workbench draft storage", () => {
 
   it("does not create a record for an untouched starter and round-trips multiple edited files", () => {
     expect(readWorkbenchDraft(KEY, STARTER)).toEqual({ files: STARTER });
-    expect(window.localStorage.length).toBe(0);
+    expect(window.localStorage).toHaveLength(0);
     const edited = { "solution.py": "解答 = 42\n", "helper.py": "" };
     expect(saveWorkbenchDraft(KEY, edited)).toBeUndefined();
     expect(readWorkbenchDraft(KEY, STARTER)).toEqual({ files: edited });

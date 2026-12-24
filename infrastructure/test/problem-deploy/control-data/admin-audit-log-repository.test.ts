@@ -204,7 +204,7 @@ describe("DynamoDbAdminAuditLogRepository", () => {
       cursor: Buffer.from("not json", "utf-8").toString("base64"),
     });
 
-    expect(page.items.length).toBe(1);
+    expect(page.items).toHaveLength(1);
   });
 
   it("should drain every page in listAllByPartition, bounded by maxPages", async () => {
@@ -228,7 +228,7 @@ describe("DynamoDbAdminAuditLogRepository", () => {
 
     const rows = await repo.listAllByPartition("TENANT#tenant-a", { pageSize: 1, maxPages: 2 });
 
-    expect(rows.length).toBe(2);
+    expect(rows).toHaveLength(2);
   });
 
   it("should return [] when no rows exist for the partition", async () => {
@@ -246,7 +246,7 @@ describe("DynamoDbAdminAuditLogRepository", () => {
 
     const page = await repo.listPage("TENANT#tenant-a", { limit: 10 });
 
-    expect(page.items.length).toBe(1);
+    expect(page.items).toHaveLength(1);
     expect(page.items[0]?.pk).toBe("TENANT#tenant-a");
   });
 
@@ -316,7 +316,7 @@ describe("SqlAdminAuditLogRepository", () => {
       cursor: "not-valid-base64url-json",
     });
 
-    expect(page.items.length).toBe(1);
+    expect(page.items).toHaveLength(1);
   });
 
   it("should drain every page in listAllByPartition", async () => {
@@ -339,7 +339,7 @@ describe("SqlAdminAuditLogRepository", () => {
 
     const page = await repo.listPage("TENANT#tenant-a", { limit: 10 });
 
-    expect(page.items.length).toBe(1);
+    expect(page.items).toHaveLength(1);
     expect(page.items[0]?.pk).toBe("TENANT#tenant-a");
   });
 

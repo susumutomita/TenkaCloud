@@ -109,7 +109,7 @@ describe("pure helpers", () => {
       "",
       "https://aws.example",
       "http://localhost:4566",
-      // eslint-disable-next-line sonarjs/no-clear-text-protocols -- Malformed loopback endpoint must be rejected, never used.
+
       "http://127.0.0.1:4566';echo BAD",
     ]) {
       expect(() => buildShellExport(creds({ simulator: true, endpointUrl }))).toThrow(

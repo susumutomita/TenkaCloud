@@ -275,7 +275,7 @@ describe("baseline exact stack-owned purge", () => {
     await expect(purgeStackOwnedResources(plan, f.run)).rejects.toThrow(
       "Purge stopped before mutation",
     );
-    expect(f.calls.length).toBe(before);
+    expect(f.calls).toHaveLength(before);
   });
   it("prints exact retained S3 and Cognito identities from the existing CFN reads", async () => {
     const f = fixture();
@@ -375,7 +375,7 @@ describe("baseline exact stack-owned purge", () => {
       expect(plan.retainedResources).toEqual([]);
       expect(plan.tables).toEqual([]);
       expect(plan.logGroups).toEqual([]);
-      expect(f.calls.length).toBe(2);
+      expect(f.calls).toHaveLength(2);
     },
   );
   it.each(["missing", "duplicate", "type", "changing", "malformed"])(

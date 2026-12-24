@@ -52,7 +52,7 @@ describe("filterVerifiedAccounts (Issue #671)", () => {
         updatedAt: "",
       },
     ];
-    expect(filterVerifiedAccounts(accounts).length).toBe(2);
+    expect(filterVerifiedAccounts(accounts)).toHaveLength(2);
   });
 });
 

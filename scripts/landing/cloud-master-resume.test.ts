@@ -145,7 +145,7 @@ describe("visible frame admission and resume ledger", () => {
     expect(s.outcomes).toEqual([]);
     expect(s.questionSerial).toBe(1);
     s.elapsed = QUESTION_COOLDOWN_MS;
-    expect(nextQuestion(s)).not.toBe(null);
+    expect(nextQuestion(s)).not.toBeNull();
     expect(s.questionSerial).toBe(2);
   });
   test("multiple misses preserve untouched identities, RNG/history/serial and score; gameover restart resets only new round", () => {
@@ -160,7 +160,7 @@ describe("visible frame admission and resume ledger", () => {
         resolved.add(x.uid);
         expect(s.active.some((a) => a.uid === x.uid)).toBe(false);
       }
-      expect(s.history.length).toBe(new Set(s.history.map((x) => x.uid)).size);
+      expect(s.history).toHaveLength(new Set(s.history.map((x) => x.uid)).size);
       expect(s.score).toBe(s.history.reduce((n, x) => n + x.points, 0));
       if (s.phase !== "feedback") continue;
       const before = identity(s),

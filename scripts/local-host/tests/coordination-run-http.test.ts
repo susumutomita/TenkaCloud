@@ -120,8 +120,8 @@ for (const problemId of ["crypto-battle"]) {
         const rejected = await request(session, { ...body, runId }, key);
         expect(rejected.status).toBe(409);
         expect(rejected.body.error).toBe("stale_run");
-        expect(plugin.mock.calls.length).toBe(pluginCalls);
-        expect(receipt.mock.calls.length).toBe(receiptCalls);
+        expect(plugin.mock.calls).toHaveLength(pluginCalls);
+        expect(receipt.mock.calls).toHaveLength(receiptCalls);
         service.flush();
         expect(snapshot()).toEqual(before);
       }
@@ -158,7 +158,7 @@ for (const problemId of ["crypto-battle"]) {
       const stale = await request(session, body, nonce);
       expect(stale.status).toBe(409);
       expect(stale.body.error).toBe("stale_run");
-      expect(plugin.mock.calls.length).toBe(pluginCalls);
+      expect(plugin.mock.calls).toHaveLength(pluginCalls);
       service.flush();
       expect(snapshot()).toEqual(before);
       // Older clients that omit runId retain their existing operation contract.

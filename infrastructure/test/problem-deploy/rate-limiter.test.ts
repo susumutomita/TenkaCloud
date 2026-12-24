@@ -88,12 +88,12 @@ describe("createRateLimiter", () => {
 
   it("RATE_LIMITS.WRITE_LOW should be 10 burst / 0.2 RPS (12 RPM) (general human writes)", () => {
     expect(RATE_LIMITS.WRITE_LOW.capacity).toBe(10);
-    expect(RATE_LIMITS.WRITE_LOW.refillPerSec).toBe(0.2);
+    expect(RATE_LIMITS.WRITE_LOW.refillPerSec).toBeCloseTo(0.2, 10);
   });
 
   it("Issue #870: RATE_LIMITS.WRITE_VERY_LOW should be 3 burst / 0.1 RPS (6 RPM) (submit-flag brute force throttle)", () => {
     expect(RATE_LIMITS.WRITE_VERY_LOW.capacity).toBe(3);
-    expect(RATE_LIMITS.WRITE_VERY_LOW.refillPerSec).toBe(0.1);
+    expect(RATE_LIMITS.WRITE_VERY_LOW.refillPerSec).toBeCloseTo(0.1, 10);
   });
 
   it("RATE_LIMITS.READ_HIGH should be 60 burst / 2 RPS (doesn't impede 5s polling)", () => {

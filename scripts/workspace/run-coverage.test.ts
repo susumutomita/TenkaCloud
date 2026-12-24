@@ -238,7 +238,7 @@ describe("COVERAGE_PARTS / coverageMatrixLegs", () => {
 
   it("should expand each shard into one leg per part", () => {
     const legs = coverageMatrixLegs();
-    expect(legs.length).toBe(SHARD_NAMES.reduce((sum, s) => sum + COVERAGE_PARTS[s], 0));
+    expect(legs).toHaveLength(SHARD_NAMES.reduce((sum, s) => sum + COVERAGE_PARTS[s], 0));
     for (const shard of SHARD_NAMES) {
       const own = legs.filter((leg) => leg.shard === shard);
       expect(own.map((leg) => leg.part)).toEqual(
@@ -252,7 +252,7 @@ describe("COVERAGE_PARTS / coverageMatrixLegs", () => {
     expect(() => validateShardParts(COVERAGE_WORKSPACES)).not.toThrow();
     for (const shard of SHARD_NAMES) {
       if (COVERAGE_PARTS[shard] > 1) {
-        expect(SHARDS[shard].length).toBe(1);
+        expect(SHARDS[shard]).toHaveLength(1);
       }
     }
   });

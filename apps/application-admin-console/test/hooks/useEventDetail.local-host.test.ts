@@ -100,7 +100,7 @@ describe("useEventDetail in-flight polling", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
-    expect(mockGetEvent.mock.calls.length).toBe(calls);
+    expect(mockGetEvent.mock.calls).toHaveLength(calls);
   });
 
   it("polls through the final cleanup task after rows are deleted, then stops on confirmed completion", async () => {
@@ -127,7 +127,7 @@ describe("useEventDetail in-flight polling", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
-    expect(mockGetEvent.mock.calls.length).toBe(calls);
+    expect(mockGetEvent.mock.calls).toHaveLength(calls);
   });
 
   it("follows Cloud environment work every 30s outside the scoring window", async () => {

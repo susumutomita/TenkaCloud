@@ -35,25 +35,11 @@ describe("parseBulkAccountsInput", () => {
     expect(res.accounts).toEqual([{ awsAccountId: "222222222222" }]);
   });
 
-  it("should say so when something that opens like JSON is malformed", () => {
-    const res = parseBulkAccountsInput('{"accounts": [');
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.errors.join("\n")).toContain("JSON");
-  });
-
   it("should read newline- and comma-separated IDs the same way", () => {
     const res = parseBulkAccountsInput("222222222222,333333333333\n444444444444");
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.accounts.length).toBe(3);
-  });
-
-  it("should name the token it could not read as an account ID", () => {
-    const res = parseBulkAccountsInput("222222222222 oops 444444444444");
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.errors.join("\n")).toContain("oops");
+    expect(res.accounts).toHaveLength(3);
   });
 
   it("should read the documented JSON object with defaults", () => {
@@ -103,38 +89,42 @@ describe("parseBulkAccountsInput", () => {
     ]);
   });
 
-  it("should reject a misspelled entry key instead of dropping it", () => {
-    // parseEntry rebuilds the entry from the keys it recognises, so a typo that
-    // slips through here never reaches the backend's strict schema either: the
-    // import would "succeed" under the screen's default role or without the
-    // intended alias.
-    const res = parseBulkAccountsInput(
-      JSON.stringify({ accounts: [{ awsAccountId: "222222222222", roleName: "typo" }] }),
-    );
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.errors.join("\n")).toContain("roleName");
-  });
-
-  it("should reject a misspelled defaults key instead of dropping it", () => {
-    const res = parseBulkAccountsInput(
-      JSON.stringify({
+  // parseEntry rebuilds each entry from the keys it recognises, so a typo that slips through here
+  // never reaches the backend's strict schema either: the import would "succeed" under the
+  // screen's default role or without the intended alias.
+  it.each<[string, string, unknown]>([
+    ["something that opens like JSON is malformed", "JSON", '{"accounts": ['],
+    ["a token is not an account ID", "oops", "222222222222 oops 444444444444"],
+    [
+      "an entry key is misspelled",
+      "roleName",
+      { accounts: [{ awsAccountId: "222222222222", roleName: "typo" }] },
+    ],
+    [
+      "a defaults key is misspelled",
+      "regoin",
+      {
         defaults: { regoin: "ap-northeast-1" },
         accounts: [{ awsAccountId: "222222222222" }],
-      }),
-    );
+      },
+    ],
+    // The backend rejects it too, but the operator fixes it faster before the round trip.
+    ["an ID is given twice", "222222222222", "222222222222 222222222222"],
+    // Splitting leaves no tokens at all, unlike a string that was blank before splitting.
+    ["the input is only separators", "空", ",,, \n ,"],
+    ["a bare string inside the array is a bad ID", "12345", { accounts: ["12345"] }],
+    ["the accounts field is not an array", "accounts", { accounts: { awsAccountId: "1" } }],
+    [
+      "one row is bad",
+      "accounts[1]",
+      { accounts: [{ awsAccountId: "222222222222" }, { awsAccountId: "nope" }] },
+    ],
+    ["an entry is not an object", "accounts[0]", { accounts: [42] }],
+  ])("should reject the input and point at the cause when %s", (_name, cause, input) => {
+    const res = parseBulkAccountsInput(typeof input === "string" ? input : JSON.stringify(input));
     expect(res.ok).toBe(false);
     if (res.ok) return;
-    expect(res.errors.join("\n")).toContain("regoin");
-  });
-
-  it("should reject a duplicate ID before the request is sent", () => {
-    // The backend rejects it too, but the operator fixes it faster when the
-    // screen says so before the round trip.
-    const res = parseBulkAccountsInput("222222222222 222222222222");
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.errors.join("\n")).toContain("222222222222");
+    expect(res.errors.join("\n")).toContain(cause);
   });
 
   it("should reject more entries than one request may carry", () => {
@@ -154,41 +144,9 @@ describe("parseBulkAccountsInput", () => {
     expect(parseBulkAccountsInput("   ").ok).toBe(false);
   });
 
-  it("should reject input that is only separators", () => {
-    // Splitting leaves no tokens at all, which is a different path from a
-    // string that was already blank before splitting.
-    const res = parseBulkAccountsInput(",,, \n ,");
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.errors.join("\n")).toContain("空");
-  });
-
-  it("should reject a bad ID given as a bare string inside the array", () => {
-    const res = parseBulkAccountsInput(JSON.stringify({ accounts: ["12345"] }));
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.errors.join("\n")).toContain("12345");
-  });
-
-  it("should reject JSON whose accounts field is not an array", () => {
-    const res = parseBulkAccountsInput(JSON.stringify({ accounts: { awsAccountId: "1" } }));
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.errors.join("\n")).toContain("accounts");
-  });
-
   it("should reject an empty accounts array", () => {
     const res = parseBulkAccountsInput(JSON.stringify({ accounts: [] }));
     expect(res.ok).toBe(false);
-  });
-
-  it("should point at the offending row by index", () => {
-    const res = parseBulkAccountsInput(
-      JSON.stringify({ accounts: [{ awsAccountId: "222222222222" }, { awsAccountId: "nope" }] }),
-    );
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.errors.join("\n")).toContain("accounts[1]");
   });
 
   it("should reject malformed per-entry region, role name, and alias", () => {
@@ -200,13 +158,6 @@ describe("parseBulkAccountsInput", () => {
     ]) {
       expect(parseBulkAccountsInput(JSON.stringify({ accounts: [entry] })).ok).toBe(false);
     }
-  });
-
-  it("should reject a non-object entry", () => {
-    const res = parseBulkAccountsInput(JSON.stringify({ accounts: [42] }));
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.errors.join("\n")).toContain("accounts[0]");
   });
 
   it("should reject malformed defaults", () => {
@@ -321,7 +272,7 @@ describe("deriveBulkInputState", () => {
   it("should resolve the single role name for a plain ID paste", () => {
     const state = deriveBulkInputState("222222222222\n333333333333", "Screen-Role");
     expect(state.canSubmit).toBe(true);
-    expect(state.accounts.length).toBe(2);
+    expect(state.accounts).toHaveLength(2);
     expect(state.canSubmit && state.roleName).toBe("Screen-Role");
     expect(state.canSubmit && state.pastedDefaults).toBeUndefined();
   });
@@ -357,6 +308,6 @@ describe("deriveBulkInputState", () => {
     expect(state.canSubmit).toBe(false);
     expect(state.errors.join("\n")).toContain("IAM Role 名が行ごとに異なります");
     // The rows still parsed; only submission is blocked.
-    expect(state.accounts.length).toBe(2);
+    expect(state.accounts).toHaveLength(2);
   });
 });

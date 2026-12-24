@@ -44,7 +44,7 @@ function collectImportSpecifiers(file: string): string[] {
   const dynamicRe = /import\(\s*['"]([^'"]+)['"]\s*\)/g;
   const requireRe = /require\(\s*['"]([^'"]+)['"]\s*\)/g;
   // Bare side-effect import, e.g. `import "@aws-sdk/client-s3";` — no `from`.
-  const sideEffectRe = /^\s*import\s+['"]([^'"]+)['"]/gm;
+  const sideEffectRe = /^[ \t]*import\s+['"]([^'"]+)['"]/gm;
   for (const re of [importRe, dynamicRe, requireRe, sideEffectRe]) {
     let match: RegExpExecArray | null = re.exec(source);
     while (match !== null) {

@@ -360,12 +360,13 @@ export function mountWorld(world, streams, getState, { compact = false } = {}) {
       line(ctx, [project([i, -0.26, -11]), project([i, -0.26, 11])], color);
       line(ctx, [project([-11, -0.26, i]), project([11, -0.26, i])], color);
     }
-    for (const r of [1.65, 2.3, 3.1, 4.15]) {
-      const points = Array.from({ length: 81 }, (_, i) => {
-        const a = (TAU * i) / 80;
+    for (const [i, r] of [1.65, 2.3, 3.1, 4.15].entries()) {
+      const inner = i === 0;
+      const points = Array.from({ length: 81 }, (_, step) => {
+        const a = (TAU * step) / 80;
         return project([r * Math.cos(a), -0.248, r * Math.sin(a)]);
       });
-      line(ctx, points, r === 1.65 ? "#63deff74" : "#529cec36", r === 1.65 ? 1.4 : 1);
+      line(ctx, points, inner ? "#63deff74" : "#529cec36", inner ? 1.4 : 1);
     }
   }
   function drawFridgeContents(s, hud, motion) {

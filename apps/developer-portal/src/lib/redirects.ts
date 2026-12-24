@@ -22,6 +22,6 @@ export const REDIRECTS: readonly RedirectRule[] = [
 ];
 
 export function resolveRedirect(from: string): string | undefined {
-  const normalized = from.replace(/\/+$/, "") || "/";
+  const normalized = from.replace(/(?<!\/)\/+$/, "") || "/";
   return REDIRECTS.find((rule) => rule.from === normalized)?.to;
 }
