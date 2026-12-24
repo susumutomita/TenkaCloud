@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as cdk from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
-import { Code, Function as LambdaFunction, Runtime } from "aws-cdk-lib/aws-lambda";
+import { Code, Function as LambdaFunction } from "aws-cdk-lib/aws-lambda";
 import { describe, expect, it } from "vitest";
 import { HUMAN_AUTHORIZER_REJECTS_ACCESS_TOKENS_FEATURE_KEY } from "../../lib/app-config/index.js";
 import { buildAppPlaneCore } from "../../lib/app-plane-core/index.js";
+import { LAMBDA_NODEJS_RUNTIME } from "../../lib/utils/lambda-runtime.js";
 
 /**
  * Issue #2953: human TenantAPI authorizer で access token を弾く。
@@ -30,7 +31,7 @@ function synth(features?: Readonly<Record<string, boolean>>): Template {
   });
   const makeStubLambda = (id: string) =>
     new LambdaFunction(stack, id, {
-      runtime: Runtime.NODEJS_20_X,
+      runtime: LAMBDA_NODEJS_RUNTIME,
       handler: "index.handler",
       code: Code.fromInline("exports.handler = async () => ({});"),
     });

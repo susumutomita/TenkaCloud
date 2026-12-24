@@ -30,7 +30,7 @@ function runNode(args: readonly string[], timeout = 3_000) {
   });
 }
 
-test("portable transport starts under Node 24 at AWS_LAMBDA_HTTP_ENDPOINT and survives errors/restart", async () => {
+test("portable transport starts under Node 26 at AWS_LAMBDA_HTTP_ENDPOINT and survives errors/restart", async () => {
   const result = await runNode([
     fileURLToPath(new URL("./node-http.test-helpers.ts", import.meta.url)),
   ]);
@@ -38,7 +38,7 @@ test("portable transport starts under Node 24 at AWS_LAMBDA_HTTP_ENDPOINT and su
   expect(result.stderr).toBe("");
   expect(result.status).toBe(0);
   expect(result.stdout).toContain(
-    "Node 24 HTTP transport, endpoint, concurrency, error, bind failure and restart: PASS",
+    "Node 26 HTTP transport, endpoint, concurrency, error, bind failure and restart: PASS",
   );
 });
 

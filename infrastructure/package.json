@@ -41,7 +41,7 @@
     "@tenkacloud/saml-utils": "workspace:*",
     "ajv": "8.20.0",
     "ajv-formats": "^3.0.1",
-    "aws-cdk-lib": "2.275.0",
+    "aws-cdk-lib": "2.279.0",
     "constructs": "10.8.1",
     "fflate": "^0.8.1",
     "hono": "4.13.16",
@@ -54,7 +54,7 @@
   "devDependencies": {
     "@types/aws-lambda": "8.10.164",
     "@types/node": "^26.6.6",
-    "aws-cdk": "2.1149.0",
+    "aws-cdk": "2.1151.0",
     "esbuild": "^0.28.2",
     "tsx": "4.23.15",
     "typescript": "~6.0.3",

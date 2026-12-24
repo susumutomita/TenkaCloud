@@ -2,9 +2,10 @@ import * as cdk from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
 import { Project, Source } from "aws-cdk-lib/aws-codebuild";
 import { AttributeType, Table } from "aws-cdk-lib/aws-dynamodb";
-import { Code, Function as LambdaFunction, Runtime } from "aws-cdk-lib/aws-lambda";
+import { Code, Function as LambdaFunction } from "aws-cdk-lib/aws-lambda";
 import { describe, expect, it } from "vitest";
 import { DeployDeleteStateMachine } from "../../lib/problem-deploy/deploy-delete-state-machine";
+import { LAMBDA_NODEJS_RUNTIME } from "../../lib/utils/lambda-runtime.js";
 
 /**
  * Issue #1797: イベント削除後に競技者 CFn スタックが残存する regression の機械検査。
@@ -51,7 +52,7 @@ function buildTestStack(opts: { deployViaLambda?: boolean } = {}): {
     ? {
         deployViaLambda: true as const,
         cfnDeployFunction: new LambdaFunction(stack, "CfnDeployFn", {
-          runtime: Runtime.NODEJS_22_X,
+          runtime: LAMBDA_NODEJS_RUNTIME,
           handler: "index.handler",
           code: Code.fromInline("exports.handler = async () => ({});"),
         }),

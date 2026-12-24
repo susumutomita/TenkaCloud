@@ -85,7 +85,7 @@ test("submission catalog validates fixed grading and repair checks without chang
   }
 });
 
-test("Node24 organizer / separate participant process: fixed edition, gates, six teams, retry and durable restart", async () => {
+test("Node 26 organizer / separate participant process: fixed edition, gates, six teams, retry and durable restart", async () => {
   const directory = mkdtempSync(join(tmpdir(), "tenka-study-http-"));
   const catalog = join(directory, "catalog.json");
   writeFileSync(catalog, JSON.stringify(rows), { mode: 0o600 });

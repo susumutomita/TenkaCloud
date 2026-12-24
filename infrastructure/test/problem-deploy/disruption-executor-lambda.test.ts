@@ -56,7 +56,7 @@ describe("DisruptionExecutorLambda (#1419)", () => {
       tpl.hasResourceProperties(
         "AWS::Lambda::Function",
         Match.objectLike({
-          Runtime: "nodejs22.x",
+          Runtime: "nodejs26.x",
           Architectures: ["arm64"],
           Environment: Match.objectLike({
             Variables: Match.objectLike({
@@ -181,7 +181,7 @@ describe("DisruptionExecutorLambda (#1419)", () => {
       const tpl = Template.fromStack(stack);
       tpl.hasResourceProperties(
         "AWS::Lambda::Function",
-        Match.objectLike({ Runtime: "nodejs22.x", Architectures: ["arm64"] }),
+        Match.objectLike({ Runtime: "nodejs26.x", Architectures: ["arm64"] }),
       );
     },
     SYNTH_TIMEOUT_MS,

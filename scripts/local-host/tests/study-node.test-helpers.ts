@@ -9,7 +9,7 @@ import { localDatabaseOpener } from "../local-database";
 import { HostingService } from "../service";
 import { HostStore } from "../store";
 
-// Native Node24 organizer and real SQLite; the parent is a separate participant process.
+// Native Node 26 organizer and real SQLite; the parent is a separate participant process.
 const [directory, catalogPath] = process.argv.slice(2);
 assert.ok(directory && catalogPath);
 const open = await localDatabaseOpener();

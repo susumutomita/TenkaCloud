@@ -311,7 +311,7 @@ export class ParticipantPortalLambda extends Construct {
       // 256MB は OOM、 512MB は OOM しないが ARM の CPU 割当が memory 比例のため cold start init が
       // 遅く、 10s INIT 予算を超えて 502 になることがあった。 1024MB に拡張して CPU を倍増し、 init を
       // 予算内に収める (steady state の Max Memory Used は 136MB 程度なので memory 容量目的ではなく
-      // CPU 目的)。 抜本策としていた bundle 縮小 (= Node 22 runtime 同梱の @aws-sdk を
+      // CPU 目的)。 抜本策としていた bundle 縮小 (= managed runtime 同梱の @aws-sdk を
       // externalModules 化) は #2864 で実施済 (3,000,031 → 387,263 bytes)。 縮小後も CPU 割当は
       // memory 比例のままなので、 引き下げは live 再測定の根拠が出るまで行わない。
       memorySize: 1024,

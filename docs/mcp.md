@@ -298,7 +298,7 @@ IaC の専用 client／scope を確認します。実 pool の変更、実 grant
 
 ### クラウドを使わない HTTP シミュレーション
 
-リポジトリで `bun run --cwd infrastructure test --run test/problem-deploy/mcp-http-simulator.test.ts` を実行します（Node 24）。
+リポジトリで `bun run --cwd infrastructure test --run test/problem-deploy/mcp-http-simulator.test.ts` を実行します（Node 26）。
 loopback 上の実 HTTP サーバーを起動し、実 MCP SDK クライアントが未認証 challenge、initialize、tools/list、演習一覧・本文、誤答／正答／重複提出、採点履歴まで操作します。
 検証用 RSA 署名 JWT を発行し、模擬 Cognito JWKS を HTTP 取得して、実 JOSE 検証器で署名・issuer・audience・client・scope・期限を確認します。
 実参加者ルート・サービス・不変 snapshot の整合性読み取り・実 in-memory SQLite を通し、同じ操作を DynamoDB repository の隔離 fake でも検証します。

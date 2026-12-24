@@ -3,9 +3,10 @@ import { Match, Template } from "aws-cdk-lib/assertions";
 import { Project, Source } from "aws-cdk-lib/aws-codebuild";
 import { AttributeType, Table } from "aws-cdk-lib/aws-dynamodb";
 import { EventBus } from "aws-cdk-lib/aws-events";
-import { Code, Function as LambdaFunction, Runtime } from "aws-cdk-lib/aws-lambda";
+import { Code, Function as LambdaFunction } from "aws-cdk-lib/aws-lambda";
 import { describe, expect, it } from "vitest";
 import { DeployCreateStateMachine } from "../../lib/problem-deploy/deploy-create-state-machine";
+import { LAMBDA_NODEJS_RUNTIME } from "../../lib/utils/lambda-runtime.js";
 
 /**
  * Issue #809: DescribeStack task の Parameters が JSONPath-resolved object になることを
@@ -35,7 +36,7 @@ function buildTestStack(
     sortKey: { name: "SK", type: AttributeType.STRING },
   });
   const describeStackFn = new LambdaFunction(stack, "DescribeStackFn", {
-    runtime: Runtime.NODEJS_22_X,
+    runtime: LAMBDA_NODEJS_RUNTIME,
     handler: "index.handler",
     code: Code.fromInline("exports.handler = async () => ({});"),
   });
@@ -46,13 +47,13 @@ function buildTestStack(
     }),
   });
   const cfnDeployFn = new LambdaFunction(stack, "CfnDeployFn", {
-    runtime: Runtime.NODEJS_22_X,
+    runtime: LAMBDA_NODEJS_RUNTIME,
     handler: "index.handler",
     code: Code.fromInline("exports.handler = async () => ({});"),
   });
   const statusWriterFn = opts.statusWriter
     ? new LambdaFunction(stack, "StatusWriterFn", {
-        runtime: Runtime.NODEJS_22_X,
+        runtime: LAMBDA_NODEJS_RUNTIME,
         handler: "index.handler",
         code: Code.fromInline("exports.handler = async () => ({});"),
       })
@@ -223,7 +224,7 @@ describe("DeployCreateStateMachine deployViaLambda flag (#2291)", () => {
       sortKey: { name: "SK", type: AttributeType.STRING },
     });
     const describeStackFn = new LambdaFunction(stack, "DescribeStackFn", {
-      runtime: Runtime.NODEJS_22_X,
+      runtime: LAMBDA_NODEJS_RUNTIME,
       handler: "index.handler",
       code: Code.fromInline("exports.handler = async () => ({});"),
     });
@@ -254,7 +255,7 @@ describe("DeployCreateStateMachine deployViaLambda flag (#2291)", () => {
       sortKey: { name: "SK", type: AttributeType.STRING },
     });
     const describeStackFn = new LambdaFunction(stack, "DescribeStackFn", {
-      runtime: Runtime.NODEJS_22_X,
+      runtime: LAMBDA_NODEJS_RUNTIME,
       handler: "index.handler",
       code: Code.fromInline("exports.handler = async () => ({});"),
     });
@@ -265,7 +266,7 @@ describe("DeployCreateStateMachine deployViaLambda flag (#2291)", () => {
       }),
     });
     const cfnDeployFn = new LambdaFunction(stack, "CfnDeployFn", {
-      runtime: Runtime.NODEJS_22_X,
+      runtime: LAMBDA_NODEJS_RUNTIME,
       handler: "index.handler",
       code: Code.fromInline("exports.handler = async () => ({});"),
     });
@@ -329,7 +330,7 @@ describe("DeployCreateStateMachine deployViaLambda flag (#2291)", () => {
       sortKey: { name: "SK", type: AttributeType.STRING },
     });
     const describeStackFn = new LambdaFunction(stack, "DescribeStackFn", {
-      runtime: Runtime.NODEJS_22_X,
+      runtime: LAMBDA_NODEJS_RUNTIME,
       handler: "index.handler",
       code: Code.fromInline("exports.handler = async () => ({});"),
     });

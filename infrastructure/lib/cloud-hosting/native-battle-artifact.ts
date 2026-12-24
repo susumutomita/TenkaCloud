@@ -34,7 +34,7 @@ export function nativeBattleArtifact(repositoryRoot: string) {
     bundle: true,
     format: "esm",
     platform: "node",
-    target: "node24",
+    target: "node26",
     write: false,
     metafile: true,
     logLevel: "silent",

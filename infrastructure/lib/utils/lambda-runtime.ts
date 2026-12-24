@@ -2,25 +2,25 @@ import { Runtime } from "aws-cdk-lib/aws-lambda";
 import { RetentionDays } from "aws-cdk-lib/aws-logs";
 
 /** Shared Node.js runtime version for all Lambda functions in this project. */
-export const LAMBDA_NODEJS_RUNTIME = Runtime.NODEJS_22_X;
+export const LAMBDA_NODEJS_RUNTIME = Runtime.NODEJS_26_X;
 
 /** esbuild `target` aligned with `LAMBDA_NODEJS_RUNTIME`. */
-export const LAMBDA_NODEJS_BUNDLING_TARGET = "node22" as const;
+export const LAMBDA_NODEJS_BUNDLING_TARGET = "node26" as const;
 
 /**
  * Issue #2864: Lambda runtime bundle から除外する module パターン (esbuild `--external`)。
  * `defineNodejsFunction` と runtime bundle guard (`runtime-bundle-inspection.ts`) の両方が
  * この 1 定数を参照する (= 実 bundling とテストの設定ドリフトを構造的に防ぐ)。
  *
- * `@aws-sdk/*` は bundle せず、 Node 22 managed runtime 同梱の SDK v3 を実行時解決する。
+ * `@aws-sdk/*` は bundle せず、 Node 26 managed runtime 同梱の SDK v3 を実行時解決する。
  * 旧構成 (`externalModules: []` = SDK 全内包) は SDK の patch 更新だけで bundle が +1.5MB 膨らみ
  * (#2864、 nested-clients 再編で認証 provider 連鎖が丸ごと混入)、 過去には bundle 肥大が本番
  * `Runtime.OutOfMemory` を起こした (#2655)。 依存を Lambda に内包しない方向へ設計を倒す。
  *
- * 根拠 (`public.ecr.aws/lambda/nodejs:22` arm64 image、 SDK 3.1049.0 / Node v22.23.2 時点で実測):
- *   - `/var/runtime/node_modules/@aws-sdk` に 543 package が同梱され、 全 handler (workspace
- *     package 経由の transitive import 含む、 esbuild metafile で列挙) が import する 18 package
- *     (client-* 15 種 / lib-dynamodb / s3-request-presigner / credential-provider-node) と
+ * 根拠 (`public.ecr.aws/lambda/nodejs:26` arm64 image、 SDK 3.1185.0 / Node v26.15.1 時点で実測):
+ *   - `/var/runtime/node_modules/@aws-sdk` に 584 package が同梱され、 handler と workspace
+ *     package の source が import する 16 package
+ *     (client-* 13 種 / lib-dynamodb / s3-request-presigner / credential-provider-node) と
  *     lib-dynamodb が内部依存する util-dynamodb を全て含む。 runtime bootstrap が `NODE_PATH` に
  *     `/var/runtime/node_modules` を含めるため、 CJS bundle の require はそのまま解決する
  *     (コンテナ内で resolve 成功を実測)。

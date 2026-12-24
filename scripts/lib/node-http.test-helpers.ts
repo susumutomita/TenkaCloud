@@ -3,7 +3,7 @@ import { createServer } from "node:net";
 import { closeServer, createHttpServer, httpEndpoint, listen } from "./node-http.ts";
 
 // Runs under Node's native TypeScript stripping, independent of Bun and the Local host providers.
-assert.equal(process.versions.node.split(".")[0], "24");
+assert.equal(process.versions.node.split(".")[0], "26");
 assert.deepEqual(httpEndpoint(undefined), { hostname: "127.0.0.1", port: 3000 });
 assert.deepEqual(httpEndpoint("[::1]:1234"), { hostname: "::1", port: 1234 });
 for (const value of [
@@ -68,4 +68,4 @@ try {
 // Listener restart reuses the endpoint in this process; it does not test cold-start state recovery.
 await listen(server, endpoint.hostname, endpoint.port);
 await closeServer(server);
-console.log("Node 24 HTTP transport, endpoint, concurrency, error, bind failure and restart: PASS");
+console.log("Node 26 HTTP transport, endpoint, concurrency, error, bind failure and restart: PASS");
