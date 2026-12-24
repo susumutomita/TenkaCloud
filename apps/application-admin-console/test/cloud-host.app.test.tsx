@@ -28,7 +28,8 @@ const config: AppConfig = {
   tenantName: "Cloud competition",
   apiBaseUrl: "https://api.example.test",
   competitorRoleName: "TenkaCloudCompetitionRole",
-  competitorBootstrapTemplateUrl: "https://assets.example.test/competitor-bootstrap.yaml",
+  competitorBootstrapTemplateUrl:
+    "https://assets.s3.ap-northeast-1.amazonaws.com/competitor-bootstrap.yaml",
   samlIdpDirectory: {},
 };
 const eventId = "01J00000000000000000000000";
