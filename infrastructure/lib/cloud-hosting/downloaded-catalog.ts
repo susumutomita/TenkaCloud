@@ -22,6 +22,7 @@ import { LocalCatalogSource } from "../../../scripts/problem-pack/catalog-source
 import type {
   PackAsset,
   ProblemsCatalogBundle,
+  UploadablePackAsset,
 } from "../../../scripts/problem-pack/catalog-types.js";
 import { cloudCatalog } from "./catalog.js";
 
@@ -37,13 +38,19 @@ function normalizeGroup(group: string): void {
       );
   }
 }
-function prepareSource(buildRoot: string, source: Snapshot): string {
+/** The key space the dispatcher, CodeBuild source and saved events use for one catalog edition. */
+function assetPrefix(asset: Pick<PackAsset, "packId" | "version">): string {
+  return `pack-problems/${asset.packId}/${asset.version}`;
+}
+/** Returns a directory that holds only the edition, at its complete `pack-problems/…` path. */
+function prepareSource(buildRoot: string, source: Snapshot, prefix: string): string {
   const prepared = mkdtempSync(join(buildRoot, "source-"));
   try {
-    cpSync(source.directory, prepared, { recursive: true });
-    if (computeContentDigest(prepared, true) !== source.revision.digest)
+    const edition = join(prepared, prefix);
+    cpSync(source.directory, edition, { recursive: true });
+    if (computeContentDigest(edition, true) !== source.revision.digest)
       throw new Error("Cloud catalog copy digest mismatch");
-    const problems = join(prepared, relative(source.directory, source.problemRoot));
+    const problems = join(edition, relative(source.directory, source.problemRoot));
     for (const category of ["challenges", "battles"]) normalizeGroup(join(problems, category));
     const digest = computeContentDigest(prepared, true);
     const reusable = join(buildRoot, `snapshot-${source.revision.digest}-${digest}`);
@@ -65,7 +72,7 @@ function sourceBundle(source: Snapshot, asset: PackAsset): ProblemsCatalogBundle
   const loaded = new LocalCatalogSource().loadBundle(root);
   const bundle = cloudCatalog(loaded);
   const catalog = bundle.catalog as Record<string, string>;
-  const prefix = `pack-problems/${asset.packId}/${asset.version}`;
+  const prefix = assetPrefix(asset);
   return {
     ...bundle,
     catalog: Object.fromEntries(
@@ -103,21 +110,23 @@ function mergeBundles(bundles: ProblemsCatalogBundle[]): ProblemsCatalogBundle {
 /** Build only explicitly selected catalogs; keep every accepted edition's asset prefix immutable. */
 export function downloadedCloudCatalog(repositoryRoot: string): {
   bundle: ProblemsCatalogBundle;
-  packAssets: PackAsset[];
+  packAssets: UploadablePackAsset[];
 } {
   return withCatalogMutation(repositoryRoot, () => {
     const selected = selectedCatalogSnapshots(repositoryRoot);
     const retained = retainedCatalogSnapshots(repositoryRoot);
     const buildRoot = join(repositoryRoot, ".tenkacloud/catalog-build");
     mkdirSync(buildRoot, { recursive: true });
-    const packAssets: PackAsset[] = [];
+    const packAssets: UploadablePackAsset[] = [];
     const bundles: ProblemsCatalogBundle[] = [];
     for (const source of retained) {
-      const asset = {
+      const identity = {
         packId: `catalog.${source.revision.digest}`,
         version: source.revision.commit,
-        problemsRootAbs: prepareSource(buildRoot, source),
       };
+      const prefix = assetPrefix(identity);
+      const uploadRootAbs = prepareSource(buildRoot, source, prefix);
+      const asset = { ...identity, problemsRootAbs: join(uploadRootAbs, prefix), uploadRootAbs };
       packAssets.push(asset);
       if (
         selected.some(

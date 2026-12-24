@@ -35,6 +35,7 @@ test("hosting exposes every selectable Docker verify exercise as public Challeng
       ...dockerOnDisk,
       "challenges/hello-world",
       "battles/hello-world-battle",
+      "challenges/kintone-aruaru",
       ...reviewedCoordinationPaths.filter((path) =>
         existsSync(join(root, "problems", path, "metadata.json")),
       ),

@@ -163,6 +163,7 @@ class JobGateway implements Gateway {
           this.assertCurrent();
           return this.authenticate(request);
         },
+        transport: this.service.engine.surfaceTransport?.(this.job),
       });
       return;
     }
@@ -363,7 +364,7 @@ export class SurfaceGateways {
     const upstream = new URL(this.service.engine.surface(job));
     if (
       upstream.protocol !== "http:" ||
-      upstream.hostname !== "127.0.0.1" ||
+      !["127.0.0.1", "[::1]"].includes(upstream.hostname) ||
       upstream.username ||
       upstream.password
     )
