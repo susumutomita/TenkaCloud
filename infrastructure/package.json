@@ -54,10 +54,11 @@
   "devDependencies": {
     "@types/aws-lambda": "8.10.164",
     "@types/node": "^26.6.6",
+    "@typescript/native": "catalog:",
     "aws-cdk": "2.1151.0",
     "esbuild": "^0.28.2",
     "tsx": "4.23.15",
-    "typescript": "~6.0.3",
+    "typescript": "catalog:",
     "vitest": "5.0.5"
   }
 }
