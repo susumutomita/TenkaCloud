@@ -169,6 +169,16 @@ describe("profile dropdown menu (Issue #1191)", () => {
     expect(navigate).toHaveBeenCalledWith("/login");
   });
 
+  it("lets a member of several teams go back to their choice", () => {
+    const [logout, navigate, leaveTeam] = [vi.fn(), vi.fn(), vi.fn()];
+    const ids = buildProfileMenuItems((key) => key, false, true).map((item) => item.id);
+    expect(ids).toEqual(["switch_team", "logout"]);
+    handleProfileMenuClick("switch_team", { logout, navigate, leaveTeam });
+    expect(leaveTeam).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith("/login");
+    expect(logout).not.toHaveBeenCalled();
+  });
+
   it("should ignore unknown menu item ids without side effects", () => {
     const logout = vi.fn();
     const navigate = vi.fn();

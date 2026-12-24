@@ -232,6 +232,105 @@ describe("members", () => {
     await waitFor(() => expect(sent(network, "DELETE", "/api/invitations/i1")).toHaveLength(1));
   });
 
+  it("lists who was invited to what, and invites an organizer under a name", async () => {
+    const item = (id: string, status: string, rest: object) => ({
+      invitationId: id,
+      status,
+      createdAt: at,
+      expiresAt: later,
+      ...rest,
+    });
+    const network = serve("Admin", {
+      "GET /api/invitations": () => ({
+        items: [
+          item("i1", "used", { role: "Operator", label: "Sato" }),
+          item("i2", "revoked", { eventId: EVENT_ID, teamId: "t1", teamName: "Alpha" }),
+          item("i3", "expired", { eventId: EVENT_ID, teamId: "t2" }),
+        ],
+      }),
+      "POST /api/invitations": () =>
+        Response.json({ error: "invitations_full", message: "Too many." }, { status: 409 }),
+    });
+    open("/members");
+    await userEvent.click(await screen.findByRole("tab", { name: "Invitations" }));
+    expect(await screen.findByText("Sato")).toBeInTheDocument();
+    expect(screen.getByText("Alpha")).toBeInTheDocument();
+    expect(screen.getByText("t2")).toBeInTheDocument();
+    // Nothing is left to withdraw.
+    expect(screen.queryByRole("button", { name: "Withdraw invitation" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Role/u }));
+    await userEvent.click(await screen.findByRole("option", { name: /Owner/u }));
+    await userEvent.type(screen.getByLabelText(/^Label/u), " Suzuki ");
+    await userEvent.click(screen.getByRole("button", { name: "Create invitation" }));
+    expect(await screen.findByText(/Too many/u)).toBeInTheDocument();
+    expect(sent(network, "POST", "/api/invitations")).toEqual([
+      { role: "Admin", hours: 72, label: "Suzuki" },
+    ]);
+  });
+
+  it("names a member, and asks before it withdraws access", async () => {
+    const network = serve("Admin", {
+      [`PATCH /api/members/${player.memberId}`]: () => ({ ...player, label: "Suzuki" }),
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    open("/members");
+    const row = (await screen.findByText(player.memberId)).closest("tr") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Withdraw access" }));
+    expect(sent(network, "DELETE", `/api/members/${player.memberId}`)).toHaveLength(0);
+    await userEvent.click(within(row).getByText(player.memberId));
+    await userEvent.type(await screen.findByRole("textbox", { name: /^Label/u }), "Suzuki{Enter}");
+    await waitFor(() =>
+      expect(sent(network, "PATCH", `/api/members/${player.memberId}`)).toEqual([
+        { label: "Suzuki" },
+      ]),
+    );
+  });
+
+  it("registers an identity provider with its secret", async () => {
+    const network = serve("Admin", {
+      "GET /api/identity-provider": () => ({ configured: false }),
+      "PUT /api/identity-provider": () =>
+        Response.json({ message: "The provider did not answer." }, { status: 502 }),
+    });
+    open("/members");
+    await userEvent.click(await screen.findByRole("tab", { name: "Sign-in" }));
+    const save = await screen.findByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Issuer"), "https://login.acme.example");
+    await userEvent.type(screen.getByLabelText("Client ID"), "tenkacloud");
+    await userEvent.type(screen.getByLabelText("Client secret"), "hidden");
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(save);
+    expect(await screen.findByText(/did not answer/u)).toBeInTheDocument();
+    expect(sent(network, "PUT", "/api/identity-provider")).toEqual([
+      {
+        issuer: "https://login.acme.example",
+        clientId: "tenkacloud",
+        participants: false,
+        clientSecret: "hidden",
+      },
+    ]);
+  });
+
+  it("says why it cannot show the provider or the history", async () => {
+    const refused = () => Response.json({ message: "Not now." }, { status: 503 });
+    serve("Admin", { "GET /api/identity-provider": refused, "GET /api/history": refused });
+    open("/members");
+    await userEvent.click(await screen.findByRole("tab", { name: "Sign-in" }));
+    expect(await screen.findByText(/Not now/u)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "History" }));
+    expect(await screen.findByText(/Not now/u)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("signs out here and at the service", async () => {
+    const network = serve("Admin");
+    open("/members");
+    await userEvent.click(await screen.findByRole("button", { name: /acme/u }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    await waitFor(() => expect(sent(network, "POST", "/api/host/sign-out")).toHaveLength(1));
+  });
+
   it("saves the identity provider and never shows its secret", async () => {
     const known = {
       configured: true,
@@ -316,5 +415,41 @@ describe("an event whose participants sign in one by one", () => {
     expect(sent(network, "POST", "/api/invitations")).toEqual([
       { eventId: EVENT_ID, perTeam: 2, hours: 72 },
     ]);
+  });
+
+  it("invites into chosen teams, and shows out who plays in one of them", async () => {
+    const network = serve("Operator", {
+      "POST /api/invitations": () => ({ items: [] }),
+      [`DELETE /api/members/${player.memberId}`]: () => ({ ...player, enabled: false }),
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    open(`/events/${EVENT_ID}`);
+    await userEvent.click(await screen.findByRole("tab", { name: /^Teams/u }));
+    const remove = await screen.findByRole("button", { name: "Withdraw access" });
+    await userEvent.click(remove);
+    expect(sent(network, "DELETE", `/api/members/${player.memberId}`)).toHaveLength(0);
+    await userEvent.click(remove);
+    await waitFor(() =>
+      expect(sent(network, "DELETE", `/api/members/${player.memberId}`)).toHaveLength(1),
+    );
+    expect(confirm).toHaveBeenCalledTimes(2);
+    await userEvent.click(screen.getByRole("button", { name: /All teams/u }));
+    await userEvent.click(await screen.findByRole("option", { name: "Beta" }));
+    await userEvent.type(screen.getByLabelText(/^Label/u), "Night shift");
+    await userEvent.click(screen.getByRole("button", { name: "Create invitations" }));
+    await waitFor(() =>
+      expect(sent(network, "POST", "/api/invitations")).toEqual([
+        { eventId: EVENT_ID, perTeam: 1, hours: 72, teamIds: ["t2"], label: "Night shift" },
+      ]),
+    );
+  });
+
+  it("shows a viewer who plays, and lets them change nothing", async () => {
+    const network = serve("Viewer");
+    open(`/events/${EVENT_ID}`);
+    await userEvent.click(await screen.findByRole("tab", { name: /^Teams/u }));
+    expect(await screen.findByText(/^Participants/u)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create invitations" })).toBeNull();
+    expect(sent(network, "GET", "/api/members")).toHaveLength(0);
   });
 });

@@ -7,6 +7,7 @@ use crate::bail;
 use crate::error::{Fault, Result, refuse};
 use crate::js::{self, Num};
 use crate::pinned::Definition;
+use crate::schedule::{HeldStart, ScheduleError};
 
 type Extra = Map<String, Value>;
 
@@ -120,6 +121,23 @@ pub struct HostedEvent {
     pub starts_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ends_at: Option<String>,
+    /// When the environments of an event of a shared service are deployed and removed by
+    /// themselves, and why that did not happen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deploy_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teardown_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule_error: Option<ScheduleError>,
+    /// The start is still to be decided, once its time has come: only if every team can play.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub awaits_teams: bool,
+    /// The start that did not happen. Only an organizer can choose another one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_start: Option<HeldStart>,
+    /// In which its organizers chose the times.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
     /// Unix seconds.
     pub expires_at: i64,
     pub scoring_locked: bool,
@@ -461,6 +479,14 @@ impl Job {
     pub fn kind(&self) -> Result<DefinitionKind> {
         definition_kind(&self.definition)
     }
+    /// Whether its unit only names stored state of a Battle, and nothing outside the database.
+    pub fn is_native(&self) -> Result<bool> {
+        let kind = self.kind()?;
+        Ok(matches!(
+            kind,
+            DefinitionKind::Coordination | DefinitionKind::Submission
+        ))
+    }
     /// An accepted change of this environment has not ended.
     pub fn unfinished(&self) -> bool {
         use JobStatus::{Deleting, InProgress, Pending};
@@ -629,7 +655,7 @@ pub fn scoring_ended(event: &HostedEvent) -> bool {
 
 /// True once the organizer actually started the event; a never-started event has no play.
 pub fn has_started(event: &HostedEvent, now: i64) -> bool {
-    event.starts().is_some_and(|starts| starts <= now)
+    !event.awaits_teams && event.starts().is_some_and(|starts| starts <= now)
 }
 
 pub fn gate(event: &HostedEvent, now: i64) -> Gate {

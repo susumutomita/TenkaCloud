@@ -12,12 +12,13 @@ use http::{HeaderMap, HeaderValue, Method};
 use serde_json::{Value, json};
 use tenkacloud_battle::pin_shared_plugins;
 use tenkacloud_cloud::{Features, stack_offer};
+use tenkacloud_core::db::{SqlDatabase as _, text};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::front::Head;
 use tenkacloud_core::js::sha256_hex;
 use tenkacloud_core::model::Problem;
 use tenkacloud_core::platform::Platform as _;
-use tenkacloud_replica::{create_organization, stacks_in_use};
+use tenkacloud_replica::{create_organization, delete_organization, restore, stacks_in_use};
 use tenkacloud_worker::{Body, Catalog, Machine, Reply, Service, battle_module};
 use tokio::task::LocalSet;
 
@@ -489,4 +490,86 @@ fn only_a_bundle_that_events_can_pin_is_deployed() {
     assert!(module(&battle(bundle, sha256_hex("another"))).is_err());
     let sloppy = "exports.rules = 1;";
     assert!(module(&battle(sloppy, sha256_hex(sloppy))).is_err());
+}
+
+#[test]
+fn an_organization_moves_with_its_event_and_the_keys_of_its_teams() {
+    serving(async |mut stage| {
+        let organizer = stage.sign_in("acme").await?;
+        let event = json!({
+            "name": "Match", "problems": [{ "problemId": DUEL }],
+            "teams": [{ "internalSlug": "red" }, { "internalSlug": "blue" }],
+        });
+        let created = stage.organize(&organizer, "POST", "/api/events", event);
+        let created = told(&created.await);
+        let event = format!("/api/events/{}", created["eventId"].as_str().expect("id"));
+        let deploy = format!("{event}/deploy");
+        let deployed = stage.organize(&organizer, "POST", &deploy, Value::Null);
+        assert_eq!(deployed.await.status, 202);
+        stage
+            .admin
+            .attend("acme", stage.clock.now() + 25_000)
+            .await?;
+        let key = created["teams"][0]["teamLoginKey"].as_str().expect("key");
+        let secret = key.strip_prefix("acme-").expect("of this organization");
+        let target = "/api/portal/session";
+        let enter = async |portal: &Service| {
+            let session = ask(portal, key, "POST", target, Value::Null).await;
+            (session.status, told(&session))
+        };
+        assert_eq!(enter(&stage.portal).await.0, 200);
+
+        let organization = stage.admin.organization("acme").await?;
+        let left = organization.run(async |host| host.unfinished()).await?;
+        assert_eq!(
+            (left.events, left.environments),
+            (vec!["Match".to_owned()], 0)
+        );
+        assert!(organization.close().await?);
+        let (status, answer) = enter(&stage.portal).await;
+        assert_eq!(
+            (status, &answer["kind"]),
+            (503, &json!("organization_closed"))
+        );
+        let listed = stage.organize(&organizer, "GET", "/api/events", Value::Null);
+        assert_eq!(listed.await.status, 503);
+        assert_eq!(
+            stage.admin.waiting().await?,
+            ["other"],
+            "nobody works on it"
+        );
+        stage.sign_in("other").await?;
+
+        let archive = organization.export("mark").await?;
+        let exported = archive.to_text()?;
+        assert!(exported.contains("Match") && !exported.contains("host_sessions"));
+        let stored = "SELECT group_concat(body) FROM tenkacloud_rows";
+        let stored = stage.shared.database.query(stored, &[])?;
+        for rows in [&*exported, text(&stored[0], 0)?] {
+            assert!(!rows.contains(secret), "the keys of teams are sealed");
+        }
+
+        // The same service with another database.
+        let elsewhere = Shared::with(&["other"]).await?;
+        restore(&*elsewhere, &archive, "attempt").await?;
+        assert!(delete_organization(&*stage.shared, "acme").await?);
+        assert_eq!(enter(&stage.portal).await.0, 401, "nobody by that name");
+        stage.admin = service(&elsewhere, &stage.clock, "admin", None)?;
+        stage.portal = service(&elsewhere, &stage.clock, "participant", None)?;
+        let listed = stage.organize(&organizer, "GET", "/api/events", Value::Null);
+        assert_eq!(listed.await.status, 401, "sessions stay behind");
+        let (status, session) = enter(&stage.portal).await;
+        assert_eq!(status, 200);
+        let token = session["token"].as_str().expect("token");
+        let me = ask(&stage.portal, token, "GET", "/api/portal/me", Value::Null).await;
+        assert_eq!(told(&me)["team"]["teamId"], created["teams"][0]["teamId"]);
+        let organizer = stage.sign_in("acme").await?;
+        let shown = format!("{event}?withTeamLoginKeys=true");
+        let shown = told(&stage.organize(&organizer, "GET", &shown, Value::Null).await);
+        assert_eq!(
+            (&shown["status"], &shown["teams"][0]["teamLoginKey"]),
+            (&json!("READY"), &json!(key))
+        );
+        Ok(())
+    });
 }

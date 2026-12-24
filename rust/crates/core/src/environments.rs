@@ -12,7 +12,7 @@ use crate::api::{ApiRequest, ApiResponse};
 use crate::coordination::assert_roster;
 use crate::domain::{EventWork, HostingDomain, valid_identifier};
 use crate::error::{Fault, Result, refuse, refuse_as};
-use crate::js::{iso, truncate};
+use crate::js::{iso, parse_date, truncate};
 use crate::model::{
     DefinitionKind, Diagnostic, EventStatus, FailedOperation, HostedEvent, Job, JobOperation,
     JobStatus, Problem, Team, assert_playing, definition_kind,
@@ -29,6 +29,21 @@ use crate::{bail, fail};
 
 const SLOT_QUEUE: &str = "runtime-slots";
 const LOOPBACK: &str = "127.0.0.1";
+
+/// What goes on, or exists, whether or not this host does.
+#[derive(Debug, Default, Clone)]
+pub struct Unfinished {
+    /// The names of the events whose environments are deployed or whose answers are scored.
+    pub events: Vec<String>,
+    /// How many environments exist outside the database.
+    pub environments: usize,
+}
+
+impl Unfinished {
+    pub fn is_empty(&self) -> bool {
+        self.events.is_empty() && self.environments == 0
+    }
+}
 
 /// What [`HostingDomain::stop_local_environments`] left behind.
 #[derive(Debug, Default, Clone)]
@@ -542,6 +557,21 @@ impl HostingDomain {
 
     /// An engine may have stored a newer descriptor while it worked, such as the routes of a
     /// publication. What `job` was read with must not replace it.
+    /// What another host with the same rows would do as well, or nobody any more without them.
+    pub fn unfinished(&self) -> Result<Unfinished> {
+        let events = self.store.events()?.into_iter();
+        let events = events
+            .filter(|event| matches!(event.status, EventStatus::Deploying | EventStatus::Ready));
+        let mut environments = 0;
+        for job in self.store.all_jobs()? {
+            environments += usize::from(job.unit.is_some() && !job.is_native()?);
+        }
+        Ok(Unfinished {
+            events: events.map(|event| event.name).collect(),
+            environments,
+        })
+    }
+
     fn keep_retained_unit(&self, job: &mut Job) -> Result<()> {
         job.unit = self.store.job(&job.job_id)?.unit;
         Ok(())
@@ -608,6 +638,19 @@ impl HostingDomain {
         }))
     }
 
+    /// Refuses while something is done to all environments of an event.
+    pub(crate) fn assert_idle(&self, event_id: &str) -> Result<()> {
+        let state = match self.event_work(event_id)? {
+            None => return Ok(()),
+            Some(EventWork::Prepare) => "prepared",
+            Some(EventWork::Delete) => "deleted",
+        };
+        bail!(
+            409,
+            "An environment operation is already in progress: the event's environments are being {state}. Retry this action once it finishes."
+        );
+    }
+
     /// Runs accepted work on every environment of an event. On a shared service the stored state
     /// is what was accepted, and [`HostingDomain::reconcile`] does it.
     fn launch<F: Future<Output = Result<()>> + 'static>(
@@ -637,7 +680,8 @@ impl HostingDomain {
         &self,
         event: &mut HostedEvent,
         body: &Map<String, Value>,
-        token: &str,
+        // None for what an organizer scheduled.
+        token: Option<&str>,
     ) -> Result<ApiResponse> {
         // A torn-down event that never started (for example after a failed first deployment) can
         // be prepared again; an event that already ran is final and needs a new event instead.
@@ -679,12 +723,18 @@ impl HostingDomain {
                     .plan_deployment(event, &teams, &existing, failed_only)
                     .await?;
                 self.store.transaction(|| {
-                    let principal = self.store.authenticate_admin(token, self.now())?;
-                    principal.require(OrganizerPermission::RunEvents)?;
+                    if let Some(token) = token {
+                        let principal = self.store.authenticate_admin(token, self.now())?;
+                        principal.require(OrganizerPermission::RunEvents)?;
+                    }
                     // An end time already in the past would end the re-prepared event the moment
                     // it started.
                     if redeployable && event.ends().is_some_and(|ends| ends <= self.now()) {
                         event.ends_at = None;
+                    }
+                    let removal = event.teardown_at.as_deref().and_then(parse_date);
+                    if redeployable && removal.is_some_and(|removal| removal <= self.now()) {
+                        event.teardown_at = None;
                     }
                     event.status = EventStatus::Deploying;
                     self.save_event(event)?;

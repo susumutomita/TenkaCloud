@@ -675,6 +675,7 @@
     "not_started_description": "競技開始後に問題詳細・ヒント・flag 提出が解放されます。",
     "not_started_starts_at": "競技開始予定: {startsAt}",
     "not_started_unknown": "運営の開始合図をお待ちください。",
+    "not_started_held": "全チームの準備がそろっていないため、開始を保留しています。 運営の案内をお待ちください。",
     "ended_header": "競技終了",
     "ended_description": "お疲れさまでした。 結果は以下のとおりです。",
     "ended_with_rank": "最終順位: {rank} / {total}",

@@ -16,10 +16,13 @@ use tenkacloud_core::fail;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::store::HostStore;
 use tenkacloud_https::message::{Request, Response, Transport};
-use tenkacloud_replica::{Effects, Lease, Remote, Replica, Work, serve};
+use tenkacloud_replica::{Archive, Effects, Lease, Remote, Replica, Work, close, serve};
 
 /// How often the lease is renewed, well before it runs out.
 const RENEW_MS: i64 = 10_000;
+
+/// Twice as long as a lease outlives a process that is gone.
+const CLOSING_MS: i64 = 60_000;
 
 /// What a process offers to every organization that it serves.
 #[derive(Clone)]
@@ -113,7 +116,7 @@ impl Organization {
             Rc::clone(&platform),
             &name,
             |database| {
-                let opened = HostStore::open_referring(database)?;
+                let opened = HostStore::open_referring(database, &settings.master_key)?;
                 prepare(&opened)?;
                 store = Some(Rc::new(opened));
                 Ok(())
@@ -174,6 +177,29 @@ impl Organization {
             lease,
             start: Rc::new(move |task| tasks.borrow_mut().push(task)),
         }
+    }
+
+    /// Has nobody serve the organization any more, once nobody is in the middle of its unfinished
+    /// work. False if somebody still was after a minute. The organization has to be open.
+    pub async fn close(&self) -> Result<bool> {
+        let holder = self.replica.draw_name();
+        let since = self.platform.now();
+        while self.platform.now() - since < CLOSING_MS {
+            if let Some(lease) = Lease::acquire(&self.replica, &holder).await? {
+                return close(&self.replica, &lease).await;
+            }
+            self.platform.sleep(1000).await;
+        }
+        Ok(false)
+    }
+    /// Everything it stores, open or closed. `service` is the mark of the database. The host works
+    /// on the same rows afterwards.
+    pub async fn export(&self, service: &str) -> Result<Archive> {
+        self.replica.export(service).await
+    }
+    /// Has the host work on the rows of `archive`, of which nothing is written anywhere.
+    pub fn load(&self, archive: &Archive) -> Result<()> {
+        self.replica.load(archive)
     }
 
     /// Runs `operation` on the current rows. It begins again if others changed them before what

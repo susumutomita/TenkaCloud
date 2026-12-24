@@ -14,7 +14,10 @@ use tenkacloud_core::db::{Row, SqlDatabase, SqlValue, integer, text};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::params;
 use tenkacloud_core::platform::Platform;
-use tenkacloud_replica::{Effects, Lease, Replica, Work, serve, waiting};
+use tenkacloud_replica::{
+    Archive, Effects, Lease, Replica, State, Work, close, create_organization, delete_organization,
+    operations, reopen, restore, serve, state, waiting,
+};
 use tokio::task::{LocalSet, spawn_local, yield_now};
 
 use support::{Lost, Shared};
@@ -496,5 +499,119 @@ fn work_whose_lease_was_taken_over_changes_nothing_more() {
         assert_eq!(text(&read(&second, note).await?[0], 0)?, "asked");
         // Work without a lease is a request, which nobody has to hand over.
         exec(&first, "UPDATE host_teams SET score=3 WHERE id='a'").await
+    });
+}
+
+const TEAMS: &str = "SELECT id,event_id,score,note FROM host_teams ORDER BY rowid";
+
+fn refused<T>(result: Result<T>, kind: &str) -> bool {
+    result.is_err_and(|fault| fault.host_error().is_some_and(|error| error.kind == kind))
+}
+
+#[test]
+fn an_organization_moves_to_another_database_and_is_never_served_in_both() {
+    run(async || {
+        let shared = shared().await?;
+        let first = prepared(&shared).await?;
+        // A definition is known by the digest of its text, line breaks and all.
+        let text = "UPDATE host_events SET body='{\n  \"line\": \"a\\nb\"\r\n}' WHERE id='e'";
+        exec(&first, text).await?;
+        let stored = read(&first, "SELECT * FROM host_events").await?;
+        let teams = read(&first, TEAMS).await?;
+
+        let working = Lease::acquire(&first.replica, "one").await?.expect("free");
+        let other = host(&shared, "acme")?;
+        let mine = Lease::acquire(&other.replica, "two").await?;
+        assert!(mine.is_none(), "somebody is in the middle of something");
+        assert!(close(&other.replica, &working).await?);
+        let asked = "UPDATE host_teams SET score=9 WHERE id='a'";
+        for work in [&first, &other, &host(&shared, "acme")?] {
+            assert!(refused(exec(work, asked).await, "organization_closed"));
+            assert!(!working.renew(&work.replica).await?);
+        }
+        assert_eq!(waiting(&*shared, 10).await?, ["other"]);
+
+        let archive = host(&shared, "acme")?.replica.export("mark").await?;
+        let written = archive.to_text()?;
+        let read_back = Archive::parse(&written)?;
+        assert_eq!(
+            (read_back.organization(), read_back.service()),
+            ("acme", "mark")
+        );
+        assert!(read_back.closed());
+        assert_eq!(
+            (read_back.len(), read_back.to_text()?),
+            (3, written.clone())
+        );
+        for broken in [
+            "",
+            &written[..written.len() - 5],
+            &written.replacen("\"b\"", "\"c\"", 1),
+        ] {
+            assert!(Archive::parse(broken).is_err());
+        }
+
+        let elsewhere = Shared::with(&["other"]).await?;
+        restore(&*elsewhere, &read_back, "attempt").await?;
+        let moved = host(&elsewhere, "acme")?;
+        assert_eq!(read(&moved, "SELECT * FROM host_events").await?, stored);
+        assert_eq!(read(&moved, TEAMS).await?, teams);
+        exec(&moved, asked).await?;
+        assert!(restore(&*elsewhere, &read_back, "again").await.is_err());
+        assert!(
+            !delete_organization(&*elsewhere, "acme").await?,
+            "it is served"
+        );
+        assert_eq!(score(&moved).await?, 9);
+
+        // Without the other one, it goes on where it was.
+        assert!(reopen(&*shared, "acme").await?);
+        assert!(!reopen(&*shared, "acme").await?);
+        exec(&first, "UPDATE host_teams SET score=1 WHERE id='a'").await?;
+        assert_eq!(score(&other).await?, 1);
+        Ok(())
+    });
+}
+
+#[test]
+fn a_restored_organization_is_what_was_exported_for_whoever_knew_the_deleted_one() {
+    run(async || {
+        let shared = shared().await?;
+        let first = prepared(&shared).await?;
+        let archive = first.replica.export("mark").await?;
+        assert!(!archive.closed());
+        exec(&first, "INSERT INTO host_teams VALUES('later','e',3,NULL)").await?;
+        exec(&first, "UPDATE host_teams SET score=5 WHERE id='a'").await?;
+        let lease = Lease::acquire(&first.replica, "one").await?.expect("free");
+        assert!(close(&first.replica, &lease).await?);
+        assert!(delete_organization(&*shared, "acme").await?);
+        assert_eq!(state(&*shared, "acme").await?, None);
+        let rows = "SELECT 1 FROM tenkacloud_rows WHERE organization='acme'";
+        assert!(shared.database.query(rows, &[])?.is_empty());
+        assert!(
+            !create_organization(&*shared, "acme").await?,
+            "a stranger gets the name"
+        );
+
+        // One attempt that did not end is no organization, and does not hinder the next one.
+        shared.lose.borrow_mut().push(Lost::Request);
+        assert!(restore(&*shared, &archive, "one").await.is_err());
+        restore(&*shared, &archive, "two").await?;
+        assert_eq!(state(&*shared, "acme").await?, Some(State::Open));
+        for work in [&first, &host(&shared, "acme")?] {
+            assert_eq!(read(work, TEAMS).await?.len(), 2);
+            assert_eq!(score(work).await?, 0);
+        }
+        exec(&first, "UPDATE host_teams SET score=2 WHERE id='a'").await?;
+        assert_eq!(score(&host(&shared, "acme")?).await?, 2);
+        let done = operations(&*shared).await?;
+        let done = done
+            .iter()
+            .map(|(_, name, operation)| (&**name, &**operation));
+        assert_eq!(
+            done.collect::<Vec<_>>(),
+            [("acme", "restored"), ("acme", "deleted")]
+        );
+        Ok(())
     });
 }

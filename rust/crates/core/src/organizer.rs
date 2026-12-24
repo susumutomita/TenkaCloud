@@ -21,6 +21,7 @@ use crate::model::{
 };
 use crate::platform::identifier;
 use crate::ports::{MAX_EVENT_JOBS, MAX_JOBS, SLOT_STRIDE, gateway_offset};
+use crate::schedule;
 use crate::score::{listed, projected_score, projected_timeline, public_entry};
 use crate::store::{OrganizerPermission, OrganizerPrincipal, competitor_account_key};
 use crate::{bail, fail};
@@ -697,6 +698,12 @@ impl HostingDomain {
             updated_at: iso(now),
             starts_at: None,
             ends_at: None,
+            deploy_at: None,
+            teardown_at: None,
+            schedule_error: None,
+            awaits_teams: false,
+            held_start: None,
+            time_zone: None,
             expires_at: now.div_euclid(1000) + YEAR_SECONDS,
             scoring_locked: false,
             scoring_locked_at: None,
@@ -994,10 +1001,19 @@ impl HostingDomain {
             "durationMinutes",
             "scoreboardFreezeMinutes",
         ];
-        if event.status != EventStatus::Ready {
+        use EventStatus::{Deploying, Draft, Ended, Ready};
+        let shared = self.shared();
+        let plannable = match event.status {
+            Ready => true,
+            Draft | Deploying => shared && !body.contains_key("startNow"),
+            Ended => shared && body.keys().all(|key| schedule::KEYS.contains(&&**key)),
+            _ => false,
+        };
+        if !plannable {
             bail!(409, "Deploy the event before scheduling it.");
         }
-        if body.keys().any(|key| !KEYS.contains(&key.as_str())) {
+        let known = |key: &str| KEYS.contains(&key) || (shared && schedule::KEYS.contains(&key));
+        if body.keys().any(|key| !known(key)) {
             bail!(
                 422,
                 "Automatic deploy/teardown schedules are not supported locally."
@@ -1010,15 +1026,42 @@ impl HostingDomain {
         self.assert_match_schedule(event, body)?;
         if truthy(body.get("startNow")) {
             event.starts_at = Some(iso(now));
+            event.awaits_teams = false;
         }
         if let Some(starts) = body.get("startsAt") {
             event.starts_at = Some(timestamp(starts)?);
+            event.awaits_teams = shared;
         }
         if let Some(ends) = body.get("endsAt") {
             event.ends_at = Some(timestamp(ends)?);
         }
         if length_end.is_some() {
             event.ends_at = length_end;
+        }
+        if event.starts_at.is_some()
+            && let Some(held) = event.held_start.take()
+        {
+            // A postponed match is as long as it was, unless its organizer says otherwise.
+            event.ends_at = event.ends_at.take().or(held.end_from(event.starts()));
+        }
+        for (key, time) in [
+            ("deployAt", &mut event.deploy_at),
+            ("teardownAt", &mut event.teardown_at),
+        ] {
+            if let Some(chosen) = body.get(key) {
+                *time = match chosen {
+                    // Nothing happens by itself any more.
+                    Value::Null => None,
+                    chosen => Some(timestamp(chosen)?),
+                };
+                event.schedule_error = None;
+            }
+        }
+        if let Some(zone) = body.get("timeZone") {
+            event.time_zone = Some(schedule::time_zone(zone)?);
+        }
+        if shared {
+            schedule::assert_order(event, body, now)?;
         }
         if event
             .starts()
@@ -1040,6 +1083,7 @@ impl HostingDomain {
         insert_some(&mut view, "endsAt", event.ends_at.clone());
         let jobs = self.store.event_jobs(&event.event_id)?.len();
         view.insert("updatedDeployments".into(), jobs.into());
+        schedule::answered(event, body, &mut view);
         Ok(Value::Object(view))
     }
 
@@ -1091,12 +1135,7 @@ impl HostingDomain {
             bail!(409, "Event is not archivable.");
         }
         for job in self.store.event_jobs(&event.event_id)? {
-            // Native Battle units identify stored match state; they own no external resources.
-            let native = matches!(
-                job.kind()?,
-                DefinitionKind::Coordination | DefinitionKind::Submission
-            );
-            if job.unit.is_some() && !native {
+            if job.unit.is_some() && !job.is_native()? {
                 bail!(409, "environments_remain" => "Tear down all environments before archiving.");
             }
         }

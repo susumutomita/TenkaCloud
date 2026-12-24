@@ -11,11 +11,13 @@ use crate::replica::columns;
 /// columns of the row `id` in the table `name`, or NULL once that row was deleted. A column that holds
 /// JSON is that JSON, any other text is a string. `due` is when
 /// (in Unix seconds) the organization's unfinished work wants to be looked at, and `holder` the
-/// one [`Lease`](crate::Lease) under which that happens until `held_until`.
-pub const SCHEMA: [&str; 5] = [
+/// one [`Lease`](crate::Lease) under which that happens until `held_until`. The table of operations
+/// says what the operator did to which organization, also after it was deleted. Before the
+/// generation `base` the organization was another one, if any: whoever knows that one starts over.
+pub const SCHEMA: [&str; 6] = [
     "CREATE TABLE IF NOT EXISTS tenkacloud_organizations(
        id TEXT PRIMARY KEY, schema INTEGER NOT NULL,
-       generation INTEGER NOT NULL, writers TEXT NOT NULL,
+       base INTEGER NOT NULL, generation INTEGER NOT NULL, writers TEXT NOT NULL,
        due INTEGER NOT NULL, holder TEXT NOT NULL, held_until INTEGER NOT NULL
      ) STRICT",
     "CREATE INDEX IF NOT EXISTS tenkacloud_organizations_due
@@ -30,10 +32,18 @@ pub const SCHEMA: [&str; 5] = [
     "CREATE TABLE IF NOT EXISTS tenkacloud_service(
        id INTEGER PRIMARY KEY CHECK(id=1), mark TEXT NOT NULL
      ) STRICT",
+    "CREATE TABLE IF NOT EXISTS tenkacloud_operations(
+       id INTEGER PRIMARY KEY, at INTEGER NOT NULL,
+       organization TEXT NOT NULL, operation TEXT NOT NULL, generation INTEGER
+     ) STRICT",
 ];
 
 /// The version of the host tables whose rows this host reads and writes.
 pub(crate) const HOST_SCHEMA: i64 = 5;
+/// Instead of it, where nobody serves the organization.
+pub(crate) const CLOSED: i64 = 0;
+/// Nobody ever may, because only some of the rows are there.
+pub(crate) const INCOMPLETE: i64 = -1;
 
 pub struct Statement {
     pub sql: String,
@@ -79,7 +89,7 @@ pub trait Remote {
     async fn batch(&self, statements: Vec<Statement>) -> Result<Vec<Vec<Row>>, RemoteFault>;
 }
 
-fn schema() -> Vec<Statement> {
+pub(crate) fn schema() -> Vec<Statement> {
     let tables = SCHEMA.iter();
     tables.map(|table| Statement::new(*table, &[])).collect()
 }
@@ -101,12 +111,25 @@ pub async fn claim_database(remote: &dyn Remote, mark: &str) -> Result<bool> {
         .is_some_and(|owner| owner == mark))
 }
 
-/// Adds an organization without rows. False if there is one already; it stays as it is.
+/// The mark of the service that this database belongs to, once there is one.
+pub async fn owner(remote: &dyn Remote) -> Result<Option<String>> {
+    let mut statements = schema();
+    statements.push(Statement::new("SELECT mark FROM tenkacloud_service", &[]));
+    let answer = remote.batch(statements).await?;
+    let owner = answer.last().and_then(|rows| rows.first());
+    owner.map(|row| text(row, 0).map(str::to_owned)).transpose()
+}
+
+/// Adds an organization without rows. False if there is one already; it stays as it is. Nor does
+/// anybody get the name of a deleted one: AWS accounts may still trust whoever has it.
 pub async fn create_organization(remote: &dyn Remote, id: &str) -> Result<bool> {
     let mut statements = schema();
     statements.push(Statement::new(
-        "INSERT INTO tenkacloud_organizations(id,schema,generation,writers,due,holder,held_until)
-         VALUES(?,?,0,'',0,'',0) ON CONFLICT(id) DO NOTHING RETURNING id",
+        "INSERT INTO tenkacloud_organizations(
+           id,schema,base,generation,writers,due,holder,held_until)
+         SELECT ?1,?2,0,0,'',0,'',0 WHERE NOT EXISTS (
+           SELECT 1 FROM tenkacloud_operations WHERE organization=?1 AND operation='deleted')
+         ON CONFLICT(id) DO NOTHING RETURNING id",
         params![id, HOST_SCHEMA],
     ));
     let answer = remote.batch(statements).await?;
@@ -152,12 +175,4 @@ pub async fn stacks_in_use(remote: &dyn Remote) -> Result<bool> {
     );
     let answer = remote.batch(vec![retained]).await?;
     Ok(answer.iter().any(|rows| !rows.is_empty()))
-}
-
-/// The names of all organizations.
-pub async fn organizations(remote: &dyn Remote) -> Result<Vec<String>> {
-    let names = Statement::new("SELECT id FROM tenkacloud_organizations ORDER BY id", &[]);
-    let answer = remote.batch(vec![names]).await?;
-    let rows = answer.iter().flatten();
-    rows.map(|row| text(row, 0).map(str::to_owned)).collect()
 }

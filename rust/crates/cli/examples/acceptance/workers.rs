@@ -17,7 +17,7 @@ use tenkacloud_host::platform::LocalPlatform;
 use tenkacloud_https::http::ProxiedTransport;
 use tenkacloud_worker::COMPATIBILITY_DATE;
 
-use crate::event::{BATTLE, Site, battle, exchange, expect, hello, send};
+use crate::event::{BATTLE, Site, battle, exchange, expect, hello, send, unattended};
 use crate::members::Company;
 use crate::platform::Cloudflare;
 use crate::terminal::Terminal;
@@ -659,12 +659,15 @@ async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Resu
     println!("  the neighbor lists {listed}");
     drop(running);
     let running = service.start().await?;
-    println!("restarted");
+    println!("restarted, and moved out of the database and back");
+    let site = relocate(service, &site, &key).await?;
     for (event, score) in events.iter().zip(&scores) {
         let kept = event.problem(&site, 0).await?;
         let what = format!("{} keeps its score", event.problem);
         expect(&what, &kept["score"], score)?;
     }
+    println!("by its schedule alone");
+    unattended(&site).await?;
     let mut last = running;
     for event in &events {
         println!("{} is torn down", event.problem);
@@ -675,6 +678,49 @@ async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Resu
         event.wait(&site, "TEARDOWN", "DELETED").await?;
     }
     Ok(())
+}
+
+/// Takes the organization out of the database and back, while the service runs that knew it.
+async fn relocate(service: &Service<'_>, site: &Site, key: &str) -> Result<Site> {
+    let file = service.setup.home.path().join("organization");
+    let file = file.to_str().unwrap_or_default();
+    let run = async |arguments: &[&str]| {
+        let arguments = arguments.iter().map(OsStr::new).collect::<Vec<_>>();
+        let environment = [("TURSO_DATABASE_URL", &*service.database)];
+        service.setup.run_aside(&arguments, &environment).await
+    };
+    let delete = ["cloud", "delete", "--organization", ORGANIZATION, "--yes"];
+    match run(&delete).await {
+        Err(error)
+            if error
+                .to_string()
+                .contains("tear their environments down first") => {}
+        other => fail!("An organization with running events was deleted: {other:?}"),
+    }
+    site.organize("GET", "/api/events", Value::Null).await?;
+    let export = ["cloud", "export", "--organization", ORGANIZATION];
+    run(&[&export[..], &["--output", file, "--close"]].concat()).await?;
+    let (closed, _) = exchange(
+        &site.admin,
+        &site.organizer,
+        "GET",
+        "/api/events",
+        Value::Null,
+    )
+    .await?;
+    expect("a closed organization answers", &json!(closed), &json!(503))?;
+    run(&[&delete[..], &["--moved"]].concat()).await?;
+    run(&["cloud", "restore", "--input", file]).await?;
+    let (gone, _) = exchange(
+        &site.admin,
+        &site.organizer,
+        "GET",
+        "/api/events",
+        Value::Null,
+    )
+    .await?;
+    expect("sessions stay behind:", &json!(gone), &json!(401))?;
+    service.enter(key).await
 }
 
 /// Processor time that a process used up to now, in milliseconds.

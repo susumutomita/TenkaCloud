@@ -270,7 +270,11 @@ impl HostingDomain {
             }),
         );
         result.insert("problems".into(), views.into());
-        result.insert("eventGate".into(), latest_gate.to_json());
+        let mut gate = latest_gate.to_json();
+        if context.event.held_start.is_some() {
+            gate["held"] = true.into();
+        }
+        result.insert("eventGate".into(), gate);
         Ok(Value::Object(result))
     }
 

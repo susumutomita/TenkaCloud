@@ -1,7 +1,7 @@
 //! One organization's rows in memory, and their way to the shared database and back.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use serde_json::value::RawValue;
@@ -13,7 +13,7 @@ use tenkacloud_core::{fail, params};
 use tenkacloud_sqlite::{LocalDatabase, Touched};
 
 use crate::lease::Lease;
-use crate::remote::{HOST_SCHEMA, Remote, RemoteFault, Statement};
+use crate::remote::{CLOSED, HOST_SCHEMA, INCOMPLETE, Remote, RemoteFault, Statement};
 
 /// How much is asked for at once. A server refuses to answer with more than 10 MB, and one row
 /// can be several MB of a Battle's state.
@@ -21,7 +21,7 @@ const PART: i64 = 2 * 1024 * 1024;
 /// Nor does it keep a longer value.
 const MAX_BODY: usize = 5_000_000;
 /// How many rows one statement writes.
-const ROWS: usize = 500;
+pub(crate) const ROWS: usize = 500;
 const COMMIT_ATTEMPTS: usize = 3;
 /// How many commits an organization remembers by name, the latest first. Whoever lost an answer
 /// finds its own among them, unless it waited for so long that it cannot tell any more.
@@ -75,6 +75,7 @@ pub(crate) fn outdated() -> Fault {
 
 /// One answer to what changed.
 struct Part {
+    base: i64,
     generation: i64,
     holder: String,
     rows: Vec<(i64, String, i64, Option<Rc<str>>)>,
@@ -97,6 +98,9 @@ pub struct Replica {
     tables: Vec<Table>,
     rows: RefCell<HashMap<RowId, Rc<str>>>,
     generation: Cell<i64>,
+    /// Whether nobody serves the organization. Only who reads it as a whole goes on then.
+    closed: Cell<bool>,
+    reads_closed: Cell<bool>,
     platform: Rc<dyn Platform>,
     /// Since when somebody in this process has been committing. It spares competing with oneself;
     /// the generation is what keeps commits apart. Nobody is woken when it ends: where a process
@@ -176,6 +180,8 @@ impl Replica {
             tables,
             rows: RefCell::default(),
             generation: Cell::new(0),
+            closed: Cell::new(false),
+            reads_closed: Cell::new(false),
             platform,
             committing: Cell::default(),
             gathering: RefCell::default(),
@@ -193,6 +199,31 @@ impl Replica {
     }
     pub fn generation(&self) -> i64 {
         self.generation.get()
+    }
+    /// From now on a closed organization can be read as well.
+    pub(crate) fn read_closed(&self) {
+        self.reads_closed.set(true);
+    }
+    pub(crate) fn is_closed(&self) -> bool {
+        self.closed.get()
+    }
+    pub(crate) fn sorted_rows(&self) -> BTreeMap<RowId, Rc<str>> {
+        let rows = self.rows.borrow();
+        rows.iter()
+            .map(|((table, id), columns)| ((Rc::clone(table), *id), Rc::clone(columns)))
+            .collect()
+    }
+    /// Puts a row into this process only.
+    pub(crate) fn load_row(&self, table: &str, id: i64, columns: &str) -> Result<()> {
+        self.adopt(&[(self.table(table)?, id, Some(columns.into()))])
+    }
+    /// Refuses rows that require others which are not there.
+    pub(crate) fn check(&self) -> Result<()> {
+        let broken = self.database.query("PRAGMA foreign_key_check", &[])?;
+        if !broken.is_empty() {
+            fail!("Some rows refer to others that are missing.");
+        }
+        Ok(())
     }
     pub(crate) async fn commit_turn(&self) -> Turn<'_> {
         let mut contended = false;
@@ -326,7 +357,17 @@ impl Replica {
 
     /// [`Replica::pull`], and who holds the lease.
     async fn refresh(&self) -> Result<String> {
+        loop {
+            if let Some(holder) = self.catch_up().await? {
+                return Ok(holder);
+            }
+        }
+    }
+
+    /// None if what this process knew no longer counted.
+    async fn catch_up(&self) -> Result<Option<String>> {
         let since = self.generation();
+        let mut base = None;
         let mut rows = HashMap::new();
         // Whoever knows nothing yet need not hear of what is gone.
         let mut known = if since == 0 { i64::MAX } else { since };
@@ -335,6 +376,15 @@ impl Replica {
         // later generation and so comes again: after the last part, all of it is as of then.
         let (latest, holder) = loop {
             let part = self.part(&last, known).await?;
+            if *base.get_or_insert(part.base) != part.base {
+                return Ok(None);
+            }
+            if since > 0 && since < part.base {
+                if self.generation() == since {
+                    self.forget()?;
+                }
+                return Ok(None);
+            }
             known = known.min(part.generation);
             let full = part.full;
             for (generation, name, id, body) in part.rows {
@@ -346,22 +396,36 @@ impl Replica {
             }
         };
         // Others in this process may have learned more while the answer was on its way.
+        if self.generation() < since {
+            return Ok(None);
+        }
         if latest <= self.generation() {
-            return Ok(holder);
+            return Ok(Some(holder));
         }
         let rows = rows
             .into_iter()
             .map(|((name, id), body)| Ok((self.table(&name)?, id, body)));
         self.adopt(&rows.collect::<Result<Vec<_>>>()?)?;
         self.generation.set(latest);
-        Ok(holder)
+        Ok(Some(holder))
+    }
+
+    /// Knows nothing any more, like a new process.
+    fn forget(&self) -> Result<()> {
+        let known = self.sorted_rows();
+        let gone = known
+            .keys()
+            .map(|(name, id)| Ok((self.table(name)?, *id, None)));
+        self.adopt(&gone.collect::<Result<Vec<_>>>()?)?;
+        self.generation.set(0);
+        Ok(())
     }
 
     /// The rows after `last`, up to about [`PART`] bytes. Deleted ones only count if they were
     /// deleted after `known`.
     async fn part(&self, last: &(i64, String, i64), known: i64) -> Result<Part> {
         let current = Statement::new(
-            "SELECT generation,schema,holder FROM tenkacloud_organizations WHERE id=?",
+            "SELECT generation,schema,holder,base FROM tenkacloud_organizations WHERE id=?",
             params![&self.organization],
         );
         let (generation, name, id) = last;
@@ -385,8 +449,17 @@ impl Replica {
                 "unknown_organization",
             ));
         };
-        if integer(organization, 1)? != HOST_SCHEMA {
-            fail!("The organization's rows belong to another version of the host.");
+        match integer(organization, 1)? {
+            HOST_SCHEMA => self.closed.set(false),
+            CLOSED if self.reads_closed.get() => self.closed.set(true),
+            CLOSED | INCOMPLETE => {
+                return Err(refuse_as(
+                    503,
+                    "This organization is closed. The operator of the service can say why.",
+                    "organization_closed",
+                ));
+            }
+            _ => fail!("The organization's rows belong to another version of the host."),
         }
         let rows = answer.next().unwrap_or_default();
         let full = match rows.last() {
@@ -402,6 +475,7 @@ impl Replica {
             Ok((integer(row, 3)?, name, integer(row, 1)?, body))
         });
         Ok(Part {
+            base: integer(organization, 3)?,
             generation: integer(organization, 0)?,
             holder: text(organization, 2)?.to_owned(),
             rows: rows.collect::<Result<_>>()?,

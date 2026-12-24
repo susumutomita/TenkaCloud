@@ -166,6 +166,32 @@ describe("a portal where people sign in with their organization", () => {
     expect(screen.getByText("playing for nobody")).toBeInTheDocument();
   });
 
+  it("says why a team could not be entered, and offers the choice again", async () => {
+    const network = serve({ teams: [alpha, beta] });
+    open();
+    const choice = await screen.findByRole("button", { name: /Spring Cup/u });
+    network.mockImplementationOnce(async () =>
+      Response.json({ error: "team_gone", message: "This team is gone." }, { status: 404 }),
+    );
+    fireEvent.click(choice);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(choice).toBeEnabled();
+  });
+
+  it("asks again when the team of a sign-in cannot be read", async () => {
+    const network = serve({ teams: [alpha, beta], teamId: "gone" });
+    const answers = network.getMockImplementation();
+    network.mockImplementation(async (input, init) =>
+      String(input).endsWith("/portal/me")
+        ? Response.json({ error: "unavailable" }, { status: 503 })
+        : (answers?.(input, init) ?? Response.error()),
+    );
+    const warned = vi.spyOn(console, "warn").mockReturnValue(undefined);
+    open();
+    expect(await screen.findByRole("button", { name: /Spring Cup/u })).toBeInTheDocument();
+    expect(warned).toHaveBeenCalledWith("The team of this sign-in could not be read.");
+  });
+
   it("goes on for the team chosen before", async () => {
     serve({ teams: [alpha, beta], teamId: "t2" });
     open("/login");

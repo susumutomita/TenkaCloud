@@ -675,6 +675,7 @@
     "not_started_description": "Problem details, hints, and flag submission unlock when the competition starts.",
     "not_started_starts_at": "Starts at {startsAt}",
     "not_started_unknown": "Waiting for the operator's start signal.",
+    "not_started_held": "The start is on hold because not every team is ready. Please wait for the organizers.",
     "ended_header": "Competition ended",
     "ended_description": "Thanks for participating. Results below.",
     "ended_with_rank": "Final rank: {rank} / {total}",

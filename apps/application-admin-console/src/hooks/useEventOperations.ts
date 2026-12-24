@@ -14,6 +14,7 @@ import {
   setEventSchedule,
   unlockEventScoring,
 } from "../api/events-client";
+import { deviceTimeZone } from "../lib/scheduled-times";
 import { hostingAccountRequiringConsent } from "../pages/event-create/EventCreateSelfTestModal";
 import {
   type EndsAtValidation,
@@ -52,6 +53,8 @@ export function useEventOperations(args: {
   readonly canMutateTenant: boolean;
   readonly cloudHost?: boolean;
   readonly localHost?: boolean;
+  /** A shared service keeps the time zone in which times were chosen. */
+  readonly organizations?: boolean;
   readonly detail: EventDetail | null;
   readonly eventId: string;
   readonly refresh: () => Promise<void>;
@@ -59,6 +62,7 @@ export function useEventOperations(args: {
   readonly t: Translate;
 }) {
   const { apiClient, canMutateTenant, detail, eventId, refresh, setError, t } = args;
+  const zone = () => (args.organizations ? { timeZone: deviceTimeZone() } : {});
   const deployment = useRef(new PendingOperation());
   const deploymentInFlight = useRef(false);
   const confirmedSelfTest = useRef<ConfirmedSelfTest | null>(null);
@@ -189,7 +193,7 @@ export function useEventOperations(args: {
     setScheduleInFlight("scheduled");
     setError(null);
     try {
-      await setEventSchedule(apiClient, eventId, { startsAt: resolved.startsAt });
+      await setEventSchedule(apiClient, eventId, { startsAt: resolved.startsAt, ...zone() });
       setScheduleModalOpen(false);
       setScheduleDate("");
       setScheduleTime("");
@@ -213,7 +217,10 @@ export function useEventOperations(args: {
     setEndsAtInFlight(true);
     setError(null);
     try {
-      await setEventSchedule(apiClient, eventId, { endsAt: validation.value.toISOString() });
+      await setEventSchedule(apiClient, eventId, {
+        endsAt: validation.value.toISOString(),
+        ...zone(),
+      });
       setEndsAtModalOpen(false);
       setEndsAtDate("");
       setEndsAtTime("");
@@ -260,7 +267,10 @@ export function useEventOperations(args: {
     setTeardownInFlight(true);
     setError(null);
     try {
-      await setEventSchedule(apiClient, eventId, { teardownAt: validation.value.toISOString() });
+      await setEventSchedule(apiClient, eventId, {
+        teardownAt: validation.value.toISOString(),
+        ...zone(),
+      });
       setTeardownModalOpen(false);
       setTeardownDate("");
       setTeardownTime("");
@@ -284,7 +294,10 @@ export function useEventOperations(args: {
     setDeployScheduleInFlight(true);
     setError(null);
     try {
-      await setEventSchedule(apiClient, eventId, { deployAt: validation.value.toISOString() });
+      await setEventSchedule(apiClient, eventId, {
+        deployAt: validation.value.toISOString(),
+        ...zone(),
+      });
       setDeployScheduleModalOpen(false);
       setDeployDate("");
       setDeployTime("");
@@ -293,6 +306,21 @@ export function useEventOperations(args: {
       setError(toErrorMessage(err));
     } finally {
       setDeployScheduleInFlight(false);
+    }
+  };
+
+  const handleClearSchedule = async (time: "deployAt" | "teardownAt") => {
+    const setInFlight = time === "deployAt" ? setDeployScheduleInFlight : setTeardownInFlight;
+    if (!apiClient || !canMutateTenant || deployScheduleInFlight || teardownInFlight) return;
+    setInFlight(true);
+    setError(null);
+    try {
+      await setEventSchedule(apiClient, eventId, { [time]: null });
+      await refresh();
+    } catch (err) {
+      setError(toErrorMessage(err));
+    } finally {
+      setInFlight(false);
     }
   };
 
@@ -417,6 +445,7 @@ export function useEventOperations(args: {
     handleLockScoring,
     handleSaveFreezeMinutes,
     handleScheduleDeploy,
+    handleClearSchedule,
     handleScheduleEnd,
     handleScheduleTeardown,
     handleScheduledStart,

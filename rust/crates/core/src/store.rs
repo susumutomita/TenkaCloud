@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::auth::Sealer;
 use crate::db::{Row, SqlDatabase, SqlValue, integer, text};
 use crate::engine::NetworkRetention;
 use crate::error::{Fault, Result, refuse};
@@ -22,6 +23,8 @@ use crate::model::{
 };
 use crate::pinned::Definition;
 use crate::{bail, fail, params};
+
+const TEAM_KEYS: &[u8] = b"TenkaCloud team keys v1";
 
 /// Durable proof that a session was checked. Only [`HostStore::authenticate_admin`] mints one.
 #[derive(Debug, Clone, Copy)]
@@ -131,6 +134,15 @@ pub struct HostStore {
     depth: Cell<u32>,
     /// Definitions by reference, where rows only refer to them.
     pinned: Option<RefCell<HashMap<String, Definition>>>,
+    /// Seals the keys of teams, where others keep the rows.
+    keys: Option<Sealer>,
+}
+
+/// Everything that signs somebody in for this team.
+fn keys_of(team: &mut Team) -> impl Iterator<Item = &mut String> {
+    [Some(&mut team.login_key), team.agent_key.as_mut()]
+        .into_iter()
+        .flatten()
 }
 
 /// A row that holds definitions.
@@ -165,9 +177,11 @@ impl HostStore {
         Self::open_with(database, None)
     }
     /// For rows that travel: an event and each of its environments refer to one row with their
-    /// definition instead of all having a copy of it. Not the format of a host's own file.
-    pub fn open_referring(database: Rc<dyn SqlDatabase>) -> Result<Self> {
-        let store = Self::open_with(database, Some(RefCell::default()))?;
+    /// definition instead of all having a copy of it, and the keys of teams are sealed with one
+    /// derived from `master_key`. Not the format of a host's own file.
+    pub fn open_referring(database: Rc<dyn SqlDatabase>, master_key: &str) -> Result<Self> {
+        let keys = Sealer::new(master_key, TEAM_KEYS)?;
+        let store = Self::open_with(database, Some((RefCell::default(), keys)))?;
         store.database.exec(
             "CREATE TABLE host_definitions(id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;",
         )?;
@@ -176,13 +190,15 @@ impl HostStore {
     }
     fn open_with(
         database: Rc<dyn SqlDatabase>,
-        pinned: Option<RefCell<HashMap<String, Definition>>>,
+        shared: Option<(RefCell<HashMap<String, Definition>>, Sealer)>,
     ) -> Result<Self> {
+        let (pinned, keys) = shared.unzip();
         let store = Self {
             database,
             closed: Cell::new(false),
             depth: Cell::new(0),
             pinned,
+            keys,
         };
         store.database.exec(
             "PRAGMA busy_timeout=1000; PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;",
@@ -421,7 +437,11 @@ impl HostStore {
     /// The events that are being prepared or can be played.
     pub fn open_events(&self) -> Result<Vec<HostedEvent>> {
         self.pinning(
-            "SELECT body FROM host_events WHERE json_extract(body,'$.status') IN ('DEPLOYING','READY') ORDER BY rowid",
+            "SELECT body FROM host_events WHERE json_extract(body,'$.status') IN ('DEPLOYING','READY')
+               OR (json_extract(body,'$.status')='DRAFT'
+                 AND (json_extract(body,'$.deployAt') OR json_extract(body,'$.awaitsTeams')))
+               OR (json_extract(body,'$.status')='ENDED' AND json_extract(body,'$.teardownAt'))
+             ORDER BY rowid",
             &[],
         )
     }
@@ -438,14 +458,15 @@ impl HostStore {
     }
 
     pub fn teams(&self, event_id: &str) -> Result<Vec<Team>> {
-        self.bodies(
+        let teams = self.bodies(
             "SELECT body FROM host_teams WHERE event_id=? ORDER BY rowid",
             params![event_id],
-        )
+        )?;
+        teams.into_iter().map(|team| self.unsealed(team)).collect()
     }
     pub fn team(&self, id: &str) -> Result<Team> {
         self.first("SELECT body FROM host_teams WHERE id=?", params![id])?
-            .map(|row| parse(&row))
+            .map(|row| self.unsealed(parse(&row)?))
             .ok_or_else(|| refuse(404, "Team not found."))?
     }
     pub fn authenticate_team(&self, key: &str) -> Result<Team> {
@@ -453,7 +474,7 @@ impl HostStore {
             "SELECT body FROM host_teams WHERE login_hash=?",
             params![sha256_hex(key)],
         )?
-        .map(|row| parse(&row))
+        .map(|row| self.unsealed(parse(&row)?))
         .ok_or_else(|| refuse(401, "Invalid team login key."))?
     }
     /// Which credential of which team this is; only the participant entry accepts an agent key.
@@ -463,7 +484,7 @@ impl HostStore {
             params![sha256_hex(key)],
         )?;
         match row {
-            Some(row) => Ok((parse(&row)?, DivisionActor::Agent)),
+            Some(row) => Ok((self.unsealed(parse(&row)?)?, DivisionActor::Agent)),
             None => Ok((self.authenticate_team(key)?, DivisionActor::Human)),
         }
     }
@@ -480,10 +501,32 @@ impl HostStore {
         })
     }
     fn put_team_row(&self, team: &Team) -> Result<()> {
+        let body = match &self.keys {
+            Some(sealer) => {
+                let mut team = team.clone();
+                for key in keys_of(&mut team) {
+                    *key = sealer.seal_alike(key.as_bytes())?;
+                }
+                encode(&team)?
+            }
+            None => encode(team)?,
+        };
         self.run(
             "INSERT INTO host_teams(id,event_id,login_hash,body) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET login_hash=excluded.login_hash,body=excluded.body",
-            params![&team.team_id, &team.event_id, sha256_hex(&team.login_key), encode(team)?],
+            params![&team.team_id, &team.event_id, sha256_hex(&team.login_key), body],
         )
+    }
+    fn unsealed(&self, mut team: Team) -> Result<Team> {
+        if let Some(sealer) = &self.keys {
+            for key in keys_of(&mut team) {
+                let opened = sealer.open(key).map(String::from_utf8);
+                let Some(Ok(opened)) = opened else {
+                    fail!("The keys of a team were sealed with another key.");
+                };
+                *key = opened;
+            }
+        }
+        Ok(team)
     }
 
     /// `(sentAt, text)` of an AI-division team's single instruction.

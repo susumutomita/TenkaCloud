@@ -62,7 +62,8 @@ export function ShellLayout({
   // Issue #831: sign-in user (= email) を TopNav 右上に menu-dropdown で出す。
   // 旧 Home page の "サインインユーザー" KeyValue は削除し、 ここに移動する。
   const claims = auth.tokens ? decodeIdToken(auth.tokens.idToken) : null;
-  const userEmail = claims?.email;
+  // Members of an organization are known by no address, only by the organization they belong to.
+  const userEmail = claims?.email ?? (organizations ? claims?.["custom:tenantName"] : undefined);
   const userMenu: ShellUserMenu | undefined = userEmail
     ? {
         label: userEmail,

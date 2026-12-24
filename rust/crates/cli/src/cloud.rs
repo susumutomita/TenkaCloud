@@ -1,5 +1,7 @@
 //! Hosting for many organizations on Cloudflare Workers: `tenkacloud cloud …`.
 
+mod moving;
+
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -16,14 +18,14 @@ use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
 use tenkacloud_core::identity::Identity;
-use tenkacloud_core::js::sha256_hex;
+use tenkacloud_core::js::{iso, sha256_hex};
 use tenkacloud_files::{io_fault, persistent_key, private_directory};
 use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_https::message::Transport;
 use tenkacloud_oidc::Client;
 use tenkacloud_replica::{
-    Remote, Turso, battles_in_use, claim_database, create_organization, organizations,
-    stacks_in_use,
+    Remote, State, Turso, battles_in_use, claim_database, create_organization, note, operations,
+    organizations, stacks_in_use, state,
 };
 use tenkacloud_worker::{
     CALLBACK, Catalog, Machine, NoContainers, Organization, Parts, Runtimes, battle_module, derive,
@@ -37,7 +39,8 @@ use crate::options::Arguments;
 use crate::output::say;
 use crate::platform::LocalPlatform;
 
-const VALUES: [&str; 12] = [
+const VALUES: [&str; 13] = [
+    "input",
     "organization",
     "output",
     "name",
@@ -51,7 +54,10 @@ const VALUES: [&str; 12] = [
     "issuer",
     "client-id",
 ];
-const FLAGS: [&str; 5] = [
+const FLAGS: [&str; 8] = [
+    "close",
+    "moved",
+    "take-over",
     "help",
     "yes",
     "require-identity",
@@ -695,8 +701,14 @@ pub async fn run(
                 None => None,
             };
             if !create_organization(&*database.remote, name).await? {
+                if state(&*database.remote, name).await?.is_none() {
+                    fail!(
+                        "There was an organization {name}, and AWS accounts can still trust it. Choose another name, or restore it from its export."
+                    );
+                }
                 fail!("The organization {name} already exists.");
             }
+            note(&*database.remote, name, "created").await?;
             match key {
                 Some(key) => database.invite(name, &key, identity, display).await?,
                 None => database.reset(name, display).await?,
@@ -708,6 +720,7 @@ pub async fn run(
             let display = KeyDisplay::open(again(None, name))?;
             let database = Database::connect(environment)?;
             database.reset(name, display).await?;
+            note(&*database.remote, name, "organizer key replaced").await?;
             say(format_args!(
                 "Organizer key of {name} rotated; its organizer sessions are revoked. Event and participant data are retained."
             ));
@@ -720,6 +733,7 @@ pub async fn run(
             let database = Database::connect(environment)?;
             let key = database.service_key(home, service).await?;
             database.invite(name, &key, identity, display).await?;
+            note(&*database.remote, name, "identity provider replaced").await?;
             say(format_args!(
                 "{name} signs in with {} from now on. Its organizer key opens nothing any more; events and results are retained.",
                 required("issuer")?
@@ -731,13 +745,54 @@ pub async fn run(
             let database = Database::connect(environment)?;
             let key = database.service_key(home, service).await?;
             database.invite(name, &key, None, display).await?;
+            note(&*database.remote, name, "owner invited").await?;
             say(format_args!("Invited an owner of {name}."));
         }
         "list" => {
             let database = Database::connect(environment)?;
-            for name in organizations(&*database.remote).await? {
-                say(name);
+            for (name, state) in organizations(&*database.remote).await? {
+                match state {
+                    State::Open => say(name),
+                    State::Closed => say(format_args!("{name} (closed)")),
+                    State::Incomplete => {
+                        say(format_args!(
+                            "{name} (restoring or deleting it did not end)"
+                        ));
+                    }
+                }
             }
+        }
+        "history" => {
+            let database = Database::connect(environment)?;
+            for (at, name, operation) in operations(&*database.remote).await? {
+                say(format_args!("{} {name}: {operation}", iso(at * 1000)));
+            }
+        }
+        "export" => {
+            let (name, output) = (required("organization")?, required("output")?);
+            let database = Database::connect(environment)?;
+            let output = Path::new(output);
+            database.export(name, output, options.flag("close")).await?;
+        }
+        "restore" => {
+            let input = required("input")?;
+            let database = Database::connect(environment)?;
+            let take_over = options.flag("take-over");
+            database.restore(Path::new(input), take_over).await?;
+        }
+        "reopen" => {
+            let name = required("organization")?;
+            Database::connect(environment)?.reopen(name).await?;
+        }
+        "delete" => {
+            let name = required("organization")?;
+            if !options.flag("yes") {
+                fail!(
+                    "This deletes {name} with all of its events, results and members, and nothing brings them back but an export. Confirm with: tenkacloud cloud delete --organization {name} --yes"
+                );
+            }
+            let database = Database::connect(environment)?;
+            database.delete(name, options.flag("moved")).await?;
         }
         _ => fail!("Unknown command cloud {command:?}. Run tenkacloud help."),
     }

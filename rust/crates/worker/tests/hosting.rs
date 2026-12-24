@@ -23,7 +23,7 @@ use tenkacloud_worker::{Machine, NoContainers, Organization, Runtimes};
 use tokio::task::{LocalSet, yield_now};
 
 use shared::Shared;
-use stage::simulator::{ACCOUNT, Simulator};
+use stage::simulator::{ACCOUNT, Simulator, failure};
 use stage::{Internet, refusal, request, settings, snapshot};
 use support::{Clock, DUEL, Plugins, duel};
 
@@ -517,6 +517,240 @@ fn an_organization_cannot_be_reached_through_another_one() {
         assert!(acme.participant(team.clone()).await.is_ok());
         assert_eq!(refusal(other.participant(team).await).0.0, 401);
         yield_now().await;
+        Ok(())
+    });
+}
+
+/// A time `minutes` from now, as a browser sends it.
+fn from_now(service: &Service, minutes: i64) -> String {
+    tenkacloud_core::js::iso(service.clock.now() + minutes * 60_000)
+}
+
+impl Game {
+    async fn schedule(&self, process: &Organization, times: Value) -> Result<Value> {
+        let answer = self.ask(process, "PATCH", "/schedule", times).await?;
+        Ok(answer.body)
+    }
+    /// What the first team is told about playing.
+    async fn gate(&self, process: &Organization) -> Result<String> {
+        let view = self.portal(0, "GET", "/portal/me", None);
+        let view = process.participant(view).await?.body;
+        let held = self.detail(process).await?["heldStart"].is_object();
+        assert_eq!(view["eventGate"]["held"] == true, held);
+        Ok(view["eventGate"]["kind"].as_str().expect("gate").to_owned())
+    }
+    async fn detail(&self, process: &Organization) -> Result<Value> {
+        Ok(self.ask(process, "GET", "", Value::Null).await?.body)
+    }
+}
+
+/// As the schedule of the service does it: whoever is asked looks once a minute, if it is due.
+async fn minutes_pass(service: &Service, process: &Organization, minutes: i64) -> Result<()> {
+    for _ in 0..minutes {
+        let until = service.clock.now() + 60_000;
+        if waiting(&*service.shared, 10)
+            .await?
+            .contains(&"acme".to_owned())
+        {
+            process.attend(until).await?;
+        }
+        let rest = u64::try_from(until - service.clock.now()).unwrap_or(0);
+        service.later(rest).await;
+    }
+    Ok(())
+}
+
+#[test]
+fn an_event_is_deployed_started_ended_and_removed_at_its_times() {
+    hosting(async |service| {
+        let (first, second) = (
+            service.process("acme").await?,
+            service.process("acme").await?,
+        );
+        let game = Game::create(&first, HELLO).await?;
+        service.simulator.take();
+        let times = json!({
+            "deployAt": from_now(&service, 10), "startsAt": from_now(&service, 20),
+            "endsAt": from_now(&service, 30), "teardownAt": from_now(&service, 40),
+            "timeZone": "Asia/Tokyo",
+        });
+        let answer = game.schedule(&first, times.clone()).await?;
+        for key in ["deployAt", "startsAt", "endsAt", "teardownAt", "timeZone"] {
+            assert_eq!(answer[key], times[key], "{key}");
+        }
+        // The deployment is postponed; its earlier time means nothing any more.
+        let later = json!({ "deployAt": from_now(&service, 15) });
+        game.schedule(&second, later).await?;
+        minutes_pass(&service, &second, 14).await?;
+        assert_eq!(service.stacks().0, 0);
+        assert_eq!(game.status(&first).await?.0, "DRAFT");
+        minutes_pass(&service, &first, 3).await?;
+        assert_eq!(service.stacks().0, 2);
+        assert_eq!(game.status(&second).await?.0, "READY");
+        assert_eq!(game.gate(&second).await?, "scoring_not_started");
+        minutes_pass(&service, &second, 4).await?;
+        let detail = game.detail(&first).await?;
+        assert_eq!(detail["heldStart"], Value::Null);
+        assert_eq!(detail["status"], "READY");
+        assert_eq!(game.gate(&second).await?, "ok");
+        minutes_pass(&service, &first, 11).await?;
+        assert_eq!(game.status(&second).await?.0, "ENDED");
+        minutes_pass(&service, &second, 10).await?;
+        assert_eq!(game.status(&first).await?.0, "TEARDOWN");
+        assert_eq!(
+            service.stacks(),
+            (2, vec!["DELETE_COMPLETE".to_owned(); 2]),
+            "nothing is deployed or removed twice"
+        );
+        let detail = game.detail(&first).await?;
+        assert_eq!(detail["teardownStatus"], "complete");
+        assert_eq!(detail["scheduleError"], Value::Null);
+        minutes_pass(&service, &first, 1).await?;
+        assert_eq!(waiting(&*service.shared, 10).await?, ["other"]);
+        assert_eq!(service.failures(), Vec::<String>::new());
+        Ok(())
+    });
+}
+
+#[test]
+fn an_event_that_is_not_ready_at_its_start_waits_for_its_organizer() {
+    hosting(async |service| {
+        let process = service.process("acme").await?;
+        let game = Game::create(&process, HELLO).await?;
+        let times = json!({
+            "deployAt": from_now(&service, 1), "startsAt": from_now(&service, 10),
+            "endsAt": from_now(&service, 30),
+        });
+        game.schedule(&process, times).await?;
+        // One team's environment cannot be made.
+        let created = Rc::new(std::cell::Cell::new(0));
+        service.simulator.on(move |call| {
+            let create = call.operation == "CreateStack";
+            created.set(created.get() + usize::from(create));
+            let refused = create && created.get() == 2;
+            async move { refused.then(|| Ok(failure(400, "ValidationError", "No capacity."))) }
+        });
+        minutes_pass(&service, &process, 9).await?;
+        let (status, mut states) = game.status(&process).await?;
+        states.sort();
+        assert_eq!(status, "DEPLOYING");
+        assert_eq!(states, ["COMPLETE", "FAILED"]);
+        let starts = game.detail(&process).await?["startsAt"].clone();
+        assert!(starts.is_string());
+        minutes_pass(&service, &process, 2).await?;
+        // Nobody starts, not even the team that could.
+        let detail = game.detail(&process).await?;
+        assert_eq!(detail["heldStart"]["startsAt"], starts);
+        assert_eq!(detail["startsAt"], Value::Null);
+        assert_eq!(game.gate(&process).await?, "scoring_not_started");
+        // The other team recovers, but time alone starts nothing any more, and ends nothing.
+        service.simulator.heal();
+        let retry = json!({ "retryFailedOnly": true });
+        game.ask(&process, "POST", "/deploy", retry).await?;
+        minutes_pass(&service, &process, 30).await?;
+        assert_eq!(game.status(&process).await?.0, "READY");
+        let detail = game.detail(&process).await?;
+        assert_eq!(detail["heldStart"]["startsAt"], starts);
+        assert_eq!(detail["startsAt"], Value::Null);
+        assert_eq!(game.gate(&process).await?, "scoring_not_started");
+        // The organizer chooses another time. The match stays as long as it was.
+        let start = json!({ "startsAt": from_now(&service, 5) });
+        let chosen = game.schedule(&process, start).await?;
+        assert_eq!(chosen["endsAt"], from_now(&service, 25));
+        assert_eq!(game.detail(&process).await?["heldStart"], Value::Null);
+        minutes_pass(&service, &process, 4).await?;
+        assert_eq!(game.gate(&process).await?, "scoring_not_started");
+        minutes_pass(&service, &process, 2).await?;
+        assert_eq!(game.gate(&process).await?, "ok");
+        minutes_pass(&service, &process, 20).await?;
+        assert_eq!(game.status(&process).await?.0, "ENDED");
+        assert_eq!(service.failures(), Vec::<String>::new());
+        Ok(())
+    });
+}
+
+#[test]
+fn an_order_in_which_nobody_could_play_is_refused() {
+    hosting(async |service| {
+        let process = service.process("acme").await?;
+        let game = Game::create(&process, HELLO).await?;
+        let at = |minutes| from_now(&service, minutes);
+        for (times, kind) in [
+            (json!({ "startsAt": at(-2) }), "past_starts_at"),
+            (json!({ "endsAt": at(-2) }), "past_ends_at"),
+            (json!({ "deployAt": at(-2) }), "past_deploy_at"),
+            (json!({ "teardownAt": at(-2) }), "past_teardown_at"),
+            (
+                json!({ "endsAt": at(9), "teardownAt": at(8) }),
+                "teardown_before_ends",
+            ),
+            (
+                json!({ "endsAt": at(9), "deployAt": at(10) }),
+                "deploy_after_ends",
+            ),
+            (
+                json!({ "startsAt": at(9), "deployAt": at(10) }),
+                "deploy_after_starts",
+            ),
+        ] {
+            let ((status, refused), _) = refusal(game.schedule(&process, times).await);
+            assert_eq!((status, refused.as_str()), (400, kind));
+        }
+        for body in [
+            json!({ "timeZone": "Mars at noon" }),
+            json!({ "deployAt": "tomorrow" }),
+        ] {
+            assert_eq!(refusal(game.schedule(&process, body).await).0.0, 400);
+        }
+        assert_eq!(refusal(game.begin(&process).await).0.0, 409);
+        // What was accepted can be taken back.
+        game.schedule(&process, json!({ "deployAt": at(5) }))
+            .await?;
+        let taken = game.schedule(&process, json!({ "deployAt": null })).await?;
+        assert_eq!(taken["deployAt"], Value::Null);
+        minutes_pass(&service, &process, 10).await?;
+        assert_eq!(game.status(&process).await?.0, "DRAFT");
+        // Deployed by hand, there is nothing left to schedule.
+        game.ask(&process, "POST", "/deploy", Value::Null).await?;
+        minutes_pass(&service, &process, 1).await?;
+        let late = game.schedule(&process, json!({ "deployAt": at(5) })).await;
+        assert_eq!(refusal(late).0, (409, "already_deployed".to_owned()));
+        Ok(())
+    });
+}
+
+#[test]
+fn a_removal_that_was_refused_at_its_time_says_why_and_is_tried_again() {
+    hosting(async |service| {
+        let process = service.process("acme").await?;
+        let game = Game::create(&process, HELLO).await?;
+        // Creating the environments never ends by itself.
+        service.simulator.on(move |call| {
+            let created = call.operation == "CreateStack";
+            async move {
+                if created {
+                    std::future::pending::<()>().await;
+                }
+                None
+            }
+        });
+        game.ask(&process, "POST", "/deploy", Value::Null).await?;
+        // Times can be chosen meanwhile.
+        let removal = json!({ "teardownAt": from_now(&service, 2) });
+        game.schedule(&process, removal).await?;
+        minutes_pass(&service, &process, 4).await?;
+        let refused = game.detail(&process).await?;
+        assert_eq!(refused["status"], "DEPLOYING");
+        assert_eq!(refused["scheduleError"]["operation"], "teardown");
+        let message = refused["scheduleError"]["message"].as_str().expect("why");
+        assert!(message.contains("being prepared"), "{message}");
+        service.simulator.heal();
+        minutes_pass(&service, &process, 5).await?;
+        let removed = game.detail(&process).await?;
+        assert_eq!(removed["status"], "TEARDOWN");
+        assert_eq!(removed["teardownStatus"], "complete");
+        assert_eq!(removed["scheduleError"], Value::Null);
+        assert_eq!(service.stacks().1, ["DELETE_COMPLETE", "DELETE_COMPLETE"]);
         Ok(())
     });
 }

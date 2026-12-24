@@ -121,24 +121,46 @@ pub enum PortalSession {
 /// key of its own, and is bound into everything sealed for it.
 pub struct Sealer {
     cipher: Aes256Gcm,
+    /// What nonces are made of where nothing random is wanted.
+    nonces: [u8; 32],
     purpose: &'static [u8],
 }
 
 impl Sealer {
     /// `secret` must carry at least 256 bits of entropy.
     pub fn new(secret: &str, purpose: &'static [u8]) -> Result<Self> {
-        let mut key = [0_u8; 32];
+        let mut keys = [0_u8; 64];
         Hkdf::<Sha256>::new(Some(b""), secret.as_bytes())
-            .expand(purpose, &mut key)
+            .expand(purpose, &mut keys)
             .map_err(|error| Fault::internal(error.to_string()))?;
+        // The first half is what it would be alone.
+        let (key, rest) = keys.split_at(32);
         let cipher =
-            Aes256Gcm::new_from_slice(&key).map_err(|error| Fault::internal(error.to_string()))?;
-        Ok(Self { cipher, purpose })
+            Aes256Gcm::new_from_slice(key).map_err(|error| Fault::internal(error.to_string()))?;
+        let mut nonces = [0_u8; 32];
+        nonces.copy_from_slice(rest);
+        Ok(Self {
+            cipher,
+            nonces,
+            purpose,
+        })
     }
 
     pub fn seal(&self, platform: &dyn Platform, message: &[u8]) -> Result<String> {
         let mut nonce = [0_u8; NONCE_BYTES];
         platform.random(&mut nonce);
+        self.frame(nonce, message)
+    }
+    /// The same for the same message, so that a row that nobody changed stays the same row.
+    pub fn seal_alike(&self, message: &[u8]) -> Result<String> {
+        let mut nonce = [0_u8; NONCE_BYTES];
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&self.nonces)
+            .map_err(|error| Fault::internal(error.to_string()))?;
+        mac.update(message);
+        nonce.copy_from_slice(&mac.finalize().into_bytes()[..NONCE_BYTES]);
+        self.frame(nonce, message)
+    }
+    fn frame(&self, nonce: [u8; NONCE_BYTES], message: &[u8]) -> Result<String> {
         let payload = Payload {
             msg: message,
             aad: self.purpose,

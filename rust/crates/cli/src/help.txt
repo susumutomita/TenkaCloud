@@ -73,6 +73,15 @@ Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's da
                                   Have an existing organization sign in with this provider from now on
   invite-owner --name <service> --organization <name>  Invite an owner, for example when none is left
   list                            Show the organizations
+  export --organization <name> --output <new file>  Write all that an organization stores into a private file. Keys in it
+                                  stay sealed, and only this service can open them. With --close nobody serves the
+                                  organization from then on, so that it can move to another database of the service
+  restore --input <file>          Write an exported organization into a database without it. --take-over confirms that
+                                  nothing else serves an organization that was exported without --close
+  reopen --organization <name>    Serve a closed organization again
+  delete --organization <name> --yes  Delete an organization whose events ended and whose environments are gone.
+                                  --moved leaves them to another service that continues with them
+  history                         Show what was done with these commands to which organization, the latest first
 
 Codespaces automatically selects exact HTTPS forwarding origins for native public mode; keep organizer port 5174 Private. Port visibility is never changed.
 LAN, public proxy and VPN hosting never start a local Simulator. Only a service of cloud ever uses real AWS.

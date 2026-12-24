@@ -262,7 +262,7 @@ impl HostingDomain {
         })
     }
 
-    fn audit(
+    pub(crate) fn audit(
         &self,
         actor: &str,
         action: &str,

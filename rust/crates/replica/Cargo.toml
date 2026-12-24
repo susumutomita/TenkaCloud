@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 async-trait.workspace = true
 futures-util.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tenkacloud-core.workspace = true
 tenkacloud-https.workspace = true

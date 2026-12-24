@@ -7,7 +7,7 @@ use tenkacloud_core::db::text;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::params;
 
-use crate::remote::{Remote, Statement};
+use crate::remote::{HOST_SCHEMA, Remote, Statement};
 use crate::replica::Replica;
 
 /// How long a lease outlives its last renewal.
@@ -44,12 +44,13 @@ impl Lease {
     pub async fn renew(&self, replica: &Replica) -> Result<bool> {
         let renew = Statement::new(
             "UPDATE tenkacloud_organizations SET holder=?, held_until=unixepoch()+?
-             WHERE id=? AND (holder=? OR held_until<=unixepoch()) RETURNING generation",
+             WHERE id=? AND (holder=? OR held_until<=unixepoch()) AND schema=? RETURNING generation",
             params![
                 &*self.holder,
                 LEASE_SECONDS,
                 replica.organization(),
-                &*self.holder
+                &*self.holder,
+                HOST_SCHEMA
             ],
         );
         let answer = replica.remote().batch(vec![renew]).await?;

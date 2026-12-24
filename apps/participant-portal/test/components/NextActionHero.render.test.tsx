@@ -117,6 +117,16 @@ describe("NextActionHero (render)", () => {
       />,
     );
     expect(noStart.container.textContent).toContain("next_action.not_started_unknown");
+    noStart.unmount();
+
+    const held = render(
+      <NextActionHero
+        cloudMode="mock"
+        view={view({ eventGate: { kind: "scoring_not_started", held: true } })}
+        leaderboard={null}
+      />,
+    );
+    expect(held.container.textContent).toContain("next_action.not_started_held");
   });
 
   it("should show the ended summary with a final rank and without one", () => {

@@ -261,8 +261,8 @@ async fn contract(connect: impl Fn() -> Result<Turso>) -> Result<()> {
     let refused = remote
         .batch(vec![
             Statement::new(
-                "INSERT INTO tenkacloud_organizations(id,schema,generation,writers,due,holder,held_until)
-                 VALUES('other',5,0,'',0,'',0)",
+                "INSERT INTO tenkacloud_organizations(id,schema,base,generation,writers,due,holder,held_until)
+                 VALUES('other',5,0,0,'',0,'',0)",
                 &[],
             ),
             Statement::new("UPDATE tenkacloud_organizations SET generation=NULL", &[]),

@@ -418,7 +418,7 @@ export interface ParticipantProblemView {
  */
 export type ParticipantEventGate =
   | { readonly kind: "ok" }
-  | { readonly kind: "scoring_not_started"; readonly startsAt?: string }
+  | { readonly kind: "scoring_not_started"; readonly startsAt?: string; readonly held?: boolean }
   | { readonly kind: "scoring_ended"; readonly endsAt?: string }
   | { readonly kind: "scoring_locked" };
 

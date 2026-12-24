@@ -7,16 +7,21 @@
 //! generation by one, and only from the generation it was computed on. What runs without a request,
 //! only the process that holds the organization's [`Lease`] does.
 
+mod archive;
 mod lease;
 mod remote;
 mod replica;
 mod run;
 mod turso;
 
+pub use archive::{
+    Archive, State, close, delete_organization, note, operations, organizations, reopen, restore,
+    state,
+};
 pub use lease::{Lease, waiting};
 pub use remote::{
     Remote, RemoteFault, SCHEMA, Statement, battles_in_use, claim_database, create_organization,
-    organizations, stacks_in_use,
+    owner, stacks_in_use,
 };
 pub use replica::Replica;
 pub use run::{Effects, Work, serve};

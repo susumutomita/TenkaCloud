@@ -154,6 +154,7 @@ export function EventDetailPage({ config }: { config: AppConfig }) {
     canMutateTenant: canMutate,
     cloudHost: isCloudHost(config),
     localHost: isLocalHost(config),
+    organizations: config.organizations !== undefined,
     detail,
     eventId: eventIdForOperations,
     refresh,

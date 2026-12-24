@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use tenkacloud_cloud::{Credentials, sign};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
+use tenkacloud_core::js::iso;
 use tenkacloud_https::http::DirectTransport;
 use tenkacloud_https::message::Request;
 use url::Url;
@@ -115,7 +116,7 @@ pub struct Event {
 }
 
 impl Event {
-    async fn create(host: &Site, problem: &'static str) -> Result<Self> {
+    async fn draft(host: &Site, problem: &'static str) -> Result<Self> {
         println!("{problem}");
         let account = if problem == HELLO {
             json!(ACCOUNT)
@@ -146,13 +147,17 @@ impl Event {
             let session = send(play, &login, "POST", "/api/portal/session", Value::Null).await?;
             *key = field(&session, "/token")?;
         }
-        host.organize("POST", &format!("{path}/deploy"), json!({}))
-            .await?;
-        let event = Self {
+        Ok(Self {
             problem,
             path,
             teams: keys,
-        };
+        })
+    }
+
+    async fn create(host: &Site, problem: &'static str) -> Result<Self> {
+        let event = Self::draft(host, problem).await?;
+        host.organize("POST", &format!("{}/deploy", event.path), json!({}))
+            .await?;
         if problem == DOCKER {
             // Participants start their own containers.
         } else {
@@ -254,6 +259,37 @@ pub async fn battle(host: &Site) -> Result<Event> {
     let scores = json!([scores[0]["score"], scores[1]["score"]]);
     expect("scores", &scores, &json!([10, 0]))?;
     Ok(event)
+}
+
+/// An event that nobody deploys, starts, ends or removes: all of that was scheduled.
+pub async fn unattended(host: &Site) -> Result<()> {
+    let event = Event::draft(host, BATTLE).await?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(io)?;
+    let now = i64::try_from(now.as_millis()).map_err(io)?;
+    let after = |seconds: i64| iso(now + seconds * 1000);
+    let times = json!({
+        "deployAt": after(1), "startsAt": after(30), "endsAt": after(40),
+        "teardownAt": after(40), "timeZone": "Asia/Tokyo",
+    });
+    let schedule = format!("{}/schedule", event.path);
+    host.organize("PATCH", &schedule, times).await?;
+    event.wait(host, "READY", "COMPLETE").await?;
+    let mut gates = Vec::new();
+    let began = Instant::now();
+    while gates.last() != Some(&json!("scoring_ended")) {
+        let me = event.play(host, 0, "/me", Value::Null).await?;
+        let gate = &me["eventGate"]["kind"];
+        if gates.last() != Some(gate) {
+            gates.push(gate.clone());
+        }
+        if began.elapsed() > PATIENCE {
+            fail!("The schedule was not kept: {gates:?}");
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let passed = json!(["scoring_not_started", "ok", "scoring_ended"]);
+    expect("the event passes through", &json!(gates), &passed)?;
+    event.wait(host, "TEARDOWN", "DELETED").await
 }
 
 /// Reads one parameter of the exercise with the team's own temporary credentials.

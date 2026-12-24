@@ -94,6 +94,14 @@ export function ScheduleTab({
       freezeMinutesInput={operations.freezeMinutesInput}
       localHost={isLocalHost(config)}
       cloudHost={isCloudHost(config)}
+      automatic={
+        config.organizations && {
+          inFlight: operations.deployScheduleInFlight || operations.teardownInFlight,
+          onPickDeploy: () => operations.setDeployScheduleModalOpen(true),
+          onPickTeardown: () => operations.setTeardownModalOpen(true),
+          onClear: (time) => void operations.handleClearSchedule(time),
+        }
+      }
       onBulkDeploy={(b) => void operations.handleBulkDeploy(b)}
       onConfirmTeardown={() => operations.setConfirmTeardown(true)}
       onEndNowSchedule={() => void operations.handleEndNowSchedule()}

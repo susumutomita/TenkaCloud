@@ -279,6 +279,7 @@ impl HostingDomain {
     /// The stored event, moved to `ENDED` once its scheduled end has passed.
     pub(crate) fn current_event(&self, event_id: &str) -> Result<HostedEvent> {
         let mut event = self.store.event(event_id)?;
+        self.decide_start(&mut event)?;
         if event.status == EventStatus::Ready && event.ends().is_some_and(|ends| ends <= self.now())
         {
             event.status = EventStatus::Ended;
@@ -390,16 +391,9 @@ impl HostingDomain {
             }
             _ => {}
         }
-        if let Some(running) = self.event_work(&event.event_id)? {
-            let state = if running == EventWork::Prepare {
-                "prepared"
-            } else {
-                "deleted"
-            };
-            bail!(
-                409,
-                "An environment operation is already in progress: the event's environments are being {state}. Retry this action once it finishes."
-            );
+        // Times can be postponed while others still wait for their environments.
+        if !(self.shared() && *parts == ["schedule"]) {
+            self.assert_idle(&event.event_id)?;
         }
         let body = || object(request.body.as_ref());
         let event = &mut event;
@@ -426,7 +420,10 @@ impl HostingDomain {
             ("POST", ["archive"]) => self
                 .store
                 .transaction(|| answered(self.archive_event(event)?)),
-            ("POST", ["deploy"]) => self.deploy_event(event, body()?, &request.token).await,
+            ("POST", ["deploy"]) => {
+                self.deploy_event(event, body()?, Some(&request.token))
+                    .await
+            }
             ("DELETE", []) => self.teardown_event(event),
             ("POST", ["teams", team_id, "rotate-login-key"]) => self
                 .store

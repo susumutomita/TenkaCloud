@@ -38,7 +38,7 @@ impl Next {
 
 impl HostingDomain {
     /// Starts `work` beyond this call, unless what began under the same `key` still runs.
-    fn attend<F: Future<Output = Result<()>> + 'static>(
+    pub(crate) fn attend<F: Future<Output = Result<()>> + 'static>(
         &self,
         key: String,
         work: impl FnOnce(Rc<Self>) -> F,
@@ -82,7 +82,11 @@ impl HostingDomain {
             });
         }
         let mut triggers = false;
-        for event in self.store.open_events()? {
+        for mut event in self.store.open_events()? {
+            self.keep_schedule(&mut event, &mut next)?;
+            if !matches!(event.status, EventStatus::Deploying | EventStatus::Ready) {
+                continue;
+            }
             if event.status == EventStatus::Deploying {
                 self.promote_if_deployed(&event.event_id)?;
                 continue;
