@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="架空の会員サイトで、他人の住所や連絡先が見えてしまう。原因の設定を自分で直し、漏洩が止まって本人は使えることまで確かめる1問。ブラウザーだけで始められ、登録は不要です。">
+  <meta name="format-detection" content="telephone=no,email=no,address=no">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>情報漏洩を止める1問 | TenkaCloud</title>
+  <link rel="canonical" href="https://tenkacloud.com/stop-the-leak/">
+  <link rel="alternate" hreflang="ja" href="https://tenkacloud.com/stop-the-leak/?lang=ja">
+  <link rel="alternate" hreflang="en" href="https://tenkacloud.com/stop-the-leak/?lang=en">
+  <link rel="alternate" hreflang="x-default" href="https://tenkacloud.com/stop-the-leak/">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css?v=cc8aa84a5b">
+  <script type="module" src="./app.js?v=cc8aa84a5b"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand-links"><a id="home" href="../">TenkaCloud</a><a id="games" href="../portal-demo/?demo=1&amp;goto=%2Fproblems%3Flang%3Dja" data-t="games">ゲーム一覧へ</a></div>
+    <div class="language" role="group" aria-label="Language"><button id="ja" type="button" lang="ja" aria-pressed="true">日本語</button><button id="en" type="button" lang="en" aria-pressed="false">English</button></div>
+  </header>
+  <main>
+    <div class="mission">
+      <div class="inner">
+        <h1 data-t="title">他人の情報が見えてしまう。止めてください。</h1>
+        <p data-t="lead">ここは架空の会員サイトです。あなたは「会員A」としてログインしています。見えてはいけない情報まで見えてしまうので、サイトの設定を直してください。</p>
+        <p class="where" data-t="where">住所や連絡先はすべて架空です。サーバーの役は、このブラウザーのタブの中で動くプログラムが務めます。</p>
+      </div>
+    </div>
+    <div class="inner">
+      <noscript><p class="notice">この演習には JavaScript が必要です。 / This exercise needs JavaScript.</p></noscript>
+      <div id="lost" class="notice" role="alert" hidden><strong data-t="lostTitle">確認できていません。</strong><p data-t="lostBody">サーバー役のプログラムが止まったか、返事がありませんでした。合格でも不合格でもありません。新しく始めてください。</p><button id="lost-restart" class="primary" type="button" data-t="restart">最初からやり直す</button></div>
+      <p id="live" class="sr-only" role="status" aria-live="polite"></p>
+      <div class="board">
+        <section class="step" id="step-1" aria-labelledby="step-1-title">
+          <h2 id="step-1-title"><span class="number">1</span><span data-t="step1">見比べる</span></h2>
+          <p data-t="step1Body">サーバーは、会員の情報を預かっているコンピューターです。番号を付けて頼むと、その番号の情報を返します。まず自分の情報を開き、次に番号だけを会員Bのものに変えてください。</p>
+          <div class="actions">
+            <button id="read-self" type="button" disabled data-t="readSelf">自分（会員A）の情報を開く</button>
+            <button id="read-other" type="button" disabled data-t="readOther">番号を変えて、会員Bの情報を開く</button>
+          </div>
+          <p id="step-1-done" class="finding" hidden data-t="step1Done">ログインしているのは会員Aだけなのに、番号を変えると会員Bの住所と連絡先まで見えました。これが情報漏洩です。次はルールを直します。</p>
+        </section>
+        <section class="answer" id="answer" aria-labelledby="answer-title">
+          <h2 id="answer-title" data-t="answerTitle">サーバーの返事</h2>
+          <p id="answer-empty" data-t="answerEmpty">ボタンを押すと、サーバーから返ってきた内容がここに出ます。</p>
+          <div id="answer-body" hidden></div>
+        </section>
+        <section class="step" id="step-2" aria-labelledby="step-2-title">
+          <h2 id="step-2-title" tabindex="-1"><span class="number">2</span><span data-t="step2">ルールを直す</span></h2>
+          <p id="step-2-locked" class="locked" data-t="step2Locked">自分と会員Bの両方の情報を開くと、ここに進めます。</p>
+          <div id="step-2-body" hidden>
+            <p data-t="step2Body">サーバーは、情報を返す前に次のルールを確かめています。会員Bの情報は会員Aに見せず、自分の情報はこれまでどおり見られるルールを選んでください。</p>
+            <fieldset id="rules"><legend data-t="ruleLegend">情報を返してよい相手</legend><div id="rule-options"></div></fieldset>
+            <details class="hint"><summary data-t="hint">ヒントを見る</summary><p data-t="hintBody">会員の情報には、1件ずつ持ち主がいます。会員が増えても正しく働くのは、番号の一覧ではなく「頼んだ人」と「持ち主」を比べるルールです。</p></details>
+            <div class="actions"><button id="apply" type="button" data-t="apply">このルールに変える</button></div>
+            <p id="applied" class="finding calm" hidden data-t="applied">ルールを変えました。次に頼まれたときから効きます。</p>
+          </div>
+        </section>
+        <section class="step" id="step-3" aria-labelledby="step-3-title">
+          <h2 id="step-3-title"><span class="number">3</span><span data-t="step3">確かめる</span></h2>
+          <p id="step-3-locked" class="locked" data-t="step3Locked">ルールを変えると、ここに進めます。</p>
+          <div id="step-3-body" hidden>
+            <p data-t="step3Body">漏洩が止まり、本人は使えるかを8回の閲覧で確かめます。会員AとBの両方の立場で、いまある情報と、その場で新しく作る情報を開きます。</p>
+            <div class="actions"><button id="verify" type="button" data-t="verify">確かめる</button></div>
+            <div id="result" hidden></div>
+          </div>
+        </section>
+        <section class="learning" id="learning" aria-labelledby="learning-title" hidden>
+          <h2 id="learning-title" data-t="learnTitle">この1問で起きていたこと</h2>
+          <p data-t="learn">ログインは「だれか」を確かめるだけです（認証）。「その人に見せてよいか」は、情報を返すたびに別に確かめます（認可）。このサイトには、その2つ目の確認がありませんでした。</p>
+          <p data-t="limits">止まったのは、これからの閲覧です。すでに見られた情報は取り戻せません。また、この1問の合格は、ほかのサイトの安全を保証しません。</p>
+          <details><summary data-t="workTitle">仕事のコードでは、どこを見る？</summary>
+            <p data-t="work1">選んだルールは、サーバーの中で次の設定になっています。</p>
+            <pre id="policy" tabindex="0"></pre>
+            <p data-t="work2">サーバーは、情報を返す直前に「頼んだ人」と「持ち主」を比べます。画面でボタンを隠しても、番号を直接頼まれれば返してしまうので、必ずサーバーで確かめます。</p>
+            <pre tabindex="0">if (matcher.ownerIs === "actor") return draft.ownerId === actor.id;</pre>
+            <p data-t="work3">テストは2種類を対で書きます。本人が開けること、他人が断られること。断るテストだけでは、全員を止めてしまった失敗に気づけません。</p>
+          </details>
+          <h3 data-t="nextTitle">次にできること</h3>
+          <ul class="next">
+            <li><a id="next-host" href="../docs/getting-started/#local-start" data-t="nextHost">自分のPCでチームの演習を開く</a></li>
+            <li><a href="https://github.com/susumutomita/TenkaCloudChallenge/tree/main/challenges/stackstack-defend" target="_blank" rel="noopener noreferrer" data-t="nextLong">同じ題材の長い演習を見る（主催者が Docker で開くもの）</a></li>
+            <li><a id="next-compare" href="../?lang=ja#environments" data-t="nextCompare">ブラウザー・Simulator・実 AWS の違いを見る</a></li>
+          </ul>
+        </section>
+      </div>
+      <div class="reset"><button id="restart" type="button" data-t="restart">最初からやり直す</button></div>
+      <p class="footer-note" data-t="footer">このページに入力欄はありません。操作や結果は外部へ送りません。再読み込みするかタブを閉じると、サーバー役と記録は消えます。</p>
+    </div>
+  </main>
+</body>
+</html>

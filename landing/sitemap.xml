@@ -75,4 +75,10 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://tenkacloud.com/gameday/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://tenkacloud.com/gameday/" />
   </url>
+  <url>
+    <loc>https://tenkacloud.com/stop-the-leak/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://tenkacloud.com/stop-the-leak/?lang=ja" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tenkacloud.com/stop-the-leak/?lang=en" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tenkacloud.com/stop-the-leak/" />
+  </url>
 </urlset>

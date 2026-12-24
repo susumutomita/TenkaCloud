@@ -82,7 +82,7 @@ describe("landing page SEO", () => {
     expect(english).toContain(
       '<link rel="canonical" href="https://tenkacloud.com/index.en.html" />',
     );
-    expect(english).toContain("How do they happen?");
+    expect(english).toContain("Data leaks make the news.");
     expect(english).toContain("Build cloud capability across the org.");
   });
 
@@ -274,29 +274,22 @@ describe("platform-first landing entry", () => {
     if (!hero) throw new Error("hero section not found");
     return hero;
   }
-  it("defines the platform and routes its primary action to the prominent introductory film", () => {
+  it("leads with the incident and routes its primary action straight to the one playable exercise", () => {
     const hero = heroSection(index);
     expect(hero).toContain(
-      '<span class="motion-line">クラウドと</span><span class="motion-line">セキュリティを</span>',
+      '<span class="motion-line">ニュースで聞く</span><span class="motion-line">情報漏洩を</span>',
     );
-    expect(hero).toContain("実践で学ぶ。");
-    expect(hero).toContain("自分たちの問題で、環境を動かして学ぶ OSS 基盤");
-    expect(hero).toContain("演習の開催から回答・採点まで");
-    expect(hero).toContain('href="#film"');
+    expect(hero).toContain("自分で体験する。");
+    expect(hero).toContain("こうした演習を開ける OSS 基盤");
+    expect(hero).toContain('class="platform-primary" href="./stop-the-leak/?lang=ja"');
+    expect(hero).toContain('href="#first-exercise-film" data-cta="watch-first-exercise"');
     expect(hero).toContain('data-cta="watch-60s"');
-    expect(hero).toContain("実際の画面で紹介");
+    expect(hero).toContain("この1問の実際の画面");
     expect(hero).toContain('href="#try"');
-    expect(hero).not.toContain("3分で体験する");
-    expect(hero).not.toContain("ニュースで聞く情報漏えい");
+    expect(`${index}${app}`).not.toMatch(/3 ?分|three minutes|3 minutes/iu);
     expect(hero).not.toContain("Codespaces");
   });
-  it("keeps the incident question below the platform and labels the interaction as explanatory", () => {
-    const question = index.slice(
-      index.indexOf('id="practice-question"'),
-      index.indexOf('id="why"'),
-    );
-    expect(question).toContain("ニュースで聞く情報漏えい、");
-    expect(question).toContain("どうやって起こるの？");
+  it("labels the diagram as explanatory, apart from the exercise that is really played", () => {
     const example = index.slice(index.indexOf('id="examples"'), index.indexOf('id="hosting"'));
     expect(example).toContain('<details class="platform-case">');
     expect(example).not.toContain('<details class="platform-case" open');
@@ -326,7 +319,8 @@ describe("platform-first landing entry", () => {
     const english = read("landing/index.en.html");
     const hero = heroSection(english);
     expect(hero).toContain("open-source platform");
-    expect(hero).toContain("Watch the one-minute introduction");
+    expect(hero).toContain("Experience one yourself.");
+    expect(hero).toContain('class="platform-primary" href="./stop-the-leak/?lang=en"');
     expect(hero).not.toContain("Three minutes");
     expect(english).toContain("Build your service architecture and internal rules");
     expect(english).toContain("explanatory demo using fictional data");
@@ -376,7 +370,7 @@ describe("landing asset cache busting (content-hash stamped)", () => {
           ),
         ].map((m) => m[0]);
         // The event page uses the full film; the LP additionally uses its own short clips.
-        if (page.startsWith("ss-bootcamp") && asset.startsWith("assets/lp-motion/")) {
+        if (page.startsWith("ss-bootcamp") && !asset.endsWith("/tenkacloud-60s.mp4")) {
           expect(references).toHaveLength(0);
           continue;
         }

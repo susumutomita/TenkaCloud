@@ -4,6 +4,7 @@ import ja from "../i18n/locales/ja.json";
 import type { QuestFilterState } from "./Quests.filters";
 
 const BROWSER_GAMES = [
+  { browserGame: "stop-the-leak", difficulty: 1 },
   { browserGame: "keep-it-cold", difficulty: 1 },
   { browserGame: "mail-detective", difficulty: 1 },
   { browserGame: "cloud-master", difficulty: 1 },

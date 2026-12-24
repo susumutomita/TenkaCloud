@@ -115,27 +115,6 @@
         { duration: 1300, delay: index * 90, easing: "cubic-bezier(.22,.7,.2,1)" },
       );
     });
-    const panel = hero.querySelector("[data-scene-panel]:not([hidden])");
-    const media = panel?.querySelector("video");
-    if (media)
-      animate(
-        media,
-        [
-          {
-            transform: "translateX(-5%) scale(1.12) skewY(-4deg)",
-            filter: "blur(7px)",
-            opacity: 0.55,
-          },
-          {
-            transform: "translateX(1%) scale(1.04) skewY(1deg)",
-            filter: "blur(1px)",
-            opacity: 0.92,
-            offset: 0.68,
-          },
-          { transform: "translateX(0) scale(1) skewY(0deg)", filter: "blur(0)", opacity: 1 },
-        ],
-        { duration: 1500, easing: "cubic-bezier(.22,.7,.2,1)" },
-      );
   }
   for (const toggle of toggles)
     toggle.addEventListener(

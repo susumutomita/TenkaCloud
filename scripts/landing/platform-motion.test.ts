@@ -54,6 +54,8 @@ function setup(reduced = false, rejected = false) {
   window.HTMLMediaElement.prototype.pause = function () {
     playing.delete(this);
   };
+  // The gallery script marks the one entry whose ambient video may play.
+  window.eval(read("entry-scenes.js"));
   window.eval(read("platform-motion.js"));
   const hero = window.document.querySelector<HTMLElement>(".hero");
   const videos = [
@@ -124,7 +126,7 @@ describe("visual entries and separate pricing", () => {
     expect(generateEnglishLanding()).toBe(generateEnglishLanding());
     const doc = new JSDOM(read("index.html")).window.document;
     expect(doc.querySelectorAll("h1 .motion-line")).toHaveLength(2);
-    expect(doc.querySelector("h1")?.textContent?.match(/セキュリティ/g)).toHaveLength(1);
+    expect(doc.querySelector("h1")?.textContent?.match(/情報漏洩/g)).toHaveLength(1);
   });
   for (const locale of ["ja", "en"] as const) {
     const suffix = locale === "en" ? ".en" : "";
@@ -164,9 +166,7 @@ describe("team-specific practice is visible before individual incident examples"
     it(`${locale} labels the authoring example and links to the real author guide`, () => {
       const doc = new JSDOM(read(locale === "ja" ? "index.html" : "index.en.html")).window.document;
       const sections = [...doc.querySelectorAll("main > section")].map((section) => section.id);
-      expect(sections.indexOf("custom-problems")).toBeLessThan(
-        sections.indexOf("practice-question"),
-      );
+      expect(sections.indexOf("custom-problems")).toBeLessThan(sections.indexOf("why"));
       const section = doc.getElementById("custom-problems");
       expect(section?.querySelector("h2")?.textContent).toMatch(/オリジナル問題|Create your own/);
       expect(section?.querySelector("figcaption")?.textContent).toMatch(
