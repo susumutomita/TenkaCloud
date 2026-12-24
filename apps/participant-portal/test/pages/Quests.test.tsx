@@ -1090,6 +1090,10 @@ it("integrates browser games into the existing filtered cards without replacing 
   );
   expect(screen.queryByTestId("foundation-games")).not.toBeInTheDocument();
   expect(screen.queryByTestId("practice-catalog")).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "情報漏洩を止める1問" })).toHaveAttribute(
+    "href",
+    "/stop-the-leak/?lang=ja",
+  );
   expect(screen.getByRole("link", { name: "メールの間違いさがし。" })).toHaveAttribute(
     "href",
     "/mail-detective/?lang=ja",
@@ -1111,7 +1115,7 @@ it("integrates browser games into the existing filtered cards without replacing 
   ).toBeInTheDocument();
   expect(screen.getByText("foundation_games.competition_description")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Existing event problem" })).toBeInTheDocument();
-  expect(screen.getAllByText(/quests\.filter_all \(5\)/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/quests\.filter_all \(6\)/).length).toBeGreaterThan(0);
   fireEvent.change(screen.getByLabelText("quests.search_label"), { target: { value: "email" } });
   expect(screen.getByRole("link", { name: "メールの間違いさがし。" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "APIの番人（Cloud Master）" })).not.toBeInTheDocument();

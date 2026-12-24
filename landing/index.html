@@ -27,7 +27,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>TenkaCloud | AWSクラウド実戦演習・競技プラットフォーム</title>
-<meta name="description" content="TenkaCloudはローカルとAWSクラウドで開催するOSSの競技基盤です。チーム、問題、得点を共通の画面で管理します。対応する実行環境と検証状況は運営ガイドで確認できます。" />
+<meta name="description" content="他人の住所が見えてしまう架空のサイトをブラウザーだけで直す1問を公開しています。TenkaCloudはローカルとAWSクラウドで演習を開くOSSの競技基盤です。対応する実行環境と検証状況は運営ガイドで確認できます。" />
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
 <meta name="author" content="合同会社BULL (BULL LLC)" />
 <meta name="application-name" content="TenkaCloud" />
@@ -36,7 +36,7 @@
 <link rel="alternate" hreflang="en" href="https://tenkacloud.com/index.en.html" />
 <link rel="alternate" hreflang="x-default" href="https://tenkacloud.com/" />
 <meta property="og:title" content="TenkaCloud | AWSクラウド実戦演習・競技プラットフォーム" />
-<meta property="og:description" content="ローカルとAWSクラウドで開催するApache 2.0のOSS競技基盤。対応する問題、実行環境、費用と検証状況は運営ガイドで確認できます。" />
+<meta property="og:description" content="情報漏洩を自分で止める1問がブラウザーだけで試せます。ローカルとAWSクラウドで演習を開催するApache 2.0のOSS競技基盤です。" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://tenkacloud.com/?lang=ja" />
 <meta property="og:site_name" content="TenkaCloud" />
@@ -48,7 +48,7 @@
 <meta property="og:image:alt" content="TenkaCloud — AWSクラウド実戦演習・競技プラットフォーム" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="TenkaCloud | AWSクラウド実戦演習・競技プラットフォーム" />
-<meta name="twitter:description" content="ローカルとAWSクラウドで開催するApache 2.0のOSS競技基盤。対応する問題、実行環境、費用と検証状況は運営ガイドで確認できます。" />
+<meta name="twitter:description" content="情報漏洩を自分で止める1問がブラウザーだけで試せます。ローカルとAWSクラウドで演習を開催するApache 2.0のOSS競技基盤です。" />
 <meta name="twitter:image" content="https://tenkacloud.com/assets/og-image.png" />
 <meta name="twitter:image:alt" content="TenkaCloud — AWSクラウド実戦演習・競技プラットフォーム" />
 <meta name="theme-color" content="#1d1d1f" />
@@ -105,7 +105,7 @@
       "@id": "https://tenkacloud.com/?lang=ja#webpage",
       "url": "https://tenkacloud.com/?lang=ja",
       "name": "TenkaCloud | AWSクラウド実戦演習・競技プラットフォーム",
-      "description": "TenkaCloudはローカルとAWSクラウドで開催するOSSの競技基盤です。チーム、問題、得点を共通の画面で管理します。対応する実行環境と検証状況は運営ガイドで確認できます。",
+      "description": "他人の住所が見えてしまう架空のサイトをブラウザーだけで直す1問を公開しています。TenkaCloudはローカルとAWSクラウドで演習を開くOSSの競技基盤です。対応する実行環境と検証状況は運営ガイドで確認できます。",
       "inLanguage": "ja",
       "isPartOf": {
         "@id": "https://tenkacloud.com/#website"
@@ -126,7 +126,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" />
 <link rel="stylesheet" href="./styles/main.css?v=6f930e2dab" />
 <link rel="stylesheet" href="./styles/incident.css?v=2c9a2150f4" />
-<link rel="stylesheet" href="./styles/platform.css?v=b06f6a83cf" />
+<link rel="stylesheet" href="./styles/platform.css?v=e6f6424055" />
 </head>
 <body class="platform-landing">
 <a class="landing-skip" href="#main-start" data-i18n="incident.skip">本文へ移動</a>
@@ -168,105 +168,50 @@
 <div class="wrap">
 <div class="hero-copy">
 <p id="main-start" tabindex="-1" class="hero-preview" data-i18n="platform.eyebrow">TenkaCloud / OSS の演習・競技プラットフォーム</p>
-<h1><span data-i18n="platform.h1a"><span class="motion-line">クラウドと</span><span class="motion-line">セキュリティを</span></span><em data-i18n="platform.h1b">実践で学ぶ。</em>
+<h1><span data-i18n="platform.h1a"><span class="motion-line">ニュースで聞く</span><span class="motion-line">情報漏洩を</span></span><em data-i18n="platform.h1b">自分で体験する。</em>
 </h1>
-<p class="sub" data-i18n="platform.definition">自分たちの問題で、環境を動かして学ぶ OSS 基盤。演習の開催から回答・採点まで、ひとつにつながります。</p>
-<div class="platform-hero-actions"><a class="platform-primary" href="#film" data-cta="watch-60s" data-i18n="platform.primary">1分の紹介動画を見る ↓</a>
-<p class="platform-muted" data-i18n="platform.primaryNote">参加・開催・Simulatorを実際の画面で紹介</p><a href="#try" data-i18n="platform.choose">ゲームで基礎を学ぶ・演習を始める ↓</a>
+<p class="sub" data-i18n="platform.definition">他人の住所が見えてしまう架空のサイトを自分の手で直す1問です。TenkaCloud は、こうした演習を開ける OSS 基盤です。</p>
+<div class="platform-hero-actions"><a class="platform-primary" href="./stop-the-leak/?lang=ja" data-cta="first-exercise" data-i18n-href="firstExercise.href" data-i18n="platform.primary">この1問をやってみる →</a>
+<p class="platform-muted" data-i18n="platform.primaryNote">登録・インストール・AWS アカウント不要。データはすべて架空です。</p><a class="platform-secondary" href="#first-exercise-film" data-cta="watch-first-exercise" data-i18n="firstExercise.watch">▶ 先に実際の画面を見る（約30秒・音なし）</a>
+<a href="#try" data-i18n="platform.choose">ほかのゲーム・演習を見る ↓</a>
 <a href="./sales/" data-cta="sales-deck" data-i18n="platform.salesDeck">法人向け導入資料（スライド・PDF） →</a>
 </div>
 <div class="platform-preview">
-<p  data-i18n="platform.preview">ローカル環境で収録した操作画面</p>
+<p  data-i18n="platform.preview">この1問の実際の画面</p>
 <div class="platform-scene" data-scene="0">
 <div class="platform-scene-panels" aria-hidden="true">
-<div class="platform-scene-panel" data-scene-panel="0"><video class="platform-background-video" data-ambient-video data-src="/assets/lp-motion/participant.mp4?v=e8d2438279" poster="./assets/lp-motion/participant.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><div class="portal-preview">
-            <div class="portal-page-title" data-i18n="preview.quests.title">問題一覧 (Quests)</div>
-            <div class="portal-page-desc" data-i18n="preview.quests.desc">自チームに deploy された問題のカタログ。各カードからアクセス先 URL に直接遷移できます。</div>
-            <div class="portal-tabs" aria-label="カテゴリで絞り込み">
-              <span class="portal-tab active" data-i18n="preview.quests.all">すべて (3)</span>
-              <span class="portal-tab">Battle (2)</span>
-              <span class="portal-tab">Challenge (1)</span>
-            </div>
-            <div class="portal-container">
-              <div class="portal-container-title" data-i18n="preview.quests.unsolved">未解決 (3)</div>
-              <div class="quest-card-list">
-                <div class="quest-card">
-                  <code>microservice-migration-battle</code>
-                  <span class="portal-badge red">Battle</span>
-                  <span class="portal-badge grey" data-i18n="preview.quests.diff_mid">難易度: 中級</span>
-                  <span class="status-text" data-i18n="preview.quests.in_progress">挑戦中</span>
-                </div>
-                <div class="quest-card">
-                  <code>hello-world</code>
-                  <span class="portal-badge blue">Challenge</span>
-                  <span class="portal-badge grey" data-i18n="preview.quests.diff_intro">難易度: 入門</span>
-                  <span class="status-text pending" data-i18n="preview.quests.unsolved_status">未解答</span>
-                </div>
-                <div class="quest-card">
-                  <code>hello-world-battle</code>
-                  <span class="portal-badge red">Battle</span>
-                  <span class="portal-badge grey" data-i18n="preview.quests.diff_mid">難易度: 中級</span>
-                  <span class="status-text" data-i18n="preview.quests.in_progress">挑戦中</span>
-                </div>
-              </div>
-            </div>
-            <div class="portal-collapsed" data-i18n="preview.quests.cleared">⌄ 解決済み (0)</div>
-          </div></div>
-<div class="platform-scene-panel" data-scene-panel="1"><video class="platform-background-video" data-ambient-video data-src="/assets/lp-motion/organizer.mp4?v=2500ab19ef" poster="./assets/lp-motion/organizer.jpg" muted loop playsinline preload="none" aria-hidden="true"></video><div class="portal-preview score-events-preview">
-            <div class="portal-page-title" data-i18n="preview.score_events.title">Score events</div>
-            <div class="portal-page-desc" data-i18n="preview.score_events.desc">自チームのスコア変動履歴 (30 秒ごと自動更新、新しい順 100 件まで)</div>
-            <div class="portal-container">
-              <div class="portal-container-title" data-i18n="preview.score_events.chart">累計 score 推移</div>
-              <svg class="portal-chart" viewBox="0 0 560 210" role="img" aria-label="score events chart">
-                <rect width="560" height="210" fill="#fff"/>
-                <g stroke="#e5e9f0" stroke-width="1">
-                  <path d="M45 20H535M45 58H535M45 96H535M45 134H535M45 172H535"/>
-                  <path d="M45 20V172M125 20V172M205 20V172M285 20V172M365 20V172M445 20V172M535 20V172"/>
-                </g>
-                <polyline fill="none" stroke="#0972d3" stroke-width="3" points="45,165 86,158 126,148 166,140 206,128 246,120 286,108 326,99 366,87 406,79 446,66 535,42"/>
-                <g font-family="JetBrains Mono, monospace" font-size="10" fill="#5d6877">
-                  <text x="8" y="24">2000</text><text x="8" y="62">1500</text><text x="8" y="100">1000</text><text x="14" y="138">500</text><text x="18" y="176">0</text>
-                  <text x="40" y="197">21:37:00</text><text x="198" y="197">21:43:00</text><text x="356" y="197">21:49:00</text>
-                </g>
-              </svg>
-            </div>
-            <div class="portal-container">
-              <div class="portal-container-title" data-i18n="preview.score_events.history">履歴 (100)</div>
-              <table class="portal-table">
-                <thead>
-                  <tr>
-                    <th data-i18n="preview.score_events.col_time">発生時刻</th>
-                    <th data-i18n="preview.score_events.col_problem">問題</th>
-                    <th data-i18n="preview.score_events.col_type">種類</th>
-                    <th data-i18n="preview.score_events.col_points">変動</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td data-i18n="preview.score_events.time_now">数秒前</td>
-                    <td><code class="portal-code">microservice-migration-battle</code></td>
-                    <td><span class="portal-badge green">Battle (uptime)</span></td>
-                    <td><span class="portal-points negative">-100 pt</span></td>
-                  </tr>
-                  <tr>
-                    <td data-i18n="preview.score_events.time_minute">1 分前</td>
-                    <td><code class="portal-code">hello-world</code></td>
-                    <td><span class="portal-badge blue">Challenge (flag)</span></td>
-                    <td><span class="portal-points positive">+800 pt</span></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div></div>
+<div class="platform-scene-panel" data-scene-panel="0"><img class="platform-exercise-still only-ja" src="./assets/stop-the-leak/leak.ja.jpg" alt="" width="944" height="820" loading="lazy"><img class="platform-exercise-still only-en" src="./assets/stop-the-leak/leak.en.jpg" alt="" width="944" height="764" loading="lazy"></div>
+<div class="platform-scene-panel" data-scene-panel="1"><img class="platform-exercise-still only-ja" src="./assets/stop-the-leak/fixed.ja.jpg" alt="" width="944" height="696" loading="lazy"><img class="platform-exercise-still only-en" src="./assets/stop-the-leak/fixed.en.jpg" alt="" width="944" height="696" loading="lazy"></div>
 <canvas class="platform-scene-canvas" content="drawable" aria-hidden="true"></canvas>
 </div>
 <div class="platform-scene-controls" hidden>
 <button type="button" class="platform-motion-toggle" data-motion-toggle><span data-motion-pause data-i18n="motion.pause">動きを止める</span><span data-motion-play data-i18n="motion.play" hidden>動きを再生</span></button>
-<button type="button" data-scene-select="0" aria-pressed="true"><span>01</span> <span data-i18n="platform.sceneQuests">問題に挑む</span></button>
-<button type="button" data-scene-select="1" aria-pressed="false"><span>02</span> <span data-i18n="platform.sceneScores">演習を開く</span></button>
+<button type="button" data-scene-select="0" aria-pressed="true"><span>01</span> <span data-i18n="platform.sceneBefore">直す前</span></button>
+<button type="button" data-scene-select="1" aria-pressed="false"><span>02</span> <span data-i18n="platform.sceneAfter">直したあと</span></button>
 </div>
-</div></div><p class="hero-secondary"><a href="https://youtu.be/k3087kMJmgI" target="_blank" rel="noopener noreferrer" data-cta="watch-60s"><span data-i18n="hero.cta_video">▶ 1分で見る</span></a>
+</div></div><p class="hero-secondary"><a href="https://youtu.be/k3087kMJmgI" target="_blank" rel="noopener noreferrer" data-cta="watch-60s"><span data-i18n="hero.cta_video">全体を1分で見る ↗</span></a>
 <button type="button" id="install-app" class="platform-install" data-i18n="install.button" hidden>アプリとしてインストール</button><span id="install-app-status" role="status"></span></p></div></div></section>
+
+<section class="platform-section platform-first-exercise" id="first-exercise" aria-labelledby="first-exercise-title">
+<div class="wrap platform-first-layout">
+<div class="platform-first-copy">
+<h2 id="first-exercise-title" data-i18n="firstExercise.title"><span class="copy-phrase">他人の情報が見える。</span><span class="copy-phrase">直して、確かめる。</span></h2>
+<p class="platform-lead" data-i18n="firstExercise.lead">はじめての人から中級のエンジニアまで。専門用語を知らなくても、何が危険かを画面で見るところから始められます。</p>
+<ol class="platform-first-steps">
+<li><h3 data-i18n="firstExercise.step1Title">他人の住所が見える</h3><p data-i18n="firstExercise.step1Body">会員Aでログインしたまま番号を変えると、会員Bの住所と連絡先まで開けてしまいます。</p></li>
+<li><h3 data-i18n="firstExercise.step2Title">原因のルールを直す</h3><p data-i18n="firstExercise.step2Body">情報を返してよい相手を選び直します。サイトを止めるだけの直し方では合格しません。</p></li>
+<li><h3 data-i18n="firstExercise.step3Title">本人は使えるか確かめる</h3><p data-i18n="firstExercise.step3Body">他人は断られ、本人はこれまでどおり開ける。新しく作った情報でも確かめて、はじめて合格です。</p></li>
+</ol>
+<p class="platform-first-limit" data-i18n="firstExercise.limit">直して止まるのは、これからの閲覧です。すでに見られた情報は取り戻せません。</p>
+<a class="platform-primary" href="./stop-the-leak/?lang=ja" data-cta="first-exercise" data-i18n-href="firstExercise.href" data-i18n="platform.primary">この1問をやってみる →</a>
+</div>
+<figure class="platform-first-film" id="first-exercise-film">
+<video class="only-ja" controls playsinline muted preload="none" width="864" height="1200" poster="./assets/stop-the-leak/poster.ja.jpg" aria-labelledby="first-exercise-title" aria-describedby="first-exercise-note"><source src="/videos/lp/stop-the-leak.ja.mp4?v=05462eeca8" type="video/mp4"></video>
+<video class="only-en" controls playsinline muted preload="none" width="864" height="1200" poster="./assets/stop-the-leak/poster.en.jpg" aria-labelledby="first-exercise-title" aria-describedby="first-exercise-note"><source src="/videos/lp/stop-the-leak.en.mp4?v=6bec74cb33" type="video/mp4"></video>
+<figcaption id="first-exercise-note" data-i18n="firstExercise.filmNote">この1問の実際の画面です。操作はスクリプトが行い、待ち時間を短くしています。人が解くのにかかる時間を示すものではありません。</figcaption>
+</figure>
+</div>
+</section>
 
 
 <section class="platform-section platform-film-section" id="film" aria-labelledby="film-title"><div class="wrap"><h2 id="film-title" data-i18n="platform.filmTitle"><span class="copy-phrase">1分でわかる</span><span class="copy-phrase">TenkaCloud</span></h2><p class="platform-lead" data-i18n="platform.filmLead"><span class="copy-phrase">参加者・主催者の画面と、</span><span class="copy-phrase">Simulatorの使い方を紹介します。</span></p><figure class="platform-film"><video controls playsinline preload="none" poster="./assets/lp-motion/film.jpg" aria-labelledby="film-title"><source src="/videos/lp/tenkacloud-60s.mp4?v=54d2534496" type="video/mp4"></video><figcaption><a href="https://youtu.be/k3087kMJmgI" target="_blank" rel="noopener noreferrer" data-i18n="platform.youtube">YouTube で見る ↗</a><span data-i18n="platform.filmNote">ローカル環境で収録した操作画面です。動画は音楽と効果音付きです。</span></figcaption></figure></div></section>
@@ -290,22 +235,60 @@
 <div><dt data-i18n="platform.customFirstLabel">企業ポリシーに沿った演習</dt><dd data-i18n="platform.customFirst">社内ルールに沿った設定や判断を問題を解きながら確認。</dd></div></dl>
 </figure></div></section>
 
-<section class="platform-section" id="practice-question" aria-labelledby="practice-question-title">
+<section class="platform-section platform-soft" id="why">
 <div class="wrap">
 <span class="platform-chapter-index" aria-hidden="true">01</span>
-<p class="eyebrow" data-i18n="platform.questionEyebrow">たとえば、情報漏えい。</p>
-<h2 id="practice-question-title"><span data-i18n="hero.h1a">ニュースで聞く情報漏えい、</span><br><span data-i18n="hero.h1b">どうやって起こるの？</span></h2>
-<p class="platform-lead" data-i18n="platform.questionLead">情報漏えいも、クラウドの構築・運用も。さまざまな課題を手を動かして学べます。</p>
+<p class="eyebrow" data-i18n="platform.whyEyebrow">なぜ、実践なのか</p>
+<h2  data-i18n="platform.whyTitle"><span class="copy-phrase">クラウドの設定変更を</span><span class="copy-phrase">本番の前に練習する。</span></h2>
+<p class="platform-lead" data-i18n="platform.whyLead">何が危険かを知っていても、自分で原因を探して直せるとは限りません。失敗してもよい場所で試し、結果を見て、もう一度直せます。</p>
+<div class="platform-why-points">
+<article><p class="eyebrow" data-i18n="platform.whyPersonLabel">個人なら</p><h3 data-i18n="platform.whyPersonTitle">手を動かして、調査と対処を練習できる。</h3><p data-i18n="platform.whyPersonBody">原因を探す、直す、確かめる。この順番を何度でも繰り返せます。</p></article>
+<article><p class="eyebrow" data-i18n="platform.whyTeamLabel">企業なら</p><h3 data-i18n="platform.whyTeamTitle">今いる人が、経験を積む機会を増やせる。</h3><p data-i18n="platform.whyTeamBody">同じ問題にチームで取り組み、回答と得点を見ながら振り返れます。専門家の代わりや安全の保証になるものではありません。</p></article>
+</div>
 </div>
 </section>
 
-<section class="platform-section platform-soft" id="why">
+<section class="platform-section" id="environments" aria-labelledby="environments-title">
 <div class="wrap">
 <span class="platform-chapter-index" aria-hidden="true">02</span>
-<p class="eyebrow" data-i18n="platform.whyEyebrow">なぜ、実践なのか</p>
-<h2  data-i18n="platform.whyTitle"><span class="copy-phrase">クラウドの設定変更を</span><span class="copy-phrase">本番の前に練習する。</span></h2>
-<p class="platform-lead" data-i18n="platform.whyLead">セキュリティは必要。でも何から始めればいい？ 経験者は少なく、頼るには費用もかかる。教科書で学んだことを安全な演習の中で試し、結果から学び直せる場所が必要です。</p>
-
+<h2 id="environments-title" data-i18n="environments.title"><span class="copy-phrase">どこで試すかで、</span><span class="copy-phrase">必要なものが違います。</span></h2>
+<p class="platform-lead" data-i18n="environments.lead">最初の1問は、選ぶだけで進められる簡略版です。コマンドやクラウドを操作する演習は、主催者が用意した環境で行います。</p>
+<div class="platform-environments">
+<article class="platform-environment">
+<h3 data-i18n="environments.browserTitle">ブラウザーの1問</h3>
+<dl>
+<div><dt data-i18n="environments.runs">動くもの</dt><dd data-i18n="environments.browserRuns">このサイトのページだけ。サーバーの役も、開いたタブの中のプログラムが務めます。</dd></div>
+<div><dt data-i18n="environments.needs">必要なもの</dt><dd data-i18n="environments.browserNeeds">ブラウザーだけ。登録、インストール、AWS アカウントは不要です。</dd></div>
+<div><dt data-i18n="environments.cost">費用</dt><dd data-i18n="environments.browserCost">利用料はありません。端末と通信の費用は自分で負担します。</dd></div>
+<div><dt data-i18n="environments.checked">確認したこと</dt><dd data-i18n="environments.browserChecked">正しい直し方だけが合格し、全員を断る、サイトを止めるなどの直し方は合格しないこと。パソコンとスマートフォンの画面幅で、Chromium を使って確認しました。</dd></div>
+<div><dt data-i18n="environments.open">まだ確認していないこと</dt><dd data-i18n="environments.browserOpen">スマートフォンの実機と、初めての人が解くのにかかる時間。</dd></div>
+</dl>
+<a href="./stop-the-leak/?lang=ja" data-cta="first-exercise" data-i18n-href="firstExercise.href" data-i18n="environments.browserLink">この1問をやってみる →</a>
+</article>
+<article class="platform-environment">
+<h3 data-i18n="environments.simulatorTitle">TenkaCloud Simulator（開発中）</h3>
+<dl>
+<div><dt data-i18n="environments.runs">動くもの</dt><dd data-i18n="environments.simulatorRuns">AWS の一部の操作をまねるプログラム。自分のパソコンで動き、実 AWS にはつながりません。</dd></div>
+<div><dt data-i18n="environments.needs">必要なもの</dt><dd data-i18n="environments.simulatorNeeds">macOS か Linux のパソコン（Windows は WSL2）。AWS アカウントは不要です。</dd></div>
+<div><dt data-i18n="environments.cost">費用</dt><dd data-i18n="environments.simulatorCost">AWS の利用料はかかりません。パソコンや準備・運営の手間まで無料になるという意味ではありません。</dd></div>
+<div><dt data-i18n="environments.checked">確認したこと</dt><dd data-i18n="environments.simulatorChecked">TenkaCloud とつなぎ、「Hello World」の1問を正解まで操作した記録があります（2026年11月）。</dd></div>
+<div><dt data-i18n="environments.open">まだ確認していないこと</dt><dd data-i18n="environments.simulatorOpen">ほかの問題との組み合わせ。使える操作は一部に限られます。ブラウザーの1問は Simulator を使っていません。</dd></div>
+</dl>
+<a href="https://github.com/susumutomita/TenkaCloudSimulator#readme" target="_blank" rel="noopener noreferrer" data-i18n="environments.simulatorLink">Simulator の対応範囲を見る ↗</a>
+</article>
+<article class="platform-environment">
+<h3 data-i18n="environments.awsTitle">実 AWS</h3>
+<dl>
+<div><dt data-i18n="environments.runs">動くもの</dt><dd data-i18n="environments.awsRuns">主催者の AWS アカウントに作る本物の環境。</dd></div>
+<div><dt data-i18n="environments.needs">必要なもの</dt><dd data-i18n="environments.awsNeeds">主催者の AWS アカウントと事前の設定。参加者は主催者の招待から入ります。</dd></div>
+<div><dt data-i18n="environments.cost">費用</dt><dd data-i18n="environments.awsCost">使った分の AWS 利用料がかかります。終わったら環境の撤収が必要です。</dd></div>
+<div><dt data-i18n="environments.checked">確認したこと</dt><dd data-i18n="environments.awsChecked">確認した範囲は問題の種類ごとに違います。「実行状況」の表にまとめています。</dd></div>
+<div><dt data-i18n="environments.open">まだ確認していないこと</dt><dd data-i18n="environments.awsOpen">いまの版を実 AWS で通した大会。開催の前に、主催者によるリハーサルが必要です。</dd></div>
+</dl>
+<a href="./docs/reference/runtime-matrix/" data-i18n-href="environments.awsHref" data-i18n="environments.awsLink">実行状況の表を見る →</a>
+</article>
+</div>
+<p class="platform-environments-note" data-i18n="environments.other">このほかに、主催者のパソコンの Docker で開く問題もあります（AWS アカウント不要）。Google Cloud、Azure、さくらのクラウドを使う演習は開発中です。大会での動作を確認できていないため、まだ提供していません。</p>
 </div>
 </section>
 
@@ -338,11 +321,12 @@
 <section class="platform-section platform-soft" id="examples">
 <div class="wrap">
 <span class="platform-chapter-index" aria-hidden="true">04</span>
-<p class="eyebrow" data-i18n="platform.exampleEyebrow">情報漏えいの一例</p>
-<h2  data-i18n="platform.exampleTitle"><span class="copy-phrase">他人のデータが見える。</span><span class="copy-phrase">認可バグを試す。</span></h2>
-<p class="platform-lead" data-i18n="platform.exampleLead">ユーザーIDを変えて別人の架空データを表示し、所有者チェックで遮断する仕組みを試します。</p>
+<p class="eyebrow" data-i18n="platform.exampleEyebrow">しくみの図解</p>
+<h2  data-i18n="platform.exampleTitle"><span class="copy-phrase">他人のデータが見える。</span><span class="copy-phrase">そのしくみを図で見る。</span></h2>
+<p class="platform-lead" data-i18n="platform.exampleLead">最初の1問と同じ不備が起こるしくみを図の動きで説明します。自分で直して確かめたいときは、最初の1問へ進んでください。</p>
+<p><a href="./stop-the-leak/?lang=ja" data-cta="first-exercise" data-i18n-href="firstExercise.href" data-i18n="platform.primary">この1問をやってみる →</a></p>
 <details class="platform-case">
-<summary><span  data-i18n="platform.caseSummary">情報漏えいの仕組みを画面で見る</span>
+<summary><span  data-i18n="platform.caseSummary">情報漏洩のしくみを画面で見る</span>
 </summary>
 <section class="incident-story" id="incident" aria-labelledby="incident-title" data-phase="0" data-person="own">
   <div class="wrap incident-intro">
@@ -398,12 +382,12 @@
       <article class="incident-chapter" data-step="1" id="incident-step2">
         <span class="incident-kicker">02 / EXPOSURE</span>
         <h4 data-i18n="incident.step2Title">ID を変えただけで、<br>他人の情報が見えた。</h4>
-        <p data-i18n="incident.step2">1042 → 1043。所有者を確認しないサーバーは、別人の架空の個人情報まで返してしまいます。URL を隠すだけでは、この漏えいは止まりません。</p>
-        <p class="incident-insight" data-i18n="incident.impact">漏えいしているのは、別の人の個人情報です。</p>
+        <p data-i18n="incident.step2">1042 → 1043。所有者を確認しないサーバーは、別人の架空の個人情報まで返してしまいます。URL を隠すだけでは、この漏洩は止まりません。</p>
+        <p class="incident-insight" data-i18n="incident.impact">漏洩しているのは、別の人の個人情報です。</p>
       </article>
       <article class="incident-chapter" data-step="2">
         <span class="incident-kicker">03 / CONTAINMENT</span>
-        <h4 data-i18n="incident.step3Title">止めるのは漏えい。<br>サービスは止めない。</h4>
+        <h4 data-i18n="incident.step3Title">止めるのは漏洩。<br>サービスは止めない。</h4>
         <p data-i18n="incident.step3">サーバー側で、ログインしたユーザーとデータの所有者を照合。自分の情報は 200、他人の情報は 403。全員を遮断するだけでは正解ではありません。左右の ID を切り替えて、両方を確かめてください。</p>
         <code class="incident-rule">session.userId === record.ownerId</code>
       </article>
@@ -705,12 +689,12 @@
   </div>
 </footer>
 
-<script src="./platform-motion.js?v=634c658c2f" defer></script>
+<script src="./platform-motion.js?v=16bf52cfce" defer></script>
 <script src="./platform-page.js?v=b0701d9579" defer></script>
 <script src="./incident-story.js?v=ba1b4811ea" defer></script>
 <script defer src="./entry-scenes.js?v=996ba16de2"></script>
 <script src="./install-app.js?v=72a90298d3" defer></script>
-<script src="./app.js?v=2530215db5" defer></script>
+<script src="./app.js?v=e2947ab084" defer></script>
 
 </body>
 </html>

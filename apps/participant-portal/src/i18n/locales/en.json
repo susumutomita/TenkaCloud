@@ -747,6 +747,10 @@
     "prompt": "Help me author one TenkaCloud exercise and run it locally.\n\nProblem repository: {catalog}\nAuthor manual: {manual}\n\nClone the problem repository in the available environment and read AGENTS.md and the manual. If you cannot fetch the URLs, ask me to paste the relevant sections. Ask what I want to practice; if I don't have a topic, propose a defensive or operational drill such as restoring a service from a backup.\n\nState the initial symptom, participant goal, and scoring conditions before implementing with fictional data. Run the problem's own tests and make agent-gate. Explain how to start, verify, and stop it locally, and list anything you couldn't verify. Do not deploy to real AWS, publish, or push unless I explicitly ask."
   },
   "foundation_games": {
+    "stop-the-leak": {
+      "title": "Stop the leak: one exercise",
+      "description": "Fix a site that shows someone else’s address, and check that owners can still use it."
+    },
     "mail-detective": {
       "title": "Spot the risky email difference",
       "description": "Compare two emails and find differences that bring a risk."

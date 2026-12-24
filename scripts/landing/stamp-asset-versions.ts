@@ -66,6 +66,8 @@ export type AssetVersions = Record<string, string>;
  */
 export const STAMPED_MEDIA = [
   "videos/lp/tenkacloud-60s.mp4",
+  "videos/lp/stop-the-leak.ja.mp4",
+  "videos/lp/stop-the-leak.en.mp4",
   "assets/lp-motion/participant.mp4",
   "assets/lp-motion/organizer.mp4",
   "assets/lp-motion/game.mp4",
@@ -314,6 +316,7 @@ function main() {
   stampCloudMaster(join(landing, "cloud-master"));
   stampCloudMaster(join(landing, "mail-detective"));
   stampCloudMaster(join(landing, "work-dm"));
+  stampCloudMaster(join(landing, "stop-the-leak"));
   stampCloudMaster(join(landing, "trace-lab"));
   stampKeepItColdPages();
   const mediaVersions = currentMediaVersions();

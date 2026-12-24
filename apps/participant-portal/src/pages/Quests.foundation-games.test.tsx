@@ -18,6 +18,7 @@ describe("browser entries in the shared problem list", () => {
     (lang) => {
       const entries = browserProblems("/portal-demo/", lang);
       expect(entries.map((x) => x.href)).toEqual([
+        `/stop-the-leak/?lang=${lang}`,
         "/keep-it-cold/?lang=ja",
         `/mail-detective/?lang=${lang}`,
         `/cloud-master/?lang=${lang}`,
@@ -38,6 +39,10 @@ describe("browser entries in the shared problem list", () => {
         expect(
           filterBrowserProblems(entries, { ...defaults, query }).map((x) => x.browserGame),
         ).toEqual(["mail-detective"]);
+      for (const query of ["情報漏洩", "Stop the leak"])
+        expect(
+          filterBrowserProblems(entries, { ...defaults, query }).map((x) => x.browserGame),
+        ).toEqual(["stop-the-leak"]);
       for (const query of ["Cloud Master", "不審なAPI"])
         expect(
           filterBrowserProblems(entries, { ...defaults, query }).map((x) => x.browserGame),
@@ -63,7 +68,7 @@ describe("browser entries in the shared problem list", () => {
         difficulty: 1,
         answerStatus: "unsolved",
       }),
-    ).toHaveLength(3);
+    ).toHaveLength(4);
     expect(filterBrowserProblems(entries, { ...defaults, difficulty: 2 })).toEqual([]);
     expect(
       filterBrowserProblems(entries, { ...defaults, difficulty: 3 }).map((x) => x.browserGame),

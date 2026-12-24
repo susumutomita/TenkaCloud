@@ -15,14 +15,12 @@ describe("platform message and retained detail", () => {
       expect(hero?.textContent).not.toMatch(/3分|Three minutes|BROKEN ACCESS CONTROL/);
       const main = document.querySelector("main");
       const order = [...(main?.children ?? [])].map((node) => node.id);
-      expect(order.indexOf("platform")).toBeLessThan(order.indexOf("practice-question"));
-      expect(order.indexOf("practice-question")).toBeLessThan(order.indexOf("why"));
-      const question = document.querySelector("#practice-question");
-      expect(question?.querySelector("h2")?.textContent).toMatch(
-        /ニュースで聞く情報漏えい|Data breaches make the news/,
+      expect(hero?.querySelector("h1")?.textContent).toMatch(
+        /ニュースで聞く情報漏洩を自分で体験する。|Data leaks make the news\.Experience one yourself\./,
       );
-      expect(question?.textContent).toMatch(/たとえば|For example/);
-      expect(question?.querySelector("a,button")).toBeNull();
+      expect(order.indexOf("platform")).toBeLessThan(order.indexOf("first-exercise"));
+      expect(order.indexOf("first-exercise")).toBeLessThan(order.indexOf("why"));
+      expect(order.indexOf("why")).toBeLessThan(order.indexOf("environments"));
       expect(order.indexOf("try")).toBeLessThan(order.indexOf("examples"));
       expect(document.querySelectorAll(".platform-start-option")).toHaveLength(3);
       expect(document.querySelector("#try")?.textContent).toMatch(/クラウド|security|cloud/i);

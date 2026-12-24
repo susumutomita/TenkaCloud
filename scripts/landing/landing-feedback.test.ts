@@ -44,12 +44,11 @@ describe("clickable exercise scenes and clear first impressions", () => {
     window.close();
   });
   for (const name of ["index.html", "index.en.html"]) {
-    it(`${name} leads with the real film and leaves only a pricing link`, () => {
+    it(`${name} leads with the first exercise, then the real film, and leaves only a pricing link`, () => {
       const doc = new JSDOM(read(name)).window.document;
       const sections = [...doc.querySelectorAll("main > section")].map((e) => e.id);
-      expect(sections.slice(0, 3)).toEqual(["platform", "film", "how-it-works"]);
-      expect(doc.querySelector(".hero .platform-primary")?.getAttribute("href")).toBe("#film");
-      expect(doc.querySelectorAll("video[controls]")).toHaveLength(1);
+      expect(sections.slice(0, 4)).toEqual(["platform", "first-exercise", "film", "how-it-works"]);
+      expect(doc.querySelectorAll("#film video[controls]")).toHaveLength(1);
       expect(doc.querySelector("#film video source")?.getAttribute("src")).toContain(
         "tenkacloud-60s.mp4?v=",
       );
@@ -76,6 +75,8 @@ it("keeps every primary English heading translated after copy changes", () => {
   const doc = new JSDOM(read("index.en.html")).window.document;
   for (const selector of [
     ".hero h1",
+    "#first-exercise-title",
+    "#environments-title",
     "#film-title",
     "#workflow-title",
     "#why h2",
