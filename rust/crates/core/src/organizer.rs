@@ -9,7 +9,7 @@ use crate::api::{ApiRequest, ApiResponse, Query};
 use crate::auth::issue_organizer_session;
 use crate::coordination::{assert_roster, truthy};
 use crate::divisions::{event_divisions, supports_divisions, team_division};
-use crate::domain::{EventWork, HostingDomain};
+use crate::domain::HostingDomain;
 use crate::engine::AccountConnection;
 use crate::error::{Result, refuse};
 use crate::js::{Num, insert_some, iso, parse_date, safe_integer};
@@ -18,7 +18,7 @@ use crate::model::{
     Problem, Runtime, SimulatorAuthority, Team, authority_binding, authority_unavailable, object,
     text,
 };
-use crate::platform::{identifier, random_token};
+use crate::platform::identifier;
 use crate::ports::{MAX_EVENT_JOBS, MAX_JOBS, SLOT_STRIDE, gateway_offset};
 use crate::score::{projected_score, projected_timeline, public_entry};
 use crate::store::{OrganizerPermission, OrganizerPrincipal, competitor_account_key};
@@ -112,9 +112,11 @@ impl HostingDomain {
             }),
             ("POST", "/host/login") => {
                 let body = object(request.body.as_ref())?;
+                let tenant = self.settings.tenant.as_deref();
+                let length = 43 + tenant.map_or(0, |tenant| tenant.len() + 1);
                 let key = body.get("key").and_then(Value::as_str).filter(|key| {
                     body.len() == 1
-                        && key.len() == 43
+                        && key.len() == length
                         && key.bytes().all(|byte| {
                             byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
                         })
@@ -132,6 +134,7 @@ impl HostingDomain {
                             key,
                             self.now(),
                             version,
+                            tenant,
                         )
                     })
                     .map(Value::Object)?
@@ -742,18 +745,17 @@ impl HostingDomain {
             } else {
                 None
             };
-            let (division, agent_key) = team_division(
-                value.get("division"),
-                event.divisions.is_some(),
-                &*self.platform,
-            )?;
+            let (division, agent_key) =
+                team_division(value.get("division"), event.divisions.is_some(), || {
+                    self.issue_credential()
+                })?;
             slugs.insert(slug.clone());
             teams.push(Team {
                 team_id: identifier(&*self.platform, self.now()),
                 event_id: event.event_id.clone(),
                 display_name: slug.clone(),
                 internal_slug: slug,
-                login_key: random_token(&*self.platform),
+                login_key: self.issue_credential(),
                 snapshot: None,
                 score: Num(0.0),
                 completed_problems: 0,
@@ -773,10 +775,7 @@ impl HostingDomain {
     /// TEARDOWN retains event history; only runtime ownership proves cleanup is complete.
     fn teardown_status(&self, event_id: &str) -> Result<&'static str> {
         let jobs = self.store.event_jobs(event_id)?;
-        let busy = self.busy_jobs.borrow();
-        if self.busy_events.borrow().contains_key(event_id)
-            || jobs.iter().any(|job| busy.contains_key(&job.job_id))
-        {
+        if self.event_work(event_id)?.is_some() || jobs.iter().any(|job| self.changing(job)) {
             return Ok("in_progress");
         }
         let removed = |job: &Job| {
@@ -1122,9 +1121,9 @@ impl HostingDomain {
         if team.event_id != event.event_id {
             bail!(404, "Team not found in this event.");
         }
-        team.login_key = random_token(&*self.platform);
+        team.login_key = self.issue_credential();
         if team.agent_key.is_some() {
-            team.agent_key = Some(random_token(&*self.platform));
+            team.agent_key = Some(self.issue_credential());
         }
         self.store.put_team(&team)?;
         let mut view = crate::object!({
@@ -1135,11 +1134,5 @@ impl HostingDomain {
         insert_some(&mut view, "agentKey", team.agent_key);
         view.insert("rotatedAt".into(), iso(self.now()).into());
         Ok(Value::Object(view))
-    }
-
-    pub(crate) fn busy_with(&self, event_id: &str, work: EventWork) {
-        self.busy_events
-            .borrow_mut()
-            .insert(event_id.to_owned(), work);
     }
 }

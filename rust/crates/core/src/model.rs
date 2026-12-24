@@ -455,6 +455,11 @@ impl Job {
     pub fn kind(&self) -> Result<DefinitionKind> {
         definition_kind(&self.definition)
     }
+    /// An accepted change of this environment has not ended.
+    pub fn unfinished(&self) -> bool {
+        use JobStatus::{Deleting, InProgress, Pending};
+        self.operation.is_some() || matches!(self.status, Pending | InProgress | Deleting)
+    }
     /// Only a running environment that no organizer operation is changing is handed out.
     pub fn linkable(&self) -> bool {
         self.status == JobStatus::Complete && self.operation.is_none()

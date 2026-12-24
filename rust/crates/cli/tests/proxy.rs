@@ -186,7 +186,7 @@ fn paths_bodies_and_challenge_cookies_pass_but_platform_credentials_do_not() {
                 .status,
             200
         );
-        let sealer = PortalSessionSealer::new(support::UNKNOWN_KEY)?;
+        let sealer = PortalSessionSealer::new(support::UNKNOWN_KEY, None)?;
         let (session, _) = sealer.seal(&LocalPlatform, KEY, LocalPlatform.now())?;
         let bearer = format!("Bearer {session}");
         assert_eq!(

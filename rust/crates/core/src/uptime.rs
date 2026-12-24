@@ -289,24 +289,31 @@ impl HostingDomain {
 
     /// No catch-up: a tick only claims its current minute and discards probes crossing a boundary.
     pub async fn uptime_tick(&self) -> Result<()> {
-        let minute = self.now().div_euclid(MINUTE_MS);
+        let minute = self.current_minute();
         let jobs = self.store.all_jobs()?;
         futures_util::stream::iter(jobs)
             .for_each_concurrent(8, |job| async move {
                 let label = format!("{}/{}/{}", job.event_id, job.team_id, job.problem_id);
-                let result = match self.uptime_snapshot(job, minute) {
-                    Ok(Some(snapshot)) => self.probe_and_commit(snapshot).await,
-                    Ok(None) => Ok(()),
-                    Err(error) => Err(error),
-                };
                 // The next scheduler pass may retry this minute; leave a visible diagnostic.
-                if let Err(error) = result {
+                if let Err(error) = self.score_minute(job, minute).await {
                     self.platform
                         .log(&format!("Uptime tick for {label} failed: {error}"));
                 }
             })
             .await;
         Ok(())
+    }
+
+    pub(crate) fn current_minute(&self) -> i64 {
+        self.now().div_euclid(MINUTE_MS)
+    }
+
+    /// Scores one environment once in `minute`, if it is running, playing and registered.
+    pub(crate) async fn score_minute(&self, job: Job, minute: i64) -> Result<()> {
+        match self.uptime_snapshot(job, minute)? {
+            Some(snapshot) => self.probe_and_commit(snapshot).await,
+            None => Ok(()),
+        }
     }
 
     fn uptime_snapshot(&self, job: Job, minute: i64) -> Result<Option<Snapshot>> {

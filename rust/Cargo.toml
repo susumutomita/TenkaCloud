@@ -12,6 +12,7 @@ members = [
   "crates/docker",
   "crates/cloud",
   "crates/battle",
+  "crates/worker",
   "crates/cli",
 ]
 

@@ -3,6 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::api::{ApiRequest, ApiResponse};
+use crate::bail;
 use crate::cloud::uptime_definition;
 use crate::domain::HostingDomain;
 use crate::error::Result;
@@ -13,7 +14,6 @@ use crate::model::{
 };
 use crate::ports::valid_problem_id;
 use crate::recovery::{Judgement, Observation, finished_minutes, judge};
-use crate::{bail, platform};
 
 pub const DIVISION_PATH: &str = "/portal/me/division";
 const INSTRUCTION_PATH: &str = "/portal/me/division/instruction";
@@ -88,7 +88,7 @@ pub fn event_divisions(
 pub fn team_division(
     value: Option<&Value>,
     divided: bool,
-    platform: &dyn platform::Platform,
+    issue: impl FnOnce() -> String,
 ) -> Result<(Option<TeamDivision>, Option<String>)> {
     if !divided {
         if value.is_none() {
@@ -100,7 +100,7 @@ pub fn team_division(
     match division {
         None => bail!(400, "Choose human, pair or ai as every team's division."),
         Some(TeamDivision::Human) => Ok((division, None)),
-        Some(_) => Ok((division, Some(platform::random_token(platform)))),
+        Some(_) => Ok((division, Some(issue()))),
     }
 }
 

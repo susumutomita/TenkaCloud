@@ -4,12 +4,15 @@
 //! nothing, before anything outside can observe it.
 //!
 //! Any number of processes may serve one organization. Each commit advances the organization's
-//! generation by one, and only from the generation it was computed on.
+//! generation by one, and only from the generation it was computed on. What runs without a request,
+//! only the process that holds the organization's [`Lease`] does.
 
+mod lease;
 mod remote;
 mod replica;
 mod run;
 
+pub use lease::{Lease, waiting};
 pub use remote::{Remote, RemoteFault, SCHEMA, Statement, create_organization};
 pub use replica::Replica;
 pub use run::{Effects, Work, serve};

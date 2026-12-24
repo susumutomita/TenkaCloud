@@ -164,11 +164,12 @@ impl StackClient {
         Ok(Some(stack))
     }
 
-    /// Waits until the stack is `goal` or, for a deletion, gone.
+    /// Waits until the stack is `goal` or, for a deletion, gone. The time that an earlier process
+    /// already waited for the same stack counts.
     async fn settle(&self, goal: &str) -> Result<Option<Stack>> {
         let platform = self.client.platform();
         let name = &self.unit.stack_name;
-        let deadline = platform.now() + TIMEOUT_MS;
+        let started = platform.now();
         loop {
             let Some(stack) = self.describe().await? else {
                 if goal == "DELETE_COMPLETE" {
@@ -183,7 +184,7 @@ impl StackClient {
                 let reason = stack.reason.as_deref().unwrap_or("no reason given");
                 fail!("Stack {name} ended {}: {reason}.", stack.status);
             }
-            if platform.now() >= deadline {
+            if platform.now() >= stack.since.unwrap_or(started) + TIMEOUT_MS {
                 fail!("Stack {name} is still {} after the timeout.", stack.status);
             }
             platform.sleep(POLL_MS).await;
@@ -479,7 +480,9 @@ impl RuntimeEngine for CloudFormationEngine {
             "tc-{}-{}-{suffix}",
             definition.problem_id, team.internal_slug
         );
-        let unit = StackUnit {
+        // A unit retained by now is that of the same creation, which an earlier process began.
+        let begun = job.unit.as_ref().map(|_| StackUnit::of(job)).transpose()?;
+        let unit = begun.clone().unwrap_or_else(|| StackUnit {
             kind: "cloudformation".to_owned(),
             simulator_authority: connection.authority.clone(),
             account_id: target.account_id.clone(),
@@ -488,8 +491,10 @@ impl RuntimeEngine for CloudFormationEngine {
             stack_name: name.clone(),
             stack_id: None,
             outputs: None,
-        };
-        retain(Some(serde_json::to_string(&unit)?))?;
+        });
+        if begun.is_none() {
+            retain(Some(serde_json::to_string(&unit)?))?;
+        }
         if id.len() < 16 {
             fail!("problem ExternalId (CFn parameter) must be at least 16 characters");
         }
@@ -519,7 +524,21 @@ impl RuntimeEngine for CloudFormationEngine {
             parameters,
             tag: (JOB_TAG, id),
         };
-        stack.unit.stack_id = stack.client.create(created).await?;
+        let found = match &begun {
+            Some(_) => stack.describe().await?,
+            None => None,
+        };
+        if found.is_none() && stack.unit.stack_id.is_some() {
+            fail!("Stack {name} disappeared while it was being created.");
+        }
+        stack.unit.stack_id = match found {
+            Some(found) => found.id,
+            None => match stack.client.create(created).await {
+                // The earlier request arrived after all.
+                Err(error) if begun.is_some() && error.already_exists() => None,
+                created => created?,
+            },
+        };
         retain(Some(serde_json::to_string(&stack.unit)?))?;
         let settled = stack.settle("CREATE_COMPLETE").await?.unwrap_or_default();
         let outputs = settled.outputs.into_iter();

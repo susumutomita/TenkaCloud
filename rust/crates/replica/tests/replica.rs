@@ -1,68 +1,22 @@
 //! Several hosts of one organization on one shared database.
 
-use std::cell::{Cell, RefCell};
+mod support;
+
+use std::cell::Cell;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use async_trait::async_trait;
 use futures_util::future::{LocalBoxFuture, join_all};
 use tenkacloud_core::db::{Row, SqlDatabase, SqlValue, integer, text};
-use tenkacloud_core::error::Result;
-use tenkacloud_replica::{
-    Effects, Remote, RemoteFault, Replica, Statement, Work, create_organization, serve,
-};
-use tenkacloud_sqlite::LocalDatabase;
+use tenkacloud_core::error::{Fault, Result};
+use tenkacloud_core::params;
+use tenkacloud_core::platform::Platform;
+use tenkacloud_replica::{Effects, Lease, Replica, Work, serve, waiting};
 use tokio::task::{LocalSet, spawn_local, yield_now};
 
-/// The shared database. Every batch takes a while, and the next one can lose its answer.
-struct Shared {
-    database: LocalDatabase,
-    batches: Cell<usize>,
-    lose: RefCell<Vec<Lost>>,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Lost {
-    Request,
-    Answer,
-}
-
-#[async_trait(?Send)]
-impl Remote for Shared {
-    async fn batch(&self, statements: Vec<Statement>) -> Result<Vec<Vec<Row>>, RemoteFault> {
-        yield_now().await;
-        self.batches.set(self.batches.get() + 1);
-        let writes = statements.iter().any(|each| each.sql.starts_with("UPDATE"));
-        let lost = if writes {
-            self.lose.borrow_mut().pop()
-        } else {
-            None
-        };
-        if lost == Some(Lost::Request) {
-            return Err(RemoteFault::Unknown("lost".into()));
-        }
-        let refused = |error: &dyn std::fmt::Display| RemoteFault::Refused(error.to_string());
-        self.database
-            .exec("BEGIN")
-            .map_err(|error| refused(&error))?;
-        let answers = statements
-            .iter()
-            .map(|each| self.database.query(&each.sql, &each.values))
-            .collect::<Result<Vec<_>>>();
-        let end = if answers.is_ok() {
-            "COMMIT"
-        } else {
-            "ROLLBACK"
-        };
-        self.database.exec(end).map_err(|error| refused(&error))?;
-        yield_now().await;
-        if lost == Some(Lost::Answer) {
-            return Err(RemoteFault::Unknown("lost".into()));
-        }
-        answers.map_err(|error| refused(&error))
-    }
-}
+use support::{Lost, Shared};
 
 fn prepare(database: Rc<dyn SqlDatabase>) -> Result<()> {
     database.exec(
@@ -77,38 +31,40 @@ fn prepare(database: Rc<dyn SqlDatabase>) -> Result<()> {
 }
 
 async fn shared() -> Result<Rc<Shared>> {
-    let shared = Rc::new(Shared {
-        database: LocalDatabase::memory()?,
-        batches: Cell::new(0),
-        lose: RefCell::default(),
-    });
-    for organization in ["acme", "other"] {
-        create_organization(&*shared, organization).await?;
+    Shared::with(&["acme", "other"]).await
+}
+
+struct Machine;
+
+impl Platform for Machine {
+    fn now(&self) -> i64 {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        i64::try_from(now.expect("time").as_millis()).expect("time")
     }
-    Ok(shared)
+    fn random(&self, out: &mut [u8]) {
+        getrandom::fill(out).expect("random bytes");
+    }
+    fn log(&self, _message: &str) {}
+    fn spawn(&self, _task: LocalBoxFuture<'static, ()>) {}
+    fn sleep(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
+        Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))
+    }
+    fn ports_free(&self, _ports: Vec<u16>, _host: String) -> LocalBoxFuture<'static, bool> {
+        Box::pin(async { true })
+    }
 }
 
 fn host(shared: &Rc<Shared>, organization: &str) -> Result<Work> {
-    let counter = Cell::new(0_u8);
-    let identity = SEQUENCE.with(|sequence| sequence.replace(sequence.get() + 1));
+    let remote = Rc::clone(shared) as _;
+    let replica = Replica::new(remote, Rc::new(Machine), organization, prepare)?;
     Ok(Work {
-        replica: Rc::new(Replica::new(Rc::clone(shared) as _, organization, prepare)?),
+        replica: Rc::new(replica),
         effects: Rc::new(Effects::default()),
-        exclusive: &["host_teams"],
-        random: Rc::new(move || {
-            counter.set(counter.get().wrapping_add(1));
-            let mut bytes = [identity; 16];
-            bytes[0] = counter.get();
-            bytes
-        }),
+        lease: None,
         start: Rc::new(|task| {
             spawn_local(task);
         }),
     })
-}
-
-thread_local! {
-    static SEQUENCE: Cell<u8> = const { Cell::new(0) };
 }
 
 type Section<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
@@ -138,7 +94,9 @@ async fn score(work: &Work) -> Result<i64> {
 }
 
 fn run(test: impl AsyncFnOnce() -> Result<()>) {
-    let runtime = tokio::runtime::Builder::new_current_thread().build();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build();
     let result = LocalSet::new().block_on(&runtime.expect("runtime"), test());
     result.expect("test");
 }
@@ -199,7 +157,7 @@ fn concurrent_requests_of_several_hosts_lose_no_update() {
         let done = join_all(requests).await;
         let accepted = done.iter().filter(|result| result.is_ok()).count();
         assert_eq!(score(&hosts[0]).await?, accepted as i64);
-        assert!(accepted >= 20, "{accepted}");
+        assert!(accepted >= 25, "{accepted}");
         // One process orders its own requests, so they never compete with each other.
         let requests = (0..30).map(|_| exec(&hosts[1], raise));
         assert!(join_all(requests).await.iter().all(Result::is_ok));
@@ -266,7 +224,8 @@ fn an_intent_is_durable_before_its_effect_and_later_sections_move_on() {
             assert_eq!(text(&asked[0], 0)?, "asked");
             // Takes the same free place as the row that the deployment adds.
             exec(&second, "INSERT INTO host_teams VALUES('other','e',2,NULL)").await?;
-            exec(&second, "UPDATE host_teams SET score=5 WHERE id='b'").await
+            // Changes another column of the row that the deployment is about to change.
+            exec(&second, "UPDATE host_teams SET score=5 WHERE id='a'").await
         };
         let deploy = serve(&first, || deployment(&first, &outside));
         let (deployed, watched) = futures_util::join!(deploy, watch);
@@ -279,6 +238,8 @@ fn an_intent_is_durable_before_its_effect_and_later_sections_move_on() {
             .map(|row| text(row, 0))
             .collect::<Result<Vec<_>>>()?;
         assert_eq!(names, ["a", "b", "mine", "other"]);
+        let both = "SELECT id FROM host_teams WHERE note='answered' AND score=5";
+        assert_eq!(read(&second, both).await?.len(), 1);
         Ok(())
     });
 }
@@ -287,10 +248,6 @@ fn an_intent_is_durable_before_its_effect_and_later_sections_move_on() {
 fn a_later_section_never_overwrites_what_others_changed() {
     run(async || {
         for (interference, overwritten) in [
-            (
-                "UPDATE host_teams SET score=9 WHERE id='a'",
-                "note='answered'",
-            ),
             ("DELETE FROM host_events WHERE id='e'", "note='answered'"),
             (
                 "INSERT INTO host_teams VALUES('mine','e',2,NULL)",
@@ -366,10 +323,78 @@ fn a_task_starts_once_and_only_after_its_section() {
             )?,
             "ran"
         );
-        // Reading costs one request, however many ask at once.
+        // Reading costs one request.
         let before = shared.batches.get();
-        join_all((0..50).map(|_| score(&first))).await;
-        assert!(shared.batches.get() - before <= 2);
+        score(&first).await?;
+        assert_eq!(shared.batches.get() - before, 1);
         Ok(())
+    });
+}
+
+/// Lets the lease of `organization` run out, as 30 seconds would.
+fn expire(shared: &Shared, organization: &str) -> Result<()> {
+    let expire = "UPDATE tenkacloud_organizations SET held_until=0 WHERE id=?";
+    let expired = shared.database.query(expire, params![organization]);
+    expired.map(drop)
+}
+
+#[test]
+fn one_process_at_a_time_does_the_unfinished_work() {
+    run(async || {
+        let shared = shared().await?;
+        let (first, second) = (prepared(&shared).await?, host(&shared, "acme")?);
+        let waits = async || {
+            let mut names = waiting(&*shared, 10).await?;
+            names.sort();
+            Ok::<_, Fault>(names)
+        };
+        assert_eq!(waits().await?, ["acme", "other"]);
+        let Some(lease) = Lease::acquire(&first.replica, "one").await? else {
+            panic!("the lease is free");
+        };
+        assert!(Lease::acquire(&second.replica, "two").await?.is_none());
+        assert!(lease.renew(&first.replica).await?);
+        assert_eq!(waits().await?, ["other"]);
+        // Others still serve requests.
+        exec(&second, "UPDATE host_teams SET score=1 WHERE id='a'").await?;
+        // A look that knew everything decides when the next one is; anything newer wants one now.
+        lease.release(&first.replica, None).await?;
+        assert_eq!(waits().await?, ["acme", "other"]);
+        let lease = Lease::acquire(&first.replica, "three").await?;
+        first.replica.pull().await?;
+        lease.expect("free").release(&first.replica, None).await?;
+        assert_eq!(waits().await?, ["other"]);
+        exec(&second, "UPDATE host_teams SET score=2 WHERE id='a'").await?;
+        assert_eq!(waits().await?, ["acme", "other"]);
+        Ok(())
+    });
+}
+
+#[test]
+fn work_whose_lease_was_taken_over_changes_nothing_more() {
+    run(async || {
+        let shared = shared().await?;
+        let (first, second) = (prepared(&shared).await?, host(&shared, "acme")?);
+        let lease = Lease::acquire(&first.replica, "one").await?;
+        let outside = Cell::new(0);
+        let working = Work {
+            lease: lease.map(Rc::new),
+            ..first.clone()
+        };
+        let take_over = async {
+            while outside.get() == 0 {
+                yield_now().await;
+            }
+            expire(&shared, "acme")?;
+            Lease::acquire(&second.replica, "two").await
+        };
+        let deploy = serve(&working, || deployment(&working, &outside));
+        let (deployed, taken) = futures_util::join!(deploy, take_over);
+        assert!(taken?.is_some());
+        assert!(deployed.is_err_and(|error| error.to_string().starts_with("Another operation")));
+        let note = "SELECT note FROM host_teams WHERE id='a'";
+        assert_eq!(text(&read(&second, note).await?[0], 0)?, "asked");
+        // Work without a lease is a request, which nobody has to hand over.
+        exec(&first, "UPDATE host_teams SET score=3 WHERE id='a'").await
     });
 }

@@ -21,6 +21,40 @@ use crate::store::HostStore;
 
 const ORGANIZER_SESSION_MS: i64 = 8 * 60 * 60 * 1000;
 
+/// An organization's name on a shared service. Without the separator of the credentials that
+/// begin with it, and short enough for [`PortalSessionSealer`]'s keys.
+pub fn valid_tenant(value: &str) -> bool {
+    let plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
+    (1..=20).contains(&value.len()) && value.bytes().all(plain)
+}
+
+/// A fresh secret. On a shared service it begins with its organization, which alone can check it.
+pub fn issue_credential(platform: &dyn Platform, tenant: Option<&str>) -> String {
+    let secret = random_token(platform);
+    match tenant {
+        Some(tenant) => format!("{tenant}-{secret}"),
+        None => secret,
+    }
+}
+
+/// The organization that a credential claims to belong to. Only that organization's records say
+/// whether it is genuine.
+pub fn claimed_tenant(credential: &str) -> Option<String> {
+    let mut segments = credential.split('.');
+    let tenant = match (segments.next()?, segments.next(), segments.next()) {
+        (credential, None, None) | (_, Some(credential), None) => {
+            credential.split_once('-')?.0.to_owned()
+        }
+        (_, Some(claims), Some(_)) => {
+            let claims = URL_SAFE_NO_PAD.decode(claims).ok()?;
+            let claims: Value = serde_json::from_slice(&claims).ok()?;
+            claims.get("custom:tenantId")?.as_str()?.to_owned()
+        }
+        _ => return None,
+    };
+    valid_tenant(&tenant).then_some(tenant)
+}
+
 /// Membership in the store is the authority; the browser's copy of the claims is display only.
 pub fn issue_organizer_session(
     store: &HostStore,
@@ -28,6 +62,7 @@ pub fn issue_organizer_session(
     master_key: &str,
     now: i64,
     key_version: i64,
+    tenant: Option<&str>,
 ) -> Result<Map<String, Value>> {
     let expires_at = now + ORGANIZER_SESSION_MS;
     let encode = |value: Value| URL_SAFE_NO_PAD.encode(value.to_string());
@@ -41,8 +76,8 @@ pub fn issue_organizer_session(
             "aud": "host-console",
             "custom:userRole": "TenantAdmin",
             "custom:organizerRole": "Admin",
-            "custom:tenantId": "local-host",
-            "custom:tenantName": "Local competition",
+            "custom:tenantId": tenant.unwrap_or("local-host"),
+            "custom:tenantName": tenant.unwrap_or("Local competition"),
             "iat": now.div_euclid(1000),
             "exp": expires_at.div_euclid(1000),
         }))
@@ -54,7 +89,7 @@ pub fn issue_organizer_session(
         "{payload}.{}",
         URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
     );
-    let refresh = random_token(platform);
+    let refresh = issue_credential(platform, tenant);
     store.add_session(&token, &refresh, expires_at, now, key_version)?;
     Ok(crate::object!({
         "idToken": token,
@@ -87,6 +122,8 @@ pub enum PortalSession {
 /// the server holds, so rotating a team's key revokes every token issued for the old one.
 pub struct PortalSessionSealer {
     cipher: Aes256Gcm,
+    /// What every token of this host begins with.
+    prefix: String,
 }
 
 /// Recognises the format only; it says nothing about authenticity.
@@ -102,14 +139,18 @@ fn url_safe(value: &str) -> bool {
 
 impl PortalSessionSealer {
     /// `secret` must carry at least 256 bits of entropy; the host checks its key file.
-    pub fn new(secret: &str) -> Result<Self> {
+    pub fn new(secret: &str, tenant: Option<&str>) -> Result<Self> {
         let mut key = [0_u8; 32];
         Hkdf::<Sha256>::new(Some(b""), secret.as_bytes())
             .expand(PURPOSE, &mut key)
             .map_err(|error| Fault::internal(error.to_string()))?;
         let cipher =
             Aes256Gcm::new_from_slice(&key).map_err(|error| Fault::internal(error.to_string()))?;
-        Ok(Self { cipher })
+        let tenant = tenant.map(|tenant| format!("{tenant}-"));
+        Ok(Self {
+            cipher,
+            prefix: format!("{PREFIX}{}", tenant.unwrap_or_default()),
+        })
     }
 
     pub fn seal(&self, platform: &dyn Platform, key: &str, now: i64) -> Result<(String, i64)> {
@@ -134,7 +175,7 @@ impl PortalSessionSealer {
         let mut frame = nonce.to_vec();
         frame.extend_from_slice(&sealed);
         Ok((
-            format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(frame)),
+            format!("{}{}", self.prefix, URL_SAFE_NO_PAD.encode(frame)),
             expires_at,
         ))
     }
@@ -145,7 +186,7 @@ impl PortalSessionSealer {
     }
 
     fn open_frame(&self, token: &str, now: i64) -> Option<PortalSession> {
-        let encoded = token.strip_prefix(PREFIX)?;
+        let encoded = token.strip_prefix(&self.prefix)?;
         if !(50..=134).contains(&encoded.len()) || !url_safe(encoded) {
             return None;
         }

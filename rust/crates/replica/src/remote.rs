@@ -6,12 +6,17 @@ use tenkacloud_core::error::{Fault, Result, refuse_as};
 use tenkacloud_core::params;
 
 /// Every organization's rows, in the shape of the host's tables: `body` is the JSON array of the
-/// columns of the row `id` in the table `name`, or NULL once that row was deleted.
-pub const SCHEMA: [&str; 3] = [
+/// columns of the row `id` in the table `name`, or NULL once that row was deleted. `due` is when
+/// (in Unix seconds) the organization's unfinished work wants to be looked at, and `holder` the
+/// one [`Lease`](crate::Lease) under which that happens until `held_until`.
+pub const SCHEMA: [&str; 4] = [
     "CREATE TABLE IF NOT EXISTS tenkacloud_organizations(
        id TEXT PRIMARY KEY, schema INTEGER NOT NULL,
-       generation INTEGER NOT NULL, writer TEXT NOT NULL
+       generation INTEGER NOT NULL, writer TEXT NOT NULL,
+       due INTEGER NOT NULL, holder TEXT NOT NULL, held_until INTEGER NOT NULL
      ) STRICT",
+    "CREATE INDEX IF NOT EXISTS tenkacloud_organizations_due
+       ON tenkacloud_organizations(due)",
     "CREATE TABLE IF NOT EXISTS tenkacloud_rows(
        organization TEXT NOT NULL REFERENCES tenkacloud_organizations(id),
        name TEXT NOT NULL, id INTEGER NOT NULL, generation INTEGER NOT NULL, body TEXT,
@@ -75,8 +80,8 @@ pub async fn create_organization(remote: &dyn Remote, id: &str) -> Result<()> {
         .map(|table| Statement::new(*table, &[]))
         .collect();
     statements.push(Statement::new(
-        "INSERT INTO tenkacloud_organizations(id,schema,generation,writer) VALUES(?,?,0,'')
-         ON CONFLICT(id) DO NOTHING",
+        "INSERT INTO tenkacloud_organizations(id,schema,generation,writer,due,holder,held_until)
+         VALUES(?,?,0,'',0,'',0) ON CONFLICT(id) DO NOTHING",
         params![id, HOST_SCHEMA],
     ));
     remote.batch(statements).await?;

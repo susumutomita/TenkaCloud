@@ -2488,8 +2488,8 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "getrandom 0.3.4",
  "serde_json",
- "tempfile",
  "tenkacloud-core",
  "tenkacloud-sqlite",
  "tokio",
@@ -2501,6 +2501,26 @@ version = "0.1.0"
 dependencies = [
  "rusqlite",
  "tenkacloud-core",
+]
+
+[[package]]
+name = "tenkacloud-worker"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "getrandom 0.3.4",
+ "serde_json",
+ "tempfile",
+ "tenkacloud-catalog",
+ "tenkacloud-cloud",
+ "tenkacloud-core",
+ "tenkacloud-files",
+ "tenkacloud-https",
+ "tenkacloud-replica",
+ "tenkacloud-sqlite",
+ "tokio",
+ "url",
 ]
 
 [[package]]

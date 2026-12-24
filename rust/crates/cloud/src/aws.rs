@@ -32,6 +32,9 @@ impl AwsError {
     pub fn does_not_exist(&self) -> bool {
         self.fault.to_string().contains("does not exist")
     }
+    pub fn already_exists(&self) -> bool {
+        self.code.as_deref() == Some("AlreadyExistsException")
+    }
 }
 
 impl From<Fault> for AwsError {
@@ -314,6 +317,8 @@ pub struct Stack {
     pub reason: Option<String>,
     pub outputs: Vec<(String, String)>,
     pub tags: Vec<(String, String)>,
+    /// When the creation or, once it was requested, the deletion began.
+    pub since: Option<i64>,
 }
 
 impl Stack {
@@ -476,6 +481,12 @@ impl CloudFormation {
                 reason: scalar(stack, "StackStatusReason")?,
                 outputs: pairs("Outputs", "OutputKey", "OutputValue")?,
                 tags: pairs("Tags", "Key", "Value")?,
+                since: match scalar(stack, "DeletionTime")? {
+                    Some(at) => parse_date(&at),
+                    None => scalar(stack, "CreationTime")?
+                        .as_deref()
+                        .and_then(parse_date),
+                },
             }))
         })
     }

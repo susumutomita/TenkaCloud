@@ -3,7 +3,6 @@
 //! before the tasks it spawned start.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
@@ -14,12 +13,12 @@ use std::task::{Context, Poll, Wake, Waker};
 use futures_util::future::LocalBoxFuture;
 use std::future::poll_fn;
 use tenkacloud_core::error::{Fault, Result};
-use tenkacloud_core::js::hex;
 
-use crate::replica::{Change, Rejected, Replica, RowId, outdated};
+use crate::lease::Lease;
+use crate::replica::{Change, Rejected, Replica, outdated};
 
 /// How often a request starts over because others changed the organization first.
-const ATTEMPTS: usize = 8;
+const ATTEMPTS: u64 = 12;
 
 /// What the rules want done beyond the database, held back until their section is durable.
 #[derive(Default)]
@@ -55,11 +54,8 @@ impl Effects {
 pub struct Work {
     pub replica: Rc<Replica>,
     pub effects: Rc<Effects>,
-    /// The tables whose rows only one piece of work changes at a time. Work that wrote such a row
-    /// ends once somebody else wrote it too: what it still remembers of the row is outdated.
-    pub exclusive: &'static [&'static str],
-    /// Fresh random bytes, to recognize a commit whose answer was lost.
-    pub random: Rc<dyn Fn() -> [u8; 16]>,
+    /// Set for the work that only one process does at a time. It ends once the lease is lost.
+    pub lease: Option<Rc<Lease>>,
     /// Runs an accepted task to its end, beyond the request that began it.
     pub start: Rc<dyn Fn(LocalBoxFuture<'static, ()>)>,
 }
@@ -93,21 +89,6 @@ impl Woken {
             }
         })
         .await;
-    }
-}
-
-/// The exclusive rows as a piece of work left them.
-#[derive(Default)]
-struct Own(HashMap<RowId, Option<Rc<str>>>);
-
-impl Own {
-    /// Whether nobody else changed them since.
-    fn keep(&mut self, work: &Work, changes: &[Change]) -> bool {
-        let exclusive = |change: &&Change| work.exclusive.contains(&&*change.row.0);
-        changes.iter().filter(exclusive).all(|change| {
-            let left = self.0.insert(change.row.clone(), change.after.clone());
-            left.is_none_or(|left| left == change.before)
-        })
     }
 }
 
@@ -150,7 +131,6 @@ impl Work {
         mut future: Pin<Box<dyn Future<Output = T> + '_>>,
         woken: Arc<Woken>,
         mut settling: bool,
-        mut own: Own,
     ) -> Result<T> {
         loop {
             woken.wait().await;
@@ -158,9 +138,6 @@ impl Work {
                 self.replica.pull().await?;
             }
             let section = self.section(future.as_mut(), &woken)?;
-            if !own.keep(self, &section.changes) {
-                return Err(outdated());
-            }
             if !section.changes.is_empty() {
                 let _turn = self.replica.commit_turn().await;
                 let mut changes = section.changes;
@@ -173,10 +150,10 @@ impl Work {
                         changes = moved.ok_or_else(outdated)?;
                         generation = self.replica.generation();
                     }
-                    let name = hex(&(self.random)());
-                    match self.replica.commit(&changes, generation, &name).await {
+                    let lease = self.lease.as_deref();
+                    match self.replica.commit(&changes, generation, lease).await {
                         Ok(()) => break,
-                        Err(Rejected::Outdated) => self.replica.pull().await?,
+                        Err(Rejected::Outdated) => {}
                         Err(Rejected::Failed(fault)) => return Err(fault),
                     }
                 }
@@ -197,9 +174,8 @@ pub async fn serve<'a, T>(
     make: impl Fn() -> Pin<Box<dyn Future<Output = T> + 'a>>,
 ) -> Result<T> {
     let mut turn = None;
-    let mut own = Own::default();
-    for _ in 0..ATTEMPTS {
-        work.replica.pull().await?;
+    work.replica.pull().await?;
+    for attempt in 0..ATTEMPTS {
         let woken = Arc::<Woken>::default();
         let mut future = make();
         let section = work.section(future.as_mut(), &woken)?;
@@ -207,23 +183,25 @@ pub async fn serve<'a, T>(
             if turn.is_none() {
                 turn = Some(work.replica.commit_turn().await);
             }
-            let name = hex(&(work.random)());
+            let lease = work.lease.as_deref();
             let committed = work
                 .replica
-                .commit(&section.changes, section.generation, &name)
+                .commit(&section.changes, section.generation, lease)
                 .await;
             match committed {
                 Ok(()) => {}
-                Err(Rejected::Outdated) => continue,
+                Err(Rejected::Outdated) => {
+                    work.replica.back_off(attempt).await?;
+                    continue;
+                }
                 Err(Rejected::Failed(fault)) => return Err(fault),
             }
         }
         drop(turn);
-        own.keep(work, &section.changes);
         work.release(section.spawned);
         return match section.result {
             Poll::Ready(result) => Ok(result),
-            Poll::Pending => work.follow(future, woken, section.settling, own).await,
+            Poll::Pending => work.follow(future, woken, section.settling).await,
         };
     }
     Err(outdated())
@@ -233,5 +211,5 @@ pub async fn serve<'a, T>(
 async fn resume(work: Work, task: LocalBoxFuture<'static, ()>) {
     let woken = Arc::<Woken>::default();
     woken.flag.store(true, Ordering::SeqCst);
-    let _: Result<(), Fault> = work.follow(task, woken, false, Own::default()).await;
+    let _: Result<(), Fault> = work.follow(task, woken, false).await;
 }

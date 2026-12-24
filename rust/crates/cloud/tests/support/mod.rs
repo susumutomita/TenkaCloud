@@ -120,7 +120,7 @@ pub fn template(problem: &str) -> String {
     fs::read_to_string(CATALOG.1.join(problem).join("template.yaml")).unwrap()
 }
 
-struct NoProbe;
+pub struct NoProbe;
 
 #[async_trait(?Send)]
 impl Probe for NoProbe {

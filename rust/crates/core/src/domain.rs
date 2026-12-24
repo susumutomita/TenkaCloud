@@ -2,14 +2,14 @@
 //! its own module; this one owns construction, shared state and the organizer's router.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 
 use async_trait::async_trait;
 use serde_json::Value;
 
 use crate::api::{ApiRequest, ApiResponse};
-use crate::auth::{PortalSessionSealer, SerialQueue};
+use crate::auth::{PortalSessionSealer, SerialQueue, issue_credential, valid_tenant};
 use crate::bail;
 use crate::coordination::MatchRow;
 use crate::engine::{AccountConnection, Probe, PublishedServiceId, RuntimeEngine};
@@ -57,6 +57,10 @@ pub struct HostSettings {
     pub container_limits: ContainerLimits,
     pub listener_ports: Vec<u16>,
     pub account_connection: Option<Rc<dyn AccountConnection>>,
+    /// The organization that this process serves together with others, or nothing where it is the
+    /// only host of its database. Then the stored rows alone say what is being done: accepted work
+    /// waits for [`HostingDomain::reconcile`], and every credential names its organization.
+    pub tenant: Option<Rc<str>>,
 }
 
 impl HostSettings {
@@ -68,6 +72,7 @@ impl HostSettings {
             container_limits: ContainerLimits::default(),
             listener_ports: Vec::new(),
             account_connection: None,
+            tenant: None,
         }
     }
 }
@@ -101,10 +106,18 @@ pub struct HostingDomain {
     pub(crate) busy_events: RefCell<HashMap<String, EventWork>>,
     /// jobId → eventId of single-environment operations still running.
     pub(crate) busy_jobs: RefCell<HashMap<String, String>>,
+    /// What [`HostingDomain::reconcile`] began in this process.
+    pub(crate) attended: RefCell<HashSet<String>>,
     queue: SerialQueue,
     tasks: Cell<usize>,
     idle: tokio::sync::Notify,
     this: Weak<Self>,
+}
+
+/// Creates the tables that the rules need beyond those of [`HostStore::open`].
+pub fn prepare(store: &HostStore) -> Result<()> {
+    crate::internet_access::create_table(store)?;
+    crate::disruptions::create_tables(store)
 }
 
 /// Decodes each segment; a segment can never smuggle another separator in.
@@ -142,11 +155,14 @@ impl HostingDomain {
         public_probe: Rc<dyn Probe>,
         settings: HostSettings,
     ) -> Result<Rc<Self>> {
-        crate::internet_access::create_table(&store)?;
-        crate::disruptions::create_tables(&store)?;
+        prepare(&store)?;
         // The sealer derives its own key, so a session token never exposes or depends on another
         // use of the master key.
-        let portal_sessions = PortalSessionSealer::new(&settings.master_key)?;
+        let tenant = settings.tenant.as_deref();
+        if let Some(tenant) = tenant.filter(|tenant| !valid_tenant(tenant)) {
+            bail!(400, "Invalid organization {tenant}.");
+        }
+        let portal_sessions = PortalSessionSealer::new(&settings.master_key, tenant)?;
         let retentions = Rc::<Retentions>::default();
         engine.bind_network_state(Rc::new(NetworkLedger {
             store: Rc::clone(&store),
@@ -168,6 +184,7 @@ impl HostingDomain {
             retentions,
             busy_events: RefCell::default(),
             busy_jobs: RefCell::default(),
+            attended: RefCell::default(),
             queue: SerialQueue::default(),
             tasks: Cell::new(0),
             idle: tokio::sync::Notify::new(),
@@ -194,8 +211,26 @@ impl HostingDomain {
     pub fn now(&self) -> i64 {
         self.platform.now()
     }
-    /// Runs `operation` after every earlier one of the same key.
+    /// Whether other processes serve the same rows.
+    pub(crate) fn shared(&self) -> bool {
+        self.settings.tenant.is_some()
+    }
+    pub(crate) fn issue_credential(&self) -> String {
+        issue_credential(&*self.platform, self.settings.tenant.as_deref())
+    }
+    /// Revokes organizer sessions, never participant credentials. The key exists only in memory.
+    pub fn rotate_organizer_key(&self) -> Result<String> {
+        let key = self.issue_credential();
+        self.store.set_organizer_key(&key)?;
+        Ok(key)
+    }
+    /// Runs `operation` after every earlier one of the same key. Where several processes share the
+    /// rows that order means nothing: there a commit is refused once its rows are outdated, and
+    /// whatever waits for something checks again before it writes, as it does here.
     pub(crate) async fn serial<T>(&self, key: &str, operation: impl Future<Output = T>) -> T {
+        if self.shared() {
+            return operation.await;
+        }
         self.queue.run(key, operation).await
     }
 
@@ -331,8 +366,7 @@ impl HostingDomain {
             }
             _ => {}
         }
-        let running = self.busy_events.borrow().get(&event.event_id).copied();
-        if let Some(running) = running {
+        if let Some(running) = self.event_work(&event.event_id)? {
             let state = if running == EventWork::Prepare {
                 "prepared"
             } else {

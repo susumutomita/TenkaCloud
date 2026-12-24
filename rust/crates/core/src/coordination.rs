@@ -21,6 +21,8 @@ use crate::{bail, fail};
 pub const STATE_LIMIT: usize = 2 * 1024 * 1024;
 /// A tick that changes no score is written at most this often; `flush` writes the rest.
 const FLUSH_INTERVAL_MS: i64 = 5_000;
+/// On a shared service every tick is written, and reads advance the clock at most this often.
+const SHARED_TICK_MS: i64 = 2_000;
 
 /// Explicit review boundary: adding metadata alone never makes a problem's code executable.
 /// The number is how many teams the Battle requires.
@@ -84,6 +86,9 @@ pub struct LocalMatch {
     pub match_secret: String,
     pub version: i64,
     pub scores: Map<String, Value>,
+    /// When the clock last advanced, where several processes share the match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticked_at: Option<i64>,
 }
 
 /// The Battle clock a transition runs at; both values already net of scoring-lock pauses.
@@ -161,6 +166,7 @@ pub fn transition(
             match_secret: previous.match_secret.clone(),
             version: previous.version + 1,
             scores,
+            ticked_at: None,
         },
         deltas,
         rejection: rejection.filter(|reason| !reason.is_empty()),
@@ -187,7 +193,7 @@ fn reconcile(plugin: &dyn HostPlugin, previous: &LocalMatch) -> Result<Value> {
     }
 }
 
-/// A Battle's match as SQLite stores it. Authoritative over SQLite, whose exclusive lock admits
+/// A Battle's match on a host of its own. Authoritative over SQLite, whose exclusive lock admits
 /// one host process: a tick's result depends on every earlier tick time, so resuming from an
 /// older saved row and ticking straight to now would issue different contracts and scores.
 pub(crate) struct MatchRow {
@@ -242,6 +248,19 @@ impl HostingDomain {
         let saved = self
             .store
             .coordination(&event.event_id, &problem.problem_id)?;
+        if self.shared() {
+            return match saved.filter(|body| !body.is_empty()) {
+                Some(body) => Ok(serde_json::from_str(&body)?),
+                // Once anybody saw it, every process has to know its secret.
+                None => {
+                    let created = self.create_match(event, problem)?;
+                    let body = serde_json::to_string(&created)?;
+                    self.store
+                        .put_coordination(&event.event_id, &problem.problem_id, &body)?;
+                    Ok(created)
+                }
+            };
+        }
         let (body, saved) = match saved.filter(|body| !body.is_empty()) {
             Some(body) => {
                 let body: Rc<str> = body.into();
@@ -295,6 +314,7 @@ impl HostingDomain {
                 .iter()
                 .map(|id| ((*id).clone(), 0.into()))
                 .collect(),
+            ticked_at: None,
         })
     }
 
@@ -307,11 +327,20 @@ impl HostingDomain {
         force: bool,
         receipt: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
-        let body: Rc<str> = serde_json::to_string(&result.next)?.into();
+        let now = self.now();
+        let body: Rc<str> = if self.shared() {
+            let next = LocalMatch {
+                ticked_at: Some(now),
+                ..result.next.clone()
+            };
+            serde_json::to_string(&next)?
+        } else {
+            serde_json::to_string(&result.next)?
+        }
+        .into();
         if body.len() > STATE_LIMIT {
             bail!(503, "Coordination state exceeds the local runtime limit.");
         }
-        let now = self.now();
         let scored = result.deltas.iter().any(|(_, delta)| *delta != 0.0);
         if !force
             && !scored
@@ -434,13 +463,22 @@ impl HostingDomain {
         {
             return Ok(());
         }
+        let current = self.load_match(event, problem)?;
+        let since = current.ticked_at.map(|at| self.now() - at);
+        if !settle && since.is_some_and(|since| (0..SHARED_TICK_MS).contains(&since)) {
+            return Ok(());
+        }
         let result = transition(
             &*self.plugin(problem)?,
-            &self.load_match(event, problem)?,
+            &current,
             &self.roster(event)?,
             &self.match_clock(event),
             None,
         )?;
+        let same = result.next.state == current.state && result.next.scores == current.scores;
+        if self.shared() && same {
+            return Ok(());
+        }
         self.save_match(event, problem, &result, settle, || Ok(()))
     }
 

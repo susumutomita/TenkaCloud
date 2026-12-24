@@ -25,6 +25,7 @@ use crate::js::{self, insert_some, iso, locale_compare, sha256_hex};
 use crate::model::{HostedEvent, Job, JobStatus, Team, assert_playing, checked_authority};
 use crate::platform::random_below;
 use crate::progression::present;
+use crate::reconcile::Next;
 use crate::store::{HostStore, OrganizerPrincipal};
 use crate::uptime::uptime_generation;
 use crate::{bail, params};
@@ -801,6 +802,8 @@ impl HostingDomain {
     }
 }
 
+/// How long a sent command is given before it is asked about again.
+const OBSERVE_MS: i64 = 5_000;
 const REVERT_LOST: &str = "The original deployment generation is unavailable. Recovery must use its retained resources, never a replacement stack.";
 
 /// Sending and observing commands.
@@ -833,6 +836,27 @@ impl HostingDomain {
             self.store.transaction(|| self.capture_triggers(&event))?;
         }
         self.run_disruptions().await
+    }
+
+    /// Whether a sent or requested disruption has to be served now; `next` learns when the others
+    /// do. One that cannot be confirmed is still observed, but nobody waits for it any more.
+    pub(crate) fn disruptions_due(&self, next: &mut Next) -> Result<bool> {
+        let now = self.now();
+        let mut due = false;
+        for row in self.active_executions()? {
+            let at = match row.status {
+                Status::Queued => row.due_at,
+                Status::RevertDue => row.revert_at.unwrap_or(now),
+                _ => now,
+            };
+            due |= at <= now;
+            next.at(match row.status {
+                _ if at > now => at,
+                Status::RecoveryRequired => now + MINUTE_MS,
+                _ => now + OBSERVE_MS,
+            });
+        }
+        Ok(due)
     }
 
     /// One pass at a time; a caller arriving during one waits for it instead of adding another.

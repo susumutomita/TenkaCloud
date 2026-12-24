@@ -7,13 +7,21 @@ use std::rc::Rc;
 use serde_json::Value;
 use tenkacloud_core::db::{Row, SqlDatabase, SqlValue, integer, text};
 use tenkacloud_core::error::{Fault, Result, refuse, refuse_as};
+use tenkacloud_core::js::hex;
+use tenkacloud_core::platform::{Platform, random_below};
 use tenkacloud_core::{fail, params};
 use tenkacloud_sqlite::{LocalDatabase, Touched};
-use tokio::sync::{Mutex, MutexGuard};
 
+use crate::lease::Lease;
 use crate::remote::{HOST_SCHEMA, Remote, RemoteFault, Statement};
 
 const COMMIT_ATTEMPTS: usize = 3;
+/// How often a waiting request looks whether it may commit, and how long one that never comes back
+/// can keep the others from it.
+const TURN_MS: u64 = 3;
+const ABANDONED_MS: i64 = 10_000;
+/// By how much each further attempt can wait longer for other processes.
+const BACKOFF_MS: u64 = 10;
 
 pub(crate) type RowId = (Rc<str>, i64);
 
@@ -67,17 +75,33 @@ pub struct Replica {
     tables: Vec<Table>,
     rows: RefCell<HashMap<RowId, Rc<str>>>,
     generation: Cell<i64>,
-    /// How many pulls have begun, and the right to run one.
-    pulls: Cell<u64>,
-    pulling: Mutex<()>,
-    /// The right to commit; whoever holds it computes on the latest rows of this process.
-    committing: Mutex<()>,
+    platform: Rc<dyn Platform>,
+    /// Since when somebody in this process has been committing. It spares competing with oneself;
+    /// the generation is what keeps commits apart. Nobody is woken when it ends: where a process
+    /// serves requests, none of them may depend on another, which can be dropped at any time.
+    committing: Cell<Option<i64>>,
+}
+
+/// The right to commit; whoever holds it computes on the latest rows of this process.
+pub(crate) struct Turn<'a> {
+    replica: &'a Replica,
+    since: i64,
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        let committing = &self.replica.committing;
+        if committing.get() == Some(self.since) {
+            committing.set(None);
+        }
+    }
 }
 
 impl Replica {
     /// `prepare` creates the host's tables in an empty database, and nothing else.
     pub fn new(
         remote: Rc<dyn Remote>,
+        platform: Rc<dyn Platform>,
         organization: &str,
         prepare: impl FnOnce(Rc<dyn SqlDatabase>) -> Result<()>,
     ) -> Result<Self> {
@@ -98,9 +122,8 @@ impl Replica {
             tables,
             rows: RefCell::default(),
             generation: Cell::new(0),
-            pulls: Cell::new(0),
-            pulling: Mutex::default(),
-            committing: Mutex::default(),
+            platform,
+            committing: Cell::default(),
         })
     }
 
@@ -110,25 +133,54 @@ impl Replica {
     pub fn organization(&self) -> &str {
         &self.organization
     }
+    pub(crate) fn remote(&self) -> &dyn Remote {
+        &*self.remote
+    }
     pub(crate) fn generation(&self) -> i64 {
         self.generation.get()
     }
-    pub(crate) async fn commit_turn(&self) -> MutexGuard<'_, ()> {
-        self.committing.lock().await
+    pub(crate) async fn commit_turn(&self) -> Turn<'_> {
+        loop {
+            let now = self.platform.now();
+            let since = self.committing.get();
+            if since.is_none_or(|since| now - since >= ABANDONED_MS) {
+                self.committing.set(Some(now));
+                return Turn {
+                    replica: self,
+                    since: now,
+                };
+            }
+            self.platform.sleep(TURN_MS).await;
+        }
+    }
+    /// A name that recognizes one commit, or one lease, again.
+    pub fn draw_name(&self) -> String {
+        let mut bytes = [0; 16];
+        self.platform.random(&mut bytes);
+        hex(&bytes)
+    }
+    /// Lets others finish before the next attempt, each time for longer. One attempt more is
+    /// enough when only this process was in the way.
+    pub(crate) async fn back_off(&self, attempt: u64) -> Result<()> {
+        if attempt > 0 {
+            let most = u32::try_from(attempt * BACKOFF_MS).unwrap_or(u32::MAX);
+            let pause = random_below(&*self.platform, most);
+            self.platform.sleep(u64::from(pause)).await;
+            self.pull().await?;
+        }
+        Ok(())
     }
 
-    /// Everything committed before this call is in memory afterwards. Calls that wait together
-    /// share one request.
+    /// Everything committed before this call is in memory afterwards.
     pub async fn pull(&self) -> Result<()> {
-        let begun = self.pulls.get();
-        let _turn = self.pulling.lock().await;
-        if self.pulls.get() > begun {
-            return Ok(());
-        }
-        self.pulls.set(begun + 1);
+        self.refresh().await.map(drop)
+    }
+
+    /// [`Replica::pull`], and who holds the lease.
+    async fn refresh(&self) -> Result<String> {
         let since = self.generation();
         let current = Statement::new(
-            "SELECT generation,schema FROM tenkacloud_organizations WHERE id=?",
+            "SELECT generation,schema,holder FROM tenkacloud_organizations WHERE id=?",
             params![&self.organization],
         );
         let rows = Statement::new(
@@ -145,9 +197,10 @@ impl Replica {
             fail!("The organization's rows belong to another version of the host.");
         }
         let latest = integer(organization, 0)?;
-        // A commit of this process may have been applied while the answer was on its way.
+        let holder = text(organization, 2)?.to_owned();
+        // Others in this process may have learned more while the answer was on its way.
         if latest <= self.generation() {
-            return Ok(());
+            return Ok(holder);
         }
         let rows = answer.next().unwrap_or_default();
         let rows = rows.iter().map(|row| {
@@ -159,7 +212,7 @@ impl Replica {
         });
         self.adopt(&rows.collect::<Result<Vec<_>>>()?)?;
         self.generation.set(latest);
-        Ok(())
+        Ok(holder)
     }
 
     fn table(&self, name: &str) -> Result<&Table> {
@@ -238,12 +291,15 @@ impl Replica {
     }
 
     /// Makes `changes`, computed on `generation`, durable. The caller holds the turn to commit.
+    /// Under a lease nothing is written once somebody else holds it. Whoever was outdated has the
+    /// latest rows afterwards.
     pub(crate) async fn commit(
         &self,
         changes: &[Change],
         generation: i64,
-        writer: &str,
+        lease: Option<&Lease>,
     ) -> Result<(), Rejected> {
+        let writer = &self.draw_name();
         if self.generation() != generation {
             return Err(Rejected::Outdated);
         }
@@ -262,7 +318,7 @@ impl Replica {
         let rows = Value::Array(rows).to_string();
         let mut reason = String::new();
         for _ in 0..COMMIT_ATTEMPTS {
-            match self.write(&rows, generation, writer).await {
+            match self.write(&rows, generation, writer, lease).await {
                 Ok(()) => {
                     if self.generation() == generation {
                         let rows = changes.iter().map(|change| {
@@ -276,8 +332,11 @@ impl Replica {
                 }
                 Err(RemoteFault::Refused(refused)) => {
                     // The only constraint such a batch can break is that of the generation.
-                    let latest = self.latest().await?;
-                    return Err(if latest == generation {
+                    let holder = self.refresh().await?;
+                    let lost = lease.is_some_and(|lease| *lease.holder != *holder);
+                    return Err(if lost {
+                        Rejected::Failed(outdated())
+                    } else if self.generation() == generation {
                         RemoteFault::Refused(refused).into()
                     } else {
                         Rejected::Outdated
@@ -289,15 +348,25 @@ impl Replica {
         Err(RemoteFault::Unknown(reason).into())
     }
 
-    async fn write(&self, rows: &str, generation: i64, writer: &str) -> Result<(), RemoteFault> {
+    async fn write(
+        &self,
+        rows: &str,
+        generation: i64,
+        writer: &str,
+        lease: Option<&Lease>,
+    ) -> Result<(), RemoteFault> {
+        let holder = lease.map_or(SqlValue::Null, |lease| (&*lease.holder).into());
+        // Whatever was written may be work to look at.
         let advance = Statement::new(
             "UPDATE tenkacloud_organizations
-             SET generation=CASE WHEN generation=? OR (generation=? AND writer=?) THEN ? END,
-                 writer=? WHERE id=? RETURNING generation",
+             SET generation=CASE WHEN (generation=? OR (generation=? AND writer=?))
+                   AND coalesce(?=holder,1) THEN ? END,
+                 writer=?, due=0 WHERE id=? RETURNING generation",
             params![
                 generation,
                 generation + 1,
                 writer,
+                holder,
                 generation + 1,
                 writer,
                 &self.organization
@@ -312,17 +381,6 @@ impl Replica {
             params![&self.organization, generation + 1, rows],
         );
         self.remote.batch(vec![advance, write]).await.map(drop)
-    }
-
-    async fn latest(&self) -> Result<i64, RemoteFault> {
-        let latest = Statement::new(
-            "SELECT generation FROM tenkacloud_organizations WHERE id=?",
-            params![&self.organization],
-        );
-        let answer = self.remote.batch(vec![latest]).await?;
-        let row = answer.first().and_then(|rows| rows.first());
-        row.and_then(|row| integer(row, 0).ok())
-            .ok_or_else(|| RemoteFault::Refused("the organization is gone".to_owned()))
     }
 
     /// Moves changes computed on older rows onto the current ones, unless others changed the same

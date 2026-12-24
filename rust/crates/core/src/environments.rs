@@ -381,6 +381,9 @@ impl HostingDomain {
         job: &Job,
         work: impl FnOnce(Rc<Self>) -> F + 'static,
     ) {
+        if self.shared() {
+            return;
+        }
         let id = job.job_id.clone();
         self.busy_jobs
             .borrow_mut()
@@ -407,8 +410,8 @@ impl HostingDomain {
             if !on_demand_container(&event, &job.definition)? {
                 return Err(no_demand_environment());
             }
-            if self.busy_events.borrow().contains_key(&event.event_id)
-                || self.busy_jobs.borrow().contains_key(&job.job_id)
+            if self.event_work(&event.event_id)?.is_some()
+                || self.changing(&job)
                 || job.operation.is_some()
             {
                 bail!(409, "container_busy" => "An environment operation is still in progress.");
@@ -574,21 +577,50 @@ impl HostingDomain {
         Ok(())
     }
 
-    fn event_busy(&self, event_id: &str) -> bool {
-        self.busy_jobs
+    /// Whether one of the event's environments is being changed on its own.
+    fn event_busy(&self, event_id: &str) -> Result<bool> {
+        let running = self
+            .busy_jobs
             .borrow()
             .values()
-            .any(|busy| busy == event_id)
+            .any(|busy| busy == event_id);
+        let accepted = |job: &Job| job.operation.is_some();
+        Ok(running || (self.shared() && self.store.event_jobs(event_id)?.iter().any(accepted)))
     }
 
-    /// Runs accepted work on every environment of an event.
+    /// Whether work on this environment was accepted and has not ended.
+    pub(crate) fn changing(&self, job: &Job) -> bool {
+        self.busy_jobs.borrow().contains_key(&job.job_id) || (self.shared() && job.unfinished())
+    }
+
+    /// What is being done to all environments of an event.
+    pub(crate) fn event_work(&self, event_id: &str) -> Result<Option<EventWork>> {
+        if !self.shared() {
+            return Ok(self.busy_events.borrow().get(event_id).copied());
+        }
+        let jobs = self.store.event_jobs(event_id)?;
+        let mut own = jobs.iter().filter(|job| job.operation.is_none());
+        Ok(own.find_map(|job| match job.status {
+            JobStatus::Pending | JobStatus::InProgress => Some(EventWork::Prepare),
+            JobStatus::Deleting => Some(EventWork::Delete),
+            _ => None,
+        }))
+    }
+
+    /// Runs accepted work on every environment of an event. On a shared service the stored state
+    /// is what was accepted, and [`HostingDomain::reconcile`] does it.
     fn launch<F: Future<Output = Result<()>> + 'static>(
         &self,
         event_id: &str,
         kind: EventWork,
         work: impl FnOnce(Rc<Self>) -> F + 'static,
     ) {
-        self.busy_with(event_id, kind);
+        if self.shared() {
+            return;
+        }
+        self.busy_events
+            .borrow_mut()
+            .insert(event_id.to_owned(), kind);
         let id = event_id.to_owned();
         self.track(event_id, |host| async move {
             let result = work(Rc::clone(&host)).await;
@@ -619,7 +651,7 @@ impl HostingDomain {
             }
             bail!(409, "This event has already been deployed.");
         }
-        if self.event_busy(&event.event_id) {
+        if self.event_busy(&event.event_id)? {
             bail!(409, "A team environment operation is still in progress.");
         }
         let failed_only = match body.get("retryFailedOnly") {
@@ -738,6 +770,11 @@ impl HostingDomain {
             }
         }
         self.allocate_demand_ports(&mut demand).await?;
+        if self.shared() {
+            for job in &mut planned {
+                job.status = JobStatus::Pending;
+            }
+        }
         Ok(planned)
     }
 
@@ -779,19 +816,27 @@ impl HostingDomain {
         })
     }
 
+    /// Whether another process began to build this environment's runtime. What is retained then
+    /// belongs to that build; an environment still waiting for one retains its previous runtime.
+    fn building(&self, job: &Job) -> bool {
+        self.shared() && job.status == JobStatus::InProgress && job.deployed_at.is_none()
+    }
+
     /// Rebuilds one environment; its failure is recorded on the job, never returned.
     async fn start_job(&self, job_id: &str) -> Result<()> {
         let mut job = self.store.job(job_id)?;
         let before = self.retention(job_id);
         let started: Result<()> = async {
-            // Always: a gateway opened for this job's previous runtime must not outlive it, even
-            // when the runtime itself is already gone.
-            self.close_surface(job_id).await?;
-            self.discard_runtime(&mut job).await?;
-            self.keep_or_move_slot(&mut job).await?;
-            job.deployed_at = None;
-            succeed(&mut job, JobStatus::InProgress);
-            self.store.put_job(&job)?;
+            if !self.building(&job) {
+                // Always: a gateway opened for this job's previous runtime must not outlive it,
+                // even when the runtime itself is already gone.
+                self.close_surface(job_id).await?;
+                self.discard_runtime(&mut job).await?;
+                self.keep_or_move_slot(&mut job).await?;
+                job.deployed_at = None;
+                succeed(&mut job, JobStatus::InProgress);
+                self.store.put_job(&job)?;
+            }
             self.start_runtime(&mut job).await?;
             job.status = JobStatus::Complete;
             job.deployed_at = Some(self.now());
@@ -852,7 +897,7 @@ impl HostingDomain {
                 "Every environment of this event has already been removed."
             );
         }
-        if self.event_busy(&event.event_id) {
+        if self.event_busy(&event.event_id)? {
             bail!(409, "A team environment operation is still in progress.");
         }
         self.store.transaction(|| {
@@ -875,16 +920,34 @@ impl HostingDomain {
             "skipped": total - jobs.len(),
         });
         self.launch(&event.event_id, EventWork::Delete, move |host| async move {
-            for mut job in jobs {
-                let before = host.retention(&job.job_id);
-                if let Err(error) = host.remove_environment(&mut job).await {
-                    host.record_failure(&mut job, &error, before, FailedOperation::Teardown)?;
-                }
-                host.store.put_job(&job)?;
+            for job in jobs {
+                host.remove_job(job).await?;
             }
             Ok(())
         });
         Ok(ApiResponse::new(202, answer))
+    }
+
+    async fn remove_job(&self, mut job: Job) -> Result<()> {
+        let before = self.retention(&job.job_id);
+        if let Err(error) = self.remove_environment(&mut job).await {
+            self.record_failure(&mut job, &error, before, FailedOperation::Teardown)?;
+        }
+        self.store.put_job(&job)
+    }
+
+    /// Does what was accepted for one environment, wherever an earlier process left it.
+    pub(crate) async fn continue_job(&self, job_id: &str) -> Result<()> {
+        let job = self.store.job(job_id)?;
+        match (job.operation, job.status) {
+            (Some(operation), _) => self.run_job_operation(job_id, operation).await,
+            (None, JobStatus::Pending | JobStatus::InProgress) => {
+                self.start_job(job_id).await?;
+                self.promote_if_deployed(&job.event_id)
+            }
+            (None, JobStatus::Deleting) => self.remove_job(job).await,
+            _ => Ok(()),
+        }
     }
 
     async fn remove_environment(&self, job: &mut Job) -> Result<()> {
@@ -914,7 +977,7 @@ impl HostingDomain {
         if job.event_id != event.event_id {
             return Err(unknown());
         }
-        if self.busy_jobs.borrow().contains_key(job_id) || job.operation.is_some() {
+        if self.changing(&job) || job.operation.is_some() {
             bail!(
                 409,
                 "An operation on this environment is already in progress."
@@ -949,7 +1012,7 @@ impl HostingDomain {
     async fn run_job_operation(&self, job_id: &str, operation: JobOperation) -> Result<()> {
         let mut job = self.store.job(job_id)?;
         if operation == JobOperation::Restart
-            && matches!(job.status, JobStatus::Failed | JobStatus::Deleted)
+            && (matches!(job.status, JobStatus::Failed | JobStatus::Deleted) || self.building(&job))
         {
             // A missing or failed environment is rebuilt exactly like a deployment retry. The
             // operation marker stays until the rebuild has finished.
@@ -998,7 +1061,7 @@ impl HostingDomain {
     }
 
     /// A deploying event becomes ready once every one of its environments is running.
-    fn promote_if_deployed(&self, event_id: &str) -> Result<()> {
+    pub(crate) fn promote_if_deployed(&self, event_id: &str) -> Result<()> {
         let mut event = self.store.event(event_id)?;
         let complete = |job: &Job| job.status == JobStatus::Complete;
         if event.status == EventStatus::Deploying

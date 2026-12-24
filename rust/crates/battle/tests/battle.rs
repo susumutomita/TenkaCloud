@@ -158,6 +158,7 @@ fn a_reviewed_battle_is_bundled_and_played() {
         match_secret: "secret".into(),
         version: 0,
         scores: teams.iter().map(|team| (team.clone(), 0.into())).collect(),
+        ticked_at: None,
     };
     // HMAC-SHA-256 under "secret" of "a" and the hexadecimal SHA-256 of "b".
     assert_eq!(

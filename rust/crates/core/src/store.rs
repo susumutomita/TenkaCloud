@@ -96,6 +96,9 @@ pub fn competitor_account_key(
     ))
 }
 
+/// How exactly a session's last use is known.
+const SEEN_EVERY_MS: i64 = 60_000;
+
 struct OrganizerKey {
     hash: String,
     version: i64,
@@ -312,6 +315,13 @@ impl HostStore {
     pub fn events(&self) -> Result<Vec<HostedEvent>> {
         self.bodies("SELECT body FROM host_events ORDER BY rowid DESC", &[])
     }
+    /// The events that are being prepared or can be played.
+    pub fn open_events(&self) -> Result<Vec<HostedEvent>> {
+        self.bodies(
+            "SELECT body FROM host_events WHERE json_extract(body,'$.status') IN ('DEPLOYING','READY') ORDER BY rowid",
+            &[],
+        )
+    }
     pub fn event(&self, id: &str) -> Result<HostedEvent> {
         self.first("SELECT body FROM host_events WHERE id=?", params![id])?
             .map(|row| parse(&row))
@@ -455,6 +465,16 @@ impl HostStore {
         Ok(false)
     }
 
+    /// The environments with an accepted change that has not ended.
+    pub fn unfinished_jobs(&self) -> Result<Vec<String>> {
+        let rows = self.database.query(
+            "SELECT id FROM host_jobs WHERE json_extract(body,'$.status') IN ('PENDING','IN_PROGRESS','DELETING') OR json_extract(body,'$.operation') IS NOT NULL ORDER BY rowid",
+            &[],
+        )?;
+        rows.iter()
+            .map(|row| text(row, 0).map(str::to_owned))
+            .collect()
+    }
     pub fn all_jobs(&self) -> Result<Vec<Job>> {
         self.bodies("SELECT body FROM host_jobs ORDER BY rowid", &[])
     }
@@ -670,18 +690,21 @@ impl HostStore {
     }
     /// The returned secret exists only in memory. Rotation never touches participant credentials.
     pub fn rotate_organizer_key(&self, fresh: [u8; 32]) -> Result<String> {
+        let key = URL_SAFE_NO_PAD.encode(fresh);
+        self.set_organizer_key(&key)?;
+        Ok(key)
+    }
+    pub(crate) fn set_organizer_key(&self, key: &str) -> Result<()> {
         self.transaction(|| {
             let version = self.organizer_key()?.map_or(0, |key| key.version) + 1;
             if version > crate::js::MAX_SAFE_INTEGER {
                 fail!("Organizer key version exhausted.");
             }
-            let key = URL_SAFE_NO_PAD.encode(fresh);
             self.put_setting(
                 "local_organizer_key",
-                &json!({ "hash": sha256_hex(&key), "version": version }).to_string(),
+                &json!({ "hash": sha256_hex(key), "version": version }).to_string(),
             )?;
-            self.run("DELETE FROM host_sessions", &[])?;
-            Ok(key)
+            self.run("DELETE FROM host_sessions", &[])
         })
     }
     pub fn verify_organizer_key(&self, key: &str) -> Result<i64> {
@@ -725,26 +748,26 @@ impl HostStore {
     pub fn authenticate_admin(&self, token: &str, now: i64) -> Result<OrganizerPrincipal> {
         let hash = sha256_hex(token);
         let row = self.first(
-            "SELECT user_id,identity_id,auth_method,auth_version,expires FROM host_sessions WHERE token_hash=?",
+            "SELECT user_id,identity_id,auth_method,auth_version,expires,last_seen FROM host_sessions WHERE token_hash=?",
             params![&hash],
         )?;
-        let valid = match row {
-            None => false,
-            Some(row) => {
-                integer(&row, 4)? > now
-                    && text(&row, 2)? == "host-key"
-                    && row[0] == SqlValue::Null
-                    && row[1] == SqlValue::Null
-                    && self.organizer_key()?.map(|key| key.version) == Some(integer(&row, 3)?)
-            }
-        };
+        let expired = || refuse(401, "Host session expired or invalid.");
+        let row = row.ok_or_else(expired)?;
+        let valid = integer(&row, 4)? > now
+            && text(&row, 2)? == "host-key"
+            && row[0] == SqlValue::Null
+            && row[1] == SqlValue::Null
+            && self.organizer_key()?.map(|key| key.version) == Some(integer(&row, 3)?);
         if !valid {
-            bail!(401, "Host session expired or invalid.");
+            return Err(expired());
         }
-        self.run(
-            "UPDATE host_sessions SET last_seen=? WHERE token_hash=?",
-            params![now, &hash],
-        )?;
+        // A record for people, not a limit: reading must not write every time.
+        if now - integer(&row, 5)? >= SEEN_EVERY_MS {
+            self.run(
+                "UPDATE host_sessions SET last_seen=? WHERE token_hash=?",
+                params![now, &hash],
+            )?;
+        }
         Ok(OrganizerPrincipal {
             role: OrganizerRole::Admin,
         })
