@@ -15,8 +15,9 @@
     "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text --coverage.reportsDirectory=./coverage --coverage.exclude='dist/**' --coverage.exclude='**/*.test.ts'"
   },
   "devDependencies": {
+    "@typescript/native": "catalog:",
     "jsdom": "^31.0.0",
-    "typescript": "^6.0.3",
+    "typescript": "catalog:",
     "vitest": "^5.0.3"
   }
 }

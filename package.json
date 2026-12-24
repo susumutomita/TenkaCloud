@@ -11,6 +11,10 @@
     "apps/*",
     "packages/*"
   ],
+  "catalog": {
+    "@typescript/native": "npm:typescript@~7.1.2",
+    "typescript": "npm:@typescript/typescript6@~6.0.2"
+  },
   "scripts": {
     "start": "bun run scripts/local-host/main.ts",
     "bench:host": "bun run scripts/local-host/bench/capacity.ts",
@@ -91,6 +95,7 @@
     "@textlint-ja/textlint-rule-preset-ai-writing": "^1.7.0",
     "@types/bun": "^1.4.4",
     "@types/ws": "^8.18.2",
+    "@typescript/native": "catalog:",
     "@vitest/coverage-v8": "5.0.5",
     "ajv": "8.20.0",
     "ajv-formats": "^3.0.1",
@@ -110,7 +115,7 @@
     "textlint-rule-preset-ja-spacing": "^3.0.4",
     "textlint-rule-preset-ja-technical-writing": "^12.0.2",
     "textlint-rule-spellcheck-tech-word": "^5.0.0",
-    "typescript": "~6.0.3",
+    "typescript": "catalog:",
     "typescript-eslint": "^8.77.0"
   },
   "overrides": {

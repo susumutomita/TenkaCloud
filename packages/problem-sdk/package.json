@@ -27,8 +27,9 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "@typescript/native": "catalog:",
     "http-status-codes": "^2.3.0",
-    "typescript": "^6.0.3",
+    "typescript": "catalog:",
     "vitest": "^5.0.3"
   }
 }
