@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
+use tenkacloud_cloud::{SimulatorSettings, SimulatorToken};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::ports::{ContainerLimits, DEFAULT_GATEWAY_PORTS, PortRange};
@@ -137,23 +138,8 @@ pub struct ConsoleAppliance {
     pub web_service_ids: Vec<String>,
 }
 
-/// Never printed: it may carry the token itself.
-#[derive(Clone, PartialEq, Eq)]
-pub enum SimulatorToken {
-    File(PathBuf),
-    Direct(String),
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct SimulatorSettings {
-    pub endpoint: String,
-    pub token: SimulatorToken,
-    pub region: String,
-    pub bootstrap: bool,
-}
-
 /// How AWS-shaped problems reach a Simulator, if at all.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub enum SimulatorChoice {
     Off,
     /// This host starts and stops one on the same machine.
@@ -494,18 +480,6 @@ pub fn assert_listener_ports(
     Ok(())
 }
 
-fn commercial_region(region: &str) -> bool {
-    let parts: Vec<&str> = region.split('-').collect();
-    let [area, name, number] = parts.as_slice() else {
-        return false;
-    };
-    ["af", "ap", "ca", "eu", "il", "me", "mx", "sa", "us"].contains(area)
-        && !name.is_empty()
-        && name.bytes().all(|byte| byte.is_ascii_lowercase())
-        && (1..=2).contains(&number.len())
-        && digits(number).is_some()
-}
-
 /// Opt-in only: no AWS environment variable enables simulation.
 fn simulator_connection(arguments: &Arguments) -> Result<Option<SimulatorSettings>> {
     let endpoint = arguments.value("simulator-endpoint");
@@ -531,24 +505,7 @@ fn simulator_connection(arguments: &Arguments) -> Result<Option<SimulatorSetting
             "Simulator mode requires --simulator-endpoint, one of --simulator-token-file or --simulator-token, and --simulator-region together."
         );
     };
-    if let SimulatorToken::Direct(token) = &token {
-        let valid = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
-        if !(32..=256).contains(&token.len()) || !token.bytes().all(valid) {
-            fail!(
-                "Simulator input must contain a valid local operator token (32-256 URL-safe characters, optionally followed by one newline in a file). Do not paste its contents into logs."
-            );
-        }
-    }
-    let endpoint = tenkacloud_core::cloud::normalize_simulator_endpoint(&endpoint)?;
-    if !commercial_region(&region) {
-        fail!("Simulator region must be a commercial AWS region identifier.");
-    }
-    Ok(Some(SimulatorSettings {
-        endpoint,
-        token,
-        region,
-        bootstrap,
-    }))
+    SimulatorSettings::new(&endpoint, token, &region, bootstrap).map(Some)
 }
 
 /// The external connection file, which excludes every other Simulator option.

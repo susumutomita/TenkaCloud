@@ -166,6 +166,8 @@ pub struct ProbeResult {
     pub status: Option<u16>,
     pub response_time_ms: u64,
     pub body: Option<String>,
+    /// The probe itself failed, so the endpoint was not judged. Reported and retried, never scored.
+    pub fault: Option<Fault>,
 }
 
 #[async_trait(?Send)]

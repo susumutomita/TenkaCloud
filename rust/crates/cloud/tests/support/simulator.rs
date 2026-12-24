@@ -1,0 +1,587 @@
+//! A Simulator as far as this host can tell: it answers real requests, trusts the ExternalId each
+//! role was created with, and moves a stack one step on every description.
+
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+
+use async_trait::async_trait;
+use futures_util::future::LocalBoxFuture;
+use serde_json::{Value, json};
+use tenkacloud_cloud::http::{Request, Response, Transport};
+use tenkacloud_core::error::{Fault, Result};
+use tenkacloud_core::js::iso;
+use tenkacloud_core::platform::Platform;
+
+pub const OPERATOR: &str = "999999999999";
+pub const ACCOUNT: &str = "000000000000";
+pub const REGION: &str = "ap-northeast-1";
+pub const TOKEN: &str = "fixture-operator-token-0123456789abcdef";
+pub const DEPLOY_ROLE: &str = "arn:aws:iam::000000000000:role/TenkaCloud-SimulatorDeploy-Role";
+pub const COMMAND_ROLE: &str = "arn:aws:iam::000000000000:role/TenkaCloud-SimulatorCommand-Role";
+pub const JOB_TAG: &str = "tenkacloud:job";
+const PREFIX: &str = "/_simulator/v1/battle-capabilities";
+
+/// One request as the Simulator understood it.
+#[derive(Debug, Clone, Default)]
+pub struct Call {
+    pub operation: String,
+    /// The Query form, or the scalar members of a JSON body.
+    pub fields: BTreeMap<String, String>,
+    pub body: Value,
+    /// Who signed it: a role ARN, `operator`, or nobody.
+    pub caller: String,
+}
+
+impl Call {
+    pub fn field(&self, name: &str) -> &str {
+        self.fields.get(name).map_or("", String::as_str)
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Stack {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub reason: Option<String>,
+    pub tags: Vec<(String, String)>,
+    pub outputs: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Creation {
+    #[default]
+    Completes,
+    RollsBack,
+    /// The stack exists, but its creation was never acknowledged.
+    LosesResponse,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Flag {
+    #[default]
+    Present,
+    Missing,
+    Blank,
+}
+
+/// Sees every request before it is served, and may answer or fail it.
+pub type Hook = Rc<dyn Fn(&Call) -> LocalBoxFuture<'static, Option<Result<Response>>>>;
+
+pub struct Simulator {
+    platform: Rc<dyn Platform>,
+    pub calls: RefCell<Vec<Call>>,
+    pub stacks: RefCell<Vec<Stack>>,
+    /// Role ARN to the ExternalId its trust policy requires.
+    pub roles: RefCell<HashMap<String, String>>,
+    pub commands: RefCell<Vec<Value>>,
+    pub capabilities: RefCell<Value>,
+    pub battle: RefCell<Option<Value>>,
+    pub creation: Cell<Creation>,
+    pub flag: Cell<Flag>,
+    pub probe_status: Cell<u16>,
+    pub hook: RefCell<Option<Hook>>,
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;")
+}
+
+fn element(name: &str, value: &str) -> String {
+    format!("<{name}>{}</{name}>", escape(value))
+}
+
+fn list<'a>(
+    pairs: impl IntoIterator<Item = &'a (String, String)>,
+    key: &str,
+    value: &str,
+) -> String {
+    let member = |(name, text): &(String, String)| {
+        format!(
+            "<member>{}{}</member>",
+            element(key, name),
+            element(value, text)
+        )
+    };
+    pairs.into_iter().map(member).collect()
+}
+
+fn answer(action: &str, result: &str) -> Response {
+    let namespace = "http://fixture.simulator.invalid/doc/";
+    let body = format!(
+        "<{action}Response xmlns=\"{namespace}\"><{action}Result>{result}</{action}Result></{action}Response>"
+    );
+    Response::new(200, body)
+}
+
+pub fn failure(status: u16, code: &str, message: &str) -> Response {
+    let error = format!("{}{}", element("Code", code), element("Message", message));
+    Response::new(
+        status,
+        format!("<ErrorResponse><Error>{error}</Error></ErrorResponse>"),
+    )
+}
+
+fn json_answer(status: u16, body: &Value) -> Response {
+    Response::new(status, body.to_string())
+}
+
+impl Simulator {
+    pub fn new(platform: Rc<dyn Platform>) -> Rc<Self> {
+        Rc::new(Self {
+            platform,
+            calls: RefCell::default(),
+            stacks: RefCell::default(),
+            roles: RefCell::default(),
+            commands: RefCell::default(),
+            capabilities: RefCell::new(json!({
+                "consoleHandoff": { "version": 1, "services": ["ssm-parameter"] },
+                "nativeSdk": {
+                    "version": 1,
+                    "services": ["sts", "iam", "cloudformation", "ssm", "lambda"],
+                },
+            })),
+            battle: RefCell::default(),
+            creation: Cell::default(),
+            flag: Cell::default(),
+            probe_status: Cell::new(200),
+            hook: RefCell::default(),
+        })
+    }
+
+    pub fn with_battle(platform: Rc<dyn Platform>) -> Rc<Self> {
+        let simulator = Self::new(platform);
+        let availability =
+            json!({ "configured": true, "protocolVersion": 1, "clockDomain": "fixture-clock" });
+        *simulator.battle.borrow_mut() = Some(availability);
+        let services = json!(["ssm-parameter", "ec2-instance"]);
+        simulator.capabilities.borrow_mut()["consoleHandoff"]["services"] = services;
+        simulator
+    }
+
+    pub fn on<F>(&self, hook: impl Fn(&Call) -> F + 'static)
+    where
+        F: Future<Output = Option<Result<Response>>> + 'static,
+    {
+        *self.hook.borrow_mut() = Some(Rc::new(move |call| Box::pin(hook(call))));
+    }
+    /// Fails every `operation` with a cause that must never reach a participant.
+    pub fn fail(&self, operation: &'static str) {
+        self.on(move |call| {
+            let failed = call.operation == operation;
+            async move { failed.then(|| Err(Fault::internal("unavailable: secret-credential"))) }
+        });
+    }
+    pub fn heal(&self) {
+        self.hook.borrow_mut().take();
+    }
+
+    pub fn take(&self) -> Vec<Call> {
+        std::mem::take(&mut *self.calls.borrow_mut())
+    }
+    pub fn operations(&self) -> Vec<String> {
+        let calls = self.take();
+        calls.into_iter().map(|call| call.operation).collect()
+    }
+    pub fn made(&self, operation: &str) -> Vec<Call> {
+        let calls = self.calls.borrow();
+        let made = calls.iter().filter(|call| call.operation == operation);
+        made.cloned().collect()
+    }
+    /// The exercises' stacks, without the installation's own bootstrap.
+    pub fn exercises(&self) -> Vec<Stack> {
+        let stacks = self.stacks.borrow();
+        let exercises = stacks
+            .iter()
+            .filter(|stack| stack.name != "tc-simulator-bootstrap");
+        exercises.cloned().collect()
+    }
+    pub fn statuses(&self) -> Vec<String> {
+        let stacks = self.exercises().into_iter();
+        stacks.map(|stack| stack.status).collect()
+    }
+    pub fn edit(&self, edit: impl Fn(&mut Stack)) {
+        self.stacks.borrow_mut().iter_mut().for_each(edit);
+    }
+
+    pub fn seed(&self, name: &str, tags: &[(&str, &str)]) -> Stack {
+        let mut stacks = self.stacks.borrow_mut();
+        let index = stacks.len();
+        let owned = |(key, value): &(&str, &str)| ((*key).to_owned(), (*value).to_owned());
+        let stack = Stack {
+            id: format!("arn:aws:cloudformation:{REGION}:{ACCOUNT}:stack/{name}/{index}"),
+            name: name.to_owned(),
+            status: "CREATE_COMPLETE".to_owned(),
+            reason: None,
+            tags: tags.iter().map(owned).collect(),
+            outputs: self.outputs(name, index),
+        };
+        stacks.push(stack.clone());
+        stack
+    }
+
+    fn outputs(&self, name: &str, index: usize) -> Vec<(String, String)> {
+        let role = |role: &str| format!("arn:aws:iam::{ACCOUNT}:role/{role}");
+        let mut outputs = Vec::new();
+        let mut output = |key: &str, value: String| outputs.push((key.to_owned(), value));
+        if name == "tc-simulator-bootstrap" {
+            output("RoleArn", DEPLOY_ROLE.to_owned());
+            output("CommandRoleArn", COMMAND_ROLE.to_owned());
+            return outputs;
+        }
+        output("ParticipantViewerRoleArn", role(&format!("{name}-viewer")));
+        if name.starts_with("tc-hello-world-battle") {
+            output("FrontendUrl", String::new());
+            output("ApiUrl", String::new());
+            output("Ec2HostHint", host_hint(index));
+            output("InstanceId", format!("i-{index:017}"));
+            return outputs;
+        }
+        let lambda = name.contains("lambda-settings-viewer");
+        let key = if lambda {
+            "ReleaseTokenValue"
+        } else {
+            "ParameterValue"
+        };
+        match self.flag.get() {
+            Flag::Present => output(key, flag_of(name)),
+            Flag::Blank => output(key, " ".to_owned()),
+            Flag::Missing => {}
+        }
+        if lambda {
+            output("FunctionName", name.to_owned());
+            output("FunctionConsoleUrl", "https://console.example/f".to_owned());
+        } else {
+            output("ParameterName", format!("/{name}/hello"));
+            output(
+                "ParameterConsoleUrl",
+                "https://console.example/p".to_owned(),
+            );
+        }
+        outputs
+    }
+
+    fn understand(&self, request: &Request) -> Call {
+        let path = request.url.path();
+        let text = String::from_utf8_lossy(&request.body).into_owned();
+        let body: Value = serde_json::from_str(&text).unwrap_or_default();
+        let mut fields: BTreeMap<String, String> = BTreeMap::new();
+        let target = request.header_value("x-amz-target");
+        let operation = if let Some(target) = target {
+            target.trim_start_matches("AmazonSSM.").to_owned()
+        } else if path == "/" {
+            fields.extend(url::form_urlencoded::parse(text.as_bytes()).into_owned());
+            fields.get("Action").cloned().unwrap_or_default()
+        } else {
+            path.trim_start_matches(PREFIX)
+                .trim_start_matches('/')
+                .to_owned()
+        };
+        let members = body.as_object().into_iter().flatten();
+        for (key, value) in members {
+            if let Some(text) = value.as_str() {
+                fields.insert(key.clone(), text.to_owned());
+            }
+        }
+        let authorization = request.header_value("authorization").unwrap_or("");
+        let access_key = authorization
+            .split_once("Credential=")
+            .and_then(|(_, rest)| rest.split('/').next());
+        let caller = match access_key {
+            Some("TCSIMOPERATOR") => "operator".to_owned(),
+            Some(key) => key.replace('.', "/"),
+            None if request.header_value("x-simulator-token") == Some(TOKEN) => {
+                "operator".to_owned()
+            }
+            None => String::new(),
+        };
+        Call {
+            operation,
+            fields,
+            body,
+            caller,
+        }
+    }
+
+    fn assume(&self, call: &Call) -> Response {
+        let role = call.field("RoleArn");
+        let trusted = self.roles.borrow().get(role).cloned();
+        if call.caller != "operator" || trusted.as_deref() != Some(call.field("ExternalId")) {
+            return failure(403, "AccessDenied", "The role does not trust this caller.");
+        }
+        let seconds: i64 = call.field("DurationSeconds").parse().unwrap_or(0);
+        let expiration = iso(self.platform.now() + seconds * 1000);
+        // The access key names the role, so a later call shows whose session signed it.
+        let credentials = [
+            element("AccessKeyId", &role.replace('/', ".")),
+            element("SecretAccessKey", "role-secret"),
+            element("SessionToken", "role-token"),
+            element("Expiration", &expiration),
+        ];
+        answer(
+            "AssumeRole",
+            &format!("<Credentials>{}</Credentials>", credentials.concat()),
+        )
+    }
+
+    fn create(&self, call: &Call) -> Result<Response> {
+        let name = call.field("StackName");
+        if self.live(name).is_some() {
+            let message = format!("Stack {name} already exists");
+            return Ok(failure(400, "AlreadyExistsException", &message));
+        }
+        let stack = self.seed(
+            name,
+            &[(
+                call.field("Tags.member.1.Key"),
+                call.field("Tags.member.1.Value"),
+            )],
+        );
+        let external_id = |template: &Value, role: &str| {
+            let statement = &template["Resources"][role]["Properties"]["AssumeRolePolicyDocument"]
+                ["Statement"][0];
+            let trusted = &statement["Condition"]["StringEquals"]["sts:ExternalId"];
+            trusted.as_str().map(str::to_owned)
+        };
+        let mut roles = self.roles.borrow_mut();
+        if name == "tc-simulator-bootstrap" {
+            let template: Value = serde_json::from_str(call.field("TemplateBody"))?;
+            for (id, arn) in [
+                ("CompetitorDeployRole", DEPLOY_ROLE),
+                ("SimulatorCommandRole", COMMAND_ROLE),
+            ] {
+                roles.extend(external_id(&template, id).map(|id| (arn.to_owned(), id)));
+            }
+        } else {
+            let job = parameters(call).remove("ExternalId").unwrap_or_default();
+            roles.insert(format!("arn:aws:iam::{ACCOUNT}:role/{name}-viewer"), job);
+        }
+        self.edit_by_id(&stack.id, |stack| {
+            stack.status = "CREATE_IN_PROGRESS".to_owned()
+        });
+        if self.creation.get() == Creation::LosesResponse && name != "tc-simulator-bootstrap" {
+            return Err(Fault::internal("socket hang up"));
+        }
+        Ok(answer("CreateStack", &element("StackId", &stack.id)))
+    }
+
+    fn live(&self, named: &str) -> Option<Stack> {
+        let stacks = self.stacks.borrow();
+        let named = |stack: &&Stack| {
+            stack.id == named || (stack.name == named && stack.status != "DELETE_COMPLETE")
+        };
+        stacks.iter().find(named).cloned()
+    }
+
+    fn edit_by_id(&self, id: &str, edit: impl FnOnce(&mut Stack)) {
+        let mut stacks = self.stacks.borrow_mut();
+        if let Some(stack) = stacks.iter_mut().find(|stack| stack.id == id) {
+            edit(stack);
+        }
+    }
+
+    fn describe(&self, call: &Call) -> Response {
+        let named = call.field("StackName");
+        let Some(mut stack) = self.live(named) else {
+            let message = format!("Stack with id {named} does not exist");
+            return failure(400, "ValidationError", &message);
+        };
+        let rolls_back = self.creation.get() == Creation::RollsBack;
+        match stack.status.as_str() {
+            "CREATE_IN_PROGRESS" if rolls_back => {
+                stack.status = "ROLLBACK_COMPLETE".to_owned();
+                stack.reason = Some("The following resource(s) failed".to_owned());
+            }
+            "CREATE_IN_PROGRESS" => stack.status = "CREATE_COMPLETE".to_owned(),
+            "DELETE_IN_PROGRESS" => stack.status = "DELETE_COMPLETE".to_owned(),
+            _ => {}
+        }
+        self.edit_by_id(&stack.id, |current| *current = stack.clone());
+        let reason = stack
+            .reason
+            .map(|reason| element("StackStatusReason", &reason));
+        let body = [
+            element("StackId", &stack.id),
+            element("StackName", &stack.name),
+            element("StackStatus", &stack.status),
+            reason.unwrap_or_default(),
+            format!("<Tags>{}</Tags>", list(&stack.tags, "Key", "Value")),
+            format!(
+                "<Outputs>{}</Outputs>",
+                list(&stack.outputs, "OutputKey", "OutputValue")
+            ),
+        ];
+        let member = format!("<Stacks><member>{}</member></Stacks>", body.concat());
+        answer("DescribeStacks", &member)
+    }
+
+    fn events(&self, call: &Call) -> Response {
+        let stack = self.live(call.field("StackName")).unwrap_or_default();
+        let id = format!("{}-{}", stack.id, stack.status);
+        event_page(
+            &[(
+                &id,
+                &stack.id,
+                &stack.name,
+                &stack.status,
+                1_767_225_600_000,
+            )],
+            None,
+        )
+    }
+
+    fn command(&self, call: &Call) -> Response {
+        if call.caller != COMMAND_ROLE {
+            let denied = json!({ "__type": "AccessDeniedException", "message": "denied" });
+            return json_answer(400, &denied);
+        }
+        let mut commands = self.commands.borrow_mut();
+        match call.operation.as_str() {
+            "SendCommand" => {
+                let mut command = call.body.clone();
+                command["CommandId"] = format!("command-{}", commands.len() + 1).into();
+                command["RequestedDateTime"] = json!(self.platform.now() as f64 / 1000.0);
+                commands.push(command.clone());
+                json_answer(200, &json!({ "Command": command }))
+            }
+            "ListCommands" => json_answer(200, &json!({ "Commands": *commands })),
+            _ => json_answer(200, &json!({ "Status": "Success" })),
+        }
+    }
+
+    fn battle_receipt(&self) -> Response {
+        let slot = |name: &str, port: u16, path: &str| json!({ "service": { "name": name, "port": port, "path": path } });
+        json_answer(
+            200,
+            &json!({
+                "version": 1, "handle": "handle", "clockDomain": "fixture-clock",
+                "binding": { "endpoints": { "frontend": "/probes/frontend", "api": "/probes/api" } },
+                "slots": { "frontend": slot("frontend", 80, "/"), "api": slot("api", 8080, "/healthz") },
+            }),
+        )
+    }
+
+    fn probe(&self, call: &Call) -> Response {
+        let path = if call.operation.contains("frontend") {
+            "/"
+        } else {
+            "/healthz"
+        };
+        let seen = json!({ "status": self.probe_status.get(), "path": path });
+        let result = json!({ "observation": seen });
+        json_answer(
+            200,
+            &json!({ "resultReady": true, "settled": true, "result": result }),
+        )
+    }
+
+    fn handoff(&self, call: &Call) -> Response {
+        if !call.caller.ends_with("-viewer") {
+            return json_answer(403, &json!({ "error": "viewer sessions only" }));
+        }
+        let expires = iso(self.platform.now() + 60_000);
+        json_answer(
+            200,
+            &json!({ "Code": "h".repeat(43), "ExpiresAt": expires }),
+        )
+    }
+
+    fn serve(&self, call: &Call) -> Result<Response> {
+        let battle = self.battle.borrow().clone();
+        let deploys = |served: Response| {
+            let owner = if call.field("StackName") == "tc-simulator-bootstrap" {
+                "operator"
+            } else {
+                DEPLOY_ROLE
+            };
+            if call.caller == owner {
+                served
+            } else {
+                failure(403, "AccessDenied", "denied")
+            }
+        };
+        Ok(match call.operation.as_str() {
+            "_simulator/v1/capabilities" => json_answer(200, &self.capabilities.borrow()),
+            "_simulator/v1/console-handoffs" => self.handoff(call),
+            "availability" => match battle {
+                Some(availability) => json_answer(200, &availability),
+                None => Response::new(404, "not found"),
+            },
+            "resolve" => self.battle_receipt(),
+            "seal" => json_answer(200, &json!({})),
+            operation if operation.starts_with("probes/") => self.probe(call),
+            "GetCallerIdentity" => answer("GetCallerIdentity", &element("Account", OPERATOR)),
+            "AssumeRole" => self.assume(call),
+            "CreateStack" => self.create(call)?,
+            "DescribeStacks" => deploys(self.describe(call)),
+            "DescribeStackEvents" => deploys(self.events(call)),
+            "DeleteStack" => {
+                if let Some(stack) = self.live(call.field("StackName")) {
+                    let status = "DELETE_IN_PROGRESS".to_owned();
+                    self.edit_by_id(&stack.id, |stack| stack.status = status);
+                }
+                answer("DeleteStack", "")
+            }
+            "SendCommand" | "ListCommands" | "GetCommandInvocation" => self.command(call),
+            other => panic!("unexpected Simulator request: {other}"),
+        })
+    }
+}
+
+/// `(event id, stack id, logical id, status, time)` of each event.
+pub fn event_page(events: &[(&str, &str, &str, &str, i64)], next: Option<&str>) -> Response {
+    let member = |(id, stack, logical, status, at): &(&str, &str, &str, &str, i64)| {
+        let fields = [
+            element("EventId", id),
+            element("StackId", stack),
+            element("LogicalResourceId", logical),
+            element("ResourceType", "AWS::CloudFormation::Stack"),
+            element("ResourceStatus", status),
+            element("Timestamp", &iso(*at)),
+        ];
+        format!("<member>{}</member>", fields.concat())
+    };
+    let members: String = events.iter().map(member).collect();
+    let next = next.map(|token| element("NextToken", token));
+    let body = format!(
+        "<StackEvents>{members}</StackEvents>{}",
+        next.unwrap_or_default()
+    );
+    answer("DescribeStackEvents", &body)
+}
+
+/// Unique per stack, so one team's flag never fits another's.
+pub fn flag_of(stack: &str) -> String {
+    format!("TC{{{stack}}}")
+}
+
+pub fn host_hint(index: usize) -> String {
+    format!("ec2-10-0-1-{index}.{REGION}.compute.simulator.invalid")
+}
+
+pub fn parameters(call: &Call) -> BTreeMap<String, String> {
+    let named = |index: usize, part: &str| {
+        call.fields
+            .get(&format!("Parameters.member.{index}.Parameter{part}"))
+            .cloned()
+    };
+    (1..)
+        .map_while(|index| Some((named(index, "Key")?, named(index, "Value")?)))
+        .collect()
+}
+
+#[async_trait(?Send)]
+impl Transport for Simulator {
+    async fn send(&self, request: Request) -> Result<Response> {
+        let call = self.understand(&request);
+        self.calls.borrow_mut().push(call.clone());
+        let hook = self.hook.borrow().clone();
+        if let Some(hook) = hook
+            && let Some(answered) = hook(&call).await
+        {
+            return answered;
+        }
+        self.serve(&call)
+    }
+}

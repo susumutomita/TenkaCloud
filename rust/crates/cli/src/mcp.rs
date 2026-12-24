@@ -2,7 +2,7 @@
 //! nothing else; the address and credential are process configuration, never tool input.
 
 use std::io::{BufRead, Write};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
@@ -10,7 +10,6 @@ use serde_json::{Map, Value, json};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::js::iso;
-use ureq::tls::{RootCerts, TlsConfig};
 use url::Url;
 
 const TOOLS: &str = include_str!("mcp-tools.json");
@@ -59,33 +58,17 @@ fn participant_base(value: &str) -> Result<Url> {
     Ok(url)
 }
 
-/// The system's trust store decides which HTTPS hosts are genuine.
 fn agent(base: &Url) -> Result<ureq::Agent> {
-    let native = rustls_native_certs::load_native_certs();
-    let certificates: Vec<_> = native
-        .certs
-        .iter()
-        .map(|certificate| ureq::tls::Certificate::from_der(certificate).to_owned())
-        .collect();
-    if base.scheme() == "https" && certificates.is_empty() {
-        fail!(
-            "The system certificate store is empty or unreadable: {:?}",
-            native.errors
-        );
-    }
-    let tls = TlsConfig::builder()
-        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-        .root_certs(RootCerts::from(certificates))
-        .build();
-    let mut config = ureq::Agent::config_builder()
-        .tls_config(tls)
+    let config = if base.scheme() == "https" {
+        tenkacloud_https::config()?
+    } else {
+        // Loopback only: the team key never travels to a proxy in the clear.
+        ureq::Agent::config_builder().proxy(None)
+    };
+    let config = config
         .timeout_global(Some(TIMEOUT))
         .max_redirects(0)
         .http_status_as_error(false);
-    if base.scheme() == "http" {
-        // Loopback only: the team key never travels to a proxy in the clear.
-        config = config.proxy(None);
-    }
     Ok(config.build().into())
 }
 

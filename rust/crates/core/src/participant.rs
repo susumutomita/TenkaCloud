@@ -586,7 +586,7 @@ impl HostingDomain {
                 Ok(ApiResponse::ok(json!({ "credentials": credentials })))
             }
             Err(Fault::AssumeRole(stage)) => Ok(ApiResponse::new(
-                502,
+                500,
                 json!({
                     "error": "assume_role_failed",
                     "kind": "assume_role_failed",

@@ -1294,6 +1294,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.20.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
+
+[[package]]
 name = "rusqlite"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1632,12 +1638,13 @@ dependencies = [
  "hyper-util",
  "regex",
  "rustix",
- "rustls",
- "rustls-native-certs",
  "serde",
  "serde_json",
  "tempfile",
+ "tenkacloud-cloud",
  "tenkacloud-core",
+ "tenkacloud-files",
+ "tenkacloud-https",
  "tenkacloud-sqlite",
  "tokio",
  "tokio-tungstenite",
@@ -1661,8 +1668,6 @@ dependencies = [
  "flate2",
  "jsonschema",
  "regex",
- "rustls",
- "rustls-native-certs",
  "serde",
  "serde_json",
  "sha1-checked",
@@ -1670,6 +1675,7 @@ dependencies = [
  "tar",
  "tempfile",
  "tenkacloud-core",
+ "tenkacloud-https",
  "ureq",
  "url",
 ]
@@ -1678,9 +1684,31 @@ dependencies = [
 name = "tenkacloud-cloud"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures-util",
+ "getrandom 0.3.4",
+ "hmac",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "regex",
+ "roxmltree",
+ "rustix",
+ "rustls",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
+ "tenkacloud-catalog",
  "tenkacloud-core",
+ "tenkacloud-files",
+ "tenkacloud-https",
+ "tenkacloud-sqlite",
+ "tokio",
+ "tokio-rustls",
+ "ureq",
+ "url",
 ]
 
 [[package]]
@@ -1714,6 +1742,27 @@ dependencies = [
  "serde",
  "serde_json",
  "tenkacloud-core",
+]
+
+[[package]]
+name = "tenkacloud-files"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "getrandom 0.3.4",
+ "rustix",
+ "tempfile",
+ "tenkacloud-core",
+]
+
+[[package]]
+name = "tenkacloud-https"
+version = "0.1.0"
+dependencies = [
+ "rustls",
+ "rustls-native-certs",
+ "tenkacloud-core",
+ "ureq",
 ]
 
 [[package]]
@@ -1780,6 +1829,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tokio-rustls"
+version = "0.26.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db"
+dependencies = [
+ "rustls",
+ "tokio",
 ]
 
 [[package]]

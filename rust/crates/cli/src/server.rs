@@ -20,13 +20,13 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use crate::files::{has_database_state, persistent_key, prepare_database, private_directory};
 use crate::http::gateways::SurfaceGateways;
 use crate::http::listener::{HttpHost, ListenerOptions};
 use crate::http::published_web::PublishedWebBroker;
 use crate::http::transport::{bind, origin};
 use crate::http::web::{Role, WebFiles};
 use crate::options::{ConsoleAppliance, PublicExposure};
+use tenkacloud_files::{has_database_state, persistent_key, prepare_database, private_directory};
 
 /// The dedicated WireGuard ingress of this host. Sealed, it admits nobody.
 pub trait VpnIngress: VpnAuthorizer {

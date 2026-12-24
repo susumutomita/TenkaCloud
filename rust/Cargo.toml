@@ -2,6 +2,8 @@
 resolver = "3"
 members = [
   "crates/core",
+  "crates/files",
+  "crates/https",
   "crates/sqlite",
   "crates/catalog",
   "crates/docker",
@@ -19,6 +21,8 @@ rust-version = "1.97"
 
 [workspace.dependencies]
 tenkacloud-core = { path = "crates/core" }
+tenkacloud-files = { path = "crates/files" }
+tenkacloud-https = { path = "crates/https" }
 tenkacloud-sqlite = { path = "crates/sqlite" }
 tenkacloud-catalog = { path = "crates/catalog" }
 tenkacloud-docker = { path = "crates/docker" }

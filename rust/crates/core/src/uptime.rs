@@ -383,6 +383,11 @@ impl HostingDomain {
             snapshot.probe.probe(&api, expect_ok()),
         )
         .await;
+        for probed in [&frontend, &api] {
+            if let Some(fault) = &probed.fault {
+                return Err(fault.clone());
+            }
+        }
         let now_iso = iso(self.now());
         let hint = HostHintHealth {
             frontend: frontend.ok,
@@ -424,10 +429,16 @@ impl HostingDomain {
                     expect_status: Some(expect_status),
                     ..Default::default()
                 };
-                (key, probe.probe(&url, options).await.ok)
+                let probed = probe.probe(&url, options).await;
+                match probed.fault {
+                    Some(fault) => Err(fault),
+                    None => Ok((key, probed.ok)),
+                }
             }
         }))
-        .await;
+        .await
+        .into_iter()
+        .collect::<Result<Vec<_>>>()?;
         let previous = snapshot
             .state
             .endpoints_health

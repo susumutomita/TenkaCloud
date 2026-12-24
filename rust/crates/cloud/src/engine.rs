@@ -1,0 +1,811 @@
+//! Deploys, scores and removes the reviewed CloudFormation problems.
+
+use std::rc::Rc;
+
+use async_trait::async_trait;
+use futures_util::future::join_all;
+use serde_json::{Map, Value, json};
+use tenkacloud_catalog::Snapshot;
+use tenkacloud_core::bail;
+use tenkacloud_core::cloud::{StackUnit, retired_aws_runtime};
+use tenkacloud_core::engine::{
+    AssertCurrent, AwsAccessKind, DeploymentLogOptions, DisruptionAdapter, DisruptionTarget,
+    ParticipantAwsAccess, Probe, Retain, RuntimeEngine,
+};
+use tenkacloud_core::error::{Fault, Result, refuse, refuse_as};
+use tenkacloud_core::fail;
+use tenkacloud_core::js::{Num, insert_some, iso, same_digest, sha256_hex, to_text, trim};
+use tenkacloud_core::model::{
+    AwsTarget, Context, EngineResult, Job, JobStatus, Problem, ScoreEvent, SimulatorAuthority,
+    Team, Verdict, authority_binding, authority_unavailable, checked_authority,
+    project_problem_authors,
+};
+use tenkacloud_core::object;
+use tenkacloud_core::platform::{Platform, random_below};
+use tenkacloud_core::score::{project, projected_score};
+
+use crate::aws::{CloudFormation, CredentialsProvider, Guard, NewStack, Stack};
+use crate::battle::SimulatorBattle;
+use crate::bootstrap::SIMULATOR_ACCOUNT;
+use crate::connection::{Connection, SimulatorHosting, select};
+use crate::definition::{Hint, Scoring, StackDefinition, is_battle, stack_catalog, supported};
+use crate::disruption::{RoutedDisruptions, SsmDisruptions};
+use crate::logs::{Cursor, LogView, page};
+use crate::participant::Access;
+
+const JOB_TAG: &str = "tenkacloud:job";
+const POLL_MS: u64 = 5_000;
+const TIMEOUT_MS: i64 = 60 * 60_000;
+/// A catalog value replaced by a fresh secret at every deployment.
+const RANDOM_PASSWORD: &str = "__RANDOM_PASSWORD__";
+
+/// Reads the team that owns a job from the host's records.
+pub type TeamOf = Rc<dyn Fn(&Job) -> Result<Team>>;
+
+struct Routes {
+    connections: Vec<Rc<Connection>>,
+    team: TeamOf,
+}
+
+/// The binding a stored unit names. A damaged unit names none that could be trusted.
+fn retained(job: &Job) -> Result<Option<(Option<SimulatorAuthority>, Option<String>)>> {
+    let Some(unit) = &job.unit else {
+        return Ok(None);
+    };
+    let unit: Value = serde_json::from_str(unit).map_err(|_| authority_unavailable())?;
+    let binding = authority_binding(unit.get("simulatorAuthority"))?;
+    let account = unit.get("accountId").and_then(Value::as_str);
+    Ok(Some((binding, account.map(str::to_owned))))
+}
+
+impl Routes {
+    /// The connection that owns a job, and its team. Checked again around every request, so a job
+    /// is never continued through another connection.
+    fn of_job(&self, job: &Job) -> Result<(Rc<Connection>, Team)> {
+        let team = (self.team)(job)?;
+        if team.team_id != job.team_id || team.event_id != job.event_id {
+            return Err(authority_unavailable());
+        }
+        let aws = team.aws.as_ref();
+        let selected = checked_authority(aws.and_then(|aws| aws.simulator_authority.as_ref()))?;
+        let (binding, account) = retained(job)?.unwrap_or((selected.clone(), None));
+        if binding != selected {
+            return Err(authority_unavailable());
+        }
+        // The Simulator has one account, so any other one is a real stack saved by an older
+        // revision. The Simulator would call it deleted, and teardown would drop its only record.
+        // A damaged unit may name no account; the team it belongs to still does.
+        let account = account.or_else(|| aws.map(|aws| aws.account_id.clone()));
+        if account.is_some_and(|account| account != SIMULATOR_ACCOUNT) {
+            return Err(retired_aws_runtime());
+        }
+        let connection = Rc::clone(select(&self.connections, binding.as_ref())?);
+        Ok((connection, team))
+    }
+
+    fn guard(self: &Rc<Self>, connection: &Rc<Connection>, job: &Job) -> Guard {
+        let (routes, connection, job) = (Rc::clone(self), Rc::clone(connection), job.clone());
+        Rc::new(move || {
+            let (current, _) = routes.of_job(&job)?;
+            if Rc::ptr_eq(&current, &connection) {
+                Ok(())
+            } else {
+                Err(authority_unavailable())
+            }
+        })
+    }
+
+    fn disruptions(&self, target: &DisruptionTarget) -> Option<Rc<SsmDisruptions>> {
+        let binding = checked_authority(target.simulator_authority.as_ref()).ok()?;
+        let connection = select(&self.connections, binding.as_ref()).ok()?;
+        Some(Rc::clone(&connection.disruptions))
+    }
+}
+
+fn aws_target(team: &Team) -> Result<&AwsTarget> {
+    let missing = || {
+        refuse(
+            422,
+            format!("Team {} has no AWS account.", team.internal_slug),
+        )
+    };
+    team.aws.as_ref().ok_or_else(missing)
+}
+
+fn deploy_role(target: &AwsTarget) -> String {
+    format!(
+        "arn:aws:iam::{}:role/{}",
+        target.account_id, target.role_name
+    )
+}
+
+fn password(platform: &dyn Platform) -> String {
+    const ALPHABET: &[u8; 62] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    (0..32)
+        .map(|_| char::from(ALPHABET[random_below(platform, 62) as usize]))
+        .collect()
+}
+
+/// A job's stack on the connection that owns it.
+struct StackClient {
+    client: CloudFormation,
+    unit: StackUnit,
+    job_id: String,
+}
+
+impl StackClient {
+    /// The job's own stack, or nothing once it is gone. Another job's stack is never used.
+    async fn describe(&self) -> Result<Option<Stack>> {
+        let unit = &self.unit;
+        let named = unit.stack_id.as_ref().unwrap_or(&unit.stack_name);
+        let stack = match self.client.describe(named).await {
+            Err(error) if error.does_not_exist() => return Ok(None),
+            described => described?,
+        };
+        let Some(stack) = stack.filter(|stack| stack.status != "DELETE_COMPLETE") else {
+            return Ok(None);
+        };
+        if stack.name != unit.stack_name || !stack.tagged(JOB_TAG, &self.job_id) {
+            if unit.stack_id.is_none() {
+                return Ok(None);
+            }
+            fail!(
+                "Stack {} does not belong to job {}.",
+                unit.stack_name,
+                self.job_id
+            );
+        }
+        if unit.stack_id.is_some() && stack.id != unit.stack_id {
+            fail!(
+                "Stack {} changed ID; refusing to use it for job {}.",
+                unit.stack_name,
+                self.job_id
+            );
+        }
+        Ok(Some(stack))
+    }
+
+    /// Waits until the stack is `goal` or, for a deletion, gone.
+    async fn settle(&self, goal: &str) -> Result<Option<Stack>> {
+        let platform = self.client.platform();
+        let name = &self.unit.stack_name;
+        let deadline = platform.now() + TIMEOUT_MS;
+        loop {
+            let Some(stack) = self.describe().await? else {
+                if goal == "DELETE_COMPLETE" {
+                    return Ok(None);
+                }
+                fail!("Stack {name} disappeared while it was being created.")
+            };
+            if stack.status == goal {
+                return Ok(Some(stack));
+            }
+            if !stack.status.ends_with("_IN_PROGRESS") {
+                let reason = stack.reason.as_deref().unwrap_or("no reason given");
+                fail!("Stack {name} ended {}: {reason}.", stack.status);
+            }
+            if platform.now() >= deadline {
+                fail!("Stack {name} is still {} after the timeout.", stack.status);
+            }
+            platform.sleep(POLL_MS).await;
+        }
+    }
+}
+
+/// Which required output a finished stack did not return.
+fn missing_output<'a>(definition: &'a StackDefinition, unit: &StackUnit) -> Option<&'a str> {
+    let present = |key: &str| unit.output(key).is_some_and(|value| !value.is_empty());
+    match definition.flag_key() {
+        Some(key) => {
+            let flag = unit.output(key).is_some_and(|flag| !trim(flag).is_empty());
+            (!flag).then_some(key)
+        }
+        None => ["Ec2HostHint", "InstanceId"]
+            .into_iter()
+            .find(|key| !present(key)),
+    }
+}
+
+fn no_logs() -> Value {
+    json!({ "cursor": "", "entries": [] })
+}
+
+/// When the team revealed a hint; its earliest record counts.
+fn revealed_at<'a>(events: &[&'a ScoreEvent], hint: &str) -> Option<&'a str> {
+    let mut oldest_first = events.iter().rev();
+    let reveal = oldest_first
+        .find(|event| event.source == "hint" && event.hint_id.as_deref() == Some(hint))?;
+    Some(&reveal.occurred_at)
+}
+
+/// Translations stay behind the reveal too.
+fn hint_view(hint: &Hint, revealed_at: Option<&str>) -> Value {
+    let mut view = object!({
+        "id": hint.id,
+        "penalty": hint.penalty,
+        "revealed": revealed_at.is_some(),
+    });
+    if let Some(at) = revealed_at {
+        view.insert("content".into(), hint.content.clone().into());
+        view.insert("revealedAt".into(), at.into());
+        insert_some(&mut view, "i18n", hint.i18n.clone());
+    }
+    Value::Object(view)
+}
+
+/// The team after one action. Other runtimes' snapshot and points are kept as they are.
+fn outcome(
+    context: &Context,
+    mut body: Map<String, Value>,
+    event: Option<ScoreEvent>,
+) -> Result<EngineResult> {
+    let team = &context.team;
+    let solved = i64::from(event.as_ref().is_some_and(ScoreEvent::is_solve));
+    let mut score_events: Vec<ScoreEvent> = event.into_iter().collect();
+    score_events.extend(team.score_events.iter().cloned());
+    let score = Num(projected_score(&context.event, &score_events)?.total);
+    body.insert("totalScore".into(), score.into());
+    Ok(EngineResult {
+        status: 200,
+        body,
+        snapshot: team.snapshot.clone(),
+        score,
+        completed_problems: team.completed_problems + solved,
+        score_events,
+    })
+}
+
+/// A team's running stack of one problem, and its score events so far.
+struct Deployed<'a> {
+    definition: StackDefinition,
+    job: &'a Job,
+    events: Vec<&'a ScoreEvent>,
+    occurred_at: String,
+}
+
+fn events_of<'a>(context: &'a Context, problem_id: &str) -> Vec<&'a ScoreEvent> {
+    let events = context.team.score_events.iter();
+    events
+        .filter(|event| event.problem_id == problem_id)
+        .collect()
+}
+
+impl<'a> Deployed<'a> {
+    fn of(context: &'a Context, problem_id: &str) -> Result<Self> {
+        let Some(problem) = context.event.problem(problem_id) else {
+            bail!(404, "unknown_problem" => "This event has no such problem.")
+        };
+        let running =
+            |job: &&Job| job.problem_id == problem_id && job.status == JobStatus::Complete;
+        let Some(job) = context.jobs.iter().find(running) else {
+            bail!(409, "not_deployed" => "This team's stack is not deployed.")
+        };
+        Ok(Self {
+            definition: StackDefinition::parse(&problem.definition)?,
+            job,
+            events: events_of(context, problem_id),
+            occurred_at: iso(context.now),
+        })
+    }
+    fn record(&self, source: &str, points: f64, result: Verdict) -> ScoreEvent {
+        let (job, at) = (self.job, self.occurred_at.clone());
+        ScoreEvent::new(&job.job_id, &job.problem_id, source, points, at).with_result(result)
+    }
+    /// Zero stays zero; a deduction is negative.
+    fn deduct(&self, source: &str, penalty: Num, result: Verdict) -> ScoreEvent {
+        let points = if penalty.0 == 0.0 { 0.0 } else { -penalty.0 };
+        self.record(source, points, result)
+    }
+}
+
+pub struct CloudFormationEngine {
+    routes: Rc<Routes>,
+    problems: Rc<Vec<Problem>>,
+}
+
+impl SimulatorHosting {
+    /// Offers the reviewed problems of the selected catalogs that the first connection can run.
+    pub fn engine(&self, catalogs: &[Snapshot], team: TeamOf) -> Result<CloudFormationEngine> {
+        let connections = self.connections.clone();
+        let Some(first) = connections.first() else {
+            return Err(authority_unavailable());
+        };
+        Ok(CloudFormationEngine {
+            problems: Rc::new(stack_catalog(catalogs, &first.features)?),
+            routes: Rc::new(Routes { connections, team }),
+        })
+    }
+}
+
+impl CloudFormationEngine {
+    /// Saved jobs bypass the current catalog, including the cleanup before a retry.
+    fn supported(connection: &Connection, job: &Job) -> Result<StackDefinition> {
+        let definition = StackDefinition::parse(&job.definition)?;
+        if job.problem_id != definition.problem_id
+            || !supported(&definition.problem_id, &connection.features)
+        {
+            bail!(409, "simulator_problem_unsupported" => "This AWS problem is unavailable in simulator mode. Only problems reviewed for the Simulator can be deployed there.");
+        }
+        Ok(definition)
+    }
+
+    fn client(
+        &self,
+        connection: &Rc<Connection>,
+        job: &Job,
+        unit: StackUnit,
+    ) -> Result<StackClient> {
+        Self::supported(connection, job)?;
+        let guard = self.routes.guard(connection, job);
+        let (owner, current) = (Rc::clone(connection), Rc::clone(&guard));
+        let (role, job_id) = (unit.role_arn.clone(), job.job_id.clone());
+        let provider: CredentialsProvider = Rc::new(move || {
+            let (owner, current) = (Rc::clone(&owner), Rc::clone(&current));
+            let (role, job_id) = (role.clone(), job_id.clone());
+            Box::pin(async move {
+                current()?;
+                let credentials = owner.assume(&role, "tenkacloud-host-", &job_id).await?;
+                current()?;
+                Ok(credentials)
+            })
+        });
+        let api = connection.sts.api.clone();
+        Ok(StackClient {
+            client: CloudFormation::session(api, unit.region.clone(), provider, guard),
+            unit,
+            job_id: job.job_id.clone(),
+        })
+    }
+
+    fn battle(connection: &Connection, job: &Job) -> Result<Option<Rc<SimulatorBattle>>> {
+        let Some(battle) = &connection.battle else {
+            return Ok(None);
+        };
+        let definition = StackDefinition::parse(&job.definition)?;
+        let probed = definition.flag_key().is_none() && is_battle(&definition.problem_id);
+        Ok(probed.then(|| Rc::clone(battle)))
+    }
+
+    fn problem_view(&self, context: &Context, problem: &Problem) -> Result<Map<String, Value>> {
+        let definition = StackDefinition::parse(&problem.definition)?;
+        let job = context.job(&problem.problem_id);
+        let connection = match job {
+            Some(job) => self.routes.of_job(job)?.0,
+            None => Rc::clone(&self.routes.connections[0]),
+        };
+        let unit = job.filter(|job| job.unit.is_some());
+        let unit = unit.map(StackUnit::of).transpose()?;
+        let events = events_of(context, &problem.problem_id);
+        let solved = events.iter().any(|event| event.is_solve());
+
+        let mut view = object!({ "problemId": problem.problem_id, "name": definition.name });
+        let authors = project_problem_authors(definition.authors.as_ref());
+        insert_some(&mut view, "authors", authors);
+        view.insert(
+            "instructions".into(),
+            definition.instructions.clone().into(),
+        );
+        if let Some(english) = &definition.english {
+            view.insert("i18n".into(), json!({ "en": english }));
+        }
+        let region = unit
+            .as_ref()
+            .map_or(&connection.sts.region, |unit| &unit.region);
+        view.insert("region".into(), region.clone().into());
+        let account = &aws_target(&context.team)?.account_id;
+        view.insert("awsAccountId".into(), account.clone().into());
+        view.insert("consoleKind".into(), "simulator".into());
+        let access = access_capabilities(&connection, &definition.problem_id, unit.as_ref());
+        view.insert("accessCapabilities".into(), json!(access));
+        let outputs = visible_outputs(&definition, unit);
+        view.insert("stackOutputs".into(), Value::Object(outputs));
+        let own: Vec<ScoreEvent> = events.iter().copied().cloned().collect();
+        let score = project(&[definition.policy()], &own)?.total;
+        view.insert("score".into(), Num(score).into());
+        insert_some(&mut view, "lastResult", solved.then_some("ok"));
+        let scoring = match &definition.scoring {
+            Scoring::Flag {
+                points,
+                hints,
+                hint_reveal,
+                ..
+            } => {
+                let hints = hints
+                    .iter()
+                    .map(|hint| hint_view(hint, revealed_at(&events, &hint.id)));
+                let mut scoring = object!({
+                    "kind": "flag",
+                    "points": points,
+                    "flagSubmitted": solved,
+                    "hints": hints.collect::<Vec<_>>(),
+                });
+                insert_some(&mut scoring, "hintReveal", hint_reveal.clone());
+                Value::Object(scoring)
+            }
+            Scoring::UptimeFlat { points_per_success } => {
+                json!({ "kind": "uptime-flat", "pointsPerSuccess": points_per_success })
+            }
+        };
+        view.insert("scoring".into(), scoring);
+        Ok(view)
+    }
+}
+
+/// The ways in that this problem and Simulator support. The Console's own page says whether a
+/// server is still starting, so its entry does not wait for scoring.
+fn access_capabilities(
+    connection: &Connection,
+    problem_id: &str,
+    unit: Option<&StackUnit>,
+) -> &'static [&'static str] {
+    let output = |key: &str| {
+        let value = unit.and_then(|unit| unit.output(key));
+        value.is_some_and(|value| !value.is_empty())
+    };
+    let console = connection.console.as_ref().is_some_and(|console| {
+        output("ParameterName") || (console.instance && output("InstanceId"))
+    });
+    match (supported(problem_id, &connection.features), console) {
+        (false, _) => &[],
+        (true, true) => &["console", "cli-credentials"],
+        (true, false) => &["cli-credentials"],
+    }
+}
+
+/// Never the flag, nor real AWS Console URLs built by the template.
+fn visible_outputs(definition: &StackDefinition, unit: Option<StackUnit>) -> Map<String, Value> {
+    let outputs = unit.and_then(|unit| unit.outputs).unwrap_or_default();
+    let flag = definition.flag_key();
+    let visible = |key: &String| Some(key.as_str()) != flag && !key.ends_with("ConsoleUrl");
+    outputs
+        .into_iter()
+        .filter(|(key, _)| visible(key))
+        .collect()
+}
+
+fn argument(body: &Map<String, Value>, name: &str) -> String {
+    body.get(name)
+        .map_or_else(|| "undefined".to_owned(), to_text)
+}
+
+#[async_trait(?Send)]
+impl RuntimeEngine for CloudFormationEngine {
+    fn catalog(&self) -> Rc<Vec<Problem>> {
+        Rc::clone(&self.problems)
+    }
+    fn has_aws(&self) -> bool {
+        true
+    }
+    fn requires_gateway(&self, _definition: &str) -> Result<bool> {
+        Ok(false)
+    }
+
+    async fn start(&self, job: &Job, retain: Retain<'_>) -> Result<()> {
+        let (connection, team) = self.routes.of_job(job)?;
+        let definition = Self::supported(&connection, job)?;
+        let target = aws_target(&team)?;
+        // A job gets its own names even when another event uses the same team account and slug.
+        let id = &job.job_id;
+        let suffix = id.get(id.len().saturating_sub(12)..).unwrap_or(id);
+        let suffix = suffix.to_lowercase();
+        let name = format!(
+            "tc-{}-{}-{suffix}",
+            definition.problem_id, team.internal_slug
+        );
+        let unit = StackUnit {
+            kind: "cloudformation".to_owned(),
+            simulator_authority: connection.authority.clone(),
+            account_id: target.account_id.clone(),
+            role_arn: deploy_role(target),
+            region: connection.sts.region.clone(),
+            stack_name: name.clone(),
+            stack_id: None,
+            outputs: None,
+        };
+        retain(Some(serde_json::to_string(&unit)?))?;
+        if id.len() < 16 {
+            fail!("problem ExternalId (CFn parameter) must be at least 16 characters");
+        }
+        let mut stack = self.client(&connection, job, unit)?;
+        let mut parameters = vec![
+            ("NamePrefix".to_owned(), name.clone()),
+            (
+                "TenkaCloudAccountId".to_owned(),
+                connection.operator_account_id.clone(),
+            ),
+            ("ExternalId".to_owned(), id.clone()),
+        ];
+        for (key, value) in definition
+            .cfn_parameters
+            .iter()
+            .filter(|(key, _)| !key.is_empty())
+        {
+            let value = match value.as_str() {
+                Some(RANDOM_PASSWORD) => password(stack.client.platform()),
+                _ => to_text(value),
+            };
+            parameters.push((key.clone(), value));
+        }
+        let created = NewStack {
+            name: &name,
+            template: &definition.template_body,
+            parameters,
+            tag: (JOB_TAG, id),
+        };
+        stack.unit.stack_id = stack.client.create(created).await?;
+        retain(Some(serde_json::to_string(&stack.unit)?))?;
+        let settled = stack.settle("CREATE_COMPLETE").await?.unwrap_or_default();
+        let outputs = settled.outputs.into_iter();
+        stack.unit.outputs = Some(outputs.map(|(key, value)| (key, value.into())).collect());
+        stack.unit.stack_id = stack.unit.stack_id.or(settled.id);
+        retain(Some(serde_json::to_string(&stack.unit)?))?;
+        match (
+            missing_output(&definition, &stack.unit),
+            definition.flag_key(),
+        ) {
+            (None, _) => Ok(()),
+            (Some(key), Some(_)) => fail!("Stack {name} has no {key} flag output."),
+            _ => fail!("The uptime stack did not return its EC2 host and instance outputs."),
+        }
+    }
+
+    async fn recover(&self, job: &Job) -> Result<()> {
+        let (connection, _) = self.routes.of_job(job)?;
+        let stack = self.client(&connection, job, StackUnit::of(job)?)?;
+        let status = stack.describe().await?.map(|stack| stack.status);
+        let name = &stack.unit.stack_name;
+        if status.as_deref() != Some("CREATE_COMPLETE") {
+            fail!("Stack {name} is {}.", status.as_deref().unwrap_or("gone"));
+        }
+        let definition = StackDefinition::parse(&job.definition)?;
+        match (
+            missing_output(&definition, &stack.unit),
+            definition.flag_key(),
+        ) {
+            (None, _) => Ok(()),
+            (Some(key), Some(_)) => fail!("Stack {name} has no retained {key} flag output."),
+            _ => fail!("The uptime stack has no retained EC2 host and instance outputs."),
+        }
+    }
+
+    async fn stop(&self, job: &Job) -> Result<()> {
+        let (connection, _) = self.routes.of_job(job)?;
+        let mut stack = self.client(&connection, job, StackUnit::of(job)?)?;
+        let Some(found) = stack.describe().await? else {
+            return Ok(());
+        };
+        // The description was awaited; the seal is a new operator request.
+        self.routes.guard(&connection, job)()?;
+        if let Some(battle) = Self::battle(&connection, job)?
+            && let Err(error) = battle.seal(job).await
+        {
+            // Deletion still releases the guest, which is the stronger cleanup.
+            let message = format!(
+                "Simulator Battle seal for job {} failed: {error}",
+                job.job_id
+            );
+            stack.client.platform().log(&message);
+        }
+        let Some(stack_id) = found.id.filter(|id| !id.is_empty()) else {
+            fail!(
+                "Stack {} has no ID; refusing deletion.",
+                stack.unit.stack_name
+            )
+        };
+        stack.client.delete(&stack_id).await?;
+        stack.unit.stack_id = Some(stack_id);
+        stack.settle("DELETE_COMPLETE").await.map(drop)
+    }
+
+    async fn pause(&self, _job: &Job) -> Result<()> {
+        bail!(
+            409,
+            "A cloud environment cannot be paused. Tear it down instead."
+        )
+    }
+
+    async fn resume(&self, job: &Job) -> Result<()> {
+        self.recover(job).await
+    }
+
+    async fn view(&self, context: &Context) -> Result<Map<String, Value>> {
+        let options = DeploymentLogOptions {
+            limit: 100,
+            next_token: None,
+        };
+        let problems = context.event.problems.iter().map(|problem| {
+            let options = &options;
+            async move {
+                let mut view = self.problem_view(context, problem)?;
+                let log = match context.job(&problem.problem_id) {
+                    None => no_logs(),
+                    // Missing telemetry must not hide the problem or its score, and the cause may
+                    // contain credentials or resource data.
+                    Some(job) => self
+                        .deployment_logs(context, &job.job_id, options)
+                        .await
+                        .unwrap_or_else(
+                            |_| json!({ "cursor": "", "entries": [], "error": "unavailable" }),
+                        ),
+                };
+                view.insert("deployLog".into(), log);
+                Ok(Value::Object(view))
+            }
+        });
+        let problems: Result<Vec<Value>> = join_all(problems).await.into_iter().collect();
+        Ok(object!({ "problems": problems? }))
+    }
+
+    /// Scored against the flag output retained at deploy time; nothing is read from the stack.
+    async fn submit(&self, context: &Context, body: &Map<String, Value>) -> Result<EngineResult> {
+        let deployed = Deployed::of(context, &argument(body, "problemId"))?;
+        let Scoring::Flag {
+            points,
+            wrong_answer_penalty,
+            ..
+        } = &deployed.definition.scoring
+        else {
+            bail!(409, "not_flag_problem" => "This Battle scores through its registered endpoints.")
+        };
+        if deployed.events.iter().any(|event| event.is_solve()) {
+            return outcome(context, object!({ "kind": "already_scored" }), None);
+        }
+        let unit = deployed.job.unit.is_some();
+        let unit = unit.then(|| StackUnit::of(deployed.job)).transpose()?;
+        let expected = unit
+            .as_ref()
+            .and_then(|unit| unit.output(deployed.definition.flag_key()?))
+            .filter(|flag| !trim(flag).is_empty());
+        let Some(expected) = expected else {
+            bail!(409, "not_deployed" => "This team's stack has no flag output yet. Ask the organizer to redeploy it.")
+        };
+        let digest = |flag: &str| sha256_hex(trim(flag));
+        if same_digest(&digest(&argument(body, "flag")), &digest(expected)) {
+            let event = deployed.record("flag", points.0, Verdict::Ok);
+            let body = object!({ "kind": "ok", "scoreDelta": event.points });
+            return outcome(context, body, Some(event));
+        }
+        let event = deployed.deduct("flag-wrong", *wrong_answer_penalty, Verdict::Wrong);
+        let wrong = |event: &&&ScoreEvent| event.source == "flag-wrong";
+        let body = object!({
+            "kind": "wrong",
+            "scoreDelta": event.points,
+            "wrongCount": deployed.events.iter().filter(wrong).count() + 1,
+        });
+        outcome(context, body, Some(event))
+    }
+
+    async fn hint(
+        &self,
+        context: &Context,
+        problem_id: &str,
+        hint_id: &str,
+    ) -> Result<EngineResult> {
+        let deployed = Deployed::of(context, problem_id)?;
+        let Scoring::Flag { hints, .. } = &deployed.definition.scoring else {
+            bail!(404, "unknown_hint" => "This Battle has no hints.")
+        };
+        let Some(hint) = hints.iter().find(|hint| hint.id == hint_id) else {
+            bail!(404, "unknown_hint" => "This problem has no such hint.")
+        };
+        let body = |kind: &str, penalty: Num, at: &str| {
+            let mut body = object!({ "kind": kind, "content": hint.content });
+            insert_some(&mut body, "i18n", hint.i18n.clone());
+            body.insert("penaltyApplied".into(), penalty.into());
+            body.insert("revealedAt".into(), at.into());
+            body
+        };
+        if let Some(at) = revealed_at(&deployed.events, &hint.id) {
+            return outcome(context, body("already_revealed", Num(0.0), at), None);
+        }
+        let mut event = deployed.deduct("hint", hint.penalty, Verdict::Ok);
+        event.hint_id = Some(hint.id.clone());
+        let body = body("ok", hint.penalty, &event.occurred_at);
+        outcome(context, body, Some(event))
+    }
+
+    /// A stack has no page to proxy; participants open the Console with their own credentials.
+    fn surface(&self, job: &Job) -> Result<String> {
+        self.routes.of_job(job)?;
+        bail!(409, "console_unavailable" => "AWS console access is unavailable in simulator mode.")
+    }
+
+    fn disruption_adapter(&self) -> Option<Rc<dyn DisruptionAdapter>> {
+        let routes = Rc::clone(&self.routes);
+        let route = move |target: &DisruptionTarget| routes.disruptions(target);
+        Some(Rc::new(RoutedDisruptions(Rc::new(route))))
+    }
+
+    fn requires_guest_readiness(&self, job: &Job) -> Result<bool> {
+        let (connection, _) = self.routes.of_job(job)?;
+        Ok(Self::battle(&connection, job)?.is_some())
+    }
+
+    fn uptime_probe(&self, job: &Job) -> Result<Option<Rc<dyn Probe>>> {
+        let (connection, _) = self.routes.of_job(job)?;
+        let guard = self.routes.guard(&connection, job);
+        Ok(Self::battle(&connection, job)?.and_then(|battle| battle.probe(job, guard)))
+    }
+
+    async fn participant_aws_access(
+        &self,
+        kind: AwsAccessKind,
+        job: &Job,
+        assert_current: AssertCurrent,
+    ) -> Result<ParticipantAwsAccess> {
+        let (connection, team) = self.routes.of_job(job)?;
+        Self::supported(&connection, job)?;
+        let guard = self.routes.guard(&connection, job);
+        let access = Access {
+            kind,
+            job,
+            team: &team,
+            external_id: &connection.external_id,
+            sts: &connection.sts,
+            console: connection.console.as_ref(),
+            assert_current: Rc::new(move || {
+                assert_current()?;
+                guard()
+            }),
+        };
+        access.issue().await
+    }
+
+    async fn deployment_logs(
+        &self,
+        context: &Context,
+        job_id: &str,
+        options: &DeploymentLogOptions,
+    ) -> Result<Value> {
+        let foreign = || {
+            refuse_as(
+                403,
+                "This environment does not belong to your team.",
+                "unauthorized",
+            )
+        };
+        let job = context.jobs.iter().find(|job| job.job_id == job_id);
+        let own = |job: &&Job| {
+            job.team_id == context.team.team_id && job.event_id == context.event.event_id
+        };
+        let job = job.filter(own).ok_or_else(foreign)?;
+        let pinned = context.event.problem(&job.problem_id);
+        if pinned.is_none_or(|problem| problem.definition != job.definition) {
+            bail!(409, "not_ready" => "This environment changed.");
+        }
+        let (connection, _) = self.routes.of_job(job)?;
+        if !(1..=100).contains(&options.limit) {
+            bail!(400, "invalid_limit" => "Limit must be from 1 to 100.");
+        }
+        let invalid =
+            |_: Fault| refuse_as(400, "Invalid deployment log cursor.", "invalid_next_token");
+        let cursor = Cursor::parse(job_id, options.next_token.as_deref()).map_err(invalid)?;
+        if job.unit.is_none() {
+            return Ok(no_logs());
+        }
+        let unit = StackUnit::of(job)?;
+        let target = aws_target(&context.team)?;
+        if unit.account_id != target.account_id || unit.role_arn != deploy_role(target) {
+            return Err(foreign());
+        }
+        let Some(stack_id) = unit.stack_id.clone() else {
+            return Ok(no_logs());
+        };
+        // The stack's identity and ownership tag are verified before its events are requested.
+        let stack = self.client(&connection, job, unit)?;
+        if stack.describe().await?.is_none() {
+            return Ok(no_logs());
+        }
+        let token = cursor.page_token.as_deref();
+        let (mut events, following) = stack.client.events(&stack_id, token).await?;
+        events.retain(|event| event.stack_id.as_ref() == Some(&stack_id));
+        page(
+            job_id,
+            LogView::new(&events),
+            cursor,
+            options.limit,
+            following,
+        )
+        .map_err(invalid)
+    }
+}

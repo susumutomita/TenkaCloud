@@ -26,11 +26,12 @@ hyper = { workspace = true, features = ["client", "http1", "server"] }
 hyper-util = { workspace = true, features = ["tokio"] }
 regex.workspace = true
 rustix.workspace = true
-rustls.workspace = true
-rustls-native-certs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tenkacloud-cloud.workspace = true
 tenkacloud-core.workspace = true
+tenkacloud-files.workspace = true
+tenkacloud-https.workspace = true
 tenkacloud-sqlite.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "signal", "sync", "time"] }
 tokio-tungstenite.workspace = true

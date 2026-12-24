@@ -1,0 +1,326 @@
+//! Battles on the Simulator's guests: uptime scoring, disruptions and teardown.
+#![allow(clippy::unwrap_used, reason = "a failed expectation is a failed test")]
+
+mod support;
+
+use serde_json::{Value, json};
+use support::simulator::{COMMAND_ROLE, Simulator};
+use support::{Entrant, Stage, fault, platform, refusal, run};
+use tenkacloud_cloud::http::Response;
+use tenkacloud_core::engine::{ProbeOptions, RuntimeEngine};
+use tenkacloud_core::error::Result;
+use tenkacloud_core::js::sha256_hex;
+use tenkacloud_core::model::{Job, JobStatus};
+use tenkacloud_core::uptime::uptime_generation;
+
+const ID: &str = "hello-world-battle";
+const TEAMS: [&str; 2] = ["alpha", "beta"];
+
+fn output(job: &Job, key: &str) -> String {
+    let unit: Value = serde_json::from_str(job.unit.as_deref().unwrap()).unwrap();
+    unit["outputs"][key].as_str().unwrap().to_owned()
+}
+
+async fn register(stage: &Stage, team: &Entrant, server: &Job) -> Result<()> {
+    let host = output(server, "Ec2HostHint");
+    for (slot, url) in [
+        ("frontend", format!("http://{host}")),
+        ("api", format!("http://{host}:8080")),
+    ] {
+        let path = format!("/portal/me/problems/{ID}/endpoints/{slot}");
+        stage.post(team, &path, json!({ "url": url })).await?;
+    }
+    Ok(())
+}
+
+/// Marks the guest as having answered, as the first successful scoring pass does.
+fn ready(stage: &Stage, job: &Job) {
+    let (event, team) = (&job.event_id, &job.team_id);
+    let mut state = stage.store.uptime_state(event, team, ID).unwrap();
+    state.generation = Some(uptime_generation(job));
+    state.ready_at = Some(stage.platform.now.get());
+    stage
+        .store
+        .put_uptime_state(event, team, ID, &state)
+        .unwrap();
+}
+
+#[test]
+fn a_battle_is_offered_only_with_a_configured_runtime() {
+    run(async {
+        let offers = |stage: &Stage| {
+            let catalog = stage.engine.catalog();
+            catalog.iter().any(|problem| problem.problem_id == ID)
+        };
+        assert!(offers(&Stage::battle().await?));
+        assert!(!offers(&Stage::plain().await?));
+        // Protocol 2 requires an owned clock this host does not implement.
+        for (field, value) in [("configured", json!(false)), ("protocolVersion", json!(2))] {
+            let platform = platform();
+            let simulator = Simulator::with_battle(platform.clone());
+            simulator.battle.borrow_mut().as_mut().unwrap()[field] = value;
+            assert!(!offers(&Stage::start(simulator, platform).await?));
+        }
+        // A failed check is an error, never a Simulator without Battles.
+        let platform = platform();
+        let simulator = Simulator::with_battle(platform.clone());
+        simulator.on(|call| {
+            let failed = call.operation == "availability";
+            async move { failed.then(|| Ok(Response::new(500, "secret detail"))) }
+        });
+        let message = fault(Stage::start(simulator, platform).await);
+        assert_eq!(
+            message,
+            "Simulator Battle availability check failed (HTTP 500)."
+        );
+        Ok(())
+    });
+}
+
+#[test]
+fn a_registered_server_scores_every_minute_through_its_own_guest() {
+    run(async {
+        let stage = Stage::battle().await?;
+        let (_, teams) = stage.play(&[ID], &TEAMS).await?;
+        let alpha = &teams[0];
+        let job = stage.job(alpha, ID);
+        // Nothing scores before both addresses are registered.
+        stage.host.uptime_tick().await?;
+        assert!(stage.simulator.take().is_empty());
+
+        register(&stage, alpha, &job).await?;
+        for _ in 0..2 {
+            stage.advance(60_000);
+            stage.host.uptime_tick().await?;
+        }
+        assert_eq!(stage.team(alpha).score.0, 200.0);
+        let calls = stage.simulator.take();
+        let resolved: Vec<_> = calls
+            .iter()
+            .filter(|call| call.operation == "resolve")
+            .collect();
+        assert!(!resolved.is_empty());
+        for call in resolved {
+            let owner = &call.body["owner"];
+            assert_eq!(owner["jobId"], job.job_id);
+            assert_eq!(owner["teamId"], job.team_id);
+            assert_eq!(owner["instanceId"], output(&job, "InstanceId"));
+            assert_eq!(owner["unitHash"], sha256_hex(job.unit.as_deref().unwrap()));
+        }
+        let started = calls
+            .iter()
+            .find(|call| call.operation.ends_with("/start"))
+            .unwrap();
+        assert_eq!(started.body["deadline"]["domain"], "fixture-clock");
+
+        stage.simulator.probe_status.set(503);
+        stage.advance(60_000);
+        stage.host.uptime_tick().await?;
+        assert_eq!(stage.team(alpha).score.0, 100.0);
+
+        // A Simulator that cannot answer is not a team's outage: that minute is not scored.
+        stage.simulator.fail("probes/frontend/start");
+        stage.advance(60_000);
+        stage.host.uptime_tick().await?;
+        assert_eq!(stage.team(alpha).score.0, 100.0);
+        assert!(
+            stage
+                .platform
+                .log
+                .borrow()
+                .iter()
+                .any(|line| line.starts_with("Uptime tick for"))
+        );
+        stage.simulator.heal();
+        assert_eq!(stage.team(&teams[1]).score.0, 0.0);
+        Ok(())
+    });
+}
+
+#[test]
+fn a_probe_answers_only_for_its_own_server() {
+    run(async {
+        let stage = Stage::battle().await?;
+        let (_, teams) = stage.play(&[ID], &TEAMS).await?;
+        let [own, other] = [&teams[0], &teams[1]].map(|team| stage.job(team, ID));
+        let probe = stage.engine.uptime_probe(&own)?.unwrap();
+        let hosts = [output(&own, "Ec2HostHint"), output(&other, "Ec2HostHint")];
+        let refused = [
+            format!("http://{}/", hosts[1]),
+            format!("https://{}/", hosts[0]),
+            format!("http://{}:8080/", hosts[0]),
+            format!("http://{}/healthz", hosts[0]),
+            format!("http://user@{}/", hosts[0]),
+            "http://127.0.0.1/".to_owned(),
+        ];
+        for url in refused {
+            let result = probe.probe(&url, ProbeOptions::default()).await;
+            assert!(!result.ok && result.fault.is_none(), "{url}");
+        }
+        assert!(stage.simulator.take().is_empty());
+        for url in [
+            format!("http://{}/", hosts[0]),
+            format!("http://{}:8080/healthz", hosts[0]),
+        ] {
+            assert!(probe.probe(&url, ProbeOptions::default()).await.ok, "{url}");
+        }
+        assert!(stage.engine.requires_guest_readiness(&own)?);
+        let paused = Job {
+            status: JobStatus::Deleting,
+            ..own
+        };
+        assert!(stage.engine.uptime_probe(&paused)?.is_none());
+        Ok(())
+    });
+}
+
+#[test]
+fn teams_sharing_an_account_see_and_open_only_their_own_server() {
+    run(async {
+        let stage = Stage::battle().await?;
+        let (_, teams) = stage.play(&[ID], &TEAMS).await?;
+        let jobs = [&teams[0], &teams[1]].map(|team| stage.job(team, ID));
+        let console = |job: &Job| format!("/portal/me/console-signin-url?jobId={}", job.job_id);
+        for (own, other) in [(0, 1), (1, 0)] {
+            let foreign = stage.get(&teams[own], &console(&jobs[other])).await;
+            assert_eq!(refusal(foreign).0, (403, "unauthorized".into()));
+            assert!(stage.simulator.take().is_empty());
+            stage.get(&teams[own], &console(&jobs[own])).await?;
+            let calls = stage.simulator.take();
+            let handoff = calls.last().unwrap();
+            assert_eq!(handoff.body["InstanceId"], output(&jobs[own], "InstanceId"));
+            let path = format!("/portal/me/problems/{ID}/endpoints");
+            let endpoints = stage.get(&teams[own], &path).await?["endpoints"].clone();
+            let host = output(&jobs[own], "Ec2HostHint");
+            assert_eq!(endpoints[0]["scoringTarget"], format!("http://{host}"));
+            assert_eq!(endpoints[1]["scoringTarget"], format!("http://{host}:8080"));
+            // Showing the address registers nothing.
+            assert_eq!(endpoints[0].get("effectiveUrl"), None);
+        }
+        let view = stage.get(&teams[0], "/portal/me").await?;
+        let access = &view["problems"][0]["accessCapabilities"];
+        assert_eq!(*access, json!(["console", "cli-credentials"]));
+        let flag = json!({ "problemId": ID, "flag": "TC{guess}" });
+        let refused = stage.post(&teams[0], "/portal/me/submit-flag", flag).await;
+        assert_eq!(refusal(refused).0.0, 409);
+        Ok(())
+    });
+}
+
+#[test]
+fn teardown_seals_the_teams_own_guest_before_deleting_its_stack() {
+    run(async {
+        for sealable in [true, false] {
+            let stage = Stage::battle().await?;
+            let (event, teams) = stage.play(&[ID], &TEAMS).await?;
+            let job = stage.job(&teams[0], ID);
+            if !sealable {
+                stage.simulator.on(|call| {
+                    let failed = call.operation == "seal";
+                    async move { failed.then(|| Ok(Response::new(500, ""))) }
+                });
+            }
+            let path = format!("/events/{event}/deployments/{}", job.job_id);
+            stage.admin("DELETE", &path, Value::Null).await?;
+            stage.host.drain().await?;
+            let calls = stage.simulator.take();
+            let at = |operation: &str| calls.iter().position(|call| call.operation == operation);
+            assert!(at("seal").unwrap() < at("DeleteStack").unwrap());
+            let sealed = calls.iter().filter(|call| call.operation == "seal");
+            let owners: Vec<_> = sealed
+                .map(|call| call.body["owner"]["jobId"].clone())
+                .collect();
+            assert_eq!(owners, [json!(job.job_id)]);
+            // Deletion releases the guest even when the seal was refused.
+            assert_eq!(stage.job(&teams[0], ID).status, JobStatus::Deleted);
+            assert_eq!(stage.job(&teams[1], ID).status, JobStatus::Complete);
+            let logged = stage
+                .platform
+                .log
+                .borrow()
+                .iter()
+                .any(|line| line.contains("seal for job"));
+            assert_eq!(logged, !sealable);
+        }
+        Ok(())
+    });
+}
+
+async fn fire(stage: &Stage, event: &str, team: &Entrant, request: &str) -> Result<()> {
+    let body = json!({
+        "disruptionId": "frontend-down", "problemId": ID, "scope": "team",
+        "targetTeamIds": [team.team_id], "requestId": request,
+    });
+    stage
+        .admin("POST", &format!("/events/{event}/disruptions/fire"), body)
+        .await?;
+    Ok(())
+}
+
+async fn audit(stage: &Stage, event: &str) -> Value {
+    let path = format!("/events/{event}/disruptions/audit");
+    stage.admin("GET", &path, Value::Null).await.unwrap().body
+}
+
+#[test]
+fn a_disruption_runs_and_reverts_with_the_command_role_only() {
+    run(async {
+        let stage = Stage::battle().await?;
+        let (event, teams) = stage.play(&[ID], &TEAMS).await?;
+        let job = stage.job(&teams[0], ID);
+        ready(&stage, &job);
+        // The answer to the first submission is lost; the command itself was accepted.
+        let simulator = std::rc::Rc::downgrade(&stage.simulator);
+        stage.simulator.on(move |call| {
+            let first = simulator.upgrade().unwrap().commands.borrow().is_empty();
+            let lost = first && call.operation == "SendCommand";
+            async move { lost.then(|| Err(tenkacloud_core::error::Fault::internal("timeout"))) }
+        });
+        fire(&stage, &event, &teams[0], "request-0001").await?;
+        stage.host.disruption_tick().await?;
+        assert!(stage.simulator.commands.borrow().is_empty());
+        stage.simulator.heal();
+        fire(&stage, &event, &teams[1], "request-0002")
+            .await
+            .unwrap_err();
+        ready(&stage, &stage.job(&teams[1], ID));
+        fire(&stage, &event, &teams[1], "request-0003").await?;
+        stage.host.disruption_tick().await?;
+        stage.host.disruption_tick().await?;
+        let sent = stage.simulator.commands.borrow().clone();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            sent[0]["InstanceIds"],
+            json!([output(&stage.job(&teams[1], ID), "InstanceId")])
+        );
+        assert_eq!(
+            sent[0]["Parameters"]["commands"],
+            json!(["systemctl stop nginx || true"])
+        );
+
+        stage.advance(10 * 60_000);
+        for _ in 0..3 {
+            stage.host.disruption_tick().await?;
+        }
+        let commands = stage.simulator.commands.borrow().clone();
+        let started = json!(["systemctl start nginx || true"]);
+        assert!(
+            commands
+                .iter()
+                .any(|command| command["Parameters"]["commands"] == started)
+        );
+        let sessions = stage.simulator.made("AssumeRole");
+        assert!(
+            sessions
+                .iter()
+                .all(|call| call.field("RoleArn") == COMMAND_ROLE)
+        );
+        assert!(
+            audit(&stage, &event)
+                .await
+                .to_string()
+                .contains("revert_command_completed")
+        );
+        Ok(())
+    });
+}

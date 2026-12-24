@@ -23,11 +23,11 @@ use tenkacloud_core::store::HostStore;
 use tenkacloud_sqlite::LocalDatabase;
 use tokio::sync::watch;
 
-use crate::files::{has_database_state, io_fault, prepare_database, private_directory};
 use crate::http::transport::{Reply, Request, Server, bind, handler, json_reply, reply};
 use crate::http::upstream::fetch;
 use crate::platform::LocalPlatform;
 use crate::server::LocalHost;
+use tenkacloud_files::{has_database_state, io_fault, prepare_database, private_directory};
 
 const SESSION_FILE: &str = "local-session.json";
 const DATABASE_FILE: &str = "hosting.sqlite";
