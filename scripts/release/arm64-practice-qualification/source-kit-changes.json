@@ -1,0 +1,56 @@
+{
+  "simulator": {
+    "commit": "973896b36a80c047bd3c44669c37824b53f008e0",
+    "tree": "4c5b8ec46574e9ca0ba3a04e5034c84f536d65b6",
+    "goSumSha256": "1aa8824f493a10b4b527cc631bda500fc69e6a2048da64eae1677bcb80e93668"
+  },
+  "notices": {
+    "TenkaCloudSimulator-CONSOLE-NOTICES.txt": {
+      "bytes": 102179,
+      "sha256": "f4d58be3cd8b77ef176a0916b54a5d57f4e803187b3e0c7ff7e7a46d0e2a2fb0"
+    },
+    "TenkaCloudSimulator-GO-NOTICES.txt": {
+      "bytes": 89871,
+      "sha256": "65b6cf254baf8be554b7869bce72a05567e116426e362257d5dc707c51ffd3ab"
+    },
+    "TenkaCloudSimulator-GOOGLE-DISCOVERY-NOTICES.txt": {
+      "bytes": 12211,
+      "sha256": "090d788d27933abbd66f11a66b15c54aecfd3b52c1dc5adbfc399b74e8334053"
+    },
+    "TenkaCloudSimulator-SCALAR-BUNDLED-NOTICES.txt": {
+      "bytes": 308093,
+      "sha256": "3efa44ec64d5f33d21e66a40991f8d42596b48f34ae96f1eddd8541d17d5d8b1"
+    }
+  },
+  "addedGoModules": {
+    "github.com/cedar-policy/cedar-go@v1.9.4": {
+      "bytes": 8903854,
+      "zipSha256": "8971f1b999f041e409e4040a22f7b26e7dabdb9d06d74a80d16849a076ac074c",
+      "h1": "h1:bNt3ecaB4LIp8mah4Gq15WaIimggjxqC6p+FFqsFWvs=",
+      "sourceUrl": "https://proxy.golang.org/github.com/cedar-policy/cedar-go/@v/v1.9.4.zip",
+      "declaredLicenseCount": 2,
+      "declaredLicensePaths": [
+        "github.com/cedar-policy/cedar-go@v1.9.4/LICENSE",
+        "github.com/cedar-policy/cedar-go@v1.9.4/NOTICE"
+      ]
+    },
+    "github.com/go-json-experiment/json@v1.27.2": {
+      "bytes": 862262,
+      "zipSha256": "14e441d5794214d9d633775dde4bd9c1f4a8480f0e5e90ef2a9a626319ba2c04",
+      "h1": "h1:rZIyqYh+Qq+nEa+Y5iwohr8h7G/MfLJqu2CD4/ZONqM=",
+      "sourceUrl": "https://proxy.golang.org/github.com/go-json-experiment/json/@v/v1.27.2.zip",
+      "declaredLicenseCount": 1,
+      "declaredLicensePaths": ["github.com/go-json-experiment/json@v1.27.2/LICENSE"]
+    }
+  },
+  "bundleDigests": {
+    "embedded-console.css": "eb2efac8937c486027947c828880e728d551e7a8a01692d095ed5d0c9a9914ab",
+    "embedded-console.css.LEGAL.txt": "7c38f7faf3e922a9e33c11431219abeed74143cab1a7a6482a603890e902bf82",
+    "embedded-console.js": "7c55f497e57402044d2177de3d461197486b7b9cd94b917851229f2f466fb76c",
+    "embedded-console.js.LEGAL.txt": "14a90f8294b138d228ef0a64656ee4a7e6db34977710e599cc426e71ee3f09af"
+  },
+  "payload": {
+    "bytes": 0,
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

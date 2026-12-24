@@ -30,7 +30,7 @@ test("guest proof fails closed on a different aws executable with no /opt CLI", 
 
   // Assert the command shape from the journal without executing source text.
   const checks = ['test "$(command -v aws)" = /usr/bin/aws', 'test ! -e /opt/tenka-cli'];
-  const journey = await readFile(new URL("./browser-flow.mjs", import.meta.url), "utf8");
+  const journey = await readFile(new URL("./journey.mjs", import.meta.url), "utf8");
   assert.ok(journey.includes(checks.map((line) => "   '" + line + "',").join("\n")));
   const shell = `set -eu
 test() {
@@ -53,11 +53,21 @@ test() {
   assert.equal(proof.stdout, "");
 });
 
-test("the isolated runner receives every module of the browser journey", async () => {
-  const journey = await readFile(new URL("./browser-flow.mjs", import.meta.url), "utf8");
-  const local = [...journey.matchAll(/from "\.\/([a-z-]+)\.mjs"/g)].map((match) => match[1]);
-  const copied = /cp "\$scripts"\/\{([a-z,-]+)\}\.mjs/.exec(await readFile(new URL("./browser.sh", import.meta.url), "utf8"));
-  assert.deepEqual(copied[1].split(",").sort(), ["browser-flow", ...local].sort());
+test("each isolated runner receives every module of the browser journey", async () => {
+  const modules = async (url) => {
+    const source = await readFile(url, "utf8");
+    const local = [...source.matchAll(/from "(\.\/[a-z-]+\.mjs)"/g)].map((match) => new URL(match[1], import.meta.url));
+    return [url, ...(await Promise.all(local.map(modules))).flat()];
+  };
+  for (const [entry, runner] of [
+    ["./browser-flow.mjs", "./browser.sh"],
+    ["../arm64-practice-qualification/play.mjs", "../arm64-practice-qualification/play.sh"],
+  ]) {
+    const needed = (await modules(new URL(entry, import.meta.url))).map((url) => url.pathname.split("/").at(-1).slice(0, -4));
+    const copied = /cp "\$scripts"\/\{([a-z,-]+)\}\.mjs/.exec(await readFile(new URL(runner, import.meta.url), "utf8"));
+    assert.deepEqual([...copied[1].split(","), entry.split("/").at(-1).slice(0, -4)].filter((name, i, all) => all.indexOf(name) === i).sort(),
+      [...new Set(needed)].sort());
+  }
 });
 
 test("CLI writes fail when S3, IAM or Lambda refuses or ignores the ordinary command", async (t) => {

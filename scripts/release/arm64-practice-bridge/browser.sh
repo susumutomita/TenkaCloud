@@ -79,7 +79,7 @@ JS
   # No downloaded or staged file supplies executable Pages function code.
   git --no-replace-objects archive HEAD -- functions examples/keep-it-cold/practice wrangler.toml |
     tar --extract --file - --directory "$work/worker" --no-same-owner --no-same-permissions
-  cp "$scripts"/{browser-flow,https-proxy,participant-cli,routed-proof}.mjs "$tools/"
+  cp "$scripts"/{browser-flow,https-proxy,journey,participant-cli,routed-proof}.mjs "$tools/"
   exit 0
 fi
 
@@ -88,22 +88,7 @@ fi
 # alone is not substituted for this kernel check.
 [[ "$(ip -o link show | wc -l)" -eq 1 && "$(ip -o link show | cut -d: -f2 | tr -d ' ')" == lo ]]
 tls="$work/ephemeral-tls"
-mkdir -m 700 "$tls"
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=ARM64 candidate ephemeral issuer' \
-  -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
-  -keyout "$tls/issuer-key.pem" -out "$tls/issuer.pem" >"$tls/openssl.log" 2>&1
-openssl req -new -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' -keyout "$tls/server-key.pem" -out "$tls/server.csr" \
-  >>"$tls/openssl.log" 2>&1
-printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'extendedKeyUsage=serverAuth' 'subjectAltName=IP:127.0.0.1' >"$tls/server.ext"
-openssl x509 -req -in "$tls/server.csr" -CA "$tls/issuer.pem" -CAkey "$tls/issuer-key.pem" -CAcreateserial -days 1 \
-  -sha256 -extfile "$tls/server.ext" -out "$tls/server.pem" >>"$tls/openssl.log" 2>&1
-openssl verify -CAfile "$tls/issuer.pem" -verify_ip 127.0.0.1 "$tls/server.pem" >/dev/null
-rm -- "$tls/issuer-key.pem"
-for db in "$HOME/.pki/nssdb" "$XDG_DATA_HOME/pki/nssdb"; do
-  mkdir -p "$db"
-  certutil -N --empty-password -d "sql:$db"
-  certutil -A -d "sql:$db" -n candidate-proof -t 'C,,' -i "$tls/issuer.pem"
-done
+bash "$scripts/loopback-tls.sh" "$tls"
 
 ( cd "$work/worker"; exec node "$tools/node_modules/wrangler/bin/wrangler.js" \
     pages dev "$work/site" --ip 127.0.0.1 --port 8789 --persist-to "$work/workerd-state" ) >"$work/workerd.log" 2>&1 &
