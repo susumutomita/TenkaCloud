@@ -19,8 +19,8 @@ const (
 	lambdaCollection  = "/2015-03-31/functions"
 	lambdaConfigPath  = lambdaCollection + "/" + practiceFunction + "/configuration"
 	lambdaSourcePath  = "/_simulator/v1/lambda/" + practiceFunction + "/source"
-	lambdaStarterSHA  = "a5570f9b06ae555dfe04db90f8be8a77864df0d617e99d41c54edc3b7e8f63ad"
-	lambdaRepairSHA   = "16fcc6f3089022121402df6b77ef4e7058c5b22ee19c50797dfb65d0ecfa811a"
+	lambdaStarterSHA  = "7c7a202cd1ffa256a106e1f3d5e856c60d65575d2af3d456f5dc221273bde40f"
+	lambdaRepairSHA   = "2d19df10b61fc00a0174a172fa8db6a4a71a56b1b069ee0572b1c7545d0df13e"
 )
 
 var lambdaRevision = regexp.MustCompile(`^[0-9a-f]{32}$`)

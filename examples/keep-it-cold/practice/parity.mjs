@@ -210,6 +210,14 @@ export function practiceVerdict({ current, proof, defense }) {
   };
   return {
     progress,
+    revision: current?.RevisionId ?? null,
+    // Which part of the running code behaves as specified, and whether the
+    // kitchen is open. Null where nothing could be observed.
+    detail: {
+      telemetry: known.app ? proof.telemetryForwarded === true : null,
+      inventory: known.app ? proof.inventorySearch === true : null,
+      open: known.app ? proof.readyForKitchenService === true : null,
+    },
     target: current?.Setpoint === "4" || current?.Setpoint === "70" ? Number(current.Setpoint) : null,
     sample,
   };

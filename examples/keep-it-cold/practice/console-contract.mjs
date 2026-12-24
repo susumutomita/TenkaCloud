@@ -1,5 +1,6 @@
 export const functionName = "keep-it-cold-controller";
 export const practiceBucket = "tc-keep-it-cold-defense-browser-retained";
+export const lookupEventsTarget = "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.LookupEvents";
 const storagePath = `/${practiceBucket}?publicAccessBlock`;
 const blockFlags = ["BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"];
 const functions = "/2015-03-31/functions";
@@ -10,6 +11,10 @@ const maxSourceBytes = 16 * 1024;
 const maxBodyBytes = 6 * maxSourceBytes + 1024;
 const utf8Bytes = (text) => new TextEncoder().encode(text).length;
 
+const logStreams = new Map([
+  ["app.log", "log-app"], ["aws-changes.log", "log-changes"], ["cloudtrail-events.log", "log-trail"],
+]);
+
 const reads = new Map([
   [functions, "list"],
   [configuration, "configuration"],
@@ -17,6 +22,7 @@ const reads = new Map([
   ["/practice/recovery-snapshot", "recovery-snapshot"],
   ["/practice/device-setpoint", "device-setpoint"],
   ["/practice/defense-readback", "defense-readback"],
+  ["/practice/evidence-snapshot", "evidence-snapshot"],
   ["/practice/s3/buckets", "s3-list"],
   [`/${practiceBucket}?list-type=2`, "s3-objects"],
   [storagePath, "s3-read"],
@@ -27,13 +33,36 @@ const reads = new Map([
 export function consoleOperation(path, { method = "GET", body, headers } = {}, say = (ja) => ja) {
   const read = reads.get(path);
   if (method === "GET" && body === undefined && read) return { kind: read };
-  if (method === "POST" && path === "/") return new Headers(headers).get("X-Simulator-Service") === "iam" ? iamAccessOperation(headers, body) : readLogOperation(headers, body);
+  if (method === "POST" && path === "/") return awsOperation(headers, body);
   if (method === "PUT" && path === source) return sourceReplacement(body, say);
   if (method === "PUT" && path === storagePath &&
       new Headers(headers).get("Content-Type") === "application/xml") {
     return { kind: "s3-write", block: storageSettings(body) };
   }
   throw new TypeError(say("この操作は冷蔵庫の実践モードでは利用できません。", "This operation is not available in practice mode."));
+}
+
+function awsOperation(headers, body) {
+  switch (new Headers(headers).get("X-Simulator-Service")) {
+    case "iam": return iamAccessOperation(headers, body);
+    case "cloudtrail": return lookupEventsOperation(headers, body);
+    default: return readLogOperation(headers, body);
+  }
+}
+
+// The event history has one fixed read of this exercise's own trail. There is no
+// lookup filter, cursor or write to pass on.
+function lookupEventsOperation(headers, body) {
+  const h = new Headers(headers);
+  if (
+    body !== "{}" ||
+    h.get("X-Simulator-Region") !== "ap-northeast-1" ||
+    h.get("Content-Type") !== "application/x-amz-json-1.1" ||
+    h.get("X-Amz-Target") !== lookupEventsTarget
+  ) {
+    throw new TypeError("Invalid CloudTrail request.");
+  }
+  return { kind: "trail-events" };
 }
 
 // The code itself is not judged here. Only the format decides whether it is saved.
@@ -106,8 +135,7 @@ function logReadKind(target, data, fields) {
     data.limit === 100 &&
     data.startFromHead === false
   ) {
-    if (data.logStreamName === "app.log") return "log-app";
-    if (data.logStreamName === "aws-changes.log") return "log-changes";
+    return logStreams.get(data.logStreamName);
   }
   return undefined;
 }

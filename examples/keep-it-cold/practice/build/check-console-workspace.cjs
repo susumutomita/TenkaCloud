@@ -75,6 +75,12 @@ test("real Simulator Home, Lambda, CloudWatch Logs, S3 permissions, and IAM key 
 	const epoch = [];
 	const group = "/tenkacloud/keep-it-cold";
     let events = [{timestamp:1,ingestionTime:1,message:"70 C."}];
+    let trailReply = () => new Response("", {status:503});
+    const trailEvent = (id, EventName, ip) => ({
+        EventId:id, EventName, EventTime:1764558000, EventSource:"lambda.amazonaws.com", Username:"test-owner",
+        AccessKeyId:"SIMK0000000000000001", Resources:[{ResourceName:"test-function"}],
+        CloudTrailEvent:JSON.stringify({eventName:EventName,sourceIPAddress:ip,awsRegion:"ap-northeast-1"}),
+    });
     let settle;
     const bucket = "tc-keep-it-cold-defense-browser-retained";
     let settings = Object.fromEntries(["BlockPublicAcls","IgnorePublicAcls","BlockPublicPolicy","RestrictPublicBuckets"].map(key=>[key,false]));
@@ -136,6 +142,11 @@ test("real Simulator Home, Lambda, CloudWatch Logs, S3 permissions, and IAM key 
                     if (kind==="log-groups") return Response.json({logGroups:[{logGroupName:group,logGroupClass:"STANDARD",storedBytes:50}]});
                     if (kind==="log-streams") return Response.json({logStreams:[{logStreamName:"app.log"},{logStreamName:"aws-changes.log"}]});
                     if (kind==="log-app") return Response.json({events});
+                    if (kind==="trail-events") {
+                        const reply = trailReply();
+                        if (!reply.ok) throw new Error("test read failure");
+                        return reply;
+                    }
                     assert.fail("Unexpected Logs request");
                 });
             }
@@ -173,7 +184,7 @@ test("real Simulator Home, Lambda, CloudWatch Logs, S3 permissions, and IAM key 
 			() => home()?.querySelector("h1")?.textContent === "コンソールのホーム",
 			"Canonical Home heading not found",
 		);
-		assert.deepEqual(homeResources().sort(), ["CloudWatch", "IAM", "Lambda", "S3"]);
+		assert.deepEqual(homeResources().sort(), ["CloudTrail", "CloudWatch", "IAM", "Lambda", "S3"]);
 		assert.match(home().textContent, /実クラウドのリソース接続なし/);
 		assert.equal(home().querySelector('[href="/_simulator/docs/"]'), null);
 		assert.equal(lambda(), null);
@@ -191,9 +202,9 @@ test("real Simulator Home, Lambda, CloudWatch Logs, S3 permissions, and IAM key 
 		const menuItems = [
 			...document.querySelectorAll("#cloud-service-catalog [role=menuitem]"),
 		];
-		assert.equal(menuItems.length, 5);
+		assert.equal(menuItems.length, 6);
 		const labels=menuItems.map(item=>item.getAttribute("aria-label"));
-    assert.ok(labels.includes("CloudWatch") && labels.includes("S3") && labels.includes("IAM"));
+    assert.ok(labels.includes("CloudWatch") && labels.includes("CloudTrail") && labels.includes("S3") && labels.includes("IAM"));
     click(window, menuItems.find(item=>item.getAttribute("aria-label")==="Lambda"));
 		await eventually(
 			() => epoch.length === 1,
@@ -295,6 +306,32 @@ test("real Simulator Home, Lambda, CloudWatch Logs, S3 permissions, and IAM key 
         await eventually(()=>row(key) && button(row(key),"有効化"),"Saved target key was not read back");
         assert.ok(button(row(otherKey),"無効化"),"Unrelated key must stay active");
         assert.deepEqual(iamRequests.map(op=>op.kind),["iam-list-users","iam-list-keys","iam-update-key","iam-list-keys"]);
+        click(window,iam().querySelector('[href="#/home"]'));
+        await eventually(()=>!home().hidden,"Home did not reopen after IAM");
+        const beforeTrail = epoch.length;
+        click(window,serviceLink("CloudTrail"));
+        const trail = () => document.querySelector("[data-practice-view=cloudtrail]");
+        const refreshTrail = () => click(window,trail().querySelector('button[aria-label="イベント履歴を更新"]'));
+        await eventually(()=>trail()?.textContent.includes("test read failure"),"trail failure not shown");
+        assert.match(trail().textContent,/イベントが無いという意味ではありません/);
+        assert.match(trail().textContent,/まだ読み込めていません/);
+        assert.doesNotMatch(trail().textContent,/0件/);
+        assert.match(trail().textContent,/データイベント/);
+        trailReply = () => Response.json({Events:[trailEvent("e2","PutParameter","203.0.113.77"),trailEvent("e1","UpdateFunctionCode20150331v2","203.0.113.77")],NextToken:"older"});
+        refreshTrail();
+        await eventually(()=>button(trail(),"PutParameter"),"trail events missing after refresh");
+        assert.match(trail().textContent,/2025-12-01T03:00:00Z/);
+        assert.match(trail().textContent,/これより古いイベントがあります/);
+        assert.doesNotMatch(trail().textContent,/読み込めませんでした/);
+        click(window,button(trail(),"PutParameter"));
+        await eventually(()=>trail().textContent.includes("203.0.113.77"),"event detail missing");
+        assert.match(trail().textContent,/SIMK0000000000000001/);
+        click(window,trail().querySelector('[href="#/cloudtrail"]'));
+        await eventually(()=>button(trail(),"UpdateFunctionCode20150331v2"),"event list did not reopen");
+        trailReply = () => Response.json({Events:[]});
+        refreshTrail();
+        await eventually(()=>trail().textContent.includes("管理イベントの記録は0件です"),"empty history not distinct");
+        assert.equal(epoch.length,beforeTrail+3);
         assert.equal(document.documentElement.lang, "ja");
         const reference = document.querySelector('a[href="/keep-it-cold/api-reference.html#ja"]');
         assert.ok(reference, "embedded API reference must not link to the local server route");

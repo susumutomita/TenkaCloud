@@ -193,7 +193,8 @@ test("an unavailable Lambda does not hide confirmed S3 and IAM repairs", async (
     async () => { throw new Error("Runtime not responding"); },
   );
   assert.deepEqual(practiceVerdict(observation), {
-    target: 4, sample: undefined,
+    revision: "r1", target: 4, sample: undefined,
+    detail: { telemetry: null, inventory: null, open: null },
     progress: { app: null, storage: true, permissions: true, kitchen: null, service: null },
   });
 });

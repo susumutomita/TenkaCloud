@@ -1,0 +1,10 @@
+--- a/src/console-home.jsx
++++ b/src/console-home.jsx
+@@ -24 +24 @@
+-  cloudtrail: {category:'management', color:'pink', icon:'logs', en:'Browse trails in their home Region', ja:'ホームリージョンの証跡を確認'},
++  cloudtrail: {category:'management', color:'pink', icon:'logs', en:'Look up recorded management events', ja:'記録された管理イベントを調べる'},
+--- a/src/console-navigation.mjs
++++ b/src/console-navigation.mjs
+@@ -332 +332 @@
+-  if (provider==='aws' && (!search||trailAlias) && cloudTrailTrailsAvailable(capabilities,browser.authenticationRequired,region,browser.principal,browser.origin)) {
++  if (provider==='aws' && (!search||trailAlias) && (capabilities?.eventHistory === true || cloudTrailTrailsAvailable(capabilities,browser.authenticationRequired,region,browser.principal,browser.origin))) {

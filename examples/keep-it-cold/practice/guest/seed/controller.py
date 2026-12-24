@@ -35,8 +35,8 @@ def search_inventory(event):
         return {"ok": False, "status": "invalid-inventory-search"}
 
     query = None
-    # 在庫検索を復旧するには次の行の # を外す。検索語は SQL と別に渡す。
-    # Uncomment the next line to restore inventory search. Bind the input separately from SQL.
+    # この版では、検索語を SQL と別に渡す次の行が無効になっている。
+    # In this version the next line, which passes the search term separately from SQL, is disabled.
     # query = ("SELECT name, quantity FROM stock WHERE name = ?", (name,))
     if query is None:
         return {"ok": False, "status": "inventory-query-disabled"}

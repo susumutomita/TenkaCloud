@@ -25,6 +25,13 @@ func (b *publicAccessBlock) complete() bool {
 		b.BlockPublicPolicy != nil && b.RestrictPublicBuckets != nil
 }
 
+func (b *publicAccessBlock) values() map[string]bool {
+	return map[string]bool{
+		"BlockPublicAcls": *b.BlockPublicAcls, "IgnorePublicAcls": *b.IgnorePublicAcls,
+		"BlockPublicPolicy": *b.BlockPublicPolicy, "RestrictPublicBuckets": *b.RestrictPublicBuckets,
+	}
+}
+
 func (b *publicAccessBlock) allBlocked() bool {
 	return b.complete() && *b.BlockPublicAcls && *b.IgnorePublicAcls &&
 		*b.BlockPublicPolicy && *b.RestrictPublicBuckets
@@ -91,7 +98,7 @@ func performStorage(o operation, client *http.Client, token, method, path string
 		if o.Block.allBlocked() {
 			action = "protect-storage"
 		}
-		if err := (exerciselogs.Log{Client: client, Token: token}).Record(action); err != nil {
+		if err := (exerciselogs.Log{Client: client, Token: token}).Record(exerciselogs.Change{Action: action, Block: o.Block.values()}); err != nil {
 			_, _ = os.Stderr.WriteString("S3 settings saved; exercise log delivery failed.\n")
 		}
 		return response.StatusCode, []byte("null"), nil

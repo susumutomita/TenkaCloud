@@ -12,10 +12,10 @@ import (
 	"time"
 )
 
-// ConsolePolicyResources returns exactly the group and two streams read by the participant console.
+// ConsolePolicyResources returns exactly the group and the streams read by the participant console.
 func ConsolePolicyResources(region string) (string, []string) {
 	arn := "arn:aws:logs:" + region + ":000000000000:log-group:" + group
-	return arn, []string{arn + ":log-stream:" + app, arn + ":log-stream:" + changes}
+	return arn, []string{arn + ":log-stream:" + app, arn + ":log-stream:" + changes, arn + ":log-stream:" + trail}
 }
 
 const (
@@ -24,6 +24,18 @@ const (
 	app         = "app.log"
 	changes     = "aws-changes.log"
 	maxResponse = 120 << 10
+	maxEvents   = 100
+	// LookupEvents returns at most 50 events at once. Records are also ten times
+	// longer than log lines, so this keeps every read within the response limit.
+	maxRecords = 50
+)
+
+// The application log and the trail describe the same incident, so they share
+// one timeline. All of it is over before the exercise starts.
+const (
+	replacedBefore    = 95 * time.Second
+	heatedBefore      = 80 * time.Second
+	maintenanceBefore = 30 * time.Second
 )
 
 type Log struct {
@@ -31,9 +43,17 @@ type Log struct {
 	Token             string
 	Region            string
 	ReadableGuestLogs bool
+	directory         string // Tests only. Empty means the fixed guest directory.
 }
 
 var errLogs = errors.New("exercise logs unavailable")
+
+func (l Log) region() string {
+	if l.Region == "" {
+		return "ap-northeast-1"
+	}
+	return l.Region
+}
 
 func (l Log) call(action string, input any) ([]byte, error) {
 	data, err := json.Marshal(input)
@@ -47,11 +67,7 @@ func (l Log) call(action string, input any) ([]byte, error) {
 	if l.Token != "" {
 		req.Header.Set("X-Simulator-Token", l.Token)
 	}
-	region := l.Region
-	if region == "" {
-		region = "ap-northeast-1"
-	}
-	req.Header.Set("X-Simulator-Region", region)
+	req.Header.Set("X-Simulator-Region", l.region())
 	req.Header.Set("X-Simulator-Service", "logs")
 	req.Header.Set("X-Amz-Target", "Logs_20140328."+action)
 	req.Header.Set("Content-Type", "application/x-amz-json-1.1")
@@ -67,48 +83,86 @@ func (l Log) call(action string, input any) ([]byte, error) {
 	return body, nil
 }
 
+type entry struct {
+	at   time.Time
+	line string
+}
+
 // Initialize only after the native fixture has been written. Each terminal log
-// and its CloudWatch stream get the very same application or change record.
-func (l Log) Initialize() error {
+// and its CloudWatch stream get the very same records. They state what
+// happened; what to do about it is for the player to decide.
+func (l Log) Initialize(seed Seed) error {
 	_, err := l.call("CreateLogGroup", map[string]string{"logGroupName": group})
 	if err != nil {
 		return err
 	}
-	for _, stream := range []string{app, changes} {
+	for _, stream := range []string{app, changes, trail} {
 		if _, err = l.call("CreateLogStream", map[string]string{"logGroupName": group, "logStreamName": stream}); err != nil {
 			return err
 		}
 	}
-	if err = l.write(app, true, "[training] setpoint changed to 70 C.", "[training] Inventory search disabled after a recorded SQL injection incident. Compare app/index.py with the deployed source in the Lambda console."); err != nil {
+	now := time.Now()
+	before := func(d time.Duration, line string) entry { return entry{now.Add(-d), line} }
+	const normal = "[app] kitchen notice sent. Inventory search OK."
+	if err = l.write(app, true,
+		before(10*time.Minute, normal),
+		before(5*time.Minute, normal),
+		before(replacedBefore-3*time.Second, "[app] Inventory search failed: inventory-query-disabled."),
+		before(heatedBefore, "[training] setpoint changed to 70 C."),
+		before(heatedBefore-5*time.Second, "[app] kitchen notice failed: setpoint-outside-service-range."),
+	); err != nil {
 		return err
 	}
-	return l.write(changes, true, "[training] S3 incident-report.txt identifies the affected IAM key.", "[training] Check the bucket settings and the matching key status.")
-}
-
-func (l Log) Record(action string) error {
-	switch action {
-	case "cool":
-		return l.write(app, false, "[SSM] setpoint changed to 4 C.")
-	case "protect-storage":
-		return l.write(changes, false, "[S3] Public access block enabled.")
-	case "s3-settings-saved":
-		return l.write(changes, false, "[S3] Bucket public access block settings saved.")
-	case "key-status-saved":
-		return l.write(changes, false, "[IAM] Access key status updated.")
-	case "reopen":
-		return l.write(changes, false, "[SSM] Mode changed to kitchen-service.")
-	case "replace-source":
-		return l.write(changes, false, "[Lambda] keep-it-cold-controller source updated.")
+	if err = l.write(changes, true,
+		before(47*time.Minute, "[S3] Bucket public access block settings saved."),
+		before(46*time.Minute, "[S3] incident-report.txt saved to the bucket."),
+		before(replacedBefore, "[Lambda] keep-it-cold-controller source updated."),
+		before(maintenanceBefore, "[SSM] Mode changed to maintenance."),
+	); err != nil {
+		return err
 	}
-	return errLogs
+	return l.writeTrail(true, startingEvents(seed, now)...)
 }
 
-func (l Log) write(stream string, start bool, lines ...string) error {
-	events := make([]map[string]any, 0, len(lines))
+// Change is one saved defensive action. Identifiers and settings only: it never
+// carries source code, shell text or signing material.
+type Change struct {
+	Action   string
+	KeyID    string
+	Status   string
+	Revision string
+	Block    map[string]bool
+}
+
+func (l Log) Record(change Change) error {
+	stream, line := changes, ""
+	switch change.Action {
+	case "cool":
+		stream, line = app, "[SSM] setpoint changed to 4 C."
+	case "protect-storage":
+		line = "[S3] Public access block enabled."
+	case "s3-settings-saved":
+		line = "[S3] Bucket public access block settings saved."
+	case "key-status-saved":
+		line = "[IAM] Access key status updated."
+	case "reopen":
+		line = "[SSM] Mode changed to kitchen-service."
+	case "replace-source":
+		line = "[Lambda] keep-it-cold-controller source updated."
+	default:
+		return errLogs
+	}
+	now := time.Now()
+	event, _ := change.event(now)
+	return errors.Join(l.write(stream, false, entry{now, line}), l.writeTrail(false, event))
+}
+
+func (l Log) write(stream string, start bool, entries ...entry) error {
+	events := make([]map[string]any, 0, len(entries))
 	var text bytes.Buffer
-	for _, line := range lines {
-		events = append(events, map[string]any{"timestamp": time.Now().UnixMilli(), "message": line})
-		text.WriteString(line + "\n")
+	for _, e := range entries {
+		events = append(events, map[string]any{"timestamp": e.at.UnixMilli(), "message": e.line})
+		text.WriteString(e.line + "\n")
 	}
 	data, err := l.call("PutLogEvents", map[string]any{"logGroupName": group, "logStreamName": stream, "logEvents": events})
 	var response map[string]json.RawMessage
@@ -120,6 +174,9 @@ func (l Log) write(stream string, start bool, lines ...string) error {
 		// These streams hold fixed scenario messages, not credentials or code.
 		// The simulator owns the directory; the player is a reader only.
 		path, mode = "/var/lib/tenka-fridge-logs", 0644
+	}
+	if l.directory != "" {
+		path = l.directory
 	}
 	dir, err := os.OpenRoot(path)
 	if err != nil {
@@ -180,32 +237,46 @@ func (l Log) Read(kind string) ([]byte, error) {
 		}
 		found := []stream{}
 		for _, item := range page.Streams {
-			if item.Name == app || item.Name == changes {
+			if item.Name == app || item.Name == changes || item.Name == trail {
 				found = append(found, item)
 			}
 		}
 		if len(found) > 0 {
 			return json.Marshal(map[string]any{"logStreams": found})
 		}
-	case "log-app", "log-changes":
-		stream := app
-		if kind == "log-changes" {
-			stream = changes
-		}
-		data, err := l.call("GetLogEvents", map[string]any{"logGroupName": group, "logStreamName": stream, "limit": 100, "startFromHead": false})
+	case "log-app", "log-changes", "log-trail":
+		stream := map[string]string{"log-app": app, "log-changes": changes, "log-trail": trail}[kind]
+		events, err := l.lines(stream)
 		if err != nil {
 			return nil, err
 		}
-		var page struct {
-			Events []struct {
-				Timestamp int64  `json:"timestamp"`
-				Ingestion int64  `json:"ingestionTime"`
-				Message   string `json:"message"`
-			} `json:"events"`
-		}
-		if json.Unmarshal(data, &page) == nil && page.Events != nil && len(page.Events) <= 100 {
-			return json.Marshal(page)
-		}
+		return json.Marshal(map[string]any{"events": events})
+	case "trail-events":
+		return l.Events()
 	}
 	return nil, errLogs
+}
+
+type logEvent struct {
+	Timestamp int64  `json:"timestamp"`
+	Ingestion int64  `json:"ingestionTime"`
+	Message   string `json:"message"`
+}
+
+func (l Log) lines(stream string) ([]logEvent, error) {
+	limit := maxEvents
+	if stream == trail {
+		limit = maxRecords
+	}
+	data, err := l.call("GetLogEvents", map[string]any{"logGroupName": group, "logStreamName": stream, "limit": limit, "startFromHead": false})
+	if err != nil {
+		return nil, err
+	}
+	var page struct {
+		Events []logEvent `json:"events"`
+	}
+	if json.Unmarshal(data, &page) != nil || page.Events == nil || len(page.Events) > limit {
+		return nil, errLogs
+	}
+	return page.Events, nil
 }

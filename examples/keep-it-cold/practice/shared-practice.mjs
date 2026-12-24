@@ -1,7 +1,7 @@
 import { V86 } from "./libv86.mjs";
 import * as consoleUI from "./console-ui.js";
 import { consoleRequest, withPracticeInvocation } from "./console-mailbox.mjs";
-import { functionName } from "./console-contract.mjs";
+import { consoleOperation, functionName } from "./console-contract.mjs";
 import { mountPracticeTools } from "./shared-mounts.mjs";
 import { createRecoveryRunner, practiceVerdict, readVerifiedRecovery } from "./parity.mjs";
 import { attachSerialDisplay, mountSerialTerminal } from "./serial-display.mjs";
@@ -27,10 +27,8 @@ case "\${1-}" in
   *) usage;;
 esac
 `,
-  "app.log":"[training] setpoint changed to 70 C.\n[training] Inventory search disabled after a recorded SQL injection incident. Compare app/index.py with the deployed source in the Lambda console.\n",
-  "aws-changes.log":"[training] S3 incident-report.txt identifies the affected IAM key. Check the bucket settings and the matching key status.\n",
 };
-const boot="ip link set lo up; mkdir -p /tmp/fridge/logs /tmp/fridge/bin /tmp/fridge/app; for f in simulator guest-health guest-seed console-op; do cp /mnt/$f /tmp/$f && chmod 700 /tmp/$f || exit; done; cp /mnt/fridge /tmp/fridge/bin/fridge && chmod 700 /tmp/fridge/bin/fridge && cp /mnt/app.log /mnt/aws-changes.log /tmp/fridge/logs/ && cp /mnt/starter-controller.py /tmp/fridge/app/index.py && chmod 444 /tmp/fridge/app/index.py || exit; printf '\\n%s\\n' PRACTICE_ASSETS_COPIED; export PATH=/tmp/fridge/bin:$PATH TERM=xterm; GOMAXPROCS=1 GOMEMLIMIT=350MiB /tmp/simulator -listen 127.0.0.1:4566 -token-file /tmp/keep-token >/tmp/sim.log 2>&1 & practice_pid=$!; practice_ready=no; for i in $(seq 1 100); do if ! kill -0 \"$practice_pid\" 2>/dev/null; then printf '\\n%s\\n' PRACTICE_SIM_EXITED; break; fi; if [ -s /tmp/keep-token ] && /tmp/guest-health >/tmp/health.log; then printf '\\n%s\\n' PRACTICE_SIM_RESPONDED; if /tmp/guest-seed; then /tmp/console-op --mailbox & cd /tmp/fridge; practice_ready=yes; printf '\\n%s\\n' PRACTICE_TOOLS_READY; else printf '\\n%s\\n' PRACTICE_SEED_FAILED; fi; break; fi; if [ $((i % 5)) -eq 0 ]; then if [ -s /tmp/health.log ]; then tail -n 3 /tmp/health.log; else echo 'guest health: waiting for token file'; fi; printf '\\n%s\\n' PRACTICE_SIM_WAIT; fi; sleep 3; done; if [ \"$practice_ready\" = no ]; then printf '\\n%s\\n' PRACTICE_START_FAILED; fi\n";
+const boot="ip link set lo up; mkdir -p /tmp/fridge/logs /tmp/fridge/bin /tmp/fridge/app; for f in simulator guest-health guest-seed console-op; do cp /mnt/$f /tmp/$f && chmod 700 /tmp/$f || exit; done; cp /mnt/fridge /tmp/fridge/bin/fridge && chmod 700 /tmp/fridge/bin/fridge && cp /mnt/starter-controller.py /tmp/fridge/app/index.py && chmod 444 /tmp/fridge/app/index.py || exit; printf '\\n%s\\n' PRACTICE_ASSETS_COPIED; export PATH=/tmp/fridge/bin:$PATH TERM=xterm; GOMAXPROCS=1 GOMEMLIMIT=350MiB /tmp/simulator -listen 127.0.0.1:4566 -token-file /tmp/keep-token >/tmp/sim.log 2>&1 & practice_pid=$!; practice_ready=no; for i in $(seq 1 100); do if ! kill -0 \"$practice_pid\" 2>/dev/null; then printf '\\n%s\\n' PRACTICE_SIM_EXITED; break; fi; if [ -s /tmp/keep-token ] && /tmp/guest-health >/tmp/health.log; then printf '\\n%s\\n' PRACTICE_SIM_RESPONDED; if /tmp/guest-seed; then /tmp/console-op --mailbox & cd /tmp/fridge; practice_ready=yes; printf '\\n%s\\n' PRACTICE_TOOLS_READY; else printf '\\n%s\\n' PRACTICE_SEED_FAILED; fi; break; fi; if [ $((i % 5)) -eq 0 ]; then if [ -s /tmp/health.log ]; then tail -n 3 /tmp/health.log; else echo 'guest health: waiting for token file'; fi; printf '\\n%s\\n' PRACTICE_SIM_WAIT; fi; sleep 3; done; if [ \"$practice_ready\" = no ]; then printf '\\n%s\\n' PRACTICE_START_FAILED; fi\n";
 function marker(vm,suffix,ms,{failed="",progress=()=>undefined,say=(ja)=>ja}={}) {
   let tail="";
   return new Promise((resolve,reject)=>{
@@ -53,7 +51,7 @@ async function bytes(name,r){
     const data=new Uint8Array(await r.arrayBuffer());
     if(name==="starter-controller.py") {
       const sha=new Uint8Array(await crypto.subtle.digest("SHA-256",data));
-      if(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")!=="a5570f9b06ae555dfe04db90f8be8a77864df0d617e99d41c54edc3b7e8f63ad")throw Error("Controller snapshot hash");
+      if(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")!=="7c7a202cd1ffa256a106e1f3d5e856c60d65575d2af3d456f5dc221273bde40f")throw Error("Controller snapshot hash");
     }
     return data;
   }
@@ -63,7 +61,12 @@ async function bytes(name,r){
   if(Array.from(sha,b=>b.toString(16).padStart(2,"0")).join("")!=="61fc932fdbbcdad988556d350fb6561d84202a337b281f415066e139c8f8f74c")throw Error("Simulator hash");
   return data;
 }
-export async function startSharedPractice(document,onVerify,onStartupProgress = () => undefined) {
+// What the player has looked at or saved, by kind. It never says whether a change was right.
+const activities=new Map([
+  ["log-app","logs-read"],["log-trail","trail-read"],["trail-events","trail-read"],
+  ["s3-write","storage-saved"],["iam-update-key","key-saved"],
+]);
+export async function startSharedPractice(document,onVerify,onStartupProgress = () => undefined,onActivity = () => undefined) {
   const say=(ja,en)=>document.documentElement.lang==="en"?en:ja;
   const mounts=mountPracticeTools(document,say);
   const landing=mounts.terminal.parentElement;
@@ -138,8 +141,14 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
     queue=reply.then(()=>undefined,()=>undefined);
     return reply;
   };
+  const consoleSource=async(path,options)=>{
+    const response=await request(path,options);
+    const activity=activities.get(consoleOperation(path,options,say).kind);
+    if(activity)onActivity(activity);
+    return response;
+  };
   const runHandler = createRecoveryRunner();
-  const consoleInvoke = withPracticeInvocation(request, runHandler, functionName, say);
+  const consoleInvoke = withPracticeInvocation(consoleSource, runHandler, functionName, say);
   const verifyButton=document.createElement("button");
   verifyButton.id="verifyPractice";
   verifyButton.type="button";
@@ -161,29 +170,15 @@ export async function startSharedPractice(document,onVerify,onStartupProgress = 
   const read=async()=>await(await request("/practice/recovery-snapshot")).json();
   return {
     readSetpoint:async()=>await(await request("/practice/device-setpoint")).json(),
+    // A read-only copy of the current state and logs, for the case memo and the debrief.
+    readEvidence:async()=>await(await request("/practice/evidence-snapshot")).json(),
     focusTerminal:terminal.focus,
-    openConsole(){if(!closeConsole)closeConsole=mountConsole(mounts.consoleRoot,vm,()=>{status.textContent=say("この画面では演習用Lambdaを操作できます。", "This console shows the simulated Lambda and CloudWatch services.");},consoleInvoke);},
+    openConsole(){if(!closeConsole)closeConsole=mountConsole(mounts.consoleRoot,vm,()=>{status.textContent=say("この演習では、CloudWatch・CloudTrail・Lambda・S3・IAMを使えます。", "This exercise provides CloudWatch, CloudTrail, Lambda, S3 and IAM.");},consoleInvoke);},
     async verify(){
       const observation = await readVerifiedRecovery(
         read, async()=>await(await request("/practice/defense-readback")).json(), runHandler
       );
-      const verdict=practiceVerdict(observation);
-      const { progress }=verdict;
-      let message=say("復旧を確認しました。営業を再開できます。", "Recovery verified. The restaurant can reopen.");
-      if (progress.storage===false) message=say("S3のパブリックアクセスブロックを確認してください。", "Check S3 Block Public Access.");
-      else if (progress.permissions===false) message=say("調査記録のアクセスキーがIAMで無効になっているか確認してください。", "Check that the access key identified in the incident report is inactive in IAM.");
-      else if (progress.app===false && observation.proof?.telemetryForwarded) message=say("在庫検索がまだ復旧していません。Lambdaの在庫検索を確認してください。", "Inventory search is still down. Check the Lambda inventory query.");
-      else if (progress.app===false) message=say("Lambdaが仕様どおりに計測を扱っていません。Lambdaのテストで確認してください。", "Lambda does not handle readings as specified. Check it in the Lambda test.");
-      else if (progress.kitchen===false) message=say("厨房に計測が届いていません。設定温度を確認してください。", "The kitchen has not received a reading. Check the temperature setting.");
-      else if (progress.service===null) {
-        const status=(value)=>value===null?say("未確認","Not verified"):say("完了","Done");
-        message=say(
-          `復旧確認：Lambda ${status(progress.app)}、S3 ${status(progress.storage)}、IAM ${status(progress.permissions)}`,
-          `Recovery: Lambda ${status(progress.app)}, S3 ${status(progress.storage)}, IAM ${status(progress.permissions)}`,
-        );
-      }
-      else if (!progress.service) message=say("冷却と防御の設定は確認できました。ターミナルで fridge reopen を実行し、復旧を確認してください。", "Cooling and defenses are verified. Run fridge reopen in the terminal, then verify again.");
-      return { ...verdict, message };
+      return practiceVerdict(observation);
     },
     async stop(){
       terminal.stop();

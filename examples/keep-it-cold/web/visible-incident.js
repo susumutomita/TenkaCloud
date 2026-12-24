@@ -12,6 +12,14 @@ export function visibleIncident(state, practiceMode) {
   return "cloud";
 }
 
+// The advanced exercise has no scripted recurrence. Name only what was read back:
+// the live setting, and that the player has seen changes on the AWS side.
+export function practiceIncident(state, awsSeen) {
+  if (state.phase !== "running") return null;
+  if (state.target !== 4) return "practice-hot";
+  return awsSeen ? "practice-aws" : "practice-cooled";
+}
+
 // Only game events that actually reached the fridge can interrupt play.
 export function incidentNotice(previous, next, action) {
   if (!next.twoRounds || next.practice || next.phase !== "running") return null;

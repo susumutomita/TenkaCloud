@@ -267,3 +267,70 @@ body:has(#openingStory[open]) #reopenStory { visibility: hidden; }
 .hack-alert header::before { content:""; position:absolute; z-index:-1; inset:.06rem -.15rem; background:#a71936; transform:skewY(-3deg); border-radius:6px; }
 .hack-alert[data-kind=cloud] header::before { background:#28121c; box-shadow:0 2px 0 #f8b349; }
 .hack-alert header strong { flex:0 0 1.65rem; }
+
+/* Advanced exercise: the choice of mode, guidance, recovery result, memo and debrief. */
+.practice-choice-note { margin: .6rem 0 .4rem; font-size: .85rem; line-height: 1.5; color: var(--muted); }
+body[data-play-mode=practice] #startStory { margin-inline-end: .35rem; }
+#startWithoutHints { min-height: 44px; margin: .4rem 0; }
+.beginner-incident[data-scene=practice-hot] { background: #fff0ef; border-color: #ad3b3e; color: #641923; }
+.beginner-incident[data-scene=practice-aws] { background: #fdf5e6; border-color: #a06a12; color: #4c3205; }
+[data-scene=practice-hot] #incidentFridge { color: #fff; background: #641923; }
+[data-scene=practice-aws] #incidentAws { color: #fff; background: #4c3205; }
+.hack-alert, .practice-hint { max-block-size: calc(100dvh - 2rem); overflow-y: auto; }
+.practice-hint { inline-size: min(32rem, calc(100vw - 2rem)); box-sizing: border-box; border: 2px solid var(--cyan); border-radius: 12px; background: var(--panel); color: var(--fg); padding: 1.1rem; }
+.practice-hint::backdrop { background: #071525a8; }
+.practice-hint h2 { margin: .1rem 0 .8rem; font-size: clamp(1.1rem, 4.6vw, 1.35rem); line-height: 1.35; }
+.practice-hint p { line-height: 1.55; }
+.practice-hint form { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.practice-hint #practiceHintClose { margin-inline-start: auto; }
+.practice-hint button, .practice-desk button { min-height: 44px; }
+.practice-guide { border-top: 1px solid #d9a5ae; margin-top: .8rem; padding-top: .7rem; }
+.practice-guide[hidden] { display: none; }
+.practice-guide h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.practice-guide-rows { display: grid; gap: .55rem; margin: 0 0 .8rem; }
+.practice-guide-rows dt { font-weight: 700; font-size: .85rem; }
+.practice-guide-rows dd { margin: -.4rem 0 0; line-height: 1.5; }
+
+.practice-desk { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .6rem; margin: .6rem 0; }
+.practice-desk[hidden], .practice-desk [hidden] { display: none; }
+.case-memo { flex: 1 1 18rem; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); padding: 0 .85rem; }
+.case-memo > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.case-memo > summary::before { content: "▸"; margin-inline-end: .45rem; }
+.case-memo[open] > summary::before { content: "▾"; }
+.case-memo[open] { padding-bottom: .85rem; }
+.case-memo label { display: grid; gap: .2rem; min-width: 0; margin-bottom: .6rem; font-size: .88rem; }
+.case-memo-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0 .75rem; }
+.case-memo :is(input, textarea, select) { box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #8c959f; border-radius: 6px; background: var(--panel); color: var(--fg); padding: .45rem .55rem; font: inherit; font-size: 1rem; }
+.case-memo fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 .75rem; border: 1px solid var(--line); border-radius: 6px; margin: 0 0 .6rem; padding: .6rem .75rem 0; min-width: 0; }
+.case-memo legend { font-size: .88rem; font-weight: 700; padding-inline: .3rem; }
+.case-memo-note { margin: 0 0 .6rem; font-size: .84rem; line-height: 1.5; color: var(--muted); }
+.case-memo-status { margin: .4rem 0; font-size: .88rem; }
+.case-memo-status:empty { margin: 0; }
+.case-snapshot { border-top: 1px solid var(--line); padding-block: .4rem; }
+.case-snapshot summary { cursor: pointer; padding-block: .35rem; }
+.case-snapshot dl { display: grid; gap: .15rem .75rem; margin: 0; font-size: .85rem; }
+.case-snapshot dt { font-weight: 700; margin-top: .35rem; }
+.case-snapshot dd { margin: 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); }
+.case-snapshot pre { max-height: 14rem; margin: 0; padding: .5rem; overflow: auto; white-space: pre; background: var(--surface-subtle); }
+
+/* The verdict and its rows sit on the dark kitchen panel, so they bring their own surface. */
+.practice-recovery-actions:not([hidden]) { margin: .5rem .5rem 0; border-radius: 8px; background: var(--panel); color: var(--fg); }
+.practice-recovery-actions [role=status] { margin: .6rem 0 0; font-weight: 700; line-height: 1.5; }
+.practice-recovery-rows { margin: 0 .5rem .6rem; padding: 0 .75rem .75rem; border-radius: 0 0 8px 8px; background: var(--panel); color: var(--fg); }
+.practice-recovery-actions:has(+ .practice-recovery-rows:not([hidden])) { border-end-start-radius: 0; border-end-end-radius: 0; }
+.practice-recovery-rows[hidden] { display: none; }
+.practice-recovery-rows > p { margin: 0 0 .4rem; font-size: .84rem; color: var(--muted); }
+.practice-recovery-rows h3 { margin: .7rem 0 .3rem; font-size: .92rem; color: var(--fg); }
+.practice-recovery-rows ul, .practice-claims { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.practice-recovery-rows li, .practice-claims li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .6rem; border: 1px solid var(--line); border-inline-start: 4px solid #6e7781; border-radius: 6px; background: var(--panel); padding: .5rem .65rem; font-size: .88rem; line-height: 1.45; }
+.practice-recovery-rows li > :not(strong, .recovery-state), .practice-claims li > :not(strong, .recovery-state) { grid-column: 1 / -1; }
+.recovery-state { font-weight: 700; white-space: nowrap; color: #57606a; }
+li[data-state=done] { border-inline-start-color: #1a7f37 !important; }
+li[data-state=done] .recovery-state { color: #116329; }
+li[data-state=open] { border-inline-start-color: #a1243d !important; }
+li[data-state=open] .recovery-state { color: var(--red); }
+.practice-claims small { color: var(--muted); font-size: .84rem; }
+.practice-claims .claim-warning { margin: 0; color: var(--red); font-weight: 700; }
+#practiceDebrief .investigation-timeline { padding: 0; }
+#practiceDebrief h4 { margin: 1rem 0 .4rem; }
+#practiceDebrief a { color: #0754ae; }

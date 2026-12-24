@@ -68,7 +68,9 @@ func performIAMAccess(client *http.Client, token string, q url.Values) (int, []b
 		return code, nil, err
 	}
 	if code == http.StatusOK && q.Get("Action") == "UpdateAccessKey" {
-		if err := (exerciselogs.Log{Client: client, Token: token}).Record("key-status-saved"); err != nil {
+		if err := (exerciselogs.Log{Client: client, Token: token}).Record(exerciselogs.Change{
+			Action: "key-status-saved", KeyID: q.Get("AccessKeyId"), Status: q.Get("Status"),
+		}); err != nil {
 			_, _ = os.Stderr.WriteString("IAM status saved; exercise log delivery failed.\n")
 		}
 	}

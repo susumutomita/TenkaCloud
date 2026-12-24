@@ -7,7 +7,7 @@ const reads = new Map([
   [root + "/" + name + "/configuration", "lambda-configuration"],
   [sourcePath, "lambda-source"],
 ]);
-const repairHash = "16fcc6f3089022121402df6b77ef4e7058c5b22ee19c50797dfb65d0ecfa811a";
+const repairHash = "2d19df10b61fc00a0174a172fa8db6a4a71a56b1b069ee0572b1c7545d0df13e";
 const allowedHeaders = new Set(["content-type", "x-simulator-region", "x-simulator-service", "x-simulator-principal"]);
 
 // The pinned stock inline editor sends JSON.stringify({Source, RevisionId}).

@@ -50,12 +50,12 @@ func operationRequest(o operation) (string, string, []byte, error) {
 		return "", "", nil, errOperation
 	}
 	switch o.Kind {
-	case "log-groups", "log-streams", "log-app", "log-changes":
+	case "log-groups", "log-streams", "log-app", "log-changes", "log-trail", "trail-events":
 		if o.Revision != "" || o.Source != "" {
 			return "", "", nil, errOperation
 		}
 		return http.MethodPost, "/", nil, nil
-	case "list", "configuration", "source", "recovery-snapshot", "device-setpoint", "defense-readback":
+	case "list", "configuration", "source", "recovery-snapshot", "device-setpoint", "defense-readback", "evidence-snapshot":
 		if o.Revision != "" || o.Source != "" {
 			return "", "", nil, errOperation
 		}
@@ -139,6 +139,12 @@ func perform(o operation, client *http.Client, token string) (int, []byte, error
 		}
 		return defenseReadback(client, token)
 	}
+	if o.Kind == "evidence-snapshot" {
+		if _, _, _, err := operationRequest(o); err != nil {
+			return 400, nil, err
+		}
+		return evidenceSnapshot(client, token, "")
+	}
 	if o.Kind == "device-setpoint" {
 		if _, _, _, err := operationRequest(o); err != nil {
 			return 400, nil, err
@@ -185,7 +191,11 @@ func perform(o operation, client *http.Client, token string) (int, []byte, error
 		}
 	}
 	if o.Kind == "replace-source" && res.StatusCode == 200 {
-		if err := (exerciselogs.Log{Client: client, Token: token}).Record(o.Kind); err != nil {
+		var saved struct{ RevisionId string }
+		// A trail without the revision is still true, so keep the event.
+		_ = json.Unmarshal(data, &saved)
+		change := exerciselogs.Change{Action: o.Kind, Revision: saved.RevisionId}
+		if err := (exerciselogs.Log{Client: client, Token: token}).Record(change); err != nil {
 			// The deployed revision has already changed. A retry would be misleading.
 			_, _ = os.Stderr.WriteString("Lambda saved; exercise log delivery failed.\n")
 		}
@@ -249,13 +259,23 @@ func main() {
 		// refuses every mutating operation and does not take a URL or token.
 		kind := os.Args[2]
 		switch kind {
-		case "device-setpoint", "recovery-snapshot", "defense-readback":
+		case "device-setpoint", "recovery-snapshot", "defense-readback", "evidence-snapshot":
 		default:
 			os.Exit(2)
 		}
 		token := func() (string, error) {
 			auth, err := os.ReadFile("/home/simhost/server-token")
 			return strings.TrimSpace(string(auth)), err
+		}
+		if kind == "evidence-snapshot" {
+			// Its logs live in the ARM64 edition's Region.
+			auth, err := token()
+			if err != nil {
+				os.Exit(2)
+			}
+			status, body, _ := evidenceSnapshot(client, auth, exerciselogs.ARM64Region)
+			_ = json.NewEncoder(os.Stdout).Encode(reply{status, body})
+			return
 		}
 		operation, err := json.Marshal(operation{Kind: kind})
 		if err != nil {

@@ -53,8 +53,6 @@ try {
     "console-op":bytes(await local("console-op-386")),
     "starter-controller.py":bytes(starter),
     "fridge":bytes(Buffer.from(shellSource)),
-    "app.log":bytes(Buffer.from("Defensive measurement recovery exercise.\n")),
-    "aws-changes.log":bytes(Buffer.from("Check isolated S3 and IAM settings.\n")),
   })) await vm.create_file("/"+name,data);
   const front=await local("shared-practice.mjs");
   const boot=JSON.parse(/^const boot=(".*");$/m.exec(front.toString())[1]);
@@ -80,7 +78,7 @@ try {
   const groups=await cw("DescribeLogGroups",{limit:50});
   assert.deepEqual(groups.logGroups.map(g=>g.logGroupName),[group]);
   const streams=await cw("DescribeLogStreams",{logGroupName:group,limit:50});
-  assert.deepEqual(streams.logStreams.map(s=>s.logStreamName),["app.log","aws-changes.log"]);
+  assert.deepEqual(streams.logStreams.map(s=>s.logStreamName),["app.log","aws-changes.log","cloudtrail-events.log"]);
   const logs=async(name)=>{
     const {events}=await cw("GetLogEvents",{logGroupName:group,logStreamName:name,startFromHead:false,limit:100});
     assert.ok(events.every(e=>Number.isFinite(e.timestamp)&&Number.isFinite(e.ingestionTime)));
@@ -92,8 +90,21 @@ try {
   const app=await logs("app.log");
   assert.ok(app.some(line=>line.includes("70 C.")));
   assert.ok(!app.some(line=>line.includes("4 C.")));
-  assert.equal((await logs("aws-changes.log")).length,2);
+  const before=(await logs("aws-changes.log")).length;
+  assert.equal(before,4);
   console.log("PASS: scoped CloudWatch Logs group, streams and starting events match terminal files");
+  const history=async()=>(await request("/",{method:"POST",headers:{
+    "X-Simulator-Service":"cloudtrail","X-Simulator-Region":"ap-northeast-1",
+    "X-Amz-Target":"com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.LookupEvents","Content-Type":"application/x-amz-json-1.1",
+  },body:"{}"})).json();
+  const recorded=(await history()).Events;
+  assert.deepEqual(recorded.map(e=>[e.EventName,e.Username]),[
+    ["PutParameter","tc-keep-it-cold-operations"],["PutParameter","tc-keep-it-cold-operations"],
+    ["UpdateFunctionCode20150331v2","tc-keep-it-cold-operations"],
+    ["PutBucketPublicAccessBlock","kitchen-release"],["UpdateFunctionCode20150331v2","kitchen-release"],
+  ]);
+  assert.deepEqual((await logs("cloudtrail-events.log")).toReversed(),recorded.map(e=>e.CloudTrailEvent));
+  console.log("PASS: the event history, its CloudWatch stream and the terminal file hold the same five starting records");
   const path="/_simulator/v1/lambda/keep-it-cold-controller/source";
   const source=await read(path);
   assert.equal(source.Source,starter.toString());
@@ -247,8 +258,22 @@ def handler(event, context):
   console.log("PASS: S3 evidence matches the IAM key; closing S3 or deactivating a different key does not pass");
   await shell("fridge reopen");
   const changes=await logs("aws-changes.log");
-  assert.deepEqual(changes.slice(2).map(line=>line.split(" ")[0]),[...Array(6).fill("[Lambda]"),"[S3]","[S3]","[IAM]","[IAM]","[SSM]"]);
+  assert.deepEqual(changes.slice(before).map(line=>line.split(" ")[0]),[...Array(6).fill("[Lambda]"),"[S3]","[S3]","[IAM]","[IAM]","[SSM]"]);
   console.log("PASS: CloudWatch Logs and terminal share Lambda save, S3/IAM changes and reopen events");
+  const mine=(await history()).Events.filter(e=>e.Username==="practice-session").toReversed();
+  assert.deepEqual(mine.map(e=>e.EventName),["PutParameter",...Array(6).fill("UpdateFunctionCode20150331v2"),
+    "PutBucketPublicAccessBlock","PutBucketPublicAccessBlock","UpdateAccessKey","UpdateAccessKey","PutParameter"]);
+  assert.equal(JSON.parse(mine.at(-2).CloudTrailEvent).requestParameters.accessKeyId,key);
+  const copy=await read("/practice/evidence-snapshot");
+  assert.equal(copy.reportedKeyId,key);
+  assert.deepEqual([copy.setpoint,copy.mode],["4","kitchen-service"]);
+  assert.ok(Object.values(copy.publicAccessBlock).every(Boolean));
+  assert.ok(copy.accessKeys.length===2 && copy.accessKeys.every(({status})=>status==="Inactive"));
+  assert.equal(copy.trail.Events.length,recorded.length+mine.length);
+  assert.equal(copy.changes.events.length,changes.length);
+  assert.ok(copy.app.events.some(({message})=>message.includes("setpoint changed to 70 C.")));
+  assert.equal(copy.revision,(await read("/practice/recovery-snapshot")).RevisionId);
+  console.log("PASS: the event history gained only the player's own changes, and the evidence copy matches the live state");
   const final=await read("/practice/recovery-snapshot");
   const defense=await read("/practice/defense-readback");
   const {progress}=practiceVerdict({current:final,proof:await assessRecoveryHandler(final,run),defense});

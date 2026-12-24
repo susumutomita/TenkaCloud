@@ -42,7 +42,7 @@ test("the participant pipe accepts only named log reads and keeps signed-out rep
         const value = JSON.parse(new TextDecoder().decode(data));
         assert.deepEqual(Object.keys(value), ["action"]);
         actions.push(value.action);
-        const packet = value.action === "log-app"
+        const packet = value.action === "log-app" || value.action === "log-trail"
           ? { ok: true, logs: { events: [{ timestamp: 123, message: "A reading was received." }] } }
           : { ok: false };
         reply.enqueue(new TextEncoder().encode(JSON.stringify(packet) + "\n"));
@@ -52,7 +52,8 @@ test("the participant pipe accepts only named log reads and keeps signed-out rep
   const session = bindArm64ConsoleSession(process);
   await assert.rejects(session.readLogs("delete-log-group"), /Unknown console log read/);
   assert.deepEqual(await session.readLogs("log-app"), { events: [{ timestamp: 123, message: "A reading was received." }] });
+  assert.equal((await session.readLogs("log-trail")).events.length, 1);
   assert.equal(await session.readLogs("log-streams"), null);
-  assert.deepEqual(actions, ["log-app", "log-streams"]);
+  assert.deepEqual(actions, ["log-app", "log-trail", "log-streams"]);
   await session.close();
 });
