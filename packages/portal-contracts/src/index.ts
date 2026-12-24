@@ -28,6 +28,16 @@ export * from "./problem-catalog.js";
 export * from "./problem-course-projection.js";
 export * from "./simulator-endpoint.js";
 
+/**
+ * Issue #3529: `POST /portal/session` の応答。 teamLoginKey を bearer として 1 度だけ送り、
+ * 以後の参加者 API にはこの token を bearer として送る。
+ */
+export interface PortalSessionResponse {
+  readonly token: string;
+  /** Unix ミリ秒。 延長はなく、 過ぎたら teamLoginKey で入り直す。 */
+  readonly expiresAt: number;
+}
+
 export type DeploymentStatus =
   | "PENDING"
   // Issue #2019: held by TrustBridge enforcement pending operator

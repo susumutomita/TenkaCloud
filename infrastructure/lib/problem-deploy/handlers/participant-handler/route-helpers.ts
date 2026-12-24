@@ -1,3 +1,4 @@
+import type { OpenedPortalSession } from "@TenkaCloud/trust-bridge/portal-session";
 import type { Context } from "hono";
 import { StatusCodes } from "http-status-codes";
 import {
@@ -6,7 +7,8 @@ import {
   type RateLimitConfig,
 } from "../shared/rate-limiter.js";
 import { logDeployTrace } from "../shared/trace-log.js";
-import { extractBearerToken } from "./auth.js";
+import { extractLoginKey, extractSessionToken } from "./auth.js";
+import { portalSessionSealer } from "./portal-session.js";
 
 /**
  * 業務ロジックが返す失敗 outcome の kind 一覧と HTTP status の対応表。
@@ -15,6 +17,8 @@ import { extractBearerToken } from "./auth.js";
  */
 const ERROR_STATUS = {
   unauthorized: StatusCodes.UNAUTHORIZED,
+  // Issue #3529: 本物だが期限切れのセッション。参加者は teamLoginKey で入り直す。
+  session_expired: StatusCodes.UNAUTHORIZED,
   invalid_jobid: StatusCodes.BAD_REQUEST,
   invalid_sincemin: StatusCodes.BAD_REQUEST,
   invalid_limit: StatusCodes.BAD_REQUEST,
@@ -84,25 +88,27 @@ export function respondError(
   return c.json({ error: kind }, ERROR_STATUS[kind]);
 }
 
+function internalError(c: Context, routeName: string, err: unknown): Response {
+  const message = err instanceof Error ? err.message : "unknown error";
+  console.error(`[portal] ${routeName} failed`, { message });
+  if (message.startsWith("execution_catalog_unpinned:")) {
+    return c.json({ error: "execution_catalog_unpinned" }, StatusCodes.SERVICE_UNAVAILABLE);
+  }
+  return respondError(c, "internal_error");
+}
+
 /**
- * Bearer token 必須 route の共通テンプレ。 token 抽出 + per-team rate limit + try/catch + 500 ログ。
- * handler 側は token を受け取って outcome / Response を返すだけ。
- *
- * Issue #767: rateLimit を指定すると、 `(teamLoginKey, routeName)` 単位で token bucket を
- * 引いて DoS / 暴走耐性を上げる。 デフォルトは READ_MID (= 60 burst / 1 RPS sustained)。
- * 書き込み系 (submit-flag / endpoint override / patch /me) は WRITE_LOW を渡して厳しく絞る。
+ * Issue #767: `(teamLoginKey, routeName)` 単位で token bucket を引いて DoS / 暴走耐性を上げる。
  * 拒否時は 429 + Retry-After header を返し、 frontend は normal polling 文脈なら再試行する。
  */
-export async function withBearerAuth(
+async function runLimited(
   c: Context,
   routeName: string,
-  handler: (token: string) => Promise<Response>,
-  rateLimit: RateLimitConfig = RATE_LIMITS.READ_MID,
+  loginKey: string,
+  handler: (loginKey: string) => Promise<Response>,
+  rateLimit: RateLimitConfig,
 ): Promise<Response> {
-  const token = extractBearerToken(c.req.header("authorization"));
-  if (!token) return respondError(c, "unauthorized");
-
-  const outcome = participantRateLimiter.take(`${token}|${routeName}`, rateLimit);
+  const outcome = participantRateLimiter.take(`${loginKey}|${routeName}`, rateLimit);
   if (!outcome.allowed) {
     logDeployTrace("portal.rate_limit.rejected", {
       routeName,
@@ -118,15 +124,53 @@ export async function withBearerAuth(
   }
 
   try {
-    return await handler(token);
+    return await handler(loginKey);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "unknown error";
-    console.error(`[portal] ${routeName} failed`, { message });
-    if (message.startsWith("execution_catalog_unpinned:")) {
-      return c.json({ error: "execution_catalog_unpinned" }, StatusCodes.SERVICE_UNAVAILABLE);
-    }
-    return respondError(c, "internal_error");
+    return internalError(c, routeName, err);
   }
+}
+
+/**
+ * Bearer token 必須 route の共通テンプレ。 セッショントークンの開封 + per-team rate limit +
+ * try/catch + 500 ログ。
+ *
+ * Issue #3529: ここが唯一の入口で、 トークンから取り出した teamLoginKey を handler に渡す。
+ * team の照合・rate limit の単位・key 再発行での失効はすべて teamLoginKey のまま動く。
+ * 生の teamLoginKey を bearer にした request は 401 (交換は {@link withLoginKey} の route だけ)。
+ *
+ * デフォルトの rateLimit は READ_MID (= 60 burst / 1 RPS sustained)。
+ * 書き込み系 (submit-flag / endpoint override / patch /me) は WRITE_LOW を渡して厳しく絞る。
+ */
+export async function withBearerAuth(
+  c: Context,
+  routeName: string,
+  handler: (loginKey: string) => Promise<Response>,
+  rateLimit: RateLimitConfig = RATE_LIMITS.READ_MID,
+): Promise<Response> {
+  const token = extractSessionToken(c.req.header("authorization"));
+  if (!token) return respondError(c, "unauthorized");
+
+  let session: OpenedPortalSession;
+  try {
+    session = (await portalSessionSealer()).open(token, Date.now());
+  } catch (err) {
+    return internalError(c, routeName, err);
+  }
+  if (session.status === "expired") return respondError(c, "session_expired");
+  if (session.status === "invalid") return respondError(c, "unauthorized");
+  return runLimited(c, routeName, session.loginKey, handler, rateLimit);
+}
+
+/** teamLoginKey をそのまま受け取る唯一の経路 (`POST /portal/session`) 用。 */
+export async function withLoginKey(
+  c: Context,
+  routeName: string,
+  handler: (loginKey: string) => Promise<Response>,
+  rateLimit: RateLimitConfig,
+): Promise<Response> {
+  const loginKey = extractLoginKey(c.req.header("authorization"));
+  if (!loginKey) return respondError(c, "unauthorized");
+  return runLimited(c, routeName, loginKey, handler, rateLimit);
 }
 
 /**

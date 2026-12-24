@@ -281,7 +281,9 @@ export async function runSimulatorBattle(options: { binary: string; bundle: stri
           problems: [{ problemId: "hello-world-battle" }],
         }),
       );
-    const team = event.teams[0]?.teamLoginKey ?? "";
+    const { token: team } = z
+      .object({ token: z.string() })
+      .parse(await http(portal, "/portal/session", event.teams[0]?.teamLoginKey ?? "", "POST"));
     const deployStarted = Date.now();
     await http(admin, `/events/${event.eventId}/deploy`, token, "POST", {});
     await until("deployment", 20 * MINUTE, async () => {

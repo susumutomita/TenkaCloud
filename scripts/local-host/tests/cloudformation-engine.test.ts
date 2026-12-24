@@ -22,6 +22,7 @@ import {
   seedLegacyAudit,
 } from "./audit-retirement-fixture";
 import { FakeAws, fakeParameter, noSsm, OPERATOR_ACCOUNT, SIMULATOR_ENDPOINT } from "./fake-aws";
+import { asTeam } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const EXTERNAL_ID = "host-external-id-0123456789";
@@ -516,7 +517,7 @@ test("participant deployment logs use only their own retained stack and reject a
       token,
       query: new URLSearchParams({ jobId }),
     });
-  const result = await service.participant(request(own.jobId));
+  const result = await asTeam(service, request(own.jobId));
   expect(result.status).toBe(200);
   const body = result.body as { jobId: string; complete: boolean; entries: { message: string }[] };
   expect(body.jobId).toBe(own.jobId);
@@ -524,11 +525,11 @@ test("participant deployment logs use only their own retained stack and reject a
   expect(body.entries).toHaveLength(1);
   expect(body.entries[0]?.message).toContain("CREATE_COMPLETE");
   expect(JSON.stringify(body)).not.toContain("TC{");
-  await expect(service.participant(request(other.jobId))).rejects.toMatchObject({ status: 403 });
+  await expect(asTeam(service, request(other.jobId))).rejects.toMatchObject({ status: 403 });
   const stack = aws.stacks.find((entry) => entry.tags.some((tag) => tag.Value === own.jobId));
   if (!stack) throw new Error("Expected owned stack.");
   stack.tags = [{ Key: "tenkacloud:job", Value: other.jobId }];
-  await expect(service.participant(request(own.jobId))).rejects.toThrow("does not belong");
+  await expect(asTeam(service, request(own.jobId))).rejects.toThrow("does not belong");
 });
 
 test.each(["sts", "describe", "events"] as const)(
@@ -558,12 +559,12 @@ test.each(["sts", "describe", "events"] as const)(
     });
     const request = (path: string, query = new URLSearchParams()) =>
       apiRequest({ method: "GET", path, token: team.loginKey, query });
-    const before = await service.participant(request("/portal/me"));
+    const before = await asTeam(service, request("/portal/me"));
     const expected = (before.body as { problems: ParticipantProblemView[] }).problems[0];
     expect(expected?.score).toBe(37);
     expect(expected?.instructions).toBeTruthy();
     logFailure.at = at;
-    const response = await service.participant(request("/portal/me"));
+    const response = await asTeam(service, request("/portal/me"));
     expect(response.status).toBe(200);
     const problem = (response.body as { problems: ParticipantProblemView[] }).problems[0];
     expect(problem).toMatchObject({
@@ -576,12 +577,10 @@ test.each(["sts", "describe", "events"] as const)(
     });
     expect(JSON.stringify(response.body)).not.toContain("secret-credential");
     await expect(
-      service.participant(
-        request("/portal/me/deploy-logs", new URLSearchParams({ jobId: job.jobId })),
-      ),
+      asTeam(service, request("/portal/me/deploy-logs", new URLSearchParams({ jobId: job.jobId }))),
     ).rejects.toThrow("unavailable");
     delete logFailure.at;
-    const recovered = await service.participant(request("/portal/me"));
+    const recovered = await asTeam(service, request("/portal/me"));
     expect(
       (recovered.body as { problems: ParticipantProblemView[] }).problems[0]?.deployLog,
     ).toEqual(expected?.deployLog);
@@ -614,7 +613,8 @@ test("participant log endpoint paginates every aggregated event before following
   if (!job) throw new Error("Expected a deployed job.");
   const token = store.team(job.teamId).loginKey;
   const read = (nextToken?: string, limit = "37") =>
-    service.participant(
+    asTeam(
+      service,
       apiRequest({
         method: "GET",
         path: "/portal/me/deploy-logs",

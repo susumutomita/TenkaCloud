@@ -17,6 +17,7 @@ import { FakeAws, noSsm } from "./fake-aws";
 import { HistoricalCompetitionEngine } from "./historical-competition-fixture";
 import { LEGACY_FLAG_STACK, legacyStackProblem, seedLegacyAwsEvent } from "./legacy-aws-fixture";
 import { organizerToken } from "./organizer-login";
+import { portalBearer } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const RETIRED_AWS =
@@ -94,7 +95,8 @@ test("a saved CloudFormation event starts, keeps its stack state and refuses eve
       expect.objectContaining({ jobId: job.jobId, status: "FAILED", error: RETIRED_AWS }),
     ]);
 
-    expect(await call(portal, "/portal/me", team.loginKey)).toEqual({
+    const session = await portalBearer(portal, team.loginKey);
+    expect(await call(portal, "/portal/me", session)).toEqual({
       status: 503,
       body: { ...refusal, message: RETIRED_AWS },
     });
@@ -103,7 +105,7 @@ test("a saved CloudFormation event starts, keeps its stack state and refuses eve
       ["/portal/me/submit-flag", { problemId: "hello-world", flag: "FLAG{legacy}" }],
       ["/portal/me/problems/hello-world/hints/hint-1/reveal", undefined],
     ] as const)
-      expect(await call(portal, route, team.loginKey, "POST", body)).toEqual({
+      expect(await call(portal, route, session, "POST", body)).toEqual({
         status: 409,
         body: {
           error: "request_failed",
@@ -112,11 +114,11 @@ test("a saved CloudFormation event starts, keeps its stack state and refuses eve
         },
       });
     for (const route of ["/portal/me/console-signin-url", "/portal/me/cli-credentials"]) {
-      expect(await call(portal, `${route}?jobId=${job.jobId}`, team.loginKey)).toEqual({
+      expect(await call(portal, `${route}?jobId=${job.jobId}`, session)).toEqual({
         status: 503,
         body: { ...refusal, message: "AWS access is not configured on this host." },
       });
-      expect((await call(portal, `${route}?jobId=invalid`, team.loginKey)).body.kind).toBe(
+      expect((await call(portal, `${route}?jobId=invalid`, session)).body.kind).toBe(
         "invalid_jobid",
       );
       expect((await call(portal, `${route}?jobId=${job.jobId}`, "invalid")).status).toBe(401);

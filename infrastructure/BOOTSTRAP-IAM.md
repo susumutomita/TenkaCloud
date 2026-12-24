@@ -97,7 +97,7 @@ No live AWS bootstrap, IAM change or deployment was performed by source tests.
 
 The standard CloudFormation execution role deploys the selected database resources,
 Cognito, Lambda, API Gateway, S3, CloudFront, Step Functions, CodeBuild, EventBridge,
-IAM, logs and SSM resources. Deployment prepares and uploads the original source
+IAM, logs, SSM and Secrets Manager resources. Deployment prepares and uploads the original source
 archive for CodeBuild as well as application assets. The caller needs access to the
 resolved source bucket and its archive object; that bucket is outside ordinary
 platform destruction. Deployers can change application code, identities, permissions
@@ -111,8 +111,14 @@ API Gateway account logging configuration is not rewritten.
 Organizers sign in through Cognito. The original `TenantAdmin`, `TenantOperator` and
 `TenantViewer` claims map to the organizer roles; the internal `tenantId=local`
 remains fixed for one installation. This is not a tenant-management product.
-Participants use team keys and the participant API. Cognito login does not grant
-organizers deployment-role credentials.
+Participants exchange their team key for an expiring participant API token. Cognito
+login does not grant organizers deployment-role credentials.
+
+CloudFormation generates one Secrets Manager secret that seals those tokens. Only
+the participant API and the coordination dispatcher can read it, and no application
+role can write it. Replacing the secret value ends all sessions once running
+Lambda instances have been recycled; team keys keep working. The stack deletes the
+secret when it is destroyed, and the secret has a small monthly charge.
 
 The restored APIs and workers retain their original table/SSM/service grants.
 DynamoDB transactions use their underlying IAM actions; there is no

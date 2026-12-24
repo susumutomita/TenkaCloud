@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { isPortalSessionToken } from "../../packages/trust-bridge/src/portal-session";
 import { HostError, type Job } from "./model";
 import { digest } from "./store";
 
@@ -95,10 +96,13 @@ function upstreamHeaders(
   for (const [name, value] of Object.entries(request.headers))
     if (typeof value === "string" && challengeHeader(name)) headers.set(name, value);
   const authorization = request.headers.authorization;
+  const credential = authorization?.replace(/^Bearer\s+/iu, "").trim() ?? "";
+  // The exercise may use its own Authorization header, but never receives a TenkaCloud credential.
   if (
     forwardAuthorization &&
     authorization &&
-    digest(authorization.replace(/^Bearer\s+/iu, "").trim()) !== keyHash
+    !isPortalSessionToken(credential) &&
+    digest(credential) !== keyHash
   )
     headers.set("authorization", authorization);
   const cookies = (request.headers.cookie ?? "")

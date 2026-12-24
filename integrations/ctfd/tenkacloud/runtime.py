@@ -36,7 +36,7 @@ def host_url():
     return value
 
 
-def request_host(method, path, key, body=None):
+def request_host(method, path, credential, body=None):
     # Only operator-controlled origin and fixed participant routes; never an arbitrary proxy.
     started = time.monotonic()
     try:
@@ -45,7 +45,7 @@ def request_host(method, path, key, body=None):
             with client.request(
                 method,
                 host_url() + path,
-                headers={"Authorization": "Bearer " + key},
+                headers={"Authorization": "Bearer " + credential},
                 json=(body if body is not None else {}) if method == "POST" else None,
                 timeout=(3, 10),
                 allow_redirects=False,
@@ -76,6 +76,16 @@ ENVIRONMENT_FAILED = (
 )
 
 
+def open_session(key):
+    # The host accepts the team key only here. Each operation signs in for itself, so the plugin
+    # still keeps neither the key nor the session.
+    data = request_host("POST", "/portal/session", key)
+    token = data.get("token") if isinstance(data, dict) else None
+    if not isinstance(token, str) or not token:
+        raise RuntimeErrorResponse(502, "TenkaCloud returned an invalid session.")
+    return token
+
+
 def owned_problem(problem_id, key, links):
     if not isinstance(key, str) or not TEAM_KEY.fullmatch(key):
         raise RuntimeErrorResponse(400, "Enter the existing TenkaCloud team login key.")
@@ -87,7 +97,8 @@ def owned_problem(problem_id, key, links):
     # Problem-scoped: the whole-team view would issue a link for every running environment.
     # Readiness checks use `/state`, which issues none.
     path = f"/portal/me/problems/{problem_id}" + ("" if links else "/state")
-    data = request_host("GET", path, key)
+    session = open_session(key)
+    data = request_host("GET", path, session)
     if not isinstance(data, dict) or not isinstance(data.get("problems"), list):
         raise RuntimeErrorResponse(502, "TenkaCloud returned an invalid problem list.")
     team = data.get("team")
@@ -107,15 +118,15 @@ def owned_problem(problem_id, key, links):
         "stopped", "starting", "running", "stopping", "error"
     ):
         raise RuntimeErrorResponse(409, "This challenge requires an on-demand Docker environment.")
-    return problem, state
+    return session, problem, state
 
 
 def runtime(problem_id, key, action):
     if action not in ("read", "start", "stop"):
         raise RuntimeErrorResponse(404, "Unknown environment action.")
-    problem, state = owned_problem(problem_id, key, links=action == "read")
+    session, problem, state = owned_problem(problem_id, key, links=action == "read")
     if action != "read":
-        request_host("POST", f"/portal/me/problems/{problem_id}/container/{action}", key)
+        request_host("POST", f"/portal/me/problems/{problem_id}/container/{action}", session)
         return {"status": "accepted"}
     # Do not forward team keys, hints, flags, writeups, scoring, or unrelated problems.
     outputs = problem.get("stackOutputs", {}) if state["status"] == "running" else {}
@@ -143,10 +154,10 @@ def evaluate(problem_id, key, submission):
     if not isinstance(submission, str) or len(submission.encode("utf-8")) > 60 * 1024:
         raise RuntimeErrorResponse(400, "The flag submission is invalid or too large.")
     submission = submission.strip()
-    _, state = owned_problem(problem_id, key, links=False)
+    session, _, state = owned_problem(problem_id, key, links=False)
     if state["status"] != "running":
         raise RuntimeErrorResponse(409, "Start your environment before submitting a flag.")
-    verdict = request_host("POST", f"/portal/me/problems/{problem_id}/evaluate", key, {"submission": submission})
+    verdict = request_host("POST", f"/portal/me/problems/{problem_id}/evaluate", session, {"submission": submission})
     if not isinstance(verdict, dict) or type(verdict.get("correct")) is not bool:
         raise RuntimeErrorResponse(502, "TenkaCloud returned an invalid verdict.")
     return verdict["correct"]

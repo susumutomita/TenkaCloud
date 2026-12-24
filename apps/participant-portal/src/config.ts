@@ -57,7 +57,10 @@ export interface AppConfig {
   readonly cloudMode: CloudMode;
   /** Explicit learning entry point; competition hosting does not enable it by default. */
   readonly courseTracksEnabled?: boolean;
-  /** Random local-session login key, present only in generated local runtime config. */
+  /**
+   * Random login key of a self-study session, present only in generated local runtime config.
+   * The file is public to whoever can open the portal, so `loadConfig` refuses it off loopback.
+   */
   readonly localTeamLoginKey?: string;
   /**
    * Issue #1420: team credential を使って参加者間 coordination dispatcher を呼び出す
@@ -135,6 +138,10 @@ function isHttpsUrl(value: string): boolean {
   }
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
+}
+
 /**
  * Issue #1975: local self-paced mode は backend を `http://127.0.0.1:<port>` (loopback) で
  * 立てる。 #871 の HTTPS 強制は teamLoginKey を attacker URL に漏らさないためだが、 loopback
@@ -144,8 +151,7 @@ function isHttpsUrl(value: string): boolean {
 function isLoopbackHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    if (url.protocol !== "http:") return false;
-    return url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+    return url.protocol === "http:" && isLoopbackHostname(url.hostname);
   } catch {
     return false;
   }
@@ -153,6 +159,15 @@ function isLoopbackHttpUrl(value: string): boolean {
 
 function allowedApiUrl(mode: AppMode, value: string): boolean {
   return mode !== "backend" || !value || isHttpsUrl(value) || isLoopbackHttpUrl(value);
+}
+
+/**
+ * Issue #3529: 自習用のログインキーは平文で配信されるため、この端末の外から読める portal では
+ * 起動しない。キーだけ無視して起動すると、漏れていることに誰も気付けない。
+ */
+function exposesLocalLoginKey(runtime: RuntimeConfig, apiBaseUrl: string): boolean {
+  if (!runtime.localTeamLoginKey) return false;
+  return !isLoopbackHostname(window.location.hostname) || !isLoopbackHttpUrl(apiBaseUrl);
 }
 
 function isCloudMode(value: unknown): value is CloudMode {
@@ -199,6 +214,12 @@ export async function loadConfig(): Promise<AppConfig> {
       console.error("[config] runtime-config.json apiBaseUrl is not HTTPS in backend mode", {
         apiBaseUrl,
       });
+      return unavailableConfig();
+    }
+    if (exposesLocalLoginKey(runtime, apiBaseUrl)) {
+      console.error(
+        "[config] runtime-config.json carries localTeamLoginKey outside loopback. Remove the key and rotate it.",
+      );
       return unavailableConfig();
     }
     // #1420: coordination dispatcher URL も backend mode では HTTPS 必須 (= teamLoginKey 漏洩防止)。

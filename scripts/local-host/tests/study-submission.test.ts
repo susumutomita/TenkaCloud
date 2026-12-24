@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { spawnPrivateKeyProcess } from "../private-key-process";
 import { submissionCatalog } from "../submission-runtime";
+import { portalBearer } from "./participant-session";
 import { repairArtifact, repairChecks, repairSource } from "./study-repair.test-helpers";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -131,10 +132,12 @@ test("Node24 organizer / separate participant process: fixed edition, gates, six
     token = "",
     nonce?: string,
   ) {
-    const response = await fetch(`${String(addresses[kind])}/api${path}`, {
+    const origin = String(addresses[kind]);
+    const bearer = kind === "participant" ? await portalBearer(origin, token) : token;
+    const response = await fetch(`${origin}/api${path}`, {
       method,
       headers: {
-        authorization: `Bearer ${token}`,
+        authorization: `Bearer ${bearer}`,
         "content-type": "application/json",
         ...(nonce ? { "idempotency-key": nonce } : {}),
       },

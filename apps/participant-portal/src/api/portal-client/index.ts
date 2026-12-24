@@ -7,7 +7,7 @@
  *   - types.ts        — DTO / type aliases (`ParticipantTeamView`, `ScoreEventView` etc.)
  *   - errors.ts       — `PortalAuthError` / `PortalValidationError` 等の error class 階層
  *   - fetch.ts        — `portalFetch` 共通層 (401 / 400 / 409 / 500 mapping)
- *   - team.ts         — `getPortalMe` / `updateTeamName` / `getScoreEvents`
+ *   - team.ts         — `createPortalSession` / `getPortalMe` / `updateTeamName` / `getScoreEvents`
  *   - scoring.ts      — `submitFlag` / `revealHint`
  *   - lifecycle.ts    — `startProblem` / `stopProblem` (local-play on-demand container, #2392)
  *   - leaderboard.ts  — `getLeaderboard` / `getLeaderboardScoreEvents`

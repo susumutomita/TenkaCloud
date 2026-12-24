@@ -5,6 +5,7 @@ import { SqlTeamsRepository } from "../../../lib/problem-deploy/control-data/sql
 import type { ParticipantSharedResources } from "../../../lib/problem-deploy/handlers/participant-handler/shared";
 import { participantRateLimiter } from "../../../lib/problem-deploy/handlers/shared/rate-limiter";
 import { makeSqliteExecutor } from "../control-data/control-data-write.test-helpers";
+import { servePortalSessionSecret } from "../portal-session.test-helpers";
 import {
   eventId,
   invitation,
@@ -28,6 +29,7 @@ vi.mock("../../../lib/problem-deploy/handlers/event-handler/shared", async (orig
   buildEventSharedResources: () => state.participant,
 }));
 
+servePortalSessionSecret();
 const { app: participantApp } = await import(
   "../../../lib/problem-deploy/handlers/participant-handler/index"
 );
@@ -152,14 +154,15 @@ describe("retired cloud self-registration APIs", () => {
   });
 
   it("authenticates the distributed team login key while rejecting invites and receipts", async () => {
+    const exchange = (headers: Record<string, string>) =>
+      participantApp.request("/portal/session", { method: "POST", headers });
     for (const token of [undefined, invitation, receipt, "x".repeat(43)]) {
-      const denied = await participantApp.request("/portal/me", {
-        headers: token ? auth(token) : {},
-      });
+      const denied = await exchange(token ? auth(token) : {});
       expect(denied.status).toBe(401);
       expect(await denied.json()).toEqual({ error: "unauthorized" });
     }
-    const response = await participantApp.request("/portal/me", { headers: auth(teamLoginKey) });
+    const session = await (await exchange(auth(teamLoginKey))).json();
+    const response = await participantApp.request("/portal/me", { headers: auth(session.token) });
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.team).toMatchObject({ teamId, eventId, teamName: "team-one" });

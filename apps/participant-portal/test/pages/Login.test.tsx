@@ -36,6 +36,7 @@ vi.mock("react-router", async (importOriginal) => {
 });
 
 const { LoginPage, translateAuthError } = await import("../../src/pages/Login");
+const { clearInviteHash } = await import("../../src/lib/invite");
 const config = { eventTitle: "Spring Cup" } as AppConfig;
 
 function renderLogin(over: Partial<AppConfig> = {}) {
@@ -92,6 +93,15 @@ describe("LoginPage", () => {
     expect(screen.getByText("login.mock_field_description")).toBeInTheDocument();
     expect(screen.getByText("team-shogun")).toBeInTheDocument();
     expect(screen.getAllByText("Spring Cup").length).toBeGreaterThan(0);
+  });
+
+  it("should ask for a new sign-in only after a session ended (#3529)", () => {
+    const { unmount } = renderLogin();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    unmount();
+    mockAuth.mockReturnValue({ ready: true, session: null, sessionEnded: true, login: mockLogin });
+    renderLogin();
+    expect(screen.getByRole("status")).toHaveTextContent("login.session_ended_lead");
   });
 
   it("should show backend-mode copy and a password field when not in mock mode", () => {
@@ -204,6 +214,15 @@ describe("LoginPage", () => {
     renderLogin({ eventTitle: undefined });
     expect(keyInput()).toHaveValue("INVITE-KEY");
     expect(screen.getAllByText("Open Arena").length).toBeGreaterThan(0);
+  });
+
+  it("should take the key from an invite link opened while the login page is showing", () => {
+    renderLogin();
+    mockReadInvite.mockReturnValue("LATER-INVITE");
+    vi.mocked(clearInviteHash).mockClear();
+    fireEvent(window, new Event("hashchange"));
+    expect(keyInput()).toHaveValue("LATER-INVITE");
+    expect(clearInviteHash).toHaveBeenCalledOnce();
   });
 
   it("should prefill the generated local session key when no invite is present", () => {

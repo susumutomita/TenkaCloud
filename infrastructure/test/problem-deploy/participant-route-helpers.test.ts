@@ -10,6 +10,9 @@ import {
   withBearerAuth,
 } from "../../lib/problem-deploy/handlers/participant-handler/route-helpers";
 import { RATE_LIMITS } from "../../lib/problem-deploy/handlers/shared/rate-limiter";
+import { servePortalSessionSecret, sessionHeader } from "./portal-session.test-helpers";
+
+servePortalSessionSecret();
 
 /**
  * Issue #2196 (RC-21 第1弾): participant-handler `route-helpers.ts` の共有プラミングは
@@ -27,8 +30,8 @@ function uniqueRoute(): string {
   return `route-helpers-test-${seq}`;
 }
 
-/** `extractBearerToken` は teamLoginKey 形式 (43 文字の base64url-like) のみ受理する。 */
-const VALID_TOKEN = "a".repeat(43);
+/** teamLoginKey 形式 (43 文字の base64url)。 */
+const LOGIN_KEY = "a".repeat(43);
 
 describe("respondError", () => {
   it("should map a known error kind to its HTTP status with just the error code", async () => {
@@ -78,17 +81,17 @@ describe("withBearerAuth", () => {
     expect(await res.json()).toEqual({ error: "unauthorized" });
   });
 
-  it("should invoke the handler with the extracted bearer token on success", async () => {
+  it("should invoke the handler with the login key sealed in the session token", async () => {
     const app = new Hono();
     const routeName = uniqueRoute();
     app.get("/x", (c) =>
-      withBearerAuth(c, routeName, async (token) => c.json({ token }, StatusCodes.OK)),
+      withBearerAuth(c, routeName, async (loginKey) => c.json({ loginKey }, StatusCodes.OK)),
     );
 
-    const res = await app.request("/x", { headers: { authorization: `Bearer ${VALID_TOKEN}` } });
+    const res = await app.request("/x", { headers: sessionHeader(LOGIN_KEY) });
 
     expect(res.status).toBe(StatusCodes.OK);
-    expect(await res.json()).toEqual({ token: VALID_TOKEN });
+    expect(await res.json()).toEqual({ loginKey: LOGIN_KEY });
   });
 
   it("should 500 internal_error and not leak the message when the handler throws", async () => {
@@ -100,7 +103,7 @@ describe("withBearerAuth", () => {
       }),
     );
 
-    const res = await app.request("/x", { headers: { authorization: `Bearer ${VALID_TOKEN}` } });
+    const res = await app.request("/x", { headers: sessionHeader(LOGIN_KEY) });
 
     expect(res.status).toBe(StatusCodes.INTERNAL_SERVER_ERROR);
     const body = await res.json();
@@ -114,13 +117,13 @@ describe("withBearerAuth", () => {
       withBearerAuth(c, routeName, async () => c.json({ ok: true }), RATE_LIMITS.WRITE_VERY_LOW),
     );
 
-    // WRITE_VERY_LOW capacity=3 — drain the bucket for this (token, routeName) pair.
+    // WRITE_VERY_LOW capacity=3 — drain the bucket for this (login key, routeName) pair.
     for (let i = 0; i < RATE_LIMITS.WRITE_VERY_LOW.capacity; i++) {
-      const ok = await app.request("/x", { headers: { authorization: `Bearer ${VALID_TOKEN}` } });
+      const ok = await app.request("/x", { headers: sessionHeader(LOGIN_KEY) });
       expect(ok.status).toBe(StatusCodes.OK);
     }
 
-    const res = await app.request("/x", { headers: { authorization: `Bearer ${VALID_TOKEN}` } });
+    const res = await app.request("/x", { headers: sessionHeader(LOGIN_KEY) });
 
     expect(res.status).toBe(StatusCodes.TOO_MANY_REQUESTS);
     const body = await res.json();

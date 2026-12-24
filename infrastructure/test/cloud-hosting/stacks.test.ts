@@ -306,6 +306,47 @@ describe("restored single-installation cloud composition", () => {
     }
   });
 
+  it("lets only the two participant Lambdas read the generated session secret (#3529)", () => {
+    for (const index of [0, 1]) {
+      const { application, backend } = fixture(index);
+      application.resourceCountIs("AWS::SecretsManager::Secret", 0);
+      const secrets = Object.entries(backend.findResources("AWS::SecretsManager::Secret"));
+      expect(secrets).toHaveLength(1);
+      const [secretId, secret] = secrets[0] as (typeof secrets)[number];
+      expect(secret).toMatchObject({
+        DeletionPolicy: "Delete",
+        Properties: { GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true } },
+      });
+      const statement = {
+        Effect: "Allow",
+        Action: "secretsmanager:GetSecretValue",
+        Resource: { Ref: secretId },
+      };
+      const granted = [application, backend].flatMap((template) =>
+        ["AWS::IAM::Role", "AWS::IAM::Policy"].flatMap((type) =>
+          Object.entries(template.findResources(type)).filter(([, resource]) =>
+            JSON.stringify(resource).includes("secretsmanager:"),
+          ),
+        ),
+      );
+      expect(granted.map(([id]) => id.replace(/Role[0-9A-F]{8}$/u, "")).sort()).toEqual([
+        "CoordinationDispatcher",
+        "ParticipantPortalLambda",
+      ]);
+      for (const [, role] of granted) {
+        const policies: { PolicyDocument: { Statement: unknown[] } }[] = role.Properties.Policies;
+        const statements = policies.flatMap((policy) => policy.PolicyDocument.Statement);
+        expect(statements.filter((s) => JSON.stringify(s).includes("secretsmanager:"))).toEqual([
+          statement,
+        ]);
+      }
+      const readers = Object.values(backend.findResources("AWS::Lambda::Function")).filter(
+        (resource) => resource.Properties.Environment?.Variables?.PORTAL_SESSION_SECRET_ARN,
+      );
+      expect(readers).toHaveLength(2);
+    }
+  });
+
   it("uses Delete by default and Retain only for explicitly retained data tables", () => {
     for (const index of [0, 2]) {
       const { application, backend } = fixture(index);

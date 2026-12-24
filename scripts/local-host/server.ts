@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import type { ApiRequest } from "../lib/hosting-api";
 import { hostBuildDirectory } from "./build";
 import type { ConsoleAppliance } from "./console-appliance";
 import { type ContainerLimits, DEFAULT_CONTAINER_LIMITS } from "./container-budget";
@@ -64,12 +65,12 @@ async function collectVpnCleanupFailure(
     failures.push(error);
   }
 }
-function vpnHttpAuthorization(settings: LocalHostSettings, store: HostStore) {
+function vpnHttpAuthorization(settings: LocalHostSettings, service: HostingService) {
   const vpn = settings.vpn;
   return vpn
     ? {
-        authorizePeer: (remote: string, token: string) =>
-          vpn.authorize(remote, store.authenticateTeam(token)),
+        authorizePeer: (remote: string, request: ApiRequest) =>
+          vpn.authorize(remote, service.authenticateParticipant(request)),
         authorizeTerminalPeer: (remote: string, grant: import("./host-terminal").TerminalGrant) =>
           vpn.authorize(remote, grant),
       }
@@ -233,7 +234,7 @@ export async function startLocalHost(
       behindProxy: settings.consoleAppliance?.behindProxy ?? settings.public?.behindProxy,
       staticRoot: hostBuildDirectory(repositoryRoot, "participant-portal"),
       service,
-      ...vpnHttpAuthorization(settings, store),
+      ...vpnHttpAuthorization(settings, service),
     });
     admin = await startHttpHost({
       kind: "admin",

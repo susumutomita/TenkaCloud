@@ -94,6 +94,9 @@ local modeは対応するlocal runtimeを宣言した問題のためのもので
 - commit前にvalidateする。
 - install時は完全な40文字のGit commit SHAへ固定する。
 - secret、変更可能なremote asset、install時に動くscriptをpackへ入れない。
+- `portal/*.tsx`とそのimport先は、開催者が読んで承認してから使われる前提で書く。参加者
+  ポータルと[同じoriginの信頼済みコード](/developers/docs/operate/use-existing-pack/#review-portal-code)
+  として動くため、小さく保ち、参加者のセッションやブラウザーのstorageに触れない。
 - 作成者だけが知る答えを参加者向けmetadataやendpointへ出さない。
 - 必要account、region、想定起動時間、停止方法、費用は開催者向けメモへ分ける。
 

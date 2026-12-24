@@ -126,11 +126,11 @@ async function cliRead(
 async function participantRead(
   fixture: Fixture,
   host: Host,
-  participantKey: string,
+  participantToken: string,
   jobId: string,
 ) {
   const view = viewSchema.parse(
-    await request(host.participantOrigin, "/portal/me", participantKey),
+    await request(host.participantOrigin, "/portal/me", participantToken),
   );
   const problem = view.problems.find((entry) => entry.problemId === "hello-world");
   assert(problem, "Participant Hello World view is missing.");
@@ -148,7 +148,7 @@ async function participantRead(
       await request(
         host.participantOrigin,
         `/portal/me/cli-credentials?jobId=${jobId}`,
-        participantKey,
+        participantToken,
       ),
     );
   const credentials = response.credentials;
@@ -184,9 +184,13 @@ async function participantRead(
   }
 }
 
-async function checkLogs(fixture: Fixture, host: Host, participantKey: string, jobId: string) {
+async function checkLogs(fixture: Fixture, host: Host, participantToken: string, jobId: string) {
   const logs = logSchema.parse(
-    await request(host.participantOrigin, `/portal/me/deploy-logs?jobId=${jobId}`, participantKey),
+    await request(
+      host.participantOrigin,
+      `/portal/me/deploy-logs?jobId=${jobId}`,
+      participantToken,
+    ),
   );
   const client = new CloudFormationClient({
     endpoint: fixture.endpoint,
@@ -228,9 +232,9 @@ async function checkLogs(fixture: Fixture, host: Host, participantKey: string, j
   }
 }
 
-async function score(host: Host, participantKey: string) {
+async function score(host: Host, participantToken: string) {
   const view = viewSchema.parse(
-    await request(host.participantOrigin, "/portal/me", participantKey),
+    await request(host.participantOrigin, "/portal/me", participantToken),
   );
   assert.equal(view.problems.find((problem) => problem.problemId === "hello-world")?.score, 95);
 }
@@ -262,47 +266,50 @@ export async function runSimulatorHello(options: { binary: string; awsCli: strin
         problems: [{ problemId: "hello-world" }],
       }),
     );
-    const participantKey = event.teams[0]?.teamLoginKey;
-    assert(participantKey, "Participant key is missing.");
+    const loginKey = event.teams[0]?.teamLoginKey;
+    assert(loginKey, "Participant key is missing.");
+    const { token: participantToken } = z
+      .object({ token: z.string() })
+      .parse(await request(host.participantOrigin, "/portal/session", loginKey, "POST"));
     await request(host.adminOrigin, `/events/${event.eventId}/deploy`, token, "POST", {});
     const job = await waitForJob(host, token, event.eventId, "COMPLETE");
     await request(host.adminOrigin, `/events/${event.eventId}/schedule`, token, "PATCH", {
       startNow: true,
     });
     stage = "participant copied setup, CLI and scoped parameter read";
-    const parameter = await participantRead(fixture, host, participantKey, job.jobId);
+    const parameter = await participantRead(fixture, host, participantToken, job.jobId);
     stage = "grading and persisted results";
     z.object({ kind: z.literal("wrong"), scoreDelta: z.literal(-5) }).parse(
-      await request(host.participantOrigin, "/portal/me/submit-flag", participantKey, "POST", {
+      await request(host.participantOrigin, "/portal/me/submit-flag", participantToken, "POST", {
         problemId: "hello-world",
         flag: "TC{wrong}",
       }),
     );
     z.object({ kind: z.literal("ok"), totalScore: z.literal(95) }).parse(
-      await request(host.participantOrigin, "/portal/me/submit-flag", participantKey, "POST", {
+      await request(host.participantOrigin, "/portal/me/submit-flag", participantToken, "POST", {
         problemId: "hello-world",
         flag: parameter.value,
       }),
     );
-    await score(host, participantKey);
+    await score(host, participantToken);
     const history = z
       .object({ entries: z.array(z.object({ points: z.number() })) })
-      .parse(await request(host.participantOrigin, "/portal/me/score-events", participantKey));
+      .parse(await request(host.participantOrigin, "/portal/me/score-events", participantToken));
     assert.deepEqual(
       history.entries.map((entry) => entry.points).sort((a, b) => a - b),
       [-5, 100],
     );
     const leaderboard = z
       .object({ entries: z.array(z.object({ score: z.number(), isMyTeam: z.boolean() })) })
-      .parse(await request(host.participantOrigin, "/portal/leaderboard", participantKey));
+      .parse(await request(host.participantOrigin, "/portal/leaderboard", participantToken));
     assert.equal(leaderboard.entries.find((entry) => entry.isMyTeam)?.score, 95);
     stage = "native deployment logs";
-    const logCount = await checkLogs(fixture, host, participantKey, job.jobId);
+    const logCount = await checkLogs(fixture, host, participantToken, job.jobId);
     stage = "graceful restart and score persistence";
     await host.stop();
     host = await fixture.startHost();
     token = await login(host);
-    await score(host, participantKey);
+    await score(host, participantToken);
     stage = "environment teardown";
     await request(host.adminOrigin, `/events/${event.eventId}`, token, "DELETE");
     await waitForJob(host, token, event.eventId, "DELETED");

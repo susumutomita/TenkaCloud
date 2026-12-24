@@ -1,3 +1,4 @@
+import type { PortalSessionResponse } from "@tenkacloud/portal-contracts";
 import { type Context, Hono } from "hono";
 import type { LambdaContext, LambdaEvent } from "hono/aws-lambda";
 import { handle } from "hono/aws-lambda";
@@ -31,6 +32,7 @@ import { lookupTeamByLoginKey } from "./lookup.js";
 import { participantMcpHandler } from "./mcp.js";
 import { verifyMcpAccessToken } from "./mcp-oauth.js";
 import { listNotifications, NOTIFICATIONS_DEFAULT_LIMIT } from "./notifications.js";
+import { portalSessionSealer } from "./portal-session.js";
 import { revealHint } from "./reveal-hint.js";
 import {
   parseJsonBody,
@@ -38,6 +40,7 @@ import {
   parseQuery,
   respondError,
   withBearerAuth,
+  withLoginKey,
 } from "./route-helpers.js";
 import {
   BattleAttacksQuerySchema,
@@ -63,10 +66,12 @@ import { setDisplayTeamName } from "./update.js";
 /**
  * Participant Portal backend Lambda の Hono app (Phase 2c で team scope)。routes:
  *   GET   /portal/healthz
+ *   POST  /portal/session               — Authorization: Bearer <teamLoginKey>
+ *                                         → { token, expiresAt } (Issue #3529)
  *   GET   /portal/leaderboard           — event scope の team ランキング
  *   GET   /portal/me/score-events       — 自チームの加点履歴 (時系列降順)
  * GET /portal/me/notifications — 自 event 宛の運営通知 (時系列降順)
- *   GET   /portal/me                    — Authorization: Bearer <teamLoginKey>
+ *   GET   /portal/me                    — Authorization: Bearer <session token>
  *                                         → { team, problems[] }
  *   GET   /portal/me/console-signin-url — AWS Console federation login URL 発行
  *   GET   /portal/me/cli-credentials    — Issue #1197: CLI / SDK 用一時資格情報を発行 (= 同 AssumeRole chain、 federation endpoint 不要)
@@ -77,8 +82,9 @@ import { setDisplayTeamName } from "./update.js";
  *   PATCH /portal/me                    — body: { teamName: string }
  *   POST  /portal/me/submit-flag        — body: { problemId: string, flag: string }
  *
- * Function URL は `AuthType=NONE` で公開し、`teamLoginKey` 自体を bearer として
- * Lambda 内で検証する。ボイラープレート (token 抽出 / 500 ハンドリング / outcome→HTTP)
+ * Function URL は `AuthType=NONE` で公開し、Lambda 内で bearer を検証する。長期の
+ * `teamLoginKey` を受け取るのは `POST /portal/session` だけで、他の route は期限付きの
+ * セッショントークンだけを受け付ける。ボイラープレート (token 抽出 / 500 ハンドリング / outcome→HTTP)
  * は `route-helpers.ts` に集約。 Issue #1242 以降、 body / query / path-param は
  * `participant-handler/schemas.ts` の zod schema 経由で全 route 統一 validate する。
  */
@@ -219,6 +225,23 @@ app.all("/mcp", async (c) => {
   );
   return handler.fetch(c.req.raw);
 });
+
+// Issue #3529: browser は teamLoginKey をここで 1 度だけ送り、以後は返したトークンだけを持つ。
+app.post("/portal/session", (c) =>
+  withLoginKey(
+    c,
+    "session",
+    async (loginKey) => {
+      if (!(await lookupTeamByLoginKey(shared, loginKey))) return respondError(c, "unauthorized");
+      const session: PortalSessionResponse = (await portalSessionSealer()).seal(
+        loginKey,
+        Date.now(),
+      );
+      return c.json(session, StatusCodes.OK);
+    },
+    RATE_LIMITS.WRITE_LOW,
+  ),
+);
 
 app.get("/portal/me", (c) =>
   withBearerAuth(c, "lookup", async (token) => {

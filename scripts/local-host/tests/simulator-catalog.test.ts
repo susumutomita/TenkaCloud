@@ -16,6 +16,7 @@ import type { SimulatorBattle } from "../simulator-battle";
 import { HostStore } from "../store";
 import { DisruptionAws } from "./disruption-fixture";
 import { FakeAws, OPERATOR_ACCOUNT, SIMULATOR_ENDPOINT } from "./fake-aws";
+import { asTeam } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const unsupported = {
@@ -343,7 +344,8 @@ test("saved unsupported jobs keep their state and expose no CLI capability in si
     },
   ]);
   await expect(
-    fixture.service.participant(
+    asTeam(
+      fixture.service,
       apiRequest({
         method: "GET",
         path: "/portal/me/cli-credentials",

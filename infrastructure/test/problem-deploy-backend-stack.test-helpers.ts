@@ -4,6 +4,7 @@ import { Project } from "aws-cdk-lib/aws-codebuild";
 import type { PackAsset } from "../lib/app-config/types";
 import { CoordinationDispatcherLambda } from "../lib/problem-deploy/coordination-dispatcher-lambda";
 import { ParticipantPortalLambda } from "../lib/problem-deploy/participant-portal-lambda";
+import { createPortalSessionSecret } from "../lib/problem-deploy/portal-session-secret";
 import { ProblemDeployBackendStack } from "../lib/problem-deploy/problem-deploy-backend-stack";
 
 // synth は 5 個の NodejsFunction (= esbuild bundling) を含むため CI 上で ~7s かかる。
@@ -280,6 +281,7 @@ export const synthParticipantPortalLambdaOnly = memoizeTemplate((): Template => 
     sortKey: { name: "SK", type: cdk.aws_dynamodb.AttributeType.STRING },
   });
   new ParticipantPortalLambda(stack, "ParticipantPortal", {
+    portalSessionSecret: createPortalSessionSecret(stack),
     deploymentsTable: deployments,
     eventsTable: events,
     endpointsTable: endpoints,
@@ -314,6 +316,7 @@ export const synthParticipantPortalLambdaOnlyWithJobLogGroup = memoizeTemplate((
   });
   const jobLogGroup = new cdk.aws_logs.LogGroup(stack, "JobLogGroup");
   new ParticipantPortalLambda(stack, "ParticipantPortal", {
+    portalSessionSecret: createPortalSessionSecret(stack),
     deploymentsTable: deployments,
     eventsTable: events,
     endpointsTable: endpoints,
@@ -344,6 +347,7 @@ export const synthCoordinationDispatcherLambdaOnly = memoizeTemplate((): Templat
     sortKey: { name: "SK", type: cdk.aws_dynamodb.AttributeType.STRING },
   });
   new CoordinationDispatcherLambda(stack, "CoordinationDispatcher", {
+    portalSessionSecret: createPortalSessionSecret(stack),
     deploymentsTable: deployments,
     eventsTable: events,
     environmentName: "development",
@@ -362,6 +366,7 @@ export const synthCoordinationDispatcherLambdaPureTurso = memoizeTemplate((): Te
   const app = new cdk.App({ autoSynth: false });
   const stack = new cdk.Stack(app, "TestStack");
   const dispatcher = new CoordinationDispatcherLambda(stack, "CoordinationDispatcher", {
+    portalSessionSecret: createPortalSessionSecret(stack),
     environmentName: "development",
     controlDataBackend: "turso",
     tursoDatabaseUrl: "https://example-db.turso.io",

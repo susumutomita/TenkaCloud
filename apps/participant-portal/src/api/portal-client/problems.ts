@@ -16,13 +16,13 @@ import type { BattleAttacksResponse, DeployLogsResponse } from "./types";
  */
 export async function getProblemCatalog(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   options: { signal?: AbortSignal } = {},
 ): Promise<readonly ProblemCatalogEntry[]> {
   const response = (await portalFetch<{ entries?: readonly ProblemCatalogEntry[] }>(
     apiBaseUrl,
     "portal/problem-catalog",
-    teamLoginKey,
+    sessionToken,
     { ...(options.signal ? { signal: options.signal } : {}) },
   )) as { entries?: readonly ProblemCatalogEntry[] };
   return response.entries ?? [];
@@ -43,14 +43,14 @@ export async function getProblemCatalog(
  */
 export async function getDeployLogs(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   jobId: string,
   options: { nextToken?: string; limit?: number; signal?: AbortSignal } = {},
 ): Promise<DeployLogsResponse> {
   const query: Record<string, string> = { jobId };
   if (options.nextToken !== undefined) query.nextToken = options.nextToken;
   if (options.limit !== undefined) query.limit = String(options.limit);
-  return (await portalFetch<DeployLogsResponse>(apiBaseUrl, "portal/me/deploy-logs", teamLoginKey, {
+  return (await portalFetch<DeployLogsResponse>(apiBaseUrl, "portal/me/deploy-logs", sessionToken, {
     query,
     throwOn400: true,
     signal: options.signal,
@@ -58,13 +58,13 @@ export async function getDeployLogs(
 }
 
 /**
- * `GET /portal/me/battle-attacks?jobId=&sinceMin=` を `Authorization: Bearer <teamLoginKey>`
+ * `GET /portal/me/battle-attacks?jobId=&sinceMin=` を `Authorization: Bearer <sessionToken>`
  * で呼ぶ。直近 sinceMin (default 30、上限 60) 分内の attack-detected event を時系列降順
  * で返す。invalid_jobid / invalid_sincemin / not_found は `PortalValidationError` で throw。
  */
 export async function getBattleAttacks(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   jobId: string,
   sinceMin?: number,
   signal?: AbortSignal,
@@ -74,7 +74,7 @@ export async function getBattleAttacks(
   return (await portalFetch<BattleAttacksResponse>(
     apiBaseUrl,
     "portal/me/battle-attacks",
-    teamLoginKey,
+    sessionToken,
     { query, throwOn400: true, signal },
   )) as BattleAttacksResponse;
 }

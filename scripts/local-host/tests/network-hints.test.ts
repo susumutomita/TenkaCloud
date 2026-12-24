@@ -3,6 +3,7 @@ import { startHttpHost } from "../http";
 import { requiredNetworkValue } from "../local-network";
 import { HostingService } from "../service";
 import { networkEngineFixture } from "./network-engine-fixture";
+import { portalBearer } from "./participant-session";
 
 test("another problem's expired proof cannot block a hint or erase its retained progress", async () => {
   const f = networkEngineFixture();
@@ -95,8 +96,11 @@ test("local hint HTTP API retains authentication, progression and repeated-revea
   });
   const hint = JSON.parse(own.definition).problem.scoring.hints[0];
   const endpoint = `${host.origin}/api/portal/me/problems/${own.problemId}/hints/${hint.id}/reveal`;
-  const reveal = (key: string) =>
-    fetch(endpoint, { method: "POST", headers: { authorization: `Bearer ${key}` } });
+  const reveal = async (key: string) =>
+    fetch(endpoint, {
+      method: "POST",
+      headers: { authorization: `Bearer ${await portalBearer(host.origin, key)}` },
+    });
   try {
     expect((await reveal("invalid-key")).status).toBe(401);
     expect((await reveal(foreignKey)).status).toBe(409);

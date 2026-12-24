@@ -69,7 +69,7 @@ async function fixture() {
   const first = event.teams[0];
   if (!first) throw new Error("Expected the first team.");
   const participant = (path: string, method = "GET", body?: unknown) =>
-    request(portalHost.origin, path, first.teamLoginKey, method, body);
+    request(portalHost.origin, path, first.sessionToken, method, body);
   return { store, clock, event, other, first, admin, participant };
 }
 
@@ -107,7 +107,7 @@ test("local Battle end uses server time, retains results and rejects client-time
     "A running Battle cannot end in the past. Use End Event to stop now.",
   );
   expect(f.store.event(f.event.eventId).endsAt).toBeUndefined();
-  expect((await f.admin("/end", "POST", {}, f.first.teamLoginKey)).status).toBe(401);
+  expect((await f.admin("/end", "POST", {}, f.first.sessionToken)).status).toBe(401);
 
   const unrelated = {
     event: f.store.event(f.other.eventId),
@@ -167,7 +167,7 @@ test("an ended native Battle archives without resource teardown and retains its 
   const jobs = f.store.jobs(f.event.eventId);
   const state = f.store.coordination(f.event.eventId, PROBLEM_ID);
   expect(jobs.every((job) => job.unit !== null)).toBe(true);
-  expect((await f.admin("/archive", "POST", {}, f.first.teamLoginKey)).status).toBe(401);
+  expect((await f.admin("/archive", "POST", {}, f.first.sessionToken)).status).toBe(401);
   expect((await f.admin("/archive")).status).toBe(200);
   expect(f.store.event(f.event.eventId).status).toBe("ARCHIVED");
   expect(f.store.teams(f.event.eventId)).toEqual(teams);

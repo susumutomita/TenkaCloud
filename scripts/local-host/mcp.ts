@@ -42,10 +42,59 @@ interface Connection {
   audit?: (entry: { tool: string; status: number | "transport_error"; at: string }) => void;
 }
 
+const sessionResponse = z.object({ token: z.string().min(1), expiresAt: z.number() });
+/** Sign in slightly early so that a call does not start with a session about to end. */
+const SESSION_RENEWAL_MARGIN_MS = 60_000;
+
+/**
+ * Sends participant requests with an expiring session bought with the team key, which goes to the
+ * exchange only. The session stays in this process. A refused exchange is returned as the response.
+ */
+function participantSession(base: URL, teamKey: string) {
+  type Session = z.infer<typeof sessionResponse>;
+  let held: Session | undefined;
+  let exchanging: Promise<Session | Response> | undefined;
+  async function exchange(): Promise<Session | Response> {
+    const response = await fetch(new URL("portal/session", base), {
+      method: "POST",
+      headers: { authorization: `Bearer ${teamKey}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) return response;
+    const text = await readCappedResponseText(
+      response,
+      64 * 1024,
+      () => new Error("Response too large."),
+    );
+    held = sessionResponse.parse(JSON.parse(text));
+    return held;
+  }
+  return async function send(path: string, init: RequestInit) {
+    if (!held || held.expiresAt - Date.now() <= SESSION_RENEWAL_MARGIN_MS) {
+      // Parallel tool calls share one sign-in.
+      exchanging ??= exchange().finally(() => {
+        exchanging = undefined;
+      });
+      const refused = await exchanging;
+      if (refused instanceof Response) return { response: refused, token: teamKey };
+    }
+    const { token } = held as Session;
+    const headers = new Headers(init.headers);
+    headers.set("authorization", `Bearer ${token}`);
+    const response = await fetch(new URL(`portal/${path}`, base), { ...init, headers });
+    // The next call signs in again. This one is not replayed, because it may be a submission.
+    if (response.status === 401 && held?.token === token) held = undefined;
+    return { response, token };
+  };
+}
+
 export function createParticipantMcp(connection: Connection) {
   const base = participantBase(connection.apiBaseUrl);
-  const token = connection.teamKey;
-  if (!token.trim() || /\s/u.test(token)) throw new Error("Set a nonblank TENKACLOUD_TEAM_KEY.");
+  const { teamKey } = connection;
+  if (!teamKey.trim() || /\s/u.test(teamKey))
+    throw new Error("Set a nonblank TENKACLOUD_TEAM_KEY.");
+  const send = participantSession(base, teamKey);
   const server = new McpServer(
     { name: "tenkacloud-participant", version: "1.0.0" },
     { instructions },
@@ -54,10 +103,9 @@ export function createParticipantMcp(connection: Connection) {
   async function request(tool: string, path: string, body?: unknown, nonce?: string) {
     let status: number | "transport_error" = "transport_error";
     try {
-      const response = await fetch(new URL(`portal/${path}`, base), {
+      const { response, token } = await send(path, {
         method: body === undefined ? "GET" : "POST",
         headers: {
-          authorization: `Bearer ${token}`,
           "content-type": "application/json",
           ...(nonce ? { "idempotency-key": nonce } : {}),
         },
@@ -75,7 +123,7 @@ export function createParticipantMcp(connection: Connection) {
         2 * 1024 * 1024,
         () => new Error("Response too large."),
       );
-      const data = redactSecret(JSON.parse(text) as unknown, token);
+      const data = redactSecret(redactSecret(JSON.parse(text) as unknown, teamKey), token);
       return result({ status, data });
     } catch {
       return result(

@@ -50,7 +50,7 @@ export const OPENAPI_ARTIFACT: OpenApiArtifact = {
               {
                 ...operation,
                 security: operation.security ?? [
-                  { [path.startsWith("/portal/") ? "teamKey" : "hostSession"]: [] },
+                  { [path.startsWith("/portal/") ? "participantSession" : "hostSession"]: [] },
                 ],
                 tags: [path.startsWith("/portal/") ? "Participant" : "Host"],
                 "x-tenkacloud-capability": method === "get" ? "browse-only" : "authenticated-write",

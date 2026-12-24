@@ -33,7 +33,8 @@ export async function expectOk(call: Promise<HttpCall>, context: string): Promis
 export interface CreatedTeam {
   readonly teamId: string;
   readonly internalSlug: string;
-  readonly teamLoginKey: string;
+  /** What a signed-in browser holds: the login key is exchanged once, before the measured load. */
+  readonly sessionToken: string;
 }
 export interface CreatedEvent {
   readonly eventId: string;
@@ -52,8 +53,19 @@ export async function adminLogin(origin: string, key: string): Promise<string> {
   return body.idToken;
 }
 
+async function signInTeam(origin: string, teamLoginKey: string): Promise<string> {
+  const response = await fetch(`${origin}/api/portal/session`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${teamLoginKey}` },
+  });
+  if (response.status >= 300)
+    throw new Error(`Team sign-in failed with HTTP ${String(response.status)}`);
+  return ((await response.json()) as { token: string }).token;
+}
+
 export async function createEvent(
   origin: string,
+  participantOrigin: string,
   adminToken: string,
   teamCount: number,
   problemId: string,
@@ -68,7 +80,18 @@ export async function createEvent(
   });
   if (response.status !== 201)
     throw new Error(`Create event failed with HTTP ${String(response.status)}`);
-  return (await response.json()) as CreatedEvent;
+  const created = (await response.json()) as {
+    eventId: string;
+    teams: { teamId: string; internalSlug: string; teamLoginKey: string }[];
+  };
+  const signedIn: CreatedTeam[] = [];
+  for (const { teamId, internalSlug, teamLoginKey } of created.teams)
+    signedIn.push({
+      teamId,
+      internalSlug,
+      sessionToken: await signInTeam(participantOrigin, teamLoginKey),
+    });
+  return { eventId: created.eventId, teams: signedIn };
 }
 
 export async function eventStatus(

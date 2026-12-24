@@ -14,7 +14,7 @@ import type { RevealHintResponse, SubmitFlagOutcome } from "./types";
  */
 export async function revealHint(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   hintId: string,
   signal?: AbortSignal,
@@ -22,7 +22,7 @@ export async function revealHint(
   return (await portalFetch<RevealHintResponse>(
     apiBaseUrl,
     `portal/me/problems/${encodeURIComponent(problemId)}/hints/${encodeURIComponent(hintId)}/reveal`,
-    teamLoginKey,
+    sessionToken,
     {
       method: "POST",
       throwOn400: true,
@@ -42,14 +42,14 @@ export async function revealHint(
  */
 export async function submitFlag(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   flag: string,
   flagId?: string,
   signal?: AbortSignal,
   operationKey?: string,
 ): Promise<SubmitFlagOutcome> {
-  return (await portalFetch<SubmitFlagOutcome>(apiBaseUrl, "portal/me/submit-flag", teamLoginKey, {
+  return (await portalFetch<SubmitFlagOutcome>(apiBaseUrl, "portal/me/submit-flag", sessionToken, {
     method: "POST",
     body: flagId === undefined ? { problemId, flag } : { problemId, flag, flagId },
     throwOn400: true,

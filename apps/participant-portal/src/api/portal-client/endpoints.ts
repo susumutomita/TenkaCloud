@@ -14,14 +14,14 @@ import type { ParticipantEndpointsResponse } from "./types";
  */
 export async function listProblemEndpoints(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   signal?: AbortSignal,
 ): Promise<ParticipantEndpointsResponse> {
   return (await portalFetch<ParticipantEndpointsResponse>(
     apiBaseUrl,
     `portal/me/problems/${encodeURIComponent(problemId)}/endpoints`,
-    teamLoginKey,
+    sessionToken,
     { signal, throwOn400: true },
   )) as ParticipantEndpointsResponse;
 }
@@ -33,7 +33,7 @@ export async function listProblemEndpoints(
  */
 export async function putProblemEndpointOverride(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   slot: string,
   url: string,
@@ -42,7 +42,7 @@ export async function putProblemEndpointOverride(
   return (await portalFetch<ParticipantEndpointsResponse>(
     apiBaseUrl,
     `portal/me/problems/${encodeURIComponent(problemId)}/endpoints/${encodeURIComponent(slot)}`,
-    teamLoginKey,
+    sessionToken,
     { method: "POST", body: { url }, throwOn400: true, throwOn409: true, signal },
   )) as ParticipantEndpointsResponse;
 }
@@ -50,7 +50,7 @@ export async function putProblemEndpointOverride(
 /** override を解除して default URL に戻す。 */
 export async function deleteProblemEndpointOverride(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   slot: string,
   signal?: AbortSignal,
@@ -58,7 +58,7 @@ export async function deleteProblemEndpointOverride(
   return (await portalFetch<ParticipantEndpointsResponse>(
     apiBaseUrl,
     `portal/me/problems/${encodeURIComponent(problemId)}/endpoints/${encodeURIComponent(slot)}`,
-    teamLoginKey,
+    sessionToken,
     // Issue #2283: locked 問題への delete も 409 challenge_prerequisite_not_met で拒否される
     // ため throwOn409 を opt-in (= PortalValidationError → inline の親切文言に変換)。
     { method: "DELETE", throwOn400: true, throwOn409: true, signal },

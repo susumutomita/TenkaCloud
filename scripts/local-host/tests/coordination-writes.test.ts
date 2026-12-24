@@ -17,6 +17,7 @@ import { startLocalHost } from "../server";
 import { type ApiResponse, HostingService } from "../service";
 import { HostStore } from "../store";
 import { HistoricalCompetitionEngine as CompetitionEngine } from "./historical-competition-fixture";
+import { portalBearer } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const directories: string[] = [];
@@ -55,13 +56,13 @@ const read = (team: CreatedTeam) =>
   apiRequest({
     method: "GET",
     path: "/portal/me/coordination/projection",
-    token: team.teamLoginKey,
+    token: team.sessionToken,
   });
 const leak = (team: CreatedTeam, contractId: string) =>
   apiRequest({
     method: "POST",
     path: "/portal/me/coordination/op",
-    token: team.teamLoginKey,
+    token: team.sessionToken,
     body: { op: { kind: "leak", contractId } },
   });
 const leakable = (response: ApiResponse) =>
@@ -216,7 +217,10 @@ test("stopping the host writes the reads it held in memory", async () => {
     ) => {
       const response = await fetch(`${origin}/api${path}`, {
         method,
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        headers: {
+          authorization: `Bearer ${origin === host.admin.origin ? token : await portalBearer(origin, token)}`,
+          "content-type": "application/json",
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       return (await response.json()) as Record<string, unknown>;

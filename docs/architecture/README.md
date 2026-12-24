@@ -8,6 +8,12 @@ contract tests; runtime verification records describe what was actually exercise
 
 - One Bun process serves the organizer and participant applications
 - The local organizer key is separate from event-owned participant team keys
+- The participant portal exchanges a team key for a token that ends after twelve hours. The
+  token is the key sealed by a server-held secret, so sessions need no table and
+  rotating the key ends its sessions. Locally the secret is derived from the host key;
+  in the cloud it is one generated Secrets Manager secret
+- A problem's `portal/*.tsx` runs as trusted code on the portal origin and needs an
+  explicit [host review](../../apps/developer-portal/src/app/developers/docs/operate/use-existing-pack/page.mdx)
 - Event/team state, operation ownership, scores, receipts and authentication live
   in local SQLite with private original key files
 - [On-demand jobs](../../scripts/local-host/on-demand-containers.ts) retain owned

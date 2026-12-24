@@ -2,6 +2,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { StatusCodes } from "http-status-codes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mcpConfigFixture } from "./mcp-oauth-fixture";
+import { servePortalSessionSecret, sessionHeader } from "./portal-session.test-helpers";
 
 /**
  * Issue #1424: participant-handler の Hono app (index.ts) を route-wiring 層として pin する。
@@ -94,6 +95,7 @@ vi.mock("../../lib/problem-deploy/handlers/participant-handler/deploy-logs", asy
   getParticipantDeployLogs: mocks.getParticipantDeployLogs,
 }));
 
+servePortalSessionSecret();
 const { app } = await import("../../lib/problem-deploy/handlers/participant-handler/index");
 
 const JOB_ID = "01HZX0K3M3K9ZQHB3MRQHBA1B2"; // ULID
@@ -101,11 +103,11 @@ const PROBLEM_ID = "p-1";
 const SLOT = "frontend";
 const BASE_KEY = "AbCdEfGhIjKlMnOpQrStUvWxYzAbCdEfGhIjKlMnOpQ"; // 43-char base64url
 let tokenSeq = 0;
-/** request 毎に unique な 43-char token を返し、 in-memory rate limiter の bucket を分ける。 */
+/** request 毎に unique な team の session を返し、 in-memory rate limiter の bucket を分ける。 */
 const auth = (): Record<string, string> => {
   tokenSeq += 1;
   const suffix = String(tokenSeq).padStart(5, "0");
-  return { authorization: `Bearer ${BASE_KEY.slice(0, 43 - suffix.length)}${suffix}` };
+  return sessionHeader(`${BASE_KEY.slice(0, 43 - suffix.length)}${suffix}`);
 };
 const get = (path: string) => app.request(path, { headers: auth() });
 const send = (method: string, path: string, body?: unknown) =>

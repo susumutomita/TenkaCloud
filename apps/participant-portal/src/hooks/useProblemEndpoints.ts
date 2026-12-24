@@ -17,23 +17,23 @@ interface ProblemEndpointsSnapshot {
 /** Owns the one authoritative endpoint-registry view shared by the form and plugins. */
 export function useProblemEndpoints({
   apiBaseUrl,
-  teamLoginKey,
+  sessionToken,
   problemId,
   enabled,
 }: {
   readonly apiBaseUrl: string;
-  readonly teamLoginKey: string;
+  readonly sessionToken: string;
   readonly problemId: string;
   readonly enabled: boolean;
 }): ProblemEndpointsState {
-  const requestKey = JSON.stringify([apiBaseUrl, teamLoginKey, problemId]);
+  const requestKey = JSON.stringify([apiBaseUrl, sessionToken, problemId]);
   const [snapshot, setSnapshot] = useState<ProblemEndpointsSnapshot>();
 
   useEffect(() => {
     if (!enabled) return;
 
     const controller = new AbortController();
-    void listProblemEndpoints(apiBaseUrl, teamLoginKey, problemId, controller.signal)
+    void listProblemEndpoints(apiBaseUrl, sessionToken, problemId, controller.signal)
       .then((response) => {
         if (controller.signal.aborted) return;
         setSnapshot({ requestKey, endpoints: response.endpoints });
@@ -44,7 +44,7 @@ export function useProblemEndpoints({
       });
 
     return () => controller.abort();
-  }, [apiBaseUrl, teamLoginKey, problemId, enabled, requestKey]);
+  }, [apiBaseUrl, sessionToken, problemId, enabled, requestKey]);
 
   const replaceEndpoints = useCallback(
     (next: readonly ParticipantEndpointView[]) => {

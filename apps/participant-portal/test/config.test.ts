@@ -9,6 +9,8 @@ describe("loadConfig", () => {
   afterEach(() => {
     globalThis.fetch = realFetch;
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it.each([
@@ -144,6 +146,29 @@ describe("loadConfig", () => {
     // #871 guard: non-loopback HTTP in backend mode collapses to the dev fallback.
     expect(cfg.mode).toBe("dev-mock");
   });
+
+  it.each([
+    ["the API is remote", "https://api.example.com", "http://127.0.0.1:3199/"],
+    ["the portal is remote", "http://127.0.0.1:3199", "https://portal.example.com/"],
+  ])(
+    "should refuse a published local login key when %s (#3529)",
+    async (_case, apiBaseUrl, page) => {
+      vi.stubEnv("PROD", true);
+      vi.stubGlobal("location", new URL(page));
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          apiBaseUrl,
+          mode: "backend",
+          cloudMode: "local",
+          localTeamLoginKey: "local-team-key",
+        }),
+      });
+      await expect(loadConfig()).rejects.toThrow("Participant runtime configuration");
+      expect(JSON.stringify(error.mock.calls)).not.toContain("local-team-key");
+    },
+  );
 
   it("should fill missing keys with fallbacks", async () => {
     (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({

@@ -3,10 +3,15 @@ import {
   type EventArchiveCommandPort,
 } from "../../packages/portal-contracts/src/event-archive-command";
 import type { EventQueryPort } from "../../packages/portal-contracts/src/event-queries";
+import type { PortalSessionResponse } from "../../packages/portal-contracts/src/index";
 import {
   type ScoringLockCommandPort,
   scoringLockDecision,
 } from "../../packages/portal-contracts/src/scoring-lock-command";
+import {
+  createPortalSessionSealer,
+  type PortalSessionSealer,
+} from "../../packages/trust-bridge/src/portal-session";
 import type { ApiRequest, ApiResponse } from "../lib/hosting-api";
 import type { ProbeFn } from "../lib/http-probe-client";
 import { accountConnection, accountRequestBinding, competitorAccountKey } from "./account-binding";
@@ -92,6 +97,9 @@ const AWS_ACCESS_ROUTES = new Map<string, ParticipantAwsAccess["kind"]>([
   ["/portal/me/cli-credentials", "cli"],
   ["/portal/me/guest-terminal", "terminal"],
 ]);
+/** The one participant request whose bearer is the team login key itself. */
+const isPortalSessionExchange = (request: ApiRequest): boolean =>
+  request.method === "POST" && request.path === "/portal/session";
 const jobPattern = eventPattern;
 
 function adminPath(path: string): string {
@@ -275,6 +283,7 @@ export class HostingDomain {
   containerLimits: ContainerLimits = DEFAULT_CONTAINER_LIMITS;
   listenerPorts: readonly number[] = [];
   accountConnection?: AccountConnection;
+  private readonly portalSessions: PortalSessionSealer;
   constructor(
     readonly store: HostStore,
     readonly engine: RuntimeEngine,
@@ -325,6 +334,9 @@ export class HostingDomain {
     this.archiveCommands = {
       archive: async ({ event }) => this.store.transaction((): ApiResponse => this.archive(event)),
     };
+    // The sealer derives its own key, so a session token never exposes or depends on another use
+    // of the master key.
+    this.portalSessions = createPortalSessionSealer(masterKey);
     this.terminals = new HostTerminals(this);
     this.progression = new HostProgression(store, now);
     this.disruptions = new LocalDisruptions(this);
@@ -1953,7 +1965,32 @@ export class HostingDomain {
   async participant(request: ApiRequest): Promise<ApiResponse> {
     if (request.path.startsWith("/portal/registration/"))
       throw new HostError(404, "Unknown participant endpoint.");
-    const team = this.store.authenticateTeam(request.token);
+    const team = this.authenticateParticipant(request);
+    if (isPortalSessionExchange(request)) {
+      const session: PortalSessionResponse = this.portalSessions.seal(team.loginKey, this.now());
+      return ok(session);
+    }
+    return this.participantAs(team, { ...request, token: team.loginKey });
+  }
+  /**
+   * Issue #3529: the browser sends the long-lived login key only to the exchange. Every other
+   * request carries the sealed session token, which is opened here and nowhere else; the handlers
+   * behind this point keep comparing the login key, so rotating it revokes issued tokens at once.
+   */
+  authenticateParticipant(request: ApiRequest): Team {
+    if (isPortalSessionExchange(request)) return this.store.authenticateTeam(request.token);
+    const session = this.portalSessions.open(request.token, this.now());
+    if (session.status === "expired")
+      throw new HostError(
+        401,
+        "Your session has expired. Sign in again with your team login key.",
+        "session_expired",
+      );
+    if (session.status === "invalid")
+      throw new HostError(401, "Invalid participant session. Sign in with your team login key.");
+    return this.store.authenticateTeam(session.loginKey);
+  }
+  private async participantAs(team: Team, request: ApiRequest): Promise<ApiResponse> {
     if (request.path === "/portal/me/public-web/logout" && request.method === "POST") {
       this.publicWebRevoke?.(team.teamId);
       return ok({ revoked: true });

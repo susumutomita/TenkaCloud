@@ -9,6 +9,7 @@ import { HostingService } from "../service";
 import { HostStore } from "../store";
 import { HistoricalCompetitionEngine as CompetitionEngine } from "./historical-competition-fixture";
 import { organizerToken } from "./organizer-login";
+import { portalBearer } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 interface EventResult {
@@ -76,18 +77,18 @@ test("real HTTP/SQLite crypto competition: login, scoring, event isolation, resu
     key?: string,
     nonce?: string,
   ) {
-    const response = await fetch(
-      `${role === "admin" ? required(host).origin : required(portal).origin}/api${path}`,
-      {
-        method,
-        headers: {
-          authorization: `Bearer ${key ?? (role === "admin" ? admin : "")}`,
-          "content-type": "application/json",
-          ...(nonce ? { "idempotency-key": nonce } : {}),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
+    const { origin } = role === "admin" ? required(host) : required(portal);
+    const credential = key ?? (role === "admin" ? admin : "");
+    const bearer = role === "admin" ? credential : await portalBearer(origin, credential);
+    const response = await fetch(`${origin}/api${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        "content-type": "application/json",
+        ...(nonce ? { "idempotency-key": nonce } : {}),
       },
-    );
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
     return {
       status: response.status,
       body: (await response.json()) as {

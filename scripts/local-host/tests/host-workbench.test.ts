@@ -7,6 +7,7 @@ import { startHttpHost } from "../http";
 import type { HostedEvent, Job, RuntimeEngine, Team } from "../model";
 import { type ApiRequest, HostingService } from "../service";
 import { HostStore } from "../store";
+import { portalBearer } from "./participant-session";
 
 const now = Date.parse("2026-10-01T00:00:00Z");
 const unavailable = async (): Promise<never> => {
@@ -241,12 +242,13 @@ test("participant HTTP routes use the protected workbench helper", async () => {
   try {
     const path = `${host.origin}/api/portal/me/problems/code-lab/workbench/config`;
     expect((await fetch(path)).status).toBe(401);
-    const result = await fetch(path, { headers: { authorization: `Bearer ${f.a.team.loginKey}` } });
+    const headers = {
+      authorization: `Bearer ${await portalBearer(host.origin, f.a.team.loginKey)}`,
+    };
+    const result = await fetch(path, { headers });
     expect(result.status).toBe(200);
     expect(await result.json()).toEqual({ id: "code-lab", owner: f.a.team.teamId });
-    const denied = await fetch(`${path}?url=http://other.example/`, {
-      headers: { authorization: `Bearer ${f.a.team.loginKey}` },
-    });
+    const denied = await fetch(`${path}?url=http://other.example/`, { headers });
     expect(denied.status).toBe(400);
     expect(f.calls).toHaveLength(1);
   } finally {

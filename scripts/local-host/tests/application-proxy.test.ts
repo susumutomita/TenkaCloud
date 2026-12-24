@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createPortalSessionSealer } from "../../../packages/trust-bridge/src/portal-session";
 import { proxyApplication } from "../application-proxy";
 import { closeServer, errorResponse, listen } from "../http";
 import { HostError, type Job } from "../model";
@@ -118,6 +119,10 @@ test("generic challenge gateway preserves named paths, query, assets, form bodie
         authorization: "Basic synthetic-challenge-login",
         body: "name=competitor",
       });
+      const session = createPortalSessionSealer("host-key").seal(key, Date.now()).token;
+      const signedIn = await fetch(origin, { headers: { authorization: `Bearer ${session}` } });
+      await signedIn.arrayBuffer();
+      expect(seen[2]).toMatchObject({ url: "/", authorization: undefined });
     },
   );
 });

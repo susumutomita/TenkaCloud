@@ -14,6 +14,7 @@ const problemId = {
 };
 const eventId = { name: "eventId", in: "path", required: true, schema: string };
 const error = { description: "Request rejected; JSON error, kind and message." };
+const bearer = (description: string) => ({ type: "http", scheme: "bearer", description });
 function operation(
   id: string,
   summary: string,
@@ -212,11 +213,33 @@ export function localOpenApi(role: "admin" | "participant") {
         },
       }
     : {
+        "/portal/session": {
+          post: {
+            ...operation("startSession", "Exchange the team login key for a session token"),
+            responses: {
+              ...operation("startSession", "").responses,
+              200: {
+                description: "Session token and its expiry in epoch milliseconds.",
+                content: {
+                  "application/json": {
+                    schema: object({ token: string, expiresAt: { type: "integer" } }, [
+                      "token",
+                      "expiresAt",
+                    ]),
+                  },
+                },
+              },
+            },
+            security: [{ teamKey: [] }],
+            description:
+              "The only operation that accepts teamLoginKey. Copy token to Authorize as participantSession. The session ends after twelve hours and cannot be extended; exchange the key again. Rotating the team's key ends its sessions at once.",
+          },
+        },
         "/portal/me": {
           get: {
-            ...operation("joinEvent", "Authenticate team and read competition state"),
+            ...operation("joinEvent", "Read the team's competition state"),
             description:
-              "Authorize with the team's teamLoginKey. There is no separate participant login or join mutation. Poll problems[].containerSession.status for on-demand Docker readiness: stopped, starting, running, stopping or error. Start a stopped environment through container/start and wait for running before submitting. Host session tokens are not team credentials.",
+              "Authorize with the token from POST /portal/session. An expired session returns 401 with kind session_expired. There is no join mutation. Poll problems[].containerSession.status for on-demand Docker readiness: stopped, starting, running, stopping or error. Start a stopped environment through container/start and wait for running before submitting. Host session tokens are not team credentials.",
           },
         },
         "/portal/me/problems/{problemId}": {
@@ -312,18 +335,17 @@ export function localOpenApi(role: "admin" | "participant") {
         "Minimal local event lifecycle reference, not all API routes. Served by make local on this listener only. Cloud Cognito/CORS/API URL configuration is separate and Cloud Try It is not supported here.",
     },
     servers: [{ url: "/api", description: "This listener only" }],
-    security: [{ [role === "admin" ? "hostSession" : "teamKey"]: [] }],
+    security: [{ [role === "admin" ? "hostSession" : "participantSession"]: [] }],
     components: {
-      securitySchemes: {
-        [role === "admin" ? "hostSession" : "teamKey"]: {
-          type: "http",
-          scheme: "bearer",
-          description:
-            role === "admin"
-              ? "idToken from local host/login; expires after eight hours"
-              : "Team login key issued by the host",
-        },
-      },
+      securitySchemes:
+        role === "admin"
+          ? { hostSession: bearer("idToken from local host/login; expires after eight hours") }
+          : {
+              teamKey: bearer("Team login key issued by the host; POST /portal/session only"),
+              participantSession: bearer(
+                "token from POST /portal/session; expires after twelve hours",
+              ),
+            },
     },
     paths,
   };

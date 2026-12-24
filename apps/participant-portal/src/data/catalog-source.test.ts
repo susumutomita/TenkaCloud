@@ -4,8 +4,11 @@ import type { AppConfig } from "../config";
 import { applyRuntimeProblemCatalog } from "./catalog-source";
 import { findProblemMetadata, hydrateProblemCatalog, listProblemCatalog } from "./problems";
 
-vi.mock("../api/portal-client", () => ({ getProblemCatalog: vi.fn() }));
-const { getProblemCatalog } = await import("../api/portal-client");
+vi.mock("../api/portal-client", () => ({
+  createPortalSession: vi.fn(async () => ({ token: "issued-session", expiresAt: 1 })),
+  getProblemCatalog: vi.fn(),
+}));
+const { createPortalSession, getProblemCatalog } = await import("../api/portal-client");
 const mockedGetProblemCatalog = vi.mocked(getProblemCatalog);
 
 /**
@@ -82,10 +85,11 @@ describe("applyRuntimeProblemCatalog (#2925 / #2926)", () => {
   it("should fetch and install the catalog in local mode", async () => {
     mockedGetProblemCatalog.mockResolvedValue([ENTRY]);
     await applyRuntimeProblemCatalog(LOCAL_CONFIG);
-    expect(mockedGetProblemCatalog).toHaveBeenCalledWith(
+    expect(createPortalSession).toHaveBeenCalledWith(
       LOCAL_CONFIG.apiBaseUrl,
       LOCAL_CONFIG.localTeamLoginKey,
     );
+    expect(mockedGetProblemCatalog).toHaveBeenCalledWith(LOCAL_CONFIG.apiBaseUrl, "issued-session");
     expect(findProblemMetadata(ENTRY.id)).toBeDefined();
   });
 

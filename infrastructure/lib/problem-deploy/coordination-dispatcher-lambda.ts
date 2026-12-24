@@ -11,11 +11,15 @@ import {
 import { type FunctionUrl, FunctionUrlAuthType, HttpMethod } from "aws-cdk-lib/aws-lambda";
 import type { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import type { IBucket } from "aws-cdk-lib/aws-s3";
+import type { ISecret } from "aws-cdk-lib/aws-secretsmanager";
 import { Construct } from "constructs";
 import { defineNodejsFunction } from "../utils/define-nodejs-function.js";
 import { controlDataRuntimeEnv, grantTursoAuthTokenRead } from "./control-data-backend-env.js";
+import { portalSessionSecretRead } from "./portal-session-secret.js";
 
 export interface CoordinationDispatcherLambdaProps {
+  /** Issue #3529: participant-portal Lambda が発行したセッショントークンを開く秘密 (読み取りのみ)。 */
+  readonly portalSessionSecret: ISecret;
   /**
    * team-login-key 認証 (GSI2 Query) + coordination state 行 (PK=COORD#...) の Get/Put 先。
    *
@@ -88,10 +92,10 @@ export interface CoordinationDispatcherLambdaProps {
  * 問題同梱 plugin はレビュー済み catalog bundle だけを trusted code として本 Lambda の process 内で
  * 動的実行する。plugin は Lambda の environment と execution role を共有し、DynamoDB backend では
  * Deployments table 全体への Query / GetItem / PutItem / UpdateItem / ConditionCheckItem と
- * GSI1 / GSI2 全体への Query 権限を持つ。tenant ごとの
+ * GSI1 / GSI2 全体への Query 権限、参加者セッションの秘密の読み取り権限を持つ。tenant ごとの
  * IAM isolation はないため、catalog review と publish control が plugin の trust boundary になる。
  *
- * Function URL は AuthType=NONE で公開し、 `Authorization: Bearer <teamLoginKey>` を handler 内で検証する。
+ * Function URL は AuthType=NONE で公開し、 `Authorization: Bearer <session token>` を handler 内で検証する。
  * plugin bucket が指定されれば S3 から materialize して import し、未指定時は fail closed で
  * `not_configured` / `unavailable` を返す。
  */
@@ -107,6 +111,7 @@ export class CoordinationDispatcherLambda extends Construct {
     const role = new Role(this, "Role", {
       assumedBy: new ServicePrincipal("lambda.amazonaws.com"),
       inlinePolicies: {
+        PortalSessionSecretRead: portalSessionSecretRead(props.portalSessionSecret),
         // DynamoDB backend では Deployments table / GSI1 / GSI2 全体への Query と、table 全体への
         // GetItem / PutItem / UpdateItem / ConditionCheckItem を許可する。handler は認証と
         // coordination state に使うが、IAM は key や tenant を絞らないため、同一 process の
@@ -164,6 +169,7 @@ export class CoordinationDispatcherLambda extends Construct {
         // Issue #2440: 純 SQL backend では table が無いので env も足さない。
         ...(props.eventsTable ? { EVENTS_TABLE_NAME: props.eventsTable.tableName } : {}),
         DEPLOY_ENVIRONMENT: props.environmentName,
+        PORTAL_SESSION_SECRET_ARN: props.portalSessionSecret.secretArn,
         // plugin.mjs を materialize する bucket。 未指定なら importer 未配線。
         ...(props.pluginBucket
           ? { COORDINATION_PLUGIN_BUCKET: props.pluginBucket.bucketName }

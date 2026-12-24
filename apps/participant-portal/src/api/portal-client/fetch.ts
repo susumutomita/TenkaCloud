@@ -74,8 +74,8 @@ function applyPortalQuery(url: URL, query?: Readonly<Record<string, string>>): v
   for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
 }
 
-function buildPortalFetchInit(teamLoginKey: string, options: PortalFetchOptions): RequestInit {
-  const headers: Record<string, string> = { authorization: `Bearer ${teamLoginKey}` };
+function buildPortalFetchInit(sessionToken: string, options: PortalFetchOptions): RequestInit {
+  const headers: Record<string, string> = { authorization: `Bearer ${sessionToken}` };
   if (options.operationKey) headers["Idempotency-Key"] = options.operationKey;
   const hasBody = options.body !== undefined;
   if (hasBody) headers["content-type"] = "application/json";
@@ -175,12 +175,12 @@ async function throwPortalErrorResponse(res: Response, options: PortalFetchOptio
 export async function portalFetch<T>(
   apiBaseUrl: string,
   path: string,
-  teamLoginKey: string,
+  sessionToken: string,
   options: PortalFetchOptions = {},
 ): Promise<T | undefined> {
   const url = buildPortalUrl(apiBaseUrl, path);
   applyPortalQuery(url, options.query);
-  const res = await fetch(url, buildPortalFetchInit(teamLoginKey, options));
+  const res = await fetch(url, buildPortalFetchInit(sessionToken, options));
   if (res.status === StatusCodes.NOT_FOUND && options.returnUndefinedOn404) return undefined;
   await throwPortalErrorResponse(res, options);
   return (await res.json()) as T;

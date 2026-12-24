@@ -5,6 +5,7 @@ import { startHttpHost } from "../http";
 import type { HostedEvent, Job, RuntimeEngine, Team } from "../model";
 import { type ApiRequest, HostingService } from "../service";
 import { HostStore } from "../store";
+import { portalBearer } from "./participant-session";
 
 const unavailable = async (): Promise<never> => {
   throw new Error("Unexpected test runtime operation.");
@@ -188,8 +189,8 @@ export async function terminalFixture(
     service,
     ...(authorizePeer
       ? {
-          authorizePeer: (remote: string, token: string) =>
-            authorizePeer(remote, store.authenticateTeam(token)),
+          authorizePeer: (remote: string, request: ApiRequest) =>
+            authorizePeer(remote, service.authenticateParticipant(request)),
           authorizeTerminalPeer: authorizePeer,
         }
       : {}),
@@ -210,9 +211,10 @@ export async function terminalFixture(
     ...patch,
   });
   const issue = async (key = a.team.loginKey, problemId = "terminal-lab") => {
+    const bearer = await portalBearer(participant.origin, key);
     const response = await fetch(
       `${participant.origin}/api/portal/me/problems/${problemId}/terminal-handoff`,
-      { method: "POST", headers: { authorization: `Bearer ${key}` } },
+      { method: "POST", headers: { authorization: `Bearer ${bearer}` } },
     );
     const body = (await response.json()) as { ticket?: string; expiresInMs?: number };
     return { status: response.status, body };

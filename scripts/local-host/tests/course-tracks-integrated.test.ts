@@ -10,7 +10,7 @@ import {
 } from "../../../apps/participant-portal/src/data/course-track";
 import type { ParticipantTeamView } from "../../../packages/portal-contracts/src/index";
 import { metadataToEntry } from "../../../packages/portal-contracts/src/problem-catalog";
-import { apiRequest, type CreatedEvent, loginAdmin } from "../bench/state-setup";
+import { apiRequest, loginAdmin } from "../bench/state-setup";
 import { publicMetadata } from "../browser-metadata";
 import { hostBuildDirectory } from "../build";
 import type { LocalPlaySnapshot } from "../container/state-store";
@@ -19,6 +19,7 @@ import { type HttpHost, startHttpHost } from "../http";
 import { HostingService } from "../service";
 import { HostStore } from "../store";
 import { createTemporaryDirectory, removeTemporaryDirectory } from "../temporary-directory";
+import { signIn } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const FIRST = "stackstack-onboarding";
@@ -66,10 +67,15 @@ test("local HTTP/SQLite and safe catalog project assigned course checkpoints, ga
       teams: [{ internalSlug: "alpha" }, { internalSlug: "beta" }],
       problems: [{ problemId: NEXT }, { problemId: FIRST }],
     });
-    const event = created.body as CreatedEvent;
+    const event = created.body as {
+      eventId: string;
+      teams: { teamId: string; teamLoginKey: string }[];
+    };
     const [alpha, beta] = event.teams;
     assert.ok(alpha && beta);
     const alphaTeamId = alpha.teamId;
+    const alphaSession = await signIn(service, alpha.teamLoginKey);
+    const betaSession = await signIn(service, beta.teamLoginKey);
     await admin("POST", `/events/${event.eventId}/deploy`);
     await service.drain();
     await admin("PATCH", `/events/${event.eventId}/schedule`, { startNow: true });
@@ -96,10 +102,10 @@ test("local HTTP/SQLite and safe catalog project assigned course checkpoints, ga
       assert.ok(publicJson);
       return metadataToEntry(JSON.parse(publicJson));
     });
-    async function projected(key: string) {
+    async function projected(session: string) {
       assert.ok(portal);
       const response = await fetch(`${portal.origin}/api/portal/me`, {
-        headers: { authorization: `Bearer ${key}` },
+        headers: { authorization: `Bearer ${session}` },
       });
       assert.equal(response.status, 200);
       const view = (await response.json()) as ParticipantTeamView;
@@ -118,7 +124,7 @@ test("local HTTP/SQLite and safe catalog project assigned course checkpoints, ga
       );
       return { view, track };
     }
-    const initial = await projected(alpha.teamLoginKey);
+    const initial = await projected(alphaSession);
     assert.equal(initial.track.solvedCheckpoints, 0);
     assert.equal(initial.track.recommendedNext?.problemId, FIRST);
     assert.deepEqual(initial.view.progression?.lockedProblemIds, [NEXT]);
@@ -162,14 +168,14 @@ test("local HTTP/SQLite and safe catalog project assigned course checkpoints, ga
       });
     }
     saveCheckpoints(CHECKPOINTS.slice(0, 1));
-    assert.equal((await projected(alpha.teamLoginKey)).track.solvedCheckpoints, 1);
+    assert.equal((await projected(alphaSession)).track.solvedCheckpoints, 1);
     saveCheckpoints(CHECKPOINTS);
-    const solved = await projected(alpha.teamLoginKey);
+    const solved = await projected(alphaSession);
     assert.equal(solved.track.solvedCheckpoints, CHECKPOINTS.length);
     assert.equal(solved.track.solvedProblems, 1);
     assert.equal(solved.track.recommendedNext?.problemId, NEXT);
     assert.deepEqual(solved.view.progression?.lockedProblemIds, []);
-    const independent = await projected(beta.teamLoginKey);
+    const independent = await projected(betaSession);
     assert.equal(independent.track.solvedCheckpoints, 0);
     assert.equal(independent.track.recommendedNext?.problemId, FIRST);
     assert.deepEqual(independent.view.progression?.lockedProblemIds, [NEXT]);
@@ -183,7 +189,7 @@ test("local HTTP/SQLite and safe catalog project assigned course checkpoints, ga
     );
     await service.recover();
     await start();
-    const persisted = await projected(alpha.teamLoginKey);
+    const persisted = await projected(alphaSession);
     assert.equal(persisted.track.solvedCheckpoints, CHECKPOINTS.length);
     assert.equal(persisted.track.recommendedNext?.problemId, NEXT);
     assert.deepEqual(persisted.view.progression?.lockedProblemIds, []);

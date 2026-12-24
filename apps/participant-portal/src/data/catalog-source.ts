@@ -5,7 +5,7 @@
  * (ProblemDetail / CourseTracks / Home / Quests / plugin loader) は非同期を意識しなくてよい。
  */
 
-import { getProblemCatalog } from "../api/portal-client";
+import { createPortalSession, getProblemCatalog } from "../api/portal-client";
 import type { AppConfig } from "../config";
 import { hydrateProblemCatalog } from "./problems";
 
@@ -27,5 +27,7 @@ export async function applyRuntimeProblemCatalog(config: AppConfig): Promise<voi
       "local mode runtime-config.json has no localTeamLoginKey — the problem catalog cannot be loaded",
     );
   }
-  hydrateProblemCatalog(await getProblemCatalog(config.apiBaseUrl, config.localTeamLoginKey));
+  // この session は起動時の取得だけに使い、保存しない。サインインは参加者の操作で別に行う。
+  const { token } = await createPortalSession(config.apiBaseUrl, config.localTeamLoginKey);
+  hydrateProblemCatalog(await getProblemCatalog(config.apiBaseUrl, token));
 }

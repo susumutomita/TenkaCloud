@@ -11,6 +11,7 @@ import { HostError } from "../model";
 import { HostingService } from "../service";
 import { HostStore } from "../store";
 import { networkEngineFixture } from "./network-engine-fixture";
+import { asTeam } from "./participant-session";
 
 async function fixture() {
   const f = networkEngineFixture();
@@ -194,7 +195,8 @@ test("participant responses and routes never expose organizer Internet destinati
     };
     f.store.putTeam(team);
     for (const path of ["/portal/me", `/portal/me/problems/${f.problem.problemId}`]) {
-      const response = await f.service.participant(
+      const response = await asTeam(
+        f.service,
         apiRequest({ method: "GET", path, token: team.loginKey }),
       );
       expect(response.status).toBe(200);
@@ -204,7 +206,8 @@ test("participant responses and routes never expose organizer Internet destinati
       expect(body).not.toContain("internetAccess");
     }
     await expect(
-      f.service.participant(
+      asTeam(
+        f.service,
         apiRequest({
           method: "GET",
           path: `/events/${f.eventA.eventId}/internet-access`,

@@ -1,6 +1,7 @@
 import { App, Stack } from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
 import { Code, Function as LambdaFunction, Runtime } from "aws-cdk-lib/aws-lambda";
+import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 import type { Construct } from "constructs";
 import { describe, expect, it, vi } from "vitest";
 import { ParticipantPortalLambda } from "../../lib/problem-deploy/participant-portal-lambda";
@@ -25,6 +26,7 @@ describe("participant viewer IAM boundary", () => {
       env: { account: "111111111111", region: "ap-northeast-1" },
     });
     const portal = new ParticipantPortalLambda(stack, "Portal", {
+      portalSessionSecret: new Secret(stack, "Secret"),
       environmentName: "development",
       problemsScoring: {},
       problemsEndpoints: {},

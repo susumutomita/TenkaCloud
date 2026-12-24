@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearSession,
+  LEGACY_STORAGE_KEY,
   loadSession,
   type ParticipantSession,
+  restoreSession,
   STORAGE_KEY,
   saveSession,
 } from "../../src/auth/storage";
@@ -111,6 +113,32 @@ describe("storage", () => {
     it("should not save to `sessionStorage` (= contract that it persists across reload)", () => {
       saveSession(sample());
       expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    });
+  });
+
+  describe("restoreSession (#3529)", () => {
+    it("should delete a session of the old version instead of migrating its login key", () => {
+      localStorage.setItem(
+        LEGACY_STORAGE_KEY,
+        JSON.stringify({ ...sample(), sessionToken: "k".repeat(43) }),
+      );
+      expect(restoreSession()).toEqual({ session: null, ended: true });
+      expect(localStorage).toHaveLength(0);
+      expect(restoreSession()).toEqual({ session: null, ended: false });
+    });
+
+    it("should tell an expired session from a usable one", () => {
+      saveSession(sample());
+      expect(restoreSession()).toMatchObject({ session: { teamId: "team-1" }, ended: false });
+      saveSession({ ...sample(), expiresAt: Date.now() - 1 });
+      expect(restoreSession()).toEqual({ session: null, ended: true });
+    });
+
+    it("should stay signed out without throwing when storage is blocked", () => {
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+        throw new Error("SecurityError: localStorage is disabled");
+      });
+      expect(restoreSession()).toEqual({ session: null, ended: false });
     });
   });
 

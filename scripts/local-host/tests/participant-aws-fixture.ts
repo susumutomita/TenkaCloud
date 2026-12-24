@@ -16,6 +16,7 @@ import { HostStore } from "../store";
 import { createTemporaryDirectory, removeTemporaryDirectory } from "../temporary-directory";
 import { noSsm, SIMULATOR_ENDPOINT } from "./fake-aws";
 import { organizerToken } from "./organizer-login";
+import { portalBearer } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 type Stage = "competitor" | "participant_viewer" | "console";
@@ -135,9 +136,11 @@ export async function createParticipantAwsFixture(
     removeTemporaryDirectory(root, directory);
   }
   async function request(origin: string, path: string, token = "", method = "GET", body?: unknown) {
+    const bearer =
+      origin === participant.origin && token ? await portalBearer(origin, token) : token;
     const response = await fetch(`${origin}${path}`, {
       method,
-      headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+      headers: { Authorization: `Bearer ${bearer}`, "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     return {

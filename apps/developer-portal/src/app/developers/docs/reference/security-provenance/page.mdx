@@ -30,4 +30,12 @@ Install performs no runtime code execution. The Git fetch is shallow,
 hooks-disabled, and resolves only the pinned commit — it never follows a floating
 branch or tag.
 
+## Portal code is trusted code
+
+Problem files are not inert once they are hosted. A problem's `portal/*.tsx` runs in the
+participant portal as trusted code on the same origin, without a sandbox. Provenance
+proves which bytes were accepted, not that they are safe to run. The host must
+[review and explicitly accept that code](/developers/docs/operate/use-existing-pack/#review-portal-code)
+before using the catalog.
+
 Related: [pack manifest reference](/developers/docs/reference/pack-manifest/).

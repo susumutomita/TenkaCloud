@@ -8,6 +8,10 @@ import type { TokenSet } from "@tenkacloud/auth-client";
  * 127.0.0.1 の cookie は port をまたいで問題環境の listener にも送られるため使わず、origin (port
  * 込み) と tab に閉じる `sessionStorage` に置く。tab を閉じる・logout・期限切れで消える。
  * 復元した token はサーバーで確かめてから使う (local-reset や失効済みの session を戻さない)。
+ *
+ * refreshToken も控えに含める (Issue #3529)。ローカル大会のホストには token を更新する endpoint が
+ * 無く、この値でできるのは session の失効だけで、権限も期限も増えない。控えから外すと、reload の
+ * あとの logout がホストに届かず、idToken が最長 8 時間使えるまま残る。
  */
 const STORAGE_KEY = "TenkaCloud.localHost.organizerSession";
 

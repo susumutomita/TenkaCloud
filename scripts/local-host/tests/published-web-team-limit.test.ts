@@ -3,6 +3,7 @@ import { createServer, type IncomingHttpHeaders, request, type ServerResponse } 
 import { closeServer, listen } from "../http";
 import { PublishedWebBroker } from "../published-web-broker";
 import { digest } from "../store";
+import { portalBearer } from "./participant-session";
 import { terminalFixture } from "./terminal-fixture";
 
 function callBroker(address: URL, url: URL, cookie: string) {
@@ -65,7 +66,10 @@ async function fixture() {
       `${f.participant.origin}/api/portal/me/problems/terminal-lab/public-web-handoff`,
       {
         method: "POST",
-        headers: { authorization: `Bearer ${loginKey}`, "content-type": "application/json" },
+        headers: {
+          authorization: `Bearer ${await portalBearer(f.participant.origin, loginKey)}`,
+          "content-type": "application/json",
+        },
         body: JSON.stringify({
           teamId: f.b.team.teamId,
           problemId: "terminal-lab",

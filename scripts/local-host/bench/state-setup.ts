@@ -7,7 +7,8 @@ export const HOST_KEY = "bench-host-key";
 export interface CreatedTeam {
   readonly teamId: string;
   readonly internalSlug: string;
-  readonly teamLoginKey: string;
+  /** What a signed-in browser holds: the login key is exchanged once, before the measured load. */
+  readonly sessionToken: string;
 }
 export interface CreatedEvent {
   readonly eventId: string;
@@ -63,7 +64,25 @@ async function createEvent(
     ),
     "create event",
   );
-  return response.body as CreatedEvent;
+  const created = response.body as {
+    eventId: string;
+    teams: { teamId: string; internalSlug: string; teamLoginKey: string }[];
+  };
+  const signedIn: CreatedTeam[] = [];
+  for (const { teamId, internalSlug, teamLoginKey } of created.teams) {
+    const session = await expectOk(
+      service.participant(
+        apiRequest({ method: "POST", path: "/portal/session", token: teamLoginKey }),
+      ),
+      `sign in ${teamId}`,
+    );
+    signedIn.push({
+      teamId,
+      internalSlug,
+      sessionToken: (session.body as { token: string }).token,
+    });
+  }
+  return { eventId: created.eventId, teams: signedIn };
 }
 
 /** Creates the event, deploys the Battle, starts it, and readies every team. */
@@ -97,7 +116,7 @@ export async function setupMatch(
         apiRequest({
           method: "POST",
           path: "/portal/me/coordination/op",
-          token: team.teamLoginKey,
+          token: team.sessionToken,
           body: { op: { kind: "ready" } },
         }),
       ),

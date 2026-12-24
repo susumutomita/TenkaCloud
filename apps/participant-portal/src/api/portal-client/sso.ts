@@ -18,14 +18,14 @@ import type { CliCredentialsView } from "./types";
  */
 export async function getConsoleSigninUrl(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   jobId: string,
   signal?: AbortSignal,
 ): Promise<string> {
   const data = (await portalFetch<{ loginUrl: string }>(
     apiBaseUrl,
     "portal/me/console-signin-url",
-    teamLoginKey,
+    sessionToken,
     { query: { jobId }, throwOn400: true, throwOnAssumeRoleFailed: true, signal },
   )) as { loginUrl: string };
   return data.loginUrl;
@@ -38,14 +38,14 @@ export async function getConsoleSigninUrl(
  */
 export async function getCliCredentials(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   jobId: string,
   signal?: AbortSignal,
 ): Promise<CliCredentialsView> {
   const data = (await portalFetch<{ credentials: CliCredentialsView }>(
     apiBaseUrl,
     "portal/me/cli-credentials",
-    teamLoginKey,
+    sessionToken,
     { query: { jobId }, throwOn400: true, throwOnAssumeRoleFailed: true, signal },
   )) as { credentials: CliCredentialsView };
   return data.credentials;
@@ -64,14 +64,14 @@ export interface GuestTerminalHandoff {
  */
 export async function getGuestTerminal(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   jobId: string,
   signal?: AbortSignal,
 ): Promise<GuestTerminalHandoff> {
   const data = (await portalFetch<GuestTerminalHandoff>(
     apiBaseUrl,
     "portal/me/guest-terminal",
-    teamLoginKey,
+    sessionToken,
     { query: { jobId }, throwOn400: true, throwOnAssumeRoleFailed: true, signal },
   )) as GuestTerminalHandoff;
   const url = new URL(data.terminalUrl);

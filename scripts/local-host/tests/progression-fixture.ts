@@ -10,6 +10,7 @@ import { createTemporaryDirectory, removeTemporaryDirectory } from "../temporary
 import { FakeAws, noSsm, SIMULATOR_ENDPOINT } from "./fake-aws";
 import { HistoricalCompetitionEngine as CompetitionEngine } from "./historical-competition-fixture";
 import { organizerToken } from "./organizer-login";
+import { portalBearer } from "./participant-session";
 
 export const GATE = "challengePrerequisiteGate";
 export const START = Date.parse("2026-09-30T00:00:00Z");
@@ -97,18 +98,18 @@ export async function progressionFixture(
     key?: string,
     nonce?: string,
   ) {
-    const response = await fetch(
-      `${path.startsWith("/portal/") ? portal.origin : admin.origin}/api${path}`,
-      {
-        method,
-        headers: {
-          authorization: `Bearer ${key ?? token}`,
-          "content-type": "application/json",
-          ...(nonce ? { "idempotency-key": nonce } : {}),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    const participant = path.startsWith("/portal/");
+    const credential = key ?? token;
+    const bearer = participant ? await portalBearer(portal.origin, credential) : credential;
+    const response = await fetch(`${participant ? portal.origin : admin.origin}/api${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        "content-type": "application/json",
+        ...(nonce ? { "idempotency-key": nonce } : {}),
       },
-    );
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
   }
   async function stop() {

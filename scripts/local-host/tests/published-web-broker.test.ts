@@ -4,6 +4,7 @@ import { closeServer, listen } from "../http";
 import { HostError } from "../model";
 import { PublishedWebBroker } from "../published-web-broker";
 import { digest } from "../store";
+import { portalBearer } from "./participant-session";
 import { terminalFixture } from "./terminal-fixture";
 
 function callBroker(
@@ -101,10 +102,13 @@ async function fixture() {
     broker.issue(team.teamId, digest(team.loginKey), own, target);
   f.service.publicWebRevoke = (teamId) => broker.revokeTeam(teamId);
   const target = { teamId: f.b.team.teamId, problemId: "terminal-lab", serviceId: "web" };
-  const issue = (body: unknown = target, token = f.a.team.loginKey) =>
+  const issue = async (body: unknown = target, token = f.a.team.loginKey) =>
     fetch(`${f.participant.origin}/api/portal/me/problems/terminal-lab/public-web-handoff`, {
       method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      headers: {
+        authorization: `Bearer ${await portalBearer(f.participant.origin, token)}`,
+        "content-type": "application/json",
+      },
       body: JSON.stringify(body),
     });
   const ticket = async () => {
@@ -245,7 +249,9 @@ test("key rotation, event lock, environment replacement and logout revoke existi
     f.store.putTeam(f.a.team);
     const logout = await fetch(`${f.participant.origin}/api/portal/me/public-web/logout`, {
       method: "POST",
-      headers: { authorization: `Bearer ${f.a.team.loginKey}` },
+      headers: {
+        authorization: `Bearer ${await portalBearer(f.participant.origin, f.a.team.loginKey)}`,
+      },
     });
     expect(logout.status).toBe(200);
     expect((await f.call(url, { cookie })).status).toBe(401);

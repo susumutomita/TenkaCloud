@@ -17,6 +17,7 @@ import { SIMULATOR_ACCOUNT } from "../simulator-bootstrap";
 import { HostStore } from "../store";
 import { DisruptionAws } from "./disruption-fixture";
 import { FakeAws, noSsm, SIMULATOR_ENDPOINT } from "./fake-aws";
+import { portalBearer } from "./participant-session";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -136,11 +137,12 @@ test("Battle endpoint registration scores the current minute once after EC2 read
       service,
     });
     const endpoint = `/api/portal/me/problems/hello-world-battle/endpoints`;
+    const bearer = await portalBearer(listener.origin, team.teamLoginKey);
     const http = async (method: string, path: string, body?: Record<string, unknown>) => {
       const response = await fetch(`${listener?.origin}${path}`, {
         method,
         headers: {
-          Authorization: `Bearer ${team.teamLoginKey}`,
+          Authorization: `Bearer ${bearer}`,
           ...(body ? { "Content-Type": "application/json" } : {}),
         },
         ...(body ? { body: JSON.stringify(body) } : {}),

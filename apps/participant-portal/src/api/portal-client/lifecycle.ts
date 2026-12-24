@@ -19,14 +19,14 @@ import type { ProblemLifecycleActionResponse } from "./types";
  */
 export async function startProblem(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   signal?: AbortSignal,
 ): Promise<ProblemLifecycleActionResponse> {
   return (await portalFetch<ProblemLifecycleActionResponse>(
     apiBaseUrl,
     `portal/me/problems/${encodeURIComponent(problemId)}/start`,
-    teamLoginKey,
+    sessionToken,
     {
       method: "POST",
       signal,
@@ -40,14 +40,14 @@ export async function startProblem(
  */
 export async function stopProblem(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   signal?: AbortSignal,
 ): Promise<ProblemLifecycleActionResponse> {
   return (await portalFetch<ProblemLifecycleActionResponse>(
     apiBaseUrl,
     `portal/me/problems/${encodeURIComponent(problemId)}/stop`,
-    teamLoginKey,
+    sessionToken,
     {
       method: "POST",
       signal,
@@ -58,14 +58,14 @@ export async function stopProblem(
 /** Reset a simulated-cloud world from its reviewed catalog artifact. */
 export async function resetProblem(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   signal?: AbortSignal,
 ): Promise<ProblemLifecycleActionResponse> {
   return (await portalFetch<ProblemLifecycleActionResponse>(
     apiBaseUrl,
     `portal/me/problems/${encodeURIComponent(problemId)}/reset`,
-    teamLoginKey,
+    sessionToken,
     { method: "POST", signal },
   )) as ProblemLifecycleActionResponse;
 }
@@ -81,14 +81,14 @@ interface ConsoleHandoffResponse {
  */
 export async function issueProblemConsoleHandoff(
   apiBaseUrl: string,
-  teamLoginKey: string,
+  sessionToken: string,
   problemId: string,
   signal?: AbortSignal,
 ): Promise<string> {
   const response = (await portalFetch<ConsoleHandoffResponse>(
     apiBaseUrl,
     `portal/me/problems/${encodeURIComponent(problemId)}/console-handoff`,
-    teamLoginKey,
+    sessionToken,
     { method: "POST", signal },
   )) as ConsoleHandoffResponse;
   const base = apiBaseUrl.endsWith("/") ? apiBaseUrl : `${apiBaseUrl}/`;

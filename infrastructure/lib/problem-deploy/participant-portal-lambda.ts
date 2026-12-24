@@ -12,13 +12,17 @@ import {
 import { type FunctionUrl, FunctionUrlAuthType, HttpMethod } from "aws-cdk-lib/aws-lambda";
 import type { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import type { ILogGroup } from "aws-cdk-lib/aws-logs";
+import type { ISecret } from "aws-cdk-lib/aws-secretsmanager";
 import { Construct } from "constructs";
 import { defineNodejsFunction } from "../utils/define-nodejs-function.js";
 import { controlDataBackendEnv, grantTursoAuthTokenRead } from "./control-data-backend-env.js";
 import { buildExternalIdParameterArnPattern } from "./handlers/shared/external-id-store.js";
 import { participantMcpCognito } from "./participant-mcp-cognito.js";
+import { portalSessionSecretRead } from "./portal-session-secret.js";
 
 export interface ParticipantPortalLambdaProps {
+  /** Issue #3529: セッショントークンの発行と開封に使う秘密 (読み取りのみ)。 */
+  readonly portalSessionSecret: ISecret;
   readonly mcpOAuth?: import("./mcp-oauth-config.js").McpOAuthConfig;
   /**
    * [Issue #2441 / Phase B PR-6] `controlDataBackend` が純 SQL (`turso`) のとき
@@ -101,7 +105,7 @@ export interface ParticipantPortalLambdaProps {
 
 /**
  * Participant Portal backend Lambda。Function URL (AuthType=NONE) で公開し、
- * `Authorization: Bearer <teamLoginKey>` を Lambda 内で検証する。
+ * `POST /portal/session` で teamLoginKey と交換した期限付きトークンを Lambda 内で検証する。
  *
  * Participant sessions use operator-to-viewer STS directly. A separate read-only
  * deployment-role session verifies the viewer belongs to the exact owned stack.
@@ -125,6 +129,7 @@ export class ParticipantPortalLambda extends Construct {
     const role = new Role(this, "Role", {
       assumedBy: new ServicePrincipal("lambda.amazonaws.com"),
       inlinePolicies: {
+        PortalSessionSecretRead: portalSessionSecretRead(props.portalSessionSecret),
         // Issue #2441: 純 SQL backend では table 自体が無いので policy を足さない (repository
         // seam が SQL executor 直結で処理する。`eventsTable`/`EventsRead` と同じ pattern)。
         ...(deploymentsTable
@@ -321,6 +326,7 @@ export class ParticipantPortalLambda extends Construct {
           ? { PROBLEM_ENDPOINTS_TABLE_NAME: props.endpointsTable.tableName }
           : {}),
         DEPLOY_ENVIRONMENT: props.environmentName,
+        PORTAL_SESSION_SECRET_ARN: props.portalSessionSecret.secretArn,
         PARTICIPANT_OPERATOR_ACCOUNT_ID: stack.account,
         // [Issue #2440]: control-plane data backend (default dynamodb は env を足さず byte 互換)。
         ...controlDataBackendEnv(props.controlDataBackend ?? "dynamodb"),

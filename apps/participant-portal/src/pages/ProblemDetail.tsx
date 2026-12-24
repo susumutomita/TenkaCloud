@@ -69,7 +69,7 @@ function problemEndpointsRequest(
 ) {
   return {
     apiBaseUrl: config.apiBaseUrl,
-    teamLoginKey: sessionToken ?? "",
+    sessionToken: sessionToken ?? "",
     problemId: problem?.problemId ?? "",
     enabled,
   };
@@ -246,7 +246,7 @@ export function ProblemDetailPage({ config }: { config: AppConfig }) {
         <EndpointOverrideForm
           key={JSON.stringify([view?.team.teamId, sessionToken, problem.problemId])}
           apiBaseUrl={config.apiBaseUrl}
-          teamLoginKey={sessionToken ?? ""}
+          sessionToken={sessionToken ?? ""}
           problemId={problem.problemId}
           endpoints={endpointRegistry.endpoints}
           listError={endpointRegistry.error}

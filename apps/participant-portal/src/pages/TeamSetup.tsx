@@ -115,7 +115,7 @@ function useTeamNameSubmit(args: {
       navigate("/");
     } catch (err) {
       if (err instanceof PortalAuthError) {
-        auth.logout();
+        auth.logout("session_ended");
         navigate("/login");
         return;
       }

@@ -13,6 +13,8 @@ from tests.helpers import create_ctfd, login_as_user, register_user
 
 
 KEY = "a" * 43
+SESSION = "tcps1.synthetic-session"
+SIGN_IN = call("POST", "/portal/session", KEY)
 EVENT_ID = "0" * 26
 HOST_DATA = {
     "eventGate": {"kind": "ok"},
@@ -24,6 +26,13 @@ HOST_DATA = {
     }],
     "team": {"loginKey": KEY, "eventId": EVENT_ID},
 }
+
+
+def host(data):
+    """Answer the sign-in, then every session request with the same data."""
+    return lambda method, path, credential, body=None: (
+        {"token": SESSION} if path == "/portal/session" else data
+    )
 
 
 class ClientTests(unittest.TestCase):
@@ -41,30 +50,43 @@ class ClientTests(unittest.TestCase):
                 with self.assertRaises(RuntimeErrorResponse):
                     host_url()
 
-    @patch("CTFd.plugins.tenkacloud.runtime.request_host", return_value=HOST_DATA)
+    @patch("CTFd.plugins.tenkacloud.runtime.request_host", side_effect=host(HOST_DATA))
     def test_projection_excludes_secrets_and_other_protocols(self, request):
         self.assertEqual(runtime("ctfd-demo", KEY, "read"), {
             "status": "running", "links": [{"name": "Web", "url": "http://127.0.0.1:5300/"}]
         })
-        request.assert_called_once_with("GET", "/portal/me/problems/ctfd-demo", KEY)
+        # The team key goes to the sign-in only.
+        self.assertEqual(request.call_args_list, [
+            SIGN_IN, call("GET", "/portal/me/problems/ctfd-demo", SESSION),
+        ])
 
-    @patch("CTFd.plugins.tenkacloud.runtime.request_host", return_value=HOST_DATA)
+    @patch("CTFd.plugins.tenkacloud.runtime.request_host", return_value={"token": None})
+    def test_invalid_session_never_falls_back_to_the_key(self, request):
+        with self.assertRaises(RuntimeErrorResponse) as caught:
+            runtime("ctfd-demo", KEY, "start")
+        self.assertEqual(caught.exception.status, 502)
+        self.assertEqual(request.call_args_list, [SIGN_IN])
+
+    @patch("CTFd.plugins.tenkacloud.runtime.request_host", side_effect=host(HOST_DATA))
     def test_start_stop_use_only_owned_problem(self, request):
         for action in ("start", "stop"):
             request.reset_mock()
             self.assertEqual(runtime("ctfd-demo", KEY, action), {"status": "accepted"})
             # The ownership preflight reads state only, so it issues no exercise link.
             self.assertEqual(request.call_args_list, [
-                call("GET", "/portal/me/problems/ctfd-demo/state", KEY),
-                call("POST", f"/portal/me/problems/ctfd-demo/container/{action}", KEY),
+                SIGN_IN,
+                call("GET", "/portal/me/problems/ctfd-demo/state", SESSION),
+                call("POST", f"/portal/me/problems/ctfd-demo/container/{action}", SESSION),
             ])
 
-    @patch("CTFd.plugins.tenkacloud.runtime.request_host", return_value=HOST_DATA)
+    @patch("CTFd.plugins.tenkacloud.runtime.request_host", side_effect=host(HOST_DATA))
     def test_wrong_team_and_selectors_cannot_mutate(self, request):
         with self.assertRaises(RuntimeErrorResponse) as caught:
             runtime("another-team-problem", KEY, "start")
         self.assertEqual(caught.exception.status, 403)
-        request.assert_called_once()
+        self.assertEqual(request.call_args_list, [
+            SIGN_IN, call("GET", "/portal/me/problems/another-team-problem/state", SESSION),
+        ])
 
     @patch("CTFd.plugins.tenkacloud.runtime.request_host")
     def test_input_validation_before_network(self, request):
@@ -77,15 +99,15 @@ class ClientTests(unittest.TestCase):
     def test_event_gate_and_unsupported_runtime_fail_closed(self, request):
         for data in ({"problems": []}, {**HOST_DATA, "eventGate": {"kind": "scoring_ended"}},
                      {**HOST_DATA, "problems": [{"problemId": "ctfd-demo"}]}):
-            request.return_value = data
+            request.side_effect = host(data)
             with self.assertRaises(RuntimeErrorResponse):
                 runtime("ctfd-demo", KEY, "start")
-            self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
+            self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list[1:]))
             request.reset_mock()
 
     @patch("CTFd.plugins.tenkacloud.runtime.request_host")
     def test_stopped_environment_has_no_stale_links(self, request):
-        request.return_value = {**HOST_DATA, "problems": [{**HOST_DATA["problems"][0], "containerSession": {"status": "stopped"}}]}
+        request.side_effect = host({**HOST_DATA, "problems": [{**HOST_DATA["problems"][0], "containerSession": {"status": "stopped"}}]})
         self.assertEqual(runtime("ctfd-demo", KEY, "read"), {"status": "stopped", "links": []})
 
     @patch("CTFd.plugins.tenkacloud.runtime.request_host")
@@ -94,7 +116,7 @@ class ClientTests(unittest.TestCase):
             **HOST_DATA["problems"][0],
             "containerSession": {"status": "error", "error": "docker: port 5300 already allocated"},
         }
-        request.return_value = {**HOST_DATA, "problems": [failed]}
+        request.side_effect = host({**HOST_DATA, "problems": [failed]})
         state = runtime("ctfd-demo", KEY, "read")
         self.assertEqual(state["status"], "error")
         self.assertEqual(state["links"], [])
@@ -104,39 +126,42 @@ class ClientTests(unittest.TestCase):
     @patch("CTFd.plugins.tenkacloud.runtime.request_host")
     def test_unavailable_link_is_reported_not_ready(self, request):
         failed = {**HOST_DATA["problems"][0], "stackOutputs": {}, "accessError": "link_unavailable"}
-        request.return_value = {**HOST_DATA, "problems": [failed]}
+        request.side_effect = host({**HOST_DATA, "problems": [failed]})
         self.assertEqual(runtime("ctfd-demo", KEY, "read"), {
             "status": "running", "links": [], "accessError": "link_unavailable"
         })
         # Stale outputs never accompany a failed link, and host wording is not forwarded.
-        request.return_value = {**HOST_DATA, "problems": [{**failed, "accessError": "port 5200 in use", "stackOutputs": HOST_DATA["problems"][0]["stackOutputs"]}]}
+        request.side_effect = host({**HOST_DATA, "problems": [{**failed, "accessError": "port 5200 in use", "stackOutputs": HOST_DATA["problems"][0]["stackOutputs"]}]})
         self.assertEqual(runtime("ctfd-demo", KEY, "read"), {
             "status": "running", "links": [], "accessError": "link_unavailable"
         })
         # A stopped environment has no link to fail.
-        request.return_value = {**HOST_DATA, "problems": [{**failed, "containerSession": {"status": "stopped"}}]}
+        request.side_effect = host({**HOST_DATA, "problems": [{**failed, "containerSession": {"status": "stopped"}}]})
         self.assertEqual(runtime("ctfd-demo", KEY, "read"), {"status": "stopped", "links": []})
 
     @patch("CTFd.plugins.tenkacloud.runtime.request_host")
     def test_flag_verification_does_not_need_the_exercise_link(self, request):
         failed = {**HOST_DATA["problems"][0], "stackOutputs": {}, "accessError": "link_unavailable"}
-        request.side_effect = [{**HOST_DATA, "problems": [failed]}, {"correct": True}]
+        request.side_effect = [{"token": SESSION}, {**HOST_DATA, "problems": [failed]}, {"correct": True}]
         self.assertTrue(evaluate("ctfd-demo", KEY, " answer "))
         # Every verdict checks readiness without issuing a link, then asks the verifier.
         self.assertEqual(request.call_args_list, [
-            call("GET", "/portal/me/problems/ctfd-demo/state", KEY),
-            call("POST", "/portal/me/problems/ctfd-demo/evaluate", KEY, {"submission": "answer"}),
+            SIGN_IN,
+            call("GET", "/portal/me/problems/ctfd-demo/state", SESSION),
+            call("POST", "/portal/me/problems/ctfd-demo/evaluate", SESSION, {"submission": "answer"}),
         ])
 
     @patch("CTFd.plugins.tenkacloud.runtime.request_host")
     def test_other_event_key_cannot_start_or_score_the_same_problem(self, request):
-        request.return_value = {**HOST_DATA, "team": {"eventId": "1" * 26}}
+        request.side_effect = host({**HOST_DATA, "team": {"eventId": "1" * 26}})
         for action in (lambda: runtime("ctfd-demo", KEY, "start"), lambda: evaluate("ctfd-demo", KEY, "answer")):
             request.reset_mock()
             with self.assertRaises(RuntimeErrorResponse) as caught:
                 action()
             self.assertEqual(caught.exception.status, 403)
-            request.assert_called_once_with("GET", "/portal/me/problems/ctfd-demo/state", KEY)
+            self.assertEqual(request.call_args_list, [
+                SIGN_IN, call("GET", "/portal/me/problems/ctfd-demo/state", SESSION),
+            ])
 
     @patch("CTFd.plugins.tenkacloud.runtime.requests.Session")
     def test_transport_refuses_redirects_and_sanitizes_upstream_errors(self, session):
