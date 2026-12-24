@@ -23,7 +23,8 @@ const ENGINE: &str = include_str!("engine.js");
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     pub memory_bytes: usize,
-    /// Must stay well below the stack of the thread that runs the host.
+    /// What Node gives a script. It must stay well below the stack of the thread that runs the
+    /// host.
     pub stack_bytes: usize,
     pub call: Duration,
 }
@@ -32,7 +33,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             memory_bytes: 256 * 1024 * 1024,
-            stack_bytes: 512 * 1024,
+            stack_bytes: 1024 * 1024,
             call: Duration::from_secs(10),
         }
     }

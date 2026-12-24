@@ -1,16 +1,36 @@
 <!-- markdownlint-disable MD033 -->
 <div align="center">
 
-**English** | [日本語](./README.ja.md)
+**English** | [日本語](./README.ja.md) | [Español](./README.es.md)
 
 # TenkaCloud
 
-**Make your team's cloud training hands-on.**<br>
-People learn by doing, and the results show up as scores.
+**Practice the incident before it pages you.**<br>
+Open-source, self-hosted cloud drills and CTFs for your team. Apache 2.0.
 
-TenkaCloud is a self-hostable, Apache-2.0 platform for hosting hands-on cloud competitions, such as GameDay-style team battles and CTF-style flag challenges, for in-house training, study groups and community events. Organizers manage events, teams, problem environments, scoring and hints from one console. Participants solve local exercises or AWS scenarios with their own team keys.
+<a href="https://tenkacloud.com/stop-the-leak/en/">
+  <img src="./docs/assets/stop-the-leak/stop-the-leak.en.gif" alt="A fictional membership site: opening your own record works, then changing only the number shows another member's address" width="360">
+</a>
 
-Participants can also use a local AI agent through [stdio or cloud Streamable HTTP MCP](./docs/mcp.md): discover problems, start prepared Docker exercises, submit answers, and check scores.
+**[▶ Stop this leak in your browser](https://tenkacloud.com/stop-the-leak/en/)**<br>
+<sub>No signup, no install, no AWS account. The server is a program in your browser tab, and every name and address is fictional.</sub>
+
+[Website](https://tenkacloud.com/index.en.html) · [Quickstart](#quickstart) · [Demo portal](https://tenkacloud.com/portal-demo/?demo=1) · [Docs](https://tenkacloud.com/docs/manual/index.en.html) · [Write your own problems](#add-your-own-problems)
+
+[![CI](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml/badge.svg)](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/susumutomita/TenkaCloud/graph/badge.svg?token=WfleGvJor9)](https://codecov.io/gh/susumutomita/TenkaCloud)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
+
+<a href="https://www.producthunt.com/products/tenkacloud?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-tenkacloud" target="_blank" rel="noopener noreferrer"><img alt="TenkaCloud - Open-source cloud competitions on real AWS accounts | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1209524&amp;theme=light&amp;t=1785406694086"></a>
+
+</div>
+
+Reading a postmortem is not the same as fixing the thing. TenkaCloud lets a team fix it: you pick the problems, each team gets an environment to work in, and answers turn into points on a scoreboard. Run it as a GameDay-style team battle, a CTF-style flag hunt, or a quiet practice hour.
+
+- **Start on one laptop.** `make install && make local` gives you the organizer console, the participant portal and scoring. No AWS account needed.
+- **Use real AWS when you want to.** Host on Lambda in your own account and give each team its own account to work in. AWS charges apply.
+- **Bring your own incidents.** Turn your architecture and your last outage into a [private problem pack](#add-your-own-problems).
+- **Let an agent play.** Participants can connect a local AI agent [through MCP](./docs/mcp.md) to find problems, start prepared Docker exercises, submit answers and check scores.
 
 <table>
 <tr>
@@ -31,21 +51,13 @@ Participants can also use a local AI agent through [stdio or cloud Streamable HT
 </tr>
 </table>
 
+## The whole product in 61 seconds
+
 <a href="./landing/videos/lp/tenkacloud-60s.mp4">
-  <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="61-second TenkaCloud introduction: solve and score in the participant portal, host an event from one PC, then solve the same problem on the local Simulator" width="800">
+  <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="TenkaCloud: solve and score in the participant portal, host an event from one PC, then solve the same problem on the local Simulator" width="720">
 </a>
-<br>
-<sub>61-second introduction (music, no narration; Japanese headlines). Every screen is a real capture from a local run; the Simulator scenes show Hello World. <a href="./docs/assets/lp-60s/README.md">How it was recorded</a>. Follow the current setup steps below. Earlier 30-second silent overview: <a href="./landing/videos/lp/tenkacloud-30s.mp4">16:9 MP4</a> · <a href="./landing/videos/lp/tenkacloud-30s-vertical.mp4">9:16 MP4</a></sub>
 
-[Landing page](https://tenkacloud.com) · [Manuals by role](https://tenkacloud.com/docs/manual/index.en.html) · [Demo portal](https://tenkacloud.com/portal-demo/?demo=1) · [Quickstart](#quickstart) · [Add your own problems](#add-your-own-problems)
-
-[![CI](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml/badge.svg)](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/susumutomita/TenkaCloud/graph/badge.svg?token=WfleGvJor9)](https://codecov.io/gh/susumutomita/TenkaCloud)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
-
-<a href="https://www.producthunt.com/products/tenkacloud?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-tenkacloud" target="_blank" rel="noopener noreferrer"><img alt="TenkaCloud - Open-source cloud competitions on real AWS accounts | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1209524&amp;theme=light&amp;t=1785406694086"></a>
-
-</div>
+Music, no narration, Japanese headlines. Every screen is a real capture from a local run ([how it was recorded](./docs/assets/lp-60s/README.md)). Earlier 30-second silent overview: [16:9](./landing/videos/lp/tenkacloud-30s.mp4) · [9:16](./landing/videos/lp/tenkacloud-30s-vertical.mp4).
 
 > TenkaCloud is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Amazon Web Services, Inc. AWS and related marks are trademarks of Amazon.com, Inc. or its affiliates.
 
@@ -108,6 +120,8 @@ Acquire the original problem catalog normally. The opt-in `--simulator-bootstrap
 The limited bootstrap covers only the AWS problems reviewed for the Simulator: Hello World, the Lambda Settings Viewer (`lambda-settings-viewer`) and Hello World Battle (`hello-world-battle`). Simulator mode exposes only those in the AWS problem catalog, and Hello World Battle only when the Simulator runs a Battle VM runtime (below); other AWS problems are unavailable. The Lambda Settings Viewer has no Simulator console entry: participants use the CLI credentials, call and redeploy their team's own Lambda function, and nothing leaves the machine. Saved unsupported AWS jobs are rejected before requests for deployment, recovery, credentials, logs or teardown, and their retained state is preserved. Without a Battle runtime, AWS command disruptions are also unavailable: retained operations stay unresolved without STS or SSM requests. Use their original supported hosting mode for cleanup.
 
 **Hello World Battle on the local Simulator (Linux or macOS, amd64 or arm64; WSL2 on Windows).** The Battle runs one real Amazon Linux guest per team under QEMU, emulated with TCG, so it needs a guest bundle built on the machine that hosts the event. With a TenkaCloudSimulator checkout and QEMU installed (`brew install qemu`, or `apt install qemu-system-x86 qemu-utils genisoimage`), build it once with `python3 test/battle/image/build_bundle.py --out /abs/battle-bundle` (it downloads and verifies the official Amazon Linux image; about 10 minutes and 6 GB). Put the bundle at `<data directory>/battle-bundle` (`.tenkacloud/host/battle-bundle` by default; `make local-clear` does not remove it) and a plain `make local` uses it and prints `Battle VM runtime: <path>`; without one it prints where to put it and starts without Battle. A bundle that is present but invalid stops startup and names its path. `--battle-bundle <directory>` overrides the default and stops with `Battle bundle not found: <path>` if the path is missing. Both apply only to same-machine managed startup. With a bundle in place, every start extracts about 2 GB under `/tmp` even for events that do not use Battle; move the bundle away to skip that. Add `--simulator-binary` to pin a Simulator build that includes the Battle runtime. The managed Simulator gets a private runtime configuration and a short private directory under `/tmp` for its guests; the host removes that directory after the Simulator exits cleanly and otherwise names it for manual removal. A `--simulator-bootstrap` installation also gets `TenkaCloud-SimulatorCommand-Role`, which can run only the catalog's `AWS-RunShellScript` disruption on Battle-tagged guests; the deploy role cannot run commands. Participants register `http://<Ec2HostHint>` and `http://<Ec2HostHint>:8080` as the problem asks; the endpoint form shows each address for the team's own ready server and fills it in, but does not register it. That host name is a reserved `.simulator.invalid` label, so the host scores those URLs through the Simulator's owner-bound probes instead of fetching them, and a Simulator error is retried rather than scored. Participants get into the server through **Open Simulator Console** in SSO Credentials, which signs in with the team's viewer role, and then Session Manager in that console. This needs a Simulator that supports the server console; with an older one, the page says that the problem cannot be opened in the console and offers CLI credentials only. Probe deadlines use this machine's wall clock, which the Simulator reads for the same configured domain; a clock step can cost one probe, which is retried. One guest uses about 1 GB of memory and 2 GB of disk while it runs. `bun run test:simulator-battle --simulator-binary /abs/simulator --battle-bundle /abs/battle-bundle` rehearses the whole flow through the host's HTTP APIs (about 10 minutes). The ordinary real-AWS catalog and execution are unchanged. A successful rehearsal of these problems is not proof that every AWS problem works. Deployment logs are read from the team's stack through `DescribeStackEvents` and omit resource properties and secrets.
+
+**Use an application of your own as a problem:** `make local LOCAL_ARGS="--application /absolute/path/to/application"` starts an application of this machine with its own command (the `local` target of its Makefile, or the `local` script of its `package.json`) and connects it to an event. TenkaCloud reads its CDK output, shows the progress of all of its stacks without a limit on their number, and judges answers against its simulated AWS account. The application's files are not changed. The first start writes a draft problem into the data directory; you write the question, the points and the checks. Import only an application that you trust, because it runs with your rights. This is for same-machine hosting. See the [problem author manual](apps/developer-portal/src/app/developers/docs/manual/problem-author/page.mdx).
 
 An opt-in, checked-in full `make local` rehearsal is available as `bun run test:simulator-hello`. See [prerequisites and the local-only command](scripts/local-host/integration/README.md). It uses an explicitly supplied Simulator binary and AWS CLI, preserves existing state, and does not install dependencies or download problems.
 

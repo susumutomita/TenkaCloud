@@ -13,11 +13,14 @@ Without --data, state is kept in $TENKACLOUD_HOME, or in this user's data direct
 
 Options of start:
   --data <directory>      Private directory for events, keys and results
-  --catalog <directory>   An existing catalog-store that selects the same catalog as this executable
+  --catalog <path>        Host other problems than those this executable brings: a catalog-sources.json that names Git
+                          repositories and directories, one catalog's directory, or an existing catalog-store. Named at
+                          every start; saved events keep the edition they were created with
   --admin-port 5174       Host console; loopback unless using public origins
   --participant-port 5175 Participant portal
   --gateway-ports 5200-5239  Exercise gateways, leased only by active local environments
   --submission-catalog <file>  Organizer-owned fixed-edition answer / self-report catalog
+  --application <directory>  Run an application of this machine with its own start command and use it as a problem (repeatable, same-machine hosting only). The directory is the application itself, which gets a draft problem, or a problem directory with an application.json
 
 AWS exercises on a local Simulator (same-machine hosting starts a verified release automatically):
   --no-simulator          Start only Docker/browser exercises, without downloading or starting Simulator
@@ -62,6 +65,7 @@ Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's da
   aws-operator                    Print the CloudFormation template that creates this user, which may do nothing
                                   but assume the competitors' roles
   remove --name <service> --yes   Take the service out of the account; its database stays
+                                  --catalog <path> offers other problems, as for start; a later deployment names it again
   build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
   create --organization <name>    Add an organization, and issue its organizer key in this terminal
                                   With --name <service> --issuer <https address> --client-id <id> it signs in with this

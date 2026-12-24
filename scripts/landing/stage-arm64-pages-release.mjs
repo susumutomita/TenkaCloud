@@ -54,7 +54,7 @@ export const requiredArm64PagesFiles = Object.freeze([
     "arm64-game.mjs", "arm64-exercise-bootstrap.mjs", "arm64-terminal-view.mjs",
     "arm64-readback.mjs", "arm64-recovery-runner.mjs", "arm64-console.html",
     "arm64-console-entry.mjs", "arm64-console-frame.mjs", "arm64-console-lifecycle.mjs",
-    "arm64-console-logs-request.mjs", "arm64-console-iam-request.mjs", "arm64-console-lambda-request.mjs", "arm64-console-session.mjs", "arm64-console-transport.mjs",
+    "arm64-console-logs-request.mjs", "arm64-console-iam-request.mjs", "arm64-console-lambda-request.mjs", "arm64-console-session.mjs", "arm64-console-trail-request.mjs", "arm64-console-transport.mjs",
     "arm64-assets.json", "runtime-pin.mjs", "parity.mjs", "shared-mounts.mjs",
     "embedded-console.js", "embedded-console.css",
     "embedded-console.js.LEGAL.txt", "embedded-console.css.LEGAL.txt",

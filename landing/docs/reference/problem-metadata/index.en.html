@@ -82,8 +82,9 @@ catalog-display fields it does not interpret.</p>
 <tr><td><code>disruptions</code></td><td><code>unknown</code></td><td>Optional</td><td>Optional disruption declarations for resilience problems.</td></tr>
 </tbody></table><h2>Runtime declaration</h2>
 <p>A problem&#39;s runtime is either a single <code>{ provider, engine, entry }</code> descriptor or
-a composite <code>{ kind: &quot;composite&quot;, targets }</code>. A composite runtime requires between
-2 and 8 targets. The recognized provider/engine pairs are listed in the
+a composite <code>{ kind: &quot;composite&quot;, targets }</code>. A composite runtime requires at least
+2 targets and has no upper limit. Every <code>aws</code> / <code>cloudformation</code> target names its own
+template inside the problem directory, so each becomes a stack of its own. The recognized provider/engine pairs are listed in the
 <a href="/docs/reference/runtime-matrix/index.en.html">runtime capability matrix</a>.</p>
 <h2>Example</h2>
 <p>The example below is illustrative, not normative.</p>

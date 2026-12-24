@@ -1,4 +1,4 @@
-//! Where a problem runs: one provider, or a composite graph of two to eight targets.
+//! Where a problem runs: one provider, or a composite graph of two or more targets.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -46,8 +46,8 @@ fn target(runtime: &Record) -> Checked<Target> {
 
 fn composite(runtime: &Record) -> Checked<Vec<Target>> {
     let targets = runtime.get("targets").and_then(Value::as_array);
-    let targets = targets.filter(|targets| (2..=8).contains(&targets.len()));
-    let targets = targets.ok_or("composite runtime requires 2 to 8 targets")?;
+    let targets = targets.filter(|targets| targets.len() >= 2);
+    let targets = targets.ok_or("composite runtime requires at least 2 targets")?;
     let mut graph = BTreeMap::new();
     let mut result = Vec::new();
     for value in targets {
@@ -62,6 +62,9 @@ fn composite(runtime: &Record) -> Checked<Vec<Target>> {
         let target = target(record)?;
         if target.provider.is_empty() || target.engine.is_empty() || target.entry.is_empty() {
             return Err("provider, engine and entry must not be empty".to_owned());
+        }
+        if target.engine == "cloudformation" && !is_template_entry(&target.entry) {
+            return Err("entry must be a template file inside the problem directory".to_owned());
         }
         check_outputs(record)?;
         result.push(target);
@@ -78,6 +81,19 @@ fn composite(runtime: &Record) -> Checked<Vec<Target>> {
     }
     check_acyclic(&graph)?;
     Ok(result)
+}
+
+/// A relative path without hidden or parent directories.
+fn is_template_entry(entry: &str) -> bool {
+    let plain = |part: &str| {
+        let word = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-');
+        let mut bytes = part.bytes();
+        bytes.next().is_some_and(word) && bytes.all(|byte| word(byte) || byte == b'.')
+    };
+    let stem = entry.rsplit_once('.');
+    stem.is_some_and(|(stem, kind)| {
+        matches!(kind, "yaml" | "yml" | "json") && stem.split('/').all(plain)
+    })
 }
 
 fn dependencies(record: &Record) -> Checked<Vec<&str>> {
@@ -231,5 +247,51 @@ fn reserved(provider: &str) -> &'static [&'static str] {
             "TENKACLOUD_CHALLENGE_PAYLOAD_URL",
         ],
         _ => &[],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn read(targets: &[Value]) -> Checked<Vec<Target>> {
+        let metadata = json!({ "runtime": { "kind": "composite", "targets": targets } });
+        super::targets(metadata.as_object().unwrap())
+    }
+
+    fn stack(id: usize, entry: &str) -> Value {
+        json!({
+            "id": format!("part-{id}"),
+            "provider": "aws",
+            "engine": "cloudformation",
+            "entry": entry,
+        })
+    }
+
+    #[test]
+    fn a_composite_problem_can_have_any_number_of_targets_from_two() {
+        assert!(read(&[stack(1, "template.yaml")]).is_err());
+        let many: Vec<Value> = (1..=40).map(|id| stack(id, "parts/a.b/main.yml")).collect();
+        assert_eq!(read(&many).unwrap().len(), 40);
+    }
+
+    #[test]
+    fn a_stack_names_a_template_inside_the_problem() {
+        for (entry, accepted) in [
+            ("template.json", true),
+            ("_parts/net-1.0.yaml", true),
+            ("../template.yaml", false),
+            ("/template.yaml", false),
+            ("parts//a.yaml", false),
+            (".hidden/a.yaml", false),
+            ("a/.yaml", false),
+            ("template.txt", false),
+            ("template", false),
+        ] {
+            let read = read(&[stack(1, "template.yaml"), stack(2, entry)]);
+            assert_eq!(read.is_ok(), accepted, "{entry}");
+        }
     }
 }

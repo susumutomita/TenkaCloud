@@ -9,20 +9,22 @@
       canonical: "https://tenkacloud.com/?lang=ja",
       locale: "ja_JP",
       alternateLocale: "en_US",
+      image: "https://tenkacloud.com/assets/og-image.png",
       imageAlt: "TenkaCloud — AWSクラウド実戦演習・競技プラットフォーム",
       softwareDescription:
         "ローカルとAWSクラウドで問題と得点を共有する、Apache 2.0の競技プラットフォーム。",
     },
     en: {
-      title: "TenkaCloud | Open-source AWS cloud competition platform",
+      title: "TenkaCloud | Open-source, self-hosted cloud game days and CTFs",
       description:
-        "Fix a fictional site that shows someone else’s address, right in your browser. TenkaCloud is an open-source platform for local and AWS cloud competitions; check the guide for supported runtimes and verification status.",
+        "Practice the incident before it pages you. Fix a fictional data leak in your browser, then host GameDay-style cloud drills and CTF challenges from a laptop or your own AWS account. Apache 2.0.",
       socialDescription:
-        "Stop a fictional data leak yourself, right in your browser. Then host local and AWS cloud competitions on an open-source, Apache 2.0 platform.",
+        "Fix a fictional data leak in your browser, no signup. Then host GameDay-style cloud drills and CTFs from a laptop or your own AWS account. Apache 2.0.",
       canonical: "https://tenkacloud.com/index.en.html",
       locale: "en_US",
       alternateLocale: "ja_JP",
-      imageAlt: "TenkaCloud — Open-source AWS cloud competition platform",
+      image: "https://tenkacloud.com/assets/og-image.en.png",
+      imageAlt: "Practice the incident before it pages you. TenkaCloud, open-source cloud drills",
       softwareDescription: "An Apache 2.0 competition platform for local and AWS cloud hosting.",
     },
   };
@@ -113,9 +115,11 @@
     setPropertyContent("og:url", metadata.canonical);
     setPropertyContent("og:locale", metadata.locale);
     setPropertyContent("og:locale:alternate", metadata.alternateLocale);
+    setPropertyContent("og:image", metadata.image);
     setPropertyContent("og:image:alt", metadata.imageAlt);
     setMetaContent("twitter:title", metadata.title);
     setMetaContent("twitter:description", metadata.socialDescription);
+    setMetaContent("twitter:image", metadata.image);
     setMetaContent("twitter:image:alt", metadata.imageAlt);
     var structuredData = document.getElementById("seo-structured-data");
     if (structuredData) {
@@ -738,7 +742,7 @@
       "platform.customFirst":
         "Check configurations and decisions against internal rules as you solve problems.",
       "platform.customGuide": "See how to write a problem →",
-      "firstExercise.href": "./stop-the-leak/?lang=en",
+      "firstExercise.href": "./stop-the-leak/en/",
       "firstExercise.watch": "▶ See the real screen first (about 30 seconds, silent)",
       "firstExercise.title":
         '<span class="copy-phrase">Someone else’s data is showing.</span><span class="copy-phrase">Fix it, then check it.</span>',
@@ -782,7 +786,7 @@
       "environments.browserChecked":
         "Only the correct fix passes. Fixes such as refusing everyone or shutting the site down do not. Checked with Chromium at desktop and phone widths.",
       "environments.browserOpen": "Real phones, and how long a first-time visitor needs.",
-      "environments.browserLink": "Try this exercise →",
+      "environments.browserLink": "Fix the leak →",
       "environments.simulatorTitle": "TenkaCloud Simulator (in development)",
       "environments.simulatorRuns":
         "A program that imitates some AWS operations. It runs on your own computer and does not connect to real AWS.",
@@ -810,12 +814,13 @@
         "Some problems also run in Docker on the organizer’s computer, with no AWS account. Exercises on Google Cloud, Azure and Sakura Cloud are in development. We have not confirmed them in an event, so they are not offered yet.",
       "platform.sceneBefore": "Before the fix",
       "platform.sceneAfter": "After the fix",
-      "platform.eyebrow": "TenkaCloud / Open-source practice and competition platform",
-      "platform.h1a": '<span class="motion-line">Data leaks make the news.</span>',
-      "platform.h1b": "Experience one yourself.",
+      "platform.eyebrow": "Open source / Self-hosted / Apache 2.0",
+      "platform.h1a":
+        '<span class="motion-line">Practice the </span><span class="motion-line">incident before </span>',
+      "platform.h1b": "it pages you.",
       "platform.definition":
-        "One exercise: a fictional site shows someone else’s address, and you fix it yourself. TenkaCloud is the open-source platform for running exercises like this.",
-      "platform.primary": "Try this exercise →",
+        "TenkaCloud is an open-source platform for GameDay-style cloud drills and CTF-style security challenges. Host one for your team from a laptop or your own AWS account. Start with this one: a fictional site is leaking addresses, and you can fix it in your browser.",
+      "platform.primary": "Fix the leak →",
       "platform.primaryNote": "No signup, installation or AWS account. All data is fictional.",
       "platform.choose": "See other games and exercises ↓",
       "platform.preview": "Real screens of this exercise",

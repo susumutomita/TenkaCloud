@@ -24,7 +24,7 @@ hyper-util = { workspace = true, features = ["tokio"] }
 rustls.workspace = true
 rustls-native-certs.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tokio-rustls.workspace = true
 ureq.workspace = true
 
 [dev-dependencies]

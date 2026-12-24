@@ -19,7 +19,7 @@
 
 ## Choose by the user's goal
 
-- Try one exercise in the browser: [Stop the leak](https://tenkacloud.com/stop-the-leak/?lang=en) · [情報漏洩を止める1問](https://tenkacloud.com/stop-the-leak/?lang=ja). No account or install. The server is a program inside the browser tab, not AWS and not the TenkaCloud Simulator; all data is fictional.
+- Try one exercise in the browser: [Stop the leak](https://tenkacloud.com/stop-the-leak/en/) · [Detén la fuga](https://tenkacloud.com/stop-the-leak/es/) · [情報漏洩を止める1問](https://tenkacloud.com/stop-the-leak/?lang=ja). No account or install. The server is a program inside the browser tab, not AWS and not the TenkaCloud Simulator; all data is fictional.
 - Plan a cloud resilience drill: [English game day guide](https://tenkacloud.com/gameday/) · [クラウド障害対応訓練（ゲームデイ）の始め方](https://tenkacloud.com/gameday/ja/). Defines recovery checks, isolated team environments, scoring, and cleanup.
 - [Local practice](https://tenkacloud.com/docs/manual/organizer/index.en.html): `make local` / `make down`, Docker requirements, and state-preserving stop/resume.
 - [Host on AWS](https://tenkacloud.com/docs/manual/organizer/index.en.html): reviewed setup, current problem coverage, event/team operations, scoring and teardown.

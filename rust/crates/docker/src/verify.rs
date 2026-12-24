@@ -13,7 +13,7 @@ const TIMEOUT_MS: u64 = 5_000;
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct Verdict {
+pub struct Verdict {
     pub correct: bool,
     /// Overrides the declared points of a single-answer problem.
     pub points: Option<f64>,

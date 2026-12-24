@@ -12,6 +12,7 @@ members = [
   "crates/docker",
   "crates/cloud",
   "crates/battle",
+  "crates/application",
   "crates/oidc",
   "crates/worker",
   "crates/worker-bundle",
@@ -35,6 +36,7 @@ tenkacloud-yaml = { path = "crates/yaml" }
 tenkacloud-network = { path = "crates/network" }
 tenkacloud-docker = { path = "crates/docker" }
 tenkacloud-cloud = { path = "crates/cloud" }
+tenkacloud-application = { path = "crates/application" }
 tenkacloud-battle = { path = "crates/battle" }
 tenkacloud-oidc = { path = "crates/oidc" }
 tenkacloud-worker = { path = "crates/worker" }
@@ -57,6 +59,7 @@ percent-encoding = "2"
 regex = "1"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "logging", "std", "tls12"] }
 rustls-native-certs = "0.8"
+libc = "0.2"
 rustix = { version = "1", features = ["fs", "process", "stdio", "termios"] }
 rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 serde = { version = "1", features = ["derive"] }
@@ -64,6 +67,7 @@ serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "
 sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", default-features = false }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 tokio-tungstenite = "0.28"
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider"] }
 url = "2"

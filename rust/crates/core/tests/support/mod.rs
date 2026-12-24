@@ -33,6 +33,16 @@ pub struct TestPlatform {
     pub bound: RefCell<HashSet<u16>>,
 }
 
+impl TestPlatform {
+    pub fn start() -> Rc<Self> {
+        Rc::new(Self {
+            now: Cell::new(START),
+            log: RefCell::default(),
+            bound: RefCell::default(),
+        })
+    }
+}
+
 impl Platform for TestPlatform {
     fn now(&self) -> i64 {
         self.now.get()
@@ -278,12 +288,7 @@ pub fn refusal(result: Result<ApiResponse>) -> (u16, String, String) {
 impl Host {
     pub async fn start(engine: Rc<FakeEngine>) -> Result<Self> {
         let database: Rc<dyn SqlDatabase> = Rc::new(LocalDatabase::memory()?);
-        let platform = Rc::new(TestPlatform {
-            now: Cell::new(START),
-            log: RefCell::default(),
-            bound: RefCell::default(),
-        });
-        Self::open(engine, database, platform).await
+        Self::open(engine, database, TestPlatform::start()).await
     }
 
     pub async fn open(
@@ -291,10 +296,21 @@ impl Host {
         database: Rc<dyn SqlDatabase>,
         platform: Rc<TestPlatform>,
     ) -> Result<Self> {
+        let runtime = Rc::clone(&engine) as Rc<dyn RuntimeEngine>;
+        Self::serve(runtime, engine, database, platform).await
+    }
+
+    /// Serves `runtime`, of which `engine` is the part that runs containers.
+    pub async fn serve(
+        runtime: Rc<dyn RuntimeEngine>,
+        engine: Rc<FakeEngine>,
+        database: Rc<dyn SqlDatabase>,
+        platform: Rc<TestPlatform>,
+    ) -> Result<Self> {
         let store = Rc::new(HostStore::open(database)?);
         let host = HostingDomain::new(
             Rc::clone(&store),
-            Rc::clone(&engine) as Rc<dyn RuntimeEngine>,
+            runtime,
             Rc::clone(&platform) as Rc<dyn Platform>,
             Rc::new(NoProbe),
             HostSettings::new(MASTER_KEY),

@@ -46,6 +46,15 @@ pub(crate) struct DockerDefinition {
     pub catalog_snapshot: Option<CatalogSnapshot>,
 }
 
+/// The problem that an event pinned, whatever runs it.
+pub(crate) fn pinned_problem(definition: &str) -> Result<ContainerProblem> {
+    #[derive(Deserialize)]
+    struct Pinned {
+        problem: ContainerProblem,
+    }
+    Ok(serde_json::from_str::<Pinned>(definition)?.problem)
+}
+
 fn source_hashes(directory: &Path) -> Result<IndexMap<String, String>> {
     let mut hashes = IndexMap::new();
     add_source_hashes(directory, "", &mut hashes)?;
@@ -128,6 +137,7 @@ fn catalog_problem(directory: &Path, snapshot: Option<CatalogSnapshot>) -> Resul
         name,
         public_catalog: Some(public_catalog_entry(&metadata, directory)?),
         organizer_content: organizer_problem_content(&metadata),
+        organizer_metadata: None,
         runtime: Some(Runtime::Docker),
         skill_catalog: skill_catalog(&metadata, &definition)?,
         definition: definition.into(),

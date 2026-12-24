@@ -157,6 +157,7 @@ pub fn submission_catalog(raw: &str) -> Result<Vec<Problem>> {
             definition: serde_json::to_string(&definition)?.into(),
             runtime: Some(crate::model::Runtime::Submission),
             organizer_content: None,
+            organizer_metadata: None,
             public_catalog: None,
             skill_catalog: None,
             extra: Map::new(),

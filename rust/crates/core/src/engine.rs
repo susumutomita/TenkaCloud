@@ -239,6 +239,20 @@ pub enum Discovery {
     Unknown { reason: String },
 }
 
+/// Problems that are applications of this machine and run with their own start command.
+#[async_trait(?Send)]
+pub trait Applications {
+    fn catalog(&self) -> Rc<Vec<Problem>>;
+    /// How many environments of a problem can run at once.
+    fn maximum_instances(&self, definition: &Definition) -> Result<usize>;
+    fn progress(&self, job: &Job) -> Option<String>;
+    async fn start(&self, job: &Job, retain: Retain<'_>) -> Result<()>;
+    async fn recover(&self, job: &Job) -> Result<()>;
+    /// Ends the application. It keeps no state between two starts.
+    async fn stop(&self, job: &Job) -> Result<()>;
+    async fn deployment_logs(&self, job: &Job, options: &DeploymentLogOptions) -> Result<Value>;
+}
+
 #[async_trait(?Send)]
 pub trait DisruptionAdapter {
     async fn submit(
@@ -350,6 +364,14 @@ pub trait RuntimeEngine {
     async fn pause(&self, job: &Job) -> Result<()>;
     /// Restart a halted or running environment in place and wait until it is reachable.
     async fn resume(&self, job: &Job) -> Result<()>;
+    /// For organizers: how far a start that is still running has come.
+    fn start_progress(&self, _job: &Job) -> Option<String> {
+        None
+    }
+    /// How many environments of a problem can run at once; `None` when there is no limit.
+    fn maximum_instances(&self, _definition: &Definition) -> Result<Option<usize>> {
+        Ok(None)
+    }
 
     /// `{ problems: [...] }` for the context's problems, before the host's own projection.
     async fn view(&self, context: &Context) -> Result<Map<String, Value>>;

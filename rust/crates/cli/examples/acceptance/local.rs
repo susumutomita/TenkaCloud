@@ -1,15 +1,57 @@
 //! The competition on the executable's own host, across a restart.
 
 use std::ffi::OsStr;
-use std::time::Instant;
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, Instant};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 
-use crate::event::{DOCKER, Site, battle, docker, expect, hello, running};
+use crate::event::{
+    DOCKER, Event, STACK, Site, application, battle, docker, expect, hello, running,
+};
 use crate::terminal::Terminal;
-use crate::{Setup, Simulator};
+use crate::{Setup, Simulator, io};
+
+/// An application's own start script: it starts a Simulator, deploys into it, and then waits.
+const START: &str = r#"#!/bin/sh
+set -eu
+sdk=$PWD/run/sdk
+mkdir -p run
+rm -rf "$sdk"
+"$TENKA_SIMULATOR" --listen 127.0.0.1:0 --aws-sdk-dir "$sdk" &
+simulator=$!
+trap 'kill $simulator; echo stopped >> ended.log' EXIT
+trap 'exit 130' INT TERM
+until [ -s "$sdk/endpoint" ]; do sleep 0.1; done
+value() { sed -n "s/^$1 *= *//p" "$sdk/emulator_credentials"; }
+curl --silent --show-error --fail --noproxy '*' --cacert "$sdk/ca.pem" --output /dev/null \
+  --user "$(value aws_access_key_id):$(value aws_secret_access_key)" \
+  --aws-sigv4 aws:amz:us-east-1:cloudformation \
+  --data Action=CreateStack --data Version=2010-05-15 --data "StackName=$STACK" \
+  --data-urlencode TemplateBody@template.json "$(cat "$sdk/endpoint")/"
+echo "The order desk is open"
+wait
+"#;
+
+/// Writes the application, which knows nothing of TenkaCloud.
+fn write_application(directory: &Path) -> std::io::Result<()> {
+    fs::create_dir(directory)?;
+    let make = format!("local:\n\t@STACK={STACK} sh start.sh\n");
+    fs::write(directory.join("Makefile"), make)?;
+    fs::write(directory.join("start.sh"), START)?;
+    let template = json!({
+        "Resources": {
+            "Desk": {
+                "Type": "AWS::SSM::Parameter",
+                "Properties": { "Name": "/desk/open", "Type": "String", "Value": "yes" },
+            },
+        },
+    });
+    fs::write(directory.join("template.json"), template.to_string())
+}
 
 struct Host {
     terminal: Terminal,
@@ -26,6 +68,10 @@ impl Host {
                 arguments.extend(["--simulator-binary".as_ref(), path.as_os_str()]);
             }
         }
+        let own = setup.home.path().join("Order Desk");
+        if own.exists() {
+            arguments.extend(["--application".as_ref(), own.as_os_str()]);
+        }
         let began = Instant::now();
         let mut terminal = Terminal::open(setup, &arguments, &[])?;
         terminal.wait_for("Ctrl+C or tenkacloud down").await?;
@@ -39,6 +85,16 @@ impl Host {
         Ok(Self { terminal, site })
     }
 
+    /// The host's own terminal tells more about a failure than its answers do.
+    async fn explain<T>(&self, done: Result<T>) -> Result<T> {
+        if done.is_err() {
+            // What it showed last may still be on its way.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            eprintln!("{}", self.terminal.shown());
+        }
+        done
+    }
+
     /// Another terminal's `tenkacloud down` ends this one.
     fn stop(mut self, setup: &Setup) -> Result<()> {
         setup.run(&["down".as_ref()])?;
@@ -50,37 +106,70 @@ impl Host {
     }
 }
 
+/// What was played before the restart, and must be the same after it.
+struct Played {
+    events: Vec<Event>,
+    scores: Vec<Value>,
+    flag: String,
+}
+
+impl Played {
+    async fn play(setup: &Setup, site: &Site) -> Result<Self> {
+        let mut events = vec![battle(site).await?];
+        if setup.simulated() {
+            events.push(hello(site).await?);
+            events.push(application(site).await?);
+        }
+        let mut flag = String::new();
+        if setup.docker {
+            let event = docker(site).await?;
+            flag = running(site, &event, 0).await?;
+            events.push(event);
+        }
+        let mut scores = Vec::new();
+        for event in &events {
+            scores.push(event.problem(site, 0).await?["score"].take());
+        }
+        Ok(Self {
+            events,
+            scores,
+            flag,
+        })
+    }
+
+    async fn finish(&self, site: &Site) -> Result<()> {
+        for (event, score) in self.events.iter().zip(&self.scores) {
+            let kept = event.problem(site, 0).await?;
+            let what = format!("{} keeps its score", event.problem);
+            expect(&what, &kept["score"], score)?;
+            if event.problem == DOCKER && running(site, event, 0).await? != self.flag {
+                fail!("The resumed containers have another flag.");
+            }
+        }
+        for event in &self.events {
+            println!("{} is torn down", event.problem);
+            event.tear_down(site).await?;
+        }
+        Ok(())
+    }
+}
+
 pub async fn compete(setup: &Setup) -> Result<()> {
+    let own = setup.home.path().join("Order Desk");
+    if setup.simulated() {
+        write_application(&own).map_err(io)?;
+    }
     let host = Host::start(setup).await?;
-    let mut events = vec![battle(&host.site).await?];
-    if !matches!(setup.simulator, Simulator::Off) {
-        events.push(hello(&host.site).await?);
-    }
-    let mut flag = String::new();
-    if setup.docker {
-        let event = docker(&host.site).await?;
-        flag = running(&host.site, &event, 0).await?;
-        events.push(event);
-    }
-    let mut scores = Vec::<Value>::new();
-    for event in &events {
-        scores.push(event.problem(&host.site, 0).await?["score"].take());
-    }
+    let played = Played::play(setup, &host.site).await;
+    let played = host.explain(played).await?;
     host.stop(setup)?;
+    if setup.simulated() && fs::read_to_string(own.join("ended.log")).map_err(io)? != "stopped\n" {
+        fail!("The application did not end with the host.");
+    }
     let host = Host::start(setup).await?;
     println!("restarted");
-    for (event, score) in events.iter().zip(&scores) {
-        let kept = event.problem(&host.site, 0).await?;
-        let what = format!("{} keeps its score", event.problem);
-        expect(&what, &kept["score"], score)?;
-        if event.problem == DOCKER && running(&host.site, event, 0).await? != flag {
-            fail!("The resumed containers have another flag.");
-        }
-    }
-    for event in &events {
-        println!("{} is torn down", event.problem);
-        event.tear_down(&host.site).await?;
-    }
+    let finished = played.finish(&host.site).await;
+    host.explain(finished).await?;
     host.stop(setup)?;
     println!("{}", setup.run(&["clear".as_ref(), "--yes".as_ref()])?);
     Ok(())

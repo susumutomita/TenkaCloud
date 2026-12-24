@@ -152,6 +152,10 @@ pub struct CatalogLock {
 }
 
 impl CatalogLock {
+    pub fn parse(text: &str) -> Result<Self> {
+        from_json(text, "Invalid catalog selection")
+    }
+
     /// Selects `sources`, keeping every edition `previous` knew.
     pub(crate) fn succeeding(previous: Option<Self>, sources: Vec<Revision>) -> Self {
         let mut retained = previous.map(|lock| lock.accepted()).unwrap_or_default();

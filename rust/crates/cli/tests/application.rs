@@ -14,8 +14,10 @@ use tempfile::TempDir;
 use tenkacloud_catalog::{CatalogStore, Selection};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
+use tenkacloud_core::model::Problem;
 use tenkacloud_host::application::{Installation, start};
 use tenkacloud_host::assets::{Assets, Catalog};
+use tenkacloud_host::catalogs::Catalogs;
 use tenkacloud_host::http::web::WebDirectory;
 use tenkacloud_host::local::stop;
 use tenkacloud_host::options::Options;
@@ -42,6 +44,11 @@ struct Machine {
 fn catalog(root: &Path, problem: &str) -> Result<(PathBuf, Catalog)> {
     let source = root.join("source").join(problem);
     let path = source.join("challenges").join(problem);
+    write_problem(&path, problem)?;
+    select(root, problem)
+}
+
+fn write_problem(path: &Path, problem: &str) -> Result<()> {
     let metadata = json!({
         "$schema": "../../SCHEMA.json", "id": problem, "name": problem, "category": "Challenge",
         "status": "ready", "difficulty": 1, "estimatedDuration": "10 min",
@@ -52,11 +59,16 @@ fn catalog(root: &Path, problem: &str) -> Result<(PathBuf, Catalog)> {
     write(&path.join("metadata.json"), &metadata.to_string())?;
     write(&path.join("README.md"), "# Fixture\n")?;
     write(&path.join("README.ja.md"), "# Fixture\n")?;
-    write(&path.join("template.yaml"), "Resources: {}\n")?;
-    let settings = root.join("source").join(format!("{problem}.json"));
+    write(&path.join("template.yaml"), "Resources: {}\n")
+}
+
+/// Selects `source/<name>` in a store of its own.
+fn select(root: &Path, name: &str) -> Result<(PathBuf, Catalog)> {
+    let source = root.join("source").join(name);
+    let settings = root.join("source").join(format!("{name}.json"));
     let sources = json!({ "schemaVersion": 1, "sources": [{ "path": source }] });
     write(&settings, &sources.to_string())?;
-    let directory = root.join("stores").join(problem).join("catalog-store");
+    let directory = root.join("stores").join(name).join("catalog-store");
     let store = CatalogStore::at(&directory)?;
     store.download(&Selection::read(&settings)?)?;
     // An executable's assets live as long as its process.
@@ -152,12 +164,7 @@ fn an_executable_brings_its_own_interfaces_and_catalog() {
                 .is_dir()
         );
 
-        // Another catalog cannot be shown by these interfaces.
         let (other, newer) = catalog(&machine.root, "second-problem")?;
-        let line = format!("--catalog {}", other.display());
-        let refused = machine.refused(&line).await?;
-        assert!(refused.contains("differs from the interfaces"), "{refused}");
-
         // A newer executable selects its own edition and keeps what saved events use.
         if let Some(assets) = &mut machine.installation.assets {
             assets.catalog = newer;
@@ -171,6 +178,7 @@ fn an_executable_brings_its_own_interfaces_and_catalog() {
                 .is_dir()
         );
         assert_eq!(store.retained()?.len(), 2);
+        let line = format!("--catalog {}", other.display());
         machine.run(&line).await?;
 
         machine.installation.assets = None;
@@ -178,4 +186,75 @@ fn an_executable_brings_its_own_interfaces_and_catalog() {
         assert!(refused.contains("compiled without"), "{refused}");
         Ok(())
     });
+}
+
+fn problem(id: &str) -> Problem {
+    let problem = json!({ "problemId": id, "name": id, "definition": "{}" });
+    serde_json::from_value(problem).expect("problem")
+}
+
+fn private() -> Result<TempDir> {
+    let mut directory = tempfile::Builder::new();
+    let directory = directory.permissions(fs::Permissions::from_mode(0o700));
+    directory.tempdir().map_err(io)
+}
+
+#[test]
+fn another_catalog_is_named_in_three_ways_and_described_to_the_interfaces() -> Result<()> {
+    let directory = private()?;
+    let root = directory.path().canonicalize().map_err(io)?;
+    let home = root.join("home");
+    let (_, own) = catalog(&root, "first-problem")?;
+    let (store, _) = catalog(&root, "second-problem")?;
+    let both = || vec![problem("first-problem"), problem("second-problem")];
+    let source = root.join("source/second-problem");
+    for named in [&store, &source, &source.with_extension("json")] {
+        let catalogs = Catalogs::select(&home, own, Some(named))?;
+        assert_eq!(catalogs.editions.len(), 1);
+        let [first, second] = &catalogs.described(both())[..] else {
+            fail!("Two problems were given.");
+        };
+        assert!(first.organizer_metadata.is_none());
+        let shown = second.organizer_metadata.as_ref().expect("metadata");
+        assert_eq!(shown["shortDescription"], "Fixture");
+        // What only its author may read stays on the host.
+        assert_eq!(shown["scoring"], json!({ "kind": "flag" }));
+    }
+
+    // The interfaces were built from this executable's own catalog.
+    let catalogs = Catalogs::select(&home, own, None)?;
+    let known = catalogs.described(both());
+    assert!(known.iter().all(|each| each.organizer_metadata.is_none()));
+    Ok(())
+}
+
+#[test]
+fn a_battle_with_a_panel_of_another_edition_is_not_offered() -> Result<()> {
+    let directory = private()?;
+    let root = directory.path().canonicalize().map_err(io)?;
+    let battle = root.join("source/battles/battles/crypto-battle");
+    write_problem(&battle, "crypto-battle")?;
+    let path = battle.join("metadata.json");
+    let text = fs::read_to_string(&path).map_err(io)?;
+    let mut metadata: serde_json::Value = serde_json::from_str(&text)?;
+    metadata["category"] = json!("Battle");
+    metadata["dashboard"] = json!({ "slots": { "StatusPanel": "portal/Board.tsx" } });
+    write(&path, &metadata.to_string())?;
+    write(
+        &battle.join("portal/Board.tsx"),
+        "export default () => null;\n",
+    )?;
+    let (store, with_panel) = select(&root, "battles")?;
+    let (_, without) = catalog(&root, "first-problem")?;
+
+    let offered = |own| -> Result<_> {
+        let catalogs = Catalogs::select(&root.join("home"), own, Some(&store))?;
+        Ok(catalogs.battles(vec![problem("crypto-battle")]))
+    };
+    let (battles, reasons) = offered(with_panel)?;
+    assert_eq!((battles.len(), reasons.len()), (1, 0));
+    let (battles, reasons) = offered(without)?;
+    assert!(battles.is_empty());
+    assert!(reasons[0].starts_with("crypto-battle is not offered"));
+    Ok(())
 }

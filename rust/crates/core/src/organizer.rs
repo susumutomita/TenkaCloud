@@ -235,6 +235,7 @@ impl HostingDomain {
                 item.insert("supportsDivisions".into(), true.into());
             }
             insert_some(&mut item, "content", problem.organizer_content.clone());
+            insert_some(&mut item, "metadata", problem.organizer_metadata.clone());
             items.push(Value::Object(item));
         }
         let demand = self.engine.supports_on_demand();
@@ -641,10 +642,26 @@ impl HostingDomain {
                 };
                 Ok(Problem {
                     organizer_content: None,
+                    organizer_metadata: None,
                     ..problem.clone()
                 })
             })
             .collect()
+    }
+
+    /// Refuses at creation what could only fail while the environments are being prepared.
+    fn assert_instances(&self, problems: &[Problem], teams: usize) -> Result<()> {
+        for problem in problems {
+            let maximum = self.engine.maximum_instances(&problem.definition)?;
+            if let Some(maximum) = maximum.filter(|maximum| teams > *maximum) {
+                bail!(
+                    422,
+                    "{} runs at most {maximum} time(s) at once on this machine. Choose at most {maximum} team(s), or raise \"instances\" in its application.json when the application can run several times.",
+                    problem.problem_id
+                );
+            }
+        }
+        Ok(())
     }
 
     fn create_event(&self, body: &Map<String, Value>) -> Result<Value> {
@@ -689,6 +706,7 @@ impl HostingDomain {
             gateways += usize::from(!demand && self.engine.requires_gateway(&problem.definition)?);
         }
         self.assert_gateway_capacity(requested.len() * gateways)?;
+        self.assert_instances(&problems, requested.len())?;
         let now = self.now();
         let event = HostedEvent {
             event_id: identifier(&*self.platform, now),
@@ -882,8 +900,11 @@ impl HostingDomain {
             "jobId": job.job_id,
             "teamId": job.team_id,
             "status": job.status,
-            "stopSupported": job.kind()? != DefinitionKind::Cloudformation,
+            "stopSupported": job.kind()?.pausable(),
         });
+        if job.status == JobStatus::InProgress {
+            insert_some(&mut view, "progress", self.engine.start_progress(job));
+        }
         let error = job.error.clone().filter(|error| !error.is_empty());
         insert_some(&mut view, "error", error);
         if job.status == JobStatus::Failed {

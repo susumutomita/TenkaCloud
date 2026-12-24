@@ -70,11 +70,12 @@ impl Session<'_> {
         }
     }
 
-    /// `run` hosts with the started Simulator until the stop it is given, and drains itself.
+    /// `run` hosts with the started Simulator until the stop it is given, and drains itself. It is
+    /// also given the Simulator's binary, for the applications that start one of their own.
     pub async fn host(
         &self,
         stop: &Stop,
-        run: impl AsyncFnOnce(&SimulatorSettings, Stop) -> Result<()>,
+        run: impl AsyncFnOnce(&SimulatorSettings, &Path, Stop) -> Result<()>,
     ) -> Result<()> {
         let bundle = self.bundle()?;
         let binary = match self.binary {
@@ -93,7 +94,7 @@ impl Session<'_> {
                 .info(format!("Battle VM runtime: {}", bundle.display()));
         }
         let (stopping, stopped) = Stop::channel();
-        let mut hosting = Box::pin(run(simulator.settings(), stopped));
+        let mut hosting = Box::pin(run(simulator.settings(), &binary, stopped));
         let (finished, unexpected) = tokio::select! {
             biased;
             result = &mut hosting => (Some(result), false),

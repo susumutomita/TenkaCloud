@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use tenkacloud_application::{ApplicationEngine, Hosting, Timing};
 use tenkacloud_battle::{BundleLoader, coordination_catalog};
-use tenkacloud_catalog::{CatalogStore, import_catalog};
 use tenkacloud_cloud::{
     CloudHosting, ConnectParts, Installer, Notice, Notify, PublicProbe, Session, SimulatorSettings,
     SimulatorToken, Stop, TeamOf, external_id, load_connections, stack_offer,
@@ -18,12 +18,15 @@ use tenkacloud_core::platform::Platform;
 use tenkacloud_core::ports::gateway_offset;
 use tenkacloud_core::store::HostStore;
 use tenkacloud_core::submission::submission_catalog;
-use tenkacloud_docker::{DockerCli, DockerHosting, DockerHostingEngine, docker_catalog};
+use tenkacloud_docker::{
+    DockerCli, DockerHosting, DockerHostingEngine, Uncontained, docker_catalog,
+};
 use tenkacloud_files::io_fault;
 use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_network::{NetworkGuard, VpnIngress, load_vpn_plan};
 
 use crate::assets::Assets;
+use crate::catalogs::Catalogs;
 use crate::local::{KeyDisplay, Lifecycle, manage};
 use crate::options::{Options, SimulatorChoice, assert_listener_ports};
 use crate::output::{say, warn};
@@ -35,30 +38,6 @@ pub struct Installation {
     pub home: PathBuf,
     /// `None` in an executable compiled without the web interfaces.
     pub assets: Option<Assets>,
-}
-
-impl Installation {
-    /// The store holding the editions the interfaces show, installed on first use.
-    fn catalog(&self, assets: &Assets, explicit: Option<&Path>) -> Result<CatalogStore> {
-        let Some(directory) = explicit else {
-            let store = CatalogStore::at(&self.home.join("catalog-store"))?;
-            if !store.is_selected() || !store.selects(assets.catalog.selection)? {
-                import_catalog(
-                    || store.install_archive(assets.catalog.archive),
-                    &mut |line| say(line),
-                )?;
-            }
-            return Ok(store);
-        };
-        let store = CatalogStore::at(directory)?;
-        if !store.selects(assets.catalog.selection)? {
-            fail!(
-                "The catalog selected in {} differs from the interfaces of this executable. Use an executable built from that selection.",
-                directory.display()
-            );
-        }
-        Ok(store)
-    }
 }
 
 /// Runs the only host of the data directory until it is asked to stop.
@@ -76,12 +55,13 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
     connections
         .iter()
         .try_for_each(SimulatorSettings::preflight)?;
-    let store = installation.catalog(assets, options.catalog.as_deref())?;
+    let named = options.catalog.as_deref();
+    let catalogs = Catalogs::select(&installation.home, assets.catalog, named)?;
     manage(&options.data_directory, async |lifecycle| {
         let application = Application {
             options,
             assets,
-            store: &store,
+            catalogs: &catalogs,
             lifecycle,
             platform: Rc::new(LocalPlatform),
         };
@@ -93,7 +73,7 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
 struct Application<'a> {
     options: &'a Options,
     assets: &'a Assets,
-    store: &'a CatalogStore,
+    catalogs: &'a Catalogs,
     lifecycle: &'a Lifecycle,
     platform: Rc<dyn Platform>,
 }
@@ -107,7 +87,7 @@ impl Application<'_> {
             battle_bundle,
         } = &self.options.simulator
         else {
-            return self.host(connections, stop.clone()).await;
+            return self.host(connections, None, stop.clone()).await;
         };
         let notify = Notify::new(|notice| match notice {
             Notice::Info(line) => say(line),
@@ -128,8 +108,9 @@ impl Application<'_> {
             notify: &notify,
         };
         session
-            .host(stop, async |settings, stop| {
-                self.host(std::slice::from_ref(settings), stop).await
+            .host(stop, async |settings, binary, stop| {
+                let connections = std::slice::from_ref(settings);
+                self.host(connections, Some(binary), stop).await
             })
             .await
     }
@@ -155,7 +136,14 @@ impl Application<'_> {
         })
     }
 
-    async fn host(&self, connections: &[SimulatorSettings], stop: Stop) -> Result<()> {
+    /// `simulator` is the binary that applications of this machine get for a Simulator of their
+    /// own.
+    async fn host(
+        &self,
+        connections: &[SimulatorSettings],
+        simulator: Option<&Path>,
+        stop: Stop,
+    ) -> Result<()> {
         if stop.requested() {
             return Ok(());
         }
@@ -190,7 +178,13 @@ impl Application<'_> {
         };
         let host = LocalHost::start(settings, parts, |directory, store| {
             Ok(Runtimes {
-                engine: self.engine(directory, docker, simulators.as_ref(), store)?,
+                engine: self.engine(
+                    directory,
+                    docker,
+                    simulators.as_ref(),
+                    self.applications(directory, simulator)?,
+                    store,
+                )?,
                 account_connection: simulators.as_ref().map(CloudHosting::account_connection),
                 public_probe: Rc::new(PublicProbe::default()),
             })
@@ -201,18 +195,38 @@ impl Application<'_> {
         served.and(stopped)
     }
 
+    fn applications(
+        &self,
+        directory: &Path,
+        simulator: Option<&Path>,
+    ) -> Result<Option<ApplicationEngine>> {
+        if self.options.applications.is_empty() {
+            return Ok(None);
+        }
+        let hosting = Hosting {
+            data_directory: directory.to_owned(),
+            paths: self.options.applications.clone(),
+            simulator: simulator.map(Path::to_owned),
+            timing: Timing::default(),
+        };
+        ApplicationEngine::new(hosting, Rc::clone(&self.platform)).map(Some)
+    }
+
     fn engine(
         &self,
         directory: &Path,
         docker: Docker,
         simulators: Option<&CloudHosting>,
+        applications: Option<ApplicationEngine>,
         store: &Rc<HostStore>,
     ) -> Result<Rc<dyn RuntimeEngine>> {
-        let catalogs = self.store.selected()?;
+        let catalogs = self.catalogs;
+        let editions = &catalogs.editions;
         let teams = Rc::clone(store);
         let cloud = simulators
             .map(|simulators| {
-                let problems = stack_offer(&catalogs, simulators.features())?.problems;
+                let problems = stack_offer(editions, simulators.features())?.problems;
+                let problems = catalogs.described(problems);
                 let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
                 Ok::<_, Fault>(simulators.engine(problems, team))
             })
@@ -223,19 +237,23 @@ impl Application<'_> {
             )?,
             None => Vec::new(),
         };
-        let warnings = docker.unavailable.map(str::to_owned).into_iter().collect();
+        let (battles, not_offered) = catalogs.battles(coordination_catalog(editions)?);
+        let unavailable = docker.unavailable.map(str::to_owned).into_iter();
+        let warnings = unavailable.chain(not_offered).collect();
         let offers_docker = docker.offered(self.options);
         let problems = if offers_docker {
-            docker_catalog(&catalogs)?
+            catalogs.described(docker_catalog(editions)?)
         } else {
             Vec::new()
         };
-        let docker = docker.engine(self.options, problems, directory, &self.platform)?;
+        let judged = applications.clone().map(|own| Rc::new(own) as _);
+        let docker = docker.engine(self.options, problems, judged, directory, &self.platform)?;
         let engine = CompetitionEngine::new(CompetitionParts {
             docker: Rc::new(docker),
             offers_docker,
             cloud: cloud.map(|cloud| Rc::new(cloud) as Rc<dyn RuntimeEngine>),
-            battles: coordination_catalog(&catalogs)?,
+            applications: applications.map(|own| Rc::new(own) as _),
+            battles,
             plugins: Rc::new(BundleLoader::new()),
             submissions,
             warnings,
@@ -375,6 +393,7 @@ impl Docker {
         self,
         options: &Options,
         problems: Vec<Problem>,
+        uncontained: Option<Rc<dyn Uncontained>>,
         directory: &Path,
         platform: &Rc<dyn Platform>,
     ) -> Result<DockerHostingEngine> {
@@ -383,6 +402,7 @@ impl Docker {
             data: directory.to_owned(),
             network_pool: options.docker_network_pool.clone(),
             competition_network: options.competition_network,
+            uncontained,
         };
         let platform = Rc::clone(platform);
         let engine = DockerHostingEngine::new(hosting, self.cli, self.guard, platform);

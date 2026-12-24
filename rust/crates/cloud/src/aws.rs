@@ -490,6 +490,15 @@ impl CloudFormation {
             guard: Rc::new(|| Ok(())),
         }
     }
+    /// With credentials that never expire.
+    pub fn fixed(api: AwsApi, region: String, credentials: Credentials) -> Self {
+        Self {
+            api,
+            region,
+            identity: Identity::Fixed(credentials),
+            guard: Rc::new(|| Ok(())),
+        }
+    }
     pub fn session(
         api: AwsApi,
         region: String,
@@ -570,13 +579,25 @@ impl CloudFormation {
 
     /// The first stack of that name or ID.
     pub async fn describe(&self, stack: &str) -> AwsResult<Option<Stack>> {
+        let name = ("StackName".to_owned(), stack.to_owned());
+        let (stacks, _) = self.stacks([name]).await?;
+        Ok(stacks.into_iter().next())
+    }
+
+    /// One page of every stack, and the token of the following page.
+    pub async fn list(&self, token: Option<&str>) -> AwsResult<(Vec<Stack>, Option<String>)> {
+        let token = token.map(|token| ("NextToken".to_owned(), token.to_owned()));
+        self.stacks(token).await
+    }
+
+    async fn stacks(
+        &self,
+        field: impl IntoIterator<Item = (String, String)>,
+    ) -> AwsResult<(Vec<Stack>, Option<String>)> {
         let action = "DescribeStacks";
-        let fields = [("StackName".to_owned(), stack.to_owned())];
+        let fields = field.into_iter().collect::<Vec<_>>();
         let body = self.call(action, &fields).await?;
-        result(action, &body, |node| {
-            let Some(stack) = members(node, "Stacks").into_iter().next() else {
-                return Ok(None);
-            };
+        let read = |stack: Node<'_, '_>| {
             let pairs = |list: &str, key: &str, value: &str| -> Result<Vec<(String, String)>> {
                 members(stack, list)
                     .into_iter()
@@ -593,7 +614,7 @@ impl CloudFormation {
             else {
                 fail!("DescribeStacks returned a stack without a name or status.");
             };
-            Ok(Some(Stack {
+            Ok(Stack {
                 name,
                 id: scalar(stack, "StackId")?,
                 status,
@@ -606,7 +627,12 @@ impl CloudFormation {
                         .as_deref()
                         .and_then(parse_date),
                 },
-            }))
+            })
+        };
+        result(action, &body, |node| {
+            let stacks = members(node, "Stacks").into_iter().map(read);
+            let next = scalar(node, "NextToken")?.filter(|token| !token.is_empty());
+            Ok((stacks.collect::<Result<_>>()?, next))
         })
     }
 

@@ -94,6 +94,7 @@ fn coordination_problem(
         name: name.to_owned(),
         public_catalog: Some(public_catalog_entry(&metadata, directory)?),
         organizer_content: organizer_problem_content(&metadata),
+        organizer_metadata: None,
         runtime: Some(Runtime::Coordination),
         skill_catalog: None,
         definition: definition.into(),

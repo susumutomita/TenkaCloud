@@ -293,7 +293,8 @@
           "422": {
             "description": "Request rejected; JSON error, kind and message."
           }
-        }
+        },
+        "description": "An imported application problem (--application) is not in the bundled catalog, so its item also carries metadata: the public part of its metadata.json."
       }
     },
     "/events": {
@@ -498,7 +499,7 @@
             "description": "Request rejected; JSON error, kind and message."
           }
         },
-        "description": "Poll deploymentsByProblem for job status/operation/error for environment readiness. teams contains identifiers and names; withScoreEvents=true adds scoreEventsByTeam with projected totals and history. In an event with divisions, teams[].recovery holds the host's verdict (recovered, unstable, down, insufficient or violation) with the observed minutes it was judged from. Identifiers are not capabilities; authorization and event ownership still apply. Team keys require reveal-team-keys permission."
+        "description": "Poll deploymentsByProblem for job status/operation/error for environment readiness. While an imported application starts, progress names its deployed stacks and its last output line. teams contains identifiers and names; withScoreEvents=true adds scoreEventsByTeam with projected totals and history. In an event with divisions, teams[].recovery holds the host's verdict (recovered, unstable, down, insufficient or violation) with the observed minutes it was judged from. Identifiers are not capabilities; authorization and event ownership still apply. Team keys require reveal-team-keys permission."
       }
     },
     "/events/{eventId}/deploy": {

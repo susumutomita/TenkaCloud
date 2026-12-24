@@ -15,7 +15,7 @@ import { remapContainerProblem } from "./container/port-remap";
 import type { RelayBinding } from "./container/relay-target";
 import { revealContainerHint, submitFlag } from "./container/scoring";
 import { createContainerState } from "./container/session";
-import { sessionScore } from "./container/state";
+import { sessionScore, type VerifyFn } from "./container/state";
 import {
   parseLocalPlaySnapshot,
   restoreLocalPlayState,
@@ -1898,6 +1898,22 @@ export class DockerHostingEngine implements RuntimeEngine {
     if (!started) throw new HostError(409, "Problem environment has not been recovered.");
     return this.surfaceFrom(started);
   }
+  /** The running environment of a job, for every runtime whose answers a verifier judges. */
+  protected startedRuntime(job: Job): Pick<StartedContainer, "problem"> | undefined {
+    return this.running.get(job.jobId);
+  }
+  protected verifier(context: Context): VerifyFn {
+    return (url, submission, verifyContext, options) =>
+      verifySubmission(
+        url,
+        submission,
+        { ...verifyContext, teamId: context.team.teamId },
+        {
+          ...options,
+          fetchImpl: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(5000) }),
+        },
+      );
+  }
   private async state(context: Context, targetProblemId?: string) {
     const admitted = new Set<string>();
     for (const job of context.jobs) {
@@ -1914,23 +1930,13 @@ export class DockerHostingEngine implements RuntimeEngine {
     );
     const state = createContainerState(problems, {
       teamName: context.team.displayName,
-      verify: (url, submission, verifyContext, options) =>
-        verifySubmission(
-          url,
-          submission,
-          { ...verifyContext, teamId: context.team.teamId },
-          {
-            ...options,
-            fetchImpl: (input, init) =>
-              fetch(input, { ...init, signal: AbortSignal.timeout(5000) }),
-          },
-        ),
+      verify: this.verifier(context),
       startContainer: async (problem) => {
         const job = context.jobs.find(
           (candidate) =>
             candidate.problemId === problem.problemId && candidate.status === "COMPLETE",
         );
-        const started = job && this.running.get(job.jobId);
+        const started = job && this.startedRuntime(job);
         if (!started) throw new Error("Host-owned problem runtime is unavailable.");
         return started;
       },
@@ -1938,7 +1944,7 @@ export class DockerHostingEngine implements RuntimeEngine {
     if (context.team.snapshot)
       restoreLocalPlayState(state, parseLocalPlaySnapshot(context.team.snapshot));
     for (const job of context.jobs) {
-      if (admitted.has(job.jobId) && job.status === "COMPLETE" && this.running.has(job.jobId))
+      if (admitted.has(job.jobId) && job.status === "COMPLETE" && this.startedRuntime(job))
         await state.lifecycle.ensureRunning(job.problemId);
     }
     return state;

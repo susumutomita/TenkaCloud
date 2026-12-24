@@ -83,6 +83,13 @@ impl Selection {
         }
         Ok(selection)
     }
+
+    /// The catalog in a directory of this machine.
+    pub fn directory(path: &Path) -> Result<Self> {
+        let source = serde_json::json!({ "path": path_text(path)? });
+        let settings = serde_json::json!({ "schemaVersion": 1, "sources": [source] });
+        from_json(&settings.to_string(), "Invalid catalog sources")
+    }
 }
 
 impl CatalogStore {

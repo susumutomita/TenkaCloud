@@ -1,6 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
+import {
+  EXERCISE_LOCALES,
+  exercisePagePath,
+  generateExercisePage,
+} from "./stop-the-leak-pages.mjs";
 
 interface SeoMetadata {
   title: string;
@@ -9,6 +14,7 @@ interface SeoMetadata {
   canonical: string;
   locale: string;
   alternateLocale: string;
+  image: string;
   imageAlt: string;
   softwareDescription: string;
 }
@@ -242,6 +248,8 @@ export function generateEnglishLanding(): string {
     '<meta property="og:locale:alternate" content="',
     metadata.alternateLocale,
   );
+  html = replaceAttributeContent(html, '<meta property="og:image" content="', metadata.image);
+  html = replaceAttributeContent(html, '<meta name="twitter:image" content="', metadata.image);
   html = replaceAttributeContent(
     html,
     '<meta property="og:image:alt" content="',
@@ -328,6 +336,10 @@ if (import.meta.main) {
     { path: englishPath, generated: generateEnglishLanding() },
     { path: join(root, "landing/pricing.html"), generated: generatePricingPage("ja") },
     { path: join(root, "landing/pricing.en.html"), generated: generatePricingPage("en") },
+    ...EXERCISE_LOCALES.map((locale) => ({
+      path: exercisePagePath(locale),
+      generated: generateExercisePage(locale),
+    })),
   ];
   for (const { path, generated } of pages) {
     if (checking) {

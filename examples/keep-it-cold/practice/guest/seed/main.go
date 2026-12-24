@@ -23,6 +23,15 @@ import (
 //go:embed controller.py
 var starter []byte
 
+// incidentTemplate holds the settings that the incident has left behind: a
+// bucket that is not fully blocked, the wrong temperature and the wrong mode.
+func incidentTemplate(bucket, setpoint, mode string) string {
+	return fmt.Sprintf(`{"Resources":{
+"Storage":{"Type":"AWS::S3::Bucket","Properties":{"BucketName":%q,"PublicAccessBlockConfiguration":{"BlockPublicAcls":false,"IgnorePublicAcls":true,"BlockPublicPolicy":true,"RestrictPublicBuckets":true}}},
+"Setpoint":{"Type":"AWS::SSM::Parameter","Properties":{"Name":%q,"Type":"String","Value":"70"}},
+"Mode":{"Type":"AWS::SSM::Parameter","Properties":{"Name":%q,"Type":"String","Value":"maintenance"}}}}`, bucket, setpoint, mode)
+}
+
 func main() {
 	tokenFile := os.Getenv("TENKA_FRIDGE_TOKEN_FILE")
 	if tokenFile == "" {
@@ -145,14 +154,38 @@ func main() {
 	if err := os.WriteFile(incidentevidence.RecordPath, []byte(incidentID), 0o600); err != nil {
 		os.Exit(8)
 	}
-	wire("s3", "PUT", bucket, "application/xml", "", 200)
-	wire("s3", "PUT", bucket+"/incident-report.txt", "text/plain", incidentevidence.Report(incidentID), 200)
 	// Require a native configuration change even on complete-by-default S3.
 	// Public policies are absent; public ACLs are ignored
 	// and public bucket policies remain blocked and restricted.
-	wire("s3", "PUT", bucket+"?publicAccessBlock", "application/xml", `<PublicAccessBlockConfiguration><BlockPublicAcls>false</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>true</RestrictPublicBuckets></PublicAccessBlockConfiguration>`, 200)
-	put(setpoint, "70")
-	put(mode, "maintenance")
+	const report = bucket + "/incident-report.txt"
+	if arm64 {
+		// The Simulator records a saved S3 setting and a saved parameter in the
+		// event history the player investigates, but not what a stack creates.
+		// The setup must not look like part of the incident.
+		wire("cloudformation", "POST", "/", "application/x-www-form-urlencoded", url.Values{
+			"Action": {"CreateStack"}, "Version": {"2010-05-15"}, "StackName": {"kitchen"}, "TemplateBody": {incidentTemplate(bucket[1:], setpoint, mode)},
+		}.Encode(), 200)
+		var block struct {
+			XMLName xml.Name `xml:"PublicAccessBlockConfiguration"`
+			ACLs    string   `xml:"BlockPublicAcls"`
+			Policy  string   `xml:"BlockPublicPolicy"`
+		}
+		saved := wire("s3", "GET", bucket+"?publicAccessBlock", "application/xml", "", 200)
+		if xml.Unmarshal(saved, &block) != nil || block.ACLs != "false" || block.Policy != "true" {
+			fmt.Fprintln(os.Stderr, "Simulator did not create the exercise bucket.")
+			os.Exit(8)
+		}
+		// A missing parameter answers with an error status, which ends the setup.
+		send("POST", "/", "AmazonSSM.GetParameter", map[string]any{"Name": setpoint}, 200)
+		send("POST", "/", "AmazonSSM.GetParameter", map[string]any{"Name": mode}, 200)
+		wire("s3", "PUT", report, "text/plain", incidentevidence.Report(incidentID), 200)
+	} else {
+		wire("s3", "PUT", bucket, "application/xml", "", 200)
+		wire("s3", "PUT", report, "text/plain", incidentevidence.Report(incidentID), 200)
+		wire("s3", "PUT", bucket+"?publicAccessBlock", "application/xml", `<PublicAccessBlockConfiguration><BlockPublicAcls>false</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>true</BlockPublicPolicy><RestrictPublicBuckets>true</RestrictPublicBuckets></PublicAccessBlockConfiguration>`, 200)
+		put(setpoint, "70")
+		put(mode, "maintenance")
+	}
 	policy := map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow", "Action": "ssm:GetParameter", "Resource": []string{"arn:aws:ssm:us-east-1:000000000000:parameter" + setpoint, "arn:aws:ssm:us-east-1:000000000000:parameter" + mode}}}}
 	const roleName = "executor"
 	const expectedRole = "arn:aws:iam::000000000000:role/" + roleName

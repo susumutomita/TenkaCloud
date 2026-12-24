@@ -3,6 +3,7 @@
 
 pub mod application;
 pub mod assets;
+pub mod catalogs;
 pub mod clear;
 pub mod cloud;
 pub mod cloudflare;

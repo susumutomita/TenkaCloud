@@ -23,6 +23,7 @@ pub enum Runtime {
     Coordination,
     Cloudformation,
     Submission,
+    Application,
 }
 
 impl Runtime {
@@ -32,13 +33,14 @@ impl Runtime {
             Self::Coordination => "coordination",
             Self::Cloudformation => "cloudformation",
             Self::Submission => "submission",
+            Self::Application => "application",
         }
     }
     /// What the portal names as this runtime's provider.
     pub fn provider(self) -> &'static str {
         match self {
             Self::Docker => "docker",
-            Self::Coordination => "local",
+            Self::Coordination | Self::Application => "local",
             Self::Cloudformation => "aws",
             Self::Submission => "native",
         }
@@ -56,6 +58,9 @@ pub struct Problem {
     /// Organizer-only catalog text; never copied into a participant response.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organizer_content: Option<Value>,
+    /// Public metadata of a problem that the organizer console's build cannot contain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organizer_metadata: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub public_catalog: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,6 +82,14 @@ pub enum DefinitionKind {
     Coordination,
     Cloudformation,
     Submission,
+    Application,
+}
+
+impl DefinitionKind {
+    /// Whether a stopped environment keeps its state; without that it can only be removed.
+    pub fn pausable(self) -> bool {
+        !matches!(self, Self::Cloudformation | Self::Application)
+    }
 }
 
 pub fn definition_kind(definition: &Definition) -> Result<DefinitionKind> {
@@ -85,6 +98,7 @@ pub fn definition_kind(definition: &Definition) -> Result<DefinitionKind> {
         Value::String(kind) if kind == "coordination" => Ok(DefinitionKind::Coordination),
         Value::String(kind) if kind == "cloudformation" => Ok(DefinitionKind::Cloudformation),
         Value::String(kind) if kind == "submission" => Ok(DefinitionKind::Submission),
+        Value::String(kind) if kind == "application" => Ok(DefinitionKind::Application),
         kind => Err(Fault::internal(format!(
             "Unknown problem definition kind: {kind}"
         ))),

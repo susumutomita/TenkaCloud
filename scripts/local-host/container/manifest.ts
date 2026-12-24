@@ -311,15 +311,7 @@ export function loadContainerProblem(
   }
 
   const problemId = basename(problemDir);
-  const scoring = metadata.scoring;
-  const kind = typeof scoring?.kind === "string" ? scoring.kind : "(missing)";
-  // [#2252] local container problems score via the container's /verify: either a
-  // single verdict ("verify") or per-checkpoint verdicts ("multi-verify").
-  if (kind !== "verify" && kind !== "multi-verify") {
-    throw new Error(
-      `problem "${problemId}" is not a local container problem: scoring.kind=${kind} (expected "verify" or "multi-verify")`,
-    );
-  }
+  const content = judgedProblem(problemId, metadata);
 
   const runtime = metadata.runtime;
   if (typeof runtime !== "object" || runtime === null) {
@@ -339,12 +331,48 @@ export function loadContainerProblem(
   const terminal = normalizeTerminal(runtime.terminal);
 
   const compatibility = normalizeCompatibility(runtime.compatibility);
-  const overlay = parseEnglishOverlay(metadata.i18n);
-  const containerScoring =
-    kind === "verify"
-      ? parseVerifyScoring(scoring, overlay.hintById)
-      : parseMultiVerifyScoring(scoring, overlay.checkById);
 
+  return {
+    ...content,
+    problemDir,
+    composePath,
+    composeProjectName: `tc-local-${problemId}`,
+    challengeEndpoints: normalizeEndpoints(runtime.challengeEndpoints),
+    verifyUrl: loopbackUrl(runtime.verifyUrl, "runtime.verifyUrl"),
+    secretEnv: normalizeSecretEnv(runtime.secretEnv),
+    ...(terminal ? { terminal } : {}),
+    ...publicServicesField(runtime.publicServices),
+    ...internetAccessField(runtime.internetAccess),
+    ...(compatibility ? { compatibility } : {}),
+  };
+}
+
+/** The text and scoring of a problem whose answers a verifier judges, whatever runs it. */
+export function judgedProblem(
+  problemId: string,
+  metadata: RawMetadata,
+): Pick<
+  ContainerProblem,
+  | "authors"
+  | "problemId"
+  | "name"
+  | "description"
+  | "instructions"
+  | "writeup"
+  | "writeupI18n"
+  | "i18n"
+  | "scoring"
+> {
+  const scoring = metadata.scoring;
+  const kind = typeof scoring?.kind === "string" ? scoring.kind : "(missing)";
+  // [#2252] local container problems score via the container's /verify: either a
+  // single verdict ("verify") or per-checkpoint verdicts ("multi-verify").
+  if (kind !== "verify" && kind !== "multi-verify") {
+    throw new Error(
+      `problem "${problemId}" is not a local container problem: scoring.kind=${kind} (expected "verify" or "multi-verify")`,
+    );
+  }
+  const overlay = parseEnglishOverlay(metadata.i18n);
   return {
     ...problemAuthorFields(metadata.authors),
     problemId,
@@ -356,17 +384,10 @@ export function loadContainerProblem(
     instructions: typeof metadata.instructions === "string" ? metadata.instructions : "",
     ...parseWriteupFields(metadata),
     ...(overlay.text ? { i18n: { en: overlay.text } } : {}),
-    problemDir,
-    composePath,
-    composeProjectName: `tc-local-${problemId}`,
-    challengeEndpoints: normalizeEndpoints(runtime.challengeEndpoints),
-    verifyUrl: loopbackUrl(runtime.verifyUrl, "runtime.verifyUrl"),
-    secretEnv: normalizeSecretEnv(runtime.secretEnv),
-    ...(terminal ? { terminal } : {}),
-    ...publicServicesField(runtime.publicServices),
-    ...internetAccessField(runtime.internetAccess),
-    ...(compatibility ? { compatibility } : {}),
-    scoring: containerScoring,
+    scoring:
+      kind === "verify"
+        ? parseVerifyScoring(scoring, overlay.hintById)
+        : parseMultiVerifyScoring(scoring, overlay.checkById),
   };
 }
 

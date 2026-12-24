@@ -14,6 +14,7 @@ mod disruption;
 mod engine;
 mod logs;
 mod participant;
+mod reader;
 mod settings;
 mod sigv4;
 mod validate;
@@ -21,6 +22,7 @@ mod validate;
 pub use connection::{CloudHosting, ConnectParts};
 pub use definition::Features;
 pub use engine::{CloudFormationEngine, TeamOf};
+pub use reader::{ReadStack, StackReader, stack_timeline};
 pub use settings::{AmazonSettings, OPERATOR_TEMPLATE, SimulatorSettings, SimulatorToken};
 pub use sigv4::{Credentials, sign};
 

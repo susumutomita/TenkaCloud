@@ -324,8 +324,9 @@ fn english_text(english: Option<&Value>) -> Option<Value> {
     (!translated.is_empty()).then(|| Value::Object(object!({ "en": translated })))
 }
 
-/// Reads the exercise in `problem_dir`, whose name is its problem ID.
-pub fn container_problem(
+/// The text and scoring of the problem in `problem_dir`, whose name is its ID and whose answers a
+/// verifier judges. Nothing says yet what runs it.
+pub fn judged_problem(
     problem_dir: &Path,
     metadata: &Map<String, Value>,
 ) -> Result<ContainerProblem> {
@@ -341,6 +342,45 @@ pub fn container_problem(
             "problem \"{problem_id}\" is not a local container problem: scoring.kind={kind} (expected \"verify\" or \"multi-verify\")"
         );
     }
+    let english = english(metadata);
+    let translated = |name: &str| english.and_then(|english| english.get(name));
+    let scoring = if kind == "verify" {
+        verify_scoring(scoring, &hint_translations(translated("hints")))?
+    } else {
+        multi_verify_scoring(scoring, &check_translations(translated("checks")))?
+    };
+    let string = |name: &str| metadata.get(name).and_then(Value::as_str);
+    let owned = |text: &str| text.to_owned();
+    Ok(ContainerProblem {
+        authors: project_problem_authors(metadata.get("authors")),
+        problem_id: problem_id.to_owned(),
+        name: text(metadata.get("name")).unwrap_or(problem_id).to_owned(),
+        description: string("description").unwrap_or_default().to_owned(),
+        instructions: string("instructions").unwrap_or_default().to_owned(),
+        writeup: text(metadata.get("writeup")).map(owned),
+        writeup_i18n: text(translated("writeup")).map(owned),
+        i18n: english_text(english),
+        problem_dir: problem_dir.to_owned(),
+        compose_path: PathBuf::new(),
+        compose_project_name: String::new(),
+        challenge_endpoints: IndexMap::new(),
+        verify_url: String::new(),
+        secret_env: Vec::new(),
+        terminal: None,
+        public_services: None,
+        internet_access: None,
+        compatibility: None,
+        scoring,
+    })
+}
+
+/// Reads the container exercise in `problem_dir`.
+pub(crate) fn container_problem(
+    problem_dir: &Path,
+    metadata: &Map<String, Value>,
+) -> Result<ContainerProblem> {
+    let problem = judged_problem(problem_dir, metadata)?;
+    let problem_id = &problem.problem_id;
     let Some(runtime) = metadata.get("runtime").and_then(Value::as_object) else {
         fail!("problem \"{problem_id}\" is missing the \"runtime\" section")
     };
@@ -352,34 +392,14 @@ pub fn container_problem(
     }
     let entry = required(runtime.get("entry"), "runtime.entry")?;
     let compose_path = compose_entry(problem_dir, entry)?;
-    let terminal = terminal(runtime.get("terminal"))?;
-    let compatibility = NativeRequirement::declared(runtime)?;
-    let english = english(metadata);
-    let translated = |name: &str| english.and_then(|english| english.get(name));
-    let scoring = if kind == "verify" {
-        verify_scoring(scoring, &hint_translations(translated("hints")))?
-    } else {
-        multi_verify_scoring(scoring, &check_translations(translated("checks")))?
-    };
-    let string = |name: &str| metadata.get(name).and_then(Value::as_str);
-    let owned = |text: &str| text.to_owned();
     let internet_access = normalize_internet_access(runtime.get("internetAccess"))?;
     Ok(ContainerProblem {
-        authors: project_problem_authors(metadata.get("authors")),
-        problem_id: problem_id.to_owned(),
-        name: text(metadata.get("name")).unwrap_or(problem_id).to_owned(),
-        description: string("description").unwrap_or_default().to_owned(),
-        instructions: string("instructions").unwrap_or_default().to_owned(),
-        writeup: text(metadata.get("writeup")).map(owned),
-        writeup_i18n: text(translated("writeup")).map(owned),
-        i18n: english_text(english),
-        problem_dir: problem_dir.to_owned(),
         compose_path,
         compose_project_name: format!("tc-local-{problem_id}"),
         challenge_endpoints: challenge_endpoints(runtime.get("challengeEndpoints"))?,
         verify_url: declared_url(runtime.get("verifyUrl"), "runtime.verifyUrl")?,
         secret_env: secret_env(runtime.get("secretEnv"))?,
-        terminal,
+        terminal: terminal(runtime.get("terminal"))?,
         public_services: normalize_public_services(runtime.get("publicServices"))?,
         internet_access: internet_access.map(|requests| {
             let request = |request: &tenkacloud_core::internet_access::InternetRequest| {
@@ -393,8 +413,8 @@ pub fn container_problem(
             };
             requests.iter().map(request).collect()
         }),
-        compatibility,
-        scoring,
+        compatibility: NativeRequirement::declared(runtime)?,
+        ..problem
     })
 }
 

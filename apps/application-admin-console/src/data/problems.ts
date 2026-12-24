@@ -9,7 +9,13 @@
 import { LOCAL_HOST_BUILD } from "../local-host-build";
 import type { CoreCatalogInput, PackCatalogProblemInput } from "./effective-catalog";
 import { composeCatalogDetails } from "./effective-catalog";
-import type { ProblemDetail, ProblemMetadata, ProblemSummary } from "./problem-types";
+import { metadataToDetail } from "./problem-mapping";
+import type {
+  HostProblemMetadata,
+  ProblemDetail,
+  ProblemMetadata,
+  ProblemSummary,
+} from "./problem-types";
 
 // `metadataToDetail` / `isExecutableProblemRuntime` live in `problem-mapping.ts`
 // to avoid a runtime import cycle with `effective-catalog.ts` (see that file).
@@ -152,8 +158,29 @@ export const PROBLEM_CATALOG: readonly ProblemDetail[] = composeCatalogDetails({
   includeLocalOnly: LOCAL_HOST_BUILD,
 });
 
+let currentCatalog = PROBLEM_CATALOG;
+
+/** The problems this console knows now; a new list only when the host named other ones. */
+export function problemCatalog(): readonly ProblemDetail[] {
+  return currentCatalog;
+}
+
+/**
+ * Problems that only the running host knows: an application the organizer named when starting it,
+ * or another catalog than this build's. What the host says of a problem replaces this build's entry.
+ */
+export function includeHostProblems(metadata: readonly HostProblemMetadata[]): void {
+  const named = new Set(metadata.map(({ id }) => id));
+  currentCatalog = named.size
+    ? [
+        ...metadata.map((problem) => metadataToDetail(problem)),
+        ...PROBLEM_CATALOG.filter(({ id }) => !named.has(id)),
+      ].sort((a, b) => a.id.localeCompare(b.id))
+    : PROBLEM_CATALOG;
+}
+
 export function findProblem(id: string): ProblemDetail | undefined {
-  return PROBLEM_CATALOG.find((p) => p.id === id);
+  return currentCatalog.find((p) => p.id === id);
 }
 
 /**
@@ -169,8 +196,10 @@ export function packProvenanceFields(
   return { source: p.source, packId: p.packId, packVersion: p.packVersion, license: p.license };
 }
 
-export function listProblemSummaries(): readonly ProblemSummary[] {
-  return PROBLEM_CATALOG.map((p) => ({
+export function listProblemSummaries(
+  catalog: readonly ProblemDetail[] = currentCatalog,
+): readonly ProblemSummary[] {
+  return catalog.map((p) => ({
     ...(p.i18n ? { i18n: p.i18n } : {}),
     id: p.id,
     name: p.name,

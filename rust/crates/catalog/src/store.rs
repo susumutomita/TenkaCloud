@@ -11,7 +11,7 @@ use crate::acquire::AcquisitionError;
 use crate::digest::compute_content_digest;
 use crate::io_fault;
 use crate::permissions::restore_source_permissions;
-use crate::source::{CatalogLock, Revision, from_json};
+use crate::source::{CatalogLock, Revision};
 
 /// A verified edition. Paths are absolute because event definitions keep them.
 #[derive(Debug, Clone)]
@@ -73,7 +73,7 @@ impl CatalogStore {
         })
     }
     pub fn selection(&self) -> Result<CatalogLock> {
-        from_json(&self.selection_text()?, "Invalid catalog selection")
+        CatalogLock::parse(&self.selection_text()?)
     }
 
     /// Whether exactly the editions of `selection` are selected, in the same order.
@@ -82,8 +82,7 @@ impl CatalogStore {
             let sources = lock.sources.iter();
             sources.map(|item| item.digest().to_owned()).collect()
         };
-        let expected = from_json(selection, "Invalid catalog selection")?;
-        Ok(digests(self.selection()?) == digests(expected))
+        Ok(digests(self.selection()?) == digests(CatalogLock::parse(selection)?))
     }
 
     /// Verifies every selected edition against its digest and restores its file modes.

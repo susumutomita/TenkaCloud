@@ -81,7 +81,7 @@ fn assert_job_operation(event: &HostedEvent, job: &Job, operation: JobOperation)
             }
         }
         JobOperation::Stop => {
-            if job.kind()? == DefinitionKind::Cloudformation {
+            if !job.kind()?.pausable() {
                 bail!(
                     409,
                     "This environment cannot be paused. Tear it down instead."
@@ -1132,10 +1132,15 @@ impl HostingDomain {
         let jobs = self.store.all_jobs()?;
         let mut result = LocalStop::default();
         let mut running = Vec::new();
+        let mut applications = Vec::new();
         self.store.transaction(|| {
             for mut job in jobs {
                 let kind = job.kind()?;
                 if job.unit.is_none() {
+                    continue;
+                }
+                if kind == DefinitionKind::Application {
+                    applications.push(job.job_id);
                     continue;
                 }
                 if kind == DefinitionKind::Cloudformation {
@@ -1157,14 +1162,20 @@ impl HostingDomain {
         for job_id in &running {
             self.run_job_operation(job_id, JobOperation::Stop).await?;
         }
+        // An application of this machine keeps no state between two starts, so it is removed.
+        for job_id in &applications {
+            self.run_job_operation(job_id, JobOperation::Teardown)
+                .await?;
+        }
+        running.extend(applications);
         for job in self.store.all_jobs()? {
-            let stopped = job.status == JobStatus::Stopped;
+            let stopped = matches!(job.status, JobStatus::Stopped | JobStatus::Deleted);
             result.stopped += usize::from(stopped && running.contains(&job.job_id));
-            if job.unit.is_some()
-                && !stopped
-                && job.status != JobStatus::Deleted
-                && job.kind()? == DefinitionKind::Compose
-            {
+            let local = matches!(
+                job.kind()?,
+                DefinitionKind::Compose | DefinitionKind::Application
+            );
+            if job.unit.is_some() && !stopped && local {
                 result.failed.push(job);
             }
         }
@@ -1222,7 +1233,7 @@ impl HostingDomain {
             }
             // Older hosts accepted this operation before discovering that the runtime cannot
             // pause. Re-adopt the retained environment and fail only the accepted intent.
-            if operation != JobOperation::Stop || kind != DefinitionKind::Cloudformation {
+            if operation != JobOperation::Stop || kind.pausable() {
                 return self.run_job_operation(&job.job_id, operation).await;
             }
         } else {

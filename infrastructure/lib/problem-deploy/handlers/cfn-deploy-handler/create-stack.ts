@@ -38,6 +38,7 @@ import {
 import { S3Client } from "@aws-sdk/client-s3";
 import { SSMClient } from "@aws-sdk/client-ssm";
 import { type Credentials, STSClient } from "@aws-sdk/client-sts";
+import { DEFAULT_ENTRY } from "@tenkacloud/problem-runtime";
 import {
   type ChallengePayloadArtifacts,
   fetchChallengePayloadArtifacts,
@@ -46,6 +47,7 @@ import {
   type AllowedCidrOverrideDecision,
   parseDeployAllowedCidrs,
   resolveAllowedCidrOverride,
+  templateParameterNames,
 } from "../../deploy-allowed-cidrs.js";
 import { resolvePinnedExecutionSource } from "../../runtime-clients/pinned-execution-source.js";
 import { getS3ObjectText } from "../../s3-artifact-text.js";
@@ -233,10 +235,11 @@ export function buildS3ArtifactsResolver(
   opts: { readonly sourceBucket: string },
 ): (detail: DeployCreateRequestedDetail) => Promise<DeployArtifacts> {
   return async (detail) => {
+    const template = detail.templateEntry ?? DEFAULT_ENTRY;
     const catalog = await resolvePinnedExecutionSource(detail);
     if (catalog) {
       const [templateBody, metadataText] = await Promise.all([
-        loadExecutionSourceText(catalog, detail.problemId, "template.yaml"),
+        loadExecutionSourceText(catalog, detail.problemId, template),
         loadExecutionSourceText(catalog, detail.problemId, "metadata.json"),
       ]);
       return { templateBody, cfnParameters: parseCfnParameters(metadataText) };
@@ -244,7 +247,7 @@ export function buildS3ArtifactsResolver(
     const templateBody = await getS3ObjectText(
       s3,
       opts.sourceBucket,
-      `${detail.problemDir}/template.yaml`,
+      `${detail.problemDir}/${template}`,
     );
     const metadataText = await getS3ObjectText(
       s3,
@@ -284,6 +287,8 @@ export function buildArtifactsResolver(
     if (detail.catalogKey || currentCatalogKey()) return deps.resolveFromS3(detail);
     const payloadUrl = detail.challengePayloadUrl;
     if (typeof payloadUrl === "string" && payloadUrl.length > 0) {
+      if (detail.templateEntry)
+        throw new Error("A private problem payload deploys its template.yaml only.");
       const { templateBody, metadataText } = await fetchPayloadArtifacts(payloadUrl);
       return { templateBody, cfnParameters: parseCfnParameters(metadataText) };
     }
@@ -576,6 +581,9 @@ export async function createStackForDeployment(
     deployAllowedCidrs: deps.deployAllowedCidrs,
     allowedCidrOverride,
     boundParameters: detail.parameters,
+    ...(detail.templateEntry
+      ? { declaredParameters: templateParameterNames(artifacts.templateBody) }
+      : {}),
   });
   const tags = buildStackTags({
     namePrefix: detail.namePrefix,

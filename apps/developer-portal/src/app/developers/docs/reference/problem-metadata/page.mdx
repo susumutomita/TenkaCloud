@@ -18,8 +18,9 @@ catalog-display fields it does not interpret.
 ## Runtime declaration
 
 A problem's runtime is either a single `{ provider, engine, entry }` descriptor or
-a composite `{ kind: "composite", targets }`. A composite runtime requires between
-2 and 8 targets. The recognized provider/engine pairs are listed in the
+a composite `{ kind: "composite", targets }`. A composite runtime requires at least
+2 targets and has no upper limit. Every `aws` / `cloudformation` target names its own
+template inside the problem directory, so each becomes a stack of its own. The recognized provider/engine pairs are listed in the
 [runtime capability matrix](/developers/docs/reference/runtime-matrix/).
 
 ## Example

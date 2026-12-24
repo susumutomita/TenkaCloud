@@ -14,7 +14,8 @@ use futures_util::future::LocalBoxFuture;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
-use rustls::pki_types::ServerName;
+use rustls::pki_types::pem::PemObject as _;
+use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, RootCertStore, crypto};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
@@ -75,6 +76,17 @@ pub async fn within<T>(milliseconds: u64, exchange: impl Future<Output = Result<
         .unwrap_or_else(|_| Err(timed_out()))
 }
 
+fn client(trusted: Vec<CertificateDer<'static>>) -> Result<Arc<ClientConfig>> {
+    let mut roots = RootCertStore::empty();
+    roots.add_parsable_certificates(trusted);
+    let provider = Arc::new(crypto::aws_lc_rs::default_provider());
+    let builder = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|error| Fault::internal(format!("TLS is unavailable: {error}")))?;
+    let config = builder.with_root_certificates(roots).with_no_client_auth();
+    Ok(Arc::new(config))
+}
+
 pub struct DirectTransport {
     tls: OnceCell<Arc<ClientConfig>>,
 }
@@ -86,21 +98,26 @@ impl DirectTransport {
         }
     }
 
+    /// Trusts only the certificates in `pem`, for a server of this machine that made its own.
+    pub fn trusting(pem: &[u8]) -> Result<Self> {
+        let certificates =
+            CertificateDer::pem_slice_iter(pem).collect::<std::result::Result<_, _>>();
+        let certificates: Vec<_> = certificates.map_err(|error| {
+            Fault::internal(format!("The CA certificate is unreadable: {error}"))
+        })?;
+        Ok(Self {
+            tls: OnceCell::from(client(certificates)?),
+        })
+    }
+
     /// Trusts the system store, which also holds an operator's corporate CA. It is read on the
     /// first HTTPS request, so a loopback-only host never depends on it.
     fn tls(&self) -> Result<Arc<ClientConfig>> {
         if let Some(tls) = self.tls.get() {
             return Ok(Arc::clone(tls));
         }
-        let mut roots = RootCertStore::empty();
-        roots.add_parsable_certificates(crate::trusted_roots()?);
-        let tls =
-            ClientConfig::builder_with_provider(Arc::new(crypto::aws_lc_rs::default_provider()))
-                .with_safe_default_protocol_versions()
-                .map_err(|error| Fault::internal(format!("TLS is unavailable: {error}")))?
-                .with_root_certificates(roots)
-                .with_no_client_auth();
-        Ok(Arc::clone(self.tls.get_or_init(|| Arc::new(tls))))
+        let tls = client(crate::trusted_roots()?)?;
+        Ok(Arc::clone(self.tls.get_or_init(|| tls)))
     }
 
     /// Connects only to `address`; the URL still names the `Host` header and the certificate.

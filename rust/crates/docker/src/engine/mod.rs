@@ -18,6 +18,7 @@ use std::rc::Rc;
 
 use async_trait::async_trait;
 use futures_util::future::{LocalBoxFuture, Shared};
+use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use tenkacloud_core::engine::{
     AssertCurrent, ContainerCost, GatewayPolicy, NetworkState, PublishedServiceId, PublishedTarget,
@@ -37,14 +38,14 @@ use url::Url;
 
 use crate::budget::bounded_compose;
 use crate::compose::DockerCli;
-use crate::definition::DockerDefinition;
+use crate::definition::{DockerDefinition, pinned_problem};
 use crate::loopback::{loopback_url, origin};
 use crate::play::Play;
 use crate::ports::{published_ports, remap_compose};
 use crate::problem::{ContainerProblem, Scoring};
 use crate::relay::LoopbackRelays;
 use crate::unit::ComposeUnit;
-use crate::verify::{Submission, verify};
+use crate::verify::{Submission, Verdict, verify};
 use crate::workbench;
 use halts::{Halt, Unconfirmed};
 use latch::Latches;
@@ -62,6 +63,16 @@ pub struct DockerHosting {
     pub network_pool: Option<String>,
     /// `--competition-network`: every environment runs behind the network guard.
     pub competition_network: bool,
+    /// Runs the problems that are judged and scored here but have no containers.
+    pub uncontained: Option<Rc<dyn Uncontained>>,
+}
+
+/// Environments that are judged and scored like container exercises, but run without containers.
+#[async_trait(?Send)]
+pub trait Uncontained {
+    /// What a team sees of its environment, by label; `None` while it does not run.
+    fn access(&self, job: &Job) -> Option<IndexMap<String, String>>;
+    async fn verify(&self, job: &Job, answer: &str, check: Option<&str>) -> Result<Verdict>;
 }
 
 /// The container exercises of this host.
@@ -94,6 +105,7 @@ struct Engine {
     data: PathBuf,
     network_pool: Option<String>,
     competition_network: bool,
+    uncontained: Option<Rc<dyn Uncontained>>,
     platform: Rc<dyn Platform>,
     containers: Rc<dyn Containers>,
     guard: Rc<dyn Guard>,
@@ -149,6 +161,7 @@ impl DockerHostingEngine {
             data: hosting.data,
             network_pool: hosting.network_pool,
             competition_network: hosting.competition_network,
+            uncontained: hosting.uncontained,
             platform,
             containers,
             guard,
@@ -342,10 +355,19 @@ impl Engine {
     fn play(self: &Rc<Self>, context: &Context, target: Option<&str>) -> Result<Play> {
         let mut admitted = HashMap::new();
         for job in &context.jobs {
+            if job.kind()? == DefinitionKind::Application {
+                let access = self.uncontained.as_ref().and_then(|own| own.access(job));
+                if let Some(access) = access.filter(|_| job.status == JobStatus::Complete) {
+                    let mut problem = pinned_problem(&job.definition)?;
+                    problem.challenge_endpoints = access;
+                    admitted.insert(job.problem_id.as_str(), problem);
+                }
+                continue;
+            }
             match self.assert_running_guard(job) {
                 Ok(()) if job.status == JobStatus::Complete => {
                     if let Some(started) = self.running(&job.job_id) {
-                        admitted.insert(job.problem_id.as_str(), started);
+                        admitted.insert(job.problem_id.as_str(), started.problem.clone());
                     }
                 }
                 Err(fault)
@@ -358,9 +380,9 @@ impl Engine {
         }
         let mut exercises = Vec::new();
         for problem in &context.event.problems {
-            exercises.push(match admitted.get(problem.problem_id.as_str()) {
-                Some(started) => (started.problem.clone(), true),
-                None => (DockerDefinition::parse(&problem.definition)?.problem, false),
+            exercises.push(match admitted.remove(problem.problem_id.as_str()) {
+                Some(running) => (running, true),
+                None => (pinned_problem(&problem.definition)?, false),
             });
         }
         let team = &context.team;
@@ -435,7 +457,19 @@ impl RuntimeEngine for DockerHostingEngine {
     async fn submit(&self, context: &Context, body: &Map<String, Value>) -> Result<EngineResult> {
         let target = body.get("problemId").and_then(Value::as_str);
         let mut play = self.0.play(context, target)?;
-        let response = play.submit(body, context.now).await;
+        let judge = async |submission: &Submission<'_>| {
+            let job = context.job(submission.problem_id)?;
+            let own = self.0.uncontained.as_ref()?;
+            match job.kind() {
+                Ok(DefinitionKind::Application) => {
+                    let check = submission.checkpoint;
+                    Some(own.verify(job, submission.text, check).await)
+                }
+                Ok(_) => None,
+                Err(fault) => Some(Err(fault)),
+            }
+        };
+        let response = play.submit(body, context.now, judge).await;
         play.result(response, context)
     }
     async fn hint(

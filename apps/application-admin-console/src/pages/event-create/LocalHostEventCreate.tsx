@@ -12,7 +12,8 @@ import { toErrorMessage } from "@tenkacloud/web-kit";
 import { useCallback, useEffect, useState } from "react";
 import type { ApiClient } from "../../api/client";
 import type { EventLimits } from "../../config";
-import type { ProblemDetail } from "../../data/problems";
+import type { HostProblemMetadata } from "../../data/problem-types";
+import { includeHostProblems, type ProblemDetail } from "../../data/problems";
 import { useT } from "../../i18n";
 
 interface HostLimits {
@@ -29,6 +30,8 @@ interface HostCatalogResponse {
     readonly runtime: string;
     readonly supportsDivisions?: boolean;
     readonly content?: Pick<ProblemDetail, "description" | "learningGoals" | "i18n" | "authors">;
+    /** Only for a problem that this console's build cannot contain. */
+    readonly metadata?: HostProblemMetadata;
   }[];
 }
 
@@ -76,6 +79,7 @@ export function useHostCatalog(apiClient: ApiClient | null): HostCatalog {
         if (!active) return;
         setLimits(response.limits ?? LEGACY_LIMITS);
         setWarnings(response.warnings ?? []);
+        includeHostProblems(response.items.flatMap(({ metadata }) => metadata ?? []));
         setContent(
           new Map(
             response.items.flatMap((item) =>

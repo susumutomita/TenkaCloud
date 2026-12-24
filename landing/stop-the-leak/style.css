@@ -166,8 +166,9 @@ button {
   min-height: 300px;
   border-top: 3px solid var(--ink);
 }
+/* Outside the board, so the answer that sticks while scrolling never covers it. */
 .learning {
-  grid-column: 1 / -1;
+  margin-top: 20px;
   border-top: 3px solid var(--safe);
 }
 .step h2,
@@ -211,7 +212,7 @@ button {
   gap: 12px;
   margin-top: 16px;
 }
-.actions button,
+.actions :is(button, a),
 .notice button,
 .reset button {
   min-height: 48px;
@@ -224,6 +225,13 @@ button {
   font-weight: 700;
   line-height: 1.5;
 }
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.actions a:hover,
 .actions button:hover:enabled,
 .reset button:hover {
   background: #eceef1;
@@ -438,6 +446,16 @@ td {
 .learning details p {
   max-width: 860px;
 }
+.share {
+  max-width: 860px;
+  margin-top: 22px;
+  padding: 2px 20px 20px;
+  border: 1px solid var(--line);
+}
+.share pre {
+  font-family: var(--font-sans);
+  font-size: 15px;
+}
 .next {
   margin: 6px 0 0;
   padding-left: 1.3em;
@@ -492,7 +510,7 @@ td {
     margin-inline: -20px;
     padding: 20px;
   }
-  .actions button,
+  .actions :is(button, a),
   .notice button,
   .reset button {
     width: 100%;

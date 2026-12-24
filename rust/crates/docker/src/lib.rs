@@ -25,8 +25,10 @@ mod workbench;
 
 pub use compose::DockerCli;
 pub use definition::docker_catalog;
-pub use engine::{DockerHosting, DockerHostingEngine};
+pub use engine::{DockerHosting, DockerHostingEngine, Uncontained};
+pub use problem::{ContainerProblem, Scoring, judged_problem};
 pub use remains::{RuntimeDirectory, runtime_directories};
+pub use verify::Verdict;
 
 /// A fixed pattern, exercised by the tests of the module that declares it.
 #[expect(clippy::expect_used, reason = "every caller passes a constant")]

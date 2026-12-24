@@ -12,9 +12,10 @@ use tenkacloud_core::ports::{ContainerLimits, DEFAULT_GATEWAY_PORTS, PortRange};
 use tenkacloud_network::parse_docker_network_pool;
 use url::Url;
 
-const VALUES: [&str; 26] = [
+const VALUES: [&str; 27] = [
     "data",
     "submission-catalog",
+    "application",
     "lan",
     "admin-port",
     "participant-port",
@@ -54,10 +55,10 @@ const FLAGS: [&str; 10] = [
     "help",
 ];
 
-/// Strictly parsed `--name value`, `--name=value` and `--flag` arguments; the last one wins.
+/// Strictly parsed `--name value`, `--name=value` and `--flag` arguments.
 #[derive(Default)]
 pub struct Arguments {
-    values: HashMap<&'static str, String>,
+    values: HashMap<&'static str, Vec<String>>,
     flags: HashMap<&'static str, bool>,
 }
 
@@ -106,12 +107,17 @@ impl Arguments {
                     None => fail!("Option '--{name} <value>' argument missing."),
                 },
             };
-            parsed.values.insert(known, value);
+            parsed.values.entry(known).or_default().push(value);
         }
         Ok(parsed)
     }
+    /// The last one wins.
     pub fn value(&self, name: &str) -> Option<&str> {
-        self.values.get(name).map(String::as_str)
+        self.all(name).last().map(String::as_str)
+    }
+    /// Every value of an option that can be repeated, in order.
+    pub fn all(&self, name: &str) -> &[String] {
+        self.values.get(name).map_or(&[], Vec::as_slice)
     }
     pub fn flag(&self, name: &str) -> bool {
         self.flags.get(name).copied().unwrap_or(false)
@@ -159,7 +165,7 @@ pub enum SimulatorChoice {
 pub struct Options {
     pub help: bool,
     pub data_directory: PathBuf,
-    /// The catalog store to host problems from; `None` uses the installation's own.
+    /// Where other problems come from than those this executable brings.
     pub catalog: Option<PathBuf>,
     pub submission_catalog: Option<PathBuf>,
     pub hostname: String,
@@ -174,6 +180,8 @@ pub struct Options {
     pub unsafe_docker_lan: bool,
     pub vpn_peer_path: Option<PathBuf>,
     pub simulator: SimulatorChoice,
+    /// Applications of this machine, or problem directories that name one.
+    pub applications: Vec<PathBuf>,
 }
 
 /// Where the state of the selected host lives.
@@ -584,6 +592,17 @@ fn simulator_choice(arguments: &Arguments, loopback: bool) -> Result<SimulatorCh
     })
 }
 
+/// An application runs with the organizer's own rights and listens on this machine's loopback.
+fn applications(arguments: &Arguments, same_machine: bool) -> Result<Vec<PathBuf>> {
+    let paths = arguments.all("application");
+    if !paths.is_empty() && (!same_machine || paths.iter().any(|path| path.trim().is_empty())) {
+        fail!(
+            "--application names an application or problem directory for same-machine hosting only; it cannot be combined with LAN, VPN, public or isolated-network hosting."
+        );
+    }
+    paths.iter().map(|path| absolute(path)).collect()
+}
+
 impl Options {
     /// `home` holds the state of an installation that did not name its own directories.
     pub fn parse(arguments: &[String], home: &Path, environment: Environment<'_>) -> Result<Self> {
@@ -659,6 +678,10 @@ impl Options {
         let loopback =
             hostname == "127.0.0.1" && !exposed && console_appliance.is_none() && vpn.is_none();
         let simulator = simulator_choice(arguments, loopback)?;
+        let applications = applications(
+            arguments,
+            loopback && !competition_network && !arguments.flag("behind-proxy"),
+        )?;
         let defaults = ContainerLimits::default();
         let maximum_memory = 1024 * 1024;
         Ok(Self {
@@ -698,6 +721,7 @@ impl Options {
             unsafe_docker_lan: arguments.flag("unsafe-docker-lan"),
             vpn_peer_path: vpn.map(absolute).transpose()?,
             simulator,
+            applications,
         })
     }
 }
@@ -705,6 +729,31 @@ impl Options {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_same_machine_hosting_accepts_applications() {
+        let options = parse("--application /desk --application=/shop");
+        assert_eq!(
+            options.applications,
+            [Path::new("/desk"), Path::new("/shop")]
+        );
+        assert!(parse("").applications.is_empty());
+        let proxied = format!("{PUBLIC} --behind-proxy");
+        for exposed in [
+            LAN,
+            PUBLIC,
+            ISOLATED,
+            APPLIANCE,
+            &proxied,
+            "--application= ",
+        ] {
+            let refused = refusal(&format!("--application /desk {exposed}"), &[]);
+            assert!(
+                refused.contains("same-machine hosting only"),
+                "{exposed}: {refused}"
+            );
+        }
+    }
 
     const LAN: &str = "--lan 192.168.1.2 --unsafe-lan";
     const PUBLIC: &str = "--public-admin-origin https://admin.example.test --public-participant-origin https://play.example.test";

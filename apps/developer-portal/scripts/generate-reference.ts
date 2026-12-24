@@ -32,11 +32,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  DEFAULT_ENTRY,
-  MAX_COMPOSITE_TARGETS,
-  MIN_COMPOSITE_TARGETS,
-} from "@tenkacloud/problem-runtime";
+import { DEFAULT_ENTRY, MIN_COMPOSITE_TARGETS } from "@tenkacloud/problem-runtime";
 import {
   RUNTIME_CAPABILITIES,
   validateRuntimeCapabilityEvidence,
@@ -179,7 +175,6 @@ const METADATA_FIELDS: readonly MetadataFieldReference[] = [
 // Composite-runtime bounds derived from problem-runtime constants.
 const COMPOSITE_TARGET_BOUNDS = {
   min: MIN_COMPOSITE_TARGETS,
-  max: MAX_COMPOSITE_TARGETS,
 } as const;
 
 // --- Runtime capability matrix ------------------------------------------------
@@ -400,7 +395,7 @@ export interface ReferenceData {
   readonly providers: readonly string[];
   readonly manifestFields: readonly ManifestFieldReference[];
   readonly metadataFields: readonly MetadataFieldReference[];
-  readonly compositeTargetBounds: { readonly min: number; readonly max: number };
+  readonly compositeTargetBounds: { readonly min: number };
   readonly runtimeMatrix: readonly RuntimeCapabilityRow[];
   readonly cliCommands: readonly CliCommandReference[];
   readonly validationErrors: readonly ValidationErrorReference[];

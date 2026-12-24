@@ -372,7 +372,13 @@ impl Play {
         })
     }
 
-    pub async fn submit(&mut self, body: &Map<String, Value>, now: i64) -> Response {
+    /// `judge` decides an answer to a problem that runs without containers.
+    pub async fn submit(
+        &mut self,
+        body: &Map<String, Value>,
+        now: i64,
+        judge: impl AsyncFn(&Submission<'_>) -> Option<Result<Verdict>>,
+    ) -> Response {
         let text = |name: &str| body.get(name).and_then(Value::as_str);
         let named = text("problemId").and_then(|id| self.exercises.get(id));
         let (Some(exercise), Some(flag)) = (named, text("flag")) else {
@@ -395,7 +401,11 @@ impl Play {
             problem_id: &exercise.problem.problem_id,
             checkpoint: target.checkpoint.as_deref(),
         };
-        match verify(&exercise.problem.verify_url, &submission).await {
+        let verdict = match judge(&submission).await {
+            Some(verdict) => verdict,
+            None => verify(&exercise.problem.verify_url, &submission).await,
+        };
+        match verdict {
             Ok(verdict) => {
                 let problem_id = exercise.problem.problem_id.clone();
                 self.score(&problem_id, &target, verdict, &iso(now))

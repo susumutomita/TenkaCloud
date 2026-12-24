@@ -26,6 +26,7 @@ import {
 } from "./deploy.js";
 import { slugify } from "./naming.js";
 import {
+  compositeTemplateField,
   dispatchPreparedDeployment,
   type PreparedDeploymentDispatch,
 } from "./prepared-dispatch.js";
@@ -227,6 +228,7 @@ async function prepareRetry(
     namePrefix: String(item.namePrefix ?? ""),
     ...authorization,
     ...executionDispatchFields(catalog),
+    ...compositeTemplateField(item),
   };
 }
 

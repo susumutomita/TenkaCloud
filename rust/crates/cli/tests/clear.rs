@@ -285,16 +285,21 @@ fn unknown_state_is_refused_before_anything_is_removed() {
         assert!(host.calls().is_empty() && host.runtime("first").exists());
     }
     let host = Stopped::new();
-    host.with_store(|store| {
-        let mut job = store.job("first")?;
-        job.definition = r#"{"kind":"cloudformation"}"#.into();
-        store.put_job(&job)
-    });
-    let (done, text) = host.clear(&["--yes"]);
-    assert!(
-        !done && text.contains(r#"AWS ownership remains for job "first""#),
-        "{text}"
-    );
+    for (kind, message) in [
+        ("cloudformation", r#"AWS ownership remains for job "first""#),
+        (
+            "application",
+            r#"The application of job "first" may still run"#,
+        ),
+    ] {
+        host.with_store(|store| {
+            let mut job = store.job("first")?;
+            job.definition = json!({ "kind": kind }).to_string().into();
+            store.put_job(&job)
+        });
+        let (done, text) = host.clear(&["--yes"]);
+        assert!(!done && text.contains(message), "{text}");
+    }
     fs::write(host.runtime("second").join("notes"), "mine").expect("notes");
     host.with_store(|store| store.put_job(&host.job("first")));
     let (done, text) = host.clear(&["--yes"]);

@@ -158,8 +158,15 @@ impl Plan {
         let mut jobs = Vec::new();
         for body in bodies("host_jobs")? {
             let job: Job = serde_json::from_str(&body)?;
-            let cloud = definition_kind(&job.definition)? == DefinitionKind::Cloudformation;
-            if cloud && job.unit.is_some() {
+            let owned = job.unit.is_some();
+            let kind = definition_kind(&job.definition)?;
+            if kind == DefinitionKind::Application && owned {
+                fail!(
+                    "The application of job {} may still run; start the host with its --application option and tear the environment down before clearing local history.",
+                    json!(job.job_id)
+                );
+            }
+            if kind == DefinitionKind::Cloudformation && owned {
                 fail!(
                     "AWS ownership remains for job {}; use the reviewed cloud cleanup workflow before clearing local history.",
                     json!(job.job_id)
@@ -249,6 +256,7 @@ pub fn docker_environments(data: &Path, store: &Rc<HostStore>) -> Result<Rc<dyn 
         data: data.to_owned(),
         network_pool: None,
         competition_network: false,
+        uncontained: None,
     };
     let guard = Rc::new(NetworkGuard::native()?);
     let platform = Rc::new(LocalPlatform);

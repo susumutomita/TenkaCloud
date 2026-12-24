@@ -1,4 +1,5 @@
 import { bootstrapArm64Exercise } from "./arm64-exercise-bootstrap.mjs";
+import { watchArm64ConsoleSession } from "./arm64-console-session.mjs";
 import { startArm64Guest } from "./arm64-practice-runtime.mjs";
 import { prepareArm64Workspace } from "./arm64-practice-workspace.mjs";
 import { prepareArm64Readbacks } from "./arm64-readback.mjs";
@@ -8,7 +9,7 @@ import { mountPracticeTools } from "./shared-mounts.mjs";
 // Shares the ordinary game layout. A build must supply a verified ARM64 pack
 // and a participant console bound to the same kernel before exposing this mode.
 export async function startArm64Game(document, onVerify, onProgress, {
-  createKernel, distro, files, Terminal, FitAddon, mountParticipantConsole, runHandler, prepareParticipantCLI, signal,
+  createKernel, distro, files, Terminal, FitAddon, mountParticipantConsole, runHandler, prepareParticipantCLI, onActivity = () => undefined, signal,
 }) {
   if (typeof mountParticipantConsole !== "function" || typeof runHandler !== "function") {
     throw new TypeError("This build is missing the participant console or recovery runtime");
@@ -84,7 +85,8 @@ export async function startArm64Game(document, onVerify, onProgress, {
     // Supply only the console surface and lifecycle. The participant adapter
     // owns its scoped connection; it is not given the guest command runner.
     const connected = await mountParticipantConsole({
-      target: mounts.consoleRoot, signal: cancel.signal, openParticipantSession: guest.openConsoleSession,
+      target: mounts.consoleRoot, signal: cancel.signal,
+      openParticipantSession: async () => watchArm64ConsoleSession(await guest.openConsoleSession(), onActivity),
     });
     if (cancel.signal.aborted) {
       await connected?.close?.();

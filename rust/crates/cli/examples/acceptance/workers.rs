@@ -497,8 +497,9 @@ pub async fn compete(setup: &Setup, servers: &Servers) -> Result<()> {
                 notify: &notify,
             };
             let (_stopping, stop) = Stop::channel();
-            let run =
-                async |settings: &SimulatorSettings, _| hold(setup, servers, Some(settings)).await;
+            let run = async |settings: &SimulatorSettings, _: &Path, _| {
+                hold(setup, servers, Some(settings)).await
+            };
             session.host(&stop, run).await
         }
         _ => hold(setup, servers, None).await,

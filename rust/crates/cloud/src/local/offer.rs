@@ -350,6 +350,7 @@ fn stack_problem(problem_id: &str, directory: &Path, source: &Snapshot) -> Resul
         public_catalog: Some(public_catalog_entry(&metadata, directory)?),
         skill_catalog: skill_catalog(&metadata, &definition)?,
         organizer_content: organizer_problem_content(&metadata),
+        organizer_metadata: None,
         runtime: Some(Runtime::Cloudformation),
         definition: definition.into(),
         extra: Map::new(),

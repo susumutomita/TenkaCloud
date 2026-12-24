@@ -122,6 +122,25 @@ test("the timeline uses recorded events and the final state, not the click", () 
   assert.equal(practiceTimeline(null, null, "ja"), null);
 });
 
+test("the 64-bit edition's two identities are the player, and a refused call is no action", () => {
+  const by = (user, seconds, name, resource, request, errorCode) => {
+    const made = event(seconds, name, user, "TCSIM", resource, request);
+    return errorCode ? { ...made, CloudTrailEvent: JSON.stringify({ requestParameters: request, errorCode }) } : made;
+  };
+  const rows = practiceTimeline(evidence({ setpoint: "4" }, [
+    by("fridge-participant", 10, "PutBucketPublicAccessBlock", "bucket", { PublicAccessBlockConfiguration: closed }),
+    by("fridge-repair", 20, "PutParameter", setpointName, {}),
+    by("fridge-repair", 25, "UpdateFunctionCode20150331v2", "controller", {}, "InvalidParameterValueException"),
+    by("fridge-repair", 30, "DeleteBucketPublicAccessBlock", "bucket", {}),
+    by("fridge-repair", 40, "PutBucketPublicAccessBlock", "bucket", { PublicAccessBlockConfiguration: opened }),
+  ]), null, "ja");
+  // Loosening the bucket again is the player's own action, not a cause of the incident.
+  assert.deepEqual(rows.map(({ label }) => label),
+    ["AWS側の原因", "AWS側の原因", "最初の温度異常", "行った操作", "行った操作"]);
+  assert.match(rows[3].text, /終了時の設定は4℃/);
+  assert.match(rows[4].text, /S3の公開設定を保存した/);
+});
+
 test("an object read is never confirmed, and missing records are not proof of anything", () => {
   const memo = { bucketExposed: "suspected", keyUsed: "confirmed", objectRead: "confirmed" };
   const confirmed = (copy) => practiceClaims(copy, memo, "ja").map((claim) => claim.confirmed);

@@ -138,6 +138,29 @@ describe("retryDeployments", () => {
     expect(eventCmd).toBeInstanceOf(PutEventsCommand);
   });
 
+  it.each([
+    ["a Composite target", { parentDeploymentId: "parent-1" }, "stacks/web.yaml"],
+    ["a problem with one runtime", {}, undefined],
+  ])("should deploy the same template again for %s", async (_name, identity, expected) => {
+    const { shared, ddbSend, eventsSend } = buildShared();
+    ddbSend.mockResolvedValueOnce({
+      Item: failedRow({
+        runtimeProvider: "aws",
+        runtimeEngine: "cloudformation",
+        runtimeEntry: "stacks/web.yaml",
+        ...identity,
+      }),
+    });
+    ddbSend.mockResolvedValueOnce({});
+    eventsSend.mockResolvedValueOnce({});
+
+    await retryDeployments(shared, "tenant-a", { failedJobIds: [VALID_JOB_ID] }, () => 0);
+
+    const eventCmd = eventsSend.mock.calls[0]?.[0] as PutEventsCommand;
+    const detail = JSON.parse(eventCmd.input.Entries?.[0]?.Detail ?? "{}");
+    expect(detail.templateEntry).toBe(expected);
+  });
+
   it("DDB row 無しなら 'not_found'", async () => {
     const { shared, ddbSend, eventsSend } = buildShared();
     ddbSend.mockResolvedValueOnce({ Item: undefined });

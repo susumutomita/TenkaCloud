@@ -153,3 +153,6 @@ export interface ProblemMetadata {
   /** Issue #1201 Phase 2: 動作確認済 region 集合。 wizard が picker の選択肢を絞る。 */
   supportedRegions?: string[];
 }
+
+/** What a running host names besides the build: its problems have no template of their own. */
+export type HostProblemMetadata = Omit<ProblemMetadata, "cfnTemplate">;

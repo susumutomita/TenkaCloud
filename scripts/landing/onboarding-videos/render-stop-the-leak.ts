@@ -10,7 +10,7 @@ import { type Browser, chromium, type Page } from "playwright-core";
  * pointer and adds the caption band. It stops if the page does not show the expected state.
  * Usage: bun render-stop-the-leak.ts <landing directory>
  */
-const LOCALES = ["ja", "en"] as const;
+const LOCALES = ["ja", "en", "es"] as const;
 type Locale = (typeof LOCALES)[number];
 
 const FPS = 30;
@@ -40,6 +40,17 @@ const CAPTIONS = {
     verified: "New records are checked too.\nThe fix passes.",
     invite: "Now it is your turn.\nTry it in your browser.",
     note: "Real page, fictional data. Operated by a script, waits cut.",
+  },
+  es: {
+    intro: "Un sitio ficticio.\nEntramos como Miembro A.",
+    own: "Primero, nuestro registro.\nTodo normal por ahora.",
+    leak: "Cambia solo el número y\naparece otra dirección.",
+    fix: "Corrige la regla: solo\nel dueño ve su registro.",
+    refused: "Al pedirlo otra vez, el\nregistro ajeno se rechaza.",
+    kept: "Nuestro registro\nsigue abriendo igual.",
+    verified: "También con registros nuevos.\nLa corrección funciona.",
+    invite: "Ahora te toca a ti.\nPruébalo en tu navegador.",
+    note: "Página real, datos ficticios. La opera un script, sin esperas.",
   },
 } satisfies Record<Locale, Record<string, string>>;
 type Caption = Exclude<keyof (typeof CAPTIONS)["ja"], "note">;
@@ -344,7 +355,8 @@ try {
   mkdirSync(assets, { recursive: true });
   for (const locale of LOCALES) {
     await record(browser, server.url.origin, locale);
-    await capture(browser, server.url.origin, locale);
+    // The landing page, the only user of the stills, is in Japanese and English.
+    if (locale !== "es") await capture(browser, server.url.origin, locale);
   }
 } finally {
   await browser.close();

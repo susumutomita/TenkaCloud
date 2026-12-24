@@ -425,6 +425,7 @@ impl Fixture {
             data: data.clone(),
             network_pool: pool.map(str::to_owned),
             competition_network,
+            uncontained: None,
         };
         let host = || Rc::new(Host(Rc::clone(&machine)));
         let engine = DockerHostingEngine::with(hosting, host(), host(), host());

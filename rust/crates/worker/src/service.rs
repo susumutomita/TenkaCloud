@@ -413,6 +413,7 @@ impl Service {
             docker: Rc::new(NoContainers),
             offers_docker: false,
             cloud: stacks,
+            applications: None,
             battles: self.catalog.battles.clone(),
             plugins: Rc::clone(&self.plugins),
             submissions: Vec::new(),

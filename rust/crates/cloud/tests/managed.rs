@@ -114,7 +114,7 @@ impl Machine {
             notify: &self.notify,
         };
         session
-            .host(stop, async |settings, stop| {
+            .host(stop, async |settings, _, stop| {
                 assert_eq!(settings.endpoint, "http://127.0.0.1:43210");
                 run(stop).await
             })

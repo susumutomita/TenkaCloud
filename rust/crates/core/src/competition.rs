@@ -10,11 +10,12 @@ use serde_json::{Map, Value, json};
 use crate::battle::HostPlugin;
 use crate::cloud::retired_aws_runtime;
 use crate::engine::{
-    AssertCurrent, AwsAccessKind, ContainerCost, DeploymentLogOptions, DisruptionAdapter,
-    GatewayPolicy, NetworkState, ParticipantAwsAccess, Probe, PublishedServiceId, PublishedTarget,
-    Retain, RuntimeEngine, TerminalHandlers, TerminalProcess, WorkbenchAction,
+    Applications, AssertCurrent, AwsAccessKind, ContainerCost, DeploymentLogOptions,
+    DisruptionAdapter, GatewayPolicy, NetworkState, ParticipantAwsAccess, Probe,
+    PublishedServiceId, PublishedTarget, Retain, RuntimeEngine, TerminalHandlers, TerminalProcess,
+    WorkbenchAction,
 };
-use crate::error::{Result, refuse};
+use crate::error::{Fault, Result, refuse};
 use crate::js::{Num, insert_some};
 use crate::model::{
     Context, DefinitionKind, EngineResult, HostedEvent, Job, Problem, RuntimePorts,
@@ -36,6 +37,9 @@ pub struct CompetitionParts {
     pub offers_docker: bool,
     /// Present only when the host is connected to a Simulator.
     pub cloud: Option<Rc<dyn RuntimeEngine>>,
+    /// Present only when the organizer named an application to run on this machine. The Docker
+    /// runtime judges and scores its answers like those of a container exercise.
+    pub applications: Option<Rc<dyn Applications>>,
     pub battles: Vec<Problem>,
     pub plugins: Rc<dyn PluginLoader>,
     pub submissions: Vec<Problem>,
@@ -59,13 +63,16 @@ fn problem_kinds(event: &HostedEvent) -> Result<Kinds> {
     kinds.collect()
 }
 
-fn only(context: &Context, kinds: &Kinds, kind: DefinitionKind) -> Context {
+/// Kinds whose answers a verifier judges; they share one persisted progress snapshot.
+const VERIFIED: &[DefinitionKind] = &[DefinitionKind::Compose, DefinitionKind::Application];
+
+fn only(context: &Context, kinds: &Kinds, selected: &[DefinitionKind]) -> Context {
+    let included = |id: &str| kinds.get(id).is_some_and(|kind| selected.contains(kind));
     let mut own = context.clone();
     own.event
         .problems
-        .retain(|problem| kinds.get(&problem.problem_id) == Some(&kind));
-    own.jobs
-        .retain(|job| kinds.get(&job.problem_id) == Some(&kind));
+        .retain(|problem| included(&problem.problem_id));
+    own.jobs.retain(|job| included(&job.problem_id));
     own
 }
 
@@ -76,15 +83,15 @@ fn problems_of(view: &mut Map<String, Value>) -> Vec<Value> {
     }
 }
 
-/// Docker rebuilds its own events and totals from its snapshot. Battle, submission and cloud
+/// The Docker runtime rebuilds the events and totals of every verified problem. Battle, submission and cloud
 /// events live only on the team, so they are added back or a Docker action would drop them.
 fn combined(result: EngineResult, context: &Context, kinds: &Kinds) -> Result<EngineResult> {
-    use DefinitionKind::{Cloudformation, Compose, Submission};
+    use DefinitionKind::{Cloudformation, Submission};
     let mut solves = HashSet::new();
     let mut score_events = result.score_events;
     for entry in &context.team.score_events {
         let kind = kinds.get(&entry.problem_id).copied();
-        if entry.source == "gate_bonus" || kind.is_some_and(|kind| kind != Compose) {
+        if entry.source == "gate_bonus" || kind.is_some_and(|kind| !VERIFIED.contains(&kind)) {
             if matches!(kind, Some(Cloudformation | Submission)) && entry.is_solve() {
                 solves.insert(entry.problem_id.as_str());
             }
@@ -139,6 +146,13 @@ fn battle_view(problem: &Problem, context: &Context) -> Result<Value> {
     Ok(Value::Object(view))
 }
 
+fn cannot_pause() -> Fault {
+    refuse(
+        409,
+        "This environment cannot be paused. Tear it down instead.",
+    )
+}
+
 /// What a match or submission owns instead of an external resource.
 fn native_unit(kind: &str, job: &Job) -> String {
     json!({ "kind": kind, "eventId": job.event_id, "problemId": job.problem_id }).to_string()
@@ -155,6 +169,9 @@ impl CompetitionEngine {
         if let Some(cloud) = &parts.cloud {
             catalog.extend(cloud.catalog().iter().cloned());
         }
+        if let Some(applications) = &parts.applications {
+            catalog.extend(applications.catalog().iter().cloned());
+        }
         let ids: HashSet<&str> = catalog
             .iter()
             .map(|each| each.problem_id.as_str())
@@ -170,6 +187,39 @@ impl CompetitionEngine {
 
     fn aws(&self) -> Result<&dyn RuntimeEngine> {
         self.parts.cloud.as_deref().ok_or_else(retired_aws_runtime)
+    }
+
+    fn applications(&self) -> Result<&dyn Applications> {
+        self.parts.applications.as_deref().ok_or_else(|| {
+            refuse(
+                409,
+                "This environment runs an application of this machine. Start the host with the same --application option.",
+            )
+        })
+    }
+
+    /// Adds the application's stack events. A failed read must not hide the problem itself.
+    async fn add_deployment_logs(&self, problems: &mut [Value], context: &Context) -> Result<()> {
+        for problem in problems {
+            let id = problem["problemId"].as_str().unwrap_or_default();
+            let Some(job) = context.job(id).filter(|job| job.unit.is_some()) else {
+                continue;
+            };
+            if job.kind()? != DefinitionKind::Application {
+                continue;
+            }
+            let options = DeploymentLogOptions {
+                limit: 100,
+                next_token: None,
+            };
+            let log = match self.applications() {
+                Ok(applications) => applications.deployment_logs(job, &options).await,
+                Err(absent) => Err(absent),
+            };
+            problem["deployLog"] = log
+                .unwrap_or_else(|_| json!({ "cursor": "", "entries": [], "error": "unavailable" }));
+        }
+        Ok(())
     }
 
     fn docker(&self) -> &dyn RuntimeEngine {
@@ -220,6 +270,7 @@ impl RuntimeEngine for CompetitionEngine {
         match job.kind()? {
             DefinitionKind::Compose => self.docker().start(job, retain).await,
             DefinitionKind::Cloudformation => self.aws()?.start(job, retain).await,
+            DefinitionKind::Application => self.applications()?.start(job, retain).await,
             DefinitionKind::Submission => {
                 SubmissionDefinition::pinned(&job.definition)?;
                 retain(Some(native_unit("submission", job)))
@@ -234,6 +285,7 @@ impl RuntimeEngine for CompetitionEngine {
         match job.kind()? {
             DefinitionKind::Compose => self.docker().recover(job).await,
             DefinitionKind::Cloudformation => self.aws()?.recover(job).await,
+            DefinitionKind::Application => self.applications()?.recover(job).await,
             DefinitionKind::Submission => SubmissionDefinition::pinned(&job.definition).map(|_| ()),
             DefinitionKind::Coordination => self.parts.plugins.load(&job.definition).map(|_| ()),
         }
@@ -242,6 +294,7 @@ impl RuntimeEngine for CompetitionEngine {
         match job.kind()? {
             DefinitionKind::Compose => self.docker().stop(job).await,
             DefinitionKind::Cloudformation => self.aws()?.stop(job).await,
+            DefinitionKind::Application => self.applications()?.stop(job).await,
             // Shared match state and scores survive a team's stop/restart/teardown.
             DefinitionKind::Submission | DefinitionKind::Coordination => Ok(()),
         }
@@ -250,6 +303,7 @@ impl RuntimeEngine for CompetitionEngine {
         match job.kind()? {
             DefinitionKind::Compose => self.docker().pause(job).await,
             DefinitionKind::Cloudformation => self.aws()?.pause(job).await,
+            DefinitionKind::Application => Err(cannot_pause()),
             DefinitionKind::Submission | DefinitionKind::Coordination => Ok(()),
         }
     }
@@ -257,19 +311,31 @@ impl RuntimeEngine for CompetitionEngine {
         match job.kind()? {
             DefinitionKind::Compose => self.docker().resume(job).await,
             DefinitionKind::Cloudformation => self.aws()?.resume(job).await,
+            DefinitionKind::Application => Err(cannot_pause()),
             _ => self.recover(job).await,
         }
     }
 
+    fn start_progress(&self, job: &Job) -> Option<String> {
+        self.parts.applications.as_ref()?.progress(job)
+    }
+    fn maximum_instances(&self, definition: &Definition) -> Result<Option<usize>> {
+        if definition_kind(definition)? != DefinitionKind::Application {
+            return Ok(None);
+        }
+        self.applications()?.maximum_instances(definition).map(Some)
+    }
+
     async fn view(&self, context: &Context) -> Result<Map<String, Value>> {
         let kinds = problem_kinds(&context.event)?;
-        let docker = only(context, &kinds, DefinitionKind::Compose);
-        let mut view = if docker.event.problems.is_empty() {
+        let verified = only(context, &kinds, VERIFIED);
+        let mut view = if verified.event.problems.is_empty() {
             Map::new()
         } else {
-            self.docker().view(&docker).await?
+            self.docker().view(&verified).await?
         };
         let mut problems = problems_of(&mut view);
+        self.add_deployment_logs(&mut problems, &verified).await?;
         for (kind, native) in [
             (
                 DefinitionKind::Coordination,
@@ -283,7 +349,7 @@ impl RuntimeEngine for CompetitionEngine {
                 }
             }
         }
-        let cloud = only(context, &kinds, DefinitionKind::Cloudformation);
+        let cloud = only(context, &kinds, &[DefinitionKind::Cloudformation]);
         if !cloud.event.problems.is_empty() {
             problems.extend(problems_of(&mut self.aws()?.view(&cloud).await?));
         }
@@ -308,7 +374,7 @@ impl RuntimeEngine for CompetitionEngine {
             Some(DefinitionKind::Submission) => submit_study(context, body),
             Some(DefinitionKind::Cloudformation) => self.aws()?.submit(context, body).await,
             _ => {
-                let own = only(context, &kinds, DefinitionKind::Compose);
+                let own = only(context, &kinds, VERIFIED);
                 combined(self.docker().submit(&own, body).await?, context, &kinds)
             }
         }
@@ -328,7 +394,7 @@ impl RuntimeEngine for CompetitionEngine {
                 self.aws()?.hint(context, problem_id, hint_id).await
             }
             _ => {
-                let own = only(context, &kinds, DefinitionKind::Compose);
+                let own = only(context, &kinds, VERIFIED);
                 combined(
                     self.docker().hint(&own, problem_id, hint_id).await?,
                     context,
@@ -505,9 +571,12 @@ impl RuntimeEngine for CompetitionEngine {
         let Some(job) = context.jobs.iter().find(|job| job.job_id == job_id) else {
             bail!(403, "unauthorized" => "This environment does not belong to your team.");
         };
-        if job.kind()? == DefinitionKind::Cloudformation {
-            return self.aws()?.deployment_logs(context, job_id, options).await;
+        match job.kind()? {
+            DefinitionKind::Cloudformation => {
+                self.aws()?.deployment_logs(context, job_id, options).await
+            }
+            DefinitionKind::Application => self.applications()?.deployment_logs(job, options).await,
+            _ => Ok(json!({ "cursor": "", "entries": [] })),
         }
-        Ok(json!({ "cursor": "", "entries": [] }))
     }
 }

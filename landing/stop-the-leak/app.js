@@ -1,6 +1,6 @@
-import { COPY } from "./copy.js?v=cc8aa84a5b";
-import { policyFor, SCOPES } from "./exercise-server.js?v=cc8aa84a5b";
-import { openSession } from "./session.js?v=cc8aa84a5b";
+import { COPY } from "./copy.js?v=fac72cd656";
+import { policyFor, SCOPES } from "./exercise-server.js?v=fac72cd656";
+import { openSession } from "./session.js?v=fac72cd656";
 
 const byId = (id) => document.getElementById(id);
 // The rule in force comes first; the rest are listed without hinting at the right one.
@@ -8,7 +8,19 @@ const RULE_ORDER = ["all", "deny", "observed", "owner", "throttle", "off"].filte
   SCOPES.includes(scope),
 );
 
-let lang = new URL(location.href).searchParams.get("lang") === "en" ? "en" : "ja";
+const LOCALES = Object.keys(COPY);
+/** The page whose static text, and so whose link preview, is in this language. */
+const pathOf = (locale) => `/stop-the-leak/${locale === "ja" ? "" : `${locale}/`}`;
+
+/** A link that names a language wins, then the page's own language, then the browser's. */
+function firstLanguage() {
+  const asked = new URL(location.href).searchParams.get("lang");
+  const preferred = (navigator.languages ?? []).map((tag) => tag.slice(0, 2).toLowerCase());
+  const fixed = document.documentElement.dataset.staticLang;
+  return [asked, fixed, ...preferred].find((locale) => LOCALES.includes(locale)) ?? "en";
+}
+
+let lang = firstLanguage();
 let session = null;
 let view = freshView();
 
@@ -21,6 +33,7 @@ function freshView() {
     sawLeak: false,
     scope: "all",
     chosen: "all",
+    tries: [],
     changed: false,
     answer: null,
     result: null,
@@ -161,6 +174,36 @@ function nextStep() {
   return view.result ? "" : "verify";
 }
 
+/** What a person may post: how many checks it took, never which rule passed. */
+function renderShare(t) {
+  const url = `https://tenkacloud.com${pathOf(lang)}`;
+  const line = `${t.shareName} ${view.tries.map((passed) => (passed ? "🟩" : "🟥")).join("")}`;
+  const text = `${line}\n${t.shareHook}`;
+  byId("share-text").textContent = `${text}\n${url}`;
+  const query = (values) => new URLSearchParams(values).toString().replaceAll("+", "%20");
+  const links = {
+    x: `https://x.com/intent/post?${query({ text, url })}`,
+    reddit: `https://www.reddit.com/submit?${query({ url, title: `${t.shareName}: ${t.shareHook}` })}`,
+    linkedin: `https://www.linkedin.com/sharing/share-offsite/?${query({ url })}`,
+  };
+  for (const [site, href] of Object.entries(links)) {
+    byId(`share-${site}`).href = href;
+    byId(`share-${site}`).textContent = t.shareOn[site];
+  }
+}
+
+async function copyShare() {
+  const text = byId("share-text");
+  try {
+    await navigator.clipboard.writeText(text.textContent);
+    byId("share-copy").textContent = COPY[lang].shareCopied;
+    announce(COPY[lang].shareCopied);
+  } catch {
+    // No clipboard here: leave the text selected so that it can be copied by hand.
+    getSelection().selectAllChildren(text);
+  }
+}
+
 /** The next useful control is the only emphasized one, so there is always one obvious step. */
 function renderNext() {
   const idle = view.ready && !view.busy && !view.lost;
@@ -178,14 +221,15 @@ function render() {
   document.documentElement.lang = lang;
   document.title = t.pageTitle;
   for (const node of document.querySelectorAll("[data-t]")) node.textContent = t[node.dataset.t];
-  for (const locale of ["ja", "en"])
-    byId(locale).setAttribute("aria-pressed", String(lang === locale));
-  const english = lang === "en";
-  byId("home").href = english ? "../index.en.html" : "../?lang=ja";
-  byId("games").href =
-    `../portal-demo/?demo=1&goto=${encodeURIComponent(`/problems?lang=${lang}`)}`;
-  byId("next-host").href = `../docs/getting-started/${english ? "index.en.html" : ""}#local-start`;
-  byId("next-compare").href = `${english ? "../index.en.html" : "../?lang=ja"}#environments`;
+  for (const locale of LOCALES) byId(locale).setAttribute("aria-pressed", String(lang === locale));
+  // The rest of the site is in Japanese and English.
+  const site = lang === "ja" ? "ja" : "en";
+  const top = site === "ja" ? "/?lang=ja" : "/index.en.html";
+  byId("home").href = top;
+  byId("games").href = `/portal-demo/?demo=1&goto=${encodeURIComponent(`/problems?lang=${site}`)}`;
+  byId("next-host").href =
+    `/docs/getting-started/${site === "ja" ? "" : "index.en.html"}#local-start`;
+  byId("next-compare").href = `${top}#environments`;
 
   const observed = view.sawOwn && view.sawLeak;
   byId("lost").hidden = !view.lost;
@@ -202,6 +246,7 @@ function render() {
   byId("learning").hidden = !view.result?.passed;
   byId("policy").textContent = JSON.stringify(policyFor("owner").rules, null, 2);
   if (view.verifying) byId("verify").textContent = t.verifying;
+  renderShare(t);
   renderRules(t);
   renderNext();
 }
@@ -271,6 +316,8 @@ function verify() {
     Object.assign(view, { result: null, verifying: true });
     render();
     view.result = await server.send("verify");
+    // The first pass ends the record; checking again afterwards does not rewrite it.
+    if (view.tries.at(-1) !== true) view.tries.push(view.result.passed);
     return () => reveal("result-title");
   });
 }
@@ -302,24 +349,28 @@ async function restart() {
   scrollTo({ top: 0 });
 }
 
+/** Keep the address on the page whose link preview matches what is on screen. */
+function settleAddress(query = "") {
+  history.replaceState(null, "", `${pathOf(lang)}${query}`);
+}
+
 function language(next) {
   if (next === lang) return;
   lang = next;
-  const url = new URL(location.href);
-  url.searchParams.set("lang", lang);
-  history.replaceState(null, "", url);
+  settleAddress(lang === "ja" ? "?lang=ja" : "");
   // Untouched exercises restart so the fictional records match the page's language; once
   // someone has started, their progress matters more than the language of the names.
   if (view.answer || view.sawOwn || view.sawLeak || view.changed) render();
   else start();
 }
 
-byId("ja").addEventListener("click", () => language("ja"));
-byId("en").addEventListener("click", () => language("en"));
+if (lang !== "ja") settleAddress();
+for (const locale of LOCALES) byId(locale).addEventListener("click", () => language(locale));
 byId("read-self").addEventListener("click", () => read("self"));
 byId("read-other").addEventListener("click", () => read("other"));
 byId("apply").addEventListener("click", apply);
 byId("verify").addEventListener("click", verify);
+byId("share-copy").addEventListener("click", copyShare);
 byId("restart").addEventListener("click", restart);
 byId("lost-restart").addEventListener("click", restart);
 start();

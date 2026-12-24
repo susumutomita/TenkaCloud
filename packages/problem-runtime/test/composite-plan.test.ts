@@ -130,6 +130,21 @@ describe("buildCompositeDeploymentPlan (#2062)", () => {
     ).toThrow(RuntimeValidationError);
   });
 
+  it("should plan any number of targets in declaration order", () => {
+    const targets = Array.from({ length: 150 }, (_, i) => ({
+      id: `t-${i}`,
+      provider: "aws" as const,
+      engine: "cloudformation",
+      entry: `stacks/t-${i}.yaml`,
+    }));
+
+    const plan = buildCompositeDeploymentPlan({ kind: "composite", targets });
+
+    expect(plan.targets.map(({ targetId, targetOrdinal }) => [targetId, targetOrdinal])).toEqual(
+      targets.map(({ id }, ordinal) => [id, ordinal]),
+    );
+  });
+
   it("should reject target lists violating the validated contract", () => {
     // Fewer than two targets.
     expect(() =>
@@ -138,18 +153,6 @@ describe("buildCompositeDeploymentPlan (#2062)", () => {
         targets: [{ id: "only", provider: "aws", engine: "cloudformation", entry: "a.yaml" }],
       }),
     ).toThrow(/runtime\.targets/);
-    // More than eight targets.
-    expect(() =>
-      buildCompositeDeploymentPlan({
-        kind: "composite",
-        targets: Array.from({ length: 9 }, (_, i) => ({
-          id: `t-${i}`,
-          provider: "aws" as const,
-          engine: "cloudformation",
-          entry: "a.yaml",
-        })),
-      }),
-    ).toThrow(RuntimeValidationError);
     // Duplicate target ids.
     expect(() =>
       buildCompositeDeploymentPlan({

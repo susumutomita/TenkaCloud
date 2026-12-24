@@ -7,7 +7,6 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 use tenkacloud_battle::{BundleLoader, coordination_catalog, pin_shared_plugins};
-use tenkacloud_catalog::{CatalogStore, Snapshot, import_catalog};
 use tenkacloud_cloud::{
     AmazonSettings, Features, OPERATOR_TEMPLATE, PublicProbe, StackOffer, stack_offer,
 };
@@ -32,6 +31,7 @@ use tenkacloud_worker::{
 };
 
 use crate::assets::Assets;
+use crate::catalogs::Catalogs;
 use crate::cloudflare::Cloudflare;
 use crate::http::web::read;
 use crate::local::KeyDisplay;
@@ -39,7 +39,8 @@ use crate::options::Arguments;
 use crate::output::say;
 use crate::platform::LocalPlatform;
 
-const VALUES: [&str; 13] = [
+const VALUES: [&str; 14] = [
+    "catalog",
     "input",
     "organization",
     "output",
@@ -130,7 +131,8 @@ impl Bundle {
 }
 
 /// The problems a service without containers of its own can offer.
-fn catalog(snapshots: &[Snapshot]) -> Result<Catalog> {
+fn catalog(catalogs: &Catalogs) -> Result<Catalog> {
+    let editions = &catalogs.editions;
     let everything = Features {
         amazon: true,
         ..Features::default()
@@ -138,31 +140,26 @@ fn catalog(snapshots: &[Snapshot]) -> Result<Catalog> {
     let StackOffer {
         problems: mut stacks,
         left_out,
-    } = stack_offer(snapshots, &everything)?;
-    pin_shared_plugins(&mut stacks, snapshots)?;
+    } = stack_offer(editions, &everything)?;
+    pin_shared_plugins(&mut stacks, editions)?;
     for (problem_id, reason) in left_out {
         say(format!("Not offered: {problem_id}, because {reason}."));
     }
+    let (battles, not_offered) = catalogs.battles(coordination_catalog(editions)?);
+    not_offered.into_iter().for_each(say);
     Ok(Catalog {
-        battles: coordination_catalog(snapshots)?,
-        stacks,
+        battles,
+        stacks: catalogs.described(stacks),
     })
 }
 
-/// Both Workers of the service with the selected catalog: the organizer's, then the participants'.
-/// Battles `in_use` keep their code, even if the catalog has another version of them now.
-fn bundles(home: &Path, in_use: &[String]) -> Result<[(Role, Bundle); 2]> {
+/// Both Workers of the service with the catalog, which can be `named`: the organizer's, then the
+/// participants'. Battles `in_use` keep their code, even if the catalog has another version now.
+fn bundles(home: &Path, named: Option<&Path>, in_use: &[String]) -> Result<[(Role, Bundle); 2]> {
     let Some(assets) = &Assets::embedded() else {
         fail!("This executable was compiled without the web interfaces and the service.");
     };
-    let store = CatalogStore::at(&home.join("catalog-store"))?;
-    if !store.is_selected() || !store.selects(assets.catalog.selection)? {
-        import_catalog(
-            || store.install_archive(assets.catalog.archive),
-            &mut |line| say(line),
-        )?;
-    }
-    let catalog = catalog(&store.selected()?)?;
+    let catalog = catalog(&Catalogs::select(home, assets.catalog, named)?)?;
     let stacks = catalog.stacks.iter();
     let sharing = stacks.filter(|stack| shares_a_plugin(&stack.problem_id));
     let offered = catalog.battles.iter().chain(sharing);
@@ -175,11 +172,11 @@ fn bundles(home: &Path, in_use: &[String]) -> Result<[(Role, Bundle); 2]> {
     ])
 }
 
-fn build(home: &Path, output: &Path) -> Result<()> {
+fn build(home: &Path, named: Option<&Path>, output: &Path) -> Result<()> {
     if output.exists() {
         fail!("{} already exists. Name a new directory.", output.display());
     }
-    for (role, bundle) in bundles(home, &[])? {
+    for (role, bundle) in bundles(home, named, &[])? {
         bundle.write(&output.join(role.as_str()))?;
     }
     say(format_args!("Wrote the service to {}.", output.display()));
@@ -336,6 +333,7 @@ impl Deployed {
         database: &Database,
         domains: Option<(&str, &str)>,
         aws: Option<&Aws>,
+        named: Option<&Path>,
         (protection, may_drop): (&Protection, bool),
     ) -> Result<()> {
         if let Some(aws) = aws {
@@ -356,7 +354,7 @@ impl Deployed {
                 "Exercises of this service still run in AWS accounts. Name --aws-account and --aws-region again, or tear them down first."
             );
         }
-        let bundles = bundles(home, &battles_in_use(&*database.remote).await?)?;
+        let bundles = bundles(home, named, &battles_in_use(&*database.remote).await?)?;
         let (admin, participant) = match domains {
             Some((admin, participant)) => (admin.to_owned(), participant.to_owned()),
             None => {
@@ -529,6 +527,7 @@ impl Database {
                 docker: Rc::new(NoContainers),
                 offers_docker: false,
                 cloud: None,
+                applications: None,
                 battles: Vec::new(),
                 plugins: Rc::new(BundleLoader::new()),
                 submissions: Vec::new(),
@@ -648,10 +647,12 @@ pub async fn run(
         Some(value) if !value.is_empty() => Ok(value),
         _ => fail!("tenkacloud cloud {command} needs --{name}."),
     };
+    let named = options.value("catalog").filter(|value| !value.is_empty());
+    let named = named.map(Path::new);
     match command.as_str() {
         "build" => {
             let output = PathBuf::from(required("output")?);
-            build(home, &output)?;
+            build(home, named, &output)?;
         }
         "deploy" => {
             let given = |name| options.value(name).filter(|value| !value.is_empty());
@@ -672,7 +673,7 @@ pub async fn run(
             let deployed = Deployed::new(required("name")?, &environment)?;
             let database = Database::connect(&environment)?;
             deployed
-                .deploy(home, &database, domains, aws.as_ref(), protection)
+                .deploy(home, &database, domains, aws.as_ref(), named, protection)
                 .await?;
         }
         "aws-operator" => say(OPERATOR_TEMPLATE.trim_end()),

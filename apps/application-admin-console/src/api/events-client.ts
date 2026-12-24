@@ -111,6 +111,8 @@ export interface EventDeploymentSummary {
   };
   /** Issue #3226: an in-flight single-environment operation (local competition host). */
   readonly operation?: LocalEnvironmentOperation;
+  /** How far a start that is still running has come (local competition host). */
+  readonly progress?: string;
   /** Whether the pinned local-host runtime supports pausing this environment. */
   readonly stopSupported?: boolean;
   /** Issue #3226: the fixed exercise-gateway port of this environment (local competition host). */

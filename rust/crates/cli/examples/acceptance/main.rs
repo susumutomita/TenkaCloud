@@ -112,6 +112,10 @@ impl Setup {
         })
     }
 
+    fn simulated(&self) -> bool {
+        !matches!(self.simulator, Simulator::Off)
+    }
+
     /// Nothing of the caller's environment but how to find programs and leave the network.
     fn command(&self, program: &OsStr) -> Command {
         let mut command = Command::new(program);

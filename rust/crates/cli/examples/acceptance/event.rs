@@ -16,6 +16,10 @@ use crate::{PATIENCE, io};
 pub const BATTLE: &str = "crypto-battle";
 const HELLO: &str = "hello-world";
 pub const DOCKER: &str = "sqli-demo";
+/// The ID that the host makes from the name of the application's directory.
+pub const APPLICATION: &str = "order-desk";
+/// What that application deploys to the Simulator that it starts.
+pub const STACK: &str = "order-desk-main";
 const ACCOUNT: &str = "000000000000";
 
 /// Where a competition is held, with the organizer signed in.
@@ -131,7 +135,7 @@ impl Event {
             // The Simulator has one account, so one team uses it.
             teams[0]["awsAccountId"] = account;
         }
-        let teams = if problem == HELLO {
+        let teams = if matches!(problem, HELLO | APPLICATION) {
             &teams[..1]
         } else {
             &teams[..]
@@ -395,6 +399,21 @@ pub async fn docker(host: &Site) -> Result<Event> {
     )?;
     let own = event.submit(host, 0, &flags[0]).await?;
     expect("the team's own flag is", &own["kind"], &json!("ok"))?;
+    Ok(event)
+}
+
+/// The application of this machine that `local` wrote, started by its own command.
+pub async fn application(host: &Site) -> Result<Event> {
+    let event = Event::create(host, APPLICATION).await?;
+    let problem = event.problem(host, 0).await?;
+    let log = problem["deployLog"]["entries"].as_array().map(Vec::len);
+    if log.is_none_or(|entries| entries == 0) {
+        fail!("The team does not see how the stacks were deployed: {problem}");
+    }
+    let guess = event.submit(host, 0, "$(touch owned)").await?;
+    expect("a wrong stack name is", &guess["kind"], &json!("wrong"))?;
+    let name = event.submit(host, 0, STACK).await?;
+    expect("the stack's name is", &name["kind"], &json!("ok"))?;
     Ok(event)
 }
 

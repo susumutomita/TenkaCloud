@@ -2718,6 +2718,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "tenkacloud-application",
  "tenkacloud-battle",
  "tenkacloud-catalog",
  "tenkacloud-cloud",
@@ -2733,6 +2734,30 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "ureq",
+ "url",
+]
+
+[[package]]
+name = "tenkacloud-application"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "indexmap",
+ "libc",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tenkacloud-catalog",
+ "tenkacloud-cloud",
+ "tenkacloud-core",
+ "tenkacloud-docker",
+ "tenkacloud-files",
+ "tenkacloud-https",
+ "tokio",
+ "tokio-rustls",
  "url",
 ]
 
@@ -2787,6 +2812,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "hmac 0.12.1",
+ "indexmap",
  "regex",
  "roxmltree",
  "rustix",

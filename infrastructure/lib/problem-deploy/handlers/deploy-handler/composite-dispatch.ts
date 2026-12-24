@@ -28,8 +28,9 @@ import type {
   ResolveCompositeTargetConnectionInput,
   TargetConnection,
 } from "./composite-target-connection.js";
+import { inGroups } from "./in-groups.js";
 import { slugify } from "./naming.js";
-import { dispatchPreparedDeployment } from "./prepared-dispatch.js";
+import { compositeTemplateField, dispatchPreparedDeployment } from "./prepared-dispatch.js";
 import { resolveDeploymentsRepository } from "./shared.js";
 
 export type CompositeTargetOutcome =
@@ -315,6 +316,7 @@ async function dispatchReadyTarget(
       region: target.region,
       awsAccountId: target.awsAccountId,
       parameters: bound.parameters,
+      ...compositeTemplateField(target),
       ...(connection.provider === "aws" && connection.competitorRoleArn
         ? { competitorRoleArn: connection.competitorRoleArn }
         : {}),
@@ -361,12 +363,9 @@ export async function dispatchCompositeDeployment(
   const ordered = [...targets].sort((left, right) => left.targetOrdinal - right.targetOrdinal);
   const byId = new Map(ordered.map((target) => [target.targetId, target]));
 
-  // Promise.all preserves input ordering while allowing all ready nodes in the same wave to start
-  // concurrently. Waiting/blocked nodes perform no provider call.
-  const results = await Promise.all(
-    ordered.map((target) =>
-      dispatchReadyTarget(deps, target, byId, catalogs.get(target.catalogKey ?? parent.catalogKey)),
-    ),
+  // Ready nodes of the same wave start concurrently. Waiting/blocked nodes perform no provider call.
+  const results = await inGroups(ordered, (target) =>
+    dispatchReadyTarget(deps, target, byId, catalogs.get(target.catalogKey ?? parent.catalogKey)),
   );
   return { parentDeploymentId, targets: results };
 }

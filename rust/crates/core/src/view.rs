@@ -363,7 +363,8 @@ impl HostingDomain {
             }
             _ => None,
         };
-        if runtime != Runtime::Cloudformation || current.is_none() {
+        let own = matches!(runtime, Runtime::Cloudformation | Runtime::Application);
+        if !own || current.is_none() {
             problem.insert("stackOutputs".into(), json!({}));
         }
         let exercise = current.filter(|_| runtime == Runtime::Docker);

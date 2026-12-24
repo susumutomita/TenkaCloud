@@ -18,5 +18,9 @@
 #      script: if either page is served under /portal-demo/ or /admin-demo/,
 #      it immediately redirects to that SPA's real index with the original
 #      route in ?goto=<path>, and RootEntryPage restores the route client-side.
+#
+# Short addresses that people type or guess when the site is shared abroad.
+/en  /index.en.html  302
+/es  /stop-the-leak/es/  302
 /portal-demo/*  /portal-demo/index.html  200
 /admin-demo/*   /admin-demo/index.html   200
