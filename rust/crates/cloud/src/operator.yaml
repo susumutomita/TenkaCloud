@@ -1,0 +1,33 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  The IAM user as which a TenkaCloud service hosts exercises. Create it in the operator's own
+  account, never in one of a competitor.
+
+Resources:
+  # Its access key is created separately, so that no stack output ever holds the secret.
+  Operator:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: TenkaCloud-Operator
+      Policies:
+        - PolicyName: AssumeCompetitorRoles
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: OnlyWithExternalId
+                Effect: Allow
+                Action: sts:AssumeRole
+                Resource:
+                  - arn:aws:iam::*:role/TenkaCloud-*
+                  - arn:aws:iam::*:role/tc-*
+                Condition:
+                  "Null":
+                    sts:ExternalId: "false"
+
+Outputs:
+  AccountId:
+    Description: What to pass as --aws-account.
+    Value: !Ref AWS::AccountId
+  UserName:
+    Description: Create its access key with "aws iam create-access-key --user-name".
+    Value: !Ref Operator

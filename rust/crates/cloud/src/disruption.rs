@@ -79,29 +79,71 @@ impl Sent<'_> {
 pub(crate) struct SsmDisruptions {
     pub sts: OperatorSts,
     pub external_id: String,
-    /// The role that may run commands. Without one every operation refuses before a request.
-    pub command_role: Option<String>,
+    pub commands: Commands,
+}
+
+/// Which role runs commands.
+pub(crate) enum Commands {
+    /// None. Every operation refuses before a request.
+    Refused,
+    Role(String),
+    /// The one that deployed the stack, narrowed to commands on the targeted servers.
+    DeployRole,
+}
+
+/// The session of a deploy role in which nothing but this target's commands is allowed.
+fn commands_policy(target: &DisruptionTarget) -> Value {
+    let DisruptionTarget {
+        region, account_id, ..
+    } = target;
+    let document = |dispatch: &DisruptionDispatch| {
+        let name = document(dispatch);
+        [
+            format!("arn:aws:ssm:{region}::document/{name}"),
+            format!("arn:aws:ssm:{region}:{account_id}:document/{name}"),
+        ]
+    };
+    let mut allowed: BTreeSet<String> = [&target.inject, &target.revert]
+        .into_iter()
+        .flat_map(document)
+        .collect();
+    let server = |id: String| format!("arn:aws:ec2:{region}:{account_id}:instance/{id}");
+    allowed.extend(instances(target).into_iter().map(server));
+    json!({
+        "Version": "2012-10-17",
+        "Statement": [
+            { "Effect": "Allow", "Action": "ssm:SendCommand", "Resource": allowed },
+            {
+                "Effect": "Allow",
+                "Action": ["ssm:GetCommandInvocation", "ssm:ListCommands"],
+                "Resource": "*",
+            },
+        ],
+    })
 }
 
 impl SsmDisruptions {
     fn reason(&self, attempted: &str) -> String {
-        let reason = self
-            .command_role
-            .as_ref()
-            .map_or(UNAVAILABLE, |_| attempted);
+        let reason = match self.commands {
+            Commands::Refused => UNAVAILABLE,
+            _ => attempted,
+        };
         reason.to_owned()
     }
 
     async fn client(&self, target: &DisruptionTarget) -> Result<Ssm> {
         // Retained recovery work also needs this capability; a failed job is not sufficient.
-        let Some(role_arn) = &self.command_role else {
-            fail!("{UNAVAILABLE}")
+        let (role_arn, policy) = match &self.commands {
+            Commands::Refused => fail!("{UNAVAILABLE}"),
+            Commands::Role(role) => (role, None),
+            Commands::DeployRole => (&target.role_arn, Some(commands_policy(target))),
         };
         let request = AssumeRole {
             role_arn,
             session_name: format!("tc-disruption-{}", target.job_id),
             external_id: &self.external_id,
             duration_seconds: 900,
+            policy,
         };
         let assumed = self.sts.assume(request, Some(TIMEOUT_MS)).await?;
         Ok(Ssm {

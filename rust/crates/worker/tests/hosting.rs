@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use futures_util::future::join_all;
 use serde_json::{Value, json};
-use tenkacloud_cloud::{ConnectParts, SimulatorHosting, stack_catalog};
+use tenkacloud_cloud::{CloudHosting, ConnectParts, stack_catalog};
 use tenkacloud_core::api::{ApiRequest, ApiResponse};
 use tenkacloud_core::auth::claimed_tenant;
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
@@ -69,7 +69,7 @@ impl Service {
                 platform: Rc::clone(&parts.platform),
                 transport: Rc::clone(&parts.transport),
             };
-            let hosting = SimulatorHosting::connect(&settings(), &connect).await?;
+            let hosting = CloudHosting::connect(&settings(), &connect).await?;
             let teams = Rc::clone(&parts.store);
             let stacks = hosting.engine(
                 stack_catalog(&[snapshot()], hosting.features())?,

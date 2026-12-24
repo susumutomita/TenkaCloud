@@ -519,7 +519,8 @@ impl HostingDomain {
 /// AWS access and competition networks: capabilities that are checked before and after they are
 /// issued, because issuing one awaits another system.
 impl HostingDomain {
-    fn aws_job(&self, token: &str, job_id: &str) -> Result<(Job, Team)> {
+    /// A team's running AWS environment, and until when the team may use it.
+    fn aws_job(&self, token: &str, job_id: &str) -> Result<(Job, Team, i64)> {
         let team = self.store.authenticate_team(token)?;
         let event = self.current_event(&team.event_id)?;
         assert_playing(&event, self.now())?;
@@ -537,7 +538,9 @@ impl HostingDomain {
         if !pinned || !job.linkable() {
             bail!(409, "not_ready" => "This AWS environment is not running.");
         }
-        Ok((job, team))
+        let until = event.expires_at * 1000;
+        let until = event.ends().map_or(until, |end| end.min(until));
+        Ok((job, team, until))
     }
 
     async fn aws_access(&self, request: &ApiRequest, kind: AwsAccessKind) -> Result<ApiResponse> {
@@ -551,14 +554,14 @@ impl HostingDomain {
         if !self.engine.has_aws() {
             bail!(503, "aws_not_configured" => "AWS access is not configured on this host.");
         }
-        let (job, team) = self.aws_job(&request.token, &job_id)?;
+        let (job, team, until) = self.aws_job(&request.token, &job_id)?;
         let assert_current: AssertCurrent = {
             let (host, token, job) = (self.weak(), request.token.clone(), job.clone());
             Rc::new(move || {
                 let Some(host) = host.upgrade() else {
                     return Err(Fault::internal("The host stopped."));
                 };
-                let (current, owner) = host.aws_job(&token, &job.job_id)?;
+                let (current, owner, still) = host.aws_job(&token, &job.job_id)?;
                 let target = |team: &Team| {
                     team.aws
                         .as_ref()
@@ -567,6 +570,7 @@ impl HostingDomain {
                 if current.unit != job.unit
                     || current.definition != job.definition
                     || target(&owner) != target(&team)
+                    || still < until
                 {
                     bail!(409, "not_ready" => "This AWS environment changed. Request access again.");
                 }
@@ -575,7 +579,7 @@ impl HostingDomain {
         };
         let access = self
             .engine
-            .participant_aws_access(kind, &job, Rc::clone(&assert_current))
+            .participant_aws_access(kind, &job, until, Rc::clone(&assert_current))
             .await;
         let access = access.and_then(|access| assert_current().map(|()| access));
         match access {

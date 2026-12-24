@@ -1,5 +1,6 @@
 //! A Simulator as far as this host can tell: it answers real requests, trusts the ExternalId each
-//! role was created with, and moves a stack one step on every description.
+//! role was created with, and moves a stack one step on every description. It can also stand for AWS
+//! itself, with a competitor's account that already trusts the operator.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
@@ -20,6 +21,10 @@ pub const REGION: &str = "ap-northeast-1";
 pub const TOKEN: &str = "fixture-operator-token-0123456789abcdef";
 pub const DEPLOY_ROLE: &str = "arn:aws:iam::000000000000:role/TenkaCloud-SimulatorDeploy-Role";
 pub const COMMAND_ROLE: &str = "arn:aws:iam::000000000000:role/TenkaCloud-SimulatorCommand-Role";
+/// A competitor's account in AWS, and the role its bootstrap template creates.
+pub const COMPETITOR: &str = "123456789012";
+pub const COMPETITOR_ROLE: &str = "arn:aws:iam::123456789012:role/TenkaCloud-CompetitorDeploy-Role";
+pub const ACCESS_KEY: &str = "AKIAIOSFODNN7EXAMPLE";
 pub const JOB_TAG: &str = "tenkacloud:job";
 const PREFIX: &str = "/_simulator/v1/battle-capabilities";
 
@@ -32,6 +37,8 @@ pub struct Call {
     pub body: Value,
     /// Who signed it: a role ARN, `operator`, or nobody.
     pub caller: String,
+    /// The origin it was sent to.
+    pub origin: String,
 }
 
 impl Call {
@@ -72,6 +79,8 @@ pub type Hook = Rc<dyn Fn(&Call) -> LocalBoxFuture<'static, Option<Result<Respon
 
 pub struct Simulator {
     platform: Rc<dyn Platform>,
+    /// It is AWS, and this is the competitor's account.
+    pub amazon: bool,
     pub calls: RefCell<Vec<Call>>,
     pub stacks: RefCell<Vec<Stack>>,
     /// Role ARN to the ExternalId its trust policy requires.
@@ -130,8 +139,18 @@ fn json_answer(status: u16, body: &Value) -> Response {
 
 impl Simulator {
     pub fn new(platform: Rc<dyn Platform>) -> Rc<Self> {
-        Rc::new(Self {
+        Rc::new(Self::of(platform, false))
+    }
+
+    /// AWS. Its accounts trust nobody yet.
+    pub fn amazon(platform: Rc<dyn Platform>) -> Rc<Self> {
+        Rc::new(Self::of(platform, true))
+    }
+
+    fn of(platform: Rc<dyn Platform>, amazon: bool) -> Self {
+        Self {
             platform,
+            amazon,
             calls: RefCell::default(),
             stacks: RefCell::default(),
             roles: RefCell::default(),
@@ -148,7 +167,18 @@ impl Simulator {
             flag: Cell::default(),
             probe_status: Cell::new(200),
             hook: RefCell::default(),
-        })
+        }
+    }
+
+    pub fn account(&self) -> &'static str {
+        if self.amazon { COMPETITOR } else { ACCOUNT }
+    }
+    fn deploy_role(&self) -> &'static str {
+        if self.amazon {
+            COMPETITOR_ROLE
+        } else {
+            DEPLOY_ROLE
+        }
     }
 
     pub fn with_battle(platform: Rc<dyn Platform>) -> Rc<Self> {
@@ -211,7 +241,10 @@ impl Simulator {
         let index = stacks.len();
         let owned = |(key, value): &(&str, &str)| ((*key).to_owned(), (*value).to_owned());
         let stack = Stack {
-            id: format!("arn:aws:cloudformation:{REGION}:{ACCOUNT}:stack/{name}/{index}"),
+            id: format!(
+                "arn:aws:cloudformation:{REGION}:{}:stack/{name}/{index}",
+                self.account()
+            ),
             name: name.to_owned(),
             status: "CREATE_COMPLETE".to_owned(),
             reason: None,
@@ -223,7 +256,7 @@ impl Simulator {
     }
 
     fn outputs(&self, name: &str, index: usize) -> Vec<(String, String)> {
-        let role = |role: &str| format!("arn:aws:iam::{ACCOUNT}:role/{role}");
+        let role = |role: &str| format!("arn:aws:iam::{}:role/{role}", self.account());
         let mut outputs = Vec::new();
         let mut output = |key: &str, value: String| outputs.push((key.to_owned(), value));
         if name == "tc-simulator-bootstrap" {
@@ -271,6 +304,9 @@ impl Simulator {
         let target = request.header_value("x-amz-target");
         let operation = if let Some(target) = target {
             target.trim_start_matches("AmazonSSM.").to_owned()
+        } else if path == "/federation" {
+            fields.extend(request.url.query_pairs().into_owned());
+            fields.get("Action").cloned().unwrap_or_default()
         } else if path == "/" {
             fields.extend(url::form_urlencoded::parse(text.as_bytes()).into_owned());
             fields.get("Action").cloned().unwrap_or_default()
@@ -290,7 +326,7 @@ impl Simulator {
             .split_once("Credential=")
             .and_then(|(_, rest)| rest.split('/').next());
         let caller = match access_key {
-            Some("TCSIMOPERATOR") => "operator".to_owned(),
+            Some("TCSIMOPERATOR" | ACCESS_KEY) => "operator".to_owned(),
             Some(key) => key.replace('.', "/"),
             None if request.header_value("x-simulator-token") == Some(TOKEN) => {
                 "operator".to_owned()
@@ -302,6 +338,7 @@ impl Simulator {
             fields,
             body,
             caller,
+            origin: request.url.origin().ascii_serialization(),
         }
     }
 
@@ -356,7 +393,8 @@ impl Simulator {
             }
         } else {
             let job = parameters(call).remove("ExternalId").unwrap_or_default();
-            roles.insert(format!("arn:aws:iam::{ACCOUNT}:role/{name}-viewer"), job);
+            let viewer = format!("arn:aws:iam::{}:role/{name}-viewer", self.account());
+            roles.insert(viewer, job);
         }
         self.edit_by_id(&stack.id, |stack| {
             stack.status = "CREATE_IN_PROGRESS".to_owned()
@@ -432,8 +470,27 @@ impl Simulator {
         )
     }
 
+    fn resource(&self, call: &Call) -> Response {
+        let stack = self.live(call.field("StackName")).unwrap_or_default();
+        let fields = [
+            element("StackId", &stack.id),
+            element("LogicalResourceId", call.field("LogicalResourceId")),
+            element("PhysicalResourceId", &format!("{}-viewer", stack.name)),
+            element("ResourceType", "AWS::IAM::Role"),
+            element("ResourceStatus", "CREATE_COMPLETE"),
+        ];
+        let detail = fields.concat();
+        let detail = format!("<StackResourceDetail>{detail}</StackResourceDetail>");
+        answer("DescribeStackResource", &detail)
+    }
+
     fn command(&self, call: &Call) -> Response {
-        if call.caller != COMMAND_ROLE {
+        let runner = if self.amazon {
+            COMPETITOR_ROLE
+        } else {
+            COMMAND_ROLE
+        };
+        if call.caller != runner {
             let denied = json!({ "__type": "AccessDeniedException", "message": "denied" });
             return json_answer(400, &denied);
         }
@@ -494,7 +551,7 @@ impl Simulator {
             let owner = if call.field("StackName") == "tc-simulator-bootstrap" {
                 "operator"
             } else {
-                DEPLOY_ROLE
+                self.deploy_role()
             };
             if call.caller == owner {
                 served
@@ -512,7 +569,13 @@ impl Simulator {
             "resolve" => self.battle_receipt(),
             "seal" => json_answer(200, &json!({})),
             operation if operation.starts_with("probes/") => self.probe(call),
-            "GetCallerIdentity" => answer("GetCallerIdentity", &element("Account", OPERATOR)),
+            "GetCallerIdentity" => {
+                let user = format!("arn:aws:iam::{OPERATOR}:user/TenkaCloud-Operator");
+                let identity = [element("Account", OPERATOR), element("Arn", &user)];
+                answer("GetCallerIdentity", &identity.concat())
+            }
+            "DescribeStackResource" => deploys(self.resource(call)),
+            "getSigninToken" => json_answer(200, &json!({ "SigninToken": "sign-in-token" })),
             "AssumeRole" => self.assume(call),
             "CreateStack" => self.create(call)?,
             "DescribeStacks" => deploys(self.describe(call)),

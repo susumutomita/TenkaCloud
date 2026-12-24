@@ -16,7 +16,6 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tenkacloud_core::battle::HostPlugin;
 use tenkacloud_core::competition::PluginLoader;
-use tenkacloud_core::engine::{Probe, ProbeOptions, ProbeResult};
 use tenkacloud_core::error::{Fault, Result, refuse, refuse_as};
 use tenkacloud_core::front::Head;
 use tenkacloud_core::pinned::Definition;
@@ -29,6 +28,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
 use crate::organization::Machine;
+use crate::probe::PublicProbe;
 use crate::service::{Body, Catalog, Deployment, Reply, Service};
 
 #[wasm_bindgen]
@@ -164,16 +164,6 @@ impl Transport for FetchTransport {
     }
     fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
         WorkerPlatform(Rc::clone(&self.0)).sleep(milliseconds)
-    }
-}
-
-/// Exercises with an address of their own are probed by the connection that runs them.
-struct NoPublicProbe;
-
-#[async_trait(?Send)]
-impl Probe for NoPublicProbe {
-    async fn probe(&self, _url: &str, _options: ProbeOptions) -> ProbeResult {
-        ProbeResult::default()
     }
 }
 
@@ -441,17 +431,13 @@ impl WorkerService {
                 platform: Rc::new(WorkerPlatform(Rc::clone(&port))),
                 transport,
             };
+            let (asked, clock) = (Rc::clone(&machine.transport), Rc::clone(&machine.platform));
             let plugins = Rc::new(DeployedPlugins {
                 port,
                 loaded: RefCell::default(),
             });
-            Service::new(
-                machine,
-                plugins,
-                Rc::new(NoPublicProbe),
-                deployment,
-                catalog,
-            )
+            let probe = Rc::new(PublicProbe::new(asked, clock));
+            Service::new(machine, plugins, probe, deployment, catalog)
         };
         create()
             .map(|service| Self(Rc::new(service)))

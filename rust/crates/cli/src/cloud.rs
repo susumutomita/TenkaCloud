@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use tenkacloud_battle::{BundleLoader, coordination_catalog};
 use tenkacloud_catalog::{CatalogStore, Snapshot, import_catalog};
-use tenkacloud_cloud::{Features, PublicProbe, stack_catalog};
+use tenkacloud_cloud::{AmazonSettings, Features, OPERATOR_TEMPLATE, PublicProbe, stack_catalog};
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
@@ -17,6 +17,7 @@ use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_https::message::Transport;
 use tenkacloud_replica::{
     Remote, Turso, battles_in_use, claim_database, create_organization, organizations,
+    stacks_in_use,
 };
 use tenkacloud_worker::{
     Catalog, Machine, NoContainers, Organization, Parts, Runtimes, battle_module, derive,
@@ -30,12 +31,14 @@ use crate::options::Arguments;
 use crate::output::say;
 use crate::platform::LocalPlatform;
 
-const VALUES: [&str; 5] = [
+const VALUES: [&str; 7] = [
     "organization",
     "output",
     "name",
     "admin-domain",
     "participant-domain",
+    "aws-account",
+    "aws-region",
 ];
 const FLAGS: [&str; 2] = ["help", "yes"];
 
@@ -104,8 +107,8 @@ impl Bundle {
 /// The problems a service without containers of its own can offer.
 fn catalog(snapshots: &[Snapshot]) -> Result<Catalog> {
     let everything = Features {
-        services: vec!["lambda".to_owned()],
-        battle: true,
+        amazon: true,
+        ..Features::default()
     };
     Ok(Catalog {
         battles: coordination_catalog(snapshots)?,
@@ -156,6 +159,57 @@ fn transport_to(address: &str) -> Rc<dyn Transport> {
     }
 }
 
+/// The operator's AWS account, and the user in it as whom the service hosts exercises.
+struct Aws {
+    account: String,
+    region: String,
+    access_key_id: String,
+    secret_access_key: String,
+}
+
+impl Aws {
+    fn new(
+        account: &str,
+        region: &str,
+        environment: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self> {
+        let set = |name| environment(name).filter(|value| !value.is_empty());
+        // Not the names that the operator's other tools read, whose key may do far more.
+        let (Some(access_key_id), Some(secret_access_key)) = (
+            set("TENKACLOUD_AWS_ACCESS_KEY_ID"),
+            set("TENKACLOUD_AWS_SECRET_ACCESS_KEY"),
+        ) else {
+            fail!(
+                "Set TENKACLOUD_AWS_ACCESS_KEY_ID and TENKACLOUD_AWS_SECRET_ACCESS_KEY to a key of the user that the template of \"tenkacloud cloud aws-operator\" creates."
+            );
+        };
+        Ok(Self {
+            account: account.to_owned(),
+            region: region.to_owned(),
+            access_key_id,
+            secret_access_key,
+        })
+    }
+
+    /// What the service is told in the open. The secret is a binding of its own.
+    fn deployment(&self) -> Value {
+        json!({
+            "accountId": self.account, "region": self.region, "accessKeyId": self.access_key_id,
+        })
+    }
+
+    async fn check(&self) -> Result<()> {
+        let settings = AmazonSettings::new(
+            &self.account,
+            &self.region,
+            &self.access_key_id,
+            &self.secret_access_key,
+        )?;
+        let (transport, platform) = (Rc::new(ProxiedTransport), Rc::new(LocalPlatform));
+        settings.check(transport, platform).await
+    }
+}
+
 /// The service with this name in the operator's account.
 struct Deployed {
     name: String,
@@ -194,8 +248,17 @@ impl Deployed {
         home: &Path,
         database: &Database,
         domains: Option<(&str, &str)>,
+        aws: Option<&Aws>,
     ) -> Result<()> {
+        if let Some(aws) = aws {
+            aws.check().await?;
+        }
         let key = self.master_key(home, database).await?;
+        if aws.is_none() && stacks_in_use(&*database.remote).await? {
+            fail!(
+                "Exercises of this service still run in AWS accounts. Name --aws-account and --aws-region again, or tear them down first."
+            );
+        }
         let bundles = bundles(home, &battles_in_use(&*database.remote).await?)?;
         let (admin, participant) = match domains {
             Some((admin, participant)) => (admin.to_owned(), participant.to_owned()),
@@ -213,6 +276,9 @@ impl Deployed {
                 deployment["origin"] = json!(origin(&admin));
                 deployment["participantOrigin"] = json!(origin(&participant));
             }
+            if let Some(aws) = aws {
+                deployment["aws"] = aws.deployment();
+            }
             // Counts wrong credentials for all of the platform's processes together.
             let guesses = u32::from_str_radix(&sha256_hex(&script)[..7], 16).unwrap_or_default();
             let mut bindings = vec![
@@ -229,6 +295,11 @@ impl Deployed {
                 bindings.push(
                     json!({ "type": "secret_text", "name": "DATABASE_TOKEN", "text": token }),
                 );
+            }
+            if let Some(aws) = aws {
+                let secret = &aws.secret_access_key;
+                bindings
+                    .push(json!({ "type": "secret_text", "name": "AWS_SECRET", "text": secret }));
             }
             self.cloudflare.deploy(&script, bundle, &bindings).await?;
             say(format_args!("Deployed {script}."));
@@ -386,15 +457,23 @@ pub async fn run(
                 (None, None) => None,
                 _ => fail!("Name two different domains, --admin-domain and --participant-domain."),
             };
+            let aws = match (given("aws-account"), given("aws-region")) {
+                (Some(account), Some(region)) => Some(Aws::new(account, region, &environment)?),
+                (None, None) => None,
+                _ => fail!("Name both --aws-account and --aws-region."),
+            };
             let deployed = Deployed::new(required("name")?, &environment)?;
             let database = Database::connect(&environment)?;
-            deployed.deploy(home, &database, domains).await?;
+            deployed
+                .deploy(home, &database, domains, aws.as_ref())
+                .await?;
         }
+        "aws-operator" => say(OPERATOR_TEMPLATE.trim_end()),
         "remove" => {
             let deployed = Deployed::new(required("name")?, &environment)?;
             if !options.flag("yes") {
                 fail!(
-                    "This stops the service {0} for all of its organizations at once. Their data stays in the database. Confirm with: tenkacloud cloud remove --name {0} --yes",
+                    "This stops the service {0} for all of its organizations at once. Their data stays in the database, and exercises in AWS accounts keep running until their events are torn down. Confirm with: tenkacloud cloud remove --name {0} --yes",
                     deployed.name
                 );
             }
@@ -431,4 +510,33 @@ pub async fn run(
         _ => fail!("Unknown command cloud {command:?}. Run tenkacloud help."),
     }
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use tenkacloud_worker::Deployment;
+
+    use super::*;
+
+    #[test]
+    fn the_service_understands_the_aws_account_it_is_given() -> Result<()> {
+        let environment = |name: &str| match name {
+            "TENKACLOUD_AWS_ACCESS_KEY_ID" => Some("AKIAIOSFODNN7EXAMPLE".to_owned()),
+            "TENKACLOUD_AWS_SECRET_ACCESS_KEY" => Some("kept apart".to_owned()),
+            _ => None,
+        };
+        // Another key of the same machine is never taken instead.
+        let foreign = |name: &str| name.starts_with("AWS_").then(|| "x".to_owned());
+        assert!(Aws::new("999999999999", "ap-northeast-1", foreign).is_err());
+        let aws = Aws::new("999999999999", "ap-northeast-1", environment)?;
+        let mut given = aws.deployment();
+        assert!(!given.to_string().contains("kept apart"));
+        // As `worker.js` completes it.
+        given["secretAccessKey"] = json!(aws.secret_access_key);
+        let deployment = json!({
+            "role": "admin", "origin": "https://a.example", "masterKey": "k", "aws": given,
+        });
+        serde_json::from_value::<Deployment>(deployment)?;
+        Ok(())
+    }
 }

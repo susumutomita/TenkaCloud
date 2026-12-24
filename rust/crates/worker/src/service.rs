@@ -9,7 +9,9 @@ use http::header::{self, HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Sha256;
-use tenkacloud_cloud::{ConnectParts, SimulatorHosting, SimulatorSettings, SimulatorToken};
+use tenkacloud_cloud::{
+    AmazonSettings, CloudHosting, ConnectParts, SimulatorSettings, SimulatorToken,
+};
 use tenkacloud_core::api::{ApiRequest, ApiResponse};
 use tenkacloud_core::auth::{claimed_tenant, valid_tenant};
 use tenkacloud_core::bail;
@@ -30,8 +32,9 @@ use crate::organization::{Machine, Organization, Parts, Runtimes};
 
 /// How many organizations a process keeps at hand; any other is read again when it is needed.
 const KEPT: usize = 16;
-/// How many organizations one look at the waiting ones takes on.
-const TAKEN: i64 = 50;
+/// How many organizations one look at the waiting ones takes on. Each is a call, of which the
+/// platform allows 32 for one event.
+const TAKEN: i64 = 30;
 
 /// A key of its own for each `purpose`, or a mark that recognizes the master key.
 pub fn derive(master_key: &str, purpose: &str, name: &str) -> Result<String> {
@@ -54,6 +57,18 @@ pub struct Deployment {
     pub master_key: String,
     #[serde(default)]
     pub simulator: Option<Simulated>,
+    #[serde(default)]
+    pub aws: Option<Amazon>,
+}
+
+/// The operator's AWS account, which the competitors' accounts trust.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Amazon {
+    account_id: String,
+    region: String,
+    access_key_id: String,
+    secret_access_key: String,
 }
 
 /// A Simulator in place of AWS, for rehearsals on one machine.
@@ -123,6 +138,9 @@ impl Service {
         deployment: Deployment,
         catalog: Catalog,
     ) -> Result<Self> {
+        if deployment.simulator.is_some() && deployment.aws.is_some() {
+            fail!("A service deploys to AWS or to a Simulator, not to both.");
+        }
         let portal = deployment.participant_origin.clone();
         Ok(Self {
             site: Site::new(deployment.role, &deployment.origin, portal)?,
@@ -165,7 +183,9 @@ impl Service {
             Route::Health => return Ok(json(200, &self.site.health())),
             Route::Configuration => {
                 let simulator = self.deployment.simulator.as_ref();
-                let region = simulator.map(|simulator| &*simulator.region);
+                let simulator = simulator.map(|simulator| &*simulator.region);
+                let aws = self.deployment.aws.as_ref().map(|aws| &*aws.region);
+                let region = aws.or(simulator);
                 let configuration = self.site.configuration(region.is_some(), region);
                 return Ok(json(200, &configuration));
             }
@@ -262,7 +282,7 @@ impl Service {
             fail!("Invalid organization name.");
         }
         let key = self.derive("organization", name)?;
-        let runtimes = async |parts: &Parts| self.runtimes(parts).await;
+        let runtimes = async |parts: &Parts| self.runtimes(name, parts).await;
         let opened = Organization::open(&self.machine, name, &key, runtimes).await?;
         let opened = Rc::new(opened);
         let mut organizations = self.organizations.borrow_mut();
@@ -279,9 +299,29 @@ impl Service {
         derive(&self.deployment.master_key, purpose, name)
     }
 
-    async fn runtimes(&self, parts: &Parts) -> Result<Runtimes> {
-        let hosting = match &self.deployment.simulator {
-            None => None,
+    /// Where an organization's AWS exercises run, if anywhere.
+    async fn hosting(&self, organization: &str, parts: &Parts) -> Result<Option<CloudHosting>> {
+        let connect = |external_id| ConnectParts {
+            external_id,
+            platform: Rc::clone(&parts.platform),
+            transport: Rc::clone(&parts.transport),
+        };
+        if let Some(aws) = &self.deployment.aws {
+            let settings = AmazonSettings::new(
+                &aws.account_id,
+                &aws.region,
+                &aws.access_key_id,
+                &aws.secret_access_key,
+            )?;
+            // An account that trusts one organization refuses every other one of the service.
+            let external_id = || {
+                let own = self.derive("external-id", organization)?;
+                Ok(format!("tenkacloud-{own}"))
+            };
+            return CloudHosting::amazon(&settings, &connect(&external_id)).map(Some);
+        }
+        match &self.deployment.simulator {
+            None => Ok(None),
             Some(simulator) => {
                 let token = SimulatorToken::Direct(simulator.token.clone());
                 let settings =
@@ -291,14 +331,14 @@ impl Service {
                     let shared = self.derive("external-id", "simulator")?;
                     Ok(format!("tenkacloud-{}", &shared[..32]))
                 };
-                let connect = ConnectParts {
-                    external_id: &external_id,
-                    platform: Rc::clone(&parts.platform),
-                    transport: Rc::clone(&parts.transport),
-                };
-                Some(SimulatorHosting::connect(&settings, &connect).await?)
+                let hosting = CloudHosting::connect(&settings, &connect(&external_id)).await?;
+                Ok(Some(hosting))
             }
-        };
+        }
+    }
+
+    async fn runtimes(&self, organization: &str, parts: &Parts) -> Result<Runtimes> {
+        let hosting = self.hosting(organization, parts).await?;
         let stacks = hosting.as_ref().map(|hosting| {
             let teams = Rc::clone(&parts.store);
             let team = Rc::new(move |job: &tenkacloud_core::model::Job| teams.team(&job.team_id));

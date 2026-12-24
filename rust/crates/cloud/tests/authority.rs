@@ -17,7 +17,7 @@ use support::simulator::{ACCOUNT, DEPLOY_ROLE, JOB_TAG, REGION, Simulator, TOKEN
 use support::{START, TestPlatform, authority, fault, platform, refusal, run, snapshot};
 use tempfile::TempDir;
 use tenkacloud_cloud::{
-    CloudFormationEngine, ConnectParts, SimulatorHosting, SimulatorSettings, SimulatorToken,
+    CloudFormationEngine, CloudHosting, ConnectParts, SimulatorSettings, SimulatorToken,
     external_id, stack_catalog,
 };
 use tenkacloud_core::engine::{
@@ -78,7 +78,7 @@ impl Lanes {
             platform: platform.clone(),
             transport: Rc::new(Fork(ports.collect())),
         };
-        let hosting = SimulatorHosting::connect_all(&settings(), &parts).await?;
+        let hosting = CloudHosting::connect_all(&settings(), &parts).await?;
         let connection = hosting.account_connection();
         assert!(connection.selects_authority() && connection.simulator().is_none());
         let described = connection.authorities().unwrap();
@@ -200,7 +200,7 @@ fn every_operation_stays_with_the_simulator_that_owns_the_job() {
         engine.recover(&beta).await?;
         for kind in [AwsAccessKind::Cli, AwsAccessKind::Console] {
             engine
-                .participant_aws_access(kind, &beta, Rc::new(|| Ok(())))
+                .participant_aws_access(kind, &beta, i64::MAX, Rc::new(|| Ok(())))
                 .await?;
         }
         let unit: Value = serde_json::from_str(beta.unit.as_deref().unwrap())?;
@@ -280,7 +280,7 @@ fn a_binding_that_does_not_match_fails_before_any_request() {
                 engine.recover(&job).await.is_err(),
                 engine.stop(&job).await.is_err(),
                 engine
-                    .participant_aws_access(AwsAccessKind::Cli, &job, current())
+                    .participant_aws_access(AwsAccessKind::Cli, &job, i64::MAX, current())
                     .await
                     .is_err(),
                 engine.uptime_probe(&job).is_err(),
@@ -323,7 +323,7 @@ fn a_team_that_changed_its_binding_stops_the_operation_under_way() {
         let console = AwsAccessKind::Console;
         let refused = lanes
             .engine
-            .participant_aws_access(console, &job, Rc::new(|| Ok(())))
+            .participant_aws_access(console, &job, i64::MAX, Rc::new(|| Ok(())))
             .await;
         assert_eq!(refusal(refused).0.1, UNAVAILABLE);
         assert_eq!(reset(), ["AssumeRole"]);
@@ -458,7 +458,7 @@ fn explicit_connections_need_distinct_authorities_and_have_no_fallback() {
         let mut repeated = settings();
         repeated[1].authority = Some(authority("alpha", 2));
         for invalid in [Vec::new(), unnamed, repeated] {
-            let refused = SimulatorHosting::connect_all(&invalid, &parts).await;
+            let refused = CloudHosting::connect_all(&invalid, &parts).await;
             assert_eq!(refusal(refused).0.1, UNAVAILABLE);
         }
         assert!(
@@ -467,7 +467,7 @@ fn explicit_connections_need_distinct_authorities_and_have_no_fallback() {
                 .all(|simulator| simulator.take().is_empty())
         );
         simulators[1].fail("GetCallerIdentity");
-        let message = fault(SimulatorHosting::connect_all(&settings(), &parts).await);
+        let message = fault(CloudHosting::connect_all(&settings(), &parts).await);
         assert_eq!(
             message,
             "Could not connect the explicitly configured Simulator authority. Check its private configuration; no fallback was attempted."

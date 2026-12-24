@@ -143,6 +143,17 @@ pub async fn battles_in_use(remote: &dyn Remote) -> Result<Vec<String>> {
     Ok(definitions)
 }
 
+/// Whether exercises in AWS accounts, that only the operator's key can remove, still exist.
+pub async fn stacks_in_use(remote: &dyn Remote) -> Result<bool> {
+    let retained = Statement::new(
+        "SELECT 1 FROM tenkacloud_rows WHERE name='host_jobs'
+         AND instr(json_extract(body,'$[4].unit'),'\"kind\":\"cloudformation\"') LIMIT 1",
+        &[],
+    );
+    let answer = remote.batch(vec![retained]).await?;
+    Ok(answer.iter().any(|rows| !rows.is_empty()))
+}
+
 /// The names of all organizations.
 pub async fn organizations(remote: &dyn Remote) -> Result<Vec<String>> {
     let names = Statement::new("SELECT id FROM tenkacloud_organizations ORDER BY id", &[]);

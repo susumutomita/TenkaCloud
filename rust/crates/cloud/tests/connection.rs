@@ -11,7 +11,7 @@ use std::rc::Rc;
 use support::simulator::{ACCOUNT, OPERATOR, REGION, Simulator, TOKEN, failure};
 use support::{Stage, TestPlatform, fault, platform, run, settings};
 use tempfile::TempDir;
-use tenkacloud_cloud::{ConnectParts, SimulatorHosting, external_id};
+use tenkacloud_cloud::{CloudHosting, ConnectParts, external_id};
 use tenkacloud_core::error::Result;
 use tenkacloud_https::message::{Response, Transport};
 
@@ -37,14 +37,14 @@ impl Installation {
         let platform = platform();
         Self::new(Simulator::new(platform.clone()), platform)
     }
-    async fn connect(&self) -> Result<SimulatorHosting> {
+    async fn connect(&self) -> Result<CloudHosting> {
         let key = || external_id(&self.path, &*self.platform);
         let parts = ConnectParts {
             external_id: &key,
             platform: self.platform.clone(),
             transport: Rc::clone(&self.simulator) as Rc<dyn Transport>,
         };
-        SimulatorHosting::connect(&settings(), &parts).await
+        CloudHosting::connect(&settings(), &parts).await
     }
     fn bootstraps(&self) -> Vec<String> {
         let stacks = self.simulator.stacks.borrow();

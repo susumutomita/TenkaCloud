@@ -1,4 +1,4 @@
-//! A connected Simulator: the identity competitor accounts trust, and what it can run.
+//! A connected AWS or Simulator: the identity competitor accounts trust, and what it can run.
 
 use std::rc::Rc;
 
@@ -16,8 +16,8 @@ use crate::bootstrap::{
 };
 use crate::console::{Capabilities, ConsoleIssuer};
 use crate::definition::Features;
-use crate::disruption::SsmDisruptions;
-use crate::settings::SimulatorSettings;
+use crate::disruption::{Commands, SsmDisruptions};
+use crate::settings::{AmazonSettings, SimulatorSettings};
 use crate::sigv4::Credentials;
 use tenkacloud_https::message::Transport;
 
@@ -28,6 +28,8 @@ fn role_arn(role: &str) -> String {
 }
 
 pub(crate) struct Connection {
+    /// The Simulator that stands in for AWS.
+    pub simulator: Option<SimulatorApi>,
     pub authority: Option<SimulatorAuthority>,
     pub sts: OperatorSts,
     /// Read once, so a host whose Simulator refuses its token does not start.
@@ -57,7 +59,7 @@ impl Connection {
         let battle = SimulatorBattle::connect(&api, &token).await?;
         let external_id = (parts.external_id)()?;
         let sts = OperatorSts {
-            api,
+            api: api.services(),
             region: settings.region.clone(),
             operator: Credentials {
                 access_key_id: "TCSIMOPERATOR".to_owned(),
@@ -66,29 +68,32 @@ impl Connection {
                 expiration: None,
             },
         };
-        let account = sts.caller_account().await.map_err(|error| {
+        let caller = sts.caller().await.map_err(|error| {
             Fault::internal(format!(
                 "The AWS connection could not read the operator account. STS GetCallerIdentity failed: {}",
                 error.fault
             ))
         })?;
-        let Some(operator_account_id) = account.filter(|account| !account.is_empty()) else {
+        let operator_account_id = caller.account;
+        if operator_account_id.is_empty() {
             fail!("STS GetCallerIdentity returned no account ID.")
-        };
+        }
         let command_role = battle.as_ref().map(|_| role_arn(SIMULATOR_COMMAND_ROLE));
         let connection = Rc::new(Self {
+            simulator: Some(api),
             authority: checked_authority(settings.authority.as_ref())?,
             operator_account_id,
             console: capabilities.console.map(Rc::new),
             features: Features {
                 services: capabilities.native_services,
                 battle: battle.is_some(),
+                amazon: false,
             },
             battle,
             disruptions: Rc::new(SsmDisruptions {
                 sts: sts.clone(),
                 external_id: external_id.clone(),
-                command_role,
+                commands: command_role.map_or(Commands::Refused, Commands::Role),
             }),
             external_id,
             sts,
@@ -97,6 +102,30 @@ impl Connection {
             connection.bootstrap().await?;
         }
         Ok(connection)
+    }
+
+    /// Asks nothing yet: the first request that needs AWS finds out whether it answers.
+    fn amazon(settings: &AmazonSettings, parts: &ConnectParts<'_>) -> Result<Rc<Self>> {
+        let sts = settings.operator(Rc::clone(&parts.transport), Rc::clone(&parts.platform));
+        let external_id = (parts.external_id)()?;
+        Ok(Rc::new(Self {
+            simulator: None,
+            authority: None,
+            operator_account_id: settings.account_id().to_owned(),
+            console: None,
+            features: Features {
+                amazon: true,
+                ..Features::default()
+            },
+            battle: None,
+            disruptions: Rc::new(SsmDisruptions {
+                sts: sts.clone(),
+                external_id: external_id.clone(),
+                commands: Commands::DeployRole,
+            }),
+            external_id,
+            sts,
+        }))
     }
 
     async fn bootstrap(&self) -> Result<()> {
@@ -124,6 +153,7 @@ impl Connection {
             session_name: format!("{prefix}{subject}"),
             external_id: &self.external_id,
             duration_seconds: SESSION_SECONDS,
+            policy: None,
         };
         self.sts.assume(request, None).await?.complete()
     }
@@ -132,8 +162,9 @@ impl Connection {
 #[async_trait(?Send)]
 impl AccountConnection for Connection {
     fn simulator(&self) -> Option<SimulatorDescriptor> {
+        let simulator = self.simulator.as_ref()?;
         Some(SimulatorDescriptor {
-            endpoint: self.sts.api.origin().to_owned(),
+            endpoint: simulator.origin().to_owned(),
             aws_account_id: SIMULATOR_ACCOUNT.to_owned(),
             bootstrap_role_name: SIMULATOR_DEPLOY_ROLE.to_owned(),
             region: self.sts.region.clone(),
@@ -206,8 +237,8 @@ pub(crate) fn select<'a>(
         .ok_or_else(authority_unavailable)
 }
 
-/// The Simulators one host deploys to.
-pub struct SimulatorHosting {
+/// The AWS, or the Simulators, that one host deploys to.
+pub struct CloudHosting {
     /// Never empty.
     pub(crate) connections: Vec<Rc<Connection>>,
     account: Rc<dyn AccountConnection>,
@@ -222,7 +253,16 @@ pub struct ConnectParts<'a> {
     pub transport: Rc<dyn Transport>,
 }
 
-impl SimulatorHosting {
+impl CloudHosting {
+    /// Deploys into the AWS accounts of competitors who trust the operator's account.
+    pub fn amazon(settings: &AmazonSettings, parts: &ConnectParts<'_>) -> Result<Self> {
+        let connection = Connection::amazon(settings, parts)?;
+        Ok(Self {
+            account: Rc::clone(&connection) as Rc<dyn AccountConnection>,
+            connections: vec![connection],
+        })
+    }
+
     pub async fn connect(settings: &SimulatorSettings, parts: &ConnectParts<'_>) -> Result<Self> {
         let connection = Connection::open(settings, parts).await?;
         Ok(Self {

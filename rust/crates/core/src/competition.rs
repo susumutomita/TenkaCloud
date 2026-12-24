@@ -486,13 +486,14 @@ impl RuntimeEngine for CompetitionEngine {
         &self,
         kind: AwsAccessKind,
         job: &Job,
+        until: i64,
         assert_current: AssertCurrent,
     ) -> Result<ParticipantAwsAccess> {
         if job.kind()? != DefinitionKind::Cloudformation {
             bail!(409, "not_ready" => "This environment has no AWS access.");
         }
         self.aws()?
-            .participant_aws_access(kind, job, assert_current)
+            .participant_aws_access(kind, job, until, assert_current)
             .await
     }
     async fn deployment_logs(

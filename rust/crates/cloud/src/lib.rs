@@ -1,6 +1,7 @@
-//! CloudFormation exercises on a loopback TenkaCloud Simulator.
+//! CloudFormation exercises in AWS accounts, or on a loopback TenkaCloud Simulator.
 //!
-//! Every request goes to one numeric loopback origin with explicit credentials; nothing here reads
+//! Every request to a Simulator goes to one numeric loopback origin, and every one to AWS to the
+//! service's own regional address. All carry explicit credentials; nothing here reads
 //! an AWS profile, environment credential, metadata service or proxy setting.
 
 mod aws;
@@ -17,10 +18,10 @@ mod settings;
 mod sigv4;
 mod validate;
 
-pub use connection::{ConnectParts, SimulatorHosting};
+pub use connection::{CloudHosting, ConnectParts};
 pub use definition::Features;
 pub use engine::{CloudFormationEngine, TeamOf};
-pub use settings::{SimulatorSettings, SimulatorToken};
+pub use settings::{AmazonSettings, OPERATOR_TEMPLATE, SimulatorSettings, SimulatorToken};
 pub use sigv4::{Credentials, sign};
 
 #[cfg(not(target_arch = "wasm32"))]

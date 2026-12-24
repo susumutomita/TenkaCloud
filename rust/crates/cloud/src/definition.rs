@@ -8,13 +8,15 @@ use tenkacloud_core::js::Num;
 use tenkacloud_core::presentation::Hint;
 use tenkacloud_core::score::Policy;
 
-/// What the connected Simulator can run and open.
+/// What the connected Simulator can run and open. AWS itself can run every problem.
 #[derive(Debug, Clone, Default)]
 pub struct Features {
     /// Signing services its native SDK sessions accept.
     pub services: Vec<String>,
     /// It reported a configured Battle VM runtime.
     pub battle: bool,
+    /// It is AWS.
+    pub amazon: bool,
 }
 
 pub(crate) struct Reviewed {
@@ -47,18 +49,16 @@ pub(crate) const REVIEWED: [Reviewed; 3] = [
 
 impl Reviewed {
     pub fn supported(&self, features: &Features) -> bool {
-        (!self.battle || features.battle)
-            && self
-                .services
-                .iter()
-                .all(|service| features.services.iter().any(|name| name == service))
+        let served = |service: &&str| features.services.iter().any(|name| name == service);
+        features.amazon || ((!self.battle || features.battle) && self.services.iter().all(served))
     }
 }
 
 pub fn supported(problem_id: &str, features: &Features) -> bool {
-    REVIEWED
-        .iter()
-        .any(|entry| entry.problem_id == problem_id && entry.supported(features))
+    features.amazon
+        || REVIEWED
+            .iter()
+            .any(|entry| entry.problem_id == problem_id && entry.supported(features))
 }
 
 pub fn is_battle(problem_id: &str) -> bool {

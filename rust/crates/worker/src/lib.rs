@@ -7,6 +7,7 @@
 mod containers;
 mod deploy;
 mod organization;
+mod probe;
 mod service;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
@@ -14,4 +15,5 @@ mod wasm;
 pub use containers::NoContainers;
 pub use deploy::{COMPATIBILITY_DATE, battle_module};
 pub use organization::{Machine, Organization, Parts, Runtimes};
+pub use probe::PublicProbe;
 pub use service::{Body, Catalog, Deployment, Reply, Service, derive};

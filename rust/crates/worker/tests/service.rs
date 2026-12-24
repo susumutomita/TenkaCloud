@@ -10,18 +10,19 @@ use std::rc::Rc;
 
 use http::{HeaderMap, HeaderValue, Method};
 use serde_json::{Value, json};
+use tenkacloud_cloud::{Features, stack_catalog};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::front::Head;
 use tenkacloud_core::js::sha256_hex;
 use tenkacloud_core::model::Problem;
 use tenkacloud_core::platform::Platform as _;
-use tenkacloud_replica::create_organization;
+use tenkacloud_replica::{create_organization, stacks_in_use};
 use tenkacloud_worker::{Body, Catalog, Machine, Reply, Service, battle_module};
 use tokio::task::LocalSet;
 
 use shared::Shared;
-use stage::NoProbe;
-use stage::simulator::Simulator;
+use stage::simulator::{ACCESS_KEY, COMPETITOR, COMPETITOR_ROLE, OPERATOR, REGION, Simulator};
+use stage::{NoProbe, snapshot};
 use support::{Clock, DUEL, Plugins, duel};
 
 const ADMIN: &str = "https://admin.example";
@@ -34,22 +35,39 @@ struct Stage {
     portal: Service,
 }
 
-fn service(shared: &Rc<Shared>, clock: &Rc<Clock>, role: &str) -> Result<Service> {
+/// `aws` is where the exercises run, if anywhere.
+fn service(
+    shared: &Rc<Shared>,
+    clock: &Rc<Clock>,
+    role: &str,
+    aws: Option<&Rc<Simulator>>,
+) -> Result<Service> {
     let (origin, participant) = match role {
         "admin" => (ADMIN, json!(PORTAL)),
         _ => (PORTAL, Value::Null),
     };
-    let deployment = json!({
+    let mut deployment = json!({
         "role": role, "origin": origin, "participantOrigin": participant, "masterKey": "k".repeat(32),
     });
+    let mut catalog = Catalog {
+        battles: vec![duel()],
+        stacks: Vec::new(),
+    };
+    let nothing = Simulator::new(Rc::clone(clock) as _);
+    if aws.is_some() {
+        deployment["aws"] = json!({
+            "accountId": OPERATOR, "region": REGION, "accessKeyId": ACCESS_KEY, "secretAccessKey": "s",
+        });
+        let everything = Features {
+            amazon: true,
+            ..Features::default()
+        };
+        catalog.stacks = stack_catalog(&[snapshot()], &everything)?;
+    }
     let machine = Machine {
         remote: Rc::clone(shared) as _,
         platform: Rc::clone(clock) as _,
-        transport: Simulator::new(Rc::clone(clock) as _) as _,
-    };
-    let catalog = Catalog {
-        battles: vec![duel()],
-        stacks: Vec::new(),
+        transport: Rc::clone(aws.unwrap_or(&nothing)) as _,
     };
     let deployment = serde_json::from_value(deployment)?;
     let plugins = Rc::new(Plugins);
@@ -66,8 +84,8 @@ fn serving(test: impl AsyncFnOnce(Stage) -> Result<()>) {
         let clock = Clock::start();
         let shared = Shared::with(&["acme", "other"]).await?;
         let stage = Stage {
-            admin: service(&shared, &clock, "admin")?,
-            portal: service(&shared, &clock, "participant")?,
+            admin: service(&shared, &clock, "admin", None)?,
+            portal: service(&shared, &clock, "participant", None)?,
             shared,
             clock,
         };
@@ -209,6 +227,75 @@ fn whoever_asks_first_does_not_wait_for_the_schedule() {
         )
         .await;
         assert_eq!(me.status, 401);
+        Ok(())
+    });
+}
+
+#[test]
+fn each_organization_deploys_with_an_external_id_of_its_own() {
+    serving(async |mut stage| {
+        let aws = Simulator::amazon(Rc::clone(&stage.clock) as _);
+        let open = |role: &str| service(&stage.shared, &stage.clock, role, Some(&aws));
+        (stage.admin, stage.portal) = (open("admin")?, open("participant")?);
+        let target = "/runtime-config.json";
+        let configuration = told(&stage.organize("", "GET", target, Value::Null).await);
+        assert_eq!(configuration["hasAws"], true);
+        assert_eq!(configuration["awsRegion"], REGION);
+
+        let accounts = "/api/admin/competitor-accounts";
+        let mut trusted = Vec::new();
+        for organization in ["acme", "other"] {
+            let organizer = stage.sign_in(organization).await?;
+            let account = json!({ "awsAccountId": COMPETITOR });
+            let added = stage.organize(&organizer, "POST", accounts, account).await;
+            let external_id = told(&added)["externalId"].take();
+            trusted.push((organizer, external_id.as_str().expect("id").to_owned()));
+        }
+        assert_ne!(trusted[0].1, trusted[1].1);
+        // The account's owner trusts one of them, so the other one cannot use the account.
+        let role = COMPETITOR_ROLE.to_owned();
+        aws.roles.borrow_mut().insert(role, trusted[0].1.clone());
+        let verify = format!("{accounts}/{COMPETITOR}/verify");
+        for ((organizer, _), status) in trusted.iter().zip([200, 422]) {
+            let verified = stage
+                .organize(organizer, "POST", &verify, Value::Null)
+                .await;
+            assert_eq!(verified.status, status);
+        }
+
+        let organizer = &trusted[0].0;
+        let event = json!({
+            "name": "Match", "problems": [{ "problemId": "hello-world" }],
+            "teams": [{ "internalSlug": "red", "awsAccountId": COMPETITOR }],
+        });
+        let created = stage
+            .organize(organizer, "POST", "/api/events", event)
+            .await;
+        let id = told(&created)["eventId"].take();
+        let event = format!("/api/events/{}", id.as_str().expect("id"));
+        let deploy = format!("{event}/deploy");
+        assert!(!stacks_in_use(&*stage.shared).await?);
+        let accepted = stage
+            .organize(organizer, "POST", &deploy, Value::Null)
+            .await;
+        assert_eq!(accepted.status, 202);
+        // The process that began ends before the stack is ready. Another one goes on with it.
+        let soon = stage.clock.now() + 1_000;
+        stage.admin.attend("acme", soon).await?;
+        assert!(stacks_in_use(&*stage.shared).await?);
+        let later = stage.clock.now() + 600_000;
+        stage.portal.attend("acme", later).await?;
+        let ready = stage.organize(organizer, "GET", &event, Value::Null).await;
+        assert_eq!(told(&ready)["status"], "READY");
+        assert_eq!(aws.made("CreateStack").len(), 1);
+        let removed = stage
+            .organize(organizer, "DELETE", &event, Value::Null)
+            .await;
+        assert_eq!(removed.status, 202);
+        let later = stage.clock.now() + 600_000;
+        stage.portal.attend("acme", later).await?;
+        assert_eq!(aws.statuses(), ["DELETE_COMPLETE"]);
+        assert!(!stacks_in_use(&*stage.shared).await?);
         Ok(())
     });
 }

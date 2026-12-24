@@ -22,7 +22,12 @@ function running(env) {
   }
   if (!service) {
     initSync({ module: rules });
-    const deployment = JSON.stringify({ ...env.DEPLOYMENT, masterKey: env.MASTER_KEY });
+    const { aws, ...settings } = env.DEPLOYMENT;
+    const deployment = JSON.stringify({
+      ...settings,
+      masterKey: env.MASTER_KEY,
+      aws: aws && { ...aws, secretAccessKey: env.AWS_SECRET },
+    });
     const database = JSON.stringify({ url: env.DATABASE_URL, token: env.DATABASE_TOKEN ?? null });
     service = new Service(port, deployment, database, catalog);
   }

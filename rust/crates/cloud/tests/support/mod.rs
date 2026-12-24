@@ -17,8 +17,8 @@ use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 use tenkacloud_catalog::{GitRevision, Revision, Snapshot};
 use tenkacloud_cloud::{
-    CloudFormationEngine, ConnectParts, SimulatorHosting, SimulatorSettings, SimulatorToken,
-    external_id, stack_catalog,
+    AmazonSettings, CloudFormationEngine, CloudHosting, ConnectParts, SimulatorSettings,
+    SimulatorToken, external_id, stack_catalog,
 };
 use tenkacloud_core::api::{ApiRequest, ApiResponse, Query};
 use tenkacloud_core::db::SqlDatabase;
@@ -32,7 +32,7 @@ use tenkacloud_files::persistent_key;
 use tenkacloud_https::message::Transport;
 use tenkacloud_sqlite::LocalDatabase;
 
-use simulator::{ACCOUNT, REGION, Simulator, TOKEN};
+use simulator::{ACCESS_KEY, OPERATOR, REGION, Simulator, TOKEN};
 
 pub const START: i64 = 1_790_985_600_000;
 const DIGEST: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -134,6 +134,10 @@ pub fn settings() -> SimulatorSettings {
     SimulatorSettings::new(ENDPOINT, token, REGION, true).unwrap()
 }
 
+pub fn amazon() -> AmazonSettings {
+    AmazonSettings::new(OPERATOR, REGION, ACCESS_KEY, "operator-secret").unwrap()
+}
+
 pub fn authority(id: &str, generation: i64) -> SimulatorAuthority {
     SimulatorAuthority {
         authority_id: id.into(),
@@ -175,7 +179,7 @@ pub struct Stage {
     pub directory: PathBuf,
     pub platform: Rc<TestPlatform>,
     pub simulator: Rc<Simulator>,
-    pub hosting: SimulatorHosting,
+    pub hosting: CloudHosting,
     pub engine: Rc<CloudFormationEngine>,
     pub store: Rc<HostStore>,
     pub host: Rc<HostingDomain>,
@@ -205,6 +209,16 @@ impl Stage {
         Self::start(Simulator::with_battle(platform.clone()), platform).await
     }
 
+    /// A host of competitors' accounts in AWS. Their owners created the role with the ExternalId.
+    pub async fn amazon() -> Result<Self> {
+        let platform = platform();
+        let stage = Self::start(Simulator::amazon(platform.clone()), platform).await?;
+        let external_id = stage.hosting.account_connection().external_id().to_owned();
+        let role = simulator::COMPETITOR_ROLE.to_owned();
+        stage.simulator.roles.borrow_mut().insert(role, external_id);
+        Ok(stage)
+    }
+
     async fn open(
         simulator: Rc<Simulator>,
         platform: Rc<TestPlatform>,
@@ -217,7 +231,11 @@ impl Stage {
             platform: platform.clone(),
             transport: Rc::clone(&simulator) as Rc<dyn Transport>,
         };
-        let hosting = SimulatorHosting::connect(&settings(), &parts).await?;
+        let hosting = if simulator.amazon {
+            CloudHosting::amazon(&amazon(), &parts)?
+        } else {
+            CloudHosting::connect(&settings(), &parts).await?
+        };
         let master_key = persistent_key(&directory.join("host-key"), &*platform, true)?;
         let database: Rc<dyn SqlDatabase> =
             Rc::new(LocalDatabase::open(&directory.join("hosting.sqlite"))?);
@@ -294,9 +312,10 @@ impl Stage {
     /// Registers and verifies the Simulator's one account.
     pub async fn account(&self) -> Result<()> {
         let accounts = "/admin/competitor-accounts";
-        self.admin("POST", accounts, json!({ "awsAccountId": ACCOUNT }))
+        let account = self.simulator.account();
+        self.admin("POST", accounts, json!({ "awsAccountId": account }))
             .await?;
-        let verify = format!("{accounts}/{ACCOUNT}/verify");
+        let verify = format!("{accounts}/{account}/verify");
         self.admin("POST", &verify, Value::Null).await?;
         Ok(())
     }
@@ -306,7 +325,8 @@ impl Stage {
         problems: &[&str],
         slugs: &[&str],
     ) -> Result<(String, Vec<Entrant>)> {
-        let team = |slug: &&str| json!({ "internalSlug": slug, "awsAccountId": ACCOUNT });
+        let account = self.simulator.account();
+        let team = |slug: &&str| json!({ "internalSlug": slug, "awsAccountId": account });
         let problem = |id: &&str| json!({ "problemId": id });
         let body = json!({
             "name": "Match",

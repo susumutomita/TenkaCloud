@@ -490,10 +490,12 @@ pub trait RuntimeEngine {
     fn uptime_probe(&self, _job: &Job) -> Result<Option<Rc<dyn Probe>>> {
         Ok(None)
     }
+    /// Access to the job's environment that ends by `until`.
     async fn participant_aws_access(
         &self,
         _kind: AwsAccessKind,
         _job: &Job,
+        _until: i64,
         _assert_current: AssertCurrent,
     ) -> Result<ParticipantAwsAccess> {
         Err(crate::error::refuse_as(

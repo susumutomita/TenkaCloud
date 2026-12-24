@@ -355,6 +355,7 @@ impl Bootstrap<'_> {
         }
         if stack.is_none() {
             let created = NewStack {
+                token: STACK_NAME,
                 name: STACK_NAME,
                 template,
                 parameters: Vec::new(),

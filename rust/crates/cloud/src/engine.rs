@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use futures_util::future::join_all;
 use serde_json::{Map, Value, json};
 use tenkacloud_core::bail;
-use tenkacloud_core::cloud::{StackUnit, retired_aws_runtime};
+use tenkacloud_core::cloud::{StackUnit, private_output_key, retired_aws_runtime};
 use tenkacloud_core::engine::{
     AssertCurrent, AwsAccessKind, DeploymentLogOptions, DisruptionAdapter, DisruptionTarget,
     ParticipantAwsAccess, Probe, Retain, RuntimeEngine,
@@ -27,7 +27,7 @@ use tenkacloud_core::score::{project, projected_score};
 use crate::aws::{CloudFormation, CredentialsProvider, Guard, NewStack, Stack};
 use crate::battle::SimulatorBattle;
 use crate::bootstrap::SIMULATOR_ACCOUNT;
-use crate::connection::{Connection, SimulatorHosting, select};
+use crate::connection::{CloudHosting, Connection, select};
 use crate::definition::{Features, Scoring, StackDefinition, is_battle, supported};
 use crate::disruption::{RoutedDisruptions, SsmDisruptions};
 use crate::logs::{Cursor, LogView, page};
@@ -76,10 +76,11 @@ impl Routes {
         // revision. The Simulator would call it deleted, and teardown would drop its only record.
         // A damaged unit may name no account; the team it belongs to still does.
         let account = account.or_else(|| aws.map(|aws| aws.account_id.clone()));
-        if account.is_some_and(|account| account != SIMULATOR_ACCOUNT) {
+        let simulated = account.is_none_or(|account| account == SIMULATOR_ACCOUNT);
+        let connection = Rc::clone(select(&self.connections, binding.as_ref())?);
+        if simulated != connection.simulator.is_some() {
             return Err(retired_aws_runtime());
         }
-        let connection = Rc::clone(select(&self.connections, binding.as_ref())?);
         Ok((connection, team))
     }
 
@@ -289,7 +290,7 @@ pub struct CloudFormationEngine {
     problems: Rc<Vec<Problem>>,
 }
 
-impl SimulatorHosting {
+impl CloudHosting {
     /// What the first connection can run. New events choose from the problems it supports.
     pub fn features(&self) -> &Features {
         &self.connections[0].features
@@ -383,10 +384,12 @@ impl CloudFormationEngine {
         view.insert("region".into(), region.clone().into());
         let account = &aws_target(&context.team)?.account_id;
         view.insert("awsAccountId".into(), account.clone().into());
-        view.insert("consoleKind".into(), "simulator".into());
+        if connection.simulator.is_some() {
+            view.insert("consoleKind".into(), "simulator".into());
+        }
         let access = access_capabilities(&connection, &definition.problem_id, unit.as_ref());
         view.insert("accessCapabilities".into(), json!(access));
-        let outputs = visible_outputs(&definition, unit);
+        let outputs = visible_outputs(&definition, unit, connection.simulator.is_some());
         view.insert("stackOutputs".into(), Value::Object(outputs));
         let own: Vec<ScoreEvent> = events.iter().copied().cloned().collect();
         let score = project(&[definition.policy()], &own)?.total;
@@ -431,9 +434,10 @@ fn access_capabilities(
         let value = unit.and_then(|unit| unit.output(key));
         value.is_some_and(|value| !value.is_empty())
     };
-    let console = connection.console.as_ref().is_some_and(|console| {
-        output("ParameterName") || (console.instance && output("InstanceId"))
-    });
+    let console = match &connection.console {
+        Some(console) => output("ParameterName") || (console.instance && output("InstanceId")),
+        None => connection.simulator.is_none() && output("ParticipantViewerRoleArn"),
+    };
     match (supported(problem_id, &connection.features), console) {
         (false, _) => &[],
         (true, true) => &["console", "cli-credentials"],
@@ -441,11 +445,20 @@ fn access_capabilities(
     }
 }
 
-/// Never the flag, nor real AWS Console URLs built by the template.
-fn visible_outputs(definition: &StackDefinition, unit: Option<StackUnit>) -> Map<String, Value> {
+/// Never the flag, nor what only the host itself may read. The template's links to the AWS Console
+/// lead nowhere from a Simulator.
+fn visible_outputs(
+    definition: &StackDefinition,
+    unit: Option<StackUnit>,
+    simulated: bool,
+) -> Map<String, Value> {
     let outputs = unit.and_then(|unit| unit.outputs).unwrap_or_default();
     let flag = definition.flag_key();
-    let visible = |key: &String| Some(key.as_str()) != flag && !key.ends_with("ConsoleUrl");
+    let visible = |key: &String| {
+        Some(key.as_str()) != flag
+            && !private_output_key(key)
+            && !(simulated && key.ends_with("ConsoleUrl"))
+    };
     outputs
         .into_iter()
         .filter(|(key, _)| visible(key))
@@ -524,7 +537,9 @@ impl RuntimeEngine for CloudFormationEngine {
             template: &definition.template_body,
             parameters,
             tag: (JOB_TAG, id),
+            token: id,
         };
+        let repeats = connection.simulator.is_none();
         let found = match &begun {
             Some(_) => stack.describe().await?,
             None => None,
@@ -535,8 +550,8 @@ impl RuntimeEngine for CloudFormationEngine {
         stack.unit.stack_id = match found {
             Some(found) => found.id,
             None => match stack.client.create(created).await {
-                // The earlier request arrived after all.
-                Err(error) if begun.is_some() && error.already_exists() => None,
+                // An earlier request arrived after all. Whose stack it is, its tag says.
+                Err(error) if error.already_exists() && (begun.is_some() || repeats) => None,
                 created => created?,
             },
         };
@@ -624,7 +639,10 @@ impl RuntimeEngine for CloudFormationEngine {
             let options = &options;
             async move {
                 let mut view = self.problem_view(context, problem)?;
-                let log = match context.job(&problem.problem_id) {
+                let job = context.job(&problem.problem_id);
+                // The open log asks for itself. AWS would limit what every open page asks for.
+                let job = job.filter(|_| self.routes.connections[0].simulator.is_some());
+                let log = match job {
                     None => no_logs(),
                     // Missing telemetry must not hide the problem or its score, and the cause may
                     // contain credentials or resource data.
@@ -713,7 +731,10 @@ impl RuntimeEngine for CloudFormationEngine {
 
     /// A stack has no page to proxy; participants open the Console with their own credentials.
     fn surface(&self, job: &Job) -> Result<String> {
-        self.routes.of_job(job)?;
+        let (connection, _) = self.routes.of_job(job)?;
+        if connection.simulator.is_none() {
+            bail!(409, "console_unavailable" => "This environment has no page of its own. Open the AWS Console instead.")
+        }
         bail!(409, "console_unavailable" => "AWS console access is unavailable in simulator mode.")
     }
 
@@ -738,18 +759,21 @@ impl RuntimeEngine for CloudFormationEngine {
         &self,
         kind: AwsAccessKind,
         job: &Job,
+        until: i64,
         assert_current: AssertCurrent,
     ) -> Result<ParticipantAwsAccess> {
         let (connection, team) = self.routes.of_job(job)?;
         Self::supported(&connection, job)?;
         let guard = self.routes.guard(&connection, job);
         let access = Access {
+            simulator: connection.simulator.as_ref(),
             kind,
             job,
             team: &team,
             external_id: &connection.external_id,
             sts: &connection.sts,
             console: connection.console.as_ref(),
+            until,
             assert_current: Rc::new(move || {
                 assert_current()?;
                 guard()

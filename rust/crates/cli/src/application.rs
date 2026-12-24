@@ -6,8 +6,8 @@ use std::rc::Rc;
 use tenkacloud_battle::{BundleLoader, coordination_catalog};
 use tenkacloud_catalog::{CatalogStore, import_catalog};
 use tenkacloud_cloud::{
-    ConnectParts, Installer, Notice, Notify, PublicProbe, Session, SimulatorHosting,
-    SimulatorSettings, SimulatorToken, Stop, TeamOf, external_id, load_connections, stack_catalog,
+    CloudHosting, ConnectParts, Installer, Notice, Notify, PublicProbe, Session, SimulatorSettings,
+    SimulatorToken, Stop, TeamOf, external_id, load_connections, stack_catalog,
 };
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::engine::RuntimeEngine;
@@ -134,10 +134,7 @@ impl Application<'_> {
             .await
     }
 
-    async fn simulators(
-        &self,
-        connections: &[SimulatorSettings],
-    ) -> Result<Option<SimulatorHosting>> {
+    async fn simulators(&self, connections: &[SimulatorSettings]) -> Result<Option<CloudHosting>> {
         if matches!(connections, [only, ..] if matches!(only.token, SimulatorToken::Direct(_))) {
             warn(
                 "WARNING: --simulator-token exposes the operator token in process arguments and may leave it in shell history. Prefer automatic startup or --simulator-token-file. The token is not printed or saved by the host.",
@@ -152,9 +149,9 @@ impl Application<'_> {
         Ok(match (&self.options.simulator, connections) {
             (_, []) => None,
             (SimulatorChoice::Connections(_), all) => {
-                Some(SimulatorHosting::connect_all(all, &parts).await?)
+                Some(CloudHosting::connect_all(all, &parts).await?)
             }
-            (_, [only, ..]) => Some(SimulatorHosting::connect(only, &parts).await?),
+            (_, [only, ..]) => Some(CloudHosting::connect(only, &parts).await?),
         })
     }
 
@@ -194,9 +191,7 @@ impl Application<'_> {
         let host = LocalHost::start(settings, parts, |directory, store| {
             Ok(Runtimes {
                 engine: self.engine(directory, docker, simulators.as_ref(), store)?,
-                account_connection: simulators
-                    .as_ref()
-                    .map(SimulatorHosting::account_connection),
+                account_connection: simulators.as_ref().map(CloudHosting::account_connection),
                 public_probe: Rc::new(PublicProbe::default()),
             })
         });
@@ -210,7 +205,7 @@ impl Application<'_> {
         &self,
         directory: &Path,
         docker: Docker,
-        simulators: Option<&SimulatorHosting>,
+        simulators: Option<&CloudHosting>,
         store: &Rc<HostStore>,
     ) -> Result<Rc<dyn RuntimeEngine>> {
         let catalogs = self.store.selected()?;

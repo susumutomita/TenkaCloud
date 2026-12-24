@@ -1,4 +1,4 @@
-//! The nine STS, CloudFormation and SSM operations this host sends, each to one loopback Simulator.
+//! The STS, CloudFormation and SSM operations this host sends, to AWS or to one loopback Simulator.
 
 use std::rc::Rc;
 
@@ -14,12 +14,17 @@ use tenkacloud_core::platform::Platform;
 use url::{Url, form_urlencoded};
 
 use crate::sigv4::{Credentials, sign};
+use crate::validate;
 use tenkacloud_https::message::{Request, Response, Transport, within};
 
 const RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
 /// The Simulator answers a stack mutation when it has finished, within its own five-minute budget.
 const STACK_TIMEOUT_MS: u64 = 10 * 60_000;
 const STS_TIMEOUT_MS: u64 = 60_000;
+/// AWS itself answers a stack mutation when it has begun.
+const AMAZON_TIMEOUT_MS: u64 = 30_000;
+/// How often AWS is asked before a busy or lost answer counts as one.
+const ATTEMPTS: u32 = 4;
 
 /// A failed call; `code` is set when the service itself answered with an error.
 #[derive(Debug, Clone)]
@@ -51,7 +56,7 @@ impl From<AwsError> for Fault {
 
 type AwsResult<T> = std::result::Result<T, AwsError>;
 
-/// Every request of this crate to a Simulator goes through one of these.
+/// What a Simulator offers beyond AWS.
 #[derive(Clone)]
 pub struct SimulatorApi {
     origin: String,
@@ -81,6 +86,59 @@ impl SimulatorApi {
     pub async fn send(&self, request: Request) -> Result<Response> {
         self.transport.send(request).await
     }
+    /// The AWS services it stands in for.
+    pub fn services(&self) -> AwsApi {
+        AwsApi {
+            simulator: Some(self.origin.clone()),
+            transport: Rc::clone(&self.transport),
+            platform: Rc::clone(&self.platform),
+        }
+    }
+}
+
+/// Every signed request goes through one of these: to AWS itself, or to the Simulator at an origin.
+#[derive(Clone)]
+pub struct AwsApi {
+    pub simulator: Option<String>,
+    pub transport: Rc<dyn Transport>,
+    pub platform: Rc<dyn Platform>,
+}
+
+/// Whether AWS refused a request only because it is busy. Its answer is XML or JSON.
+fn busy(status: u16, body: &[u8]) -> bool {
+    let codes = [
+        "Throttling",
+        "ThrottlingException",
+        "ThrottledException",
+        "RequestLimitExceeded",
+        "TooManyRequestsException",
+    ];
+    status == 429
+        || status >= 500
+        || (status >= 400
+            && std::str::from_utf8(body).is_ok_and(|body| {
+                codes.iter().any(|code| {
+                    body.contains(&format!("<Code>{code}</Code>"))
+                        || body.contains(&format!("\"{code}\""))
+                        || body.contains(&format!("#{code}\""))
+                })
+            }))
+}
+
+impl AwsApi {
+    fn url(&self, client: &Client<'_>) -> Result<Url> {
+        let Client {
+            service, region, ..
+        } = client;
+        let address = match &self.simulator {
+            Some(origin) => format!("{origin}/"),
+            None if validate::region(region) => {
+                format!("https://{service}.{region}.amazonaws.com/")
+            }
+            None => fail!("{region} is not a region of AWS."),
+        };
+        Url::parse(&address).map_err(|_| Fault::internal("The AWS request address is invalid."))
+    }
 
     async fn query(
         &self,
@@ -96,15 +154,41 @@ impl SimulatorApi {
         for (name, value) in fields {
             form.append_pair(name, value);
         }
-        let request = Request::post(self.url("/")?, form.finish())
+        let request = Request::post(self.url(client)?, form.finish())
             .header("content-type", "application/x-www-form-urlencoded");
-        let (status, body) = self.signed(client, request, timeout).await?;
+        let (status, body) = self.repeated(client, request, timeout).await?;
         let body = String::from_utf8(body)
             .map_err(|_| Fault::internal(format!("{action} returned text that is not UTF-8.")))?;
         if (200..300).contains(&status) {
             return Ok(body);
         }
         Err(xml_error(action, status, &body))
+    }
+
+    /// Asks again while AWS is busy or its answer gets lost. Only for a request that does the same
+    /// when it arrives twice.
+    async fn repeated(
+        &self,
+        client: &Client<'_>,
+        request: Request,
+        timeout: u64,
+    ) -> Result<(u16, Vec<u8>)> {
+        let mut attempt = 1;
+        loop {
+            let answer = self.signed(client, request.clone(), timeout).await;
+            let settled = match &answer {
+                Ok((status, body)) => !busy(*status, body),
+                Err(_) => false,
+            };
+            if settled || attempt == ATTEMPTS || self.simulator.is_some() {
+                return answer;
+            }
+            let mut jitter = [0];
+            self.platform.random(&mut jitter);
+            let pause = (250_u64 << attempt) + u64::from(jitter[0]);
+            self.platform.sleep(pause).await;
+            attempt += 1;
+        }
     }
 
     async fn signed(
@@ -122,7 +206,7 @@ impl SimulatorApi {
             now,
         )?;
         within(&*self.transport, timeout, async {
-            let response = self.send(request).await?;
+            let response = self.transport.send(request).await?;
             Ok((response.status, response.read(RESPONSE_LIMIT).await?))
         })
         .await
@@ -147,7 +231,7 @@ fn scalar(node: Node<'_, '_>, name: &str) -> Result<Option<String>> {
         return Ok(None);
     };
     if found.next().is_some() || element.children().any(|child| child.is_element()) {
-        fail!("The Simulator returned an ambiguous {name} element.");
+        fail!("AWS returned an ambiguous {name} element.");
     }
     Ok(Some(
         element
@@ -202,7 +286,7 @@ fn date(value: Option<String>, name: &str) -> Result<Option<i64>> {
         None => Ok(None),
         Some(text) => match parse_date(&text) {
             Some(at) => Ok(Some(at)),
-            None => fail!("The Simulator returned an invalid {name}."),
+            None => fail!("AWS returned an invalid {name}."),
         },
     }
 }
@@ -213,6 +297,8 @@ pub struct AssumeRole<'a> {
     pub session_name: String,
     pub external_id: &'a str,
     pub duration_seconds: u32,
+    /// Narrows what the role allows for this session.
+    pub policy: Option<Value>,
 }
 
 /// Role credentials exactly as returned; callers decide what an absent part means.
@@ -244,10 +330,10 @@ impl Assumed {
     }
 }
 
-/// STS as the Simulator's operator. Its secret is the operator token.
+/// STS as the operator, whom competitor roles trust.
 #[derive(Clone)]
 pub struct OperatorSts {
-    pub api: SimulatorApi,
+    pub api: AwsApi,
     pub region: String,
     pub operator: Credentials,
 }
@@ -269,15 +355,20 @@ impl OperatorSts {
             .await
     }
 
-    pub async fn caller_account(&self) -> AwsResult<Option<String>> {
+    pub async fn caller(&self) -> AwsResult<Caller> {
         let action = "GetCallerIdentity";
         let body = self.call(action, &[], STS_TIMEOUT_MS).await?;
-        result(action, &body, |node| scalar(node, "Account"))
+        result(action, &body, |node| {
+            Ok(Caller {
+                account: scalar(node, "Account")?.unwrap_or_default(),
+                arn: scalar(node, "Arn")?.unwrap_or_default(),
+            })
+        })
     }
 
     pub async fn assume(&self, input: AssumeRole<'_>, timeout: Option<u64>) -> AwsResult<Assumed> {
         let action = "AssumeRole";
-        let fields = [
+        let mut fields = vec![
             ("RoleArn".to_owned(), input.role_arn.to_owned()),
             ("RoleSessionName".to_owned(), input.session_name),
             (
@@ -286,6 +377,9 @@ impl OperatorSts {
             ),
             ("ExternalId".to_owned(), input.external_id.to_owned()),
         ];
+        if let Some(policy) = input.policy {
+            fields.push(("Policy".to_owned(), policy.to_string()));
+        }
         let body = self
             .call(action, &fields, timeout.unwrap_or(STS_TIMEOUT_MS))
             .await?;
@@ -307,6 +401,22 @@ impl OperatorSts {
             })
         })
     }
+}
+
+/// Whom a set of credentials belongs to.
+pub struct Caller {
+    pub account: String,
+    pub arn: String,
+}
+
+/// A resource as its stack names it.
+#[derive(Debug, Default)]
+pub struct StackResource {
+    pub stack_id: String,
+    pub logical_id: String,
+    pub physical_id: String,
+    pub resource_type: String,
+    pub status: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -334,6 +444,8 @@ pub struct NewStack<'a> {
     pub template: &'a str,
     pub parameters: Vec<(String, String)>,
     pub tag: (&'a str, &'a str),
+    /// Makes a repeated request the same one.
+    pub token: &'a str,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -360,7 +472,7 @@ enum Identity {
 }
 
 pub struct CloudFormation {
-    api: SimulatorApi,
+    api: AwsApi,
     region: String,
     identity: Identity,
     guard: Guard,
@@ -379,7 +491,7 @@ impl CloudFormation {
         }
     }
     pub fn session(
-        api: SimulatorApi,
+        api: AwsApi,
         region: String,
         provider: CredentialsProvider,
         guard: Guard,
@@ -425,8 +537,12 @@ impl CloudFormation {
             region: &self.region,
             credentials: &credentials,
         };
+        let timeout = match self.api.simulator {
+            Some(_) => STACK_TIMEOUT_MS,
+            None => AMAZON_TIMEOUT_MS,
+        };
         self.api
-            .query(&client, "2010-05-15", action, fields, STACK_TIMEOUT_MS)
+            .query(&client, "2010-05-15", action, fields, timeout)
             .await
     }
 
@@ -445,6 +561,9 @@ impl CloudFormation {
         fields.push(("Capabilities.member.1".to_owned(), named_iam));
         fields.push(("Tags.member.1.Key".to_owned(), stack.tag.0.to_owned()));
         fields.push(("Tags.member.1.Value".to_owned(), stack.tag.1.to_owned()));
+        if self.api.simulator.is_none() {
+            fields.push(("ClientRequestToken".to_owned(), stack.token.to_owned()));
+        }
         let body = self.call(action, &fields).await?;
         result(action, &body, |node| scalar(node, "StackId"))
     }
@@ -488,6 +607,28 @@ impl CloudFormation {
                         .and_then(parse_date),
                 },
             }))
+        })
+    }
+
+    pub async fn resource(&self, stack: &str, logical_id: &str) -> AwsResult<StackResource> {
+        let action = "DescribeStackResource";
+        let fields = [
+            ("StackName".to_owned(), stack.to_owned()),
+            ("LogicalResourceId".to_owned(), logical_id.to_owned()),
+        ];
+        let body = self.call(action, &fields).await?;
+        result(action, &body, |node| {
+            let Some(detail) = elements(node, "StackResourceDetail").next() else {
+                return Ok(StackResource::default());
+            };
+            let text = |name| Ok::<_, Fault>(scalar(detail, name)?.unwrap_or_default());
+            Ok(StackResource {
+                stack_id: text("StackId")?,
+                logical_id: text("LogicalResourceId")?,
+                physical_id: text("PhysicalResourceId")?,
+                resource_type: text("ResourceType")?,
+                status: text("ResourceStatus")?,
+            })
         })
     }
 
@@ -550,7 +691,7 @@ pub struct Command {
 
 /// SSM Run Command with one command-role session.
 pub struct Ssm {
-    pub api: SimulatorApi,
+    pub api: AwsApi,
     pub region: String,
     pub credentials: Credentials,
     pub timeout_ms: u64,
@@ -563,10 +704,14 @@ impl Ssm {
             region: &self.region,
             credentials: &self.credentials,
         };
-        let request = Request::post(self.api.url("/")?, body.to_string())
+        let request = Request::post(self.api.url(&client)?, body.to_string())
             .header("content-type", "application/x-amz-json-1.1")
             .header("x-amz-target", format!("AmazonSSM.{operation}"));
-        let (status, body) = self.api.signed(&client, request, self.timeout_ms).await?;
+        // A command that may have been sent already is looked for, never sent again.
+        let (status, body) = match operation {
+            "SendCommand" => self.api.signed(&client, request, self.timeout_ms).await?,
+            _ => self.api.repeated(&client, request, self.timeout_ms).await?,
+        };
         let body: Map<String, Value> = serde_json::from_slice(&body)
             .map_err(|_| Fault::internal(format!("{operation} returned invalid JSON.")))?;
         if (200..300).contains(&status) {

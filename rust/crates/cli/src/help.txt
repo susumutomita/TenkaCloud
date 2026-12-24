@@ -50,7 +50,12 @@ Other machines:
 Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database:
   deploy --name <service>         Create or update the service in the account that CLOUDFLARE_ACCOUNT_ID and
                                   CLOUDFLARE_API_TOKEN name. --admin-domain <host> --participant-domain <host>
-                                  give it domains of the account instead of workers.dev
+                                  give it domains of the account instead of workers.dev.
+                                  --aws-account <id> --aws-region <region> also offer exercises in AWS accounts of
+                                  the competitors, who trust that account. TENKACLOUD_AWS_ACCESS_KEY_ID and
+                                  TENKACLOUD_AWS_SECRET_ACCESS_KEY are the key of its user TenkaCloud-Operator
+  aws-operator                    Print the CloudFormation template that creates this user, which may do nothing
+                                  but assume the competitors' roles
   remove --name <service> --yes   Take the service out of the account; its database stays
   build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
   create --organization <name>    Add an organization, and issue its organizer key in this terminal
@@ -58,4 +63,4 @@ Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's da
   list                            Show the organizations
 
 Codespaces automatically selects exact HTTPS forwarding origins for native public mode; keep organizer port 5174 Private. Port visibility is never changed.
-LAN, public proxy and VPN hosting never start a local Simulator. Real AWS is never used by this command.
+LAN, public proxy and VPN hosting never start a local Simulator. Only a service of cloud ever uses real AWS.

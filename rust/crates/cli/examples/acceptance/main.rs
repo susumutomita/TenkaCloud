@@ -16,6 +16,7 @@ mod event;
 mod load;
 mod local;
 mod parity;
+mod platform;
 mod terminal;
 mod workers;
 
@@ -132,7 +133,20 @@ impl Setup {
             .command(self.binary.as_os_str())
             .args(arguments)
             .output();
-        let output = output.map_err(io)?;
+        Self::text(arguments, output.map_err(io)?)
+    }
+    /// The same while this process goes on, because the command needs it.
+    async fn run_aside(
+        &self,
+        arguments: &[&OsStr],
+        environment: &[(&str, &str)],
+    ) -> Result<String> {
+        let mut command = self.command(self.binary.as_os_str());
+        command.args(arguments).envs(environment.iter().copied());
+        let output = tokio::task::spawn_blocking(move || command.output()).await;
+        Self::text(arguments, output.map_err(io)?.map_err(io)?)
+    }
+    fn text(arguments: &[&OsStr], output: std::process::Output) -> Result<String> {
         let text = String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned();
         if !output.status.success() {
             fail!("tenkacloud {arguments:?} failed: {text}");
