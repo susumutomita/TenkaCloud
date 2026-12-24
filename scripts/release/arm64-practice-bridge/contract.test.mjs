@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { proxyOptions } from "./https-proxy.mjs";
+import { defenseWrites, shellScript } from "./participant-cli.mjs";
 import { verifyRouted } from "./routed-proof.mjs";
 
 const hash = (data) => createHash("sha256").update(data).digest("hex");
@@ -50,6 +51,57 @@ test() {
   const proof = run(checks.join("\n") + "\nprintf 'TEST-ONLY-CLI-PASS\\n'\n");
   assert.equal(proof.status, 1);
   assert.equal(proof.stdout, "");
+});
+
+test("the isolated runner receives every module of the browser journey", async () => {
+  const journey = await readFile(new URL("./browser-flow.mjs", import.meta.url), "utf8");
+  const local = [...journey.matchAll(/from "\.\/([a-z-]+)\.mjs"/g)].map((match) => match[1]);
+  const copied = /cp "\$scripts"\/\{([a-z,-]+)\}\.mjs/.exec(await readFile(new URL("./browser.sh", import.meta.url), "utf8"));
+  assert.deepEqual(copied[1].split(",").sort(), ["browser-flow", ...local].sort());
+});
+
+test("CLI writes fail when S3, IAM or Lambda refuses or ignores the ordinary command", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "cold-cli-test-only-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const key = "SIMK0123456789ABCDEF";
+  await mkdir(join(root, "app"));
+  await writeFile(join(root, "app", "index.py"), "test only\n");
+  await writeFile(join(root, "zip"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+  // Answers only the calls the scripts make. FAULT names the service that misbehaves.
+  await writeFile(join(root, "aws"), `#!/bin/sh
+shift 2
+[ "$FAULT" = "$1-refused" ] && { echo NotImplemented >&2; exit 254; }
+save() { [ "$FAULT" = "$1-ignored" ] || printf '%s' "$2" >"$STATE/$1"; }
+case "$1 $2" in
+  "s3api put-public-access-block") case "$*" in *BlockPublicAcls=true*) save s3api True;; *) save s3api False;; esac;;
+  "s3api get-public-access-block") printf '%s\\tTrue\\tTrue\\tTrue\\n' "$(cat "$STATE/s3api")";;
+  "iam update-access-key") for last; do :; done; save iam "$last";;
+  "iam list-access-keys") printf 'SIMKFEDCBA9876543210\\tActive\\n${key}\\t%s\\n' "$(cat "$STATE/iam")";;
+  "lambda get-function-configuration") cat "$STATE/lambda";;
+  "lambda update-function-code") save lambda sent; echo sent;;
+  *) exit 2;;
+esac
+`, { mode: 0o700 });
+  const run = async (fault) => {
+    const state = await mkdtemp(join(root, "state-"));
+    // What the console leaves behind when the round ends.
+    await Promise.all(Object.entries({ s3api: "True", iam: "Inactive", lambda: "repaired" })
+      .map(([name, value]) => writeFile(join(state, name), value)));
+    const failed = defenseWrites(key).filter(({ marker, script }) => {
+      const body = shellScript(script, marker);
+      assert.ok(Buffer.from(body).toString("base64").length < 3600);
+      const result = spawnSync("/bin/sh", ["-c", body], {
+        cwd: root, encoding: "utf8", env: { PATH: `${root}:/usr/bin:/bin`, STATE: state, FAULT: fault },
+      });
+      assert.equal(result.status === 0, result.stdout.split("\n").includes(marker));
+      return result.status !== 0;
+    });
+    return failed.map(({ marker }) => marker);
+  };
+  assert.deepEqual(await run(""), []);
+  for (const [service, marker] of [["s3api", "S3_WRITE_OK"], ["iam", "IAM_WRITE_OK"], ["lambda", "LAMBDA_WRITE_OK"]]) {
+    for (const fault of ["refused", "ignored"]) assert.deepEqual(await run(`${service}-${fault}`), [marker]);
+  }
 });
 
 test("exact routed proof rejects wrong bytes, absent headers or non-206 range", async (t) => {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {startProxy} from "./https-proxy.mjs";
+import {cliState,defenseWrites,shellScript} from "./participant-cli.mjs";
 import {verifyRouted} from "./routed-proof.mjs";
 import {createHash} from "node:crypto";
 import {chromium} from "playwright";
@@ -62,21 +63,12 @@ try{
  const cli=async(script,marker)=>{
   await page.locator("#logsTab").click();
   await page.locator(".practice-tty-screen .xterm-helper-textarea").focus();
-  const cmd="set -eu\nexport AWS_EC2_METADATA_DISABLED=true AWS_MAX_ATTEMPTS=1 AWS_PAGER=''\n"+
-     'a() { aws --endpoint-url http://127.0.0.1:4566 "$@"; }\n'+script+"\nprintf '\\n"+marker+"\\n'\n";
-  const encoded=Buffer.from(cmd).toString("base64");
+  const encoded=Buffer.from(shellScript(script,marker)).toString("base64");
   assert.ok(encoded.length<3600);
   await page.keyboard.type("printf '%s' '"+encoded+"' | base64 -d | /bin/sh");
   await page.keyboard.press("Enter");
   await page.locator(".xterm-rows").getByText(marker,{exact:true}).waitFor({timeout:98000});
  };
- const cliState=[
-  'bucket=tc-keep-it-cold-defense-browser-retained',
-  'owner=tc-keep-it-cold-operations',
-  'ssm=/tc-keep-it-cold-defense-browser',
-  's3flags() { a s3api get-public-access-block --bucket "$bucket" --query "PublicAccessBlockConfiguration.[BlockPublicAcls,IgnorePublicAcls,BlockPublicPolicy,RestrictPublicBuckets]" --output text | tr "\\t" " "; }',
-  'keylist() { a iam list-access-keys --user-name "$owner" --query "AccessKeyMetadata[].[AccessKeyId,Status]" --output text; }',
- ].join("\n")+"\n";
  const noClear=async()=>{
   await page.locator("#fridgeTab").click();
   await page.locator("#verifyPractice").click();
@@ -183,6 +175,11 @@ try{
  assert.ok(elapsed>0&&elapsed<180,"Completed inside the three-minute game limit");
  console.log("Verified normal scored recovery within the game limit.");
  await page.locator("#viewGameBoard").click();
+ // Outside the three-minute round, so a slow host cannot fail the scored recovery.
+ for(const {marker,script} of defenseWrites(inert)){
+  log("Participant CLI with default settings, after the round ends: "+marker);
+  await cli(script,marker);
+ }
  log("Independent participant CLI: read back S3 and IAM after the round ends");
  await cli(cliState+[
    'test -e /tmp/e2e-guest-sentinel',
