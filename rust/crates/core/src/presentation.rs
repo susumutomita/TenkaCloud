@@ -3,11 +3,11 @@
 
 use std::collections::HashMap;
 
+use crate::error::Result;
+use crate::js::{Num, insert_some, trim};
+use crate::{fail, object};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tenkacloud_core::error::Result;
-use tenkacloud_core::js::{Num, insert_some, trim};
-use tenkacloud_core::{fail, object};
 
 /// Text that is present and not blank.
 pub fn text(value: Option<&Value>) -> Option<&str> {

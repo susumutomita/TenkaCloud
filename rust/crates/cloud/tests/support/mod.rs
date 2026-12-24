@@ -18,6 +18,7 @@ use tempfile::TempDir;
 use tenkacloud_catalog::{GitRevision, Revision, Snapshot};
 use tenkacloud_cloud::{
     CloudFormationEngine, ConnectParts, SimulatorHosting, SimulatorSettings, SimulatorToken,
+    external_id, stack_catalog,
 };
 use tenkacloud_core::api::{ApiRequest, ApiResponse, Query};
 use tenkacloud_core::db::SqlDatabase;
@@ -28,7 +29,7 @@ use tenkacloud_core::model::{Context, Job, SimulatorAuthority, Team};
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::store::HostStore;
 use tenkacloud_files::persistent_key;
-use tenkacloud_https::http::Transport;
+use tenkacloud_https::message::Transport;
 use tenkacloud_sqlite::LocalDatabase;
 
 use simulator::{ACCOUNT, REGION, Simulator, TOKEN};
@@ -210,8 +211,9 @@ impl Stage {
         owned: Rc<TempDir>,
     ) -> Result<Self> {
         let directory = fs::canonicalize(owned.path()).unwrap();
+        let key = || external_id(&directory, &*platform);
         let parts = ConnectParts {
-            directory: &directory,
+            external_id: &key,
             platform: platform.clone(),
             transport: Rc::clone(&simulator) as Rc<dyn Transport>,
         };
@@ -221,7 +223,10 @@ impl Stage {
             Rc::new(LocalDatabase::open(&directory.join("hosting.sqlite"))?);
         let store = Rc::new(HostStore::open(database)?);
         let teams = Rc::clone(&store);
-        let engine = hosting.engine(&[snapshot()], Rc::new(move |job| teams.team(&job.team_id)))?;
+        let engine = hosting.engine(
+            stack_catalog(&[snapshot()], hosting.features())?,
+            Rc::new(move |job| teams.team(&job.team_id)),
+        );
         let engine = Rc::new(engine);
         let mut settings = HostSettings::new(master_key);
         settings.account_connection = Some(hosting.account_connection());

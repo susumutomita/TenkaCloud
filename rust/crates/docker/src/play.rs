@@ -3,10 +3,10 @@
 use indexmap::{IndexMap, IndexSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tenkacloud_catalog::presentation::Hint;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::{Num, insert_some, iso};
 use tenkacloud_core::model::{Context, EngineResult, ScoreEvent, Verdict as Outcome};
+use tenkacloud_core::presentation::Hint;
 use tenkacloud_core::{fail, object};
 
 use crate::definition::INTRO_DRILL;

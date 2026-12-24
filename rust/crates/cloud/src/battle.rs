@@ -23,7 +23,7 @@ use tenkacloud_core::object;
 use url::Url;
 
 use crate::aws::SimulatorApi;
-use tenkacloud_https::http::{Request, within};
+use tenkacloud_https::message::{Request, within};
 
 /// A fixed service of `hello-world-battle`, as the Simulator's receipt names it.
 #[derive(Debug, PartialEq, Eq)]
@@ -340,7 +340,7 @@ async fn operator(
     body: &Value,
     limit: usize,
 ) -> Result<(u16, Option<Vec<u8>>)> {
-    within(OPERATOR_TIMEOUT_MS, async {
+    within(&*api.transport, OPERATOR_TIMEOUT_MS, async {
         let request = Request::post(api.url(path)?, body.to_string())
             .header("x-simulator-token", token)
             .header("content-type", "application/json");

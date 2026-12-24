@@ -11,7 +11,7 @@ use tenkacloud_core::error::Result;
 use tenkacloud_core::js::sha256_hex;
 use tenkacloud_core::model::{Job, JobStatus};
 use tenkacloud_core::uptime::uptime_generation;
-use tenkacloud_https::http::Response;
+use tenkacloud_https::message::Response;
 
 const ID: &str = "hello-world-battle";
 const TEAMS: [&str; 2] = ["alpha", "beta"];

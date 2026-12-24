@@ -4,7 +4,8 @@
 use serde_json::{Value, json};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::{fail, js, object};
-use tenkacloud_https::http::{Request, within};
+use tenkacloud_https::http::within;
+use tenkacloud_https::message::Request;
 
 use crate::loopback::{loopback_url, origin, send};
 

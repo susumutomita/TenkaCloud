@@ -20,10 +20,10 @@ use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
 
-use crate::battle_runtime::BattleRuntime;
-use crate::notice::Notify;
+use crate::local::battle_runtime::BattleRuntime;
+use crate::local::notice::Notify;
+use crate::local::stop::Stop;
 use crate::settings::{SimulatorSettings, SimulatorToken};
-use crate::stop::Stop;
 
 const NOT_STARTED: &str = "Managed Simulator could not start. Check the installed native Simulator executable, and the private host data directory. No existing Simulator was reused; subprocess output is withheld to protect credentials.";
 const REGION: &str = "ap-northeast-1";

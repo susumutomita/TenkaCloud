@@ -6,7 +6,8 @@ use tenkacloud_catalog::parse_json;
 use tenkacloud_core::engine::WorkbenchAction;
 use tenkacloud_core::error::{Fault, Result, WorkbenchFailure};
 use tenkacloud_core::{js, object};
-use tenkacloud_https::http::{Request, within};
+use tenkacloud_https::http::within;
+use tenkacloud_https::message::Request;
 
 use crate::loopback::{loopback_url, send};
 

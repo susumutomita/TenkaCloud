@@ -8,14 +8,17 @@ use std::collections::HashMap;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::rc::Rc;
+use std::time::Duration;
 
 use async_trait::async_trait;
+use futures_util::future::LocalBoxFuture;
 use serde_json::{Value, json};
 use support::simulator::{ACCOUNT, DEPLOY_ROLE, JOB_TAG, REGION, Simulator, TOKEN};
 use support::{START, TestPlatform, authority, fault, platform, refusal, run, snapshot};
 use tempfile::TempDir;
 use tenkacloud_cloud::{
     CloudFormationEngine, ConnectParts, SimulatorHosting, SimulatorSettings, SimulatorToken,
+    external_id, stack_catalog,
 };
 use tenkacloud_core::engine::{
     AwsAccessKind, Discovery, DisruptionDispatch, DisruptionTarget, Observation, ProbeOptions,
@@ -23,7 +26,7 @@ use tenkacloud_core::engine::{
 };
 use tenkacloud_core::error::Result;
 use tenkacloud_core::model::{AwsTarget, Job, Problem, SimulatorAuthority, Team};
-use tenkacloud_https::http::{Request, Response, Transport};
+use tenkacloud_https::message::{Request, Response, Transport};
 
 const ID: &str = "hello-world-battle";
 const NAMES: [&str; 2] = ["alpha", "beta"];
@@ -35,6 +38,9 @@ struct Fork(HashMap<u16, Rc<Simulator>>);
 impl Transport for Fork {
     async fn send(&self, request: Request) -> Result<Response> {
         self.0[&request.url.port().unwrap()].send(request).await
+    }
+    fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
+        Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))
     }
 }
 
@@ -66,8 +72,9 @@ impl Lanes {
         let directory = tempfile::tempdir().unwrap();
         fs::set_permissions(directory.path(), Permissions::from_mode(0o700)).unwrap();
         let resolved = fs::canonicalize(directory.path()).unwrap();
+        let key = || external_id(&resolved, &*platform);
         let parts = ConnectParts {
-            directory: &resolved,
+            external_id: &key,
             platform: platform.clone(),
             transport: Rc::new(Fork(ports.collect())),
         };
@@ -89,7 +96,10 @@ impl Lanes {
             let team = owned.borrow().get(&job.team_id).cloned();
             team.ok_or_else(|| tenkacloud_core::error::refuse(404, "Unknown team."))
         };
-        let engine = hosting.engine(&[snapshot()], Rc::new(team))?;
+        let engine = hosting.engine(
+            stack_catalog(&[snapshot()], hosting.features())?,
+            Rc::new(team),
+        );
         let catalog = engine.catalog();
         let problem = catalog.iter().find(|problem| problem.problem_id == ID);
         let lanes = Self {
@@ -437,9 +447,10 @@ fn explicit_connections_need_distinct_authorities_and_have_no_fallback() {
         let directory = tempfile::tempdir().unwrap();
         fs::set_permissions(directory.path(), Permissions::from_mode(0o700)).unwrap();
         let resolved = fs::canonicalize(directory.path()).unwrap();
+        let key = || external_id(&resolved, &*platform);
         let parts = ConnectParts {
-            directory: &resolved,
-            platform,
+            external_id: &key,
+            platform: platform.clone(),
             transport: Rc::new(Fork(ports.collect())),
         };
         let mut unnamed = settings();

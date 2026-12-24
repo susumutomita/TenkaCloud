@@ -22,9 +22,10 @@ use tenkacloud_files::{
 use tokio::time::timeout;
 use url::{Host, Url};
 
-use crate::notice::Notify;
+use super::sha256;
+use crate::local::notice::Notify;
 use crate::validate;
-use tenkacloud_https::http::{Request, Response, Transport};
+use tenkacloud_https::message::{Request, Response, Transport};
 
 const REPOSITORY: &str = "https://github.com/susumutomita/TenkaCloudSimulator";
 const RELEASE_API: &str = "https://api.github.com/repos/susumutomita/TenkaCloudSimulator/releases";
@@ -117,7 +118,7 @@ impl ReleaseLock {
         let valid = self.schema_version == 1
             && self.host_protocol == 1
             && version(&self.version).is_some()
-            && digests.iter().all(|digest| validate::sha256(digest));
+            && digests.iter().all(|digest| sha256(digest));
         valid.then_some(self)
     }
 
@@ -376,7 +377,7 @@ impl Installer {
         let mut checksums = serde_json::Map::new();
         for line in sums.trim_end().split('\n') {
             let entry = line.split_once("  ").filter(|(digest, name)| {
-                validate::sha256(digest) && validate::made_of(name, 1..=usize::MAX, "._-")
+                sha256(digest) && validate::made_of(name, 1..=usize::MAX, "._-")
             });
             let duplicated = entry
                 .map(|(digest, name)| checksums.insert(name.to_owned(), digest.into()).is_some());

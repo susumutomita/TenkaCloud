@@ -23,7 +23,8 @@ use serde_json::{Value, json};
 use tenkacloud_cloud::{Credentials, sign};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
-use tenkacloud_https::http::{DirectTransport, Request};
+use tenkacloud_https::http::DirectTransport;
+use tenkacloud_https::message::Request;
 use url::Url;
 
 const BATTLE: &str = "crypto-battle";

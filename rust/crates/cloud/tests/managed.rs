@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use futures_util::future::LocalBoxFuture;
 use serde_json::{Value, json};
 use support::{fault, platform, run};
 use tempfile::TempDir;
@@ -20,7 +21,7 @@ use tenkacloud_cloud::{
 };
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::platform::Platform;
-use tenkacloud_https::http::{Request, Response, Transport};
+use tenkacloud_https::message::{Request, Response, Transport};
 use tokio::time::sleep;
 
 const READY: &str = r#"printf 'AWS simulation endpoint http://127.0.0.1:43210\n'"#;
@@ -36,6 +37,9 @@ struct Offline;
 impl Transport for Offline {
     async fn send(&self, _: Request) -> Result<Response> {
         Err(Fault::internal("offline"))
+    }
+    fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
+        Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))
     }
 }
 

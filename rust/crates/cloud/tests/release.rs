@@ -13,13 +13,15 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use futures_util::future::LocalBoxFuture;
 use serde_json::{Value, json};
 use support::{fault, platform, run};
 use tempfile::TempDir;
 use tenkacloud_cloud::{Installer, Notice, Notify, ReleaseLimits};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::sha256_hex;
-use tenkacloud_https::http::{Request, Response, Transport};
+use tenkacloud_https::http::Received;
+use tenkacloud_https::message::{Request, Response, Transport};
 use tokio::sync::mpsc;
 
 const REPOSITORY: &str = "https://github.com/susumutomita/TenkaCloudSimulator";
@@ -172,6 +174,9 @@ impl Transport for GitHub {
             Some(None) => pending().await,
             None => Ok(self.published(&url)),
         }
+    }
+    fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
+        Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))
     }
 }
 
@@ -755,7 +760,7 @@ fn stalled(start: &'static [u8], error: bool) -> Response {
     } else {
         std::mem::forget(sender);
     }
-    Response::received(200, body)
+    Response::live(200, Received(body))
 }
 
 #[test]

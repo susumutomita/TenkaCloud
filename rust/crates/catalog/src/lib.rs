@@ -12,7 +12,6 @@ mod json;
 mod local;
 mod pack;
 mod permissions;
-pub mod presentation;
 mod problems;
 mod projection;
 mod report;

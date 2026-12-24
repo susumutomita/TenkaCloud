@@ -21,8 +21,8 @@ use tenkacloud_core::js::sha256_hex;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_files::{create_new, io_fault, lstat, open_read, resolve};
 
-use crate::notice::Notify;
-use crate::validate;
+use super::sha256;
+use crate::local::notice::Notify;
 
 const EMULATOR: &str = "bin/qemu-system-x86_64";
 const FIRMWARE: &str = "firmware/bios-256k.bin";
@@ -101,11 +101,8 @@ fn read_manifest(bundle: &Path) -> Result<(Vec<u8>, String)> {
     let manifest: Option<Manifest> = serde_json::from_slice(&raw).ok();
     let manifest = manifest.filter(|manifest| {
         manifest.files.len() >= 3
-            && validate::sha256(&manifest.archive_sha256)
-            && manifest
-                .files
-                .iter()
-                .all(|file| validate::sha256(&file.sha256))
+            && sha256(&manifest.archive_sha256)
+            && manifest.files.iter().all(|file| sha256(&file.sha256))
     });
     let manifest = manifest.ok_or_else(|| unusable(bundle))?;
     let (os, arch) = machine()?;
@@ -233,7 +230,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::notice::Notice;
+    use crate::local::notice::Notice;
 
     struct Clock(Cell<i64>);
 

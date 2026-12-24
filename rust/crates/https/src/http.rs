@@ -9,8 +9,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use bytes::Bytes;
+use futures_util::future::LocalBoxFuture;
 use http_body_util::{BodyExt, Full};
-use hyper::body::{Bytes, Incoming};
+use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, RootCertStore, crypto};
@@ -21,54 +23,9 @@ use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsConnector;
-use url::{Host, Url};
+use url::Host;
 
-#[derive(Debug, Clone)]
-pub struct Request {
-    pub method: &'static str,
-    pub url: Url,
-    pub headers: Vec<(String, String)>,
-    pub body: Vec<u8>,
-}
-
-impl Request {
-    pub fn get(url: Url) -> Self {
-        Self {
-            method: "GET",
-            url,
-            headers: Vec::new(),
-            body: Vec::new(),
-        }
-    }
-    pub fn post(url: Url, body: impl Into<Vec<u8>>) -> Self {
-        Self {
-            method: "POST",
-            url,
-            headers: Vec::new(),
-            body: body.into(),
-        }
-    }
-    #[must_use]
-    pub fn header(mut self, name: &str, value: impl Into<String>) -> Self {
-        self.headers.push((name.to_owned(), value.into()));
-        self
-    }
-    pub fn header_value(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    }
-}
-
-/// `host[:port]` as the URL names it; the default port is omitted.
-pub fn host_header(url: &Url) -> String {
-    let host = url.host_str().unwrap_or("");
-    match url.port() {
-        Some(port) => format!("{host}:{port}"),
-        None => host.to_owned(),
-    }
-}
+use crate::message::{Chunks, Request, Response, Transport, host_header, timed_out};
 
 /// Ends the exchange's connection as soon as its response is dropped.
 struct Connection(JoinHandle<()>);
@@ -79,102 +36,43 @@ impl Drop for Connection {
     }
 }
 
-enum Body {
-    Buffered(Option<Bytes>),
-    Live {
-        body: Incoming,
-        _connection: Connection,
-    },
-    /// Chunks from a downloading thread, which stops once this receiver is dropped.
-    Received(mpsc::Receiver<Result<Bytes>>),
+struct Live {
+    body: Incoming,
+    _connection: Connection,
 }
 
-pub struct Response {
-    pub status: u16,
-    headers: Vec<(String, String)>,
-    body: Body,
-}
-
-impl Response {
-    pub fn new(status: u16, body: impl Into<Vec<u8>>) -> Self {
-        Self {
-            status,
-            headers: Vec::new(),
-            body: Body::Buffered(Some(Bytes::from(body.into()))),
-        }
-    }
-    #[must_use]
-    pub fn header(mut self, name: &str, value: &str) -> Self {
-        self.headers.push((name.to_owned(), value.to_owned()));
-        self
-    }
-    pub fn ok(&self) -> bool {
-        (200..300).contains(&self.status)
-    }
-    pub fn header_value(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    }
-    pub async fn chunk(&mut self) -> Result<Option<Bytes>> {
-        match &mut self.body {
-            Body::Buffered(bytes) => Ok(bytes.take().filter(|bytes| !bytes.is_empty())),
-            Body::Received(chunks) => chunks.recv().await.transpose(),
-            Body::Live { body, .. } => loop {
-                match body.frame().await {
-                    None => return Ok(None),
-                    Some(Err(error)) => fail!("The response body was interrupted: {error}"),
-                    Some(Ok(frame)) => {
-                        if let Ok(data) = frame.into_data() {
-                            return Ok(Some(data));
-                        }
+#[async_trait(?Send)]
+impl Chunks for Live {
+    async fn next(&mut self) -> Result<Option<Bytes>> {
+        loop {
+            match self.body.frame().await {
+                None => return Ok(None),
+                Some(Err(error)) => fail!("The response body was interrupted: {error}"),
+                Some(Ok(frame)) => {
+                    if let Ok(data) = frame.into_data() {
+                        return Ok(Some(data));
                     }
                 }
-            },
-        }
-    }
-    /// A body received while its chunks are sent; a sent error interrupts it.
-    pub fn received(status: u16, body: mpsc::Receiver<Result<Bytes>>) -> Self {
-        Self {
-            status,
-            headers: Vec::new(),
-            body: Body::Received(body),
-        }
-    }
-    /// The whole body, or `None` once it exceeds `limit` bytes.
-    pub async fn read_within(mut self, limit: usize) -> Result<Option<Vec<u8>>> {
-        let mut result = Vec::new();
-        while let Some(chunk) = self.chunk().await? {
-            if result.len() + chunk.len() > limit {
-                return Ok(None);
             }
-            result.extend_from_slice(&chunk);
         }
-        Ok(Some(result))
-    }
-    pub async fn read(self, limit: usize) -> Result<Vec<u8>> {
-        match self.read_within(limit).await? {
-            Some(body) => Ok(body),
-            None => fail!("The response exceeded its size limit."),
-        }
-    }
-    pub async fn json(self, limit: usize) -> Result<serde_json::Value> {
-        Ok(serde_json::from_slice(&self.read(limit).await?)?)
     }
 }
 
-/// The seam between a protocol client and the network.
+/// Chunks from a downloading thread, which stops once this receiver is dropped.
+pub struct Received(pub mpsc::Receiver<Result<Bytes>>);
+
 #[async_trait(?Send)]
-pub trait Transport {
-    async fn send(&self, request: Request) -> Result<Response>;
+impl Chunks for Received {
+    async fn next(&mut self) -> Result<Option<Bytes>> {
+        self.0.recv().await.transpose()
+    }
 }
 
 /// Bounds a whole exchange, its response body included.
 pub async fn within<T>(milliseconds: u64, exchange: impl Future<Output = Result<T>>) -> Result<T> {
     tokio::time::timeout(Duration::from_millis(milliseconds), exchange)
         .await
-        .unwrap_or_else(|_| Err(Fault::internal("The request timed out.")))
+        .unwrap_or_else(|_| Err(timed_out()))
 }
 
 pub struct DirectTransport {
@@ -253,6 +151,9 @@ impl Transport for DirectTransport {
         .map_err(unreachable)?;
         self.exchange(stream, request).await
     }
+    fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
+        Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))
+    }
 }
 
 /// HTTPS downloads through the user's proxy. Redirects are returned, never followed.
@@ -262,7 +163,14 @@ pub struct ProxiedTransport;
 const ABANDONED: Duration = Duration::from_secs(180);
 const CHUNK: usize = 64 * 1024;
 
-fn download(request: &Request, head: oneshot::Sender<Result<Response>>) {
+/// The start of an answer, and where the rest of it arrives.
+struct Head {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: mpsc::Receiver<Result<Bytes>>,
+}
+
+fn download(request: &Request, head: oneshot::Sender<Result<Head>>) {
     let failed = |error: &ureq::Error| Fault::internal(format!("Unable to connect: {error}"));
     let respond = || {
         let config = crate::config()?
@@ -285,12 +193,14 @@ fn download(request: &Request, head: oneshot::Sender<Result<Response>>) {
         }
     };
     let (chunks, body) = mpsc::channel(4);
-    let mut answer = Response::received(response.status().as_u16(), body);
-    for (name, value) in response.headers() {
-        if let Ok(value) = value.to_str() {
-            answer = answer.header(name.as_str(), value);
-        }
-    }
+    let headers = response.headers().iter();
+    let headers = headers
+        .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())));
+    let answer = Head {
+        status: response.status().as_u16(),
+        headers: headers.collect(),
+        body,
+    };
     if head.send(Ok(answer)).is_err() {
         return;
     }
@@ -320,9 +230,16 @@ impl Transport for ProxiedTransport {
         let (head, answered) = oneshot::channel();
         // A thread of its own: the process may exit while a stalled server still holds it.
         std::thread::spawn(move || download(&request, head));
-        answered
-            .await
-            .unwrap_or_else(|_| Err(Fault::internal("The download stopped unexpectedly.")))
+        let Ok(head) = answered.await else {
+            fail!("The download stopped unexpectedly.")
+        };
+        let head = head?;
+        let answer = Response::live(head.status, Received(head.body));
+        let headers = head.headers.iter();
+        Ok(headers.fold(answer, |answer, (name, value)| answer.header(name, value)))
+    }
+    fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
+        Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))
     }
 }
 
@@ -355,28 +272,23 @@ where
         .body(Full::new(Bytes::from(request.body)))
         .map_err(|_| Fault::internal("The request has an invalid header or URL."))?;
     let response = sender.send_request(outgoing).await.map_err(failed)?;
-    let headers = response
-        .headers()
-        .iter()
-        .map(|(name, value)| {
-            let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
-            (name.as_str().to_owned(), value)
-        })
-        .collect();
-    Ok(Response {
-        status: response.status().as_u16(),
-        headers,
-        body: Body::Live {
-            body: response.into_body(),
-            _connection: driver,
-        },
-    })
+    let (head, body) = response.into_parts();
+    let body = Live {
+        body,
+        _connection: driver,
+    };
+    let mut answer = Response::live(head.status.as_u16(), body);
+    for (name, value) in &head.headers {
+        answer = answer.header(name.as_str(), &String::from_utf8_lossy(value.as_bytes()));
+    }
+    Ok(answer)
 }
 
 #[cfg(test)]
 mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+    use url::Url;
 
     use super::*;
 

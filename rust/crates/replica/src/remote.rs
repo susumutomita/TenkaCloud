@@ -1,0 +1,84 @@
+//! What the shared database holds, and the one kind of access this crate needs to it.
+
+use async_trait::async_trait;
+use tenkacloud_core::db::{Row, SqlValue};
+use tenkacloud_core::error::{Fault, Result, refuse_as};
+use tenkacloud_core::params;
+
+/// Every organization's rows, in the shape of the host's tables: `body` is the JSON array of the
+/// columns of the row `id` in the table `name`, or NULL once that row was deleted.
+pub const SCHEMA: [&str; 3] = [
+    "CREATE TABLE IF NOT EXISTS tenkacloud_organizations(
+       id TEXT PRIMARY KEY, schema INTEGER NOT NULL,
+       generation INTEGER NOT NULL, writer TEXT NOT NULL
+     ) STRICT",
+    "CREATE TABLE IF NOT EXISTS tenkacloud_rows(
+       organization TEXT NOT NULL REFERENCES tenkacloud_organizations(id),
+       name TEXT NOT NULL, id INTEGER NOT NULL, generation INTEGER NOT NULL, body TEXT,
+       PRIMARY KEY(organization, name, id)
+     ) STRICT, WITHOUT ROWID",
+    "CREATE INDEX IF NOT EXISTS tenkacloud_rows_generation
+       ON tenkacloud_rows(organization, generation)",
+];
+
+/// The version of the host tables whose rows this host reads and writes.
+pub(crate) const HOST_SCHEMA: i64 = 5;
+
+pub struct Statement {
+    pub sql: String,
+    pub values: Vec<SqlValue>,
+}
+
+impl Statement {
+    pub fn new(sql: impl Into<String>, values: &[SqlValue]) -> Self {
+        Self {
+            sql: sql.into(),
+            values: values.to_vec(),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum RemoteFault {
+    /// The database refused the batch. Nothing of it was kept.
+    Refused(String),
+    /// No answer: the batch may or may not have been kept.
+    Unknown(String),
+}
+
+impl From<RemoteFault> for Fault {
+    fn from(fault: RemoteFault) -> Self {
+        match fault {
+            RemoteFault::Refused(reason) => {
+                Self::internal(format!("The database refused: {reason}"))
+            }
+            // The reason can name the database; it belongs in the log of the caller only.
+            RemoteFault::Unknown(_) => refuse_as(
+                503,
+                "The database did not answer. Retry.",
+                "database_unavailable",
+            ),
+        }
+    }
+}
+
+#[async_trait(?Send)]
+pub trait Remote {
+    /// Runs every statement in one transaction and answers with the rows of each.
+    async fn batch(&self, statements: Vec<Statement>) -> Result<Vec<Vec<Row>>, RemoteFault>;
+}
+
+/// Adds an organization without rows; an existing one stays as it is.
+pub async fn create_organization(remote: &dyn Remote, id: &str) -> Result<()> {
+    let mut statements: Vec<Statement> = SCHEMA
+        .iter()
+        .map(|table| Statement::new(*table, &[]))
+        .collect();
+    statements.push(Statement::new(
+        "INSERT INTO tenkacloud_organizations(id,schema,generation,writer) VALUES(?,?,0,'')
+         ON CONFLICT(id) DO NOTHING",
+        params![id, HOST_SCHEMA],
+    ));
+    remote.batch(statements).await?;
+    Ok(())
+}

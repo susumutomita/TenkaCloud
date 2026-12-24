@@ -11,7 +11,7 @@ use tenkacloud_core::js::parse_date;
 use crate::aws::SimulatorApi;
 use crate::sigv4::{Credentials, sign};
 use crate::validate::{self, made_of};
-use tenkacloud_https::http::{Request, within};
+use tenkacloud_https::message::{Request, within};
 
 const TIMEOUT_MS: u64 = 4000;
 const HANDOFF_LIFETIME_MS: i64 = 120_000;
@@ -60,7 +60,7 @@ fn native_services(value: Option<&Value>) -> Vec<String> {
 
 impl Capabilities {
     pub async fn read(api: &SimulatorApi, operator_token: &str) -> Result<Self> {
-        let document = within(TIMEOUT_MS, async {
+        let document = within(&*api.transport, TIMEOUT_MS, async {
             let request = Request::get(api.url("/_simulator/v1/capabilities")?)
                 .header("x-simulator-token", operator_token);
             let response = api.send(request).await?;
@@ -161,7 +161,7 @@ impl ConsoleIssuer {
             .header("content-type", "application/json");
         let request = sign(request, credentials, region, "sts", self.api.platform.now())?;
         assert_current()?;
-        let issued = within(TIMEOUT_MS, async {
+        let issued = within(&*self.api.transport, TIMEOUT_MS, async {
             let response = self.api.send(request).await?;
             if !response.ok() {
                 fail!("Simulator handoff request failed.");

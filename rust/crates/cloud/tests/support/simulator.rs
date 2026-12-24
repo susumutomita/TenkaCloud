@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::future::LocalBoxFuture;
@@ -11,7 +12,7 @@ use serde_json::{Value, json};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::iso;
 use tenkacloud_core::platform::Platform;
-use tenkacloud_https::http::{Request, Response, Transport};
+use tenkacloud_https::message::{Request, Response, Transport};
 
 pub const OPERATOR: &str = "999999999999";
 pub const ACCOUNT: &str = "000000000000";
@@ -583,5 +584,8 @@ impl Transport for Simulator {
             return answered;
         }
         self.serve(&call)
+    }
+    fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
+        Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))
     }
 }

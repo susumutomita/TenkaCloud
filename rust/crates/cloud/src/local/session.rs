@@ -8,12 +8,12 @@ use tenkacloud_core::fail;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_files::lstat;
 
-use crate::battle_runtime::not_found;
-use crate::managed::{Launch, ManagedSimulator, back_up_state};
-use crate::notice::Notify;
-use crate::release::Installer;
+use crate::local::battle_runtime::not_found;
+use crate::local::managed::{Launch, ManagedSimulator, back_up_state};
+use crate::local::notice::Notify;
+use crate::local::release::Installer;
+use crate::local::stop::Stop;
 use crate::settings::SimulatorSettings;
-use crate::stop::Stop;
 
 const BUNDLE_BUILD: &str = "python3 test/battle/image/build_bundle.py --out <path> in TenkaCloudSimulator (needs Go 1.26.11 and QEMU)";
 

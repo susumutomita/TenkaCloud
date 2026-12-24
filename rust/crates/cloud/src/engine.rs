@@ -5,7 +5,6 @@ use std::rc::Rc;
 use async_trait::async_trait;
 use futures_util::future::join_all;
 use serde_json::{Map, Value, json};
-use tenkacloud_catalog::Snapshot;
 use tenkacloud_core::bail;
 use tenkacloud_core::cloud::{StackUnit, retired_aws_runtime};
 use tenkacloud_core::engine::{
@@ -28,7 +27,7 @@ use crate::aws::{CloudFormation, CredentialsProvider, Guard, NewStack, Stack};
 use crate::battle::SimulatorBattle;
 use crate::bootstrap::SIMULATOR_ACCOUNT;
 use crate::connection::{Connection, SimulatorHosting, select};
-use crate::definition::{Scoring, StackDefinition, is_battle, stack_catalog, supported};
+use crate::definition::{Features, Scoring, StackDefinition, is_battle, supported};
 use crate::disruption::{RoutedDisruptions, SsmDisruptions};
 use crate::logs::{Cursor, LogView, page};
 use crate::participant::Access;
@@ -289,16 +288,19 @@ pub struct CloudFormationEngine {
 }
 
 impl SimulatorHosting {
-    /// Offers the reviewed problems of the selected catalogs that the first connection can run.
-    pub fn engine(&self, catalogs: &[Snapshot], team: TeamOf) -> Result<CloudFormationEngine> {
+    /// What the first connection can run. New events choose from the problems it supports.
+    pub fn features(&self) -> &Features {
+        &self.connections[0].features
+    }
+
+    /// Offers those of the reviewed `problems` that the first connection can run.
+    pub fn engine(&self, mut problems: Vec<Problem>, team: TeamOf) -> CloudFormationEngine {
+        problems.retain(|problem| supported(&problem.problem_id, self.features()));
         let connections = self.connections.clone();
-        let Some(first) = connections.first() else {
-            return Err(authority_unavailable());
-        };
-        Ok(CloudFormationEngine {
-            problems: Rc::new(stack_catalog(catalogs, &first.features)?),
+        CloudFormationEngine {
+            problems: Rc::new(problems),
             routes: Rc::new(Routes { connections, team }),
-        })
+        }
     }
 }
 

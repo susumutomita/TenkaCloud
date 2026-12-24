@@ -25,6 +25,7 @@ pub mod organizer;
 pub mod participant;
 pub mod platform;
 pub mod ports;
+pub mod presentation;
 pub mod progression;
 pub mod recovery;
 pub mod score;

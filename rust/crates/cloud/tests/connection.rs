@@ -11,9 +11,9 @@ use std::rc::Rc;
 use support::simulator::{ACCOUNT, OPERATOR, REGION, Simulator, TOKEN, failure};
 use support::{Stage, TestPlatform, fault, platform, run, settings};
 use tempfile::TempDir;
-use tenkacloud_cloud::{ConnectParts, SimulatorHosting};
+use tenkacloud_cloud::{ConnectParts, SimulatorHosting, external_id};
 use tenkacloud_core::error::Result;
-use tenkacloud_https::http::{Response, Transport};
+use tenkacloud_https::message::{Response, Transport};
 
 struct Installation {
     platform: Rc<TestPlatform>,
@@ -38,8 +38,9 @@ impl Installation {
         Self::new(Simulator::new(platform.clone()), platform)
     }
     async fn connect(&self) -> Result<SimulatorHosting> {
+        let key = || external_id(&self.path, &*self.platform);
         let parts = ConnectParts {
-            directory: &self.path,
+            external_id: &key,
             platform: self.platform.clone(),
             transport: Rc::clone(&self.simulator) as Rc<dyn Transport>,
         };

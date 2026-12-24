@@ -63,6 +63,10 @@ jobs:
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked
           cargo test --workspace --locked
+      # The rules and the Simulator client also run on Workers, without files, processes or sockets.
+      - name: Check what runs on Workers
+        working-directory: rust
+        run: cargo clippy --target wasm32-unknown-unknown --package tenkacloud-cloud --package tenkacloud-replica --locked
 
   # The single executable that operators run, with its interfaces and the offline fixture catalog.
   # The acceptance command holds a competition on it: no Git, Node, Bun or Rust is used by the host.

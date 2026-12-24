@@ -14,7 +14,7 @@ use tenkacloud_core::platform::Platform;
 use url::{Url, form_urlencoded};
 
 use crate::sigv4::{Credentials, sign};
-use tenkacloud_https::http::{Request, Response, Transport, within};
+use tenkacloud_https::message::{Request, Response, Transport, within};
 
 const RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
 /// The Simulator answers a stack mutation when it has finished, within its own five-minute budget.
@@ -52,7 +52,7 @@ type AwsResult<T> = std::result::Result<T, AwsError>;
 #[derive(Clone)]
 pub struct SimulatorApi {
     origin: String,
-    transport: Rc<dyn Transport>,
+    pub transport: Rc<dyn Transport>,
     pub platform: Rc<dyn Platform>,
 }
 
@@ -118,7 +118,7 @@ impl SimulatorApi {
             client.service,
             now,
         )?;
-        within(timeout, async {
+        within(&*self.transport, timeout, async {
             let response = self.send(request).await?;
             Ok((response.status, response.read(RESPONSE_LIMIT).await?))
         })

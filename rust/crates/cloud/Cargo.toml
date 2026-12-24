@@ -14,19 +14,21 @@ async-trait.workspace = true
 base64.workspace = true
 futures-util.workspace = true
 hmac.workspace = true
-regex.workspace = true
 roxmltree = "0.20"
-rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-tenkacloud-catalog.workspace = true
 tenkacloud-core.workspace = true
-tenkacloud-files.workspace = true
 tenkacloud-https.workspace = true
+url.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+regex.workspace = true
+rustix.workspace = true
+tenkacloud-catalog.workspace = true
+tenkacloud-files.workspace = true
 tenkacloud-sqlite.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
-url.workspace = true
 
 [dev-dependencies]
 getrandom.workspace = true

@@ -47,13 +47,6 @@ pub(crate) fn operator_token(value: &str) -> bool {
     made_of(value, 32..=256, "_-")
 }
 
-pub(crate) fn sha256(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

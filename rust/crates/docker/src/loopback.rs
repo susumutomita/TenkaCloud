@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
-use tenkacloud_https::http::{DirectTransport, Request, Response, Transport};
+use tenkacloud_https::http::DirectTransport;
+use tenkacloud_https::message::{Request, Response, Transport};
 use url::Url;
 
 /// An HTTP(S) URL on a loopback host.

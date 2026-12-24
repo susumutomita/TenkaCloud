@@ -1,9 +1,12 @@
-//! Local persistence adapter only. Cloud requests must use external durable repositories.
+//! SQLite for the rules: a file is the local host's durable state, a database in memory only a copy
+//! of a cloud host's.
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
-use rusqlite::types::{ToSqlOutput, Value, ValueRef};
+use rusqlite::types::{Assign, ValueRef};
 use rusqlite::{Connection, OpenFlags};
 use tenkacloud_core::db::{Row, SqlDatabase, SqlValue};
 use tenkacloud_core::error::{Fault, Result};
@@ -12,15 +15,30 @@ pub struct LocalDatabase {
     connection: RefCell<Option<Connection>>,
 }
 
+/// The rows a database wrote since they were last taken: their table and rowid, in order. SQLite
+/// does not report what `REPLACE` or a `DELETE` without `WHERE` removes.
+#[derive(Clone, Default)]
+pub struct Touched(Arc<Mutex<BTreeSet<(String, i64)>>>);
+
+impl Touched {
+    pub fn take(&self) -> BTreeSet<(String, i64)> {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+    fn add(&self, table: &str, rowid: i64) {
+        let mut rows = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        rows.insert((table.to_owned(), rowid));
+    }
+}
+
 struct Parameter<'a>(&'a SqlValue);
 
 impl rusqlite::ToSql for Parameter<'_> {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(match self.0 {
-            SqlValue::Null => ToSqlOutput::Owned(Value::Null),
-            SqlValue::Integer(value) => ToSqlOutput::Owned(Value::Integer(*value)),
-            SqlValue::Text(value) => ToSqlOutput::Borrowed(ValueRef::Text(value.as_bytes())),
-        })
+    fn to_sql(&self, target: Assign<'_>) -> rusqlite::Result<()> {
+        match self.0 {
+            SqlValue::Null => target.assign_null(),
+            SqlValue::Integer(value) => target.assign_int(*value),
+            SqlValue::Text(value) => target.assign_transient_text(value),
+        }
     }
 }
 
@@ -39,6 +57,19 @@ impl LocalDatabase {
     }
     pub fn memory() -> Result<Self> {
         Self::adopt(Connection::open_in_memory())
+    }
+    /// Reports every row written from now on.
+    pub fn watch(&self) -> Result<Touched> {
+        let touched = Touched::default();
+        let seen = touched.clone();
+        let mut connection = self.connection.borrow_mut();
+        let connection = connection
+            .as_mut()
+            .ok_or_else(|| Fault::internal("SQLite: database is closed"))?;
+        let hook = move |_, _: &str, table: &str, rowid| seen.add(table, rowid);
+        let hooked = connection.update_hook(Some(hook));
+        hooked.map_err(|error| fault(&error))?;
+        Ok(touched)
     }
     fn adopt(connection: rusqlite::Result<Connection>) -> Result<Self> {
         let connection = connection.map_err(|error| fault(&error))?;

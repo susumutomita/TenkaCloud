@@ -7,11 +7,11 @@ use tenkacloud_battle::{BundleLoader, coordination_catalog};
 use tenkacloud_catalog::{CatalogStore, import_catalog};
 use tenkacloud_cloud::{
     ConnectParts, Installer, Notice, Notify, PublicProbe, Session, SimulatorHosting,
-    SimulatorSettings, Stop, load_connections,
+    SimulatorSettings, Stop, TeamOf, external_id, load_connections, stack_catalog,
 };
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::engine::RuntimeEngine;
-use tenkacloud_core::error::Result;
+use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::model::{Job, Problem};
 use tenkacloud_core::platform::Platform;
@@ -138,8 +138,9 @@ impl Application<'_> {
         &self,
         connections: &[SimulatorSettings],
     ) -> Result<Option<SimulatorHosting>> {
+        let key = || external_id(&self.options.data_directory, &*self.platform);
         let parts = ConnectParts {
-            directory: &self.options.data_directory,
+            external_id: &key,
             platform: Rc::clone(&self.platform),
             transport: Rc::new(DirectTransport::new()),
         };
@@ -211,7 +212,9 @@ impl Application<'_> {
         let teams = Rc::clone(store);
         let cloud = simulators
             .map(|simulators| {
-                simulators.engine(&catalogs, Rc::new(move |job| teams.team(&job.team_id)))
+                let problems = stack_catalog(&catalogs, simulators.features())?;
+                let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
+                Ok::<_, Fault>(simulators.engine(problems, team))
             })
             .transpose()?;
         let submissions = match &self.options.submission_catalog {

@@ -1,20 +1,13 @@
 //! A connected Simulator: the identity competitor accounts trust, and what it can run.
 
-use std::path::Path;
 use std::rc::Rc;
 
 use async_trait::async_trait;
-use tenkacloud_core::db::{SqlDatabase, text};
 use tenkacloud_core::engine::{AccountConnection, AuthorityDescriptor, SimulatorDescriptor};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
-use tenkacloud_core::model::{
-    DefinitionKind, Job, SimulatorAuthority, authority_unavailable, checked_authority,
-    definition_kind,
-};
+use tenkacloud_core::model::{SimulatorAuthority, authority_unavailable, checked_authority};
 use tenkacloud_core::platform::Platform;
-use tenkacloud_files::{has_database_state, lstat, persistent_key, private_directory};
-use tenkacloud_sqlite::LocalDatabase;
 
 use crate::aws::{AssumeRole, CloudFormation, OperatorSts, SimulatorApi};
 use crate::battle::SimulatorBattle;
@@ -26,51 +19,9 @@ use crate::definition::Features;
 use crate::disruption::SsmDisruptions;
 use crate::settings::SimulatorSettings;
 use crate::sigv4::Credentials;
-use tenkacloud_https::http::Transport;
+use tenkacloud_https::message::Transport;
 
 const SESSION_SECONDS: u32 = 900;
-
-/// No marker records that a Simulator was ever connected; only retained AWS records prove it.
-fn has_aws_state(database: &dyn SqlDatabase) -> Result<bool> {
-    let table = |name: &str| {
-        let sql = format!("SELECT 1 FROM sqlite_master WHERE type='table' AND name='{name}'");
-        Ok::<_, Fault>(!database.query(&sql, &[])?.is_empty())
-    };
-    let account = "SELECT 1 FROM host_accounts LIMIT 1";
-    if table("host_accounts")? && !database.query(account, &[])?.is_empty() {
-        return Ok(true);
-    }
-    if !table("host_jobs")? {
-        return Ok(false);
-    }
-    for row in database.query("SELECT body FROM host_jobs", &[])? {
-        let job: Job = serde_json::from_str(text(&row, 0)?)?;
-        if definition_kind(&job.definition)? == DefinitionKind::Cloudformation {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// The ExternalId every competitor role of this installation requires. Existing AWS records whose
-/// key is missing mean a partial restore, which a new key would only hide.
-fn external_id(directory: &Path, platform: &dyn Platform) -> Result<String> {
-    let directory = private_directory(directory)?;
-    let database = directory.join("hosting.sqlite");
-    let existing = has_database_state(&database)?;
-    if existing {
-        persistent_key(&directory.join("host-key"), platform, false)?;
-    }
-    let path = directory.join("competitor-external-id");
-    let mut allow_create = !existing;
-    if existing && lstat(&path)?.is_none() {
-        let database = LocalDatabase::open_read_only(&database)?;
-        let retained = has_aws_state(&database);
-        database.close()?;
-        allow_create = !retained?;
-    }
-    persistent_key(&path, platform, allow_create)
-}
 
 fn role_arn(role: &str) -> String {
     format!("arn:aws:iam::{SIMULATOR_ACCOUNT}:role/{role}")
@@ -89,12 +40,12 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
-    async fn open(
-        settings: &SimulatorSettings,
-        directory: &Path,
-        platform: &Rc<dyn Platform>,
-        transport: &Rc<dyn Transport>,
-    ) -> Result<Rc<Self>> {
+    async fn open(settings: &SimulatorSettings, parts: &ConnectParts<'_>) -> Result<Rc<Self>> {
+        let ConnectParts {
+            platform,
+            transport,
+            ..
+        } = parts;
         settings.warn_exposed_token(&**platform);
         let token = settings.token.read()?;
         let api = SimulatorApi::new(
@@ -105,7 +56,7 @@ impl Connection {
         let capabilities = Capabilities::read(&api, &token).await?;
         // Only a Simulator started with a configured Battle VM runtime reports this.
         let battle = SimulatorBattle::connect(&api, &token).await?;
-        let external_id = external_id(directory, &**platform)?;
+        let external_id = (parts.external_id)()?;
         let sts = OperatorSts {
             api,
             region: settings.region.clone(),
@@ -265,16 +216,16 @@ pub struct SimulatorHosting {
 
 /// What a connection needs from the host that opens it.
 pub struct ConnectParts<'a> {
-    /// The host's private data directory, holding its keys and database.
-    pub directory: &'a Path,
+    /// The ExternalId every competitor role of this installation requires. Asked only once the
+    /// connection answers.
+    pub external_id: &'a dyn Fn() -> Result<String>,
     pub platform: Rc<dyn Platform>,
     pub transport: Rc<dyn Transport>,
 }
 
 impl SimulatorHosting {
     pub async fn connect(settings: &SimulatorSettings, parts: &ConnectParts<'_>) -> Result<Self> {
-        let connection =
-            Connection::open(settings, parts.directory, &parts.platform, &parts.transport).await?;
+        let connection = Connection::open(settings, parts).await?;
         Ok(Self {
             account: Rc::clone(&connection) as Rc<dyn AccountConnection>,
             connections: vec![connection],
@@ -299,10 +250,8 @@ impl SimulatorHosting {
         }
         let mut connections = Vec::new();
         for entry in settings {
-            let opened =
-                Connection::open(entry, parts.directory, &parts.platform, &parts.transport);
             // The cause can quote private configuration.
-            connections.push(opened.await.map_err(|_| {
+            connections.push(Connection::open(entry, parts).await.map_err(|_| {
                 Fault::internal(
                     "Could not connect the explicitly configured Simulator authority. Check its private configuration; no fallback was attempted.",
                 )
