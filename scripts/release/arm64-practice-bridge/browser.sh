@@ -79,7 +79,7 @@ JS
   # No downloaded or staged file supplies executable Pages function code.
   git --no-replace-objects archive HEAD -- functions examples/keep-it-cold/practice wrangler.toml |
     tar --extract --file - --directory "$work/worker" --no-same-owner --no-same-permissions
-  cp "$scripts"/{browser-flow,https-proxy,routed-proof}.mjs "$tools/"
+  cp "$scripts"/{browser-flow,https-proxy,participant-cli,routed-proof}.mjs "$tools/"
   exit 0
 fi
 
