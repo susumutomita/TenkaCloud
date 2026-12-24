@@ -1,4 +1,4 @@
-import { SOURCES } from "./sources.js?v=0d74c17a86";
+import { SOURCES } from "./sources.js?v=aac25d202e";
 
 // 第1話「最初の3時間」。ここに出る取引所・アドレス・取引・コントラクト・ドメインは
 // すべて架空です。アドレスには、実在の形式では使えない「FAKE」とハイフンを入れています。

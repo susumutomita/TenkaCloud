@@ -1,6 +1,6 @@
-import { fill } from "./copy.js?v=0d74c17a86";
-import { box, button, element, externalLink } from "./dom.js?v=0d74c17a86";
-import { graphOf, outgoing, planCost } from "./engine.js?v=0d74c17a86";
+import { fill } from "./copy.js?v=aac25d202e";
+import { box, button, element, externalLink } from "./dom.js?v=aac25d202e";
+import { graphOf, outgoing, planCost } from "./engine.js?v=aac25d202e";
 
 // 描き直したあとも同じ欄にフォーカスを戻せるように、id は中身から決める。
 const fieldId = ({ phase }, part, key) => `answer-${phase}-${part.id}-${key}`;
@@ -69,7 +69,12 @@ function trailForm(part, hops, context) {
         part.clues.map((clue) => ({ id: clue.id, text: clue.label[lang] })),
         hop.clue,
         { label: copy.trailClue, choose: copy.choose, disabled },
-        (clue) => change(hops.map((entry, at) => (at === index ? { ...entry, clue } : entry))),
+        // 描き直さないと、次の操作が選ぶ前の経路を元に保存し、選んだ手がかりが消える。
+        (clue) =>
+          change(
+            hops.map((entry, at) => (at === index ? { ...entry, clue } : entry)),
+            clueId(index),
+          ),
       ),
     );
     list.append(item);

@@ -1,6 +1,6 @@
-import { ANSWER_FORMS, graphActions, graphMarks } from "./answers.js?v=0d74c17a86";
-import { COPY, chooseLanguage, fill } from "./copy.js?v=0d74c17a86";
-import { box, button, element, link, paragraphs, sourceList } from "./dom.js?v=0d74c17a86";
+import { ANSWER_FORMS, graphActions, graphMarks } from "./answers.js?v=aac25d202e";
+import { COPY, chooseLanguage, fill } from "./copy.js?v=aac25d202e";
+import { box, button, element, link, paragraphs, sourceList } from "./dom.js?v=aac25d202e";
 import {
   answerOf,
   conceptStatus,
@@ -14,10 +14,10 @@ import {
   statusOf,
   submit,
   takeHint,
-} from "./engine.js?v=0d74c17a86";
-import { EVIDENCE_VIEWS } from "./evidence.js?v=0d74c17a86";
-import { graphView } from "./graph.js?v=0d74c17a86";
-import { knowledgeMap } from "./knowledge-map.js?v=0d74c17a86";
+} from "./engine.js?v=aac25d202e";
+import { EVIDENCE_VIEWS } from "./evidence.js?v=aac25d202e";
+import { graphView } from "./graph.js?v=aac25d202e";
+import { knowledgeMap } from "./knowledge-map.js?v=aac25d202e";
 
 const PORTRAIT = "(max-width: 720px)";
 

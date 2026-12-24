@@ -96,6 +96,8 @@ function type(selector: string, value: string, event: "input" | "change") {
   field.dispatchEvent(new dom.window.Event(event, { bubbles: true }));
 }
 
+const referenceTrail = (part: Part) => referenceValue(part) as { node: string; clue: string }[];
+
 function fillPart(phase: string, part: Part) {
   const field = (key: string) => `[id="answer-${phase}-${part.id}-${key}"]`;
   const value = referenceValue(part);
@@ -103,7 +105,7 @@ function fillPart(phase: string, part: Part) {
     case "trail":
       click(`#tab-${part.view}`);
       click(`#node-${part.view}-${part.start}`);
-      (value as { node: string; clue: string }[]).forEach((hop, index) => {
+      referenceTrail(part).forEach((hop, index) => {
         click(`#node-${part.view}-${hop.node}`);
         click(".node-detail .is-add");
         type(field(`clue-${String(index)}`), hop.clue, "change");
@@ -165,6 +167,40 @@ describe("trace lab screen", () => {
     expect(heading()).toBe(COPY[lang].ending);
     expect(document.querySelectorAll(".concept.is-now")).toHaveLength(0);
     expect(document.querySelectorAll(".step.is-done")).toHaveLength(episode.checkpoints.length);
+  });
+
+  test("keeps every clue on a trail when they are chosen one after another", () => {
+    const at = first.checkpoints.findIndex(({ check }) =>
+      check.parts.some((part) => part.type === "trail" && referenceTrail(part).length > 1),
+    );
+    const checkpoint = first.checkpoints[at];
+    const trail = checkpoint?.check.parts.find((part) => part.type === "trail");
+    if (!checkpoint || !trail) throw new Error("No checkpoint asks for a trail of several hops");
+    const storage = memoryStorage();
+    open(storage, "?lang=ja&episode=s1e01");
+    click(".row .primary");
+    for (const earlier of first.checkpoints.slice(0, at)) {
+      solve(earlier);
+      click("#next");
+    }
+    const hops = referenceTrail(trail);
+    click(`#tab-${trail.view}`);
+    click(`#node-${trail.view}-${trail.start}`);
+    for (const hop of hops) {
+      click(`#node-${trail.view}-${hop.node}`);
+      click(".node-detail .is-add");
+    }
+    const clue = (index: number) => `[id="answer-check-${trail.id}-clue-${String(index)}"]`;
+    // 途中でグラフを押さず、選択欄だけを続けて選ぶ。
+    hops.forEach((hop, index) => {
+      type(clue(index), hop.clue, "change");
+    });
+    expect(document.activeElement?.id).toBe(find(clue(hops.length - 1)).id);
+    // 画面の選択欄は選んだままに見えるので、保存された内容を読み込み直して比べる。
+    open(storage, "?lang=ja&episode=s1e01");
+    expect(hops.map((_, index) => find<HTMLSelectElement>(clue(index)).value)).toEqual(
+      hops.map((hop) => hop.clue),
+    );
   });
 
   test("keeps the draft, hints and place across a reload, and erases them on request", () => {
