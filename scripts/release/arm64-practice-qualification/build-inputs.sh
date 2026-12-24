@@ -9,6 +9,8 @@ readonly workspace base
 [[ $(uname -s) == Linux && ! -e $base ]]
 for checkout in product simulator; do
   [[ -z $(git -C "$workspace/$checkout" status --porcelain) ]]
+  # Go names the main module after the nearest tag, so tags change the binary.
+  [[ -z $(git -C "$workspace/$checkout" tag) ]]
 done
 mkdir -p "$base/input" "$base/vendor"
 

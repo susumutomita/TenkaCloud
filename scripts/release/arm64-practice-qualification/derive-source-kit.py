@@ -1,14 +1,17 @@
 """Derive the source measurement kit for the qualified commits from the reviewed one.
 
-The reviewed kit stays unchanged at its own commit. Everything that differs for
-this candidate is in source-kit-changes.json, and nothing else is changed.
+The reviewed kit stays unchanged at its own commit. What differs for this
+candidate is in source-kit-changes.json, plus the runtime payload manifest that
+the caller expects. Nothing else is changed.
 """
 
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
-import sys
+import re
+import tarfile
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = "ci-debian/handoff-files.json"
@@ -16,6 +19,10 @@ MANIFEST_SHA = "ab64c39f32712058c6fc79df6903cc8217491d8c5d84d7bf34063fc3cd8c8519
 ARCHIVE_SHA = "9b0fd73c81ced1eee81b763c3c7f2fdb2cbd2a42c4358885ab3a60f181da8d7f"
 MEASURE = "ci-debian/measure-ubuntu-source-only.sh"
 MEASURE_SHA = "15a0b46c2828ab75f74133e577ca7438da367c03e62520108332d52366f3ff8f"
+ADDENDUM = "ci-debian/linked-sqlite-and-npm-sources-addendum.json"
+ADDENDUM_SHA = "b8a127b0cdbc1e59935174cdb6f087fd27ea2f01eeb1e2ab27a9e055b5e743a2"
+# The reviewed kit pins these two beside its manifest, not in it.
+UNLISTED = {MEASURE: MEASURE_SHA, ADDENDUM: ADDENDUM_SHA}
 # Guides and tests describe the reviewed commits. They stay with those commits.
 HISTORICAL = {"ci-debian/README.md", "ci-debian/GPGV_JAMMY.md", "ci-debian/GPGV_NOBLE.md",
               "ci-debian/test_gpgv_policy.py", "ci-debian/test_recipe.py"}
@@ -43,12 +50,13 @@ def reviewed(kit):
     for name, pin in json.loads(manifest)["files"].items():
         files[name] = (kit / name).read_bytes()
         require((len(files[name]), sha(files[name])) == (pin["bytes"], pin["sha256"]), "Reviewed kit file changed: " + name)
-    files[MEASURE] = (kit / MEASURE).read_bytes()
-    require(sha(files[MEASURE]) == MEASURE_SHA, "Reviewed measurement script changed")
+    for name, pin in UNLISTED.items():
+        files[name] = (kit / name).read_bytes()
+        require(sha(files[name]) == pin, "Reviewed kit file changed: " + name)
     return files
 
 
-def derive(files, changes):
+def derive(files, changes, payload):
     files = {name: data for name, data in files.items() if name not in HISTORICAL}
 
     def swap(name, old, new):
@@ -91,10 +99,9 @@ def derive(files, changes):
     evidence["npm"]["bundleDigests"] = changes["bundleDigests"]
     files[name] = canonical(evidence)
 
-    payload = changes["payload"]
-    swap(MEASURE, f'({OLD_PAYLOAD[0]},"{OLD_PAYLOAD[1]}")', f'({payload["bytes"]},"{payload["sha256"]}")')
+    swap(MEASURE, f'({OLD_PAYLOAD[0]},"{OLD_PAYLOAD[1]}")', f'({payload[0]},"{payload[1]}")')
     manifest = {"format": 1, "scope": "bounded Debian source recipe handoff only", "files": {
-        name: {"bytes": len(data), "sha256": sha(data)} for name, data in sorted(files.items()) if name != MEASURE}}
+        name: {"bytes": len(data), "sha256": sha(data)} for name, data in sorted(files.items()) if name not in UNLISTED}}
     files[MANIFEST] = canonical(manifest)
     swap(MEASURE, MANIFEST_SHA, sha(files[MANIFEST]))
     swap(MEASURE, ARCHIVE_SHA, archive_sha(files))
@@ -103,10 +110,8 @@ def derive(files, changes):
 
 def archive_sha(files):
     # The same bounded archive the kit's own pack_handoff.py hashes.
-    import io
-    import tarfile
     out = io.BytesIO()
-    names = [MANIFEST, *sorted(set(files) - {MANIFEST, MEASURE})]
+    names = [MANIFEST, *sorted(files.keys() - {MANIFEST, *UNLISTED})]
     with tarfile.open(fileobj=out, mode="w|", format=tarfile.USTAR_FORMAT) as writer:
         for name in names:
             member = tarfile.TarInfo(name)
@@ -119,9 +124,12 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("kit", type=Path, help="reviewed scripts/release/arm64-debian-source-verification directory")
     cli.add_argument("output", type=Path, help="new directory")
-    cli.add_argument("--changes", type=Path, default=HERE / "source-kit-changes.json")
+    cli.add_argument("payload_bytes", type=int)
+    cli.add_argument("payload_sha256")
     args = cli.parse_args()
-    files = derive(reviewed(args.kit), json.loads(args.changes.read_bytes()))
+    require(re.fullmatch(r"[a-f0-9]{64}", args.payload_sha256) and args.payload_bytes > 0, "Wrong payload manifest pin")
+    changes = json.loads((HERE / "source-kit-changes.json").read_bytes())
+    files = derive(reviewed(args.kit), changes, (args.payload_bytes, args.payload_sha256))
     args.output.mkdir()
     for name, data in sorted(files.items()):
         path = args.output / name
@@ -131,4 +139,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

@@ -371,6 +371,7 @@ class Bridge(unittest.TestCase):
         subprocess.run([*git, "commit", "--allow-empty", "-qm", "TEST ONLY"], check=True, env=env)
         for name, ought in (
             ("scripts/release/arm64-practice-bridge/contract.test.mjs", True),
+            ("scripts/release/arm64-practice-qualification/play.sh", True),
             (".github/workflows/arm64-practice-candidate-inputs.yml", True),
             (".github/workflows/arm64-practice-materials.yml", True),
             (".github/workflows/actions.lock", True),

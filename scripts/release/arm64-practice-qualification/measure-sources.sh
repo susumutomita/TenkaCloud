@@ -2,7 +2,7 @@
 # Collect the signed Debian and upstream sources for the exact build that was
 # just played, and measure them. The result stays in this runner's scratch.
 set -euo pipefail
-[[ $# == 2 ]] || { echo 'usage: measure-sources.sh WORKSPACE BASE_DIR' >&2; exit 2; }
+[[ $# == 4 ]] || { echo 'usage: measure-sources.sh WORKSPACE BASE_DIR PAYLOAD_BYTES PAYLOAD_SHA256' >&2; exit 2; }
 workspace=$(realpath -- "$1")
 base=$(realpath -- "$2")
 here=$(dirname -- "$(realpath -- "$0")")
@@ -12,7 +12,7 @@ grep -qx 'VERSION_ID="22.04"' /etc/os-release
 python3 -I -B -c 'import sys; assert sys.version_info[:2] == (3, 10)'
 
 python3 -I -B "$here/derive-source-kit.py" \
-  "$workspace/source-kit/scripts/release/arm64-debian-source-verification" "$base/source-kit"
+  "$workspace/source-kit/scripts/release/arm64-debian-source-verification" "$base/source-kit" "$3" "$4"
 kit="$base/source-kit/ci-debian"
 fetch() { curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --retry 2 "$@"; }
 probe=$(mktemp -d "$RUNNER_TEMP/cold-jammy-gpgv.XXXXXX")

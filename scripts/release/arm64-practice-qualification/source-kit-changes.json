@@ -48,9 +48,5 @@
     "embedded-console.css.LEGAL.txt": "7c38f7faf3e922a9e33c11431219abeed74143cab1a7a6482a603890e902bf82",
     "embedded-console.js": "7c55f497e57402044d2177de3d461197486b7b9cd94b917851229f2f466fb76c",
     "embedded-console.js.LEGAL.txt": "14a90f8294b138d228ef0a64656ee4a7e6db34977710e599cc426e71ee3f09af"
-  },
-  "payload": {
-    "bytes": 0,
-    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   }
 }
