@@ -47,6 +47,7 @@ export function assetVersion(content: string | Buffer): string {
 export const STAMPED_ASSETS = [
   "styles/main.css",
   "app.js",
+  "install-app.js",
   "styles/incident.css",
   "styles/platform.css",
   "incident-story.js",

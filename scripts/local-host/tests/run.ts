@@ -65,9 +65,13 @@ function test(name: string, run: () => Promise<void>) {
 }
 let openDatabase: (path: string) => SqlDatabase;
 
-/** A per-fixture gateway range; a slot whose port is taken by another process is skipped. */
+/**
+ * A per-fixture gateway range; a slot whose port is taken by another process is skipped. It stays
+ * below 32768, where Linux starts handing out ports for outgoing connections: one of those could
+ * otherwise take a slot's port between the deployment and the first participant request.
+ */
 function testGatewayPorts(): GatewayPortRange {
-  const start = 20_000 + randomInt(800) * 50;
+  const start = 20_000 + randomInt(250) * 50;
   return { start, end: start + 39 };
 }
 

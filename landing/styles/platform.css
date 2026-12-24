@@ -95,7 +95,14 @@
 .platform-landing .hero .platform-primary:hover { background: #e9f1ff; }
 .platform-hero-actions { position: relative; z-index: 2; display: flex; margin-bottom: 38px; }
 .platform-landing .hero .platform-muted, .platform-hero-actions > a:not(.platform-primary), .platform-landing .hero-secondary a, .platform-landing .hero-trust { color: #fff; }
-.platform-landing .hero-secondary { position: relative; z-index: 2; margin-top: 20px; font-size: 12px; }
+/* The row is always as tall as the install button, so nothing moves when the button appears. */
+.platform-landing .hero-secondary { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; min-height: 44px; margin-top: 7px; font-size: 12px; }
+.platform-install { min-height: 44px; padding: 0 16px; border: 1px solid rgba(255,255,255,.6); border-radius: 999px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
+.platform-install:hover { background: rgba(255,255,255,.14); }
+.platform-install[aria-disabled="true"] { cursor: wait; }
+#install-app-status { color: #fff; }
+/* Keep the empty live region out of the row without hiding it from assistive technology. */
+#install-app-status:empty { position: absolute; }
 .platform-landing .hero-trust { position: relative; z-index: 2; font-size: 11px; margin-top: 20px; }
 .platform-preview { position: absolute; z-index: 0; inset: 50px -60px 50px 32%; margin: 0; display: flex; align-items: center; }
 .platform-preview::after { content: ""; position: absolute; pointer-events: none; inset: -150px -10px; background: linear-gradient(90deg, #0753b3 0%, rgba(7,83,179,.94) 18%, rgba(7,83,179,.4) 68%, rgba(7,83,179,.2)), linear-gradient(0deg, #0753b3, transparent 28%, transparent 78%, #0753b3); }
@@ -165,7 +172,7 @@
   .platform-preview .quest-card { padding-block: 14px; }
   .platform-scene-panels { min-height: 350px; }
   .platform-scene-controls { position: static; margin-top: 18px; flex-wrap: wrap; }
-  .platform-landing .hero-secondary { margin-top: 28px; }
+  .platform-landing .hero-secondary { margin-top: 15px; }
   .platform-section { padding-block: 72px; }
   .platform-section h2 { font-size: clamp(2.25rem, 1.5rem + 2.8vw, 4rem); line-height: 1.25; }
   .platform-section .platform-lead { font-size: 16px; }
