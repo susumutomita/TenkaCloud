@@ -68,8 +68,8 @@ async function fixture() {
     request(adminHost.origin, `/events/${event.eventId}${suffix}`, credential, method, body);
   const first = event.teams[0];
   if (!first) throw new Error("Expected the first team.");
-  const participant = (path: string, method = "GET", body?: unknown) =>
-    request(portalHost.origin, path, first.sessionToken, method, body);
+  const participant = (path: string, method = "GET", body?: unknown, token = first.sessionToken) =>
+    request(portalHost.origin, path, token, method, body);
   return { store, clock, event, other, first, admin, participant };
 }
 
@@ -196,4 +196,67 @@ test("archive still requires teardown for owned Docker and historical cloud reso
   }
   job.definition = originalDefinition;
   f.store.putJob(job);
+});
+
+test("a notice reaches every team of its event, newest first, and no other event", async () => {
+  const f = await fixture();
+  const inbox = async (token?: string) => {
+    const response = await f.participant("/portal/me/notifications", "GET", undefined, token);
+    expect(response.status).toBe(200);
+    return response.body as { eventId: string; items: Record<string, unknown>[] };
+  };
+  const [, second] = f.event.teams;
+  const outsider = f.other.teams[0];
+  if (!second || !outsider) throw new Error("Expected two teams and another event's team.");
+
+  const sentAt = new Date(f.clock.now).toISOString();
+  const first = await f.admin("/notifications", "POST", { title: "Break", body: "Back at noon." });
+  expect(first.body.occurredAt).toBe(sentAt);
+  f.clock.now += 1_000;
+  await f.admin("/notifications", "POST", {
+    title: "Outage",
+    body: "The venue network is down.",
+    severity: "warning",
+  });
+  const received = await inbox();
+  expect(received.eventId).toBe(f.event.eventId);
+  expect(received.items.map((item) => [item.title, item.body, item.severity])).toEqual([
+    ["Outage", "The venue network is down.", "warning"],
+    ["Break", "Back at noon.", "info"],
+  ]);
+  expect(received.items[1]).toMatchObject({
+    notificationId: first.body.notificationId,
+    occurredAt: sentAt,
+  });
+  expect(await inbox(second.sessionToken)).toEqual(received);
+  expect(await inbox(outsider.sessionToken)).toEqual({ eventId: f.other.eventId, items: [] });
+});
+
+test("a refused notice is not delivered", async () => {
+  const f = await fixture();
+  const notice = { title: "Break", body: "Back at noon." };
+  expect((await f.admin("/notifications", "POST", notice, f.first.sessionToken)).status).toBe(401);
+  for (const invalid of [
+    { ...notice, severity: "critical" },
+    { ...notice, title: "" },
+    { title: "Break" },
+    { ...notice, body: "x".repeat(2_001) },
+  ])
+    expect((await f.admin("/notifications", "POST", invalid)).status).toBe(400);
+  expect((await f.participant("/portal/me/notifications")).body.items).toEqual([]);
+});
+
+test("the local host refuses scheduled deploy and teardown and keeps the event unchanged", async () => {
+  const f = await fixture();
+  const event = f.store.event(f.event.eventId);
+  const later = new Date(f.clock.now + 60_000).toISOString();
+  for (const field of ["deployAt", "teardownAt"]) {
+    // The end beside it is valid on its own, so saving part of the request would show here.
+    const refused = await f.admin("/schedule", "PATCH", { endsAt: later, [field]: later });
+    expect(refused.status).toBe(422);
+    expect(refused.body.message).toBe(
+      "Automatic deploy/teardown schedules are not supported locally.",
+    );
+  }
+  expect(f.store.event(f.event.eventId)).toEqual(event);
 });
