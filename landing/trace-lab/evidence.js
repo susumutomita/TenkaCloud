@@ -1,4 +1,4 @@
-import { box, button, element, sourceList } from "./dom.js?v=0d74c17a86";
+import { box, button, element, sourceList } from "./dom.js?v=aac25d202e";
 
 /**
  * 狭い画面では CSS が行をカードに組み替える。display を変えると表としての意味が

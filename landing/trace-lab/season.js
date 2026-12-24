@@ -1,4 +1,4 @@
-import { SOURCES } from "./episodes/sources.js?v=0d74c17a86";
+import { SOURCES } from "./episodes/sources.js?v=aac25d202e";
 
 // 実際の事件について、出典で確かめられたことだけを書く。確かめられなかった数字は書かない。
 export const SEASON = {
