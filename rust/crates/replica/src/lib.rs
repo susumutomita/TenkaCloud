@@ -23,6 +23,6 @@ pub use remote::{
     Remote, RemoteFault, SCHEMA, Statement, battles_in_use, claim_database, create_organization,
     owner, stacks_in_use,
 };
-pub use replica::Replica;
+pub use replica::{Replica, SWEEP};
 pub use run::{Effects, Work, serve};
 pub use turso::Turso;

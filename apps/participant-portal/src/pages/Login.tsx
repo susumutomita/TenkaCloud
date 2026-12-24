@@ -1,7 +1,7 @@
 import { BrandMark, isInvitation, OrganizationSignInForm } from "@tenkacloud/web-kit";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
-import type { MemberTeam } from "../api/portal-client";
+import { type MemberTeam, PortalNetworkError, takePracticeSeat } from "../api/portal-client";
 import { useAuth } from "../auth/AuthProvider";
 import type { AppConfig } from "../config";
 import { useIsMock } from "../config-context";
@@ -23,7 +23,7 @@ import "./Login.css";
  * 招待リンク (`/login#invite=<key>`) は key を prefill するが auto-submit はしない (#1772)。
  */
 
-type Translate = (key: string) => string;
+type Translate = ReturnType<typeof useI18n>["t"];
 
 // brand stage の装飾 chrome (= pre-auth では実データが無いため、 ロケール非依存の演出値)。
 const STAGE_EVENT_FALLBACK = "Open Arena";
@@ -129,6 +129,49 @@ function DonePanel({
         </button>
       </div>
     </div>
+  );
+}
+
+/** A seat of one's own in the Battle, for whoever has neither a key nor an invitation. */
+function Practice({
+  t,
+  apiBaseUrl,
+  minutes,
+  onSeat,
+}: {
+  readonly t: Translate;
+  readonly apiBaseUrl: string;
+  readonly minutes: number;
+  readonly onSeat: (teamLoginKey: string) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const play = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSeat((await takePracticeSeat(apiBaseUrl)).teamLoginKey);
+    } catch (err) {
+      const status = err instanceof PortalNetworkError ? err.status : 0;
+      const known = { 429: "login.practice_wait", 503: "login.practice_full" }[status];
+      setError(t(known ?? "login.practice_failed"));
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="practice" aria-label={t("login.practice_h")}>
+      <h3>{t("login.practice_h")}</h3>
+      <p>{t("login.practice_p", { minutes })}</p>
+      <button className="submit" type="button" disabled={busy} onClick={() => void play()}>
+        {busy ? <span className="spinner" /> : t("login.practice_play")}
+      </button>
+      {error && (
+        <div className="error-line" role="alert">
+          <span className="x">!</span>
+          {error}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -362,6 +405,14 @@ export function LoginPage({ config }: { config: AppConfig }) {
               <b>{t("login.no_team_h")}</b> {t("login.no_team_p")}
             </p>
           </div>
+        )}
+        {config.practiceMinutes !== undefined && !invitation && (
+          <Practice
+            t={t}
+            apiBaseUrl={config.apiBaseUrl}
+            minutes={config.practiceMinutes}
+            onSeat={auth.login}
+          />
         )}
         {organizations && (
           <OrganizationSignInForm

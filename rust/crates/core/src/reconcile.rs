@@ -106,6 +106,9 @@ impl HostingDomain {
                 self.score_event(&event)?;
             }
         }
+        if let Some(practice) = self.settings.practice {
+            self.keep_seats(practice, &mut next)?;
+        }
         if self.disruptions_due(&mut next)? || triggers {
             self.attend("disruptions".to_owned(), |host| async move {
                 host.disruption_tick().await

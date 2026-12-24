@@ -144,7 +144,7 @@
 
 | 受け入れ | 状態 | 確認 | 承認者 |
 | --- | --- | --- | --- |
-| （1） 開催日時なしで遊べる常設枠 | **未実装。** 1 人で完結する問題が、カタログにまだない | なし | 未 |
+| （1） 開催日時なしで遊べる常設枠 | 実装済み。`cloud deploy --practice-seats` で開く。Cryptography Battle を 1 人で遊ぶ。遊べる時間は、枠の準備が終わった時から数える | `anybody_plays_alone_for_a_while_and_leaves_nothing_behind`、`deleted_rows_are_forgotten_once_they_are_many` | 未 |
 | （2） 主催者だけが大会を作る | 実装済み | `people_get_exactly_what_they_were_invited_to` | 未 |
 | （3） 開始前は提出とアクセスができない | 実装済み | `a_competition_runs_from_creation_to_teardown` | 未 |
 | （4） 100 名の同時入場で漏れない | 実装済み | `two_companies_never_meet`、負荷試験 | 未 |
@@ -223,6 +223,7 @@
 13. 操作の履歴に、Battle の操作は含まない。
 14. `cloud deploy` は、いまより弱い保護への変更を拒否する。変えるときは `--drop-protection` を付ける。
 15. カタログは、すべての組織で 1 つ。
+16. `practice` という名前の組織は、「今すぐ遊ぶ」だけが使う。主催者はいない。
 
 ## 移していない機能
 
@@ -239,7 +240,6 @@
 | `/admin/team-cloud-credentials` | 複合問題と他のクラウドの接続 | なし。旧 AWS 開催を使う |
 | `.well-known/oauth-protected-resource/mcp` | Cognito による MCP の認可 | チームの鍵 |
 | 採点の `attack-detection`、得点の `effect`、演習の `lambda-invoke` と `cfn-stack-update` | 使う問題がカタログにない | なし。問題に理由を表示する |
-| 常設の「今すぐ遊ぶ」 | 1 人で完結する問題がカタログにない | なし |
 
 ## 切替と切戻し
 

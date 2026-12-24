@@ -252,7 +252,8 @@ impl Organization {
             Err(_) => Some(self.platform.now()),
         };
         lease.release(&self.replica, due).await?;
-        looked.map(drop)
+        looked?;
+        self.replica.sweep().await
     }
 
     /// Returns when somebody has to look again.

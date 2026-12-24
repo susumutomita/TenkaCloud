@@ -28,6 +28,8 @@ const COMMIT_ATTEMPTS: usize = 3;
 const REMEMBERED: i64 = 128;
 /// Hexadecimal digits of a name.
 const NAME: usize = 16;
+/// How many deleted rows are worth forgetting.
+pub const SWEEP: usize = 500;
 /// How often a waiting request looks whether it may commit, and how long one that never comes back
 /// can keep the others from it.
 const TURN_MS: u64 = 3;
@@ -98,6 +100,8 @@ pub struct Replica {
     tables: Vec<Table>,
     rows: RefCell<HashMap<RowId, Rc<str>>>,
     generation: Cell<i64>,
+    /// How many rows were deleted since this process knows the organization.
+    deleted: Cell<usize>,
     /// Whether nobody serves the organization. Only who reads it as a whole goes on then.
     closed: Cell<bool>,
     reads_closed: Cell<bool>,
@@ -180,6 +184,7 @@ impl Replica {
             tables,
             rows: RefCell::default(),
             generation: Cell::new(0),
+            deleted: Cell::default(),
             closed: Cell::new(false),
             reads_closed: Cell::new(false),
             platform,
@@ -418,6 +423,22 @@ impl Replica {
             .map(|(name, id)| Ok((self.table(name)?, *id, None)));
         self.adopt(&gone.collect::<Result<Vec<_>>>()?)?;
         self.generation.set(0);
+        self.deleted.set(0);
+        Ok(())
+    }
+
+    /// The database remembers every deleted row, so that whoever still knows it hears of that.
+    /// Once these are many, it forgets them, and whoever is behind starts over.
+    pub async fn sweep(&self) -> Result<()> {
+        if self.deleted.get() < SWEEP {
+            return Ok(());
+        }
+        let base = "UPDATE tenkacloud_organizations SET base=generation WHERE id=?";
+        let rows = "DELETE FROM tenkacloud_rows WHERE organization=? AND body IS NULL";
+        let organization = params![&self.organization];
+        let sweep = [base, rows].map(|sql| Statement::new(sql, organization));
+        self.remote.batch(sweep.into()).await?;
+        self.deleted.set(0);
         Ok(())
     }
 
@@ -496,7 +517,10 @@ impl Replica {
             let row = (Rc::clone(&table.name), *id);
             match body {
                 Some(body) => rows.insert(row, Rc::clone(body)),
-                None => rows.remove(&row),
+                None => {
+                    self.deleted.set(self.deleted.get() + 1);
+                    rows.remove(&row)
+                }
             };
         }
         Ok(())

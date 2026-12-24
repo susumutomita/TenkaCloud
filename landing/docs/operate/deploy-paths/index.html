@@ -77,6 +77,8 @@
 tenkacloud cloud create --organization alpha
 </code></pre>
 <p>データベースは、新しい空のものを使います。primary が 1 つで、read replica を持たない構成にしてください。replica は、別のリクエストがすでに変えた行を返すことがあるためです。最初の配置で、サービスの鍵をこの利用者の TenkaCloud データの <code>cloud</code> ディレクトリに作ります。<strong>このファイルを必ずバックアップしてください。</strong> チームのキーを暗号化し、競技者の AWS アカウントが信頼する ExternalId の元になる鍵で、失うと作り直せません。同じ名前で <code>tenkacloud cloud deploy</code> を実行すると、コードだけを入れ替えてデータを保ちます。新しい実行ファイルに入っている Battle が変わるときは、開催中の大会を先に終えてください。</p>
+<h3 id="shared-service-practice">招待なしで遊べる枠を開く</h3><p><code>cloud deploy</code> に <code>--practice-seats 20</code> を付けると、参加者のアドレスを開いた人は誰でも、鍵も招待もなしで Cryptography Battle を 1 人で遊べます。数は、同時に遊べる人数です。1 回は 30 分で、<code>--practice-minutes</code> で変えられます。</p>
+<p>枠は、企業や学校の組織とは別の組織 <code>practice</code> に作り、AWS アカウントは使いません。終了から 30 分たつと、得点を含む枠の記録を消します。満席のときは、その旨を画面に表示します。次の配置でも同じオプションを指定してください。指定しなければ新しい枠は作らず、残っている枠の片付けだけを続けます。</p>
 <h3 id="shared-service-backup">組織をバックアップ・復元・移動する</h3><pre><code class="language-sh">tenkacloud cloud export --organization alpha --output alpha.export
 tenkacloud cloud restore --input alpha.export
 </code></pre>

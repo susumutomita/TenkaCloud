@@ -20,6 +20,7 @@ use crate::js::{decode_uri_component, iso};
 use crate::model::{EventStatus, HostedEvent, Job, Team, object};
 use crate::platform::Platform;
 use crate::ports::{ContainerLimits, PortRange};
+use crate::practice::Practice;
 use crate::progression::present_body;
 use crate::store::{HostStore, OrganizerPermission, OrganizerPrincipal};
 use crate::terminals::HostTerminals;
@@ -65,6 +66,8 @@ pub struct HostSettings {
     /// Whether no key opens anything: everybody signs in with an identity provider, and an
     /// organization without one is closed.
     pub identity_required: bool,
+    /// What this organization offers to everybody, if it only holds practice.
+    pub practice: Option<Practice>,
 }
 
 impl HostSettings {
@@ -78,6 +81,7 @@ impl HostSettings {
             account_connection: None,
             tenant: None,
             identity_required: false,
+            practice: None,
         }
     }
 }

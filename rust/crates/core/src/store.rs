@@ -457,6 +457,33 @@ impl HostStore {
         )
     }
 
+    /// Removes an event whose environments are gone, with everything that was recorded of it.
+    pub(crate) fn forget_event(&self, id: &str) -> Result<()> {
+        // What refers to a row goes before it.
+        for table in [
+            "host_requests",
+            "host_agent_keys",
+            "host_division_instructions",
+        ] {
+            let teams = "team_id IN (SELECT id FROM host_teams WHERE event_id=?)";
+            self.run(&format!("DELETE FROM {table} WHERE {teams}"), params![id])?;
+        }
+        for table in [
+            "host_problem_completions",
+            "host_notifications",
+            "host_uptime_state",
+            "host_uptime_endpoints",
+            "host_uptime_observations",
+            "host_coordination",
+            "host_jobs",
+            "host_teams",
+        ] {
+            let of_event = format!("DELETE FROM {table} WHERE event_id=?");
+            self.run(&of_event, params![id])?;
+        }
+        self.run("DELETE FROM host_events WHERE id=?", params![id])
+    }
+
     pub fn teams(&self, event_id: &str) -> Result<Vec<Team>> {
         let teams = self.bodies(
             "SELECT body FROM host_teams WHERE event_id=? ORDER BY rowid",

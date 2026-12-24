@@ -7,6 +7,7 @@ export interface LocalHostRuntimeConfig {
   readonly hasAws?: boolean;
   readonly organizations?: boolean;
   readonly keys?: boolean;
+  readonly practiceMinutes?: number;
 }
 
 export function localCompetitionConfig(runtime: LocalHostRuntimeConfig, origin: string): AppConfig {
@@ -32,5 +33,6 @@ export function localCompetitionConfig(runtime: LocalHostRuntimeConfig, origin: 
     problemAuthorsSource: "runtime",
     publicWebSessions: true,
     ...(runtime.organizations === true ? { organizations: { keys: runtime.keys !== false } } : {}),
+    ...(runtime.practiceMinutes ? { practiceMinutes: runtime.practiceMinutes } : {}),
   };
 }

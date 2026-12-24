@@ -6,7 +6,6 @@ mod support;
 use serde_json::{Value, json};
 use support::simulator::{ACCOUNT, COMPETITOR, OPERATOR, REGION};
 use support::{Stage, refusal, request, run};
-use tenkacloud_core::error::Result;
 
 const ACCOUNTS: &str = "/admin/competitor-accounts";
 const OTHER: &str = "210987654321";

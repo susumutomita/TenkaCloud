@@ -77,6 +77,8 @@
 tenkacloud cloud create --organization alpha
 </code></pre>
 <p>Use a new, empty database with a single primary and no read replica: a replica may answer with rows that another request has already changed. The first deployment creates the service&#39;s key in the <code>cloud</code> directory of this user&#39;s TenkaCloud data. <strong>Back this file up.</strong> It seals the keys of the teams and derives the ExternalIds that competitors&#39; AWS accounts trust, and nothing else can replace it. <code>tenkacloud cloud deploy</code> with the same name replaces the code and keeps the data; finish running events first when the new executable carries other Battles.</p>
+<h3 id="shared-service-practice">Let anybody practice without an invitation</h3><p>With <code>--practice-seats 20</code>, <code>cloud deploy</code> lets whoever opens the participants&#39; address play the Cryptography Battle alone, without a key or an invitation. The number is how many people can play at a time. One game lasts 30 minutes; <code>--practice-minutes</code> changes that.</p>
+<p>These seats belong to an organization of their own, <code>practice</code>, apart from those of companies and schools, and never use an AWS account. Thirty minutes after its end a seat is deleted with its score. When all seats are taken, the page says so. Name the same options in the next deployment: without them nobody gets a new seat, and only the seats that are left are cleared away.</p>
 <h3 id="shared-service-backup">Back up, restore and move an organization</h3><pre><code class="language-sh">tenkacloud cloud export --organization alpha --output alpha.export
 tenkacloud cloud restore --input alpha.export
 </code></pre>

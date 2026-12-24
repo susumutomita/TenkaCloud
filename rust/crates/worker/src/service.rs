@@ -26,6 +26,7 @@ use tenkacloud_core::front::{
 };
 use tenkacloud_core::js::hex;
 use tenkacloud_core::model::Problem;
+use tenkacloud_core::practice::{PRACTICE, PRACTICE_BATTLE, Practice, TAKE_SEAT};
 use tenkacloud_oidc::Client;
 use tenkacloud_replica::waiting;
 
@@ -68,6 +69,9 @@ pub struct Deployment {
     /// Cloudflare Access in front of this application, if the operator put it there.
     #[serde(default)]
     pub access: Option<Access>,
+    /// Whether anybody can play alone without an invitation, and how many at a time.
+    #[serde(default)]
+    pub practice: Option<Practice>,
 }
 
 /// The application that Cloudflare Access protects. It decides who reaches this service, and
@@ -176,6 +180,13 @@ impl Service {
             // Never served without the protection that was asked for.
             fail!("The Access team or audience is invalid.");
         }
+        if let Some(practice) = deployment.practice {
+            practice.checked()?;
+            let played = |battle: &Problem| battle.problem_id == PRACTICE_BATTLE;
+            if !catalog.battles.iter().any(played) {
+                fail!("The catalog of this service has no {PRACTICE_BATTLE} to practice with.");
+            }
+        }
         let portal = deployment.participant_origin.clone();
         Ok(Self {
             site: Site::new(deployment.role, &deployment.origin, portal)?,
@@ -243,6 +254,13 @@ impl Service {
                 let mut configuration = self.site.configuration(region.is_some(), region);
                 configuration["organizations"] = true.into();
                 configuration["keys"] = (!self.deployment.identity_required).into();
+                let practice = self.deployment.practice.filter(|_| {
+                    // The page of the organizers has nothing to do with it.
+                    self.deployment.role == Role::Participant
+                });
+                if let Some(practice) = practice {
+                    configuration["practiceMinutes"] = practice.minutes.into();
+                }
                 return Ok(json(200, &configuration));
             }
             Route::File(file) => {
@@ -263,8 +281,13 @@ impl Service {
         let trades = head.method == Method::POST
             && matches!(&*path, "/host/login" | "/portal/session")
             || step == Some(Step::Begin);
-        if guarded && trades {
+        let seat = (head.method.as_str(), &*path) == TAKE_SEAT;
+        if guarded && (trades || seat) {
             self.limiter.assert_allowed(remote, now)?;
+        }
+        if seat {
+            // Whoever takes seat after seat leaves none for others.
+            self.limiter.record(remote.to_owned(), now);
         }
         let mut waiting = None;
         let answer = match step {
@@ -304,7 +327,14 @@ impl Service {
             "/host/logout" => body("refreshToken"),
             _ => Some(&*request.token),
         };
-        let Some(name) = credential.and_then(claimed_tenant) else {
+        let practices =
+            self.deployment.practice.is_some() && (&*request.method, &*request.path) == TAKE_SEAT;
+        let claimed = if practices {
+            Some(PRACTICE.to_owned())
+        } else {
+            credential.and_then(claimed_tenant)
+        };
+        let Some(name) = claimed else {
             bail!(401, "Invalid credential.");
         };
         let changes = request.method != "GET";
@@ -345,9 +375,17 @@ impl Service {
         }
         let key = self.derive("organization", name)?;
         let runtimes = async |parts: &Parts| self.runtimes(name, parts).await;
+        // Seats that were taken before a deployment without any are still cleared away.
+        let closed = Practice {
+            seats: 0,
+            minutes: 0,
+        };
+        let practice = (name == PRACTICE).then(|| self.deployment.practice.unwrap_or(closed));
         let settings = HostSettings {
             tenant: Some(name.into()),
-            identity_required: self.deployment.identity_required,
+            // Who practices has nothing but the key to their own seat.
+            identity_required: self.deployment.identity_required && practice.is_none(),
+            practice,
             ..HostSettings::new(key)
         };
         let opened = Organization::open(&self.machine, settings, runtimes).await?;
@@ -405,7 +443,11 @@ impl Service {
     }
 
     async fn runtimes(&self, organization: &str, parts: &Parts) -> Result<Runtimes> {
-        let hosting = self.hosting(organization, parts).await?;
+        // Nobody who practices can cause costs in a cloud.
+        let hosting = match organization {
+            PRACTICE => None,
+            _ => self.hosting(organization, parts).await?,
+        };
         let stacks = hosting.as_ref().map(|hosting| {
             let teams = Rc::clone(&parts.store);
             let team = Rc::new(move |job: &tenkacloud_core::model::Job| teams.team(&job.team_id));

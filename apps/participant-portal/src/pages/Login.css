@@ -451,6 +451,26 @@
 .tc-login .submit + .note {
   margin: 18px 0 0;
 }
+.tc-login .practice {
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 18px;
+  margin-bottom: 28px;
+}
+.tc-login .practice h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.tc-login .practice p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.tc-login .practice .error-line {
+  margin-top: 12px;
+}
 .tc-login .or {
   display: flex;
   align-items: center;

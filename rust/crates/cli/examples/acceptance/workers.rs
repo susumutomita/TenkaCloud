@@ -17,7 +17,7 @@ use tenkacloud_host::platform::LocalPlatform;
 use tenkacloud_https::http::ProxiedTransport;
 use tenkacloud_worker::COMPATIBILITY_DATE;
 
-use crate::event::{BATTLE, Site, battle, exchange, expect, hello, send, unattended};
+use crate::event::{BATTLE, Site, battle, exchange, expect, hello, practice, send, unattended};
 use crate::members::Company;
 use crate::platform::Cloudflare;
 use crate::terminal::Terminal;
@@ -31,6 +31,7 @@ const SERVICE: &str = "rehearsal";
 const ROLES: [&str; 2] = ["admin", "participant"];
 const ORGANIZATION: &str = "acme";
 const NEIGHBOR: &str = "neighbor";
+const PRACTICE_SEATS: usize = 2;
 
 pub struct Servers {
     pub workerd: PathBuf,
@@ -525,7 +526,9 @@ async fn hold(
     }
     let database = Database::start(setup, servers, "rows").await?;
     let platform = Cloudflare::start(setup.home.path().join("service")).await?;
-    deploy(setup, &platform, &database.address, &[]).await?;
+    let seats = PRACTICE_SEATS.to_string();
+    let practice = ["--practice-seats", &seats, "--practice-minutes", "5"];
+    deploy(setup, &platform, &database.address, &practice).await?;
     let first = platform.script(&script("admin"))?.metadata;
     let company = Company::start().await?;
     let service = Service::new(
@@ -606,6 +609,7 @@ async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Resu
     let owner = owner.await?;
     let running = service.start().await?;
     println!("service ready");
+    practice(&service.participant, PRACTICE_SEATS).await?;
     for unknown in [
         key.replacen(ORGANIZATION, "nobody", 1),
         key.replacen(ORGANIZATION, NEIGHBOR, 1),

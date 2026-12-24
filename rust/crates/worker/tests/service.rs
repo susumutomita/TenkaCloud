@@ -12,12 +12,13 @@ use http::{HeaderMap, HeaderValue, Method};
 use serde_json::{Value, json};
 use tenkacloud_battle::pin_shared_plugins;
 use tenkacloud_cloud::{Features, stack_offer};
-use tenkacloud_core::db::{SqlDatabase as _, text};
-use tenkacloud_core::error::Result;
+use tenkacloud_core::db::{SqlDatabase as _, integer, text};
+use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::front::Head;
-use tenkacloud_core::js::sha256_hex;
+use tenkacloud_core::js::{parse_date, sha256_hex};
 use tenkacloud_core::model::Problem;
 use tenkacloud_core::platform::Platform as _;
+use tenkacloud_core::practice::PRACTICE;
 use tenkacloud_replica::{create_organization, delete_organization, restore, stacks_in_use};
 use tenkacloud_worker::{Body, Catalog, Machine, Reply, Service, battle_module};
 use tokio::task::LocalSet;
@@ -44,6 +45,16 @@ fn service(
     role: &str,
     aws: Option<&Rc<Simulator>>,
 ) -> Result<Service> {
+    set_up(shared, clock, role, aws, json!({}))
+}
+
+fn set_up(
+    shared: &Rc<Shared>,
+    clock: &Rc<Clock>,
+    role: &str,
+    aws: Option<&Rc<Simulator>>,
+    more: Value,
+) -> Result<Service> {
     let (origin, participant) = match role {
         "admin" => (ADMIN, json!(PORTAL)),
         _ => (PORTAL, Value::Null),
@@ -51,6 +62,8 @@ fn service(
     let mut deployment = json!({
         "role": role, "origin": origin, "participantOrigin": participant, "masterKey": "k".repeat(32),
     });
+    let settings = deployment.as_object_mut().expect("settings");
+    settings.extend(more.as_object().expect("more").clone());
     let mut catalog = Catalog {
         battles: vec![duel()],
         notices: vec!["Not offered: escape, because it needs Docker.".into()],
@@ -590,4 +603,102 @@ fn an_organization_moves_with_its_event_and_the_keys_of_its_teams() {
         );
         Ok(())
     });
+}
+
+#[test]
+fn anybody_plays_alone_for_a_while_and_leaves_nothing_behind() {
+    let minute = 60_000;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .start_paused(true)
+        .build()
+        .expect("runtime");
+    let result = LocalSet::new().block_on(&runtime, async {
+        let clock = Clock::start();
+        let shared = Shared::with(&["acme", PRACTICE]).await?;
+        let offer = json!({
+            "practice": { "seats": 2, "minutes": 30 }, "identityRequired": true,
+        });
+        let amazon = Simulator::new(Rc::clone(&clock) as _);
+        let of = |role| set_up(&shared, &clock, role, Some(&amazon), offer.clone());
+        let (portal, admin) = (of("participant")?, of("admin")?);
+        let asked = async |remote, token: &str, method, path, body| {
+            from(&portal, remote, PORTAL, token, method, path, body).await
+        };
+        let get = async |token: &str, path| asked("192.0.2.1", token, "GET", path, Value::Null).await;
+        let settings = get("", "/runtime-config.json").await;
+        assert_eq!(told(&settings)["practiceMinutes"], 30);
+        let settings = ask(&admin, "", "GET", "/runtime-config.json", Value::Null).await;
+        assert_eq!(told(&settings).get("practiceMinutes"), None);
+
+        // A seat opens as soon as somebody looked after it, and lasts as long as it was promised.
+        let sit = async |remote| {
+            let seat = asked(remote, "", "POST", "/api/portal/practice", json!({})).await;
+            (seat.status, seat.waiting.clone(), told(&seat))
+        };
+        let enter = async |seat: &Value| {
+            let key = seat["teamLoginKey"].as_str().expect("key").to_owned();
+            let session = asked("192.0.2.1", &key, "POST", "/api/portal/session", json!({})).await;
+            (session.status, told(&session)["token"].as_str().map(str::to_owned))
+        };
+        let look = async || portal.attend(PRACTICE, clock.now() + 1_000).await;
+        let (status, waiting, first) = sit("192.0.2.1").await;
+        assert_eq!((status, waiting.as_deref()), (201, Some(PRACTICE)));
+        look().await?;
+        let started = clock.now();
+        let session = enter(&first).await.1.expect("session");
+        let me = told(&get(&session, "/api/portal/me").await);
+        let ends = me["problems"][0]["eventEndsAt"].as_str();
+        let ends = ends.and_then(parse_date).expect("end");
+        assert!((ends - started - 30 * minute).abs() < 5_000, "{me}");
+        assert_eq!(me["problems"].as_array().map(Vec::len), Some(1));
+        let play = json!({ "problemId": DUEL, "op": { "n": 1 } });
+        let mut played = 0;
+        for _ in 0..2 {
+            let path = "/api/portal/me/coordination/op";
+            played += asked("192.0.2.1", &session, "POST", path, play.clone()).await.status;
+        }
+        assert_eq!(played, 400);
+
+        // Whoever comes when it is full hears so, and nobody sees anybody else.
+        let (status, _, second) = sit("192.0.2.2").await;
+        assert_eq!(status, 201);
+        look().await?;
+        let (status, waiting, refusal) = sit("192.0.2.3").await;
+        assert_eq!((status, waiting), (503, None));
+        assert_eq!(refusal["kind"], "practice_full");
+        let other = enter(&second).await.1.expect("session");
+        let board = told(&get(&other, "/api/portal/leaderboard").await);
+        assert_eq!(board["entries"].as_array().map(Vec::len), Some(1), "{board}");
+        assert_eq!(amazon.stacks.borrow().len(), 0);
+
+        // An abandoned seat is free again once its time is over. Its result can still be read.
+        clock.sleep(31 * minute as u64).await;
+        look().await?;
+        assert_eq!(told(&get(&session, "/api/portal/me").await)["eventGate"]["kind"], "scoring_ended");
+        assert_eq!(sit("192.0.2.3").await.0, 201);
+        look().await?;
+        clock.sleep(31 * minute as u64).await;
+        look().await?;
+        assert_eq!(enter(&first).await.0, 401);
+        let left = "SELECT count(*) FROM tenkacloud_rows WHERE organization='practice' AND body IS NOT NULL
+            AND name IN ('host_events','host_teams','host_jobs','host_coordination','host_requests')";
+        let rows = shared.database.query(left, &[])?;
+        // Those of the third seat, which still shows its result.
+        assert_eq!(integer(&rows[0], 0)?, 3);
+
+        // Its name opens nothing else, and no seat after seat.
+        let path = "/api/portal/practice";
+        let there = from(&admin, "192.0.2.1", ADMIN, "", "POST", path, json!({})).await;
+        assert_eq!(there.status, 404);
+        for _ in 0..12 {
+            sit("192.0.2.9").await;
+        }
+        assert_eq!(sit("192.0.2.9").await.0, 429);
+        let closed = service(&shared, &clock, "participant", None)?;
+        let refused = ask(&closed, "", "POST", path, json!({})).await;
+        assert_eq!(refused.status, 401);
+        Ok(())
+    });
+    result.unwrap_or_else(|error: Fault| panic!("{error}"));
 }

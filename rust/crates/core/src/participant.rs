@@ -23,6 +23,7 @@ use crate::model::{
     object, text,
 };
 use crate::ports::{empty_object, valid_problem_id};
+use crate::practice::TAKE_SEAT;
 use crate::score::{listed, projected_score};
 
 const PROBLEMS: &str = "/portal/me/problems/";
@@ -55,6 +56,11 @@ impl HostingDomain {
     pub async fn participant(&self, request: ApiRequest) -> Result<ApiResponse> {
         if request.path.starts_with("/portal/registration/") {
             bail!(404, "Unknown participant endpoint.");
+        }
+        if (&*request.method, &*request.path) == TAKE_SEAT
+            && let Some(practice) = self.settings.practice
+        {
+            return self.take_seat(practice).await;
         }
         if is_member_session(&request.token) {
             return self.member(request).await;

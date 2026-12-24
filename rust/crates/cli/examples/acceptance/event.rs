@@ -296,6 +296,53 @@ pub async fn unattended(host: &Site) -> Result<()> {
     event.wait(host, "TEARDOWN", "DELETED").await
 }
 
+/// Somebody without a key or an organizer plays alone, until the seats are taken.
+pub async fn practice(participant: &str, seats: usize) -> Result<()> {
+    println!("practice");
+    let take = "/api/portal/practice";
+    let config = send(participant, "", "GET", "/runtime-config.json", Value::Null).await?;
+    let mut tokens = Vec::new();
+    for _ in 0..seats {
+        let seat = send(participant, "", "POST", take, json!({})).await?;
+        expect(
+            "the page promises",
+            &config["practiceMinutes"],
+            &seat["minutes"],
+        )?;
+        let key = field(&seat, "/teamLoginKey")?;
+        let session = send(
+            participant,
+            &key,
+            "POST",
+            "/api/portal/session",
+            Value::Null,
+        )
+        .await?;
+        tokens.push(field(&session, "/token")?);
+    }
+    let (status, answer) = exchange(participant, "", "POST", take, json!({})).await?;
+    let full = json!([status, answer["kind"]]);
+    expect("one more is told", &full, &json!([503, "practice_full"]))?;
+    let began = Instant::now();
+    for token in &tokens {
+        loop {
+            let me = send(participant, token, "GET", "/api/portal/me", Value::Null).await?;
+            if me["eventGate"]["kind"] == "ok" && me["problems"][0]["status"] == "COMPLETE" {
+                break;
+            }
+            if began.elapsed() > PATIENCE {
+                fail!("The practice did not start: {me}");
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+    println!("  played after {:.1} s", began.elapsed().as_secs_f64());
+    let path = "/api/portal/me/coordination/op";
+    let ready = json!({ "op": { "kind": "ready" } });
+    send(participant, &tokens[0], "POST", path, ready).await?;
+    Ok(())
+}
+
 /// Reads one parameter of the exercise with the team's own temporary credentials.
 async fn parameter(host: &Site, event: &Event, name: &str) -> Result<(u16, Value)> {
     let (_, jobs) = event.state(host).await?;

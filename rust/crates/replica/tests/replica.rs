@@ -15,8 +15,8 @@ use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::params;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_replica::{
-    Archive, Effects, Lease, Replica, State, Work, close, create_organization, delete_organization,
-    operations, reopen, restore, serve, state, waiting,
+    Archive, Effects, Lease, Replica, SWEEP, State, Work, close, create_organization,
+    delete_organization, operations, reopen, restore, serve, state, waiting,
 };
 use tokio::task::{LocalSet, spawn_local, yield_now};
 
@@ -612,6 +612,41 @@ fn a_restored_organization_is_what_was_exported_for_whoever_knew_the_deleted_one
             done.collect::<Vec<_>>(),
             [("acme", "restored"), ("acme", "deleted")]
         );
+        Ok(())
+    });
+}
+
+#[test]
+fn deleted_rows_are_forgotten_once_they_are_many() {
+    run(async || {
+        let shared = shared().await?;
+        let work = prepared(&shared).await?;
+        let (late, early) = (host(&shared, "acme")?, host(&shared, "acme")?);
+        let count = "SELECT count(*) FROM host_events";
+        let before = integer(&read(&early, count).await?[0], 0)?;
+        let many = format!(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<{SWEEP})
+             INSERT INTO host_events SELECT 'passing '||i, '{{}}' FROM n"
+        );
+        exec(&work, &many).await?;
+        assert_eq!(read(&late, count).await?.len(), 1);
+        exec(&work, "DELETE FROM host_events WHERE id LIKE 'passing %'").await?;
+
+        let left =
+            "SELECT count(*) FROM tenkacloud_rows WHERE organization='acme' AND body IS NULL";
+        let left = || integer(&shared.database.query(left, &[])?[0], 0);
+        assert_eq!(left()?, i64::try_from(SWEEP).expect("number"));
+        // Only who saw them go does that, and nobody who still knew them is misled.
+        early.replica.sweep().await?;
+        assert_eq!(left()?, i64::try_from(SWEEP).expect("number"));
+        work.replica.sweep().await?;
+        assert_eq!(left()?, 0);
+        for host in [&late, &early, &work] {
+            assert_eq!(integer(&read(host, count).await?[0], 0)?, before);
+            assert_eq!(score(host).await?, score(&work).await?);
+        }
+        exec(&late, "UPDATE host_teams SET score=score+1").await?;
+        assert_eq!(score(&early).await?, score(&late).await?);
         Ok(())
     });
 }

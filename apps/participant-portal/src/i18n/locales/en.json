@@ -90,7 +90,13 @@
     "choose_team_h": "Choose your team",
     "choose_team_p": "You take part in more than one event. Choose the team to play for now.",
     "no_team_h": "You are in no team yet",
-    "no_team_p": "Paste an invitation from your organizer to join a team."
+    "no_team_p": "Paste an invitation from your organizer to join a team.",
+    "practice_h": "Try it without an invitation",
+    "practice_p": "Play the Cryptography Battle alone for {minutes} minutes. No account or invitation is needed. The record of this seat is removed once its time is over.",
+    "practice_play": "Play now",
+    "practice_full": "Every seat is taken. Try again in a few minutes.",
+    "practice_wait": "You started too many times. Try again in one minute.",
+    "practice_failed": "The seat could not be opened. Try again."
   },
   "team_setup": {
     "title": "Choose your team name",

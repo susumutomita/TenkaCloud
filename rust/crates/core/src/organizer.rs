@@ -211,6 +211,9 @@ impl HostingDomain {
             }
             ("POST", "/events") => {
                 principal.require(OrganizerPermission::RunEvents)?;
+                if self.settings.practice.is_some() {
+                    bail!(403, "practice_only" => "This organization only holds practice.");
+                }
                 let created = self.create_event(object(request.body.as_ref())?)?;
                 return Ok(Some(ApiResponse::new(201, created)));
             }
@@ -664,7 +667,7 @@ impl HostingDomain {
         Ok(())
     }
 
-    fn create_event(&self, body: &Map<String, Value>) -> Result<Value> {
+    pub(crate) fn create_event(&self, body: &Map<String, Value>) -> Result<Value> {
         let name = text(body.get("name"), "name", 120)?;
         let teams = body.get("teams").and_then(Value::as_array);
         let Some(requested) = teams.filter(|teams| (1..=MAX_JOBS).contains(&teams.len())) else {

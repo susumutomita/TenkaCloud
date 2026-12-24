@@ -13,6 +13,7 @@
  *   - member.ts       — `getMemberSession` / `chooseMemberTeam` (sign-in with one's organization)
  *   - leaderboard.ts  — `getLeaderboard` / `getLeaderboardScoreEvents`
  *   - notifications.ts— `getNotifications`
+ *   - practice.ts     — `takePracticeSeat` (a seat of one's own without an invitation)
  *   - sso.ts          — `getConsoleSigninUrl` / `getCliCredentials`
  *   - endpoints.ts    — endpoint override CRUD (3 fns)
  *   - problems.ts     — `getDeployLogs` / `getBattleAttacks`
@@ -30,6 +31,7 @@ export * from "./lifecycle";
 export * from "./member";
 export * from "./network";
 export * from "./notifications";
+export * from "./practice";
 export * from "./problems";
 export * from "./scoring";
 export * from "./sso";

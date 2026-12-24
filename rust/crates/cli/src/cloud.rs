@@ -18,6 +18,8 @@ use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
 use tenkacloud_core::identity::Identity;
 use tenkacloud_core::js::{iso, sha256_hex};
+use tenkacloud_core::model::Problem;
+use tenkacloud_core::practice::{PRACTICE, PRACTICE_BATTLE, Practice};
 use tenkacloud_docker::docker_catalog;
 use tenkacloud_files::{io_fault, persistent_key, private_directory};
 use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
@@ -40,7 +42,7 @@ use crate::options::Arguments;
 use crate::output::say;
 use crate::platform::LocalPlatform;
 
-const VALUES: [&str; 14] = [
+const VALUES: [&str; 16] = [
     "catalog",
     "input",
     "organization",
@@ -55,6 +57,8 @@ const VALUES: [&str; 14] = [
     "access-participant",
     "issuer",
     "client-id",
+    "practice-seats",
+    "practice-minutes",
 ];
 const FLAGS: [&str; 8] = [
     "close",
@@ -169,11 +173,20 @@ fn catalog(catalogs: &Catalogs) -> Result<Catalog> {
 
 /// Both Workers of the service with the catalog, which can be `named`: the organizer's, then the
 /// participants'. Battles `in_use` keep their code, even if the catalog has another version now.
-fn bundles(home: &Path, named: Option<&Path>, in_use: &[String]) -> Result<[(Role, Bundle); 2]> {
+fn bundles(
+    home: &Path,
+    named: Option<&Path>,
+    in_use: &[String],
+    practice: bool,
+) -> Result<[(Role, Bundle); 2]> {
     let Some(assets) = &Assets::embedded() else {
         fail!("This executable was compiled without the web interfaces and the service.");
     };
     let catalog = catalog(&Catalogs::select(home, assets.catalog, named)?)?;
+    let played = |battle: &Problem| battle.problem_id == PRACTICE_BATTLE;
+    if practice && !catalog.battles.iter().any(played) {
+        fail!("--practice-seats needs {PRACTICE_BATTLE} in the catalog.");
+    }
     let stacks = catalog.stacks.iter();
     let sharing = stacks.filter(|stack| shares_a_plugin(&stack.problem_id));
     let offered = catalog.battles.iter().chain(sharing);
@@ -190,7 +203,7 @@ fn build(home: &Path, named: Option<&Path>, output: &Path) -> Result<()> {
     if output.exists() {
         fail!("{} already exists. Name a new directory.", output.display());
     }
-    for (role, bundle) in bundles(home, named, &[])? {
+    for (role, bundle) in bundles(home, named, &[], false)? {
         bundle.write(&output.join(role.as_str()))?;
     }
     say(format_args!("Wrote the service to {}.", output.display()));
@@ -312,6 +325,55 @@ impl Protection {
     }
 }
 
+/// What the operator chose for a deployment.
+struct Wanted<'a> {
+    /// The organizers' address and the participants', unless they are the platform's.
+    domains: Option<(&'a str, &'a str)>,
+    aws: Option<Aws>,
+    catalog: Option<&'a Path>,
+    protection: Protection,
+    /// Whether this may let somebody in whom the deployed service refuses.
+    may_drop: bool,
+    practice: Option<Practice>,
+}
+
+impl<'a> Wanted<'a> {
+    fn new(options: &'a Arguments, environment: impl Fn(&str) -> Option<String>) -> Result<Self> {
+        let given = |name| options.value(name).filter(|value| !value.is_empty());
+        let domains = match (given("admin-domain"), given("participant-domain")) {
+            (Some(admin), Some(participant)) if admin != participant => Some((admin, participant)),
+            (None, None) => None,
+            _ => fail!("Name two different domains, --admin-domain and --participant-domain."),
+        };
+        let aws = match (given("aws-account"), given("aws-region")) {
+            (Some(account), Some(region)) => Some(Aws::new(account, region, environment)?),
+            (None, None) => None,
+            _ => fail!("Name both --aws-account and --aws-region."),
+        };
+        Ok(Self {
+            domains,
+            aws,
+            catalog: given("catalog").map(Path::new),
+            protection: Protection::new(options)?,
+            may_drop: options.flag("drop-protection"),
+            practice: practice(given("practice-seats"), given("practice-minutes"))?,
+        })
+    }
+}
+
+fn practice(seats: Option<&str>, minutes: Option<&str>) -> Result<Option<Practice>> {
+    let Some(seats) = seats else {
+        if minutes.is_some() {
+            fail!("Say with --practice-seats how many people can practice at a time.");
+        }
+        return Ok(None);
+    };
+    let (Ok(seats), Ok(minutes)) = (seats.parse(), minutes.unwrap_or("30").parse()) else {
+        fail!("--practice-seats and --practice-minutes are whole numbers.");
+    };
+    Practice { seats, minutes }.checked().map(Some)
+}
+
 /// The service with this name in the operator's account.
 struct Deployed {
     name: String,
@@ -341,22 +403,20 @@ impl Deployed {
     }
 
     /// Creates the service, or replaces its code and settings. What it stored stays.
-    async fn deploy(
-        &self,
-        home: &Path,
-        database: &Database,
-        domains: Option<(&str, &str)>,
-        aws: Option<&Aws>,
-        named: Option<&Path>,
-        (protection, may_drop): (&Protection, bool),
-    ) -> Result<()> {
+    async fn deploy(&self, home: &Path, database: &Database, wanted: &Wanted<'_>) -> Result<()> {
+        let Wanted {
+            domains,
+            aws,
+            protection,
+            ..
+        } = wanted;
         if let Some(aws) = aws {
             aws.check().await?;
         }
         for role in [Role::Admin, Role::Participant] {
             let script = self.script(role);
             let deployed = self.cloudflare.told(&script, "DEPLOYMENT").await?;
-            if !may_drop && deployed.is_some_and(|it| protection.is_less_than(role, &it)) {
+            if !wanted.may_drop && deployed.is_some_and(|it| protection.is_less_than(role, &it)) {
                 fail!(
                     "{script} is deployed with --require-identity or behind Cloudflare Access, and this deployment names less. Name the same options again, or confirm with --drop-protection."
                 );
@@ -368,9 +428,14 @@ impl Deployed {
                 "Exercises of this service still run in AWS accounts. Name --aws-account and --aws-region again, or tear them down first."
             );
         }
-        let bundles = bundles(home, named, &battles_in_use(&*database.remote).await?)?;
+        let in_use = battles_in_use(&*database.remote).await?;
+        let practice = wanted.practice.as_ref();
+        let bundles = bundles(home, wanted.catalog, &in_use, practice.is_some())?;
+        if practice.is_some() && create_organization(&*database.remote, PRACTICE).await? {
+            note(&*database.remote, PRACTICE, "created").await?;
+        }
         let (admin, participant) = match domains {
-            Some((admin, participant)) => (admin.to_owned(), participant.to_owned()),
+            Some((admin, participant)) => ((*admin).to_owned(), (*participant).to_owned()),
             None => {
                 let account = self.cloudflare.subdomain().await?;
                 let host = |role| format!("{}.{account}.workers.dev", self.script(role));
@@ -389,6 +454,9 @@ impl Deployed {
                 deployment["aws"] = aws.deployment();
             }
             protection.describe(*role, &mut deployment);
+            if let Some(practice) = practice {
+                deployment["practice"] = json!(practice);
+            }
             // Counts wrong credentials for all of the platform's processes together.
             let guesses = u32::from_str_radix(&sha256_hex(&script)[..7], 16).unwrap_or_default();
             let mut bindings = vec![
@@ -430,6 +498,11 @@ impl Deployed {
             origin(&admin),
             origin(&participant)
         ));
+        if let Some(Practice { seats, minutes }) = practice {
+            say(format_args!(
+                "Practice: whoever opens the participants' address can play alone for {minutes} minutes, {seats} at a time."
+            ));
+        }
         if protection.access.is_some() {
             say(
                 "Everybody who signs in through Cloudflare Access takes a seat of your Cloudflare One subscription. Compare its seats with the people you expect before the event.",
@@ -669,26 +742,10 @@ pub async fn run(
             build(home, named, &output)?;
         }
         "deploy" => {
-            let given = |name| options.value(name).filter(|value| !value.is_empty());
-            let domains = match (given("admin-domain"), given("participant-domain")) {
-                (Some(admin), Some(participant)) if admin != participant => {
-                    Some((admin, participant))
-                }
-                (None, None) => None,
-                _ => fail!("Name two different domains, --admin-domain and --participant-domain."),
-            };
-            let aws = match (given("aws-account"), given("aws-region")) {
-                (Some(account), Some(region)) => Some(Aws::new(account, region, &environment)?),
-                (None, None) => None,
-                _ => fail!("Name both --aws-account and --aws-region."),
-            };
-            let protection = Protection::new(&options)?;
-            let protection = (&protection, options.flag("drop-protection"));
+            let wanted = Wanted::new(&options, &environment)?;
             let deployed = Deployed::new(required("name")?, &environment)?;
             let database = Database::connect(&environment)?;
-            deployed
-                .deploy(home, &database, domains, aws.as_ref(), named, protection)
-                .await?;
+            deployed.deploy(home, &database, &wanted).await?;
         }
         "aws-operator" => say(OPERATOR_TEMPLATE.trim_end()),
         "remove" => {
@@ -708,6 +765,9 @@ pub async fn run(
             }
             let identity = provider(&options, &environment).await?;
             let service = identity.as_ref().map(|_| required("name")).transpose()?;
+            if name == PRACTICE {
+                fail!("The organization {PRACTICE} belongs to the service. Choose another name.");
+            }
             // Obtained before any change: redirected output must not lose the new key.
             let display = KeyDisplay::open(again(service, name))?;
             let database = Database::connect(environment)?;
@@ -801,6 +861,11 @@ pub async fn run(
         }
         "delete" => {
             let name = required("organization")?;
+            if name == PRACTICE {
+                fail!(
+                    "The organization {PRACTICE} belongs to the service. Deploy without --practice-seats to have nobody practice."
+                );
+            }
             if !options.flag("yes") {
                 fail!(
                     "This deletes {name} with all of its events, results and members, and nothing brings them back but an export. Confirm with: tenkacloud cloud delete --organization {name} --yes"
@@ -839,6 +904,21 @@ mod tests {
             "role": "admin", "origin": "https://a.example", "masterKey": "k", "aws": given,
         });
         serde_json::from_value::<Deployment>(deployment)?;
+        Ok(())
+    }
+
+    #[test]
+    fn practice_is_offered_only_as_the_operator_says() -> Result<()> {
+        assert_eq!(practice(None, None)?, None);
+        let half_an_hour = Practice {
+            seats: 20,
+            minutes: 30,
+        };
+        assert_eq!(practice(Some("20"), None)?, Some(half_an_hour));
+        assert!(practice(None, Some("30")).is_err());
+        for (seats, minutes) in [("0", "30"), ("many", "30"), ("20", "1"), ("20", "-5")] {
+            assert!(practice(Some(seats), Some(minutes)).is_err());
+        }
         Ok(())
     }
 }

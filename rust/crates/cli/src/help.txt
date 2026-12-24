@@ -64,6 +64,9 @@ Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's da
                                   not come through these applications of Cloudflare Access; organizers, participants or
                                   both. A later deployment names them again, or says --drop-protection
                                   --catalog <path> offers other problems, as for start; a later deployment names it again
+                                  --practice-seats <n> lets anybody who opens the participants' address play the crypto
+                                  battle alone, without a key, <n> people at a time. --practice-minutes <m> is how long one
+                                  of them lasts (30). A later deployment names them again; without them practice ends
   aws-operator                    Print the CloudFormation template that creates this user, which may do nothing
                                   but assume the competitors' roles
   remove --name <service> --yes   Take the service out of the account; its database stays
