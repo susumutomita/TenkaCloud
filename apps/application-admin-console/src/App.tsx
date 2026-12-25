@@ -1,39 +1,30 @@
 import "@cloudscape-design/global-styles/index.css";
-import { beginLogout, type TokenSet } from "@tenkacloud/auth-client";
 import { isCookieSession, signOutOfOrganization } from "@tenkacloud/web-kit";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
-import { AuthProvider, useAuth } from "./auth/AuthProvider";
+import { AuthProvider, type TokenSet, useAuth } from "./auth/AuthProvider";
 import { DemoSessionBootstrap } from "./auth/demo-session";
 import { clearLocalHostSession, saveLocalHostSession } from "./auth/local-host-session";
 import { buildLoginReturnPath, readLoginReturnPathState } from "./auth/login-return-path";
 import { ShellLayout } from "./components/AppLayout";
-import { type AppConfig, isCloudHost, isLocalHost } from "./config";
+import { type AppConfig, isLocalHost } from "./config";
 import { useEffectiveFeatures } from "./hooks/useEffectiveFeatures";
-import { CallbackPage } from "./pages/Callback";
 import { CompetitorAccountsPage } from "./pages/CompetitorAccounts";
-import { DeploymentDetailPage } from "./pages/DeploymentDetail";
-import { DeploymentsPage } from "./pages/Deployments";
 import { EventCreatePage } from "./pages/EventCreate";
 import { EventDetailPage } from "./pages/EventDetail";
 import { EventListPage } from "./pages/EventList";
 import { EventReportPage } from "./pages/EventReport";
 import { HomePage } from "./pages/Home";
-import { IdentityProvidersPage } from "./pages/IdentityProviders";
 import { LocalHostCatalogPage } from "./pages/LocalHostCatalog";
 import { LocalHostLoginPage } from "./pages/LocalHostLogin";
 import { LocalHostUnavailablePage } from "./pages/LocalHostUnavailable";
-import { LoginPage } from "./pages/Login";
 import { MembersPage } from "./pages/Members";
 import { ProblemDetailPage } from "./pages/ProblemDetail";
 import { ProblemsPage } from "./pages/Problems";
-import { SettingsPage } from "./pages/Settings";
-import { TenantUsersPage } from "./pages/TenantUsers";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
   const location = useLocation();
-  if (!auth.ready) return null;
   if (!auth.tokens) {
     return <Navigate to="/login" replace state={{ returnPath: buildLoginReturnPath(location) }} />;
   }
@@ -44,10 +35,7 @@ function guarded(element: React.ReactNode, config: AppConfig) {
   return (
     <RequireAuth>
       <ShellLayout
-        samlSsoEnabled={config.features?.samlSso}
-        demoMode={config.mode === "demo"}
-        localHost={isLocalHost(config)}
-        cloudHost={isCloudHost(config)}
+        demoMode={!isLocalHost(config)}
         hostAwsEnabled={Boolean(config.hostAwsRegion)}
         organizations={config.organizations !== undefined}
         // The banner only renders the link when demoMode is true, so passing the URL
@@ -62,13 +50,12 @@ function guarded(element: React.ReactNode, config: AppConfig) {
 
 function LoginRoute({ config }: { config: AppConfig }) {
   const location = useLocation();
+  const { tokens } = useAuth();
   const returnPath = readLoginReturnPathState(location.state);
   // Local hosting exchanges the organizer key for a session kept only in this tab.
-  return isLocalHost(config) ? (
-    <LocalHostLoginPage config={config} returnPath={returnPath} />
-  ) : (
-    <LoginPage config={config} returnPath={returnPath} />
-  );
+  if (isLocalHost(config)) return <LocalHostLoginPage config={config} returnPath={returnPath} />;
+  // Nobody signs in to the demo: `DemoSessionBootstrap` provides its session.
+  return tokens ? <Navigate to={returnPath ?? "/"} replace /> : null;
 }
 
 /**
@@ -90,7 +77,7 @@ function LocalHostSessionExpiry() {
 
 /**
  * Keeps the local host session for a reload of this tab (`LocalHostLoginPage` restores it).
- * Logout, idle logout and expiry all clear the tokens, and with them the saved copy.
+ * Logout and expiry clear the tokens, and with them the saved copy.
  */
 function LocalHostSessionReload() {
   const { tokens } = useAuth();
@@ -104,22 +91,35 @@ function LocalHostSessionReload() {
   return null;
 }
 
-async function signOut(config: AppConfig, tokens?: TokenSet | null): Promise<void> {
-  if (!tokens || !isCookieSession(tokens.idToken)) return beginLogout(config, tokens);
-  await signOutOfOrganization(config.apiBaseUrl, "host").then(
-    () => window.location.assign("/login"),
-    () => window.location.assign("/login?sign-in=sign_out_failed"),
-  );
+async function signOut(config: AppConfig, tokens: TokenSet | null): Promise<void> {
+  // The demo has no session on a server. `DemoSessionBootstrap` opens it again.
+  if (!isLocalHost(config)) return;
+  if (tokens && isCookieSession(tokens.idToken)) {
+    await signOutOfOrganization(config.apiBaseUrl, "host").then(
+      () => window.location.assign("/login"),
+      () => window.location.assign("/login?sign-in=sign_out_failed"),
+    );
+    return;
+  }
+  if (tokens?.refreshToken) {
+    try {
+      await fetch(`${config.apiBaseUrl}/host/oauth2/revoke`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: tokens.refreshToken }),
+      });
+    } catch {
+      // The host did not answer. This tab has forgotten the session, which ends by itself.
+    }
+  }
+  window.location.assign(`${config.apiBaseUrl}/host/logout`);
 }
 
 export function App({ config }: { config: AppConfig }) {
+  const endSession = useCallback((tokens: TokenSet | null) => signOut(config, tokens), [config]);
   return (
-    <AuthProvider
-      config={config}
-      idleTimeoutMs={isLocalHost(config) ? 8 * 60 * 60_000 : undefined}
-      signOut={(_, tokens) => signOut(config, tokens)}
-    >
-      {/* Issue #1954: demo mode は Cognito をスキップして mock session を注入する。 */}
+    <AuthProvider signOut={endSession}>
+      {/* Issue #1954: demo mode は mock session を注入する。 */}
       <DemoSessionBootstrap config={config} />
       {isLocalHost(config) && <LocalHostSessionExpiry />}
       {isLocalHost(config) && <LocalHostSessionReload />}
@@ -139,21 +139,14 @@ function AppRoutes({ baseConfig }: { baseConfig: AppConfig }) {
   const config: AppConfig = { ...baseConfig, features };
 
   if (isLocalHost(config)) return <LocalHostRoutes config={config} />;
-  if (isCloudHost(config)) return <CloudHostRoutes config={config} />;
   return (
     <Routes>
       <Route path="/login" element={<LoginRoute config={config} />} />
-      <Route path="/callback" element={<CallbackPage config={config} />} />
       <Route path="/" element={guarded(<HomePage />, config)} />
       <Route path="/problems" element={guarded(<ProblemsPage />, config)} />
       <Route
         path="/problems/:problemId"
         element={guarded(<ProblemDetailPage config={config} />, config)}
-      />
-      <Route path="/deployments" element={guarded(<DeploymentsPage config={config} />, config)} />
-      <Route
-        path="/deployments/:jobId"
-        element={guarded(<DeploymentDetailPage config={config} />, config)}
       />
       <Route
         path="/competitor-accounts"
@@ -169,14 +162,6 @@ function AppRoutes({ baseConfig }: { baseConfig: AppConfig }) {
       <Route
         path="/events/:eventId/report"
         element={guarded(<EventReportPage config={config} />, config)}
-      />
-      <Route path="/users" element={guarded(<TenantUsersPage config={config} />, config)} />
-      {/* Issue #2231: per-tenant runtime feature-flag toggle. */}
-      <Route path="/settings" element={guarded(<SettingsPage config={config} />, config)} />
-      {/* Issue #1294: Tenant SAML SSO IdP CRUD (silo tier only) */}
-      <Route
-        path="/identity-providers"
-        element={guarded(<IdentityProvidersPage config={config} />, config)}
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
@@ -217,32 +202,6 @@ function LocalHostRoutes({ config }: { config: AppConfig }) {
         <Route path="/members" element={guarded(<MembersPage config={config} />, config)} />
       )}
       <Route path="*" element={guarded(<LocalHostUnavailablePage />, config)} />
-    </Routes>
-  );
-}
-
-/** Single-installation cloud pages only; legacy tenant management is not a working cloud API. */
-function CloudHostRoutes({ config }: { config: AppConfig }) {
-  return (
-    <Routes>
-      <Route path="/login" element={<LoginRoute config={config} />} />
-      <Route path="/callback" element={<CallbackPage config={config} />} />
-      <Route path="/" element={<Navigate to="/events" replace />} />
-      <Route path="/events" element={guarded(<EventListPage config={config} />, config)} />
-      <Route path="/events/new" element={guarded(<EventCreatePage config={config} />, config)} />
-      <Route
-        path="/events/:eventId"
-        element={guarded(<EventDetailPage config={config} />, config)}
-      />
-      <Route
-        path="/events/:eventId/report"
-        element={guarded(<EventReportPage config={config} />, config)}
-      />
-      <Route
-        path="/competitor-accounts"
-        element={guarded(<CompetitorAccountsPage config={config} />, config)}
-      />
-      <Route path="*" element={guarded(<LocalHostUnavailablePage cloudHost />, config)} />
     </Routes>
   );
 }

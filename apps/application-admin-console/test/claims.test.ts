@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { decodeIdToken, resolveTenantConsoleAccess } from "../src/auth/claims";
+import { decodeIdToken, mayEdit } from "../src/auth/claims";
 
 /**
- * Cognito id_token payload デコード util。 署名検証は API GW authorizer 側なので
+ * organizer token の payload デコード util。 署名検証は host 側なので
  * frontend は base64url + UTF-8 デコードのみ。 不正 token (= part 数違い / base64 不正 /
  * 非 JSON) は throw せず null に倒す (= 画面を壊さない) ことを pin する。
  */
@@ -22,13 +22,12 @@ function makeJwt(payload: object): string {
 }
 
 describe("decodeIdToken", () => {
-  it("should decode the standard + custom Cognito claims, including multi-byte names", () => {
+  it("should decode the standard + custom claims, including multi-byte names", () => {
     const token = makeJwt({
       sub: "user-1",
       email: "tenant-admin@acme.example",
       "custom:tenantId": "01HXTENANT00000000000000AB",
       "custom:userRole": "TenantAdmin",
-      "custom:tenantTier": "PLATINUM",
       // UTF-8 multi-byte を TextDecoder 経路が正しく復号できることを確認する。
       "custom:tenantName": "天下クラウド株式会社",
     });
@@ -38,16 +37,7 @@ describe("decodeIdToken", () => {
     expect(claims?.email).toBe("tenant-admin@acme.example");
     expect(claims?.["custom:tenantId"]).toBe("01HXTENANT00000000000000AB");
     expect(claims?.["custom:userRole"]).toBe("TenantAdmin");
-    expect(claims?.["custom:tenantTier"]).toBe("PLATINUM");
     expect(claims?.["custom:tenantName"]).toBe("天下クラウド株式会社");
-  });
-
-  it("should decode Cognito groups when the claim is an array", () => {
-    const token = makeJwt({
-      sub: "user-1",
-      "cognito:groups": ["viewer"],
-    });
-    expect(decodeIdToken(token)?.["cognito:groups"]).toEqual(["viewer"]);
   });
 
   it("should return null when the token is not a 3-part JWT", () => {
@@ -68,28 +58,11 @@ describe("decodeIdToken", () => {
   });
 });
 
-describe("resolveTenantConsoleAccess", () => {
-  it("should allow mutation for TenantAdmin, TenantOperator, and editor-style groups", () => {
-    expect(resolveTenantConsoleAccess({ "custom:userRole": "TenantAdmin" }).canMutateTenant).toBe(
-      true,
-    );
-    expect(
-      resolveTenantConsoleAccess({ "custom:userRole": "TenantOperator" }).canMutateTenant,
-    ).toBe(true);
-    expect(resolveTenantConsoleAccess({ "cognito:groups": ["editor"] }).canMutateTenant).toBe(true);
-    expect(resolveTenantConsoleAccess({ "cognito:groups": "viewer editor" }).role).toBe("editor");
-  });
-
-  it("should deny mutation for TenantViewer, viewer groups, missing, or unknown roles", () => {
-    expect(resolveTenantConsoleAccess({ "custom:userRole": "TenantViewer" }).canMutateTenant).toBe(
-      false,
-    );
-    expect(resolveTenantConsoleAccess({ "cognito:groups": ["viewer"] }).canMutateTenant).toBe(
-      false,
-    );
-    expect(resolveTenantConsoleAccess({ "custom:userRole": "mystery" }).canMutateTenant).toBe(
-      false,
-    );
-    expect(resolveTenantConsoleAccess(null).canMutateTenant).toBe(false);
+describe("mayEdit", () => {
+  it("allows an organizer who may change things and nobody else", () => {
+    expect(mayEdit({ "custom:userRole": "TenantAdmin" })).toBe(true);
+    for (const role of ["TenantViewer", "Admin", "mystery", undefined])
+      expect(mayEdit({ "custom:userRole": role })).toBe(false);
+    expect(mayEdit(null)).toBe(false);
   });
 });

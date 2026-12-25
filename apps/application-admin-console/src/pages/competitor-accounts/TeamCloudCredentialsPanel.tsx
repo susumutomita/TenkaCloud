@@ -19,11 +19,11 @@ import { PROVIDER_OPTIONS, useTeamCloudCredentials } from "./useTeamCloudCredent
 /**
  * Issue #1413: per-team cloud credential onboarding パネル。
  *
- * TenantAdmin が非 AWS 問題 (sakura/azure/gcp) を deploy する前に、 team の認証情報 (provider 別 JSON) を
- * `PUT /admin/team-cloud-credentials/:provider/:teamSlug` で SSM SecureString store に登録 / 失効する。
+ * 主催者が非 AWS 問題 (sakura/azure/gcp) を deploy する前に、 team の認証情報 (provider 別 JSON) を
+ * `PUT /admin/team-cloud-credentials/:provider/:teamSlug` で登録 / 失効する。
  * data/effect 層は `useTeamCloudCredentials` view-model hook に集約してあり、 本 component は
  * その state を Cloudscape にレンダリングする presentation に徹する (= SRP)。 credential JSON の形は
- * provider 別で backend が Zod 検証するため、 ここでは textarea で受ける (= 画面側で per-provider field を
+ * provider 別でサーバーが検証するため、 ここでは textarea で受ける (= 画面側で per-provider field を
  * 持たず 2 重メンテを避ける)。 secret は送るだけで status では返らない。
  */
 

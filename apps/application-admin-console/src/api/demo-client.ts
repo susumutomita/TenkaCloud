@@ -19,7 +19,7 @@ import type {
 /**
  * Issue #1954 — no-AWS demo mode の fixture client (slice 1: 土台 / slice 2: 運営フロー)。
  *
- * `createApiClient` と同じ {@link ApiClient} interface を満たし、 実 AWS / backend / Cognito を
+ * `createApiClient` と同じ {@link ApiClient} interface を満たし、 実 AWS / backend を
  * 一切叩かずに path + method で **module-level の可変 store** を操作する。 `useApiClient` が
  * `config.mode === "demo"` のとき差し込む (= 公開 demo URL で AWS なし・課金なしの運営フロー)。
  *
@@ -28,6 +28,14 @@ import type {
  * `NOT_IMPLEMENTED`、存在しない event は `NOT_FOUND` を投げる (= 黙って空を返さない)。
  * 疑似デプロイの時間進行と participant 連携・ホスティングは後続 slice。
  */
+
+/** The pages open only an ID of the form that a host gives (`EVENT_ID_RE`). */
+export const DEMO_EVENT_IDS = {
+  ready: "01JDEMEVENTREADY0000000000",
+  deploying: "01JDEMEVENTSTARTED00000000",
+  ended: "01JDEMEVENTENDED0000000000",
+  draft: "01JDEMEVENTDRAFT0000000000",
+} as const;
 
 interface DemoEventRecord {
   summary: EventSummary;
@@ -55,7 +63,7 @@ function elapsedDeployStatus(elapsedMs: number): EventDeploymentStatus {
 /** 一覧カード用のサマリ (時刻は決定的: テストを安定させる)。 */
 const SEED_SUMMARIES: readonly EventSummary[] = [
   {
-    eventId: "demo-event-ready",
+    eventId: DEMO_EVENT_IDS.ready,
     name: "Demo Cloud Cup — Spring",
     status: "READY",
     teamCount: 3,
@@ -67,7 +75,7 @@ const SEED_SUMMARIES: readonly EventSummary[] = [
     endsAt: "2026-05-22T04:00:00.000Z",
   },
   {
-    eventId: "demo-event-deploying",
+    eventId: DEMO_EVENT_IDS.deploying,
     name: "Demo Onboarding Day",
     status: "DEPLOYING",
     teamCount: 5,
@@ -77,7 +85,7 @@ const SEED_SUMMARIES: readonly EventSummary[] = [
     expiresAt: 1779100000,
   },
   {
-    eventId: "demo-event-ended",
+    eventId: DEMO_EVENT_IDS.ended,
     name: "Demo Annual Arena 2026",
     status: "ENDED",
     teamCount: 8,
@@ -89,7 +97,7 @@ const SEED_SUMMARIES: readonly EventSummary[] = [
     scoringLockedAt: "2026-04-01T13:00:00.000Z",
   },
   {
-    eventId: "demo-event-draft",
+    eventId: DEMO_EVENT_IDS.draft,
     name: "Demo Draft (not deployed yet)",
     status: "DRAFT",
     teamCount: 2,
@@ -194,7 +202,7 @@ function getEventDetailOp(eventId: string): EventDetail {
 
 function createEventOp(body: CreateEventRequest): CreateEventResponse {
   createdCounter += 1;
-  const eventId = `demo-event-created-${createdCounter}`;
+  const eventId = `01JDEMEVENTCREATED${String(createdCounter).padStart(8, "0")}`;
   const createdAt = "2026-06-21T00:00:00.000Z";
   const expiresAt = 1779200000;
   const teams: TeamSummary[] = body.teams.map((t, i) => ({

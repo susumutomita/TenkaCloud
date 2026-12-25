@@ -1,5 +1,3 @@
-import Alert from "@cloudscape-design/components/alert";
-
 /**
  * Issue #1318: Event Detail 画面を 7 workflow tabs に再編する構造。
  *
@@ -29,7 +27,7 @@ import { InternetAccessPanel } from "../../components/event-detail/InternetAcces
 import { LocalEnvironmentsPanel } from "../../components/event-detail/LocalEnvironmentsPanel";
 import { TeamRankingPanel } from "../../components/TeamRankingPanel";
 import { TeamScoreEventsPanel } from "../../components/TeamScoreEventsPanel";
-import { isCloudHost, isLocalHost } from "../../config";
+import { isLocalHost } from "../../config";
 import { groupByDivision } from "../../lib/divisions";
 import { DisruptionsPanel } from "./DisruptionsPanel";
 import type { EventTabContentProps } from "./tab-content-props";
@@ -49,7 +47,7 @@ export const EVENT_TAB_IDS = [
   // [#1417/#1666] feature-flagged (redTeam): the tab only renders when config.features.redTeam.
   "disruptions",
   // [#2283] Advanced な競技ルール (Progression Gate)。 tab は常時表示し、 panel 側が
-  // per-tenant runtime flag (challengePrerequisiteGate) で編集可否を切り替える。
+  // ホストの機能フラグ (challengePrerequisiteGate) で編集可否を切り替える。
   "gate",
 ] as const;
 
@@ -95,7 +93,6 @@ export function ScheduleTab({
       freezeMinutesInFlight={operations.freezeMinutesInFlight}
       freezeMinutesInput={operations.freezeMinutesInput}
       localHost={isLocalHost(config)}
-      cloudHost={isCloudHost(config)}
       automatic={
         config.organizations && {
           inFlight: operations.deployScheduleInFlight || operations.teardownInFlight,
@@ -133,12 +130,7 @@ export function ProblemsTab({
 }: EventTabContentProps) {
   return (
     <>
-      <EventProblemSetPanel
-        detail={detail}
-        localHost={isLocalHost(config)}
-        nativeProblemIds={config.nativeProblemIds}
-        t={t}
-      />
+      <EventProblemSetPanel detail={detail} localHost={isLocalHost(config)} t={t} />
       <BattleRestartPanel
         apiClient={apiClient}
         canMutateTenant={canMutateTenant}
@@ -198,10 +190,7 @@ export function TeamsTab({
         canMutateTenant={canMutateTenant}
         detail={detail}
         onRefresh={manualRefresh}
-        showAccount={
-          !localHost &&
-          detail.problems.some((problem) => !config.nativeProblemIds?.includes(problem.problemId))
-        }
+        showAccount={!localHost}
         t={t}
       />
     </>
@@ -212,10 +201,7 @@ export function ScoreboardTab({ detail, t }: EventTabContentProps) {
   const divisions = new Map(detail.teams.map((team) => [team.teamId, team.division]));
   return (
     <>
-      {detail.scoreHistoryAvailable === false && (
-        <Alert type="info">{t("event_detail.score_history_unavailable")}</Alert>
-      )}
-      {detail.scoreEventsByTeam && detail.scoreHistoryAvailable !== false && (
+      {detail.scoreEventsByTeam && (
         <TeamScoreEventsPanel teams={detail.scoreEventsByTeam} startsAt={detail.startsAt} />
       )}
       {detail.scoreEventsByTeam &&
@@ -258,7 +244,6 @@ export function DisruptionsTab({ apiClient, canMutateTenant, detail, t }: EventT
 // [#2283] Progression / Gate (Advanced) tab。 保存成功 / 除去成功時に manualRefresh で
 // detail を取り直す (= progressionGate の反映)。
 export function GateTab({
-  config,
   apiClient,
   canMutateTenant,
   detail,
@@ -267,7 +252,6 @@ export function GateTab({
 }: EventTabContentProps) {
   return (
     <EventProgressionGatePanel
-      localHost={isLocalHost(config)}
       apiClient={apiClient}
       canMutateTenant={canMutateTenant}
       detail={detail}

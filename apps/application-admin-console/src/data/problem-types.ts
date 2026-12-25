@@ -83,19 +83,6 @@ export interface ProblemSummary {
   coordination?: true;
   /** template.yaml から導出した、価格非依存の課金リスク分類。 */
   costEstimate?: ProblemCostEstimateSummary;
-  /**
-   * Issue #2093: EFFECTIVE catalog provenance — display-only metadata, populated
-   * ONLY when a problem comes from an installed pack snapshot. Core problems leave
-   * these undefined so the legacy core-only UI is byte-identical (no pack labels).
-   * Provenance is NEVER an authorization input; the console only renders it.
-   */
-  source?: "core" | "pack";
-  /** Reverse-DNS pack id of the contributing pack (pack problems only). */
-  packId?: string;
-  /** Stamped SemVer of the contributing pack (pack problems only). */
-  packVersion?: string;
-  /** SPDX-ish license string declared by the contributing pack (pack problems only). */
-  license?: string;
 }
 
 export interface ProblemDetail extends ProblemSummary {

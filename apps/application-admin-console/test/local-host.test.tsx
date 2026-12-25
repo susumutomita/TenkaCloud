@@ -45,11 +45,9 @@ describe("loadConfig in the local hosting build", () => {
     const config = await localConfig();
     expect(isLocalHost(config)).toBe(true);
     expect(config.apiBaseUrl).toBe(`${origin}/api`);
-    expect(config.cognitoDomain).toBe(`${origin}/api/host`);
     expect(config.participantPortalUrl).toBe("http://127.0.0.1:5175");
     expect(config.features).toMatchObject({
       redTeam: true,
-      samlSso: false,
       nonAwsRuntime: false,
       challengePrerequisiteGate: false,
     });
@@ -66,7 +64,6 @@ describe("loadConfig in the local hosting build", () => {
 
       expect(isLocalHost(config)).toBe(true);
       expect(config.apiBaseUrl).toBe(`${publicOrigin}/api`);
-      expect(config.cognitoDomain).toBe(`${publicOrigin}/api/host`);
       expect(config.participantPortalUrl).toBe(participantPortalUrl);
     },
   );
@@ -96,11 +93,10 @@ describe("loadConfig in the local hosting build", () => {
     { ...runtime, participantPortalUrl: "ftp://127.0.0.1:5175" },
     { ...runtime, participantPortalUrl: "https://play.example.com/path" },
     { ...runtime, participantPortalUrl: "//play.example.com" },
-
     { ...runtime, participantPortalUrl: "javascript:alert(1)" },
   ])("refuses a configuration that does not describe this host: %o", async (body) => {
     stubRuntime(body);
-    await expect(loadConfig({}, { localHostBuild: true })).rejects.toThrow(/No demo or cloud/u);
+    await expect(loadConfig({}, { localHostBuild: true })).rejects.toThrow(/No demo fallback/u);
   });
 
   it("fails loudly when the host configuration is missing", async () => {
@@ -110,20 +106,13 @@ describe("loadConfig in the local hosting build", () => {
 
   it("never enters local-host mode outside the hosting build", async () => {
     stubRuntime(runtime);
-    const config = await loadConfig({
-      VITE_COGNITO_DOMAIN: "https://dev.auth.example.com",
-      VITE_COGNITO_CLIENT_ID: "client",
-    });
+    const config = await loadConfig({});
     expect(isLocalHost(config)).toBe(false);
   });
 
-  it("ignores a stray VITE_LOCAL_HOST in a cloud build's environment", async () => {
+  it("ignores a stray VITE_LOCAL_HOST in the demo build's environment", async () => {
     stubRuntime(runtime);
-    const config = await loadConfig({
-      VITE_LOCAL_HOST: "1",
-      VITE_COGNITO_DOMAIN: "https://dev.auth.example.com",
-      VITE_COGNITO_CLIENT_ID: "client",
-    });
+    const config = await loadConfig({ VITE_LOCAL_HOST: "1" });
     expect(isLocalHost(config)).toBe(false);
   });
 });
@@ -132,7 +121,7 @@ function renderLogin(config: AppConfig) {
   return render(
     <I18nProvider>
       <MemoryRouter initialEntries={["/login"]}>
-        <AuthProvider config={config}>
+        <AuthProvider signOut={vi.fn()}>
           <Routes>
             <Route path="/login" element={<LocalHostLoginPage config={config} />} />
             <Route path="/events" element={<p>events page</p>} />

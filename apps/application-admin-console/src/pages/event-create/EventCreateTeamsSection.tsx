@@ -53,9 +53,7 @@ function teamSettingsState(
   rows: readonly TeamTableItem[],
   divisions: boolean,
 ) {
-  const simple =
-    !divisions &&
-    (validation.providerMode?.kind === "local" || validation.providerMode?.kind === "native");
+  const simple = !divisions && validation.providerMode?.kind === "local";
   const invalid = rows.some((row) => !SLUG_RE.test(row.internalSlug));
   return { simple, invalid, initiallyExpanded: !simple || validation.hasDuplicateSlug || invalid };
 }
@@ -311,9 +309,10 @@ export function EventCreateTeamsSection({
     });
   }
 
-  let descriptionKey = "event_create.teams_description";
-  if (providerMode?.kind === "local") descriptionKey = "event_create.teams_description_local";
-  if (providerMode?.kind === "native") descriptionKey = "event_create.teams_description_native";
+  const descriptionKey =
+    providerMode?.kind === "local"
+      ? "event_create.teams_description_local"
+      : "event_create.teams_description";
   const teamSettings = teamSettingsState(teamValidation, teamTableItems, divisions);
   return (
     <Container

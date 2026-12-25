@@ -3,8 +3,8 @@ import type { ApiClient } from "./client";
 /**
  * Issue #1413: per-team cloud credential onboarding API client。
  *
- * tenant API の `/admin/team-cloud-credentials/{provider}/{teamSlug}` を叩く。 tenantId は JWT claim から
- * backend が解決するので path / body には乗せない。 secret は register 時に送るだけで status では返らない
+ * `/admin/team-cloud-credentials/{provider}/{teamSlug}` を叩く。 保存先の組織はサーバーが
+ * 決めるので path / body には乗せない。 secret は register 時に送るだけで status では返らない
  * (= backend が echo しない)。
  */
 

@@ -11,10 +11,8 @@ import type { CreateCompetitorAccountResponse } from "../../api/competitor-accou
 import { CopyableField } from "../../components/CopyableField";
 import { useT } from "../../i18n";
 import {
-  buildLaunchStackUrl,
-  buildShareablePayload,
   COMPETITOR_ACCOUNT_ONBOARDING_URL,
-  COMPETITOR_BOOTSTRAP_TEMPLATE_URL_FALLBACK,
+  COMPETITOR_BOOTSTRAP_TEMPLATE_URL,
 } from "../../lib/competitor-bootstrap";
 import { SimulatorConnectionNotice } from "./SimulatorConnectionNotice";
 
@@ -24,16 +22,9 @@ const COPIED_FEEDBACK_RESET_MS = 2_000;
 interface SecretRevealModalProps {
   secret: CreateCompetitorAccountResponse | null;
   onDismiss: () => void;
-  templateUrl?: string;
-  localHost?: boolean;
 }
 
-export function SecretRevealModal({
-  secret,
-  onDismiss,
-  templateUrl,
-  localHost = false,
-}: SecretRevealModalProps) {
+export function SecretRevealModal({ secret, onDismiss }: SecretRevealModalProps) {
   const t = useT();
   const [allCopied, setAllCopied] = useState(false);
   if (!secret) return null;
@@ -69,37 +60,21 @@ export function SecretRevealModal({
         <Alert type="error">{t("competitor_accounts.secret_missing")}</Alert>
       </Modal>
     );
-  const effectiveTemplateUrl =
-    templateUrl && templateUrl.length > 0
-      ? templateUrl
-      : COMPETITOR_BOOTSTRAP_TEMPLATE_URL_FALLBACK;
-  const payload = localHost
-    ? [
-        "TenkaCloud competitor bootstrap",
-        `TenkaCloudAccountId: ${secret.tenkaCloudAccountId}`,
-        `ExternalId: ${secret.externalId}`,
-        `RoleName: ${secret.competitorRoleName}`,
-        `Download competitor-bootstrap.yaml: ${effectiveTemplateUrl}`,
-        `Organizations StackSets or individual-account setup: ${COMPETITOR_ACCOUNT_ONBOARDING_URL}`,
-        "Use the same template and all 3 parameters. Deploy the bootstrap in only one region per account; IAM roles are global.",
-        "Without Organizations, create the stack manually in each competitor AWS account. After either setup path, ask the organizer to verify the roles.",
-      ].join("\n")
-    : buildShareablePayload({
-        tenkaCloudAccountId: secret.tenkaCloudAccountId,
-        externalId: secret.externalId,
-        competitorRoleName: secret.competitorRoleName,
-        templateUrl,
-      });
+  const payload = [
+    "TenkaCloud competitor bootstrap",
+    `TenkaCloudAccountId: ${secret.tenkaCloudAccountId}`,
+    `ExternalId: ${secret.externalId}`,
+    `RoleName: ${secret.competitorRoleName}`,
+    `Download competitor-bootstrap.yaml: ${COMPETITOR_BOOTSTRAP_TEMPLATE_URL}`,
+    `Organizations StackSets or individual-account setup: ${COMPETITOR_ACCOUNT_ONBOARDING_URL}`,
+    "Use the same template and all 3 parameters. Deploy the bootstrap in only one region per account; IAM roles are global.",
+    "Without Organizations, create the stack manually in each competitor AWS account. After either setup path, ask the organizer to verify the roles.",
+  ].join("\n");
   const onCopyAll = async () => {
     await navigator.clipboard.writeText(payload);
     setAllCopied(true);
     setTimeout(() => setAllCopied(false), COPIED_FEEDBACK_RESET_MS);
   };
-  const copyAllLabel = t(
-    localHost
-      ? "competitor_accounts.host_secret_copy_all"
-      : "competitor_accounts.secret_modal_copy_all",
-  );
   return (
     <Modal
       visible
@@ -114,61 +89,26 @@ export function SecretRevealModal({
       }
     >
       <SpaceBetween size="m">
-        <Alert
-          type="warning"
-          header={t(
-            localHost
-              ? "competitor_accounts.host_secret_warning_header"
-              : "competitor_accounts.secret_modal_warning_header",
-          )}
-        >
-          {t(
-            localHost
-              ? "competitor_accounts.host_secret_warning_body"
-              : "competitor_accounts.secret_modal_warning_body",
-          )}
+        <Alert type="warning" header={t("competitor_accounts.host_secret_warning_header")}>
+          {t("competitor_accounts.host_secret_warning_body")}
         </Alert>
-        {!localHost && (
-          <SpaceBetween size="s">
-            <Header variant="h3">{t("competitor_accounts.secret_modal_launch_header")}</Header>
-            <Button
-              variant="primary"
-              href={buildLaunchStackUrl({
-                tenkaCloudAccountId: secret.tenkaCloudAccountId,
-                externalId: secret.externalId,
-                competitorRoleName: secret.competitorRoleName,
-                templateUrl,
-              })}
-              target="_blank"
-              iconName="external"
-              iconAlign="right"
-            >
-              {t("competitor_accounts.secret_modal_launch_button")}
-            </Button>
-            <Box variant="small" color="text-status-inactive">
-              {t("competitor_accounts.secret_modal_launch_hint")}
-            </Box>
-          </SpaceBetween>
-        )}
         <SpaceBetween size="s">
           <Header variant="h3">{t("competitor_accounts.secret_modal_copy_header")}</Header>
           <Button
             iconName={allCopied ? "status-positive" : "copy"}
             onClick={() => void onCopyAll()}
           >
-            {allCopied ? t("competitor_accounts.secret_modal_copy_done") : copyAllLabel}
+            {t(
+              allCopied
+                ? "competitor_accounts.secret_modal_copy_done"
+                : "competitor_accounts.host_secret_copy_all",
+            )}
           </Button>
         </SpaceBetween>
         <div>
           <Box variant="awsui-key-label">{t("competitor_accounts.secret_modal_steps_header")}</Box>
           <ol>
-            <li>
-              {t(
-                localHost
-                  ? "competitor_accounts.host_secret_step_1"
-                  : "competitor_accounts.secret_modal_step_1",
-              )}
-            </li>
+            <li>{t("competitor_accounts.host_secret_step_1")}</li>
             <li>{t("competitor_accounts.secret_modal_step_2")}</li>
           </ol>
         </div>
@@ -203,7 +143,11 @@ export function SecretRevealModal({
                 <Box variant="awsui-key-label">
                   {t("competitor_accounts.secret_modal_template_label")}
                 </Box>
-                <a href={effectiveTemplateUrl} target="_blank" rel="noreferrer noopener">
+                <a
+                  href={COMPETITOR_BOOTSTRAP_TEMPLATE_URL}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
                   competitor-bootstrap.yaml (raw)
                 </a>
               </div>

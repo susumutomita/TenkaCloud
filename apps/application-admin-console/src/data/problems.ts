@@ -7,19 +7,11 @@
  */
 
 import { LOCAL_HOST_BUILD } from "../local-host-build";
-import type { CoreCatalogInput, PackCatalogProblemInput } from "./effective-catalog";
-import { composeCatalogDetails } from "./effective-catalog";
-import { metadataToDetail } from "./problem-mapping";
-import type {
-  HostProblemMetadata,
-  ProblemDetail,
-  ProblemMetadata,
-  ProblemSummary,
-} from "./problem-types";
+import { isLocalOnlyProblemRuntime, metadataToDetail } from "./problem-mapping";
+import type { HostProblemMetadata, ProblemDetail, ProblemSummary } from "./problem-types";
 
-// `metadataToDetail` / `isExecutableProblemRuntime` live in `problem-mapping.ts`
-// to avoid a runtime import cycle with `effective-catalog.ts` (see that file).
-// Re-exported here so existing `from "./problems"` consumers are unaffected.
+// `problem-mapping.ts` also runs in the build (`catalog-projection.ts`), so it stays free of
+// Vite's globs. Re-exported here so existing `from "./problems"` consumers are unaffected.
 export {
   enabledNonAwsProviders,
   isExecutableProblemRuntime,
@@ -48,115 +40,33 @@ const metadataModules = import.meta.glob<{ default: ProblemDetail }>(
   { eager: true, query: "?catalog-detail" },
 );
 
-function findTemplateYaml(
-  modules: Record<string, string>,
-  metadataPath: string,
-  metadata: ProblemMetadata,
-): string | undefined {
-  // cfnTemplate は SCHEMA 必須 (= validate-problems が保証) なので `?? "template.yaml"` の
-  // 最終 fallback は不到達。 dead branch を残さない (coverage gate / simplify)。
-  const templateName =
-    metadata.runtime && !("kind" in metadata.runtime)
-      ? (metadata.runtime.entry ?? metadata.cfnTemplate)
-      : metadata.cfnTemplate;
-  const templatePath = metadataPath.replace(/metadata\.json$/, templateName);
-  return modules[templatePath];
-}
-
-// Catalog files are supplied by the explicit selection's generated view. Merely
-// installing an authoring pack must not add it to an organizer's browser catalog.
-const packMetadataModules: Record<string, { default: ProblemDetail }> = {};
-const packManifestModules: Record<string, { default: PackManifestShape }> = {};
-
-/** The subset of `tenkacloud-pack.json` the console reads for display provenance. */
-export interface PackManifestShape {
-  id: string;
-  version: string;
-  license: string;
-}
-
 /**
- * Resolve the nearest `tenkacloud-pack.json` for a pack problem's metadata path.
- * Takes the manifest module map explicitly so it is unit-testable with fakes —
- * the build-time pack glob is empty in a core-only checkout, so the production
- * call below never exercises this branch on its own.
+ * The problems of this console, sorted by id for a stable display order.
+ *
+ * [#2168] A local-only `docker/compose` problem runs on the organizer's computer, so only the
+ * hosting build lists it (the host's own catalog then decides which are selectable). Reserved
+ * (planned-provider) problems stay visible: the picker shows them as coming soon.
  */
-export function findPackManifest(
-  manifestModules: Record<string, { default: PackManifestShape }>,
-  metadataPath: string,
-): PackManifestShape | undefined {
-  for (const [manifestPath, mod] of Object.entries(manifestModules)) {
-    const root = manifestPath.replace(/tenkacloud-pack\.json$/, "");
-    if (metadataPath.startsWith(root)) return mod.default;
-  }
-  return undefined;
-}
-
-/** Project the core glob maps into catalog inputs (pure; testable with fakes). */
-export function buildCoreInputs(
-  metadata: Record<string, { default: ProblemMetadata }>,
-  templates: Record<string, string>,
-): readonly CoreCatalogInput[] {
-  return Object.entries(metadata).map(([metadataPath, mod]) => ({
-    metadata: mod.default,
-    templateYaml: findTemplateYaml(templates, metadataPath, mod.default),
-  }));
-}
-
-/**
- * Project the pack-snapshot glob maps into catalog inputs (pure; testable with
- * fakes). Only snapshots that carry a readable manifest become pack problems; a
- * snapshot missing its manifest is skipped rather than mislabeled as core.
- */
-export function buildPackInputs(
-  metadata: Record<string, { default: ProblemMetadata }>,
-  templates: Record<string, string>,
-  manifests: Record<string, { default: PackManifestShape }>,
-): readonly PackCatalogProblemInput[] {
-  return Object.entries(metadata).flatMap(([metadataPath, mod]) => {
-    const manifest = findPackManifest(manifests, metadataPath);
-    if (!manifest) return [];
-    return [
-      {
-        metadata: mod.default,
-        templateYaml: findTemplateYaml(templates, metadataPath, mod.default),
-        packId: manifest.id,
-        packVersion: manifest.version,
-        license: manifest.license,
-      },
-    ];
-  });
-}
-
-/** Attach provenance after projection; an orphan snapshot still cannot become core. */
-export function buildPackDetails(
-  metadata: Record<string, { default: ProblemDetail }>,
-  manifests: Record<string, { default: PackManifestShape }>,
+export function composeCatalog(
+  problems: readonly ProblemDetail[],
+  includeLocalOnly: boolean,
 ): readonly ProblemDetail[] {
-  return Object.entries(metadata).flatMap(([metadataPath, mod]) => {
-    const manifest = findPackManifest(manifests, metadataPath);
-    return manifest
-      ? [
-          {
-            ...mod.default,
-            source: "pack" as const,
-            packId: manifest.id,
-            packVersion: manifest.version,
-            license: manifest.license,
-          },
-        ]
-      : [];
-  });
+  const listed = problems.filter(
+    ({ runtime }) => includeLocalOnly || !isLocalOnlyProblemRuntime(runtime),
+  );
+  const ids = new Set<string>();
+  for (const { id } of listed) {
+    if (ids.has(id)) throw new Error(`Two problems of the catalog have the id '${id}'.`);
+    ids.add(id);
+  }
+  return listed.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-// 表示順の安定化のため id で sort (composeCatalogDetails が担保)。EFFECTIVE catalog は
-// core (上記 glob) と installed pack snapshots を #2091 の composer 経由で merge する。
-export const PROBLEM_CATALOG: readonly ProblemDetail[] = composeCatalogDetails({
-  core: Object.values(metadataModules).map((mod) => mod.default),
-  packs: buildPackDetails(packMetadataModules, packManifestModules),
+export const PROBLEM_CATALOG: readonly ProblemDetail[] = composeCatalog(
+  Object.values(metadataModules).map((mod) => mod.default),
   // Issue #3226: set only by vite.host.config.ts (the local competition host build).
-  includeLocalOnly: LOCAL_HOST_BUILD,
-});
+  LOCAL_HOST_BUILD,
+);
 
 let currentCatalog = PROBLEM_CATALOG;
 
@@ -183,19 +93,6 @@ export function findProblem(id: string): ProblemDetail | undefined {
   return currentCatalog.find((p) => p.id === id);
 }
 
-/**
- * Issue #2093: pack provenance is sparse — present ONLY for pack problems, so a
- * core-only summary list stays byte-identical to the legacy projection (no pack
- * fields). `ProblemDetail` extends `ProblemSummary`, so the same optional fields
- * carry through unchanged. Extracted to keep {@link listProblemSummaries} simple.
- */
-export function packProvenanceFields(
-  p: ProblemDetail,
-): Partial<Pick<ProblemSummary, "source" | "packId" | "packVersion" | "license">> {
-  if (p.source !== "pack") return {};
-  return { source: p.source, packId: p.packId, packVersion: p.packVersion, license: p.license };
-}
-
 export function listProblemSummaries(
   catalog: readonly ProblemDetail[] = currentCatalog,
 ): readonly ProblemSummary[] {
@@ -219,7 +116,6 @@ export function listProblemSummaries(
     ...(p.scoringKind ? { scoringKind: p.scoringKind } : {}),
     ...(p.costEstimate ? { costEstimate: p.costEstimate } : {}),
     /* v8 ignore stop */
-    ...packProvenanceFields(p),
   }));
 }
 

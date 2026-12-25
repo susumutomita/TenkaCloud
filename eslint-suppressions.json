@@ -39,11 +39,6 @@
       "count": 1
     }
   },
-  "apps/application-admin-console/src/components/event-detail/shared.tsx": {
-    "sonarjs/use-type-alias": {
-      "count": 1
-    }
-  },
   "apps/application-admin-console/src/hooks/useEffectiveFeatures.test.ts": {
     "@typescript-eslint/no-empty-function": {
       "count": 5
@@ -54,21 +49,6 @@
       "count": 1
     }
   },
-  "apps/application-admin-console/src/pages/TenantUsers.tsx": {
-    "sonarjs/no-nested-conditional": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/src/pages/deployment-detail/types.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/src/pages/deployment-detail/useDeploymentDetail.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 1
-    }
-  },
   "apps/application-admin-console/src/pages/event-create/EventCreateProblemsetSection.tsx": {
     "sonarjs/no-nested-template-literals": {
       "count": 1
@@ -76,11 +56,6 @@
   },
   "apps/application-admin-console/src/pages/event-create/EventCreateTeamsSection.tsx": {
     "sonarjs/no-nested-conditional": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/src/pages/event-detail/CapacityScaleModal.tsx": {
-    "sonarjs/no-nested-template-literals": {
       "count": 1
     }
   },
@@ -120,11 +95,6 @@
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "apps/application-admin-console/test/components/event-detail/CapacityScaleModal.test.tsx": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 2
     }
   },
   "apps/application-admin-console/test/components/event-detail/EventDangerZone.test.tsx": {
@@ -171,19 +141,6 @@
       "count": 2
     }
   },
-  "apps/application-admin-console/test/config.test.ts": {
-    "sonarjs/no-clear-text-protocols": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/test/hooks/useCapacityOverview.test.ts": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 11
-    },
-    "sonarjs/assertions-in-tests": {
-      "count": 2
-    }
-  },
   "apps/application-admin-console/test/hooks/useEventDetail.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
@@ -200,11 +157,6 @@
       "count": 1
     }
   },
-  "apps/application-admin-console/test/pages/Callback.test.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
   "apps/application-admin-console/test/pages/CompetitorAccounts.test.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
@@ -213,19 +165,9 @@
       "count": 4
     }
   },
-  "apps/application-admin-console/test/pages/CreateIdpModal.test.tsx": {
-    "sonarjs/no-extra-arguments": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/test/pages/Deployments.test.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
   "apps/application-admin-console/test/pages/EventCreate.flow.test.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
+      "count": 1
     }
   },
   "apps/application-admin-console/test/pages/EventCreate.nonaws-flow.test.tsx": {
@@ -262,17 +204,9 @@
       "count": 2
     }
   },
-  "apps/application-admin-console/test/pages/IdentityProviders.test.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "apps/application-admin-console/test/pages/ProblemDetail.test.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/application-admin-console/test/pages/Problems.test.tsx": {
@@ -281,24 +215,6 @@
     },
     "@typescript-eslint/no-empty-function": {
       "count": 3
-    }
-  },
-  "apps/application-admin-console/test/pages/Settings.test.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "sonarjs/assertions-in-tests": {
-      "count": 2
-    }
-  },
-  "apps/application-admin-console/test/pages/TenantUsers.test.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
-    }
-  },
-  "apps/application-admin-console/test/pages/competitor-accounts/AddAccountModal.test.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
     }
   },
   "apps/application-admin-console/test/pages/competitor-accounts/CompetitorAccountDeleteModal.test.tsx": {
@@ -319,29 +235,6 @@
   "apps/application-admin-console/test/pages/competitor-accounts/useCompetitorAccounts.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
-    }
-  },
-  "apps/application-admin-console/test/pages/deployment-detail/BasicInfoSection.test.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
-  "apps/application-admin-console/test/pages/deployment-detail/PhaseRow.test.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "apps/application-admin-console/test/pages/deployment-detail/StackProgressBody.test.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 8
-    }
-  },
-  "apps/application-admin-console/test/pages/deployment-detail/useDeploymentDetail.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-empty-function": {
-      "count": 2
     }
   },
   "apps/application-admin-console/test/pages/event-create/EventCreateTeamsSection.test.tsx": {
@@ -653,11 +546,6 @@
       "count": 1
     }
   },
-  "packages/auth-client/test/runtime-config.test.ts": {
-    "sonarjs/no-clear-text-protocols": {
-      "count": 1
-    }
-  },
   "packages/coordination-plugin-sdk/test/coordination.test.ts": {
     "sonarjs/no-clear-text-protocols": {
       "count": 1
@@ -729,11 +617,6 @@
   },
   "packages/web-kit/test/ShellLayout.test.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "packages/web-kit/test/auth.test.tsx": {
-    "@typescript-eslint/no-empty-function": {
       "count": 1
     }
   },

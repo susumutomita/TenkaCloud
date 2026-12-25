@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Run coverage for the 15 entries in COVERAGE_WORKSPACES.
+ * Run coverage for the 14 entries in COVERAGE_WORKSPACES.
  * --shard selects portal, app-admin or packages; without it, all entries run sequentially.
  * Each failure stops the run after writing its timing summary. Successful runs normalize
  * LCOV source paths using the same workspace registry before returning.
@@ -22,7 +22,7 @@ export interface CoverageWorkspace {
   readonly shard: ShardName;
 }
 
-// The root suite and CI shards share this registry. run-coverage.test.ts pins all 15 entries.
+// The root suite and CI shards share this registry. run-coverage.test.ts pins all 14 entries.
 // A shard containing one workspace can split its test files with --part.
 export const COVERAGE_WORKSPACES: readonly CoverageWorkspace[] = [
   {
@@ -31,7 +31,6 @@ export const COVERAGE_WORKSPACES: readonly CoverageWorkspace[] = [
     shard: "app-admin",
   },
   { dir: "apps/participant-portal", filter: "@TenkaCloud/participant-portal", shard: "portal" },
-  { dir: "packages/auth-client", filter: "@tenkacloud/auth-client", shard: "packages" },
   { dir: "packages/problem-cost", filter: "@tenkacloud/problem-cost", shard: "packages" },
   { dir: "packages/problem-runtime", filter: "@tenkacloud/problem-runtime", shard: "packages" },
   { dir: "packages/problem-sdk", filter: "@tenkacloud/problem-sdk", shard: "packages" },

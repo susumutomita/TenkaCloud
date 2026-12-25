@@ -289,62 +289,6 @@ function LocalDeployTeardownFields({
   );
 }
 
-/** Cloud hosting uses explicit preparation/cleanup; neither recreates live resources. */
-function CloudDeployTeardownFields({
-  apiClient,
-  bulkInFlight,
-  canMutateTenant,
-  detail,
-  onBulkDeploy,
-  onConfirmTeardown,
-  t,
-}: Pick<
-  Parameters<typeof EventSchedulePanel>[0],
-  | "apiClient"
-  | "bulkInFlight"
-  | "canMutateTenant"
-  | "detail"
-  | "onBulkDeploy"
-  | "onConfirmTeardown"
-  | "t"
->) {
-  const blocked = !apiClient || !canMutateTenant || bulkInFlight !== null;
-  const nativeCleanupAvailable = detail.nativeRuns?.some(
-    (run) =>
-      run.purgeState === "pending" || (run.status === "CLOSED" && run.purgeState === undefined),
-  );
-  return (
-    <Box margin={{ top: "m" }}>
-      <SpaceBetween size="s">
-        <Box variant="small" color="text-status-inactive">
-          {t("event_detail.cloud_manual_lifecycle")}
-        </Box>
-        <SpaceBetween direction="horizontal" size="xs">
-          <Button
-            loading={bulkInFlight === "deploy"}
-            disabled={
-              blocked ||
-              isTerminalEventStatus(detail.status) ||
-              detail.teams.length === 0 ||
-              detail.problems.length === 0
-            }
-            onClick={() => onBulkDeploy()}
-          >
-            {t("event_detail.cloud_prepare")}
-          </Button>
-          <Button
-            loading={bulkInFlight === "teardown"}
-            disabled={blocked || (detail.status === "ARCHIVED" && !nativeCleanupAvailable)}
-            onClick={onConfirmTeardown}
-          >
-            {t("event_detail.teardown_at_now")}
-          </Button>
-        </SpaceBetween>
-      </SpaceBetween>
-    </Box>
-  );
-}
-
 /**
  * The local host refuses teardown for an archived event and for a torn-down event whose
  * environments are all removed; a torn-down event with a failed cleanup can retry.
@@ -363,10 +307,6 @@ function localTeardownOwed(detail: EventDetail): boolean {
   );
 }
 
-function hostScheduleClosed(detail: EventDetail, localHost: boolean, cloudHost: boolean): boolean {
-  return (localHost || cloudHost) && isTerminalEventStatus(detail.status);
-}
-
 export function EventSchedulePanel({
   apiClient,
   automatic,
@@ -379,7 +319,6 @@ export function EventSchedulePanel({
   freezeMinutesInFlight,
   freezeMinutesInput,
   localHost = false,
-  cloudHost = false,
   onBulkDeploy,
   onConfirmTeardown,
   onEndNowSchedule,
@@ -407,7 +346,6 @@ export function EventSchedulePanel({
   readonly freezeMinutesInput: string;
   /** Issue #3226: the local competition host (no scheduled deploy/teardown, no force redeploy). */
   readonly localHost?: boolean;
-  readonly cloudHost?: boolean;
   /** A shared service deploys and removes environments at chosen times. */
   readonly automatic?: AutomaticSchedule;
   readonly onBulkDeploy: (body?: BulkDeployBody) => void;
@@ -428,19 +366,12 @@ export function EventSchedulePanel({
   readonly t: Translate;
   readonly wizard: WizardState | null;
 }) {
-  const closedEvent = hostScheduleClosed(detail, localHost, cloudHost);
+  const closedEvent = localHost && isTerminalEventStatus(detail.status);
   const [startNowOpen, setStartNowOpen] = useState(false);
   return (
     <Container
       header={
-        <Header
-          variant="h2"
-          description={t(
-            cloudHost
-              ? "event_detail.cloud_schedule_description"
-              : "event_detail.schedule_description",
-          )}
-        >
+        <Header variant="h2" description={t("event_detail.schedule_description")}>
           {t("event_detail.schedule_header")}
         </Header>
       }
@@ -553,18 +484,7 @@ export function EventSchedulePanel({
           </SpaceBetween>
         </Field>
       </Box>
-      {cloudHost && (
-        <CloudDeployTeardownFields
-          apiClient={apiClient}
-          bulkInFlight={bulkInFlight}
-          canMutateTenant={canMutateTenant}
-          detail={detail}
-          onBulkDeploy={onBulkDeploy}
-          onConfirmTeardown={onConfirmTeardown}
-          t={t}
-        />
-      )}
-      {!cloudHost && localHost && (
+      {localHost ? (
         <LocalDeployTeardownFields
           apiClient={apiClient}
           automatic={automatic}
@@ -577,8 +497,7 @@ export function EventSchedulePanel({
           t={t}
           wizard={wizard}
         />
-      )}
-      {!cloudHost && !localHost && (
+      ) : (
         <DeployTeardownFields
           apiClient={apiClient}
           bulkInFlight={bulkInFlight}

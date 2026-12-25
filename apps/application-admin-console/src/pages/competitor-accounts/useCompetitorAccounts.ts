@@ -21,13 +21,6 @@ export interface UseCompetitorAccountsResult {
   deleteInFlight: boolean;
   canMutateTenant: boolean;
   /**
-   * Issue #2696: 直近の verify が成功した account (= trust 検証が通った瞬間の signal)。
-   * Lite mode のオンボーディングドリルのチェックポイント表示に使う。 dismiss / 再 verify
-   * 失敗で null に戻る。
-   */
-  lastVerified: CompetitorAccountSummary | null;
-  clearLastVerified: () => void;
-  /**
    * 一括 verify の進捗 (`{done, total}`)。 実行中でなければ null。
    * 一括登録した直後は未検証行がまとめて並ぶので、 1 行ずつ押させない。
    */
@@ -47,7 +40,6 @@ export function useCompetitorAccounts(config: AppConfig): UseCompetitorAccountsR
   const [error, setError] = useState<FriendlyError | null>(null);
   const [verifyInFlight, setVerifyInFlight] = useState<string | null>(null);
   const [deleteInFlight, setDeleteInFlight] = useState(false);
-  const [lastVerified, setLastVerified] = useState<CompetitorAccountSummary | null>(null);
   const [verifyAllProgress, setVerifyAllProgress] = useState<{
     readonly done: number;
     readonly total: number;
@@ -77,19 +69,15 @@ export function useCompetitorAccounts(config: AppConfig): UseCompetitorAccountsR
       try {
         const account = items?.find((item) => competitorAccountKey(item) === awsAccountId);
         if (!account) throw new Error("Select a registered account.");
-        const res = account.simulatorAuthority
-          ? await verifyCompetitorAccount(
-              apiClient,
-              account.awsAccountId,
-              account.simulatorAuthority,
-            )
-          : await verifyCompetitorAccount(apiClient, account.awsAccountId);
-        // Issue #2696: trust 検証が通ったときだけ signal を立てる (= verified=false の
-        // 応答や例外では立てない)。 直近成功のみ保持し、 失敗は既存の error 表示に任せる。
-        setLastVerified(res.verified ? res : null);
+        if (account.simulatorAuthority)
+          await verifyCompetitorAccount(
+            apiClient,
+            account.awsAccountId,
+            account.simulatorAuthority,
+          );
+        else await verifyCompetitorAccount(apiClient, account.awsAccountId);
         await reload();
       } catch (err) {
-        setLastVerified(null);
         setError(toFriendlyError(err));
       } finally {
         setVerifyInFlight(null);
@@ -98,13 +86,11 @@ export function useCompetitorAccounts(config: AppConfig): UseCompetitorAccountsR
     [apiClient, canMutate, reload, items],
   );
 
-  const clearLastVerified = useCallback(() => setLastVerified(null), []);
-
   /**
    * 未検証の account をまとめて verify する。
    *
    * 専用の一括 endpoint は作らない。 verify は 1 件ごとに STS AssumeRole を 1 回投げる
-   * 実 API 呼び出しで、 それを Lambda 側で N 件ぶん回すと実行時間が件数に比例して
+   * 実 API 呼び出しで、 それをサーバー側で N 件ぶん回すと実行時間が件数に比例して
    * 伸び、 途中で timeout したとき 「どこまで検証したか」 が応答に残らない。 既存の
    * 1 件用 endpoint を**逐次**呼ぶと、 進捗を画面に出せて、 途中で失敗しても残りが続く。
    *
@@ -169,8 +155,6 @@ export function useCompetitorAccounts(config: AppConfig): UseCompetitorAccountsR
     verifyInFlight,
     deleteInFlight,
     canMutateTenant: canMutate,
-    lastVerified,
-    clearLastVerified,
     verifyAllProgress,
     reload,
     verify,

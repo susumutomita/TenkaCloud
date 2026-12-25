@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatDateTime,
-  formatEventStatus,
-  formatRelativeTime,
-  formatRole,
-} from "../../src/lib/format";
+import { formatDateTime, formatRelativeTime } from "../../src/lib/format";
 
 /**
  * Issue #1362: 用途別グルーピング + 表示加工 helpers の pure-function 検証。
@@ -63,38 +58,5 @@ describe("formatDateTime", () => {
     expect(ja).toContain("2026");
     expect(ja).not.toBe("2026-05-05T10:00:00.000Z"); // not the raw ISO
     expect(formatDateTime("2026-05-05T10:00:00.000Z", "en")).toContain("2026");
-  });
-});
-
-describe("formatEventStatus", () => {
-  it("should map known statuses to Japanese labels", () => {
-    expect(formatEventStatus("DRAFT", "ja")).toBe("下書き");
-    expect(formatEventStatus("READY", "ja")).toBe("準備完了");
-    expect(formatEventStatus("RUNNING", "ja")).toBe("競技中");
-    expect(formatEventStatus("ENDED", "ja")).toBe("終了");
-    expect(formatEventStatus("ARCHIVED", "ja")).toBe("終了済");
-  });
-
-  it("should map known statuses to English labels", () => {
-    expect(formatEventStatus("DRAFT", "en")).toBe("Draft");
-    expect(formatEventStatus("READY", "en")).toBe("Ready");
-    expect(formatEventStatus("RUNNING", "en")).toBe("Running");
-    expect(formatEventStatus("TEARDOWN", "en")).toBe("Teardown");
-  });
-
-  it("should pass through unknown enum values (= debug fallback)", () => {
-    expect(formatEventStatus("WAT_IS_THIS", "ja")).toBe("WAT_IS_THIS");
-  });
-});
-
-describe("formatRole", () => {
-  it("should map SBT role enums to localized labels", () => {
-    expect(formatRole("TenantAdmin", "ja")).toBe("テナント管理者");
-    expect(formatRole("TenantAdmin", "en")).toBe("Tenant admin");
-    expect(formatRole("SystemAdmin", "ja")).toBe("システム管理者");
-  });
-
-  it("should pass through unknown roles", () => {
-    expect(formatRole("ImpossibleRole", "ja")).toBe("ImpossibleRole");
   });
 });

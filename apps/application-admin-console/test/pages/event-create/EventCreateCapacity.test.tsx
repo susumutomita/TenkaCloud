@@ -17,35 +17,38 @@ const catalog: HostCatalog = {
   loading: false,
   limits: { maxTeams: 40, maxEventJobs: 512 },
 };
-const limits = { maxTeams: 49, maxProblems: 50 };
-describe("cloud creation capacity", () => {
-  it("uses 49/50 backend bounds and admits the target 25-team event", () => {
-    expect(eventCapacity(false, catalog, 25, 20, limits)).toMatchObject({
-      available: true,
+const supported = new Set(Array.from({ length: 60 }, (_, index) => `problem-${index}`));
+
+describe("creation capacity", () => {
+  it("bounds teams and problems by what the host can run together", () => {
+    const host = { ...catalog, supported };
+    expect(eventCapacity(true, host, 25, 20)).toMatchObject({
+      maxTeams: 25,
+      maxProblems: 20,
       teamCountInvalid: false,
       problemCountInvalid: false,
-      maxTeams: 49,
+      jobCountInvalid: false,
     });
-    expect(eventCapacity(false, catalog, 49, 50, limits)).toMatchObject({
-      teamCountInvalid: false,
-      problemCountInvalid: false,
+    expect(eventCapacity(true, host, 41, 1).teamCountInvalid).toBe(true);
+    expect(eventCapacity(true, host, 40, 13)).toMatchObject({
+      problemCountInvalid: true,
+      jobCountInvalid: true,
     });
-    expect(eventCapacity(false, catalog, 50, 50, limits).teamCountInvalid).toBe(true);
-    expect(eventCapacity(false, catalog, 49, 51, limits).problemCountInvalid).toBe(true);
   });
-  it("blocks creation when cloud limits are absent and shows a configuration error", () => {
-    const capacity = eventCapacity(false, catalog, 1, 1, undefined);
-    expect(capacity).toMatchObject({ available: false, teamCountInvalid: true });
-    render(<EventCreateCapacityNotice local={false} catalog={catalog} capacity={capacity} />);
-    expect(screen.getByText(/event_create.limits_unavailable/u)).toBeInTheDocument();
-    expect(screen.queryByText(/local_host.create_header/u)).toBeNull();
+  it("bounds the demo's form", () => {
+    expect(eventCapacity(false, catalog, 49, 50)).toMatchObject({
+      teamCountInvalid: false,
+      problemCountInvalid: false,
+    });
+    expect(eventCapacity(false, catalog, 50, 50).teamCountInvalid).toBe(true);
+    expect(eventCapacity(false, catalog, 49, 51).problemCountInvalid).toBe(true);
   });
   it("explains the actual maximum when too many problems are selected", () => {
     render(
       <EventCreateCapacityNotice
         local={false}
         catalog={catalog}
-        capacity={eventCapacity(false, catalog, 1, 51, limits)}
+        capacity={eventCapacity(false, catalog, 1, 51)}
       />,
     );
     expect(screen.getByText('event_create.problem_count_invalid:{"max":50}')).toBeInTheDocument();
@@ -71,7 +74,7 @@ it("shows the host's Docker capability warning before event creation", () => {
     <EventCreateCapacityNotice
       local
       catalog={{ ...catalog, warnings: [warning] }}
-      capacity={eventCapacity(true, catalog, 1, 0, undefined)}
+      capacity={eventCapacity(true, catalog, 1, 0)}
     />,
   );
   expect(screen.getByText(warning)).toBeInTheDocument();

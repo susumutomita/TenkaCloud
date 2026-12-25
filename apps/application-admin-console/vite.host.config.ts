@@ -26,12 +26,12 @@ const localHostCatalogBoundary: Plugin = {
 export default mergeConfig(baseOptions, {
   publicDir: false,
   // A private build constant, not a VITE_* variable: an exported environment variable cannot
-  // switch a cloud build into local-host mode (src/local-host-build.ts).
+  // switch a demo build into local-host mode (src/local-host-build.ts).
   define: { __TENKACLOUD_LOCAL_HOST_BUILD__: "true" },
   plugins: [
     localHostCatalogBoundary,
     ...(basePlugins ?? []).filter(
-      (plugin) => !plugin || !("name" in plugin) || plugin.name !== "cloud-purpose-search-boundary",
+      (plugin) => !plugin || !("name" in plugin) || plugin.name !== "demo-purpose-search-boundary",
     ),
   ],
   build: {

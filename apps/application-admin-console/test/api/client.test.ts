@@ -12,14 +12,9 @@ const { mockUseAuth } = vi.hoisted(() => ({ mockUseAuth: vi.fn() }));
 vi.mock("../../src/auth/AuthProvider", () => ({ useAuth: mockUseAuth }));
 
 const config: AppConfig = {
-  cognitoDomain: "https://example.com",
-  cognitoClientId: "id",
-  redirectUri: "http://localhost/callback",
-  scope: "openid",
-  tenantId: "t-1",
+  mode: "demo",
   tenantName: "T1",
   apiBaseUrl: "https://api.example.com/prod",
-  samlIdpDirectory: {},
 };
 
 function b64url(value: object): string {
@@ -60,38 +55,27 @@ describe("createApiClient", () => {
     it("should expose canMutateTenant=false for TenantViewer tokens", () => {
       const token = makeJwt({ "custom:userRole": "TenantViewer" });
       const api = createApiClient(config.apiBaseUrl, token);
-      expect(api.tenantAccess).toEqual({ role: "viewer", canMutateTenant: false });
+      expect(api.mayEdit).toBe(false);
     });
-    it.each([
-      "Admin",
-      "Operator",
-      "Viewer",
-      "TenantAdmin",
-      "TenantOperator",
-      "TenantViewer",
-      "unknown",
-      undefined,
-    ])("allows only the appropriate cloud administrator to manage connections: %s", (role) => {
-      const api = createApiClient(config.apiBaseUrl, makeJwt({ "custom:userRole": role }));
-      expect(canManageConnections(config, api)).toBe(role === "Admin" || role === "TenantAdmin");
-      expect(canManageConnections({ ...config, mode: "cloud-host" }, api)).toBe(role === "Admin");
+    it.each(["Admin", "Operator", "Viewer", "unknown", undefined])(
+      "lets only an administrator of the host manage connections: %s",
+      (role) => {
+        const host: AppConfig = { ...config, mode: "local-host" };
+        const api = createApiClient(
+          config.apiBaseUrl,
+          makeJwt({ "custom:userRole": "TenantAdmin", "custom:organizerRole": role }),
+        );
+        expect(canManageConnections(host, api)).toBe(role === "Admin");
+        expect(canManageConnections({ ...config, mode: "demo" }, api)).toBe(true);
+        expect(canManageConnections(host, null)).toBe(false);
+      },
+    );
+    it("keeps connections closed to an organizer who may only look", () => {
+      const api = createApiClient(
+        config.apiBaseUrl,
+        makeJwt({ "custom:userRole": "TenantViewer", "custom:organizerRole": "Admin" }),
+      );
       expect(canManageConnections({ ...config, mode: "local-host" }, api)).toBe(false);
-    });
-    it("uses each hosting model's own role claim and keeps a missing session denied", () => {
-      const localAdmin = createApiClient(
-        config.apiBaseUrl,
-        makeJwt({ "custom:userRole": "Operator", "custom:organizerRole": "Admin" }),
-      );
-      expect(canManageConnections({ ...config, mode: "local-host" }, localAdmin)).toBe(true);
-      expect(canManageConnections(config, localAdmin)).toBe(false);
-      const cloudAdmin = createApiClient(
-        config.apiBaseUrl,
-        makeJwt({ "custom:userRole": "Admin", "custom:organizerRole": "Viewer" }),
-      );
-      expect(canManageConnections({ ...config, mode: "local-host" }, cloudAdmin)).toBe(false);
-      expect(canManageConnections(config, cloudAdmin)).toBe(true);
-      expect(canManageConnections({ ...config, mode: "demo" }, localAdmin)).toBe(true);
-      expect(canManageConnections(config, null)).toBe(false);
     });
   });
 
@@ -249,7 +233,7 @@ describe("useApiClient", () => {
 
   it("should return null when there are no auth tokens", () => {
     mockUseAuth.mockReturnValue({ tokens: null });
-    const { result } = renderHook(() => useApiClient(config));
+    const { result } = renderHook(() => useApiClient({ ...config, mode: "local-host" }));
     expect(result.current).toBeNull();
   });
 });

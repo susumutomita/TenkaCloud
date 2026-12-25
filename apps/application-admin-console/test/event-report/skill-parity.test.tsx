@@ -19,14 +19,9 @@ import {
 import { evidenceFixture } from "../fixtures/skill-evidence";
 
 const config: AppConfig = {
+  mode: "demo",
   tenantName: "rehearsal",
-  tenantId: "local",
   apiBaseUrl: "",
-  cognitoDomain: "",
-  cognitoClientId: "",
-  redirectUri: "",
-  scope: "",
-  samlIdpDirectory: {},
 };
 
 describe("skill evidence output parity", () => {

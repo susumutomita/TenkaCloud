@@ -1,10 +1,7 @@
 import Badge from "@cloudscape-design/components/badge";
 import Box from "@cloudscape-design/components/box";
-import Link from "@cloudscape-design/components/link";
 import SpaceBetween from "@cloudscape-design/components/space-between";
-import type { NavigateFunction } from "react-router";
 import type {
-  EventDeploymentStatus,
   EventDeploymentSummary,
   EventDetail,
   EventStatus,
@@ -17,18 +14,6 @@ import {
 } from "../../lib/effective-event-status";
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string;
-
-const DEPLOY_STATUS_COLOR: Record<EventDeploymentStatus, "blue" | "green" | "grey" | "red"> = {
-  PENDING: "grey",
-  IN_PROGRESS: "blue",
-  COMPLETE: "green",
-  FAILED: "red",
-  DELETING: "grey",
-  DELETED: "grey",
-  EXPIRED: "red",
-  AUTO_DELETED: "grey",
-  STOPPED: "grey",
-};
 
 export const STATUS_COLOR: Record<EventStatus, "blue" | "green" | "grey" | "red"> = {
   DRAFT: "blue",
@@ -117,43 +102,6 @@ export function renderProblemDeployStatus(
       {inFlight > 0 && (
         <Badge color="blue">{t("event_detail.deploy_status_in_flight", { count: inFlight })}</Badge>
       )}
-    </SpaceBetween>
-  );
-}
-
-/**
- * 1 problem 行の deploy job click-through link 列 (#533)。
- */
-export function renderProblemJobLinks(
-  deployments: readonly EventDeploymentSummary[] | undefined,
-  navigate?: NavigateFunction,
-) {
-  if (!deployments || deployments.length === 0) {
-    return (
-      <Box variant="small" color="text-status-inactive">
-        —
-      </Box>
-    );
-  }
-  return (
-    <SpaceBetween direction="vertical" size="xxs">
-      {deployments.map((d, i) => (
-        <SpaceBetween key={d.jobId} direction="horizontal" size="xxs" alignItems="center">
-          <Link
-            href={`/deployments/${encodeURIComponent(d.jobId)}`}
-            external={false}
-            ariaLabel={`Deploy job 詳細 (status: ${d.status})`}
-            onFollow={(e) => {
-              if (!navigate) return;
-              e.preventDefault();
-              navigate(`/deployments/${encodeURIComponent(d.jobId)}`);
-            }}
-          >
-            Job #{i + 1} ↗
-          </Link>
-          <Badge color={DEPLOY_STATUS_COLOR[d.status]}>{d.status}</Badge>
-        </SpaceBetween>
-      ))}
     </SpaceBetween>
   );
 }

@@ -66,14 +66,8 @@ const paragraphs = (markdown: string) => markdown.split(/\n\s*\n/u);
 const sampleMetadata = projected[2];
 const config: AppConfig = {
   mode: "local-host",
-  cognitoDomain: "http://localhost/api/host",
-  cognitoClientId: "local-host",
-  redirectUri: "http://localhost/callback",
-  scope: "",
-  tenantId: "local-host",
   tenantName: "Local competition",
   apiBaseUrl: "http://localhost/api",
-  samlIdpDirectory: {},
 };
 const supported = {
   items: catalogProblems

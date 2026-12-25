@@ -22,14 +22,8 @@ vi.mock("../../src/api/client", async (importOriginal) => ({
 
 const config: AppConfig = {
   mode: "local-host",
-  cognitoDomain: "http://localhost/api/host",
-  cognitoClientId: "local-host",
-  redirectUri: "http://localhost/callback",
-  scope: "",
-  tenantId: "local-host",
   tenantName: "Local competition",
   apiBaseUrl: "http://localhost/api",
-  samlIdpDirectory: {},
 };
 /** What the host sends about an application that the organizer named with --application. */
 const orderDesk: HostProblemMetadata = {

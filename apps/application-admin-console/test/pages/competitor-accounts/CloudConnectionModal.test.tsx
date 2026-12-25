@@ -13,9 +13,8 @@ vi.mock("../../../src/i18n", () => ({ useT: () => (key: string) => key }));
 vi.mock("../../../src/api/client", async (original) => ({
   ...(await original<typeof import("../../../src/api/client")>()),
   useApiClient: () => ({
-    cloudOrganizerRole: "TenantAdmin",
     organizerRole: "Admin",
-    tenantAccess: { canMutateTenant: true },
+    mayEdit: true,
   }),
 }));
 vi.mock("../../../src/api/team-credentials-client", () => ({
@@ -27,21 +26,14 @@ vi.mock("../../../src/api/competitor-accounts-client", () => ({
   createCompetitorAccount: mocks.create,
 }));
 const config: AppConfig = {
-  tenantId: "fixture",
+  mode: "demo",
   apiBaseUrl: "https://example.invalid",
   features: {
     nonAwsRuntime: true,
-    samlSso: false,
     redTeam: false,
     challengePrerequisiteGate: false,
   },
   tenantName: "Fixture",
-  cognitoDomain: "fixture.auth.example.invalid",
-  cognitoClientId: "fixture",
-  redirectUri: "https://example.invalid/callback",
-  scope: "openid",
-  isolation: "silo",
-  samlIdpDirectory: {},
 };
 const choose = (name: string) =>
   fireEvent.click(screen.getByRole("radio", { name: new RegExp(`^${name}`) }));

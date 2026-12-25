@@ -2,13 +2,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BulkCreateCompetitorAccountsResponse } from "../../../src/api/competitor-accounts-client";
 import type { AppConfig } from "../../../src/config";
+import { COMPETITOR_ROLE_NAME } from "../../../src/lib/competitor-bootstrap";
 import { BulkImportModal } from "../../../src/pages/competitor-accounts/BulkImportModal";
 
 vi.mock("../../../src/i18n", () => ({ useT: () => (key: string) => key }));
 
 const mocks = vi.hoisted(() => ({
   bulkCreateCompetitorAccounts: vi.fn(),
-  apiClient: { post: vi.fn(), cloudOrganizerRole: "Admin" },
+  apiClient: { post: vi.fn(), organizerRole: "Admin" },
 }));
 
 vi.mock("../../../src/api/client", async (importOriginal) => {
@@ -27,10 +28,11 @@ vi.mock("../../../src/api/competitor-accounts-client", () => ({
   bulkCreateCompetitorAccounts: mocks.bulkCreateCompetitorAccounts,
 }));
 
-// The modal only reads `tenantId` (for the suggested role name), so the rest of
-// AppConfig is left out rather than filled with values no assertion here checks.
-const configFixture: Partial<AppConfig> = { tenantId: "acme" };
-const config = configFixture as AppConfig;
+const config: AppConfig = {
+  mode: "local-host",
+  tenantName: "Fixture",
+  apiBaseUrl: "https://api.example.com",
+};
 
 const response = (
   over: Partial<BulkCreateCompetitorAccountsResponse> = {},
@@ -73,30 +75,6 @@ const submit = () =>
 
 describe("BulkImportModal", () => {
   beforeEach(() => vi.clearAllMocks());
-  it("keeps the installation role fixed and refuses a conflicting pasted role", async () => {
-    const role = `TenkaCloud-${"a".repeat(24)}-deploy-Role`;
-    mocks.bulkCreateCompetitorAccounts.mockResolvedValueOnce(response());
-    renderModal({ config: { ...config, competitorRoleName: role } });
-    expect(screen.getByDisplayValue(role)).toBeDisabled();
-    typeAccounts(
-      JSON.stringify({
-        defaults: { competitorRoleName: "OtherRole" },
-        accounts: [{ awsAccountId: "222222222222" }],
-      }),
-    );
-    expect(screen.getByText("competitor_accounts.configured_role_mismatch")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "competitor_accounts.bulk_modal_submit" }),
-    ).toBeDisabled();
-    expect(mocks.bulkCreateCompetitorAccounts).not.toHaveBeenCalled();
-    typeAccounts("222222222222");
-    submit();
-    await waitFor(() => expect(mocks.bulkCreateCompetitorAccounts).toHaveBeenCalledTimes(1));
-    expect(mocks.bulkCreateCompetitorAccounts).toHaveBeenCalledWith(
-      mocks.apiClient,
-      expect.objectContaining({ defaults: expect.objectContaining({ competitorRoleName: role }) }),
-    );
-  });
 
   it("should send the pasted account IDs with the screen's region and role name as defaults", async () => {
     mocks.bulkCreateCompetitorAccounts.mockResolvedValueOnce(response());
@@ -114,7 +92,7 @@ describe("BulkImportModal", () => {
       { awsAccountId: "333333333333" },
     ]);
     expect(body.defaults.region).toBe("ap-northeast-1");
-    expect(body.defaults.competitorRoleName).toContain("acme");
+    expect(body.defaults.competitorRoleName).toBe(COMPETITOR_ROLE_NAME);
   });
 
   it("should let the pasted JSON's own defaults win over the screen inputs", async () => {

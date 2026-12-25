@@ -2,7 +2,7 @@
  * Issue #583 i18n Phase 1.C / #1418 web-kit Stage 2: application-admin-console の i18n。
  *
  * detect → localStorage 永続化 → nested-key lookup → en fallback → interpolate という core は
- * 3 SPA 共通だったため、 `@tenkacloud/web-kit` の `createI18n` factory に集約済み。 ここは
+ * 競技者画面と共通なので、 `@tenkacloud/web-kit` の `createI18n` factory に集約済み。 ここは
  * 「locale dictionary (locales/*.json) + storage key を注入して factory を呼ぶ」 だけの thin shim で、
  * 公開 API (I18nProvider / useI18n / useT / useLang / interpolate / SUPPORTED_LOCALES / LocaleCode /
  * _testInternals) は移行前と byte 互換に保つ (= 各 page の import は不変)。 挙動 (keep-placeholder

@@ -173,21 +173,6 @@ describe("escapeMarkdownCell", () => {
   });
 });
 
-it("preserves unavailable history and missing values in the exported report", () => {
-  const fixture = makeExport();
-  const result = buildEventReportMarkdown(
-    makeExport({
-      dataAvailabilityNote: "History is unavailable.",
-      scoreboard: fixture.scoreboard.map((row) => ({ ...row, problemsSolved: null })),
-      breakdown: fixture.breakdown.map((row) => ({ ...row, solvedCount: null, avgScore: null })),
-      disruptions: [],
-    }),
-  );
-  expect(result).toContain("History is unavailable.");
-  expect(result).toContain("—");
-  expect(result).not.toContain("null");
-});
-
 it("prints one ranking per division, each from first place (#3591)", () => {
   const row = { totalScore: 100, problemsSolved: 1 };
   const report = buildEventReportMarkdown(

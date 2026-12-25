@@ -42,14 +42,8 @@ function Harness({ mode }: { mode: AppConfig["mode"] }) {
   const t = useT();
   const config: AppConfig = {
     mode,
-    cognitoDomain: "https://auth.example.test",
-    cognitoClientId: "test-client",
-    redirectUri: "https://organizer.example.test/callback",
-    scope: "openid",
-    tenantId: "tenant-1",
     tenantName: "Test host",
     apiBaseUrl,
-    samlIdpDirectory: {},
     participantPortalUrl: portalUrl,
   };
   const props = {
@@ -76,43 +70,42 @@ afterEach(() => {
 });
 
 describe("TeamsTab participant distribution without self-registration", () => {
-  it.each([
-    ["local host", "local-host"],
-    ["cloud host", "cloud-host"],
-    ["legacy backend", undefined],
-  ] as const)("retains portal and team keys on %s", async (_label, mode) => {
-    render(
-      <I18nProvider>
-        <Harness mode={mode} />
-      </I18nProvider>,
-    );
-    expect(screen.getByRole("link", { name: portalUrl })).toHaveAttribute("href", portalUrl);
-    expect(screen.getByText("TEAM-KEY")).toBeInTheDocument();
-    expect(screen.getByText(/Share the Portal URL above and one key/)).toBeInTheDocument();
-    expect(screen.queryByText("Assign teams through a registration link")).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: /registration|invitation|invite link/i }),
-    ).toBeNull();
-    expect(fetcher).not.toHaveBeenCalled();
+  it.each(["local-host", "demo"] as const)(
+    "retains portal and team keys in %s mode",
+    async (mode) => {
+      render(
+        <I18nProvider>
+          <Harness mode={mode} />
+        </I18nProvider>,
+      );
+      expect(screen.getByRole("link", { name: portalUrl })).toHaveAttribute("href", portalUrl);
+      expect(screen.getByText("TEAM-KEY")).toBeInTheDocument();
+      expect(screen.getByText(/Share the Portal URL above and one key/)).toBeInTheDocument();
+      expect(screen.queryByText("Assign teams through a registration link")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /registration|invitation|invite link/i }),
+      ).toBeNull();
+      expect(fetcher).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Copy Portal URL" }));
-    expect(writeText).toHaveBeenCalledWith(portalUrl);
-    fireEvent.click(screen.getByRole("button", { name: "Copy team login key" }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("TEAM-KEY"));
-    expect(fetcher).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Copy Portal URL" }));
+      expect(writeText).toHaveBeenCalledWith(portalUrl);
+      fireEvent.click(screen.getByRole("button", { name: "Copy team login key" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("TEAM-KEY"));
+      expect(fetcher).not.toHaveBeenCalled();
 
-    const teamRow = screen.getByText("TEAM-KEY").closest("tr");
-    if (!teamRow) throw new Error("Team key row is missing");
-    fireEvent.click(within(teamRow).getByRole("button", { name: "Regenerate key" }));
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Regenerate key" }),
-    );
-    expect(await screen.findAllByText("REPLACEMENT-KEY")).toHaveLength(2);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(String(fetcher.mock.calls[0][0])).toBe(
-      `${apiBaseUrl}/events/event-1/teams/team-1/rotate-login-key`,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Copy new key" }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("REPLACEMENT-KEY"));
-  });
+      const teamRow = screen.getByText("TEAM-KEY").closest("tr");
+      if (!teamRow) throw new Error("Team key row is missing");
+      fireEvent.click(within(teamRow).getByRole("button", { name: "Regenerate key" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Regenerate key" }),
+      );
+      expect(await screen.findAllByText("REPLACEMENT-KEY")).toHaveLength(2);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(String(fetcher.mock.calls[0][0])).toBe(
+        `${apiBaseUrl}/events/event-1/teams/team-1/rotate-login-key`,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Copy new key" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("REPLACEMENT-KEY"));
+    },
+  );
 });

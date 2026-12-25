@@ -1,4 +1,3 @@
-import { LITE_DRILL_CHECKPOINTS } from "@tenkacloud/portal-contracts";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BulkCreateCompetitorAccountsResponse } from "../../src/api/competitor-accounts-client";
@@ -148,15 +147,12 @@ const remove = vi.fn().mockResolvedValue(undefined);
 const verify = vi.fn();
 const verifyAll = vi.fn();
 const reload = vi.fn().mockResolvedValue(undefined);
-const clearLastVerified = vi.fn();
 const hookState = (over: Record<string, unknown> = {}) => ({
   items: [],
   error: null,
   verifyInFlight: null,
   deleteInFlight: false,
   canMutateTenant: true,
-  lastVerified: null,
-  clearLastVerified,
   verifyAllProgress: null,
   reload,
   verify,
@@ -164,15 +160,11 @@ const hookState = (over: Record<string, unknown> = {}) => ({
   remove,
   ...over,
 });
-const config = (over: Partial<AppConfig> = {}) =>
-  ({ competitorBootstrapTemplateUrl: "https://x/bootstrap.yaml", ...over }) as AppConfig;
+const config = (over: Partial<AppConfig> = {}) => ({ mode: "local-host", ...over }) as AppConfig;
 const renderPage = (cfg = config()) => render(<CompetitorAccountsPage config={cfg} />);
 
 beforeEach(() => {
   mockHook.mockReturnValue(hookState());
-  // #2696 follow-up (2026-07-21): the drill checkpoint's "already shown" state lives in
-  // localStorage so it survives remounts within one browser — reset it between tests too.
-  window.localStorage.clear();
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -183,28 +175,12 @@ describe("CompetitorAccountsPage", () => {
     expect(screen.getByText("competitor_accounts.loading_spinner")).toBeInTheDocument();
   });
 
-  it("should render the table and the bootstrap warning when the template URL is missing", () => {
-    renderPage(config({ competitorBootstrapTemplateUrl: "" }));
-    expect(screen.getByTestId("accounts-table")).toBeInTheDocument();
-    expect(screen.getByText("competitor_accounts.bootstrap_url_missing_body")).toBeInTheDocument();
-  });
-
-  it("should hide the bootstrap warning when the template URL is set", () => {
-    renderPage();
-    expect(
-      screen.queryByText("competitor_accounts.bootstrap_url_missing_body"),
-    ).not.toBeInTheDocument();
-  });
-
-  it.each(["local-host", "cloud-host"] as const)("links both bootstrap paths on %s", (mode) => {
+  it.each(["local-host", "demo"] as const)("links both bootstrap paths on %s", (mode) => {
     renderPage(config({ mode, hostAwsRegion: "ap-northeast-1" }));
     expect(screen.getByText("competitor_accounts.host_bootstrap_info")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "competitor_accounts.bootstrap_guide_link" }),
     ).toHaveAttribute("href", COMPETITOR_ACCOUNT_ONBOARDING_URL);
-    expect(
-      screen.queryByText("competitor_accounts.bootstrap_url_missing_body"),
-    ).not.toBeInTheDocument();
   });
 
   it("should hide the non-AWS team cloud credentials panel by default (feature off)", () => {
@@ -222,7 +198,6 @@ describe("CompetitorAccountsPage", () => {
     renderPage(
       config({
         features: {
-          samlSso: false,
           nonAwsRuntime: true,
           redTeam: false,
           challengePrerequisiteGate: false,
@@ -292,44 +267,6 @@ describe("CompetitorAccountsPage", () => {
     renderPage();
     fireEvent.click(screen.getByText("stub-confirm-delete")); // target null
     expect(remove).not.toHaveBeenCalled();
-  });
-
-  it("should reveal the Lite drill checkpoint after a verified trust check in Lite mode (#2696)", () => {
-    mockHook.mockReturnValue(hookState({ lastVerified: { awsAccountId: "acct-1" } }));
-    renderPage(config({ tenantId: "local" }));
-    expect(screen.getByText(LITE_DRILL_CHECKPOINTS.competitorVerified.code)).toBeInTheDocument();
-  });
-
-  it("should keep the checkpoint alert visible across the reload re-render after verify (2026-07-21)", () => {
-    // Regression: verify() sets lastVerified, then awaits reload() (a separate render pass).
-    // Recomputing liteDrillCheckpointCode() fresh on that later render would report "already
-    // shown" (since the effect already marked it after the first render) and hide the alert
-    // before the learner can read it. The revealed code must stay pinned in local state.
-    mockHook.mockReturnValue(hookState({ lastVerified: { awsAccountId: "acct-1" } }));
-    const { rerender } = renderPage(config({ tenantId: "local" }));
-    expect(screen.getByText(LITE_DRILL_CHECKPOINTS.competitorVerified.code)).toBeInTheDocument();
-
-    rerender(<CompetitorAccountsPage config={config({ tenantId: "local" })} />);
-    expect(screen.getByText(LITE_DRILL_CHECKPOINTS.competitorVerified.code)).toBeInTheDocument();
-  });
-
-  it("should keep the drill checkpoint hidden outside Lite mode even after a verified check", () => {
-    mockHook.mockReturnValue(hookState({ lastVerified: { awsAccountId: "acct-1" } }));
-    renderPage(config({ tenantId: "pooled" }));
-    expect(
-      screen.queryByText(LITE_DRILL_CHECKPOINTS.competitorVerified.code),
-    ).not.toBeInTheDocument();
-  });
-
-  it("should clear the drill checkpoint signal when the alert is dismissed", () => {
-    mockHook.mockReturnValue(hookState({ lastVerified: { awsAccountId: "acct-1" } }));
-    renderPage(config({ tenantId: "local" }));
-    // LiteDrillCheckpointAlert は実物を render。 Cloudscape Alert の dismiss button は
-    // aria-label を持たないため、 modal テストと同じ class selector で特定する。
-    const dismiss = document.querySelector('button[class*="dismiss"]');
-    expect(dismiss).not.toBeNull();
-    fireEvent.click(dismiss as HTMLElement);
-    expect(clearLastVerified).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -158,7 +158,7 @@ describe("EventListPage", () => {
   it("should disable create and archive actions for a read-only viewer", async () => {
     mockApiClient.mockReturnValue({
       post: vi.fn(),
-      tenantAccess: { role: "viewer", canMutateTenant: false },
+      mayEdit: false,
     });
     mockList.mockResolvedValue({
       items: [ev({ eventId: "e1", name: "Draft Ev", status: "DRAFT" })],

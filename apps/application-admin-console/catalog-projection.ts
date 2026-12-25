@@ -8,7 +8,7 @@ import {
 } from "./src/data/problem-mapping";
 import type { ProblemMetadata } from "./src/data/problem-types";
 
-/** Only the same YAML files previously discoverable by the core/pack globs qualify. */
+/** Only a YAML file next to the metadata qualifies. */
 export function catalogTemplatePath(
   metadata: ProblemMetadata,
   metadataPath: string,
@@ -19,14 +19,7 @@ export function catalogTemplatePath(
     runtime && !("kind" in runtime)
       ? (runtime.entry ?? metadata.cfnTemplate)
       : metadata.cfnTemplate;
-  if (!entry?.endsWith(".yaml") || entry.includes("\\")) return undefined;
-  const parts = entry.split("/");
-  if (parts.some((part) => !part || part === "." || part === "..")) return undefined;
-  if (
-    !metadataPath.replaceAll("\\", "/").includes("/.tenkacloud/pack-store/snapshots/") &&
-    parts.length !== 1
-  )
-    return undefined;
+  if (!entry?.endsWith(".yaml") || /[\\/]/u.test(entry)) return undefined;
   return resolve(dirname(metadataPath), entry);
 }
 

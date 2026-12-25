@@ -4,11 +4,10 @@ Console of the organizers of a competition. They create events, prepare the prob
 
 ## Features
 
-- **Event management** — create / list / detail (deploy progress, team ranking, schedule)
+- **Event management** — create / list / detail (deploy progress, team ranking, schedule, progression gate)
 - **Problem catalog** — browse / detail / assign to an Event
 - **Competitor accounts** — register and verify competitor AWS accounts
 - **Teams** — issue and rotate the login key of each team
-- **Settings** — feature flags (`src/pages/Settings.tsx`, #2231/#2305)
 - **Audit log** — the history of this organization's operations
 - **Members** — invite people of the organization and change their roles (shared service)
 
@@ -22,7 +21,9 @@ make dev
 # → http://localhost:5174
 ```
 
-In dev mode, `runtime-config.json` is not fetched — values are read from `import.meta.env.VITE_*`. In production, the source of truth is `/runtime-config.json`, which the host serves.
+This starts the demo: sample data in the browser, with no server and no sign-in. `make build` builds the same demo, and it is published at `/admin-demo/` of the site.
+
+The real console is a separate build (`vite.host.config.ts`). It reads `/runtime-config.json` from the host that serves it. Run `make local` from the monorepo root to try it.
 
 ## Commands
 

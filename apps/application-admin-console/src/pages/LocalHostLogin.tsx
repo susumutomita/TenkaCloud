@@ -1,4 +1,3 @@
-import type { TokenSet } from "@tenkacloud/auth-client";
 import {
   ConsoleAuthShell,
   cookieSession,
@@ -8,10 +7,9 @@ import {
 } from "@tenkacloud/web-kit";
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
-import { useAuth } from "../auth/AuthProvider";
+import { type TokenSet, useAuth } from "../auth/AuthProvider";
 import { clearLocalHostSession, loadLocalHostSession } from "../auth/local-host-session";
-import { ArrowIcon, applicationConsoleCopy } from "../components/ProductLoginShell";
-import { type AppConfig, isLocalHost } from "../config";
+import type { AppConfig } from "../config";
 import { type LocaleCode, useI18n, useT } from "../i18n";
 import { takeInviteFromAddress } from "../lib/invite-link";
 
@@ -81,6 +79,27 @@ async function readCookieSession(apiBaseUrl: string): Promise<TokenSet | null> {
     "custom:teamKeys": who.teamKeys !== false,
   });
   return { idToken: token, accessToken: token, expiresAt: Date.now() + COOKIE_SESSION_MS };
+}
+
+function ArrowIcon() {
+  return (
+    <svg
+      className="arrow"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M9 6l6 6-6 6"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export function LocalHostLoginPage({
@@ -173,13 +192,17 @@ export function LocalHostLoginPage({
 
   return (
     <ConsoleAuthShell
-      plane="app"
-      copy={applicationConsoleCopy(
-        t,
-        t(organizations ? "members.login_title" : "local_host.login_title"),
-        t(organizations ? "members.login_subtitle" : "local_host.login_subtitle"),
-        isLocalHost(config) && !organizations,
-      )}
+      copy={{
+        planeLabel: t(organizations ? "login.plane_label" : "login.local_plane_label"),
+        eyebrow: t(organizations ? "login.stage_eyebrow" : "login.local_stage_eyebrow"),
+        headlineLead: t("login.stage_h1_lead"),
+        headlineEm: t("login.stage_h1_em"),
+        lede: t("login.stage_lede"),
+        kicker: t("login.kicker"),
+        title: t(organizations ? "members.login_title" : "local_host.login_title"),
+        subtitle: t(organizations ? "members.login_subtitle" : "local_host.login_subtitle"),
+        footEvent: t("login.foot_event"),
+      }}
       locale={locale}
       onLocale={(code) => setLocale(code as LocaleCode)}
     >

@@ -95,9 +95,7 @@ describe("StatusBadge / statusToTone", () => {
   });
 
   it("should map canonical status values to the expected tone", () => {
-    expect(statusToTone("ACTIVE")).toBe("success");
     expect(statusToTone("RUNNING")).toBe("success");
-    expect(statusToTone("SUSPENDED")).toBe("warning");
     expect(statusToTone("FAILED")).toBe("error");
     expect(statusToTone("DEPLOYING")).toBe("info");
     expect(statusToTone("DELETED")).toBe("pending");

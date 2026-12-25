@@ -1,6 +1,6 @@
 /**
  * Issue #1916: operator が disruption を「いつ」撃つかを判断するための per-team status を、
- * 既存の tenant-scoped read だけから組み立てる pure helper。
+ * 既存の read だけから組み立てる pure helper。
  *
  * - score / rank / solved 数 → `event-report-stats.buildScoreboard` を再利用 (ranking contract
  *   を 1 箇所に保つ)。
@@ -99,11 +99,7 @@ export function assembleTeamStatus(
   detail: EventDetail,
   audit: readonly DisruptionAuditRow[],
 ): readonly TeamStatusRow[] {
-  return buildScoreboard(
-    detail.teams,
-    detail.scoreEventsByTeam,
-    detail.scoreHistoryAvailable !== false,
-  ).map((row) => {
+  return buildScoreboard(detail.teams, detail.scoreEventsByTeam).map((row) => {
     const { count, lastFiredAt } = disruptionsForTeam(audit, row.teamId);
     return {
       ...(row.division ? { division: row.division } : {}),

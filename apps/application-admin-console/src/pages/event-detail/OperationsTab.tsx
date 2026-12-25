@@ -4,9 +4,8 @@ import Header from "@cloudscape-design/components/header";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import { DeployProgressPanel } from "../../components/event-detail/DeployProgressPanel";
 import { EventRescuePanel } from "../../components/event-detail/EventWizardPanel";
-import { isCloudHost, isLocalHost } from "../../config";
+import { isLocalHost } from "../../config";
 import { isEffectivelyEnded } from "../../lib/effective-event-status";
-import { CapacityPanel } from "./CapacityPanel";
 import type { EventTabContentProps } from "./tab-content-props";
 
 /**
@@ -19,10 +18,8 @@ import type { EventTabContentProps } from "./tab-content-props";
  * 表示 section:
  *  1. EventRescuePanel — status === TEARDOWN のときだけ render する force-archive 復旧
  *  2. Deploy 進捗詳細 — DeployProgressPanel。 deployment が 0 件のときは empty hint
- *  3. CapacityPanel — イベント中の DynamoDB キャパ監視 (#2410、TenantAdmin のみ read 可)
  */
 export function OperationsTab({
-  apiClient,
   canMutateTenant,
   config,
   counts,
@@ -39,15 +36,13 @@ export function OperationsTab({
         {t("event_detail.operations_intro")}
       </Alert>
 
-      {!isCloudHost(config) && (
-        <EventRescuePanel
-          canMutateTenant={canMutateTenant}
-          detail={detail}
-          forceArchiveInFlight={operations.forceArchiveInFlight}
-          onForceArchive={() => operations.setConfirmForceArchive(true)}
-          t={t}
-        />
-      )}
+      <EventRescuePanel
+        canMutateTenant={canMutateTenant}
+        detail={detail}
+        forceArchiveInFlight={operations.forceArchiveInFlight}
+        onForceArchive={() => operations.setConfirmForceArchive(true)}
+        t={t}
+      />
 
       <Container
         header={<Header variant="h3">{t("event_detail.operations_deploy_progress_header")}</Header>}
@@ -55,7 +50,6 @@ export function OperationsTab({
         {isLocalHost(config) || counts.totalDeployCount > 0 ? (
           <DeployProgressPanel
             localDetail={isLocalHost(config) ? detail : undefined}
-            cloudDetail={isCloudHost(config) ? detail : undefined}
             allDoneCount={counts.allDoneCount}
             completeCount={counts.completeCount}
             ended={isEffectivelyEnded({
@@ -75,18 +69,12 @@ export function OperationsTab({
         )}
       </Container>
 
-      {isCloudHost(config) && (
-        <Alert type="info">{t("event_detail.cloud_operations_limits")}</Alert>
-      )}
       {isLocalHost(config) && (
         // Issue #3226: say which console features need cloud infrastructure instead of
         // calling APIs the local host does not have.
         <Alert type="info" header={t("local_host.cloud_only_header")}>
           {t("local_host.cloud_only_body")}
         </Alert>
-      )}
-      {!isCloudHost(config) && !isLocalHost(config) && (
-        <CapacityPanel apiClient={apiClient} t={t} />
       )}
     </SpaceBetween>
   );

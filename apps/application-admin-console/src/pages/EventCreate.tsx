@@ -8,7 +8,7 @@ import Form from "@cloudscape-design/components/form";
 import Header from "@cloudscape-design/components/header";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import { ApiError, PendingOperation, toErrorMessage } from "@tenkacloud/web-kit";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { canMutateTenant, useApiClient } from "../api/client";
 import { competitorAccountKey } from "../api/competitor-accounts-client";
@@ -19,7 +19,7 @@ import {
   type CreateEventResponse,
   createEvent,
 } from "../api/events-client";
-import { type AppConfig, isCloudHost, isLocalHost } from "../config";
+import { type AppConfig, isLocalHost } from "../config";
 import { DEFAULT_AWS_REGION } from "../data/aws-regions";
 import { localizeOptionalProblem, localizeProblemText } from "../data/problem-locale";
 import {
@@ -31,7 +31,6 @@ import {
 } from "../data/problems";
 import { useI18n, useT } from "../i18n";
 import { filterVerifiedAccounts } from "../lib/competitor-accounts-filter";
-import { liteDrillCheckpointCode, markLiteDrillCheckpointShown } from "../lib/lite-drill";
 import { type DivisionDraft, EMPTY_DIVISION_DRAFT, planDivisions } from "./event-create/divisions";
 import { EventCreateAccountsAlerts } from "./event-create/EventCreateAccountsAlerts";
 import { EventCreateBasicInfoSection } from "./event-create/EventCreateBasicInfoSection";
@@ -168,20 +167,16 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
 
   // 問題 option 化 (#1414 の disabled 出し分け) と検索 / filter (#1776) は
   // EventCreateProblemsetSection 側の責務。 ここは catalog 全件を渡すだけ。
-  const cloudHost = isCloudHost(config);
   // Issue #3226: the local competition host deploys Docker environments on this computer.
   const localHost = isLocalHost(config);
   const hostCatalog = useHostCatalog(localHost ? apiClient : null);
   // The host can name problems that are not in this build, once its list has arrived.
   const knownProblems = problemCatalog();
-  const allProblems = useMemo(() => {
-    const catalog = listProblemSummaries(knownProblems).map((problem) =>
-      localizeProblemText(problem, locale),
-    );
-    return cloudHost || config.supportedProblemIds !== undefined
-      ? catalog.filter((problem) => config.supportedProblemIds?.includes(problem.id))
-      : catalog;
-  }, [cloudHost, config.supportedProblemIds, knownProblems, locale]);
+  const allProblems = useMemo(
+    () =>
+      listProblemSummaries(knownProblems).map((problem) => localizeProblemText(problem, locale)),
+    [knownProblems, locale],
+  );
 
   // Phase 2.2 (Issue #459): verified=true な CompetitorAccounts のみを Select の選択肢にする。
   // fetch + window focus 再取得は hook に切り出し済 (Issue #1241)。
@@ -255,14 +250,11 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
             // selected options are built from this exact catalog, so a miss is unreachable.
             /* v8 ignore next */
             if (!meta) throw new Error(`selected problem is missing from catalog: ${opt.value}`);
-            const row = newProblemRow(meta, opt.value);
-            return !isLocalHost(config) && config.nativeProblemIds?.includes(opt.value)
-              ? { ...row, runtimeProvider: "native", composite: false }
-              : row;
+            return newProblemRow(meta, opt.value);
           });
       });
     },
-    [allProblems, config],
+    [allProblems],
   );
 
   const updateProblemRow = useCallback((problemId: string, patch: Partial<ProblemRow>) => {
@@ -286,13 +278,7 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
   // shallow identity で再 render 判定するので、毎 render 新 array を渡すと無駄に重い
   // (= 99 行 × 2 column の Input が全部 reconcile される)。
   const teamTableItems = useMemo(() => teamRows.map((tr, i) => ({ ...tr, idx: i })), [teamRows]);
-  const capacity = eventCapacity(
-    localHost,
-    hostCatalog,
-    teamRows.length,
-    problemRows.length,
-    config.eventLimits,
-  );
+  const capacity = eventCapacity(localHost, hostCatalog, teamRows.length, problemRows.length);
   const { maxTeams, teamCountInvalid, jobCountInvalid, problemCountInvalid } = capacity;
   const coordinationInvalid =
     problemRows.filter((row) => hostCatalog.coordination?.has(row.problemId)).length > 1;
@@ -335,25 +321,6 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
   } | null>(null);
   const [deployStarting, setDeployStarting] = useState(false);
   const [hostingAccountRejected, setHostingAccountRejected] = useState(false);
-
-  // Issue #2696: Lite mode でだけ 「初回イベント作成」 ドリルのチェックポイントを出す。
-  // 一度表示したら二度と出さない (2026-07-21) — 毎回の event 作成で再表示されていたため。
-  // 表示可否の判定は deployPromptTarget が立った瞬間に 1 回だけ effect 内で行い、 結果を
-  // local state に固定する。 modal 表示中の再 render (例: handleDeployNow の
-  // setDeployStarting) で liteDrillCheckpointCode() を呼び直すと、 既に「表示済み」
-  // 判定が効いて modal が開いたまま Alert だけ消えてしまうため (CompetitorAccountsPage
-  // と同じ race)。
-  const [revealedFirstEventDrillCode, setRevealedFirstEventDrillCode] = useState<
-    string | undefined
-  >(undefined);
-  useEffect(() => {
-    if (!deployPromptTarget) return;
-    const code = liteDrillCheckpointCode(config, "firstEventCreated");
-    if (code) {
-      setRevealedFirstEventDrillCode(code);
-      markLiteDrillCheckpointShown("firstEventCreated");
-    }
-  }, [deployPromptTarget, config]);
 
   const handleSubmit = () => {
     if (!canSubmit || !apiClient) return;
@@ -521,15 +488,13 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
 
           {/* #528 / Phase 2.2 (Issue #459): Teams 入力の上に置く 3 種 Alert。
            *   load error / loading / 0-verified hint をまとめた小 component。 */}
-          {providerMode.kind !== "native" && (
-            <EventCreateAccountsAlerts
-              accountsLoadError={accountsLoadError}
-              accountsLoading={accountsLoading}
-              showLoadingHint={competitorAccounts === null && accountsLoading && !accountsLoadError}
-              showNoVerifiedAccountsHint={showNoVerifiedAccountsHint && providerMode.kind === "aws"}
-              onReload={() => void fetchAccounts()}
-            />
-          )}
+          <EventCreateAccountsAlerts
+            accountsLoadError={accountsLoadError}
+            accountsLoading={accountsLoading}
+            showLoadingHint={competitorAccounts === null && accountsLoading && !accountsLoadError}
+            showNoVerifiedAccountsHint={showNoVerifiedAccountsHint && providerMode.kind === "aws"}
+            onReload={() => void fetchAccounts()}
+          />
 
           <EventCreateDivisionsSection
             local={localHost}
@@ -601,12 +566,11 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
         canMutateTenant={canMutate}
         deployStarting={deployStarting}
         hostingAccountRejected={hostingAccountRejected}
-        bulkDeploySupported={["aws", "local", "native"].includes(providerMode.kind)}
+        bulkDeploySupported={["aws", "local"].includes(providerMode.kind)}
         participantPortalUrl={config.participantPortalUrl}
         teamKeys={apiClient?.teamKeys}
         teams={deployPromptTarget?.teams ?? []}
         capacityWarnings={deployPromptTarget?.warnings ?? []}
-        liteDrillCheckpointCode={revealedFirstEventDrillCode}
         onDeployNow={() => void handleDeployNow()}
         onDeployLater={handleDeployLater}
       />

@@ -9,15 +9,15 @@ import { EventProgressionGatePanel } from "../../../src/components/event-detail/
 /**
  * Issue #2283: Progression / Gate (Advanced) panel。
  *
- * - 有効判定は per-tenant runtime flag (`GET /feature-flags`) のみ — flag OFF なら editor を
- *   出さず、 無効 Alert + read-only 表示 + 有効化 Toggle (PUT /admin/feature-flags) を出す
+ * - 有効判定はホストの機能フラグ (`GET /feature-flags`) のみ — flag OFF なら editor を
+ *   出さず、 無効 Alert + read-only 表示 + 有効化 Toggle (PUT /feature-flags、 Admin のみ) を出す
  * - flag ON なら detail.progressionGate を prefill した editor を出し、 保存は full-replace PUT
  * - backend の 400 invalid_progression_gate reason / 409 feature_disabled を文言化する
  */
 
-const { getFlags, putFlags, putGate, deleteGate } = vi.hoisted(() => ({
+const { getFlags, setFlag, putGate, deleteGate } = vi.hoisted(() => ({
   getFlags: vi.fn(),
-  putFlags: vi.fn(),
+  setFlag: vi.fn(),
   putGate: vi.fn(),
   deleteGate: vi.fn(),
 }));
@@ -26,8 +26,8 @@ vi.mock("../../../src/api/events-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../src/api/events-client")>();
   return {
     ...actual,
-    getTenantFeatureFlags: getFlags,
-    putTenantFeatureFlags: putFlags,
+    getFeatureFlags: getFlags,
+    setFeatureFlag: setFlag,
     putEventProgressionGate: putGate,
     deleteEventProgressionGate: deleteGate,
   };
@@ -36,7 +36,10 @@ vi.mock("../../../src/api/events-client", async (importOriginal) => {
 const t = (key: string, params?: Record<string, string | number>) =>
   params ? `${key}:${JSON.stringify(params)}` : key;
 
-const fakeApi = createApiClient("https://host.example/api", "a.e30.c");
+const fakeApi: ApiClient = {
+  ...createApiClient("https://host.example/api", "a.e30.c"),
+  organizerRole: "Admin",
+};
 
 const storedGate: ProgressionGateConfig = {
   gateProblemId: "p-gate",
@@ -65,7 +68,6 @@ const detail = (over: Partial<EventDetail> = {}): EventDetail =>
 const renderPanel = (
   args: {
     apiClient?: ApiClient | null;
-    localHost?: boolean;
     canMutateTenant?: boolean;
     detail?: EventDetail;
     onRefresh?: () => void;
@@ -73,7 +75,6 @@ const renderPanel = (
 ) =>
   render(
     <EventProgressionGatePanel
-      localHost={args.localHost}
       apiClient={args.apiClient === undefined ? fakeApi : args.apiClient}
       canMutateTenant={args.canMutateTenant ?? true}
       detail={args.detail ?? detail()}
@@ -88,20 +89,20 @@ const saveButton = () => screen.queryByText("gate.save_button");
 
 beforeEach(() => {
   getFlags.mockReset().mockResolvedValue({});
-  putFlags.mockReset().mockResolvedValue({ challengePrerequisiteGate: true });
+  setFlag.mockReset().mockResolvedValue({ challengePrerequisiteGate: true });
   putGate.mockReset().mockResolvedValue({ progressionGate: storedGate });
   deleteGate.mockReset().mockResolvedValue({ removed: true });
 });
 afterEach(() => vi.clearAllMocks());
 
 describe("EventProgressionGatePanel", () => {
-  it("should not fetch tenant flags when there is no api client", () => {
+  it("should not fetch the flags when there is no api client", () => {
     renderPanel({ apiClient: null });
     expect(getFlags).not.toHaveBeenCalled();
     expect(screen.getByText("gate.loading")).toBeInTheDocument();
   });
 
-  it("should show the disabled alert and no editor when the tenant flag is OFF", async () => {
+  it("should show the disabled alert and no editor when the flag is OFF", async () => {
     renderPanel();
     expect(await screen.findByText("gate.disabled_alert_header")).toBeInTheDocument();
     expect(saveButton()).not.toBeInTheDocument();
@@ -116,17 +117,12 @@ describe("EventProgressionGatePanel", () => {
     expect(saveButton()).not.toBeInTheDocument();
   });
 
-  it("should PUT the merged tenant flags when enabling the feature via the toggle", async () => {
-    getFlags.mockResolvedValue({ redTeam: true });
-    putFlags.mockResolvedValue({ redTeam: true, challengePrerequisiteGate: true });
+  it("should turn on only the gate flag via the toggle and then show the editor", async () => {
     renderPanel();
     await screen.findByText("gate.disabled_alert_header");
     toggle()?.findNativeInput().click();
     await waitFor(() =>
-      expect(putFlags).toHaveBeenCalledWith(fakeApi, {
-        redTeam: true,
-        challengePrerequisiteGate: true,
-      }),
+      expect(setFlag).toHaveBeenCalledWith(fakeApi, "challengePrerequisiteGate", true),
     );
     // 有効化に成功すると editor が現れる。
     expect(await screen.findByText("gate.save_button")).toBeInTheDocument();
@@ -135,38 +131,20 @@ describe("EventProgressionGatePanel", () => {
     expect(screen.getByRole("spinbutton", { name: "gate.default_bonus_label" })).toBeEnabled();
   });
 
-  it("should re-fetch the current flags right before the toggle PUT and merge onto them", async () => {
-    // #2283: PUT は full-replace。 mount 時 snapshot ({}) ではなく、 toggle 直前に再取得した
-    // 最新 map (他 admin が ON にした redTeam 入り) へ merge して送ることを pin する。
-    getFlags.mockResolvedValueOnce({}).mockResolvedValueOnce({ redTeam: true });
-    putFlags.mockResolvedValue({ redTeam: true, challengePrerequisiteGate: true });
-    renderPanel();
-    await screen.findByText("gate.disabled_alert_header");
-    toggle()?.findNativeInput().click();
-    await waitFor(() =>
-      expect(putFlags).toHaveBeenCalledWith(fakeApi, {
-        redTeam: true,
-        challengePrerequisiteGate: true,
-      }),
-    );
-    // mount 時 1 回 + PUT 直前 1 回 = 2 回。
-    expect(getFlags).toHaveBeenCalledTimes(2);
-  });
-
-  it("should PUT the merged flags with the gate OFF when disabling (mirror flow)", async () => {
+  it("should turn the gate flag off via the toggle (mirror flow)", async () => {
     getFlags.mockResolvedValue({ challengePrerequisiteGate: true });
-    putFlags.mockResolvedValue({ challengePrerequisiteGate: false });
+    setFlag.mockResolvedValue({ challengePrerequisiteGate: false });
     renderPanel({ detail: detail({ progressionGate: storedGate }) });
     await screen.findByText("gate.save_button");
     toggle()?.findNativeInput().click();
     await waitFor(() =>
-      expect(putFlags).toHaveBeenCalledWith(fakeApi, { challengePrerequisiteGate: false }),
+      expect(setFlag).toHaveBeenCalledWith(fakeApi, "challengePrerequisiteGate", false),
     );
     expect(await screen.findByText("gate.disabled_alert_header")).toBeInTheDocument();
   });
 
-  it("should show the TenantAdmin-required error when the flag PUT is forbidden", async () => {
-    putFlags.mockRejectedValue(new ApiError(StatusCodes.FORBIDDEN, "forbidden"));
+  it("should show the Admin-required error when the flag PUT is forbidden", async () => {
+    setFlag.mockRejectedValue(new ApiError(StatusCodes.FORBIDDEN, "forbidden"));
     renderPanel();
     await screen.findByText("gate.disabled_alert_header");
     toggle()?.findNativeInput().click();
@@ -652,7 +630,7 @@ describe("EventProgressionGatePanel", () => {
   });
 
   it("should fall back to the raw message when the flag toggle fails with a non-403 error", async () => {
-    putFlags.mockRejectedValue(new Error("toggle boom"));
+    setFlag.mockRejectedValue(new Error("toggle boom"));
     renderPanel();
     await screen.findByText("gate.disabled_alert_header");
     toggle()?.findNativeInput().click();
@@ -693,26 +671,10 @@ describe("EventProgressionGatePanel", () => {
   });
 });
 
-it("updates only the host gate flag with the local Admin API contract", async () => {
-  const put = vi.fn().mockResolvedValue({ flags: { challengePrerequisiteGate: true, saml: true } });
-  const adminApi: ApiClient = { ...fakeApi, put, organizerRole: "Admin" };
-  renderPanel({ localHost: true, apiClient: adminApi });
-  await screen.findByText("gate.host_disabled_alert_body");
-  toggle()?.findNativeInput().getElement().click();
-  await waitFor(() =>
-    expect(put).toHaveBeenCalledWith("feature-flags", {
-      key: "challengePrerequisiteGate",
-      enabled: true,
-    }),
-  );
-  expect(putFlags).not.toHaveBeenCalled();
-  await screen.findByText("gate.save_button");
-});
-
 it("lets a host Operator edit enabled gates while reserving the feature toggle for Admin", async () => {
   getFlags.mockResolvedValue({ challengePrerequisiteGate: true });
   const operatorApi: ApiClient = { ...fakeApi, organizerRole: "Operator" };
-  renderPanel({ localHost: true, apiClient: operatorApi });
+  renderPanel({ apiClient: operatorApi });
   await screen.findByText("gate.save_button");
   expect(toggle()?.findNativeInput().getElement()).toBeDisabled();
   expect(screen.getByRole("button", { name: /^gate\.gate_problem_label/u })).toBeEnabled();
@@ -720,18 +682,15 @@ it("lets a host Operator edit enabled gates while reserving the feature toggle f
 
 it("warns a host Admin about invalid saved gate settings before confirming their removal", async () => {
   getFlags.mockResolvedValue({ challengePrerequisiteGate: true });
-  const adminApi: ApiClient = { ...fakeApi, organizerRole: "Admin" };
   renderPanel({
-    localHost: true,
-    apiClient: adminApi,
     detail: detail({
       progressionGate: storedGate,
       progressionGateError: "invalid_progression_gate",
     }),
   });
-  expect(await screen.findByText("gate.host_invalid_config")).toBeInTheDocument();
+  expect(await screen.findByText("gate.invalid_config")).toBeInTheDocument();
   fireEvent.click(screen.getByText("gate.remove_button"));
-  expect(await screen.findByText("gate.host_modal_remove_body")).toBeInTheDocument();
+  expect(await screen.findByText("gate.modal_remove_body")).toBeInTheDocument();
   fireEvent.click(screen.getByText("gate.modal_cancel"));
   expect(deleteGate).not.toHaveBeenCalled();
 });

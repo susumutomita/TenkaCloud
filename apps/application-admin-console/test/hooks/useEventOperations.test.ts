@@ -185,48 +185,6 @@ describe("useEventOperations — bulk deploy / teardown", () => {
     expect(result.current.bulkResult).toEqual({ ok: 2 });
     expect(refresh).toHaveBeenCalled();
   });
-
-  it("surfaces a pending-purge conflict and allows the same explicit teardown to be retried", async () => {
-    ops.bulkTeardownEvent
-      .mockRejectedValueOnce(new ApiError(409, '{"error":"coordination_purge_conflict"}'))
-      .mockResolvedValueOnce({ eventId: "evt-1", enqueued: 0, skipped: 0, failed: 0 });
-    const { result, refresh, setError } = setup({ cloudHost: true });
-    await act(async () => {
-      await result.current.handleBulkTeardown();
-    });
-    expect(setError).toHaveBeenLastCalledWith('API 409: {"error":"coordination_purge_conflict"}');
-    expect(result.current.bulkResult).toBeNull();
-    expect(result.current.bulkInFlight).toBeNull();
-    expect(refresh).not.toHaveBeenCalled();
-    await act(async () => {
-      await result.current.handleBulkTeardown();
-    });
-    expect(ops.bulkTeardownEvent).toHaveBeenNthCalledWith(2, CLIENT, "evt-1");
-    expect(result.current.bulkResult).toEqual({
-      eventId: "evt-1",
-      enqueued: 0,
-      skipped: 0,
-      failed: 0,
-    });
-    expect(refresh).toHaveBeenCalledOnce();
-  });
-
-  it("surfaces the authoritative installation-intake fence without reporting cleanup success", async () => {
-    ops.bulkTeardownEvent.mockRejectedValue(
-      new ApiError(409, '{"error":"coordination_purge_intake_closed"}'),
-    );
-    const { result, refresh, setError } = setup({ cloudHost: true });
-    await act(async () => {
-      await result.current.handleBulkTeardown();
-    });
-    expect(setError).toHaveBeenLastCalledWith(
-      'API 409: {"error":"coordination_purge_intake_closed"}',
-    );
-    expect(ops.bulkTeardownEvent).toHaveBeenCalledExactlyOnceWith(CLIENT, "evt-1");
-    expect(result.current.bulkResult).toBeNull();
-    expect(result.current.bulkInFlight).toBeNull();
-    expect(refresh).not.toHaveBeenCalled();
-  });
 });
 
 describe("useEventOperations — existing-event self-test consent", () => {
@@ -403,40 +361,22 @@ describe("useEventOperations — scheduling", () => {
     expect(result.current.endsAtModalOpen).toBe(false);
   });
 
-  it.each([{ cloudHost: true }, { localHost: true }])(
-    "ends native host events with the server clock (%j) and surfaces failures without a false refresh",
-    async (host) => {
-      ops.endEvent
-        .mockResolvedValueOnce(undefined)
-        .mockRejectedValueOnce(new Error("settlement failed"));
-      const { result, refresh, setError } = setup(host);
-      await act(async () => {
-        await result.current.handleEndNowSchedule();
-      });
-      expect(ops.endEvent).toHaveBeenCalledWith(CLIENT, "evt-1");
-      expect(ops.setEventSchedule).not.toHaveBeenCalled();
-      expect(refresh).toHaveBeenCalledOnce();
-      await act(async () => {
-        await result.current.handleEndNowSchedule();
-      });
-      expect(setError).toHaveBeenCalledWith("settlement failed");
-      expect(refresh).toHaveBeenCalledOnce();
-    },
-  );
-
-  it("should end-now schedule and surface its error", async () => {
-    ops.setEventSchedule
+  it("ends an event with the server clock and surfaces failures without a false refresh", async () => {
+    ops.endEvent
       .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error("end-now"));
-    const { result, setError } = setup();
+      .mockRejectedValueOnce(new Error("settlement failed"));
+    const { result, refresh, setError } = setup();
     await act(async () => {
       await result.current.handleEndNowSchedule();
     });
-    expect(ops.setEventSchedule).toHaveBeenCalled();
+    expect(ops.endEvent).toHaveBeenCalledWith(CLIENT, "evt-1");
+    expect(ops.setEventSchedule).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledOnce();
     await act(async () => {
       await result.current.handleEndNowSchedule();
     });
-    expect(setError).toHaveBeenCalledWith("end-now");
+    expect(setError).toHaveBeenCalledWith("settlement failed");
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("should validate the teardown input (required + errorKey) before scheduling", async () => {
@@ -790,14 +730,11 @@ describe("useEventOperations — remaining validation + both error-type sides", 
     // 各 handler を Error → 文字列 の順に投げ、 catch の `err instanceof Error ? : String()` 両側を踏む。
     ops.bulkDeployEvent.mockRejectedValueOnce("s-deploy");
     ops.bulkTeardownEvent.mockRejectedValueOnce(new Error("e-teardown"));
-    ops.setEventSchedule
-      .mockRejectedValueOnce("s-startnow")
-      .mockRejectedValueOnce("s-endnow")
-      .mockRejectedValueOnce("s-freeze");
+    ops.setEventSchedule.mockRejectedValueOnce("s-startnow").mockRejectedValueOnce("s-freeze");
     ops.lockEventScoring.mockRejectedValueOnce("s-lock");
     ops.unlockEventScoring.mockRejectedValueOnce("s-unlock");
     ops.archiveEvent.mockRejectedValueOnce("s-arch");
-    ops.endEvent.mockRejectedValueOnce("s-end");
+    ops.endEvent.mockRejectedValueOnce("s-endnow").mockRejectedValueOnce("s-end");
 
     const calls: (() => Promise<void>)[] = [
       () => result.current.handleBulkDeploy(),

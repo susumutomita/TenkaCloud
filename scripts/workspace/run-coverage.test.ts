@@ -27,7 +27,6 @@ const root = join(import.meta.dir, "../..");
 const EXPECTED_DIRS = [
   "apps/application-admin-console",
   "apps/participant-portal",
-  "packages/auth-client",
   "packages/problem-cost",
   "packages/problem-runtime",
   "packages/problem-sdk",
@@ -43,7 +42,7 @@ const EXPECTED_DIRS = [
 ];
 
 describe("COVERAGE_WORKSPACES", () => {
-  it("should match the 15 workspaces currently in the coverage matrix", () => {
+  it("should match the 14 workspaces currently in the coverage matrix", () => {
     expect(COVERAGE_WORKSPACES.map((ws) => ws.dir)).toEqual(EXPECTED_DIRS);
   });
 
@@ -87,7 +86,6 @@ describe("SHARDS", () => {
 
   it("should assign packages and developer-portal to the packages shard", () => {
     expect(SHARDS.packages).toEqual([
-      "packages/auth-client",
       "packages/problem-cost",
       "packages/problem-runtime",
       "packages/problem-sdk",
@@ -164,7 +162,6 @@ describe("resolveLcovPaths", () => {
 
   it("should derive the packages shard upload list instead of relying on a hand-written CI list", () => {
     expect(resolveLcovPaths("packages")).toEqual([
-      "./packages/auth-client/coverage/lcov.info",
       "./packages/problem-cost/coverage/lcov.info",
       "./packages/problem-runtime/coverage/lcov.info",
       "./packages/problem-sdk/coverage/lcov.info",

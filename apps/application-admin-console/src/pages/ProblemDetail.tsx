@@ -6,32 +6,13 @@ import ColumnLayout from "@cloudscape-design/components/column-layout";
 import Container from "@cloudscape-design/components/container";
 import Header from "@cloudscape-design/components/header";
 import SpaceBetween from "@cloudscape-design/components/space-between";
-import Table, { type TableProps } from "@cloudscape-design/components/table";
 import { Markdown, ProblemAuthors } from "@tenkacloud/web-kit";
-import { useMemo } from "react";
-import { Navigate, type NavigateFunction, useNavigate, useParams } from "react-router";
-import { useApiClient } from "../api/client";
-import { type DeploymentSummary, listDeployments } from "../api/deploy-client";
-import {
-  deploymentStackNameCell,
-  deploymentStatusCell,
-  deploymentTeamCell,
-} from "../components/deployment-columns";
+import { Navigate, useNavigate, useParams } from "react-router";
 import { ProblemCostSummary } from "../components/ProblemCostSummary";
 import { type AppConfig, isLocalHost } from "../config";
 import { localizeOptionalProblem } from "../data/problem-locale";
 import { findProblem, type ProblemDetail } from "../data/problems";
-import { usePollingList } from "../hooks/usePollingList";
 import { useI18n, useT } from "../i18n";
-import {
-  DEPLOYMENT_LIST_PAGE_SIZE,
-  DEPLOYMENT_LIST_POLL_INTERVAL_MS,
-  deploymentsChanged,
-  EMPTY_DEPLOYMENT_ITEMS,
-} from "../utils/deployments";
-
-type TFn = (key: string, params?: Readonly<Record<string, string | number>>) => string;
-
 import { problemThemeLabel, problemThemeTags } from "../lib/problem-themes";
 
 export function ProblemDetailPage({
@@ -88,18 +69,6 @@ export function ProblemDetailPage({
           <Meta label={t("problem_detail.label_status")}>
             <Badge color={problem.status === "ready" ? "green" : "blue"}>{problem.status}</Badge>
           </Meta>
-          {/* Issue #2093: pack provenance is shown ONLY for pack problems. A core
-              problem leaves these undefined, so the legacy detail view is unchanged. */}
-          {problem.source === "pack" && problem.packId && (
-            <Meta label={t("problem_detail.label_pack")}>
-              <Badge color="green">
-                {problem.packVersion ? `${problem.packId}@${problem.packVersion}` : problem.packId}
-              </Badge>
-            </Meta>
-          )}
-          {problem.source === "pack" && problem.license && (
-            <Meta label={t("problem_detail.label_pack_license")}>{problem.license}</Meta>
-          )}
         </ColumnLayout>
       </Container>
 
@@ -160,99 +129,7 @@ export function ProblemDetailPage({
           ))}
         </SpaceBetween>
       </Container>
-
-      {!isLocalHost(config) && (
-        <ProblemDeploymentsSection config={config} problemId={problem.id} t={t} />
-      )}
     </SpaceBetween>
-  );
-}
-
-function buildColumns(
-  navigate: NavigateFunction,
-  t: TFn,
-): TableProps.ColumnDefinition<DeploymentSummary>[] {
-  return [
-    {
-      id: "team",
-      header: t("problem_detail.col_team"),
-      cell: deploymentTeamCell(navigate),
-    },
-    {
-      id: "status",
-      header: t("problem_detail.col_status_header"),
-      cell: deploymentStatusCell,
-    },
-    {
-      id: "namePrefix",
-      header: t("problem_detail.col_stack_name"),
-      cell: deploymentStackNameCell,
-    },
-    {
-      id: "createdAt",
-      header: t("problem_detail.col_created_at"),
-      cell: (item) => item.createdAt,
-    },
-  ];
-}
-
-function ProblemDeploymentsSection({
-  config,
-  problemId,
-  t,
-}: {
-  config: AppConfig;
-  problemId: string;
-  t: TFn;
-}) {
-  const apiClient = useApiClient(config);
-  const navigate = useNavigate();
-
-  const fetcher = useMemo(
-    () =>
-      apiClient
-        ? () =>
-            listDeployments(apiClient, problemId, { limit: DEPLOYMENT_LIST_PAGE_SIZE }).then(
-              (r) => r.items,
-            )
-        : null,
-    [apiClient, problemId],
-  );
-  const { items, error } = usePollingList(
-    fetcher,
-    DEPLOYMENT_LIST_POLL_INTERVAL_MS,
-    deploymentsChanged,
-  );
-
-  const columns = useMemo(() => buildColumns(navigate, t), [navigate, t]);
-
-  return (
-    <Container
-      header={
-        <Header variant="h2" description={t("problem_detail.deployments_description")}>
-          {t("problem_detail.deployments_header")}
-        </Header>
-      }
-    >
-      <SpaceBetween size="m">
-        {error && (
-          <Alert type="error" header={t("problem_detail.deployments_fetch_failed_header")}>
-            {error}
-          </Alert>
-        )}
-        <Table
-          items={items ?? EMPTY_DEPLOYMENT_ITEMS}
-          columnDefinitions={columns}
-          loading={items === null && !error}
-          loadingText={t("problem_detail.deployments_loading_text")}
-          empty={
-            <Box textAlign="center" color="inherit" padding="xxl">
-              {t("problem_detail.deployments_empty")}
-            </Box>
-          }
-        />
-      </SpaceBetween>
-    </Container>
   );
 }
 

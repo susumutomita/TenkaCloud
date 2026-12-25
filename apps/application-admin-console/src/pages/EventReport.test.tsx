@@ -81,14 +81,9 @@ function makeDetail(overrides: Partial<EventDetail> = {}): EventDetail {
 }
 
 const CONFIG: AppConfig = {
-  cognitoDomain: "test.auth.example.com",
-  cognitoClientId: "client",
-  redirectUri: "http://localhost/callback",
-  scope: "openid",
-  tenantId: "tenant-test",
+  mode: "demo",
   tenantName: "ACME Cloud Academy",
   apiBaseUrl: "https://api.example.com",
-  samlIdpDirectory: {},
 };
 
 function renderPage(detail: EventDetail) {

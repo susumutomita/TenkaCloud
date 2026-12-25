@@ -4,13 +4,13 @@ import { expect, it } from "vitest";
 import cloud from "../vite.config";
 import host from "../vite.host.config";
 
-it("keeps local search imports and their oversized WASM out of cloud/demo builds", () => {
+it("keeps local search imports and their oversized WASM out of the demo build", () => {
   const boundary = cloud.plugins?.find(
     (plugin: PluginOption) =>
       plugin &&
       typeof plugin === "object" &&
       "name" in plugin &&
-      plugin.name === "cloud-purpose-search-boundary",
+      plugin.name === "demo-purpose-search-boundary",
   ) as Plugin;
   expect(cloud.define?.__TENKACLOUD_LOCAL_HOST_BUILD__).toBe("false");
   expect(boundary.enforce).toBe("pre");

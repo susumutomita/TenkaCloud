@@ -37,27 +37,21 @@ const { TeamCloudCredentialsPanel } = await import(
 );
 
 const config: AppConfig = {
+  mode: "demo",
   apiBaseUrl: "https://api.test",
-  tenantId: "t1",
   features: {
     nonAwsRuntime: true,
-    samlSso: false,
     redTeam: false,
     challengePrerequisiteGate: false,
   },
   tenantName: "Fixture",
-  cognitoDomain: "fixture.auth.example.invalid",
-  cognitoClientId: "fixture",
-  redirectUri: "https://example.invalid/callback",
-  scope: "openid",
-  samlIdpDirectory: {},
 };
-const FAKE_CLIENT = { cloudOrganizerRole: "TenantAdmin", put: vi.fn(), del: vi.fn(), get: vi.fn() };
+const FAKE_CLIENT = { put: vi.fn(), del: vi.fn(), get: vi.fn() };
 const READ_ONLY_CLIENT = {
   put: vi.fn(),
   del: vi.fn(),
   get: vi.fn(),
-  tenantAccess: { role: "viewer", canMutateTenant: false },
+  mayEdit: false,
 };
 
 function renderPanel() {

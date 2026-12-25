@@ -1,16 +1,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Plugin } from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalogProjection, catalogTemplatePath } from "../../catalog-projection";
-import { buildEffectiveCatalog, composeCatalogDetails } from "../../src/data/effective-catalog";
 import {
-  buildCoreInputs,
-  buildPackDetails,
+  composeCatalog,
   metadataToDetail,
   PROBLEM_CATALOG,
-  type ProblemDetail,
   type ProblemMetadata,
 } from "../../src/data/problems";
 
@@ -66,14 +63,13 @@ function requiredProjection(plugin: Plugin, source: string, id: string, addWatch
 
 describe("build-time problem catalog", () => {
   it("preserves selected details and cost summaries byte for byte", () => {
-    const expected = buildEffectiveCatalog({
-      core: buildCoreInputs(rawMetadata, rawTemplates),
-      packs: [],
+    const details = Object.entries(rawMetadata).map(([path, module]) => {
+      const template = catalogTemplatePath(module.default, `/${path}`);
+      const sibling = template && join(dirname(path), basename(template));
+      return metadataToDetail(module.default, sibling && rawTemplates[sibling]);
     });
-    // Installed packs are tested below without changing the checkout's pack store.
-    expect(JSON.stringify(PROBLEM_CATALOG.filter((problem) => problem.source !== "pack"))).toBe(
-      JSON.stringify(expected),
-    );
+    expect(details.some((detail) => detail.costEstimate)).toBe(true);
+    expect(JSON.stringify(PROBLEM_CATALOG)).toBe(JSON.stringify(composeCatalog(details, false)));
   });
 
   it("emits only the detail projection and watches the cost template", () => {
@@ -173,49 +169,15 @@ describe("build-time problem catalog", () => {
     ).toBeUndefined();
   });
 
-  it("matches the former core and recursive pack template glob boundaries", () => {
-    const core = "/repo/problems/challenges/a/metadata.json";
-    const pack = "/repo/.tenkacloud/pack-store/snapshots/p/r/challenges/a/metadata.json";
+  it("reads only a YAML file next to the metadata", () => {
+    const path = "/repo/problems/challenges/a/metadata.json";
+    expect(catalogTemplatePath(metadata, path)).toBe(join(path, "..", "template.yaml"));
+    for (const cfnTemplate of ["nested/template.yaml", "../template.yaml", "template.yml"])
+      expect(catalogTemplatePath({ ...metadata, cfnTemplate }, path)).toBeUndefined();
     const nested = {
       ...metadata,
       runtime: { provider: "aws", engine: "cloudformation", entry: "nested/template.yaml" },
     };
-    expect(catalogTemplatePath(nested, core)).toBeUndefined();
-    expect(catalogTemplatePath(nested, pack)).toBe(join(pack, "..", "nested/template.yaml"));
-    expect(
-      catalogTemplatePath({ ...metadata, cfnTemplate: "../template.yaml" }, pack),
-    ).toBeUndefined();
-    expect(catalogTemplatePath({ ...metadata, cfnTemplate: "template.yml" }, core)).toBeUndefined();
-  });
-
-  it("preserves installed-pack provenance, orphan exclusion, and duplicate rejection", () => {
-    const base = "/repo/.tenkacloud/pack-store/snapshots/p/r/";
-    const detail = metadataToDetail(metadata, template);
-    const modules = { [`${base}challenges/sample/metadata.json`]: { default: detail } };
-    const manifests = {
-      [`${base}tenkacloud-pack.json`]: {
-        default: { id: "org.pack", version: "1.0.0", license: "MIT" },
-      },
-    };
-    const packs = buildPackDetails(modules, manifests);
-    expect(packs[0]).toEqual({
-      ...detail,
-      source: "pack",
-      packId: "org.pack",
-      packVersion: "1.0.0",
-      license: "MIT",
-    });
-    expect(buildPackDetails(modules, {})).toEqual([]);
-    expect(() => composeCatalogDetails({ core: [detail], packs })).toThrow(
-      "core and pack 'org.pack@1.0.0'",
-    );
-    expect(() => composeCatalogDetails({ core: [], packs: [...packs, ...packs] })).toThrow(
-      "DUPLICATE_PROBLEM_ID",
-    );
-    const local: ProblemDetail = { ...detail, runtime: { provider: "docker", engine: "compose" } };
-    expect(composeCatalogDetails({ core: [local], packs: [] })).toEqual([]);
-    expect(composeCatalogDetails({ core: [local], packs: [], includeLocalOnly: true })).toEqual([
-      local,
-    ]);
+    expect(catalogTemplatePath(nested, path)).toBeUndefined();
   });
 });

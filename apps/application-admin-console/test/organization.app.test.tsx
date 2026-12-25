@@ -13,17 +13,10 @@ import { I18nProvider } from "../src/i18n";
 const origin = window.location.origin;
 const PORTAL = "https://play.example.com";
 const config: AppConfig = {
-  cognitoDomain: `${origin}/api/host`,
-  cognitoClientId: "local-host",
-  redirectUri: `${origin}/callback`,
-  scope: "",
-  tenantId: "local-host",
   tenantName: "TenkaCloud",
   apiBaseUrl: `${origin}/api`,
-  samlIdpDirectory: {},
   participantPortalUrl: PORTAL,
   features: {
-    samlSso: false,
     nonAwsRuntime: false,
     redTeam: false,
     challengePrerequisiteGate: false,

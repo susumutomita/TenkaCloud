@@ -23,17 +23,10 @@ vi.mock("../src/data/problems", async (importOriginal) => {
 
 const origin = window.location.origin;
 const config: AppConfig = {
-  cognitoDomain: `${origin}/api/host`,
-  cognitoClientId: "local-host",
-  redirectUri: `${origin}/callback`,
-  scope: "",
-  tenantId: "local-host",
   tenantName: "Local competition",
   apiBaseUrl: `${origin}/api`,
-  samlIdpDirectory: {},
   participantPortalUrl: "http://127.0.0.1:5175",
   features: {
-    samlSso: false,
     nonAwsRuntime: false,
     redTeam: false,
     challengePrerequisiteGate: false,
@@ -361,7 +354,7 @@ function renderLoginOnly(initial = "/login") {
   return render(
     <I18nProvider>
       <MemoryRouter initialEntries={[initial]}>
-        <AuthProvider config={config}>
+        <AuthProvider signOut={vi.fn()}>
           <Routes>
             <Route path="/seed" element={<Seeded>seeding</Seeded>} />
             <Route path="/login" element={<LocalHostLoginPage config={config} />} />

@@ -3,7 +3,7 @@ import { createLogger, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { catalogProjection } from "./catalog-projection";
 
-// admin-console と同じく Vite 7 の "vite:react-swc" 由来 deprecation warning を抑制する。
+// "vite:react-swc" 由来 deprecation warning を抑制する。
 // プラグイン側が新 API に追従したら不要。
 const logger = createLogger();
 const originalWarn = logger.warn;
@@ -12,8 +12,8 @@ logger.warn = (msg, opts) => {
   originalWarn(msg, opts);
 };
 
-const cloudPurposeSearchBoundary: Plugin = {
-  name: "cloud-purpose-search-boundary",
+const demoPurposeSearchBoundary: Plugin = {
+  name: "demo-purpose-search-boundary",
   enforce: "pre",
   apply: "build",
   resolveId(source, importer) {
@@ -32,10 +32,10 @@ const cloudPurposeSearchBoundary: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [react(), catalogProjection(), cloudPurposeSearchBoundary],
+  plugins: [react(), catalogProjection(), demoPurposeSearchBoundary],
   define: { __TENKACLOUD_LOCAL_HOST_BUILD__: "false" },
   customLogger: logger,
-  // admin-console (5173) と並走できるよう別ポート。
+  // 競技者画面 (5175) と並走できるよう別ポート。
   server: { port: 5174 },
   build: {
     chunkSizeWarningLimit: 1200,

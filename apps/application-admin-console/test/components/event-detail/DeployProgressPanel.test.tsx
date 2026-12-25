@@ -62,42 +62,6 @@ describe("DeployProgressPanel", () => {
     expect(onManualRefresh).toHaveBeenCalled();
   });
 
-  it("shows actual Cloud team/problem states and updates them after refetch", () => {
-    const cloudDetail = {
-      teams: [{ teamId: "A", internalSlug: "team-1", displayName: "Team One" }],
-      deploymentsByProblem: { "hello-world": [{ jobId: "J", teamId: "A", status: "IN_PROGRESS" }] },
-    } as unknown as EventDetail;
-    const { rerender } = render(
-      <DeployProgressPanel
-        {...props({ cloudDetail, allDoneCount: 0, inFlightCount: 1, totalDeployCount: 1 })}
-      />,
-    );
-    expect(
-      screen.getByRole("table", { name: "Deployment status by team and problem" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Team One")).toBeInTheDocument();
-    expect(screen.getByText("hello-world")).toBeInTheDocument();
-    expect(screen.getByText("Preparing")).toBeInTheDocument();
-    rerender(
-      <DeployProgressPanel
-        {...props({
-          cloudDetail: {
-            ...cloudDetail,
-            deploymentsByProblem: {
-              "hello-world": [{ jobId: "J", teamId: "A", status: "COMPLETE" }],
-            },
-          },
-          totalDeployCount: 1,
-          allDoneCount: 1,
-          completeCount: 1,
-        })}
-      />,
-    );
-    expect(screen.getByText("Ready")).toBeInTheDocument();
-    expect(screen.queryByText("Preparing")).not.toBeInTheDocument();
-    expect(screen.queryByText(/status is fetched every 30 seconds/)).not.toBeInTheDocument();
-  });
-
   it("should keep the error indicator while a failure coexists with in-flight deploys", () => {
     const { container } = render(
       <DeployProgressPanel
@@ -321,55 +285,5 @@ describe("DeployProgressPanel local preparation", () => {
     render(<DeployProgressPanel {...props({ localDetail: localDetail(), t: realT(ja) })} />);
     expect(screen.getByText("準備完了")).toBeInTheDocument();
     expect(screen.getByText("準備済み 3 / 3 件・稼働中 0・停止中 3")).toBeInTheDocument();
-  });
-});
-
-describe("Cloud deployment rows", () => {
-  it("paginates actual states, falls back to team identifiers, and clamps a shrinking list", () => {
-    const statuses = [
-      "STOPPED",
-      "PENDING",
-      "DELETING",
-      "FAILED",
-      "EXPIRED",
-      "DELETED",
-      "AUTO_DELETED",
-      "COMPLETE",
-      "IN_PROGRESS",
-    ] as const;
-    const cloudDetail = {
-      teams: [{ teamId: "known", internalSlug: "team-slug" }],
-      deploymentsByProblem: {
-        p: Array.from({ length: 11 }, (_, i) => ({
-          jobId: `job-${i}`,
-          teamId: i === 0 ? "known" : `team-${i}`,
-          status: statuses[i % statuses.length],
-        })),
-      },
-    } as unknown as EventDetail;
-    const { container, rerender } = render(
-      <DeployProgressPanel {...props({ cloudDetail, totalDeployCount: 11 })} />,
-    );
-    expect(screen.getByText("team-slug")).toBeInTheDocument();
-    expect(screen.getByText("team-1")).toBeInTheDocument();
-    expect(screen.queryByText("team-10")).not.toBeInTheDocument();
-    const pagination = createWrapper(container).findPagination();
-    expect(pagination).not.toBeNull();
-    pagination?.findNextPageButton().click();
-    expect(screen.getByText("team-10")).toBeInTheDocument();
-    expect(screen.queryByText("team-slug")).not.toBeInTheDocument();
-    rerender(
-      <DeployProgressPanel
-        {...props({
-          cloudDetail: {
-            ...cloudDetail,
-            deploymentsByProblem: { p: cloudDetail.deploymentsByProblem.p.slice(0, 1) },
-          },
-          totalDeployCount: 1,
-        })}
-      />,
-    );
-    expect(screen.getByText("team-slug")).toBeInTheDocument();
-    expect(createWrapper(container).findPagination()).toBeNull();
   });
 });

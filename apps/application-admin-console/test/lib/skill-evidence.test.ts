@@ -32,9 +32,6 @@ describe("source-backed team evidence", () => {
       events: team.events.map((event) => ({ ...event, result: "wrong" as const })),
     }));
     expect(buildSkillEvidence(detail)[0]?.status).toBe("not_observed");
-    detail.scoreHistoryAvailable = false;
-    expect(buildSkillEvidence(detail).every((row) => row.reason === "history_missing")).toBe(true);
-    delete detail.scoreHistoryAvailable;
     delete detail.scoreEventsByTeam;
     expect(buildSkillEvidence(detail)[0]?.status).toBe("insufficient_evidence");
   });
@@ -130,13 +127,10 @@ it("accepts only canonical UTC observation instants", () => {
   expect(buildSkillEvidence(detail)[0]?.status).toBe("demonstrated");
 });
 
-it("requires complete team history and a retained job even when an accepted result exists", () => {
+it("requires a retained job even when an accepted result exists", () => {
   const detail = evidenceFixture();
   const team = detail.scoreEventsByTeam?.[0];
   if (!team) throw new Error("fixture missing");
-  team.historyAvailable = false;
-  expect(buildSkillEvidence(detail)[0]?.reason).toBe("history_missing");
-  delete team.historyAvailable;
   detail.deploymentsByProblem = {};
   expect(buildSkillEvidence(detail)[0]?.reason).toBe("observation_missing");
 });

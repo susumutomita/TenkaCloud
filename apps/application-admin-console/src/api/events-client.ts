@@ -139,8 +139,6 @@ export interface TeamScoreEventView {
 }
 
 export interface TeamScoreEvents {
-  /** False when bounded cloud queries may have truncated this team history. */
-  historyAvailable?: boolean;
   teamId: string;
   teamName: string;
   /** occurredAt 昇順 (= chart の cumulative 計算に向く)。 */
@@ -188,18 +186,8 @@ export interface EventDetail extends EventSummary {
    * 旧 jobId-based deployment は eventId が無いので含まれない。
    */
   deploymentsByProblem: Readonly<Record<string, readonly EventDeploymentSummary[]>>;
-  /** Persisted platform-native matches, separate from cloud deployment jobs. */
-  nativeRuns?: readonly {
-    readonly runId: string;
-    readonly problemId: string;
-    readonly status: "COMPLETE" | "CLOSED";
-    readonly revision: number;
-    readonly purgeState?: "pending" | "complete";
-  }[];
   /** Issue #1038 P1 #7: opt-in で全 team の累計 score event timeline を含む。 */
   scoreEventsByTeam?: readonly TeamScoreEvents[];
-  /** False means totals are authoritative but the complete event history was not returned. */
-  scoreHistoryAvailable?: boolean;
   /** Issue #2283: Progression Gate 設定。未設定 (= Gate 無し) は undefined。 */
   progressionGate?: ProgressionGateConfig;
 }
@@ -268,7 +256,6 @@ export interface CoordinationCapacityWarning {
 export interface BulkResult {
   eventId: string;
   enqueued: number;
-  initialized?: number;
   skipped: number;
   /** Requests that were not durably accepted; accepted work may still be running. */
   failed?: number;
@@ -504,7 +491,7 @@ export async function archiveEvent(api: ApiClient, eventId: string): Promise<Arc
 }
 
 /**
- * Notifications API: 運営 → 競技者 通知を 1 件発信する。tenant 不一致 / event 不在は 404。
+ * Notifications API: 運営 → 競技者 通知を 1 件発信する。event 不在は 404。
  * `severity` 既定 `info`。`title` 1〜120、`body` 1〜2000 chars。
  */
 export interface CreateNotificationRequest {
@@ -535,7 +522,7 @@ export interface PutProgressionGateResult {
 
 /**
  * Issue #2283: Progression Gate 設定を保存する (full-replace)。
- * tenant runtime flag `challengePrerequisiteGate` OFF は 409 `{ error: "feature_disabled" }`、
+ * 機能フラグ `challengePrerequisiteGate` OFF は 409 `{ error: "feature_disabled" }`、
  * cross-entity 検証失敗は 400 `{ error: "invalid_progression_gate", reason }` が返る。
  */
 export async function putEventProgressionGate(
@@ -564,25 +551,25 @@ export async function deleteEventProgressionGate(
   );
 }
 
-interface TenantFeatureFlagsResponse {
+interface FeatureFlagsResponse {
   flags: Record<string, boolean>;
 }
 
 /**
- * Issue #2283: per-tenant runtime feature flag overrides を取得する (全 tenant role 可)。
- * backend の Gate 判定は tenant DDB 行のみを見るため、 Gate UI の有効判定も
- * `config.features` (build/runtime-config 由来) ではなく本経路を使う (= backend と判定源を一致)。
+ * Issue #2283: このホストが保存している機能フラグ (主催者なら誰でも読める)。 Gate の判定は
+ * サーバーがこの値だけで行うため、 画面の有効判定も registry の値ではなく本経路を使う。
  */
-export async function getTenantFeatureFlags(api: ApiClient): Promise<Record<string, boolean>> {
-  const res = await api.get<TenantFeatureFlagsResponse>("feature-flags");
+export async function getFeatureFlags(api: ApiClient): Promise<Record<string, boolean>> {
+  const res = await api.get<FeatureFlagsResponse>("feature-flags");
   return res.flags;
 }
 
-/** Per-tenant feature flag overrides を full-replace する (TenantAdmin のみ、他 role は 403)。 */
-export async function putTenantFeatureFlags(
+/** 機能フラグを 1 つだけ切り替える (Admin のみ、 他の権限は 403)。 */
+export async function setFeatureFlag(
   api: ApiClient,
-  flags: Readonly<Record<string, boolean>>,
+  key: string,
+  enabled: boolean,
 ): Promise<Record<string, boolean>> {
-  const res = await api.put<TenantFeatureFlagsResponse>("admin/feature-flags", flags);
+  const res = await api.put<FeatureFlagsResponse>("feature-flags", { key, enabled });
   return res.flags;
 }

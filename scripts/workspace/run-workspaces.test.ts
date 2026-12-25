@@ -160,7 +160,6 @@ describe("repo parity (the reviewable seam)", () => {
 
   const packagesAlphabetical = [
     "packages/ai-eval",
-    "packages/auth-client",
     "packages/coordination-plugin-sdk",
     "packages/format",
     "packages/portal-contracts",
@@ -175,8 +174,8 @@ describe("repo parity (the reviewable seam)", () => {
 
   const allWorkspaces = [...appsAlphabetical, ...packagesAlphabetical];
 
-  it("should discover exactly 15 workspaces from the root package.json", () => {
-    expect(workspaces).toHaveLength(15);
+  it("should discover exactly 14 workspaces from the root package.json", () => {
+    expect(workspaces).toHaveLength(14);
     expect(workspaces.map((w) => w.dir).sort()).toEqual([...allWorkspaces].sort());
   });
 
