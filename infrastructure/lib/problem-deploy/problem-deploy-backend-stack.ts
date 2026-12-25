@@ -5,7 +5,7 @@ import { EventBus } from "aws-cdk-lib/aws-events";
 import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import type { IFunction } from "aws-cdk-lib/aws-lambda";
 import type { Construct } from "constructs";
-import type { PackAsset } from "../app-config/types.js";
+import type { UploadablePackAsset } from "../app-config/types.js";
 import {
   type CloudExecutionArtifactInput,
   CloudExecutionArtifacts,
@@ -121,7 +121,7 @@ export interface ProblemDeployBackendStackProps extends cdk.StackProps {
    * undefined / empty (the default core-only path, and SaaS — pooled activation wiring is #2459) adds
    * no `BucketDeployment` = CFn テンプレ byte 互換。
    */
-  readonly packAssets?: readonly PackAsset[];
+  readonly packAssets?: readonly UploadablePackAsset[];
   /** Downloaded catalogs use immutable prefixes; preserve historical core objects. */
   readonly skipCoreArtifacts?: boolean;
   /** @deprecated Accepted for legacy stack inputs; audit collection cannot be re-enabled. */

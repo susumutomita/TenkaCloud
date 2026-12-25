@@ -43,6 +43,8 @@ function host(
     /** The Simulator was started with a configured Battle VM runtime. */
     battle?: boolean;
     simulatorServices?: readonly string[];
+    /** The host can reach API Gateway pages on this Simulator. */
+    web?: boolean;
   } = {},
 ) {
   const directory = mkdtempSync(join(tmpdir(), "tenka-simulator-catalog-"));
@@ -60,6 +62,7 @@ function host(
     simulatorEndpoint: SIMULATOR_ENDPOINT,
     simulatorServices: options.simulatorServices ?? LAMBDA_SIMULATOR,
     ...(options.battle ? { simulatorBattle: readyBattle } : {}),
+    ...(options.web ? { simulatorWeb: async () => new Response("<!doctype html>") } : {}),
     ...(options.consoleReady
       ? { simulatorConsole: async () => "http://127.0.0.1:4566/_simulator/login" }
       : {}),
@@ -93,7 +96,11 @@ type Host = ReturnType<typeof host>;
 
 /** Every reviewed problem, as a Simulator with a Battle runtime offers them. */
 const reviewedCatalog = () =>
-  cloudFormationCatalog(root, { simulatorServices: LAMBDA_SIMULATOR, simulatorBattle: true });
+  cloudFormationCatalog(root, {
+    simulatorServices: LAMBDA_SIMULATOR,
+    simulatorBattle: true,
+    simulatorWeb: true,
+  });
 
 function savedJob(
   fixture: Host,
@@ -181,8 +188,14 @@ test("simulator catalog exposes only the reviewed problems this Simulator can ru
     "hello-world",
     "hello-world-battle",
     "lambda-settings-viewer",
+    "kintone-aruaru",
   ]);
   expect(fixture.cloud.catalog()).toEqual(
+    reviewed.filter(
+      (problem) => !["hello-world-battle", "kintone-aruaru"].includes(problem.problemId),
+    ),
+  );
+  expect(host({ web: true }).cloud.catalog()).toEqual(
     reviewed.filter((problem) => problem.problemId !== "hello-world-battle"),
   );
   const token = await loginAdmin(fixture.service);
@@ -381,10 +394,11 @@ test.each([
   { battle: false, problemId: "hello-world" },
   { battle: false, problemId: "lambda-settings-viewer" },
   { battle: true, problemId: "hello-world-battle" },
+  { battle: false, problemId: "kintone-aruaru" },
 ])(
   "$problemId lifecycle is available with a Battle runtime=$battle",
   async ({ battle, problemId }) => {
-    const fixture = host({ battle });
+    const fixture = host({ battle, web: problemId === "kintone-aruaru" });
     const { job } = savedJob(fixture, problemId);
     job.unit = null;
     await fixture.engine.start(job, (unit) => {

@@ -12,6 +12,15 @@ export interface PackAsset {
   readonly problemsRootAbs: string;
 }
 
+/**
+ * A pack prepared for the cloud source bucket. `pack-problems/<packId>/<version>` of a downloaded
+ * catalog is too long for a `BucketDeployment` prefix (S3 tag keys end at 128 characters), so
+ * `uploadRootAbs` holds that whole path and its content is copied to the bucket root.
+ */
+export interface UploadablePackAsset extends PackAsset {
+  readonly uploadRootAbs: string;
+}
+
 export interface ProblemsCatalogBundle {
   readonly catalog: unknown;
   readonly scoring: unknown;

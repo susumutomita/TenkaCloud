@@ -386,6 +386,8 @@ export interface RuntimeEngine {
   surface(job: Job): string;
   surfaces?(job: Job): Readonly<Record<string, string>>;
   gatewayPolicy?(job: Job): { applicationRoutes: boolean; deniedPaths: readonly string[] };
+  /** How the gateway reaches this job's surface; undefined keeps the plain loopback request. */
+  surfaceTransport?(job: Job): ((target: URL, init: RequestInit) => Promise<Response>) | undefined;
   terminalSupported?(job: Job): boolean;
   openTerminal?(
     job: Job,

@@ -11,6 +11,7 @@ const reviewedNonDockerPaths = [
   "challenges/hello-world",
   ...reviewedCoordinationPaths,
   "battles/hello-world-battle",
+  "challenges/kintone-aruaru",
 ] as const;
 let selectedBuildRoots: readonly string[] | undefined;
 let retainedBuildRoots: readonly string[] | undefined;

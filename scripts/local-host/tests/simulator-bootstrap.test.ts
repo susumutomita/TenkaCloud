@@ -6,8 +6,10 @@ import {
   DescribeStacksCommand,
 } from "@aws-sdk/client-cloudformation";
 import {
+  battleBootstrapTemplateV1,
   bootstrapSimulatorRole,
   legacyHelloWorldBootstrapTemplate,
+  reviewedProblemBootstrapTemplate,
   reviewedProblemBootstrapTemplateV2,
   SIMULATOR_COMMAND_ROLE,
   SIMULATOR_DEPLOY_ROLE,
@@ -41,7 +43,9 @@ test("simulator bootstrap uses exact installation trust and limited reviewed-pro
   expect(role.ManagedPolicyArns).toBeUndefined();
   expect(JSON.stringify(role)).not.toContain("AdministratorAccess");
   const reviewed =
-    /^arn:aws:[a-z]+:(ap-northeast-1)?:000000000000:(stack|role|parameter|function)[/:](tc-hello-world-|tc-lambda-settings-viewer-)\*(\/\*)?$/u;
+    /^arn:aws:[a-z]+:(ap-northeast-1)?:000000000000:(stack|role|parameter|function)[/:](tc-hello-world-|tc-lambda-settings-viewer-|tc-kintone-aruaru-)\*(\/\*)?$/u;
+  // AWS assigns API IDs, so an API cannot be scoped to its problem; only REST APIs in this region.
+  const api = /^arn:aws:apigateway:ap-northeast-1::\/restapis(\/\*)?$/u;
   // Battle guests: only this account's EC2 resources in the region, and the Battle's own profile.
   const battle =
     /^arn:aws:ec2:ap-northeast-1:(000000000000:(vpc|subnet|internet-gateway|route-table|security-group|instance|network-interface|volume)|:image)\/\*$|^arn:aws:iam::000000000000:(instance-profile\/tc-hello-world-battle-\*-instance-profile|role\/tc-hello-world-battle-\*)$|^arn:aws:ssm:ap-northeast-1:000000000000:parameter\/aws\/service\/ami-amazon-linux-latest\/al2023-ami-kernel-6\.1-x86_64$/u;
@@ -55,7 +59,10 @@ test("simulator bootstrap uses exact installation trust and limited reviewed-pro
         action === "ssm:GetParameters",
     );
     for (const resource of resources) {
-      if (guest || resource.includes("tc-hello-world-battle-")) expect(resource).toMatch(battle);
+      if (statement.Action.some((action: string) => action.startsWith("apigateway:")))
+        expect(resource).toMatch(api);
+      else if (guest || resource.includes("tc-hello-world-battle-"))
+        expect(resource).toMatch(battle);
       else expect(resource).toMatch(reviewed);
     }
     expect(statement.Action.every((action: string) => !action.endsWith(":*"))).toBe(true);
@@ -65,13 +72,18 @@ test("simulator bootstrap uses exact installation trust and limited reviewed-pro
         resources.every(
           (resource) =>
             resource.endsWith("/tc-lambda-settings-viewer-*") ||
+            resource.endsWith("/tc-kintone-aruaru-*") ||
             resource.endsWith("/tc-hello-world-battle-*"),
         ),
       ).toBe(true);
     if (statement.Action.some((action: string) => action.startsWith("lambda:")))
-      expect(resources.every((resource) => resource.includes(":tc-lambda-settings-viewer-*"))).toBe(
-        true,
-      );
+      expect(
+        resources.every(
+          (resource) =>
+            resource.endsWith(":tc-lambda-settings-viewer-*") ||
+            resource.endsWith(":tc-kintone-aruaru-*"),
+        ),
+      ).toBe(true);
   }
   const actions = role.Policies[0].PolicyDocument.Statement.flatMap(
     (statement: { Action: string[] }) => statement.Action,
@@ -135,6 +147,20 @@ test("the second released bootstrap template stays byte-identical so retained in
   );
 });
 
+test("the first released Battle bootstrap template stays byte-identical so retained installs are recognised", () => {
+  const released = battleBootstrapTemplateV1(
+    settings.operatorAccountId,
+    settings.externalId,
+    settings.region,
+  );
+  expect(createHash("sha256").update(released).digest("hex")).toBe(
+    "4809767a7bd85d5fbeac39fae38553d86e86f216b06d06ca459ad3497c56abf3",
+  );
+  expect(released).not.toBe(
+    simulatorBootstrapTemplate(settings.operatorAccountId, settings.externalId, settings.region),
+  );
+});
+
 test("the released Hello World bootstrap template stays byte-identical so retained installs are recognised", () => {
   const legacy = legacyHelloWorldBootstrapTemplate(
     settings.operatorAccountId,
@@ -189,6 +215,7 @@ const withoutBattle = { battle: false };
 test.each([
   ["Hello World", legacyHelloWorldBootstrapTemplate],
   ["reviewed-problem", reviewedProblemBootstrapTemplateV2],
+  ["first Battle", battleBootstrapTemplateV1],
 ])(
   "Battle bootstrap replaces only the exact completed %s stack this installation created",
   async (_, released) => {
@@ -215,7 +242,7 @@ test.each([
 );
 
 test("without a Battle runtime, bootstrap creates the reviewed-problem template that released Simulators accept", async () => {
-  const reviewed = reviewedProblemBootstrapTemplateV2(
+  const reviewed = reviewedProblemBootstrapTemplate(
     settings.operatorAccountId,
     settings.externalId,
     settings.region,
@@ -233,7 +260,7 @@ test("without a Battle runtime, bootstrap creates the reviewed-problem template 
 });
 
 test("without a Battle runtime, an owned reviewed-problem stack is reused and other owned stacks are replaced", async () => {
-  const reviewed = reviewedProblemBootstrapTemplateV2(
+  const reviewed = reviewedProblemBootstrapTemplate(
     settings.operatorAccountId,
     settings.externalId,
     settings.region,
@@ -247,7 +274,12 @@ test("without a Battle runtime, an owned reviewed-problem stack is reused and ot
   await bootstrapSimulatorRole(reused.client as never, settings, withoutBattle);
   await bootstrapSimulatorRole(reused.client as never, settings, withoutBattle);
   expect(reused.state).toMatchObject({ deletes: 0, creates: 0 });
-  for (const earlier of [legacyHelloWorldBootstrapTemplate, simulatorBootstrapTemplate]) {
+  for (const earlier of [
+    legacyHelloWorldBootstrapTemplate,
+    reviewedProblemBootstrapTemplateV2,
+    battleBootstrapTemplateV1,
+    simulatorBootstrapTemplate,
+  ]) {
     const { state, client } = retainedStateClient({
       StackName: "tc-simulator-bootstrap",
       StackStatus: "CREATE_COMPLETE",

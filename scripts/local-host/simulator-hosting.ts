@@ -13,6 +13,7 @@ import {
   SIMULATOR_DEPLOY_ROLE,
 } from "./simulator-bootstrap";
 import { connectSimulatorCapabilities } from "./simulator-console";
+import { connectSimulatorWeb } from "./simulator-web";
 
 export type SimulatorSettings = {
   readonly endpoint: string;
@@ -204,6 +205,7 @@ export async function connectSimulatorHosting(
     simulatorServices: capabilities.nativeSdkServices,
     simulatorInstanceConsole: capabilities.instanceConsole,
     ...(battle ? { simulatorBattle: battle } : {}),
+    simulatorWeb: connectSimulatorWeb(endpoint, secretAccessKey, assertSimulatorProxyDisabled),
     sts: guardedSimulatorClient(
       new STSClient({
         endpoint,

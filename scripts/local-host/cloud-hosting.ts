@@ -32,6 +32,7 @@ type AwsClients = Pick<
   | "simulatorServices"
   | "simulatorInstanceConsole"
   | "simulatorBattle"
+  | "simulatorWeb"
 >;
 
 /** No AWS-enabled marker is stored; only retained AWS records prove prior use. */

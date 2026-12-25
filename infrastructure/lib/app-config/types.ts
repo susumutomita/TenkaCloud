@@ -1,1 +1,1 @@
-export type { PackAsset } from "../../../scripts/problem-pack/catalog-types.js";
+export type { UploadablePackAsset } from "../../../scripts/problem-pack/catalog-types.js";
