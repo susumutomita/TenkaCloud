@@ -4,7 +4,7 @@ import { z } from "zod";
 /**
  * Participant session の `localStorage` 永続化層。
  *
- * Cognito ではなく per-team ログインキーで認証する。保存するのは、キーと引き換えにサーバーが
+ * per-team ログインキーで認証する。保存するのは、キーと引き換えにサーバーが
  * 発行した期限付きの session token だけで、キーは保存しない (Issue #3529)。生存期間 (TTL) は
  * サーバーが決めた `expiresAt` で持っているので、保存は `localStorage` で十分かつ tab/reload を
  * またいで保たれる。`sessionStorage` だと tab を閉じる / 別 tab を開くたびに再

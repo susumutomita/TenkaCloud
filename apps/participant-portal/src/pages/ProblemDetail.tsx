@@ -303,7 +303,7 @@ export function ProblemDetailPage({ config }: { config: AppConfig }) {
       <ProblemAuthors authors={authors} label={t("problem_authors.label")} />
 
       {/* Issue #1038 P0 #2: 競技開始前は問題詳細 / hints へのアクセスを **完全に lock**。
-       *   backend (= participant-handler) から eventGate が scoring_not_started で返ってきた
+       *   backend から eventGate が scoring_not_started で返ってきた
        *   とき、 problem detail の代わりに lock screen を表示する。 backend 側で fail-closed
        *   が担保されているため、 eventId 不在 / gate 取得失敗時も同じく lock 表示になる。
        *   競技公平性 (= 開始前に hints / 問題文を読んで準備するのを防ぐ) のため必須。 */}

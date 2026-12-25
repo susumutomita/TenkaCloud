@@ -42,7 +42,7 @@ export async function getPortalMe(
 
 /**
  * 競技者の表示用チーム名を team scope で更新する (`PATCH /portal/me { teamName }`)。
- * 全 deployment 行に伝播する (Lambda 側で並列 Update)。
+ * 全 deployment 行に伝播する (サーバー側で更新)。
  */
 export async function updateTeamName(
   apiBaseUrl: string,

@@ -36,12 +36,12 @@ export interface ScoreEventsData {
  * ScoreEventsPage から抽出し (SRP)、 ページ側は描画だけに専念できるようにした。 挙動は旧
  * ページと同一:
  *
- *  - 初回 fetch は mount 後 1 回だけ (DynamoDB read 抑制のため 30s polling は opt-in)。
+ *  - 初回 fetch は mount 後 1 回だけ (データベースの読み取り抑制のため 30s polling は opt-in)。
  *  - auto refresh は web-kit の usePolling に集約 (#1418 DRY)、 immediate:false で初回は
  *    上の effect が担い、 enabled gate が autoRefresh + 非 mock + session を制御する。
  *  - PortalAuthError は logout、 それ以外の error は文字列化して返す (no-silent-fallback)。
  *  - dev-mock mode では backend を叩かず fixture を 1 度だけ seed する (LP「モックで試す」 動線)。
- *  - in-flight 中の重複 tick は同じ Promise を共有して DynamoDB read を増やさない。
+ *  - in-flight 中の重複 tick は同じ Promise を共有して データベースの読み取りを増やさない。
  */
 export function useScoreEventsData(config: AppConfig): ScoreEventsData {
   const auth = useAuth();
@@ -81,7 +81,7 @@ export function useScoreEventsData(config: AppConfig): ScoreEventsData {
     return run;
   }, [isMock, sessionToken, config.apiBaseUrl, auth]);
 
-  // 初回 fetch は 1 回だけ。30s polling は DynamoDB read 抑制のため opt-in。
+  // 初回 fetch は 1 回だけ。30s polling は データベースの読み取り抑制のため opt-in。
   useEffect(() => {
     if (isMock || !sessionToken) return;
     void tick();

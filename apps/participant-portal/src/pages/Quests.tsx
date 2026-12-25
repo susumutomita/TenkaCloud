@@ -19,6 +19,7 @@ import { useNavigate } from "react-router";
 import type { ParticipantProblemView } from "../api/portal-client";
 import { useTeamView } from "../auth/TeamViewProvider";
 import { hasSolvedAnyProblem } from "../components/NextActionHero";
+import { localizeProblem } from "../components/ProblemPanel.helpers";
 import { showsCourseTracks } from "../config";
 import { useAppConfig, useIsMock } from "../config-context";
 import {
@@ -309,7 +310,12 @@ export function QuestsPage() {
                   navigate(`/problems/${encodeURIComponent(problem.jobId)}`);
                 }}
               >
-                {questCardTitle(problem.problemId, locale, problem.name, problem.runtimeKind)}
+                {questCardTitle(
+                  problem.problemId,
+                  locale,
+                  localizeProblem(problem, locale).name,
+                  problem.runtimeKind,
+                )}
               </Link>
               {/* [#2696 PR5] local play's one fixed container intro drill:
                * the backend pins it first in the catalog and flags it `recommended`. */}

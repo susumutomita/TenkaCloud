@@ -1,11 +1,4 @@
-import {
-  LITE_CLEANUP_DRILL_CHECKPOINT,
-  LITE_CLEANUP_DRILL_PROBLEM_ID,
-  LITE_DRILL_CHECKPOINTS,
-  LITE_DRILL_PROBLEM_ID,
-  LOCAL_DRILL_LAUNCH_COMMAND,
-  LOCAL_DRILL_PROBLEM_ID,
-} from "@tenkacloud/portal-contracts";
+import { LOCAL_DRILL_LAUNCH_COMMAND, LOCAL_DRILL_PROBLEM_ID } from "@tenkacloud/portal-contracts";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   AI_AGENT_LOCAL_DRILL_PROBLEM_ID,
@@ -67,53 +60,10 @@ describe("evaluateMockSubFlag scoring accumulation", () => {
   });
 });
 
-describe("evaluateMockSubFlag (#2696 Lite deploy drill)", () => {
-  const { flagId, code } = LITE_DRILL_CHECKPOINTS.deployComplete;
-
-  it("should score a drill sub-flag when the matching checkpoint code is submitted", () => {
-    const outcome = evaluateMockSubFlag(LITE_DRILL_PROBLEM_ID, flagId, code, 100);
-    expect(outcome).toMatchObject({ kind: "ok", scoreDelta: 100, totalScore: 100 });
-  });
-
-  it("should tolerate copy-paste whitespace and letter-case differences", () => {
-    const sloppy = `  ${code.toLowerCase()} `;
-    expect(evaluateMockSubFlag(LITE_DRILL_PROBLEM_ID, flagId, sloppy, 100).kind).toBe("ok");
-  });
-
-  it("should reject the generic mock flag and Easter eggs on the drill", () => {
-    expect(evaluateMockSubFlag(LITE_DRILL_PROBLEM_ID, flagId, CANONICAL_MOCK_FLAG, 100).kind).toBe(
-      "wrong",
-    );
-    expect(evaluateMockSubFlag(LITE_DRILL_PROBLEM_ID, flagId, "42", 100).kind).toBe("wrong");
-  });
-
-  it("should reject another checkpoint's code on the wrong step", () => {
-    const other = LITE_DRILL_CHECKPOINTS.launcherCreated.code;
-    expect(evaluateMockSubFlag(LITE_DRILL_PROBLEM_ID, flagId, other, 100).kind).toBe("wrong");
-  });
-
-  it("should fall back to the generic mock evaluation for non-drill problems", () => {
+describe("evaluateMockSubFlag (non-drill problems)", () => {
+  it("should fall back to the generic mock evaluation", () => {
     expect(evaluateMockSubFlag("net-evo", "ep01", CANONICAL_MOCK_FLAG, 300).kind).toBe("ok");
     expect(evaluateMockSubFlag("net-evo", "ep01", "not-a-flag", 300).kind).toBe("wrong");
-  });
-});
-
-describe("evaluateMockSubFlag (Lite cleanup drill)", () => {
-  const { flagId, code } = LITE_CLEANUP_DRILL_CHECKPOINT;
-
-  it("should accept only the cleanup checkpoint for the cleanup problem", () => {
-    expect(evaluateMockSubFlag(LITE_CLEANUP_DRILL_PROBLEM_ID, flagId, code, 100)).toMatchObject({
-      kind: "ok",
-      scoreDelta: 100,
-    });
-    expect(
-      evaluateMockSubFlag(
-        LITE_CLEANUP_DRILL_PROBLEM_ID,
-        flagId,
-        LITE_DRILL_CHECKPOINTS.deployComplete.code,
-        100,
-      ).kind,
-    ).toBe("wrong");
   });
 });
 
@@ -167,7 +117,7 @@ describe("evaluateMockSubFlag (#2707 local-mode drill)", () => {
       evaluateMockSubFlag(
         LOCAL_DRILL_PROBLEM_ID,
         LOCAL_DRILL_LAUNCH_COMMAND.flagId,
-        LITE_DRILL_CHECKPOINTS.deployComplete.code,
+        "TC{HELLO-TENKACLOUD}",
         100,
       ).kind,
     ).toBe("wrong");
@@ -291,11 +241,6 @@ describe("isStrictDrillProblem (#2781 derivation)", () => {
     ]) {
       expect(isStrictDrillProblem(problemId)).toBe(true);
     }
-  });
-
-  it("should keep the checkpoint-only drills strict even though they have no quiz answers", () => {
-    expect(isStrictDrillProblem(LITE_DRILL_PROBLEM_ID)).toBe(true);
-    expect(isStrictDrillProblem(LITE_CLEANUP_DRILL_PROBLEM_ID)).toBe(true);
   });
 
   it("should not treat ordinary demo problems or Object prototype keys as strict drills", () => {

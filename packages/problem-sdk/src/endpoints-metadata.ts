@@ -1,9 +1,7 @@
 /**
  * Issue #2106: pure `metadata.json:endpoints[]`
- * section parser — single source of truth shared by the platform Endpoint
- * registry (CDK synth + Lambda runtime) and external Pack authoring. The infra
- * copy re-exports from here. The env-decoding helper (`parseEndpointsEnv`) stays
- * in infra (it needs `node:zlib`); everything here is pure and deterministic.
+ * section parser for Pack authoring in TypeScript. The host reads the same section in
+ * `rust/`. Everything here is pure and deterministic.
  */
 
 export interface ProblemEndpointSlotDefault {
@@ -54,19 +52,4 @@ export function parseEndpointSlot(value: unknown): ProblemEndpointSlot | undefin
     ...(typeof v.label === "string" ? { label: v.label } : {}),
     ...(typeof v.description === "string" ? { description: v.description } : {}),
   };
-}
-
-function tryUrl(input: string, base?: string): string | undefined {
-  try {
-    return new URL(input, base).toString();
-  } catch {
-    return undefined;
-  }
-}
-
-/** Compute the effective default URL from `default.key` + `default.appendPath`. */
-export function resolveDefaultUrl(base: string, appendPath?: string): string | undefined {
-  if (!appendPath) return base;
-  const baseWithSlash = base.endsWith("/") ? base : `${base}/`;
-  return tryUrl(appendPath) ?? tryUrl(appendPath, baseWithSlash);
 }

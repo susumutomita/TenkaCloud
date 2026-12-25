@@ -23,7 +23,6 @@ import { useIsMock } from "../config-context";
 import {
   evaluateMockSubFlag,
   isStrictDrillProblem,
-  LITE_DRILL_JOB_ID,
   LOCAL_DRILL_JOB_ID,
   WHAT_IS_DRILL_PROBLEM_ID,
 } from "../dev-mock/flag-submit";
@@ -338,8 +337,7 @@ function WhatIsTutorialComplete() {
   const t = useT();
   const navigate = useNavigate();
 
-  // #2711 follow-up: 完走後の導線は実在ドリル 2 本に絞る (旧クエスト「欠けた数」は
-  // 削除済み)。 primary は AWS 不要のローカルモード、 次点で Lite 実デプロイ。
+  // 完走後は、 AWS 不要のローカルモードで本物の問題へ進む。
   return (
     <Container header={<Header variant="h3">{t("multi_flag.tutorial_complete_header")}</Header>}>
       <SpaceBetween size="m">
@@ -359,9 +357,6 @@ function WhatIsTutorialComplete() {
           <Button variant="primary" onClick={() => navigate(`/problems/${LOCAL_DRILL_JOB_ID}`)}>
             {t("multi_flag.tutorial_local_button")}
           </Button>
-          <Button onClick={() => navigate(`/problems/${LITE_DRILL_JOB_ID}`)}>
-            {t("multi_flag.tutorial_lite_button")}
-          </Button>
         </SpaceBetween>
       </SpaceBetween>
     </Container>
@@ -370,7 +365,7 @@ function WhatIsTutorialComplete() {
 
 /**
  * #2711 follow-up: 提出欄の label / description / placeholder を strict ドリルか否かで出し分ける
- * pure helper。 厳密ドリル (= what-is / local / lite) はクイズ回答欄なので 「(deployment output
+ * pure helper。 厳密ドリル (= what-is / local など) はクイズ回答欄なので 「(deployment output
  * value)」 接尾辞と 「部分一致 / Easter egg OK」 の demo helper が誤案内になる — 素の label +
  * 正直な drill 文言に差し替える。
  */

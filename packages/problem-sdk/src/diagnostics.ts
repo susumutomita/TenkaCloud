@@ -4,9 +4,7 @@
  * Two layers live here on purpose:
  *
  *  1. `PackDiagnostic` / `PackDiagnosticCode` — the INTERNAL pack-validator
- *     diagnostic the platform already shipped (#2088). `validatePackDirectory`
- *     returns these; the infra copy re-exports them so existing callers
- *     (pack-cli, snapshot) keep switching on the same code strings.
+ *     diagnostic (#2088). `validatePackDirectory` returns these.
  *
  *  2. `ValidationDiagnostic` / `ValidationDiagnosticCode` — the PUBLIC, stable,
  *     NAMESPACED diagnostic contract for external Pack authors (#2106). Codes are

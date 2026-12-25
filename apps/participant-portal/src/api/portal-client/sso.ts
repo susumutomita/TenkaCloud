@@ -9,7 +9,7 @@ import type { CliCredentialsView } from "./types";
 
 /**
  * SSO Credentials: AWS Console ワンクリック login URL を発行する API。
- * 競技者が click すると Lambda が STS AssumeRole + federation で SigninToken を
+ * 競技者が click するとサーバーが STS AssumeRole + federation で SigninToken を
  * 発行し、URL を返す。frontend は window.open でその URL を開く (= 自前 AWS ログイン不要)。
  *
  * Issue #1197: 500 + assume_role_failed を `PortalAssumeRoleError` (= stage / reason 付き)

@@ -36,23 +36,12 @@ export function computeContentDigest(dir: string, includeAllFiles = false): stri
 }
 
 /** One included pack file: its pack-relative POSIX path and its absolute path. */
-export interface CollectedPackFile {
+interface CollectedPackFile {
   readonly relPath: string;
   readonly absPath: string;
 }
 
-/**
- * Walk a pack directory with the digest's exclusion rules (`.git` /
- * `node_modules` / `dist` / hidden entries / symlinks), unsorted. Exported (via
- * `/internal` only) for the Core snapshot installer, so the copied file set is
- * EXACTLY the digested file set — one walk implementation, no drift (#2866).
- */
-export function collectPackFiles(dir: string): CollectedPackFile[] {
-  const root = path.resolve(dir);
-  return collectFiles(root, root);
-}
-
-function collectFiles(root: string, dir: string, includeAllFiles = false): CollectedPackFile[] {
+function collectFiles(root: string, dir: string, includeAllFiles: boolean): CollectedPackFile[] {
   const out: CollectedPackFile[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (!includeAllFiles && isExcludedName(entry.name)) continue;

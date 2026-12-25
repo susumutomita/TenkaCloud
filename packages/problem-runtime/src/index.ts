@@ -2,7 +2,7 @@
  * @tenkacloud/problem-runtime — single source of truth for problem runtime
  * classification and Composite Runtime dataflow.
  *
- * The functions are pure and dependency-free so Lambda bundles, the SDK, authoring
+ * The functions are pure and dependency-free so the SDK, authoring
  * tools, and local play consume the same contract.
  */
 
@@ -131,8 +131,6 @@ export const RESERVED_RUNTIMES = [
   { provider: "azure", engine: "bicep" },
   { provider: "gcp", engine: "infra-manager" },
 ] as const;
-
-export type ReservedProvider = (typeof RESERVED_RUNTIMES)[number]["provider"];
 
 export const CONTAINER_RUNTIMES: readonly { readonly provider: string; readonly engine: string }[] =
   [{ provider: "docker", engine: "compose" }];

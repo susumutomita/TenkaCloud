@@ -1,10 +1,4 @@
-import {
-  LITE_CLEANUP_DRILL_CHECKPOINT,
-  LITE_CLEANUP_DRILL_PROBLEM_ID,
-  LITE_DRILL_CHECKPOINTS,
-  LITE_DRILL_PROBLEM_ID,
-  LOCAL_DRILL_PROBLEM_ID,
-} from "@tenkacloud/portal-contracts";
+import { LOCAL_DRILL_PROBLEM_ID } from "@tenkacloud/portal-contracts";
 import { describe, expect, it } from "vitest";
 import {
   AI_AGENT_LOCAL_DRILL_PROBLEM_ID,
@@ -27,14 +21,12 @@ import { LOCAL_ONBOARDING_COMMANDS } from "./local-onboarding-contract";
  * いなければ永遠に wrong を返すし、 ヒントの無いドリルは「本文は概要 → ヒントで
  * ステップバイステップ」 という構造契約を破る。問題 1 は動画の real cloud、
  * Battle / Challenge、Local / Cloud を省略せず、実際の「問題文を読む →
- * 問題環境を起動 → 調査・修正 → flag を提出して採点」へつなぐ。6 問すべてが
+ * 問題環境を起動 → 調査・修正 → flag を提出して採点」へつなぐ。4 問すべてが
  * 標準の multi-flag 入力・ヒント公開・採点を使う。
  */
 describe("dev-mock fixtures", () => {
   const ONBOARDING_DRILL_IDS = [
     WHAT_IS_DRILL_PROBLEM_ID,
-    LITE_DRILL_PROBLEM_ID,
-    LITE_CLEANUP_DRILL_PROBLEM_ID,
     LOCAL_DRILL_PROBLEM_ID,
     AI_AGENT_LOCAL_DRILL_PROBLEM_ID,
     CUSTOM_CHALLENGE_PROBLEM_ID,
@@ -101,7 +93,7 @@ describe("dev-mock fixtures", () => {
   });
 
   it("should ship every onboarding problem as an unsolved multi-flag drill", () => {
-    expect(drills).toHaveLength(6);
+    expect(drills).toHaveLength(4);
     for (const drill of drills) {
       expect(drill.scoring?.kind).toBe("multi-flag");
       expect(drill.score).toBe(0);
@@ -137,144 +129,6 @@ describe("dev-mock fixtures", () => {
     expect(local?.description).not.toContain("自動で入力済み");
     expect(local?.i18n?.en?.description).toContain("create an event and teams");
     expect(local?.i18n?.en?.description).toContain("with the team key");
-  });
-
-  it("should keep the lite drill sub-flag ids aligned with the lite-drill contract, in journey order", () => {
-    const lite = drills.find((p) => p.problemId === LITE_DRILL_PROBLEM_ID);
-    expect(lite?.scoring?.flags?.map((f) => f.id)).toEqual([
-      LITE_DRILL_CHECKPOINTS.launcherCreated.flagId,
-      LITE_DRILL_CHECKPOINTS.deployComplete.flagId,
-      LITE_DRILL_CHECKPOINTS.competitorVerified.flagId,
-      LITE_DRILL_CHECKPOINTS.firstEventCreated.flagId,
-    ]);
-  });
-
-  it("should link the exact Lite template and CloudFormation create-stack entry", () => {
-    const lite = drills.find((p) => p.problemId === LITE_DRILL_PROBLEM_ID);
-    const launcherHint = lite?.scoring?.flags?.find(
-      (flag) => flag.id === LITE_DRILL_CHECKPOINTS.launcherCreated.flagId,
-    )?.hints?.[0];
-
-    expect(launcherHint?.content).toContain(
-      "github.com/susumutomita/TenkaCloud/blob/9987ade37a448959349875fd21eb282f6bbe50cd/infrastructure/templates/cloud-pipeline.yaml",
-    );
-    expect(launcherHint?.content).toContain(
-      "console.aws.amazon.com/cloudformation/home?region=ap-northeast-1#/stacks/create/template",
-    );
-    expect(launcherHint?.i18n?.en?.content).toContain(
-      "github.com/susumutomita/TenkaCloud/blob/9987ade37a448959349875fd21eb282f6bbe50cd/infrastructure/templates/cloud-pipeline.yaml",
-    );
-    expect(launcherHint?.i18n?.en?.content).toContain(
-      "console.aws.amazon.com/cloudformation/home?region=ap-northeast-1#/stacks/create/template",
-    );
-    expect(lite?.description).not.toContain("デプロイ用パイプライン");
-    expect(lite?.description).toContain("CloudFormationに読み込ませる");
-    expect(lite?.description).toContain("CodeBuildとIAM Role");
-    expect(lite?.description).toContain("AWS CodePipelineは使わない");
-    expect(lite?.description).toContain("AWS経験者向け");
-    expect(lite?.description).toContain(
-      "CloudFormation stack → CodeBuild project → CDK deploy → CloudFormation stacks",
-    );
-    expect(lite?.description).toContain("細かいデプロイ手順");
-    expect(lite?.description).toContain("Start build");
-    expect(lite?.i18n?.en?.description).not.toContain("deployment pipeline");
-    expect(lite?.i18n?.en?.description).toContain("load into CloudFormation");
-    expect(lite?.i18n?.en?.description).toContain("CodeBuild project and IAM Role");
-    expect(lite?.i18n?.en?.description).toContain("does not use the AWS CodePipeline service");
-    expect(lite?.i18n?.en?.description).toContain("AWS shorthand");
-    expect(lite?.i18n?.en?.description).toContain("without learning");
-    expect(lite?.i18n?.en?.description).toContain("Start build");
-    expect(lite?.description).toContain("#### AWSサービスの役割");
-    expect(lite?.i18n?.en?.description).toContain("#### What the AWS services do");
-    for (const service of [
-      "CloudFormation",
-      "CodeBuild",
-      "IAM Role",
-      "S3",
-      "CloudFront",
-      "Cognito",
-      "Lambda",
-      "API Gateway",
-      "DynamoDB",
-      "Step Functions",
-      "EventBridge",
-      "CloudWatch",
-      "Systems Manager",
-    ]) {
-      expect(lite?.description).toContain(service);
-      expect(lite?.i18n?.en?.description).toContain(service);
-    }
-
-    expect(launcherHint?.content).not.toContain("デプロイ用パイプライン");
-    expect(launcherHint?.content).toContain("自動デプロイ環境");
-    expect(launcherHint?.content).toContain("tenkacloud-lite-launcher");
-    expect(launcherHint?.content).toContain("手動で操作する必要はない");
-    expect(launcherHint?.content).toContain("tenkacloud-lite-problem-deploy");
-    expect(launcherHint?.i18n?.en?.content).not.toContain("deployment pipeline");
-    expect(launcherHint?.i18n?.en?.content).toContain("automatic deployment setup");
-    expect(launcherHint?.i18n?.en?.content).toContain("tenkacloud-lite-launcher");
-    expect(launcherHint?.i18n?.en?.content).toContain("do not operate");
-    expect(launcherHint?.i18n?.en?.content).toContain("tenkacloud-lite-problem-deploy");
-  });
-
-  it("accepts current CLI success evidence and rejects retired deployment/cleanup codes", () => {
-    const cases = [
-      [
-        LITE_DRILL_PROBLEM_ID,
-        LITE_DRILL_CHECKPOINTS.deployComplete.flagId,
-        "Cloud competition hosting deployed.",
-        "TC{LITE-DEPLOY-COMPLETE}",
-      ],
-      [
-        LITE_CLEANUP_DRILL_PROBLEM_ID,
-        LITE_CLEANUP_DRILL_CHECKPOINT.flagId,
-        "Cloud platform stacks destroyed.",
-        "TC{LITE-CLEANUP-COMPLETE}",
-      ],
-    ];
-    for (const [problemId, flagId, evidence, retired] of cases) {
-      expect(evaluateMockSubFlag(problemId, flagId, evidence, 100).kind).toBe("ok");
-      expect(evaluateMockSubFlag(problemId, flagId, retired, 100).kind).toBe("wrong");
-      const fixture = drills.find((p) => p.problemId === problemId);
-      const hint = fixture?.scoring?.flags?.find((f) => f.id === flagId)?.hints?.[0];
-      expect(hint?.content).toContain(evidence);
-      expect(hint?.i18n?.en?.content).toContain(evidence);
-      expect(fixture?.description).toContain(evidence);
-      expect(fixture?.i18n?.en?.description).toContain(evidence);
-    }
-  });
-
-  it("scores an uncut current CLI cleanup line without accepting unrelated output", () => {
-    const line =
-      "Cloud platform stacks destroyed. Existing deployed Retain policies may leave chargeable resources; review the saved plan. This teardown removes external Turso rows only for explicit destroy-all when the deployed provider identity is verified.";
-    expect(
-      evaluateMockSubFlag(LITE_CLEANUP_DRILL_PROBLEM_ID, "cleanup-complete", line, 100).kind,
-    ).toBe("ok");
-    expect(
-      evaluateMockSubFlag(LITE_CLEANUP_DRILL_PROBLEM_ID, "cleanup-complete", `${line} failed`, 100)
-        .kind,
-    ).toBe("wrong");
-  });
-
-  it("should keep cleanup out of the deploy drill and give it a separate scored problem", () => {
-    const deploy = drills.find((p) => p.problemId === LITE_DRILL_PROBLEM_ID);
-    const cleanup = drills.find((p) => p.problemId === LITE_CLEANUP_DRILL_PROBLEM_ID);
-
-    expect(deploy?.videoUrl).toBe("https://www.youtube.com/embed/ItgRfIeQ0ac");
-    expect(deploy?.i18n?.en?.videoUrl).toBe("https://www.youtube.com/embed/7LjkPdf5zM0");
-    expect(deploy?.description).not.toContain("ACTION=destroy");
-    expect(deploy?.i18n?.en?.description).not.toContain("ACTION=destroy");
-    expect(cleanup?.videoUrl).toBe("https://www.youtube.com/embed/sRUn3Tzu4UM");
-    expect(cleanup?.i18n?.en?.videoUrl).toBe("https://www.youtube.com/embed/BOrIywCb_KU");
-    expect(cleanup?.scoring?.flags?.map((f) => f.id)).toEqual([
-      LITE_CLEANUP_DRILL_CHECKPOINT.flagId,
-    ]);
-    expect(cleanup?.description).toContain("ACTION=destroy-all");
-    expect(cleanup?.description).toContain("launcher");
-    expect(cleanup?.description).toContain("自分で確認");
-    expect(cleanup?.i18n?.en?.description).toContain("ACTION=destroy-all");
-    expect(cleanup?.i18n?.en?.description).toContain("launcher");
-    expect(cleanup?.i18n?.en?.description).toContain("self-confirm");
   });
 
   it("should make every drill sub-flag strict: the generic mock flag never solves it", () => {
@@ -386,20 +240,6 @@ describe("dev-mock fixtures", () => {
           en: "https://www.youtube.com/embed/GDu9FhWrQns",
         },
       ],
-      [
-        LITE_DRILL_PROBLEM_ID,
-        {
-          ja: "https://www.youtube.com/embed/ItgRfIeQ0ac",
-          en: "https://www.youtube.com/embed/7LjkPdf5zM0",
-        },
-      ],
-      [
-        LITE_CLEANUP_DRILL_PROBLEM_ID,
-        {
-          ja: "https://www.youtube.com/embed/sRUn3Tzu4UM",
-          en: "https://www.youtube.com/embed/BOrIywCb_KU",
-        },
-      ],
     ]);
 
     for (const drill of drills) {
@@ -425,12 +265,23 @@ describe("dev-mock fixtures", () => {
     }
   });
 
+  it("should name only problems that the demo has", () => {
+    const names = new Set(DEV_MOCK_TEAM_VIEW.problems.map((problem) => problem.name));
+    const tutorial = DEV_MOCK_NOTIFICATIONS.items[0].body.match(/「[^「」]+」/g) ?? [];
+    expect(tutorial.length).toBeGreaterThan(0);
+    for (const quoted of tutorial) expect(names).toContain(quoted.slice(1, -1));
+
+    // The local drill ends by naming the problem that follows it.
+    const local = drills.find((problem) => problem.problemId === LOCAL_DRILL_PROBLEM_ID);
+    const last = drills.at(-1);
+    expect(local?.description?.split("\n").at(-1)).toContain(`「${last?.name}」`);
+    expect(local?.i18n?.en?.description?.split("\n").at(-1)).toContain(last?.i18n?.en?.name);
+  });
+
   it("should announce the onboarding drills in the notifications feed", () => {
     const bodies = DEV_MOCK_NOTIFICATIONS.items.map((n) => `${n.title} ${n.body}`).join("\n");
-    expect(bodies).toContain("TenkaCloud とは?");
-    expect(bodies).toContain("ローカルモードで遊ぶ");
-    expect(bodies).toContain("自分の TenkaCloud を立てる");
-    expect(bodies).toContain("TenkaCloud を片付ける");
+    expect(bodies).toContain("はじめての TenkaCloud");
+    expect(bodies).toContain("WordPress問題を自分のパソコンで試す");
     expect(bodies).toContain("AIエージェントでMac起動");
     expect(bodies).toContain("独自問題を追加する");
   });

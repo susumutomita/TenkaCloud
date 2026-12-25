@@ -19,12 +19,10 @@ import { LP_VIDEO, ONBOARDING_VIDEOS } from "./script-data";
  */
 
 describe("onboarding video scripts (#2707)", () => {
-  it("should ship separate deploy and cleanup videos named after their fixture problemIds", () => {
+  it("should name each video after its fixture problemId", () => {
     expect(ONBOARDING_VIDEOS.map((v) => v.problemId)).toEqual([
       "what-is-tenkacloud",
       "play-local-mode",
-      "deploy-tenkacloud-lite",
-      "cleanup-tenkacloud-lite",
     ]);
   });
 
@@ -58,19 +56,6 @@ describe("onboarding video scripts (#2707)", () => {
         expect(text, `${video.problemId}/${slide.badge}`).not.toMatch(/TC\{[A-Z0-9-]+\}/);
       }
     }
-  });
-
-  it("should keep deploy and cleanup instructions in their own videos", () => {
-    const deploy = ONBOARDING_VIDEOS.find((video) => video.problemId === "deploy-tenkacloud-lite");
-    const cleanup = ONBOARDING_VIDEOS.find(
-      (video) => video.problemId === "cleanup-tenkacloud-lite",
-    );
-    const deployText = JSON.stringify(deploy);
-    const cleanupText = JSON.stringify(cleanup);
-
-    expect(deployText).not.toContain("ACTION=destroy");
-    expect(cleanupText).toContain("ACTION=destroy-all");
-    expect(cleanupText).toContain("launcher");
   });
 });
 

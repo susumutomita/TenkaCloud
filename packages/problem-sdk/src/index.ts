@@ -5,9 +5,8 @@
  * This is the narrow surface Pack authors and external test tooling depend on:
  * serializable data-contract types, pure validation functions, constants, and
  * stable namespaced diagnostic codes. It deliberately hides every platform
- * internal — there are no control-plane handlers, deployment repositories,
- * credential stores, EventBridge contracts, CDK constructs, AWS SDK clients,
- * Lambda runtime modules, or browser-framework code here.
+ * internal — there are no request handlers, deployment repositories,
+ * credential stores, AWS SDK clients, or browser-framework code here.
  *
  * Contract guarantees (see the issue):
  *   - exports are serializable data contracts or pure validation interfaces only;

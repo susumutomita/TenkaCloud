@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  ADAPTER_WIRED_RUNTIMES,
   findRuntimeCapability,
   RUNTIME_CAPABILITIES,
   type RuntimeCapabilityDeclaration,
@@ -84,7 +83,7 @@ describe("runtime capability evidence (#2748)", () => {
   });
 
   it("should expose only declarations whose adapters are wired", () => {
-    expect(ADAPTER_WIRED_RUNTIMES).toEqual(RUNTIME_CAPABILITIES);
+    expect(RUNTIME_CAPABILITIES.every((capability) => capability.adapterWired)).toBe(true);
   });
 
   it("should reject adapter wiring without schema recognition", () => {

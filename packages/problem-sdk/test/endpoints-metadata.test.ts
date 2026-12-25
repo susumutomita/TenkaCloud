@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { parseEndpointSlot, resolveDefaultUrl } from "../src/endpoints-metadata.js";
+import { parseEndpointSlot } from "../src/endpoints-metadata.js";
 
 describe("parseEndpointSlot", () => {
   it("should parse a minimal cfn-output endpoint slot", () => {
@@ -43,28 +43,5 @@ describe("parseEndpointSlot", () => {
       parseEndpointSlot({ slot: "web", default: { from: "env", key: "Url" } }),
     ).toBeUndefined();
     expect(parseEndpointSlot({ slot: "web", default: { from: "cfn-output" } })).toBeUndefined();
-  });
-});
-
-describe("resolveDefaultUrl", () => {
-  it("should return the base when no appendPath is given", () => {
-    expect(resolveDefaultUrl("https://example.com")).toBe("https://example.com");
-  });
-
-  it("should join a relative appendPath onto the base", () => {
-    expect(resolveDefaultUrl("https://example.com", "/users")).toBe("https://example.com/users");
-    expect(resolveDefaultUrl("https://example.com/api", "users")).toBe(
-      "https://example.com/api/users",
-    );
-  });
-
-  it("should prefer an absolute-URL appendPath", () => {
-    expect(resolveDefaultUrl("https://example.com", "https://other.test/x")).toBe(
-      "https://other.test/x",
-    );
-  });
-
-  it("should return undefined when the base is unusable", () => {
-    expect(resolveDefaultUrl("not a url", "/users")).toBeUndefined();
   });
 });

@@ -63,9 +63,9 @@ function consoleDestination(kind: "simulator" | undefined, t: TranslateFn) {
  * AWS Console ワンクリック login の共有 hook。SSO Credentials ページと TopNavigation の
  * 常設 Console 導線 (Issue #1919) が同じロジックを使う (= 重複排除)。
  *
- * 競技者は自前 AWS ログイン不要で、button を押すと backend Lambda が STS AssumeRole +
+ * 競技者は自前 AWS ログイン不要で、button を押すと サーバーが STS AssumeRole +
  * signin federation を実行して `signin.aws.amazon.com/federation?Action=login` URL を
- * 発行 → 新タブで開く。Lambda が assume するのは `ConsoleViewerRole` (= ReadOnlyAccess)。
+ * 発行 → 新タブで開く。サーバーが assume するのは `ConsoleViewerRole` (= ReadOnlyAccess)。
  */
 export function useConsoleAccess(config: AppConfig): ConsoleAccess {
   const auth = useAuth();

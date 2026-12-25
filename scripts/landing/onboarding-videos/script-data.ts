@@ -1,5 +1,5 @@
 /**
- * #2707 P1 / #2711: オンボーディングドリル 4 本の 1 分 operation 動画の台本 (source of truth)。
+ * #2707 P1 / #2711: オンボーディングドリルの 1 分 operation 動画の台本 (source of truth)。
  *
  * この module が「再撮影用の台本」そのもの。オンボーディング動画は YouTube 用の
  * 外部作業ディレクトリへ生成し、リポジトリには置かない。
@@ -78,13 +78,13 @@ export const ONBOARDING_VIDEOS: readonly OnboardingVideo[] = [
         titleEn: "Where will you run it?",
         bulletsJa: [
           "ローカル — AWS 不要。Docker / Codespaces で動く",
-          "Cloud — 自分の AWS で開催",
-          "保存先は Turso / DynamoDB から選択",
+          "Cloud — 複数の組織で使う共有サービス",
+          "共有サービスは Cloudflare Workers と Turso",
           "どれを選んでも正解",
         ],
         bulletsEn: [
           "Local — no AWS; runs on Docker / Codespaces",
-          "Cloud — Lambda with Turso or DynamoDB",
+          "Cloud — a shared service on Cloudflare Workers and Turso",
           "Docker exercises: Local; AWS exercises: Cloud",
           "Any choice is correct",
         ],
@@ -107,11 +107,11 @@ export const ONBOARDING_VIDEOS: readonly OnboardingVideo[] = [
         titleJa: "クリアで次の問題が開く",
         titleEn: "Clearing unlocks the next quest",
         bulletsJa: [
-          "次は「自分の TenkaCloud を立てる」",
+          "次は「WordPress問題を自分のパソコンで試す」",
           "AWS なしで遊ぶなら「ローカルモードで遊ぶ」も",
         ],
         bulletsEn: [
-          'Next: "Deploy your own TenkaCloud"',
+          'Next: "Try the WordPress problem on your computer"',
           'No AWS yet? "Play local mode" awaits too',
         ],
       },
@@ -190,169 +190,8 @@ export const ONBOARDING_VIDEOS: readonly OnboardingVideo[] = [
         durationS: 8,
         titleJa: "デモポータルに貼って +100 pt",
         titleEn: "Paste it in the demo portal for +100 pt",
-        bulletsJa: ["仕上げは「自分の TenkaCloud を立てる」", "次はいよいよ本物の AWS へ"],
-        bulletsEn: ['Finish with "Deploy your own TenkaCloud"', "Next stop: real AWS"],
-      },
-    ],
-  },
-  {
-    problemId: "deploy-tenkacloud-lite",
-    titleJa: "自分の TenkaCloud を立てる",
-    titleEn: "Deploy your own TenkaCloud",
-    slides: [
-      {
-        badge: "INTRO",
-        durationS: 7,
-        titleJa: "自分の TenkaCloud を立てる",
-        titleEn: "Deploy your own TenkaCloud",
-        bulletsJa: [
-          "本物の AWS に自分の競技基盤を立ち上げる",
-          "費用は構成・利用量による — 終了後に対象を確認",
-        ],
-        bulletsEn: [
-          "Stand up your own event platform on real AWS",
-          "Costs vary by usage — review teardown targets",
-        ],
-      },
-      {
-        badge: "STEP 1",
-        durationS: 8,
-        titleJa: "Launcher スタックを作成",
-        titleEn: "Create the launcher stack",
-        bulletsJa: [
-          "cloud-pipeline.yaml を CloudFormation へ",
-          "必須入力は TenantAdminEmail のみ",
-          "スタックの Outputs にチェックポイント 1",
-        ],
-        bulletsEn: [
-          "Create cloud-pipeline.yaml in CloudFormation",
-          "Only TenantAdminEmail is required",
-          "Checkpoint 1 appears in the stack Outputs",
-        ],
-      },
-      {
-        badge: "STEP 2",
-        durationS: 7.5,
-        titleJa: "CodeBuild でデプロイ実行",
-        titleEn: "Run the deploy in CodeBuild",
-        bulletsJa: [
-          "StartBuildConsoleUrl から「ビルドを開始」",
-          "ログ末尾にチェックポイント 2 が印字される",
-        ],
-        bulletsEn: [
-          "Open StartBuildConsoleUrl and start the build",
-          "Checkpoint 2 prints at the end of the log",
-        ],
-      },
-      {
-        badge: "STEP 3",
-        durationS: 7,
-        titleJa: "Admin Console にサインイン",
-        titleEn: "Sign in to the Admin Console",
-        bulletsJa: ["招待メールの一時パスワードで入る", "ここからはブラウザ操作だけ"],
-        bulletsEn: [
-          "Use the invite email's temporary password",
-          "Everything else is in the browser",
-        ],
-      },
-      {
-        badge: "STEP 4",
-        durationS: 7.5,
-        titleJa: "Competitor アカウントを検証",
-        titleEn: "Verify a competitor account",
-        bulletsJa: ["bootstrap テンプレートを適用して「検証」", "成功表示にチェックポイント 3"],
-        bulletsEn: ["Apply the bootstrap template, then Verify", "Checkpoint 3 shows on success"],
-      },
-      {
-        badge: "STEP 5",
-        durationS: 7,
-        titleJa: "初回イベントを作成",
-        titleEn: "Create your first event",
-        bulletsJa: ["検証済みアカウントをチームに割り当てる", "作成成功にチェックポイント 4"],
-        bulletsEn: ["Assign the verified account to a team", "Checkpoint 4 shows on creation"],
-      },
-      {
-        badge: "GOAL",
-        durationS: 8,
-        titleJa: "TenkaCloud のデプロイ完了!",
-        titleEn: "TenkaCloud is deployed!",
-        bulletsJa: ["あなたの競技基盤が動いている", "遊び終えたら次の片付け問題へ"],
-        bulletsEn: ["Your event platform is live", "When done, continue to the cleanup problem"],
-        code: { text: "TENKA CLOUD — READY", tone: "goal" },
-      },
-    ],
-  },
-  {
-    problemId: "cleanup-tenkacloud-lite",
-    titleJa: "TenkaCloud を片付ける",
-    titleEn: "Clean up TenkaCloud",
-    slides: [
-      {
-        badge: "INTRO",
-        durationS: 8,
-        titleJa: "遊び終えたら、課金を止める",
-        titleEn: "Done playing? Stop the charges",
-        bulletsJa: ["Cloud 基盤と launcher の両方を削除する", "途中で閉じず、最後まで確認する"],
-        bulletsEn: [
-          "Review the Cloud platform and launcher",
-          "Stay through the final confirmation",
-        ],
-      },
-      {
-        badge: "STEP 1",
-        durationS: 8,
-        titleJa: "CodeBuild を override 付きで開始",
-        titleEn: "Start CodeBuild with overrides",
-        bulletsJa: ["launcher の StartBuildConsoleUrl を開く", "Start build with overrides を選ぶ"],
-        bulletsEn: [
-          "Open the launcher's StartBuildConsoleUrl",
-          "Choose Start build with overrides",
-        ],
-      },
-      {
-        badge: "STEP 2",
-        durationS: 8,
-        titleJa: "ACTION を destroy-all に変更",
-        titleEn: "Set ACTION to destroy-all",
-        bulletsJa: ["環境変数 ACTION=destroy-all を指定", "完全削除を確認して開始する"],
-        bulletsEn: [
-          "Set the ACTION=destroy-all environment override",
-          "Confirm complete removal, then start",
-        ],
-      },
-      {
-        badge: "STEP 3",
-        durationS: 8,
-        titleJa: "削除完了ログを確認",
-        titleEn: "Confirm teardown in the logs",
-        bulletsJa: ["選択した DB と保持データの対象を確認", "成功ログのチェックポイントを控える"],
-        bulletsEn: [
-          "Review selected DB and retained data targets",
-          "Copy the checkpoint from the success log",
-        ],
-      },
-      {
-        badge: "STEP 4",
-        durationS: 8,
-        titleJa: "launcher スタックも削除",
-        titleEn: "Delete the launcher stack too",
-        bulletsJa: [
-          "CloudFormation で launcher を削除",
-          "CodeBuild project、IAM Role、ログも消える",
-        ],
-        bulletsEn: [
-          "Delete the launcher in CloudFormation",
-          "Its CodeBuild project, IAM Role, and logs go too",
-        ],
-      },
-      {
-        badge: "GOAL",
-        durationS: 8,
-        titleJa: "クリーンアップ完了!",
-        titleEn: "Cleanup complete!",
-        bulletsJa: ["控えたコードを問題へ提出", "残ったリソースの費用も確認する"],
-        bulletsEn: ["Submit the checkpoint you copied", "This stops ongoing platform charges"],
-        code: { text: "TENKA CLOUD — CLEAN", tone: "goal" },
+        bulletsJa: ["仕上げは「独自問題を追加する」", "解く側から、作る側へ"],
+        bulletsEn: ['Finish with "Add your own challenge"', "From solver to author"],
       },
     ],
   },

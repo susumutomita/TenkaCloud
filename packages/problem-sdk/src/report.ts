@@ -29,8 +29,7 @@
 
 import { computeContentDigest } from "./content-digest.js";
 
-export type { CollectedPackFile } from "./content-digest.js";
-export { collectPackFiles, computeContentDigest } from "./content-digest.js";
+export { computeContentDigest } from "./content-digest.js";
 
 import { toValidationDiagnostic, type ValidationDiagnostic } from "./diagnostics.js";
 import { validatePackDirectory } from "./validate-pack.js";

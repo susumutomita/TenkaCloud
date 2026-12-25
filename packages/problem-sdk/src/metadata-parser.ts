@@ -1,9 +1,7 @@
 /**
  * Issue #2106: pure `metadata.json` section
- * parsers for `phases[]` and `disruptions[]` — single source of truth shared by
- * the platform (CDK synth discovery + Lambda runtime) and external Pack authoring.
- * The infra copy re-exports from here. Every function is pure (no I/O, no env,
- * no clock).
+ * parsers for `phases[]` and `disruptions[]` for Pack authoring in TypeScript. The host
+ * reads the same sections in `rust/`. Every function is pure (no I/O, no env, no clock).
  */
 
 /** One time-based rule-switch declaration of a `phased-polling` problem. */
@@ -212,23 +210,6 @@ export function parseDisruptionTriggers(value: unknown): DisruptionTrigger[] | u
     }
   }
   return out.length > 0 ? out : undefined;
-}
-
-/**
- * Decode the Lambda env (`BATTLE_PROBLEMS_DISRUPTIONS`) JSON back to
- * `{ [problemId]: ProblemDisruptionEntry[] }`. Unset / broken JSON returns {}.
- */
-export function parseDisruptionsCatalogEnv(
-  raw: string | undefined,
-): Record<string, readonly ProblemDisruptionEntry[]> {
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return parsed as Record<string, readonly ProblemDisruptionEntry[]>;
-  } catch {
-    return {};
-  }
 }
 
 /**

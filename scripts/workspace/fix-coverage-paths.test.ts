@@ -12,10 +12,10 @@ describe("workspace LCOV paths", () => {
     expect(sdk).toBeDefined();
     if (!sdk) throw new Error("problem-sdk is absent from the coverage workspace registry");
     const report = prefixCoveragePaths(
-      "SF:src/disruption-request.ts\nDA:1,1\nend_of_record\n",
+      "SF:src/content-digest.ts\nDA:1,1\nend_of_record\n",
       sdk.dir,
     );
-    expect(report).toContain("SF:packages/problem-sdk/src/disruption-request.ts\n");
+    expect(report).toContain("SF:packages/problem-sdk/src/content-digest.ts\n");
     const source = report.match(/^SF:(.+)$/m)?.[1];
     expect(source).toBeDefined();
     if (!source) throw new Error("normalized report has no source file");
@@ -23,11 +23,10 @@ describe("workspace LCOV paths", () => {
   });
 
   it("does not prefix a report twice", () => {
-    const report =
-      "SF:src/disruption-triggers.ts\nSF:packages/problem-sdk/src/score-projection.ts\n";
+    const report = "SF:src/metadata-parser.ts\nSF:packages/problem-sdk/src/endpoints-metadata.ts\n";
     const once = prefixCoveragePaths(report, "packages/problem-sdk");
     expect(once).toBe(
-      "SF:packages/problem-sdk/src/disruption-triggers.ts\nSF:packages/problem-sdk/src/score-projection.ts\n",
+      "SF:packages/problem-sdk/src/metadata-parser.ts\nSF:packages/problem-sdk/src/endpoints-metadata.ts\n",
     );
     expect(prefixCoveragePaths(once, "packages/problem-sdk")).toBe(once);
   });
