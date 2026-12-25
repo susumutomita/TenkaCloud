@@ -1,8 +1,7 @@
 //! An application with a start script of its own, and a simulator that it can start.
 
 use std::cell::RefCell;
-use std::fs::{self, Permissions};
-use std::os::unix::fs::PermissionsExt;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
@@ -87,8 +86,13 @@ fn write(path: &Path, content: impl AsRef<[u8]>) {
 }
 
 fn executable(path: &Path, content: &str) {
-    write(path, content);
-    fs::set_permissions(path, Permissions::from_mode(0o700)).unwrap();
+    // Linux runs no file that is still open for writing, and what another test starts at this
+    // moment inherits all that is open here. So another process writes it.
+    let source = path.with_extension("source");
+    write(&source, content);
+    let mut install = Command::new("install");
+    install.args(["-m", "700"]).args([&source, path]);
+    assert!(install.status().unwrap().success());
 }
 
 impl Fixture {
