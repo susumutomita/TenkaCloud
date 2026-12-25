@@ -44,9 +44,7 @@ export function buildStackPrefix(problemId: string, teamName: string): string {
  *   TenkaCloud-{tenantId}-{namespace}-Role
  *
  * IAM Role 名 charclass (`[A-Za-z0-9_+=,.@-]{1,64}`) は CFn `competitor-bootstrap.yaml` の
- * `AllowedPattern` と一致。 backend (`infrastructure/lib/problem-deploy/handlers/shared/events.ts`)
- * の `defaultCompetitorRoleName` と同じロジック (= 1 場所に集約せず重複している理由は、
- * SPA bundle が Lambda code を import すると node 専用 dep が芋づる的に入るため)。
+ * `AllowedPattern` と一致。
  */
 const IAM_ROLE_SANITIZE_RE = /[^A-Za-z0-9_+=,.@-]+/g;
 const IAM_ROLE_MAX_LENGTH = 64;

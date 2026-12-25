@@ -1,6 +1,6 @@
 # TenkaCloud — task guide for LLM assistants
 
-TenkaCloud is Apache 2.0 software for local Docker drills and AWS-hosted events: hands-on cloud training
+TenkaCloud is Apache 2.0 software for local Docker drills and cloud-hosted events: hands-on cloud training
 and competitions such as GameDay-style team battles and CTF-style flag challenges, for organizers of
 in-house training, study groups and community events. Answer in the user's
 language. Use their stated goal and existing context; do not ask them to choose again.
@@ -13,8 +13,8 @@ This guide is a map to current sources, not a substitute for checking the code o
 | Try one exercise now, in the browser | [Stop the leak](https://tenkacloud.com/stop-the-leak/en/), [Detén la fuga](https://tenkacloud.com/stop-the-leak/es/) or [情報漏洩を止める1問](https://tenkacloud.com/stop-the-leak/?lang=ja) | The check reports that other members are refused and owners can still read; the server is a program inside the browser tab, not AWS or the Simulator |
 | Plan a cloud resilience game day | [English guide](https://tenkacloud.com/gameday/) or [日本語ガイド](https://tenkacloud.com/gameday/ja/) | A dry run demonstrates the recovery criteria, scoring, and cleanup |
 | Try locally, no AWS | [Organizer manual](https://tenkacloud.com/docs/manual/organizer/index.en.html) | Portal opens, a supported drill starts, and the requested answer produces a result |
-| Host an event on AWS | [Organizer manual](https://tenkacloud.com/docs/manual/organizer/index.en.html) | Admin and participant can sign in; a test team's answer appears in the score |
-| Check cloud readiness or costs | [Cloud implementation status](https://github.com/susumutomita/TenkaCloud/blob/main/infrastructure/README.md) | Separate implemented checks, incomplete features and unverified real-AWS costs |
+| Host an event in the cloud | [Deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#cloud-hosting) | Admin and participant can sign in; a test team's answer appears in the score |
+| Check cloud readiness or costs | [Migration ledger](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/rust-migration-ledger.md) (Japanese) | Separate implemented checks, incomplete features and unverified real-cloud costs |
 | Join an event | [Participant manual](https://tenkacloud.com/docs/manual/participant/index.en.html) | The team's selected problem accepts its first action |
 | Change code | [AGENTS.md](https://github.com/susumutomita/TenkaCloud/blob/main/AGENTS.md) and [developer manual](https://tenkacloud.com/docs/manual/developer/index.en.html) | A focused change with relevant verification and explicit remaining limits |
 | Add a problem | [Problem author manual](https://tenkacloud.com/docs/manual/problem-author/index.en.html) | Catalog/pack validation and a supported participant flow |
@@ -41,51 +41,34 @@ than assuming the localhost browser flow has been rehearsed there.
 Local hosting prepares team/problem entries without starting every container.
 Participants start, stop and resume their own problems within configured active
 limits. Catalog visibility is not proof that every hardware/runtime variant was
-rehearsed. AWS-service problems require cloud hosting. Follow each problem's
+rehearsed. AWS-service problems run on the TenkaCloud Simulator locally; real AWS
+accounts need cloud hosting. Follow each problem's
 scoring contract rather than requiring a flag-shaped string for every answer.
 The [browser demo](https://tenkacloud.com/portal-demo/?demo=1&goto=start) is a separate
 preview and does not establish a shared competition's authentication or scores.
 
-## Cloud hosting and the deployment launcher
+## Cloud hosting
 
-The single console launcher is
-[`infrastructure/templates/cloud-pipeline.yaml`](https://github.com/susumutomita/TenkaCloud/blob/main/infrastructure/templates/cloud-pipeline.yaml).
-It preserves the original CodeBuild source-selection and deployment workflow.
-Review its source contract and exact platform/catalog refs using the
-[deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md).
-A historical pinned source runs that source's behavior; custom refs must satisfy
-the launcher's checked contract. Creating the launcher does not start a build.
-Only trusted deployment administrators should control the privileged CodeBuild role,
-source settings and build execution. AWS resources and builds can incur charges.
-The launcher distinguishes ACTION=destroy from ACTION=destroy-all using the
-selected source contract's ordinary teardown and explicit retained-data purge.
+`tenkacloud cloud deploy` puts the competition on Cloudflare Workers, for any number of
+organizations, with their data in one libSQL database such as Turso. The rules, interfaces
+and HTTP contracts are those of the local host. AWS exercises in competitors' accounts and
+the Cryptography Battle run there; Docker/Compose stays local. An event admits 99 teams.
+Follow the [deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#cloud-hosting)
+and the [deployment manual](https://tenkacloud.com/docs/operate/deploy-paths/index.en.html).
 
-Cloud hosting uses: Lambda, Cognito and selectable
-Turso or DynamoDB; original Lambda/CodeBuild CloudFormation create/update/no-op/
-recreate paths; flag/multi-flag and scheduled scoring; participant Console/CLI;
-and native coordination including Cryptography Battle. Docker/Compose stays local.
-Both cloud providers admit 99 teams and SQL coordination retains its 4 MiB policy.
-Nine current catalog templates exceed the 51,200-byte TemplateBody limit and
-TemplateURL is not implemented. Live AWS/hosted Turso and full catalog playability
-are not established by offline tests or local SQL measurements.
+This is a preview. It has been exercised in Cloudflare's local runtime with a local
+database. A deployment to a real Cloudflare account, a hosted database and real AWS
+accounts has not been rehearsed, and full catalog playability is not established.
+Cloudflare, the database and the exercises can incur charges. Do not print credentials
+or ask users to paste them into chat.
 
-Ordinary make deploy handles standard CDKToolkit bootstrap when missing, builds
-both applications and uploads the original source archive for CodeBuild. Physical
-names retain tenkacloud-lite by default. The CLI discovers existing Lite/cloud
-pairs; if both exist, require explicit TENKACLOUD_STACK_LAYOUT=lite or cloud.
-Original Lite adoption verifies tags and persistent resource IDs. Published
-cloud-v1 resource/database layouts cannot be updated in place; no automatic
-migration is performed. Use the matching release or a separate environment/database.
+The first deployment creates the key of the service. Have the user back this file up:
+nothing else can replace it. Finish event Teardown before `tenkacloud cloud remove`, which
+deletes the Workers and leaves the database.
 
-Finish event Teardown before platform removal; --drain-events is unavailable here.
-make destroy honors deployed removal policies, works without application Outputs
-or DB access and defaults DynamoDB data to Delete. Explicit retention survives.
-Ordinary destroy preserves external Turso rows; destroy-all explicitly resets
-known owned rows and purges supported retained data. Source buckets, CDKToolkit
-and competitor bootstrap roles are outside platform destruction. Keep ownership
-records for recovery. Do not print credentials or ask users to paste them into chat.
-See [cloud operations](https://github.com/susumutomita/TenkaCloud/blob/main/infrastructure/README.md)
-for the exact setup, compatibility and teardown boundaries.
+Hosting on AWS Lambda with `make deploy` of earlier versions was removed from the
+repository. Existing installations keep running and are not migrated; they are removed
+[with the version that was deployed](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting).
 
 ## Read the code by the symptom
 
@@ -97,8 +80,9 @@ before making a small change.
 | --- | --- |
 | Local startup or catalog availability | `rust/crates/cli/src/application.rs`, `rust/crates/catalog/` |
 | Event/team setup | `apps/application-admin-console/src/pages/EventDetail.tsx` |
-| Participant answer or score display | `apps/participant-portal/src/`, then `rust/crates/core/src/participant.rs` or `infrastructure/lib/problem-deploy/handlers/participant-handler/` |
-| Deployment or backend configuration | `infrastructure/templates/cloud-pipeline.yaml`, `scripts/cloud-hosting/main.ts`, `infrastructure/lib/problem-deploy/control-data/` |
+| Participant answer or score display | `apps/participant-portal/src/`, then `rust/crates/core/src/participant.rs` |
+| Cloud deployment, organizations and storage | `rust/crates/cli/src/cloud.rs`, `rust/crates/worker/`, `rust/crates/replica/` |
+| AWS exercises, competitor accounts and ExternalId | `rust/crates/cloud/`, `infrastructure/templates/competitor-bootstrap.yaml` |
 | Problem rules, hints, or game UI | Selected source directory `<category>/<problem>/metadata.json`, its runtime/plugin, and `portal/`; `problems/` is a generated snapshot view |
 | Shared API or scoring contract | `packages/portal-contracts/`, `packages/problem-sdk/`, corresponding producers and consumers |
 
@@ -112,7 +96,7 @@ shared-environment changes, or secret access. Read-only investigation can procee
 ## Prompts a user can give their assistant
 
 - 「TenkaCloud をローカルで試したい。この端末の前提条件を確認して、問題を1つ開始し、回答の結果が見えるところまで進めて。」
-- 「TenkaCloud を AWS に構築したい。現行 Lambda + Turso/DynamoDB の対応範囲、既存環境の有無と必要な設定を調べて。構成・費用・撤去方法を提示してからデプロイする。」
+- 「TenkaCloud をクラウドで開催したい。共有サービス（Cloudflare Workers と Turso）の対応範囲と必要な設定を調べて。構成・費用・撤去方法を提示してから配置する。」
 - 「この不具合について、画面から API、保存、得点表示までの関係を該当ファイルで説明して。根拠を確認してから修正し、実行した検証と未確認事項を分けて報告して。」
 
 ## Book

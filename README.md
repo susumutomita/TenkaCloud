@@ -28,7 +28,7 @@ Open-source, self-hosted cloud drills and CTFs for your team. Apache 2.0.
 Reading a postmortem is not the same as fixing the thing. TenkaCloud lets a team fix it: you pick the problems, each team gets an environment to work in, and answers turn into points on a scoreboard. Run it as a GameDay-style team battle, a CTF-style flag hunt, or a quiet practice hour.
 
 - **Start on one laptop.** `make install && make local` gives you the organizer console, the participant portal and scoring. No AWS account needed.
-- **Use real AWS when you want to.** Host on Lambda in your own account and give each team its own account to work in. AWS charges apply.
+- **Use real AWS when you want to.** Host in the cloud and give each team its own AWS account to work in. Usage charges apply.
 - **Bring your own incidents.** Turn your architecture and your last outage into a [private problem pack](#add-your-own-problems).
 - **Let an agent play.** Participants can connect a local AI agent [through MCP](./docs/mcp.md) to find problems, start prepared Docker exercises, submit answers and check scores.
 
@@ -43,9 +43,9 @@ Reading a postmortem is not the same as fixing the thing. TenkaCloud lets a team
 </td>
 <td width="50%" align="center" valign="top">
 
-**B. Host on AWS** <sub>(AWS account, usage charges apply)</sub>
+**B. Host in the cloud** <sub>(Cloudflare account, usage charges apply)</sub>
 
-[**Deploy on AWS →**](#deploy-on-aws)
+[**Host in the cloud →**](#host-in-the-cloud)
 
 </td>
 </tr>
@@ -65,9 +65,9 @@ Music, no narration, Japanese headlines. Every screen is a real capture from a l
 
 ## At a glance
 
-- **What it is:** open-source software for hosting your own hands-on cloud training events and competitions, from a one-PC study group to an AWS-hosted event.
+- **What it is:** open-source software for hosting your own hands-on cloud training events and competitions, from a one-PC study group to a cloud-hosted event.
 - **Who it is for:** organizers of in-house cloud training, study groups and community events. Participants only need the portal URL and team key from their organizer.
-- **Where it runs:** locally on one machine (SQLite, Docker for container exercises, no AWS account), or on AWS (Lambda, Cognito, and Turso or DynamoDB). The platform itself is hosted only locally or on AWS.
+- **Where it runs:** locally on one machine (SQLite, Docker for container exercises, no AWS account), or as a shared service for many organizations (Cloudflare Workers and a libSQL database such as Turso). Both run the same Rust code.
 - **Which clouds exercises use:** AWS (CloudFormation), with a separate account per team. Google Cloud (Infrastructure Manager), Azure (Bicep), Sakura Cloud (AppRun) and multi-cloud problems are in development and have not been confirmed in an event; see [runtime status](./apps/developer-portal/src/app/developers/docs/reference/runtime-matrix/page.mdx).
 - **How problems are scored:** flags, multiple flags and scheduled checks, plus real-time Battles such as the built-in Cryptography Battle.
 - **Where problems come from:** the [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) catalog, or your own private Problem Packs.
@@ -175,46 +175,35 @@ bun --version # must match mise.toml
 
 The configured ports remain 5174 and 5175. Inside Codespaces, `make local` validates the Codespaces name/domain and selects exact HTTPS forwarding origins using those ports. Explicit public origins take precedence. This uses native public mode: both listeners bind the container interfaces, Docker/Compose problems are excluded, and no key is logged at startup. Keep organizer port 5174 Private; obtain a key through `make local-reset` in a private interactive terminal with the same data directory (this revokes old organizer sessions). Port visibility and proxy trust are never changed automatically. See the [Codespaces guide](https://tenkacloud.com/docs/getting-started/index.en.html#codespaces-native). Local origin/authentication regressions pass; live Codespaces proxy/browser behavior and remote events remain unverified. The recording shows an earlier experience.
 
-### Deploy on AWS
+### Host in the cloud
 
-Cloud hosting uses Lambda and Cognito, selectable Turso or DynamoDB, generic CloudFormation deployment, flag/multi-flag and scheduled scoring, participant Console/CLI access, and native coordination including Cryptography Battle. Docker/Compose exercises run locally. This checkout is an **integration candidate**: complete AWS event rehearsals and synchronized Battle performance remain under verification. Set `CDK_PARAM_CONTROL_DATA_BACKEND=turso` or `dynamodb` in the environment file; Turso also requires its database URL and an existing SSM token parameter. See [database configuration](./infrastructure/README.md#database-selection).
+The executable that `make tenkacloud` builds can also put the competition on Cloudflare Workers, for any number of organizations, with their data in one libSQL database such as Turso. The rules, the interfaces and the HTTP contracts are those of the local host. AWS exercises and the Cryptography Battle run there; Docker/Compose exercises are local-only.
 
-New installations use `tenkacloud-cloud` stack names; existing `tenkacloud-lite` stacks keep their names. The CLI discovers existing Lite/cloud installations and requires `TENKACLOUD_STACK_LAYOUT=lite` or `cloud` if both exist. Published cloud-v1 data/resources are not migrated automatically. Both databases admit 99 teams; SQL coordination retains its 4 MiB limit. All eight current templates fit within the 51,200-byte `TemplateBody` limit; live AWS rehearsal remains separate. See [existing stack names and limits](./infrastructure/README.md#existing-installations-and-resource-identity).
+This is a **preview**. It has been exercised in Cloudflare's local runtime with a local database, not with a real Cloudflare account, a hosted database or real AWS accounts. Rehearse one event from its creation to its removal before you invite participants.
 
-Prepare your AWS CLI profile, account, region and organizer email. `make env-init` prompts for these public settings and creates the selected `infrastructure/environments/<ENV>/.env` with owner-only permissions. Existing files are preserved; edit them when changing their settings.
+Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the account to deploy to, and `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to a new, empty database. Pass them through your environment, never as command arguments.
 
 ```bash
-aws sts get-caller-identity
-make env-init ENV=development
-make deploy ENV=development
+make catalog-download
+make tenkacloud
+rust/target/release/tenkacloud cloud deploy --name my-service
+rust/target/release/tenkacloud cloud create --organization alpha
 ```
 
-For Turso, run `make turso-live ENV=development` after `env-init`; the restored wizard handles CLI/login, database and SSM token setup, then confirms deployment. Use `make turso-live-guide` for offline instructions and `make turso-token-rotate ENV=development` to renew the token without printing it. See [first-run setup and rotation](./infrastructure/README.md#first-run-setup-and-turso-credential-rotation).
+The first deployment creates the service's key and says where. **Back this file up**: it seals the keys of the teams and derives the ExternalIds that competitors' AWS accounts trust. The same command with the same name replaces the code later and keeps the data.
 
-`make deploy` validates and reuses the standard `CDKToolkit`, or creates it with the pinned official CDK bootstrap when missing. It then deploys with `--require-approval never`, including in CI; new and already-restored installations need no extra approval flag. Original unpinned Lite upgrades require the no-active-events confirmation below. The command displays the target, permissions and cost notice. Review [bootstrap and caller permissions](./infrastructure/BOOTSTRAP-IAM.md): the standard CloudFormation execution role defaults to `AdministratorAccess`. Application runtime roles do not receive that policy. Deployment uploads a fresh private source ZIP key and exact S3 version for CodeBuild; its source bucket remains after platform destroy and incurs storage until separately reviewed cleanup. Saved events/deployments retain their catalog snapshot across later updates; see [catalog continuity and legacy recovery](./infrastructure/README.md#update-the-problem-catalog).
+AWS exercises need `--aws-account` and `--aws-region`, and a verified [competitor account](./infrastructure/templates/README.md) for each team. The service uses one AWS user, which may do nothing but assume the roles of these accounts; `tenkacloud cloud aws-operator` prints the template that creates it. Use separate competitor accounts for events with third-party participants. The Cryptography Battle needs no AWS account when score stealing is disabled.
 
-AWS resource exercises require a verified competitor account. For your own self-test, the event creation flow can explicitly acknowledge the risk of using the hosting account before creating the event or issuing keys. Already created events can confirm the same risk from Schedule → Deploy now without recreation. Problem and participant roles may reach hosting configuration and data; this is not isolation, even across regions. Use a separate competitor account for events with third-party participants. Multiple teams may use different regions in one competitor account, with shared global IAM and problem-specific policy review. Native Cryptography Battle needs no competitor account when score stealing is disabled; enabling it retains the AWS variant.
+The [deployment guide](./DEPLOYMENT_GUIDE.md) covers sign-in with an identity provider, practice without an invitation, other clouds, backups and removal.
 
-Original unpinned Lite installations require a one-time confirmation that no active competitions remain, after resource/schema checks and before bootstrap, source upload or deployment. Keep active competitions on their installed version until completion. After verifying that condition, confirm interactively or use `CLOUD_ARGS="--confirm-no-active-events"` for a noninteractive upgrade; generic `--yes` cannot bypass this check. A legacy catalog key alone does not prove a safe upgrade, and historical data is not migrated automatically. New and already-restored installations keep ordinary automatic `make deploy` behavior.
-
-For an AWS-console deployment, review the [cloud pipeline](./infrastructure/README.md#cloud-deployment-pipeline), its source settings and its privileged CodeBuild role. Creating the launcher and starting a build are separate actions; only trusted deployment administrators should start builds.
-
-Before inviting participants, create a test event and team, open a problem, submit an answer and verify its score.
-
-**After the event:** `make destroy ENV=development` confirms the account, region and owned resources, then removes platform hosting and its default-owned data. Exercise cleanup is separate: use the event Teardown action before removing the platform. DynamoDB tables are deleted by default; only an explicit retain setting keeps them. Ordinary destroy leaves external Turso rows; `make destroy-all` explicitly resets those rows and purges stack-owned retained data. Retained storage and AWS resources can incur charges. See [setup and teardown](./infrastructure/README.md#current-checkouts-setup-and-teardown-boundary) for the current lifecycle and recovery steps.
-
-After confirmation, destroy empties only verified CloudFormation-owned S3 buckets with a deployed `Delete` policy, including object versions and delete markers, before removing the stacks. Buckets with a `Retain` policy and their contents remain on ordinary destroy. Explicit `destroy-all` can empty retained contents; `Retain` bucket containers remain. The caller needs the [direct S3 cleanup permissions](./infrastructure/BOOTSTRAP-IAM.md#direct-deployment-and-cleanup-permissions), separately from CloudFormation's execution permissions.
-
-For Turso competition-data cleanup, including after AWS stacks are gone, use `make turso-clear ENV=development`. It uses the selected environment's `CDK_PARAM_TURSO_DATABASE_URL`. A nonblank inherited `TURSO_AUTH_TOKEN` selects direct access; otherwise it retrieves the existing token from the configured SSM SecureString. Direct access requires no AWS account, region or profile. Supply a direct token through your process environment, never `.env`, command arguments or logs; file tokens are ignored. Explicit `--credentials direct` or `--credentials ssm` overrides the selection, and a failed credential is never retried with another source. Preview the target and competition-data tables with `CLOUD_ARGS="--plan"`; deletion asks for confirmation or requires `CLOUD_ARGS="--yes"` unattended. Account and SAML settings, feature flags, admin audit logs, schema, migrations and unrelated tables remain. Stop writers and complete exercise Teardown first; clear does not remove AWS or Docker resources. SSM access requires matching `ACCOUNT_ID` and `AWS_REGION`, the configured `CDK_PARAM_TURSO_AUTH_TOKEN_PARAMETER_NAME`, and `ssm:GetParameter` on the exact parameter ARN, plus `kms:Decrypt` for a customer-managed KMS key. `make turso-reset` deletes all known control-data rows, including account, IdP, connection, feature-flag and admin-audit data where present; schema, migration markers, unrelated tables and configuration files remain; the SSM parameter and Turso database itself are also preserved. Reset uses SSM and valid AWS credentials for an STS account check; STS `GetCallerIdentity` needs no explicit IAM permission grant. See [standalone Turso cleanup](./infrastructure/README.md#standalone-turso-data-reset).
-
-To inspect commands without AWS access, use `make deploy CLOUD_ARGS="--help"` or `make destroy CLOUD_ARGS="--help"`.
+**Did you host with `make deploy` before?** Hosting on AWS Lambda was removed from this repository. Existing installations keep running, and nothing is migrated: finish their events there, then [remove them with the version that you deployed](./DEPLOYMENT_GUIDE.md#previous-aws-hosting).
 
 ## Running costs
 
 | Hosting | What to budget for |
 | --- | --- |
 | Local | Your computer, disk and Docker capacity; native Cryptography Battle runs in the host process and SQLite |
-| AWS | Hosting services, one AWS Secrets Manager secret, your chosen database, selected problem resources and retained data; the console pipeline also uses CodeBuild |
+| Cloud | Cloudflare Workers, the database, and the resources of the problems in the AWS accounts of the teams. [Measured use and an estimate](./docs/architecture/rust-migration-ledger.md#費用の見積り) (Japanese) |
 
 No hosting option promises a zero bill.
 
@@ -222,9 +211,9 @@ No hosting option promises a zero bill.
 
 Problem content lives in [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge). Use its authoring and validation workflow to contribute to the competition catalog. You do not need to fork the platform to author a problem.
 
-Configure the repository URL and branch in `catalog-sources.json` (`url` and `ref`). The default is TenkaCloudChallenge's `main` branch. `make local` and `make deploy` acquire that branch before building. For another source configuration, use `CATALOG_SOURCES=my-catalogs.json` with either command.
+Configure the repository URL and branch in `catalog-sources.json` (`url` and `ref`). The default is TenkaCloudChallenge's `main` branch. `make local` acquires that branch before building, and `make catalog-download` does so before `make tenkacloud`. For another source configuration, use `CATALOG_SOURCES=my-catalogs.json` with either command.
 
-Each launch or deployment resolves the configured branch again. Acquisition failures stop the command and report the cause; they do not continue with an older cached selection. `--no-build` also acquires the branch and refuses to start if its interfaces need rebuilding. A running host is unchanged until restarted or redeployed. Manual build preparation remains available through `make catalog-download catalog-prepare`.
+Each acquisition resolves the configured branch again. Acquisition failures stop the command and report the cause; they do not continue with an older cached selection. `--no-build` also acquires the branch and refuses to start if its interfaces need rebuilding. A running host is unchanged until it is restarted, and a service until its next `tenkacloud cloud deploy`. Manual build preparation remains available through `make catalog-download catalog-prepare`.
 
 Resolved commits and content digests are recorded in `.tenkacloud/catalog-store/selected.json`. Acquisition fetches only the configured sources; it does not fetch historical catalogs. Existing local snapshots remain available for saved events' definitions, progress and browser modules, and are not offered as new-event problems. Preserve those assets when moving an installation; missing history is not automatically downloaded.
 
@@ -244,11 +233,11 @@ In a checkout, `make pack-init` and `make pack-validate` with `ARGS="./my-pack"`
 
 **Is TenkaCloud a CTF platform?** It hosts CTF-style flag challenges and also cloud exercises that deploy real AWS resources, Docker exercises and real-time Battles. If you already run CTFd, the [CTFd plugin](./integrations/ctfd/README.md) can launch TenkaCloud Docker exercises from it.
 
-**Can I run my own GameDay-style event?** Yes. Organizers pick problems, create teams and run the event on their own schedule, locally or on AWS.
+**Can I run my own GameDay-style event?** Yes. Organizers pick problems, create teams and run the event on their own schedule, locally or in the cloud.
 
-**Do I need an AWS account?** No for local hosting and the built-in Cryptography Battle. Yes for AWS hosting and AWS resource exercises, which also need a separate competitor account for events with third-party participants.
+**Do I need an AWS account?** No for local hosting and the built-in Cryptography Battle. Yes for AWS resource exercises, which need a separate competitor account for events with third-party participants. Hosting in the cloud needs a Cloudflare account and a database instead.
 
-**Which clouds are supported?** The platform is hosted locally or on AWS. Cloud exercises run on AWS. Google Cloud, Azure, Sakura Cloud and multi-cloud exercises are in development and have not been confirmed in an event yet.
+**Which clouds are supported?** The platform is hosted locally or on Cloudflare Workers. Cloud exercises run on AWS. Google Cloud, Azure, Sakura Cloud and multi-cloud exercises are in development and have not been confirmed in an event yet.
 
 **Is it free?** The software is Apache-2.0. Cloud usage charges are yours; see [Running costs](#running-costs).
 
@@ -257,11 +246,11 @@ In a checkout, `make pack-init` and `make pack-validate` with `ARGS="./my-pack"`
 | You want to… | Read |
 | --- | --- |
 | Run an event | [Planning and operations](./apps/developer-portal/src/app/developers/docs/operate/run-an-event/page.mdx) |
-| Deploy or remove AWS hosting | [Deployment guide](./DEPLOYMENT_GUIDE.md) |
+| Host in the cloud, or remove it | [Deployment guide](./DEPLOYMENT_GUIDE.md) |
 | Try the experimental organizer Terraform CLI | [Terraform exercises (Japanese; not connected to hosting or scoring)](./docs/terraform-exercises.md) |
 | Prepare competitor accounts | [Account onboarding](./infrastructure/templates/README.md) |
 | Ask an LLM to help | [LLM entry point](./landing/llms.txt) · [Task guide and code map](./landing/llms-full.txt) |
-| Understand the architecture | [Architecture guide](./docs/architecture/README.md) · [Editable AWS system diagram](./docs/architecture/diagrams/system-architecture.drawio) |
+| Understand the architecture | [Architecture guide](./docs/architecture/README.md) |
 | Ask for help | [GitHub Discussions](https://github.com/susumutomita/TenkaCloud/discussions) (public) |
 
 ## Development

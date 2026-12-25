@@ -1,10 +1,9 @@
 /**
  * Participant portal API の wire contract (Issue #2203)。
  *
- * ここが唯一の定義箇所: backend (`infrastructure/lib/problem-deploy/handlers/participant-handler/`)
- * と SPA (`apps/participant-portal/src/api/portal-client/`) の両方が本パッケージを import する。
- * 旧構成は両側に手写しミラー型があり、 field 追加が片側に伝わらない無音ドリフト (#2198) が
- * 構造的に起きていた。 以後、 shape の変更は本ファイルに 1 回加えれば両側の typecheck が検出する。
+ * 参加者画面 (`apps/participant-portal/src/api/portal-client/`) はこの型を import する。
+ * host (`rust/crates/core/src/participant.rs`) は同じ JSON を返す。shape を変えるときは、
+ * 両側を同じ変更で直す (#2198 は、片側だけの field 追加で起きた)。
  *
  * optionality の規約: 「SPA が受信しうる JSON の和集合」 を表す。
  *   - AWS mode (participant-handler) と local mode (local-play API) で送る field が異なるもの

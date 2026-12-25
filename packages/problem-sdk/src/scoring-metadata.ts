@@ -1,12 +1,9 @@
 /**
  * Issue #2106: pure `metadata.json:scoring`
- * section parsers — the single source of truth shared by the platform (CDK synth
- * `discoverProblemsScoring`, Lambda runtime scoring) and external Pack authoring.
+ * section parsers for Pack authoring in TypeScript. The host reads the same section in
+ * `rust/crates/cloud/src/exercise.rs` and `rust/crates/docker/src/definition.rs`.
  *
- * `infrastructure/lib/utils/scoring-metadata.ts` re-exports every symbol here so
- * the platform keeps one schema. The env-decoding helpers (`parseScoringEnv`)
- * stay in infra because they depend on `node:zlib`; everything here is pure and
- * deterministic (no I/O, no env, no clock).
+ * Everything here is pure and deterministic (no I/O, no env, no clock).
  *
  * 8 builtin kinds (the original five generic kinds + #1796 multi-flag + #2070 composite-probe
  * + #2252 multi-verify for local container problems):

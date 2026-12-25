@@ -152,7 +152,7 @@ test("a lock left by an interrupted run is named with its recovery instead of so
       message = error.message;
     }
     expect(message).toBe(
-      `Catalog import failed; startup/build stopped. Another catalog operation is active. If no make local, make deploy or catalog download is running, an interrupted run left ${lock} behind; remove that directory and retry.`,
+      `Catalog import failed; startup/build stopped. Another catalog operation is active. If no make local or catalog download is running, an interrupted run left ${lock} behind; remove that directory and retry.`,
     );
     expect(fetched).toBe(false);
     expect(existsSync(lock)).toBe(true);

@@ -4,7 +4,8 @@
 機能ごとに、現行の入口、Rust の実装、確認したテスト、未対応時の表示、残っている判断をまとめます。
 
 **この台帳はまだ承認されていません。** 表の「区分」は実装者の提案です。
-承認者の欄は、担当者が内容を確かめてから記入してください。承認されるまで、旧方式を削除しません。
+承認者の欄は、担当者が内容を確かめてから記入してください。
+旧方式を削除する変更は、承認されるまで取り込みません。[取り込む条件](#旧-aws-開催の削除を取り込む条件)を参照してください。
 
 - 維持: 利用者から見た結果が変わらない。
 - 同等の代替: 手段は変わるが、同じ目的を果たせる。
@@ -16,7 +17,7 @@
 | --- | --- | --- | --- |
 | ローカル | 1 つの実行ファイル `tenkacloud`([`rust/`](../../rust/README.md)) | SQLite(スキーマは変更前と同じ) | TypeScript のホストを置き換える |
 | 共有サービス | 同じ処理を Cloudflare Workers で動かす | Turso などの libSQL。1 つの DB を組織 ID で分ける | 新しく追加する |
-| 旧 AWS 開催 | `infrastructure/` の Lambda | DynamoDB または Turso | 変更しない。新しい機能も足さない |
+| 旧 AWS 開催 | `infrastructure/` の Lambda | DynamoDB または Turso | 削除する。配置済みの環境とデータには触れない |
 
 1 つの大会を書き込むホストは、常に 1 つです。ローカルでは、起動中のプロセスが
 データディレクトリを所有します。共有サービスでは、組織ごとの貸し出し(30 秒の lease)で
@@ -368,7 +369,7 @@ make tenkacloud-acceptance ARGS="--load 1800"
 
 ### 旧 AWS 開催の API
 
-旧 AWS 開催の次の API は、Rust の API にありません。使う画面も、共有サービスでは表示しません。
+旧 AWS 開催にあった次の API は、Rust の API にありません。使う画面も、共有サービスでは表示しません。
 
 | 機能 | 理由 | 代わりの方法 |
 | --- | --- | --- |
@@ -385,6 +386,8 @@ make tenkacloud-acceptance ARGS="--load 1800"
 | --- | --- | --- |
 | `bun run pack` の `install`、`list`、`inspect`、`remove`、`activate`、`deactivate` | 保存先は旧 AWS 開催の配布物に入るだけで、大会の問題一覧には出ない | `tenkacloud start --catalog <directory>` か `catalog-sources.json` |
 | `bun run tenkacloud turso-live` | 旧 AWS 開催が使う Turso の設定 | `tenkacloud cloud deploy` |
+
+2 つとも、旧 AWS 開催と一緒に削除します。
 
 次は、開催には使わないので TypeScript のまま残します。
 
@@ -422,9 +425,17 @@ Simulator の環境とアプリの問題を使った交互の試験は、して�
 データベースのスキーマは同じなので、データの変換は要りません。
 切替後に起きた変更を捨てるときだけ、手順 2 のコピーに戻します。
 
-### 旧 AWS 開催を削除する条件
+### 旧 AWS 開催の削除を取り込む条件
 
 1. この台帳を担当者が承認する。
 2. 実際の Cloudflare、Turso、AWS で、旧方式と同じ大会を開き、得点と権限を比べる。
    Google Cloud、Azure、さくらのクラウドを使っている場合は、それぞれでも比べる。
-3. 旧方式で配備したすべての環境を、`make destroy` で撤収する。
+3. 旧方式で配備したすべての環境を、配置したときの版の `make destroy` で撤収する。
+   手順は[配置ガイド](../../DEPLOYMENT_GUIDE.md#previous-aws-hosting)にある。
+
+削除するのは、`infrastructure/` の Lambda と CDK、`make deploy` などのコマンド、問題パックの保存先です。
+競技者アカウントの初期設定に使う `infrastructure/templates/competitor-bootstrap.yaml` は残します。
+公開済みの画面がこの場所の URL を案内しているため、移動もしません。
+
+取り込んだあとで旧方式が必要になったら、削除の変更を revert します。
+配置済みの環境は、この削除の影響を受けません。

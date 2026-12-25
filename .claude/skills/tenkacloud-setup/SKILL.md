@@ -13,7 +13,7 @@ description: TenkaCloud の make local を、利用者と対話しながらセ�
 - 主催者キーを取り出さない。`script` などで疑似端末を作ってコマンドを実行しない。出力をファイルへ書き出してキーを探さない。
 - 主催者キーとチームキーを会話に貼るよう求めない。主催者キーが貼られたら、漏れたキーとして扱う。利用者が自分の端末で `make local-reset` を実行して差し替えるよう勧める。`make local-reset` が差し替えるのは主催者キーだけで、チームキーは変わらない。チームキーが貼られたら、主催者コンソールの該当大会のチーム一覧で、そのチームの「キーを再発行」を実行してもらう。現在のキーは直ちに使えなくなる。新しいキーは、そのチームに配り直す。
 - プロンプトの先頭に `!` を付けて起動コマンドを実行する方法は案内しない。
-- 次の操作は、何が消えるかを示し、利用者が明示的に了承したときだけ行う。`make local-clear`、`make destroy`、`make destroy-all`、大会データの削除、Docker 環境の削除 (主催者コンソールの Teardown を含む)、`docker system prune`、`docker network prune`。`make local-clear` は確認を求めるので、利用者が自分の端末で実行する。確認を省くフラグは付けない。
+- 次の操作は、何が消えるかを示し、利用者が明示的に了承したときだけ行う。`make local-clear`、大会データの削除、Docker 環境の削除 (主催者コンソールの Teardown を含む)、`docker system prune`、`docker network prune`。`make local-clear` は確認を求めるので、利用者が自分の端末で実行する。確認を省くフラグは付けない。
 - 利用者が `--data <dir>` を付けて起動している、または付けたい場合は、1 で `<data-dir>` として記録する。`make down`、`make local-reset`、`make local-clear` には、起動と同じ `--data` を必ず付ける (`make down LOCAL_ARGS="--data <data-dir>"`)。このスキルが示す `make local` の起動コマンドと再起動コマンドにも、すべて `--data <data-dir>` を足す。付けないと、既定のデータディレクトリを操作して、動いているホストに届かない。
 - `.env` と秘密情報を読まない。`.claude/settings.json` も読み取りを禁止している。
 - `npx` と `bunx` を使わない。
@@ -42,7 +42,7 @@ AskUserQuestion で、次の 4 つから選んでもらう。1 で Codespaces �
 | この PC で 1 人で試す | 3 の後、6 で `make local` を示す。`<data-dir>` があれば `LOCAL_ARGS="--data <data-dir>"` を付ける |
 | 信頼できる仲間と LAN か Tailscale で開催する | 3 の後、4 へ進む |
 | チーム間の分離ありで開催する (native Linux) | 3 の後、4 の 1 だけで待受 IP を決め、5 へ進む。4 の 2 から 7 は使わない |
-| クラウドで開催する | このスキルの対象外。README の「Deploy on AWS」(日本語版は「AWS にデプロイする」) の節と `make deploy` を案内して終える |
+| クラウドで開催する | このスキルの対象外。README の「Host in the cloud」(日本語版は「クラウドで開催する」) の節を案内して終える |
 
 ## 3. 依存を入れる
 
@@ -110,7 +110,7 @@ make local LOCAL_ARGS="--lan <host-ip> --unsafe-lan --competition-network --dock
 
 | 出力に含まれる文 | 原因 | 直し方 |
 | --- | --- | --- |
-| `Another catalog operation is active.` (`Catalog import failed; startup/build stopped.` に続く) | 中断した実行が `.tenkacloud/catalog-store/mutation.lock` を残した | `ps` で `make local`、`make deploy`、問題の取得が動いていないことを確かめる。動いていなければ、利用者の了承を得て `rmdir .tenkacloud/catalog-store/mutation.lock` で消し、起動し直してもらう |
+| `Another catalog operation is active.` (`Catalog import failed; startup/build stopped.` に続く) | 中断した実行が `.tenkacloud/catalog-store/mutation.lock` を残した | `ps` で `make local` と問題の取得が動いていないことを確かめる。動いていなければ、利用者の了承を得て `rmdir .tenkacloud/catalog-store/mutation.lock` で消し、起動し直してもらう |
 | `Catalog import failed; startup/build stopped.` に `Check catalog source configuration, access and validation.` が続く | 問題の取得元に届かないか、取得した内容が検証を通らない | ネットワーク接続と `catalog-sources.json` の取得元を確かめる。`catalog-sources.json` は利用者の了承なしに変えない |
 | `Retained unisolated Docker environments prevent remote hosting:` | 分離なしで作った Docker 環境が残っている | 参加者全員を信頼できるなら `--unsafe-docker-lan` を付けて起動する。そうでなければ、`--lan` なしで起動し、主催者コンソールの Teardown で消してから起動し直す。Teardown は了承を得てから案内する |
 | `Remote Docker exercises require --competition-network` (`network_isolation_required`) | Mac や分離を使えない環境で、`--lan` を付けて起動した | native Linux で 5 の前提を満たせるなら、5 の起動コマンド (`--competition-network` と `--docker-network-pool` 付き) で起動し直してもらう。満たせないホストだけ、2 の目的を見直す。信頼できる仲間だけなら、4 の説明を添えて `--unsafe-docker-lan` を示す |

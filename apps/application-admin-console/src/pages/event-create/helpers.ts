@@ -22,8 +22,7 @@ import {
 import type { useT } from "../../i18n";
 
 export const NAME_MAX = 120;
-// MUST match infrastructure/lib/problem-deploy/handlers/event-handler/types.ts (zod schema)。
-// drift すると frontend が通した値を backend が reject する。
+// MUST match rust/crates/core/src/organizer.rs。違うと、画面が通した値を host が拒否する。
 export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 export const ACCOUNT_ID_RE = /^\d{12}$/;
 export const TEAMS_MIN = 1;

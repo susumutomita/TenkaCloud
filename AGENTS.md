@@ -14,9 +14,9 @@
 ## 守ること
 
 - host の大会・チーム分離、開催者と参加者の認証、必須の `ExternalId`、必要最小限の IAM 権限を保つ。例外は 1 つだけ。主催者が `--lan --unsafe-lan --unsafe-docker-lan` を明示したときは、新しい大会の Docker 演習でチーム間のネットワーク分離を外してよい。認証とデータの分離は外さない。
-- アプリの実行ロールへ `AdministratorAccess` を付けない。`competitor-bootstrap.yaml` の競技者アカウント初期設定と、利用者が確認して実行する標準 CDK bootstrap の CloudFormation 実行ロールは例外。既存 `CDKToolkit` の権限・信頼設定を勝手に書き換えない。
-- HTTP API、SQLite / Turso / DynamoDB の保存形式、`runtime-config.json` の契約を変えるときは、保存側・配信側と利用側を同じ PR で確認する。
-- 開催の処理は `rust/` を正本とし、ローカル開催(単一の実行ファイルと永続 SQLite)と共有サービス(Cloudflare Workers と Turso)で同じ処理を使う。`infrastructure/` の Lambda と Turso または DynamoDB による開催は、[移行の対応台帳](./docs/architecture/rust-migration-ledger.md)が承認されるまで残し、新しい機能は足さない。SaaS / SBT は戻さない。クラウドの正本をプロセス内の状態に置かず、未結線の機能を対応済みと案内しない。
+- アプリの実行ロールへ `AdministratorAccess` を付けない。`competitor-bootstrap.yaml` の競技者アカウント初期設定だけが例外。
+- HTTP API、SQLite / Turso の保存形式、`runtime-config.json` の契約を変えるときは、保存側・配信側と利用側を同じ PR で確認する。
+- 開催の処理は `rust/` を正本とし、ローカル開催(単一の実行ファイルと永続 SQLite)と共有サービス(Cloudflare Workers と Turso)で同じ処理を使う。AWS Lambda による旧方式と SaaS / SBT は戻さない。クラウドの正本をプロセス内の状態に置かず、未結線の機能を対応済みと案内しない。
 - 配置先と所有するリソースを確認する。データが自動移行されると考えない。
 - 破壊的操作、リリース、共有環境の変更、秘密情報へのアクセスは明示的な承認の範囲内で行う。
 - テスト・型・lint・coverage・設定を、通すためだけに弱めない。規則自体が原因なら、根拠と回帰確認を伴って直す。

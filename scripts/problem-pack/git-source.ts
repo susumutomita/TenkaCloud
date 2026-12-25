@@ -1,59 +1,19 @@
 /**
- * [Problem Packs / Issue #2097] Install a pack from a PINNED Git revision.
- *
- * This is the only network-touching pack source, and it is deliberately the
- * narrowest possible one: an immutable, fully-qualified commit fetched over
- * HTTPS, with NO dynamic branch loading, NO mutable reference, and NO code
- * execution. Every guard below runs BEFORE any fetch so a floating or unsafe
- * source is refused without ever reaching out to the network.
- *
- * The contract (CLI: `pack install git <https-url> --commit <full-sha> [--subdir <path>]`):
- *   - the commit MUST be an immutable full 40-hex SHA-1. Branch names, tags,
- *     `HEAD`, any floating ref, and abbreviated/short hashes are REJECTED.
- *   - HTTPS only in v1: `ssh://`, `git://`, `http://`, `file://`, and scp-style
- *     `git@host:path` are rejected.
- *   - credentials embedded in the URL (`user:pass@` / `token@` userinfo) are
- *     rejected — secrets must never travel in a pack source.
- *   - the optional subdir must stay strictly inside the repository root.
- *
- * Transport is abstracted behind {@link GitArchiveFetcher} (injected, with a real
- * default that shells out to `git`), so the install flow is fully testable
- * offline. The fetcher materializes the pack root into a caller-provided
- * TEMPORARY directory; this module then validates → snapshots → locks and DELETES
- * the temporary tree on BOTH success and failure. The real fetcher uses `git`
- * plumbing that cannot run hooks (clone with hooks disabled + archive extraction)
- * and never runs package-manager lifecycle scripts.
+ * The checked form of a Git source. Every rule here runs BEFORE any fetch: an immutable, full
+ * 40-hex commit over HTTPS, without credentials in the URL, and with a subdirectory that stays
+ * inside of the repository. The transport is {@link GitArchiveFetcher}, so callers are testable
+ * offline.
  */
 
-import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { z } from "zod";
-import {
-  type ComposeEffectiveCatalogResult,
-  composeEffectiveCatalog,
-  type PackProblemInput,
-  type PackSnapshotInput,
-} from "./effective-catalog.js";
-import { realGitArchiveFetcher } from "./git-fetcher.js";
-import type { ProviderEngineCapability } from "./manifest.js";
-import {
-  computeContentDigest,
-  type GitProvenance,
-  installSnapshotFromDirectory,
-  type PackLockEntry,
-  readLock,
-  SNAPSHOTS_DIRNAME,
-  writeLock,
-} from "./snapshot.js";
-import { validatePackDirectory } from "./validate-pack.js";
 
 /** A full, immutable Git commit: exactly 40 lowercase or uppercase hex chars. */
 const FULL_COMMIT_PATTERN = /^[0-9a-fA-F]{40}$/;
 
 /**
  * The validated, normalized Git source. `subdir` is a POSIX relative path or the
- * empty string for the repository root. This is the only shape the install flow
+ * empty string for the repository root. This is the only shape the acquisition
  * trusts — it is produced exclusively by {@link parseGitSource}.
  */
 export interface GitSource {
@@ -112,7 +72,7 @@ export interface GitSourceInput {
  * Validate + normalize a raw Git source spec. Returns a refusal (never throws)
  * for a non-HTTPS scheme, embedded credentials, a non-immutable / abbreviated
  * commit, or a subdir that escapes the repository root. The returned
- * {@link GitSource} is the only thing the install flow will fetch.
+ * {@link GitSource} is the only thing that is fetched.
  */
 export function parseGitSource(input: GitSourceInput): ParseGitSourceResult {
   const parsed = GitSourceInputSchema.safeParse(input);
@@ -219,245 +179,4 @@ export interface GitArchiveRequest {
   readonly destinationDir: string;
   /** Full catalog snapshots reject links rather than silently excluding them. */
   readonly rejectLinks?: boolean;
-}
-
-/** Options for {@link installGitPack}. */
-export interface InstallGitPackOptions {
-  /** The HTTPS repository URL (validated before any fetch). */
-  readonly url: string;
-  /** The pinned commit (must be a full 40-hex SHA). */
-  readonly commit: string;
-  /** Optional subdir within the repository holding the pack root. */
-  readonly subdir?: string;
-  /** Root of the snapshot store (lock file + snapshots/ live under here). */
-  readonly storeDir: string;
-  /** Caller-injected install timestamp (ISO-8601). Keeps the engine deterministic. */
-  readonly installedAt: string;
-  /** Caller-injected core (platform) version the pack is installed against. */
-  readonly coreVersion: string;
-  /** Provider/engine capabilities the platform can satisfy (for the dry-run compose). */
-  readonly availableRuntimes: readonly ProviderEngineCapability[];
-  /**
-   * Optional expected content digest. When provided, the fetched content must
-   * hash to exactly this digest or the install is refused (defense against a
-   * tampered mirror). Independent of the immutable-commit guarantee.
-   */
-  readonly expectedDigest?: string;
-  /** Injected transport. Defaults to {@link realGitArchiveFetcher}. */
-  readonly fetcher?: GitArchiveFetcher;
-}
-
-/** Stable failure reasons so callers / CLIs can switch on the outcome. */
-export type InstallGitPackFailureReason =
-  | "INVALID_SOURCE"
-  | "FETCH_FAILED"
-  | "DIGEST_MISMATCH"
-  | "INVALID_PACK"
-  | "DIGEST_CONFLICT"
-  | "COMPOSE_CONFLICT";
-
-/** Discriminated result of {@link installGitPack}. Never throws on a known failure. */
-export type InstallGitPackResult =
-  | {
-      readonly ok: true;
-      /** The lock entry for this pack (newly created or the pre-existing identical one). */
-      readonly entry: PackLockEntry;
-      /** True when the identical content was already installed (no filesystem change). */
-      readonly alreadyInstalled: boolean;
-      /** Number of problems discovered in the installed pack. */
-      readonly problemCount: number;
-    }
-  | {
-      readonly ok: false;
-      readonly reason: InstallGitPackFailureReason;
-      readonly message: string;
-    };
-
-/**
- * Install a pack from a pinned Git revision: validate the source (HTTPS, full
- * immutable commit, no credentials, safe subdir) BEFORE any fetch → fetch the
- * archive into a temporary directory → optionally verify the content digest →
- * validate → snapshot → lock → dry-run compose to prove no duplicate-id conflict.
- * The temporary directory is ALWAYS deleted (success and every failure path). On
- * a compose conflict the just-written snapshot + lock entry are rolled back so an
- * unusable pack leaves no residue. The local install path is untouched.
- */
-export function installGitPack(options: InstallGitPackOptions): InstallGitPackResult {
-  const parsed = parseGitSource({
-    url: options.url,
-    commit: options.commit,
-    subdir: options.subdir,
-  });
-  if (!parsed.ok) {
-    // Refused BEFORE any fetch: the fetcher is never called.
-    return { ok: false, reason: "INVALID_SOURCE", message: parsed.message };
-  }
-  const source = parsed.source;
-  const fetcher = options.fetcher ?? realGitArchiveFetcher;
-  const storeDir = path.resolve(options.storeDir);
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "tenkacloud-git-pack-"));
-  try {
-    // ONLY the fetch maps to FETCH_FAILED. A later digest / snapshot failure must
-    // surface with its own reason (DIGEST_MISMATCH / INVALID_PACK / ...), not be
-    // mislabeled as a transport error.
-    const fetched = fetchOrThrow(fetcher, source, tempDir);
-    if (!fetched.ok) {
-      return { ok: false, reason: "FETCH_FAILED", message: fetched.message };
-    }
-
-    if (options.expectedDigest !== undefined) {
-      const actual = computeContentDigest(tempDir);
-      if (actual !== options.expectedDigest) {
-        return {
-          ok: false,
-          reason: "DIGEST_MISMATCH",
-          message: `Fetched content digest ${actual} does not match the expected digest ${options.expectedDigest}. The source may have been tampered with; refusing to install.`,
-        };
-      }
-    }
-
-    return snapshotFetched(tempDir, source, storeDir, options);
-  } finally {
-    // ALWAYS remove the temporary tree — on success and on every failure path.
-    fs.rmSync(tempDir, { recursive: true, force: true });
-  }
-}
-
-/**
- * Run the injected fetcher, converting any throw into a discriminated failure so
- * the caller can map ONLY a transport error to FETCH_FAILED (digest / snapshot
- * errors are handled separately).
- */
-function fetchOrThrow(
-  fetcher: GitArchiveFetcher,
-  source: GitSource,
-  destinationDir: string,
-): { ok: true } | { ok: false; message: string } {
-  try {
-    fetcher({
-      repositoryUrl: source.repositoryUrl,
-      commit: source.commit,
-      subdir: source.subdir,
-      destinationDir,
-    });
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, message: (err as Error).message };
-  }
-}
-
-/**
- * Snapshot the fetched pack tree (validate → snapshot → lock → dry-run compose),
- * recording Git provenance. Rolls the just-written snapshot + lock entry back on
- * a compose conflict so an unusable pack leaves no residue.
- */
-function snapshotFetched(
-  tempDir: string,
-  source: GitSource,
-  storeDir: string,
-  options: InstallGitPackOptions,
-): InstallGitPackResult {
-  const git: GitProvenance = {
-    repositoryUrl: source.repositoryUrl,
-    commit: source.commit,
-    subdir: source.subdir,
-  };
-  const lockBefore = readLock(storeDir);
-
-  const installed = installSnapshotFromDirectory({
-    sourceDir: tempDir,
-    storeDir,
-    sourceKind: "git",
-    sourceRef: `${source.repositoryUrl}@${source.commit}`,
-    installedAt: options.installedAt,
-    coreVersion: options.coreVersion,
-    git,
-  });
-  if (!installed.ok) {
-    return { ok: false, reason: installed.reason, message: installed.message };
-  }
-
-  if (installed.alreadyInstalled) {
-    return {
-      ok: true,
-      entry: installed.entry,
-      alreadyInstalled: true,
-      problemCount: countProblems(storeDir, installed.entry),
-    };
-  }
-
-  const compose = dryRunCompose(storeDir, options.coreVersion, options.availableRuntimes);
-  if (!compose.ok) {
-    rollbackInstall(storeDir, lockBefore, installed.entry);
-    return { ok: false, reason: "COMPOSE_CONFLICT", message: compose.message };
-  }
-
-  return {
-    ok: true,
-    entry: installed.entry,
-    alreadyInstalled: false,
-    problemCount: countProblems(storeDir, installed.entry),
-  };
-}
-
-/** Compose the effective catalog over EVERY installed pack as a dry run. */
-function dryRunCompose(
-  storeDir: string,
-  coreVersion: string,
-  availableRuntimes: readonly ProviderEngineCapability[],
-): ComposeEffectiveCatalogResult {
-  const lock = readLock(storeDir);
-  const packs: PackSnapshotInput[] = [];
-  for (const entry of lock.packs) {
-    const snapshotAbs = path.join(storeDir, entry.snapshotPath);
-    const validation = validatePackDirectory(snapshotAbs);
-    if (!validation.manifest) continue;
-    const root = validation.manifest.problemsRoot ?? "problems";
-    const problems: PackProblemInput[] = validation.problemIds.map((problemId) => ({
-      problemId,
-      directory: root,
-      projections: {},
-    }));
-    packs.push({ manifest: validation.manifest, contentDigest: entry.contentDigest, problems });
-  }
-  return composeEffectiveCatalog({
-    core: [],
-    packs,
-    platform: { coreVersion, availableRuntimes },
-  });
-}
-
-/** Count the problems discovered in a pack's immutable snapshot. */
-function countProblems(storeDir: string, entry: PackLockEntry): number {
-  const snapshotAbs = path.join(storeDir, entry.snapshotPath);
-  return validatePackDirectory(snapshotAbs).problemIds.length;
-}
-
-/** Roll a just-installed pack back: delete its snapshot tree, restore the lock. */
-function rollbackInstall(
-  storeDir: string,
-  lockBefore: ReturnType<typeof readLock>,
-  entry: PackLockEntry,
-): void {
-  const snapshotAbs = path.join(storeDir, entry.snapshotPath);
-  if (fs.existsSync(snapshotAbs)) {
-    fs.rmSync(snapshotAbs, { recursive: true, force: true });
-  }
-  pruneEmptyDir(path.dirname(snapshotAbs));
-  pruneEmptyDir(path.join(storeDir, SNAPSHOTS_DIRNAME));
-  if (lockBefore.packs.length === 0) {
-    const lockPath = path.join(storeDir, "packs-lock.json");
-    if (fs.existsSync(lockPath)) fs.rmSync(lockPath);
-  } else {
-    writeLock(storeDir, lockBefore);
-  }
-}
-
-/** Remove a directory only when it exists and is empty. Best-effort, never throws. */
-function pruneEmptyDir(dir: string): void {
-  if (!fs.existsSync(dir)) return;
-  if (fs.readdirSync(dir).length === 0) {
-    fs.rmdirSync(dir);
-  }
 }

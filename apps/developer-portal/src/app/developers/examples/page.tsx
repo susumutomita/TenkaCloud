@@ -17,9 +17,9 @@ export default function ExamplesPage() {
         <code>{`curl ${"$"}{SANDBOX_BASE_URL}/packs`}</code>
       </pre>
 
-      <h2>Deploy a pack (CLI)</h2>
+      <h2>Host a pack (CLI)</h2>
       <pre>
-        <code>make deploy</code>
+        <code>tenkacloud start --catalog ./my-pack</code>
       </pre>
 
       <p>

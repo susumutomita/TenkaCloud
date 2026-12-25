@@ -110,24 +110,6 @@ const KNOWN_ERRORS: Readonly<Record<string, FriendlyError>> = {
     title: "自分自身は削除できません",
     hint: "lock-out 防止のため、 自分自身は削除できません。 別の管理者に依頼してください",
   },
-  // Issue #950: admin audit 監査ログ table 未配線
-  audit_log_unconfigured: {
-    title: "監査ログ Table が未配線です",
-    hint: "AdminInsight stack に AdminAuditLog Table が deploy されていません",
-    possibleCauses: [
-      "Phase 2 deploy が未完了 (= make deploy 実行が必要)",
-      "古い stack 世代から upgrade していない (= deploy chain の更新で解消)",
-    ],
-  },
-  // Issue #949: ControlPlane UserPool 未配線
-  control_plane_user_pool_unconfigured: {
-    title: "ControlPlane UserPool が未配線です",
-    hint: "AdminInsight stack に ControlPlane の UserPool ID が渡されていません",
-    possibleCauses: [
-      "Phase 2 deploy が未完了 (= make deploy 実行が必要)",
-      "古い stack 世代から upgrade していない",
-    ],
-  },
   // 既存 + 新規 ともに duplicate
   duplicate_user: {
     title: "同 email の user が既に存在します",

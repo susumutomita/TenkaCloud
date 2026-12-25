@@ -61,7 +61,7 @@ const iso = (offsetMs: number): string => new Date(now + offsetMs).toISOString()
 // 自動削除は常に「まだ先」に置く (= expired 警告を出さない)。
 const DEPLOY_EXPIRES_AT = Math.floor((now + 4 * HOUR) / SEC);
 const CLOUD_PIPELINE_TEMPLATE_URL =
-  "https://github.com/susumutomita/TenkaCloud/blob/main/infrastructure/templates/cloud-pipeline.yaml";
+  "https://github.com/susumutomita/TenkaCloud/blob/9987ade37a448959349875fd21eb282f6bbe50cd/infrastructure/templates/cloud-pipeline.yaml";
 const LITE_CLOUDFORMATION_CREATE_STACK_URL =
   "https://console.aws.amazon.com/cloudformation/home?region=ap-northeast-1#/stacks/create/template";
 

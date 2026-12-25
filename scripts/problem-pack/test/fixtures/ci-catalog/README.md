@@ -2,7 +2,7 @@
 
 These frozen test inputs replace the external catalog download in platform CI.
 They are not a product catalog, runtime fallback, upstream mirror or publication
-source. Normal `make local` and `make deploy` still acquire the operator's sources.
+source. Normal `make local` and `make catalog-download` still acquire the operator's sources.
 
 Metadata/runtime shapes were captured from TenkaCloudChallenge v1.11.0
 (`0c5f5ad97f73c6e6d3695d6fd832cd2c832e6aa5`, Apache-2.0). Long narrative fields are

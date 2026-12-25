@@ -21,7 +21,6 @@ WORKDIR /app
 # Manifests first, so the install layer is keyed on the dependency tree. Every
 # workspace in package.json needs its manifest for --frozen-lockfile.
 COPY package.json bun.lock ./
-COPY infrastructure/package.json ./infrastructure/
 COPY packages ./packages
 COPY apps/application-admin-console/package.json ./apps/application-admin-console/
 COPY apps/developer-portal/package.json ./apps/developer-portal/

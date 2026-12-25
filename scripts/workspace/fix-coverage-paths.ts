@@ -21,8 +21,7 @@ import { COVERAGE_WORKSPACES } from "./run-coverage.ts";
 /** Vitest emits workspace-relative SF paths; Codecov reads them from the repository root. */
 export function prefixCoveragePaths(content: string, workspace: string): string {
   return content.replace(/^SF:(.+)$/gm, (record, source: string) => {
-    if (/^(?:apps|infrastructure|packages)\//u.test(source) || source.startsWith("/"))
-      return record;
+    if (/^(?:apps|packages)\//u.test(source) || source.startsWith("/")) return record;
     return `SF:${workspace}/${source}`;
   });
 }

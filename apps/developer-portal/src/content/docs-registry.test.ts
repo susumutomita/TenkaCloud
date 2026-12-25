@@ -70,11 +70,15 @@ describe("docs registry — role manuals (#2818)", () => {
 
   it("should describe current cloud support without retired setup commands", () => {
     expect(ORGANIZER_MANUAL_SOURCE).toContain("has not been established");
-    expect(ORGANIZER_MANUAL_SOURCE).toContain("environment names are not an IAM security boundary");
-    expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("環境名は IAM の分離境界になりません");
-    expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("実 AWS への配置は未検証");
+    expect(ORGANIZER_MANUAL_SOURCE).toContain("has not been rehearsed");
+    expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("リハーサルは行っていません");
+    expect(ORGANIZER_MANUAL_SOURCE).toContain("Use an account of its own");
+    expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("専用のアカウントを使ってください");
     for (const source of [ORGANIZER_MANUAL_SOURCE, ORGANIZER_MANUAL_JA_SOURCE]) {
-      for (const service of ["Lambda", "Turso", "DynamoDB"]) expect(source).toContain(service);
+      for (const service of ["Cloudflare Workers", "Turso", "ExternalId"])
+        expect(source).toContain(service);
+      for (const retired of ["Lambda", "DynamoDB", "Cognito", "CDKToolkit"])
+        expect(source).not.toContain(retired);
     }
   });
 
@@ -104,9 +108,17 @@ describe("docs registry — role manuals (#2818)", () => {
 
   it("should document the unified local flow and scoped cloud commands", () => {
     for (const source of [ORGANIZER_MANUAL_SOURCE, ORGANIZER_MANUAL_JA_SOURCE]) {
-      for (const command of ["make local", "make down", "make deploy", "make destroy"]) {
+      for (const command of [
+        "make local",
+        "make down",
+        "tenkacloud cloud deploy",
+        "tenkacloud cloud export",
+        "tenkacloud cloud remove",
+      ]) {
         expect(source).toContain(command);
       }
+      expect(source).not.toContain("make destroy");
+      expect(source).toContain("/developers/docs/operate/deploy-paths/#previous-aws-hosting");
       expect(source).not.toContain("lite-pipeline.yaml");
       expect(source).not.toContain("make deploy-saas");
       for (const detail of [
@@ -127,17 +139,11 @@ describe("docs registry — role manuals (#2818)", () => {
       expect(source).not.toContain("40 total jobs");
       expect(source).not.toContain("100 jobs のため拒否");
     }
-    expect(ORGANIZER_MANUAL_SOURCE).toContain("reviewed IAM setup");
-    expect(ORGANIZER_MANUAL_SOURCE).toContain("deletes platform-owned data by default");
-    expect(ORGANIZER_MANUAL_SOURCE).toContain("leaves external Turso rows");
-    expect(ORGANIZER_MANUAL_SOURCE).toContain("make destroy-all");
-    expect(ORGANIZER_MANUAL_SOURCE).toContain("--drain-events");
-    expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("権限設定");
+    expect(ORGANIZER_MANUAL_SOURCE).toContain("Teardown before you remove the service");
+    expect(ORGANIZER_MANUAL_SOURCE).toContain("leaves the database");
     expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("データを保持");
-    expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("基盤とデフォルトの所有データを削除");
-    expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("外部 Turso の行は残し");
-    expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("make destroy-all");
-    expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("--drain-events");
+    expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("サービスを撤去する前に大会の Teardown");
+    expect(ORGANIZER_MANUAL_JA_SOURCE).toContain("データベースを残します");
   });
 
   it("should distinguish participant resume, disk retention and representative real terminal evidence", () => {
@@ -217,8 +223,8 @@ describe("docs registry — organizer access and current hosting", () => {
     ]) {
       const page = findDocBySlug(slug);
       expect(page?.body).toContain("Turso");
-      expect(page?.body).toContain("DynamoDB");
-      expect(page?.body).toContain("make destroy-all");
+      expect(page?.body).toContain("Teardown");
+      expect(page?.body).not.toContain("make destroy-all");
       expect(page?.body).not.toContain("give each team its own invitation or key");
       expect(page?.body).not.toContain("専用の参加リンクまたはキー");
     }
@@ -297,7 +303,7 @@ describe("docs registry — operator + architecture pages (#2169)", () => {
   });
 
   it("should find the deploy-paths page by current deployment status", () => {
-    const results = searchIndex("standard CDKToolkit");
+    const results = searchIndex("organizations Cloudflare Workers");
     expect(results.some((r) => r.href === "/developers/docs/operate/deploy-paths/")).toBe(true);
   });
 
@@ -370,7 +376,7 @@ describe("docs registry — operator + architecture pages (#2169)", () => {
         "metadata.json",
         ".tenkacloud/catalog-store",
         "make local",
-        "make deploy",
+        "tenkacloud cloud deploy",
         "make catalog-download",
         "../../private-event-problems",
       ])
@@ -379,7 +385,9 @@ describe("docs registry — operator + architecture pages (#2169)", () => {
     expect(operation?.body).toContain(
       "Local native execution retains its reviewed problem allowlist",
     );
-    expect(operation?.body).toContain("CloudFormation problems require Cloud hosting");
+    expect(operation?.body).toContain(
+      "CloudFormation problems run on the TenkaCloud Simulator locally",
+    );
     expect(operation?.body).toContain("Direct authenticated Git acquisition is unsupported");
   });
 
@@ -393,7 +401,7 @@ describe("docs registry — operator + architecture pages (#2169)", () => {
     expect(page?.headings).toEqual(headings);
     expect(source).not.toMatch(/^## /m);
     for (const [term, anchor] of [
-      ["AWS exercises and cloud platform", "cloud-components"],
+      ["AWS exercises and the shared service", "cloud-components"],
       ["Local competition and Docker", "local-play-and-docker"],
     ]) {
       expect(
@@ -412,22 +420,26 @@ describe("integration candidate documentation contract", () => {
   it("should keep both quickstarts explicit about safe shutdown and local-only Docker scope", () => {
     for (const filename of ["page.mdx", "page.ja.mdx"]) {
       const source = readFileSync(`src/app/developers/docs/getting-started/${filename}`, "utf8");
-      for (const command of ["make local", "make down", "make deploy", "make destroy"])
+      for (const command of [
+        "make local",
+        "make down",
+        "tenkacloud cloud deploy",
+        "tenkacloud cloud create",
+      ])
         expect(source).toContain(command);
+      expect(source).not.toContain("make destroy");
       expect(source).not.toContain("make host");
       expect(source).not.toContain("make local-down");
       expect(source).toMatch(/preserv|保持/);
       expect(source).toMatch(
         /Docker\/Compose exercises are local-only|Docker \/ Compose 問題はローカル開催専用/,
       );
-      expect(source).toMatch(/not listed in the cloud catalog|クラウドのカタログには表示しません/);
       expect(source).toContain("Cryptography Battle");
       expect(source).toMatch(
-        /Live AWS and hosted Turso event capacity remain unverified|実 AWS・hosted Turso での大会性能は未検証/,
+        /real AWS accounts has not been rehearsed|実 AWS アカウントでのリハーサルは行っていません/,
       );
-      expect(source).toMatch(/reviewed IAM|権限設定/);
-      expect(source).toMatch(/generic CloudFormation|汎用 CloudFormation/);
-      expect(source).toMatch(/in progress|進行中/);
+      expect(source).toMatch(/Back up the key file|鍵のファイルを、必ずバックアップ/);
+      expect(source).toMatch(/nothing is migrated|データは移行しません/);
     }
   });
 

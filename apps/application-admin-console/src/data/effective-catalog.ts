@@ -6,16 +6,10 @@
  * EFFECTIVE catalog: the local core problems PLUS the problems contributed by
  * already-installed pack snapshots.
  *
- * Contract parity with the backend composer (#2091
- * `infrastructure/lib/problem-pack/effective-catalog.ts`): the merge follows the
- * SAME fail-closed rules — core is claimed FIRST, a pack id that collides with
- * core (or another pack) fails closed naming BOTH owners, and packs can NEVER
- * override core. The backend composer additionally validates each pack's core
- * SemVer range and required-runtime capabilities; those are DEPLOY concerns and
- * are intentionally NOT replicated here — the console only DISPLAYS the catalog,
- * never deploys from it, so pulling the backend's Node-only validator chain into
- * the browser bundle would be wrong. The display-relevant subset (id claiming,
- * duplicate detection, stable order) is what this module mirrors.
+ * The merge fails closed: core is claimed FIRST, a pack id that collides with
+ * core (or another pack) fails naming BOTH owners, and packs can NEVER override
+ * core. Whether a problem can run is decided by the host, not here: the console
+ * only DISPLAYS the catalog.
  *
  * Compatibility discipline (the whole point of this seam):
  *   - A core-only checkout (no installed pack snapshots) yields EXACTLY the core

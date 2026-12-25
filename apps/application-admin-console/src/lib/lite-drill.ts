@@ -6,7 +6,7 @@ import type { AppConfig } from "../config";
  * console が Lite mode で動いているときだけ返す。
  *
  * Lite mode の tenantId は "local" 固定で、frontend はこの値を公式 signal として
- * Lite を判定する。設定元は `infrastructure/lib/tenkacloud-lite/tenkacloud-lite-stack.ts`。
+ * Lite を判定する。
  * SaaS の pooled / silo tenant や demo mode (`tenantId: "demo-tenant"`) ではコードを
  * 出さない — ドリルは 「自分の AWS に Lite を立てた学習者」 への報酬表示であって、
  * 通常運用のイベント運営画面に出すノイズではないため。

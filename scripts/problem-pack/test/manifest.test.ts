@@ -4,7 +4,11 @@
  */
 
 import { describe, expect, it } from "bun:test";
-import { type PackManifest, parsePackManifest, satisfiesCoreRange } from "../manifest";
+import {
+  type PackManifest,
+  parsePackManifest,
+  satisfiesCoreRange,
+} from "@tenkacloud/problem-sdk/internal";
 
 /** A minimal, fully-valid manifest. Tests clone + mutate this. */
 function validManifest(): Record<string, unknown> {

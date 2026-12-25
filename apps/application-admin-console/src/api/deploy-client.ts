@@ -4,11 +4,8 @@ export const JOB_ID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
 /**
  * DDB の `stackOutputs` 文字列を `{key: value}` map に変換。次の 2 形式を許容する:
- *   1. `{key: value}` (Lambda 由来)
- *   2. `[{OutputKey, OutputValue}, ...]` (Step Functions describeStacks 由来)
- *
- * Backend (`infrastructure/lib/problem-deploy/handlers/shared/cfn-status.ts`) に同じ
- * 関数の sister 実装あり。両者は意味的に同一にする (frontend / backend の DTO 共有)。
+ *   1. `{key: value}`
+ *   2. `[{OutputKey, OutputValue}, ...]` (CloudFormation の DescribeStacks の形)
  *
  * 壊れた JSON / 非 string value は無視 (best-effort 表示、ページを落とさない)。
  */
@@ -106,8 +103,7 @@ export interface DeployResponse {
 
 /**
  * Composite (multi-cloud) targets a competitor account can run on. Mirrors the
- * backend whitelist in
- * `infrastructure/lib/problem-deploy/handlers/deploy-handler/composite-detail.ts`.
+ * host's list in `rust/crates/cloud/src/clouds.rs`.
  */
 export type CompositeTargetProvider = "aws" | "gcp" | "azure" | "sakura";
 
@@ -213,9 +209,7 @@ export function getDeployment(client: ApiClient, jobId: string): Promise<Deploym
 }
 
 /**
- * #534: deploy job 詳細ページに CFn 進行状況を出すための DTO。Backend
- * (`infrastructure/lib/problem-deploy/handlers/deploy-handler/stack-progress.ts`) の
- * `StackProgress` と意味的に同一。新規 field を追加するときは両側で同期する。
+ * #534: deploy job 詳細ページに CFn 進行状況を出すための DTO。
  */
 export interface StackProgressEvent {
   readonly timestamp: string;

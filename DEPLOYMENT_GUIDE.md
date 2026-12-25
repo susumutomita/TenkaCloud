@@ -1,6 +1,7 @@
 # TenkaCloud deployment guide
 
-Use `make local` to host on your computer, or `make deploy` to create AWS hosting.
+Use `make local` to host on your computer, or `tenkacloud cloud deploy` to host on Cloudflare
+Workers for one or many organizations.
 The [README quickstart](./README.md#quickstart) covers installation and a first event.
 
 ## Local hosting
@@ -22,80 +23,132 @@ action removes its problem environments.
 
 ## Cloud hosting
 
-Install the tools in [mise.toml](./mise.toml), AWS CLI v2 and Make. Configure your
-AWS CLI profile, then verify the intended account with `aws sts get-caller-identity`.
-Copy the chosen environment's `.env.example` to `.env` if absent and set the
-organizer email, account and region. Choose `CDK_PARAM_CONTROL_DATA_BACKEND=turso`
-or `dynamodb`; [database selection](./infrastructure/README.md#database-selection)
-lists the Turso URL and existing SSM token parameter settings.
+The host executable carries the shared service: the same rules, interfaces and HTTP contracts
+on Cloudflare Workers, with the data of every organization in one libSQL database such as
+Turso. AWS exercises and the Cryptography Battle run there. Docker/Compose exercises need local
+hosting.
+
+This is a **preview**. It has been exercised in Cloudflare's local runtime with a local
+database, not with a real Cloudflare account, a hosted database or real AWS accounts. Rehearse
+one event from its creation to its removal before you invite participants.
+
+### Before the first deployment
+
+Build the executable with the problems that you want to offer:
 
 ```bash
 make install
-make deploy ENV=development
+make catalog-download
+make tenkacloud
 ```
 
-Deployment reuses a compatible standard `CDKToolkit`. If missing, it displays the
-target and permission scope, runs the pinned official CDK bootstrap automatically,
-and continues deployment with `--require-approval never`. Review the
-[bootstrap and caller permissions](./infrastructure/BOOTSTRAP-IAM.md) first:
-the standard CloudFormation execution role defaults to `AdministratorAccess`.
-The CLI does not grant permissions to its caller or rewrite an existing toolkit.
-It uploads a fresh private source archive key and retains its exact S3 `VersionId`
-for the restored CodeBuild paths. Pinned cloud deployment requires versioning.
-Saved events/deployments keep their catalog snapshot across later updates; see
-[catalog continuity and legacy recovery](./infrastructure/README.md#update-the-problem-catalog).
-The source bucket, CDKToolkit and competitor bootstrap roles survive platform destroy.
+Set these variables in your environment. Do not pass the tokens as command arguments and do not
+store them in the repository.
 
-The CLI discovers Lite/cloud physical stack pairs and requires explicit
-`TENKACLOUD_STACK_LAYOUT=lite` or `cloud` if both exist. New installations use `tenkacloud-cloud` names; existing
-`tenkacloud-lite` installations retain their physical names. Original Lite adoption checks tags and persistent resource IDs;
-published cloud-v1 resource/database layouts cannot be updated in place. No automatic
-migration is performed. Use a separate environment/database or the matching release.
+| Variable | Value |
+| --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID` | The account to deploy to |
+| `CLOUDFLARE_API_TOKEN` | A token that may edit Workers scripts of this account |
+| `TURSO_DATABASE_URL` | A new, empty database with one primary and no read replica |
+| `TURSO_AUTH_TOKEN` | A token that may write to this database |
 
-Original unpinned Lite installations require a one-time confirmation that no active competitions remain, after resource/schema checks and before bootstrap, source upload or deployment. Keep active competitions on their installed version until completion. After verifying that condition, confirm interactively or use `CLOUD_ARGS="--confirm-no-active-events"` for a noninteractive upgrade; generic `--yes` cannot bypass this check. A legacy catalog key alone does not prove a safe upgrade, and historical data is not migrated automatically. New and already-restored installations keep ordinary automatic `make deploy` behavior.
-
-Follow [current cloud setup and teardown](./infrastructure/README.md#current-checkouts-setup-and-teardown-boundary)
-for exact configuration, supported problems, confirmations and recovery. For a
-console-driven build, review the [cloud pipeline](./infrastructure/README.md#cloud-deployment-pipeline),
-its source settings and its privileged CodeBuild role before creating the launcher
-or starting a build. Creating the launcher alone does not deploy the application.
-
-The competition's AWS accounts use a separate [competitor bootstrap](./infrastructure/templates/README.md).
-Keep their deployment role, participant viewer role and mandatory ExternalId boundaries.
-AWS resource exercises require a registered, verified competitor account. Use a
-separate competitor account for third-party events. A self-test can explicitly
-acknowledge the hosting-account risk when creating the event or from Schedule →
-Deploy now; this does not provide account isolation. Standalone deployments
-without event membership still reject hosting-account targets. Different regions in one competitor
-account do not establish complete IAM isolation. Native Cryptography Battle needs no
-competitor account when score stealing is disabled; enabling it keeps the AWS variant.
-
-## Verify a first event
-
-Create a test event and team, prepare a supported problem, sign in to the
-participant portal, submit an answer and verify its score. The current cloud
-backend restores generic CloudFormation deployment, flag/multi-flag and scheduled
-scoring, Console/CLI access and native coordination. Docker/Compose exercises require
-local hosting. All eight current templates fit within the 51,200-byte TemplateBody limit;
-TemplateURL is not implemented. Template size alone does not establish live deployment verification.
-
-## Stop and remove resources
+### Deploy and add an organization
 
 ```bash
-make destroy ENV=development
+rust/target/release/tenkacloud cloud deploy --name my-service
+rust/target/release/tenkacloud cloud create --organization alpha
 ```
 
-Check the account, region and owned targets before confirmation. Cloud teardown
-removes platform-owned data by default. Explicitly retained DynamoDB tables and
-external Turso rows remain unless you run `make destroy-all`. Recorded exercise
-cleanup is separate: finish event Teardown before platform removal. `--drain-events`
-is unavailable in this backend. Keep installation records until
-cleanup succeeds so a failed operation can be retried safely. An ordinary local
-`make down` does not remove cloud resources.
+The first deployment creates the key of the service and says where. **Back this file up.** It
+seals the keys of the teams and derives the ExternalIds that competitors' AWS accounts trust,
+and nothing else can replace it. The second command shows the organizer key of the organization
+once.
 
-Retained data and AWS resources can continue to incur charges. Check the
-[cloud lifecycle and recovery guide](./infrastructure/README.md) before removing storage. Shared CDK
-bootstrap resources are separate from this application's lifecycle.
+The same `cloud deploy` with the same name replaces the code later and keeps the data. Finish
+running events first when the new executable carries other Battles. Name the options of the
+earlier deployment again.
 
-To read cloud help without AWS calls, append `CLOUD_ARGS="--help"` to `make deploy`
-or `make destroy`.
+| You want | Options |
+| --- | --- |
+| Domains of your own | `--admin-domain`, `--participant-domain` |
+| AWS exercises | `--aws-account`, `--aws-region`, see below |
+| Sign-in only with an identity provider | `--require-identity`; `cloud create --issuer … --client-id …` connects one to an organization |
+| Cloudflare Access in front of the service | `--access-team`, `--access-admin`, `--access-participant` |
+| Practice without an invitation | `--practice-seats`, `--practice-minutes` |
+| Exercises in Google Cloud, Azure and Sakura Cloud | `--other-clouds` |
+
+`tenkacloud help` describes every option. The [deployment
+manual](./apps/developer-portal/src/app/developers/docs/operate/deploy-paths/page.mdx)
+explains practice seats, other clouds, and how to back up, restore and move an organization.
+
+### AWS exercises
+
+The service acts through one AWS user of yours, which may do nothing but assume the roles of
+the competitors' accounts:
+
+1. Deploy the CloudFormation template that `tenkacloud cloud aws-operator` prints into an AWS
+   account of yours. Create an access key for its user `TenkaCloud-Operator`.
+2. Set `TENKACLOUD_AWS_ACCESS_KEY_ID` and `TENKACLOUD_AWS_SECRET_ACCESS_KEY`, and run
+   `cloud deploy` with `--aws-account` and `--aws-region`.
+3. Organizers register each competitor account. Its owner deploys the
+   [competitor bootstrap](./infrastructure/templates/README.md) with the displayed operator
+   account, role name and ExternalId. Verify the account before you select it for a team.
+
+Use a separate competitor account for events with third-party participants. Teams that share an
+account see and open only their own stack, but IAM and the quotas of the account are shared;
+different regions do not change that. The Cryptography Battle needs no competitor account when
+score stealing is disabled.
+
+### Verify a first event
+
+Create a test event and team, prepare a supported problem, sign in to the participant portal,
+submit an answer and verify its score. Then run the event's Teardown and check in the
+competitor's account that the stack is gone.
+
+### Remove the service
+
+Finish the events and their Teardown first, because the service can no longer delete a stack
+after it is gone.
+
+```bash
+rust/target/release/tenkacloud cloud remove --name my-service --yes
+```
+
+This takes the Workers out of the account. The database and the key file stay until you delete
+them. The bootstrap roles in the competitors' accounts belong to their owners, who delete them.
+Retained data and resources can continue to incur charges.
+
+## Previous AWS hosting
+
+Earlier versions could host on AWS Lambda with `make deploy`. This repository no longer contains
+that hosting. An existing installation keeps running, and **nothing is migrated**: its events,
+teams and scores stay there.
+
+1. Finish every event in the installation, and keep the results that you need.
+2. Run the Teardown of each event. Check that no exercise stack is left in the competitors'
+   accounts.
+3. Remove the platform with the version that you deployed. If you do not know it, use the last
+   version that contained the hosting. Work in a separate clone, so that your checkout and its
+   local events stay as they are:
+
+   ```bash
+   git clone https://github.com/susumutomita/TenkaCloud.git tenkacloud-previous
+   ```
+
+   ```bash
+   cd tenkacloud-previous
+   ```
+
+   ```bash
+   git switch --detach "$(git log -1 --diff-filter=D --format=%H -- infrastructure/README.md)^"
+   ```
+
+4. Run `make install` in that clone. Copy your `infrastructure/environments/<environment>/.env`
+   into it, select the AWS profile of the installation, and follow the teardown section of the
+   `infrastructure/README.md` there. `make destroy ENV=<environment>` shows the account, region
+   and owned targets before it deletes them.
+
+`make destroy` leaves an external Turso database; `make destroy-all` also deletes the rows that
+the installation owns. The bucket of source archives, the shared `CDKToolkit` and the roles that
+competitors created stay in both cases. Delete them yourself after you have checked that nothing
+else uses them.

@@ -3,11 +3,7 @@
   "version": "1.11.0",
   "description": "",
   "private": true,
-  "bin": {
-    "tenkacloud": "scripts/tenkacloud.ts"
-  },
   "workspaces": [
-    "infrastructure",
     "apps/*",
     "packages/*"
   ],
@@ -17,13 +13,12 @@
   },
   "scripts": {
     "test:host": "bun test ./scripts/host-build/*.test.ts",
-    "tenkacloud": "bun run scripts/tenkacloud.ts",
     "onboarding:verify-custom-challenge": "bun run scripts/onboarding/verify-custom-challenge.ts",
     "build": "bun run scripts/workspace/run-workspaces.ts build && bun run build:host",
     "build:pages": "bun run catalog download \"${CATALOG_SOURCES:-catalog-sources.json}\" && bun run catalog prepare && bun run generate:landing-locales && bun run generate:landing-docs && bash scripts/landing/stamp-pages-assets.sh && bun run --filter @TenkaCloud/participant-portal build:pages && mkdir -p landing/portal-demo && cp -r apps/participant-portal/dist/. landing/portal-demo/ && bun run scripts/ops/participant-portal-runtime-config.ts --cloud-mode mock --event-title 'TenkaCloud Battle Demo' --out landing/portal-demo/runtime-config.json && bun run --filter @TenkaCloud/application-admin-console build:pages && mkdir -p landing/admin-demo && cp -r apps/application-admin-console/dist/. landing/admin-demo/",
     "typecheck": "bun run typecheck:scripts && bun run scripts/workspace/run-workspaces.ts typecheck",
     "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
-    "test:scripts": "bun run release:check && bun run scripts/landing/generate-landing-locales.ts --check && bun run scripts/landing/generate-landing-docs.ts --check && bun test ./scripts/landing/*.test.ts ./scripts/workspace/*.test.ts ./scripts/release/*.test.ts ./scripts/quality/*.test.ts ./scripts/ops/*.test.ts ./scripts/tests/*.test.ts ./scripts/cloud-hosting/*.test.ts ./scripts/security/*.test.ts",
+    "test:scripts": "bun run release:check && bun run scripts/landing/generate-landing-locales.ts --check && bun run scripts/landing/generate-landing-docs.ts --check && bun test ./scripts/landing/*.test.ts ./scripts/workspace/*.test.ts ./scripts/release/*.test.ts ./scripts/quality/*.test.ts ./scripts/ops/*.test.ts ./scripts/tests/*.test.ts ./scripts/security/*.test.ts",
     "test:rust": "cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked && cargo test --workspace --locked",
     "test:keep-it-cold": "node --test examples/keep-it-cold/*.test.mjs examples/keep-it-cold/practice/*.test.mjs",
     "test:root": "bun run test:scripts && bun run test:authoring && bun run test:host && bun run test:keep-it-cold",
@@ -47,7 +42,6 @@
     "fix:format": "biome check --write",
     "prepare": "husky",
     "build:host": "bun run scripts/host-build/build-main.ts",
-    "pack": "bun run scripts/problem-pack/main.ts",
     "catalog": "bun run scripts/problem-pack/downloaded-catalog-main.ts",
     "test:authoring": "bun test ./scripts/problem-pack/test ./scripts/onboarding/verify-custom-challenge.test.ts",
     "release:check": "bun run scripts/release/host-candidate.ts --check",
@@ -66,7 +60,6 @@
   "author": "Susumu Tomita (https://susumutomita.netlify.app/)",
   "license": "Apache-2.0",
   "dependencies": {
-    "@aws-sdk/client-ssm": "3.1193.0",
     "@tenkacloud/coordination-plugin-sdk": "workspace:*",
     "esbuild": "0.28.2",
     "swagger-ui-dist": "5.34.1",
@@ -75,7 +68,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
-    "@modelcontextprotocol/client": "2.4.0",
     "@textlint-ja/textlint-rule-preset-ai-writing": "^1.7.0",
     "@types/bun": "^1.4.4",
     "@typescript/native": "catalog:",
@@ -103,19 +95,14 @@
   },
   "overrides": {
     "@cloudscape-design/component-toolkit": "1.0.0-beta.171",
-    "@hono/node-server": "2.0.12",
     "@vitest/coverage-istanbul": "5.0.5",
     "@vitest/coverage-v8": "5.0.5",
-    "body-parser": "2.3.0",
     "dompurify": "3.4.17",
     "esbuild": "$esbuild",
     "fast-uri": "4.1.1",
-    "hono": "4.13.16",
-    "ip-address": "10.7.4",
     "linkify-it": "6.1.0",
     "markdown-it": "14.2.0",
     "postcss": "8.5.25",
-    "qs": "6.16.1",
     "sharp": "0.35.5",
     "undici": "8.12.2",
     "vite": "7.3.5",

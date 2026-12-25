@@ -23,9 +23,9 @@ TenkaCloud は、GameDay 型のチーム戦や CTF 型のフラグ問題のよ�
 </td>
 <td width="50%" align="center" valign="top">
 
-**B. AWS で大会を開く** <sub>(AWS アカウント・利用料金あり)</sub>
+**B. クラウドで大会を開く** <sub>(Cloudflare アカウント・利用料金あり)</sub>
 
-[**AWS にデプロイする →**](#aws-にデプロイする)
+[**クラウドで開催する →**](#クラウドで開催する)
 
 </td>
 </tr>
@@ -57,9 +57,9 @@ TenkaCloud は、GameDay 型のチーム戦や CTF 型のフラグ問題のよ�
 
 ## 概要
 
-- **何か:** 自分たちのハンズオン型クラウド研修や競技会を開くための OSS。PC 1 台の勉強会から AWS 上で開く大会まで対応する。
+- **何か:** 自分たちのハンズオン型クラウド研修や競技会を開くための OSS。PC 1 台の勉強会からクラウドで開く大会まで対応する。
 - **誰向けか:** 社内のクラウド研修、勉強会、コミュニティイベントの開催者。参加者は開催者から受け取るポータル URL とチームキーだけで参加できる。
-- **どこで動くか:** PC 1 台のローカル（SQLite、コンテナ演習には Docker、AWS アカウント不要）、または AWS（Lambda、Cognito、Turso または DynamoDB）。基盤そのものを置ける場所はローカルと AWS だけである。
+- **どこで動くか:** PC 1 台のローカル（SQLite、コンテナ演習には Docker、AWS アカウント不要）、または複数の組織で使う共有サービス（Cloudflare Workers と、Turso などの libSQL データベース）。どちらも同じ Rust のコードで動く。
 - **演習が使うクラウド:** AWS（CloudFormation）。チームごとに競技者アカウントを分ける。Google Cloud（Infrastructure Manager）・Azure（Bicep）・さくらのクラウド（AppRun）と、複数クラウドにまたがる問題は開発中で、大会での動作は確認できていない。[runtime の実行状況](./apps/developer-portal/src/app/developers/docs/reference/runtime-matrix/page.ja.mdx)を参照。
 - **採点方法:** フラグ、複数フラグ、定期チェック。組み込みの Cryptography Battle のようなリアルタイムのバトルもある。
 - **問題の入手先:** [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) のカタログ、または自分の非公開 Problem Pack。
@@ -139,46 +139,35 @@ bun --version # mise.toml の指定版を確認
 
 設定した port は従来どおり 5174 と 5175 です。Codespaces 内の `make local` は端末名・転送ドメインを検証し、各 port の完全一致 HTTPS origin を選びます。明示した public origin は優先します。native public mode を使うため両 listener はコンテナーのインタフェースに待ち受け、Docker/Compose 問題は除外し、起動ログにはキーを出しません。主催者 port 5174 は Private のままにし、キーが必要なら同じデータディレクトリを指定した `make local-reset` を非共有の対話ターミナルで実行します（古い主催者セッションを失効させます）。port の公開設定と proxy の信頼は自動変更しません。[Codespaces 手順](https://tenkacloud.com/docs/getting-started/#codespaces-native)も参照してください。origin・認証のローカル回帰は確認しましたが、実 Codespaces の proxy・browser・リモート競技は未検証です。動画は以前の構成の紹介です。
 
-### AWS にデプロイする
+### クラウドで開催する
 
-クラウド開催は Lambda・Cognito と選択した Turso / DynamoDB で、汎用 CloudFormation 配置、flag / multi-flag・定期採点、参加者の Console / CLI アクセス、Cryptography Battle などの組み込み coordination を実行します。Docker / Compose 問題はローカルで実行します。この checkout は**統合検証中の候補版**です。実 AWS での大会全体のリハーサルと、Battle の一斉アクセス性能には検証が残っています。環境ファイルの `CDK_PARAM_CONTROL_DATA_BACKEND` で `turso` または `dynamodb` を選択します。Turso には DB URL と既存の SSM トークンパラメーターが必要です。[DB 設定](./infrastructure/README.md#database-selection)を参照してください。
+`make tenkacloud` で作る実行ファイルは、大会を Cloudflare Workers に配置できます。組織の数に上限はなく、データは Turso などの libSQL データベース 1 つに保存します。規則、画面、HTTP の契約はローカルの host と同じです。AWS の問題と Cryptography Battle を開催できます。Docker / Compose 問題はローカルだけで開催します。
 
-新規環境の stack 名は `tenkacloud-cloud` 系とし、既存の `tenkacloud-lite` 系 stack は名前を維持します。CLI が Lite / cloud の既存環境を検出します。両方ある場合は `TENKACLOUD_STACK_LAYOUT=lite` または `cloud` を明示します。公開 cloud-v1 の DB・resource 構成は自動移行しません。両 DB とも 99 チーム、SQL coordination は 4 MiB 上限です。現行の 8 template はすべて `TemplateBody` の 51,200 bytes 以内です。実 AWS での配置確認は別途必要です。[既存環境のstack名と制限](./infrastructure/README.md#existing-installations-and-resource-identity)を確認してください。
+これは**プレビュー**です。確認したのは Cloudflare のローカル実行環境とローカルのデータベースまでです。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでは未検証です。参加者を招く前に、大会の作成から撤収までを一度リハーサルしてください。
 
-AWS CLI のプロファイル、アカウント、リージョン、開催者のメールアドレスを用意します。`make env-init` で公開設定を入力すると、選択した `infrastructure/environments/<ENV>/.env` を所有者だけが読める権限で作成します。既存ファイルは保持するため、設定を変更する場合は編集してください。
+環境変数 `CLOUDFLARE_ACCOUNT_ID` と `CLOUDFLARE_API_TOKEN` に配置先のアカウントを、`TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` に新しい空のデータベースを設定します。値はコマンドの引数ではなく、環境変数で渡してください。
 
 ```bash
-aws sts get-caller-identity
-make env-init ENV=development
-make deploy ENV=development
+make catalog-download
+make tenkacloud
+rust/target/release/tenkacloud cloud deploy --name my-service
+rust/target/release/tenkacloud cloud create --organization alpha
 ```
 
-Turso を使う場合は、`env-init` の後に `make turso-live ENV=development` を実行します。対話ウィザードで CLI・ログイン・DB・SSM トークンを設定し、配置前に確認します。`make turso-live-guide` は手順を表示し、`make turso-token-rotate ENV=development` はトークンを表示せずに再発行します。[初回設定とローテーション](./infrastructure/README.md#first-run-setup-and-turso-credential-rotation)を参照してください。
+最初の配置でサービスの鍵を作り、その場所を表示します。**このファイルを必ずバックアップしてください。** チームのキーを暗号化し、競技者の AWS アカウントが信頼する ExternalId の元になる鍵です。同じ名前で同じコマンドを実行すると、コードだけを入れ替えてデータを保ちます。
 
-`make deploy` は標準の `CDKToolkit` を検証して再利用し、存在しない場合だけ固定版の公式 CDK bootstrap で作成します。続けて `--require-approval never` で配置します。新規環境と復旧済み環境では CI でも追加のフラグや承認入力は不要です。catalog pin のない旧 Lite の初回更新は、大会が進行中でないことの明示確認が必要です。コマンドは配置先・権限・費用の注意事項を表示します。[bootstrap と呼び出し元の権限](./infrastructure/BOOTSTRAP-IAM.md)を確認してください。標準の CloudFormation 実行 role はデフォルトで `AdministratorAccess` を使います。アプリケーションの実行 role には付与しません。配置時には CodeBuild 用の非公開 source ZIP を毎回別 key に upload し、正確な S3 version を保存します。source bucket は基盤の destroy 後も残り、別途確認して清掃するまで保存料金が発生します。保存した大会・配置は catalog 更新後も元の snapshot を使います。[catalog の固定と旧データの回復](./infrastructure/README.md#update-the-problem-catalog)を参照してください。
+AWS の問題には `--aws-account` と `--aws-region` の指定と、チームごとに検証済みの[競技者アカウント](./infrastructure/templates/README.md)が必要です。サービスが使う AWS ユーザーは 1 つで、競技者アカウントのロールを引き受ける権限だけを持ちます。このユーザーを作るテンプレートは `tenkacloud cloud aws-operator` が出力します。第三者が参加する大会では、別々の競技者アカウントを使ってください。Cryptography Battle は、得点を奪う機能を無効にすれば AWS アカウントを使いません。
 
-AWS コンソールから配置する場合は、[クラウド pipeline](./infrastructure/README.md#cloud-deployment-pipeline)のソース設定と、CodeBuild role の配置権限を確認します。launcher の作成と build の開始は別の操作です。build の開始権限は、配置先を管理できる担当者に限定してください。
+IdP によるサインイン、招待なしの練習枠、AWS 以外のクラウド、バックアップ、撤収は[配置ガイド](./DEPLOYMENT_GUIDE.md)を参照してください。
 
-参加者を招く前に、テスト用の大会とチームで問題を開き、解答を送信して得点まで確認します。
-
-**大会が終わったら:** `make destroy ENV=development` でアカウント・リージョン・所有する対象を確認し、基盤とデフォルトの所有データを削除します。問題環境は基盤を削除する前に大会の Teardown 操作で撤収します。DynamoDB テーブルはデフォルトで削除し、明示的に retain を設定した場合だけ保持します。通常の destroy は外部 Turso の行を残します。`make destroy-all` はその行のリセットと、スタックが所有していた保持データの削除を明示的に実行します。残したストレージや AWS リソースには料金が発生する場合があります。現行の処理と復旧手順は[配置と撤収](./infrastructure/README.md#current-checkouts-setup-and-teardown-boundary)を参照してください。
-
-destroy は承認後、CloudFormation の所有情報を検証した S3 バケットのうち、配置済みの削除ポリシーが `Delete` のものだけを空にします。オブジェクトのバージョンと削除マーカーも削除してから、スタックを撤収します。通常の destroy は `Retain` ポリシーのバケットと内容を残します。明示した `destroy-all` は保持対象の内容も空にしますが、`Retain` ポリシーのバケット本体は残ります。呼び出し元には、CloudFormation の実行権限とは別に[直接 S3 を清掃する権限](./infrastructure/BOOTSTRAP-IAM.md#direct-deployment-and-cleanup-permissions)が必要です。
-
-AWS 資源を使う問題には検証済みの競技者アカウントが必要です。自分で行う自己検証では、イベント作成とキー発行の前にリスクを明示的に確認すると、開催用アカウントを選択できます。作成済みイベントも「スケジュール」の配置操作で確認でき、作り直す必要はありません。問題用・参加者用ロールが開催基盤の設定やデータへ到達する可能性があり、別リージョンでも隔離されません。第三者が参加する本格開催には別アカウントを推奨します。同じ競技者アカウントの別 region に複数チームを配置できますが、global IAM は共有され、問題ごとの権限確認が必要です。Cryptography Battle は得点を奪う機能を無効にした native 版なら競技者アカウント不要で、有効にすると AWS 版を維持します。
-
-catalog pin のない旧 Lite 環境は、resource / schema の検査後、bootstrap・source upload・配置の前に、進行中の大会がないことを初回だけ明示確認します。開催中の大会は完了まで配置済みの版で継続してください。大会が残っていないことを運用者が確認してから対話で承認し、非対話の更新には `CLOUD_ARGS="--confirm-no-active-events"` を使います。通常の `--yes` ではこの確認を省略できません。legacy catalog key だけでは安全な更新を証明できず、過去のデータも自動移行しません。新規環境と復旧済み環境は通常の `make deploy` で自動配置します。
-
-Turso の大会データだけを初期化する場合は、`make turso-clear ENV=development` を使います。選択した環境の `CDK_PARAM_TURSO_DATABASE_URL` に接続します。プロセスから継承した `TURSO_AUTH_TOKEN` が空でなければ直接接続し、未設定または空白だけなら設定済みの SSM SecureString から既存のトークンを取得します。直接接続では AWS アカウント・リージョン・プロファイルは不要で、AWS スタックの削除後も実行できます。直接接続用のトークンはプロセス環境から渡し、`.env`・コマンド引数・ログには含めないでください。`.env` のトークンは無視します。`--credentials direct` または `--credentials ssm` の明示指定を優先し、認証失敗後に別の認証元で再試行することはありません。`CLOUD_ARGS="--plan"` で対象と大会データのテーブルを読み取り確認し、削除には対話での承認か `CLOUD_ARGS="--yes"` が必要です。アカウント・SAML 設定、feature flag、管理者監査ログ、スキーマ・migration・無関係なテーブルを保持します。先に書き込みを停止し、問題環境の Teardown を完了してください。AWS や Docker のリソースは削除しません。SSM から取得する場合は、対応する `ACCOUNT_ID`・`AWS_REGION` と `CDK_PARAM_TURSO_AUTH_TOKEN_PARAMETER_NAME` の設定、および対象パラメータ ARN の `ssm:GetParameter` 権限が必要です。カスタマーマネージド KMS キーを使う場合は、そのキーの `kms:Decrypt` 権限も必要です。`make turso-reset` は、大会データに加えてアカウント・IdP・接続・feature flag・管理者監査ログなど、対象の既知テーブル内の管理データをすべて消去します。スキーマ・migration・無関係なテーブルと設定ファイルは保持します。SSM パラメータと Turso データベース自体も保持します。reset は SSM でトークンを取得するほか、有効な AWS 認証情報で STS にアカウントを確認します。この `GetCallerIdentity` に明示的な IAM 権限の付与は不要です。[単独初期化の詳細](./infrastructure/README.md#standalone-turso-data-reset)を参照してください。
-
-AWS に接続せずヘルプを見るには、`make deploy CLOUD_ARGS="--help"` または `make destroy CLOUD_ARGS="--help"` を使います。
+**以前 `make deploy` で開催していた場合:** AWS Lambda による開催は、このリポジトリから削除しました。配置済みの環境は動き続けますが、データは移行しません。開催中の大会をそこで終えてから、[配置したときの版で撤収](./DEPLOYMENT_GUIDE.md#previous-aws-hosting)してください。
 
 ## 運用費用
 
 | 開催方法 | 確認する費用・容量 |
 | --- | --- |
 | ローカル | 手元の PC・ディスク・Docker の容量。Cryptography Battle はホストのプロセスと SQLite で動作 |
-| AWS | 基盤サービス・AWS Secrets Manager のシークレット 1 件・選択した DB・問題のリソース・保持データ。コンソール pipeline は CodeBuild も使用 |
+| クラウド | Cloudflare Workers・データベース・各チームの AWS アカウントに作る問題のリソース。[測定した使用量と見積り](./docs/architecture/rust-migration-ledger.md#費用の見積り) |
 
 利用料金がゼロになることは保証しません。
 
@@ -186,9 +175,9 @@ AWS に接続せずヘルプを見るには、`make deploy CLOUD_ARGS="--help"` 
 
 問題の正本は [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) です。カタログへの追加には、そのリポジトリの作問・検証手順を使います。作問のためにプラットフォームを fork する必要はありません。
 
-`catalog-sources.json` にリポジトリ URL とブランチ（`url` と `ref`）を指定します。標準は TenkaCloudChallenge の `main` ブランチです。`make local` と `make deploy` はビルド前に指定ブランチを取得します。別の設定を使うときは、どちらのコマンドにも `CATALOG_SOURCES=my-catalogs.json` を指定できます。
+`catalog-sources.json` にリポジトリ URL とブランチ（`url` と `ref`）を指定します。標準は TenkaCloudChallenge の `main` ブランチです。`make local` はビルド前に指定ブランチを取得します。`make tenkacloud` の前には `make catalog-download` で取得します。別の設定を使うときは、どちらのコマンドにも `CATALOG_SOURCES=my-catalogs.json` を指定できます。
 
-起動・デプロイのたびに設定ブランチを解決します。取得に失敗した場合は原因を表示して停止し、古いキャッシュで続行しません。`--no-build` でも取得し、画面の再ビルドが必要なら起動を拒否します。稼働中の host へ反映するには再起動または再デプロイが必要です。手動のビルド準備には `make catalog-download catalog-prepare` を使えます。
+取得のたびに設定ブランチを解決します。取得に失敗した場合は原因を表示して停止し、古いキャッシュで続行しません。`--no-build` でも取得し、画面の再ビルドが必要なら起動を拒否します。稼働中の host へ反映するには再起動が、共有サービスへ反映するには次の `tenkacloud cloud deploy` が必要です。手動のビルド準備には `make catalog-download catalog-prepare` を使えます。
 
 解決済み commit と内容の digest は `.tenkacloud/catalog-store/selected.json` に記録します。取得するのは設定した取得元だけで、旧カタログは再取得しません。保存済み大会の問題定義・進捗・画面には既存のローカル snapshot を使い、新規大会の問題としては表示しません。環境を移す場合も必要な資材を保持してください。失われた旧版を自動復元する機能はありません。
 
@@ -208,11 +197,11 @@ checkout では、`make local-build` のあとに `ARGS="./my-pack"` を付け�
 
 **CTF の基盤ですか?** CTF 型のフラグ問題に加え、実際の AWS リソースをデプロイする演習、Docker 演習、リアルタイムのバトルも開けます。CTFd を使っている場合は、[CTFd プラグイン](./integrations/ctfd/README.md)から TenkaCloud の Docker 演習を起動できます。
 
-**GameDay のような大会を自分で開けますか?** はい。開催者が問題を選び、チームを作り、ローカルまたは AWS で好きな日程に開催できます。
+**GameDay のような大会を自分で開けますか?** はい。開催者が問題を選び、チームを作り、ローカルまたはクラウドで好きな日程に開催できます。
 
-**AWS アカウントは必要ですか?** ローカル開催と組み込みの Cryptography Battle には不要です。AWS での開催と AWS リソースを使う演習には必要で、外部の参加者がいる大会では別の競技者アカウントも必要です。
+**AWS アカウントは必要ですか?** ローカル開催と組み込みの Cryptography Battle には不要です。AWS リソースを使う演習には必要で、外部の参加者を招く場合は競技者アカウントを分けてください。クラウドでの開催には、代わりに Cloudflare アカウントとデータベースが必要です。
 
-**対応しているクラウドは?** 基盤はローカルか AWS に置けます。クラウドの演習は AWS で動きます。Google Cloud・Azure・さくらのクラウドと、複数クラウドにまたがる演習は開発中で、大会での動作はまだ確認できていません。
+**対応しているクラウドは?** 基盤はローカルか Cloudflare Workers に置けます。クラウドの演習は AWS で動きます。Google Cloud・Azure・さくらのクラウドと、複数クラウドにまたがる演習は開発中で、大会での動作はまだ確認できていません。
 
 **無料ですか?** ソフトウェアは Apache-2.0 です。クラウドの利用料は開催者の負担です。[運用費用](#運用費用)を参照してください。
 
@@ -221,11 +210,11 @@ checkout では、`make local-build` のあとに `ARGS="./my-pack"` を付け�
 | やりたいこと | 参照先 |
 | --- | --- |
 | 大会を開く | [計画と運用](./apps/developer-portal/src/app/developers/docs/operate/run-an-event/page.ja.mdx) |
-| AWS 基盤の配置・撤収 | [配置ガイド](./DEPLOYMENT_GUIDE.md) |
+| クラウドでの開催と撤収 | [配置ガイド](./DEPLOYMENT_GUIDE.md) |
 | 主催者用 Terraform CLI を試す | [Terraform 演習の実行基盤（実験段階、host・採点は未接続）](./docs/terraform-exercises.md) |
 | 競技者アカウントの準備 | [アカウント導入手順](./infrastructure/templates/README.md) |
 | LLM に作業を依頼する | [LLM の入口](./landing/llms.txt) · [タスク別ガイドとコードマップ](./landing/llms-full.txt) |
-| 設計を理解する | [アーキテクチャ](./docs/architecture/README.md) · [編集可能な AWS 構成図](./docs/architecture/diagrams/system-architecture.drawio) |
+| 設計を理解する | [アーキテクチャ](./docs/architecture/README.md) |
 | 質問する | [GitHub Discussions](https://github.com/susumutomita/TenkaCloud/discussions) (公開) |
 
 ## 開発

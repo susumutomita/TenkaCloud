@@ -55,7 +55,7 @@ On a machine without a checkout, give the same configuration to the executable. 
 tenkacloud start --catalog ./config/my-catalogs.json
 ```
 
-`CATALOG_SOURCES=./config/my-catalogs.json make deploy ENV=development` uses the same snapshot preparation and then performs a real deployment. Review the target, permissions and costs separately before running it. These commands do not change the selection of an already running host; coordinate any restart with the organizer.
+For the shared service, `tenkacloud cloud deploy --catalog ./config/my-catalogs.json` offers the problems of the same configuration. Review the target and the costs before you run it. These commands do not change the selection of an already running host; coordinate any restart with the organizer.
 
 <h2 id="metadata-and-snapshots">Metadata and immutable snapshots</h2>
 
@@ -74,7 +74,7 @@ Use a dedicated problem directory. Copying excludes dot files/directories, `node
 3. In a separate verification checkout, run the `make catalog-download` and `make catalog-prepare` commands above. Check metadata, runtime support and acquisition errors before agreeing an adoption window with the organizer. Successful acquisition does not prove the new problem starts or scores correctly.
 4. For Local, preserve the same private data directory, run `make down`, then `make local` with the same `CATALOG_SOURCES` and required `LOCAL_ARGS`. For a custom `--data`, also stop with `make down LOCAL_ARGS="--data <same-directory>"`. Keep the build enabled to incorporate the change. Create a new event, select the problem, and check startup, answers, scoring and teardown. Saved events retain their original snapshots and scores after restart; they do not migrate to the new problem automatically.
 
-Cloud requires a separate `make deploy` after selection. It changes real AWS resources: review the target, permissions and costs and follow the normal deployment procedure. Do not rewrite existing event pins or reset all data to replace a problem. See [`downloaded-catalog.ts`](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/problem-pack/downloaded-catalog.ts) for acquisition/retention and [`catalogs.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/catalogs.rs) for old/new event separation. For remote participation, also check [Tailscale prerequisites and connectivity](/developers/docs/getting-started/#tailscale-first-connection) and [binding/URL updates after an IP change](/developers/docs/getting-started/#changed-host-ip). That Tailscale section requires client and local `tailscaled` 1.104.4 or newer, with SSH forwarding disabled on the event host.
+For cloud hosting, run `tenkacloud cloud deploy` again after the selection. It changes the real service: review the target and the costs first. Do not rewrite existing event pins or reset all data to replace a problem. See [`downloaded-catalog.ts`](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/problem-pack/downloaded-catalog.ts) for acquisition/retention and [`catalogs.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/catalogs.rs) for old/new event separation. For remote participation, also check [Tailscale prerequisites and connectivity](/developers/docs/getting-started/#tailscale-first-connection) and [binding/URL updates after an IP change](/developers/docs/getting-started/#changed-host-ip). That Tailscale section requires client and local `tailscaled` 1.104.4 or newer, with SSH forwarding disabled on the event host.
 
 <h2 id="review-portal-code">Review portal code before hosting</h2>
 
@@ -91,7 +91,7 @@ The two build paths differ. Local hosting bundles portal code only for the Battl
 
 <h2 id="runtime-boundary">Execution boundaries and pack validation</h2>
 
-Catalog acceptance does not enable every runtime. Local native execution retains its reviewed problem allowlist; remote Docker exercises require supported Linux isolation. CloudFormation problems require Cloud hosting and retain their existing reviewed support boundary. Cloud excludes Docker/Compose. Validate participant solving, scoring and teardown for each supported problem before an event; metadata discovery alone proves none of those runtime outcomes.
+Catalog acceptance does not enable every runtime. Local native execution retains its reviewed problem allowlist; remote Docker exercises require supported Linux isolation. CloudFormation problems run on the TenkaCloud Simulator locally and in real AWS accounts on the shared service; both retain their existing reviewed support boundary. Cloud excludes Docker/Compose. Validate participant solving, scoring and teardown for each supported problem before an event; metadata discovery alone proves none of those runtime outcomes.
 
 `tenkacloud pack validate ./my-pack` validates an SDK pack. Then select that directory through `sources`. See the [first pack tutorial](/developers/docs/tutorials/first-pack/).
 
@@ -100,7 +100,7 @@ Catalog acceptance does not enable every runtime. Local native execution retains
 With the repository's pinned tools and installed dependencies, run:
 
 ```sh
-bun test scripts/problem-pack/test/local-catalog.test.ts scripts/problem-pack/test/downloaded-catalog.test.ts scripts/problem-pack/test/discover-problems-catalog.test.ts
+bun test scripts/problem-pack/test/local-catalog.test.ts scripts/problem-pack/test/downloaded-catalog.test.ts
 bun run generate:landing-docs
 bun run scripts/landing/generate-landing-docs.ts --check
 ```

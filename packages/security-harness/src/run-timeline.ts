@@ -10,8 +10,7 @@
  * value for every call (as fixed-clock tests do) still produces a total, stable order.
  *
  * "現行 attackProbes projection と共存する" (Issue #3036 / #2422): this module does not read,
- * write, or depend on `AttackProbeStatus` / `scoring.attackProbes`
- * (`infrastructure/lib/problem-deploy/handlers/shared/attack-probe-status.ts`) in any way. A
+ * write, or depend on `AttackProbeStatus` / `scoring.attackProbes` in any way. A
  * Battle problem with no `SecurityHarnessDefinition` keeps using attack probes exactly as before;
  * a problem that adopts this harness gets an ADDITIONAL, independent timeline. Nothing here
  * replaces `AttackProbeStatus`'s wire shape or its non-spoiler invariant — it is the same

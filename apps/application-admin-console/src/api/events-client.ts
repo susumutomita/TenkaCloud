@@ -163,8 +163,7 @@ export interface ProgressionGateTeamOverride {
 /**
  * Issue #2283: Event 1 件の Progression Gate 設定 (= `PUT /events/:eventId/progression-gate` body)。
  * wire shape の source of truth は
- * infrastructure/lib/problem-deploy/handlers/shared/progression-gate.ts の
- * `ProgressionGateConfigSchema` (自己参照 / 重複 target は backend が reject する)。
+ * rust/crates/core/src/progression.rs の `GateConfig` (自己参照 / 重複 target は host が拒否する)。
  */
 export interface ProgressionGateConfig {
   /** Gate になる challenge の problemId (Event の問題セットに含まれること)。 */

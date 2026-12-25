@@ -11,10 +11,7 @@ import type {
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string;
 
 /**
- * Issue #2283: per-tenant runtime flag key。backend
- * (infrastructure/lib/problem-deploy/handlers/shared/progression-gate.ts の
- * `CHALLENGE_PREREQUISITE_GATE_FLAG`) と同じ文字列。 apps は infrastructure を import
- * できないためここに鏡像を持つ。
+ * Issue #2283: 組織ごとの機能フラグの key。host が返す key と同じ文字列。
  */
 export const GATE_FLAG = "challengePrerequisiteGate";
 

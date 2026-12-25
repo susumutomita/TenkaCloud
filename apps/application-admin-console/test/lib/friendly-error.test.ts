@@ -78,21 +78,6 @@ describe("toFriendlyError", () => {
     expect(fe.title).toMatch(/自分自身は削除/);
   });
 
-  // Issue #950: audit table 未配線
-  it("should expand audit_log_unconfigured into a friendly title (= #950)", () => {
-    const err = new ApiError(503, '{"error":"audit_log_unconfigured"}');
-    const fe = toFriendlyError(err);
-    expect(fe.title).toMatch(/監査ログ.*未配線/);
-    expect(fe.possibleCauses?.length).toBeGreaterThan(0);
-  });
-
-  // Issue #949: ControlPlane UserPool 未配線
-  it("should expand control_plane_user_pool_unconfigured into a friendly title (= #949)", () => {
-    const err = new ApiError(503, '{"error":"control_plane_user_pool_unconfigured"}');
-    const fe = toFriendlyError(err);
-    expect(fe.title).toMatch(/ControlPlane UserPool.*未配線/);
-  });
-
   it("should expand missing_tenant_claim into a friendly title", () => {
     const err = new ApiError(401, '{"error":"missing_tenant_claim"}');
     const fe = toFriendlyError(err);

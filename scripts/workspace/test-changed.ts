@@ -6,7 +6,7 @@
  * A changed path first routes to the unit that owns it (`PATH_ROUTES`): every test, no test, a
  * root suite, or a workspace. The selection then grows through references: every tracked source
  * file is scanned for imports and for string paths to repository files (`"../release/x.json"`,
- * `resolve(dir, "scripts", "lib", "names.sh")`), and the owner of each file that references a
+ * `resolve(dir, "scripts", "lib", "battles-common.sh")`), and the owner of each file that references a
  * changed file, directly or through other files, runs too. Changed workspaces also reach the
  * workspaces that declare them as `workspace:*` dependencies.
  *
@@ -79,7 +79,7 @@ const LINE_COMMENT = /^[ \t]*(?:\/\/.*|\/\*[\s\S]*?\*\/)/gmu;
  * the practice release stage the exercise by directory, and the executable embeds the rest.
  */
 const ALSO_READ_BY: readonly (readonly [RegExp, RootSuite])[] = [
-  [/^(?:infrastructure|(?:apps|packages)\/[^/]+)\/package\.json$/u, "scripts"],
+  [/^(?:apps|packages)\/[^/]+\/package\.json$/u, "scripts"],
   [/^apps\/developer-portal\/(?:src\/app\/developers\/docs|public\/docs)\//u, "scripts"],
   [/^examples\/keep-it-cold\//u, "scripts"],
   [
