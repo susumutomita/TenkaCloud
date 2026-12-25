@@ -5,12 +5,14 @@
 
 mod parse;
 mod stringify;
+mod template;
 
 use std::cell::{Ref, RefCell};
 use std::rc::Rc;
 
 pub use parse::{Document, Node, NodeId, NodeKind, Style, parse};
 pub use stringify::{stringify, stringify_without_aliases};
+pub use template::section_keys;
 
 /// A parsed value. Collections keep their identity: YAML aliases share one collection, which is
 /// what decides where `stringify` writes anchors.

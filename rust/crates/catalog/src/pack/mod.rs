@@ -1,10 +1,12 @@
 //! The offline contract of an SDK problem pack (`tenkacloud-pack.json`).
 
+mod harness;
 mod manifest;
 mod runtime;
 mod scaffold;
 mod sections;
 mod semver;
+mod tutorial;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -16,9 +18,11 @@ use tenkacloud_core::fail;
 
 use crate::json;
 use crate::problems::directory_names;
+pub use harness::{Tested, test_pack};
 use manifest::Manifest;
 pub use runtime::{Target as RuntimeTarget, targets as runtime_targets};
-pub use scaffold::{RUNTIMES, create_pack};
+pub use scaffold::{RUNTIMES, create_example, create_pack};
+pub use tutorial::verify_tutorial;
 
 pub(crate) const MANIFEST_NAME: &str = "tenkacloud-pack.json";
 /// The platform version packs declare compatibility with.
@@ -58,6 +62,15 @@ pub struct Inspection {
     pub findings: Vec<Finding>,
     pub problem_ids: Vec<String>,
     manifest: Option<Manifest>,
+    problems: Vec<Problem>,
+}
+
+impl Inspection {
+    /// The ID and the version of the pack, unless its manifest is invalid.
+    pub fn edition(&self) -> Option<(&str, &str)> {
+        let manifest = self.manifest.as_ref()?;
+        Some((&manifest.id, &manifest.version))
+    }
 }
 
 /// Reads the manifest, the metadata and the names of the artifacts, and runs nothing.
@@ -130,6 +143,7 @@ impl Inspection {
                 for problem in &problems {
                     problem.check(directory, &manifest, self);
                 }
+                self.problems = problems;
             }
         }
         self.manifest = Some(manifest);
@@ -232,6 +246,7 @@ impl Inspection {
 
 const METADATA: &str = "PROBLEM_METADATA_INVALID";
 
+#[derive(Debug)]
 struct Problem {
     id: String,
     directory: PathBuf,

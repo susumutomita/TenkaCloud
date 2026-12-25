@@ -235,10 +235,11 @@ For reusable or private content, create a problem pack, check it offline, and ho
 ```bash
 tenkacloud pack init ./my-pack
 tenkacloud pack validate ./my-pack
+tenkacloud pack test ./my-pack
 tenkacloud start --catalog ./my-pack
 ```
 
-In a checkout, `make pack-init` and `make pack-validate` with `ARGS="./my-pack"` do the same after `make local-build`. To host a pack with other problems, name it in `catalog-sources.json`. [Pack tutorial](./apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.mdx) · [External Git pack workflow](./scripts/problem-pack/README-external-git-pack.md)
+In a checkout, `make pack-init`, `make pack-validate` and `make pack-test` with `ARGS="./my-pack"` do the same after `make local-build`. To host a pack with other problems, name it in `catalog-sources.json`. [Pack tutorial](./apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.mdx) · [External Git pack workflow](./scripts/problem-pack/README-external-git-pack.md)
 
 ## FAQ
 

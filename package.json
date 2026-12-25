@@ -18,7 +18,6 @@
   "scripts": {
     "test:host": "bun test ./scripts/host-build/*.test.ts",
     "tenkacloud": "bun run scripts/tenkacloud.ts",
-    "onboarding:verify-custom-challenge": "bun run scripts/onboarding/verify-custom-challenge.ts",
     "build": "bun run scripts/workspace/run-workspaces.ts build && bun run build:host",
     "build:pages": "bun run catalog download \"${CATALOG_SOURCES:-catalog-sources.json}\" && bun run catalog prepare && bun run generate:landing-locales && bun run generate:landing-docs && bash scripts/landing/stamp-pages-assets.sh && bun run --filter @TenkaCloud/participant-portal build:pages && mkdir -p landing/portal-demo && cp -r apps/participant-portal/dist/. landing/portal-demo/ && bun run scripts/ops/participant-portal-runtime-config.ts --cloud-mode mock --event-title 'TenkaCloud Battle Demo' --out landing/portal-demo/runtime-config.json && bun run --filter @TenkaCloud/application-admin-console build:pages && mkdir -p landing/admin-demo && cp -r apps/application-admin-console/dist/. landing/admin-demo/",
     "typecheck": "bun run typecheck:scripts && bun run scripts/workspace/run-workspaces.ts typecheck",
@@ -49,7 +48,7 @@
     "build:host": "bun run scripts/host-build/build-main.ts",
     "pack": "bun run scripts/problem-pack/main.ts",
     "catalog": "bun run scripts/problem-pack/downloaded-catalog-main.ts",
-    "test:authoring": "bun test ./scripts/problem-pack/test ./scripts/onboarding/verify-custom-challenge.test.ts",
+    "test:authoring": "bun test ./scripts/problem-pack/test",
     "release:check": "bun run scripts/release/host-candidate.ts --check",
     "release:candidate": "bun run scripts/release/host-candidate.ts",
     "release:executable": "bun run scripts/release/package-executable.ts"

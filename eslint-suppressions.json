@@ -1828,21 +1828,6 @@
       "count": 3
     }
   },
-  "packages/problem-sdk/test/report.test.ts": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 4
-    }
-  },
-  "packages/problem-test-harness/test/run-harness.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
-  "packages/problem-test-harness/test/scorer.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
   "packages/saml-utils/test/metadata.test.ts": {
     "sonarjs/no-clear-text-protocols": {
       "count": 1

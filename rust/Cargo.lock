@@ -2752,6 +2752,7 @@ dependencies = [
  "tenkacloud-replica",
  "tenkacloud-sqlite",
  "tenkacloud-worker",
+ "tenkacloud-yaml",
  "tokio",
  "tokio-tungstenite",
  "ureq",
@@ -2820,6 +2821,7 @@ dependencies = [
  "tempfile",
  "tenkacloud-core",
  "tenkacloud-https",
+ "tenkacloud-yaml",
  "ureq",
  "url",
 ]
@@ -2847,6 +2849,7 @@ dependencies = [
  "tenkacloud-files",
  "tenkacloud-https",
  "tenkacloud-sqlite",
+ "tenkacloud-yaml",
  "tokio",
  "url",
 ]
@@ -3021,6 +3024,7 @@ dependencies = [
  "tenkacloud-oidc",
  "tenkacloud-replica",
  "tenkacloud-sqlite",
+ "tenkacloud-yaml",
  "tokio",
  "url",
  "wasm-bindgen",

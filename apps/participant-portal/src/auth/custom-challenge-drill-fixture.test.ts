@@ -4,10 +4,10 @@ import { createCustomChallengeDrillFixture } from "./custom-challenge-drill-fixt
 /**
  * 最終ドリルの問題文が、verifier が実際に見ている条件を伝えきれているか。
  *
- * 元の問題文は「golden をコピーして自分のものに書き換える」までしか書いておらず、
- * `scripts/onboarding/verify-custom-challenge.ts` が落とす 8 条件のうち触れていたのは
+ * 元の問題文は「例をコピーして自分のものに書き換える」までしか書いておらず、
+ * `tenkacloud pack verify-tutorial` が落とす 8 条件のうち触れていたのは
  * 半分だった。初見の参加者はフォルダ名と `metadata.json` の `id` の一致、`category`、
- * `flagOutputKey` と `Outputs` の対応、golden flag の残存で落ちる。どれも問題文を読んで
+ * `flagOutputKey` と `Outputs` の対応、例の flag の残存で落ちる。どれも問題文を読んで
  * 気づける情報が無く、verifier のエラーを読んで初めて分かる状態だった。
  *
  * ここで verifier 側の語を直接引いて突き合わせるのは、問題文と検証の乖離が
@@ -40,19 +40,19 @@ function proseFor(locale: "ja" | "en"): string {
 }
 
 /**
- * `verify-custom-challenge.ts` が落とす条件と、それに気づくために本文へ出ていなければ
+ * `rust/crates/catalog/src/pack/tutorial.rs` が落とす条件と、それに気づくために本文へ出ていなければ
  * ならない語。verifier のメッセージそのものではなく、参加者が自分のファイルの中で探す語を
  * 選んでいる (エラー文言は英語だが、日本語話者が探すのはフィールド名なので ja/en 共通)。
  */
 const REQUIRED_TOKENS: readonly (readonly [string, string])[] = [
-  ["checkProblemSet: hello-world を残す", "hello-world"],
-  ["checkIdentity: ディレクトリ = id", "problems/challenges/"],
-  ["checkMetadata: category", "category"],
-  ["checkMetadata: scoring.kind = flag", "scoring.kind"],
-  ["checkMetadata: flagOutputKey", "flagOutputKey"],
-  ["checkMetadata: runtime を触らない", "runtime"],
-  ["checkTemplate: Outputs に対応させる", "Outputs"],
-  ["checkTemplate: golden flag を消す", "TENKA{golden-reference-flag}"],
+  ["hello-world を残す", "hello-world"],
+  ["ディレクトリ = id", "problems/challenges/"],
+  ["category", "category"],
+  ["scoring.kind = flag", "scoring.kind"],
+  ["flagOutputKey", "flagOutputKey"],
+  ["runtime を触らない", "runtime"],
+  ["Outputs に対応させる", "Outputs"],
+  ["例の flag を消す", "TENKA{golden-reference-flag}"],
 ];
 
 describe("createCustomChallengeDrillFixture", () => {
@@ -68,10 +68,10 @@ describe("createCustomChallengeDrillFixture", () => {
   });
 
   it("should give the worked example command rather than only describing it", () => {
-    // 「golden をコピーする」だけでは、どこへ置くのかが本文から決まらない。
+    // 「例を 2 問目にする」だけでは、どこへ置くのかが本文から決まらない。
     for (const locale of ["ja", "en"] as const) {
-      expect(proseFor(locale)).toContain("scripts/onboarding/find-the-flag");
-      expect(proseFor(locale)).toContain("onboarding:verify-custom-challenge");
+      expect(proseFor(locale)).toContain("make pack-example");
+      expect(proseFor(locale)).toContain("make pack-verify-tutorial");
     }
   });
 

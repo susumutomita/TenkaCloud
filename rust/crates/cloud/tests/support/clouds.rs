@@ -594,6 +594,22 @@ static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
         "targets": [probe("front", "BaseUrl"), probe("back", "AzureHelloUrl")],
     });
     problem("relay", relay.clone(), Some(both));
+    let hub = json!({
+        "kind": "composite",
+        "targets": [
+            { "id": "hub", "provider": "aws", "engine": "cloudformation", "entry": "aws/hub.yaml" },
+            { "id": "edge", "provider": "azure", "engine": "bicep", "entry": "main.json" },
+        ],
+    });
+    let one = json!({
+        "kind": "composite-probe", "success": "all", "pointsAllOk": 30,
+        "targets": [probe("edge", "AzureHelloUrl")],
+    });
+    problem("hub", hub, Some(one));
+    write(
+        "hub/aws/hub.yaml",
+        b"Parameters: { NamePrefix: { Type: String } }\nResources: { Topic: { Type: AWS::SNS::Topic } }\n",
+    );
     // What no host can score or deploy.
     problem("relay-flag", relay, None);
     let source = json!({ "provider": "azure", "engine": "bicep", "entry": "main.bicep" });

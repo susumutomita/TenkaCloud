@@ -36,7 +36,6 @@
         "scripts/landing/generate-landing-locales.ts",
         "scripts/landing/stamp-asset-versions.ts",
         "scripts/landing/onboarding-videos/render-*.ts",
-        "scripts/onboarding/verify-custom-challenge.ts",
         "scripts/ops/*.ts",
         "scripts/quality/*.ts",
         "scripts/security/*.ts",

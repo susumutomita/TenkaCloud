@@ -45,8 +45,8 @@ describe("reference generator drift detection", () => {
   it("should include every pack CLI subcommand parsed from the CLI source", () => {
     const generated = generateReferenceModule();
     expect(
-      [...generated.matchAll(/usage: "tenkacloud pack (\w+)/g)].map(([, name]) => name),
-    ).toEqual(["init", "validate"]);
+      [...generated.matchAll(/usage:\s+"tenkacloud pack ([\w-]+)/g)].map(([, name]) => name),
+    ).toEqual(["deploy", "destroy", "example", "init", "test", "validate", "verify-tutorial"]);
   });
 
   it("should render a deterministic module from given data", () => {

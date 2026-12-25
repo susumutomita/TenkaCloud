@@ -9,7 +9,7 @@
 | `release/` | Unpublished candidate identity checks; no publication command |
 | `quality/`, `workspace/`, `security/` | Quality gates, workspace checks and dependency audit |
 | `landing/` | Documentation and landing page generation |
-| `deploy-battles.sh`, `destroy-battles.sh`, `delete-battles.sh` | Explicit AWS problem-template author tools; never an implicit startup action |
+| `deploy-battles.sh`, `delete-battles.sh` | Deploy and delete problem stacks in the CodeBuild project of the previous AWS hosting. Authors use `tenkacloud pack deploy` |
 
 From the repository root, `make local` builds and starts the competition host. The host itself
 is the Rust workspace in [`rust/`](../rust/README.md).

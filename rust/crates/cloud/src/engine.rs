@@ -39,7 +39,7 @@ const POLL_MS: u64 = 5_000;
 const PARAMETER_TIMEOUT_MS: u64 = 10_000;
 const TIMEOUT_MS: i64 = 60 * 60_000;
 /// A catalog value replaced by a fresh secret at every deployment.
-const RANDOM_PASSWORD: &str = "__RANDOM_PASSWORD__";
+pub(crate) const RANDOM_PASSWORD: &str = "__RANDOM_PASSWORD__";
 
 /// Reads the team that owns a job from the host's records.
 pub type TeamOf = Rc<dyn Fn(&Job) -> Result<Team>>;
@@ -122,7 +122,7 @@ fn deploy_role(target: &AwsTarget) -> String {
     )
 }
 
-fn password(platform: &dyn Platform) -> String {
+pub(crate) fn password(platform: &dyn Platform) -> String {
     const ALPHABET: &[u8; 62] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     (0..32)
         .map(|_| char::from(ALPHABET[random_below(platform, 62) as usize]))
@@ -472,11 +472,14 @@ impl RuntimeEngine for CloudFormationEngine {
             };
             parameters.push((key.clone(), value));
         }
+        if let Some(declared) = &definition.declared_parameters {
+            parameters.retain(|(key, _)| declared.contains(key));
+        }
         let created = NewStack {
             name: &name,
             template: &definition.template_body,
             parameters,
-            tag: (JOB_TAG, id),
+            tags: &[(JOB_TAG, id)],
             token: id,
         };
         let repeats = connection.simulator.is_none();

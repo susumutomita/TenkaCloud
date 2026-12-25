@@ -11,6 +11,7 @@ mod release;
 mod session;
 mod stop;
 mod targets;
+mod trial;
 
 pub use installation::external_id;
 pub use managed::{Exit, Launch, ManagedSimulator};
@@ -21,6 +22,7 @@ pub use probe::PublicProbe;
 pub use release::{Installer, ReleaseLimits};
 pub use session::Session;
 pub use stop::{Stop, Stopping};
+pub use trial::{Trial, TrialAccount};
 
 fn sha256(value: &str) -> bool {
     value.len() == 64

@@ -66,6 +66,7 @@ pub(super) async fn submit(
     };
     let update = StackUpdate {
         stack: &target.stack_id,
+        template: None,
         parameters: stack.parameters.into_iter().map(value).collect(),
         token: operation_key,
     };

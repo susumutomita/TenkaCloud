@@ -149,8 +149,8 @@ function groupOf(dir: string): Group {
 
 /**
  * `build` intentionally runs only in the infrastructure + apps groups, even
- * though five packages/* workspaces (trust-bridge, saml-utils,
- * problem-runtime, problem-sdk, problem-test-harness) also define a `build`
+ * though four packages/* workspaces (trust-bridge, saml-utils,
+ * problem-runtime, problem-sdk) also define a `build`
  * script: those packages are consumed as TS source via workspace deps, not
  * built as a standalone artifact, so the root `build` chain never included
  * them. Every other task runs across every group.

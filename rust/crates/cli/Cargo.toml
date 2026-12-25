@@ -58,6 +58,7 @@ percent-encoding.workspace = true
 rustix = { workspace = true, features = ["param"] }
 sha2.workspace = true
 tempfile.workspace = true
+tenkacloud-yaml.workspace = true
 
 [build-dependencies]
 flate2.workspace = true

@@ -30,6 +30,7 @@ rustix.workspace = true
 tenkacloud-catalog.workspace = true
 tenkacloud-files.workspace = true
 tenkacloud-sqlite.workspace = true
+tenkacloud-yaml.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
 
 [dev-dependencies]

@@ -199,10 +199,11 @@ CI はカタログを取得せず、`scripts/problem-pack/test/fixtures/ci-catal
 ```bash
 tenkacloud pack init ./my-pack
 tenkacloud pack validate ./my-pack
+tenkacloud pack test ./my-pack
 tenkacloud start --catalog ./my-pack
 ```
 
-checkout では、`make local-build` のあとに `ARGS="./my-pack"` を付けた `make pack-init` と `make pack-validate` も使えます。ほかの問題と一緒に開催するときは、`catalog-sources.json` に書きます。[pack チュートリアル](./apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.ja.mdx) · [外部 Git pack の手順](./scripts/problem-pack/README-external-git-pack.md)
+checkout では、`make local-build` のあとに `ARGS="./my-pack"` を付けた `make pack-init`、`make pack-validate`、`make pack-test` も使えます。ほかの問題と一緒に開催するときは、`catalog-sources.json` に書きます。[pack チュートリアル](./apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.ja.mdx) · [外部 Git pack の手順](./scripts/problem-pack/README-external-git-pack.md)
 
 ## よくある質問
 
