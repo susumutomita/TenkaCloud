@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use serde_json::{Value, json};
-use support::simulator::{ACCESS_KEY, Call, Creation, OPERATOR, REGION, Simulator, parameters};
+use support::simulator::{
+    ACCESS_KEY, Call, Creation, OPERATOR, REGION, Simulator, Stack, parameters,
+};
 use support::{fault, platform, run};
 use tempfile::TempDir;
 use tenkacloud_cloud::{Credentials, Trial, TrialAccount};
@@ -211,12 +213,46 @@ fn a_failed_creation_is_explained_and_made_again() {
 #[test]
 fn a_stack_that_no_trial_made_stays_as_it_is() {
     run(async {
+        // The stacks of events of the previous AWS hosting have the same names.
+        let named = ("TenkaCloud:NamePrefix", NAME);
+        let maker = |name| ("TenkaCloud:DeployedBy", name);
+        let script = maker("deploy-battles.sh");
+        let foreign: [&[(&str, &str)]; 4] = [
+            &[("tenkacloud:job", "somebody")],
+            &[named, maker("cfn-deploy-lambda"), ("TenkaCloud:JobId", "7")],
+            &[named, script, ("TenkaCloud:JobId", "7")],
+            &[maker("tenkacloud pack deploy")],
+        ];
+        for tags in foreign {
+            let author = Author::new().await?;
+            author.amazon.seed(NAME, tags);
+            assert!(fault(author.deploy(None).await).contains("not from a trial"));
+            assert!(fault(author.destroy(true).await).contains("not from a trial"));
+            let changes = ["CreateStack", "UpdateStack", "DeleteStack"];
+            assert!(changes.iter().all(|it| author.amazon.made(it).is_empty()));
+        }
+        // The script made trials, too.
         let author = Author::new().await?;
-        author.amazon.seed(NAME, &[("tenkacloud:job", "somebody")]);
-        assert!(fault(author.deploy(None).await).contains("not from a trial"));
-        assert!(fault(author.destroy(true).await).contains("not from a trial"));
-        let changes = ["CreateStack", "UpdateStack", "DeleteStack"];
-        assert!(changes.iter().all(|it| author.amazon.made(it).is_empty()));
+        let tags = [named, script, ("TenkaCloud:JobId", "unknown")];
+        author.amazon.seed(NAME, &tags);
+        assert!(author.destroy(true).await?);
+        assert_eq!(author.amazon.statuses(), ["DELETE_COMPLETE"]);
+        Ok(())
+    });
+}
+
+#[test]
+fn a_deletion_waits_for_nothing_that_is_under_way() {
+    run(async {
+        let author = Author::new().await?;
+        author.deploy(None).await?;
+        // The stand-in leaves this one as it is, however often it is asked.
+        let begun = |stack: &mut Stack| stack.status = "ROLLBACK_IN_PROGRESS".to_owned();
+        author.amazon.edit(begun);
+        author.amazon.take();
+        assert!(author.destroy(false).await?);
+        assert_eq!(author.amazon.made("DescribeStacks").len(), 1);
+        assert_eq!(author.amazon.made("DeleteStack").len(), 1);
         Ok(())
     });
 }

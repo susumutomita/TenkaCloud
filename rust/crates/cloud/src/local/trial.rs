@@ -21,8 +21,12 @@ use crate::validate;
 
 const POLL_MS: u64 = 5_000;
 const TIMEOUT_MS: i64 = 60 * 60_000;
-/// A stack that a trial made has its own name in this tag.
+/// A stack has its own name in this tag, that of an event of the previous AWS hosting too.
 const NAME_TAG: &str = "TenkaCloud:NamePrefix";
+const MAKER_TAG: &str = "TenkaCloud:DeployedBy";
+const MAKER: &str = "tenkacloud pack deploy";
+/// The script that made trials before, and that this hosting still runs for its events.
+const EARLIER_MAKER: &str = "deploy-battles.sh";
 /// The creation of such a stack failed, so nothing can update it.
 const NEVER_CREATED: [&str; 5] = [
     "ROLLBACK_COMPLETE",
@@ -86,6 +90,21 @@ impl Trial {
     }
 }
 
+/// Whether a trial made the stack, and not an event.
+fn from_trial(stack: &Stack, name: &str) -> bool {
+    let earlier =
+        || stack.tagged(MAKER_TAG, EARLIER_MAKER) && stack.tagged("TenkaCloud:JobId", "unknown");
+    stack.tagged(NAME_TAG, name) && (stack.tagged(MAKER_TAG, MAKER) || earlier())
+}
+
+/// The stack if a trial made it. No other one is ever touched.
+fn own(name: &str, stack: Option<Stack>) -> Result<Option<Stack>> {
+    if stack.as_ref().is_some_and(|stack| !from_trial(stack, name)) {
+        fail!("Stack {name} is not from a trial, so it stays as it is.");
+    }
+    Ok(stack)
+}
+
 /// The outputs of a stack, without those that only the coordination of its problem reads.
 fn shown(mut stack: Stack) -> Vec<(String, String)> {
     stack.outputs.retain(|(key, _)| !private_output_key(key));
@@ -139,7 +158,7 @@ impl TrialAccount {
         if external_id.is_some_and(|id| id.len() < 16) {
             fail!("The ExternalId must have at least 16 characters.");
         }
-        let mut earlier = self.own(&name).await?;
+        let mut earlier = own(&name, self.at_rest(&name).await?)?;
         if let Some(stack) = &earlier
             && NEVER_CREATED.contains(&stack.status.as_str())
         {
@@ -195,7 +214,7 @@ impl TrialAccount {
                     ("TenkaCloud:Problem", &trial.problem_id),
                     ("TenkaCloud:ProblemId", &trial.problem_id),
                     ("TenkaCloud:TeamSlug", team),
-                    ("TenkaCloud:DeployedBy", "tenkacloud pack deploy"),
+                    (MAKER_TAG, MAKER),
                 ],
                 token: &token,
             };
@@ -216,7 +235,8 @@ impl TrialAccount {
     /// Whether there was such a stack to delete.
     pub async fn destroy(&self, trial: &Trial, team: &str, wait: bool) -> Result<bool> {
         let name = trial.stack_name(team)?;
-        if self.own(&name).await?.is_none() {
+        // It need not wait for a creation that is still under way.
+        if own(&name, self.find(&name).await?)?.is_none() {
             return Ok(false);
         }
         if wait {
@@ -238,13 +258,11 @@ impl TrialAccount {
         }
     }
 
-    /// The stack if a trial made it. No other one is ever touched.
-    async fn own(&self, name: &str) -> Result<Option<Stack>> {
-        let stack = self.at_rest(name).await?;
-        if stack.as_ref().is_some_and(|it| !it.tagged(NAME_TAG, name)) {
-            fail!("Stack {name} is not from a trial, so it stays as it is.");
+    async fn find(&self, name: &str) -> Result<Option<Stack>> {
+        match self.client.describe(name).await {
+            Err(error) if error.does_not_exist() => Ok(None),
+            stack => Ok(stack?.filter(|stack| stack.status != "DELETE_COMPLETE")),
         }
-        Ok(stack)
     }
 
     /// The stack once nothing changes it any more.
@@ -252,10 +270,7 @@ impl TrialAccount {
         let platform = self.client.platform();
         let started = platform.now();
         loop {
-            let stack = match self.client.describe(name).await {
-                Err(error) if error.does_not_exist() => None,
-                stack => stack?.filter(|stack| stack.status != "DELETE_COMPLETE"),
-            };
+            let stack = self.find(name).await?;
             let changes = |stack: &&Stack| {
                 // Nobody works on a change set that waits for its review.
                 stack.status.ends_with("_IN_PROGRESS") && stack.status != "REVIEW_IN_PROGRESS"
