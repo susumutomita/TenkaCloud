@@ -37,7 +37,7 @@ test("the container image is built from every file that the executable reads", (
     .split("\n")
     .filter((line) => /^[^#!]/u.test(line));
   expect(isIgnored("docs/mcp.md", ignored)).toBe(true);
-  expect(isIgnored("packages/format/node_modules/a.js", ignored)).toBe(true);
+  expect(isIgnored("packages/problem-sdk/node_modules/a.js", ignored)).toBe(true);
   const needed = readByTheBuild();
   expect(needed).toContain("package.json");
   expect(needed.filter((path) => isIgnored(path, ignored))).toEqual([]);

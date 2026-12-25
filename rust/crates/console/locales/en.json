@@ -908,6 +908,20 @@
     "search": "Find candidates",
     "clear": "Clear this search",
     "nothing": "Nothing fits. Try other words, or clear this search.",
-    "found": "The list below shows {count} candidates. Check what they are about before choosing."
+    "found": "The list below shows {count} candidates. Check what they are about before choosing.",
+    "closer": "Find more by meaning (optional)",
+    "closer_about": "This also finds problems that say the same in other words. It gets about 210 MB of a language model from Hugging Face once and keeps it in this browser. The search runs on the GPU of this device, and neither your text nor the problems are sent anywhere. Problems that do not fit may appear, because they are picked by similarity.",
+    "model": "About the model and its license (Apache 2.0)",
+    "prepare": "Prepare",
+    "impossible": "This browser or connection cannot use the GPU, so only the search by words is available.",
+    "stop": "Stop",
+    "forget": "Delete the stored data",
+    "forgotten": "The stored data was deleted.",
+    "preparing": "Preparing…",
+    "loading": "Getting the data for the search ({percent}%)",
+    "reading": "Reading about the problems ({done}/{count})",
+    "ready": "Ready. The search now narrows the list to the 5 closest problems.",
+    "silent": "Stopped after 3 minutes without an answer. Prepare it again, or search by words.",
+    "failed": "The search by meaning cannot go on. Prepare it again, or search by words."
   }
 }

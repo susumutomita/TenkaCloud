@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { computeContentDigest } from "../../packages/problem-sdk/src/content-digest";
 import { readCatalogSelection } from "../problem-pack/catalog-read";
 import { buildHosting, runBuildCommand } from "./build";
+import { buildProblemAssets } from "./problem-assets";
 
 const SYNTHETIC_BUILD =
   "console.log('synthetic build report'); console.error('synthetic build warning');";
@@ -63,15 +64,16 @@ const PAGE_BUILD = `
 /** A real child process for each application, but a tiny one that needs no compiler. */
 const applications = (admin: string, participant: string) =>
   [
-    ["application-admin-console", admin],
-    ["participant-portal", participant],
-  ].map(([name, script]) => ({
+    ["application-admin-console", admin, undefined] as const,
+    ["participant-portal", participant, buildProblemAssets] as const,
+  ].map(([name, script, finish]) => ({
     name,
     title: name,
     command: (cwd: string, output: string) => ({
       line: [process.execPath, "-e", script, output] as [string, ...string[]],
       cwd,
     }),
+    finish,
   }));
 
 afterEach(() => {

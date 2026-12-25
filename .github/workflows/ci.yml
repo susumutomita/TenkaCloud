@@ -29,8 +29,7 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Coverage parts are defined in scripts/workspace/run-coverage.ts. Independent jobs run
-# concurrently; the final ci job requires every surviving gate to succeed.
+# Independent jobs run concurrently; the final ci job requires every surviving gate to succeed.
 jobs:
   actions-lock:
     runs-on: ubuntu-latest
@@ -185,8 +184,8 @@ jobs:
       - name: Format check
         run: make lint-format
 
-      # #2964 follow-up: CI's only test surface is the `coverage` job's shards, and every shard
-      # enters a workspace. The tests that live at the repo root — the landing generators' --check
+      # #2964 follow-up: CI's only other test surface is the `coverage` job, which enters every
+      # workspace. The tests that live at the repo root — the landing generators' --check
       # mode and the seams under scripts/ — therefore ran nowhere in CI. That is how two workspaces
       # (packages/ai-eval, packages/tcloud) were added while scripts/workspace/run-workspaces.test.ts,
       # whose entire job is to fail when a workspace is added, sat red on main and nothing said so.
@@ -199,7 +198,7 @@ jobs:
   # #2861 で gate 自体は入っていたが Makefile からも CI からも呼ばれておらず、一度も実行され
   # ていなかった。 local は `make lint` (= before-commit) 経由。
   #
-  # #3014 で対象を scripts/ から repo 全体へ広げた。 既存 1,694 件は eslint-suppressions.json
+  # #3014 で対象を scripts/ から repo 全体へ広げた。 既存の違反は eslint-suppressions.json
   # に ceiling として凍結してあるので、ここが赤くなるのは (a) ceiling を超える新しい違反か、
   # (b) 違反を直したのに `make lint-ts-prune` を流していない (exit 2 "suppressions left that do
   # not occur anymore") のどちらか。 (b) は prune した差分を commit すれば緑になる。
@@ -251,25 +250,12 @@ jobs:
         run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
 
       - name: Build
-        run: make build WORKSPACE_JOBS=4
+        run: make build
 
-  # Split the larger application suites with Vitest --shard.
-  # The matrix below must match `coverageMatrixLegs()` in scripts/workspace/run-coverage.ts —
-  # scripts/workspace/run-coverage.test.ts fails when the two drift, and codecov.yml's
-  # `after_n_builds` counts these legs.
+  # The TypeScript packages, in one run: scripts/workspace/run-coverage.ts.
   coverage:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { shard: app-admin, part: 1, parts: 3 }
-          - { shard: app-admin, part: 2, parts: 3 }
-          - { shard: app-admin, part: 3, parts: 3 }
-          - { shard: packages, part: 1, parts: 1 }
     env:
-      # A leg now runs one workspace's slice, so it can use the whole runner. The default of 2
-      # dates from when a single leg ran 17 workspaces back to back and had to leave headroom.
       TENKACLOUD_VITEST_MAX_WORKERS: "4"
     steps:
       - name: Check out the code
@@ -281,52 +267,24 @@ jobs:
       - name: Prepare offline platform catalog fixtures
         run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
 
-      # Issue #993 / #2513: run this leg's workspaces (and, when the shard is split, this leg's
-      # slice of its test files) and generate coverage/lcov.info.
-      - name: Run tests with coverage (${{ matrix.shard }} ${{ matrix.part }}/${{ matrix.parts }})
-        run: |
-          bun run scripts/workspace/run-coverage.ts \
-            --shard ${{ matrix.shard }} --part ${{ matrix.part }}/${{ matrix.parts }}
+      - name: Run tests with coverage
+        run: make test-coverage
 
-      # Issue #2676: derive the Codecov upload file list from the same COVERAGE_WORKSPACES
-      # registry that runs coverage. A hand-written matrix list drifted to 5 lcov files while
-      # run-coverage.ts generated 17 workspace reports, leaving several packages invisible in
-      # Codecov even though the local coverage gate still checked them.
-      - name: Resolve Codecov lcov files (${{ matrix.shard }})
+      # The list comes from the workspaces that were measured. A hand-written one once left
+      # several packages out of Codecov while the local gate still checked them.
+      - name: Resolve Codecov lcov files
         id: lcov
         run: |
-          echo "files=$(bun run scripts/workspace/run-coverage.ts --shard ${{ matrix.shard }} --print-lcov-paths)" >> "$GITHUB_OUTPUT"
+          echo "files=$(bun run scripts/workspace/run-coverage.ts --print-lcov-paths)" >> "$GITHUB_OUTPUT"
 
       # 3rd-party action は actions.lock の immutable commit で固定し、実行前に検証する。
-      # Codecov は同一 commit に対する複数 upload を 1 つの commit report へマージするため、
-      # leg ごとに分けて upload しても (PR / main push いずれでも) 最終的な report は分割前と
-      # 同じ全体像になる。 base report が欠けることもない。
-      - name: Upload coverage reports to Codecov (${{ matrix.shard }} ${{ matrix.part }}/${{ matrix.parts }})
+      - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           # Codecov 側 outage で CI 全体を落とさない。 coverage 計測は補助、 必須でない。
           fail_ci_if_error: false
-          # 各 workspace の coverage/lcov.info を明示的に拾う (= auto-discover に依存しない)。
-          # The list is derived from COVERAGE_WORKSPACES to avoid upload drift (#2676).
           files: ${{ steps.lcov.outputs.files }}
-
-  # Issue #2513: branch protection 用の安定した単一 check 名。 matrix job (coverage) は leg 数
-  # だけ check が並び、 leg 構成が変わるたびに required status の設定も追随させる必要が出るため
-  # 直接 required にはしにくい。 `if: always()` で matrix の成否に関わらず必ず走らせ、
-  # needs.coverage.result を見て 1 つの check に集約する (third-party action は使わない)。
-  coverage-complete:
-    needs: coverage
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check coverage matrix result
-        run: |
-          if [ "${{ needs.coverage.result }}" != "success" ]; then
-            echo "coverage matrix did not succeed: ${{ needs.coverage.result }}" >&2
-            exit 1
-          fi
-          echo "coverage matrix succeeded"
 
   # Stable required check: fail when any surviving gate fails or is skipped.
   ci:

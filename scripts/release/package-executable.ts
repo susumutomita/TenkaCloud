@@ -51,24 +51,16 @@ function components(sysroot: string): Component[] {
   const swagger = join(ROOT, "node_modules/swagger-ui-dist");
   const { version, license } = JSON.parse(readFileSync(join(swagger, "package.json"), "utf8"));
   const reference = { name: `swagger-ui-dist ${version}`, license, origin: "" };
-  // Cloudscape's styles carry the font, but its package does not say so.
-  const font = {
-    name: "Open Sans",
-    license: "OFL-1.1",
-    origin: "https://github.com/googlefonts/opensans",
-    texts: [
-      readFileSync(
-        join(ROOT, "scripts/release/console-font-notices/Open-Sans-OFL-1.1.txt"),
-        "utf8",
-      ),
-    ],
-  };
   const permission = readFileSync(join(sysroot, "share/doc/rust/licenses/MIT.txt"), "utf8");
   const musl = { name: "musl", license: "MIT", origin: "https://musl.libc.org" };
   return [
-    ...crates(JSON.parse(metadata), ["tenkacloud", "tenkacloud-portal", "tenkacloud-worker"]),
+    ...crates(JSON.parse(metadata), [
+      "tenkacloud",
+      "tenkacloud-console",
+      "tenkacloud-portal",
+      "tenkacloud-worker",
+    ]),
     ...interfaces,
-    font,
     { ...reference, texts: licenseTexts(swagger) },
     ...(process.platform === "linux" ? [{ ...musl, texts: [`${MUSL}\n\n${permission}`] }] : []),
   ];

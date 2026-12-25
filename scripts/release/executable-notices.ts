@@ -96,7 +96,7 @@ const BundledSchema = z.array(
   }),
 );
 
-/** The packages in a built interface, from the list that Vite writes. */
+/** The npm packages in a built interface, from the list that host-build/licenses.ts writes. */
 export function bundled(list: unknown): Component[] {
   return BundledSchema.parse(list).map((each) => {
     if (!each.identifier && !each.text)

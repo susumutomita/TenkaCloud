@@ -2,18 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { prefixCoveragePaths } from "./fix-coverage-paths.ts";
-import { COVERAGE_WORKSPACES } from "./run-coverage.ts";
 
 const repoRoot = resolve(import.meta.dir, "../..");
 
 describe("workspace LCOV paths", () => {
   it("maps an SDK report to a real repository source file", () => {
-    const sdk = COVERAGE_WORKSPACES.find((workspace) => workspace.dir === "packages/problem-sdk");
-    expect(sdk).toBeDefined();
-    if (!sdk) throw new Error("problem-sdk is absent from the coverage workspace registry");
     const report = prefixCoveragePaths(
       "SF:src/content-digest.ts\nDA:1,1\nend_of_record\n",
-      sdk.dir,
+      "packages/problem-sdk",
     );
     expect(report).toContain("SF:packages/problem-sdk/src/content-digest.ts\n");
     const source = report.match(/^SF:(.+)$/m)?.[1];

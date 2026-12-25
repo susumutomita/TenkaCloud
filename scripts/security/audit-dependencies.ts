@@ -22,7 +22,7 @@
  *   - preprepare / prepare / postprepare (= install 後にも実行、 攻撃に多用)
  *   - prepublish / prepublishOnly は除外 (= publish 時のみ、 consumer install では発火せず)
  *
- * False positive を避けるため workspace package (= packages/* / apps/*) は skip。
+ * False positive を避けるため workspace package (= packages/*) は skip。
  *
  * 出力: baseline と差分なし → "OK"。 差分あり → 一覧 + exit 1。
  */
@@ -174,14 +174,11 @@ function readPackageNameAt(wsPath: string): string | undefined {
 }
 
 /**
- * apps/* / packages/* の各 workspace package dir を列挙する。
+ * packages/* の各 workspace package dir を列挙する。
  */
 function* iterateWorkspacePackageDirs(): Generator<string> {
-  for (const dir of ["apps", "packages"]) {
-    const base = join(REPO_ROOT, dir);
-    if (!existsSync(base) || statSync(base).isFile()) continue;
-    for (const entry of readdirSync(base)) yield join(base, entry);
-  }
+  const base = join(REPO_ROOT, "packages");
+  for (const entry of readdirSync(base)) yield join(base, entry);
 }
 
 function listWorkspacePackages(): readonly string[] {

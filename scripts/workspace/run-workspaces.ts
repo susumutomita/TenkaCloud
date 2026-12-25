@@ -1,47 +1,28 @@
 #!/usr/bin/env bun
 /**
- * Zero-dependency workspace-task orchestrator for `build` / `typecheck` / `test`.
+ * Runs `typecheck` or `test` in every workspace: discover, plan, execute.
  *
- * Those root `package.json` scripts used to be hand-maintained
- * `bun run --filter <pkg> && bun run --filter <pkg2> && ...` chains.
- * Two problems with that:
+ * A chain of `bun run --filter <pkg> && …` would need an edit for each new workspace, with
+ * nothing that notices a forgotten one, and `--filter` can race a `bun install` that is not
+ * finished yet. `discoverWorkspaces` and `planTask` are pure, and run-workspaces.test.ts pins the
+ * workspaces that there are.
  *
- * 1. `bun run --filter <pkg>` can resolve the workspace filter before the
- *    workspace graph is fully settled and return "No packages matched the
- *    filter" when it races a not-yet-finished `bun install`. Issue #993
- *    hit a sharper variant of the same flakiness: a flag meant for every
- *    workspace in an `&&` chain only ever reached the *last* element, so
- *    Codecov only ever saw coverage for one workspace.
- * 2. Adding, removing, or excluding a workspace meant remembering to edit
- *    several separate one-liners by hand, with no test catching a forgotten
- *    edit.
+ * `test:coverage` has its own script (run-coverage.ts), with timing and the fix-coverage-paths
+ * post-step.
  *
- * This script replaces the chains with a small discover → plan → execute
- * pipeline. `discoverWorkspaces` and `planTask` are pure and unit-tested
- * (scripts/workspace/run-workspaces.test.ts) including a repo-parity test that pins
- * the exact workspace set per task — *that* test is the seam a reviewer
- * now diffs when the workspace list changes, instead of an opaque `&&`
- * chain.
- *
- * `test:coverage` is deliberately NOT handled here: coverage is owned by
- * `scripts/workspace/run-coverage.ts` (#2513), which carries its own workspace list
- * (`COVERAGE_WORKSPACES`), the 3-way `--shard` CI matrix, per-workspace
- * timing, and the fix-coverage-paths post-step.
- *
- * Usage: bun run scripts/workspace/run-workspaces.ts <build|typecheck|test> [--jobs <n>]
+ * Usage: bun run scripts/workspace/run-workspaces.ts <typecheck|test> [--jobs <n>]
  *
  * `--jobs <n>` runs up to n workspaces at once. The default stays 1 (serial, fail-fast) because
  * that is what a developer reading interleaved terminal output wants. CI passes `--jobs 4`: the
- * runner has 4 cores and one `tsc --noEmit` saturates a single one, so the serial chain left three
- * cores idle for the whole step (measured: typecheck 51.9s wall for 1m33s of CPU). Parallel output
- * is buffered per workspace and flushed on completion, so lines never interleave.
+ * runner has 4 cores and one `tsc --noEmit` saturates a single one. Parallel output is buffered
+ * per workspace and flushed on completion, so lines never interleave.
  */
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-export const TASKS = ["build", "typecheck", "test"] as const;
+export const TASKS = ["typecheck", "test"] as const;
 export type Task = (typeof TASKS)[number];
 
 export function isTask(value: string | undefined): value is Task {
@@ -49,7 +30,7 @@ export function isTask(value: string | undefined): value is Task {
 }
 
 export interface WorkspaceInfo {
-  /** Workspace directory, relative to the repo root (e.g. "apps/admin-console"). */
+  /** Workspace directory, relative to the repo root (e.g. "packages/problem-sdk"). */
   dir: string;
   /** package.json "name" field. */
   name: string;
@@ -70,7 +51,7 @@ function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, "utf8")) as T;
 }
 
-/** Expands a trailing "/*" glob (e.g. "apps/*") into its workspace subdirectories. */
+/** Expands a trailing "/*" glob (e.g. "packages/*") into its workspace subdirectories. */
 function resolveGlobDirs(rootDir: string, glob: string): string[] {
   const base = glob.slice(0, -2);
   const baseAbs = join(rootDir, base);
@@ -126,7 +107,7 @@ function readWorkspaceInfo(rootDir: string, dir: string): WorkspaceInfo {
 /**
  * Parses the root `package.json` `workspaces` globs and reads each matching
  * workspace's `package.json`. Only literal entries and a
- * trailing "/*" ("apps/*") are supported — nothing fancier, matching what
+ * trailing "/*" ("packages/*") are supported — nothing fancier, matching what
  * this repo's root `workspaces` array actually uses.
  */
 export function discoverWorkspaces(rootDir: string): WorkspaceInfo[] {
@@ -135,76 +116,27 @@ export function discoverWorkspaces(rootDir: string): WorkspaceInfo[] {
   return dirs.map((dir) => readWorkspaceInfo(rootDir, dir));
 }
 
-const GROUP_ORDER = ["apps", "packages"] as const;
-type Group = (typeof GROUP_ORDER)[number];
-
-function groupOf(dir: string): Group {
-  if (dir.startsWith("apps/")) return "apps";
-  if (dir.startsWith("packages/")) return "packages";
-  throw new Error(`cannot classify workspace directory into apps/packages: "${dir}"`);
-}
-
-/**
- * `build` intentionally runs only in the apps group, even though two
- * packages/* workspaces (problem-runtime, problem-sdk) also define a `build`
- * script: those packages are consumed as TS source via workspace deps, not
- * built as a standalone artifact, so the root `build` chain never included
- * them. Every other task runs across every group.
- */
-const TASK_GROUPS: Partial<Record<Task, readonly Group[]>> = {
-  build: ["apps"],
-};
-
 export interface TaskPlan {
   task: Task;
   included: WorkspaceInfo[];
-  /** Workspaces in an eligible group that do not define the requested script. */
+  /** Workspaces that do not define the requested script. */
   skipped: WorkspaceInfo[];
 }
 
-function orderWorkspaces(workspaces: WorkspaceInfo[]): WorkspaceInfo[] {
-  return [...workspaces].sort((a, b) => {
-    const groupDiff = GROUP_ORDER.indexOf(groupOf(a.dir)) - GROUP_ORDER.indexOf(groupOf(b.dir));
-    return groupDiff !== 0 ? groupDiff : a.dir.localeCompare(b.dir);
-  });
-}
-
 /**
- * Pure planning step: given the discovered workspaces, resolves which ones
- * run `task`, in the order apps -> packages, alphabetical
- * by directory within each group. Workspaces filtered out by the group rule
- * (e.g. packages/* for `build`) are simply absent from both `included` and
- * `skipped` — that's a structural design choice, not an anomaly. Workspaces
- * lacking the requested script land in `skipped` so the caller can print a
- * loud (non-silent) log line per skip.
+ * Pure planning step: which of the discovered workspaces run `task`, ordered by directory.
+ * Workspaces without the script land in `skipped`, so the caller can print a line per skip.
  */
-export function planTask(task: string, workspaces: WorkspaceInfo[]): TaskPlan {
+export function planTask(task: string, workspaces: readonly WorkspaceInfo[]): TaskPlan {
   if (!isTask(task)) {
     throw new Error(`unknown task "${task}" — expected one of: ${TASKS.join(", ")}`);
   }
-
-  const eligibleGroups = TASK_GROUPS[task] ?? GROUP_ORDER;
-
-  const candidates = orderWorkspaces(workspaces).filter((w) =>
-    eligibleGroups.includes(groupOf(w.dir)),
-  );
-
-  const included: WorkspaceInfo[] = [];
-  const skipped: WorkspaceInfo[] = [];
-
-  for (const workspace of candidates) {
-    if (task in workspace.scripts) {
-      included.push(workspace);
-    } else {
-      skipped.push(workspace);
-    }
-  }
-
+  const ordered = [...workspaces].sort((left, right) => left.dir.localeCompare(right.dir));
+  const included = ordered.filter(({ scripts }) => task in scripts);
   if (included.length === 0) {
     throw new Error(`task "${task}" resolved to zero workspaces — refusing to run silently`);
   }
-
-  return { task, included, skipped };
+  return { task, included, skipped: ordered.filter(({ scripts }) => !(task in scripts)) };
 }
 
 function printUsage(): void {
@@ -241,7 +173,7 @@ interface WorkspaceRun {
 
 /**
  * One workspace, output captured rather than inherited: with several running at once, interleaved
- * `tsc` / `vite` lines cannot be attributed to a workspace, and a failure becomes unreadable.
+ * `tsc` lines cannot be attributed to a workspace, and a failure becomes unreadable.
  */
 function runWorkspaceBuffered(rootDir: string, dir: string, task: Task): Promise<WorkspaceRun> {
   return new Promise((resolveRun) => {

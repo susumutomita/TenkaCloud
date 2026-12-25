@@ -372,4 +372,107 @@ mod tests {
         }
         assert_eq!(scoring_kind(None), "unknown");
     }
+
+    fn projected(metadata: Value, directory: &str) -> Result<(Value, String)> {
+        let Value::Object(metadata) = metadata else {
+            fail!("metadata is an object");
+        };
+        let directory = Path::new(directory);
+        let public = Value::Object(public_metadata(&metadata, directory)?);
+        let entry = public_catalog_entry(&metadata, directory)?;
+        let text = format!("{public}{entry}");
+        Ok((public, text))
+    }
+
+    #[test]
+    fn what_only_an_author_may_read_leaves_neither_projection() -> Result<()> {
+        let source = json!({
+            "repository": "example/course", "ref": "main", "path": "week5/README.md",
+            "kind": "lecture", "answer": "private-source",
+        });
+        let mut metadata = json!({
+            "id": "sample",
+            "name": "問題",
+            "authors": [
+                { "name": "作者", "profileUrl": "https://example.com/", "email": "private-mail" },
+                { "name": "共同作者" },
+            ],
+            "category": "Battle",
+            "description": "private-description",
+            "instructions": "private-instructions",
+            "writeup": "private-writeup",
+            "hints": ["private-hint"],
+            "learningGoals": ["private-goal"],
+            "exposedPorts": ["private-port"],
+            "endpoints": [{ "slot": "private-slot" }],
+            "dashboard": { "slots": { "main-panel": "portal/private.tsx" } },
+            "interTeamCoordination": { "plugin": "private.ts" },
+            "runtime": { "provider": "docker", "engine": "compose", "entry": "private.yml" },
+            "scoring": { "kind": "verify", "points": 999, "flag": "private-flag" },
+            "track": { "id": "web", "order": 1, "chapter": "one", "answer": "private-track" },
+            "courseAlignment": {
+                "courseId": "example-course", "edition": "2026", "week": 5, "role": "practice",
+                "spoilerPolicy": "public", "sources": [source], "solution": "private-course",
+            },
+            "i18n": { "en": { "name": "Sample", "instructions": "private-english" } },
+        });
+        let directory = "/repo/problems/battles/sample";
+        let (public, text) = projected(metadata.clone(), directory)?;
+        assert!(!text.contains("private"), "{text}");
+        assert_eq!(public["category"], "Challenge", "each team plays by itself");
+        assert_eq!(public["scoring"], json!({ "kind": "verify" }));
+        assert_eq!(public["track"]["chapter"], "one");
+        assert_eq!(public["courseAlignment"]["sources"][0]["kind"], "lecture");
+        assert_eq!(public["i18n"], json!({ "en": { "name": "Sample" } }));
+        assert_eq!(public["authors"][1], json!({ "name": "共同作者" }));
+
+        metadata["courseAlignment"]["spoilerPolicy"] = "embargoed".into();
+        metadata["scoring"] = json!({ "kind": { "answer": "private-flag" } });
+        let (public, text) = projected(metadata, directory)?;
+        assert!(!text.contains("private"), "{text}");
+        assert!(public.get("courseAlignment").is_none() && public.get("scoring").is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_reviewed_battle_shows_its_panels_and_no_more() -> Result<()> {
+        let metadata = json!({
+            "id": "crypto-battle",
+            "name": "暗号バトル",
+            "category": "Battle",
+            "dashboard": {
+                "slots": { "StatusPanel": "portal/StatusPanel.tsx" }, "other": "private-dashboard",
+            },
+            "interTeamCoordination": {
+                "publicHint": false, "description": "private-hint", "plugin": "private.ts",
+            },
+        });
+        let (public, text) = projected(metadata, "/repo/problems/battles/crypto-battle")?;
+        assert!(!text.contains("private"), "{text}");
+        assert_eq!(public["category"], "Battle");
+        assert_eq!(
+            public["runtime"],
+            json!({ "provider": "local", "engine": "bun" })
+        );
+        let slots = json!({ "slots": { "StatusPanel": "portal/StatusPanel.tsx" } });
+        assert_eq!(public["dashboard"], slots);
+
+        let mut endpoint = json!({
+            "slot": "frontend", "default": { "from": "cfn-output", "key": "FrontendUrl" },
+            "overridable": true, "label": "private-label", "secret": "private-endpoint",
+        });
+        let hello = |endpoint: &Value| {
+            let metadata = json!({ "id": "hello-world-battle", "endpoints": [endpoint] });
+            projected(metadata, "/repo/problems/battles/hello-world-battle")
+        };
+        let (public, text) = hello(&endpoint)?;
+        assert!(!text.contains("private"), "{text}");
+        assert_eq!(public["endpoints"][0]["default"]["key"], "FrontendUrl");
+        endpoint["default"] = json!({});
+        assert!(
+            hello(&endpoint).is_err(),
+            "an incomplete endpoint is refused"
+        );
+        Ok(())
+    }
 }

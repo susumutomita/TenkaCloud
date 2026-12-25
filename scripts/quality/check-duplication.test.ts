@@ -24,10 +24,8 @@ function clone(first: string, second: string, lines: number): Clone {
 
 describe("areaOf", () => {
   it("should map apps and packages to their per-workspace area", () => {
-    expect(areaOf("apps/application-admin-console/src/config.ts")).toBe(
-      "apps/application-admin-console",
-    );
-    expect(areaOf("packages/web-kit/src/markdown.tsx")).toBe("packages/web-kit");
+    expect(areaOf("packages/problem-sdk/src/config.ts")).toBe("packages/problem-sdk");
+    expect(areaOf("packages/ai-eval/src/index.ts")).toBe("packages/ai-eval");
   });
 
   it("should map everything else to its top-level directory", () => {
@@ -40,9 +38,9 @@ describe("areaOf", () => {
 describe("aggregateDuplicatedLines", () => {
   it("should credit a clone's lines to both endpoint areas", () => {
     const totals = aggregateDuplicatedLines([
-      clone("apps/admin-console/src/a.ts", "apps/application-admin-console/src/b.ts", 12),
+      clone("packages/ai-eval/src/a.ts", "packages/problem-sdk/src/b.ts", 12),
     ]);
-    expect(totals).toEqual({ "apps/admin-console": 12, "apps/application-admin-console": 12 });
+    expect(totals).toEqual({ "packages/ai-eval": 12, "packages/problem-sdk": 12 });
   });
 
   it("should count a same-area clone twice within that area", () => {
@@ -57,10 +55,10 @@ describe("aggregateDuplicatedLines", () => {
 describe("compareToBaseline", () => {
   it("should flag only areas above the baseline and treat unknown areas as zero", () => {
     const { regressions, improvements } = compareToBaseline(
-      { scripts: 20, infrastructure: 5, "apps/new-app": 4 },
+      { scripts: 20, infrastructure: 5, "packages/new-package": 4 },
       { scripts: 20, infrastructure: 8 },
     );
-    expect(regressions).toEqual([{ area: "apps/new-app", baseline: 0, actual: 4 }]);
+    expect(regressions).toEqual([{ area: "packages/new-package", baseline: 0, actual: 4 }]);
     expect(improvements).toEqual([{ area: "infrastructure", baseline: 8, actual: 5 }]);
   });
 
@@ -75,7 +73,7 @@ describe("largestClonesTouching", () => {
   it("should return the biggest clones touching the area, capped at the limit", () => {
     const clones = [
       clone("scripts/a.ts", "scripts/b.ts", 5),
-      clone("scripts/c.ts", "apps/admin-console/src/d.ts", 30),
+      clone("scripts/c.ts", "packages/ai-eval/src/d.ts", 30),
       clone("infrastructure/lib/e.ts", "infrastructure/lib/f.ts", 50),
       clone("scripts/g.ts", "scripts/h.ts", 12),
     ];

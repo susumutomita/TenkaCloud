@@ -1,9 +1,4 @@
 {
-  ".claude": 302,
-  "apps/application-admin-console": 1368,
-  "packages/portal-contracts": 22,
-  "packages/portal-plugin-sdk": 7,
-  "packages/problem-sdk": 40,
-  "packages/web-kit": 26,
-  "scripts": 302
+  "packages/problem-sdk": 18,
+  "scripts": 28
 }

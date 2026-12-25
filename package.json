@@ -4,7 +4,6 @@
   "description": "",
   "private": true,
   "workspaces": [
-    "apps/*",
     "packages/*"
   ],
   "catalog": {
@@ -13,7 +12,7 @@
   },
   "scripts": {
     "test:host": "bun test ./scripts/host-build/*.test.ts",
-    "build": "bun run scripts/workspace/run-workspaces.ts build && bun run build:host",
+    "build": "bun run build:host",
     "typecheck": "bun run typecheck:scripts && bun run scripts/workspace/run-workspaces.ts typecheck",
     "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
     "test:scripts": "bun run release:check && bun test ./scripts/docs/*.test.ts ./scripts/landing/*.test.ts ./scripts/workspace/*.test.ts ./scripts/release/*.test.ts ./scripts/quality/*.test.ts ./scripts/tests/*.test.ts ./scripts/security/*.test.ts",
@@ -57,6 +56,7 @@
   "author": "Susumu Tomita (https://susumutomita.netlify.app/)",
   "license": "Apache-2.0",
   "dependencies": {
+    "@huggingface/transformers": "4.3.2",
     "@tenkacloud/coordination-plugin-sdk": "workspace:*",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
@@ -94,10 +94,8 @@
     "typescript-eslint": "^8.77.0"
   },
   "overrides": {
-    "@cloudscape-design/component-toolkit": "1.0.0-beta.171",
     "@vitest/coverage-istanbul": "5.0.5",
     "@vitest/coverage-v8": "5.0.5",
-    "dompurify": "3.4.17",
     "esbuild": "$esbuild",
     "fast-uri": "4.1.1",
     "linkify-it": "6.1.0",

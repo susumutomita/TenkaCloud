@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { build, type Metafile, type Plugin } from "esbuild";
 import { retainedCatalogSnapshots, selectedCatalogRoots } from "../problem-pack/catalog-read";
-import { licenseTexts } from "../release/executable-notices";
-import { assertHostingModule, hostBrowserProblemPaths } from "./browser-metadata";
 import { reviewedCoordinationPaths } from "./coordination-catalog";
+import { writeLicenses } from "./licenses";
+import { assertReviewedModule, offeredProblemPaths } from "./problem-content";
 
 /** A panel is written by the author of a problem, so its module and its place are only known here. */
 interface PanelSource {
@@ -73,33 +73,10 @@ export default (...rest) => mount(Panel, ...rest);`,
   };
 }
 
-/** The packages behind the panels. Whoever passes the executable on has to name them as well. */
-function writeLicenses(repositoryRoot: string, output: string, metafile: Metafile): void {
-  const directories = Object.keys(metafile.inputs).flatMap(
-    (input) => /^(?:.*\/)?node_modules\/(?:@[^/]+\/)?[^/]+/u.exec(input)?.[0] ?? [],
-  );
-  const names = [...new Set(directories)].sort((left, right) => left.localeCompare(right));
-  const packages = names.map((name) => {
-    const directory = resolve(repositoryRoot, name);
-    const about = JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as {
-      name: string;
-      version: string;
-      license?: string;
-    };
-    return {
-      name: about.name,
-      version: about.version,
-      identifier: about.license,
-      text: licenseTexts(directory).join("\n\n"),
-    };
-  });
-  writeFileSync(join(output, "third-party-licenses.json"), JSON.stringify(packages, null, 2));
-}
-
 /** Panels are the only code of a problem that a browser gets, and only what was reviewed. */
-function assertReviewed(repositoryRoot: string, metafile: Metafile): void {
+function assertReviewed(metafile: Metafile): void {
   for (const input of Object.keys(metafile.inputs)) {
-    if (!input.startsWith("panel:")) assertHostingModule(resolve(repositoryRoot, input));
+    if (!input.startsWith("panel:")) assertReviewedModule(input);
   }
 }
 
@@ -127,7 +104,7 @@ export async function buildPanels(
     metafile: true,
     plugins: [panelEntries(repositoryRoot, sources)],
   });
-  assertReviewed(repositoryRoot, metafile);
+  assertReviewed(metafile);
   writeLicenses(repositoryRoot, output, metafile);
   const address = (file: string) =>
     `/${relative(output, resolve(repositoryRoot, file)).replaceAll("\\", "/")}`;
@@ -178,7 +155,7 @@ export async function buildProblemAssets(repositoryRoot: string, output: string)
     diagrams: copyDiagrams(
       output,
       selectedCatalogRoots(repositoryRoot),
-      hostBrowserProblemPaths(repositoryRoot),
+      offeredProblemPaths(repositoryRoot),
     ),
   };
   writeFileSync(join(output, "problem-assets.json"), JSON.stringify(assets));

@@ -17,7 +17,6 @@ mod members;
 mod model;
 mod problems;
 mod purpose;
-mod purpose_search;
 mod report;
 mod scores;
 mod source;

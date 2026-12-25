@@ -44,15 +44,6 @@
       ],
       "project": ["scripts/**/*.ts"]
     },
-    "apps/application-admin-console": {
-      "project": ["src/**"],
-      "entry": [
-        "src/main.tsx",
-        "test/**/*.test.{ts,tsx}",
-        "src/**/*.test.{ts,tsx}",
-        "vite.host.config.ts"
-      ]
-    },
     "packages/*": {
       "entry": ["test/**/*.ts"],
       "project": ["src/**", "test/**"]

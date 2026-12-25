@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCatalogSelection } from "../problem-pack/catalog-read";
+import { buildMeaning } from "./meaning";
 import { buildProblemAssets } from "./problem-assets";
 
 /** `full` streams the reports; `summary` prints one line per app and the report only on failure. */
@@ -18,27 +19,30 @@ interface Application {
   readonly title: string;
   /** Writes the pages into `output`. */
   readonly command: (repositoryRoot: string, output: string) => BuildCommand;
+  /** Adds what is written in JavaScript to the pages. */
+  readonly finish?: (repositoryRoot: string, output: string) => Promise<void>;
 }
+
+/** Compiles one of the applications in `rust/crates/`. */
+const compiled =
+  (bundle: string) =>
+  (repositoryRoot: string, output: string): BuildCommand => {
+    const program = ["cargo", "run", "--locked", "--package", "tenkacloud-wasm-bundle"] as const;
+    return { line: [...program, "--", bundle, output], cwd: join(repositoryRoot, "rust") };
+  };
 
 const APPLICATIONS: readonly Application[] = [
   {
     name: "application-admin-console",
     title: "host console",
-    command: (repositoryRoot) => ({
-      line: [process.execPath, "run", "vite", "build", "--config", "vite.host.config.ts"],
-      cwd: join(repositoryRoot, "apps/application-admin-console"),
-    }),
+    command: compiled("console"),
+    finish: buildMeaning,
   },
   {
     name: "participant-portal",
     title: "participant portal",
-    command: (repositoryRoot, output) => ({
-      line: [
-        ...["cargo", "run", "--locked", "--package", "tenkacloud-wasm-bundle"],
-        ...["--", "portal", output],
-      ] as [string, ...string[]],
-      cwd: join(repositoryRoot, "rust"),
-    }),
+    command: compiled("portal"),
+    finish: buildProblemAssets,
   },
 ];
 
@@ -68,7 +72,7 @@ export async function buildHosting(
   const { materializeCatalog } = await import("../problem-pack/downloaded-catalog");
   materializeCatalog(repositoryRoot);
   const catalogIdentity = readCatalogSelection(repositoryRoot);
-  for (const [index, { name, title, command }] of applications.entries()) {
+  for (const [index, { name, title, command, finish }] of applications.entries()) {
     const started = performance.now();
     if (output === "summary")
       console.log(`Building the ${title} (${String(index + 1)}/${String(applications.length)})...`);
@@ -83,13 +87,10 @@ export async function buildHosting(
     // A build that exits 0 without emitting the entry page is still a failed build.
     if (!existsSync(join(directory, "host.html")))
       throw new Error(`Local-host ${name} build produced no host.html.`);
+    await finish?.(repositoryRoot, directory);
     if (output === "summary")
       console.log(`Built the ${title} in ${((performance.now() - started) / 1000).toFixed(1)}s.`);
   }
-  await buildProblemAssets(
-    repositoryRoot,
-    join(repositoryRoot, ".tenkacloud/host-build/participant-portal"),
-  );
   if (readCatalogSelection(repositoryRoot) !== catalogIdentity)
     throw new Error("Catalog selection changed during the build; build again");
   writeFileSync(

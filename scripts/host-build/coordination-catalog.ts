@@ -15,6 +15,3 @@ const reviewedCoordinationBattles: readonly string[] = [
 export const reviewedCoordinationPaths = reviewedCoordinationBattles.map(
   (problemId) => `battles/${problemId}`,
 );
-export function isReviewedCoordination(problemId: unknown): boolean {
-  return typeof problemId === "string" && reviewedCoordinationBattles.includes(problemId);
-}

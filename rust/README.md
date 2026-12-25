@@ -39,7 +39,7 @@ file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud
 | `sqlite`, `replica` | The database of the rules: a private file, or a copy of an organization's rows on libSQL |
 | `worker` | The service for many organizations on Workers |
 | `browser` | One problem of the catalog inside a web page, with the Simulator and nothing behind it |
-| `portal` | What participants see, in their browser |
+| `console`, `portal` | What organizers and participants see, in their browser |
 | `ui` | The parts, languages and sign-in of the interfaces |
 | `wasm-bundle` | The build of these into WebAssembly, JavaScript and pages |
 | `oidc` | Sign-in with an organization's identity provider; assertions of Cloudflare Access |

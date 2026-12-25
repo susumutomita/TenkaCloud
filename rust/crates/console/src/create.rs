@@ -20,7 +20,7 @@ use crate::catalog::{Catalog, Problem, Search, theme_name, use_offers};
 use crate::keys::{AgentKeys, LoginKeys};
 use crate::model::{Event, Team};
 use crate::problems::{Filters, WithCatalog, category_badge};
-use crate::purpose_search::PurposeSearch;
+use crate::purpose::PurposeSearch;
 use crate::state::use_console;
 
 const NAME_MAX: usize = 120;

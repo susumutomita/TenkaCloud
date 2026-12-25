@@ -1,17 +1,15 @@
 /**
  * @tenkacloud/portal-plugin-sdk
  *
- * TenkaCloud participant-portal plugin の public type surface。
+ * 参加者画面に問題の画面を足す plugin の public type surface。
  * 問題 (= problems/<id>/portal/) が export する React component の props を型で
  * 固める。portal はこれらの型に従って plugin slot を render する。
  *
- * peer dependency は React だけ。Cloudscape は portal 側が提供し、現在は build-time
- * integration により同じ bundle へ組み込む。
+ * peer dependency は React だけ。参加者画面は Rust だが、plugin には React を用意する。
  *
- * MVP は **build-time integration** で動作する (= participant-portal が Vite の
- * `import.meta.glob` で problems/<id>/portal/ の .tsx を chunk 分割込みで取り込む)。
- * 別 S3 / 別 deploy からの URL-based loading は、bundle の二重化と import-map 対応が
- * 未解決のため提供しない。
+ * plugin は **build-time integration** で動作する (= scripts/host-build/problem-assets.ts が
+ * problems/<id>/portal/ の .tsx を chunk 分割込みで bundle し、実行ファイルに入れる)。
+ * 別の場所からの URL-based loading は提供しない。
  */
 
 import type { ComponentType } from "react";

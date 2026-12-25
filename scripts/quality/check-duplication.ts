@@ -15,7 +15,7 @@
  * を PR body に書く (= trustedDependencies / audit-baseline と同じ運用)。 減らす方向は
  * いつでも歓迎 — gate が「actual < baseline」を検出したら ratchet-down を促す。
  *
- * area = 責務境界の近似 (apps/<name> / packages/<name> / rust / scripts /
+ * area = 責務境界の近似 (packages/<name> / rust / scripts /
  * .claude)。 クローンは両端の file が属する area にそれぞれ加算されるため、 area を
  * またぐコピペはどちらの area の増分としても現れる。
  */
@@ -47,10 +47,10 @@ export interface JscpdReport {
   readonly duplicates: readonly Clone[];
 }
 
-/** `apps/<name>` / `packages/<name>` は 2 階層、 それ以外は最上位 dir を area とする。 */
+/** `packages/<name>` は 2 階層、 それ以外は最上位 dir を area とする。 */
 export function areaOf(path: string): string {
   const parts = path.split("/");
-  if ((parts[0] === "apps" || parts[0] === "packages") && parts.length > 1) {
+  if (parts[0] === "packages" && parts.length > 1) {
     return `${parts[0]}/${parts[1]}`;
   }
   return parts[0] ?? path;

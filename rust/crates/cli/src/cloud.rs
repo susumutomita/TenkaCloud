@@ -83,6 +83,9 @@ const COMPILED: [&str; 5] = [
     "worker.js",
 ];
 
+/// The largest file that Cloudflare accepts beside a Worker.
+const LARGEST_ASSET: usize = 25 * 1024 * 1024;
+
 /// Everything that one Worker needs, by its file name.
 pub struct Bundle {
     pub modules: Vec<(String, Vec<u8>)>,
@@ -117,6 +120,9 @@ impl Bundle {
             let Some(content) = read(&*assets.web, &name) else {
                 fail!("This executable was compiled without {name}.");
             };
+            if content.len() > LARGEST_ASSET {
+                fail!("Cloudflare accepts no file of more than 25 MiB, but {name} is larger.");
+            }
             files.push((name, content.into_owned()));
         }
         Ok(Self {
