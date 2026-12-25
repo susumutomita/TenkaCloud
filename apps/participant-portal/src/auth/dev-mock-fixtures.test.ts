@@ -326,6 +326,8 @@ describe("dev-mock fixtures", () => {
       expect(body).toContain("`make local`");
       expect(body).toContain("make install");
       expect(body).toContain("Bun 1.4.4");
+      expect(body).toContain("Rust");
+      expect(body).not.toContain("Lambda");
       expect(body).not.toContain("--recurse-submodules");
       expect(body).toContain("catalog-sources.json");
       expect(body).toContain("ref: main");

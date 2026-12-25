@@ -25,13 +25,16 @@ describe("local-drill checkpoint (#2707)", () => {
   });
 
   it("should accept every real launch command that also starts the portal (2026-07-21)", () => {
-    expect(matchesLocalDrillLaunchCommand("tenkacloud local")).toBe(true);
-    expect(matchesLocalDrillLaunchCommand("bun run tenkacloud local")).toBe(true);
-    expect(matchesLocalDrillLaunchCommand("BUN RUN TENKACLOUD LOCAL")).toBe(true);
+    expect(matchesLocalDrillLaunchCommand("tenkacloud")).toBe(true);
+    expect(matchesLocalDrillLaunchCommand("./tenkacloud")).toBe(true);
+    expect(matchesLocalDrillLaunchCommand("tenkacloud start")).toBe(true);
+    expect(matchesLocalDrillLaunchCommand("./TENKACLOUD START")).toBe(true);
   });
 
-  it("should reject make local-up (API-only, does not start the portal)", () => {
-    expect(matchesLocalDrillLaunchCommand("make local-up")).toBe(false);
+  it("should reject commands that do not start the portal", () => {
+    for (const command of ["make local-up", "tenkacloud local", "tenkacloud down"]) {
+      expect(matchesLocalDrillLaunchCommand(command)).toBe(false);
+    }
   });
 
   it("should share one checkpoint matcher with the lite drill", () => {
