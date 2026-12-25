@@ -36,6 +36,7 @@ node --input-type=module -e 'import {fetchDistro} from "unkernel"; import {copyF
 printf '%s  debian.erofs\n' 15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78 | sha256sum --check
 cp -r node_modules/unkernel/dist vendor/sdk
 cp node_modules/unkernel/THIRD-PARTY.md vendor/THIRD-PARTY-NOTICES.txt
+cp node_modules/unkernel/LICENSE node_modules/unkernel/LICENSE-MIT vendor/
 cp node_modules/@xterm/xterm/{lib/xterm.mjs,css/xterm.css} node_modules/@xterm/addon-fit/lib/addon-fit.mjs vendor/
 cp node_modules/@xterm/xterm/LICENSE vendor/xterm.LICENSE.txt
 cp node_modules/@xterm/addon-fit/LICENSE vendor/addon-fit.LICENSE.txt

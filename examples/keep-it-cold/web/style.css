@@ -206,6 +206,12 @@ body[data-play-mode=practice] #arena:has(#practiceOpenTerminal:not([hidden])) .w
   font-weight: 700;
 }
 
+.opening-sources:not([hidden]) {
+  display: block;
+  padding: 0.5rem;
+  text-align: center;
+}
+
 .practice-recovery-actions {
   padding: 0.75rem;
   margin: 0.5rem 0;

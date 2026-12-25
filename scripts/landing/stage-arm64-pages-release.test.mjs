@@ -109,8 +109,14 @@ test("links the ARM64 downloads from the existing source index and reconstructs 
   const arm64 = join(legacyDirectory, "arm64");
   const html = readFileSync(join(arm64, "index.html"), "utf8");
   const manifest = JSON.parse(readFileSync(join(arm64, "manifest.json"), "utf8"));
-  const names = [...html.matchAll(/<li><a href="([^"]+)"/g)].map(match => match[1]);
+  const names = [...html.matchAll(/<li><a href="([^"]+)" download/g)].map(match => match[1]);
   assert.deepEqual(names, ["source.part-000", "source.part-001"]);
+  const licenses = [...html.matchAll(/href="(\.\.\/\.\.\/practice\/[^"]+)"/g)].map(match => match[1]);
+  for (const name of ["LICENSE", "LICENSE-MIT", "THIRD-PARTY-NOTICES.txt", "CONSOLE-NOTICES.txt", "PYTHON-NOTICES.txt",
+    "DEBIAN-AWSCLI-NOTICE.txt", "INFO-ZIP-COPYRIGHT.txt", "xterm.LICENSE.txt", "package/LICENSE-APACHE"]) {
+    assert.ok(licenses.some(link => link.endsWith("/" + name)), name);
+  }
+  for (const link of licenses) assert.equal("runtime/" + link.split("/").slice(4).join("/"), readFileSync(join(arm64, link), "utf8"));
   assert.match(html, /href="manifest\.json" download/);
   assert.match(html, /cat source\.part-000 source\.part-001 &gt; corresponding-sources-arm64\.tar\.gz/);
   const data = names.map(file => readFileSync(join(arm64, file)));
