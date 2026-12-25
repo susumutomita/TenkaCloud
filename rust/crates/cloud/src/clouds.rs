@@ -6,7 +6,7 @@ mod google;
 mod provider;
 mod sakura;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use async_trait::async_trait;
@@ -30,14 +30,14 @@ use tenkacloud_https::message::Transport;
 use crate::engine::TeamOf;
 use crate::exercise::{Exercise, hint, submit};
 pub use google::Operator;
-use provider::{Api, Order, Phase, Provider, Token};
+use provider::{Api, DECIDED, Order, Phase, Provider, Token};
 
 const POLL_MS: u64 = 10_000;
 const TIMEOUT_MS: i64 = 60 * 60_000;
 /// How long a provider may not yet, or still, show what it was asked for.
 const SETTLING_MS: i64 = 60_000;
-/// How many questions in a row may stay unanswered while a deployment is waited for.
-const UNANSWERED: usize = 5;
+/// How long a provider may leave every question about a deployment unanswered.
+const SILENT_MS: i64 = 3 * 60_000;
 /// What every one of these providers takes as a name.
 const NAME_BYTES: usize = 63;
 
@@ -86,6 +86,22 @@ impl Work<'_> {
     fn ready(&self, target: &Target) -> bool {
         let complete = |id: &String| self.status(id) == Some(TargetStatus::Complete);
         target.depends_on.iter().all(complete)
+    }
+}
+
+/// Since when a provider has not answered. No process of the shared service lives long enough to
+/// find out by itself that none will come, so it keeps what it learns.
+struct Silence<'a> {
+    since: Cell<Option<i64>>,
+    keep: &'a dyn Fn(Option<i64>) -> Result<()>,
+}
+
+impl Silence<'_> {
+    fn note(&self, since: Option<i64>) -> Result<()> {
+        if self.since.replace(since) == since {
+            return Ok(());
+        }
+        (self.keep)(since)
     }
 }
 
@@ -265,10 +281,22 @@ impl CloudsEngine {
             certain,
         } = self.keeper(work, target)?;
         let owner = &work.job.job_id;
+        let (since, silent_since) = {
+            let unit = work.unit.borrow();
+            let begun = unit.target(&target.id);
+            let since = begun.and_then(|target| target.since);
+            (since, begun.and_then(|target| target.silent_since))
+        };
+        let since = since.unwrap_or_else(|| self.parts.platform.now());
+        let silence = Silence {
+            since: Cell::new(silent_since),
+            keep: &|since| {
+                self.record(work, &target.id, keep, |target| target.silent_since = since)
+            },
+        };
         let found = async || {
             let look = async || provider.look(&name, owner).await;
-            let now = self.parts.platform.now();
-            self.persist(&name, now, look, |phase| Ok(Some(phase)))
+            self.persist(&name, since, &silence, look, |phase| Ok(Some(phase)))
                 .await
         };
         if found().await? == Phase::Absent {
@@ -290,16 +318,10 @@ impl CloudsEngine {
                 }
             }
         }
-        let since = work
-            .unit
-            .borrow()
-            .target(&target.id)
-            .and_then(|it| it.since);
-        let since = since.unwrap_or_else(|| self.parts.platform.now());
-        self.made(&*provider, &name, owner, since).await?;
+        self.made(&*provider, &name, owner, since, &silence).await?;
         let ask = async || provider.outputs(&name, &target.body).await;
         let returned = self
-            .persist(&name, since, ask, |outputs| Ok(Some(outputs)))
+            .persist(&name, since, &silence, ask, |outputs| Ok(Some(outputs)))
             .await?;
         let kept = returned.into_iter().filter(|output| {
             // A secret that the problem did not declare is nothing that this host should keep.
@@ -347,29 +369,39 @@ impl CloudsEngine {
         })
     }
 
-    /// Asks until `decide` has an answer. A provider that does not answer at once is asked again.
+    /// Asks until `decide` has an answer. A provider that does not answer at once is asked again,
+    /// but not one that refuses.
     async fn persist<A, T>(
         &self,
         name: &str,
         since: i64,
+        silence: &Silence<'_>,
         ask: impl AsyncFn() -> Result<A>,
         mut decide: impl FnMut(A) -> Result<Option<T>>,
     ) -> Result<T> {
         let platform = &self.parts.platform;
-        let mut unanswered = 0;
         loop {
-            match ask().await {
+            let answer = ask().await;
+            let now = platform.now();
+            let late = now >= since + TIMEOUT_MS;
+            match answer {
                 Ok(answer) => {
-                    unanswered = 0;
+                    silence.note(None)?;
                     if let Some(decided) = decide(answer)? {
                         return Ok(decided);
                     }
+                    if late {
+                        fail!("{name} is still not settled after the timeout.");
+                    }
                 }
-                Err(fault) if unanswered == UNANSWERED => return Err(fault),
-                Err(_) => unanswered += 1,
-            }
-            if platform.now() >= since + TIMEOUT_MS {
-                fail!("{name} is still not settled after the timeout.");
+                Err(fault) if fault.kind() == DECIDED => return Err(fault),
+                Err(fault) => {
+                    let silent_since = silence.since.get().unwrap_or(now);
+                    if late || now >= silent_since + SILENT_MS {
+                        return Err(fault);
+                    }
+                    silence.note(Some(silent_since))?;
+                }
             }
             platform.sleep(POLL_MS).await;
         }
@@ -381,10 +413,11 @@ impl CloudsEngine {
         name: &str,
         owner: &str,
         since: i64,
+        silence: &Silence<'_>,
     ) -> Result<()> {
         let asked = self.parts.platform.now();
         let look = async || provider.look(name, owner).await;
-        self.persist(name, since, look, |phase| {
+        self.persist(name, since, silence, look, |phase| {
             let settling = self.parts.platform.now() < asked + SETTLING_MS;
             match phase {
                 Phase::Ready => Ok(Some(())),
@@ -414,6 +447,11 @@ impl CloudsEngine {
             certain,
         } = self.keeper(work, target)?;
         let look = async || provider.look(&name, &work.job.job_id).await;
+        // Nothing keeps how a removal goes, but the time it may take is counted from its beginning.
+        let silence = Silence {
+            since: Cell::new(None),
+            keep: &|_| Ok(()),
+        };
         let now = self.parts.platform.now();
         let begun = work.job.removing_since.unwrap_or(now);
         // What nobody ever saw can still appear: a request outlives whoever waited for its answer.
@@ -425,7 +463,7 @@ impl CloudsEngine {
         };
         // No provider deletes what it is still making.
         let phase = self
-            .persist(&name, begun, &look, |phase| {
+            .persist(&name, begun, &silence, &look, |phase| {
                 let settled = match phase {
                     Phase::Working => false,
                     Phase::Absent => self.parts.platform.now() >= appears_until,
@@ -449,7 +487,7 @@ impl CloudsEngine {
         // Another process may have asked before. Together they wait as long as one that settled and
         // was then deleted.
         let since = asked.min(begun + TIMEOUT_MS);
-        self.persist(&name, since, &look, |phase| {
+        self.persist(&name, since, &silence, &look, |phase| {
             let settling = self.parts.platform.now() < asked + SETTLING_MS;
             match phase {
                 Phase::Absent => return Ok(Some(())),

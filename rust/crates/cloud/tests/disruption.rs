@@ -426,6 +426,37 @@ fn what_was_done_to_a_replaced_environment_blocks_nothing() {
 }
 
 #[test]
+fn what_was_done_in_an_event_that_is_gone_blocks_nothing_in_the_next_one() {
+    run(async {
+        // The template names the function, so that every stack of it in this account has the same.
+        let name_function = |drill: &Drill| {
+            let job = drill.stage.job(&drill.teams[0], BATTLE);
+            let job = drill.stage.edit_unit(&job, |unit| {
+                unit["outputs"]["BreakerName"] = "breaker".into();
+            });
+            drill.stage.store.put_job(&job)
+        };
+        let mut drill = Drill::open().await?;
+        name_function(&drill)?;
+        drill.fire("errors", "request-0001").await?;
+        assert_eq!(drill.state("request-0001").await.0, "revert_due");
+        drill.stage.remove(&drill.event).await?;
+
+        let (event, teams) = drill.stage.create(&[BATTLE], &["red"]).await?;
+        (drill.event, drill.teams) = (event, teams);
+        drill.stage.deploy(&drill.event).await?;
+        drill.stage.begin(&drill.event).await?;
+        name_function(&drill)?;
+        drill.fire("errors", "request-0002").await?;
+        assert_eq!(drill.state("request-0002").await.0, "revert_due");
+        // While one is under way, another one leaves the function alone.
+        drill.fire("errors", "request-0003").await?;
+        assert_eq!(drill.state("request-0003").await.0, "skipped");
+        Ok(())
+    });
+}
+
+#[test]
 fn a_condition_whose_target_is_missing_stops_no_scoring() {
     run(async {
         let drill = Drill::open().await?;

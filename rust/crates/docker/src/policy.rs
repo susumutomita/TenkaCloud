@@ -97,7 +97,10 @@ static LOOPBACK_PORT: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^(?:127\.0\.0\.1|localhost):[0-9]{1,5}:[0-9]{1,5}(?:/tcp)?$"));
 static NO_NEW_PRIVILEGES_OFF: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?i)no-new-privileges\s*[:=]"));
-static INTERPOLATION: LazyLock<Regex> = LazyLock::new(|| pattern(r"\$\{([^}]+)\}"));
+/// The only reference whose value can be told from the text. Compose goes by the first operator
+/// after the name, and counts braces, so nothing else before `:-` and no brace is one of these.
+static DEFAULTED: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"\$\{([A-Za-z_][A-Za-z0-9_]*):-([^{}]*)\}"));
 /// A variable that Compose looks up, or an escaped `$`, which names none.
 static REFERENCE: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"\$\$|\$\{?([A-Za-z_][A-Za-z0-9_]*)"));
@@ -148,14 +151,9 @@ fn shared_runtimes(problem_dir: &Path) -> PathBuf {
 /// reviewed. The default is what Compose uses, because it is given no such variable.
 pub(crate) fn static_text(text: &str) -> Option<String> {
     let mut resolved = true;
-    let text = INTERPOLATION.replace_all(text, |captures: &regex::Captures<'_>| {
-        match captures[1].split_once(":-") {
-            Some((name, default)) if !inherited(name) => default.to_owned(),
-            _ => {
-                resolved = false;
-                String::new()
-            }
-        }
+    let text = DEFAULTED.replace_all(text, |captures: &regex::Captures<'_>| {
+        resolved &= !inherited(&captures[1]);
+        captures[2].to_owned()
     });
     (resolved && !text.contains('$')).then(|| text.into_owned())
 }
@@ -178,6 +176,12 @@ fn sequence(value: Option<Yaml>) -> Vec<Yaml> {
         Some(Yaml::Seq(items)) => items.items().clone(),
         _ => Vec::new(),
     }
+}
+
+fn texts(value: Option<Yaml>) -> Vec<String> {
+    let items = sequence(value);
+    let texts = items.iter().filter_map(Yaml::as_str);
+    texts.map(str::to_owned).collect()
 }
 
 impl Review<'_> {
@@ -366,32 +370,44 @@ impl Review<'_> {
         }
         let attached = match service.get("networks") {
             Some(Yaml::Map(networks)) => networks.keys(),
-            networks => sequence(networks)
-                .iter()
-                .filter_map(|network| network.as_str().map(str::to_owned))
-                .collect(),
+            networks => texts(networks),
         };
         for network in attached {
-            self.reserved_network(&network);
+            match static_text(&network) {
+                Some(network) => self.reserved_network(&network),
+                None => self.deny(
+                    "reserved-egress-network",
+                    format!(
+                        "{path}.networks \"{network}\" depends on an environment variable with no static default"
+                    ),
+                ),
+            }
         }
         if let Some(build) = service.get("build") {
             self.build(&format!("{path}.build"), &build);
         }
         // A name without a value takes the value that Compose itself was given.
-        let unset = match service.get("environment") {
-            Some(Yaml::Map(variables)) => variables
-                .entries()
-                .into_iter()
-                .filter_map(|(name, value)| value.is_null().then_some(name))
-                .collect(),
-            variables => sequence(variables)
-                .iter()
-                .filter_map(|variable| variable.as_str().map(str::to_owned))
-                .filter(|variable| !variable.contains('='))
-                .collect::<Vec<_>>(),
-        };
-        for name in unset {
-            self.host_variable(&format!("{path}.environment"), &name);
+        let label = format!("{path}.environment");
+        if let Some(Yaml::Map(variables)) = service.get("environment") {
+            for (name, value) in variables.entries() {
+                if value.is_null() {
+                    self.host_variable(&label, &name);
+                }
+            }
+        }
+        for variable in texts(service.get("environment")) {
+            let named = variable.split_once('=').map(|(name, _)| name);
+            if named.is_some_and(|name| !name.contains('$')) {
+                continue;
+            }
+            match static_text(&variable) {
+                Some(variable) if variable.contains('=') => {}
+                Some(name) => self.host_variable(&label, &name),
+                None => self.deny(
+                    "host-environment",
+                    format!("{label} \"{variable}\" has a name that depends on an environment variable with no static default"),
+                ),
+            }
         }
         self.mounts(&path, sequence(service.get("volumes")));
         self.ports(&path, sequence(service.get("ports")));
@@ -746,6 +762,22 @@ volumes:
             ),
             ("networks: [egress-app]", "reserved-egress-network"),
             ("networks: { egress-app: {} }", "reserved-egress-network"),
+            ("networks: ['${X:-egress-app}']", "reserved-egress-network"),
+            ("networks: ['${X-egress-app}']", "reserved-egress-network"),
+            // Compose goes by `:+` and `-`, not by the `:-` that comes later.
+            ("volumes: ['${X:+a:-./app}/etc:/x']", "host-bind-mount"),
+            ("volumes: ['${X-/etc:-./app}:/x']", "host-bind-mount"),
+            // Its default ends at the second brace.
+            ("volumes: ['./${X:-{}/../../../..}:/x']", "host-bind-mount"),
+            (
+                "build: { context: '${X:+a:-./app}/etc' }",
+                "build-context-escape",
+            ),
+            ("ports: ['${X:+a:-127.0.0.1:}8080:80']", "wildcard-publish"),
+            (
+                "security_opt: ['seccomp=un${X:+a:-x}confined']",
+                "unconfined-security-profile",
+            ),
         ] {
             assert_eq!(catalog.service(lines), [rule], "{lines}");
         }
@@ -789,6 +821,9 @@ volumes:
             "environment: { HTTPS_PROXY: }",
             "environment: { PROXY: '${https_proxy:-none}' }",
             "environment: ['AUTH=$DOCKER_AUTH_CONFIG']",
+            "environment: ['${X:-HTTPS_PROXY}']",
+            "environment: ['${X-HTTPS_PROXY}']",
+            "environment: ['${X:+=}HTTPS_PROXY']",
             "entrypoint: [sh, -c, 'echo ${X:-$PATH}']",
         ] {
             assert_eq!(catalog.service(lines), ["host-environment"], "{lines}");
@@ -798,6 +833,9 @@ volumes:
         assert_eq!(catalog.service("volumes: ['${HOME:-./app}:/x']"), rules);
         // Those that only the container expands, and the secrets the host derives, stay.
         let own = "environment: { SEED: '${FLAG_SEED:?missing}', FLAG_SEED: }\nhealthcheck: { test: 'ls $$HOME' }";
+        assert_eq!(catalog.service(own), Vec::<&str>::new());
+        let own =
+            "environment: [FLAG_SEED, 'SEED=${FLAG_SEED:?missing}', '${X:-SEED}', '${X:-A=}b']";
         assert_eq!(catalog.service(own), Vec::<&str>::new());
     }
 

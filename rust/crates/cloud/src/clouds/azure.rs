@@ -10,7 +10,8 @@ use url::Url;
 use url::form_urlencoded::Serializer;
 
 use super::provider::{
-    Answer, Api, OWNER, Order, Output, Phase, Provider, Token, address, json, plain, reason,
+    Answer, Api, OWNER, Order, Output, Phase, Provider, Token, address, decided, json, plain,
+    reason,
 };
 
 const VERSION: &str = "2024-03-01";
@@ -125,7 +126,8 @@ impl Provider for Stacks {
         }
         let stack = self.api.accept("the state of a deployment stack", answer)?;
         if stack["tags"][OWNER] != owner {
-            fail!("The deployment stack {name} does not belong to job {owner}.");
+            let message = format!("The deployment stack {name} does not belong to job {owner}.");
+            return Err(decided(message));
         }
         let properties = &stack["properties"];
         let state = properties["provisioningState"].as_str().unwrap_or_default();

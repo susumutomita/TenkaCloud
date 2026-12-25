@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use async_trait::async_trait;
 use serde_json::Value;
-use tenkacloud_core::error::{Fault, Result};
+use tenkacloud_core::error::{Fault, Result, refuse_as};
 use tenkacloud_core::fail;
 use tenkacloud_core::js::truncate;
 use tenkacloud_core::platform::Platform;
@@ -20,6 +20,13 @@ const LIMIT: usize = 4 * 1024 * 1024;
 const MARGIN_MS: i64 = 5 * 60_000;
 /// The marks of what this host made: a label or tag with the ID of the job that owns it.
 pub(super) const OWNER: &str = "tenkacloud-job";
+
+/// The kind of a failure that stays the same however often a provider is asked.
+pub(super) const DECIDED: &str = "provider_refused";
+
+pub(super) fn decided(message: impl Into<String>) -> Fault {
+    refuse_as(502, message, DECIDED)
+}
 
 /// What a target's own provider is asked to make.
 pub(super) struct Order<'a> {
@@ -133,10 +140,15 @@ impl Api {
         let word = word.into_iter().find_map(Value::as_str);
         let word = word.filter(|word| made_of(word, 1..=64, "_-."));
         let word = word.map(|word| format!(" ({word})")).unwrap_or_default();
-        Fault::internal(format!(
+        let message = format!(
             "{} refused {doing}: HTTP {}{word}.",
             self.label, answer.status
-        ))
+        );
+        match answer.status {
+            // It is busy or in trouble, which passes.
+            408 | 429 | 500.. => Fault::internal(message),
+            _ => decided(message),
+        }
     }
 
     pub fn accept(&self, doing: &str, answer: Answer) -> Result<Value> {
