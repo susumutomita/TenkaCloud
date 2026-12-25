@@ -21,17 +21,17 @@ KNOWN_ROOT = HERE / "arm64-practice-materials-inputs"
 WORKFLOW = ".github/workflows/arm64-practice-materials.yml"
 JOB = "materialize"
 RAW_ARTIFACT = "keep-it-cold-arm64-qualified-public-raw"
-KNOWN_LOCK = "e51edf85dbff1c127c096cb45d593a668b5d5ef78fcadc5da1d095e98f1ad267"
-KNOWN_COUNT = 101
+KNOWN_LOCK = "eca2d1192d2eb63343a193f010b3fd3f616697befa69aa7def0ba47a4f94e7ee"
+KNOWN_COUNT = 103
 KNOWN_SCOPE = "bounded-public-source-materials-review-not-release"
-PRODUCT = ("1991c369af9ebc89fb14da8643f819626fd07c50", "685990091560177c24411081ac77c3ab62d1ec77")
-SIMULATOR = ("3db2a08c04175af48f28bb7baeb2adcd7fea255f", "36eca85acd6bb6237a8ff640a86ae93ba404b8ef")
-EXTERNAL = {"bytes": 848988160, "sha256": "930217fb9e4902196fe15de765afcc086873b91cbb6281301832b474b1650e69"}
+PRODUCT = ("6f9c47046f1771a17878185667fc2b42ce09c15c", "89acb27359f149259d2ee3df50c6abc385be8d9f")
+SIMULATOR = ("973896b36a80c047bd3c44669c37824b53f008e0", "4c5b8ec46574e9ca0ba3a04e5034c84f536d65b6")
+EXTERNAL = {"bytes": 849029120, "sha256": "035bee14a4e327abd40c71009b0e178495184b9955fb6ea10e202239df8bf09f"}
 PRINCIPALS = {
     "sources/TenkaCloud.tar.gz": ("TenkaCloud", PRODUCT,
-        {"bytes": 32984042, "sha256": "aae41bec4ca87a14a6323aff4b58010d3696651a0ae6cfc0ce49290562353cb1"}),
+        {"bytes": 40865768, "sha256": "b650c4a708cc1a6a74b05d5845f803c9f7f1b6f1cb6d75708d6116585f8fe937"}),
     "sources/TenkaCloudSimulator.tar.gz": ("TenkaCloudSimulator", SIMULATOR,
-        {"bytes": 28373091, "sha256": "2a96b6b95fc1b573ec5e3253167c1ec1a78394f8664ee4dae8f9f4adcb504542"}),
+        {"bytes": 34854460, "sha256": "79d5261b2bda57d28b5d3123f6e7280889e5d7262a179348a2cc83c620a73806"}),
 }
 REMAINING = "sources/remaining-sources.tar.gz"
 INVENTORY = "SOURCE-INVENTORY.json"
@@ -94,7 +94,7 @@ CPYTHON_RUNTIME_SHA = {
     "runtime/python.wasm.gz": "6e637be0e159d1430239aa86573c665bd142af43d571b238e6aa43496df5dd72",
     "runtime/PYTHON-NOTICES.txt": "82dad663657a24338a4d4a450d75bc9b0743d99e6e9acdb515a45926145acc14",
 }
-NCRUCES_PAYLOAD_SHA = "bc0ac6c58c205104f957ceea9ba5ac02bb7f8f21fa0ce5e9e1152eb31c91871a"
+NCRUCES_PAYLOAD_SHA = "d8534ecc00000000000000000000000000000000000000000000000000000000"
 NCRUCES_REQUIRED = ('go/modules/github.com/ncruces/go-sqlite3@v0.30.0.zip', 'go/sqlite/sqlite-autoconf-3510000.tar.gz', 'wasi/source/wasi-definitions-59cbe140.tar.gz', 'wasi/source/wasi-libc-3f7eb4c7.tar.gz')
 WASI_EVIDENCE = {
     "recovery-wasi": {

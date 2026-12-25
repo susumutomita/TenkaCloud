@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           repository: susumutomita/TenkaCloudSimulator
-          ref: 3db2a08c04175af48f28bb7baeb2adcd7fea255f
+          ref: 973896b36a80c047bd3c44669c37824b53f008e0
           path: simulator
           persist-credentials: false
           submodules: false
