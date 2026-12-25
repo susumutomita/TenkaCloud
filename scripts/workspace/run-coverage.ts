@@ -47,10 +47,6 @@ export const COVERAGE_WORKSPACES: readonly CoverageWorkspace[] = [
     filter: "@tenkacloud/portal-plugin-sdk",
     shard: "packages",
   },
-  // Issue #2756: developer-portal already has a working vitest.config.ts and 18 test files,
-  // but its tests never ran in CI (the ci job runs no tests; only this coverage matrix does).
-  // Placed on the packages shard, the fastest shard to absorb the addition.
-  { dir: "apps/developer-portal", filter: "@TenkaCloud/developer-portal", shard: "packages" },
   // Issue #2936 Phase 1: the AI evaluation contracts. Pure and AWS-independent, so it sits on
   // the packages shard with the other dependency-light packages.
   { dir: "packages/ai-eval", filter: "@tenkacloud/ai-eval", shard: "packages" },

@@ -152,11 +152,7 @@ describe("planTask", () => {
 describe("repo parity (the reviewable seam)", () => {
   const workspaces = discoverWorkspaces(repoRoot);
 
-  const appsAlphabetical = [
-    "apps/application-admin-console",
-    "apps/developer-portal",
-    "apps/participant-portal",
-  ];
+  const appsAlphabetical = ["apps/application-admin-console", "apps/participant-portal"];
 
   const packagesAlphabetical = [
     "packages/ai-eval",
@@ -173,8 +169,8 @@ describe("repo parity (the reviewable seam)", () => {
 
   const allWorkspaces = [...appsAlphabetical, ...packagesAlphabetical];
 
-  it("should discover exactly 13 workspaces from the root package.json", () => {
-    expect(workspaces).toHaveLength(13);
+  it("should discover exactly the workspaces from the root package.json", () => {
+    expect(workspaces).toHaveLength(12);
     expect(workspaces.map((w) => w.dir).sort()).toEqual([...allWorkspaces].sort());
   });
 

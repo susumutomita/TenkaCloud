@@ -39,7 +39,7 @@ import {
 } from "../lib/problem-filter";
 
 const PROBLEM_PACK_DOCS_URL =
-  "https://github.com/susumutomita/TenkaCloud/tree/main/apps/developer-portal/src/app/developers/docs/tutorials/first-pack";
+  "https://github.com/susumutomita/TenkaCloud/tree/main/docs/site/tutorials/first-pack";
 const OFFICIAL_CATALOG_REPO_URL = "https://github.com/susumutomita/TenkaCloudChallenge";
 
 function providerBadge(runtime: ProblemRuntimeSummary): {

@@ -7,6 +7,7 @@
 | `problem-pack/` | Catalog acquisition for the builds |
 | `release/` | Unpublished candidate identity checks; no publication command |
 | `quality/`, `workspace/`, `security/` | Quality gates, workspace checks and dependency audit |
+| `docs/` | Generates the reference tables of the [manuals](../docs/site) and checks the manuals |
 | `landing/` | Puts the web version of Keep It Cold together for the web site |
 | `ops/` | Builds what the web site takes from here (`bun run build:site <new directory>`) |
 

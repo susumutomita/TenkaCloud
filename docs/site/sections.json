@@ -1,0 +1,58 @@
+[
+  {
+    "title": {
+      "en": "Role manuals",
+      "ja": "役割別マニュアル"
+    },
+    "pages": [
+      "manual",
+      "manual/developer",
+      "manual/organizer",
+      "manual/participant",
+      "manual/problem-author"
+    ]
+  },
+  {
+    "title": {
+      "en": "Getting started",
+      "ja": "はじめに"
+    },
+    "pages": ["getting-started"]
+  },
+  {
+    "title": {
+      "en": "Concepts",
+      "ja": "コンセプト"
+    },
+    "pages": ["concepts/problem-packs", "concepts/architecture"]
+  },
+  {
+    "title": {
+      "en": "Tutorials",
+      "ja": "チュートリアル"
+    },
+    "pages": ["tutorials/first-pack"]
+  },
+  {
+    "title": {
+      "en": "Operate",
+      "ja": "運用"
+    },
+    "pages": ["operate/deploy-paths", "operate/run-an-event", "operate/use-existing-pack"]
+  },
+  {
+    "title": {
+      "en": "Reference",
+      "ja": "リファレンス"
+    },
+    "pages": [
+      "reference/pack-manifest",
+      "reference/problem-metadata",
+      "reference/runtime-matrix",
+      "reference/cli",
+      "reference/onboarding-analytics",
+      "reference/security-provenance",
+      "reference/validation-errors"
+    ]
+  }
+]

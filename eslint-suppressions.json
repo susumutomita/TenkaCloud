@@ -260,31 +260,6 @@
       "count": 3
     }
   },
-  "apps/developer-portal/scripts/generate-machine-api.test.ts": {
-    "@typescript-eslint/consistent-indexed-object-style": {
-      "count": 1
-    }
-  },
-  "apps/developer-portal/scripts/generate-machine-api.ts": {
-    "sonarjs/no-os-command-from-path": {
-      "count": 1
-    }
-  },
-  "apps/developer-portal/scripts/generate-reference.ts": {
-    "sonarjs/no-os-command-from-path": {
-      "count": 1
-    }
-  },
-  "apps/developer-portal/src/content/machine-api.generated.ts": {
-    "@typescript-eslint/consistent-indexed-object-style": {
-      "count": 2
-    }
-  },
-  "apps/developer-portal/src/content/openapi.ts": {
-    "@typescript-eslint/array-type": {
-      "count": 1
-    }
-  },
   "apps/participant-portal/src/App.test.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1

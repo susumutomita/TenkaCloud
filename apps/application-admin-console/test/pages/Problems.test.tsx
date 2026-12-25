@@ -162,9 +162,7 @@ describe("ProblemsPage", () => {
     expect(screen.getByText("problems.pack_guidance_create_event_note")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "problems.pack_guidance_docs_link" }).getAttribute("href"),
-    ).toBe(
-      "https://github.com/susumutomita/TenkaCloud/tree/main/apps/developer-portal/src/app/developers/docs/tutorials/first-pack",
-    );
+    ).toBe("https://github.com/susumutomita/TenkaCloud/tree/main/docs/site/tutorials/first-pack");
   });
 
   it("should dismiss the pack guidance modal", async () => {

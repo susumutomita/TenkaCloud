@@ -77,7 +77,7 @@ OAuth を必須とするクライアントにこの URL を登録しても接続
 
 どの主体の操作かは、リクエストの内容ではなくサインインに使ったキーで決まります。
 Host は、AI エージェント用キーを人が使ったかどうか、実際に使ったモデルや金額を確認できません。
-部門の作り方と判定の意味は[大会の運営手順](../apps/developer-portal/src/app/developers/docs/operate/run-an-event/page.ja.mdx)を参照してください。
+部門の作り方と判定の意味は[大会の運営手順](../docs/site/operate/run-an-event/page.ja.mdx)を参照してください。
 
 ## ローカル設定の準備
 

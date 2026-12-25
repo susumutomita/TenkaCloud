@@ -14,7 +14,7 @@ contract tests; runtime verification records describe what was actually exercise
   rotating the key ends its sessions. The secret is derived from the host key, or on
   the shared service from the service's key
 - A problem's `portal/*.tsx` runs as trusted code on the portal origin and needs an
-  explicit [host review](../../apps/developer-portal/src/app/developers/docs/operate/use-existing-pack/page.mdx)
+  explicit [host review](../../docs/site/operate/use-existing-pack/page.mdx)
 - Event/team state, operation ownership, scores, receipts and authentication live
   in local SQLite with private original key files
 - [On-demand jobs](../../rust/crates/core/src/environments.rs) retain owned

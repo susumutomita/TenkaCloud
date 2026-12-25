@@ -35,22 +35,13 @@ const EXPECTED_DIRS = [
   "packages/portal-contracts",
   "packages/web-kit",
   "packages/portal-plugin-sdk",
-  "apps/developer-portal",
   "packages/ai-eval",
   "packages/security-harness",
 ];
 
 describe("COVERAGE_WORKSPACES", () => {
-  it("should match the 14 workspaces currently in the coverage matrix", () => {
+  it("should match the workspaces currently in the coverage matrix", () => {
     expect(COVERAGE_WORKSPACES.map((ws) => ws.dir)).toEqual(EXPECTED_DIRS);
-  });
-
-  // Issue #2756: developer-portal has a working vitest.config.ts and 18 test files but its
-  // tests never ran in CI. It now runs in the packages shard, the app exception to the
-  // "packages shard = packages/*" pattern.
-  it("should include developer-portal in the packages shard now that its tests run in CI", () => {
-    const ws = COVERAGE_WORKSPACES.find((w) => w.dir === "apps/developer-portal");
-    expect(ws?.shard).toBe("packages");
   });
 
   it("should point every workspace at a dir that exists and a filter matching package.json name", () => {
@@ -83,7 +74,7 @@ describe("SHARDS", () => {
     expect(SHARDS.portal).toEqual(["apps/participant-portal"]);
   });
 
-  it("should assign packages and developer-portal to the packages shard", () => {
+  it("should assign the packages to the packages shard", () => {
     expect(SHARDS.packages).toEqual([
       "packages/problem-cost",
       "packages/problem-runtime",
@@ -93,7 +84,6 @@ describe("SHARDS", () => {
       "packages/portal-contracts",
       "packages/web-kit",
       "packages/portal-plugin-sdk",
-      "apps/developer-portal",
       "packages/ai-eval",
       "packages/security-harness",
     ]);
@@ -168,7 +158,6 @@ describe("resolveLcovPaths", () => {
       "./packages/portal-contracts/coverage/lcov.info",
       "./packages/web-kit/coverage/lcov.info",
       "./packages/portal-plugin-sdk/coverage/lcov.info",
-      "./apps/developer-portal/coverage/lcov.info",
       "./packages/ai-eval/coverage/lcov.info",
       "./packages/security-harness/coverage/lcov.info",
     ]);

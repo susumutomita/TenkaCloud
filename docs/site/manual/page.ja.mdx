@@ -1,0 +1,20 @@
+---
+title: "役割別マニュアル"
+---
+
+# 役割別マニュアル <MaturityBadge level="preview" />
+
+<h2 id="choose-your-role">役割から選ぶ</h2>
+
+- [開催者](/docs/manual/organizer/): チーム、環境、参加者 URL・チームキー、採点、撤収を準備する
+- [参加者](/docs/manual/participant/): 自分のチームへ参加して問題を解く
+- [問題作成者](/docs/manual/problem-author/): 教材と参加者の操作経路を作る
+- [開発者](/docs/manual/developer/): 実装とテストを変更する
+
+<h2 id="how-the-roles-fit-together">役割の関係</h2>
+
+一つのローカルプロセスが開催者・参加者の画面を配信し、大会・チームの状態を保存して、所有する問題環境を操作します。開催者の権限と参加チームの認証は別です。問題の内容はカタログが管理します。schema の検証成功だけでは実行対応を証明できません。
+
+<h2 id="if-you-are-unsure">迷った場合</h2>
+
+[はじめに](/docs/getting-started/)から進めてください。開催方式はローカルとクラウドの 2 つです。クラウド開催は、`tenkacloud cloud deploy` で Cloudflare Workers に配置する[共有サービス](/docs/operate/deploy-paths/#shared-service)です。データは Turso などの libSQL データベース 1 つに保存します。競技者のアカウントに環境を作る AWS 問題と、Cryptography Battle を開催できます。Docker / Compose 問題はローカル開催専用です。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでのリハーサルは行っていません。

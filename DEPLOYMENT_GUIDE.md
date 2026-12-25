@@ -78,7 +78,7 @@ earlier deployment again.
 | Exercises in Google Cloud, Azure and Sakura Cloud | `--other-clouds` |
 
 `tenkacloud help` describes every option. The [deployment
-manual](./apps/developer-portal/src/app/developers/docs/operate/deploy-paths/page.mdx)
+manual](./docs/site/operate/deploy-paths/page.mdx)
 explains practice seats, other clouds, and how to back up, restore and move an organization.
 
 ### AWS exercises

@@ -23,7 +23,6 @@ WORKDIR /app
 COPY package.json bun.lock ./
 COPY packages ./packages
 COPY apps/application-admin-console/package.json ./apps/application-admin-console/
-COPY apps/developer-portal/package.json ./apps/developer-portal/
 COPY apps/participant-portal/package.json ./apps/participant-portal/
 # --ignore-scripts for the same supply-chain reason as `make install`.
 RUN --mount=type=cache,target=/root/.bun/install/cache \

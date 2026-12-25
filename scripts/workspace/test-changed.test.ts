@@ -91,6 +91,7 @@ describe("planChangedTests routing", () => {
     for (const path of [
       "README.md",
       "docs/architecture/README.md",
+      "docs/site/manual/page.mdx",
       "landing/_routes.json",
       "release/host-candidate.json",
       ".github/workflows/ci.yml",
@@ -311,19 +312,12 @@ describe("planChangedTests on this repository", () => {
     );
   });
 
-  it("runs the landing checks for developer-portal docs", () => {
-    expect(
-      repoPlan(["apps/developer-portal/src/app/developers/docs/manual/developer/page.ja.mdx"]),
-    ).toEqual({ all: undefined, suites: ["scripts"], workspaces: ["apps/developer-portal"] });
-  });
-
   it("runs every declared consumer of the public contracts package", () => {
     const plan = repoPlan(["packages/portal-contracts/src/skill-evidence.ts"]);
     expect(plan.suites).toEqual(expect.arrayContaining(["authoring", "host"]));
     expect(plan.workspaces).toEqual(
       expect.arrayContaining([
         "apps/application-admin-console",
-        "apps/developer-portal",
         "apps/participant-portal",
         "packages/portal-contracts",
         "packages/problem-sdk",

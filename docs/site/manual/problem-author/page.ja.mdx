@@ -1,0 +1,166 @@
+---
+title: "問題作成者マニュアル"
+---
+
+# 問題作成者マニュアル <MaturityBadge level="preview" />
+
+参加者が解く内容、つまり状況、実際に動く問題環境、verifier、採点metadata、hintを
+作成・保守する人のためのマニュアルです。TenkaCloud 大会の運用やplatform codeの
+変更は必要ありません。
+
+開催カタログは `sources` で選択した不変 snapshot を使います。`problems/` は生成ビューです。[取得元の仕様・ローカル指定例・正式 schema](/docs/operate/use-existing-pack/#catalog-source-schema)を参照してください。
+
+## あなたのゴール
+
+公開できる状態とは、次の3点を再現できることです。
+
+1. 新しいcheckoutで`tenkacloud pack validate`が成功する。
+2. 対応するlocal runtimeがある問題は、作成者が起動からflag提出までリハーサルできる。
+3. 参加者役の確認で、参加者向け問題文だけからゴールと最初の操作を説明できる。
+
+![問題パックを作成して公開するまでの判定フロー](/docs/assets/problem-author-flow.ja.svg)
+
+local runtimeが未対応なら、実行結果を推測せず`Not run`と記録します。これはmergeを
+止めません。特定イベント前の実クラウドリハーサルは任意です。参加者役の確認は作成者・
+reviewer・deterministicなブラウザassertionのいずれでも記録でき、独立した第三者を
+必須にしません。問題文が理解できなければ、環境を作り直す前に
+「状況・ゴール・最初の操作・完了条件」を書き直します。
+
+## packを作成して検証する
+
+```bash
+tenkacloud pack init ./my-first-pack
+tenkacloud pack validate ./my-first-pack
+```
+
+[最初のpackチュートリアル](/docs/tutorials/first-pack/)では、最小構成の
+packを雛形作成、検証、packを指定した開催、ほかの問題との併用、使用をやめるまで
+通して扱います。
+
+## 参加者の体験を書く
+
+技術詳細より前に、各問題が次の質問へ答えるようにします。
+
+1. 状況の中で何が起きたか。
+2. 参加者が作る、目で確認できる結果は何か。
+3. 最初に行う安全な操作は何か。
+4. URL、shell、cloud console、local appのどこで操作するか。
+5. どの証拠が`TC{...}`形式のflagになるか。
+6. 問題環境をどうリセット・停止するか。
+
+行動に必要な用語は初出時に説明します。cloud、container、Docker、region、database
+などの概念自体が学習目標でない限り、単語の暗記を採点しません。
+
+## 問題を構成する契約
+
+| 部分 | 担当 |
+| --- | --- |
+| `tenkacloud-pack.json` | packのID、version、license、problem root、runtime、dependency |
+| `metadata.json` | 問題ID、runtime、template、scoring、endpoint、phase、disruption |
+| runtime entry | 参加者が実際に使う分離された環境を作る |
+| verifierまたは採点rule | 提出された証拠が正しいか判定する |
+| README / 問題文 | 状況、ゴール、最初の操作、成功条件、後片付け |
+| hint | 最終解答を早く見せすぎない段階的な助け |
+
+field名を推測せず、生成済みの
+[pack manifest](/docs/reference/pack-manifest/)と
+[problem metadata](/docs/reference/problem-metadata/)を参照してください。
+
+## 自分のアプリを問題にする
+
+コマンド1つで自分のマシンに起動するアプリは、そのまま問題にできます。同じマシンでの
+開催を始めるときに、アプリのディレクトリを指定します。
+
+```bash
+make local LOCAL_ARGS="--application /absolute/path/to/order-desk"
+```
+
+TenkaCloudはアプリ自身のファイルを読み取り、アプリのファイルは変更しません。
+
+- 起動コマンド。Makefileの`local`ターゲット、または`package.json`の`local`スクリプトを使う。
+- CDKのプロジェクトと、起動のたびにそこから作られたすべてのスタック。スタック数に上限はない。
+- 起動したアプリの模擬AWSアカウント、スタックの出力とイベント。
+
+アプリは、環境変数`TENKA_SIMULATOR`のSimulatorを`--aws-sdk-dir`付きで起動します。自動で
+取得したSimulatorがこのオプションに対応していないときは、対応する版を
+`--simulator-binary`で渡してください。
+
+最初の起動で、データディレクトリ（既定は`.tenkacloud/host`）の`applications/<name>`に
+問題の下書きを作ります。作成者が書くのは、問題文、配点、答えの判定方法です。問題文と
+配点は`metadata.json`、それ以外は`application.json`に書きます。
+
+```json
+{
+  "version": 1,
+  "directory": "../order-desk",
+  "ready": "Order Desk is ready",
+  "share": [{ "label": "Order Desk", "line": "Portal: https://" }],
+  "outputs": ["orders-web.PortalUrl"],
+  "checks": {
+    "queue": { "output": "orders-worker.QueueName" },
+    "repair": { "command": ["./checks/repair.sh"] }
+  }
+}
+```
+
+| キー | 意味 |
+| --- | --- |
+| `directory` | アプリの場所。絶対パス、またはこのファイルからの相対パス。 |
+| `command` | アプリのファイルから分からないときの起動コマンド。起動したまま終了しないものを指定する。 |
+| `ready` | 準備ができたことを示す出力行の文字列。既定では、CDKのすべてのスタックがデプロイされ、コマンドが待つだけになった時点を完了とする。 |
+| `share`、`outputs` | 参加者に見せる出力行とスタックの出力。 |
+| `checks` | 採点項目ごとの判定方法。スタックの出力、または自作のプログラム。プログラムは標準入力で答えを受け取り、正解なら0、不正解なら1で終了する。 |
+| `environment` | 追加の環境変数。`{name}`は環境ごとの名前、`{port}`は空いているポートに置き換わる。 |
+| `instances` | 同時に動かせる環境の数。既定は1。 |
+| `startTimeoutMinutes` | 起動を待つ時間（分）。既定は60。 |
+
+判定プログラムは、そのチームの模擬AWSアカウントにアクセスできる状態で動きます。`aws`や
+AWS SDKの設定は不要です。`$TENKACLOUD_STACKS`は、スタックとその出力を書いたJSON
+ファイルを指します。
+
+アプリは自分のマシンで自分の権限で動くため、信頼できるものだけを取り込んでください。環境を
+停止するとアプリの状態は失われます。LAN、公開、VPNでの開催では使えません。
+
+## 実際の操作をリハーサルする
+
+validationは契約と参照fileを検査しますが、問題が理解でき、解けることまでは証明
+しません。
+
+1. 初期状態のlocal環境またはtest環境を使う。
+2. 参加者に見える問題文だけを読む。
+3. deployされた問題環境またはlocal問題環境を起動する。
+4. 意図した調査または修正を行う。
+5. 正確なflagをParticipant Portalから提出する。
+6. 誤ったflag、リセット、停止、2回目の起動も試す。
+7. 実装、verifier、正解dataを使わずに参加者役の流れをもう一度確認する。
+
+この証拠は作成者・reviewer・deterministicなブラウザハーネスのいずれでも記録できます。
+参加者向け導線だけから「何が起きているか」「何を直すか」「最初に何を開くか」
+「何をもって完了とするか」が分かり、flag提出まで再現できれば公開へ進みます。
+独立した第三者と実クラウドでの実行は任意のイベントリハーサルであり、merge gateではありません。
+
+local modeは対応するlocal runtimeを宣言した問題のためのものです。WordPressの
+チュートリアルでも、参加者オンボーディングの代替でもありません。WordPress問題を
+作る場合は、独立した学習目標とverifierを持つlocal問題としてここで扱います。
+
+## 安全に公開する
+
+- 不変releaseごとにpack versionを上げる。
+- commit前にvalidateする。
+- install時は完全な40文字のGit commit SHAへ固定する。
+- secret、変更可能なremote asset、install時に動くscriptをpackへ入れない。
+- `portal/*.tsx`とそのimport先は、開催者が読んで承認してから使われる前提で書く。参加者
+  ポータルと[同じoriginの信頼済みコード](/docs/operate/use-existing-pack/#review-portal-code)
+  として動くため、小さく保ち、参加者のセッションやブラウザーのstorageに触れない。
+- 作成者だけが知る答えを参加者向けmetadataやendpointへ出さない。
+- 必要account、region、想定起動時間、停止方法、費用は開催者向けメモへ分ける。
+
+packに含められるものは
+[securityとprovenance](/docs/reference/security-provenance/)、
+validator messageは[validation error](/docs/reference/validation-errors/)
+を参照してください。
+
+問題内容ではなく新しいplatform機能が必要なら、platform Issueを作り、
+[開発者マニュアル](/docs/manual/developer/)へ切り替えます。
+
+現行 26 問のカタログ（Compose は 17 問）・workbench と 1 件の terminal 宣言は Challenge 競技へ接続済みです。以前の snapshot では実 Docker・ブラウザで SQL と PostgreSQL terminal の代表経路を確認しています。全問題・全 terminal 種類の完走確認ではないため、参加者の経路を確認していない問題は Not run と記録してください。

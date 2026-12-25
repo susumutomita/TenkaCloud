@@ -6,7 +6,6 @@
     "**/cdk.out.test/**",
     "**/coverage/**",
     "**/*.d.ts",
-    "apps/developer-portal/src/app/**/page.ja.mdx",
     ".claude/**",
     "problems/**",
     "references/**"
@@ -63,10 +62,6 @@
         "src/local-host/main.tsx",
         "vite.host.config.ts"
       ]
-    },
-    "apps/developer-portal": {
-      "entry": ["scripts/**/*.ts"],
-      "project": ["src/**", "scripts/**"]
     },
     "packages/*": {
       "entry": ["test/**/*.ts"],

@@ -1,0 +1,38 @@
+---
+title: "Problem metadata reference"
+---
+
+# Problem metadata reference <MaturityBadge level="stable" />
+
+Each problem in a pack carries a `metadata.json`. The fields below are **normative
+reference** derived from the `ProblemMetadata` contract and the
+`validateProblemMetadata` validator in `@tenkacloud/problem-sdk`. The SDK owns the
+`id`, `runtime`, and `scoring` fields and is forward-compatible with extra
+catalog-display fields it does not interpret.
+
+## Fields
+
+<MetadataFieldTable />
+
+## Runtime declaration
+
+A problem's runtime is either a single `{ provider, engine, entry }` descriptor or
+a composite `{ kind: "composite", targets }`. A composite runtime requires at least
+2 targets and has no upper limit. Every `aws` / `cloudformation` target names its own
+template inside the problem directory, so each becomes a stack of its own. The recognized provider/engine pairs are listed in the
+[runtime capability matrix](/docs/reference/runtime-matrix/).
+
+## Example
+
+The example below is illustrative, not normative.
+
+```json
+{
+  "id": "com.example.starter.intro",
+  "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
+  "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
+}
+```
+
+Related: [pack manifest reference](/docs/reference/pack-manifest/) and
+the [validation error reference](/docs/reference/validation-errors/).

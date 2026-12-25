@@ -75,13 +75,12 @@ const LINE_COMMENT = /^[ \t]*(?:\/\/.*|\/\*[\s\S]*?\*\/)/gmu;
 
 /**
  * Workspace files that a root suite reads without naming them: tests scan every manifest by
- * directory, the landing generator builds docs paths from variables, the landing build and
- * the practice release stage the exercise by directory, and the executable embeds the rest.
+ * directory, a test reads every manual, the practice release stages the exercise by directory, and the executable embeds
+ * the rest.
  */
 const ALSO_READ_BY: readonly (readonly [RegExp, RootSuite])[] = [
   [/^(?:apps|packages)\/[^/]+\/package\.json$/u, "scripts"],
-  [/^apps\/developer-portal\/(?:src\/app\/developers\/docs|public\/docs)\//u, "scripts"],
-  [/^examples\/keep-it-cold\//u, "scripts"],
+  [/^(?:docs\/site|examples\/keep-it-cold)\//u, "scripts"],
   [
     /^(?:packages\/coordination-plugin-sdk\/src\/|scripts\/problem-pack\/(?:catalog-schema\.json$|test\/fixtures\/)|\.claude\/skills\/tenkacloud-setup\/)/u,
     "rust",
