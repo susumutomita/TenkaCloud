@@ -70,11 +70,12 @@ jobs:
 
   # The single executable that operators run, with its interfaces and the offline fixture catalog.
   # The acceptance command holds a competition on it: no Git, Node, Bun or Rust is used by the host.
+  # macOS is not checked here. "Release the executable" holds a Battle there before a release.
   executable:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
