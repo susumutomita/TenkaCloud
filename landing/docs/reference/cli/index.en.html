@@ -66,37 +66,30 @@
 <main class="doc">
 <article>
 <h1>CLI reference <span class="doc-badge doc-badge--stable">Stable</span></h1>
-<p>The <code>tenkacloud pack</code> CLI is the offline pack tool. Local-directory commands do not call cloud services; Git installation contacts its HTTPS source. The command table below is <strong>normative reference</strong> parsed
-from the CLI&#39;s own usage strings, so the documented command names and options
+<p>The hosting executable <code>tenkacloud</code> also has the commands for problem authors. <code>tenkacloud pack</code> works on directories only and connects to neither a network nor a cloud. The command table below is <strong>normative reference</strong> parsed
+from the usage that the command itself prints, so the documented command names and options
 always match the code.</p>
-<p>Current launch commands are <code>make local</code> and state-preserving <code>make down</code>. <code>make deploy</code> requires reviewed AWS setup. <code>make destroy</code> confirms targets and deletes platform-owned data by default. It leaves external Turso rows; <code>make destroy-all</code> explicitly resets them. Exercise cleanup uses event Teardown before platform removal. Cloud hosting restores the SBT-free Lite backend with Lambda and Cognito, selectable Turso or DynamoDB, generic CloudFormation deployment, flag/multi-flag and scheduled scoring, participant Console/CLI access, and native coordination including Cryptography Battle. Docker/Compose exercises are local-only and are not listed in the cloud catalog. Live AWS and hosted Turso event capacity remain unverified. Select hosting sources using the <a href="/docs/operate/use-existing-pack/index.en.html#catalog-source-schema">catalog source contract</a>. Pack CLI activation records are not current hosting inputs. <code>tenkacloud help</code> lists every command and option of the hosting executable <code>tenkacloud</code>.</p>
+<p>Current launch commands are <code>make local</code> and state-preserving <code>make down</code>. <code>make deploy</code> requires reviewed AWS setup. <code>make destroy</code> confirms targets and deletes platform-owned data by default. It leaves external Turso rows; <code>make destroy-all</code> explicitly resets them. Exercise cleanup uses event Teardown before platform removal. Cloud hosting restores the SBT-free Lite backend with Lambda and Cognito, selectable Turso or DynamoDB, generic CloudFormation deployment, flag/multi-flag and scheduled scoring, participant Console/CLI access, and native coordination including Cryptography Battle. Docker/Compose exercises are local-only and are not listed in the cloud catalog. Live AWS and hosted Turso event capacity remain unverified. Select hosting sources using the <a href="/docs/operate/use-existing-pack/index.en.html#catalog-source-schema">catalog source contract</a>. <code>tenkacloud help</code> lists every other command and option of <code>tenkacloud</code>.</p>
 <p>Original unpinned Lite installations require a one-time confirmation that no active competitions remain, after resource/schema checks and before bootstrap, source upload or deployment. Keep active competitions on their installed version until completion. After verifying that condition, confirm interactively or use <code>CLOUD_ARGS=&quot;--confirm-no-active-events&quot;</code> for a noninteractive upgrade; generic <code>--yes</code> cannot bypass this check. A legacy catalog key alone does not prove a safe upgrade, and historical data is not migrated automatically. New and already-restored installations keep ordinary automatic <code>make deploy</code> behavior.</p>
 <h2>Commands</h2>
 <table class="reference-table"><thead><tr><th>Command</th><th>Usage</th></tr></thead><tbody>
-<tr><td><code>activate</code></td><td><code>tenkacloud pack activate &lt;id@version&gt; --tenant &lt;t&gt; [--store &lt;dir&gt;]</code></td></tr>
-<tr><td><code>deactivate</code></td><td><code>tenkacloud pack deactivate &lt;id@version&gt; --tenant &lt;t&gt; [--store &lt;dir&gt;]</code></td></tr>
-<tr><td><code>init</code></td><td><code>tenkacloud pack init &lt;dir&gt; [--runtime &lt;provider/engine&gt;]</code></td></tr>
-<tr><td><code>inspect</code></td><td><code>tenkacloud pack inspect &lt;id@version&gt; [--store &lt;dir&gt;] [--json]</code></td></tr>
-<tr><td><code>install</code></td><td><code>tenkacloud pack install &lt;dir&gt; [--store &lt;dir&gt;]\n</code></td></tr>
-<tr><td><code>list</code></td><td><code>tenkacloud pack list [--store &lt;dir&gt;] [--json]</code></td></tr>
-<tr><td><code>remove</code></td><td><code>tenkacloud pack remove &lt;id@version&gt; [--store &lt;dir&gt;] [--pins &lt;file&gt;]</code></td></tr>
-<tr><td><code>validate</code></td><td><code>tenkacloud pack validate &lt;dir&gt; [--json]</code></td></tr>
+<tr><td><code>init</code></td><td><code>tenkacloud pack init &lt;new directory&gt; [--runtime &lt;provider/engine&gt;]</code></td></tr>
+<tr><td><code>validate</code></td><td><code>tenkacloud pack validate &lt;directory&gt; [--json]</code></td></tr>
 </tbody></table><h2>Exit codes</h2>
-<p>The exit-code contract is shared by every subcommand:</p>
+<p>Both commands use the same exit codes, so a CI job can tell 1 from 2:</p>
 <ul>
-<li><code>0</code> — success (valid pack / scaffolded / installed / listed / inspected / removed)</li>
-<li><code>1</code> — refusal (validation failure / digest or compose conflict / not installed /
-pinned removal)</li>
-<li><code>2</code> — tool failure (missing dir / missing manifest / bad usage / unsafe init
-target / unsupported runtime / missing flag value)</li>
+<li><code>0</code>: success (the pack was created, or it is valid)</li>
+<li><code>1</code>: the pack is invalid; everything that was found is printed</li>
+<li><code>2</code>: nothing could be judged (no directory or manifest, wrong usage, a target that is not
+empty, or an unsupported runtime)</li>
 </ul>
-<p>There is deliberately no <code>update</code> command: a new version is a separate <code>install</code>.</p>
 <h2>Example</h2>
 <p>The example below is illustrative, not normative.</p>
-<pre><code class="language-bash">bun run pack init ./my-pack --runtime aws/cloudformation
-bun run pack validate ./my-pack --json
-bun run pack install ./my-pack
+<pre><code class="language-bash">tenkacloud pack init ./my-pack --runtime aws/cloudformation
+tenkacloud pack validate ./my-pack --json
 </code></pre>
+<p>In a checkout, <code>make pack-init ARGS=&quot;./my-pack&quot;</code> and <code>make pack-validate ARGS=&quot;./my-pack&quot;</code>
+do the same after <code>make local-build</code>.</p>
 <p>Related: <a href="/docs/reference/validation-errors/index.en.html">validation error reference</a>.</p>
 
 </article>

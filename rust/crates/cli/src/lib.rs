@@ -13,5 +13,7 @@ pub mod local;
 pub mod mcp;
 pub mod options;
 mod output;
+pub mod pack;
 pub mod platform;
 pub mod server;
+pub mod terraform;

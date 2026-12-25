@@ -5,13 +5,9 @@
  * `@tenkacloud/problem-sdk` package, which is the single source of truth shared by
  * Core and external Pack authors. This module re-exports them (via the Core-only
  * `/internal` entrypoint) with identical names and signatures so every existing
- * importer (validate-pack, effective-catalog, lifecycle, init-pack, pack-cli)
+ * importer (validate-pack, effective-catalog, lifecycle, pack-cli)
  * compiles unchanged.
  */
 
 export type { PackManifest, ProviderEngineCapability } from "@tenkacloud/problem-sdk/internal";
-export {
-  PACK_PROVIDERS,
-  parsePackManifest,
-  satisfiesCoreRange,
-} from "@tenkacloud/problem-sdk/internal";
+export { parsePackManifest, satisfiesCoreRange } from "@tenkacloud/problem-sdk/internal";

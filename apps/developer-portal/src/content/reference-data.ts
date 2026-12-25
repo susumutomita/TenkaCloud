@@ -252,36 +252,12 @@ export const REFERENCE_DATA: ReferenceData = {
   ],
   cliCommands: [
     {
-      name: "activate",
-      usage: "tenkacloud pack activate <id@version> --tenant <t> [--store <dir>]",
-    },
-    {
-      name: "deactivate",
-      usage: "tenkacloud pack deactivate <id@version> --tenant <t> [--store <dir>]",
-    },
-    {
       name: "init",
-      usage: "tenkacloud pack init <dir> [--runtime <provider/engine>]",
-    },
-    {
-      name: "inspect",
-      usage: "tenkacloud pack inspect <id@version> [--store <dir>] [--json]",
-    },
-    {
-      name: "install",
-      usage: "tenkacloud pack install <dir> [--store <dir>]\\n",
-    },
-    {
-      name: "list",
-      usage: "tenkacloud pack list [--store <dir>] [--json]",
-    },
-    {
-      name: "remove",
-      usage: "tenkacloud pack remove <id@version> [--store <dir>] [--pins <file>]",
+      usage: "tenkacloud pack init <new directory> [--runtime <provider/engine>]",
     },
     {
       name: "validate",
-      usage: "tenkacloud pack validate <dir> [--json]",
+      usage: "tenkacloud pack validate <directory> [--json]",
     },
   ],
   validationErrors: [
@@ -291,7 +267,7 @@ export const REFERENCE_DATA: ReferenceData = {
     },
     {
       code: "PACK_ARTIFACT_TRAVERSAL",
-      explanation: "A problem references a deploy artifact outside its own directory.",
+      explanation: "A problem references a deploy artifact outside of the pack.",
     },
     {
       code: "PACK_DIR_MISSING",
@@ -304,7 +280,7 @@ export const REFERENCE_DATA: ReferenceData = {
     {
       code: "PACK_MANIFEST_INVALID",
       explanation:
-        "tenkacloud-pack.json failed schema validation. The accompanying path points at the offending field.",
+        "tenkacloud-pack.json is not valid JSON, or a field breaks the contract. The path names the field.",
     },
     {
       code: "PACK_MANIFEST_MISSING",
@@ -312,7 +288,7 @@ export const REFERENCE_DATA: ReferenceData = {
     },
     {
       code: "PACK_MANIFEST_UNREADABLE",
-      explanation: "tenkacloud-pack.json exists but could not be read or parsed as JSON.",
+      explanation: "tenkacloud-pack.json exists but could not be read.",
     },
     {
       code: "PACK_PROBLEMS_ROOT_MISSING",
@@ -330,7 +306,7 @@ export const REFERENCE_DATA: ReferenceData = {
     {
       code: "RUNTIME_MISMATCH",
       explanation:
-        "A declared runtime '(provider/engine)' is not a supported runtime capability (a typo or an unsupported pair).",
+        "A problem uses a runtime (provider/engine) that the manifest's requiredRuntimes does not list.",
     },
   ],
   provenanceFacts: [

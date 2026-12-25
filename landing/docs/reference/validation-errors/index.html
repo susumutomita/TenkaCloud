@@ -68,29 +68,29 @@
 <h1>検証エラーリファレンス <span class="doc-badge doc-badge--stable">Stable</span></h1>
 <p>パックバリデーターは、安定した名前空間付きの診断コードを発行します。契約となるのは
 <code>code</code> です。ツールは <code>code</code> で分岐し、メッセージ文字列で分岐することは決してありません。
-以下の表は、<code>@tenkacloud/problem-sdk</code> の <code>ValidationDiagnosticCode</code> レジストリから
+以下の表は、<code>tenkacloud pack validate</code> の検証処理のコードから
 導出された<strong>規範的リファレンス</strong>です。すべてのコードにはこのページにユーザー向けの
 説明があり、説明のないコードが追加された場合はドリフトチェックがビルドを失敗させます。</p>
 <h2>コード</h2>
 <table class="reference-table"><thead><tr><th>Code</th><th>What it means / how to fix it</th></tr></thead><tbody>
 <tr><td><code>PACK_ARTIFACT_MISSING</code></td><td>A problem declares an artifact (template / entry) that does not exist.</td></tr>
-<tr><td><code>PACK_ARTIFACT_TRAVERSAL</code></td><td>A problem references a deploy artifact outside its own directory.</td></tr>
+<tr><td><code>PACK_ARTIFACT_TRAVERSAL</code></td><td>A problem references a deploy artifact outside of the pack.</td></tr>
 <tr><td><code>PACK_DIR_MISSING</code></td><td>The pack directory does not exist. Check the path passed to the validator.</td></tr>
 <tr><td><code>PACK_DUPLICATE_PROBLEM_ID</code></td><td>Two problems in the pack declare the same id; ids must be unique.</td></tr>
-<tr><td><code>PACK_MANIFEST_INVALID</code></td><td>tenkacloud-pack.json failed schema validation. The accompanying path points at the offending field.</td></tr>
+<tr><td><code>PACK_MANIFEST_INVALID</code></td><td>tenkacloud-pack.json is not valid JSON, or a field breaks the contract. The path names the field.</td></tr>
 <tr><td><code>PACK_MANIFEST_MISSING</code></td><td>No tenkacloud-pack.json was found at the pack root.</td></tr>
-<tr><td><code>PACK_MANIFEST_UNREADABLE</code></td><td>tenkacloud-pack.json exists but could not be read or parsed as JSON.</td></tr>
+<tr><td><code>PACK_MANIFEST_UNREADABLE</code></td><td>tenkacloud-pack.json exists but could not be read.</td></tr>
 <tr><td><code>PACK_PROBLEMS_ROOT_MISSING</code></td><td>The directory named by problemsRoot does not exist inside the pack.</td></tr>
 <tr><td><code>PACK_PROBLEMS_ROOT_TRAVERSAL</code></td><td>problemsRoot escapes the pack root (absolute path or '..' traversal).</td></tr>
 <tr><td><code>PROBLEM_METADATA_INVALID</code></td><td>A problem's metadata.json is not a valid object or a required field is missing / malformed.</td></tr>
-<tr><td><code>RUNTIME_MISMATCH</code></td><td>A declared runtime '(provider/engine)' is not a supported runtime capability (a typo or an unsupported pair).</td></tr>
+<tr><td><code>RUNTIME_MISMATCH</code></td><td>A problem uses a runtime (provider/engine) that the manifest's requiredRuntimes does not list.</td></tr>
 </tbody></table><p>コードは <code>PACK_*</code> / <code>PROBLEM_*</code> / <code>RUNTIME_*</code> の名前空間を持ちます。コードの追加は
 加算的な（マイナー）変更であり、コードの削除や意味の変更はメジャー変更です。</p>
 <h2>診断の読み方</h2>
-<p>各診断には、安定した <code>code</code>、問題のある値の位置を示す <code>path</code>
-（<code>tenkacloud-pack.json:id</code> や <code>metadata.json:scoring</code>）、および修復方法を示す
-<code>message</code> が含まれます。機械可読な出力を得るには
-<code>tenkacloud pack validate &lt;dir&gt; --json</code> を実行してください。</p>
+<p>各診断には、安定した <code>code</code>、パック内のファイル <code>file</code>
+（<code>tenkacloud-pack.json</code> など）、その中の値の位置 <code>path</code>（<code>version</code> など）、および
+修復方法を示す <code>message</code> が含まれます。機械可読な出力を得るには
+<code>tenkacloud pack validate &lt;directory&gt; --json</code> を実行してください。</p>
 <p>関連: <a href="/docs/reference/cli/">CLI リファレンス</a> および
 <a href="/docs/reference/pack-manifest/">パックマニフェストリファレンス</a>。</p>
 

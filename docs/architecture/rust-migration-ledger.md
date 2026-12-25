@@ -66,6 +66,7 @@
 | CAT-03 | 開催中にカタログが変わっても旧版で続ける | `a_branch_is_resolved_again_and_older_editions_stay_available`、`a_restarted_host_keeps_scores_sessions_and_runtimes` | 維持 | 未 |
 | CAT-04 | 正答や運営項目を公開しない | `a_catalog_keeps_no_answer_and_accepts_only_fixed_judgements`、`an_organization_cannot_be_reached_through_another_one` | 維持。共有サービスのカタログは全組織で 1 つ | 未 |
 | CAT-05 | 実行できない問題は理由を示す | `a_battle_is_offered_only_with_a_configured_runtime`、`a_problem_without_a_pinned_catalog_gets_no_internet` | 維持 | 未 |
+| なし | 作問用の `pack init` と `pack validate` | `an_author_creates_a_pack_and_finds_what_they_broke`、`a_manifest_is_told_everything_that_is_wrong_with_it`、`a_problem_is_told_everything_that_is_wrong_with_it` | 維持。旧実装と 22 個の正しいパックと壊れたパックで比べ、同じ場所を指摘した | 未 |
 
 共有サービスは Docker 演習に対応しません。選べない問題の名前と理由を、主催者の問題一覧に表示します
 (`an_organizer_reads_why_a_problem_cannot_be_chosen`)。
@@ -135,6 +136,7 @@
 | CTFd との連携 | `ctfd_scores_its_own_events_through_a_trusted_connection_only` | 維持。ローカルだけ | 未 |
 | 組織単位のバックアップ、復元、移動、削除 | `a_restored_organization_is_what_was_exported_for_whoever_knew_the_deleted_one`、`an_organization_moves_to_another_database_and_is_never_served_in_both` | 新規 | 未 |
 | 操作の履歴 | `nothing_secret_or_personal_is_stored` | 同等の代替。最新の 10,000 件を残す | 未 |
+| 主催者用の Terraform コマンド(実験段階) | `only_an_approved_plan_is_applied_and_only_once`、`what_changed_after_the_review_is_not_run`、`a_failure_keeps_the_state_and_an_apply_is_never_repeated` | 維持。保存した状態は旧実装と相互に読める | 未 |
 
 ### 企業向けの認証(分冊 3)
 
@@ -285,7 +287,7 @@ make tenkacloud-acceptance ARGS="--load 1800"
 
 ### コマンドと起動
 
-1. コマンドは `tenkacloud start`、`down`、`reset`、`clear`、`mcp`、`cloud`、`vpn-seal`。
+1. コマンドは `tenkacloud start`、`down`、`reset`、`clear`、`mcp`、`cloud`、`pack`、`terraform`、`vpn-seal`。
    チェックアウトでは `make local`、`make down`、`make local-reset`、`make local-clear` も使える。
 2. `make local` には Rust(rustup)が要る。配布した実行ファイルには要らない。
 3. カタログは実行ファイルに含まれる。起動のたびには取得しない。
@@ -304,6 +306,9 @@ make tenkacloud-acceptance ARGS="--load 1800"
 13. Linux の実行ファイルは、C ライブラリを中に含む。ディストリビューションの種類と版を選ばない。
     Debian 12、Ubuntu 22.04、Amazon Linux 2023、Alpine で起動を確かめた。
 14. `tenkacloud --version` は、配布した版のタグと、問題パックが指定する版を表示する。
+15. `tenkacloud pack validate --json` の `code` は、文書に載せていた公開のコード(`PACK_MANIFEST_INVALID` など)。
+    旧実装は、文書にない内部のコードを出していた。ファイル名とその中の位置は、`file` と `path` に分ける。
+16. `tenkacloud terraform` は、Terraform を時間で打ち切らない。旧実装は 5 分で強制終了した。
 
 ### 競技と画面
 
@@ -361,6 +366,8 @@ make tenkacloud-acceptance ARGS="--load 1800"
 
 ## 移していない機能
 
+### 旧 AWS 開催の API
+
 旧 AWS 開催の次の API は、Rust の API にありません。使う画面も、共有サービスでは表示しません。
 
 | 機能 | 理由 | 代わりの方法 |
@@ -371,6 +378,19 @@ make tenkacloud-acceptance ARGS="--load 1800"
 | `/admin/capacity` | DynamoDB の容量の設定。Turso にはない | なし |
 | `/admin/users`、`/admin/tenant-saml-config` | Cognito の利用者と SAML の設定 | 組織のメンバーと OIDC |
 | `.well-known/oauth-protected-resource/mcp` | Cognito による MCP の認可 | チームの鍵 |
+
+### 開発用のコマンド
+
+| 機能 | 理由 | 代わりの方法 |
+| --- | --- | --- |
+| `bun run pack` の `install`、`list`、`inspect`、`remove`、`activate`、`deactivate` | 保存先は旧 AWS 開催の配布物に入るだけで、大会の問題一覧には出ない | `tenkacloud start --catalog <directory>` か `catalog-sources.json` |
+| `bun run tenkacloud turso-live` | 旧 AWS 開催が使う Turso の設定 | `tenkacloud cloud deploy` |
+
+次は、開催には使わないので TypeScript のまま残します。
+
+- 画面(`apps/`)と、画面を実行ファイルに含めるためのビルド(`scripts/host-build/`、`scripts/problem-pack/`)
+- 文書とサイトの生成、リリースの確認、依存関係の監査、リポジトリの検査
+- 作問用の公開パッケージ(`packages/problem-sdk` など)と、チュートリアルの確認コマンド `onboarding:verify-custom-challenge`
 
 ## 切替と切戻し
 

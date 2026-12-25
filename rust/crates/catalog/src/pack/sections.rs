@@ -11,12 +11,14 @@ use crate::projection::endpoint_slot;
 
 type Rule = fn(&Value) -> bool;
 
-pub(super) fn check(metadata: &Map<String, Value>, report: &mut dyn FnMut(String)) {
+pub(super) fn check(metadata: &Map<String, Value>, report: &mut dyn FnMut(&str, String)) {
     if metadata.get("authors").is_some_and(|value| !authors(value)) {
-        report("authors must contain public names and optional HTTP(S) profile URLs".to_owned());
+        let message = "authors must contain public names and optional HTTP(S) profile URLs";
+        report("authors", message.to_owned());
     }
     if metadata.get("scoring").is_some_and(|value| !scoring(value)) {
-        report("scoring does not match any built-in scoring kind".to_owned());
+        let message = "scoring does not match any built-in scoring kind";
+        report("scoring", message.to_owned());
     }
     let sections: [(&str, Rule); 3] = [
         ("endpoints", |value| endpoint_slot(value).is_some()),
@@ -38,10 +40,12 @@ pub(super) fn check(metadata: &Map<String, Value>, report: &mut dyn FnMut(String
                     .enumerate()
                     .filter(|(_, entry)| !valid(entry))
                 {
-                    report(format!("{key}[{index}] is not a valid {key} entry"));
+                    let path = format!("{key}[{index}]");
+                    let message = format!("{path} is not a valid {key} entry");
+                    report(&path, message);
                 }
             }
-            Some(_) => report(format!("{key} must be an array")),
+            Some(_) => report(key, format!("{key} must be an array")),
         }
     }
 }

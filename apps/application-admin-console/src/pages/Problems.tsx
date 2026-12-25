@@ -56,19 +56,15 @@ function providerBadge(runtime: ProblemRuntimeSummary): {
 const PACK_GUIDANCE_STEPS = [
   {
     labelKey: "problems.pack_guidance_step_init",
-    command: 'make pack-init ARGS="./my-first-pack"',
+    command: "tenkacloud pack init ./my-first-pack",
   },
   {
     labelKey: "problems.pack_guidance_step_validate",
-    command: 'make pack-validate ARGS="./my-first-pack"',
+    command: "tenkacloud pack validate ./my-first-pack",
   },
   {
-    labelKey: "problems.pack_guidance_step_install",
-    command: 'make pack-install ARGS="./my-first-pack"',
-  },
-  {
-    labelKey: "problems.pack_guidance_step_activate",
-    command: 'make pack-activate ARGS="com.example.starter@0.1.0 --tenant <tenant-id>"',
+    labelKey: "problems.pack_guidance_step_start",
+    command: "tenkacloud start --catalog ./my-first-pack",
   },
   { labelKey: "problems.pack_guidance_step_create_event" },
 ] as const;

@@ -1968,11 +1968,6 @@
       "count": 1
     }
   },
-  "scripts/problem-pack/test/pack-cli-init.test.ts": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 2
-    }
-  },
   "scripts/security/audit-dependencies.test.ts": {
     "sonarjs/no-all-duplicated-branches": {
       "count": 1

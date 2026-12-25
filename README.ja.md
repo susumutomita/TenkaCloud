@@ -194,16 +194,15 @@ AWS に接続せずヘルプを見るには、`make deploy CLOUD_ARGS="--help"` 
 
 CI はカタログを取得せず、`scripts/problem-pack/test/fixtures/ci-catalog` の固定の入力でテストします。通常起動は `catalog-sources.json` を直接使います。別の固定版取得コマンドや、commit するカタログ lock、カタログ更新 PR の仕組みはありません。
 
-再利用する問題や非公開コンテンツには、公開 SDK とオフラインの Problem Pack ツールで作成・検証・不変な revision の保存ができます。
+再利用する問題や非公開コンテンツは、Problem Pack として作成し、オフラインで検証し、そのまま開催に使えます。
 
 ```bash
-bun run pack init ./my-pack
-bun run pack validate ./my-pack
-bun run pack install ./my-pack
-bun run pack list
+tenkacloud pack init ./my-pack
+tenkacloud pack validate ./my-pack
+tenkacloud start --catalog ./my-pack
 ```
 
-Cloud は有効化済みの AWS/CloudFormation Pack を次の配置で読み込みます。Local は手元の `problems/` を読み、Pack store には未接続です。[pack チュートリアル](./apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.ja.mdx) · [外部 Git pack の手順](./scripts/problem-pack/README-external-git-pack.md)
+checkout では、`make local-build` のあとに `ARGS="./my-pack"` を付けた `make pack-init` と `make pack-validate` も使えます。ほかの問題と一緒に開催するときは、`catalog-sources.json` に書きます。[pack チュートリアル](./apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.ja.mdx) · [外部 Git pack の手順](./scripts/problem-pack/README-external-git-pack.md)
 
 ## よくある質問
 

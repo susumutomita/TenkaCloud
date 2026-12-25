@@ -230,16 +230,15 @@ Resolved commits and content digests are recorded in `.tenkacloud/catalog-store/
 
 CI does not download a catalog; it tests against the frozen inputs in `scripts/problem-pack/test/fixtures/ci-catalog`. Normal startup uses `catalog-sources.json` directly. There is no separate committed catalog lock, fixed-edition acquisition command or catalog update PR workflow.
 
-For reusable or private content, the public SDK and offline Problem Pack tools create, validate and store immutable revisions:
+For reusable or private content, create a problem pack, check it offline, and host with it:
 
 ```bash
-bun run pack init ./my-pack
-bun run pack validate ./my-pack
-bun run pack install ./my-pack
-bun run pack list
+tenkacloud pack init ./my-pack
+tenkacloud pack validate ./my-pack
+tenkacloud start --catalog ./my-pack
 ```
 
-Cloud reads activated AWS/CloudFormation packs on the next deployment. Local reads its `problems/` tree and does not consume the Pack store. [Pack tutorial](./apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.mdx) · [External Git pack workflow](./scripts/problem-pack/README-external-git-pack.md)
+In a checkout, `make pack-init` and `make pack-validate` with `ARGS="./my-pack"` do the same after `make local-build`. To host a pack with other problems, name it in `catalog-sources.json`. [Pack tutorial](./apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.mdx) · [External Git pack workflow](./scripts/problem-pack/README-external-git-pack.md)
 
 ## FAQ
 

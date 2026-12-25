@@ -66,26 +66,22 @@
 <main class="doc">
 <article>
 <h1>First pack tutorial <span class="doc-badge doc-badge--preview">Preview</span></h1>
-<p>Hosting uses immutable snapshots selected by <code>sources</code>. <code>problems/</code> is a generated view; Pack CLI activation records are not hosting inputs. See the <a href="/docs/operate/use-existing-pack/index.en.html#catalog-source-schema">source contract, local-path example and formal schema</a>.</p>
+<p>Hosting uses immutable snapshots selected by <code>sources</code>. <code>problems/</code> is a generated view. See the <a href="/docs/operate/use-existing-pack/index.en.html#catalog-source-schema">source contract, local-path example and formal schema</a>.</p>
 <p>Just want to run an existing pack? → <a href="/docs/operate/use-existing-pack/index.en.html">Use an existing pack</a>.</p>
 <h2>Prerequisites</h2>
-<p>Run from the TenkaCloud repository root with Bun 1.4.4 and installed dependencies. Local-directory operations need no cloud credentials. Installing from Git contacts the given HTTPS repository.</p>
-<h2 id="scaffold">Scaffold a pack</h2><pre><code class="language-sh">make pack-init ARGS=&quot;./my-first-pack&quot;
+<p>You need the hosting executable <code>tenkacloud</code>, and neither other tools nor cloud credentials. In a checkout, <code>make pack-init ARGS=&quot;./my-first-pack&quot;</code> and <code>make pack-validate ARGS=&quot;./my-first-pack&quot;</code> do the same after <code>make local-build</code>.</p>
+<h2 id="scaffold">Scaffold a pack</h2><pre><code class="language-sh">tenkacloud pack init ./my-first-pack
 </code></pre>
 <p>This writes a manifest, one starter problem, an artifact placeholder and README. The placeholder is not a completed runnable exercise.</p>
-<h2 id="validate">Validate the contract</h2><pre><code class="language-sh">make pack-validate ARGS=&quot;./my-first-pack&quot;
+<h2 id="validate">Validate the contract</h2><pre><code class="language-sh">tenkacloud pack validate ./my-first-pack
 </code></pre>
-<p>Validation checks metadata, runtime declarations and files. It does not deploy, score or prove participant playability. Complete the problem and its own tests before making those claims.</p>
-<h2 id="install">Install and inspect locally</h2><pre><code class="language-sh">make pack-install ARGS=&quot;./my-first-pack&quot;
-make pack-list
-bun run pack inspect com.example.starter@0.1.0
+<p>Validation checks metadata, runtime declarations and files, and prints everything it finds. It does not deploy, score or prove participant playability. Complete the problem and its own tests before making those claims.</p>
+<h2 id="host">Host with the pack</h2><pre><code class="language-sh">tenkacloud start --catalog ./my-first-pack
 </code></pre>
-<p>For a Git install use an HTTPS URL and full immutable 40-hex commit SHA. Keep source provenance and content digest. Do not use a moving branch as the revision.</p>
-<h2 id="runtime-boundary">Connect to hosting</h2><p>Select the original validated directory using a <code>sources</code> entry with <code>path</code>. Follow the <a href="/docs/operate/use-existing-pack/index.en.html#catalog-source-schema">mixed-source example and formal schema</a>. Pack CLI install/activate and the current hosting catalog use separate stores. Do not edit generated <code>problems/</code>.</p>
-<h2 id="common-failures">Common failures and diagnostic codes</h2><p><code>PACK_DIR_MISSING</code>, <code>MANIFEST_INVALID</code>, duplicate IDs and missing artifacts need corrections in the pack, not a cloud deployment. See <a href="/docs/reference/validation-errors/index.en.html">validation errors</a>.</p>
-<h2 id="teardown">Remove a stored revision</h2><pre><code class="language-sh">bun run pack remove com.example.starter@0.1.0
-</code></pre>
-<p>Removal may refuse a retained activation/reference; inspect it first. Removing a pack is not exercise or cloud teardown.</p>
+<p>This starts the host with the problems of the pack only. It gives the reason for a problem that this machine cannot run. Create an event, solve it as a participant and remove its environments. The next start takes in what you edited; saved events keep the edition they were created with.</p>
+<h2 id="runtime-boundary">Use it with other problems</h2><p>Select the directory using a <code>sources</code> entry with <code>path</code>. Select a pack that was published with Git by its HTTPS URL and a reviewed, full 40-hex commit SHA. Follow the <a href="/docs/operate/use-existing-pack/index.en.html#catalog-source-schema">mixed-source example and formal schema</a>. Do not edit generated <code>problems/</code>.</p>
+<h2 id="common-failures">Common failures and diagnostic codes</h2><p><code>PACK_DIR_MISSING</code>, <code>PACK_MANIFEST_INVALID</code>, duplicate IDs and missing artifacts need corrections in the pack, not a cloud deployment. See <a href="/docs/reference/validation-errors/index.en.html">validation errors</a>.</p>
+<h2 id="teardown">Stop using the pack</h2><p>Start again without it in <code>--catalog</code> or <code>sources</code>. The snapshots that saved events use remain. First remove the exercise environments with the event&#39;s Teardown: taking a pack away does not remove them.</p>
 
 </article>
 </main>

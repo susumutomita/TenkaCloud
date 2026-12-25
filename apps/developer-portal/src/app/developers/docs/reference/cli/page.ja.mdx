@@ -5,12 +5,12 @@ export const metadata = { title: "CLI リファレンス" };
 
 # CLI リファレンス <MaturityBadge level="stable" />
 
-`bun run pack` は作問用 CLI です。ローカルディレクトリの操作はクラウドを使いません。
-Git install は指定した HTTPS repository へ接続します。以下のコマンド表は
-CLI 自身の usage 文字列から解析された**規範的リファレンス**であり、ドキュメントに
+開催用の実行ファイル `tenkacloud` は、作問用のコマンドも持ちます。`tenkacloud pack` は
+ディレクトリの中だけを扱い、ネットワークにもクラウドにも接続しません。以下のコマンド表は
+コマンド自身の使い方の表示から取り出した**規範的リファレンス**であり、ドキュメントに
 記載されたコマンド名とオプションは常にコードと一致します。
 
-現在の起動は `make local`、データを保持する停止は `make down` です。`make deploy` は権限設定の事前確認が必要です。`make destroy` は対象を確認して基盤とデフォルトの所有データを削除します。外部 Turso の行は残し、`make destroy-all` で明示的にリセットします。問題環境は基盤を削除する前に大会の Teardown で撤収します。クラウド開催は SBT を使わない旧 Lite の処理を再利用し、Lambda・Cognito と選択した Turso / DynamoDB で、汎用 CloudFormation 配置、flag / multi-flag・定期採点、参加者の Console / CLI アクセス、Cryptography Battle などの組み込み coordination を実行します。Docker / Compose 問題はローカル開催専用で、クラウドのカタログには表示しません。実 AWS・hosted Turso での大会性能は未検証です。取得元は [カタログ設定の仕様](/developers/docs/operate/use-existing-pack/#catalog-source-schema)に従って選択します。Pack CLI の有効化記録は現在の開催の入力ではありません。開催用の実行ファイル `tenkacloud` のコマンドと指定は、`tenkacloud help` ですべて確認できます。
+現在の起動は `make local`、データを保持する停止は `make down` です。`make deploy` は権限設定の事前確認が必要です。`make destroy` は対象を確認して基盤とデフォルトの所有データを削除します。外部 Turso の行は残し、`make destroy-all` で明示的にリセットします。問題環境は基盤を削除する前に大会の Teardown で撤収します。クラウド開催は SBT を使わない旧 Lite の処理を再利用し、Lambda・Cognito と選択した Turso / DynamoDB で、汎用 CloudFormation 配置、flag / multi-flag・定期採点、参加者の Console / CLI アクセス、Cryptography Battle などの組み込み coordination を実行します。Docker / Compose 問題はローカル開催専用で、クラウドのカタログには表示しません。実 AWS・hosted Turso での大会性能は未検証です。取得元は [カタログ設定の仕様](/developers/docs/operate/use-existing-pack/#catalog-source-schema)に従って選択します。`tenkacloud` のほかのコマンドと指定は、`tenkacloud help` ですべて確認できます。
 
 catalog pin のない旧 Lite 環境は、resource / schema の検査後、bootstrap・source upload・配置の前に、進行中の大会がないことを初回だけ明示確認します。開催中の大会は完了まで配置済みの版で継続してください。大会が残っていないことを運用者が確認してから対話で承認し、非対話の更新には `CLOUD_ARGS="--confirm-no-active-events"` を使います。通常の `--yes` ではこの確認を省略できません。legacy catalog key だけでは安全な更新を証明できず、過去のデータも自動移行しません。新規環境と復旧済み環境は通常の `make deploy` で自動配置します。
 
@@ -20,25 +20,23 @@ catalog pin のない旧 Lite 環境は、resource / schema の検査後、boots
 
 ## 終了コード
 
-終了コードの契約は、すべてのサブコマンドで共有されます。
+どちらのコマンドも同じ終了コードを使います。CI では 1 と 2 を分けて扱えます。
 
-- `0` — 成功（有効なパック / スキャフォールド完了 / インストール完了 / 一覧表示完了 /
-  検査完了 / 削除完了）
-- `1` — 拒否（検証失敗 / ダイジェストまたは compose の競合 / 未インストール /
-  ピン留めされたパックの削除）
-- `2` — ツール障害（ディレクトリの欠落 / マニフェストの欠落 / 誤った使い方 /
-  安全でない init 対象 / 未サポートのランタイム / フラグ値の欠落）
-
-`update` コマンドは意図的に存在しません。新しいバージョンは別個の `install` として扱います。
+- `0`: 成功（パックを作成した、またはパックが有効）
+- `1`: パックが無効。見つかった問題をすべて表示します
+- `2`: 判定できない（ディレクトリやマニフェストがない、使い方の誤り、作成先が空でない、
+  未対応のランタイム）
 
 ## 例
 
 以下の例は説明用であり、規範的なものではありません。
 
 ```bash
-bun run pack init ./my-pack --runtime aws/cloudformation
-bun run pack validate ./my-pack --json
-bun run pack install ./my-pack
+tenkacloud pack init ./my-pack --runtime aws/cloudformation
+tenkacloud pack validate ./my-pack --json
 ```
+
+checkout では、`make local-build` のあとに `make pack-init ARGS="./my-pack"` と
+`make pack-validate ARGS="./my-pack"` も使えます。
 
 関連: [検証エラーリファレンス](/developers/docs/reference/validation-errors/)。

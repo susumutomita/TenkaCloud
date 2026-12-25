@@ -89,11 +89,11 @@ The host must review and explicitly accept this code before using the catalog:
 
 The two build paths differ. Local hosting bundles portal code only for the Battles listed in [`coordination.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/core/src/coordination.rs). A cloud build bundles every `portal/*.tsx` in the selected catalog, so this review is the only check before participants run the code.
 
-<h2 id="runtime-boundary">Execution and Pack CLI boundaries</h2>
+<h2 id="runtime-boundary">Execution boundaries and pack validation</h2>
 
 Catalog acceptance does not enable every runtime. Local native execution retains its reviewed problem allowlist; remote Docker exercises require supported Linux isolation. CloudFormation problems require Cloud hosting and retain their existing reviewed support boundary. Cloud excludes Docker/Compose. Validate participant solving, scoring and teardown for each supported problem before an event; metadata discovery alone proves none of those runtime outcomes.
 
-`make pack-validate ARGS="./my-pack"` validates an SDK pack. Pack CLI `install` and `activate` manage a separate `.tenkacloud/pack-store`; those activation records are not the input to current `make local` or `make deploy`. Select the original validated directory through `sources` instead. See the [first pack tutorial](/developers/docs/tutorials/first-pack/).
+`tenkacloud pack validate ./my-pack` validates an SDK pack. Then select that directory through `sources`. See the [first pack tutorial](/developers/docs/tutorials/first-pack/).
 
 <h2 id="verify-contract">Verify this contract</h2>
 

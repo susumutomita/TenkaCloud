@@ -19,7 +19,7 @@
 
   <rect class="box" x="322" y="92" width="210" height="104" rx="16"/>
   <text class="label" x="346" y="124">2. packを検証</text>
-  <text class="text" x="346" y="154">make pack-validate</text>
+  <text class="small" x="346" y="154">tenkacloud pack validate</text>
   <text class="small" x="346" y="179">失敗したら修正して再検証</text>
 
   <path class="decision" d="M700 82 L810 144 L700 206 L590 144 Z"/>

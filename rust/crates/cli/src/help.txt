@@ -7,6 +7,11 @@ Usage: tenkacloud [start] [options]
        tenkacloud cloud <command>               Host for many organizations on Cloudflare Workers, see below
        tenkacloud mcp [--env-file <private-file>]  Participant tools for an MCP client over standard input and output, for the team
                                                 that TENKACLOUD_PARTICIPANT_API_URL and TENKACLOUD_TEAM_KEY name
+       tenkacloud pack init <new directory> [--runtime <provider/engine>]  Create a problem pack to begin with
+       tenkacloud pack validate <directory> [--json]  Check a problem pack without deploying it. Ends with 1 if it is
+                                                invalid, and with 2 if there is none
+       tenkacloud terraform <command>           Experimental: digest, prepare, plan, apply and status of an exercise that
+                                                the organizer sets up with Terraform, apart from any event
        tenkacloud vpn-seal --config <root-owned-json>  Close the VPN ingress; the boot service runs it before WireGuard starts
        tenkacloud help | version
 

@@ -1,11 +1,10 @@
 /**
  * [Problem Packs / Issue #2094] Tests for the `pack install|list|inspect|remove`
- * subcommands on the SAME offline CLI dispatcher that `pack validate` (#2088) and
- * `pack init` (#2089) use.
+ * subcommands of the store of installed packs.
  *
  * The CLI stays a pure function over (args, lineSink) returning an exit code, so
  * the suite is deterministic and offline — no process spawn, no network, no cloud.
- * Exit-code contract (shared with validate/init): 0 success, 1 lifecycle refusal
+ * Exit-code contract: 0 success, 1 lifecycle refusal
  * (invalid pack / digest conflict / compose conflict / pinned removal), 2 tool
  * failure (bad usage / missing args).
  */
@@ -338,12 +337,10 @@ describe("runPackCli lifecycle dispatcher (#2094)", () => {
     expect(out.toLowerCase()).toContain("usage");
   });
 
-  it("should still dispatch validate (the shared dispatcher is unchanged)", () => {
-    writeValidPack(packDir);
+  it("should exit 2 with its usage when no subcommand is given", () => {
+    const { code, out } = run([]);
 
-    const { code, out } = run(["validate", packDir]);
-
-    expect(code).toBe(0);
-    expect(out).toContain("valid");
+    expect(code).toBe(2);
+    expect(out.toLowerCase()).toContain("usage");
   });
 });

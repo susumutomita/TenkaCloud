@@ -23,7 +23,10 @@ mod view;
 pub use acquire::{AcquisitionError, Imported};
 pub use digest::compute_content_digest;
 pub use json::{parse as parse_json, stringify as stringify_json};
-pub use pack::{PLATFORM_VERSION, RuntimeTarget, problem_file, runtime_targets};
+pub use pack::{
+    Finding, Inspection, PLATFORM_VERSION, RUNTIMES, RuntimeTarget, create_pack, inspect_pack,
+    problem_file, runtime_targets,
+};
 pub use permissions::restore_source_permissions;
 pub use problems::{catalog_metadata, problem_directories, read_metadata};
 pub use projection::{public_catalog_entry, public_metadata, skill_catalog};

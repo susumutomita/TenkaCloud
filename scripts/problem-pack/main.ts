@@ -1,10 +1,7 @@
 #!/usr/bin/env bun
 /**
- * [Problem Packs / Issue #2088] `tenkacloud pack` CLI entry.
- *
- * A local, offline author tool — no CDK synth, no cloud credentials, no network.
- * It only reads a problem-pack directory and prints diagnostics. Wire it via the
- * `pack` package.json script: `bun bin/tenkacloud-pack.ts validate <dir> [--json]`.
+ * The entry of `bun run pack`: the store of installed packs. Authors create and check a pack with
+ * `tenkacloud pack init` and `tenkacloud pack validate`, which the executable has.
  */
 
 import { runPackCli } from "./pack-cli.js";

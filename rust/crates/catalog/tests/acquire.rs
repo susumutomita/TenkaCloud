@@ -439,35 +439,35 @@ fn an_unsafe_or_incompatible_pack_is_refused() {
             manifest(|value| value["requiredRuntimes"] = json!([])),
         ),
         (
-            "unknown runtime",
+            "provider must be one of",
             manifest(|value| {
                 value["requiredRuntimes"] = json!([{ "provider": "x", "engine": "y" }])
             }),
         ),
         (
-            "unique ids",
+            "duplicate dependency",
             manifest(|value| {
                 let item = json!({ "id": "a.b", "range": "^1.0.0" });
                 value["dependencies"] = json!([item, item]);
             }),
         ),
         (
-            "was not found in the pack",
+            "leads out of the pack",
             entry(|_| "../../../../outside.yaml".to_owned()),
         ),
         (
-            "was not found in the pack",
+            "leads out of the pack",
             entry(|root| root.join("tenkacloud-pack.json").display().to_string()),
         ),
         (
-            "was not found in the pack",
+            "leads out of the pack",
             entry(|root| {
                 symlink("/etc/hostname", root.join(SAMPLE).join("linked.yaml")).unwrap();
                 "linked.yaml".to_owned()
             }),
         ),
         (
-            "duplicate problem id",
+            "is already used by",
             pack(|root| copy(&root.join(SAMPLE), &root.join("problems/battles/again"))),
         ),
         (

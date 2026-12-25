@@ -8,13 +8,13 @@ Use this manual when you create or maintain the content participants solve:
 the scenario, deployable environment, verifier, scoring metadata, and hints.
 You do not need to operate a TenkaCloud event or change platform code.
 
-Hosting uses immutable snapshots selected by `sources`. `problems/` is a generated view; Pack CLI activation records are not hosting inputs. See the [source contract, local-path example and formal schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema).
+Hosting uses immutable snapshots selected by `sources`. `problems/` is a generated view. See the [source contract, local-path example and formal schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema).
 
 ## Your goal
 
 A pack is ready to publish when these three outcomes are reproducible:
 
-1. `make pack-validate` succeeds from a fresh checkout.
+1. `tenkacloud pack validate` succeeds from a fresh checkout.
 2. For a supported local runtime, the author rehearses the complete path from
    start through flag submission.
 3. A participant-role check can explain the goal and first action from the
@@ -32,13 +32,13 @@ goal, first action, and completion condition before changing the environment.
 ## Create and validate a pack
 
 ```bash
-make pack-init ARGS="./my-first-pack"
-make pack-validate ARGS="./my-first-pack"
+tenkacloud pack init ./my-first-pack
+tenkacloud pack validate ./my-first-pack
 ```
 
 The [first pack tutorial](/developers/docs/tutorials/first-pack/) follows one
-minimal pack from scaffold to validation, immutable Git pin, install,
-local inspection, and removal.
+minimal pack from scaffold to validation, hosting with it, using it with other
+problems, and taking it away again.
 
 ## Author the participant experience
 

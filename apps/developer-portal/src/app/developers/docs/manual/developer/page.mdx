@@ -37,7 +37,7 @@ AWS-service problems are cloud-only. Lambda + Turso/DynamoDB hosting and the ful
 | Cloud APIs on AWS, original workflows and CDK resources | `infrastructure/lib/cloud-hosting/`, `infrastructure/lib/problem-deploy/` |
 | Organizer application | `apps/application-admin-console/` |
 | Participant application | `apps/participant-portal/` |
-| Pack authoring and immutable local store | `scripts/problem-pack/` |
+| Pack creation and validation | `rust/crates/catalog/src/pack/`, `rust/crates/cli/src/pack.rs` |
 | Public contracts and author tools | `packages/` |
 | Catalog content and CloudFormation templates | pinned `problems/` submodule |
 | Competitor account initialization | `infrastructure/templates/competitor-bootstrap.yaml` |

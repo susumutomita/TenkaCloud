@@ -19,6 +19,7 @@ use crate::local::{self, KeyDisplay};
 use crate::mcp;
 use crate::options::Options;
 use crate::output::{say, warn};
+use crate::{pack, terraform};
 
 const HELP: &str = include_str!("help.txt");
 /// The tag of the release that this executable was built for.
@@ -95,6 +96,11 @@ fn seal_vpn(arguments: &[String]) -> Result<()> {
 /// Runs the command this process was started with.
 pub fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if let [command, rest @ ..] = arguments.as_slice()
+        && command == "pack"
+    {
+        return pack::run(rest);
+    }
     match run(&arguments) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -163,6 +169,7 @@ fn run(arguments: &[String]) -> Result<()> {
                 Ok(())
             });
         }
+        "terraform" => return terraform::run(rest, &environment),
         "vpn-seal" => return seal_vpn(rest),
         _ => fail!("Unknown command {command:?}. Run tenkacloud help."),
     }

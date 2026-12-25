@@ -3,13 +3,13 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { formatCheckpoint, verifyCustomChallengePack } from "../onboarding/verify-custom-challenge";
-import { writePackScaffold } from "../problem-pack/init-pack";
+import { writeStarterPack } from "../problem-pack/test/starter-pack";
 
 /**
  * Issue #2781: the final onboarding drill moves the learner from solving to
  * authoring. The standard pack validator cannot express its completion condition
  * ("you ADDED a second problem and made it your own"), so this verifier layers it
- * on top. These tests drive the real `pack init` scaffold plus the real golden
+ * on top. These tests drive a starter pack plus the real golden
  * challenge, so the drill can never silently accept a copy-paste.
  */
 
@@ -21,7 +21,7 @@ function makePack(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tc-custom-challenge-"));
   workspaces.push(dir);
   const packDir = path.join(dir, "my-first-pack");
-  writePackScaffold(packDir, { packId: "com.example.starter" });
+  writeStarterPack(packDir);
   return packDir;
 }
 

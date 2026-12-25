@@ -91,11 +91,11 @@ Cloud は選択後の `make deploy` が別途必要です。これは実 AWS の
 
 ビルドの対象は開催方法で異なります。ローカル開催が組み込むのは、[`coordination.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/core/src/coordination.rs) に載っている Battle の portal コードだけです。クラウド開催のビルドは、選択したカタログの `portal/*.tsx` をすべて組み込みます。そのため、参加者のブラウザーで動く前の確認は、このレビューだけです。
 
-<h2 id="runtime-boundary">実行制限と Pack CLI の境界</h2>
+<h2 id="runtime-boundary">実行制限と Pack の検証</h2>
 
 カタログとして受理されても、すべての runtime を実行できるわけではありません。Local の native 問題は既存のレビュー済み allowlist を維持し、リモート Docker 問題には対応 Linux の隔離機構が必要です。CloudFormation 問題は Cloud 開催専用で、既存のレビュー済み対応範囲を維持します。Cloud は Docker / Compose を除外します。開催前に対応する問題の解答・採点・撤収を確認してください。metadata の発見だけでは、これらの実行結果を証明しません。
 
-SDK Pack は `make pack-validate ARGS="./my-pack"` で検証します。Pack CLI の `install` / `activate` は別の `.tenkacloud/pack-store` を管理し、現在の `make local` / `make deploy` はその有効化記録を入力に使いません。検証した元ディレクトリを `sources` で指定します。[最初の Pack チュートリアル](/developers/docs/tutorials/first-pack/)も参照してください。
+SDK Pack は `tenkacloud pack validate ./my-pack` で検証し、その元ディレクトリを `sources` で指定します。[最初の Pack チュートリアル](/developers/docs/tutorials/first-pack/)も参照してください。
 
 <h2 id="verify-contract">仕様の検証コマンド</h2>
 

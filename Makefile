@@ -150,14 +150,14 @@ validate-problems: ## Verify selected immutable catalog snapshots | 選択した
 
 # ===== Problem Packs (author-side CLI) | 問題パック（作成者向けCLI） =====
 .PHONY: pack-init pack-validate pack-install pack-list
+LOCAL_EXECUTABLE := rust/target/local/tenkacloud
 
-# Local pack tools retain their immutable snapshots. Host event catalog loading is separate.
+pack-init: $(LOCAL_EXECUTABLE) ## Create a problem pack to begin with | 問題packの雛形を作成
+	@$(LOCAL_EXECUTABLE) pack init $(ARGS)
+pack-validate: $(LOCAL_EXECUTABLE) ## Validate a problem pack manifest and assets | 問題packのmanifestとassetを検証
+	@$(LOCAL_EXECUTABLE) pack validate $(ARGS)
+# The store of installed packs is apart from what the host offers. Only the previous AWS hosting reads it.
 PACK := bun run scripts/problem-pack/main.ts
-
-pack-init: ## Scaffold a problem pack | 問題packの雛形を作成
-	$(PACK) init $(ARGS)
-pack-validate: ## Validate a problem pack manifest and assets | 問題packのmanifestとassetを検証
-	$(PACK) validate $(ARGS)
 pack-install: ## Install a problem pack into the local store | 問題packをlocal storeへinstall
 	$(PACK) install $(ARGS)
 pack-list: ## List installed problem packs | install済み問題packを一覧表示
@@ -191,10 +191,9 @@ tenkacloud-workers-acceptance: ## Hold it on the Workers that the executable wri
 .PHONY: local down local-reset local-clear deploy destroy destroy-all turso-clear turso-reset release-check release-candidate
 # The same host as in a released executable, with the interfaces and the problems of this checkout,
 # and with its state in .tenkacloud. LOCAL_ARGS=--no-build starts what was built last.
-LOCAL_EXECUTABLE := rust/target/local/tenkacloud
 LOCAL_HOST := TENKACLOUD_HOME="$(CURDIR)/.tenkacloud" $(LOCAL_EXECUTABLE)
 $(LOCAL_EXECUTABLE):
-	@echo "The local host is not built yet. Run make local first." >&2; exit 1
+	@echo "The executable is not built yet. Run make local-build first." >&2; exit 1
 .PHONY: local-build
 local-build:
 	@command -v cargo > /dev/null || { echo "The local host is built with Rust. Install it from https://rustup.rs, then run this again." >&2; exit 1; }

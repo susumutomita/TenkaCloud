@@ -4,18 +4,18 @@ export const metadata = { title: "First pack tutorial" };
 
 # First pack tutorial <MaturityBadge level="preview" />
 
-Hosting uses immutable snapshots selected by `sources`. `problems/` is a generated view; Pack CLI activation records are not hosting inputs. See the [source contract, local-path example and formal schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema).
+Hosting uses immutable snapshots selected by `sources`. `problems/` is a generated view. See the [source contract, local-path example and formal schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema).
 
 Just want to run an existing pack? → [Use an existing pack](/developers/docs/operate/use-existing-pack/).
 
 ## Prerequisites
 
-Run from the TenkaCloud repository root with Bun 1.4.4 and installed dependencies. Local-directory operations need no cloud credentials. Installing from Git contacts the given HTTPS repository.
+You need the hosting executable `tenkacloud`, and neither other tools nor cloud credentials. In a checkout, `make pack-init ARGS="./my-first-pack"` and `make pack-validate ARGS="./my-first-pack"` do the same after `make local-build`.
 
 <h2 id="scaffold">Scaffold a pack</h2>
 
 ```sh
-make pack-init ARGS="./my-first-pack"
+tenkacloud pack init ./my-first-pack
 ```
 
 This writes a manifest, one starter problem, an artifact placeholder and README. The placeholder is not a completed runnable exercise.
@@ -23,33 +23,27 @@ This writes a manifest, one starter problem, an artifact placeholder and README.
 <h2 id="validate">Validate the contract</h2>
 
 ```sh
-make pack-validate ARGS="./my-first-pack"
+tenkacloud pack validate ./my-first-pack
 ```
 
-Validation checks metadata, runtime declarations and files. It does not deploy, score or prove participant playability. Complete the problem and its own tests before making those claims.
+Validation checks metadata, runtime declarations and files, and prints everything it finds. It does not deploy, score or prove participant playability. Complete the problem and its own tests before making those claims.
 
-<h2 id="install">Install and inspect locally</h2>
+<h2 id="host">Host with the pack</h2>
 
 ```sh
-make pack-install ARGS="./my-first-pack"
-make pack-list
-bun run pack inspect com.example.starter@0.1.0
+tenkacloud start --catalog ./my-first-pack
 ```
 
-For a Git install use an HTTPS URL and full immutable 40-hex commit SHA. Keep source provenance and content digest. Do not use a moving branch as the revision.
+This starts the host with the problems of the pack only. It gives the reason for a problem that this machine cannot run. Create an event, solve it as a participant and remove its environments. The next start takes in what you edited; saved events keep the edition they were created with.
 
-<h2 id="runtime-boundary">Connect to hosting</h2>
+<h2 id="runtime-boundary">Use it with other problems</h2>
 
-Select the original validated directory using a `sources` entry with `path`. Follow the [mixed-source example and formal schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema). Pack CLI install/activate and the current hosting catalog use separate stores. Do not edit generated `problems/`.
+Select the directory using a `sources` entry with `path`. Select a pack that was published with Git by its HTTPS URL and a reviewed, full 40-hex commit SHA. Follow the [mixed-source example and formal schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema). Do not edit generated `problems/`.
 
 <h2 id="common-failures">Common failures and diagnostic codes</h2>
 
-`PACK_DIR_MISSING`, `MANIFEST_INVALID`, duplicate IDs and missing artifacts need corrections in the pack, not a cloud deployment. See [validation errors](/developers/docs/reference/validation-errors/).
+`PACK_DIR_MISSING`, `PACK_MANIFEST_INVALID`, duplicate IDs and missing artifacts need corrections in the pack, not a cloud deployment. See [validation errors](/developers/docs/reference/validation-errors/).
 
-<h2 id="teardown">Remove a stored revision</h2>
+<h2 id="teardown">Stop using the pack</h2>
 
-```sh
-bun run pack remove com.example.starter@0.1.0
-```
-
-Removal may refuse a retained activation/reference; inspect it first. Removing a pack is not exercise or cloud teardown.
+Start again without it in `--catalog` or `sources`. The snapshots that saved events use remain. First remove the exercise environments with the event's Teardown: taking a pack away does not remove them.

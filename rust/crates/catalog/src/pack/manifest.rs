@@ -1,20 +1,22 @@
 //! `tenkacloud-pack.json`: inert data without credentials, remote URLs or scripts.
 
 use std::collections::HashSet;
-use std::path::Path;
 
 use serde_json::{Map, Value};
-use tenkacloud_core::error::Result;
-use tenkacloud_core::{fail, js};
+use tenkacloud_core::js;
 
 use super::semver;
-use crate::digest::read_json;
 use crate::source::pattern;
 
 const PROVIDERS: [&str; 4] = ["aws", "gcp", "azure", "sakura"];
 /// Real versions and ranges are far shorter; this only bounds hostile input.
 const MAX_VERSION_LENGTH: usize = 256;
 
+/// Takes the path of a member and what is wrong with it.
+type Report<'a> = &'a mut dyn FnMut(&str, String);
+type Rule = fn(&str) -> bool;
+
+#[derive(Debug)]
 pub(super) struct Manifest {
     pub core: String,
     pub problems_root: String,
@@ -28,11 +30,17 @@ impl Manifest {
     }
 }
 
-pub(super) fn read(path: &Path) -> Result<Manifest> {
-    parse(&read_json(path)?)
+/// `None` once anything was reported.
+pub(super) fn parse(value: &Value, report: Report) -> Option<Manifest> {
+    let mut valid = true;
+    let manifest = check(value, &mut |path, message| {
+        valid = false;
+        report(path, message);
+    });
+    manifest.filter(|_| valid)
 }
 
-fn parse(value: &Value) -> Result<Manifest> {
+fn check(value: &Value, report: Report) -> Option<Manifest> {
     let keys = [
         "schemaVersion",
         "id",
@@ -45,97 +53,127 @@ fn parse(value: &Value) -> Result<Manifest> {
         "requiredRuntimes",
         "dependencies",
     ];
-    let manifest = record(value, &keys, "manifest")?;
-    let mut problems = Vec::new();
-    let mut require = |valid: bool, message: &str| {
-        if !valid {
-            problems.push(message.to_owned());
-        }
-    };
-    let text = |key: &str| {
-        manifest
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-    };
-    let id = pattern(r"^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$")?;
-    let range = |value: &str| js::length(value) <= MAX_VERSION_LENGTH && semver::is_range(value);
-    let version = text("version");
-    let schema = manifest.get("schemaVersion").and_then(Value::as_f64);
-    require(schema == Some(1.0), "schemaVersion must be 1");
-    require(
-        id.is_match(text("id")),
-        "id must be reverse-DNS style, lowercase",
-    );
-    require(
-        js::length(version) <= MAX_VERSION_LENGTH && semver::is_exact(version),
-        "version must be a valid SemVer",
-    );
-    require(range(text("core")), "core must be a valid SemVer range");
-    for key in ["title", "description", "license"] {
-        require(
-            !text(key).is_empty(),
-            &format!("{key} must be a non-empty string"),
-        );
+    let manifest = record(value, &keys, "", report)?;
+    if manifest.get("schemaVersion").and_then(Value::as_f64) != Some(1.0) {
+        report("schemaVersion", "schemaVersion must be 1".to_owned());
     }
-    require(
-        is_relative(text("problemsRoot")),
-        "problemsRoot must be a relative path without '..' or an absolute root",
-    );
-    if !problems.is_empty() {
-        fail!("Invalid pack manifest: {}", problems.join("; "));
+    let rules: [(&str, Rule, &str); 7] = [
+        ("id", is_id, "in reverse-DNS style, in lowercase"),
+        ("version", is_version, "a valid SemVer"),
+        ("core", is_range, "a valid SemVer range"),
+        ("title", is_filled, "a non-empty string"),
+        ("description", is_filled, "a non-empty string"),
+        ("license", is_filled, "a non-empty string"),
+        (
+            "problemsRoot",
+            is_relative,
+            "a relative path without '..' or an absolute root",
+        ),
+    ];
+    for (key, valid, rule) in rules {
+        if !valid(text(manifest, key)) {
+            report(key, format!("{key} must be {rule}"));
+        }
     }
 
     let mut runtimes = Vec::new();
-    for value in list(manifest.get("requiredRuntimes"), "requiredRuntimes")? {
-        let runtime = record(value, &["provider", "engine"], "requiredRuntimes")?;
-        let field = |key: &str| runtime.get(key).and_then(Value::as_str).unwrap_or_default();
-        let (provider, engine) = (field("provider"), field("engine"));
-        if !PROVIDERS.contains(&provider) || engine.is_empty() {
-            fail!("Invalid pack manifest: requiredRuntimes has an unknown runtime");
+    for (path, value) in list(manifest.get("requiredRuntimes"), "requiredRuntimes", report) {
+        let Some(runtime) = record(value, &["provider", "engine"], &path, report) else {
+            continue;
+        };
+        let (provider, engine) = (text(runtime, "provider"), text(runtime, "engine"));
+        if !PROVIDERS.contains(&provider) {
+            let message = format!("provider must be one of {}", PROVIDERS.join(", "));
+            report(&format!("{path}.provider"), message);
+        }
+        if engine.is_empty() {
+            let message = "engine must be a non-empty string".to_owned();
+            report(&format!("{path}.engine"), message);
         }
         runtimes.push((provider.to_owned(), engine.to_owned()));
     }
-    let mut seen = HashSet::new();
-    let dependencies = match manifest.get("dependencies") {
-        None => &[],
-        value => list(value, "dependencies")?,
-    };
-    for value in dependencies {
-        let dependency = record(value, &["id", "range"], "dependencies")?;
-        let field = |key: &str| {
-            dependency
-                .get(key)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-        };
-        if !id.is_match(field("id")) || !range(field("range")) || !seen.insert(field("id")) {
-            fail!("Invalid pack manifest: dependencies need unique ids and valid SemVer ranges");
+    if manifest.contains_key("dependencies") {
+        let mut seen = HashSet::new();
+        for (path, value) in list(manifest.get("dependencies"), "dependencies", report) {
+            let Some(dependency) = record(value, &["id", "range"], &path, report) else {
+                continue;
+            };
+            let id = text(dependency, "id");
+            if !is_id(id) {
+                let message = "a dependency's id must be in reverse-DNS style, in lowercase";
+                report(&format!("{path}.id"), message.to_owned());
+            } else if !seen.insert(id) {
+                report(
+                    &format!("{path}.id"),
+                    format!("duplicate dependency '{id}'"),
+                );
+            }
+            if !is_range(text(dependency, "range")) {
+                let message = "a dependency's range must be a valid SemVer range".to_owned();
+                report(&format!("{path}.range"), message);
+            }
         }
     }
-    Ok(Manifest {
-        core: text("core").to_owned(),
-        problems_root: text("problemsRoot").to_owned(),
+    Some(Manifest {
+        core: text(manifest, "core").to_owned(),
+        problems_root: text(manifest, "problemsRoot").to_owned(),
         runtimes,
     })
 }
 
-/// An object without unknown members.
-fn record<'a>(value: &'a Value, keys: &[&str], label: &str) -> Result<&'a Map<String, Value>> {
+/// An object, whose unknown members are reported.
+fn record<'a>(
+    value: &'a Value,
+    keys: &[&str],
+    path: &str,
+    report: Report,
+) -> Option<&'a Map<String, Value>> {
     let Value::Object(record) = value else {
-        fail!("Invalid pack manifest: {label} must be an object");
+        report(path, "must be a JSON object".to_owned());
+        return None;
     };
-    if let Some(key) = record.keys().find(|key| !keys.contains(&key.as_str())) {
-        fail!("Invalid pack manifest: unknown field '{key}' is not allowed");
+    for key in record.keys().filter(|key| !keys.contains(&key.as_str())) {
+        let path = if path.is_empty() {
+            key.clone()
+        } else {
+            format!("{path}.{key}")
+        };
+        report(&path, format!("unknown field '{key}' is not allowed"));
     }
-    Ok(record)
+    Some(record)
 }
 
-fn list<'a>(value: Option<&'a Value>, label: &str) -> Result<&'a [Value]> {
-    match value {
-        Some(Value::Array(items)) => Ok(items),
-        _ => fail!("Invalid pack manifest: {label} must be an array"),
-    }
+/// The entries of an array with their paths.
+fn list<'a>(value: Option<&'a Value>, key: &str, report: Report) -> Vec<(String, &'a Value)> {
+    let Some(Value::Array(items)) = value else {
+        report(key, format!("{key} must be an array"));
+        return Vec::new();
+    };
+    let items = items.iter().enumerate();
+    items
+        .map(|(index, item)| (format!("{key}[{index}]"), item))
+        .collect()
+}
+
+fn text<'a>(record: &'a Map<String, Value>, key: &str) -> &'a str {
+    record.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+fn is_filled(value: &str) -> bool {
+    !value.is_empty()
+}
+
+fn is_id(value: &str) -> bool {
+    pattern(r"^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$")
+        .is_ok_and(|id| id.is_match(value))
+}
+
+fn is_version(value: &str) -> bool {
+    js::length(value) <= MAX_VERSION_LENGTH && semver::is_exact(value)
+}
+
+fn is_range(value: &str) -> bool {
+    js::length(value) <= MAX_VERSION_LENGTH && semver::is_range(value)
 }
 
 fn is_relative(value: &str) -> bool {

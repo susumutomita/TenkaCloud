@@ -164,7 +164,7 @@ describe("docs registry — role manuals (#2818)", () => {
     expect(PROBLEM_AUTHOR_MANUAL_JA_SOURCE).toContain("/docs/assets/problem-author-flow.ja.svg");
     for (const source of [PROBLEM_AUTHOR_MANUAL_SOURCE, PROBLEM_AUTHOR_MANUAL_JA_SOURCE]) {
       expect(source).toContain("Not run");
-      expect(source).toContain("make pack-validate");
+      expect(source).toContain("tenkacloud pack validate");
     }
   });
 });
@@ -243,7 +243,7 @@ describe("docs registry — first pack tutorial", () => {
   });
 
   it("should make the tutorial findable by a CLI term in search", () => {
-    const results = searchIndex("pack activate");
+    const results = searchIndex("pack validate");
     expect(results.some((r) => r.href.startsWith(FIRST_PACK_HREF))).toBe(true);
   });
 
@@ -323,7 +323,7 @@ describe("docs registry — operator + architecture pages (#2169)", () => {
     ).toBe(true);
   });
 
-  it("should keep catalog selection and Pack CLI boundaries aligned across indexed and real docs", () => {
+  it("should keep catalog selection aligned across indexed and real docs", () => {
     const slugs = [
       "concepts/problem-packs",
       "manual/problem-author",
@@ -341,7 +341,7 @@ describe("docs registry — operator + architecture pages (#2169)", () => {
         const source = readFileSync(`src/app/developers/docs/${slug}/page${suffix}.mdx`, "utf8");
         if (slug === USE_EXISTING_PACK_SLUG) expect(source).toContain('id="catalog-source-schema"');
         else expect(source).toContain("/developers/docs/operate/use-existing-pack/");
-        expect(source).not.toContain("bun run pack activate <id@version> --tenant local");
+        expect(source).not.toMatch(/bun run pack|pack-store/);
       }
     }
     const operation = findDocBySlug(USE_EXISTING_PACK_SLUG);
@@ -353,7 +353,7 @@ describe("docs registry — operator + architecture pages (#2169)", () => {
     expect(
       findDocBySlug(FIRST_PACK_SLUG)?.headings.find((heading) => heading.id === "runtime-boundary")
         ?.text,
-    ).toBe("Connect to hosting");
+    ).toBe("Use it with other problems");
     expect(findDocBySlug("getting-started")?.body).toContain("configuration file's directory");
     expect(findDocBySlug("getting-started")?.body).toContain(
       "この設定ファイルが置かれたディレクトリ",
@@ -369,7 +369,6 @@ describe("docs registry — operator + architecture pages (#2169)", () => {
         "catalog-read.ts",
         "metadata.json",
         ".tenkacloud/catalog-store",
-        ".tenkacloud/pack-store",
         "make local",
         "make deploy",
         "make catalog-download",
@@ -377,7 +376,6 @@ describe("docs registry — operator + architecture pages (#2169)", () => {
       ])
         expect(source).toContain(detail);
     }
-    expect(operation?.body).toContain("activation records are not the input");
     expect(operation?.body).toContain(
       "Local native execution retains its reviewed problem allowlist",
     );
