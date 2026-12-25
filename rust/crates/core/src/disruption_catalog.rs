@@ -1,5 +1,6 @@
 //! Declared disruptions of a pinned problem, and the exact resources one of them may touch.
 
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -7,7 +8,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::cloud::StackUnit;
-use crate::engine::{DisruptionDispatch, DisruptionTarget};
+use crate::engine::{ActionKind, DisruptionDispatch, DisruptionTarget};
 use crate::error::{Result, refuse_as};
 use crate::js::{Num, sha256_hex};
 use crate::model::{Job, JobStatus, Problem, Team, authority_unavailable, checked_authority};
@@ -73,7 +74,7 @@ pub struct Revert {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Action {
-    pub kind: String,
+    pub kind: ActionKind,
     pub target_ref: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub document_name: Option<String>,
@@ -156,9 +157,7 @@ fn trigger(value: &Value) -> Option<Trigger> {
 /// `None` unless the declaration can be executed and reverted safely.
 fn action(value: Option<&Value>) -> Option<Action> {
     let value = value?.as_object()?;
-    let kind = string(value.get("kind")).filter(|kind| {
-        ["ssm-run-command", "lambda-invoke", "cfn-stack-update"].contains(&kind.as_str())
-    })?;
+    let kind = serde_json::from_value(value.get("kind")?.clone()).ok()?;
     let revert = value.get("revert")?.as_object()?;
     Some(Action {
         kind,
@@ -285,13 +284,13 @@ pub fn current_phase(phases: &[Phase], elapsed_min: f64) -> Option<&Phase> {
 pub fn unsupported_disruption(
     problem: &Problem,
     disruption: &Disruption,
+    runs: &dyn Fn(ActionKind) -> bool,
 ) -> Result<Option<&'static str>> {
     let Disruption { action, effect, .. } = disruption;
     if action.is_none() && effect.is_none() {
         return Ok(Some("no_action"));
     }
-    let commands = |action: &&Action| action.kind != "ssm-run-command";
-    if action.as_ref().filter(commands).is_some() {
+    if action.as_ref().is_some_and(|action| !runs(action.kind)) {
         return Ok(Some("unsupported_action"));
     }
     // Only a problem that is scored every minute has something to take points off.
@@ -383,7 +382,7 @@ fn dispatches(
     parameters: &Map<String, Value>,
     unit: &StackUnit,
 ) -> Result<(DisruptionDispatch, DisruptionDispatch)> {
-    let lambda = action.kind == "lambda-invoke";
+    let lambda = action.kind == ActionKind::LambdaInvoke;
     let reference = action
         .function_ref
         .as_ref()
@@ -403,7 +402,7 @@ fn dispatches(
         None => Ok(Map::new()),
     };
     let inject = DisruptionDispatch {
-        kind: action.kind.clone(),
+        kind: action.kind,
         target: target.to_owned(),
         document_name: named(&action.document_name),
         params: params(&action.param_template)?,
@@ -435,6 +434,48 @@ fn instance_id(value: &str) -> bool {
     })
 }
 
+/// The name of a function of this account, given by itself or as an ARN.
+fn function_name<'a>(value: &'a str, unit: &StackUnit) -> Option<&'a str> {
+    let StackUnit {
+        region, account_id, ..
+    } = unit;
+    let own = format!("arn:aws:lambda:{region}:{account_id}:function:");
+    let name = value.strip_prefix(&own).unwrap_or(value);
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
+    ((1..=64).contains(&name.len()) && name.bytes().all(plain)).then_some(name)
+}
+
+/// The exact resources of the team that the declared output names.
+fn named_resources(
+    kind: ActionKind,
+    output: &str,
+    unit: &StackUnit,
+    stack_id: &str,
+) -> Result<Vec<String>> {
+    match kind {
+        ActionKind::SsmRunCommand => {
+            let ids = output.split(',').map(|id| crate::js::trim(id).to_owned());
+            let ids: BTreeSet<String> = ids.collect();
+            if ids.len() > 50 || !ids.iter().all(|id| instance_id(id)) {
+                bail!(422, "invalid_target" => "The declared output must name concrete EC2 instance IDs.");
+            }
+            Ok(ids.into_iter().collect())
+        }
+        ActionKind::LambdaInvoke => match function_name(output, unit) {
+            Some(name) => Ok(vec![name.to_owned()]),
+            None => {
+                bail!(422, "invalid_target" => "The declared output must name one Lambda function of the team's account, without a version.")
+            }
+        },
+        ActionKind::CfnStackUpdate if output == unit.stack_name || output == stack_id => {
+            Ok(vec![stack_id.to_owned()])
+        }
+        ActionKind::CfnStackUpdate => {
+            bail!(422, "invalid_target" => "The declared output must name the team's own stack.")
+        }
+    }
+}
+
 /// Pins the concrete resources and deployment generation, so a later rebuild is never touched.
 pub fn pin_disruption(
     problem: &Problem,
@@ -443,10 +484,6 @@ pub fn pin_disruption(
     team: &Team,
     job: &Job,
 ) -> Result<DisruptionTarget> {
-    if let Some(kind) = unsupported_disruption(problem, declaration)? {
-        let message = "This declaration cannot inject a recoverable host disruption.";
-        return Err(refuse_as(422, message, kind));
-    }
     let raw = job.unit.as_deref().unwrap_or("null");
     let Ok(raw) = serde_json::from_str::<Value>(raw) else {
         bail!(409, "invalid_target" => "The retained deployment is invalid.");
@@ -495,23 +532,23 @@ pub fn pin_disruption(
     let Some(stack_id) = stack_id else {
         bail!(409, "invalid_target" => "The cloud environment does not match the team's account.");
     };
-    let (inject, revert) = match &declaration.action {
+    let (mut inject, mut revert) = match &declaration.action {
         Some(action) => dispatches(action, parameters, &unit)?,
         None => Default::default(),
     };
-    let mut ids: Vec<&str> = Vec::new();
-    if declaration.action.is_some() {
-        ids.extend(inject.target.split(',').map(crate::js::trim));
+    let named = match &declaration.action {
+        Some(action) => named_resources(action.kind, &inject.target, &unit, &stack_id)?,
+        None => Vec::new(),
+    };
+    // A command keeps the declared list of its servers; the others go by the exact name.
+    if let [name] = &*named
+        && inject.kind != ActionKind::SsmRunCommand
+    {
+        inject.target.clone_from(name);
+        revert.target.clone_from(name);
     }
-    if ids.len() > 50 || !ids.iter().all(|id| instance_id(id)) {
-        bail!(422, "invalid_target" => "The declared output must name concrete EC2 instance IDs.");
-    }
-    ids.sort_unstable();
-    ids.dedup();
-    let resources = ids
-        .iter()
-        .map(|id| format!("{}:{}:{id}", unit.account_id, unit.region))
-        .collect();
+    let resource = |id: &String| format!("{}:{}:{id}", unit.account_id, unit.region);
+    let resources = named.iter().map(resource).collect();
     Ok(DisruptionTarget {
         simulator_authority: unit.simulator_authority,
         job_id: job.job_id.clone(),

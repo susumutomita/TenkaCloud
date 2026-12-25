@@ -148,6 +148,15 @@ pub struct PhasedScoring {
     pub bonuses: Vec<Bonus>,
 }
 
+/// Points for every attack that the team's stack counted since the last minute.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DetectionScoring {
+    /// The stack output with the count, or with the name of the SSM parameter that holds it.
+    pub stats_output_key: String,
+    pub points_per_attack: Num,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum UptimeScoring {
@@ -157,10 +166,17 @@ pub enum UptimeScoring {
     Multi(MultiScoring),
     #[serde(rename = "phased-polling")]
     Phased(PhasedScoring),
+    #[serde(rename = "attack-detection")]
+    Detection(DetectionScoring),
 }
 
 /// The scoring kinds that this host scores by itself every minute.
-pub const UPTIME_KINDS: [&str; 3] = ["uptime-flat", "uptime-multi", "phased-polling"];
+pub const UPTIME_KINDS: [&str; 4] = [
+    "uptime-flat",
+    "uptime-multi",
+    "phased-polling",
+    "attack-detection",
+];
 
 impl UptimeScoring {
     /// Why these rules could never be scored as they are written, if they could not.
@@ -203,6 +219,11 @@ impl UptimeScoring {
                 let unknown = phased.bonuses.iter().find(known);
                 unknown.map(|bonus| format!("unknown bonus {:?}", bonus.kind))
             }
+            Self::Detection(detection) if detection.stats_output_key.is_empty() => {
+                Some("statsOutputKey names no output".into())
+            }
+            Self::Detection(detection) => (!positive(detection.points_per_attack))
+                .then(|| "pointsPerAttack must be greater than zero".into()),
         }
     }
 }
@@ -262,6 +283,8 @@ pub struct Field<'a> {
     /// What the scorer knows about this deployment. Empty after another one replaced it.
     pub state: &'a UptimeState,
     pub elapsed_minutes: f64,
+    /// What the team's stack counts at the moment, where the rules ask for it.
+    pub counter: Option<&'a str>,
     pub probe: &'a dyn Probe,
 }
 
@@ -309,7 +332,30 @@ impl Field<'_> {
             UptimeScoring::Flat(flat) => self.flat(flat).await,
             UptimeScoring::Multi(multi) => self.multi(multi).await,
             UptimeScoring::Phased(phased) => self.phased(phased).await,
+            UptimeScoring::Detection(detection) => Ok(Some(self.detected(detection))),
         }
+    }
+
+    /// Whether the count could be read stands for the health of a problem without services.
+    fn detected(&self, scoring: &DetectionScoring) -> Round {
+        let counted = self.counted(self.counter, scoring.points_per_attack);
+        let mut round = Round {
+            health: vec![(scoring.stats_output_key.clone(), counted.is_some())],
+            attack_count: counted.map(|(_, count)| count),
+            ..Round::default()
+        };
+        round.earn("uptime", counted.map_or(0.0, |(points, _)| points));
+        round
+    }
+
+    /// The points for what a counter gained since the last look at it, and its value.
+    fn counted(&self, counter: Option<&str>, each: Num) -> Option<(f64, i64)> {
+        let counter = counter.filter(|text| !js::trim(text).is_empty())?;
+        let count = js::text_integer(counter).filter(|count| *count >= 0)?;
+        // The first look only learns where the counter stands.
+        let before = self.state.attack_count.unwrap_or(count);
+        let gained = (count - before).clamp(0, BLOCKED_AT_ONCE);
+        Some((gained as f64 * each.0, count))
     }
 
     fn output(&self, key: &str) -> Option<&str> {
@@ -471,17 +517,7 @@ impl Field<'_> {
             return Ok(None);
         };
         let answer = self.ask(&join_url(&base, &scoring.path), reading()).await?;
-        let count = answer
-            .body
-            .filter(|body| !js::trim(body).is_empty())
-            .and_then(|body| js::text_integer(&body));
-        let Some(count) = count.filter(|count| *count >= 0) else {
-            return Ok(None);
-        };
-        // The first look only learns where the counter stands.
-        let before = self.state.attack_count.unwrap_or(count);
-        let blocked = (count - before).clamp(0, BLOCKED_AT_ONCE);
-        Ok(Some((blocked as f64 * scoring.points_per_block.0, count)))
+        Ok(self.counted(answer.body.as_deref(), scoring.points_per_block))
     }
 
     async fn phased(&self, scoring: &PhasedScoring) -> Result<Option<Round>> {
@@ -783,6 +819,7 @@ mod tests {
             unit: &unit,
             overrides: &[],
             state,
+            counter: None,
             elapsed_minutes,
             probe: internet,
         };

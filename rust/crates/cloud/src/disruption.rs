@@ -1,56 +1,45 @@
-//! Battle disruptions as SSM commands. A submitted command is tracked to a terminal state; a
-//! transport error is never proof that it did not run.
+//! Battle disruptions in the team's own account: an SSM command, an update of its stack or one of its
+//! functions. Each is tracked to a terminal state; a transport error is never proof that nothing ran.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use tenkacloud_core::engine::{
-    AssertCurrent, Discovery, DisruptionAdapter, DisruptionDispatch, DisruptionTarget, Observation,
-    Submission,
+    ActionKind, AssertCurrent, Discovery, DisruptionAdapter, DisruptionDispatch, DisruptionTarget,
+    Observation, Submission,
 };
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
-use tenkacloud_core::js::{iso, to_text};
 use tenkacloud_core::model::authority_unavailable;
 
-use crate::aws::{AssumeRole, Command, OperatorSts, Ssm};
+use crate::aws::{AssumeRole, CloudFormation, Lambda, OperatorSts, Ssm};
+use crate::sigv4::Credentials;
+
+mod command;
+mod function;
+mod update;
 
 const TIMEOUT_MS: u64 = 4000;
 const UNAVAILABLE: &str = "AWS disruptions are unavailable in simulator mode. Retained operations require recovery in their original supported hosting mode.";
-const DEFAULT_DOCUMENT: &str = "AWS-RunShellScript";
+const DENIED: &str = "The role or current environment does not permit this operation.";
 
-type Parameters = BTreeMap<String, Vec<String>>;
-
-fn parameters(dispatch: &DisruptionDispatch) -> Parameters {
-    let values = |value: &Value| match value {
-        Value::Array(values) => values.iter().map(to_text).collect(),
-        value => vec![to_text(value)],
-    };
-    dispatch
-        .params
-        .iter()
-        .map(|(key, value)| (key.clone(), values(value)))
-        .collect()
+fn rejected(reason: &str) -> Submission {
+    Submission::Rejected {
+        reason: reason.to_owned(),
+    }
 }
 
-fn instances(target: &DisruptionTarget) -> Vec<String> {
-    let mut instances: Vec<String> = target
-        .inject
-        .target
-        .split(',')
-        .map(|each| each.trim().to_owned())
-        .collect();
-    instances.sort();
-    instances
+fn unknown(reason: &str) -> Submission {
+    Submission::Unknown {
+        reason: reason.to_owned(),
+    }
 }
 
-fn document(dispatch: &DisruptionDispatch) -> &str {
-    dispatch
-        .document_name
-        .as_deref()
-        .unwrap_or(DEFAULT_DOCUMENT)
+fn undiscovered(reason: &str) -> Discovery {
+    Discovery::Unknown {
+        reason: reason.to_owned(),
+    }
 }
 
 /// One dispatch as it was, or may have been, submitted.
@@ -61,82 +50,48 @@ struct Sent<'a> {
     at: i64,
 }
 
-impl Sent<'_> {
-    /// Whether `command` is this exact dispatch, sent no earlier than the recorded attempt.
-    fn matches(&self, command: &Command) -> bool {
-        let mut sent_to = command.instance_ids.clone().unwrap_or_default();
-        sent_to.sort();
-        command.comment.as_deref() == Some(self.operation_key)
-            && command.document_name.as_deref() == Some(document(self.dispatch))
-            && sent_to == instances(self.target)
-            && command.parameters.clone().unwrap_or_default() == parameters(self.dispatch)
-            && command
-                .requested_date_time
-                .is_some_and(|at| at * 1000.0 >= (self.at - 1000) as f64)
-    }
-}
-
-pub(crate) struct SsmDisruptions {
+pub(crate) struct AwsDisruptions {
     pub sts: OperatorSts,
     pub external_id: String,
-    pub commands: Commands,
+    pub authority: Authority,
 }
 
-/// Which role runs commands.
-pub(crate) enum Commands {
+/// Which role carries disruptions out.
+pub(crate) enum Authority {
     /// None. Every operation refuses before a request.
     Refused,
-    Role(String),
-    /// The one that deployed the stack, narrowed to commands on the targeted servers.
+    /// One that may run commands and nothing else.
+    CommandRole(String),
+    /// The one that deployed the stack, narrowed to what this disruption needs.
     DeployRole,
 }
 
-/// The session of a deploy role in which nothing but this target's commands is allowed.
-fn commands_policy(target: &DisruptionTarget) -> Value {
-    let DisruptionTarget {
-        region, account_id, ..
-    } = target;
-    let document = |dispatch: &DisruptionDispatch| {
-        let name = document(dispatch);
-        [
-            format!("arn:aws:ssm:{region}::document/{name}"),
-            format!("arn:aws:ssm:{region}:{account_id}:document/{name}"),
-        ]
-    };
-    let mut allowed: BTreeSet<String> = [&target.inject, &target.revert]
-        .into_iter()
-        .flat_map(document)
-        .collect();
-    let server = |id: String| format!("arn:aws:ec2:{region}:{account_id}:instance/{id}");
-    allowed.extend(instances(target).into_iter().map(server));
-    json!({
-        "Version": "2012-10-17",
-        "Statement": [
-            { "Effect": "Allow", "Action": "ssm:SendCommand", "Resource": allowed },
-            {
-                "Effect": "Allow",
-                "Action": ["ssm:GetCommandInvocation", "ssm:ListCommands"],
-                "Resource": "*",
-            },
-        ],
-    })
-}
-
-impl SsmDisruptions {
-    fn reason(&self, attempted: &str) -> String {
-        let reason = match self.commands {
-            Commands::Refused => UNAVAILABLE,
+impl AwsDisruptions {
+    fn reason<'a>(&self, attempted: &'a str) -> &'a str {
+        match self.authority {
+            Authority::Refused => UNAVAILABLE,
             _ => attempted,
-        };
-        reason.to_owned()
+        }
     }
 
-    async fn client(&self, target: &DisruptionTarget) -> Result<Ssm> {
+    async fn credentials(&self, target: &DisruptionTarget) -> Result<Credentials> {
+        let kind = target.inject.kind;
         // Retained recovery work also needs this capability; a failed job is not sufficient.
-        let (role_arn, policy) = match &self.commands {
-            Commands::Refused => fail!("{UNAVAILABLE}"),
-            Commands::Role(role) => (role, None),
-            Commands::DeployRole => (&target.role_arn, Some(commands_policy(target))),
+        let (role_arn, policy) = match &self.authority {
+            Authority::Refused => fail!("{UNAVAILABLE}"),
+            Authority::CommandRole(_) if kind != ActionKind::SsmRunCommand => {
+                fail!("{UNAVAILABLE}")
+            }
+            Authority::CommandRole(role) => (role, None),
+            Authority::DeployRole => {
+                let statement: Value = match kind {
+                    ActionKind::SsmRunCommand => command::policy(target),
+                    ActionKind::CfnStackUpdate => update::policy(target),
+                    ActionKind::LambdaInvoke => function::policy(target),
+                };
+                let policy = json!({ "Version": "2012-10-17", "Statement": statement });
+                (&target.role_arn, Some(policy))
+            }
         };
         let request = AssumeRole {
             role_arn,
@@ -145,45 +100,27 @@ impl SsmDisruptions {
             duration_seconds: 900,
             policy,
         };
-        let assumed = self.sts.assume(request, Some(TIMEOUT_MS)).await?;
-        Ok(Ssm {
+        self.sts.assume(request, Some(TIMEOUT_MS)).await?.complete()
+    }
+
+    fn commands(&self, target: &DisruptionTarget, credentials: Credentials) -> Ssm {
+        Ssm {
             api: self.sts.api.clone(),
             region: target.region.clone(),
-            credentials: assumed.complete()?,
+            credentials,
             timeout_ms: TIMEOUT_MS,
-        })
-    }
-
-    async fn statuses(&self, target: &DisruptionTarget, operation_id: &str) -> Result<Vec<String>> {
-        let client = self.client(target).await?;
-        let mut statuses = Vec::new();
-        for instance in instances(target) {
-            let status = client.invocation_status(operation_id, &instance).await?;
-            statuses.push(status.unwrap_or_else(|| "Unknown".to_owned()));
         }
-        Ok(statuses)
     }
-
-    /// Command IDs matching the dispatch, and whether the listing was read to its end.
-    async fn matching(&self, sent: &Sent<'_>) -> Result<(BTreeSet<String>, bool)> {
-        let client = self.client(sent.target).await?;
-        let since = iso(sent.at - 60_000);
-        let mut found = BTreeSet::new();
-        let mut token: Option<String> = None;
-        for _ in 0..10 {
-            let (commands, next) = client.list_commands(&since, token.as_deref()).await?;
-            found.extend(
-                commands
-                    .into_iter()
-                    .filter(|command| sent.matches(command))
-                    .filter_map(|command| command.command_id.filter(|id| !id.is_empty())),
-            );
-            token = next;
-            if token.is_none() {
-                break;
-            }
+    fn stacks(&self, target: &DisruptionTarget, credentials: Credentials) -> CloudFormation {
+        CloudFormation::fixed(self.sts.api.clone(), target.region.clone(), credentials)
+    }
+    fn functions(&self, target: &DisruptionTarget, credentials: Credentials) -> Lambda {
+        Lambda {
+            api: self.sts.api.clone(),
+            region: target.region.clone(),
+            credentials,
+            timeout_ms: TIMEOUT_MS,
         }
-        Ok((found, token.is_none()))
     }
 
     async fn submit(
@@ -193,81 +130,82 @@ impl SsmDisruptions {
         operation_key: &str,
         assert_current: &AssertCurrent,
     ) -> Submission {
-        let admitted = async {
-            let client = self.client(target).await?;
-            assert_current()?;
-            Ok::<_, Fault>(client)
+        let Ok(credentials) = self.credentials(target).await else {
+            return rejected(self.reason(DENIED));
         };
-        let Ok(client) = admitted.await else {
-            let denied = "The role or current environment does not permit this operation.";
-            return Submission::Rejected {
-                reason: self.reason(denied),
-            };
-        };
-        let input = json!({
-            "DocumentName": document(dispatch),
-            "InstanceIds": instances(target),
-            "Parameters": parameters(dispatch),
-            "Comment": operation_key,
-            "TimeoutSeconds": 30,
-        });
-        let unknown = |reason: &str| Submission::Unknown {
-            reason: reason.to_owned(),
-        };
-        match client.send_command(input).await {
-            Ok(Some(operation_id)) => Submission::Accepted { operation_id },
-            Ok(None) => unknown("SSM returned no command ID. The command may still execute."),
-            Err(_) => unknown("SSM submission outcome is unknown. The command may still execute."),
+        match dispatch.kind {
+            ActionKind::SsmRunCommand => {
+                let client = self.commands(target, credentials);
+                command::submit(&client, target, dispatch, operation_key, assert_current).await
+            }
+            ActionKind::CfnStackUpdate => {
+                let client = self.stacks(target, credentials);
+                update::submit(&client, target, dispatch, operation_key, assert_current).await
+            }
+            ActionKind::LambdaInvoke => {
+                let client = self.functions(target, credentials);
+                function::submit(&client, dispatch, assert_current).await
+            }
         }
     }
 
     async fn observe(&self, target: &DisruptionTarget, operation_id: &str) -> Observation {
-        let Ok(statuses) = self.statuses(target, operation_id).await else {
-            let unseen = "SSM command completion is not known. Missing invocations can be eventually consistent.";
-            return Observation::Unknown {
-                reason: self.reason(unseen),
-            };
+        let observed = async {
+            Ok::<_, Fault>(match target.inject.kind {
+                ActionKind::LambdaInvoke => function::observe(operation_id),
+                ActionKind::SsmRunCommand => {
+                    let client = self.commands(target, self.credentials(target).await?);
+                    command::observe(&client, target, operation_id).await?
+                }
+                ActionKind::CfnStackUpdate => {
+                    let client = self.stacks(target, self.credentials(target).await?);
+                    update::observe(&client, target, operation_id).await?
+                }
+            })
         };
-        let terminal = ["Success", "Failed", "Cancelled", "TimedOut"];
-        if statuses.iter().all(|status| status == "Success") {
-            Observation::Completed
-        } else if statuses
-            .iter()
-            .all(|status| terminal.contains(&status.as_str()))
-        {
-            Observation::Failed {
-                reason: "SSM reported a failed, cancelled or timed-out command. Its recovery command is still required."
-                    .to_owned(),
+        let unseen = match target.inject.kind {
+            ActionKind::SsmRunCommand => {
+                "SSM command completion is not known. Missing invocations can be eventually consistent."
             }
-        } else {
-            Observation::Pending
-        }
+            _ => "Its completion is not known.",
+        };
+        observed.await.unwrap_or_else(|_| Observation::Unknown {
+            reason: self.reason(unseen).to_owned(),
+        })
     }
 
     async fn discover(&self, sent: Sent<'_>) -> Discovery {
-        let unknown = |reason: &str| Discovery::Unknown {
-            reason: reason.to_owned(),
+        let target = sent.target;
+        let discovered = async {
+            Ok::<_, Fault>(match target.inject.kind {
+                ActionKind::LambdaInvoke => function::discover(&sent, self.sts.api.platform.now()),
+                ActionKind::SsmRunCommand => {
+                    let client = self.commands(target, self.credentials(target).await?);
+                    command::discover(&client, &sent).await?
+                }
+                ActionKind::CfnStackUpdate => {
+                    let client = self.stacks(target, self.credentials(target).await?);
+                    update::discover(&client, &sent).await?
+                }
+            })
         };
-        let Ok((mut found, complete)) = self.matching(&sent).await else {
-            let failed = "SSM command discovery failed; recovery remains required.";
-            return unknown(&self.reason(failed));
+        let failed = match target.inject.kind {
+            ActionKind::SsmRunCommand => "SSM command discovery failed; recovery remains required.",
+            _ => "Its discovery failed; recovery remains required.",
         };
-        if found.len() > 1 {
-            return unknown("Multiple matching SSM commands require operator recovery.");
-        }
-        match found.pop_first().filter(|_| complete) {
-            Some(operation_id) => Discovery::Found { operation_id },
-            None => unknown(
-                "The original SSM command has not been identified. No retry or completed recovery can be claimed.",
-            ),
-        }
+        let discovered = discovered.await;
+        discovered.unwrap_or_else(|_| undiscovered(self.reason(failed)))
     }
 }
 
 /// Finds the connection that owns a target, for every single operation.
-pub(crate) type Route = Rc<dyn Fn(&DisruptionTarget) -> Option<Rc<SsmDisruptions>>>;
+pub(crate) type Route = Rc<dyn Fn(&DisruptionTarget) -> Option<Rc<AwsDisruptions>>>;
 
-pub(crate) struct RoutedDisruptions(pub Route);
+pub(crate) struct RoutedDisruptions {
+    pub route: Route,
+    /// Whether new events are played in accounts whose role may do more than run commands.
+    pub every_kind: bool,
+}
 
 fn unavailable() -> String {
     authority_unavailable().to_string()
@@ -275,6 +213,9 @@ fn unavailable() -> String {
 
 #[async_trait(?Send)]
 impl DisruptionAdapter for RoutedDisruptions {
+    fn runs(&self, kind: ActionKind) -> bool {
+        self.every_kind || kind == ActionKind::SsmRunCommand
+    }
     async fn submit(
         &self,
         target: &DisruptionTarget,
@@ -282,7 +223,7 @@ impl DisruptionAdapter for RoutedDisruptions {
         operation_key: &str,
         assert_current: AssertCurrent,
     ) -> Submission {
-        let Some(owner) = (self.0)(target) else {
+        let Some(owner) = (self.route)(target) else {
             return Submission::Rejected {
                 reason: unavailable(),
             };
@@ -292,7 +233,7 @@ impl DisruptionAdapter for RoutedDisruptions {
             .await
     }
     async fn observe(&self, target: &DisruptionTarget, operation_id: &str) -> Observation {
-        let Some(owner) = (self.0)(target) else {
+        let Some(owner) = (self.route)(target) else {
             return Observation::Unknown {
                 reason: unavailable(),
             };
@@ -306,7 +247,7 @@ impl DisruptionAdapter for RoutedDisruptions {
         operation_key: &str,
         sent_at: i64,
     ) -> Discovery {
-        let Some(owner) = (self.0)(target) else {
+        let Some(owner) = (self.route)(target) else {
             return Discovery::Unknown {
                 reason: unavailable(),
             };

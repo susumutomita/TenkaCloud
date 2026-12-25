@@ -1,4 +1,4 @@
-//! The STS, CloudFormation and SSM operations this host sends, to AWS or to one loopback Simulator.
+//! The STS, CloudFormation, SSM and Lambda operations this host sends, to AWS or to one loopback Simulator.
 
 use std::rc::Rc;
 
@@ -36,6 +36,10 @@ pub struct AwsError {
 impl AwsError {
     pub fn does_not_exist(&self) -> bool {
         self.fault.to_string().contains("does not exist")
+    }
+    pub fn nothing_to_update(&self) -> bool {
+        let message = "No updates are to be performed";
+        self.code.as_deref() == Some("ValidationError") && self.fault.to_string().contains(message)
     }
     pub fn already_exists(&self) -> bool {
         self.code.as_deref() == Some("AlreadyExistsException")
@@ -191,25 +195,45 @@ impl AwsApi {
         }
     }
 
+    fn sign(&self, client: &Client<'_>, request: Request) -> Result<Request> {
+        let now = self.platform.now();
+        sign(
+            request,
+            client.credentials,
+            client.region,
+            client.service,
+            now,
+        )
+    }
+
     async fn signed(
         &self,
         client: &Client<'_>,
         request: Request,
         timeout: u64,
     ) -> Result<(u16, Vec<u8>)> {
-        let now = self.platform.now();
-        let request = sign(
-            request,
-            client.credentials,
-            client.region,
-            client.service,
-            now,
-        )?;
+        let request = self.sign(client, request)?;
         within(&*self.transport, timeout, async {
             let response = self.transport.send(request).await?;
             Ok((response.status, response.read(RESPONSE_LIMIT).await?))
         })
         .await
+    }
+}
+
+/// The error in a JSON answer.
+fn json_error(operation: &str, status: u16, body: &Map<String, Value>) -> AwsError {
+    let text = |names: [&str; 3]| {
+        names
+            .iter()
+            .find_map(|name| body.get(*name)?.as_str())
+            .map(str::to_owned)
+    };
+    let message = text(["message", "Message", "errorMessage"])
+        .unwrap_or_else(|| format!("{operation} failed (HTTP {status})."));
+    AwsError {
+        code: text(["__type", "code", "Code"]),
+        fault: Fault::Internal(message),
     }
 }
 
@@ -427,6 +451,8 @@ pub struct Stack {
     pub reason: Option<String>,
     pub outputs: Vec<(String, String)>,
     pub tags: Vec<(String, String)>,
+    /// The names of its parameters; a secret one hides its value.
+    pub parameters: Vec<String>,
     /// When the creation or, once it was requested, the deletion began.
     pub since: Option<i64>,
 }
@@ -448,11 +474,22 @@ pub struct NewStack<'a> {
     pub token: &'a str,
 }
 
+/// The same template with other parameters; one without a value keeps the one it has.
+pub struct StackUpdate<'a> {
+    pub stack: &'a str,
+    pub parameters: Vec<(String, Option<String>)>,
+    /// Makes a repeated request the same one, and names the events of this update.
+    pub token: &'a str,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct StackEvent {
     pub event_id: Option<String>,
     pub stack_id: Option<String>,
     pub logical_id: String,
+    pub physical_id: Option<String>,
+    /// The token of the request that caused it.
+    pub token: Option<String>,
     pub resource_type: String,
     pub status: String,
     pub timestamp: Option<i64>,
@@ -520,7 +557,7 @@ impl CloudFormation {
         &*self.api.platform
     }
 
-    async fn credentials(&self) -> Result<Credentials> {
+    pub async fn credentials(&self) -> Result<Credentials> {
         let (provider, current) = match &self.identity {
             Identity::Fixed(credentials) => return Ok(credentials.clone()),
             Identity::Session { provider, current } => (provider, current),
@@ -577,6 +614,30 @@ impl CloudFormation {
         result(action, &body, |node| scalar(node, "StackId"))
     }
 
+    pub async fn update(&self, update: StackUpdate<'_>) -> AwsResult<()> {
+        let field = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+        let mut fields = vec![
+            field("StackName", update.stack),
+            field("UsePreviousTemplate", "true"),
+            field("ClientRequestToken", update.token),
+        ];
+        let capabilities = ["CAPABILITY_NAMED_IAM", "CAPABILITY_AUTO_EXPAND"];
+        for (index, capability) in capabilities.into_iter().enumerate() {
+            let name = format!("Capabilities.member.{}", index + 1);
+            fields.push((name, capability.to_owned()));
+        }
+        for (index, (key, value)) in update.parameters.into_iter().enumerate() {
+            let prefix = format!("Parameters.member.{}", index + 1);
+            fields.push((format!("{prefix}.ParameterKey"), key));
+            fields.push(match value {
+                Some(value) => (format!("{prefix}.ParameterValue"), value),
+                None => (format!("{prefix}.UsePreviousValue"), "true".to_owned()),
+            });
+        }
+        self.call("UpdateStack", &fields).await?;
+        Ok(())
+    }
+
     /// The first stack of that name or ID.
     pub async fn describe(&self, stack: &str) -> AwsResult<Option<Stack>> {
         let name = ("StackName".to_owned(), stack.to_owned());
@@ -621,6 +682,10 @@ impl CloudFormation {
                 reason: scalar(stack, "StackStatusReason")?,
                 outputs: pairs("Outputs", "OutputKey", "OutputValue")?,
                 tags: pairs("Tags", "Key", "Value")?,
+                parameters: {
+                    let named = pairs("Parameters", "ParameterKey", "ParameterValue")?;
+                    named.into_iter().map(|(name, _)| name).collect()
+                },
                 since: match scalar(stack, "DeletionTime")? {
                     Some(at) => parse_date(&at),
                     None => scalar(stack, "CreationTime")?
@@ -685,6 +750,8 @@ impl CloudFormation {
                         event_id: scalar(event, "EventId")?,
                         stack_id: scalar(event, "StackId")?,
                         logical_id: text("LogicalResourceId")?,
+                        physical_id: scalar(event, "PhysicalResourceId")?,
+                        token: scalar(event, "ClientRequestToken")?,
                         resource_type: text("ResourceType")?,
                         status: text("ResourceStatus")?,
                         timestamp: date(scalar(event, "Timestamp")?, "event timestamp")?,
@@ -743,18 +810,7 @@ impl Ssm {
         if (200..300).contains(&status) {
             return Ok(body);
         }
-        let text = |names: [&str; 2]| {
-            names
-                .iter()
-                .find_map(|name| body.get(*name)?.as_str())
-                .map(str::to_owned)
-        };
-        let message = text(["message", "Message"])
-            .unwrap_or_else(|| format!("{operation} failed (HTTP {status})."));
-        Err(AwsError {
-            code: text(["__type", "code"]),
-            fault: Fault::Internal(message),
-        })
+        Err(json_error(operation, status, &body))
     }
 
     pub async fn send_command(&self, input: Value) -> AwsResult<Option<String>> {
@@ -764,6 +820,25 @@ impl Ssm {
             .and_then(|command| command.get("CommandId"))
             .and_then(Value::as_str);
         Ok(id.filter(|id| !id.is_empty()).map(str::to_owned))
+    }
+
+    /// A plain parameter, unless there is none of that name.
+    pub async fn parameter(&self, name: &str) -> AwsResult<Option<String>> {
+        let body = match self.call("GetParameter", json!({ "Name": name })).await {
+            Err(error)
+                if error
+                    .code
+                    .as_deref()
+                    .is_some_and(|code| code.ends_with("ParameterNotFound")) =>
+            {
+                return Ok(None);
+            }
+            found => found?,
+        };
+        let value = body
+            .get("Parameter")
+            .and_then(|found| found["Value"].as_str());
+        Ok(value.map(str::to_owned))
     }
 
     pub async fn invocation_status(
@@ -804,6 +879,92 @@ impl Ssm {
             .filter(|token| !token.is_empty())
             .map(str::to_owned);
         Ok((commands, next))
+    }
+}
+
+/// How long an invocation is waited for: ten seconds to prepare the function, ten to run it.
+const INVOKE_TIMEOUT_MS: u64 = 25_000;
+
+/// How a function ended.
+pub struct Ended {
+    pub request_id: String,
+    pub failed: bool,
+}
+
+/// Lambda with one role session.
+pub struct Lambda {
+    pub api: AwsApi,
+    pub region: String,
+    pub credentials: Credentials,
+    pub timeout_ms: u64,
+}
+
+impl Lambda {
+    fn client(&self) -> Client<'_> {
+        Client {
+            service: "lambda",
+            region: &self.region,
+            credentials: &self.credentials,
+        }
+    }
+    /// The function's name has only characters that a path may hold as they are.
+    fn url(&self, function: &str, what: &str) -> Result<Url> {
+        let path = format!("2015-03-31/functions/{function}/{what}");
+        let base = self.api.url(&self.client())?;
+        base.join(&path)
+            .map_err(|_| Fault::internal("The function's address is invalid."))
+    }
+
+    /// How long the function may run.
+    pub async fn timeout_seconds(&self, function: &str) -> AwsResult<i64> {
+        let operation = "GetFunctionConfiguration";
+        let request = Request::get(self.url(function, "configuration")?);
+        let answer = self
+            .api
+            .repeated(&self.client(), request, self.timeout_ms)
+            .await?;
+        let (status, body) = answer;
+        let invalid = || Fault::internal(format!("{operation} returned an invalid answer."));
+        let body: Map<String, Value> = serde_json::from_slice(&body).map_err(|_| invalid())?;
+        if !(200..300).contains(&status) {
+            return Err(json_error(operation, status, &body));
+        }
+        let timeout = body.get("Timeout").and_then(Value::as_i64);
+        Ok(timeout.ok_or_else(invalid)?)
+    }
+
+    /// Runs the function once and waits until it has ended.
+    pub async fn invoke(&self, function: &str, payload: String) -> AwsResult<Ended> {
+        let request = Request::post(self.url(function, "invocations")?, payload)
+            .header("content-type", "application/json")
+            .header("x-amz-invocation-type", "RequestResponse");
+        let transport = &*self.api.transport;
+        let exchange = async {
+            let response = self.api.sign(&self.client(), request)?;
+            let response = transport.send(response).await?;
+            let header = |name| response.header_value(name).map(str::to_owned);
+            let request_id = header("x-amzn-requestid").unwrap_or_default();
+            let failed = header("x-amz-function-error").is_some();
+            let status = response.status;
+            Ok((
+                status,
+                Ended { request_id, failed },
+                response.read(RESPONSE_LIMIT).await?,
+            ))
+        };
+        let (status, ended, body) = within(transport, INVOKE_TIMEOUT_MS, exchange).await?;
+        if (200..300).contains(&status) {
+            return Ok(ended);
+        }
+        let body = serde_json::from_slice(&body).unwrap_or_default();
+        let AwsError { code, fault } = json_error("Invoke", status, &body);
+        // Only a refusal is certain that the function did not run.
+        let refused = (400..500).contains(&status);
+        let code = code.or_else(|| Some(status.to_string()));
+        Err(AwsError {
+            code: code.filter(|_| refused),
+            fault,
+        })
     }
 }
 

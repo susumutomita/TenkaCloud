@@ -183,6 +183,7 @@ mod tests {
             resource_type: kind.into(),
             status: status.into(),
             timestamp: Some(at),
+            ..StackEvent::default()
         }
     }
 

@@ -373,6 +373,7 @@ fn every_problem_that_can_be_scored_is_offered() {
             [
                 "hello-world",
                 "hello-world-battle",
+                "intrusion-watch",
                 "kintone-aruaru",
                 "lambda-settings-viewer",
                 "microservice-migration-battle",
@@ -404,6 +405,60 @@ async fn minute(stage: &Stage) -> Result<()> {
 async fn register(stage: &Stage, team: &Entrant, path: &str, url: &str) -> Result<Value> {
     let path = format!("/portal/me/problems/{path}");
     stage.post(team, &path, json!({ "url": url })).await
+}
+
+#[test]
+fn a_stack_that_counts_attacks_earns_points_for_each_of_them() {
+    run(async {
+        const WATCH: &str = "intrusion-watch";
+        let stage = Stage::amazon().await?;
+        let (_, teams) = stage.play(&[WATCH], &["red", "blue"]).await?;
+        let stacks = stage.simulator.exercises();
+        let count = |team: &Entrant, count: &str| {
+            let job = stage.job(team, WATCH);
+            let own = |stack: &&support::simulator::Stack| {
+                stack.tags.iter().any(|(_, value)| *value == job.job_id)
+            };
+            let name = &stacks.iter().find(own).unwrap().name;
+            let parameter = (format!("/{name}/attacks"), count.to_owned());
+            stage.simulator.parameters.borrow_mut().extend([parameter]);
+        };
+        let scores = async || {
+            minute(&stage).await?;
+            let scores = teams.iter().map(|team| stage.team(team).score.0);
+            let scores: Vec<f64> = scores.collect();
+            Ok::<_, Fault>(scores)
+        };
+        // Where the count stood before the first look earns nothing.
+        count(&teams[0], "7");
+        assert_eq!(scores().await?, [0.0, 0.0]);
+        let me = stage.get(&teams[0], "/portal/me").await?;
+        let shown = json!({ "kind": "attack-detection", "pointsPerAttack": 5 });
+        assert_eq!(me["problems"][0]["scoring"], shown);
+        assert_eq!(me["problems"][0]["applicationStatus"]["overall"], "healthy");
+        let other = stage.get(&teams[1], "/portal/me").await?;
+        assert_eq!(other["problems"][0]["applicationStatus"]["overall"], "down");
+
+        count(&teams[0], "10");
+        count(&teams[1], "3");
+        assert_eq!(scores().await?, [15.0, 0.0]);
+        // It neither pays twice nor for a counter that started over, and never too much at once.
+        assert_eq!(scores().await?, [15.0, 0.0]);
+        count(&teams[0], "1");
+        count(&teams[1], "many");
+        assert_eq!(scores().await?, [15.0, 0.0]);
+        count(&teams[0], "1000000");
+        count(&teams[1], "4");
+        assert_eq!(scores().await?, [515.0, 5.0]);
+
+        // A count that cannot be asked for is not a count of zero.
+        stage.simulator.fail("GetParameter");
+        assert_eq!(scores().await?, [515.0, 5.0]);
+        stage.simulator.heal();
+        count(&teams[1], "6");
+        assert_eq!(scores().await?, [515.0, 15.0]);
+        Ok(())
+    });
 }
 
 #[test]

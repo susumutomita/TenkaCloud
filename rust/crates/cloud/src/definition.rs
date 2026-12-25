@@ -7,7 +7,7 @@ use tenkacloud_core::fail;
 use tenkacloud_core::js::Num;
 use tenkacloud_core::presentation::Hint;
 use tenkacloud_core::score::Policy;
-use tenkacloud_core::scoring::{FlatScoring, MultiScoring, PhasedScoring};
+use tenkacloud_core::scoring::{DetectionScoring, FlatScoring, MultiScoring, PhasedScoring};
 
 /// What the connected Simulator can run and open. AWS itself can run every problem.
 #[derive(Debug, Clone, Default)]
@@ -111,6 +111,8 @@ pub enum Scoring {
     UptimeMulti(MultiScoring),
     #[serde(rename = "phased-polling")]
     PhasedPolling(PhasedScoring),
+    #[serde(rename = "attack-detection")]
+    AttackDetection(DetectionScoring),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -214,9 +214,14 @@ fn add_battle_scoring(
         Err(error) => fail!("scoring is invalid: {error}"),
     };
     let declared = metadata.get("endpoints").and_then(Value::as_array);
+    // Attacks are counted by the stack itself, so there may be nothing to register.
+    let optional = matches!(scoring, UptimeScoring::Detection(_));
     let slots: Option<Vec<EndpointSlot>> = declared
-        .filter(|slots| !slots.is_empty())
-        .and_then(|slots| slots.iter().map(endpoint_slot).collect());
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .map(endpoint_slot)
+        .collect();
+    let slots = slots.filter(|slots| optional || !slots.is_empty());
     let Some(slots) = slots else {
         fail!("endpoints must name every slot and its stack output");
     };

@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 
+use futures_util::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -13,12 +14,13 @@ use crate::api::{ApiRequest, ApiResponse, Query};
 use crate::cloud::StackUnit;
 use crate::db::{SqlValue, text};
 use crate::disruption_catalog::{
-    Effect, Trigger, current_phase, declared_disruptions, disruption_parameters, pin_disruption,
-    unsupported_disruption,
+    Disruption, Effect, Trigger, current_phase, declared_disruptions, disruption_parameters,
+    pin_disruption, unsupported_disruption,
 };
 use crate::domain::HostingDomain;
 use crate::engine::{
-    AssertCurrent, Discovery, DisruptionAdapter, DisruptionTarget, Observation, Submission,
+    ActionKind, AssertCurrent, Discovery, DisruptionAdapter, DisruptionTarget, Observation,
+    Submission,
 };
 use crate::error::{Fault, Result, refuse_as};
 use crate::js::{self, Num, insert_some, iso, locale_compare, sha256_hex};
@@ -410,7 +412,7 @@ impl HostingDomain {
                 let mut entries = Vec::new();
                 for problem in &event.problems {
                     for disruption in declared_disruptions(problem)?.0 {
-                        let unavailable = unsupported_disruption(problem, &disruption)?;
+                        let unavailable = self.unsupported(problem, &disruption)?;
                         let mut view = serde_json::to_value(&disruption)?;
                         if let Some(view) = view.as_object_mut() {
                             view.entry("description").or_insert_with(|| "".into());
@@ -599,6 +601,20 @@ impl HostingDomain {
         Ok(teams)
     }
 
+    /// Why this host cannot run this declaration of the problem, if it cannot.
+    fn unsupported(
+        &self,
+        problem: &Problem,
+        declaration: &Disruption,
+    ) -> Result<Option<&'static str>> {
+        let adapter = self.engine.disruption_adapter();
+        let runs = |kind| match &adapter {
+            Some(adapter) => adapter.runs(kind),
+            None => kind == ActionKind::SsmRunCommand,
+        };
+        unsupported_disruption(problem, declaration, &runs)
+    }
+
     fn enqueue(
         &self,
         event: &HostedEvent,
@@ -631,6 +647,10 @@ impl HostingDomain {
             .into_iter()
             .find(|entry| entry.id == input.disruption_id)
             .ok_or_else(unknown)?;
+        if let Some(kind) = self.unsupported(problem, &declaration)? {
+            let message = "This declaration cannot inject a recoverable host disruption.";
+            return Err(refuse_as(422, message, kind));
+        }
         let empty = Map::new();
         let parameters =
             disruption_parameters(&declaration, input.parameters.as_ref().unwrap_or(&empty))?;
@@ -834,7 +854,7 @@ impl HostingDomain {
             if self
                 .disruption_request(&event.event_id, &request_id)?
                 .is_some()
-                || unsupported_disruption(problem, declaration)?.is_some()
+                || self.unsupported(problem, declaration)?.is_some()
             {
                 continue;
             }
@@ -865,6 +885,18 @@ impl HostingDomain {
     }
 }
 
+/// Whether one of them could undo or hide what the other did.
+fn overlaps(one: &DisruptionTarget, other: &DisruptionTarget) -> bool {
+    let shared = |each| other.resources.contains(each);
+    let updates = |target: &DisruptionTarget| target.inject.kind == ActionKind::CfnStackUpdate;
+    // An update may replace every resource of its stack.
+    let replaced = one.stack_id == other.stack_id && (updates(one) || updates(other));
+    let act = !one.resources.is_empty() && !other.resources.is_empty();
+    act && (replaced || one.resources.iter().any(shared))
+}
+
+/// How many teams are served at once. One after another, the last ones would come too late.
+const AT_ONCE: usize = 16;
 /// How long a sent command is given before it is asked about again.
 const OBSERVE_MS: i64 = 5_000;
 const REVERT_LOST: &str = "The original deployment generation is unavailable. Recovery must use its retained resources, never a replacement stack.";
@@ -929,11 +961,19 @@ impl HostingDomain {
             return Ok(());
         };
         let mut rows = self.active_executions()?;
-        rows.sort_by_key(|row| (row.status == Status::Queued, row.due_at));
-        for row in rows {
-            self.step_disruption(row).await?;
-        }
-        Ok(())
+        rows.sort_by_key(|row| row.due_at);
+        let queued = |row: &Execution| row.status == Status::Queued;
+        // What is under way ends first, so that it no longer owns what the next one needs.
+        let (new, begun): (Vec<_>, Vec<_>) = rows.into_iter().partition(queued);
+        self.step_all(begun).await?;
+        self.step_all(new).await
+    }
+
+    /// What a step claims is saved before it waits for anything, so the others see it.
+    async fn step_all(&self, rows: Vec<Execution>) -> Result<()> {
+        let steps = stream::iter(rows).map(|row| self.step_disruption(row));
+        let outcomes: Vec<Result<()>> = steps.buffered(AT_ONCE).collect().await;
+        outcomes.into_iter().collect()
     }
 
     pub(crate) async fn drain_disruptions(&self) {
@@ -1010,11 +1050,7 @@ impl HostingDomain {
             other.target.simulator_authority == row.target.simulator_authority
                 && other.id != row.id
                 && other.status != Status::Queued
-                && other
-                    .target
-                    .resources
-                    .iter()
-                    .any(|each| row.target.resources.contains(each))
+                && overlaps(&other.target, &row.target)
         });
         if conflict {
             return skip("A prior disruption still owns this resource until recovery completes.");

@@ -19,7 +19,9 @@ use crate::model::{
     UptimeState, Verdict, gate,
 };
 use crate::score::projected_score;
-use crate::scoring::{Field, Round, UPTIME_KINDS, UptimeDefinition, uptime_definition};
+use crate::scoring::{
+    Field, Round, UPTIME_KINDS, UptimeDefinition, UptimeScoring, uptime_definition,
+};
 
 const MINUTE_MS: i64 = 60_000;
 
@@ -401,6 +403,13 @@ impl HostingDomain {
                 ..UptimeState::default()
             },
         };
+        let counter = match &snapshot.definition.scoring {
+            UptimeScoring::Detection(scoring) => {
+                let key = &scoring.stats_output_key;
+                self.engine.current_output(job, key).await?
+            }
+            _ => None,
+        };
         let elapsed = self.now() - job.deployed_at.unwrap_or_default();
         let field = Field {
             definition: &snapshot.definition,
@@ -408,6 +417,7 @@ impl HostingDomain {
             overrides: &snapshot.overrides,
             state: &known,
             elapsed_minutes: elapsed.max(0) as f64 / MINUTE_MS as f64,
+            counter: counter.as_deref(),
             probe: &*snapshot.probe,
         };
         // Until its services are registered, a team neither earns nor loses.

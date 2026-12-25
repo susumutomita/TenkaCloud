@@ -98,6 +98,7 @@
 | --- | --- | --- | --- |
 | 同時提出と再送で二重に加点しない | `concurrent_submissions_award_a_flag_once_and_only_to_its_own_team`、`one_answer_scores_once_however_many_processes_take_it` | 維持 | 未 |
 | 減点、ヒント、複数フラグ | `penalties_hints_and_awards_add_up_and_a_solved_problem_is_settled`、`a_step_is_worth_what_it_declares_and_opens_only_its_own_explanation` | 維持 | 未 |
+| `attack-detection` による採点 | `a_stack_that_counts_attacks_earns_points_for_each_of_them` | 要承認。毎分、スタックの出力を読み直して増えた数に配点する。出力が SSM パラメーターの名前なら、その値を数とする。旧実装は展開時の値を使い続け、得点が入らなかった | 未 |
 | 定期採点 | `a_registered_server_scores_every_minute_through_its_own_guest`、`every_minute_is_scored_once_while_processes_take_turns` | 維持 | 未 |
 | Battle | `a_battle_keeps_every_move_and_every_tick_that_anybody_saw`、`a_changed_bundle_is_refused` | 維持。新しい大会では Rust 側のバンドラーを使う | 未 |
 | `coordination/reset` による Battle のやり直し | `a_battle_starts_over_and_keeps_the_match_that_ended`、`a_battle_can_start_over_before_play_and_while_scoring_is_locked`、`a_battle_that_starts_over_is_the_same_new_match_for_every_process` | 維持。管理画面にも操作を加えた | 未 |
@@ -120,7 +121,8 @@
 | --- | --- | --- | --- |
 | 宣言済みの演習だけを対象に実行する | `a_disruption_may_only_run_commands_on_its_own_server`、`a_disruption_runs_and_reverts_with_the_command_role_only` | 維持 | 未 |
 | 得点の `effect`(障害による減点) | `a_disruption_can_take_points_off_every_minute_for_a_while` | 維持 | 未 |
-| `lambda-invoke` と `cfn-stack-update` | なし | 対象外・要承認。実行前に理由を示して拒否する | 未 |
+| `cfn-stack-update` | `a_stack_update_changes_what_it_names_and_takes_it_back`、`a_stack_update_that_got_lost_or_rolled_back_is_found_and_taken_back`、`a_stack_update_that_is_refused_or_changes_nothing_is_no_disruption` | 同等の代替。実 AWS だけで使う。変える先はチーム自身のスタックに限る。名前を挙げないパラメーターは今の値を保つ。旧実装はデフォルト値に戻していた | 未 |
+| `lambda-invoke` | `a_function_runs_once_and_is_asked_to_undo_what_it_did`、`a_function_that_failed_or_was_not_seen_ending_is_undone_at_once`、`a_function_that_may_run_long_or_refuses_is_not_a_disruption` | 同等の代替。実 AWS だけで使う。結果を確かめるため同期で呼び出し、タイムアウトが 10 秒以下の関数に限る。旧実装は送るだけだった | 未 |
 
 ### 運用と連携
 
@@ -352,9 +354,6 @@ make tenkacloud-acceptance ARGS="--load 1800"
 | `/admin/users`、`/admin/tenant-saml-config` | Cognito の利用者と SAML の設定 | 組織のメンバーと OIDC |
 | `/admin/team-cloud-credentials` | 複合問題と他のクラウドの接続 | なし。旧 AWS 開催を使う |
 | `.well-known/oauth-protected-resource/mcp` | Cognito による MCP の認可 | チームの鍵 |
-| 採点の `attack-detection` | 旧 AWS 開催でも得点が入らない。数えるスタックの出力を、展開の後に読み直していないため | `uptime-flat` の `attackProbes`。問題に理由を表示する |
-| 演習の `lambda-invoke` | 非同期の呼び出しで、完了も復旧も確かめられない。使う問題がカタログにない | `ssm-run-command`。問題に理由を表示する |
-| 演習の `cfn-stack-update` | 変えるパラメーターだけを渡すため、ほかのパラメーターがデフォルト値に戻る。使う問題がカタログにない | `ssm-run-command`。問題に理由を表示する |
 
 ## 切替と切戻し
 

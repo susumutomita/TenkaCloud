@@ -115,7 +115,40 @@ static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
         "description": "得点だけを減らします。", "effect": penalty(30),
         "triggers": [{ "kind": "after-deploy", "afterMinutes": 90 }],
     }));
+    disruptions.push(json!({
+        "id": "shrink", "name": "縮小", "eventDetailType": "ShrinkFired",
+        "action": {
+            "kind": "cfn-stack-update", "targetRef": "StackName",
+            "paramTemplate": { "NamePrefix": "small" },
+            "revert": { "afterSeconds": 60, "paramTemplate": { "NamePrefix": "large" } },
+        },
+    }));
+    let breaker = |id: &str, fails: bool| {
+        json!({
+            "id": id, "name": "故障", "eventDetailType": "BreakerFired",
+            "parameters": { "percent": 40 },
+            "action": {
+                "kind": "lambda-invoke", "targetRef": "InstanceId", "functionRef": "BreakerName",
+                "paramTemplate": { "errors": "{{percent}}", "fails": fails },
+                "revert": { "afterSeconds": 60, "paramTemplate": { "errors": "0" } },
+            },
+        })
+    };
+    disruptions.push(breaker("errors", false));
+    disruptions.push(breaker("crash", true));
     fs::write(&battle, declared.to_string()).unwrap();
+    // One whose stack counts the attacks it saw by itself.
+    let directory = root.join("battles/intrusion-watch");
+    fs::create_dir_all(&directory).unwrap();
+    declared["id"] = json!("intrusion-watch");
+    declared["scoring"] = json!({
+        "kind": "attack-detection", "statsOutputKey": "AttackStats", "pointsPerAttack": 5,
+    });
+    let members = declared.as_object_mut().unwrap();
+    members.retain(|key, _| !["endpoints", "disruptions", "phases"].contains(&key.as_str()));
+    fs::write(directory.join("metadata.json"), declared.to_string()).unwrap();
+    let template = root.join("battles/hello-world-battle/template.yaml");
+    fs::copy(template, directory.join("template.yaml")).unwrap();
     let router = "battles/microservice-migration-battle/coordination/router.ts";
     fs::create_dir_all(root.join(router).parent().unwrap()).unwrap();
     fs::copy(source.join(format!("{router}.fixture")), root.join(router)).unwrap();

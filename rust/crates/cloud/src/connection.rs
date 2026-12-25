@@ -16,7 +16,7 @@ use crate::bootstrap::{
 };
 use crate::console::{Capabilities, ConsoleIssuer};
 use crate::definition::Features;
-use crate::disruption::{Commands, SsmDisruptions};
+use crate::disruption::{Authority, AwsDisruptions};
 use crate::settings::{AmazonSettings, SimulatorSettings};
 use crate::sigv4::Credentials;
 use tenkacloud_https::message::Transport;
@@ -38,7 +38,7 @@ pub(crate) struct Connection {
     pub console: Option<Rc<ConsoleIssuer>>,
     pub features: Features,
     pub battle: Option<Rc<SimulatorBattle>>,
-    pub disruptions: Rc<SsmDisruptions>,
+    pub disruptions: Rc<AwsDisruptions>,
 }
 
 impl Connection {
@@ -91,10 +91,10 @@ impl Connection {
                 amazon: false,
             },
             battle,
-            disruptions: Rc::new(SsmDisruptions {
+            disruptions: Rc::new(AwsDisruptions {
                 sts: sts.clone(),
                 external_id: external_id.clone(),
-                commands: command_role.map_or(Commands::Refused, Commands::Role),
+                authority: command_role.map_or(Authority::Refused, Authority::CommandRole),
             }),
             external_id,
             sts,
@@ -119,10 +119,10 @@ impl Connection {
                 ..Features::default()
             },
             battle: None,
-            disruptions: Rc::new(SsmDisruptions {
+            disruptions: Rc::new(AwsDisruptions {
                 sts: sts.clone(),
                 external_id: external_id.clone(),
-                commands: Commands::DeployRole,
+                authority: Authority::DeployRole,
             }),
             external_id,
             sts,

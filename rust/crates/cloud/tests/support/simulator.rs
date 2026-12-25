@@ -60,6 +60,9 @@ pub struct Stack {
     pub reason: Option<String>,
     pub tags: Vec<(String, String)>,
     pub outputs: Vec<(String, String)>,
+    pub parameters: BTreeMap<String, String>,
+    /// The token of every update and how far it is, newest last.
+    pub updates: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -91,6 +94,11 @@ pub struct Simulator {
     /// Role ARN to the ExternalId its trust policy requires.
     pub roles: RefCell<HashMap<String, String>>,
     pub commands: RefCell<Vec<Value>>,
+    /// What the function was invoked with, and how long it may run.
+    pub invocations: RefCell<Vec<Value>>,
+    pub function_seconds: Cell<i64>,
+    /// The parameters of SSM.
+    pub parameters: RefCell<BTreeMap<String, String>>,
     pub capabilities: RefCell<Value>,
     pub battle: RefCell<Option<Value>>,
     pub creation: Cell<Creation>,
@@ -172,6 +180,9 @@ impl Simulator {
             stacks: RefCell::default(),
             roles: RefCell::default(),
             commands: RefCell::default(),
+            invocations: RefCell::default(),
+            function_seconds: Cell::new(3),
+            parameters: RefCell::default(),
             capabilities: RefCell::new(json!({
                 "consoleHandoff": { "version": 1, "services": ["ssm-parameter"] },
                 "nativeSdk": {
@@ -268,6 +279,7 @@ impl Simulator {
             reason: None,
             tags: tags.iter().map(owned).collect(),
             outputs: self.outputs(name, index),
+            ..Stack::default()
         };
         stacks.push(stack.clone());
         stack
@@ -288,6 +300,8 @@ impl Simulator {
             output("ApiUrl", String::new());
             output("Ec2HostHint", host_hint(index));
             output("InstanceId", format!("i-{index:017}"));
+            output("StackName", name.to_owned());
+            output("BreakerName", format!("{name}-breaker"));
             return outputs;
         }
         // The outputs that the templates of these problems have.
@@ -297,6 +311,10 @@ impl Simulator {
             }
             output("Ec2HostHint", host_hint(index));
             output("InstanceId", format!("i-{index:017}"));
+            return outputs;
+        }
+        if name.starts_with("tc-intrusion-watch") {
+            output("AttackStats", format!("/{name}/attacks"));
             return outputs;
         }
         if name.starts_with("tc-microservice") {
@@ -350,6 +368,9 @@ impl Simulator {
         } else if path == "/federation" {
             fields.extend(request.url.query_pairs().into_owned());
             fields.get("Action").cloned().unwrap_or_default()
+        } else if let Some(function) = path.strip_prefix("/2015-03-31/functions/") {
+            fields.insert("function".to_owned(), function.to_owned());
+            format!("{} function", request.method)
         } else if path == "/" {
             fields.extend(url::form_urlencoded::parse(text.as_bytes()).into_owned());
             fields.get("Action").cloned().unwrap_or_default()
@@ -451,7 +472,8 @@ impl Simulator {
             roles.insert(viewer, job);
         }
         self.edit_by_id(&stack.id, |stack| {
-            stack.status = "CREATE_IN_PROGRESS".to_owned()
+            stack.status = "CREATE_IN_PROGRESS".to_owned();
+            stack.parameters = parameters(call);
         });
         if self.creation.get() == Creation::LosesResponse && name != "tc-simulator-bootstrap" {
             return Err(Fault::internal("socket hang up"));
@@ -494,12 +516,17 @@ impl Simulator {
         let reason = stack
             .reason
             .map(|reason| element("StackStatusReason", &reason));
+        let parameters: Vec<_> = stack.parameters.into_iter().collect();
         let body = [
             element("StackId", &stack.id),
             element("StackName", &stack.name),
             element("StackStatus", &stack.status),
             reason.unwrap_or_default(),
             format!("<Tags>{}</Tags>", list(&stack.tags, "Key", "Value")),
+            format!(
+                "<Parameters>{}</Parameters>",
+                list(&parameters, "ParameterKey", "ParameterValue")
+            ),
             format!(
                 "<Outputs>{}</Outputs>",
                 list(&stack.outputs, "OutputKey", "OutputValue")
@@ -509,8 +536,94 @@ impl Simulator {
         answer("DescribeStacks", &member)
     }
 
+    /// As CloudFormation does: a parameter that is not mentioned gets its default value back.
+    fn update(&self, call: &Call) -> Response {
+        let invalid = |message: &str| failure(400, "ValidationError", message);
+        let Some(stack) = self.live(call.field("StackName")) else {
+            return invalid("Stack does not exist");
+        };
+        if stack.status.ends_with("_IN_PROGRESS") {
+            return invalid("Stack is in UPDATE_IN_PROGRESS state and can not be updated.");
+        }
+        let named = |key: &String| {
+            let member = |index: &usize| {
+                call.field(&format!("Parameters.member.{index}.ParameterKey")) == key
+            };
+            (1..=stack.parameters.len()).find(member)
+        };
+        let next = |(key, value): (&String, &String)| {
+            let part = |index: usize, part: &str| {
+                let field = format!("Parameters.member.{index}.{part}");
+                call.fields.get(&field).cloned()
+            };
+            let next = match named(key) {
+                Some(index) if part(index, "UsePreviousValue").is_some() => value.clone(),
+                Some(index) => part(index, "ParameterValue").unwrap(),
+                None => "default of the template".to_owned(),
+            };
+            (key.clone(), next)
+        };
+        let parameters: BTreeMap<String, String> = stack.parameters.iter().map(next).collect();
+        if parameters == stack.parameters {
+            return invalid("No updates are to be performed.");
+        }
+        self.edit_by_id(&stack.id, |stack| {
+            let status = "UPDATE_IN_PROGRESS".to_owned();
+            let token = call.field("ClientRequestToken").to_owned();
+            stack.updates.push((token, status.clone()));
+            stack.status = status;
+            stack.parameters = parameters;
+        });
+        answer("UpdateStack", &element("StackId", &stack.id))
+    }
+
+    /// The events of the updates, and one step of the one that is under way.
+    fn updates(&self, stack: &Stack) -> Response {
+        let event = |(index, (token, status)): (usize, &(String, String))| {
+            let fields = [
+                element("EventId", &format!("update-{index}")),
+                element("StackId", &stack.id),
+                element("LogicalResourceId", &stack.name),
+                element("PhysicalResourceId", &stack.id),
+                element("ResourceType", "AWS::CloudFormation::Stack"),
+                element("ResourceStatus", status),
+                element("ClientRequestToken", token),
+                element("Timestamp", &iso(self.platform.now())),
+            ];
+            format!("<member>{}</member>", fields.concat())
+        };
+        let events: String = stack.updates.iter().enumerate().rev().map(event).collect();
+        self.edit_by_id(&stack.id, |stack| {
+            if stack.status == "UPDATE_IN_PROGRESS" {
+                stack.status = "UPDATE_COMPLETE".to_owned();
+                stack.updates.last_mut().unwrap().1 = stack.status.clone();
+            }
+        });
+        let events = format!("<StackEvents>{events}</StackEvents>");
+        answer("DescribeStackEvents", &events)
+    }
+
+    fn function(&self, call: &Call) -> Response {
+        if call.caller != COMPETITOR_ROLE {
+            return json_answer(403, &json!({ "Message": "denied" }));
+        }
+        if call.operation == "GET function" {
+            return json_answer(200, &json!({ "Timeout": self.function_seconds.get() }));
+        }
+        self.invocations.borrow_mut().push(call.body.clone());
+        let answered = json_answer(200, &json!(null)).header("x-amzn-requestid", "request-1");
+        // What it is asked to do may be more than it can.
+        match call.body["fails"].as_bool() {
+            Some(true) => answered.header("x-amz-function-error", "Unhandled"),
+            _ => answered,
+        }
+    }
+
     fn events(&self, call: &Call) -> Response {
         let stack = self.live(call.field("StackName")).unwrap_or_default();
+        if !stack.updates.is_empty() {
+            return self.updates(&stack);
+        }
         let id = format!("{}-{}", stack.id, stack.status);
         event_page(
             &[(
@@ -536,6 +649,14 @@ impl Simulator {
         let detail = fields.concat();
         let detail = format!("<StackResourceDetail>{detail}</StackResourceDetail>");
         answer("DescribeStackResource", &detail)
+    }
+
+    fn parameter(&self, call: &Call) -> Response {
+        let found = self.parameters.borrow().get(call.field("Name")).cloned();
+        match found.filter(|_| call.caller == self.deploy_role()) {
+            Some(value) => json_answer(200, &json!({ "Parameter": { "Value": value } })),
+            None => json_answer(400, &json!({ "__type": "ParameterNotFound" })),
+        }
     }
 
     fn command(&self, call: &Call) -> Response {
@@ -659,6 +780,9 @@ impl Simulator {
             "CreateStack" => self.create(call)?,
             "DescribeStacks" => deploys(self.describe(call)),
             "DescribeStackEvents" => deploys(self.events(call)),
+            "UpdateStack" => deploys(self.update(call)),
+            "GetParameter" => self.parameter(call),
+            "GET function" | "POST function" => self.function(call),
             "DeleteStack" => {
                 if let Some(stack) = self.live(call.field("StackName")) {
                     let status = "DELETE_IN_PROGRESS".to_owned();

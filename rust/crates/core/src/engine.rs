@@ -200,11 +200,20 @@ pub trait Probe {
     async fn probe(&self, url: &str, options: ProbeOptions) -> ProbeResult;
 }
 
+/// How a disruption reaches the team's environment.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ActionKind {
+    #[default]
+    SsmRunCommand,
+    LambdaInvoke,
+    CfnStackUpdate,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DisruptionDispatch {
-    /// `ssm-run-command`, `lambda-invoke` or `cfn-stack-update`.
-    pub kind: String,
+    pub kind: ActionKind,
     pub target: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub document_name: Option<String>,
@@ -277,6 +286,8 @@ pub trait Applications {
 
 #[async_trait(?Send)]
 pub trait DisruptionAdapter {
+    /// Whether new events can be disrupted this way.
+    fn runs(&self, kind: ActionKind) -> bool;
     async fn submit(
         &self,
         target: &DisruptionTarget,
@@ -540,6 +551,10 @@ pub trait RuntimeEngine {
     }
     /// A job-specific uptime probe; `None` keeps the public HTTP probe.
     fn uptime_probe(&self, _job: &Job) -> Result<Option<Rc<dyn Probe>>> {
+        Ok(None)
+    }
+    /// What an output of the job's environment says now, or the parameter that it names.
+    async fn current_output(&self, _job: &Job, _key: &str) -> Result<Option<String>> {
         Ok(None)
     }
     /// Access to the job's environment that ends by `until`.

@@ -557,6 +557,14 @@ impl RuntimeEngine for CompetitionEngine {
             _ => Ok(false),
         }
     }
+    async fn current_output(&self, job: &Job, key: &str) -> Result<Option<String>> {
+        match &self.parts.cloud {
+            Some(cloud) if job.kind()? == DefinitionKind::Cloudformation => {
+                cloud.current_output(job, key).await
+            }
+            _ => Ok(None),
+        }
+    }
     fn uptime_probe(&self, job: &Job) -> Result<Option<Rc<dyn Probe>>> {
         match &self.parts.cloud {
             Some(cloud) if job.kind()? == DefinitionKind::Cloudformation => cloud.uptime_probe(job),

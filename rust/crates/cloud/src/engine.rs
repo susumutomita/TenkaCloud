@@ -25,18 +25,20 @@ use tenkacloud_core::platform::{Platform, random_below};
 use tenkacloud_core::presentation::Hint;
 use tenkacloud_core::score::{project, projected_score};
 
-use crate::aws::{CloudFormation, CredentialsProvider, Guard, NewStack, Stack};
+use crate::aws::{CloudFormation, CredentialsProvider, Guard, NewStack, Ssm, Stack};
 use crate::battle::SimulatorBattle;
 use crate::bootstrap::SIMULATOR_ACCOUNT;
 use crate::connection::{CloudHosting, Connection, select};
 use crate::definition::{Features, Flag, Scoring, StackDefinition, is_battle, supported};
-use crate::disruption::{RoutedDisruptions, SsmDisruptions};
+use crate::disruption::{AwsDisruptions, RoutedDisruptions};
 use crate::logs::{Cursor, LogView, page};
 use crate::page::{PageRelay, Stage};
 use crate::participant::Access;
+use crate::validate::made_of;
 
 const JOB_TAG: &str = "tenkacloud:job";
 const POLL_MS: u64 = 5_000;
+const PARAMETER_TIMEOUT_MS: u64 = 10_000;
 const TIMEOUT_MS: i64 = 60 * 60_000;
 /// A catalog value replaced by a fresh secret at every deployment.
 const RANDOM_PASSWORD: &str = "__RANDOM_PASSWORD__";
@@ -98,7 +100,7 @@ impl Routes {
         })
     }
 
-    fn disruptions(&self, target: &DisruptionTarget) -> Option<Rc<SsmDisruptions>> {
+    fn disruptions(&self, target: &DisruptionTarget) -> Option<Rc<AwsDisruptions>> {
         let binding = checked_authority(target.simulator_authority.as_ref()).ok()?;
         let connection = select(&self.connections, binding.as_ref()).ok()?;
         Some(Rc::clone(&connection.disruptions))
@@ -168,6 +170,22 @@ impl StackClient {
         Ok(Some(stack))
     }
 
+    /// The stack once it takes another request: AWS deletes none that it is still updating.
+    async fn updated(&self) -> Result<Option<Stack>> {
+        let platform = self.client.platform();
+        let started = platform.now();
+        loop {
+            let stack = self.describe().await?;
+            let Some(busy) = stack.as_ref().filter(|stack| updating(stack)) else {
+                return Ok(stack);
+            };
+            if platform.now() >= started + TIMEOUT_MS {
+                fail!("Stack {} is still {}.", busy.name, busy.status);
+            }
+            platform.sleep(POLL_MS).await;
+        }
+    }
+
     /// Waits until the stack is `goal` or, for a deletion, gone. The time that an earlier process
     /// already waited for the same stack counts.
     async fn settle(&self, goal: &str) -> Result<Option<Stack>> {
@@ -194,6 +212,20 @@ impl StackClient {
             platform.sleep(POLL_MS).await;
         }
     }
+}
+
+/// Whether an output names an SSM parameter instead of being a number itself.
+fn parameter_name(value: &str) -> bool {
+    made_of(value, 1..=1011, "_.-/") && value.bytes().any(|byte| !byte.is_ascii_digit())
+}
+
+/// Whether the stack serves its team. A disruption may have updated it since it was created.
+fn serves(status: &str) -> bool {
+    status == "CREATE_COMPLETE" || (status.starts_with("UPDATE_") && !status.ends_with("_FAILED"))
+}
+
+fn updating(stack: &Stack) -> bool {
+    stack.status.starts_with("UPDATE_") && stack.status.ends_with("_IN_PROGRESS")
 }
 
 /// Which required output a finished stack did not return.
@@ -309,6 +341,11 @@ fn scoring_view(definition: &StackDefinition, events: &[&ScoreEvent]) -> Value {
             let points = phased.platform_rules.values().map(|rule| rule.points.0);
             let best = Num(points.fold(0.0, f64::max));
             let view = object!({ "kind": "phased-polling", "pointsPerSuccess": best });
+            (view, None)
+        }
+        Scoring::AttackDetection(detection) => {
+            let points = detection.points_per_attack;
+            let view = object!({ "kind": "attack-detection", "pointsPerAttack": points });
             (view, None)
         }
     };
@@ -665,7 +702,7 @@ impl RuntimeEngine for CloudFormationEngine {
         let stack = self.client(&connection, job, StackUnit::of(job)?)?;
         let status = stack.describe().await?.map(|stack| stack.status);
         let name = &stack.unit.stack_name;
-        if status.as_deref() != Some("CREATE_COMPLETE") {
+        if !status.as_deref().is_some_and(serves) {
             fail!("Stack {name} is {}.", status.as_deref().unwrap_or("gone"));
         }
         let definition = StackDefinition::parse(&job.definition)?;
@@ -682,7 +719,7 @@ impl RuntimeEngine for CloudFormationEngine {
     async fn stop(&self, job: &Job) -> Result<()> {
         let (connection, _) = self.routes.of_job(job)?;
         let mut stack = self.client(&connection, job, StackUnit::of(job)?)?;
-        let Some(found) = stack.describe().await? else {
+        let Some(found) = stack.updated().await? else {
             return Ok(());
         };
         // The description was awaited; the seal is a new operator request.
@@ -893,7 +930,10 @@ impl RuntimeEngine for CloudFormationEngine {
     fn disruption_adapter(&self) -> Option<Rc<dyn DisruptionAdapter>> {
         let routes = Rc::clone(&self.routes);
         let route = move |target: &DisruptionTarget| routes.disruptions(target);
-        Some(Rc::new(RoutedDisruptions(Rc::new(route))))
+        Some(Rc::new(RoutedDisruptions {
+            route: Rc::new(route),
+            every_kind: self.routes.connections[0].features.amazon,
+        }))
     }
 
     fn requires_guest_readiness(&self, job: &Job) -> Result<bool> {
@@ -905,6 +945,30 @@ impl RuntimeEngine for CloudFormationEngine {
         let (connection, _) = self.routes.of_job(job)?;
         let guard = self.routes.guard(&connection, job);
         Ok(Self::battle(&connection, job)?.and_then(|battle| battle.probe(job, guard)))
+    }
+
+    async fn current_output(&self, job: &Job, key: &str) -> Result<Option<String>> {
+        let (connection, _) = self.routes.of_job(job)?;
+        let stack = self.client(&connection, job, StackUnit::of(job)?)?;
+        let Some(found) = stack.describe().await? else {
+            return Ok(None);
+        };
+        let named = |(name, _): &(String, String)| name == key;
+        let Some((_, value)) = found.outputs.into_iter().find(named) else {
+            return Ok(None);
+        };
+        // CloudFormation itself never counts, so a count that moves is kept in a parameter.
+        if !parameter_name(trim(&value)) {
+            return Ok(Some(value));
+        }
+        let parameters = Ssm {
+            api: connection.sts.api.clone(),
+            region: stack.unit.region.clone(),
+            credentials: stack.client.credentials().await?,
+            timeout_ms: PARAMETER_TIMEOUT_MS,
+        };
+        self.routes.guard(&connection, job)()?;
+        Ok(parameters.parameter(trim(&value)).await?)
     }
 
     async fn participant_aws_access(
