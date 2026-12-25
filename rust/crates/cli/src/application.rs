@@ -253,6 +253,7 @@ impl Application<'_> {
             docker: Rc::new(docker),
             offers_docker,
             cloud: cloud.map(|cloud| Rc::new(cloud) as Rc<dyn RuntimeEngine>),
+            clouds: None,
             applications: applications.map(|own| Rc::new(own) as _),
             battles,
             plugins: Rc::new(BundleLoader::new()),

@@ -7,14 +7,23 @@ use serde_json::{Map, Value};
 type Record = Map<String, Value>;
 type Checked<T> = std::result::Result<T, String>;
 
-pub(super) struct Target {
+/// One place that a problem is deployed to.
+#[derive(Debug, Clone, Default)]
+pub struct Target {
+    /// What the other targets of a composite problem call it; `None` for the only one.
+    pub id: Option<String>,
     pub provider: String,
     pub engine: String,
+    /// Relative to the directory of the problem.
     pub entry: String,
+    pub depends_on: Vec<String>,
+    pub inputs: Record,
+    /// Declared outputs that are secrets.
+    pub sensitive: Vec<String>,
 }
 
 /// Every deployment target of a problem, or the first reason its runtime is invalid.
-pub(super) fn targets(metadata: &Record) -> Checked<Vec<Target>> {
+pub fn targets(metadata: &Record) -> Checked<Vec<Target>> {
     match metadata.get("runtime") {
         None | Some(Value::Null) => {
             let template = metadata.get("cfnTemplate").and_then(Value::as_str);
@@ -22,6 +31,7 @@ pub(super) fn targets(metadata: &Record) -> Checked<Vec<Target>> {
                 provider: "aws".to_owned(),
                 engine: "cloudformation".to_owned(),
                 entry: template.unwrap_or("template.yaml").to_owned(),
+                ..Target::default()
             }])
         }
         Some(Value::Object(runtime)) if text(runtime, "kind") == Some("composite") => {
@@ -41,6 +51,7 @@ fn target(runtime: &Record) -> Checked<Target> {
         provider: field("provider")?,
         engine: field("engine")?,
         entry: field("entry")?,
+        ..Target::default()
     })
 }
 
@@ -59,14 +70,15 @@ fn composite(runtime: &Record) -> Checked<Vec<Target>> {
         if record.contains_key("kind") || record.contains_key("targets") {
             return Err("nested composite targets are not allowed".to_owned());
         }
-        let target = target(record)?;
+        let mut target = target(record)?;
         if target.provider.is_empty() || target.engine.is_empty() || target.entry.is_empty() {
             return Err("provider, engine and entry must not be empty".to_owned());
         }
         if target.engine == "cloudformation" && !is_template_entry(&target.entry) {
             return Err("entry must be a template file inside the problem directory".to_owned());
         }
-        check_outputs(record)?;
+        target.id = Some(id.to_owned());
+        target.sensitive = sensitive_outputs(record)?;
         result.push(target);
     }
     for (id, record) in &graph {
@@ -78,6 +90,14 @@ fn composite(runtime: &Record) -> Checked<Vec<Target>> {
             return Err(format!("{id} depends on itself or an unknown target"));
         }
         check_inputs(record, &dependencies, &graph)?;
+        let own = result.iter_mut();
+        for target in own.filter(|target| target.id.as_deref() == Some(id)) {
+            target.depends_on = dependencies.iter().map(|id| (*id).to_owned()).collect();
+            let inputs = members(record, "inputs")?.into_iter();
+            target.inputs = inputs
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+        }
     }
     check_acyclic(&graph)?;
     Ok(result)
@@ -110,7 +130,8 @@ fn dependencies(record: &Record) -> Checked<Vec<&str>> {
     Ok(result)
 }
 
-fn check_outputs(record: &Record) -> Checked<()> {
+fn sensitive_outputs(record: &Record) -> Checked<Vec<String>> {
+    let mut sensitive = Vec::new();
     for (name, declaration) in members(record, "outputs")? {
         let sensitivity = declaration
             .as_object()
@@ -118,8 +139,11 @@ fn check_outputs(record: &Record) -> Checked<()> {
         if !is_output_name(name) || !matches!(sensitivity, Some("public" | "sensitive")) {
             return Err(format!("output {name} is invalid"));
         }
+        if sensitivity == Some("sensitive") {
+            sensitive.push(name.clone());
+        }
     }
-    Ok(())
+    Ok(sensitive)
 }
 
 /// An input may only read a declared output of a declared dependency, and must say so

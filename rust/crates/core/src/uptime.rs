@@ -7,9 +7,8 @@ use futures_util::future::join;
 use serde_json::{Map, Value, json};
 
 use crate::bail;
-use crate::cloud::{
-    EndpointSlot, StackUnit, private_output_key, public_endpoint_url, resolve_default_url,
-};
+use crate::cloud::{EndpointSlot, private_output_key, public_endpoint_url, resolve_default_url};
+use crate::clouds::Outputs;
 use crate::domain::HostingDomain;
 use crate::engine::{Probe, ProbeOptions};
 use crate::error::{Result, refuse_as};
@@ -38,7 +37,7 @@ struct Snapshot {
     minute: i64,
     generation: String,
     definition: UptimeDefinition,
-    unit: StackUnit,
+    outputs: Outputs,
     overrides: Vec<UptimeOverride>,
     state: UptimeState,
     /// Whether the registrations name the team's own server, where the Battle is about it.
@@ -66,8 +65,10 @@ pub fn uptime_generation(job: &Job) -> String {
 }
 
 /// This team's own two service addresses, checked by the host independently of registrations.
-fn host_hint_urls(unit: &StackUnit) -> Option<[String; 2]> {
-    let hint = unit.output("Ec2HostHint").filter(|hint| !hint.is_empty())?;
+fn host_hint_urls(outputs: &Outputs) -> Option<[String; 2]> {
+    let hint = outputs
+        .output("Ec2HostHint")
+        .filter(|hint| !hint.is_empty())?;
     if hint.contains(['/', ':', '?', '#', '@']) {
         return None;
     }
@@ -81,9 +82,9 @@ fn host_hint_urls(unit: &StackUnit) -> Option<[String; 2]> {
 }
 
 /// The address this Battle scores for a slot, as a participant registers it (without its path).
-fn scoring_target(unit: &StackUnit, slot: &str) -> Option<String> {
-    host_hint_urls(unit)?;
-    let hint = unit.output("Ec2HostHint")?;
+fn scoring_target(outputs: &Outputs, slot: &str) -> Option<String> {
+    host_hint_urls(outputs)?;
+    let hint = outputs.output("Ec2HostHint")?;
     match slot {
         "frontend" => Some(format!("http://{hint}")),
         "api" => Some(format!("http://{hint}:8080")),
@@ -91,8 +92,8 @@ fn scoring_target(unit: &StackUnit, slot: &str) -> Option<String> {
     }
 }
 
-fn own_server(unit: &StackUnit, slot: &str, value: &str) -> bool {
-    scoring_target(unit, slot).is_some_and(|target| {
+fn own_server(outputs: &Outputs, slot: &str, value: &str) -> bool {
+    scoring_target(outputs, slot).is_some_and(|target| {
         public_endpoint_url(value)
             .is_some_and(|url| url::Url::parse(&target).is_ok_and(|target| target == url))
     })
@@ -100,14 +101,14 @@ fn own_server(unit: &StackUnit, slot: &str, value: &str) -> bool {
 
 fn resolve(
     slots: &[EndpointSlot],
-    unit: &StackUnit,
+    outputs: &Outputs,
     overrides: &[UptimeOverride],
 ) -> Vec<Endpoint> {
     slots
         .iter()
         .map(|slot| {
             let key = slot.default.key.as_str();
-            let output = unit.output(key).filter(|_| !private_output_key(key));
+            let output = outputs.output(key).filter(|_| !private_output_key(key));
             let default_url = output
                 .filter(|value| !value.is_empty())
                 .and_then(|value| resolve_default_url(value, slot.default.append_path.as_deref()));
@@ -145,20 +146,20 @@ fn resolve(
 /// server; `None` while one is not registered.
 fn registered_server(
     definition: &UptimeDefinition,
-    unit: &StackUnit,
+    outputs: &Outputs,
     overrides: &[UptimeOverride],
 ) -> Option<bool> {
-    host_hint_urls(unit)?;
+    host_hint_urls(outputs)?;
     // The participants' two explicit registrations are a precondition, even when a
     // CloudFormation output later gains a default value.
-    let endpoints = resolve(&definition.endpoints, unit, overrides);
+    let endpoints = resolve(&definition.endpoints, outputs, overrides);
     let url = |endpoint: &Endpoint| endpoint.override_url.clone().filter(|url| !url.is_empty());
     let registered: Option<Vec<(&str, String)>> = endpoints
         .iter()
         .map(|endpoint| Some((endpoint.slot.as_str(), url(endpoint)?)))
         .collect();
     let registered = registered.filter(|registered| registered.len() == 2)?;
-    let own = |(slot, url): &(&str, String)| own_server(unit, slot, url);
+    let own = |(slot, url): &(&str, String)| own_server(outputs, slot, url);
     Some(registered.iter().all(own))
 }
 
@@ -184,15 +185,15 @@ impl HostingDomain {
 
     pub fn uptime_view(&self, team: &Team, problem_id: &str) -> Result<Value> {
         let (job, definition) = self.registry_job(team, problem_id)?;
-        let unit = StackUnit::of(&job)?;
+        let outputs = Outputs::of(&job)?;
         let overrides = self
             .store
             .uptime_overrides(&team.event_id, &team.team_id, problem_id)?;
-        let endpoints: Vec<Value> = resolve(&definition.endpoints, &unit, &overrides)
+        let endpoints: Vec<Value> = resolve(&definition.endpoints, &outputs, &overrides)
             .into_iter()
             .map(|mut endpoint| {
                 if endpoint.overridable && definition.own_server {
-                    let target = scoring_target(&unit, &endpoint.slot);
+                    let target = scoring_target(&outputs, &endpoint.slot);
                     insert_some(&mut endpoint.view, "scoringTarget", target);
                 }
                 Value::Object(endpoint.view)
@@ -233,7 +234,7 @@ impl HostingDomain {
         // Divisions compare who recovered the same server, so nothing else may answer for it.
         if let Some(url) = url
             && event.divisions.is_some()
-            && !own_server(&StackUnit::of(&job)?, slot, url)
+            && !own_server(&Outputs::of(&job)?, slot, url)
         {
             bail!(422, "not_own_server" => "This event accepts only your team's own server for this endpoint.");
         }
@@ -305,12 +306,12 @@ impl HostingDomain {
         {
             return Ok(None);
         }
-        let unit = StackUnit::of(&job)?;
+        let outputs = Outputs::of(&job)?;
         let overrides = self.store.uptime_overrides(event_id, team_id, problem_id)?;
         let own_server = match definition.own_server {
             false => None,
             true => {
-                let Some(own) = registered_server(&definition, &unit, &overrides) else {
+                let Some(own) = registered_server(&definition, &outputs, &overrides) else {
                     return Ok(None);
                 };
                 Some(own)
@@ -331,7 +332,7 @@ impl HostingDomain {
             minute,
             generation,
             definition,
-            unit,
+            outputs,
             overrides,
             state,
             own_server,
@@ -344,7 +345,7 @@ impl HostingDomain {
         if snapshot.own_server.is_none() {
             return Ok(None);
         }
-        let Some([frontend, api]) = host_hint_urls(&snapshot.unit) else {
+        let Some([frontend, api]) = host_hint_urls(&snapshot.outputs) else {
             return Ok(None);
         };
         let expect_ok = || ProbeOptions {
@@ -413,7 +414,7 @@ impl HostingDomain {
         let elapsed = self.now() - job.deployed_at.unwrap_or_default();
         let field = Field {
             definition: &snapshot.definition,
-            unit: &snapshot.unit,
+            outputs: &snapshot.outputs,
             overrides: &snapshot.overrides,
             state: &known,
             elapsed_minutes: elapsed.max(0) as f64 / MINUTE_MS as f64,

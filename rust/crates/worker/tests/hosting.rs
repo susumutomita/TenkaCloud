@@ -85,6 +85,7 @@ impl Service {
                 docker: Rc::new(NoContainers),
                 offers_docker: false,
                 cloud: Some(Rc::new(stacks)),
+                clouds: None,
                 applications: None,
                 battles: vec![duel()],
                 plugins: Rc::new(Plugins),

@@ -89,6 +89,7 @@ impl Connection {
                 battle: battle.is_some(),
                 pages: parts.relays_pages,
                 amazon: false,
+                other_clouds: false,
             },
             battle,
             disruptions: Rc::new(AwsDisruptions {

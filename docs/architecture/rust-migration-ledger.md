@@ -79,7 +79,9 @@
 | Simulator | `a_binding_that_does_not_match_fails_before_any_request`、`a_command_goes_to_and_is_found_in_its_own_simulator_only` | 維持。実 AWS へは切り替えない | 未 |
 | AWS の問題が API Gateway で公開する Web ページ | `a_team_opens_its_own_stacks_page_and_nothing_else_of_the_simulator`、`an_environment_is_ready_only_once_its_page_answers`、`aws_itself_needs_no_relay` | 維持。ローカルの Simulator では、そのチームのページだけを演習用のポートで中継する。実 AWS では、参加者が元の URL を直接開く | 未 |
 | 競技者アカウントの登録と一括登録 | `a_list_of_accounts_says_what_became_of_every_entry`、`an_account_stays_as_long_as_an_event_uses_it` | 維持 | 未 |
-| Google Cloud、Azure、さくらのクラウド、複合問題 | なし | 対象外・要承認。旧 AWS 開催にだけ残る。共有サービスでは、選べない問題の名前と理由を主催者に示す | 未 |
+| Google Cloud、Azure、さくらのクラウドの問題 | `a_flag_in_azure_is_scored_and_never_shown`、`another_process_goes_on_with_what_was_begun`、`a_deployment_whose_answer_got_lost_is_not_made_twice`、`what_another_connection_leads_to_is_never_removed`、`teams_bring_their_own_clouds_only_where_the_operator_says_so` | 同等の代替。共有サービスを `--other-clouds` 付きで配置したときだけ使う。各社の API を再現した試験だけで確かめ、実際のクラウドは未検証 | 未 |
+| 複数のクラウドにまたがる問題と `composite-probe` の採点 | `one_problem_runs_in_four_clouds_at_once`、`a_target_waits_for_those_it_depends_on` | 維持。同上 | 未 |
+| Google Cloud での組織間の分離 | `google_cloud_has_to_trust_this_organization_and_no_other` | 新規。1 つの運用者の AWS ユーザーを全組織が使うため、組織ごとに別の identity を発行する。ほかの identity も信頼しているサービスアカウントには配置しない | 未 |
 
 ### 問題デプロイ
 
@@ -156,7 +158,7 @@
 | （5） 一部が未準備なら始めない | 実装済み | `an_event_that_is_not_ready_at_its_start_waits_for_its_organizer` | 未 |
 | （6） 延期や再配信で二重に動かない | 実装済み | `an_event_is_deployed_started_ended_and_removed_at_its_times` | 未 |
 | （7） 終了、採点の確定、削除を区別する | 実装済み | `a_removal_that_was_refused_at_its_time_says_why_and_is_tried_again` | 未 |
-| （8） 未承認の実クラウドを起動しない | 実装済み(サービスの運営者が接続した AWS だけを使う)。組織ごとの予算はない | `a_real_aws_stack_of_an_older_revision_is_never_touched` | 未 |
+| （8） 未承認の実クラウドを起動しない | 実装済み(サービスの運営者が有効にしたクラウドだけを使う)。組織ごとの予算はない | `a_real_aws_stack_of_an_older_revision_is_never_touched` | 未 |
 
 ### 非機能の受け入れ
 
@@ -341,6 +343,22 @@ make tenkacloud-acceptance ARGS="--load 1800"
 15. カタログは、すべての組織で 1 つ。
 16. `practice` という名前の組織は、「今すぐ遊ぶ」だけが使う。主催者はいない。
 
+### AWS 以外のクラウド
+
+旧実装の動きを、そのままでは移していない点です。
+
+1. 開催できるのは共有サービスだけ。ローカルのホストは、接続の登録を 422 で拒否し、問題も選べない。
+2. 旧画面で選べたのは、さくらのクラウドの問題だけだった。Google Cloud、Azure、複数のクラウドの問題も選べるようにした。
+3. Google Cloud は、AWS ユーザーの名前ではなく、組織ごとの identity を信頼する。旧 AWS 開催の設定は、そのままでは使えない。
+4. 接続を使う環境が残っている間は、接続を削除できない。別の場所を指す接続に変えたときは、元の接続を登録し直すまで撤収しない。
+5. 同じ名前の配置が別の環境のものだったときは、使わず、消さない。さくらのクラウドには持ち主の印を付けられないため、環境ごとに違う名前だけで見分ける。
+6. 提供者が秘密と示した出力は、問題が宣言していなければ保存しない。解答になる出力は表示しない。
+7. Azure の Bicep は、`cloud deploy` を実行する端末の `bicep` コマンドで ARM テンプレートに変換して固定する。コマンドがなければ、その問題を理由付きで外す。
+8. 旧実装の誤りを直した。Google Cloud と Azure の撤収は、作った資源も消す。さくらのクラウドの `application.json` は、イメージの名前ではなくアプリの定義として読む。
+9. 参加者用の画面に、複数のクラウドの問題の AWS コンソールを開くボタンはない。旧画面にもなく、API だけがある。出力は「対象: 名前」の形で表示する。
+
+`hello-multicloud` のさくらのクラウドの定義は、イメージの名前が約 136 文字ある。AppRun の API 仕様の上限は 128 文字なので、実際の API は拒否する可能性がある。問題は [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) にある。
+
 ## 移していない機能
 
 旧 AWS 開催の次の API は、Rust の API にありません。使う画面も、共有サービスでは表示しません。
@@ -352,7 +370,6 @@ make tenkacloud-acceptance ARGS="--load 1800"
 | `/portal/me/cast-event`、`/portal/me/event-inbox` | 使う画面がない | なし |
 | `/admin/capacity` | DynamoDB の容量の設定。Turso にはない | なし |
 | `/admin/users`、`/admin/tenant-saml-config` | Cognito の利用者と SAML の設定 | 組織のメンバーと OIDC |
-| `/admin/team-cloud-credentials` | 複合問題と他のクラウドの接続 | なし。旧 AWS 開催を使う |
 | `.well-known/oauth-protected-resource/mcp` | Cognito による MCP の認可 | チームの鍵 |
 
 ## 切替と切戻し
@@ -389,4 +406,5 @@ Simulator の環境とアプリの問題を使った交互の試験は、して�
 
 1. この台帳を担当者が承認する。
 2. 実際の Cloudflare、Turso、AWS で、旧方式と同じ大会を開き、得点と権限を比べる。
+   Google Cloud、Azure、さくらのクラウドを使っている場合は、それぞれでも比べる。
 3. 旧方式で配備したすべての環境を、`make destroy` で撤収する。

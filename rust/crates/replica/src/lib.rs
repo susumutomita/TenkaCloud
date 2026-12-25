@@ -20,7 +20,7 @@ pub use archive::{
 };
 pub use lease::{Lease, waiting};
 pub use remote::{
-    Answer, Remote, RemoteFault, SCHEMA, Statement, battles_in_use, claim_database,
+    Answer, Remote, RemoteFault, SCHEMA, Statement, battles_in_use, claim_database, clouds_in_use,
     create_organization, owner, stacks_in_use,
 };
 pub use replica::{Replica, SWEEP};

@@ -26,8 +26,8 @@ use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_https::message::Transport;
 use tenkacloud_oidc::Client;
 use tenkacloud_replica::{
-    Remote, State, Turso, battles_in_use, claim_database, create_organization, note, operations,
-    organizations, stacks_in_use, state,
+    Remote, State, Turso, battles_in_use, claim_database, clouds_in_use, create_organization, note,
+    operations, organizations, stacks_in_use, state,
 };
 use tenkacloud_worker::{
     CALLBACK, Catalog, Machine, NoContainers, Organization, Parts, Runtimes, battle_module, derive,
@@ -60,7 +60,7 @@ const VALUES: [&str; 16] = [
     "practice-seats",
     "practice-minutes",
 ];
-const FLAGS: [&str; 8] = [
+const FLAGS: [&str; 9] = [
     "close",
     "moved",
     "take-over",
@@ -69,6 +69,7 @@ const FLAGS: [&str; 8] = [
     "require-identity",
     "drop-protection",
     "participants-with-keys",
+    "other-clouds",
 ];
 /// How long the first owner of an organization has got to sign in.
 const INVITATION_HOURS: i64 = 72;
@@ -138,10 +139,11 @@ impl Bundle {
 }
 
 /// The problems a service without containers of its own can offer.
-fn catalog(catalogs: &Catalogs) -> Result<Catalog> {
+fn catalog(catalogs: &Catalogs, other_clouds: bool) -> Result<Catalog> {
     let editions = &catalogs.editions;
     let everything = Features {
         amazon: true,
+        other_clouds,
         ..Features::default()
     };
     let StackOffer {
@@ -178,11 +180,15 @@ fn bundles(
     named: Option<&Path>,
     in_use: &[String],
     practice: bool,
+    other_clouds: bool,
 ) -> Result<[(Role, Bundle); 2]> {
     let Some(assets) = &Assets::embedded() else {
         fail!("This executable was compiled without the web interfaces and the service.");
     };
-    let catalog = catalog(&Catalogs::select(home, assets.catalog, named)?)?;
+    let catalog = catalog(
+        &Catalogs::select(home, assets.catalog, named)?,
+        other_clouds,
+    )?;
     let played = |battle: &Problem| battle.problem_id == PRACTICE_BATTLE;
     if practice && !catalog.battles.iter().any(played) {
         fail!("--practice-seats needs {PRACTICE_BATTLE} in the catalog.");
@@ -199,11 +205,11 @@ fn bundles(
     ])
 }
 
-fn build(home: &Path, named: Option<&Path>, output: &Path) -> Result<()> {
+fn build(home: &Path, named: Option<&Path>, output: &Path, other_clouds: bool) -> Result<()> {
     if output.exists() {
         fail!("{} already exists. Name a new directory.", output.display());
     }
-    for (role, bundle) in bundles(home, named, &[], false)? {
+    for (role, bundle) in bundles(home, named, &[], false, other_clouds)? {
         bundle.write(&output.join(role.as_str()))?;
     }
     say(format_args!("Wrote the service to {}.", output.display()));
@@ -330,6 +336,8 @@ struct Wanted<'a> {
     /// The organizers' address and the participants', unless they are the platform's.
     domains: Option<(&'a str, &'a str)>,
     aws: Option<Aws>,
+    /// Whether teams may also bring their own connections to other clouds.
+    other_clouds: bool,
     catalog: Option<&'a Path>,
     protection: Protection,
     /// Whether this may let somebody in whom the deployed service refuses.
@@ -353,6 +361,7 @@ impl<'a> Wanted<'a> {
         Ok(Self {
             domains,
             aws,
+            other_clouds: options.flag("other-clouds"),
             catalog: given("catalog").map(Path::new),
             protection: Protection::new(options)?,
             may_drop: options.flag("drop-protection"),
@@ -428,9 +437,20 @@ impl Deployed {
                 "Exercises of this service still run in AWS accounts. Name --aws-account and --aws-region again, or tear them down first."
             );
         }
+        if !wanted.other_clouds && clouds_in_use(&*database.remote).await? {
+            fail!(
+                "Exercises of this service still run in other clouds than AWS. Name --other-clouds again, or tear them down first."
+            );
+        }
         let in_use = battles_in_use(&*database.remote).await?;
         let practice = wanted.practice.as_ref();
-        let bundles = bundles(home, wanted.catalog, &in_use, practice.is_some())?;
+        let bundles = bundles(
+            home,
+            wanted.catalog,
+            &in_use,
+            practice.is_some(),
+            wanted.other_clouds,
+        )?;
         if practice.is_some() && create_organization(&*database.remote, PRACTICE).await? {
             note(&*database.remote, PRACTICE, "created").await?;
         }
@@ -452,6 +472,9 @@ impl Deployed {
             }
             if let Some(aws) = aws {
                 deployment["aws"] = aws.deployment();
+            }
+            if wanted.other_clouds {
+                deployment["otherClouds"] = json!(true);
             }
             protection.describe(*role, &mut deployment);
             if let Some(practice) = practice {
@@ -614,6 +637,7 @@ impl Database {
                 docker: Rc::new(NoContainers),
                 offers_docker: false,
                 cloud: None,
+                clouds: None,
                 applications: None,
                 battles: Vec::new(),
                 plugins: Rc::new(BundleLoader::new()),
@@ -739,7 +763,7 @@ pub async fn run(
     match command.as_str() {
         "build" => {
             let output = PathBuf::from(required("output")?);
-            build(home, named, &output)?;
+            build(home, named, &output, options.flag("other-clouds"))?;
         }
         "deploy" => {
             let wanted = Wanted::new(&options, &environment)?;

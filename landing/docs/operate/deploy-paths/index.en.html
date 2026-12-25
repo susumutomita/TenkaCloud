@@ -79,6 +79,42 @@ tenkacloud cloud create --organization alpha
 <p>Use a new, empty database with a single primary and no read replica: a replica may answer with rows that another request has already changed. The first deployment creates the service&#39;s key in the <code>cloud</code> directory of this user&#39;s TenkaCloud data. <strong>Back this file up.</strong> It seals the keys of the teams and derives the ExternalIds that competitors&#39; AWS accounts trust, and nothing else can replace it. <code>tenkacloud cloud deploy</code> with the same name replaces the code and keeps the data; finish running events first when the new executable carries other Battles.</p>
 <h3 id="shared-service-practice">Let anybody practice without an invitation</h3><p>With <code>--practice-seats 20</code>, <code>cloud deploy</code> lets whoever opens the participants&#39; address play the Cryptography Battle alone, without a key or an invitation. The number is how many people can play at a time. One game lasts 30 minutes; <code>--practice-minutes</code> changes that.</p>
 <p>These seats belong to an organization of their own, <code>practice</code>, apart from those of companies and schools, and never use an AWS account. Thirty minutes after its end a seat is deleted with its score. When all seats are taken, the page says so. Name the same options in the next deployment: without them nobody gets a new seat, and only the seats that are left are cleared away.</p>
+<h3 id="shared-service-clouds">Host problems in Google Cloud, Azure and Sakura Cloud</h3><p>With <code>--other-clouds</code>, <code>cloud deploy</code> also offers problems whose environments run in a cloud other than AWS, or in several clouds at once. The environments are made in cloud accounts that the teams bring. Name the option again in the next deployment: one without it is refused while such environments remain.</p>
+<p>Organizers register a connection for each team on the “Cloud connections” page. When they create an event, they choose the name of the connection that each team uses.</p>
+<table>
+<thead>
+<tr>
+<th>Cloud</th>
+<th>What is registered</th>
+<th>What makes the environment</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Google Cloud</td>
+<td><code>wifAudience</code>, <code>serviceAccountEmail</code>, <code>projectId</code>, <code>location</code>, <code>artifactBucket</code>; never a key</td>
+<td>Infrastructure Manager runs Terraform</td>
+</tr>
+<tr>
+<td>Azure</td>
+<td><code>azureTenantId</code>, <code>clientId</code>, <code>clientSecret</code>, <code>subscriptionId</code>, <code>resourceGroup</code></td>
+<td>Deployment Stacks. A problem written in Bicep is only offered if the machine that runs <code>cloud deploy</code> has the <code>bicep</code> command</td>
+</tr>
+<tr>
+<td>Sakura Cloud</td>
+<td><code>accessToken</code>, <code>accessTokenSecret</code></td>
+<td>AppRun</td>
+</tr>
+</tbody></table>
+<p>These values are stored encrypted, and neither the pages nor the API show them again. A connection cannot be deleted while its environments remain.</p>
+<p>Google Cloud also needs <code>--aws-account</code>: the operator&#39;s AWS user vouches for a separate identity per organization, and Google Cloud trusts that identity. Prepare it in this order:</p>
+<ol>
+<li>Deploy the template that <code>tenkacloud cloud aws-operator</code> prints, with its parameter <code>GoogleCloud</code> set to <code>yes</code>.</li>
+<li>The organizer reads the identity of their organization in the form that registers a Google Cloud connection.</li>
+<li>The team creates a Workload Identity pool that trusts AWS, and maps <code>google.subject</code> to <code>assertion.arn</code>.</li>
+<li>The team allows only the identity from step 2 as a Workload Identity User of the service account.</li>
+</ol>
+<p>Nothing is deployed with a service account that also trusts other identities, because another organization of the same service could then use that project.</p>
+<p>A deployment to the real Google Cloud, Azure or Sakura Cloud has not been confirmed yet. Rehearse one from its creation to its removal before you use it in an event.</p>
 <h3 id="shared-service-backup">Back up, restore and move an organization</h3><pre><code class="language-sh">tenkacloud cloud export --organization alpha --output alpha.export
 tenkacloud cloud restore --input alpha.export
 </code></pre>

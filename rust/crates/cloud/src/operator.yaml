@@ -3,6 +3,18 @@ Description: >-
   The IAM user as which a TenkaCloud service hosts exercises. Create it in the operator's own
   account, never in one of a competitor.
 
+Parameters:
+  GoogleCloud:
+    Description: >-
+      "yes" if this service also hosts exercises in Google Cloud. Then the user may also vouch for
+      one identity per organization. AWS itself gives these identities no permission.
+    Type: String
+    AllowedValues: ["no", "yes"]
+    Default: "no"
+
+Conditions:
+  HostsGoogleCloud: !Equals [!Ref GoogleCloud, "yes"]
+
 Resources:
   # Its access key is created separately, so that no stack output ever holds the secret.
   Operator:
@@ -23,6 +35,13 @@ Resources:
                 Condition:
                   "Null":
                     sts:ExternalId: "false"
+              - !If
+                - HostsGoogleCloud
+                - Sid: IdentitiesWithoutPermissions
+                  Effect: Allow
+                  Action: sts:GetFederationToken
+                  Resource: !Sub arn:aws:sts::${AWS::AccountId}:federated-user/tc-*
+                - !Ref AWS::NoValue
 
 Outputs:
   AccountId:

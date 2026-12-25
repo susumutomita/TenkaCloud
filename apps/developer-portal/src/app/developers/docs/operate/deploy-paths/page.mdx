@@ -37,6 +37,31 @@ With `--practice-seats 20`, `cloud deploy` lets whoever opens the participants' 
 
 These seats belong to an organization of their own, `practice`, apart from those of companies and schools, and never use an AWS account. Thirty minutes after its end a seat is deleted with its score. When all seats are taken, the page says so. Name the same options in the next deployment: without them nobody gets a new seat, and only the seats that are left are cleared away.
 
+<h3 id="shared-service-clouds">Host problems in Google Cloud, Azure and Sakura Cloud</h3>
+
+With `--other-clouds`, `cloud deploy` also offers problems whose environments run in a cloud other than AWS, or in several clouds at once. The environments are made in cloud accounts that the teams bring. Name the option again in the next deployment: one without it is refused while such environments remain.
+
+Organizers register a connection for each team on the “Cloud connections” page. When they create an event, they choose the name of the connection that each team uses.
+
+| Cloud | What is registered | What makes the environment |
+| --- | --- | --- |
+| Google Cloud | `wifAudience`, `serviceAccountEmail`, `projectId`, `location`, `artifactBucket`; never a key | Infrastructure Manager runs Terraform |
+| Azure | `azureTenantId`, `clientId`, `clientSecret`, `subscriptionId`, `resourceGroup` | Deployment Stacks. A problem written in Bicep is only offered if the machine that runs `cloud deploy` has the `bicep` command |
+| Sakura Cloud | `accessToken`, `accessTokenSecret` | AppRun |
+
+These values are stored encrypted, and neither the pages nor the API show them again. A connection cannot be deleted while its environments remain.
+
+Google Cloud also needs `--aws-account`: the operator's AWS user vouches for a separate identity per organization, and Google Cloud trusts that identity. Prepare it in this order:
+
+1. Deploy the template that `tenkacloud cloud aws-operator` prints, with its parameter `GoogleCloud` set to `yes`.
+2. The organizer reads the identity of their organization in the form that registers a Google Cloud connection.
+3. The team creates a Workload Identity pool that trusts AWS, and maps `google.subject` to `assertion.arn`.
+4. The team allows only the identity from step 2 as a Workload Identity User of the service account.
+
+Nothing is deployed with a service account that also trusts other identities, because another organization of the same service could then use that project.
+
+A deployment to the real Google Cloud, Azure or Sakura Cloud has not been confirmed yet. Rehearse one from its creation to its removal before you use it in an event.
+
 <h3 id="shared-service-backup">Back up, restore and move an organization</h3>
 
 ```sh

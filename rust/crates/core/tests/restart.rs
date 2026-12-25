@@ -82,6 +82,7 @@ async fn serve(database: &Rc<LocalDatabase>, platform: &Rc<TestPlatform>) -> Res
         docker: Rc::clone(&docker) as _,
         offers_docker: true,
         cloud: None,
+        clouds: None,
         applications: None,
         battles: vec![duel],
         plugins: Rc::new(Plugins),

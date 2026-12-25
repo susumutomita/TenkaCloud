@@ -1143,7 +1143,7 @@ impl HostingDomain {
                     applications.push(job.job_id);
                     continue;
                 }
-                if kind == DefinitionKind::Cloudformation {
+                if matches!(kind, DefinitionKind::Cloudformation | DefinitionKind::Cloud) {
                     result.cloud += 1;
                 }
                 if kind != DefinitionKind::Compose || job.status != JobStatus::Complete {

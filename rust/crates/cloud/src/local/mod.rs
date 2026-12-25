@@ -10,6 +10,7 @@ mod probe;
 mod release;
 mod session;
 mod stop;
+mod targets;
 
 pub use installation::external_id;
 pub use managed::{Exit, Launch, ManagedSimulator};

@@ -79,6 +79,42 @@ tenkacloud cloud create --organization alpha
 <p>データベースは、新しい空のものを使います。primary が 1 つで、read replica を持たない構成にしてください。replica は、別のリクエストがすでに変えた行を返すことがあるためです。最初の配置で、サービスの鍵をこの利用者の TenkaCloud データの <code>cloud</code> ディレクトリに作ります。<strong>このファイルを必ずバックアップしてください。</strong> チームのキーを暗号化し、競技者の AWS アカウントが信頼する ExternalId の元になる鍵で、失うと作り直せません。同じ名前で <code>tenkacloud cloud deploy</code> を実行すると、コードだけを入れ替えてデータを保ちます。新しい実行ファイルに入っている Battle が変わるときは、開催中の大会を先に終えてください。</p>
 <h3 id="shared-service-practice">招待なしで遊べる枠を開く</h3><p><code>cloud deploy</code> に <code>--practice-seats 20</code> を付けると、参加者のアドレスを開いた人は誰でも、鍵も招待もなしで Cryptography Battle を 1 人で遊べます。数は、同時に遊べる人数です。1 回は 30 分で、<code>--practice-minutes</code> で変えられます。</p>
 <p>枠は、企業や学校の組織とは別の組織 <code>practice</code> に作り、AWS アカウントは使いません。終了から 30 分たつと、得点を含む枠の記録を消します。満席のときは、その旨を画面に表示します。次の配置でも同じオプションを指定してください。指定しなければ新しい枠は作らず、残っている枠の片付けだけを続けます。</p>
+<h3 id="shared-service-clouds">Google Cloud・Azure・さくらのクラウドの問題を開催する</h3><p><code>cloud deploy</code> に <code>--other-clouds</code> を付けると、AWS 以外のクラウドに環境を作る問題と、複数のクラウドにまたがる問題も選べます。環境は、チームが自分で用意したクラウドのアカウントに作ります。次の配置でも同じオプションを指定してください。これらの環境が残っている間は、オプションを外した配置を拒否します。</p>
+<p>主催者は「クラウド連携」の画面で、チームごとの接続を登録します。大会を作るときに、各チームが使う接続の名前を選びます。</p>
+<table>
+<thead>
+<tr>
+<th>クラウド</th>
+<th>登録する値</th>
+<th>環境の作り方</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Google Cloud</td>
+<td><code>wifAudience</code>、<code>serviceAccountEmail</code>、<code>projectId</code>、<code>location</code>、<code>artifactBucket</code>。鍵は登録しない</td>
+<td>Infrastructure Manager が Terraform を実行する</td>
+</tr>
+<tr>
+<td>Azure</td>
+<td><code>azureTenantId</code>、<code>clientId</code>、<code>clientSecret</code>、<code>subscriptionId</code>、<code>resourceGroup</code></td>
+<td>Deployment Stacks。Bicep の問題は、<code>cloud deploy</code> を実行する端末に <code>bicep</code> コマンドがあるときだけ選べる</td>
+</tr>
+<tr>
+<td>さくらのクラウド</td>
+<td><code>accessToken</code>、<code>accessTokenSecret</code></td>
+<td>AppRun</td>
+</tr>
+</tbody></table>
+<p>登録した値は暗号化して保存し、画面にも API にも表示しません。環境が残っている接続は削除できません。</p>
+<p>Google Cloud の問題には <code>--aws-account</code> も要ります。運用者の AWS ユーザーが、組織ごとに別の identity を発行し、Google Cloud がそれを信頼する仕組みだからです。次の順に準備します。</p>
+<ol>
+<li><code>tenkacloud cloud aws-operator</code> が出力するテンプレートを、パラメーター <code>GoogleCloud</code> を <code>yes</code> にして配置する。</li>
+<li>主催者が、Google Cloud の接続を登録する画面で、自分の組織の identity を確認する。</li>
+<li>チームが、AWS を信頼する Workload Identity プールを作り、<code>google.subject</code> に <code>assertion.arn</code> を割り当てる。</li>
+<li>チームが、サービスアカウントの Workload Identity ユーザーを、手順 2 の identity だけに許可する。</li>
+</ol>
+<p>ほかの identity も信頼しているサービスアカウントには、環境を作りません。同じサービスを使う別の組織が、そのプロジェクトを使えてしまうためです。</p>
+<p>実際の Google Cloud、Azure、さくらのクラウドでの配置は、まだ確認していません。大会で使う前に、必ず作成から撤収までのリハーサルをしてください。</p>
 <h3 id="shared-service-backup">組織をバックアップ・復元・移動する</h3><pre><code class="language-sh">tenkacloud cloud export --organization alpha --output alpha.export
 tenkacloud cloud restore --input alpha.export
 </code></pre>

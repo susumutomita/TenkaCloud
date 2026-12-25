@@ -166,9 +166,14 @@ impl Plan {
                     json!(job.job_id)
                 );
             }
-            if kind == DefinitionKind::Cloudformation && owned {
+            let place = match kind {
+                DefinitionKind::Cloudformation => "AWS",
+                DefinitionKind::Cloud => "Cloud",
+                _ => "",
+            };
+            if !place.is_empty() && owned {
                 fail!(
-                    "AWS ownership remains for job {}; use the reviewed cloud cleanup workflow before clearing local history.",
+                    "{place} ownership remains for job {}; use the reviewed cloud cleanup workflow before clearing local history.",
                     json!(job.job_id)
                 );
             }

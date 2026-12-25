@@ -58,6 +58,10 @@ Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's da
                                   --aws-account <id> --aws-region <region> also offer exercises in AWS accounts of
                                   the competitors, who trust that account. TENKACLOUD_AWS_ACCESS_KEY_ID and
                                   TENKACLOUD_AWS_SECRET_ACCESS_KEY are the key of its user TenkaCloud-Operator
+                                  --other-clouds also offers exercises in Google Cloud, Azure and Sakura Cloud, and in
+                                  several clouds at once, to teams whose connections the organizers register. Google
+                                  Cloud needs --aws-account too. An Azure exercise that is written in Bicep is only
+                                  offered if this machine has the bicep command. A later deployment names it again
                                   --require-identity lets nobody in with a key: every organization signs in with an
                                   identity provider of its own. --access-team <team> with --access-admin <audience tag>
                                   and --access-participant <audience tag> also has the service refuse everything that did
@@ -68,9 +72,11 @@ Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's da
                                   battle alone, without a key, <n> people at a time. --practice-minutes <m> is how long one
                                   of them lasts (30). A later deployment names them again; without them practice ends
   aws-operator                    Print the CloudFormation template that creates this user, which may do nothing
-                                  but assume the competitors' roles
+                                  but assume the competitors' roles. With its parameter GoogleCloud=yes the user may also
+                                  vouch for one identity per organization, which Google Cloud then trusts
   remove --name <service> --yes   Take the service out of the account; its database stays
   build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
+                                  --catalog and --other-clouds choose the problems, as for deploy
   create --organization <name>    Add an organization, and issue its organizer key in this terminal
                                   With --name <service> --issuer <https address> --client-id <id> it signs in with this
                                   OpenID Connect provider instead, and its first owner's invitation is shown.

@@ -180,13 +180,26 @@ pub async fn battles_in_use(remote: &dyn Remote) -> Result<Vec<String>> {
     Ok(definitions)
 }
 
-/// Whether exercises in AWS accounts, that only the operator's key can remove, still exist.
-pub async fn stacks_in_use(remote: &dyn Remote) -> Result<bool> {
+/// Whether the record of any retained environment says this of itself.
+async fn retained(remote: &dyn Remote, said: &str) -> Result<bool> {
     let retained = Statement::new(
         "SELECT 1 FROM tenkacloud_rows WHERE name='host_jobs'
-         AND instr(json_extract(body,'$[4].unit'),'\"kind\":\"cloudformation\"') LIMIT 1",
-        &[],
+         AND instr(json_extract(body,'$[4].unit'),?) LIMIT 1",
+        params![said],
     );
     let answer = remote.batch(vec![retained]).await?;
     Ok(answer.iter().any(|rows| !rows.is_empty()))
+}
+
+/// Whether exercises that only the operator's AWS key can remove still exist: stacks, those of
+/// composite exercises too, and what Google Cloud lets the operator's AWS identity do.
+pub async fn stacks_in_use(remote: &dyn Remote) -> Result<bool> {
+    Ok(retained(remote, r#""kind":"cloudformation""#).await?
+        || retained(remote, r#""provider":"aws""#).await?
+        || retained(remote, r#""provider":"gcp""#).await?)
+}
+
+/// Whether exercises in clouds other than AWS, or in several, still exist.
+pub async fn clouds_in_use(remote: &dyn Remote) -> Result<bool> {
+    retained(remote, r#""kind":"cloud""#).await
 }

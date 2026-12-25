@@ -4,6 +4,7 @@
 use serde_json::{Map, Value, json};
 use url::Url;
 
+use crate::clouds::{providers, target_views};
 use crate::coordination::battle;
 use crate::divisions::{ParticipantIdentity, split_by_division};
 use crate::domain::HostingDomain;
@@ -282,9 +283,10 @@ impl HostingDomain {
     async fn team_problem_view(&self, raw: &View, screen: &Screen<'_>) -> Result<View> {
         let Context { event, team, .. } = screen.context;
         let problem_id = raw.get("problemId").and_then(Value::as_str).unwrap_or("");
-        let Some(runtime) = event.problem(problem_id).map(|problem| problem.runtime()) else {
+        let Some(own) = event.problem(problem_id) else {
             fail!("The runtime described a problem outside the event.");
         };
+        let runtime = own.runtime();
         let mut problem =
             participant_problem(raw, runtime, &screen.gate, screen.ended, event.on_demand())?;
         problem.insert(
@@ -297,7 +299,12 @@ impl HostingDomain {
             last_scored_at(team, problem_id),
         );
         let job = screen.context.job(problem_id);
-        problem.insert("provider".into(), runtime.provider().into());
+        // In only one other cloud, the team can also look at its own console there.
+        let provider = match providers(&own.definition)?.as_slice() {
+            [only] if runtime == Runtime::Cloud => only.clone(),
+            _ => runtime.provider().to_owned(),
+        };
+        problem.insert("provider".into(), provider.into());
         insert_some(&mut problem, "jobId", job.map(|job| job.job_id.clone()));
         let run = event.coordination_runs.first();
         let run = run.filter(|_| battle(event).is_some_and(|each| each.problem_id == problem_id));
@@ -367,9 +374,15 @@ impl HostingDomain {
             }
             _ => None,
         };
-        let own = matches!(runtime, Runtime::Cloudformation | Runtime::Application);
+        let own = matches!(
+            runtime,
+            Runtime::Cloudformation | Runtime::Application | Runtime::Cloud
+        );
         if !own || current.is_none() {
             problem.insert("stackOutputs".into(), json!({}));
+        }
+        if let Some(job) = current.as_ref().filter(|_| runtime == Runtime::Cloud) {
+            problem.insert("targets".into(), target_views(job, false)?.into());
         }
         let Some((job, surfaces)) = current.zip(self.surfaces()) else {
             return Ok(());

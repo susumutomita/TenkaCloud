@@ -15,6 +15,7 @@ import type { EventLimits } from "../../config";
 import type { HostProblemMetadata } from "../../data/problem-types";
 import { includeHostProblems, type ProblemDetail } from "../../data/problems";
 import { useT } from "../../i18n";
+import type { EventProviderMode } from "./helpers";
 
 interface HostLimits {
   readonly maxTeams: number;
@@ -28,6 +29,8 @@ interface HostCatalogResponse {
   readonly items: readonly {
     readonly problemId: string;
     readonly runtime: string;
+    /** Clouds that its environments run in; absent for a problem that needs none. */
+    readonly providers?: readonly string[];
     readonly supportsDivisions?: boolean;
     readonly content?: Pick<ProblemDetail, "description" | "learningGoals" | "i18n" | "authors">;
     /** Only for a problem that this console's build cannot contain. */
@@ -40,6 +43,8 @@ export interface HostCatalog {
   /** Problem IDs the host can run; empty until loaded (nothing is selectable meanwhile). */
   readonly supported: ReadonlySet<string>;
   readonly cloud: ReadonlySet<string>;
+  /** Clouds that each problem runs in, for those that need more than this host. */
+  readonly providers?: ReadonlyMap<string, readonly string[]>;
   readonly coordination?: ReadonlySet<string>;
   /** Issue #3591: problems whose recovery the host can judge. */
   readonly divisions?: ReadonlySet<string>;
@@ -55,10 +60,25 @@ export interface HostCatalog {
 
 const EMPTY: ReadonlySet<string> = new Set();
 
+/** Which destinations each team needs for these problems of the host's catalog. */
+export function hostProviderMode(
+  catalog: HostCatalog,
+  problemIds: readonly string[],
+): EventProviderMode {
+  const needed = problemIds.flatMap(
+    (id) => catalog.providers?.get(id) ?? (catalog.cloud.has(id) ? ["aws"] : []),
+  );
+  const providers = [...new Set(needed)];
+  if (providers.length === 0) return { kind: "local" };
+  if (providers.every((provider) => provider === "aws")) return { kind: "aws" };
+  return { kind: "composite", providers };
+}
+
 export function useHostCatalog(apiClient: ApiClient | null): HostCatalog {
   const [warnings, setWarnings] = useState<readonly string[]>([]);
   const [supported, setSupported] = useState<ReadonlySet<string>>(EMPTY);
   const [cloud, setCloud] = useState<ReadonlySet<string>>(EMPTY);
+  const [providers, setProviders] = useState<HostCatalog["providers"]>(new Map());
   const [coordination, setCoordination] = useState<ReadonlySet<string>>(EMPTY);
   const [divisions, setDivisions] = useState<ReadonlySet<string>>(EMPTY);
   const [limits, setLimits] = useState<HostLimits>(LEGACY_LIMITS);
@@ -107,6 +127,13 @@ export function useHostCatalog(apiClient: ApiClient | null): HostCatalog {
               .map((item) => item.problemId),
           ),
         );
+        setProviders(
+          new Map(
+            response.items.flatMap((item) =>
+              item.providers ? [[item.problemId, item.providers]] : [],
+            ),
+          ),
+        );
         setError(null);
         setLoading(false);
       })
@@ -123,6 +150,7 @@ export function useHostCatalog(apiClient: ApiClient | null): HostCatalog {
   return {
     supported,
     cloud,
+    providers,
     coordination,
     divisions,
     content,

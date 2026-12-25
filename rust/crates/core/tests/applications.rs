@@ -93,6 +93,7 @@ async fn host(applications: Option<&Rc<Desk>>, database: Rc<dyn SqlDatabase>) ->
         docker: Rc::clone(&docker) as _,
         offers_docker: true,
         cloud: None,
+        clouds: None,
         applications: applications.map(|desk| Rc::clone(desk) as _),
         battles: Vec::new(),
         plugins: Rc::new(NoPlugins),

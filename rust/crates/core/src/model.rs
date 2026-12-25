@@ -24,6 +24,8 @@ pub enum Runtime {
     Cloudformation,
     Submission,
     Application,
+    /// Clouds other than AWS, or several clouds at once.
+    Cloud,
 }
 
 impl Runtime {
@@ -34,6 +36,7 @@ impl Runtime {
             Self::Cloudformation => "cloudformation",
             Self::Submission => "submission",
             Self::Application => "application",
+            Self::Cloud => "cloud",
         }
     }
     /// What the portal names as this runtime's provider.
@@ -43,6 +46,7 @@ impl Runtime {
             Self::Coordination | Self::Application => "local",
             Self::Cloudformation => "aws",
             Self::Submission => "native",
+            Self::Cloud => "composite",
         }
     }
 }
@@ -83,12 +87,13 @@ pub enum DefinitionKind {
     Cloudformation,
     Submission,
     Application,
+    Cloud,
 }
 
 impl DefinitionKind {
     /// Whether a stopped environment keeps its state; without that it can only be removed.
     pub fn pausable(self) -> bool {
-        !matches!(self, Self::Cloudformation | Self::Application)
+        !matches!(self, Self::Cloudformation | Self::Application | Self::Cloud)
     }
 }
 
@@ -99,6 +104,7 @@ pub fn definition_kind(definition: &Definition) -> Result<DefinitionKind> {
         Value::String(kind) if kind == "cloudformation" => Ok(DefinitionKind::Cloudformation),
         Value::String(kind) if kind == "submission" => Ok(DefinitionKind::Submission),
         Value::String(kind) if kind == "application" => Ok(DefinitionKind::Application),
+        Value::String(kind) if kind == "cloud" => Ok(DefinitionKind::Cloud),
         kind => Err(Fault::internal(format!(
             "Unknown problem definition kind: {kind}"
         ))),
@@ -353,6 +359,13 @@ pub struct Team {
     /// Where this team's cloud problems are deployed; required when the event has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aws: Option<AwsTarget>,
+    /// Which registered connections to other clouds this team's problems use, by their name.
+    #[serde(
+        default,
+        rename = "nonAwsCredentialTeamSlug",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cloud_connection: Option<String>,
     /// Set for every team of an event with divisions, and for no other team.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub division: Option<TeamDivision>,

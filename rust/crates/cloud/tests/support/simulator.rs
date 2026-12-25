@@ -317,6 +317,10 @@ impl Simulator {
             output("AttackStats", format!("/{name}/attacks"));
             return outputs;
         }
+        if name.starts_with("tc-hello-multicloud") {
+            output("AwsHelloUrl", "https://hello.aws.example/".to_owned());
+            return outputs;
+        }
         if name.starts_with("tc-microservice") {
             output("BaseUrl", String::new());
             return outputs;
@@ -436,6 +440,24 @@ impl Simulator {
             "AssumeRole",
             &format!("<Credentials>{}</Credentials>", credentials.concat()),
         )
+    }
+
+    fn vouch(&self, call: &Call) -> Response {
+        let name = call.field("Name");
+        if call.caller != "operator" || !name.starts_with("tc-") {
+            return failure(403, "AccessDenied", "The user may not vouch for this name.");
+        }
+        assert_eq!(call.field("DurationSeconds"), "900");
+        let expiration = iso(self.platform.now() + 900_000);
+        // The access key names the identity, so that whoever receives its signature knows it.
+        let credentials = [
+            element("AccessKeyId", name),
+            element("SecretAccessKey", "federated-secret"),
+            element("SessionToken", "federated-token"),
+            element("Expiration", &expiration),
+        ];
+        let credentials = format!("<Credentials>{}</Credentials>", credentials.concat());
+        answer("GetFederationToken", &credentials)
     }
 
     fn create(&self, call: &Call) -> Result<Response> {
@@ -777,6 +799,7 @@ impl Simulator {
             "DescribeStackResource" => deploys(self.resource(call)),
             "getSigninToken" => json_answer(200, &json!({ "SigninToken": "sign-in-token" })),
             "AssumeRole" => self.assume(call),
+            "GetFederationToken" => self.vouch(call),
             "CreateStack" => self.create(call)?,
             "DescribeStacks" => deploys(self.describe(call)),
             "DescribeStackEvents" => deploys(self.events(call)),

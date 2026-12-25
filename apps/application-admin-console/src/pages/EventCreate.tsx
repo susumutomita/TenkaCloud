@@ -57,6 +57,7 @@ import {
   EventCreateCapacityNotice,
   eventCapacity,
   eventCreationErrorMessage,
+  hostProviderMode,
   useHostCatalog,
 } from "./event-create/LocalHostEventCreate";
 import { useCompetitorAccountsLoader } from "./event-create/useCompetitorAccountsLoader";
@@ -272,10 +273,11 @@ export function EventCreatePage({ config }: { config: AppConfig }) {
   // teamRows 変更時のみ再評価され、render path の負担を減らす。
   const providerMode = useMemo<ReturnType<typeof resolveEventProviderMode>>(() => {
     if (!localHost) return resolveEventProviderMode(problemRows);
-    return problemRows.some((row) => hostCatalog.cloud.has(row.problemId))
-      ? { kind: "aws" }
-      : { kind: "local" };
-  }, [localHost, problemRows, hostCatalog.cloud]);
+    return hostProviderMode(
+      hostCatalog,
+      problemRows.map((row) => row.problemId),
+    );
+  }, [localHost, problemRows, hostCatalog]);
   const teamValidation = useMemo(
     () => validateTeamRows(teamRows, providerMode),
     [teamRows, providerMode],

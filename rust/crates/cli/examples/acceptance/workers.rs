@@ -34,6 +34,8 @@ const ROLES: [&str; 2] = ["admin", "participant"];
 const ORGANIZATION: &str = "acme";
 const NEIGHBOR: &str = "neighbor";
 const PRACTICE_SEATS: usize = 2;
+/// A team's own cloud account.
+const CONNECTION: &str = "/api/admin/team-cloud-credentials/azure/alpha";
 
 pub struct Servers {
     pub workerd: PathBuf,
@@ -531,8 +533,14 @@ async fn hold(
     let database = Database::start(setup, servers, "rows").await?;
     let platform = Cloudflare::start(setup.home.path().join("service")).await?;
     let seats = PRACTICE_SEATS.to_string();
-    let practice = ["--practice-seats", &seats, "--practice-minutes", "5"];
-    deploy(setup, &platform, &database.address, &practice).await?;
+    let options = [
+        "--practice-seats",
+        &seats,
+        "--practice-minutes",
+        "5",
+        "--other-clouds",
+    ];
+    deploy(setup, &platform, &database.address, &options).await?;
     let first = platform.script(&script("admin"))?.metadata;
     let company = Company::start().await?;
     let service = Service::new(
@@ -667,6 +675,7 @@ async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Resu
     )
     .await?;
     println!("  the neighbor lists {listed}");
+    connect(&site, &neighbor).await?;
     drop(running);
     let running = service.start().await?;
     println!("restarted, and moved out of the database and back");
@@ -676,6 +685,13 @@ async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Resu
         let what = format!("{} keeps its score", event.problem);
         expect(&what, &kept["score"], score)?;
     }
+    let connection = site.organize("GET", CONNECTION, Value::Null).await?;
+    expect(
+        "its cloud connection",
+        &connection["registered"],
+        &json!(true),
+    )?;
+    site.organize("DELETE", CONNECTION, Value::Null).await?;
     println!("by its schedule alone");
     unattended(&site).await?;
     let mut last = running;
@@ -686,6 +702,22 @@ async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Resu
         drop(last);
         last = service.start().await?;
         event.wait(&site, "TEARDOWN", "DELETED").await?;
+    }
+    Ok(())
+}
+
+/// Registers a team's own cloud account, of which the neighbor learns nothing.
+async fn connect(site: &Site, neighbor: &Site) -> Result<()> {
+    let account = json!({
+        "azureTenantId": "tenant", "clientId": "client", "clientSecret": "kept apart",
+        "subscriptionId": "subscription", "resourceGroup": "group",
+    });
+    site.organize("PUT", CONNECTION, account).await?;
+    for (who, registered) in [(site, true), (neighbor, false)] {
+        let told = who.organize("GET", CONNECTION, Value::Null).await?;
+        let told_of_it =
+            json!({ "provider": "azure", "teamSlug": "alpha", "registered": registered });
+        expect("a cloud connection", &told, &told_of_it)?;
     }
     Ok(())
 }

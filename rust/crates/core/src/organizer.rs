@@ -1,12 +1,14 @@
 //! What the organizer console reads and changes: sessions, competitor accounts and events.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
 
 use crate::api::{ApiRequest, ApiResponse, Query};
 use crate::auth::issue_organizer_session;
+use crate::clouds;
+use crate::connections::{self, TeamConnections};
 use crate::coordination::{assert_roster, coordinates, truthy};
 use crate::divisions::{event_divisions, supports_divisions, team_division};
 use crate::domain::HostingDomain;
@@ -162,6 +164,18 @@ impl HostingDomain {
         if request.path.starts_with(ACCOUNTS_PATH) {
             return self.account_route(request, principal).await.map(Some);
         }
+        if request.path.starts_with(connections::PATH) {
+            principal.require(OrganizerPermission::ManageConnections)?;
+            let Some(connections) = self.team_connections()? else {
+                bail!(
+                    422,
+                    "This service offers no clouds other than AWS. The operator can turn them on when deploying it."
+                );
+            };
+            let offered = self.settings.other_clouds.as_ref();
+            let identity = offered.and_then(|offered| offered.google_identity.as_deref());
+            return connections.route(request, identity).map(Some);
+        }
         let body = match (request.method.as_str(), request.path.as_str()) {
             ("GET", "/host/me") => {
                 let mut me = crate::object!({
@@ -234,6 +248,10 @@ impl HostingDomain {
                 "name": problem.name,
                 "runtime": problem.runtime(),
             });
+            let providers = clouds::providers(&problem.definition)?;
+            if !providers.is_empty() {
+                item.insert("providers".into(), json!(providers));
+            }
             if supports_divisions(problem)? {
                 item.insert("supportsDivisions".into(), true.into());
             }
@@ -255,6 +273,18 @@ impl HostingDomain {
 
 /// Competitor accounts.
 impl HostingDomain {
+    /// The teams' connections to other clouds, where the operator offers any.
+    fn team_connections(&self) -> Result<Option<TeamConnections>> {
+        let connections = self.settings.other_clouds.as_ref().map(|_| {
+            TeamConnections::new(
+                Rc::clone(&self.store),
+                Rc::clone(&self.platform),
+                &self.settings.master_key,
+            )
+        });
+        connections.transpose()
+    }
+
     fn connection(&self) -> Result<&Rc<dyn AccountConnection>> {
         self.settings.account_connection.as_ref().ok_or_else(|| {
             refuse(
@@ -766,10 +796,13 @@ impl HostingDomain {
     }
 
     fn create_teams(&self, event: &HostedEvent, requested: &[Value]) -> Result<Vec<Team>> {
-        let needs_aws = event
-            .problems
-            .iter()
-            .any(|p| p.runtime() == Runtime::Cloudformation);
+        let mut others = BTreeSet::new();
+        for problem in &event.problems {
+            others.extend(clouds::providers(&problem.definition)?);
+        }
+        let needs_aws = others.remove(clouds::AMAZON);
+        let connections = self.team_connections()?;
+        let others: Vec<String> = others.into_iter().collect();
         let mut slugs = HashSet::new();
         let mut teams = Vec::with_capacity(requested.len());
         for value in requested {
@@ -786,6 +819,8 @@ impl HostingDomain {
             } else {
                 None
             };
+            let connection = (!others.is_empty())
+                .then(|| connections::chosen(connections.as_ref(), value, &slug, &others));
             let (division, agent_key) =
                 team_division(value.get("division"), event.divisions.is_some(), || {
                     self.issue_credential()
@@ -802,6 +837,7 @@ impl HostingDomain {
                 completed_problems: 0,
                 score_events: Vec::new(),
                 aws,
+                cloud_connection: connection.transpose()?,
                 division,
                 agent_key,
                 extra: Map::new(),
@@ -869,6 +905,11 @@ impl HostingDomain {
                 "displayName": team.display_name,
             });
             insert_aws(&mut view, team);
+            insert_some(
+                &mut view,
+                "nonAwsCredentialTeamSlug",
+                team.cloud_connection.clone(),
+            );
             if query.get("withTeamLoginKeys") == Some("true") {
                 view.insert("teamLoginKey".into(), team.login_key.clone().into());
                 insert_some(&mut view, "agentKey", team.agent_key.clone());
@@ -923,6 +964,13 @@ impl HostingDomain {
             "operation",
             job.operation.map(|operation| json!(operation)),
         );
+        if job.kind()? == DefinitionKind::Cloud {
+            let targets = clouds::target_views(job, true)?;
+            view.insert(
+                "composite".into(),
+                json!({ "version": 1, "targets": targets }),
+            );
+        }
         // Display only: the gateway itself reports an out-of-range slot when it is opened.
         if let Some(range) = self.settings.gateway_ports
             && job.status != JobStatus::Deleted

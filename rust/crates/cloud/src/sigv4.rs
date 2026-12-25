@@ -33,6 +33,20 @@ pub fn sign(
     service: &str,
     now: i64,
 ) -> Result<Request> {
+    let digest = sha256_hex(&request.body);
+    let request = request.header("x-amz-content-sha256", digest);
+    authorize(request, credentials, region, service, now)
+}
+
+/// Like [`sign`], without naming the digest of the body in a header of its own. A query must have
+/// its parameters sorted, and nothing in it that needs to be escaped.
+pub(crate) fn authorize(
+    request: Request,
+    credentials: &Credentials,
+    region: &str,
+    service: &str,
+    now: i64,
+) -> Result<Request> {
     let stamp: String = iso(now)
         .chars()
         .filter(|character| !matches!(character, '-' | ':'))
@@ -43,8 +57,7 @@ pub fn sign(
     let host = host_header(&request.url);
     let mut request = request
         .header("host", host)
-        .header("x-amz-date", stamp.clone())
-        .header("x-amz-content-sha256", digest.clone());
+        .header("x-amz-date", stamp.clone());
     if let Some(token) = &credentials.session_token {
         request = request.header("x-amz-security-token", token.clone());
     }
@@ -64,9 +77,10 @@ pub fn sign(
         .map(|(name, value)| format!("{name}:{value}\n"))
         .collect();
     let canonical = format!(
-        "{}\n{}\n\n{canonical_headers}\n{signed}\n{digest}",
+        "{}\n{}\n{}\n{canonical_headers}\n{signed}\n{digest}",
         request.method,
-        request.url.path()
+        request.url.path(),
+        request.url.query().unwrap_or("")
     );
     let scope = format!("{day}/{region}/{service}/aws4_request");
     let message = format!(
@@ -90,6 +104,28 @@ mod tests {
     use url::Url;
 
     use super::*;
+
+    /// The vector `get-vanilla-query-order-key-case` that AWS publishes.
+    #[test]
+    fn a_query_is_signed_as_aws_says() {
+        let url = Url::parse("https://example.amazonaws.com/?Param1=value1&Param2=value2").unwrap();
+        let credentials = Credentials {
+            access_key_id: "AKIDEXAMPLE".into(),
+            secret_access_key: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY".into(),
+            session_token: None,
+            expiration: None,
+        };
+        let now = 1_440_938_160_000;
+        let signed = authorize(Request::get(url), &credentials, "us-east-1", "service", now);
+        let signature = "b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500";
+        assert_eq!(
+            signed.unwrap().header_value("authorization"),
+            Some(&*format!(
+                "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, \
+                 SignedHeaders=host;x-amz-date, Signature={signature}"
+            ))
+        );
+    }
 
     #[test]
     fn signatures_equal_the_smithy_signer() {

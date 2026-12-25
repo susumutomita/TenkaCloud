@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../../src/api/client";
 import {
+  getGoogleIdentity,
   getTeamCredentialStatus,
   registerTeamCredential,
   revokeTeamCredential,
@@ -36,6 +37,12 @@ describe("team-credentials-client", () => {
     expect(put).toHaveBeenCalledWith("admin/team-cloud-credentials/azure/team%20a%2Fb", {
       clientId: "c",
     });
+  });
+
+  it("should GET the identity that Google Cloud has to trust", async () => {
+    const { client, get } = fakeClient({ provider: "gcp", identity: "arn:fixture" });
+    expect(await getGoogleIdentity(client)).toBe("arn:fixture");
+    expect(get).toHaveBeenCalledWith("admin/team-cloud-credentials/gcp");
   });
 
   it("should DELETE for revoke", async () => {

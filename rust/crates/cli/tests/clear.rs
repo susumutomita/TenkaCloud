@@ -287,6 +287,7 @@ fn unknown_state_is_refused_before_anything_is_removed() {
     let host = Stopped::new();
     for (kind, message) in [
         ("cloudformation", r#"AWS ownership remains for job "first""#),
+        ("cloud", r#"Cloud ownership remains for job "first""#),
         (
             "application",
             r#"The application of job "first" may still run"#,

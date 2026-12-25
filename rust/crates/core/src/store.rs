@@ -97,6 +97,13 @@ pub enum OrganizerPermission {
     ManageMembers,
 }
 
+/// Enough for all teams of an event, each with a connection of its own.
+pub(crate) const MAX_TEAM_CONNECTIONS: i64 = 99;
+
+fn connection_key(provider: &str, slug: &str) -> String {
+    format!("cloud_connection:{provider}:{slug}")
+}
+
 /// Legacy unbound registrations retain their original 12-digit primary keys.
 pub fn competitor_account_key(
     account_id: &str,
@@ -832,6 +839,35 @@ impl HostStore {
             "INSERT INTO host_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             params![key, value],
         )
+    }
+
+    /// The sealed credentials of one connection to a cloud other than AWS.
+    pub(crate) fn team_connection(&self, provider: &str, slug: &str) -> Result<Option<String>> {
+        self.setting(&connection_key(provider, slug))
+    }
+    pub(crate) fn put_team_connection(
+        &self,
+        provider: &str,
+        slug: &str,
+        sealed: &str,
+    ) -> Result<()> {
+        self.put_setting(&connection_key(provider, slug), sealed)
+    }
+    pub(crate) fn delete_team_connection(&self, provider: &str, slug: &str) -> Result<()> {
+        self.run(
+            "DELETE FROM host_settings WHERE key=?",
+            params![connection_key(provider, slug)],
+        )
+    }
+    /// How many connections to a cloud are registered.
+    pub(crate) fn team_connections(&self, provider: &str) -> Result<i64> {
+        let prefix = connection_key(provider, "");
+        let length = prefix.len() as i64;
+        let row = self.first(
+            "SELECT count(*) FROM host_settings WHERE substr(key,1,?)=?",
+            params![length, prefix],
+        )?;
+        integer(&row.unwrap_or_default(), 0)
     }
 
     fn organizer_key(&self) -> Result<Option<OrganizerKey>> {

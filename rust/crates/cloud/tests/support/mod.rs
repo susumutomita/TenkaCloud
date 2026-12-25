@@ -2,6 +2,9 @@
 #![allow(dead_code, reason = "each test binary uses a part of this module")]
 #![allow(clippy::unwrap_used, reason = "fixtures fail loudly")]
 
+pub mod clouds;
+#[path = "../../../worker/src/containers.rs"]
+mod containers;
 pub mod simulator;
 
 use std::cell::{Cell, RefCell};
@@ -18,21 +21,26 @@ use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 use tenkacloud_catalog::{GitRevision, Revision, Snapshot};
 use tenkacloud_cloud::{
-    AmazonSettings, CloudFormationEngine, CloudHosting, ConnectParts, SimulatorSettings,
-    SimulatorToken, external_id, stack_offer,
+    AmazonSettings, CloudFormationEngine, CloudHosting, CloudsEngine, CloudsParts, ConnectParts,
+    Features, SimulatorSettings, SimulatorToken, TeamOf, external_id, stack_offer,
 };
 use tenkacloud_core::api::{ApiRequest, ApiResponse, Query};
+use tenkacloud_core::battle::HostPlugin;
+use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts, PluginLoader};
+use tenkacloud_core::connections::{OtherClouds, TeamConnections};
 use tenkacloud_core::db::SqlDatabase;
 use tenkacloud_core::domain::{HostSettings, HostingDomain};
 use tenkacloud_core::engine::{Probe, ProbeOptions, ProbeResult, RuntimeEngine};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::model::{Context, Job, SimulatorAuthority, Team};
+use tenkacloud_core::pinned::Definition;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::store::HostStore;
 use tenkacloud_files::persistent_key;
 use tenkacloud_https::message::Transport;
 use tenkacloud_sqlite::LocalDatabase;
 
+use clouds::{Clouds, GOOGLE};
 use simulator::{ACCESS_KEY, OPERATOR, REGION, Simulator, TOKEN};
 
 pub const START: i64 = 1_790_985_600_000;
@@ -263,6 +271,14 @@ pub fn fault<T>(result: Result<T>) -> String {
     }
 }
 
+struct NoPlugins;
+
+impl PluginLoader for NoPlugins {
+    fn load(&self, _definition: &Definition) -> Result<Rc<dyn HostPlugin>> {
+        Err(Fault::internal("There are no plugins here."))
+    }
+}
+
 /// One host process.
 pub struct Stage {
     pub directory: PathBuf,
@@ -271,6 +287,9 @@ pub struct Stage {
     pub internet: Rc<Internet>,
     pub hosting: CloudHosting,
     pub engine: Rc<CloudFormationEngine>,
+    /// The clouds other than AWS, on a host whose events also run there.
+    pub clouds: Option<Rc<Clouds>>,
+    pub others: Option<Rc<CloudsEngine>>,
     pub store: Rc<HostStore>,
     pub host: Rc<HostingDomain>,
     pub organizer: String,
@@ -309,10 +328,34 @@ impl Stage {
         Ok(stage)
     }
 
+    /// Such a host whose teams also have connections of their own to other clouds.
+    pub async fn everywhere() -> Result<Self> {
+        let stage = Self::amazon().await?;
+        let clouds = Clouds::new(Rc::clone(&stage.simulator), stage.platform.clone());
+        stage.host.drain().await?;
+        stage.store.close()?;
+        let Self {
+            simulator,
+            platform,
+            owned,
+            ..
+        } = stage;
+        Self::serve(simulator, platform, owned, Some(clouds)).await
+    }
+
     async fn open(
         simulator: Rc<Simulator>,
         platform: Rc<TestPlatform>,
         owned: Rc<TempDir>,
+    ) -> Result<Self> {
+        Self::serve(simulator, platform, owned, None).await
+    }
+
+    async fn serve(
+        simulator: Rc<Simulator>,
+        platform: Rc<TestPlatform>,
+        owned: Rc<TempDir>,
+        clouds: Option<Rc<Clouds>>,
     ) -> Result<Self> {
         let directory = fs::canonicalize(owned.path()).unwrap();
         let key = || external_id(&directory, &*platform);
@@ -332,18 +375,63 @@ impl Stage {
             Rc::new(LocalDatabase::open(&directory.join("hosting.sqlite"))?);
         let store = Rc::new(HostStore::open(database)?);
         let teams = Rc::clone(&store);
+        let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
         let engine = hosting.engine(
             stack_offer(&[snapshot()], hosting.features())?.problems,
-            Rc::new(move |job| teams.team(&job.team_id)),
+            Rc::clone(&team),
         );
         let engine = Rc::new(engine);
+        let operator = amazon().identity(
+            Rc::clone(&simulator) as Rc<dyn Transport>,
+            platform.clone(),
+            GOOGLE.to_owned(),
+        );
+        let others = clouds.as_ref().map(|clouds| -> Result<Rc<CloudsEngine>> {
+            let connections =
+                TeamConnections::new(Rc::clone(&store), platform.clone(), &master_key);
+            let parts = CloudsParts {
+                platform: platform.clone(),
+                transport: Rc::clone(clouds) as Rc<dyn Transport>,
+                team,
+                connections: connections?,
+                stacks: Some(Rc::clone(&engine) as Rc<dyn RuntimeEngine>),
+                operator: Some(operator.clone()),
+                organization: "acme".to_owned(),
+            };
+            let everything = Features {
+                amazon: true,
+                other_clouds: true,
+                ..Features::default()
+            };
+            let problems = stack_offer(&[clouds::snapshot()], &everything)?.problems;
+            Ok(Rc::new(CloudsEngine::new(parts, problems)?))
+        });
+        let others = others.transpose()?;
+        let runtime: Rc<dyn RuntimeEngine> = match others.clone() {
+            // As the shared service has them.
+            Some(others) => Rc::new(CompetitionEngine::new(CompetitionParts {
+                docker: Rc::new(containers::NoContainers),
+                offers_docker: false,
+                cloud: Some(Rc::clone(&engine) as Rc<dyn RuntimeEngine>),
+                clouds: Some(others),
+                applications: None,
+                battles: Vec::new(),
+                plugins: Rc::new(NoPlugins),
+                submissions: Vec::new(),
+                warnings: Vec::new(),
+            })?),
+            None => Rc::clone(&engine) as Rc<dyn RuntimeEngine>,
+        };
         let internet = Rc::new(Internet::default());
         internet.open.set(simulator.amazon);
         let mut settings = HostSettings::new(master_key);
         settings.account_connection = Some(hosting.account_connection());
+        settings.other_clouds = others.as_ref().map(|_| OtherClouds {
+            google_identity: Some(operator.arn()),
+        });
         let host = HostingDomain::new(
             Rc::clone(&store),
-            Rc::clone(&engine) as Rc<dyn RuntimeEngine>,
+            runtime,
             platform.clone(),
             Rc::clone(&internet) as Rc<dyn Probe>,
             settings,
@@ -363,6 +451,8 @@ impl Stage {
             internet,
             hosting,
             engine,
+            clouds,
+            others,
             store,
             host,
             organizer,
@@ -374,7 +464,7 @@ impl Stage {
     pub async fn restart(self) -> Result<Self> {
         self.host.drain().await?;
         self.store.close()?;
-        Self::open(self.simulator, self.platform, self.owned).await
+        Self::serve(self.simulator, self.platform, self.owned, self.clouds).await
     }
 
     pub fn advance(&self, milliseconds: i64) {
@@ -420,7 +510,13 @@ impl Stage {
         slugs: &[&str],
     ) -> Result<(String, Vec<Entrant>)> {
         let account = self.simulator.account();
-        let team = |slug: &&str| json!({ "internalSlug": slug, "awsAccountId": account });
+        let team = |slug: &&str| {
+            let mut team = json!({ "internalSlug": slug, "awsAccountId": account });
+            if self.clouds.is_some() {
+                team["nonAwsCredentialTeamSlug"] = json!(slug);
+            }
+            team
+        };
         let problem = |id: &&str| json!({ "problemId": id });
         let body = json!({
             "name": "Match",

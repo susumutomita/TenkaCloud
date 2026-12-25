@@ -16,6 +16,7 @@ use tenkacloud_core::fail;
 use crate::digest::read_json;
 use crate::problems::directory_names;
 use manifest::Manifest;
+pub use runtime::{Target as RuntimeTarget, targets as runtime_targets};
 
 pub(crate) const MANIFEST_NAME: &str = "tenkacloud-pack.json";
 /// The platform version packs declare compatibility with.
@@ -132,6 +133,11 @@ fn inside(base: &Path, relative: &str, boundary: &Path) -> Option<PathBuf> {
     let real = fs::canonicalize(&path).ok()?;
     real.starts_with(fs::canonicalize(boundary).ok()?)
         .then_some(path)
+}
+
+/// A file or directory of a problem that `relative` names, unless it is outside of the problem.
+pub fn problem_file(directory: &Path, relative: &str) -> Option<PathBuf> {
+    inside(directory, relative, directory)
 }
 
 /// A single template file, or a module directory holding at least one file.

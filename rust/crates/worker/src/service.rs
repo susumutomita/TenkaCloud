@@ -10,12 +10,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Sha256;
 use tenkacloud_cloud::{
-    AmazonSettings, CloudHosting, ConnectParts, SimulatorSettings, SimulatorToken,
+    AmazonSettings, CloudHosting, CloudsEngine, CloudsParts, ConnectParts, Operator,
+    SimulatorSettings, SimulatorToken, TeamOf,
 };
 use tenkacloud_core::api::{ApiRequest, ApiResponse};
 use tenkacloud_core::auth::{claimed_tenant, valid_tenant};
 use tenkacloud_core::bail;
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts, PluginLoader};
+use tenkacloud_core::connections::{OtherClouds, TeamConnections};
 use tenkacloud_core::domain::HostSettings;
 use tenkacloud_core::engine::{Probe, RuntimeEngine};
 use tenkacloud_core::error::{Fault, Result, refuse};
@@ -25,7 +27,7 @@ use tenkacloud_core::front::{
     guessed_credential,
 };
 use tenkacloud_core::js::hex;
-use tenkacloud_core::model::Problem;
+use tenkacloud_core::model::{Job, Problem, Runtime};
 use tenkacloud_core::practice::{PRACTICE, PRACTICE_BATTLE, Practice, TAKE_SEAT};
 use tenkacloud_oidc::Client;
 use tenkacloud_replica::waiting;
@@ -63,6 +65,9 @@ pub struct Deployment {
     pub simulator: Option<Simulated>,
     #[serde(default)]
     pub aws: Option<Amazon>,
+    /// Whether teams may also bring connections of their own to Google Cloud, Azure and Sakura.
+    #[serde(default)]
+    pub other_clouds: bool,
     /// Whether every organization has to sign in with an identity provider.
     #[serde(default)]
     pub identity_required: bool,
@@ -253,6 +258,7 @@ impl Service {
                 let region = aws.or(simulator);
                 let mut configuration = self.site.configuration(region.is_some(), region);
                 configuration["organizations"] = true.into();
+                configuration["otherClouds"] = self.deployment.other_clouds.into();
                 configuration["keys"] = (!self.deployment.identity_required).into();
                 let practice = self.deployment.practice.filter(|_| {
                     // The page of the organizers has nothing to do with it.
@@ -385,6 +391,12 @@ impl Service {
             tenant: Some(name.into()),
             // Who practices has nothing but the key to their own seat.
             identity_required: self.deployment.identity_required && practice.is_none(),
+            other_clouds: match practice {
+                None if self.deployment.other_clouds => Some(OtherClouds {
+                    google_identity: self.google(name)?.map(|identity| identity.arn()),
+                }),
+                _ => None,
+            },
             practice,
             ..HostSettings::new(key)
         };
@@ -404,6 +416,64 @@ impl Service {
         derive(&self.deployment.master_key, purpose, name)
     }
 
+    fn amazon(&self) -> Result<Option<AmazonSettings>> {
+        let settings = self.deployment.aws.as_ref().map(|aws| {
+            AmazonSettings::new(
+                &aws.account_id,
+                &aws.region,
+                &aws.access_key_id,
+                &aws.secret_access_key,
+            )
+        });
+        settings.transpose()
+    }
+
+    /// As whom the exercises of one organization enter Google Cloud. A team that trusts this
+    /// identity refuses every other organization of the service.
+    fn google(&self, organization: &str) -> Result<Option<Operator>> {
+        let Some(settings) = self.amazon()? else {
+            return Ok(None);
+        };
+        let own = self.derive("google-identity", organization)?;
+        let (transport, platform) = (&self.machine.transport, &self.machine.platform);
+        Ok(Some(settings.identity(
+            Rc::clone(transport),
+            Rc::clone(platform),
+            format!("tc-{}", &own[..24]),
+        )))
+    }
+
+    /// What runs exercises in clouds other than AWS, or in several. Who practices has none.
+    fn clouds(
+        &self,
+        organization: &str,
+        parts: &Parts,
+        team: TeamOf,
+        stacks: Option<Rc<dyn RuntimeEngine>>,
+    ) -> Result<Option<Rc<dyn RuntimeEngine>>> {
+        if organization == PRACTICE {
+            return Ok(None);
+        }
+        let key = self.derive("organization", organization)?;
+        let store = Rc::clone(&parts.store);
+        let connections = TeamConnections::new(store, Rc::clone(&parts.platform), &key)?;
+        let problems = self.catalog.stacks.iter();
+        let problems = problems.filter(|problem| problem.runtime == Some(Runtime::Cloud));
+        let engine = CloudsEngine::new(
+            CloudsParts {
+                platform: Rc::clone(&parts.platform),
+                transport: Rc::clone(&parts.transport),
+                team,
+                connections,
+                stacks,
+                operator: self.google(organization)?,
+                organization: organization.to_owned(),
+            },
+            problems.cloned().collect(),
+        )?;
+        Ok(Some(Rc::new(engine)))
+    }
+
     /// Where an organization's AWS exercises run, if anywhere.
     async fn hosting(&self, organization: &str, parts: &Parts) -> Result<Option<CloudHosting>> {
         let connect = |external_id| ConnectParts {
@@ -412,13 +482,7 @@ impl Service {
             transport: Rc::clone(&parts.transport),
             relays_pages: false,
         };
-        if let Some(aws) = &self.deployment.aws {
-            let settings = AmazonSettings::new(
-                &aws.account_id,
-                &aws.region,
-                &aws.access_key_id,
-                &aws.secret_access_key,
-            )?;
+        if let Some(settings) = self.amazon()? {
             // An account that trusts one organization refuses every other one of the service.
             let external_id = || {
                 let own = self.derive("external-id", organization)?;
@@ -449,16 +513,20 @@ impl Service {
             PRACTICE => None,
             _ => self.hosting(organization, parts).await?,
         };
+        let teams = Rc::clone(&parts.store);
+        let team: TeamOf = Rc::new(move |job: &Job| teams.team(&job.team_id));
         let stacks = hosting.as_ref().map(|hosting| {
-            let teams = Rc::clone(&parts.store);
-            let team = Rc::new(move |job: &tenkacloud_core::model::Job| teams.team(&job.team_id));
-            let engine = hosting.engine(self.catalog.stacks.clone(), team);
+            let problems = self.catalog.stacks.iter();
+            let problems = problems.filter(|problem| problem.runtime != Some(Runtime::Cloud));
+            let engine = hosting.engine(problems.cloned().collect(), Rc::clone(&team));
             Rc::new(engine) as Rc<dyn RuntimeEngine>
         });
+        let clouds = self.clouds(organization, parts, team, stacks.clone())?;
         let engine = CompetitionEngine::new(CompetitionParts {
             docker: Rc::new(NoContainers),
             offers_docker: false,
             cloud: stacks,
+            clouds,
             applications: None,
             battles: self.catalog.battles.clone(),
             plugins: Rc::clone(&self.plugins),

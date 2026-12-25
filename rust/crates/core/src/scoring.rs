@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use url::Url;
 
-use crate::cloud::{EndpointSlot, StackUnit, join_url, resolve_default_url};
+use crate::cloud::{EndpointSlot, join_url, resolve_default_url};
+use crate::clouds::Outputs;
 use crate::disruption_catalog::{Phase, current_phase, declared_phases};
 use crate::engine::{Probe, ProbeOptions, ProbeResult};
 use crate::error::Result;
@@ -157,6 +158,26 @@ pub struct DetectionScoring {
     pub points_per_attack: Num,
 }
 
+/// One address of a problem that runs in several places.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompositeProbe {
+    pub target_id: String,
+    pub output_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub expect_status: Vec<u16>,
+}
+
+/// Points for every minute in which all places of a problem answer over HTTPS.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompositeScoring {
+    pub points_all_ok: Num,
+    pub targets: Vec<CompositeProbe>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum UptimeScoring {
@@ -168,14 +189,17 @@ pub enum UptimeScoring {
     Phased(PhasedScoring),
     #[serde(rename = "attack-detection")]
     Detection(DetectionScoring),
+    #[serde(rename = "composite-probe")]
+    Composite(CompositeScoring),
 }
 
 /// The scoring kinds that this host scores by itself every minute.
-pub const UPTIME_KINDS: [&str; 4] = [
+pub const UPTIME_KINDS: [&str; 5] = [
     "uptime-flat",
     "uptime-multi",
     "phased-polling",
     "attack-detection",
+    "composite-probe",
 ];
 
 impl UptimeScoring {
@@ -224,6 +248,11 @@ impl UptimeScoring {
             }
             Self::Detection(detection) => (!positive(detection.points_per_attack))
                 .then(|| "pointsPerAttack must be greater than zero".into()),
+            Self::Composite(composite) if composite.targets.is_empty() => {
+                Some("it names no target to probe".into())
+            }
+            Self::Composite(composite) => (!positive(composite.points_all_ok))
+                .then(|| "pointsAllOk must be greater than zero".into()),
         }
     }
 }
@@ -243,7 +272,7 @@ impl AttackProbe {
     }
 }
 
-/// The parts of an uptime-scored stack problem the host's own scorer reads.
+/// The parts of an uptime-scored cloud problem the host's own scorer reads.
 #[derive(Debug, Clone)]
 pub struct UptimeDefinition {
     pub endpoints: Vec<EndpointSlot>,
@@ -254,13 +283,14 @@ pub struct UptimeDefinition {
     pub own_server: bool,
 }
 
-/// `None` for every definition other than an uptime-scored CloudFormation stack.
+/// `None` for every definition other than an uptime-scored problem in a cloud.
 pub fn uptime_definition(definition: &Definition) -> Result<Option<UptimeDefinition>> {
     let scoring = definition.member("scoring")?;
     let scored = scoring["kind"]
         .as_str()
         .is_some_and(|kind| UPTIME_KINDS.contains(&kind));
-    if definition.member("kind")? != "cloudformation" || !scored {
+    let kind = definition.member("kind")?;
+    if !matches!(kind.as_str(), Some("cloudformation" | "cloud")) || !scored {
         return Ok(None);
     }
     let parsed = UptimeDefinition {
@@ -278,7 +308,7 @@ pub fn uptime_definition(definition: &Definition) -> Result<Option<UptimeDefinit
 /// One deployment in one minute.
 pub struct Field<'a> {
     pub definition: &'a UptimeDefinition,
-    pub unit: &'a StackUnit,
+    pub outputs: &'a Outputs,
     pub overrides: &'a [UptimeOverride],
     /// What the scorer knows about this deployment. Empty after another one replaced it.
     pub state: &'a UptimeState,
@@ -333,7 +363,36 @@ impl Field<'_> {
             UptimeScoring::Multi(multi) => self.multi(multi).await,
             UptimeScoring::Phased(phased) => self.phased(phased).await,
             UptimeScoring::Detection(detection) => Ok(Some(self.detected(detection))),
+            UptimeScoring::Composite(composite) => self.everywhere(composite).await.map(Some),
         }
+    }
+
+    /// A place that returned no address, or one without TLS, counts as down.
+    async fn everywhere(&self, scoring: &CompositeScoring) -> Result<Round> {
+        let places = scoring.targets.iter().map(|place| async move {
+            let url = self.outputs.at(&place.target_id, &place.output_key);
+            let secure = |url: &&str| Url::parse(url).is_ok_and(|url| url.scheme() == "https");
+            let Some(base) = url.filter(secure) else {
+                return Ok((place.target_id.clone(), false));
+            };
+            let url = place.path.as_ref().map(|path| join_url(base, path));
+            let expected = match place.expect_status.as_slice() {
+                [] => &[200],
+                expected => expected,
+            };
+            let url = url.as_deref().unwrap_or(base);
+            let ok = self.ask(url, expecting(expected)).await?.ok;
+            Ok((place.target_id.clone(), ok))
+        });
+        let mut round = Round {
+            health: join_all(places).await.into_iter().collect::<Result<_>>()?,
+            ..Round::default()
+        };
+        match round.healthy() {
+            true => round.earn("uptime", scoring.points_all_ok.0),
+            false => self.mark_outage(&mut round),
+        }
+        Ok(round)
     }
 
     /// Whether the count could be read stands for the health of a problem without services.
@@ -359,7 +418,7 @@ impl Field<'_> {
     }
 
     fn output(&self, key: &str) -> Option<&str> {
-        self.unit.output(key).filter(|value| !value.is_empty())
+        self.outputs.output(key).filter(|value| !value.is_empty())
     }
 
     /// Where the team serves a slot: its own registration, or else the output of its stack.
@@ -809,14 +868,10 @@ mod tests {
         state: &UptimeState,
         elapsed_minutes: f64,
     ) -> Option<Round> {
-        let unit = json!({
-            "kind": "cloudformation", "accountId": "1", "roleArn": "r", "region": "r",
-            "stackName": "s", "outputs": { "Base": base },
-        });
-        let unit: StackUnit = serde_json::from_value(unit).expect("a unit");
+        let outputs = object!({ "Base": base }).into();
         let field = Field {
             definition,
-            unit: &unit,
+            outputs: &outputs,
             overrides: &[],
             state,
             counter: None,

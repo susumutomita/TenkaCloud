@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 use crate::api::{ApiRequest, ApiResponse, Query};
 use crate::auth::PortalSession;
 use crate::bail;
+use crate::clouds::{self, Target};
 use crate::coordination::{assert_nonce, request_fingerprint};
 use crate::divisions::{DIVISION_PATH, ParticipantIdentity};
 use crate::domain::{HostingDomain, NetworkRequest, valid_identifier};
@@ -215,13 +216,12 @@ impl HostingDomain {
                 .serial(event_id, async { self.match_request(request) })
                 .await;
         }
+        if method == "GET"
+            && let Some((place, kind)) = aws_access_request(request)
+        {
+            return self.aws_access(request, place, kind).await;
+        }
         match (method, request.path.as_str()) {
-            ("GET", "/portal/me/console-signin-url") => {
-                self.aws_access(request, AwsAccessKind::Console).await
-            }
-            ("GET", "/portal/me/cli-credentials") => {
-                self.aws_access(request, AwsAccessKind::Cli).await
-            }
             ("GET", _) => {
                 self.serial(event_id, self.read_participant(request, identity))
                     .await
@@ -609,6 +609,78 @@ fn battle_attacks(context: &Context, query: &Query) -> Result<Value> {
     }))
 }
 
+/// Whose AWS access a participant asks for.
+enum AwsPlace<'a> {
+    /// An environment that is one stack.
+    Job(&'a str),
+    /// One target of an environment that has several.
+    Target { job_id: &'a str, id: &'a str },
+}
+
+const AWS_ACCESS: [(&str, AwsAccessKind); 2] = [
+    ("console-signin-url", AwsAccessKind::Console),
+    ("cli-credentials", AwsAccessKind::Cli),
+];
+
+fn aws_access_request(request: &ApiRequest) -> Option<(AwsPlace<'_>, AwsAccessKind)> {
+    let path = request.path.strip_prefix("/portal/me/")?;
+    let (place, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let mut kinds = AWS_ACCESS.into_iter();
+    let (_, kind) = kinds.find(|(known, _)| *known == name)?;
+    if place.is_empty() {
+        let job_id = request.query.get("jobId").unwrap_or("");
+        return Some((AwsPlace::Job(job_id), kind));
+    }
+    let (job_id, id) = place.strip_prefix("composite/")?.split_once("/targets/")?;
+    let plain = |id: &str| !id.is_empty() && !id.contains('/');
+    (plain(job_id) && plain(id)).then_some((AwsPlace::Target { job_id, id }, kind))
+}
+
+/// The environment, or the target of one, to which a request issues access of an AWS account.
+pub(crate) fn issues_aws_access(request: &ApiRequest) -> Option<String> {
+    let (place, _) = aws_access_request(request)?;
+    let (AwsPlace::Job(id) | AwsPlace::Target { id, .. }) = place;
+    Some(id.to_owned())
+}
+
+/// Why no AWS access is issued for one target of an environment.
+enum NoAccess {
+    Unknown,
+    OtherCloud(String),
+    NotReady,
+    Refused(Fault),
+}
+
+impl From<Fault> for NoAccess {
+    fn from(fault: Fault) -> Self {
+        Self::Refused(fault)
+    }
+}
+
+impl NoAccess {
+    fn answer(self) -> Result<ApiResponse> {
+        let (status, error, message) = match &self {
+            Self::Unknown => (404, "not_found", "Deployment target not found."),
+            Self::OtherCloud(_) => (
+                409,
+                "capability_mismatch",
+                "This target does not run on AWS. Use the addresses that it returned.",
+            ),
+            Self::NotReady => (400, "not_ready", "This target is not running."),
+            Self::Refused(_) => (500, "", ""),
+        };
+        let mut body = crate::object!({ "error": error, "kind": error, "message": message });
+        match self {
+            Self::Refused(fault) => return Err(fault),
+            Self::OtherCloud(provider) => {
+                body.insert("provider".into(), provider.into());
+            }
+            Self::Unknown | Self::NotReady => {}
+        }
+        Ok(ApiResponse::new(status, Value::Object(body)))
+    }
+}
+
 /// AWS access and competition networks: capabilities that are checked before and after they are
 /// issued, because issuing one awaits another system.
 impl HostingDomain {
@@ -636,25 +708,97 @@ impl HostingDomain {
         Ok((job, team, until))
     }
 
-    async fn aws_access(&self, request: &ApiRequest, kind: AwsAccessKind) -> Result<ApiResponse> {
-        let job_id = request.query.get("jobId").unwrap_or("").to_owned();
-        if !valid_identifier(&job_id)
-            || request.query.count("jobId") != 1
-            || request.query.keys().any(|key| key != "jobId")
-        {
+    /// The stack that is one target of a team's running environment, as a job of its own.
+    fn target_job(
+        &self,
+        token: &str,
+        job_id: &str,
+        id: &str,
+    ) -> std::result::Result<(Job, Team, i64), NoAccess> {
+        let team = self.store.authenticate_team(token)?;
+        let event = self.current_event(&team.event_id)?;
+        assert_playing(&event, self.now())?;
+        let until = event.expires_at * 1000;
+        if until <= self.now() {
+            return Err(refuse_as(409, "This event has expired.", "scoring_ended").into());
+        }
+        let jobs = self.store.jobs_of(&team.event_id, &team.team_id)?;
+        let Some(job) = jobs.into_iter().find(|job| job.job_id == job_id) else {
+            return Err(NoAccess::Unknown);
+        };
+        self.assert_progress(&team, &job.problem_id)?;
+        if job.kind()? != DefinitionKind::Cloud {
+            return Err(NoAccess::Unknown);
+        }
+        let mut targets = clouds::targets(&job.definition)?.into_iter();
+        let named = |target: &Target| clouds::target_deployment_id(&job, &target.id) == id;
+        let Some(target) = targets.find(named) else {
+            return Err(NoAccess::Unknown);
+        };
+        if target.provider != clouds::AMAZON {
+            return Err(NoAccess::OtherCloud(target.provider));
+        }
+        let pinned = event.problem(&job.problem_id);
+        let pinned = pinned.is_some_and(|problem| problem.definition == job.definition);
+        if !pinned || !job.linkable() {
+            return Err(NoAccess::NotReady);
+        }
+        let stack = clouds::stack_job(&job, &target, &[])?;
+        let until = event.ends().map_or(until, |end| end.min(until));
+        Ok((stack, team, until))
+    }
+
+    async fn aws_access(
+        &self,
+        request: &ApiRequest,
+        place: AwsPlace<'_>,
+        kind: AwsAccessKind,
+    ) -> Result<ApiResponse> {
+        // The parent of a target, and what participants call the environment or target itself.
+        let (parent, id) = match place {
+            AwsPlace::Job(job_id) => (None, job_id.to_owned()),
+            AwsPlace::Target { job_id, id } => (Some(job_id.to_owned()), id.to_owned()),
+        };
+        let selected = match &parent {
+            Some(_) => request.query.is_empty(),
+            None => {
+                valid_identifier(&id)
+                    && request.query.count("jobId") == 1
+                    && request.query.keys().all(|key| key == "jobId")
+            }
+        };
+        if !selected {
             bail!(400, "invalid_jobid" => "Specify only one valid jobId.");
         }
         if !self.engine.has_aws() {
             bail!(503, "aws_not_configured" => "AWS access is not configured on this host.");
         }
-        let (job, team, until) = self.aws_job(&request.token, &job_id)?;
+        let resolve = move |host: &Self, token: &str| match &parent {
+            None => Ok(host.aws_job(token, &id)?),
+            Some(parent) => host.target_job(token, parent, &id),
+        };
+        let (job, team, until) = match resolve(self, &request.token) {
+            Ok(resolved) => resolved,
+            Err(none) => return none.answer(),
+        };
         let assert_current: AssertCurrent = {
             let (host, token, job) = (self.weak(), request.token.clone(), job.clone());
             Rc::new(move || {
                 let Some(host) = host.upgrade() else {
                     return Err(Fault::internal("The host stopped."));
                 };
-                let (current, owner, still) = host.aws_job(&token, &job.job_id)?;
+                let changed = || {
+                    refuse_as(
+                        409,
+                        "This AWS environment changed. Request access again.",
+                        "not_ready",
+                    )
+                };
+                let (current, owner, still) =
+                    resolve(&host, &token).map_err(|none| match none {
+                        NoAccess::Refused(fault) => fault,
+                        _ => changed(),
+                    })?;
                 let target = |team: &Team| {
                     team.aws
                         .as_ref()
@@ -665,7 +809,7 @@ impl HostingDomain {
                     || target(&owner) != target(&team)
                     || still < until
                 {
-                    bail!(409, "not_ready" => "This AWS environment changed. Request access again.");
+                    return Err(changed());
                 }
                 Ok(())
             })

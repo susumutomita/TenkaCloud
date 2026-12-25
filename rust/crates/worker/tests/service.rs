@@ -11,6 +11,7 @@ use std::rc::Rc;
 use http::{HeaderMap, HeaderValue, Method};
 use serde_json::{Value, json};
 use tenkacloud_battle::pin_shared_plugins;
+use tenkacloud_catalog::Snapshot;
 use tenkacloud_cloud::{Features, stack_offer};
 use tenkacloud_core::db::{SqlDatabase as _, integer, text};
 use tenkacloud_core::error::{Fault, Result};
@@ -19,11 +20,15 @@ use tenkacloud_core::js::{parse_date, sha256_hex};
 use tenkacloud_core::model::Problem;
 use tenkacloud_core::platform::Platform as _;
 use tenkacloud_core::practice::PRACTICE;
-use tenkacloud_replica::{create_organization, delete_organization, restore, stacks_in_use};
+use tenkacloud_https::message::Transport;
+use tenkacloud_replica::{
+    clouds_in_use, create_organization, delete_organization, restore, stacks_in_use,
+};
 use tenkacloud_worker::{Body, Catalog, Machine, Reply, Service, battle_module};
 use tokio::task::LocalSet;
 
 use shared::Shared;
+use stage::clouds::{Clouds, connection, snapshot as cloud_snapshot};
 use stage::simulator::{ACCESS_KEY, COMPETITOR, COMPETITOR_ROLE, OPERATOR, REGION, Simulator};
 use stage::{Internet, snapshot};
 use support::{Clock, DUEL, Plugins, duel};
@@ -55,6 +60,24 @@ fn set_up(
     aws: Option<&Rc<Simulator>>,
     more: Value,
 ) -> Result<Service> {
+    let nothing = Simulator::new(Rc::clone(clock) as _);
+    let transport = Rc::clone(aws.unwrap_or(&nothing));
+    let stacks = match aws {
+        Some(_) => vec![snapshot()],
+        None => Vec::new(),
+    };
+    open(shared, clock, role, transport, &stacks, more)
+}
+
+/// `stacks` has the problems of an operator with an AWS account.
+fn open(
+    shared: &Rc<Shared>,
+    clock: &Rc<Clock>,
+    role: &str,
+    transport: Rc<dyn Transport>,
+    stacks: &[Snapshot],
+    more: Value,
+) -> Result<Service> {
     let (origin, participant) = match role {
         "admin" => (ADMIN, json!(PORTAL)),
         _ => (PORTAL, Value::Null),
@@ -69,22 +92,22 @@ fn set_up(
         notices: vec!["Not offered: escape, because it needs Docker.".into()],
         ..Catalog::default()
     };
-    let nothing = Simulator::new(Rc::clone(clock) as _);
-    if aws.is_some() {
+    if !stacks.is_empty() {
         deployment["aws"] = json!({
             "accountId": OPERATOR, "region": REGION, "accessKeyId": ACCESS_KEY, "secretAccessKey": "s",
         });
         let everything = Features {
             amazon: true,
+            other_clouds: deployment["otherClouds"] == true,
             ..Features::default()
         };
-        catalog.stacks = stack_offer(&[snapshot()], &everything)?.problems;
-        pin_shared_plugins(&mut catalog.stacks, &[snapshot()])?;
+        catalog.stacks = stack_offer(stacks, &everything)?.problems;
+        pin_shared_plugins(&mut catalog.stacks, stacks)?;
     }
     let machine = Machine {
         remote: Rc::clone(shared) as _,
         platform: Rc::clone(clock) as _,
-        transport: Rc::clone(aws.unwrap_or(&nothing)) as _,
+        transport,
     };
     let deployment = serde_json::from_value(deployment)?;
     let plugins = Rc::new(Plugins);
@@ -319,6 +342,88 @@ fn each_organization_deploys_with_an_external_id_of_its_own() {
 }
 
 #[test]
+fn teams_bring_their_own_clouds_only_where_the_operator_says_so() {
+    serving(async |mut stage| {
+        let clouds = Clouds::new(
+            Simulator::amazon(Rc::clone(&stage.clock) as _),
+            Rc::clone(&stage.clock) as _,
+        );
+        let connections = "/api/admin/team-cloud-credentials/azure/red";
+        let connection = connection("azure");
+        let organizer = stage.sign_in("acme").await?;
+        let configuration = stage
+            .organize("", "GET", "/runtime-config.json", Value::Null)
+            .await;
+        assert_eq!(told(&configuration)["otherClouds"], false);
+        let refused = stage
+            .organize(&organizer, "PUT", connections, connection.clone())
+            .await;
+        assert_eq!(refused.status, 422);
+
+        let open = |role: &str| {
+            let transport = Rc::clone(&clouds) as _;
+            let more = json!({ "otherClouds": true });
+            let stacks = [cloud_snapshot()];
+            open(&stage.shared, &stage.clock, role, transport, &stacks, more)
+        };
+        (stage.admin, stage.portal) = (open("admin")?, open("participant")?);
+        let organize = async |method: &str, target: &str, body: Value| {
+            let reply = stage.organize(&organizer, method, target, body).await;
+            assert!((200..300).contains(&reply.status), "{}", told(&reply));
+            told(&reply)
+        };
+        let configuration = organize("GET", "/runtime-config.json", Value::Null).await;
+        assert_eq!(configuration["otherClouds"], true);
+        organize("PUT", connections, connection).await;
+        // Connections are an organization's own, and nobody reads what is in them.
+        let other = stage.sign_in("other").await?;
+        let unknown = stage
+            .organize(&other, "GET", connections, Value::Null)
+            .await;
+        assert_eq!(told(&unknown)["registered"], false);
+        // Google Cloud can tell the organizations apart, although one operator speaks for them.
+        let google = "/api/admin/team-cloud-credentials/gcp";
+        let identity = told(&stage.organize(&other, "GET", google, Value::Null).await);
+        let own = organize("GET", google, Value::Null).await;
+        for identity in [&own, &identity] {
+            let arn = identity["identity"].as_str().expect("identity");
+            let prefix = format!("arn:aws:sts::{OPERATOR}:federated-user/tc-");
+            assert_eq!(arn.strip_prefix(&prefix).map(str::len), Some(24));
+        }
+        assert_ne!(own, identity);
+        let status = organize("GET", connections, Value::Null).await;
+        assert_eq!(status["registered"], true);
+        assert!(!status.to_string().contains("tenant-1"));
+
+        let event = json!({
+            "name": "Match", "problems": [{ "problemId": "hello-azure" }],
+            "teams": [{ "internalSlug": "red", "nonAwsCredentialTeamSlug": "red" }],
+        });
+        let created = organize("POST", "/api/events", event).await;
+        let event = format!("/api/events/{}", created["eventId"].as_str().expect("id"));
+        assert!(!clouds_in_use(&*stage.shared).await?);
+        organize("POST", &format!("{event}/deploy"), Value::Null).await;
+        // The process that began ends before the deployment is ready. Another one goes on with it.
+        let soon = stage.clock.now() + 1_000;
+        stage.admin.attend("acme", soon).await?;
+        assert!(clouds_in_use(&*stage.shared).await?);
+        // The operator's AWS key has nothing to do with it.
+        assert!(!stacks_in_use(&*stage.shared).await?);
+        let later = stage.clock.now() + 600_000;
+        stage.portal.attend("acme", later).await?;
+        let ready = organize("GET", &event, Value::Null).await;
+        assert_eq!(ready["status"], "READY");
+        assert_eq!(clouds.count("azure"), 1);
+        organize("DELETE", &event, Value::Null).await;
+        let later = stage.clock.now() + 600_000;
+        stage.portal.attend("acme", later).await?;
+        assert!(clouds.is_empty());
+        assert!(!clouds_in_use(&*stage.shared).await?);
+        Ok(())
+    });
+}
+
+#[test]
 fn teams_of_a_battle_on_aws_meet_in_its_plugin() {
     serving(async |mut stage| {
         const MIGRATION: &str = "microservice-migration-battle";
@@ -469,7 +574,7 @@ fn an_application_shows_its_own_files_to_its_own_address() {
             json!({
                 "mode": "local-host", "role": "admin", "apiBaseUrl": format!("{ADMIN}/api"),
                 "participantPortalUrl": PORTAL, "hasAws": false,
-                "organizations": true, "keys": true,
+                "organizations": true, "otherClouds": false, "keys": true,
             })
         );
         let answer = from(&stage.admin, "", PORTAL, "", "GET", "/", Value::Null).await;

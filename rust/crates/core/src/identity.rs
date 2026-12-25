@@ -23,6 +23,7 @@ use crate::members::{
     no_membership,
 };
 use crate::model::EventStatus;
+use crate::participant::issues_aws_access;
 use crate::store::{OrganizerPermission, OrganizerPrincipal, OrganizerRole};
 use crate::{bail, object};
 
@@ -552,18 +553,13 @@ impl HostingDomain {
         request: &ApiRequest,
         team_id: &str,
     ) -> Result<()> {
-        let issued = matches!(
-            request.path.as_str(),
-            "/portal/me/console-signin-url" | "/portal/me/cli-credentials"
-        );
-        if issued {
+        if let Some(environment) = issues_aws_access(request) {
             let until = self.now() + i64::from(AWS_SESSION_SECONDS) * 1000;
             if let Some(mut member) = self.store.member(id)? {
                 member.cloud_access_until = member.cloud_access_until.max(Some(until));
                 self.store.put_member(&member)?;
             }
-            let job = request.query.get("jobId").unwrap_or_default();
-            let target = format!("{team_id} {job}");
+            let target = format!("{team_id} {environment}");
             return self.audit(&id.to_string(), "cloud-access.issued", &target, Some(until));
         }
         // A Battle keeps its own record of every move.

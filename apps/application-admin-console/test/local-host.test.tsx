@@ -78,6 +78,17 @@ describe("loadConfig in the local hosting build", () => {
     expect((await loadConfig({}, { localHostBuild: true })).hostAwsRegion).toBeUndefined();
   });
 
+  it("offers connections to other clouds only where the host says so", async () => {
+    stubRuntime({ ...runtime, otherClouds: true });
+    const offered = await loadConfig({}, { localHostBuild: true });
+    expect(offered.features?.nonAwsRuntime).toBe(true);
+    for (const otherClouds of [undefined, false, "true"]) {
+      stubRuntime({ ...runtime, otherClouds });
+      const config = await loadConfig({}, { localHostBuild: true });
+      expect(config.features?.nonAwsRuntime).toBe(false);
+    }
+  });
+
   it.each([
     { ...runtime, mode: "demo" },
     { ...runtime, role: "participant" },

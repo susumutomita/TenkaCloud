@@ -343,7 +343,7 @@ impl Assumed {
         .iter()
         .any(|part| part.is_empty())
         {
-            fail!("AssumeRole returned incomplete credentials");
+            fail!("AWS STS returned incomplete credentials");
         }
         Ok(Credentials {
             access_key_id: self.access_key_id,
@@ -407,24 +407,40 @@ impl OperatorSts {
         let body = self
             .call(action, &fields, timeout.unwrap_or(STS_TIMEOUT_MS))
             .await?;
-        result(action, &body, |node| {
-            let credentials = elements(node, "Credentials").next();
-            let part = |name: &str| -> Result<String> {
-                let value = credentials.map(|node| scalar(node, name)).transpose()?;
-                Ok(value.flatten().unwrap_or_default())
-            };
-            let expiration = credentials
-                .map(|node| scalar(node, "Expiration"))
-                .transpose()?
-                .flatten();
-            Ok(Assumed {
-                access_key_id: part("AccessKeyId")?,
-                secret_access_key: part("SecretAccessKey")?,
-                session_token: part("SessionToken")?,
-                expiration: date(expiration, "credential expiration")?,
-            })
-        })
+        issued(action, &body)
     }
+
+    /// Credentials that may do nothing at all, and only say that the operator vouches for `name`.
+    pub async fn vouch(&self, name: &str) -> AwsResult<Assumed> {
+        let action = "GetFederationToken";
+        let fields = [
+            ("Name".to_owned(), name.to_owned()),
+            ("DurationSeconds".to_owned(), "900".to_owned()),
+        ];
+        let body = self.call(action, &fields, STS_TIMEOUT_MS).await?;
+        issued(action, &body)
+    }
+}
+
+/// The credentials that STS issued.
+fn issued(action: &str, body: &str) -> AwsResult<Assumed> {
+    result(action, body, |node| {
+        let credentials = elements(node, "Credentials").next();
+        let part = |name: &str| -> Result<String> {
+            let value = credentials.map(|node| scalar(node, name)).transpose()?;
+            Ok(value.flatten().unwrap_or_default())
+        };
+        let expiration = credentials
+            .map(|node| scalar(node, "Expiration"))
+            .transpose()?
+            .flatten();
+        Ok(Assumed {
+            access_key_id: part("AccessKeyId")?,
+            secret_access_key: part("SecretAccessKey")?,
+            session_token: part("SessionToken")?,
+            expiration: date(expiration, "credential expiration")?,
+        })
+    })
 }
 
 /// Whom a set of credentials belongs to.

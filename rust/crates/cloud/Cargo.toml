@@ -24,6 +24,7 @@ tenkacloud-https.workspace = true
 url.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flate2.workspace = true
 regex.workspace = true
 rustix.workspace = true
 tenkacloud-catalog.workspace = true

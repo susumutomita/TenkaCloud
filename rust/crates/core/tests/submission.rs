@@ -42,6 +42,7 @@ async fn begun() -> Result<(Host, String, Vec<Entrant>)> {
         docker: Rc::clone(&docker) as _,
         offers_docker: true,
         cloud: None,
+        clouds: None,
         applications: None,
         battles: Vec::new(),
         plugins: Rc::new(NoPlugins),

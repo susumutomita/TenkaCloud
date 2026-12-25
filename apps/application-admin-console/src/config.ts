@@ -338,6 +338,7 @@ async function loadLocalHostConfig(): Promise<AppConfig> {
     awsRegion?: unknown;
     organizations?: unknown;
     keys?: unknown;
+    otherClouds?: unknown;
   };
   if (
     runtime.mode !== "local-host" ||
@@ -365,7 +366,10 @@ async function loadLocalHostConfig(): Promise<AppConfig> {
       ? { hostAwsRegion: runtime.awsRegion }
       : {}),
     ...(runtime.organizations === true ? { organizations: { keys: runtime.keys !== false } } : {}),
-    features: resolveFeatureFlags(FEATURE_REGISTRY, LOCAL_HOST_FEATURES),
+    features: resolveFeatureFlags(FEATURE_REGISTRY, {
+      ...LOCAL_HOST_FEATURES,
+      nonAwsRuntime: runtime.otherClouds === true,
+    }),
     mode: "local-host",
   };
 }

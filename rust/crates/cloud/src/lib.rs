@@ -7,11 +7,13 @@
 mod aws;
 mod battle;
 mod bootstrap;
+mod clouds;
 mod connection;
 mod console;
 mod definition;
 mod disruption;
 mod engine;
+mod exercise;
 mod logs;
 mod page;
 mod participant;
@@ -20,6 +22,7 @@ mod settings;
 mod sigv4;
 mod validate;
 
+pub use clouds::{CloudsEngine, CloudsParts, Operator};
 pub use connection::{CloudHosting, ConnectParts};
 pub use definition::Features;
 pub use engine::{CloudFormationEngine, TeamOf};

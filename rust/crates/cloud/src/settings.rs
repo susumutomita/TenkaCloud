@@ -11,6 +11,7 @@ use tenkacloud_https::message::Transport;
 
 use crate::aws::{AwsApi, OperatorSts};
 use crate::bootstrap::SIMULATOR_ACCOUNT;
+use crate::clouds::Operator;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::local::private_input;
@@ -139,6 +140,20 @@ impl AmazonSettings {
             },
             region: self.region.clone(),
             operator: self.operator.clone(),
+        }
+    }
+
+    /// The identity `name` that the same user vouches for, for a cloud that trusts it.
+    pub fn identity(
+        &self,
+        transport: Rc<dyn Transport>,
+        platform: Rc<dyn Platform>,
+        name: String,
+    ) -> Operator {
+        Operator {
+            sts: self.operator(transport, platform),
+            account_id: self.account_id.clone(),
+            name,
         }
     }
 

@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::api::{ApiRequest, ApiResponse};
 use crate::auth::{PortalSessionSealer, SerialQueue, issue_credential, valid_tenant};
 use crate::bail;
+use crate::connections::OtherClouds;
 use crate::coordination::MatchRow;
 use crate::engine::{AccountConnection, Probe, PublishedServiceId, RuntimeEngine};
 use crate::error::{Result, refuse};
@@ -59,6 +60,8 @@ pub struct HostSettings {
     pub container_limits: ContainerLimits,
     pub listener_ports: Vec<u16>,
     pub account_connection: Option<Rc<dyn AccountConnection>>,
+    /// Lets teams also deploy to clouds other than AWS, with connections of their own.
+    pub other_clouds: Option<OtherClouds>,
     /// The organization that this process serves together with others, or nothing where it is the
     /// only host of its database. Then the stored rows alone say what is being done: accepted work
     /// waits for [`HostingDomain::reconcile`], and every credential names its organization.
@@ -79,6 +82,7 @@ impl HostSettings {
             container_limits: ContainerLimits::default(),
             listener_ports: Vec::new(),
             account_connection: None,
+            other_clouds: None,
             tenant: None,
             identity_required: false,
             practice: None,

@@ -6,9 +6,11 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use tenkacloud_catalog::{
-    Snapshot, problem_directories, public_catalog_entry, read_metadata, skill_catalog,
+    RuntimeTarget, Snapshot, problem_directories, public_catalog_entry, read_metadata,
+    runtime_targets, skill_catalog,
 };
 use tenkacloud_core::cloud::EndpointSlot;
+use tenkacloud_core::clouds::{AMAZON, Target};
 use tenkacloud_core::coordination::{is_reviewed_battle, shares_a_plugin};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
@@ -22,7 +24,9 @@ use tenkacloud_core::presentation::{
 use tenkacloud_core::scoring::{UPTIME_KINDS, UptimeScoring, uptime_definition};
 use tenkacloud_files::io_fault;
 
-use crate::definition::{Features, Flag, REVIEWED, Reviewed};
+use crate::definition::{Features, REVIEWED, Reviewed};
+use crate::exercise::Flag;
+use crate::local::targets;
 
 fn nonempty(value: Option<&Value>) -> Option<&str> {
     value?.as_str().filter(|text| !text.is_empty())
@@ -214,8 +218,12 @@ fn add_battle_scoring(
         Err(error) => fail!("scoring is invalid: {error}"),
     };
     let declared = metadata.get("endpoints").and_then(Value::as_array);
-    // Attacks are counted by the stack itself, so there may be nothing to register.
-    let optional = matches!(scoring, UptimeScoring::Detection(_));
+    // Attacks are counted by the stack itself, and a composite problem names its own outputs, so
+    // there may be nothing to register.
+    let optional = matches!(
+        scoring,
+        UptimeScoring::Detection(_) | UptimeScoring::Composite(_)
+    );
     let slots: Option<Vec<EndpointSlot>> = declared
         .map_or(&[][..], Vec::as_slice)
         .iter()
@@ -302,6 +310,32 @@ fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).map_err(|error| io_fault(path, &error))
 }
 
+fn field<'a>(metadata: &'a Map<String, Value>, name: &str) -> Result<&'a str> {
+    let value = metadata.get(name).and_then(Value::as_str);
+    value.ok_or_else(|| Fault::internal(format!("its metadata has no {name}")))
+}
+
+/// The part of a definition that says what CloudFormation gets.
+fn stack_body(
+    problem_id: String,
+    template: &Path,
+    metadata: &Map<String, Value>,
+) -> Result<Map<String, Value>> {
+    let template = read(template)?;
+    if template.len() > TEMPLATE_BYTES {
+        fail!("its template is larger than {TEMPLATE_BYTES} bytes");
+    }
+    let parameters = metadata.get("cfnParameters");
+    let parameters = parameters.filter(|value| !value.is_null()).cloned();
+    Ok(tenkacloud_core::object!({
+        "kind": "cloudformation",
+        "problemId": problem_id,
+        "templateBody": template,
+        "cfnParameters": parameters.unwrap_or_else(|| Value::Object(Map::new())),
+        "name": field(metadata, "name")?,
+    }))
+}
+
 fn stack_problem(
     problem_id: &str,
     directory: &Path,
@@ -309,46 +343,8 @@ fn stack_problem(
     features: &Features,
 ) -> Result<Problem> {
     let metadata = read_metadata(directory)?;
-    let field = |name: &str| {
-        let value = metadata.get(name).and_then(Value::as_str);
-        value.ok_or_else(|| Fault::internal(format!("{problem_id}'s metadata has no {name}.")))
-    };
-    let list = |name: &str| {
-        let value = metadata.get(name).filter(|value| !value.is_null());
-        value.cloned().unwrap_or_else(|| Value::Array(Vec::new()))
-    };
-    let parameters = metadata
-        .get("cfnParameters")
-        .filter(|value| !value.is_null());
-    let template = read(&directory.join(field("cfnTemplate")?))?;
-    if template.len() > TEMPLATE_BYTES {
-        fail!("its template is larger than {TEMPLATE_BYTES} bytes");
-    }
-    let mut definition = tenkacloud_core::object!({
-        "kind": "cloudformation",
-        "source": source.revision,
-        "problemId": problem_id,
-        "templateBody": template,
-        "cfnParameters": parameters.cloned().unwrap_or_else(|| Value::Object(Map::new())),
-        "name": field("name")?,
-    });
-    let authors = project_problem_authors(metadata.get("authors"));
-    insert_some(&mut definition, "authors", authors);
-    definition.insert("instructions".into(), field("instructions")?.into());
-    // Picked, not filtered: the author-only description never reaches participants.
-    let mut translated = Map::new();
-    if let Some(english) = english(&metadata) {
-        insert_some(&mut translated, "name", text(english.get("name")));
-        let instructions = text(english.get("instructions"));
-        insert_some(&mut translated, "instructions", instructions);
-        insert_some(&mut translated, "writeup", text(english.get("writeup")));
-    }
-    if !translated.is_empty() {
-        definition.insert("english".into(), Value::Object(translated));
-    }
-    insert_some(&mut definition, "writeup", text(metadata.get("writeup")));
-    definition.insert("disruptions".into(), list("disruptions"));
-    definition.insert("phases".into(), list("phases"));
+    let template = directory.join(field(&metadata, "cfnTemplate")?);
+    let mut definition = stack_body(problem_id.to_owned(), &template, &metadata)?;
     // On AWS itself participants open the page at its own address.
     let reviewed = REVIEWED.iter().filter(|_| !features.amazon);
     let page = reviewed
@@ -358,16 +354,141 @@ fn stack_problem(
     if problem_id == "hello-world" {
         definition.insert("scoreFloor".into(), 0.into());
     }
+    describe(&mut definition, &metadata, source)?;
     add_scoring(&mut definition, problem_id, &metadata)?;
+    problem(
+        problem_id,
+        directory,
+        &metadata,
+        Runtime::Cloudformation,
+        definition,
+    )
+}
+
+/// A problem that runs in clouds other than AWS, or in several at once.
+fn clouds_problem(
+    problem_id: &str,
+    directory: &Path,
+    source: &Snapshot,
+    places: &[RuntimeTarget],
+) -> Result<Problem> {
+    let metadata = read_metadata(directory)?;
+    let mut definition = tenkacloud_core::object!({
+        "kind": "cloud",
+        "problemId": problem_id,
+        "name": field(&metadata, "name")?,
+    });
+    describe(&mut definition, &metadata, source)?;
+    add_scoring(&mut definition, problem_id, &metadata)?;
+    let scoring = definition.get("scoring").cloned().unwrap_or_default();
+    let composite = places.len() > 1;
+    match scoring["kind"].as_str() {
+        Some("composite-probe") if composite => {}
+        Some(kind @ ("composite-probe" | "attack-detection")) => {
+            fail!("its scoring ({kind}) does not fit the place that it runs in")
+        }
+        Some(kind) if composite => {
+            fail!("its scoring ({kind}) names no target of a composite problem")
+        }
+        _ => {}
+    }
+    let probed = scoring["targets"].as_array().into_iter().flatten();
+    for probed in probed {
+        let id = probed["targetId"].as_str();
+        if !places.iter().any(|place| place.id.as_deref() == id) {
+            fail!(
+                "its scoring names an unknown target: {}",
+                probed["targetId"]
+            );
+        }
+    }
+    // Whoever sees the outputs of a target never sees an answer among them.
+    let flags = scoring["flags"].as_array().into_iter().flatten();
+    let answers = flags.map(|flag| &flag["flagOutputKey"]);
+    let answers = answers.chain(definition.get("flagOutputKey"));
+    let answers: Vec<&str> = answers.filter_map(Value::as_str).collect();
+    let targets = places.iter().map(|place| {
+        let id = place.id.clone().unwrap_or_else(|| place.provider.clone());
+        let body = if place.provider == AMAZON {
+            let template = directory.join(&place.entry);
+            let own = format!("{problem_id}-{id}");
+            let mut stack = stack_body(own, &template, &metadata)?;
+            stack.insert("instructions".into(), "".into());
+            stack.insert("scoring".into(), scoring.clone());
+            Value::Object(stack)
+        } else {
+            targets::body(place, directory)?
+        };
+        Ok(Target {
+            id,
+            provider: place.provider.clone(),
+            engine: place.engine.clone(),
+            depends_on: place.depends_on.clone(),
+            inputs: place.inputs.clone(),
+            sensitive: place
+                .sensitive
+                .iter()
+                .cloned()
+                .chain(answers.iter().map(|&name| name.to_owned()))
+                .collect(),
+            body,
+        })
+    });
+    let targets = targets.collect::<Result<Vec<Target>>>()?;
+    definition.insert("targets".into(), serde_json::to_value(targets)?);
+    problem(problem_id, directory, &metadata, Runtime::Cloud, definition)
+}
+
+/// What participants and organizers read of a problem, wherever it runs.
+fn describe(
+    definition: &mut Map<String, Value>,
+    metadata: &Map<String, Value>,
+    source: &Snapshot,
+) -> Result<()> {
+    let list = |name: &str| {
+        let value = metadata.get(name).filter(|value| !value.is_null());
+        value.cloned().unwrap_or_else(|| Value::Array(Vec::new()))
+    };
+    definition.insert("source".into(), serde_json::to_value(&source.revision)?);
+    let authors = project_problem_authors(metadata.get("authors"));
+    insert_some(definition, "authors", authors);
+    definition.insert(
+        "instructions".into(),
+        field(metadata, "instructions")?.into(),
+    );
+    // Picked, not filtered: the author-only description never reaches participants.
+    let mut translated = Map::new();
+    if let Some(english) = english(metadata) {
+        insert_some(&mut translated, "name", text(english.get("name")));
+        let instructions = text(english.get("instructions"));
+        insert_some(&mut translated, "instructions", instructions);
+        insert_some(&mut translated, "writeup", text(english.get("writeup")));
+    }
+    if !translated.is_empty() {
+        definition.insert("english".into(), Value::Object(translated));
+    }
+    insert_some(definition, "writeup", text(metadata.get("writeup")));
+    definition.insert("disruptions".into(), list("disruptions"));
+    definition.insert("phases".into(), list("phases"));
+    Ok(())
+}
+
+fn problem(
+    problem_id: &str,
+    directory: &Path,
+    metadata: &Map<String, Value>,
+    runtime: Runtime,
+    definition: Map<String, Value>,
+) -> Result<Problem> {
     let definition = Value::Object(definition).to_string();
     Ok(Problem {
         problem_id: problem_id.to_owned(),
-        name: field("name")?.to_owned(),
-        public_catalog: Some(public_catalog_entry(&metadata, directory)?),
-        skill_catalog: skill_catalog(&metadata, &definition)?,
-        organizer_content: organizer_problem_content(&metadata),
+        name: field(metadata, "name")?.to_owned(),
+        public_catalog: Some(public_catalog_entry(metadata, directory)?),
+        skill_catalog: skill_catalog(metadata, &definition)?,
+        organizer_content: organizer_problem_content(metadata),
         organizer_metadata: None,
-        runtime: Some(Runtime::Cloudformation),
+        runtime: Some(runtime),
         definition: definition.into(),
         extra: Map::new(),
     })
@@ -377,43 +498,73 @@ fn stack_problem(
 #[derive(Default)]
 pub struct StackOffer {
     pub problems: Vec<Problem>,
-    /// CloudFormation problems it cannot run, and why.
+    /// Problems for a cloud that it cannot run, and why.
     pub left_out: Vec<(String, String)>,
 }
 
-/// Why this host cannot run a CloudFormation problem that a catalog has for AWS. `None` stands
-/// for problems of other runtimes.
-fn runs_on_amazon(problem_id: &str, metadata: &Map<String, Value>) -> Option<Result<()>> {
+/// Where a problem of a catalog runs that needs a cloud.
+enum Place {
+    Stack,
+    Clouds(Vec<RuntimeTarget>),
+}
+
+/// Where this host can run a problem, or why it cannot. `None` stands for problems that need no
+/// cloud.
+fn place(
+    problem_id: &str,
+    metadata: &Map<String, Value>,
+    features: &Features,
+) -> Option<Result<Place>> {
     let runtime = metadata.get("runtime").unwrap_or(&Value::Null);
-    if runtime["kind"] == "composite" {
-        let targets = runtime["targets"].as_array().into_iter().flatten();
-        let providers = targets.filter_map(|target| target["provider"].as_str());
-        let others: Vec<&str> = providers.filter(|provider| *provider != "aws").collect();
-        return Some(Err(Fault::internal(format!(
-            "it also deploys to clouds that this host does not operate: {}",
-            others.join(", ")
-        ))));
-    }
     let provider = runtime["provider"].as_str();
+    let composite = runtime["kind"] == "composite";
     let stack = metadata.get("cfnTemplate").is_some_and(Value::is_string);
+    let amazon = !composite && matches!(provider, None | Some(AMAZON));
+    let other = composite || matches!(provider, Some("gcp" | "azure" | "sakura"));
     // A coordination Battle keeps no stack of its own.
-    if !stack || !matches!(provider, None | Some("aws")) || is_reviewed_battle(problem_id) {
+    if !(other || (amazon && stack && features.amazon)) || is_reviewed_battle(problem_id) {
         return None;
     }
     let checked = || {
         if metadata.get("id").and_then(Value::as_str) != Some(problem_id) {
             fail!("its id is not the name of its directory");
         }
-        if metadata.contains_key("interTeamCoordination") && !shares_a_plugin(problem_id) {
-            fail!("the part that its teams share runs code of its own, which nobody reviewed");
+        if amazon {
+            if metadata.contains_key("interTeamCoordination") && !shares_a_plugin(problem_id) {
+                fail!("the part that its teams share runs code of its own, which nobody reviewed");
+            }
+            return Ok(Place::Stack);
         }
-        Ok(())
+        let targets = runtime_targets(metadata).map_err(Fault::internal)?;
+        let mut others: Vec<&str> = targets.iter().map(|each| &*each.provider).collect();
+        others.retain(|provider| *provider != AMAZON);
+        if !features.other_clouds && !others.is_empty() {
+            fail!(
+                "it also deploys to clouds that this host does not operate: {}",
+                others.join(", ")
+            );
+        }
+        // Google Cloud, too, trusts the operator's AWS identity.
+        let needs_amazon = |each: &RuntimeTarget| matches!(&*each.provider, AMAZON | "gcp");
+        if !features.amazon && targets.iter().any(needs_amazon) {
+            fail!("it needs the operator's AWS account");
+        }
+        let mut disruptions = ["disruptions", "interTeamCoordination"].iter();
+        let declared = |name: &&&str| match metadata.get(**name) {
+            None | Some(Value::Null) => false,
+            Some(Value::Array(list)) => !list.is_empty(),
+            Some(_) => true,
+        };
+        if let Some(name) = disruptions.find(declared) {
+            fail!("it declares {name}, which only a problem in one AWS stack can have");
+        }
+        Ok(Place::Clouds(targets))
     };
     Some(checked())
 }
 
-/// The CloudFormation problems of the selected catalogs: on AWS all of them, on a Simulator
-/// those that were rehearsed on it.
+/// The problems of the selected catalogs that need a cloud: on AWS all of them, on a Simulator
+/// those that were rehearsed on it, and in other clouds those of a host that operates them.
 pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackOffer> {
     let mut offer = StackOffer::default();
     for source in snapshots {
@@ -426,7 +577,7 @@ pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackO
                 reviewed.insert(entry.problem_id);
             }
         }
-        if !features.amazon {
+        if !features.amazon && !features.other_clouds {
             continue;
         }
         for directory in problem_directories(&source.problem_root)? {
@@ -437,10 +588,14 @@ pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackO
             if !directory.join("metadata.json").exists() {
                 continue;
             }
-            let Some(runs) = runs_on_amazon(problem_id, &read_metadata(&directory)?) else {
+            let Some(place) = place(problem_id, &read_metadata(&directory)?, features) else {
                 continue;
             };
-            match runs.and_then(|()| stack_problem(problem_id, &directory, source, features)) {
+            let problem = place.and_then(|place| match place {
+                Place::Stack => stack_problem(problem_id, &directory, source, features),
+                Place::Clouds(targets) => clouds_problem(problem_id, &directory, source, &targets),
+            });
+            match problem {
                 Ok(problem) => offer.problems.push(problem),
                 Err(reason) => offer.left_out.push((problem_id.into(), reason.to_string())),
             }
