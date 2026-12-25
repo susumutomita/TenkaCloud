@@ -1,4 +1,5 @@
 import Alert from "@cloudscape-design/components/alert";
+
 /**
  * Issue #1318: Event Detail 画面を 7 workflow tabs に再編する構造。
  *
@@ -15,6 +16,7 @@ import Alert from "@cloudscape-design/components/alert";
  * Tab id は URL fragment (`#tab=schedule` 等) で deep-link 可能。
  */
 
+import { BattleRestartPanel } from "../../components/event-detail/BattleRestartPanel";
 import { EventDivisionsPanel } from "../../components/event-detail/EventDivisionsPanel";
 import { EventInvitationsPanel } from "../../components/event-detail/EventInvitationsPanel";
 import { EventNotificationsPanel } from "../../components/event-detail/EventNotificationsPanel";
@@ -126,6 +128,7 @@ export function ProblemsTab({
   canMutateTenant,
   config,
   detail,
+  manualRefresh,
   t,
 }: EventTabContentProps) {
   return (
@@ -134,6 +137,13 @@ export function ProblemsTab({
         detail={detail}
         localHost={isLocalHost(config)}
         nativeProblemIds={config.nativeProblemIds}
+        t={t}
+      />
+      <BattleRestartPanel
+        apiClient={apiClient}
+        canMutateTenant={canMutateTenant}
+        detail={detail}
+        onRestarted={manualRefresh}
         t={t}
       />
       {isLocalHost(config) && (

@@ -443,6 +443,25 @@ export async function endEvent(api: ApiClient, eventId: string): Promise<EndEven
   return api.post<EndEventResult>(`events/${encodeURIComponent(eventId)}/end`, {});
 }
 
+export interface RestartBattleResult {
+  eventId: string;
+  problemId: string;
+  runId: string;
+  previousRunId: string;
+}
+
+/** Starts the event's Battle over. Points of the match that ends are taken back. */
+export async function restartBattle(
+  api: ApiClient,
+  eventId: string,
+  problemId: string,
+): Promise<RestartBattleResult> {
+  return api.post<RestartBattleResult>(
+    `events/${encodeURIComponent(eventId)}/problems/${encodeURIComponent(problemId)}/coordination/reset`,
+    {},
+  );
+}
+
 export interface ArchiveEventResult {
   archivedAt: string;
 }

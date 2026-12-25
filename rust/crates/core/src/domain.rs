@@ -421,6 +421,9 @@ impl HostingDomain {
                 self.store
                     .transaction(|| answered(self.lock_scoring(event, locked)?))
             }
+            ("POST", ["problems", problem_id, "coordination", "reset"]) => {
+                answered(self.restart_match(event, problem_id)?)
+            }
             ("POST", ["archive"]) => self
                 .store
                 .transaction(|| answered(self.archive_event(event)?)),

@@ -292,6 +292,14 @@ impl Round {
             self.entries.push((source, points));
         }
     }
+    /// Takes points off what the services earned, whether they answered or not.
+    pub fn deduct(&mut self, points: f64) {
+        let mut entries = self.entries.iter_mut();
+        match entries.find(|(source, _)| *source == "uptime") {
+            Some((_, earned)) => *earned -= points,
+            None => self.earn("uptime", -points),
+        }
+    }
 }
 
 impl Field<'_> {

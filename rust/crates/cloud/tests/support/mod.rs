@@ -101,6 +101,21 @@ static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
             fs::copy(from, directory.join(name)).unwrap();
         }
     }
+    // The Battle also declares disruptions that take points.
+    let battle = root.join("battles/hello-world-battle/metadata.json");
+    let mut declared: Value = serde_json::from_slice(&fs::read(&battle).unwrap()).unwrap();
+    let disruptions = declared["disruptions"].as_array_mut().unwrap();
+    let penalty = |points| json!({ "kind": "penalty", "points": points, "durationSeconds": 150 });
+    let mut costly = disruptions[0].clone();
+    costly["id"] = json!("costly-outage");
+    costly["effect"] = penalty(7);
+    disruptions.push(costly);
+    disruptions.push(json!({
+        "id": "fine", "name": "減点", "eventDetailType": "FineFired",
+        "description": "得点だけを減らします。", "effect": penalty(30),
+        "triggers": [{ "kind": "after-deploy", "afterMinutes": 90 }],
+    }));
+    fs::write(&battle, declared.to_string()).unwrap();
     let router = "battles/microservice-migration-battle/coordination/router.ts";
     fs::create_dir_all(root.join(router).parent().unwrap()).unwrap();
     fs::copy(source.join(format!("{router}.fixture")), root.join(router)).unwrap();

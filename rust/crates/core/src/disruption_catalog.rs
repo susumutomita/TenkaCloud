@@ -12,6 +12,7 @@ use crate::error::{Result, refuse_as};
 use crate::js::{Num, sha256_hex};
 use crate::model::{Job, JobStatus, Problem, Team, authority_unavailable, checked_authority};
 use crate::pinned::Definition;
+use crate::scoring::uptime_definition;
 use crate::{bail, fail};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -83,6 +84,17 @@ pub struct Action {
     pub revert: Revert,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Effect {
+    /// Every minute that is scored in this time earns less.
+    Penalty { points: Num, duration_seconds: Num },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Recurrence {
@@ -110,9 +122,9 @@ pub struct Disruption {
     pub triggers: Option<Vec<Trigger>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<Action>,
-    /// A scoring-level effect, which local hosting does not apply.
+    /// What it does to the scores, with a command or instead of one.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub effect: Option<Value>,
+    pub effect: Option<Effect>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recurrence: Option<Recurrence>,
 }
@@ -162,17 +174,14 @@ fn action(value: Option<&Value>) -> Option<Action> {
     })
 }
 
-fn effect(value: Option<&Value>) -> Option<Value> {
+fn effect(value: Option<&Value>) -> Option<Effect> {
     let value = value?.as_object()?;
     let points = num(value.get("points")).filter(|points| points.0 > 0.0)?;
-    let duration = num(value.get("durationSeconds"))
+    let duration_seconds = num(value.get("durationSeconds"))
         .filter(|seconds| seconds.0 > 0.0 && seconds.0 <= 3600.0)?;
-    (value.get("kind").and_then(Value::as_str) == Some("penalty")).then(|| {
-        Value::Object(crate::object!({
-            "kind": "penalty",
-            "points": points,
-            "durationSeconds": duration,
-        }))
+    (value.get("kind").and_then(Value::as_str) == Some("penalty")).then_some(Effect::Penalty {
+        points,
+        duration_seconds,
     })
 }
 
@@ -272,18 +281,26 @@ pub fn current_phase(phases: &[Phase], elapsed_min: f64) -> Option<&Phase> {
         .rfind(|phase| phase.after_minutes.0 <= elapsed_min)
 }
 
-/// Why local hosting cannot run this declaration, if it cannot.
-pub fn unsupported_disruption(disruption: &Disruption) -> Option<&'static str> {
-    let Some(action) = &disruption.action else {
-        return Some("no_action");
-    };
-    if action.kind != "ssm-run-command" {
-        return Some("unsupported_action");
+/// Why this host cannot run this declaration of the problem, if it cannot.
+pub fn unsupported_disruption(
+    problem: &Problem,
+    disruption: &Disruption,
+) -> Result<Option<&'static str>> {
+    let Disruption { action, effect, .. } = disruption;
+    if action.is_none() && effect.is_none() {
+        return Ok(Some("no_action"));
     }
-    if disruption.effect.is_some() {
-        return Some("unsupported_scoring_effect");
+    let commands = |action: &&Action| action.kind != "ssm-run-command";
+    if action.as_ref().filter(commands).is_some() {
+        return Ok(Some("unsupported_action"));
     }
-    (action.revert.after_seconds.0 > 3600.0).then_some("unsupported_revert_interval")
+    // Only a problem that is scored every minute has something to take points off.
+    if effect.is_some() && uptime_definition(&problem.definition)?.is_none() {
+        return Ok(Some("unsupported_scoring_effect"));
+    }
+    let late = |action: &&Action| action.revert.after_seconds.0 > 3600.0;
+    let late = action.as_ref().filter(late);
+    Ok(late.map(|_| "unsupported_revert_interval"))
 }
 
 pub fn disruption_parameters(
@@ -426,16 +443,10 @@ pub fn pin_disruption(
     team: &Team,
     job: &Job,
 ) -> Result<DisruptionTarget> {
-    let supported = unsupported_disruption(declaration)
-        .map_or(Ok(()), Err)
-        .and(declaration.action.as_ref().ok_or("no_action"));
-    let action = supported.map_err(|kind| {
-        refuse_as(
-            422,
-            "This declaration cannot inject a recoverable host disruption.",
-            kind,
-        )
-    })?;
+    if let Some(kind) = unsupported_disruption(problem, declaration)? {
+        let message = "This declaration cannot inject a recoverable host disruption.";
+        return Err(refuse_as(422, message, kind));
+    }
     let raw = job.unit.as_deref().unwrap_or("null");
     let Ok(raw) = serde_json::from_str::<Value>(raw) else {
         bail!(409, "invalid_target" => "The retained deployment is invalid.");
@@ -484,8 +495,14 @@ pub fn pin_disruption(
     let Some(stack_id) = stack_id else {
         bail!(409, "invalid_target" => "The cloud environment does not match the team's account.");
     };
-    let (inject, revert) = dispatches(action, parameters, &unit)?;
-    let mut ids: Vec<&str> = inject.target.split(',').map(crate::js::trim).collect();
+    let (inject, revert) = match &declaration.action {
+        Some(action) => dispatches(action, parameters, &unit)?,
+        None => Default::default(),
+    };
+    let mut ids: Vec<&str> = Vec::new();
+    if declaration.action.is_some() {
+        ids.extend(inject.target.split(',').map(crate::js::trim));
+    }
     if ids.len() > 50 || !ids.iter().all(|id| instance_id(id)) {
         bail!(422, "invalid_target" => "The declared output must name concrete EC2 instance IDs.");
     }
@@ -509,7 +526,10 @@ pub fn pin_disruption(
         resources,
         inject,
         revert,
-        after_seconds: action.revert.after_seconds,
+        after_seconds: declaration
+            .action
+            .as_ref()
+            .map_or(Num(0.0), |action| action.revert.after_seconds),
     })
 }
 

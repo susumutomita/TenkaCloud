@@ -100,6 +100,7 @@
 | 減点、ヒント、複数フラグ | `penalties_hints_and_awards_add_up_and_a_solved_problem_is_settled`、`a_step_is_worth_what_it_declares_and_opens_only_its_own_explanation` | 維持 | 未 |
 | 定期採点 | `a_registered_server_scores_every_minute_through_its_own_guest`、`every_minute_is_scored_once_while_processes_take_turns` | 維持 | 未 |
 | Battle | `a_battle_keeps_every_move_and_every_tick_that_anybody_saw`、`a_changed_bundle_is_refused` | 維持。新しい大会では Rust 側のバンドラーを使う | 未 |
+| `coordination/reset` による Battle のやり直し | `a_battle_starts_over_and_keeps_the_match_that_ended`、`a_battle_can_start_over_before_play_and_while_scoring_is_locked`、`a_battle_that_starts_over_is_the_same_new_match_for_every_process` | 維持。管理画面にも操作を加えた | 未 |
 | 部門ごとの順位と復旧の判定 | `every_division_has_a_ranking_of_its_own`、`an_outage_a_short_recovery_and_a_gap_are_no_recovery` | 維持 | 未 |
 | 途中で状態が変わった提出 | `an_environment_that_went_away_during_a_check_awards_nothing` | 維持 | 未 |
 | 提出式と自己申告の問題 | `an_answer_counts_once_and_a_report_is_marked_as_the_teams_own` | 維持 | 未 |
@@ -118,6 +119,7 @@
 | 現行の契約 | 確認 | 区分 | 承認者 |
 | --- | --- | --- | --- |
 | 宣言済みの演習だけを対象に実行する | `a_disruption_may_only_run_commands_on_its_own_server`、`a_disruption_runs_and_reverts_with_the_command_role_only` | 維持 | 未 |
+| 得点の `effect`(障害による減点) | `a_disruption_can_take_points_off_every_minute_for_a_while` | 維持 | 未 |
 | `lambda-invoke` と `cfn-stack-update` | なし | 対象外・要承認。実行前に理由を示して拒否する | 未 |
 
 ### 運用と連携
@@ -315,6 +317,7 @@ make tenkacloud-acceptance ARGS="--load 1800"
 9. `microservice-migration-battle` は、1 つの大会に 1 つまでの Battle として数える。
 10. 開催者のセッションの最終利用時刻は、1 分に 1 回だけ更新する。
 11. 実在しない時刻や 2 回ある時刻(夏時間)は、入力画面で選び直しを求める。
+12. 障害の減点は、障害を実際に送った時点から数える。送信を拒否された障害では減点しない。
 
 ### 共有サービスだけの扱い
 
@@ -344,13 +347,14 @@ make tenkacloud-acceptance ARGS="--load 1800"
 | --- | --- | --- |
 | `/deployments` の一覧、再試行、スタックの進捗 | 大会の詳細が同じ内容を返す | `/events/:id` とその操作 |
 | `/problems/:id/deploy` と `/problems/:id/deployments` | 大会に属さない展開をしない | 1 チームの大会を作る |
-| `/events/:id/problems/:pid/coordination/reset` | 進行中の Battle の状態を消す操作で、履歴が残らない | 新しい大会を作る |
 | `/portal/me/cast-event`、`/portal/me/event-inbox` | 使う画面がない | なし |
 | `/admin/capacity` | DynamoDB の容量の設定。Turso にはない | なし |
 | `/admin/users`、`/admin/tenant-saml-config` | Cognito の利用者と SAML の設定 | 組織のメンバーと OIDC |
 | `/admin/team-cloud-credentials` | 複合問題と他のクラウドの接続 | なし。旧 AWS 開催を使う |
 | `.well-known/oauth-protected-resource/mcp` | Cognito による MCP の認可 | チームの鍵 |
-| 採点の `attack-detection`、得点の `effect`、演習の `lambda-invoke` と `cfn-stack-update` | 使う問題がカタログにない | なし。問題に理由を表示する |
+| 採点の `attack-detection` | 旧 AWS 開催でも得点が入らない。数えるスタックの出力を、展開の後に読み直していないため | `uptime-flat` の `attackProbes`。問題に理由を表示する |
+| 演習の `lambda-invoke` | 非同期の呼び出しで、完了も復旧も確かめられない。使う問題がカタログにない | `ssm-run-command`。問題に理由を表示する |
+| 演習の `cfn-stack-update` | 変えるパラメーターだけを渡すため、ほかのパラメーターがデフォルト値に戻る。使う問題がカタログにない | `ssm-run-command`。問題に理由を表示する |
 
 ## 切替と切戻し
 

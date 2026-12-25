@@ -24,6 +24,13 @@ const FLUSH_INTERVAL_MS: i64 = 5_000;
 /// On a shared service every tick is written, and reads advance the clock at most this often.
 const SHARED_TICK_MS: i64 = 2_000;
 
+/// How many matches of a Battle are kept, with the current one.
+const KEPT_RUNS: usize = 3;
+/// What the match is called that began with the event.
+const FIRST_RUN: &str = "default";
+/// What a move is told that was meant for a match that ended.
+const RUN_CHANGED: &str = "coordination_run_changed";
+
 /// Explicit review boundary: adding metadata alone never makes a problem's code executable.
 /// The number is how many teams the Battle requires.
 pub const REVIEWED_BATTLES: [(&str, Option<usize>); 6] = [
@@ -425,6 +432,80 @@ impl HostingDomain {
         Ok(())
     }
 
+    /// Starts the Battle over at the current moment of the event. The match that ends is kept beside
+    /// the new one, and what the teams earned in it is taken back.
+    pub(crate) fn restart_match(&self, event: &HostedEvent, problem_id: &str) -> Result<Value> {
+        let refused = |status, reason: &str| Err(refuse_as(status, reason, reason));
+        use EventStatus::{Archived, Ended, Teardown};
+        let over = matches!(event.status, Ended | Teardown | Archived);
+        if over || event.ends().is_some_and(|ends| ends <= self.now()) {
+            return refused(409, "event_ended");
+        }
+        let jobs = self.store.event_jobs(&event.event_id)?;
+        let deployed = jobs
+            .iter()
+            .any(|job| job.problem_id == problem_id && job.status == JobStatus::Complete);
+        let problem = battle(event).filter(|each| deployed && each.problem_id == problem_id);
+        let Some(problem) = problem else {
+            return refused(404, "not_found");
+        };
+        self.tick_match(event, true)?;
+        let ended = serde_json::to_string(&self.load_match(event, problem)?)?;
+        let created = LocalMatch {
+            scores: self.earned(event, problem)?,
+            ..self.create_match(event, problem)?
+        };
+        let result = transition(
+            &*self.plugin(problem)?,
+            &created,
+            &self.roster(event)?,
+            &self.match_clock(event),
+            None,
+        )?;
+        let mut name = [0_u8; 16];
+        self.platform.random(&mut name);
+        let run = format!("r{}", crate::js::hex(&name));
+        let earlier = event.coordination_runs.first();
+        let previous = earlier.map_or(FIRST_RUN, String::as_str);
+        let mut runs = vec![run.clone(), previous.to_owned()];
+        runs.extend(event.coordination_runs.iter().skip(1).cloned());
+        let retired = runs.split_off(runs.len().min(KEPT_RUNS));
+        let mut next = HostedEvent {
+            coordination_runs: runs,
+            ..event.clone()
+        };
+        // An ended match has a row of its own; no problem is called like that.
+        let row = |run: &str| format!("{problem_id}#{run}");
+        self.save_match(event, problem, &result, true, || {
+            for run in &retired {
+                self.store.delete_coordination(&event.event_id, &row(run))?;
+            }
+            self.store
+                .put_coordination(&event.event_id, &row(previous), &ended)?;
+            self.save_event(&mut next)
+        })?;
+        Ok(json!({
+            "eventId": event.event_id,
+            "problemId": problem_id,
+            "runId": run,
+            "previousRunId": previous,
+        }))
+    }
+
+    /// What the ledger holds of the current match for every team.
+    fn earned(&self, event: &HostedEvent, problem: &Problem) -> Result<Map<String, Value>> {
+        let teams = self.store.teams(&event.event_id)?.into_iter();
+        let earned = teams.map(|team| {
+            let entries = team.score_events.iter();
+            let entries = entries.filter(|entry| {
+                entry.source == "coordination" && entry.problem_id == problem.problem_id
+            });
+            let points: f64 = entries.map(|entry| entry.points.0).sum();
+            (team.team_id, Num(points).into())
+        });
+        Ok(earned.collect())
+    }
+
     /// Adds the lock that is ending to the time excluded from the shared Battle clock.
     pub(crate) fn account_unlock(&self, event: &mut HostedEvent, locked: bool) {
         if battle(event).is_none() || locked || !event.scoring_locked {
@@ -568,9 +649,14 @@ impl HostingDomain {
         } else if matches!(playing, Gate::NotStarted { .. }) {
             bail!(409, "The event has not started.");
         }
-        // A local run is this authenticated team's deployment. Old portal requests are refused
+        // The first run is this authenticated team's deployment. Old portal requests are refused
         // before receipt lookup or any tick; the supplied ID never selects another match.
-        let stale = || refuse_as(409, "This Battle run is no longer current.", "stale_run");
+        let current = event.coordination_runs.first().unwrap_or(&job.job_id);
+        let stale = || match event.coordination_runs.is_empty() {
+            true => refuse_as(409, "This Battle run is no longer current.", "stale_run"),
+            // The portal reads the new run when it is told this.
+            false => refuse_as(409, RUN_CHANGED, RUN_CHANGED),
+        };
         let operation = if moves {
             let body = object(request.body.as_ref())?;
             if body.contains_key("teamId") || body.contains_key("eventId") {
@@ -578,18 +664,14 @@ impl HostingDomain {
             }
             if body
                 .get("runId")
-                .is_some_and(|run| run.as_str() != Some(&job.job_id))
+                .is_some_and(|run| run.as_str() != Some(current))
             {
                 return Err(stale());
             }
             object(body.get("op"))?;
             Some(body.clone())
         } else {
-            if request
-                .query
-                .get("runId")
-                .is_some_and(|run| run != job.job_id)
-            {
+            if request.query.get("runId").is_some_and(|run| run != current) {
                 return Err(stale());
             }
             None

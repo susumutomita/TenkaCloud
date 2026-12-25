@@ -411,9 +411,10 @@ impl HostingDomain {
             probe: &*snapshot.probe,
         };
         // Until its services are registered, a team neither earns nor loses.
-        let Some(round) = field.round().await? else {
+        let Some(mut round) = field.round().await? else {
             return Ok(());
         };
+        round.deduct(self.disruption_penalty(job)?);
         let now = iso(self.now());
         let mut state = remembered(&round, &known, &now);
         state.generation = Some(snapshot.generation.clone());

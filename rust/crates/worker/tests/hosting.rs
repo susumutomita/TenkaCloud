@@ -442,6 +442,51 @@ fn a_battle_keeps_every_move_and_every_tick_that_anybody_saw() {
 }
 
 #[test]
+fn a_battle_that_starts_over_is_the_same_new_match_for_every_process() {
+    hosting(async |service| {
+        let (first, second) = (
+            service.process("acme").await?,
+            service.process("acme").await?,
+        );
+        let game = Game::create(&first, DUEL).await?;
+        game.ask(&first, "POST", "/deploy", Value::Null).await?;
+        first.attend(service.clock.now() + 60_000).await?;
+        game.begin(&first).await?;
+        service.later(10_000).await;
+        let act = async |process: &Organization, run: Option<&Value>| {
+            let mut body = json!({ "op": { "n": 1 } });
+            if let Some(run) = run {
+                body["runId"] = run.clone();
+            }
+            let path = "/portal/me/coordination/op";
+            process
+                .participant(game.portal(0, "POST", path, Some(body)))
+                .await
+        };
+        let ended = act(&first, None).await?.body["projection"].clone();
+        let over = format!("/problems/{DUEL}/coordination/reset");
+        let started = game.ask(&second, "POST", &over, Value::Null).await?.body;
+        assert_eq!(started["previousRunId"], "default");
+        let current = &started["runId"];
+        for process in [&first, &second] {
+            let view = game.portal(0, "GET", "/portal/me", None);
+            let view = process.participant(view).await?.body;
+            assert_eq!(view["problems"][0]["coordinationRunId"], *current);
+            let old = act(process, Some(&json!("default"))).await;
+            assert_eq!(refusal(old).0, (409, "coordination_run_changed".into()));
+        }
+        let moved = act(&first, Some(current)).await?.body["projection"].clone();
+        assert_ne!(moved["secret"], ended["secret"]);
+        assert_eq!(moved["moves"].as_array().map(Vec::len), Some(1));
+        let score = second
+            .run(|host| async { Ok(host.store.team(&game.teams[0].0)?.score.0) })
+            .await?;
+        assert_eq!(score, 1.0);
+        Ok(())
+    });
+}
+
+#[test]
 fn every_minute_is_scored_once_while_processes_take_turns() {
     hosting_with(true, async |service| {
         let (first, second) = (

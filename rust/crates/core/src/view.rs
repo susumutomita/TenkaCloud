@@ -4,6 +4,7 @@
 use serde_json::{Map, Value, json};
 use url::Url;
 
+use crate::coordination::battle;
 use crate::divisions::{ParticipantIdentity, split_by_division};
 use crate::domain::HostingDomain;
 use crate::error::{Result, refuse};
@@ -298,6 +299,9 @@ impl HostingDomain {
         let job = screen.context.job(problem_id);
         problem.insert("provider".into(), runtime.provider().into());
         insert_some(&mut problem, "jobId", job.map(|job| job.job_id.clone()));
+        let run = event.coordination_runs.first();
+        let run = run.filter(|_| battle(event).is_some_and(|each| each.problem_id == problem_id));
+        insert_some(&mut problem, "coordinationRunId", run.cloned());
         set_or_remove(
             &mut problem,
             "eventStartsAt",

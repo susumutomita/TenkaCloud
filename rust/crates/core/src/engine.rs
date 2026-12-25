@@ -200,7 +200,7 @@ pub trait Probe {
     async fn probe(&self, url: &str, options: ProbeOptions) -> ProbeResult;
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DisruptionDispatch {
     /// `ssm-run-command`, `lambda-invoke` or `cfn-stack-update`.
@@ -226,6 +226,7 @@ pub struct DisruptionTarget {
     pub account_id: String,
     pub region: String,
     pub role_arn: String,
+    /// None where the disruption only takes points and sends no command.
     pub resources: Vec<String>,
     pub inject: DisruptionDispatch,
     pub revert: DisruptionDispatch,

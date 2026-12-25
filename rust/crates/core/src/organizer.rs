@@ -729,6 +729,7 @@ impl HostingDomain {
             scoring_locked: false,
             scoring_locked_at: None,
             coordination_paused_ms: None,
+            coordination_runs: Vec::new(),
             scoreboard_freeze_minutes: 0,
             problems,
             progression_gate: None,

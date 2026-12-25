@@ -13,16 +13,16 @@ use crate::api::{ApiRequest, ApiResponse, Query};
 use crate::cloud::StackUnit;
 use crate::db::{SqlValue, text};
 use crate::disruption_catalog::{
-    Disruption, Phase, Trigger, current_phase, declared_disruptions, disruption_parameters,
-    pin_disruption, unsupported_disruption,
+    Effect, Trigger, current_phase, declared_disruptions, disruption_parameters, pin_disruption,
+    unsupported_disruption,
 };
 use crate::domain::HostingDomain;
 use crate::engine::{
     AssertCurrent, Discovery, DisruptionAdapter, DisruptionTarget, Observation, Submission,
 };
 use crate::error::{Fault, Result, refuse_as};
-use crate::js::{self, insert_some, iso, locale_compare, sha256_hex};
-use crate::model::{HostedEvent, Job, JobStatus, Team, assert_playing, checked_authority};
+use crate::js::{self, Num, insert_some, iso, locale_compare, sha256_hex};
+use crate::model::{HostedEvent, Job, JobStatus, Problem, Team, assert_playing, checked_authority};
 use crate::platform::random_below;
 use crate::progression::present;
 use crate::reconcile::Next;
@@ -33,6 +33,8 @@ use crate::{bail, params};
 const MINUTE_MS: i64 = 60_000;
 /// An injection later than this is skipped: a stopped host never catches up on faults.
 const LATE_MS: i64 = 30_000;
+/// A declaration cannot take points for longer.
+const LONGEST_PENALTY_MS: i64 = 3_600_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -190,14 +192,37 @@ enum Status {
     RevertPending,
     RecoveryRequired,
     RevertCommandCompleted,
+    /// Points are taken, and no command belongs to it.
+    PenaltyApplied,
 }
 
 impl Status {
     fn terminal(self) -> bool {
         matches!(
             self,
-            Self::Skipped | Self::Failed | Self::RevertCommandCompleted
+            Self::Skipped | Self::Failed | Self::RevertCommandCompleted | Self::PenaltyApplied
         )
+    }
+}
+
+/// Points that every scored minute of the team loses until the penalty ends.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Penalty {
+    disruption_id: String,
+    points: Num,
+    duration_seconds: Num,
+    /// It begins with the injection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    until: Option<i64>,
+}
+
+impl Penalty {
+    fn begun(&self, now: i64) -> Self {
+        Self {
+            until: Some(now + (self.duration_seconds.0 * 1000.0) as i64),
+            ..self.clone()
+        }
     }
 }
 
@@ -225,15 +250,17 @@ struct Execution {
     inject_outcome: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     revert: Option<Operation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    penalty: Option<Penalty>,
 }
 
 impl Execution {
     fn normalized(mut self) -> Result<Self> {
         use Status::{
-            Failed, InjectUnknown, Queued, RecoveryRequired, RevertCommandCompleted, RevertDue,
-            RevertPending, Reverting, Skipped,
+            Failed, InjectUnknown, PenaltyApplied, Queued, RecoveryRequired,
+            RevertCommandCompleted, RevertDue, RevertPending, Reverting, Skipped,
         };
-        let sent = !matches!(self.status, Queued | Skipped | Failed);
+        let sent = !matches!(self.status, Queued | Skipped | Failed | PenaltyApplied);
         let reverting = matches!(
             self.status,
             Reverting | RevertPending | RevertCommandCompleted
@@ -342,6 +369,22 @@ impl HostingDomain {
     fn event_executions(&self, event_id: &str) -> Result<Vec<Execution>> {
         self.executions("event_id=?", params![event_id])
     }
+    /// What every scored minute of this deployment loses at the moment. A disruption that was
+    /// injected again before its penalty ended takes its points once.
+    pub(crate) fn disruption_penalty(&self, job: &Job) -> Result<f64> {
+        let now = self.now();
+        let rows = self.executions(
+            "event_id=? AND due_at>?",
+            params![&job.event_id, now - LONGEST_PENALTY_MS - LATE_MS],
+        )?;
+        let penalties = rows.iter().filter(|row| row.target.job_id == job.job_id);
+        let penalties = penalties.filter_map(|row| row.penalty.as_ref());
+        let current: BTreeMap<&str, f64> = penalties
+            .filter(|penalty| penalty.until.is_some_and(|until| until > now))
+            .map(|penalty| (penalty.disruption_id.as_str(), penalty.points.0))
+            .collect();
+        Ok(current.values().sum())
+    }
     fn active_executions(&self) -> Result<Vec<Execution>> {
         self.executions("terminal=0", params![])
     }
@@ -367,7 +410,7 @@ impl HostingDomain {
                 let mut entries = Vec::new();
                 for problem in &event.problems {
                     for disruption in declared_disruptions(problem)?.0 {
-                        let unavailable = unsupported_disruption(&disruption);
+                        let unavailable = unsupported_disruption(problem, &disruption)?;
                         let mut view = serde_json::to_value(&disruption)?;
                         if let Some(view) = view.as_object_mut() {
                             view.entry("description").or_insert_with(|| "".into());
@@ -507,12 +550,21 @@ fn execution_view(row: &Execution) -> Value {
         "dueAt": iso(row.due_at),
         "updatedAt": iso(row.updated_at),
     });
-    let reason = if row.status == Status::RevertCommandCompleted {
+    let command = if row.status == Status::RevertCommandCompleted {
         Some("The revert command completed. Frontend health has not been verified.")
     } else {
         row.reason.as_deref()
     };
-    insert_some(&mut view, "reason", reason);
+    let penalty = row.penalty.as_ref().and_then(|penalty| {
+        let (points, until) = (js::to_text(&penalty.points.into()), iso(penalty.until?));
+        Some(format!(
+            "Every scored minute until {until} earns {points} points less."
+        ))
+    });
+    let reasons: Vec<&str> = command.into_iter().chain(penalty.as_deref()).collect();
+    if !reasons.is_empty() {
+        view.insert("reason".into(), reasons.join(" ").into());
+    }
     insert_some(&mut view, "revertAt", row.revert_at.map(iso));
     Value::Object(view)
 }
@@ -604,6 +656,17 @@ impl HostingDomain {
                 &job,
             )?);
         }
+        let penalty = declaration.effect.map(|effect| match effect {
+            Effect::Penalty {
+                points,
+                duration_seconds,
+            } => Penalty {
+                disruption_id: declaration.id.clone(),
+                points,
+                duration_seconds,
+                until: None,
+            },
+        });
         let recurring = input.timing == Timing::Recurring;
         let interval = if recurring {
             input.interval_minutes.unwrap_or(1) * MINUTE_MS
@@ -654,6 +717,7 @@ impl HostingDomain {
                     revert_at: None,
                     inject_outcome: None,
                     revert: None,
+                    penalty: penalty.clone(),
                 })?;
             }
         }
@@ -736,8 +800,7 @@ impl HostingDomain {
                 continue;
             };
             if job.definition == problem.definition && self.battle_ready(&job)? {
-                let (disruptions, phases) = declared_disruptions(problem)?;
-                self.capture_job_triggers(event, &job, deployed_at, &disruptions, &phases)?;
+                self.capture_job_triggers(event, problem, &job, deployed_at)?;
             }
         }
         Ok(())
@@ -746,15 +809,15 @@ impl HostingDomain {
     fn capture_job_triggers(
         &self,
         event: &HostedEvent,
+        problem: &Problem,
         job: &Job,
         deployed_at: i64,
-        disruptions: &[Disruption],
-        phases: &[Phase],
     ) -> Result<()> {
+        let (disruptions, phases) = declared_disruptions(problem)?;
         let score = self.store.team(&job.team_id)?.score.0;
         let elapsed_min = (self.now() - deployed_at) as f64 / MINUTE_MS as f64;
-        let phase = current_phase(phases, elapsed_min);
-        for declaration in disruptions {
+        let phase = current_phase(&phases, elapsed_min);
+        for declaration in &disruptions {
             let matched = declaration
                 .triggers
                 .iter()
@@ -771,7 +834,7 @@ impl HostingDomain {
             if self
                 .disruption_request(&event.event_id, &request_id)?
                 .is_some()
-                || unsupported_disruption(declaration).is_some()
+                || unsupported_disruption(problem, declaration)?.is_some()
             {
                 continue;
             }
@@ -956,6 +1019,13 @@ impl HostingDomain {
         if conflict {
             return skip("A prior disruption still owns this resource until recovery completes.");
         }
+        let penalty = row.penalty.as_ref().map(|penalty| penalty.begun(now));
+        if row.target.resources.is_empty() {
+            return self.save_execution(Execution {
+                penalty,
+                ..row.with(Status::PenaltyApplied, None)
+            });
+        }
         let Some(adapter) = self.engine.disruption_adapter() else {
             let reason = "The host has no AWS disruption adapter.";
             return self.save_execution(row.with(Status::Failed, Some(reason)));
@@ -967,6 +1037,7 @@ impl HostingDomain {
         };
         let mut injecting = row.with(Status::Injecting, None);
         injecting.inject = Some(inject.clone());
+        injecting.penalty = penalty;
         injecting.revert_at = Some(now + (row.target.after_seconds.0 * 1000.0) as i64);
         self.save_execution(injecting.clone())?;
         let current = self.assert_target_later(&row, true);

@@ -17,7 +17,9 @@ use tenkacloud_host::platform::LocalPlatform;
 use tenkacloud_https::http::ProxiedTransport;
 use tenkacloud_worker::COMPATIBILITY_DATE;
 
-use crate::event::{BATTLE, Site, battle, exchange, expect, hello, practice, send, unattended};
+use crate::event::{
+    BATTLE, Site, battle, exchange, expect, hello, practice, rematch, send, unattended,
+};
 use crate::members::Company;
 use crate::platform::Cloudflare;
 use crate::terminal::Terminal;
@@ -635,6 +637,7 @@ async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Resu
     let neighbor = service.enter(&neighbor).await?;
     let site = service.enter(&key).await?;
     let mut events = vec![battle(&site).await?];
+    rematch(&site, &events[0]).await?;
     if simulated {
         events.push(hello(&site).await?);
     }

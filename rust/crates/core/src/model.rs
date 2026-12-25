@@ -160,6 +160,9 @@ pub struct HostedEvent {
     /// Elapsed lock time excluded from the shared Battle clock.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coordination_paused_ms: Option<i64>,
+    /// The kept matches of its Battle since it was first started over, the current one first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coordination_runs: Vec<String>,
     pub scoreboard_freeze_minutes: i64,
     pub problems: Vec<Problem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

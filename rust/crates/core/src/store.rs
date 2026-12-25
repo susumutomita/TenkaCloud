@@ -424,6 +424,12 @@ impl HostStore {
         .map(|row| text(&row, 0).map(str::to_owned))
         .transpose()
     }
+    pub fn delete_coordination(&self, event_id: &str, problem_id: &str) -> Result<()> {
+        self.run(
+            "DELETE FROM host_coordination WHERE event_id=? AND problem_id=?",
+            params![event_id, problem_id],
+        )
+    }
     pub fn put_coordination(&self, event_id: &str, problem_id: &str, body: &str) -> Result<()> {
         self.run(
             "INSERT INTO host_coordination(event_id,problem_id,body) VALUES (?,?,?) ON CONFLICT(event_id,problem_id) DO UPDATE SET body=excluded.body",

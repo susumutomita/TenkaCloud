@@ -247,8 +247,17 @@ fn teardown_seals_the_teams_own_guest_before_deleting_its_stack() {
 }
 
 async fn fire(stage: &Stage, event: &str, team: &Entrant, request: &str) -> Result<()> {
+    fire_one(stage, event, team, ("frontend-down", request)).await
+}
+
+async fn fire_one(
+    stage: &Stage,
+    event: &str,
+    team: &Entrant,
+    (disruption, request): (&str, &str),
+) -> Result<()> {
     let body = json!({
-        "disruptionId": "frontend-down", "problemId": ID, "scope": "team",
+        "disruptionId": disruption, "problemId": ID, "scope": "team",
         "targetTeamIds": [team.team_id], "requestId": request,
     });
     stage
@@ -321,6 +330,76 @@ fn a_disruption_runs_and_reverts_with_the_command_role_only() {
                 .to_string()
                 .contains("revert_command_completed")
         );
+        Ok(())
+    });
+}
+
+#[test]
+fn a_disruption_can_take_points_off_every_minute_for_a_while() {
+    run(async {
+        let stage = Stage::battle().await?;
+        let (event, teams) = stage.play(&[ID], &TEAMS).await?;
+        let [alpha, beta] = &teams[..] else { panic!() };
+        for team in &teams {
+            register(&stage, team, &stage.job(team, ID)).await?;
+        }
+        let catalog = format!("/events/{event}/disruptions");
+        let catalog = stage.admin("GET", &catalog, Value::Null).await?.body;
+        let fine = &catalog["entries"][2]["disruption"];
+        assert_eq!(fine["effect"]["points"], 30);
+        assert!(fine.get("unavailableReason").is_none());
+        // The points that the last minute gave to both teams.
+        let scores = || [alpha, beta].map(|team| stage.team(team).score.0);
+        let minute = async || -> Result<[f64; 2]> {
+            let before = scores();
+            stage.advance(60_000);
+            stage.host.uptime_tick().await?;
+            let after = scores();
+            Ok([after[0] - before[0], after[1] - before[1]])
+        };
+        assert_eq!(minute().await?, [100.0, 100.0]);
+
+        // It needs no command, and firing it twice takes its points once.
+        stage.simulator.take();
+        fire_one(&stage, &event, alpha, ("fine", "request-0001")).await?;
+        fire_one(&stage, &event, alpha, ("fine", "request-0002")).await?;
+        stage.host.disruption_tick().await?;
+        assert!(stage.simulator.take().is_empty());
+        let shown = audit(&stage, &event).await;
+        let shown = &shown["items"][0]["executions"][0];
+        assert_eq!(shown["status"], "penalty_applied");
+        let reason = shown["reason"].as_str().unwrap();
+        assert!(reason.contains("30 points less"), "{reason}");
+        // A command that was never sent did nothing, so it costs nothing.
+        stage.simulator.fail("AssumeRole");
+        fire_one(&stage, &event, beta, ("costly-outage", "request-0003")).await?;
+        stage.host.disruption_tick().await?;
+        stage.simulator.heal();
+        assert_eq!(minute().await?, [70.0, 100.0]);
+
+        // One with a command costs its own points besides.
+        fire_one(&stage, &event, alpha, ("costly-outage", "request-0004")).await?;
+        stage.host.disruption_tick().await?;
+        assert_eq!(stage.simulator.commands.borrow().len(), 1);
+        assert_eq!(minute().await?, [63.0, 100.0]);
+        // The first penalty has ended, and then the other one.
+        assert_eq!(minute().await?, [93.0, 100.0]);
+        assert_eq!(minute().await?, [100.0, 100.0]);
+
+        // Its own condition fires it for everybody.
+        let due = stage.job(beta, ID).deployed_at.unwrap() + 90 * 60_000;
+        stage.advance(due - stage.platform.now.get());
+        stage.host.disruption_tick().await?;
+        assert_eq!(minute().await?, [70.0, 70.0]);
+        // Its service answered all the time, which is what the history tells.
+        let entry = &stage.team(beta).score_events[0];
+        assert_eq!((entry.source.as_str(), entry.points.0), ("uptime", 70.0));
+        let attacks = format!("/portal/me/battle-attacks?jobId={}", entry.job_id);
+        assert_eq!(stage.get(beta, &attacks).await?["events"], json!([]));
+
+        // One that does not answer loses both.
+        stage.simulator.probe_status.set(503);
+        assert_eq!(minute().await?, [-130.0, -130.0]);
         Ok(())
     });
 }

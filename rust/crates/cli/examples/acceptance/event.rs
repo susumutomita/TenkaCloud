@@ -230,6 +230,31 @@ impl Event {
 
 pub async fn battle(host: &Site) -> Result<Event> {
     let event = Event::create(host, BATTLE).await?;
+    duel(host, &event).await?;
+    Ok(event)
+}
+
+/// The organizer starts the match over, and the teams play the new one.
+pub async fn rematch(host: &Site, event: &Event) -> Result<()> {
+    let path = format!("{}/problems/{BATTLE}/coordination/reset", event.path);
+    let started = host.organize("POST", &path, json!({})).await?;
+    let (run, ended) = (&started["runId"], &started["previousRunId"]);
+    expect("the match that ended was", ended, &json!("default"))?;
+    let shown = event.problem(host, 0).await?;
+    let shown = json!([shown["coordinationRunId"], shown["score"]]);
+    expect("the new match begins with", &shown, &json!([run, 0]))?;
+    let old = json!({ "runId": ended, "op": { "kind": "ready" } });
+    let path = "/api/portal/me/coordination/op";
+    let (status, answer) = exchange(&host.participant, &event.teams[0], "POST", path, old).await?;
+    expect(
+        "a move of the ended match is refused with",
+        &json!([status, answer["error"]]),
+        &json!([409, "coordination_run_changed"]),
+    )?;
+    duel(host, event).await
+}
+
+async fn duel(host: &Site, event: &Event) -> Result<()> {
     let ready = json!({ "op": { "kind": "ready" } });
     for team in 0..2 {
         event
@@ -263,8 +288,7 @@ pub async fn battle(host: &Site) -> Result<Event> {
     )?;
     let scores = [event.problem(host, 0).await?, event.problem(host, 1).await?];
     let scores = json!([scores[0]["score"], scores[1]["score"]]);
-    expect("scores", &scores, &json!([10, 0]))?;
-    Ok(event)
+    expect("scores", &scores, &json!([10, 0]))
 }
 
 /// An event that nobody deploys, starts, ends or removes: all of that was scheduled.
