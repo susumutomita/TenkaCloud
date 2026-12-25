@@ -5,9 +5,9 @@
 //!
 //! The Battle is always played.
 //!
-//! - `--simulator <executable>` adds Hello World, an application and a problem with a web page on
+//! - `--simulator <executable>` adds Hello World, an application and two problems with functions on
 //!   that Simulator, and `--managed-simulator` on the release that the executable downloads.
-//!   `--built-in-simulator` adds Hello World on the one inside the executable.
+//!   `--built-in-simulator` adds the same, without the application, on the one inside the executable.
 //! - `--docker` adds an exercise on this machine's Docker.
 //! - `--workerd <executable> --sqld <executable>` holds it on the Workers that the executable
 //!   writes, instead of on the executable's own host.
@@ -50,7 +50,7 @@ fn io(error: impl std::fmt::Display) -> Fault {
 
 enum Simulator {
     Off,
-    /// The one inside the executable, which has no functions or web pages yet.
+    /// The one inside the executable, which starts no applications yet.
     BuiltIn,
     /// The release that the executable downloads.
     Managed,

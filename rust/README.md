@@ -57,9 +57,16 @@ in a thread of the page and shows the page of its stack in a frame:
 
 ```js
 import { play } from "./exercise/play.js";
-const played = await play(document.querySelector("iframe"), { metadata, template });
+const played = await play(document.querySelector("iframe"), {
+  metadata,
+  template,
+  language: "ja", // Optional: the language that the problem's page sees as the browser's.
+  onAnswer: (ms) => console.log(ms), // Optional: after each request that the function answered.
+});
 await played.solvedBy("TC{…}");
 ```
+
+The frame takes the height of the problem's page.
 
 It takes problems whose stack serves a web page and that ask for one flag, such as kintone Classics.
 A Content Security Policy of the page also holds for the frame. It has to allow `wasm-unsafe-eval`

@@ -2,7 +2,8 @@
 
 // What the page finds in place of its server and of its storage. The frame has no origin, so it
 // reaches neither those of the site around it nor any other.
-function surroundings() {
+function surroundings(language) {
+  if (language) Object.defineProperty(navigator, "language", { value: language });
   const waiting = new Map();
   let last = 0;
   addEventListener("message", ({ source, data }) => {
@@ -29,13 +30,23 @@ function surroundings() {
   };
   for (const name of ["localStorage", "sessionStorage"])
     Object.defineProperty(window, name, { value: storage });
+  // The frame is as tall as the page, so that nobody scrolls inside of it.
+  new ResizeObserver(([{ target }]) => {
+    parent.postMessage({ height: target.getBoundingClientRect().height }, "*");
+  }).observe(document.documentElement);
 }
+
+// A page that fills its window would otherwise never get shorter with its frame.
+const FREE = "<style>html, body { height: auto !important; min-height: 0 !important }</style>";
 
 // Longer than any function may take. One that goes on can only be ended with its thread.
 const PATIENCE_MS = 60_000;
 
-/** Deploys the problem with these files and shows its page in `frame`. */
-export async function play(frame, { metadata, template }) {
+/**
+ * Deploys the problem with these files and shows its page in `frame`. The page is told that the
+ * visitor speaks `language`, and `onAnswer` hears how many milliseconds the problem took to answer.
+ */
+export async function play(frame, { metadata, template, language, onAnswer }) {
   const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
   const waiting = new Map();
   let last = 0;
@@ -68,11 +79,17 @@ export async function play(frame, { metadata, template }) {
   worker.addEventListener("error", ({ message }) => end(message || "No thread started."));
   const relay = async ({ source, data }) => {
     if (source !== frame.contentWindow) return;
+    if (data.height) {
+      frame.style.height = `${Math.ceil(data.height)}px`;
+      return;
+    }
     const { id, method, kind, body } = data;
+    const began = performance.now();
     const answer = await call("ask", { method, kind, body }).then(
       (value) => ({ id, value }),
       (error) => ({ id, error: error.message }),
     );
+    onAnswer?.(performance.now() - began);
     // It has no origin that could be named.
     frame.contentWindow?.postMessage(answer, "*");
   };
@@ -86,10 +103,10 @@ export async function play(frame, { metadata, template }) {
     if (page.status !== 200) throw new Error(`The page answered ${page.status}.`);
     addEventListener("message", relay);
     frame.sandbox = "allow-scripts";
-    frame.allow = "clipboard-write";
+    frame.allow = "clipboard-write *";
     // Before the first script of the page, and after its doctype.
     const [start] = /^\s*<!doctype[^>]*>/iu.exec(page.text) ?? [""];
-    const own = `<script>(${surroundings})()</script>`;
+    const own = `<script>(${surroundings})(${JSON.stringify(language)})</script>${FREE}`;
     frame.srcdoc = `${start}${own}${page.text.slice(start.length)}`;
   } catch (error) {
     close();
