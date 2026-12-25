@@ -72,7 +72,7 @@
 | CAT-05 | 実行できない問題は理由を示す | `a_battle_is_offered_only_with_a_configured_runtime`、`a_problem_without_a_pinned_catalog_gets_no_internet` | 維持 | 未 |
 | なし | 作問用の採点の試験 `tenkacloud-pack-test` | `a_flag_needs_its_output`、`an_address_answers_as_the_test_says`、`a_composite_problem_is_asked_at_its_own_targets`、`a_test_passes_only_if_everything_is_as_expected`、`nothing_to_judge_is_no_success`、`an_author_tests_the_scoring_of_a_problem_of_their_own` | 維持。コマンドは `tenkacloud pack test` | 未 |
 | なし | チュートリアルの最後の確認 | `the_tutorial_ends_with_a_problem_of_ones_own` | 維持。コマンドは `tenkacloud pack verify-tutorial` | 未 |
-| なし | 問題のテンプレートの試し配置と削除 | `an_author_deploys_updates_and_removes_a_problem`、`a_failed_creation_is_explained_and_made_again`、`a_stack_that_no_trial_made_stays_as_it_is`、`a_problem_is_given_what_an_event_gives_it` | 同等の代替。違いは「開発用のコマンド」。実 AWS では未確認 | 未 |
+| なし | 問題のテンプレートの試し配置と削除 | `an_author_deploys_updates_and_removes_a_problem`、`a_failed_creation_is_explained_and_made_again`、`a_stack_that_no_trial_made_stays_as_it_is`、`a_deletion_waits_for_nothing_that_is_under_way`、`a_problem_is_given_what_an_event_gives_it` | 同等の代替。違いは「開発用のコマンド」。実 AWS では未確認 | 未 |
 | なし | 作問用の `pack init` と `pack validate` | `an_author_creates_a_pack_and_finds_what_they_broke`、`a_manifest_is_told_everything_that_is_wrong_with_it`、`a_problem_is_told_everything_that_is_wrong_with_it` | 維持。旧実装と 22 個の正しいパックと壊れたパックで比べ、同じ場所を指摘した | 未 |
 
 共有サービスは Docker 演習に対応しません。選べない問題の名前と理由を、主催者の問題一覧に表示します
@@ -425,7 +425,7 @@ make tenkacloud-acceptance ARGS="--load 1800"
 | --- | --- | --- |
 | 認証情報 | AWS CLI の設定。プロファイルも使える | `AWS_ACCESS_KEY_ID` などの環境変数だけ。プロファイルは `aws configure export-credentials --format env` で書き出す |
 | 更新時の `ExternalId` と `__RANDOM_PASSWORD__` | 実行のたびに変わる | 前の値を使い続ける |
-| 同じ名前の、試し配置ではないスタック | 名前だけで更新、削除する | タグを確かめ、触れない |
+| 同じ名前の、試し配置ではないスタック | 名前だけで更新、削除する | タグを確かめ、触れない。旧 AWS 開催の大会のスタックは同じ名前になるので、これも除く |
 | テンプレートが宣言していない値 | 黙って除く | 渡す。大会で断られるテンプレートは、ここでも断られる |
 | 配置の失敗 | 状態だけ | 失敗したリソースと理由も表示する |
 | タグ | `DeployedBy` は `deploy-battles.sh`。`TenantId`、`JobId`、`BatchId` は `unknown` | `DeployedBy` は `tenkacloud pack deploy`。残りの 3 つは付けない |
