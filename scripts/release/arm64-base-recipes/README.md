@@ -6,7 +6,7 @@
 
 ## 確認済みの過去のビルド
 
-次に組み立てる候補は、TenkaCloud `6f9c47046f1771a17878185667fc2b42ce09c15c` と TenkaCloudSimulator `973896b36a80c047bd3c44669c37824b53f008e0` です。以下は、手順の根拠として保管する以前のビルドの記録で、次の候補の検証には使いません。
+次に組み立てる候補は、TenkaCloud `2ebc47f73efeb0c64a046bfcd17d2872534838e9` と TenkaCloudSimulator `973896b36a80c047bd3c44669c37824b53f008e0` です。以下は、手順の根拠として保管する以前のビルドの記録で、次の候補の検証には使いません。
 
 - TenkaCloud はコミット `1991c369af9ebc89fb14da8643f819626fd07c50`、ツリー `685990091560177c24411081ac77c3ab62d1ec77`。
 - TenkaCloudSimulator #915 はコミット `3db2a08c04175af48f28bb7baeb2adcd7fea255f`、ツリー `36eca85acd6bb6237a8ff640a86ae93ba404b8ef`。

@@ -21,15 +21,15 @@ KNOWN_ROOT = HERE / "arm64-practice-materials-inputs"
 WORKFLOW = ".github/workflows/arm64-practice-materials.yml"
 JOB = "materialize"
 RAW_ARTIFACT = "keep-it-cold-arm64-qualified-public-raw"
-KNOWN_LOCK = "8fffda8c0fb796c91c9e87b784eed7c20d8784d4e9328e65addcc5c285df3db8"
-KNOWN_COUNT = 103
+KNOWN_LOCK = "cc62cb132a8e2e2911faa5c80b8f851b468d673a7077e72349c4b093677de7bb"
+KNOWN_COUNT = 352
 KNOWN_SCOPE = "bounded-public-source-materials-review-not-release"
-PRODUCT = ("6f9c47046f1771a17878185667fc2b42ce09c15c", "89acb27359f149259d2ee3df50c6abc385be8d9f")
+PRODUCT = ("2ebc47f73efeb0c64a046bfcd17d2872534838e9", "2d58a0a27dee876a40ca37424bb0094bf8353087")
 SIMULATOR = ("973896b36a80c047bd3c44669c37824b53f008e0", "4c5b8ec46574e9ca0ba3a04e5034c84f536d65b6")
 EXTERNAL = {"bytes": 849029120, "sha256": "035bee14a4e327abd40c71009b0e178495184b9955fb6ea10e202239df8bf09f"}
 PRINCIPALS = {
     "sources/TenkaCloud.tar.gz": ("TenkaCloud", PRODUCT,
-        {"bytes": 40865768, "sha256": "b650c4a708cc1a6a74b05d5845f803c9f7f1b6f1cb6d75708d6116585f8fe937"}),
+        {"bytes": 40869954, "sha256": "782fc5e3cfba2efc0fea71fe9219cbd9f312a228945da510504adb9b941bd692"}),
     "sources/TenkaCloudSimulator.tar.gz": ("TenkaCloudSimulator", SIMULATOR,
         {"bytes": 34854460, "sha256": "79d5261b2bda57d28b5d3123f6e7280889e5d7262a179348a2cc83c620a73806"}),
 }
@@ -94,7 +94,7 @@ CPYTHON_RUNTIME_SHA = {
     "runtime/python.wasm.gz": "6e637be0e159d1430239aa86573c665bd142af43d571b238e6aa43496df5dd72",
     "runtime/PYTHON-NOTICES.txt": "82dad663657a24338a4d4a450d75bc9b0743d99e6e9acdb515a45926145acc14",
 }
-NCRUCES_PAYLOAD_SHA = "77e4efb9d04a5ccc88ed0fa9d7746bbc94a6706d79289bf01d5f19afb6c624aa"
+NCRUCES_PAYLOAD_SHA = "f2b005ea66511b38c0ade19ec848ba06448fdf76c7000d051753269d46b5dcb1"
 NCRUCES_REQUIRED = ('go/modules/github.com/ncruces/go-sqlite3@v0.30.0.zip', 'go/sqlite/sqlite-autoconf-3510000.tar.gz', 'wasi/source/wasi-definitions-59cbe140.tar.gz', 'wasi/source/wasi-libc-3f7eb4c7.tar.gz')
 WASI_EVIDENCE = {
     "recovery-wasi": {
@@ -116,7 +116,7 @@ SLOTS = {
         "subjects": ("runtime/sdk/unkernel.wasm", "runtime/sdk/virgl.wasm", "runtime/sdk/kwvk-naga.wasm",
                      "runtime/THIRD-PARTY-NOTICES.txt"),
         "packs": ("sources/external-inputs.tar", "sources/build-recipes.tar.gz"),
-        "remainingPrefixes": (),
+        "remainingPrefixes": ("unkernel/",),
         "questions": ("patched-linker-and-compiler-origins", "sdk-wasm-source-and-rebuild-mapping"),
     },
     "stock-console": {
@@ -141,7 +141,7 @@ SLOTS = {
     "debian-guest": {
         "subjects": ("disk/arm64-disk-manifest.json", "runtime/DEBIAN-AWSCLI-NOTICE.txt", "sources/guest-dpkg.tsv"),
         "packs": ("sources/external-inputs.tar", "sources/build-recipes.tar.gz"),
-        "remainingPrefixes": (),
+        "remainingPrefixes": ("debian/",),
         "questions": ("installed-binary-to-signed-source-coverage", "guest-distribution-notices"),
     },
 }
