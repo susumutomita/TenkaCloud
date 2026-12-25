@@ -71,7 +71,7 @@ export function writePracticeSources(
   destination: string,
   sources: ReturnType<typeof readPracticeSources>,
   workspace?: { id: string; sha256: string },
-  { arm64 = false }: { arm64?: boolean } = {},
+  { arm64 = false, licenses = "" }: { arm64?: boolean; licenses?: string } = {},
 ) {
   mkdirSync(destination, { recursive: true });
   const links = sources.parts.map(({ name, bytes }) => {
@@ -89,6 +89,6 @@ export function writePracticeSources(
       : "";
   writeFileSync(
     join(destination, "index.html"),
-    `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Keep It Cold: 対応ソース</title><main><h1>冷蔵庫を守れ：対応ソース</h1>${arm64Link}<p>分割ファイルを同じフォルダに保存し、下の順番で結合してください。</p><ol>${links.join("")}</ol><p><a href="SHA256SUMS.parts" download>分割ファイルの SHA-256</a> / <a href="SHA256SUMS.archive" download>結合後の SHA-256</a></p><pre>cat corresponding-sources.part-* &gt; corresponding-sources.tar.gz\nsha256sum -c SHA256SUMS.archive\ntar -xzf corresponding-sources.tar.gz</pre>${consoleSource}</main></html>\n`,
+    `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Keep It Cold: 対応ソース</title><main><h1>冷蔵庫を守れ：対応ソース</h1>${arm64Link}<p>分割ファイルを同じフォルダに保存し、下の順番で結合してください。</p><p lang="en">Corresponding source code. Save the parts in one folder and join them in this order.</p><ol>${links.join("")}</ol><p><a href="SHA256SUMS.parts" download>分割ファイルの SHA-256</a> / <a href="SHA256SUMS.archive" download>結合後の SHA-256</a></p><pre>cat corresponding-sources.part-* &gt; corresponding-sources.tar.gz\nsha256sum -c SHA256SUMS.archive\ntar -xzf corresponding-sources.tar.gz</pre>${consoleSource}${licenses}</main></html>\n`,
   );
 }

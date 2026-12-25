@@ -125,6 +125,10 @@ reviewers can reconstruct and check the same archive. Verify the archive content
 licences separately before adding the final notices. Checksums do not establish that
 the supplied source is complete.
 
+The advanced edition's opening screen links to this page (`/keep-it-cold/sources/arm64/`
+for the 64-bit edition). Each page also lists the license texts and notices served with
+that edition.
+
 The separately pinned ARM64 image uses the Debian awscli `2.23.6-1` package
 at `/usr/bin/aws` and retains the Debian package notices inside the disk.
 The ARM64 payload manifest is format 2; it does not carry an AWS CLI

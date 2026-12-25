@@ -61,6 +61,8 @@ export const requiredArm64PagesFiles = Object.freeze([
     "xterm.mjs", "xterm.css", "xterm.LICENSE.txt", "addon-fit.mjs", "addon-fit.LICENSE.txt",
     "CONSOLE-NOTICES.txt", "THIRD-PARTY-NOTICES.txt", "PYTHON-NOTICES.txt",
     "DEBIAN-AWSCLI-NOTICE.txt", "INFO-ZIP-COPYRIGHT.txt",
+    // THIRD-PARTY-NOTICES.txt points at these two license texts by relative path.
+    "LICENSE", "LICENSE-MIT",
     "recovery-runtime.mjs", "recovery-worker.mjs", "python.wasm.gz", "python-files.json.gz",
     "sdk/web.mjs", "sdk/unkernel.wasm", "sdk/kwvk-naga.wasm", "sdk/virgl.mjs", "sdk/virgl.wasm",
     ...["client", "core", "rolldown-runtime", "vk-host", "vk-shader"].map(name => `sdk/_chunks/${name}.mjs`),
@@ -283,7 +285,16 @@ export function readArm64PagesRelease(input, pin) {
   return { path: "practice/arm64-" + pin.slice(0, 20), entries, reader, sources };
 }
 
-function writeArm64SourcesIndex(destination, { parts, archiveSha256 }) {
+// The license texts and notices one edition serves, as links from its source page.
+export function licenseLinks(base, names) {
+  const items = names
+    .filter(name => /^(?:package\/)?[\w.-]*(?:NOTICE|LEGAL|LICENSE|COPYRIGHT)[\w.-]*$/.test(name))
+    .sort(compareNames)
+    .map(name => `<li><a href="${base}${name}">${name}</a></li>`);
+  return `<h2>ライセンスと通知 / Licenses and notices</h2><ul>${items.join("")}</ul>`;
+}
+
+function writeArm64SourcesIndex(destination, { parts, archiveSha256 }, licenses) {
   const archive = "corresponding-sources-arm64.tar.gz";
   const list = parts.map(({ file }) => `<li><a href="${file}" download>${file}</a></li>`).join("\n");
   const orderedNames = parts.map(({ file }) => file).join(" ");
@@ -297,6 +308,7 @@ function writeArm64SourcesIndex(destination, { parts, archiveSha256 }) {
 <p><a href="../">対応ソース一覧に戻る</a></p>
 <h1>冷蔵庫をハッキングから守れ！ 64 ビット版（ARM64）の対応ソース</h1>
 <p>分割ファイルと 2 つのチェックサムファイルを、同じフォルダーに保存してください。</p>
+<p lang="en">Corresponding source code for the 64-bit edition (ARM64). Save the parts and both checksum files in one folder, then run the commands below.</p>
 <ol>${list}</ol>
 <p><a href="manifest.json" download>SHA-256 マニフェスト（JSON）</a> /
 <a href="SHA256SUMS.parts" download>分割ファイルの SHA-256</a> /
@@ -305,6 +317,7 @@ function writeArm64SourcesIndex(destination, { parts, archiveSha256 }) {
 cat ${orderedNames} &gt; ${archive} &amp;&amp;
 sha256sum -c SHA256SUMS.archive</pre>
 <p>macOS では <code>sha256sum -c</code> の代わりに <code>shasum -a 256 -c</code> を使えます。</p>
+${licenses}
 </main></html>
 `);
 }
@@ -320,7 +333,9 @@ export function stageArm64PagesRelease(destination, release) {
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, bytes);
   }
-  writeArm64SourcesIndex(join(destination, sourceDirectory), release.sources);
+  const runtimeFiles = release.entries.flatMap(([name]) => name.startsWith("runtime/") ? [name.slice("runtime/".length)] : []);
+  writeArm64SourcesIndex(join(destination, sourceDirectory), release.sources,
+    licenseLinks(`../../${release.path}/`, runtimeFiles));
   return {
     practiceHref: "./" + release.path + "/",
     practiceEntry: "arm64-practice.mjs",

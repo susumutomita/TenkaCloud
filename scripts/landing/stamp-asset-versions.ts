@@ -9,6 +9,7 @@ import {
 import { readPracticeSources, writePracticeSources } from "./keep-it-cold-release";
 import {
   addArm64IsolationHeaders,
+  licenseLinks,
   readArm64PagesRelease,
   stageArm64PagesRelease,
 } from "./stage-arm64-pages-release.mjs";
@@ -271,7 +272,13 @@ export function stageKeepItColdProduction(
     overlay
       ? { id: release.id, sha256: createHash("sha256").update(overlay).digest("hex") }
       : undefined,
-    { arm64: arm64 !== undefined },
+    {
+      arm64: arm64 !== undefined,
+      licenses: licenseLinks(
+        `../practice/${release.id}/`,
+        release.entries.map(([name]) => name),
+      ),
+    },
   );
   if (arm64) stageArm64PagesRelease(destination, arm64);
 }
