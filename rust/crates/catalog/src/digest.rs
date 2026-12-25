@@ -19,8 +19,18 @@ pub(crate) struct SourceFile {
 /// Hex SHA-256 over every file in path order, each contributing its length-prefixed path and
 /// length-prefixed bytes. Links and special files are refused, so nothing escapes the digest.
 pub fn compute_content_digest(root: &Path) -> Result<String> {
+    digest(source_files(root)?)
+}
+
+/// The same over what an author publishes of a pack: hidden files, links, `node_modules` and
+/// `dist` are left out.
+pub fn published_digest(root: &Path) -> Result<String> {
+    digest(files(root, true)?)
+}
+
+fn digest(files: Vec<SourceFile>) -> Result<String> {
     let mut hash = Sha256::new();
-    for file in source_files(root)? {
+    for file in files {
         let content = fs::read(&file.path).map_err(io_fault("read", &file.path))?;
         hash.update(format!("{}:", file.relative.len()));
         hash.update(&file.relative);
@@ -32,6 +42,10 @@ pub fn compute_content_digest(root: &Path) -> Result<String> {
 
 /// Every file below an unlinked directory, in digest order.
 pub(crate) fn source_files(root: &Path) -> Result<Vec<SourceFile>> {
+    files(root, false)
+}
+
+fn files(root: &Path, published: bool) -> Result<Vec<SourceFile>> {
     let metadata = fs::symlink_metadata(root).map_err(io_fault("inspect", root))?;
     if !metadata.is_dir() {
         fail!("Catalog root must be an unlinked directory");
@@ -46,6 +60,10 @@ pub(crate) fn source_files(root: &Path) -> Result<Vec<SourceFile>> {
             let Ok(name) = entry.file_name().into_string() else {
                 fail!("Catalog file name is not UTF-8: {}", path.display());
             };
+            let built = ["node_modules", "dist"].contains(&name.as_str());
+            if published && (built || name.starts_with('.') || kind.is_symlink()) {
+                continue;
+            }
             if kind.is_symlink() {
                 fail!("Catalog contains a symbolic link: {name}");
             }

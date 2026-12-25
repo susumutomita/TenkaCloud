@@ -75,7 +75,11 @@
 <p>manifest、問題一つ、artifact の仮ファイル、README を作成します。仮ファイルのままでは完成した競技ではありません。</p>
 <h2 id="validate">契約を検証する</h2><pre><code class="language-sh">tenkacloud pack validate ./my-first-pack
 </code></pre>
-<p>metadata、runtime 宣言、ファイルを検証し、見つかった問題をすべて表示します。配置、採点、参加者のプレイ確認は行いません。問題を実装し、その問題のテストを実行してください。</p>
+<p>metadata、runtime 宣言、ファイルを検証し、見つかった問題をすべて表示します。配置、採点、参加者のプレイ確認は行いません。</p>
+<h2 id="test">採点を試す</h2><pre><code class="language-sh">tenkacloud pack example ./my-first-pack/problems/challenges/my-problem
+tenkacloud pack test ./my-first-pack
+</code></pre>
+<p><code>pack example</code> は、flag で採点する問題を、採点の試験付きで作ります。<code>metadata.json</code> の <code>id</code> をフォルダ名に合わせ、内容を自分の問題に書き換えてください。<code>pack test</code> は、配置をせずに採点だけを試します。<a href="/docs/reference/cli/">試験の書き方</a>を参照してください。</p>
 <h2 id="host">パックを指定して開催する</h2><pre><code class="language-sh">tenkacloud start --catalog ./my-first-pack
 </code></pre>
 <p>パック内の問題だけを使って、開催画面を起動します。この端末で実行できない問題には、その理由が表示されます。大会を作り、参加者として解き、環境を撤収するところまで確認してください。編集した内容は、次の起動で取り込まれます。作成済みの大会は、作成時の内容を使い続けます。</p>

@@ -10,6 +10,14 @@ Usage: tenkacloud [start] [options]
        tenkacloud pack init <new directory> [--runtime <provider/engine>]  Create a problem pack to begin with
        tenkacloud pack validate <directory> [--json]  Check a problem pack without deploying it. Ends with 1 if it is
                                                 invalid, and with 2 if there is none
+       tenkacloud pack test <directory> [--json]  Run the tests that its problems have of their scoring (tests/*.json),
+                                                without deploying anything. Ends with 1 if one fails
+       tenkacloud pack example <new directory>  Create a problem that is scored by a flag, with such a test
+       tenkacloud pack verify-tutorial <directory>  Check the pack of the tutorial's last lesson, and show its checkpoint
+       tenkacloud pack deploy <problem directory>... [--team <name>] [--region <region>] [--external-id <id>]
+                                                Create or update the stack tc-<problem>-<team> in the AWS account of
+                                                AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, without an event. AWS bills it
+       tenkacloud pack destroy <problem directory>... [--team <name>] [--region <region>] [--wait]  Delete it again
        tenkacloud terraform <command>           Experimental: digest, prepare, plan, apply and status of an exercise that
                                                 the organizer sets up with Terraform, apart from any event
        tenkacloud vpn-seal --config <root-owned-json>  Close the VPN ingress; the boot service runs it before WireGuard starts

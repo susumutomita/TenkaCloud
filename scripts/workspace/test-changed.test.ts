@@ -107,7 +107,7 @@ describe("planChangedTests routing", () => {
       suites: ["scripts"],
       workspaces: [],
     });
-    expect(selected(["scripts/problem-pack/a.ts", "scripts/onboarding/a.ts"])).toEqual({
+    expect(selected(["scripts/problem-pack/a.ts"])).toEqual({
       suites: ["authoring"],
       workspaces: [],
     });
@@ -327,7 +327,6 @@ describe("planChangedTests on this repository", () => {
         "apps/participant-portal",
         "packages/portal-contracts",
         "packages/problem-sdk",
-        "packages/problem-test-harness",
         "packages/web-kit",
       ]),
     );

@@ -75,7 +75,11 @@
 <p>This writes a manifest, one starter problem, an artifact placeholder and README. The placeholder is not a completed runnable exercise.</p>
 <h2 id="validate">Validate the contract</h2><pre><code class="language-sh">tenkacloud pack validate ./my-first-pack
 </code></pre>
-<p>Validation checks metadata, runtime declarations and files, and prints everything it finds. It does not deploy, score or prove participant playability. Complete the problem and its own tests before making those claims.</p>
+<p>Validation checks metadata, runtime declarations and files, and prints everything it finds. It does not deploy, score or prove participant playability.</p>
+<h2 id="test">Try the scoring</h2><pre><code class="language-sh">tenkacloud pack example ./my-first-pack/problems/challenges/my-problem
+tenkacloud pack test ./my-first-pack
+</code></pre>
+<p><code>pack example</code> creates a problem that is scored by a flag, together with tests of its scoring. Give its <code>metadata.json</code> the <code>id</code> of its folder and make the content your own. <code>pack test</code> tries only the scoring, without deploying anything. See <a href="/docs/reference/cli/index.en.html">how to write such a test</a>.</p>
 <h2 id="host">Host with the pack</h2><pre><code class="language-sh">tenkacloud start --catalog ./my-first-pack
 </code></pre>
 <p>This starts the host with the problems of the pack only. It gives the reason for a problem that this machine cannot run. Create an event, solve it as a participant and remove its environments. The next start takes in what you edited; saved events keep the edition they were created with.</p>

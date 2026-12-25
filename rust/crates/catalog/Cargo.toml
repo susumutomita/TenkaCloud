@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 tenkacloud-core.workspace = true
 tenkacloud-https.workspace = true
+tenkacloud-yaml.workspace = true
 flate2.workspace = true
 jsonschema = { version = "0.67", default-features = false }
 regex.workspace = true

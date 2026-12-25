@@ -252,12 +252,34 @@ export const REFERENCE_DATA: ReferenceData = {
   ],
   cliCommands: [
     {
+      name: "deploy",
+      usage:
+        "tenkacloud pack deploy <problem directory>... [--team <name>] [--region <region>] [--external-id <id>]",
+    },
+    {
+      name: "destroy",
+      usage:
+        "tenkacloud pack destroy <problem directory>... [--team <name>] [--region <region>] [--wait]",
+    },
+    {
+      name: "example",
+      usage: "tenkacloud pack example <new directory>",
+    },
+    {
       name: "init",
       usage: "tenkacloud pack init <new directory> [--runtime <provider/engine>]",
     },
     {
+      name: "test",
+      usage: "tenkacloud pack test <directory> [--json]",
+    },
+    {
       name: "validate",
       usage: "tenkacloud pack validate <directory> [--json]",
+    },
+    {
+      name: "verify-tutorial",
+      usage: "tenkacloud pack verify-tutorial <directory>",
     },
   ],
   validationErrors: [

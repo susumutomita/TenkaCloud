@@ -60,7 +60,7 @@ fn home() -> Result<PathBuf> {
     fail!("No home directory is known. Set TENKACLOUD_HOME to an absolute directory.")
 }
 
-fn host_locally(work: impl Future<Output = Result<()>>) -> Result<()> {
+pub fn host_locally(work: impl Future<Output = Result<()>>) -> Result<()> {
     let runtime = Builder::new_current_thread().enable_all().build();
     let runtime =
         runtime.map_err(|error| Fault::internal(format!("Cannot start the host: {error}")))?;
@@ -99,7 +99,7 @@ pub fn main() -> ExitCode {
     if let [command, rest @ ..] = arguments.as_slice()
         && command == "pack"
     {
-        return pack::run(rest);
+        return pack::run(rest, environment);
     }
     match run(&arguments) {
         Ok(()) => ExitCode::SUCCESS,

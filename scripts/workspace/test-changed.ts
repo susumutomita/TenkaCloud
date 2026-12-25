@@ -47,7 +47,7 @@ const PATH_ROUTES: readonly (readonly [RegExp, Route])[] = [
   [/^(?:\.husky|scripts\/workspace)\//u, { kind: "all" }],
   [/^\.claude\//u, { kind: "none" }],
   [/^scripts\/host-build\//u, { kind: "suite", suite: "host" }],
-  [/^scripts\/(?:problem-pack|onboarding)\//u, { kind: "suite", suite: "authoring" }],
+  [/^scripts\/problem-pack\//u, { kind: "suite", suite: "authoring" }],
   [/^examples\/keep-it-cold\//u, { kind: "suite", suite: "keepItCold" }],
   [/^rust\//u, { kind: "suite", suite: "rust" }],
   [

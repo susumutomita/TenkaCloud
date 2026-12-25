@@ -14,6 +14,7 @@ use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::iso;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::{Request, Response, Transport};
+use tenkacloud_yaml::section_keys;
 
 pub const OPERATOR: &str = "999999999999";
 pub const ACCOUNT: &str = "000000000000";
@@ -58,6 +59,7 @@ pub struct Stack {
     pub name: String,
     pub status: String,
     pub reason: Option<String>,
+    pub template: String,
     pub tags: Vec<(String, String)>,
     pub outputs: Vec<(String, String)>,
     pub parameters: BTreeMap<String, String>,
@@ -102,6 +104,8 @@ pub struct Simulator {
     pub capabilities: RefCell<Value>,
     pub battle: RefCell<Option<Value>>,
     pub creation: Cell<Creation>,
+    /// The operator deploys, into an account of their own.
+    pub own_account: Cell<bool>,
     pub flag: Cell<Flag>,
     pub probe_status: Cell<u16>,
     /// How the pages of the stacks answer.
@@ -192,6 +196,7 @@ impl Simulator {
             })),
             battle: RefCell::default(),
             creation: Cell::default(),
+            own_account: Cell::default(),
             flag: Cell::default(),
             probe_status: Cell::new(200),
             page_status: Cell::new(200),
@@ -471,13 +476,18 @@ impl Simulator {
             let message = format!("Stack {name} already exists");
             return Ok(failure(400, "AlreadyExistsException", &message));
         }
-        let stack = self.seed(
-            name,
-            &[(
-                call.field("Tags.member.1.Key"),
-                call.field("Tags.member.1.Value"),
-            )],
-        );
+        let declared = section_keys(call.field("TemplateBody"), "Parameters")?;
+        let mut given = parameters(call).into_keys();
+        if let Some(unknown) = given.find(|key| !declared.contains(key)) {
+            let message = format!("Parameters: [{unknown}] do not exist in the template");
+            return Ok(failure(400, "ValidationError", &message));
+        }
+        let tag = |index: usize| {
+            let field = |part: &str| call.fields.get(&format!("Tags.member.{index}.{part}"));
+            Some((field("Key")?.as_str(), field("Value")?.as_str()))
+        };
+        let tags: Vec<_> = (1..).map_while(tag).collect();
+        let stack = self.seed(name, &tags);
         let external_id = |template: &Value, role: &str| {
             let statement = &template["Resources"][role]["Properties"]["AssumeRolePolicyDocument"]
                 ["Statement"][0];
@@ -501,6 +511,7 @@ impl Simulator {
         self.edit_by_id(&stack.id, |stack| {
             stack.status = "CREATE_IN_PROGRESS".to_owned();
             stack.parameters = parameters(call);
+            stack.template = call.field("TemplateBody").to_owned();
         });
         if self.creation.get() == Creation::LosesResponse && name != "tc-simulator-bootstrap" {
             return Err(Fault::internal("socket hang up"));
@@ -536,6 +547,9 @@ impl Simulator {
                 stack.reason = Some("The following resource(s) failed".to_owned());
             }
             "CREATE_IN_PROGRESS" => stack.status = "CREATE_COMPLETE".to_owned(),
+            "UPDATE_IN_PROGRESS" if self.own_account.get() => {
+                stack.status = "UPDATE_COMPLETE".to_owned();
+            }
             "DELETE_IN_PROGRESS" => stack.status = "DELETE_COMPLETE".to_owned(),
             _ => {}
         }
@@ -591,7 +605,8 @@ impl Simulator {
             (key.clone(), next)
         };
         let parameters: BTreeMap<String, String> = stack.parameters.iter().map(next).collect();
-        if parameters == stack.parameters {
+        let template = call.fields.get("TemplateBody").unwrap_or(&stack.template);
+        if parameters == stack.parameters && *template == stack.template {
             return invalid("No updates are to be performed.");
         }
         self.edit_by_id(&stack.id, |stack| {
@@ -600,6 +615,7 @@ impl Simulator {
             stack.updates.push((token, status.clone()));
             stack.status = status;
             stack.parameters = parameters;
+            stack.template = template.clone();
         });
         answer("UpdateStack", &element("StackId", &stack.id))
     }
@@ -774,7 +790,8 @@ impl Simulator {
     fn serve(&self, call: &Call) -> Result<Response> {
         let battle = self.battle.borrow().clone();
         let deploys = |served: Response| {
-            let owner = if call.field("StackName") == "tc-simulator-bootstrap" {
+            let bootstrap = call.field("StackName") == "tc-simulator-bootstrap";
+            let owner = if bootstrap || self.own_account.get() {
                 "operator"
             } else {
                 self.deploy_role()

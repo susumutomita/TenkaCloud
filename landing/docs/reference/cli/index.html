@@ -66,30 +66,101 @@
 <main class="doc">
 <article>
 <h1>CLI リファレンス <span class="doc-badge doc-badge--stable">Stable</span></h1>
-<p>開催用の実行ファイル <code>tenkacloud</code> は、作問用のコマンドも持ちます。<code>tenkacloud pack</code> は
-ディレクトリの中だけを扱い、ネットワークにもクラウドにも接続しません。以下のコマンド表は
+<p>開催用の実行ファイル <code>tenkacloud</code> は、作問用のコマンドも持ちます。<code>pack deploy</code> と
+<code>pack destroy</code> だけが AWS に接続し、ほかはディレクトリの中だけを扱います。以下のコマンド表は
 コマンド自身の使い方の表示から取り出した<strong>規範的リファレンス</strong>であり、ドキュメントに
 記載されたコマンド名とオプションは常にコードと一致します。</p>
 <p>現在の起動は <code>make local</code>、データを保持する停止は <code>make down</code> です。クラウド開催の配置と管理は <code>tenkacloud cloud</code> の各コマンドで行います。クラウド開催は、<code>tenkacloud cloud deploy</code> で Cloudflare Workers に配置する<a href="/docs/operate/deploy-paths/#shared-service">共有サービス</a>です。データは Turso などの libSQL データベース 1 つに保存します。競技者のアカウントに環境を作る AWS 問題と、Cryptography Battle を開催できます。Docker / Compose 問題はローカル開催専用です。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでのリハーサルは行っていません。取得元は <a href="/docs/operate/use-existing-pack/#catalog-source-schema">カタログ設定の仕様</a>に従って選択します。<code>tenkacloud</code> のほかのコマンドと指定は、<code>tenkacloud help</code> ですべて確認できます。</p>
 <h2>コマンド</h2>
 <table class="reference-table"><thead><tr><th>Command</th><th>Usage</th></tr></thead><tbody>
+<tr><td><code>deploy</code></td><td><code>tenkacloud pack deploy &lt;problem directory&gt;... [--team &lt;name&gt;] [--region &lt;region&gt;] [--external-id &lt;id&gt;]</code></td></tr>
+<tr><td><code>destroy</code></td><td><code>tenkacloud pack destroy &lt;problem directory&gt;... [--team &lt;name&gt;] [--region &lt;region&gt;] [--wait]</code></td></tr>
+<tr><td><code>example</code></td><td><code>tenkacloud pack example &lt;new directory&gt;</code></td></tr>
 <tr><td><code>init</code></td><td><code>tenkacloud pack init &lt;new directory&gt; [--runtime &lt;provider/engine&gt;]</code></td></tr>
+<tr><td><code>test</code></td><td><code>tenkacloud pack test &lt;directory&gt; [--json]</code></td></tr>
 <tr><td><code>validate</code></td><td><code>tenkacloud pack validate &lt;directory&gt; [--json]</code></td></tr>
+<tr><td><code>verify-tutorial</code></td><td><code>tenkacloud pack verify-tutorial &lt;directory&gt;</code></td></tr>
 </tbody></table><h2>終了コード</h2>
-<p>どちらのコマンドも同じ終了コードを使います。CI では 1 と 2 を分けて扱えます。</p>
+<p>どのコマンドも同じ終了コードを使います。CI では 1 と 2 を分けて扱えます。</p>
 <ul>
-<li><code>0</code>: 成功（パックを作成した、またはパックが有効）</li>
-<li><code>1</code>: パックが無効。見つかった問題をすべて表示します</li>
+<li><code>0</code>: 成功（作成した、パックが有効、またはすべての試験に通った）</li>
+<li><code>1</code>: パックが無効か、試験に通らない。見つかった問題をすべて表示します</li>
 <li><code>2</code>: 判定できない（ディレクトリやマニフェストがない、使い方の誤り、作成先が空でない、
-未対応のランタイム）</li>
+未対応のランタイム、採点する問題に試験がない）</li>
 </ul>
 <h2>例</h2>
 <p>以下の例は説明用であり、規範的なものではありません。</p>
 <pre><code class="language-bash">tenkacloud pack init ./my-pack --runtime aws/cloudformation
 tenkacloud pack validate ./my-pack --json
+tenkacloud pack example ./my-pack/problems/challenges/my-problem
+tenkacloud pack test ./my-pack
 </code></pre>
+<p><code>pack validate --json</code> の出力には、パックの ID、版、公開するファイルの指紋（<code>contentDigest</code>）も
+入ります。CI で検証した内容と、取り込む内容が同じかどうかを比べられます。</p>
 <p>checkout では、<code>make local-build</code> のあとに <code>make pack-init ARGS=&quot;./my-pack&quot;</code> と
-<code>make pack-validate ARGS=&quot;./my-pack&quot;</code> も使えます。</p>
+<code>make pack-validate ARGS=&quot;./my-pack&quot;</code> も使えます。ほかのコマンドも <code>make pack-&lt;コマンド&gt;</code> で動きます。</p>
+<h2>AWS での試し配置</h2>
+<p><code>pack deploy</code> は、大会を作らずに、AWS CloudFormation の問題を自分の AWS アカウントへ配置します。
+AWS の料金がかかります。確かめたら <code>pack destroy --wait</code> で削除してください。</p>
+<pre><code class="language-bash">tenkacloud pack deploy ./my-pack/problems/challenges/my-problem --region ap-northeast-1
+tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region ap-northeast-1 --wait
+</code></pre>
+<p>スタックの名前は <code>tc-&lt;問題のフォルダ名&gt;-demo-team</code> で、最後の部分は <code>--team</code> で変えられます。
+リージョンは環境変数 <code>AWS_REGION</code> でも指定できます。認証情報は環境変数 <code>AWS_ACCESS_KEY_ID</code>、
+<code>AWS_SECRET_ACCESS_KEY</code>、<code>AWS_SESSION_TOKEN</code> から読みます。AWS CLI のプロファイルを使う場合は、
+<code>aws configure export-credentials --format env</code> の出力を設定してください。大会と同じ値を渡すので、
+テンプレートは <code>NamePrefix</code>、<code>TenkaCloudAccountId</code>、<code>ExternalId</code> を宣言する必要があります。
+同じ名前でも、試し配置で作ったものではないスタックには触れません。
+終了コードは、1 つでも配置や削除に失敗すると <code>1</code>、始められないと <code>2</code> です。</p>
+<h2>採点の試験</h2>
+<p><code>pack test</code> は、各問題の <code>tests/*.json</code> を読み、配置をせずに採点を試します。1 つの試験は、次の項目を持ちます。
+ファイルには、試験を 1 つ、配列、または <code>cases</code> の配列で書きます。採点を宣言した問題には、
+試験が 1 つ以上必要です。<code>pack example</code> が作る問題には、例が入っています。</p>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>name</code></td>
+<td>試験の名前</td>
+</tr>
+<tr>
+<td><code>metadata</code></td>
+<td>試す <code>metadata.json</code> の内容</td>
+</tr>
+<tr>
+<td><code>runtime</code></td>
+<td>複合問題の <code>runtime</code>。<code>composite-probe</code> の行き先を確かめます</td>
+</tr>
+<tr>
+<td><code>outputs</code></td>
+<td>配置の出力の名前と値</td>
+</tr>
+<tr>
+<td><code>deployment</code></td>
+<td><code>failed</code> と書くと、配置に失敗したものとして扱います</td>
+</tr>
+<tr>
+<td><code>probeResults</code></td>
+<td>URL ごとの応答。<code>status</code> と、届かないときの <code>&quot;reachable&quot;: false</code></td>
+</tr>
+<tr>
+<td><code>expected.valid</code></td>
+<td><code>metadata</code> が有効なら <code>true</code></td>
+</tr>
+<tr>
+<td><code>expected.score</code></td>
+<td><code>success</code>、<code>failure</code>、<code>not-runnable</code> のいずれか</td>
+</tr>
+<tr>
+<td><code>expected.diagnostics</code></td>
+<td>見つかるはずのコード</td>
+</tr>
+</tbody></table>
+<p>参加者の操作で得点が決まる採点（<code>phased-polling</code> など）は、有効かどうかだけを確かめます。</p>
 <p>関連: <a href="/docs/reference/validation-errors/">検証エラーリファレンス</a>。</p>
 
 </article>

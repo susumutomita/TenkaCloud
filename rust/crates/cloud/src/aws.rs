@@ -518,14 +518,16 @@ pub struct NewStack<'a> {
     pub name: &'a str,
     pub template: &'a str,
     pub parameters: Vec<(String, String)>,
-    pub tag: (&'a str, &'a str),
+    pub tags: &'a [(&'a str, &'a str)],
     /// Makes a repeated request the same one.
     pub token: &'a str,
 }
 
-/// The same template with other parameters; one without a value keeps the one it has.
+/// A parameter without a value keeps the one it has.
 pub struct StackUpdate<'a> {
     pub stack: &'a str,
+    /// `None` keeps the one it has.
+    pub template: Option<&'a str>,
     pub parameters: Vec<(String, Option<String>)>,
     /// Makes a repeated request the same one, and names the events of this update.
     pub token: &'a str,
@@ -541,6 +543,7 @@ pub struct StackEvent {
     pub token: Option<String>,
     pub resource_type: String,
     pub status: String,
+    pub reason: Option<String>,
     pub timestamp: Option<i64>,
 }
 
@@ -654,8 +657,11 @@ impl CloudFormation {
         }
         let named_iam = "CAPABILITY_NAMED_IAM".to_owned();
         fields.push(("Capabilities.member.1".to_owned(), named_iam));
-        fields.push(("Tags.member.1.Key".to_owned(), stack.tag.0.to_owned()));
-        fields.push(("Tags.member.1.Value".to_owned(), stack.tag.1.to_owned()));
+        for (index, (key, value)) in stack.tags.iter().enumerate() {
+            let prefix = format!("Tags.member.{}", index + 1);
+            fields.push((format!("{prefix}.Key"), (*key).to_owned()));
+            fields.push((format!("{prefix}.Value"), (*value).to_owned()));
+        }
         if self.api.simulator.is_none() {
             fields.push(("ClientRequestToken".to_owned(), stack.token.to_owned()));
         }
@@ -667,7 +673,10 @@ impl CloudFormation {
         let field = |name: &str, value: &str| (name.to_owned(), value.to_owned());
         let mut fields = vec![
             field("StackName", update.stack),
-            field("UsePreviousTemplate", "true"),
+            match update.template {
+                Some(template) => field("TemplateBody", template),
+                None => field("UsePreviousTemplate", "true"),
+            },
             field("ClientRequestToken", update.token),
         ];
         let capabilities = ["CAPABILITY_NAMED_IAM", "CAPABILITY_AUTO_EXPAND"];
@@ -803,6 +812,7 @@ impl CloudFormation {
                         token: scalar(event, "ClientRequestToken")?,
                         resource_type: text("ResourceType")?,
                         status: text("ResourceStatus")?,
+                        reason: scalar(event, "ResourceStatusReason")?,
                         timestamp: date(scalar(event, "Timestamp")?, "event timestamp")?,
                     })
                 })

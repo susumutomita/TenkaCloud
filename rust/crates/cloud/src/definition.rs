@@ -93,6 +93,10 @@ pub struct StackDefinition {
     pub exercise: Exercise,
     pub template_body: String,
     pub cfn_parameters: Map<String, Value>,
+    /// What the template of one of several targets takes. The parameters of the platform and of the
+    /// problem are for all of them, and CloudFormation refuses one that a template does not declare.
+    #[serde(default)]
+    pub declared_parameters: Option<Vec<String>>,
     /// The stack output with the address of a page that the host relays, because participants
     /// cannot open it where the stack runs.
     #[serde(default)]

@@ -145,9 +145,9 @@ function groupOf(dir: string): Group {
 }
 
 /**
- * `build` intentionally runs only in the apps group, even though three
- * packages/* workspaces (problem-runtime, problem-sdk, problem-test-harness)
- * also define a `build` script: those packages are consumed as TS source via workspace deps, not
+ * `build` intentionally runs only in the apps group, even though two
+ * packages/* workspaces (problem-runtime, problem-sdk) also define a `build`
+ * script: those packages are consumed as TS source via workspace deps, not
  * built as a standalone artifact, so the root `build` chain never included
  * them. Every other task runs across every group.
  */

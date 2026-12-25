@@ -18,6 +18,8 @@ type Rule = fn(&str) -> bool;
 
 #[derive(Debug)]
 pub(super) struct Manifest {
+    pub id: String,
+    pub version: String,
     pub core: String,
     pub problems_root: String,
     runtimes: Vec<(String, String)>,
@@ -115,6 +117,8 @@ fn check(value: &Value, report: Report) -> Option<Manifest> {
         }
     }
     Some(Manifest {
+        id: text(manifest, "id").to_owned(),
+        version: text(manifest, "version").to_owned(),
         core: text(manifest, "core").to_owned(),
         problems_root: text(manifest, "problemsRoot").to_owned(),
         runtimes,

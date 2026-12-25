@@ -595,21 +595,6 @@
       "count": 3
     }
   },
-  "packages/problem-sdk/test/report.test.ts": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 4
-    }
-  },
-  "packages/problem-test-harness/test/run-harness.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
-  "packages/problem-test-harness/test/scorer.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
   "packages/web-kit/src/feature-flags.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
@@ -647,11 +632,6 @@
   },
   "scripts/security/detect-suspicious-comment.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "scripts/tests/delete-battles-account-check.test.ts": {
-    "sonarjs/no-os-command-from-path": {
       "count": 1
     }
   }

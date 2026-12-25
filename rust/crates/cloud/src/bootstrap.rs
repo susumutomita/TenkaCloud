@@ -400,7 +400,7 @@ impl Bootstrap<'_> {
                 name: STACK_NAME,
                 template,
                 parameters: Vec::new(),
-                tag: (OWNER_TAG, &self.ownership),
+                tags: &[(OWNER_TAG, &self.ownership)],
             };
             self.client.create(created).await?;
             stack = self.describe().await?;

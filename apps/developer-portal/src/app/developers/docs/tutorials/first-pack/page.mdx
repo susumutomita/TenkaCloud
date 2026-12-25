@@ -26,7 +26,16 @@ This writes a manifest, one starter problem, an artifact placeholder and README.
 tenkacloud pack validate ./my-first-pack
 ```
 
-Validation checks metadata, runtime declarations and files, and prints everything it finds. It does not deploy, score or prove participant playability. Complete the problem and its own tests before making those claims.
+Validation checks metadata, runtime declarations and files, and prints everything it finds. It does not deploy, score or prove participant playability.
+
+<h2 id="test">Try the scoring</h2>
+
+```sh
+tenkacloud pack example ./my-first-pack/problems/challenges/my-problem
+tenkacloud pack test ./my-first-pack
+```
+
+`pack example` creates a problem that is scored by a flag, together with tests of its scoring. Give its `metadata.json` the `id` of its folder and make the content your own. `pack test` tries only the scoring, without deploying anything. See [how to write such a test](/developers/docs/reference/cli/).
 
 <h2 id="host">Host with the pack</h2>
 

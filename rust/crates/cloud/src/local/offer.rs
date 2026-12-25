@@ -24,6 +24,7 @@ use tenkacloud_core::presentation::{
 };
 use tenkacloud_core::scoring::{UPTIME_KINDS, UptimeScoring, uptime_definition};
 use tenkacloud_files::io_fault;
+use tenkacloud_yaml::section_keys;
 
 use crate::definition::{Features, REVIEWED, Reviewed};
 use crate::exercise::Flag;
@@ -307,13 +308,24 @@ fn directory(entry: &Reviewed, source: &Snapshot) -> PathBuf {
     source.problem_root.join(folder).join(entry.problem_id)
 }
 
-fn read(path: &Path) -> Result<String> {
+pub(super) fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).map_err(|error| io_fault(path, &error))
 }
 
 fn field<'a>(metadata: &'a Map<String, Value>, name: &str) -> Result<&'a str> {
     let value = metadata.get(name).and_then(Value::as_str);
     value.ok_or_else(|| Fault::internal(format!("its metadata has no {name}")))
+}
+
+/// The template of a problem that runs as one stack. It has to take what every stack is given.
+pub(super) const USUAL_TEMPLATE: &str = "template.yaml";
+
+/// The names of what a template takes.
+pub(super) fn declared_parameters(template: &Path) -> Result<Vec<String>> {
+    match section_keys(&read(template)?, "Parameters") {
+        Ok(names) => Ok(names),
+        Err(error) => fail!("{}: {error}", template.display()),
+    }
 }
 
 /// The part of a definition that says what CloudFormation gets.
@@ -414,6 +426,10 @@ fn clouds_problem(
             let template = directory.join(&place.entry);
             let own = format!("{problem_id}-{id}");
             let mut stack = stack_body(own, &template, &metadata)?;
+            if place.entry != USUAL_TEMPLATE {
+                let declared = declared_parameters(&template)?;
+                stack.insert("declaredParameters".into(), declared.into());
+            }
             stack.insert("instructions".into(), "".into());
             stack.insert("scoring".into(), scoring.clone());
             Value::Object(stack)

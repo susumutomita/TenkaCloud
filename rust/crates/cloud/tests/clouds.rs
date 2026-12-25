@@ -7,7 +7,7 @@ use std::cell::RefCell;
 
 use serde_json::{Value, json};
 use support::clouds::{GOOGLE, State, connection, snapshot};
-use support::simulator::{COMPETITOR, OPERATOR};
+use support::simulator::{COMPETITOR, OPERATOR, parameters};
 use support::{Entrant, Stage, refusal, run};
 use tenkacloud_cloud::{Features, stack_offer};
 use tenkacloud_core::engine::RuntimeEngine;
@@ -172,6 +172,21 @@ fn one_problem_runs_in_four_clouds_at_once() {
         assert!(clouds.is_empty());
         assert_eq!(stage.simulator.statuses(), ["DELETE_COMPLETE"]);
         stage.admin("DELETE", used, Value::Null).await?;
+        Ok(())
+    });
+}
+
+/// CloudFormation refuses a stack that is given what its template does not declare.
+#[test]
+fn a_stack_among_other_targets_is_given_only_what_it_takes() {
+    run(async {
+        let stage = Stage::everywhere().await?;
+        let (event, _) = play(&stage, "hub", &["azure"]).await?;
+        assert_eq!(stage.job_states(&event), ["COMPLETE"]);
+        let made = stage.simulator.made("CreateStack");
+        let given = parameters(made.last().unwrap());
+        assert_eq!(given.keys().collect::<Vec<_>>(), ["NamePrefix"]);
+        assert_eq!(given["NamePrefix"], made.last().unwrap().field("StackName"));
         Ok(())
     });
 }
@@ -517,7 +532,7 @@ fn problems_that_cannot_run_are_left_out_with_a_reason() {
         (names, offer.left_out)
     };
     let (offered, left_out) = offer(true, true);
-    assert_eq!(offered, ["hello-azure", SAMPLE, "relay"]);
+    assert_eq!(offered, ["hello-azure", SAMPLE, "hub", "relay"]);
     let reason = |id: &str| {
         let mut found = left_out.iter().filter(|(problem, _)| problem == id);
         found.next().unwrap().1.clone()

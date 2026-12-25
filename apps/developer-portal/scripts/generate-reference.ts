@@ -205,7 +205,7 @@ function buildRuntimeMatrix(): readonly RuntimeCapabilityRow[] {
 
 // Parsed from the usage that the command itself prints, so a renamed command or a
 // changed option changes the regenerated output (or fails the drift check).
-const CLI_USAGE_PATTERN = /tenkacloud pack ([a-z]+) ([^"\\\n]*)/g;
+const CLI_USAGE_PATTERN = /tenkacloud pack ([a-z-]+) ([^"\\\n]*)/g;
 
 function buildCliReference(): readonly CliCommandReference[] {
   const source = readFileSync(PACK_CLI_PATH, "utf8");

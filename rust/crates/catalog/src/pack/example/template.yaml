@@ -1,5 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Golden flag-scored body. Emits the FlagValue output the flag scorer reads.
+# An event gives these to every stack. Keep them, and use NamePrefix in the names of resources.
+Parameters:
+  NamePrefix: { Type: String }
+  TenkaCloudAccountId: { Type: String }
+  ExternalId: { Type: String, NoEcho: true }
 Resources:
   FlagParameter:
     Type: AWS::SSM::Parameter

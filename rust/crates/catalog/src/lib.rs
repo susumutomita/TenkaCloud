@@ -21,11 +21,11 @@ mod store;
 mod view;
 
 pub use acquire::{AcquisitionError, Imported};
-pub use digest::compute_content_digest;
+pub use digest::{compute_content_digest, published_digest};
 pub use json::{parse as parse_json, stringify as stringify_json};
 pub use pack::{
-    Finding, Inspection, PLATFORM_VERSION, RUNTIMES, RuntimeTarget, create_pack, inspect_pack,
-    problem_file, runtime_targets,
+    Finding, Inspection, PLATFORM_VERSION, RUNTIMES, RuntimeTarget, Tested, create_example,
+    create_pack, inspect_pack, problem_file, runtime_targets, test_pack, verify_tutorial,
 };
 pub use permissions::restore_source_permissions;
 pub use problems::{catalog_metadata, problem_directories, read_metadata};
