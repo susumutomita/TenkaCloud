@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
-use tenkacloud_python::{INTERPRETER, LIBRARY, Means, Outcome, Program, Runtime, Step, pack};
+use tenkacloud_python::{INTERPRETER, LIBRARY, Means, Outcome, Program, Runtime, pack};
 
 static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| Runtime::new(INTERPRETER, LIBRARY).unwrap());
 
@@ -30,18 +30,8 @@ fn play(program: &Program, mut simulator: impl FnMut(Value) -> Value) -> Outcome
         }),
         random: Box::new(|bytes| bytes.fill(7)),
     };
-    let mut run = RUNTIME.begin(program, means).unwrap();
-    loop {
-        match run.step() {
-            Step::Works => {}
-            Step::Sleeps(nanoseconds) => std::thread::sleep(Duration::from_nanos(nanoseconds)),
-            Step::Asks(line) => {
-                let answer = simulator(serde_json::from_str(&line).unwrap());
-                run.answer(answer.to_string());
-            }
-            Step::Ends(outcome) => return outcome,
-        }
-    }
+    let mut ask = |line: &str| simulator(serde_json::from_str(line).unwrap()).to_string();
+    RUNTIME.call(program, means, &mut ask).unwrap()
 }
 
 fn alone(source: &str, event: &Value) -> (bool, Value, String) {

@@ -37,7 +37,9 @@ file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud
 | `core` | Competition rules, HTTP contracts and their SQL; no network, driver, process or system clock |
 | `cli` | The executable: listeners, exercise gateways, commands, embedded files |
 | `sqlite`, `replica` | The database of the rules: a private file, or a copy of an organization's rows on libSQL |
-| `worker`, `worker-bundle` | The service for many organizations on Workers, and the build of its files |
+| `worker` | The service for many organizations on Workers |
+| `browser` | One problem of the catalog inside a web page, with the Simulator and nothing behind it |
+| `wasm-bundle` | The build of these two into WebAssembly and JavaScript |
 | `oidc` | Sign-in with an organization's identity provider; assertions of Cloudflare Access |
 | `catalog`, `yaml`, `files` | Problem acquisition and validation, the reviewed Compose subset, private files |
 | `docker`, `network` | Compose exercises, team networks, the Linux firewall guard and WireGuard ingress |
@@ -46,6 +48,23 @@ file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud
 | `python` | CPython for the simulated functions, interpreted without file, network or process access |
 | `battle` | Coordination Battles in an embedded JavaScript engine without file, network or process access |
 | `application` | Applications of the same machine as problems |
+
+### A problem inside a web page
+
+`cargo run -p tenkacloud-wasm-bundle -- exercise <directory>` writes the files that a web page needs
+to run a problem by itself. `play.js` there deploys the problem's own `template.yaml` on a Simulator
+in a thread of the page and shows the page of its stack in a frame:
+
+```js
+import { play } from "./exercise/play.js";
+const played = await play(document.querySelector("iframe"), { metadata, template });
+await played.solvedBy("TC{…}");
+```
+
+It takes problems whose stack serves a web page and that ask for one flag, such as kintone Classics.
+A Content Security Policy of the page also holds for the frame. It has to allow `wasm-unsafe-eval`
+and the inline scripts and styles of the problem. The answer is in the visitor's browser as well, so
+this is for trying a problem, not for a competition.
 
 ## Checks
 

@@ -39,7 +39,7 @@ const POLL_MS: u64 = 5_000;
 const PARAMETER_TIMEOUT_MS: u64 = 10_000;
 const TIMEOUT_MS: i64 = 60 * 60_000;
 /// A catalog value replaced by a fresh secret at every deployment.
-pub(crate) const RANDOM_PASSWORD: &str = "__RANDOM_PASSWORD__";
+pub const RANDOM_PASSWORD: &str = "__RANDOM_PASSWORD__";
 
 /// Reads the team that owns a job from the host's records.
 pub type TeamOf = Rc<dyn Fn(&Job) -> Result<Team>>;
@@ -122,7 +122,7 @@ fn deploy_role(target: &AwsTarget) -> String {
     )
 }
 
-pub(crate) fn password(platform: &dyn Platform) -> String {
+pub fn password(platform: &dyn Platform) -> String {
     const ALPHABET: &[u8; 62] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     (0..32)
         .map(|_| char::from(ALPHABET[random_below(platform, 62) as usize]))

@@ -2846,6 +2846,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tenkacloud-browser"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "getrandom 0.3.4",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "tenkacloud-cloud",
+ "tenkacloud-core",
+ "tenkacloud-https",
+ "tenkacloud-python",
+ "tenkacloud-simulator",
+ "tokio",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "tenkacloud-catalog"
 version = "0.1.0"
 dependencies = [
@@ -3016,9 +3036,11 @@ name = "tenkacloud-python"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "js-sys",
  "serde",
  "serde_json",
  "tenkacloud-core",
+ "wasm-bindgen",
  "wasmi",
 ]
 
@@ -3065,6 +3087,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tenkacloud-wasm-bundle"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "wasm-bindgen-cli-support",
+]
+
+[[package]]
 name = "tenkacloud-worker"
 version = "0.1.0"
 dependencies = [
@@ -3097,14 +3127,6 @@ dependencies = [
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
-]
-
-[[package]]
-name = "tenkacloud-worker-bundle"
-version = "0.1.0"
-dependencies = [
- "serde_json",
- "wasm-bindgen-cli-support",
 ]
 
 [[package]]

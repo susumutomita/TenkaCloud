@@ -175,7 +175,7 @@ tenkacloud: ## Build the single-executable host with its interfaces and catalog 
 	@[ -z "$(STATIC_TARGET)" ] || command -v musl-gcc > /dev/null || { echo "The executable is linked statically with musl-gcc. Install it first, on Debian and Ubuntu with: sudo apt install musl-tools" >&2; exit 1; }
 	$(if $(STATIC_TARGET),cd rust && rustup target add $(STATIC_TARGET))
 	bun run build:host
-	cd rust && cargo run --locked --package tenkacloud-worker-bundle -- ../.tenkacloud/worker
+	cd rust && cargo run --locked --package tenkacloud-wasm-bundle -- service ../.tenkacloud/worker
 	cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" TENKACLOUD_WORKER="$(CURDIR)/.tenkacloud/worker" cargo build --release --locked --package tenkacloud $(if $(STATIC_TARGET),--target $(STATIC_TARGET))
 	$(if $(STATIC_TARGET),install -D rust/target/$(STATIC_TARGET)/release/tenkacloud rust/target/release/tenkacloud)
 tenkacloud-package: ## Pack that executable with its licenses and a checksum (OUTPUT=.cache/release) | 単一実行ファイルをライセンス表記とchecksum付きで梱包

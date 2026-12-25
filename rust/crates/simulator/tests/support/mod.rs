@@ -15,7 +15,7 @@ use tenkacloud_core::error::Result;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::{Request, Response};
 use tenkacloud_https::sigv4::{Credentials, sign};
-use tenkacloud_python::{INTERPRETER, LIBRARY, Means, Outcome, Program, Runtime, Step};
+use tenkacloud_python::{INTERPRETER, LIBRARY, Means, Outcome, Program, Runtime};
 use tenkacloud_simulator::{Ask, Forgetful, Runner, Simulator, Store};
 use url::Url;
 use url::form_urlencoded::Serializer;
@@ -36,14 +36,7 @@ impl Runner for Here {
             now: Box::new(move || u64::try_from(began.elapsed().as_nanos()).unwrap()),
             random: Box::new(|bytes| bytes.fill(7)),
         };
-        let mut run = PYTHON.begin(&program, means)?;
-        loop {
-            match run.step() {
-                Step::Works | Step::Sleeps(_) => {}
-                Step::Asks(line) => run.answer(ask(&line)),
-                Step::Ends(outcome) => return Ok(outcome),
-            }
-        }
+        PYTHON.call(&program, means, ask)
     }
 }
 

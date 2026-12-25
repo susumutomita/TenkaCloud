@@ -1,6 +1,6 @@
 [package]
-name = "tenkacloud-worker-bundle"
-description = "Compiles the service for Workers into the files that the executable deploys."
+name = "tenkacloud-wasm-bundle"
+description = "Compiles the crates that run outside of the executable into WebAssembly and JavaScript."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

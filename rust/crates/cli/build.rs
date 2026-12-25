@@ -2,7 +2,7 @@
 //!
 //! `TENKACLOUD_ASSETS` names the generated `.tenkacloud` directory of a checkout whose interfaces
 //! are built. Without it the executable has no interfaces and says so instead of starting.
-//! `TENKACLOUD_WORKER` names what `tenkacloud-worker-bundle` wrote. Only an executable that carries
+//! `TENKACLOUD_WORKER` names what `tenkacloud-wasm-bundle` wrote. Only an executable that carries
 //! it can host on Cloudflare Workers.
 
 use std::error::Error;

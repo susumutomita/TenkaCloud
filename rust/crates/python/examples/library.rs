@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{Map, json};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
-use tenkacloud_python::{Entry, INTERPRETER, Means, Program, Runtime, Step, entries, pack};
+use tenkacloud_python::{Entry, INTERPRETER, Means, Program, Runtime, entries, pack};
 
 /// Long, and of no use to a function.
 const LEFT_OUT: [&str; 4] = ["pydoc_data/", "turtle.py", "__phello__/", "distutils/"];
@@ -50,12 +50,7 @@ fn compile(runtime: &Runtime, name: &str, source: &str) -> Result<Vec<u8>> {
         now: Box::new(now),
         random: Box::new(|bytes| bytes.fill(0)),
     };
-    let mut run = runtime.begin(&program, means)?;
-    let outcome = loop {
-        if let Step::Ends(outcome) = run.step() {
-            break outcome;
-        }
-    };
+    let outcome = runtime.call(&program, means, &mut |_| String::new())?;
     if outcome.failed {
         fail!("{name}: {}", outcome.payload);
     }

@@ -21,10 +21,12 @@ mod reader;
 mod settings;
 mod validate;
 
+pub use aws::{CloudFormation, NewStack, SimulatorApi};
 pub use clouds::{CloudsEngine, CloudsParts, Operator};
 pub use connection::{CloudHosting, ConnectParts};
 pub use definition::Features;
-pub use engine::{CloudFormationEngine, TeamOf};
+pub use engine::{CloudFormationEngine, RANDOM_PASSWORD, TeamOf, password};
+pub use page::Stage;
 pub use reader::{ReadStack, StackReader, stack_timeline};
 pub use settings::{AmazonSettings, OPERATOR_TEMPLATE, SimulatorSettings, SimulatorToken};
 use tenkacloud_https::sigv4;
