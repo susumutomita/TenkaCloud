@@ -1,4 +1,5 @@
 import { beginnerStep } from "./beginner-guide.js";
+import { runsPractice } from "./browser-support.js";
 import { COLD, fresh, inspect, latestWrite, TICK_MS } from "./engine.js";
 import { mountHeatMap } from "./heat-map.js";
 import { teamMessages } from "./incident-feed.js";
@@ -41,6 +42,7 @@ const start = q("start"),
 const { practiceHref } = practiceConfig;
 const practiceMode =
   practiceHref !== null && new URL(location.href).searchParams.get("mode") === "practice";
+const practiceRuns = runsPractice(practiceConfig.practiceEntry);
 let practiceSession,
   practicePlay,
   practiceStop,
@@ -75,10 +77,15 @@ if (!practiceMode) {
   // The note explains both choices. A tip on the focused one would cover the other.
   for (const id of ["startStory", "startWithoutHints"]) delete q(id).dataset.tip;
   q("practiceChoiceNote").hidden = false;
-  q("practiceChoiceNote").textContent = say(
-    "ヒントありは、調査の区切りごとに、見る画面と確認することを短く案内する。ヒントなしは案内を出さない。事件・証跡・復旧の条件・得点は同じ。",
-    "With hints, each stage briefly tells you where to look and what to check. Without hints, there is no guidance. The incident, evidence, recovery conditions and score are the same.",
-  );
+  q("practiceChoiceNote").textContent = practiceRuns
+    ? say(
+        "ヒントありは、調査の区切りごとに、見る画面と確認することを短く案内する。ヒントなしは案内を出さない。事件・証跡・復旧の条件・得点は同じ。",
+        "With hints, each stage briefly tells you where to look and what to check. Without hints, there is no guidance. The incident, evidence, recovery conditions and score are the same.",
+      )
+    : say(
+        "上級編は、ブラウザの中で64ビットのLinuxを動かします。お使いのブラウザは、必要な機能（JSPI）に対応していません。Chrome・Edgeは137以降、Firefoxは153以降、Safariは27以降で開いてください。初級編は、このブラウザでも遊べます。",
+        "The advanced edition runs 64-bit Linux inside your browser. This browser does not have a feature it needs (JSPI). Open this page in Chrome or Edge 137, Firefox 153, or Safari 27, or a later version. You can still play the beginner edition in this browser.",
+      );
   practicePlay = mountPracticePlay(document, {
     language,
     elapsed: () => clock(Math.floor((state.t * TICK_MS) / 1000)),
@@ -878,9 +885,13 @@ async function syncPracticeSetpoint() {
 }
 
 function offerPracticeStart() {
+  q("startStory").hidden = !practiceRuns;
+  q("playBeginner").hidden = practiceRuns;
+  q("playBeginner").href = `./?lang=${language}`;
+  q("playBeginner").textContent = say("初級編で遊ぶ", "Play the beginner edition");
   q("startStory").disabled = false;
   q("startStory").textContent = say("ヒントありで始める", "Start with hints");
-  q("startWithoutHints").hidden = false;
+  q("startWithoutHints").hidden = !practiceRuns;
 }
 
 // Every attempt starts from the choice of mode. Nothing carries over: the guest,
@@ -902,7 +913,7 @@ function returnToPracticeStart() {
 }
 
 async function launchPractice(withHints) {
-  if (practiceWork) return;
+  if (practiceWork || !practiceRuns) return;
   practiceWork = true;
   const button = q("startStory");
   button.disabled = true;
