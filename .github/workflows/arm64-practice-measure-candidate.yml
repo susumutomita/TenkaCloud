@@ -21,66 +21,6 @@ env:
   SIMULATOR: 973896b36a80c047bd3c44669c37824b53f008e0
 
 jobs:
-  measure:
-    name: Build, play and measure without retaining anything
-    runs-on: ubuntu-22.04-arm
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: packager
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.PRODUCT }}
-          path: product
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: susumutomita/TenkaCloudSimulator
-          ref: ${{ env.SIMULATOR }}
-          path: simulator
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: pithings/unkernel
-          ref: 8c60aa603a3e57e385b2abc7217702faf9a6cf81
-          path: unkernel-pinned
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: d8a6094d516d78b81c71dab8ea68ed96f34aef95
-          path: source-kit
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.26.12"
-          cache: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24.24.0"
-      - name: Build the exact inputs
-        run: bash packager/scripts/release/arm64-practice-qualification/build-inputs.sh "$PWD" "$RUNNER_TEMP/cold-stock"
-      - name: Build the guest disk twice and stage the site
-        id: stage
-        run: bash packager/scripts/release/arm64-practice-qualification/stage.sh "$PWD" "$RUNNER_TEMP/cold-stock"
-      - name: Print the measured bytes
-        run: python3 -I -B packager/scripts/release/arm64-practice-qualification/report.py "$RUNNER_TEMP/cold-stock"
-      - name: Print the modules linked into the Simulator
-        run: go version -m "$RUNNER_TEMP/cold-stock/input/simulator" "$RUNNER_TEMP/cold-stock/input/console-op"
-      - name: Play the complete journey on this build
-        run: bash packager/scripts/release/arm64-practice-qualification/play.sh "$PWD" "$RUNNER_TEMP/cold-stock"
-      - name: Measure the signed sources of the same build
-        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
-        run: |
-          set -euo pipefail
-          qualification=packager/scripts/release/arm64-practice-qualification
-          runtime="$RUNNER_TEMP/cold-stock/site/keep-it-cold/practice/arm64-e2e-proof/arm64-assets.json"
-          bash "$qualification/measure-sources.sh" "$PWD" "$RUNNER_TEMP/cold-stock" \
-            "$(stat -c %s "$runtime")" "$(sha256sum "$runtime" | cut -d' ' -f1)"
-          measured=("$RUNNER_TEMP"/cold-arm64-source-only.*)
-          test "${#measured[@]}" = 1
-          python3 -I -B "$qualification/report.py" "$RUNNER_TEMP/cold-stock" --measured "${measured[0]}" | grep -E '"(sources|guest|proof)/'
   inputs:
     name: Fetch every listed public input and measure the main sources
     runs-on: ubuntu-24.04
@@ -126,14 +66,12 @@ jobs:
       ARCHIVE: https://snapshot.debian.org/archive/debian/20261116T000000Z/
       INDEX: dists/trixie/main/source/Sources.xz
       INDEX_SHA256: 6002f81f463a2d976d84b34170367cc16da2d60bd0ba9ab9d868d6e1c1a935d9
-      BCRYPT_DEB: pool/main/p/python-bcrypt/python3-bcrypt_4.2.0-2.1+b1_arm64.deb
-      BCRYPT_SHA256: 43cb91f6fb16c1c2ef4db032e20089bb7f9c241cc2305c048025527f1495559a
     steps:
       - name: Print sizes, SHA-256 values and license names
         run: |
           cd "$(mktemp -d "$RUNNER_TEMP/built-using.XXXXXX")"
           cat >want.json <<'EOF'
-          [["rust-aho-corasick","1.1.3-1"],["rust-anstream","0.6.15-1"],["rust-anstyle","1.0.8-1"],["rust-anstyle-parse","0.2.1-1"],["rust-anstyle-query","1.0.0-1"],["rust-anyhow","1.0.95-1"],["rust-argon2","0.5.3-1"],["rust-base64","0.22.1-1"],["rust-base64ct","1.6.0-1"],["rust-bcrypt","0.15.1-3"],["rust-bcrypt-pbkdf","0.10.0-1"],["rust-bitflags","2.8.0-1"],["rust-blake2","0.10.6-3"],["rust-block-buffer","0.10.4-1"],["rust-buffered-reader","1.3.1-2"],["rust-cfg-if","1.0.0-1"],["rust-chrono","0.4.39-2"],["rust-clap","4.5.23-1"],["rust-clap-builder","4.5.23-1"],["rust-clap-lex","0.7.4-1"],["rust-colorchoice","1.0.0-1"],["rust-crypto-common","0.1.6-1"],["rust-digest","0.10.7-2"],["rust-dyn-clone","1.0.16-1"],["rust-generic-array","0.14.7-1"],["rust-getrandom","0.2.15-1"],["rust-iana-time-zone","0.1.63-1"],["rust-idna","1.0.3-2"],["rust-idna-adapter","1.1.0-1"],["rust-idna-mapping","1.0.0-1"],["rust-lalrpop-util","0.20.0-1"],["rust-lazy-static","1.5.0-1"],["rust-libc","0.2.169-1"],["rust-linux-raw-sys","0.4.14-1"],["rust-memchr","2.7.4-1"],["rust-memsec","0.7.0-1"],["rust-nettle","7.3.0-1"],["rust-nettle-sys","2.3.1-1"],["rust-num-traits","0.2.19-2"],["rust-password-hash","0.5.0-1"],["rust-rand-core","0.6.4-2"],["rust-regex","1.11.1-2"],["rust-regex-automata","0.4.9-2"],["rust-regex-syntax","0.8.5-1"],["rust-rustix","0.38.37-4"],["rust-sequoia-openpgp","2.0.0-2+deb13u1"],["rust-sequoia-policy-config","0.8.0-1"],["rust-serde","1.0.217-1"],["rust-sha1collisiondetection","0.3.2-1"],["rust-smallvec","1.13.2-1"],["rust-strsim-0.10","0.10.0-4"],["rust-subtle","2.6.1-1"],["rust-terminal-size","0.4.1-2"],["rust-thiserror","2.0.11-1"],["rust-thiserror-1","1.0.69-1"],["rust-tinyvec","1.6.0-2"],["rust-tinyvec-macros","0.1.0-1"],["rust-toml-0.5","0.5.11-4"],["rust-typenum","1.17.0-3"],["rust-unicode-bidi","0.3.17-1"],["rust-unicode-joining-type","1.0.0-1"],["rust-unicode-normalization","0.1.24-1"],["rust-utf8-iter","1.0.4-1"],["rust-utf8parse","0.2.1-1"],["rust-xxhash-rust","0.8.15-1"],["rustc","1.85.0+dfsg3-1"]]
+          [["rust-blowfish","0.9.1-1"],["rust-byteorder","1.5.0-1"],["rust-cipher","0.4.4-3"],["rust-cpufeatures","0.2.16-1"],["rust-inout","0.1.3-3"],["rust-memoffset","0.8.0-1"],["rust-once-cell","1.20.2-1"],["rust-pbkdf2","0.12.2-1"],["rust-pyo3","0.22.6-3"],["rust-pyo3-ffi","0.22.6-2"],["rust-sha2","0.10.8-1"],["rust-unindent","0.2.3-1"],["rust-zeroize","1.8.1-1"]]
           EOF
           cat >built_using.py <<'EOF'
           """Print name, size and SHA-256 of Debian sources that guest packages declare as built in."""
@@ -200,36 +138,5 @@ jobs:
               for row, result in zip(rows, pool.map(check, rows)):
                   print("SOURCE", json.dumps([*row, result], separators=(",", ":")))
           print("TOTAL", len(rows), sum(row[3] for row in rows), "MISSING", json.dumps(missing))
-
-
-          # The declaration can be incomplete, so read what the extension module itself names.
-          deb = get(os.environ["BCRYPT_DEB"])
-          assert hashlib.sha256(deb).hexdigest() == os.environ["BCRYPT_SHA256"], "Not the pinned package"
-          open("bcrypt.deb", "wb").write(deb)
-          files = subprocess.run(["dpkg-deb", "--fsys-tarfile", "bcrypt.deb"], check=True, capture_output=True).stdout
-          with tarfile.open(fileobj=io.BytesIO(files)) as archive:
-              names = [name for name in archive.getnames() if name.endswith(".so")]
-              text = b"".join(archive.extractfile(name).read() for name in names).decode("latin-1")
-          print("BCRYPT", names, sorted(set(re.findall(r"(?:rustc-|registry/|rust/deps/)[A-Za-z0-9_.+-]+", text))))
           EOF
           python3 -I built_using.py want.json
-      - name: List the crates vendored in Fedora's xwayland-satellite source package
-        run: |
-          set -euo pipefail
-          work="$(mktemp -d "$RUNNER_TEMP/satellite.XXXXXX")"
-          curl -q --proto '=https' --proto-redir '=https' -fsSL --max-time 180 -o "$work.src.rpm" \
-            https://kojipkgs.fedoraproject.org/packages/xwayland-satellite/0.8.3/1.fc43/src/xwayland-satellite-0.8.3-1.fc43.src.rpm
-          printf '%s  %s\n' f3c094b87e8d6b802c02a11b62252eb9fd52a85cd05aba8dcc9476d7adf631f3 "$work.src.rpm" | sha256sum --check
-          command -v rpm2cpio || sudo apt-get install -y --no-install-recommends rpm2cpio
-          rpm2cpio "$work.src.rpm" | (cd "$work" && cpio -id --no-absolute-filenames)
-          ls -l "$work"
-          set -- "$work"
-          set -euo pipefail
-          cd "$1"
-          for archive in *.tar.*; do
-            tar -tf "$archive" | grep -E '(^|/)vendor/[^/]+/.' || true
-          done | sort -u >files.txt
-          sed -E 's#^(.*/)?vendor/([^/]+)/.*#\2#' files.txt | sort -u >crates.txt
-          grep -iE '(^|/)vendor/[^/]+/[^/]*(licen[sc]e|copying|copyright|unlicense|notice)[^/]*(/|$)' files.txt \
-            | sed -E 's#^(.*/)?vendor/([^/]+)/.*#\2#' | sort -u >licensed.txt || true
-          echo "VENDORED $(wc -l <crates.txt) WITHOUT_LICENSE_FILE $(comm -23 crates.txt licensed.txt | tr '\n' ' ')"

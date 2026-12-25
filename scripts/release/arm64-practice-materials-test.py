@@ -76,7 +76,7 @@ class Materializer(unittest.TestCase):
                          m.KNOWN_LOCK)
         known = m.known_sources()
         self.assertEqual(len(known), m.KNOWN_COUNT)
-        self.assertEqual(sum(r["bytes"] for r in known.values()), 123990696)
+        self.assertEqual(sum(r["bytes"] for r in known.values()), 135153628)
         self.assertIn("console/data/unicode-13.0.0/UnicodeData.txt", known)
         self.assertIn("wasi/source/wasi-libc-3f7eb4c7.tar.gz", known)
         for rule in m.SLOTS.values():
