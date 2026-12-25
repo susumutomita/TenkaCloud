@@ -611,8 +611,6 @@ impl Uncontained for ApplicationEngine {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
-
     use super::*;
 
     /// A container engine that lists `containers` and fails as told.
@@ -620,8 +618,13 @@ mod tests {
         let directory = tempfile::tempdir().expect("directory");
         let docker = directory.path().join("docker");
         let script = format!("#!/bin/sh\ncase $1 in ps) {listing};; *) {removal};; esac\n");
-        fs::write(&docker, script).expect("script");
-        fs::set_permissions(&docker, fs::Permissions::from_mode(0o700)).expect("mode");
+        // Linux runs no file that is still open for writing, and what another test starts at this
+        // moment inherits all that is open here. So another process writes it.
+        let source = directory.path().join("docker.source");
+        fs::write(&source, script).expect("script");
+        let mut install = std::process::Command::new("install");
+        install.args(["-m", "700"]).args([&source, &docker]);
+        assert!(install.status().expect("install").success());
         remove_containers(&docker.to_string_lossy(), "tenka-1", expected).await
     }
 
