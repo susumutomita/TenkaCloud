@@ -15,7 +15,8 @@ use tenkacloud_core::js::{encode_uri_component, sha256_hex};
 use tenkacloud_https::message::Request;
 
 use super::provider::{
-    Answer, Api, OWNER, Order, Output, Phase, Provider, Token, address, json, plain, reason,
+    Answer, Api, OWNER, Order, Output, Phase, Provider, Token, address, decided, json, plain,
+    reason,
 };
 use crate::aws::OperatorSts;
 use crate::sigv4::authorize;
@@ -118,10 +119,10 @@ impl InfrastructureManager {
     async fn assert_trusts_nobody_else(&self) -> Result<()> {
         let (doing, answer) = self.admitted(STRANGER).await?;
         match answer.status {
-            200..=299 => fail!(
+            200..=299 => Err(decided(format!(
                 "The Google Cloud service account also trusts other identities of this service's operator. Let it trust only {}.",
                 self.operator.arn()
-            ),
+            ))),
             400 | 401 | 403 | 404 => Ok(()),
             _ => Err(self.api.refused(doing, &answer)),
         }
@@ -211,7 +212,8 @@ impl Provider for InfrastructureManager {
         }
         let deployment = self.api.accept("the state of a deployment", answer)?;
         if deployment["labels"][OWNER] != owner.to_lowercase() {
-            fail!("The deployment {name} does not belong to job {owner}.");
+            let message = format!("The deployment {name} does not belong to job {owner}.");
+            return Err(decided(message));
         }
         let state = deployment["state"].as_str().unwrap_or_default();
         Ok(match state {

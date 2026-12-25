@@ -98,6 +98,8 @@ pub struct Clouds {
     pub withholds: Cell<bool>,
     /// The provider that answers nobody.
     pub silent: Cell<&'static str>,
+    /// Whether the secret of the Azure connection is no longer valid.
+    pub expired: Cell<bool>,
     /// How many of the next requests stay unanswered.
     pub unanswered: Cell<u8>,
 }
@@ -131,6 +133,7 @@ impl Clouds {
             delays: Cell::new(""),
             withholds: Cell::new(false),
             silent: Cell::new(""),
+            expired: Cell::new(false),
             unanswered: Cell::new(0),
         })
     }
@@ -331,6 +334,9 @@ impl Clouds {
     fn azure(&self, request: &Request, sent: &Sent, body: &Value) -> Response {
         if host_of(request) == "login.microsoftonline.com" {
             assert_eq!(request.url.path(), "/tenant-1/oauth2/v2.0/token");
+            if self.expired.get() {
+                return answer(401, &json!({ "error": "invalid_client" }));
+            }
             let form: BTreeMap<_, _> = form_urlencoded::parse(&request.body).collect();
             assert_eq!(form["client_secret"], "azure secret&");
             assert_eq!(form["scope"], "https://management.azure.com/.default");

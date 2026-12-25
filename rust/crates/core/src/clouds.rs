@@ -116,6 +116,9 @@ pub struct Deployed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
     pub updated_at: i64,
+    /// Since when its provider has not answered, however many processes asked it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silent_since: Option<i64>,
     /// Where its provider keeps it. A connection to another place never answers for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
@@ -139,6 +142,7 @@ impl Deployed {
             status: TargetStatus::Pending,
             since: None,
             updated_at: now,
+            silent_since: None,
             place: None,
             name: None,
             failure: None,

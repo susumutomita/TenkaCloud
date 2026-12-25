@@ -937,10 +937,7 @@ impl HostingDomain {
 
 /// Whether one of them could undo or hide what the other did.
 fn overlaps(one: &DisruptionTarget, other: &DisruptionTarget) -> bool {
-    // What was done to an environment went with it when it was built again.
-    if one.simulator_authority != other.simulator_authority
-        || (one.job_id == other.job_id && one.deployed_at != other.deployed_at)
-    {
+    if one.simulator_authority != other.simulator_authority {
         return false;
     }
     let shared = |each| other.resources.contains(each);
@@ -1146,6 +1143,7 @@ impl HostingDomain {
             other.id != row.id
                 && other.status != Status::Queued
                 && overlaps(&other.target, &row.target)
+                && !self.replaced(&other.target)
         });
         if conflict {
             return skip("A prior disruption still owns this resource until recovery completes.");

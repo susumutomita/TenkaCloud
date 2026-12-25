@@ -397,6 +397,43 @@ fn teams_bring_their_own_clouds_only_where_the_operator_says_so() {
         assert_eq!(status["registered"], true);
         assert!(!status.to_string().contains("tenant-1"));
 
+        // No process waits long enough to find out that a provider never answers, so the next one
+        // goes on with what it learned. One that refuses is not asked again.
+        for (silent, why, minutes) in [("azure", "connection was reset", 2..=5), ("", "401", 0..=0)]
+        {
+            clouds.silent.set(silent);
+            clouds.expired.set(silent.is_empty());
+            let event = json!({
+                "name": "Unlucky", "problems": [{ "problemId": "hello-azure" }],
+                "teams": [{ "internalSlug": "red", "nonAwsCredentialTeamSlug": "red" }],
+            });
+            let created = organize("POST", "/api/events", event).await;
+            let event = format!("/api/events/{}", created["eventId"].as_str().expect("id"));
+            organize("POST", &format!("{event}/deploy"), Value::Null).await;
+            let asked = stage.clock.now();
+            let mut shown = Value::Null;
+            for minute in 0..10 {
+                let begins = asked + minute * 60_000;
+                let pause = u64::try_from(begins - stage.clock.now()).unwrap_or_default();
+                stage.clock.sleep(pause).await;
+                stage.portal.attend("acme", begins + 50_000).await?;
+                let event = organize("GET", &event, Value::Null).await;
+                shown = event["deploymentsByProblem"]["hello-azure"][0].clone();
+                if shown["status"] == "FAILED" {
+                    break;
+                }
+            }
+            assert_eq!(shown["status"], "FAILED", "{shown}");
+            assert!(shown.to_string().contains(why), "{shown}");
+            let waited = (stage.clock.now() - asked) / 60_000;
+            assert!(minutes.contains(&waited), "{waited}");
+            clouds.silent.set("");
+            clouds.expired.set(false);
+            organize("DELETE", &event, Value::Null).await;
+            let later = stage.clock.now() + 600_000;
+            stage.portal.attend("acme", later).await?;
+        }
+
         let event = json!({
             "name": "Match", "problems": [{ "problemId": "hello-azure" }],
             "teams": [{ "internalSlug": "red", "nonAwsCredentialTeamSlug": "red" }],
