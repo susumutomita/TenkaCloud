@@ -2,12 +2,16 @@
 """Acquire only the exact public inputs in the independently pinned manifest."""
 import argparse
 import concurrent.futures
+import contextlib
 import hashlib
 import importlib.util
 import os
 import re
 import subprocess
 import tempfile
+import threading
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -22,6 +26,9 @@ REDIRECTS = {"go.dev": {"dl.google.com", "go.dev"},
              "proxy.golang.org": {"storage.googleapis.com", "proxy.golang.org"},
              "sqlite.org": {"sqlite.org", "www.sqlite.org"}}
 CHUNK = 1024**2
+# snapshot.debian.org answers a burst of connections with 503.
+CONNECTIONS = {"snapshot.debian.org": threading.BoundedSemaphore(2)}
+RETRY_DELAYS = (5, 15, 45, 90, 180)
 
 
 def https(url):
@@ -40,8 +47,16 @@ def exact_transfer(source, path, pin):
                 raise ValueError(f"Published input exceeded locked bytes: {path.name}")
             h.update(chunk)
             out.write(chunk)
-    if used != pin["bytes"] or h.hexdigest() != pin["sha256"]:
+    if used < pin["bytes"]:
+        raise ConnectionError(f"Published input ended early: {path.name}")
+    if h.hexdigest() != pin["sha256"]:
         raise ValueError(f"Published input differed from locked bytes: {path.name}")
+
+
+def transient(error):
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in {429, 500, 502, 503, 504}
+    return isinstance(error, (urllib.error.URLError, TimeoutError, ConnectionError))
 
 
 def https_source(url, path, pin):
@@ -55,8 +70,16 @@ def https_source(url, path, pin):
             if https(newurl) not in allowed:
                 raise ValueError("Unreviewed public redirect origin")
             return super().redirect_request(req, fp, code, msg, headers, newurl)
-    with urllib.request.build_opener(Redirect()).open(url, timeout=30) as f:
-        exact_transfer(f, path, pin)
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            with CONNECTIONS.get(host, contextlib.nullcontext()), \
+                    urllib.request.build_opener(Redirect()).open(url, timeout=30) as f:
+                return exact_transfer(f, path, pin)
+        except OSError as error:
+            if delay is None or not transient(error):
+                raise
+            path.unlink(missing_ok=True)
+        time.sleep(delay)
 
 
 def source_archive(recipe, out, pin, work):

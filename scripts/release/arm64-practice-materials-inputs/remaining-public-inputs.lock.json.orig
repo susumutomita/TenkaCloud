@@ -103,14 +103,14 @@
         "members": 15
       },
       "debian-built-using": {
-        "exactMemberPayloadBytes": 11162932,
-        "members": 195
+        "exactMemberPayloadBytes": 12048702,
+        "members": 234
       }
     },
     "principalProductSampleExactCompressedBytes": 40869954,
     "principalSimulatorExactCompressedBytes": 34854460,
-    "provisionallyCountedMemberPayloadBytes": 135153628,
-    "rawSubtractionResidualNotFinalCapacity": 13310374,
+    "provisionallyCountedMemberPayloadBytes": 136039398,
+    "rawSubtractionResidualNotFinalCapacity": 12424604,
     "reserveReviewBytes": 524288,
     "sourceLimitBytes": 1073741824
   },
@@ -3210,6 +3210,54 @@
       "sha256": "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71",
       "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-block-buffer/rust-block-buffer_0.10.4.orig.tar.gz"
     },
+    "debian/built-using/rust-blowfish_0.9.1-1.debian.tar.xz": {
+      "bytes": 2700,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-blowfish 0.9.1-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "4f7a4e15de045ba347827240a822eb759da748cf41f4f259f9aa4bf994ab40ab",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-blowfish/rust-blowfish_0.9.1-1.debian.tar.xz"
+    },
+    "debian/built-using/rust-blowfish_0.9.1-1.dsc": {
+      "bytes": 2289,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-blowfish 0.9.1-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "2fab19fe51e3b546df91f76008193e0aa29927a322c2802c9f8f8ee92283b013",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-blowfish/rust-blowfish_0.9.1-1.dsc"
+    },
+    "debian/built-using/rust-blowfish_0.9.1.orig.tar.gz": {
+      "bytes": 16628,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-blowfish 0.9.1-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "91f7533ca11dd2a51d5aaa3a92428f3822b4595a84ea01e90860231b9b2d1e32",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-blowfish/rust-blowfish_0.9.1.orig.tar.gz"
+    },
     "debian/built-using/rust-buffered-reader_1.3.1-2.debian.tar.xz": {
       "bytes": 3152,
       "containedIn": [
@@ -3251,6 +3299,54 @@
       "replayGroup": "debian-built-using",
       "sha256": "cd098763fdb64579407a8c83cf0d751e6d4a7e161d0114c89cc181a2ca760ec8",
       "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-buffered-reader/rust-buffered-reader_1.3.1.orig.tar.gz"
+    },
+    "debian/built-using/rust-byteorder_1.5.0-1.debian.tar.xz": {
+      "bytes": 3332,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-byteorder 1.5.0-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "MIT",
+        "Unlicense",
+        "Unlicense or MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "9150b8b39d608262a49498c512242abf146f4808ba2b7d0dcbbc7084b1402f25",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-byteorder/rust-byteorder_1.5.0-1.debian.tar.xz"
+    },
+    "debian/built-using/rust-byteorder_1.5.0-1.dsc": {
+      "bytes": 2417,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-byteorder 1.5.0-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "MIT",
+        "Unlicense",
+        "Unlicense or MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "f46f8fbdcb4d05afc0f897077e869d513be64c4b1bf7839380b75f68fcfae3d1",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-byteorder/rust-byteorder_1.5.0-1.dsc"
+    },
+    "debian/built-using/rust-byteorder_1.5.0.orig.tar.gz": {
+      "bytes": 23288,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-byteorder 1.5.0-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "MIT",
+        "Unlicense",
+        "Unlicense or MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-byteorder/rust-byteorder_1.5.0.orig.tar.gz"
     },
     "debian/built-using/rust-cfg-if_1.0.0-1.debian.tar.xz": {
       "bytes": 3640,
@@ -3331,6 +3427,54 @@
       "replayGroup": "debian-built-using",
       "sha256": "7e36cc9d416881d2e24f9a963be5fb1cd90966419ac844274161d10488b3e825",
       "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-chrono/rust-chrono_0.4.39.orig.tar.gz"
+    },
+    "debian/built-using/rust-cipher_0.4.4-3.debian.tar.xz": {
+      "bytes": 3172,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-cipher 0.4.4-3",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "Expat",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "01642a2bdb94890e6d63923f85fc017cb6eddf7786b3c427fc9ea89eeaf99f46",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-cipher/rust-cipher_0.4.4-3.debian.tar.xz"
+    },
+    "debian/built-using/rust-cipher_0.4.4-3.dsc": {
+      "bytes": 2229,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-cipher 0.4.4-3",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "Expat",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "98cf8b02e42253528aa149db07cca8814a393d2fa9a5343472241087a893d26b",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-cipher/rust-cipher_0.4.4-3.dsc"
+    },
+    "debian/built-using/rust-cipher_0.4.4.orig.tar.gz": {
+      "bytes": 19073,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-cipher 0.4.4-3",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "Expat",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "773f3b9af64447d2ce9850330c473515014aa235e6a783b02db81ff39e4a3dad",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-cipher/rust-cipher_0.4.4.orig.tar.gz"
     },
     "debian/built-using/rust-clap-builder_4.5.23-1.debian.tar.xz": {
       "bytes": 4024,
@@ -3517,6 +3661,54 @@
       "replayGroup": "debian-built-using",
       "sha256": "acbf1af155f9b9ef647e42cdc158db4b64a1b61f743629225fde6f3e0be2a7c7",
       "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-colorchoice/rust-colorchoice_1.0.0.orig.tar.gz"
+    },
+    "debian/built-using/rust-cpufeatures_0.2.16-1.debian.tar.xz": {
+      "bytes": 3120,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-cpufeatures 0.2.16-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "91d5113e826409b678d1a46c8f11bfe729229162860897637f3ef8b6fee87822",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-cpufeatures/rust-cpufeatures_0.2.16-1.debian.tar.xz"
+    },
+    "debian/built-using/rust-cpufeatures_0.2.16-1.dsc": {
+      "bytes": 2290,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-cpufeatures 0.2.16-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "a2aff46fb0027535406cd97cf9a7eb9146a918efa353a803a9ca08e949547011",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-cpufeatures/rust-cpufeatures_0.2.16-1.dsc"
+    },
+    "debian/built-using/rust-cpufeatures_0.2.16.orig.tar.gz": {
+      "bytes": 13405,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-cpufeatures 0.2.16-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "16b80225097f2e5ae4e7179dd2266824648f3e2f49d9134d584b76389d31c4c3",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-cpufeatures/rust-cpufeatures_0.2.16.orig.tar.gz"
     },
     "debian/built-using/rust-crypto-common_0.1.6-1.debian.tar.xz": {
       "bytes": 2816,
@@ -3950,6 +4142,54 @@
       "sha256": "686f825264d630750a544639377bae737628043f20d38bbc029e8f29ea968a7e",
       "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-idna/rust-idna_1.0.3.orig.tar.gz"
     },
+    "debian/built-using/rust-inout_0.1.3-3.debian.tar.xz": {
+      "bytes": 2960,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-inout 0.1.3-3",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "9ac1852be47b53569ca2f48d791e8ceef94ed7c888e32c24b4581a3ac686a17a",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-inout/rust-inout_0.1.3-3.debian.tar.xz"
+    },
+    "debian/built-using/rust-inout_0.1.3-3.dsc": {
+      "bytes": 2151,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-inout 0.1.3-3",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "abed2bc2252612a470e4239beaa6f4f1275d950faa5640a0566750e6810238fc",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-inout/rust-inout_0.1.3-3.dsc"
+    },
+    "debian/built-using/rust-inout_0.1.3.orig.tar.gz": {
+      "bytes": 10743,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-inout 0.1.3-3",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "a0c10553d664a4d0bcff9f4215d0aac67a639cc68ef660840afe309b807bc9f5",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-inout/rust-inout_0.1.3.orig.tar.gz"
+    },
     "debian/built-using/rust-lalrpop-util_0.20.0-1.debian.tar.xz": {
       "bytes": 3028,
       "containedIn": [
@@ -4161,6 +4401,48 @@
       "sha256": "2db87d79e45dbbc7838e26b866979b10f743c11d937de16f8e123cea0ec31d5e",
       "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-memchr/rust-memchr_2.7.4-1.dsc"
     },
+    "debian/built-using/rust-memoffset_0.8.0-1.debian.tar.xz": {
+      "bytes": 2912,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-memoffset 0.8.0-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "004de2a24424f12c8c3c1bf401ab1dcd4b0135583dad415862fcd480b2215796",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-memoffset/rust-memoffset_0.8.0-1.debian.tar.xz"
+    },
+    "debian/built-using/rust-memoffset_0.8.0-1.dsc": {
+      "bytes": 2240,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-memoffset 0.8.0-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "7a4d8e9be66e4fc0f597bbe751399b228ea796c719828b700c60c871aad4f763",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-memoffset/rust-memoffset_0.8.0-1.dsc"
+    },
+    "debian/built-using/rust-memoffset_0.8.0.orig.tar.gz": {
+      "bytes": 8912,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-memoffset 0.8.0-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "d61c719bcfbcf5d62b3a09efa6088de8c54bc0bfcd3ea7ae39fcc186108b8de1",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-memoffset/rust-memoffset_0.8.0.orig.tar.gz"
+    },
     "debian/built-using/rust-memsec_0.7.0-1.debian.tar.xz": {
       "bytes": 3380,
       "containedIn": [
@@ -4353,6 +4635,54 @@
       "sha256": "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841",
       "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-num-traits/rust-num-traits_0.2.19.orig.tar.gz"
     },
+    "debian/built-using/rust-once-cell_1.20.2-1.debian.tar.xz": {
+      "bytes": 4108,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-once-cell 1.20.2-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "f4ecbcd722fe04cb71b8cb07028f36e3e339fd21d1eb446fecfb342a12dec4e1",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-once-cell/rust-once-cell_1.20.2-1.debian.tar.xz"
+    },
+    "debian/built-using/rust-once-cell_1.20.2-1.dsc": {
+      "bytes": 2294,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-once-cell 1.20.2-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "0ef27d4f179059bbd32727997623389c346098ec9bde9b8770d01bf3630e4a9f",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-once-cell/rust-once-cell_1.20.2-1.dsc"
+    },
+    "debian/built-using/rust-once-cell_1.20.2.orig.tar.gz": {
+      "bytes": 33394,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-once-cell 1.20.2-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "1261fe7e33c73b354eab43b1273a57c8f967d0391e80353e51f764ac02cf6775",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-once-cell/rust-once-cell_1.20.2.orig.tar.gz"
+    },
     "debian/built-using/rust-password-hash_0.5.0-1.debian.tar.xz": {
       "bytes": 3024,
       "containedIn": [
@@ -4400,6 +4730,147 @@
       "replayGroup": "debian-built-using",
       "sha256": "346f04948ba92c43e8469c1ee6736c7563d71012b17d40745260fe106aac2166",
       "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-password-hash/rust-password-hash_0.5.0.orig.tar.gz"
+    },
+    "debian/built-using/rust-pbkdf2_0.12.2-1.debian.tar.xz": {
+      "bytes": 3684,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-pbkdf2 0.12.2-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "3f6bf559d3bb7822bc03eb5c3aa03ffd3d69e49545911e3a7279cef4074d873c",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-pbkdf2/rust-pbkdf2_0.12.2-1.debian.tar.xz"
+    },
+    "debian/built-using/rust-pbkdf2_0.12.2-1.dsc": {
+      "bytes": 2404,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-pbkdf2 0.12.2-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "8888dd6876eec935a91575afbd08abd5394be9c17e872768414d401c6ae1d4e8",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-pbkdf2/rust-pbkdf2_0.12.2-1.dsc"
+    },
+    "debian/built-using/rust-pbkdf2_0.12.2.orig.tar.gz": {
+      "bytes": 13906,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-pbkdf2 0.12.2-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "f8ed6a7761f76e3b9f92dfb0a60a6a6477c61024b775147ff0973a02653abaf2",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-pbkdf2/rust-pbkdf2_0.12.2.orig.tar.gz"
+    },
+    "debian/built-using/rust-pyo3-ffi_0.22.6-2.debian.tar.xz": {
+      "bytes": 3312,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-pyo3-ffi 0.22.6-2",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "Apache-2.0 or MIT",
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "f1accf9e9adf5cbddc2e33d424739e3ed71c0ad73d72740f7a086d01114ab187",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-pyo3-ffi/rust-pyo3-ffi_0.22.6-2.debian.tar.xz"
+    },
+    "debian/built-using/rust-pyo3-ffi_0.22.6-2.dsc": {
+      "bytes": 2409,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-pyo3-ffi 0.22.6-2",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "Apache-2.0 or MIT",
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "117f8b0b5154b9e6a86899c73338c4c0e403292850c5f51c1bdf9eb48ad18dd9",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-pyo3-ffi/rust-pyo3-ffi_0.22.6-2.dsc"
+    },
+    "debian/built-using/rust-pyo3-ffi_0.22.6.orig.tar.gz": {
+      "bytes": 69352,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-pyo3-ffi 0.22.6-2",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "Apache-2.0 or MIT",
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "9ab5bcf04a2cdcbb50c7d6105de943f543f9ed92af55818fd17b660390fc8636",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-pyo3-ffi/rust-pyo3-ffi_0.22.6.orig.tar.gz"
+    },
+    "debian/built-using/rust-pyo3_0.22.6-3.debian.tar.xz": {
+      "bytes": 7272,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-pyo3 0.22.6-3",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "3c2de0a5645621d2fa3ec5eb920ee108d280a1eeb568a1f3527aa2dc91f99bf2",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-pyo3/rust-pyo3_0.22.6-3.debian.tar.xz"
+    },
+    "debian/built-using/rust-pyo3_0.22.6-3.dsc": {
+      "bytes": 3663,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-pyo3 0.22.6-3",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "f8ea8abeed38eaf882ca42556ed42b6be7fbfc296213c937c911442b943a0eaf",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-pyo3/rust-pyo3_0.22.6-3.dsc"
+    },
+    "debian/built-using/rust-pyo3_0.22.6.orig.tar.gz": {
+      "bytes": 546746,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-pyo3 0.22.6-3",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "f402062616ab18202ae8319da13fa4279883a2b8a9d9f83f20dbade813ce1884",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-pyo3/rust-pyo3_0.22.6.orig.tar.gz"
     },
     "debian/built-using/rust-rand-core_0.6.4-2.debian.tar.xz": {
       "bytes": 3692,
@@ -4820,6 +5291,54 @@
       "replayGroup": "debian-built-using",
       "sha256": "31c0b86a052106b16741199985c9ec2bf501f619f70c48fa479b44b093ad9a68",
       "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-sha1collisiondetection/rust-sha1collisiondetection_0.3.2.orig.tar.gz"
+    },
+    "debian/built-using/rust-sha2_0.10.8-1.debian.tar.xz": {
+      "bytes": 3664,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-sha2 0.10.8-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "a9af44aae8fb455dca9d5c86d33c616f485be1ef96dd85dfce278848cfc7d665",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-sha2/rust-sha2_0.10.8-1.debian.tar.xz"
+    },
+    "debian/built-using/rust-sha2_0.10.8-1.dsc": {
+      "bytes": 2393,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-sha2 0.10.8-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "d3877bb04a37cd3615a61924c49b4a419f31c1d07655408485c983fa7f2a235d",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-sha2/rust-sha2_0.10.8-1.dsc"
+    },
+    "debian/built-using/rust-sha2_0.10.8.orig.tar.gz": {
+      "bytes": 26357,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-sha2 0.10.8-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "793db75ad2bcafc3ffa7c68b215fee268f537982cd901d132f89c6343f3a3dc8",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-sha2/rust-sha2_0.10.8.orig.tar.gz"
     },
     "debian/built-using/rust-smallvec_1.13.2-1.debian.tar.xz": {
       "bytes": 4012,
@@ -5436,6 +5955,54 @@
       "sha256": "5033c97c4262335cded6d6fc3e5c18ab755e1a3dc96376350f3d8e9f009ad956",
       "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-unicode-normalization/rust-unicode-normalization_0.1.24.orig.tar.gz"
     },
+    "debian/built-using/rust-unindent_0.2.3-1.debian.tar.xz": {
+      "bytes": 2700,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-unindent 0.2.3-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "8fb9bf23af7c3b2d81beebccfe794c1d570e51419f1fdd4b4c6f81c0806beb73",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-unindent/rust-unindent_0.2.3-1.debian.tar.xz"
+    },
+    "debian/built-using/rust-unindent_0.2.3-1.dsc": {
+      "bytes": 2144,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-unindent 0.2.3-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "8dd2116241f8feca76a119d47ec66ea2996f803a2013ddc62d64516c51060781",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-unindent/rust-unindent_0.2.3-1.dsc"
+    },
+    "debian/built-using/rust-unindent_0.2.3.orig.tar.gz": {
+      "bytes": 7306,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-unindent 0.2.3-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "MIT",
+        "MIT or Apache-2.0"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "c7de7d73e1754487cb58364ee906a499937a0dfabd86bcb980fa99ec8c8fa2ce",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-unindent/rust-unindent_0.2.3.orig.tar.gz"
+    },
     "debian/built-using/rust-utf8-iter_1.0.4-1.debian.tar.xz": {
       "bytes": 2920,
       "containedIn": [
@@ -5573,6 +6140,54 @@
       "replayGroup": "debian-built-using",
       "sha256": "fdd20c5420375476fbd4394763288da7eb0cc0b8c11deed431a91562af7335d3",
       "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-xxhash-rust/rust-xxhash-rust_0.8.15.orig.tar.gz"
+    },
+    "debian/built-using/rust-zeroize_1.8.1-1.debian.tar.xz": {
+      "bytes": 3252,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-zeroize 1.8.1-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "Apache-2.0 or MIT",
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "873480bd715364290931bed159dc61f6bb0a26ac71fb27f51e0ea57b83624f16",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-zeroize/rust-zeroize_1.8.1-1.debian.tar.xz"
+    },
+    "debian/built-using/rust-zeroize_1.8.1-1.dsc": {
+      "bytes": 1520,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-zeroize 1.8.1-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "Apache-2.0 or MIT",
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "aabbf38764da69eb3549743b7561959d2c753a7040722b8838b9204504777bd7",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-zeroize/rust-zeroize_1.8.1-1.dsc"
+    },
+    "debian/built-using/rust-zeroize_1.8.1.orig.tar.gz": {
+      "bytes": 20029,
+      "containedIn": [
+        "disk: /usr/lib/python3/dist-packages/bcrypt/"
+      ],
+      "debianSource": "rust-zeroize 1.8.1-1",
+      "kind": "debian-built-using-source",
+      "licenses": [
+        "Apache-2.0",
+        "Apache-2.0 or MIT",
+        "MIT"
+      ],
+      "replayGroup": "debian-built-using",
+      "sha256": "ced3678a2879b30306d323f4542626697a464a97c0a07c9aebf7ebca65cd4dde",
+      "url": "https://snapshot.debian.org/archive/debian/20261116T000000Z/pool/main/r/rust-zeroize/rust-zeroize_1.8.1.orig.tar.gz"
     },
     "debian/built-using/rustc_1.85.0+dfsg3-1.debian.tar.xz": {
       "bytes": 146724,
