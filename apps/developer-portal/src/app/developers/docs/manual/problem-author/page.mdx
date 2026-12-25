@@ -89,6 +89,10 @@ TenkaCloud reads what the application's own files say and changes none of them:
 - the simulated AWS account, stack outputs and stack events of the running
   application.
 
+The application starts the Simulator that `TENKA_SIMULATOR` names, with
+`--aws-sdk-dir`. If the downloaded Simulator does not have that option, pass one
+that does with `--simulator-binary`.
+
 The first start writes a draft problem to `applications/<name>` in the data
 directory (`.tenkacloud/host` by default). You write the question, the points
 and how answers are judged: `metadata.json` holds the text and the scoring, and

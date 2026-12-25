@@ -99,9 +99,14 @@ jobs:
         run: make tenkacloud-workers-acceptance
       # Needs GitHub Releases and Docker Hub, so an outage there must not block a merge.
       - name: Rehearse with the released Simulator and Docker
+        id: rehearsal
         if: runner.os == 'Linux'
         continue-on-error: true
         run: make tenkacloud-acceptance ARGS="--managed-simulator --docker"
+      # The step above is shown as passed either way.
+      - name: Say that the rehearsal failed
+        if: steps.rehearsal.outcome == 'failure'
+        run: echo "::warning title=The rehearsal failed::This executable did not hold the competition with the released Simulator and Docker. See the log of the step before."
 
   # Cheap contract gates: dependency lifecycle audit, dead code,
   # prose, formatting, and the repo-root script tests. Together ~25s, so they share one leg.

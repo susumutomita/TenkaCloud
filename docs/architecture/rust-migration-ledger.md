@@ -90,7 +90,7 @@
 | 外部通信の承認 | `only_a_declared_request_of_the_pinned_problem_is_approved`、`approved_destinations_get_exact_tuples_and_nothing_else` | 維持 | 未 |
 | CloudFormation 演習 | `each_team_gets_its_own_stack_which_is_removed_again`、`a_stack_of_someone_else_is_neither_scored_nor_deleted` | 維持 | 未 |
 | ExternalId の必須化 | `the_external_id_is_one_private_file_and_every_role_requires_it`、`each_organization_deploys_with_an_external_id_of_its_own` | 維持 | 未 |
-| 自分のマシンのアプリを使う問題 | `an_application_folder_becomes_a_judged_problem_with_every_stack` | 維持。ローカルだけ | 未 |
+| 自分のマシンのアプリを使う問題 | `an_application_folder_becomes_a_judged_problem_with_every_stack` | 維持。ローカルだけ。アプリが作るスタックの表示と採点には、`--aws-sdk-dir` に対応する Simulator が要る。2026-12-25 に取得できる公開版 v0.2.0 は対応しないため、対応する版を `--simulator-binary` で渡す | 未 |
 
 ### 採点と競技
 

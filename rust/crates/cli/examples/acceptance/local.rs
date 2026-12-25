@@ -2,7 +2,8 @@
 
 use std::ffi::OsStr;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -15,6 +16,9 @@ use crate::event::{
 use crate::load::{Match, hold, peak_memory, processor_ms};
 use crate::terminal::Terminal;
 use crate::{Setup, Simulator, io};
+
+/// What `START` asks of the Simulator.
+const SDK_DIRECTORY: &str = "-aws-sdk-dir";
 
 /// An application's own start script: it starts a Simulator, deploys into it, and then waits.
 const START: &str = r#"#!/bin/sh
@@ -108,6 +112,39 @@ impl Host {
         Ok(Self { terminal, site })
     }
 
+    /// Whether its Simulator can start for an application of its own. A downloaded release may be
+    /// older than that; an executable that the caller chose must not be.
+    fn starts_applications(&self, setup: &Setup) -> Result<bool> {
+        let binary = match &setup.simulator {
+            Simulator::Off => return Ok(false),
+            Simulator::Managed => self.downloaded()?,
+            Simulator::Binary(path) => path.clone(),
+        };
+        let help = Command::new(&binary).arg("--help").output().map_err(io)?;
+        let help = [help.stdout, help.stderr].concat();
+        if String::from_utf8_lossy(&help).contains(SDK_DIRECTORY) {
+            return Ok(true);
+        }
+        let reason = format!("{} has no {SDK_DIRECTORY}", binary.display());
+        if !matches!(setup.simulator, Simulator::Managed) {
+            fail!("{reason}, which an application needs.");
+        }
+        println!("order-desk is left out: {reason}");
+        Ok(false)
+    }
+
+    fn downloaded(&self) -> Result<PathBuf> {
+        let state = PathBuf::from(self.terminal.after("State: ")?);
+        let cache = state.with_file_name("simulator-binaries");
+        for entry in fs::read_dir(&cache).map_err(io)? {
+            let entry = entry.map_err(io)?;
+            if entry.file_name().to_string_lossy().starts_with('v') {
+                return Ok(entry.path());
+            }
+        }
+        fail!("The host kept no Simulator in {}.", cache.display())
+    }
+
     /// The host's own terminal tells more about a failure than its answers do.
     async fn explain<T>(&self, done: Result<T>) -> Result<T> {
         if done.is_err() {
@@ -134,13 +171,18 @@ struct Played {
     events: Vec<Event>,
     scores: Vec<Value>,
     flag: String,
+    applications: bool,
 }
 
 impl Played {
-    async fn play(setup: &Setup, site: &Site) -> Result<Self> {
+    async fn play(setup: &Setup, host: &Host) -> Result<Self> {
+        let site = &host.site;
         let mut events = vec![battle(site).await?];
         if setup.simulated() {
             events.push(hello(site).await?);
+        }
+        let applications = host.starts_applications(setup)?;
+        if applications {
             events.push(application(site).await?);
         }
         let mut flag = String::new();
@@ -157,6 +199,7 @@ impl Played {
             events,
             scores,
             flag,
+            applications,
         })
     }
 
@@ -214,10 +257,11 @@ pub async fn compete(setup: &Setup) -> Result<()> {
         write_application(&own).map_err(io)?;
     }
     let host = Host::start(setup, None).await?;
-    let played = Played::play(setup, &host.site).await;
+    let played = Played::play(setup, &host).await;
     let played = host.explain(played).await?;
     host.stop(setup)?;
-    if setup.simulated() && fs::read_to_string(own.join("ended.log")).map_err(io)? != "stopped\n" {
+    if played.applications && fs::read_to_string(own.join("ended.log")).map_err(io)? != "stopped\n"
+    {
         fail!("The application did not end with the host.");
     }
     // Saved events keep their problems, whatever the restarted host offers.

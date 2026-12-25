@@ -157,6 +157,9 @@ number of stacks has no limit;</li>
 <li>the simulated AWS account, stack outputs and stack events of the running
 application.</li>
 </ul>
+<p>The application starts the Simulator that <code>TENKA_SIMULATOR</code> names, with
+<code>--aws-sdk-dir</code>. If the downloaded Simulator does not have that option, pass one
+that does with <code>--simulator-binary</code>.</p>
 <p>The first start writes a draft problem to <code>applications/&lt;name&gt;</code> in the data
 directory (<code>.tenkacloud/host</code> by default). You write the question, the points
 and how answers are judged: <code>metadata.json</code> holds the text and the scoring, and

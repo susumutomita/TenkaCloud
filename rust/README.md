@@ -62,7 +62,8 @@ make tenkacloud-acceptance ARGS="--simulator /absolute/path/to/tenkacloud-simula
 
 `--simulator` adds Hello World, an application and a problem with a web page on that Simulator,
 `--managed-simulator` lets the executable download one, and `--docker` starts real exercise
-containers on this machine.
+containers on this machine. If the downloaded Simulator has no `--aws-sdk-dir`, which the
+application needs, it says so and leaves the application out.
 `make tenkacloud-workers-acceptance` holds the event on the Workers instead, in Cloudflare's
 local runtime (Linux x64). Neither of them uses AWS, Cloudflare or Turso accounts.
 

@@ -149,6 +149,9 @@ packを雛形作成、検証、不変Git commitへの固定、install、ロー�
 <li>CDKのプロジェクトと、起動のたびにそこから作られたすべてのスタック。スタック数に上限はない。</li>
 <li>起動したアプリの模擬AWSアカウント、スタックの出力とイベント。</li>
 </ul>
+<p>アプリは、環境変数<code>TENKA_SIMULATOR</code>のSimulatorを<code>--aws-sdk-dir</code>付きで起動します。自動で
+取得したSimulatorがこのオプションに対応していないときは、対応する版を
+<code>--simulator-binary</code>で渡してください。</p>
 <p>最初の起動で、データディレクトリ（既定は<code>.tenkacloud/host</code>）の<code>applications/&lt;name&gt;</code>に
 問題の下書きを作ります。作成者が書くのは、問題文、配点、答えの判定方法です。問題文と
 配点は<code>metadata.json</code>、それ以外は<code>application.json</code>に書きます。</p>
