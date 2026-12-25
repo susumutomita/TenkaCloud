@@ -11,8 +11,8 @@ use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 
 use crate::event::{
-    DOCKER, Event, PAGE, STACK, Site, application, battle, docker, expect, hello, page, rematch,
-    running,
+    DOCKER, Event, PAGE, STACK, Site, application, battle, docker, expect, hello, page, register,
+    rematch, running,
 };
 use crate::load::{Match, hold, peak_memory, processor_ms};
 use crate::terminal::Terminal;
@@ -181,6 +181,7 @@ impl Played {
         let mut events = vec![battle(site).await?];
         rematch(site, &events[0]).await?;
         if setup.simulated() {
+            register(site).await?;
             events.push(hello(site).await?);
         }
         let applications = host.starts_applications(setup)?;

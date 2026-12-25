@@ -279,7 +279,7 @@ make tenkacloud-acceptance ARGS="--load 1800"
 
 ### 残っている確認
 
-- 実際の Workers と Turso での応答時間、プロセス数、請求額。
+- 実際の Workers と Turso での応答時間、プロセス数、請求額。応答時間は、配置したサービスへ受け入れ試験を `--service` と `--load` 付きで実行すると測れる。
 - 旧 AWS 開催への同じ負荷。Lambda の実行時間が分からないため、費用の差は見積りにとどまる。
 
 ## 利用者から見える違い
@@ -429,6 +429,7 @@ Simulator の環境とアプリの問題を使った交互の試験は、して�
 
 1. この台帳を担当者が承認する。
 2. 実際の Cloudflare、Turso、AWS で、旧方式と同じ大会を開き、得点と権限を比べる。
+   配置したサービスに対して、[受け入れ試験を `--service` 付きで実行](../../rust/README.md#on-a-deployed-service)する。
    Google Cloud、Azure、さくらのクラウドを使っている場合は、それぞれでも比べる。
 3. 旧方式で配備したすべての環境を、配置したときの版の `make destroy` で撤収する。
    手順は[配置ガイド](../../DEPLOYMENT_GUIDE.md#previous-aws-hosting)にある。
