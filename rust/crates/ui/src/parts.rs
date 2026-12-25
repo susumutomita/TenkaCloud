@@ -59,7 +59,7 @@ pub fn Button(
     busy: Signal<bool>,
     /// What it does, when its text does not say so.
     #[prop(optional, into)]
-    label: Option<String>,
+    label: Option<Signal<String>>,
     /// Submits the form around it.
     #[prop(optional)]
     submits: bool,
@@ -301,16 +301,36 @@ pub fn Field(
     #[prop(optional, into)] about: Option<Signal<String>>,
     #[prop(optional, into)] note: Option<Signal<String>>,
     #[prop(optional, into)] wrong: Signal<Option<String>>,
+    /// It has several parts to press or to fill in.
+    #[prop(optional)]
+    group: bool,
     children: Children,
 ) -> impl IntoView {
-    view! {
-        <label class="form-field">
-            <span class="name">{label}</span>
-            {about.map(|about| view! { <span class="faint">{about}</span> })}
-            {children()}
-            {move || wrong.get().map(|wrong| view! { <span class="wrong" role="alert">{wrong}</span> })}
-            {note.map(|note| view! { <span class="faint small">{note}</span> })}
-        </label>
+    let inside = view! {
+        <span class="name">{label}</span>
+        {about.map(|about| view! { <span class="faint">{about}</span> })}
+        {children()}
+        {move || wrong.get().map(|wrong| view! { <span class="wrong">{wrong}</span> })}
+        {note.map(|note| view! { <span class="faint">{note}</span> })}
+    };
+    if group {
+        view! {
+            <div class="form-field" role="group" aria-label=label>
+                {inside}
+            </div>
+        }
+        .into_any()
+    } else {
+        view! { <label class="form-field">{inside}</label> }.into_any()
+    }
+}
+
+/// Tells what somebody wants, and shows what is so until that has changed.
+fn switched(event: &leptos::ev::Event, on: Signal<bool>, change: Callback<bool>) {
+    let input = event_target::<leptos::web_sys::HtmlInputElement>(event);
+    change.run(input.checked());
+    if let Some(on) = on.try_get_untracked() {
+        input.set_checked(on);
     }
 }
 
@@ -329,7 +349,7 @@ pub fn Toggle(
                 role="switch"
                 prop:checked=on
                 disabled=off_limits
-                on:change=move |event| change.run(event_target_checked(&event))
+                on:change=move |event| switched(&event, on, change)
             />
             <span>{children()}</span>
         </label>
@@ -541,4 +561,323 @@ pub fn Authors(
             </p>
         }
     })
+}
+
+/// A box to tick.
+#[component]
+pub fn Check(
+    #[prop(into)] on: Signal<bool>,
+    #[prop(into)] change: Callback<bool>,
+    #[prop(optional, into)] off_limits: Signal<bool>,
+    #[prop(optional, into)] about: Option<Signal<String>>,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <label class="check">
+            <input
+                type="checkbox"
+                checked=on
+                prop:checked=on
+                disabled=off_limits
+                on:change=move |event| switched(&event, on, change)
+            />
+            <span class="stack tight">
+                <span>{children()}</span>
+                {about.map(|about| view! { <span class="faint small">{about}</span> })}
+            </span>
+        </label>
+    }
+}
+
+/// One line to fill in.
+#[component]
+pub fn Line(
+    text: RwSignal<String>,
+    /// What it is for, where no text beside it says so.
+    #[prop(optional, into)]
+    label: Option<String>,
+    #[prop(optional, into)] example: Option<Signal<String>>,
+    /// `text`, `search`, `number`, `password` or `datetime-local`.
+    #[prop(default = "text")]
+    kind: &'static str,
+    #[prop(optional, into)] off: Signal<bool>,
+    /// What is in it cannot be used.
+    #[prop(optional, into)]
+    wrong: Signal<bool>,
+    #[prop(optional, into)] change: Option<Callback<String>>,
+) -> impl IntoView {
+    view! {
+        <input
+            type=kind
+            aria-label=label
+            placeholder=example
+            autocomplete="off"
+            spellcheck="false"
+            prop:value=text
+            disabled=off
+            aria-invalid=move || wrong.get().then_some("true")
+            on:input=move |event| {
+                let typed = event_target_value(&event);
+                text.set(typed.clone());
+                if let Some(change) = change {
+                    change.run(typed);
+                }
+            }
+        />
+    }
+}
+
+/// One of many: values and their texts.
+#[component]
+pub fn Choice(
+    #[prop(into)] options: Signal<Vec<(String, String)>>,
+    #[prop(into)] chosen: Signal<String>,
+    #[prop(into)] choose: Callback<String>,
+    #[prop(optional, into)] label: Option<String>,
+    /// Shown until something is chosen.
+    #[prop(optional, into)]
+    empty: Option<Signal<String>>,
+    #[prop(optional, into)] off: Signal<bool>,
+) -> impl IntoView {
+    let option = move |(value, text): (String, String)| {
+        let mine = value.clone();
+        let is_chosen = move || chosen.with(|chosen| *chosen == mine);
+        view! {
+            <option value=value selected=is_chosen.clone() prop:selected=is_chosen>
+                {text}
+            </option>
+        }
+    };
+    let nothing = empty.map(|empty| {
+        let is_empty = move || chosen.with(String::is_empty);
+        view! {
+            <option value="" selected=is_empty prop:selected=is_empty>
+                {empty}
+            </option>
+        }
+    });
+    view! {
+        <select
+            aria-label=label
+            disabled=off
+            on:change=move |event| {
+                choose.run(event_target_value(&event));
+                // Nothing is chosen before `chosen` says so.
+                if let Some(chosen) = chosen.try_get_untracked() {
+                    event_target::<web_sys::HtmlSelectElement>(&event).set_value(&chosen);
+                }
+            }
+        >
+            {nothing}
+            {move || options.get().into_iter().map(option).collect_view()}
+        </select>
+    }
+}
+
+/// One of a few choices, each with a sentence about it: `options` are value, text and sentence.
+#[component]
+pub fn Radios(
+    /// Tells the choices of this question from those of others on the page.
+    name: &'static str,
+    #[prop(into)] options: Signal<Vec<(String, String, String)>>,
+    #[prop(into)] chosen: Signal<String>,
+    #[prop(into)] choose: Callback<String>,
+    #[prop(optional, into)] off: Signal<bool>,
+) -> impl IntoView {
+    let option = move |(value, text, about): (String, String, String)| {
+        let mine = value.clone();
+        let on = Memo::new(move |_| chosen.with(|chosen| *chosen == mine));
+        view! {
+            <label class="check">
+                <input
+                    type="radio"
+                    name=name
+                    checked=on
+                    prop:checked=on
+                    disabled=off
+                    on:change=move |_| choose.run(value.clone())
+                />
+                <span class="stack tight">
+                    <span>{text}</span>
+                    {(!about.is_empty())
+                        .then(|| view! { <span class="faint small">{about}</span> })}
+                </span>
+            </label>
+        }
+    };
+    view! {
+        <div class="stack tight">
+            {move || options.get().into_iter().map(option).collect_view()}
+        </div>
+    }
+}
+
+/// Any number of many: values, their texts and what is said beside them.
+#[component]
+pub fn Several(
+    #[prop(into)] options: Signal<Vec<(String, String, String)>>,
+    chosen: RwSignal<Vec<String>>,
+    /// Shown while nothing is chosen.
+    #[prop(into)]
+    empty: Signal<String>,
+) -> impl IntoView {
+    let says = move || {
+        let names: Vec<_> = options.with(|options| {
+            let is_chosen = |value: &String| chosen.with(|chosen| chosen.contains(value));
+            let of = options.iter().filter(|(value, ..)| is_chosen(value));
+            of.map(|(_, text, _)| text.clone()).collect()
+        });
+        if names.is_empty() {
+            empty.get()
+        } else {
+            names.join(", ")
+        }
+    };
+    let option = move |(value, text, about): (String, String, String)| {
+        let mine = value.clone();
+        let on = Memo::new(move |_| chosen.with(|chosen| chosen.contains(&mine)));
+        let change = move |on: bool| {
+            chosen.update(|chosen| {
+                chosen.retain(|other| *other != value);
+                if on {
+                    chosen.push(value.clone());
+                }
+            });
+        };
+        view! {
+            <Check on=on change=change>
+                {text}
+                " "
+                <span class="faint small">{about}</span>
+            </Check>
+        }
+    };
+    view! {
+        <details class="several">
+            <summary>{says}</summary>
+            <div class="stack tight">
+                {move || options.get().into_iter().map(option).collect_view()}
+            </div>
+        </details>
+    }
+}
+
+/// Parts of a screen of which one is shown. `chosen` is the name of that part.
+#[component]
+pub fn Tabs(
+    #[prop(into)] label: Signal<String>,
+    #[prop(into)] tabs: Signal<Vec<(&'static str, String)>>,
+    #[prop(into)] chosen: Signal<&'static str>,
+    #[prop(into)] choose: Callback<&'static str>,
+    #[prop(into)] shown: ViewFn,
+) -> impl IntoView {
+    let row = NodeRef::<html::Div>::new();
+    let tab = move |(name, text): (&'static str, String)| {
+        let here = Memo::new(move |_| chosen.get() == name);
+        view! {
+            <button
+                type="button"
+                role="tab"
+                id=format!("tab-{name}")
+                aria-selected=move || if here.get() { "true" } else { "false" }
+                aria-controls="tab-shown"
+                tabindex=move || if here.get() { 0 } else { -1 }
+                on:click=move |_| choose.run(name)
+            >
+                {text}
+            </button>
+        }
+    };
+    // On a narrow screen, not all of them fit.
+    Effect::new(move || {
+        let selector = format!("#tab-{}", chosen.get());
+        if let Some(row) = row.get() {
+            browser::reveal(&row, &selector);
+        }
+    });
+    // The arrows go through the tabs, and the tabulator goes on to what is shown.
+    let step = move |event: leptos::ev::KeyboardEvent| {
+        let tabs = tabs.get_untracked();
+        let here = chosen.get_untracked();
+        let here = tabs.iter().position(|(name, _)| *name == here);
+        let (here, last) = (here.unwrap_or_default(), tabs.len().max(1) - 1);
+        let to = match &*event.key() {
+            "ArrowRight" if here == last => 0,
+            "ArrowRight" => here + 1,
+            "ArrowLeft" if here == 0 => last,
+            "ArrowLeft" => here - 1,
+            "Home" => 0,
+            "End" => last,
+            _ => return,
+        };
+        event.prevent_default();
+        choose.run(tabs[to].0);
+        if let Some(row) = row.get_untracked() {
+            browser::focus(&row, &format!("#tab-{}", tabs[to].0));
+        }
+    };
+    view! {
+        <div class="tabs" role="tablist" aria-label=label node_ref=row on:keydown=step>
+            {move || tabs.get().into_iter().map(tab).collect_view()}
+        </div>
+        <div
+            class="stack"
+            role="tabpanel"
+            id="tab-shown"
+            aria-labelledby=move || format!("tab-{}", chosen.get())
+        >
+            {move || shown.run()}
+        </div>
+    }
+}
+
+/// Rows with the same columns.
+#[component]
+pub fn Table(
+    heads: Vec<String>,
+    #[prop(into)] rows: ViewFn,
+    /// What the table is about, where no heading says so.
+    #[prop(optional, into)]
+    label: Option<String>,
+) -> impl IntoView {
+    let head = |name| view! { <th scope="col">{name}</th> };
+    view! {
+        <div class="table">
+            <table aria-label=label>
+                <thead>
+                    <tr>{heads.into_iter().map(head).collect_view()}</tr>
+                </thead>
+                <tbody>{move || rows.run()}</tbody>
+            </table>
+        </div>
+    }
+}
+
+/// Asks before something that cannot be taken back.
+#[component]
+pub fn Confirm(
+    #[prop(into)] title: Signal<String>,
+    open: RwSignal<bool>,
+    /// What the button says that goes on.
+    #[prop(into)]
+    action: Signal<String>,
+    #[prop(into)] act: Callback<()>,
+    #[prop(optional, into)] off: Signal<bool>,
+    #[prop(optional, into)] busy: Signal<bool>,
+    children: ChildrenFn,
+) -> impl IntoView {
+    let t = use_t();
+    let children = StoredValue::new(children);
+    let close = move |()| open.set(false);
+    view! {
+        <Dialog title=title open=open close=close>
+            {children.with_value(|children| children())}
+            <div class="row end">
+                <Button press=close>{t.at("parts.cancel")}</Button>
+                <Button kind=Kind::Primary off=off busy=busy press=act>
+                    {action}
+                </Button>
+            </div>
+        </Dialog>
+    }
 }

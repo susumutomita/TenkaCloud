@@ -4,7 +4,9 @@ use std::path::Path;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
-use tenkacloud_catalog::{Revision, Snapshot, public_catalog_entry, read_metadata};
+use tenkacloud_catalog::{
+    Revision, Snapshot, public_catalog_entry, public_metadata, read_metadata,
+};
 use tenkacloud_core::coordination::{REVIEWED_BATTLES, shares_a_plugin};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
@@ -94,7 +96,7 @@ fn coordination_problem(
         name: name.to_owned(),
         public_catalog: Some(public_catalog_entry(&metadata, directory)?),
         organizer_content: organizer_problem_content(&metadata),
-        organizer_metadata: None,
+        organizer_metadata: Some(public_metadata(&metadata, directory)?.into()),
         runtime: Some(Runtime::Coordination),
         skill_catalog: None,
         definition: definition.into(),

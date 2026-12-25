@@ -8,8 +8,8 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tenkacloud_catalog::{
-    Snapshot, compute_content_digest, problem_directories, public_catalog_entry, read_metadata,
-    restore_source_permissions, skill_catalog,
+    Snapshot, compute_content_digest, problem_directories, public_catalog_entry, public_metadata,
+    read_metadata, restore_source_permissions, skill_catalog,
 };
 use tenkacloud_core::error::Result;
 use tenkacloud_core::model::{Problem, Runtime, organizer_problem_content};
@@ -137,7 +137,7 @@ fn catalog_problem(directory: &Path, snapshot: Option<CatalogSnapshot>) -> Resul
         name,
         public_catalog: Some(public_catalog_entry(&metadata, directory)?),
         organizer_content: organizer_problem_content(&metadata),
-        organizer_metadata: None,
+        organizer_metadata: Some(public_metadata(&metadata, directory)?.into()),
         runtime: Some(Runtime::Docker),
         skill_catalog: skill_catalog(&metadata, &definition)?,
         definition: definition.into(),

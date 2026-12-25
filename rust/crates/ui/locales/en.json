@@ -32,7 +32,8 @@
     "authors": "Author",
     "previous_page": "Previous page",
     "next_page": "Next page",
-    "menu": "Menu"
+    "menu": "Menu",
+    "cancel": "Cancel"
   },
   "difficulty": {
     "1": "Intro",

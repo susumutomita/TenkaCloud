@@ -377,33 +377,7 @@ pub fn Page(config: Result<Config, String>) -> impl IntoView {
 /// Reads what the server says about itself, and shows the screens.
 #[cfg(target_arch = "wasm32")]
 pub fn start() {
-    use tenkacloud_ui::browser::window;
-
-    async fn configure() -> Result<Config, String> {
-        let page = window().ok_or("There is no browser.")?;
-        let origin = page
-            .location()
-            .origin()
-            .map_err(|_| "This page has no address.")?;
-        let api = tenkacloud_ui::http::Api::new("", tenkacloud_ui::session::Token::Cookie);
-        let call = tenkacloud_ui::http::Call::get("runtime-config.json");
-        let answer: serde_json::Value = api
-            .send(call)
-            .await
-            .map_err(|failure| failure.to_string())?;
-        Config::read(&answer.to_string(), &origin)
-    }
-
-    tenkacloud_ui::browser::report_panics();
-    wasm_bindgen_futures::spawn_local(async {
-        let configured = configure().await;
-        leptos::mount::mount_to_body(move || view! { <Page config=configured /> });
-        // What the page showed until now.
-        let waiting = window().and_then(|page| page.document()?.get_element_by_id("starting"));
-        if let Some(waiting) = waiting {
-            waiting.remove();
-        }
-    });
+    tenkacloud_ui::start::start(Config::read, |config| view! { <Page config=config /> });
 }
 
 #[cfg(test)]

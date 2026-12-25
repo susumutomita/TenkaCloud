@@ -3775,6 +3775,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tenkacloud-console"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "js-sys",
+ "leptos",
+ "serde",
+ "serde_json",
+ "tenkacloud-core",
+ "tenkacloud-ui",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "tenkacloud-core"
 version = "0.1.0"
 dependencies = [

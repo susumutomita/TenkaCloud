@@ -1,0 +1,125 @@
+//! What the server says about itself before anybody signs in.
+
+use serde::Deserialize;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Config {
+    pub base: String,
+    /// Where participants go, without the last slash.
+    pub portal: String,
+    /// Where the server puts what runs on AWS. Without one it offers none.
+    pub region: Option<String>,
+    /// People sign in with their organization, and maybe with keys too.
+    pub organizations: bool,
+    pub keys: bool,
+    /// Teams can connect clouds other than AWS.
+    pub other_clouds: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Runtime {
+    #[serde(default)]
+    mode: String,
+    #[serde(default)]
+    role: String,
+    #[serde(default)]
+    api_base_url: String,
+    #[serde(default)]
+    participant_portal_url: String,
+    aws_region: Option<String>,
+    #[serde(default)]
+    organizations: bool,
+    keys: Option<bool>,
+    #[serde(default)]
+    other_clouds: bool,
+}
+
+/// `https://play.example`, with nothing behind it.
+fn is_origin(address: &str) -> bool {
+    let rest = ["https://", "http://"]
+        .iter()
+        .find_map(|scheme| address.strip_prefix(scheme));
+    rest.is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
+}
+
+impl Config {
+    /// Keys are only sent to the server that the page itself came from.
+    pub fn read(text: &str, origin: &str) -> Result<Self, String> {
+        let runtime: Runtime = serde_json::from_str(text)
+            .map_err(|_| "Hosting configuration is unavailable.".to_owned())?;
+        let base = format!("{origin}/api");
+        let expected = runtime.mode == "local-host"
+            && runtime.role == "admin"
+            && runtime.api_base_url == base
+            && is_origin(&runtime.participant_portal_url);
+        if !expected {
+            return Err("Invalid hosting configuration.".into());
+        }
+        Ok(Self {
+            base,
+            portal: runtime.participant_portal_url,
+            region: runtime.aws_region.filter(|region| !region.is_empty()),
+            organizations: runtime.organizations,
+            keys: !runtime.organizations || runtime.keys != Some(false),
+            other_clouds: runtime.other_clouds,
+        })
+    }
+
+    /// The address with which a team joins.
+    pub fn invite(&self, key: &str) -> String {
+        invite(&self.portal, key)
+    }
+}
+
+/// An address that signs somebody in. No server sees what is behind the `#`.
+pub fn invite(address: &str, key: &str) -> String {
+    let key = tenkacloud_core::js::encode_uri_component(key);
+    format!("{address}/login#invite={key}")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    const ORIGIN: &str = "http://127.0.0.1:4310";
+
+    fn read(changed: Value) -> Result<Config, String> {
+        let mut runtime = json!({
+            "mode": "local-host", "role": "admin", "apiBaseUrl": "http://127.0.0.1:4310/api",
+            "participantPortalUrl": "http://127.0.0.1:4320",
+        });
+        let changed = changed.as_object().expect("object").clone();
+        runtime.as_object_mut().expect("object").extend(changed);
+        Config::read(&runtime.to_string(), ORIGIN)
+    }
+
+    #[test]
+    fn accepts_only_its_own_server() {
+        let config = read(json!({})).expect("config");
+        assert!(config.keys && !config.organizations && !config.other_clouds);
+        assert_eq!(config.region, None);
+        let invite = "http://127.0.0.1:4320/login#invite=a%2Bb";
+        assert_eq!(config.invite("a+b"), invite);
+        for wrong in [
+            json!({ "mode": "demo" }),
+            json!({ "role": "participant" }),
+            json!({ "apiBaseUrl": "https://other.example/api" }),
+            json!({ "participantPortalUrl": "http://127.0.0.1:4320/portal" }),
+            json!({ "participantPortalUrl": "javascript:alert(1)" }),
+        ] {
+            assert!(read(wrong).is_err());
+        }
+        assert!(Config::read("<html>", ORIGIN).is_err());
+    }
+
+    #[test]
+    fn knows_what_the_server_offers() {
+        let config = json!({ "organizations": true, "keys": false, "awsRegion": "us-east-1", "otherClouds": true });
+        let config = read(config).expect("config");
+        assert!(config.organizations && !config.keys && config.other_clouds);
+        assert_eq!(config.region.as_deref(), Some("us-east-1"));
+    }
+}

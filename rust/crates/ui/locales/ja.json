@@ -32,7 +32,8 @@
     "authors": "作成者",
     "previous_page": "前のページ",
     "next_page": "次のページ",
-    "menu": "メニュー"
+    "menu": "メニュー",
+    "cancel": "キャンセル"
   },
   "difficulty": {
     "1": "入門",

@@ -1,0 +1,327 @@
+//! Which screen is shown, and the frame around it.
+
+use leptos::prelude::*;
+use tenkacloud_ui::browser;
+use tenkacloud_ui::i18n::{T, Texts, use_t};
+use tenkacloud_ui::parts::{Button, Kind, Notice, Title};
+use tenkacloud_ui::router::{Redirect, Router, use_router};
+use tenkacloud_ui::shell::{Menu, Place, Section, Shell};
+use tenkacloud_ui::time::now;
+
+use crate::accounts::AccountsPage;
+use crate::catalog::Offers;
+use crate::config::Config;
+use crate::create::NewEvent;
+use crate::event::EventPage;
+use crate::events::Events;
+use crate::login::Login;
+use crate::members::MembersPage;
+use crate::problems::{ProblemPage, Problems};
+use crate::report::ReportPage;
+use crate::state::{Console, use_console};
+
+pub static TEXTS: Texts = Texts {
+    ja: include_str!("../locales/ja.json"),
+    en: include_str!("../locales/en.json"),
+    kept_as: "tenkacloud.application-admin.locale",
+};
+
+/// The screens behind the sign-in.
+#[derive(Clone, Debug, PartialEq)]
+enum Screen {
+    Start,
+    Events,
+    NewEvent,
+    Event(String),
+    Report(String),
+    Problems,
+    Problem(String),
+    Accounts,
+    Members,
+    Unknown,
+}
+
+fn screen(parts: &[String], config: &Config) -> Screen {
+    let parts: Vec<_> = parts.iter().map(String::as_str).collect();
+    match *parts {
+        [] => Screen::Start,
+        ["events"] => Screen::Events,
+        ["events", "new"] => Screen::NewEvent,
+        ["events", event] => Screen::Event(event.to_owned()),
+        ["events", event, "report"] => Screen::Report(event.to_owned()),
+        ["problems"] => Screen::Problems,
+        ["problems", problem] => Screen::Problem(problem.to_owned()),
+        ["competitor-accounts"] if config.region.is_some() => Screen::Accounts,
+        ["members"] if config.organizations => Screen::Members,
+        _ => Screen::Unknown,
+    }
+}
+
+/// What has to be settled first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Step {
+    Wait,
+    Login,
+    Inside,
+    /// Somewhere else.
+    Go(String),
+}
+
+fn step(console: Console, router: Router) -> Step {
+    let path = router.path();
+    let signed_in = console.session.with(Option::is_some);
+    match (console.ready.get(), signed_in, &*path) {
+        (false, ..) => Step::Wait,
+        (true, false, "/login") => Step::Login,
+        (true, false, _) => {
+            console.wanted.set_value(Some(path));
+            Step::Go("/login".into())
+        }
+        (true, true, "/login") => {
+            let wanted = console.wanted.get_value();
+            Step::Go(wanted.unwrap_or_else(|| "/events".into()))
+        }
+        (true, true, _) => Step::Inside,
+    }
+}
+
+#[component]
+fn App() -> impl IntoView {
+    let console = use_console();
+    let router = use_router();
+    let step = Memo::new(move |_| step(console, router));
+    Effect::new(move || {
+        if !console.ready.get_untracked() {
+            leptos::task::spawn_local(console.resume());
+        }
+    });
+    // The server stops listening then.
+    Effect::new(move || {
+        let ends = console
+            .session
+            .with(|session| Some(session.as_ref()?.expires_at));
+        if let Some(ends) = ends {
+            browser::after(ends - now(), move || console.sign_out());
+        }
+    });
+    move || match step.get() {
+        Step::Wait => ().into_any(),
+        Step::Login => view! { <Login /> }.into_any(),
+        Step::Inside => view! { <Inside /> }.into_any(),
+        Step::Go(path) => view! { <Redirect to=path /> }.into_any(),
+    }
+}
+
+fn places(config: &Config) -> Vec<Section> {
+    let mut run = vec![Place::new("/events", "nav.events")];
+    if config.region.is_some() {
+        let accounts = Place::new("/competitor-accounts", "nav.competitor_accounts");
+        run.push(accounts);
+    }
+    let mut places = vec![
+        ("nav.event_ops_section", run),
+        (
+            "nav.content_section",
+            vec![Place::new("/problems", "nav.problems")],
+        ),
+    ];
+    if config.organizations {
+        let members = vec![Place::new("/members", "members.title")];
+        places.push(("nav.admin_section", members));
+    }
+    places
+}
+
+#[component]
+fn Unavailable() -> impl IntoView {
+    let t = use_t();
+    let router = use_router();
+    view! {
+        <Title text=t.at("local_host.unavailable_header") />
+        <Notice>
+            <p>{t.at("local_host.unavailable_body")}</p>
+            <div>
+                <Button press=move |()| router.go("/events")>
+                    {t.at("local_host.go_to_events")}
+                </Button>
+            </div>
+        </Notice>
+    }
+}
+
+#[component]
+fn Inside() -> impl IntoView {
+    let t = use_t();
+    let console = use_console();
+    let router = use_router();
+    let config = console.config();
+    let offers = Offers::provide(console);
+    Effect::new(move || offers.load());
+    // A new number builds the screen anew, which asks for everything again.
+    let renewed = RwSignal::new(0);
+    let refresh = move |()| {
+        offers.load();
+        renewed.update(|renewed| *renewed += 1);
+    };
+    let title = if config.organizations {
+        "members.app_title"
+    } else {
+        "local_host.app_title"
+    };
+    let name = Signal::derive(move || {
+        let name = console
+            .session
+            .with(|session| session.as_ref()?.name.clone());
+        name.unwrap_or_else(|| t.text("login.kicker"))
+    });
+    let items = Signal::derive(move || {
+        let leave = Callback::new(move |()| console.sign_out());
+        vec![(t.text("auth.sign_out"), leave)]
+    });
+    let sections = places(&config);
+    let shown = Memo::new(move |_| screen(&router.parts(), &config));
+    view! {
+        <Shell
+            title=t.text(title)
+            places=Signal::stored(sections)
+            tools=move || {
+                view! {
+                    <Button kind=Kind::Plain press=refresh>
+                        {t.at("nav.refresh_latest")}
+                    </Button>
+                    <Menu label=name items=items />
+                }
+            }
+        >
+            {move || {
+                renewed.track();
+                match shown.get() {
+                    Screen::Start => view! { <Redirect to="/events" /> }.into_any(),
+                    Screen::Events => view! { <Events /> }.into_any(),
+                    Screen::NewEvent => view! { <NewEvent /> }.into_any(),
+                    Screen::Event(id) => view! { <EventPage id=id /> }.into_any(),
+                    Screen::Report(id) => view! { <ReportPage id=id /> }.into_any(),
+                    Screen::Problems => view! { <Problems /> }.into_any(),
+                    Screen::Problem(id) => view! { <ProblemPage id=id /> }.into_any(),
+                    Screen::Accounts => view! { <AccountsPage /> }.into_any(),
+                    Screen::Members => view! { <MembersPage /> }.into_any(),
+                    Screen::Unknown => view! { <Unavailable /> }.into_any(),
+                }
+            }}
+        </Shell>
+    }
+}
+
+/// Everything, once the server has said what it is.
+#[component]
+pub fn Page(config: Result<Config, String>) -> impl IntoView {
+    match config {
+        Ok(config) => {
+            T::provide(&TEXTS);
+            Router::provide();
+            Console::provide(config);
+            view! { <App /> }.into_any()
+        }
+        Err(why) => view! { <pre class="broken">"Config load failed: " {why}</pre> }.into_any(),
+    }
+}
+
+/// Shows the page of the server that this module comes from.
+#[cfg(target_arch = "wasm32")]
+pub fn start() {
+    tenkacloud_ui::start::start(Config::read, |config| view! { <Page config=config /> });
+}
+
+#[cfg(test)]
+mod tests {
+    use tenkacloud_ui::i18n::check;
+
+    use super::*;
+    use crate::testing::{screen, screen_of};
+
+    #[test]
+    fn the_texts_are_complete() {
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let composed = [
+            "competitor_accounts.bulk_outcome_",
+            "disruptions.scope_",
+            "disruptions.status_",
+            "disruptions.unavailable_",
+            "divisions.name_",
+            "divisions.rule_",
+            "divisions.verdict_",
+            "event_detail.schedule_error_",
+            "event_detail.tab_",
+            "event_list.status_label.",
+            "event_list.teardown_status.",
+            "event_report.skill_reason_",
+            "event_report.skill_demonstrated",
+            "event_report.skill_not_",
+            "event_report.skill_insufficient_",
+            "gate.error_reason_",
+            "gate.policy_",
+            "local_host.env_operation_",
+            "local_host.env_status_",
+            "members.invitation_",
+            "members.role_",
+            "members.tab_",
+        ];
+        let wrong = check::problems(TEXTS.ja, TEXTS.en, &source, &composed);
+        assert_eq!(wrong, Vec::<String>::new());
+    }
+
+    #[test]
+    fn finds_the_screen_of_an_address() {
+        let find = |path: &str, config: &Config| {
+            let parts: Vec<_> = path.split('/').skip(1).map(str::to_owned).collect();
+            super::screen(&parts, config)
+        };
+        screen(|shown| {
+            let config = shown.console.config();
+            assert_eq!(find("/events", &config), Screen::Events);
+            assert_eq!(find("/events/new", &config), Screen::NewEvent);
+            assert_eq!(find("/events/e1", &config), Screen::Event("e1".into()));
+            assert_eq!(
+                find("/events/e1/report", &config),
+                Screen::Report("e1".into())
+            );
+            assert_eq!(find("/problems/p1", &config), Screen::Problem("p1".into()));
+            assert_eq!(find("/competitor-accounts", &config), Screen::Accounts);
+            // Only a service for organizations has members.
+            assert_eq!(find("/members", &config), Screen::Unknown);
+        });
+        let local = |config: &mut Config| (config.region, config.organizations) = (None, true);
+        screen_of(local, |shown| {
+            let config = shown.console.config();
+            assert_eq!(find("/competitor-accounts", &config), Screen::Unknown);
+            assert_eq!(find("/members", &config), Screen::Members);
+            let names: Vec<_> = places(&config).iter().map(|(name, _)| *name).collect();
+            assert_eq!(
+                names,
+                [
+                    "nav.event_ops_section",
+                    "nav.content_section",
+                    "nav.admin_section"
+                ]
+            );
+        });
+    }
+
+    #[test]
+    fn nobody_gets_past_the_sign_in() {
+        screen(|shown| {
+            let (console, router) = (shown.console, use_router());
+            assert_eq!(step(console, router), Step::Inside);
+            let session = console.session.get();
+            console.session.set(None);
+            assert_eq!(step(console, router), Step::Go("/login".into()));
+            router.replace("/login");
+            assert_eq!(step(console, router), Step::Login);
+            // Goes on where somebody wanted to go.
+            console.session.set(session);
+            assert_eq!(step(console, router), Step::Go("/events".into()));
+            console.ready.set(false);
+            assert_eq!(step(console, router), Step::Wait);
+        });
+    }
+}

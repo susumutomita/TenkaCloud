@@ -12,4 +12,6 @@ pub mod router;
 pub mod session;
 pub mod shell;
 pub mod sign_in;
+#[cfg(target_arch = "wasm32")]
+pub mod start;
 pub mod time;

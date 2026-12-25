@@ -1,0 +1,100 @@
+/* The report of an event: on its own page, in a file, and on paper. */
+.report {
+  box-sizing: border-box;
+  max-width: 900px;
+  padding: 40px 44px;
+  margin: 0 auto;
+  font-family: Inter, "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #1c1c1e;
+  background: #fff;
+  & h1 {
+    margin: 0;
+    font-size: 26px;
+  }
+  & .name {
+    margin: 0 0 20px;
+    font-size: 18px;
+    font-weight: 600;
+  }
+  & h2 {
+    padding-bottom: 4px;
+    margin: 36px 0 12px;
+    font-size: 19px;
+    border-bottom: 1px solid #b4b4bb;
+  }
+  & h3 {
+    margin: 20px 0 8px;
+    font-size: 15px;
+  }
+  & dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 16px;
+    margin: 0;
+  }
+  & dt {
+    color: #5c5c66;
+  }
+  & dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  & .note {
+    padding: 10px 16px;
+    margin: 20px 0 0;
+    white-space: pre-wrap;
+    background: #f4f4f6;
+    border-radius: 8px;
+  }
+  & section > p {
+    margin: 0 0 12px;
+  }
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  & th,
+  & td {
+    padding: 6px 8px;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid #d9d9de;
+  }
+  & th {
+    font-weight: 600;
+    color: #5c5c66;
+  }
+  & code {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 0.92em;
+  }
+  & footer {
+    padding-top: 8px;
+    margin-top: 40px;
+    font-size: 12px;
+    color: #5c5c66;
+    border-top: 1px solid #b4b4bb;
+  }
+}
+
+@media print {
+  .report {
+    max-width: none;
+    padding: 0;
+    font-size: 10pt;
+    & h2,
+    & h3 {
+      break-after: avoid;
+    }
+    & tr {
+      break-inside: avoid;
+    }
+  }
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+}

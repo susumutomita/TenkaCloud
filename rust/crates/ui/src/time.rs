@@ -53,6 +53,76 @@ fn written(at: i64) -> Option<String> {
     Some(iso.get(..19)?.replace('T', " "))
 }
 
+/// What a field for date and time holds, `2026-03-29T02:30`, as moments where the reader is. When
+/// clocks change there is none, or there are two.
+pub fn moments_of(picked: &str) -> Vec<i64> {
+    let Some(near) = read(picked) else {
+        return Vec::new();
+    };
+    let shown = |at: i64| written(at).map(|text| text.replace(' ', "T"));
+    // Clocks change by at most two hours, in steps of half an hour.
+    let around = (-4..=4).map(|steps| near + steps * 30 * 60_000);
+    let same = |at: &i64| shown(*at).is_some_and(|text| text.starts_with(picked));
+    around.filter(same).collect()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn read(picked: &str) -> Option<i64> {
+    let at = js_sys::Date::new(&picked.into()).get_time();
+    at.is_finite().then_some(at as i64)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read(picked: &str) -> Option<i64> {
+    parse_date(&format!("{picked}:00Z"))
+}
+
+/// The name of the time zone where the reader is.
+pub fn zone() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let format =
+            js_sys::Intl::DateTimeFormat::new(&js_sys::Array::new(), &js_sys::Object::new());
+        let options = format.resolved_options();
+        js_sys::Reflect::get(&options, &"timeZone".into())
+            .ok()?
+            .as_string()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    Some("UTC".into())
+}
+
+/// Date and time in a time zone, with its name.
+pub fn in_zone(moment: &str, zone: &str) -> Option<String> {
+    let at = parse_date(moment)?;
+    #[cfg(target_arch = "wasm32")]
+    {
+        use wasm_bindgen::JsCast;
+        let options = js_sys::Object::new();
+        for (name, value) in [
+            ("dateStyle", "medium"),
+            ("timeStyle", "short"),
+            ("timeZone", zone),
+        ] {
+            let _ = js_sys::Reflect::set(&options, &name.into(), &value.into());
+        }
+        // A browser may not know the zone yet that somebody chose in a newer one.
+        let intl = js_sys::Reflect::get(&js_sys::global(), &"Intl".into()).ok()?;
+        let new = js_sys::Reflect::get(&intl, &"DateTimeFormat".into()).ok()?;
+        let given = js_sys::Array::of2(&wasm_bindgen::JsValue::UNDEFINED, &options);
+        let format =
+            js_sys::Reflect::construct(new.unchecked_ref::<js_sys::Function>(), &given).ok()?;
+        let format: js_sys::Intl::DateTimeFormat = format.unchecked_into();
+        let text = format
+            .format()
+            .call1(&format, &js_sys::Date::new(&(at as f64).into()))
+            .ok()?;
+        Some(format!("{} ({zone})", text.as_string()?))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    Some(format!("{} ({zone})", written(at)?))
+}
+
 /// How long ago, in one unit: "5 min ago".
 pub fn ago(moment: Option<&str>, now: i64, locale: Locale) -> String {
     let Some(at) = moment.and_then(parse_date) else {
@@ -109,6 +179,17 @@ mod tests {
         assert_eq!(countdown(3_909_999), "1:05:09");
         assert_eq!(countdown(309_000), "05:09");
         assert_eq!(countdown(-1), "00:00");
+    }
+
+    #[test]
+    fn reads_what_somebody_picked() {
+        let at = parse_date("2026-01-01T09:30:00Z").expect("date");
+        assert_eq!(moments_of("2026-01-01T09:30"), [at]);
+        assert!(moments_of("").is_empty());
+        assert_eq!(
+            in_zone("2026-01-01T09:30:00.000Z", "UTC").as_deref(),
+            Some("2026-01-01 09:30:00 (UTC)")
+        );
     }
 
     #[test]

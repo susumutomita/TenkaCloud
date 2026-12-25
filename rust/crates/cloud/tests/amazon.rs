@@ -392,6 +392,11 @@ fn every_problem_that_can_be_scored_is_offered() {
         let simulated = Stage::battle().await?;
         let offer = stack_offer(&[snapshot()], simulated.hosting.features())?;
         assert_eq!((offer.problems.len(), offer.left_out.len()), (4, 0));
+        // The organizer's list shows them, without what only their author may read.
+        for problem in &offer.problems {
+            let shown = problem.organizer_metadata.as_ref().unwrap();
+            assert!(shown["shortDescription"].is_string() && shown.get("cfnTemplate").is_none());
+        }
         Ok(())
     });
 }

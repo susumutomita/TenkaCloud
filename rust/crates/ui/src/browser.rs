@@ -62,6 +62,12 @@ impl Kept {
     }
 }
 
+/// Where this page comes from, like `https://play.example`.
+pub fn origin() -> String {
+    let origin = window().and_then(|window| window.location().origin().ok());
+    origin.unwrap_or_default()
+}
+
 /// The value of a parameter in the address of this page.
 pub fn query(name: &str) -> Option<String> {
     let search = window()?.location().search().ok()?;
@@ -69,6 +75,15 @@ pub fn query(name: &str) -> Option<String> {
     let mut pairs = text.split('&').filter_map(|pair| pair.split_once('='));
     let (_, value) = pairs.find(|(key, _)| *key == name)?;
     tenkacloud_core::js::decode_uri_component(&value.replace('+', " "))
+}
+
+/// What the address of the page says behind the `#`: `#tab=teams` is `teams` for `tab`.
+pub fn fragment(name: &str) -> Option<String> {
+    let whole = window()?.location().hash().ok()?;
+    let parts = whole.trim_start_matches('#').split('&');
+    let found = parts.filter_map(|part| part.split_once('='));
+    let mut found = found.filter(|(known, _)| *known == name);
+    found.next().map(|(_, value)| value.to_owned())
 }
 
 /// Leaves for another page.
@@ -118,6 +133,24 @@ pub fn open_apart(address: &str) {
     }
 }
 
+/// Scrolls as little as it takes to see what `selector` finds inside of an element.
+pub fn reveal(inside: &web_sys::Element, selector: &str) {
+    let options = web_sys::ScrollIntoViewOptions::new();
+    options.set_block(web_sys::ScrollLogicalPosition::Nearest);
+    options.set_inline(web_sys::ScrollLogicalPosition::Nearest);
+    if let Some(found) = inside.query_selector(selector).ok().flatten() {
+        found.scroll_into_view_with_scroll_into_view_options(&options);
+    }
+}
+
+/// Gives the focus to what `selector` finds inside of an element.
+pub fn focus(inside: &web_sys::Element, selector: &str) {
+    let found = inside.query_selector(selector).ok().flatten();
+    if let Some(element) = found.and_then(|found| found.dyn_into::<web_sys::HtmlElement>().ok()) {
+        let _ = element.focus();
+    }
+}
+
 pub fn random_hex(bytes: usize) -> String {
     let mut out = vec![0; bytes];
     if let Some(crypto) = window().and_then(|window| window.crypto().ok()) {
@@ -140,6 +173,13 @@ pub async fn copy(text: &str) -> bool {
     JsFuture::from(navigator.clipboard().write_text(text))
         .await
         .is_ok()
+}
+
+/// Lets the browser print what it shows.
+pub fn print() {
+    if let Some(window) = window() {
+        let _ = window.print();
+    }
 }
 
 /// Offers a text as a file.

@@ -1,0 +1,1227 @@
+//! A new event: its teams, its problems, and where each team plays them.
+
+use std::collections::BTreeSet;
+
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use serde_json::{Map, Value, json};
+use tenkacloud_ui::browser;
+use tenkacloud_ui::http::{Call, Pending, path};
+use tenkacloud_ui::i18n::{T, use_t};
+use tenkacloud_ui::markdown::Markdown;
+use tenkacloud_ui::parts::{
+    Badge, Button, Check, Choice, Dialog, Empty, Field, Kind, Line, Loading, More, Notice, Pages,
+    Panel, Table, Title, Tone,
+};
+use tenkacloud_ui::router::{Link, use_router};
+
+use crate::accounts::{Account, Accounts};
+use crate::catalog::{Catalog, Problem, Search, theme_name, use_offers};
+use crate::keys::{AgentKeys, LoginKeys};
+use crate::model::{Event, Team};
+use crate::problems::{Filters, WithCatalog, category_badge};
+use crate::purpose_search::PurposeSearch;
+use crate::state::use_console;
+
+const NAME_MAX: usize = 120;
+const SLUG_MAX: usize = 40;
+const DIVISION_TEXT_MAX: usize = 120;
+const PAGE: usize = 6;
+pub const DIVISIONS: [&str; 3] = ["human", "pair", "ai"];
+const AMAZON: &str = "aws";
+/// The clouds whose registration the server can look up.
+const CONNECTED: [&str; 3] = ["sakura", "azure", "gcp"];
+
+/// The server refuses every other name of a team.
+pub fn is_slug(slug: &str) -> bool {
+    let bytes = slug.as_bytes();
+    let plain = |byte: &u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
+    bytes.len() <= SLUG_MAX
+        && bytes.first().is_some_and(plain)
+        && bytes.last().is_some_and(plain)
+        && bytes.iter().all(|byte| plain(byte) || *byte == b'-')
+}
+
+/// What is filled in for one team.
+#[derive(Clone, Copy, PartialEq)]
+struct Row {
+    slug: RwSignal<String>,
+    /// The key of an AWS account.
+    account: RwSignal<String>,
+    /// The name that its other clouds are registered under.
+    connection: RwSignal<String>,
+    division: RwSignal<String>,
+}
+
+impl Row {
+    fn new(number: usize) -> Self {
+        let name = format!("team-{number}");
+        Self {
+            slug: RwSignal::new(name.clone()),
+            account: RwSignal::default(),
+            connection: RwSignal::new(name),
+            division: RwSignal::default(),
+        }
+    }
+}
+
+/// Everything that is filled in.
+#[derive(Clone, Copy)]
+struct Draft {
+    name: RwSignal<String>,
+    /// As it is typed, which can be nothing for a moment.
+    count: RwSignal<String>,
+    rows: RwSignal<Vec<Row>>,
+    problems: RwSignal<Vec<String>>,
+    divided: RwSignal<bool>,
+    model: RwSignal<String>,
+    budget: RwSignal<String>,
+    ctfd: RwSignal<bool>,
+}
+
+/// What the chosen problems need, and how much of them fits.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Plan {
+    max_teams: usize,
+    max_problems: usize,
+    max_jobs: usize,
+    amazon: bool,
+    /// Every other cloud.
+    clouds: Vec<String>,
+    shared: usize,
+    /// Names of problems that people and agents cannot play apart.
+    undividable: Vec<String>,
+}
+
+impl Plan {
+    fn of(t: T, catalog: &Catalog, chosen: &[String], teams: usize) -> Self {
+        let problems: Vec<_> = chosen.iter().filter_map(|id| catalog.find(id)).collect();
+        let mut clouds: BTreeSet<_> = problems.iter().flat_map(|one| one.clouds()).collect();
+        let limits = catalog.limits;
+        let undividable = problems.iter().filter(|one| !one.supports_divisions);
+        Self {
+            max_teams: limits
+                .max_teams
+                .min(limits.max_event_jobs / chosen.len().max(1)),
+            max_problems: catalog
+                .items
+                .len()
+                .min(limits.max_event_jobs / teams.max(1)),
+            max_jobs: limits.max_event_jobs,
+            amazon: clouds.remove(AMAZON),
+            clouds: clouds.into_iter().collect(),
+            shared: problems.iter().filter(|one| one.is_shared()).count(),
+            undividable: undividable.map(|one| one.name(t)).collect(),
+        }
+    }
+}
+
+impl Draft {
+    fn new() -> Self {
+        Self {
+            name: RwSignal::default(),
+            count: RwSignal::new("1".into()),
+            rows: RwSignal::new(vec![Row::new(1)]),
+            problems: RwSignal::default(),
+            divided: RwSignal::new(false),
+            model: RwSignal::default(),
+            budget: RwSignal::default(),
+            ctfd: RwSignal::new(false),
+        }
+    }
+
+    /// Keeps what is filled in for the teams that stay.
+    fn resize(self, teams: usize) {
+        self.rows.update(|rows| {
+            rows.truncate(teams);
+            let more = rows.len() + 1..=teams;
+            rows.extend(more.map(Row::new));
+        });
+    }
+
+    fn slugs(self) -> Vec<String> {
+        self.rows
+            .with(|rows| rows.iter().map(|row| row.slug.get()).collect())
+    }
+
+    fn has_twins(self) -> bool {
+        let slugs = self.slugs();
+        slugs.iter().collect::<BTreeSet<_>>().len() < slugs.len()
+    }
+
+    fn undecided(self) -> usize {
+        self.rows.with(|rows| {
+            let undecided = rows
+                .iter()
+                .filter(|row| row.division.with(String::is_empty));
+            undecided.count()
+        })
+    }
+
+    fn is_divided_well(self, plan: &Plan) -> bool {
+        let fits = |text: RwSignal<String>| {
+            let length = text.with(|text| tenkacloud_core::js::length(text.trim()));
+            (1..=DIVISION_TEXT_MAX).contains(&length)
+        };
+        !self.divided.get()
+            || (fits(self.model)
+                && fits(self.budget)
+                && plan.undividable.is_empty()
+                && self.undecided() == 0)
+    }
+
+    /// Whether the server would take it, as far as this page can tell.
+    fn is_ready(self, plan: &Plan) -> bool {
+        let length = self.name.with(|name| tenkacloud_core::js::length(name));
+        let (teams, problems) = (self.rows.with(Vec::len), self.problems.with(Vec::len));
+        let placed = self.rows.with(|rows| {
+            rows.iter().all(|row| {
+                row.slug.with(|slug| is_slug(slug))
+                    && (!plan.amazon || !row.account.with(String::is_empty))
+                    && (plan.clouds.is_empty() || row.connection.with(|name| is_slug(name)))
+            })
+        });
+        (1..=NAME_MAX).contains(&length)
+            && self.count.with(|count| count.trim() == teams.to_string())
+            && (1..=plan.max_teams).contains(&teams)
+            && (1..=plan.max_problems).contains(&problems)
+            && plan.shared < 2
+            && placed
+            && !self.has_twins()
+            && self.is_divided_well(plan)
+    }
+
+    fn body(self, plan: &Plan, accounts: &[Account]) -> Value {
+        let team = |row: &Row| {
+            let mut team = Map::from_iter([("internalSlug".into(), json!(row.slug.get()))]);
+            if self.divided.get() {
+                team.insert("division".into(), json!(row.division.get()));
+            }
+            let account = row.account.get();
+            let account = accounts.iter().find(|known| known.key() == account);
+            if let Some(account) = account.filter(|_| plan.amazon) {
+                team.insert("awsAccountId".into(), json!(account.aws_account_id));
+                if let Some(start) = &account.simulator_authority {
+                    team.insert("simulatorAuthority".into(), json!(start));
+                }
+            }
+            if !plan.clouds.is_empty() {
+                let name = json!(row.connection.get());
+                team.insert("nonAwsCredentialTeamSlug".into(), name);
+            }
+            Value::Object(team)
+        };
+        let teams: Vec<_> = self.rows.with(|rows| rows.iter().map(team).collect());
+        let problem = |id: &String| json!({ "problemId": id });
+        let problems: Vec<_> = self
+            .problems
+            .with(|problems| problems.iter().map(problem).collect());
+        let mut body = json!({ "name": self.name.get(), "teams": teams, "problems": problems });
+        if self.ctfd.get() {
+            body["scoringAuthority"] = json!("ctfd");
+        }
+        if self.divided.get() {
+            let trimmed = |text: RwSignal<String>| text.with(|text| text.trim().to_owned());
+            body["divisions"] =
+                json!({ "agentModel": trimmed(self.model), "agentBudget": trimmed(self.budget) });
+        }
+        body
+    }
+}
+
+#[component]
+fn Basics(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
+    let t = use_t();
+    let most = Memo::new(move |_| plan.with(|plan| plan.max_teams));
+    let owner = Owner::current().expect("a component has an owner");
+    let long = move || {
+        let length = draft.name.with(|name| tenkacloud_core::js::length(name));
+        let max = ("max", NAME_MAX.to_string());
+        (length > NAME_MAX).then(|| t.fill("event_create.name_invalid", [max]))
+    };
+    let count_about = move || {
+        let limits = [("min", "1".into()), ("max", most.get().to_string())];
+        if most.get() == 0 {
+            t.text("event_create.limits_unavailable")
+        } else {
+            t.fill("event_create.team_count_description", limits)
+        }
+    };
+    let miscounted = move || {
+        let count = draft.count.with(|count| count.trim().parse::<usize>());
+        let fits = count.is_ok_and(|count| (1..=most.get()).contains(&count));
+        let limits = [("min", "1".into()), ("max", most.get().to_string())];
+        (most.get() > 0 && !fits).then(|| t.fill("event_create.team_count_invalid", limits))
+    };
+    let recount = move |typed: String| {
+        // More teams than the server has room for would only be refused later.
+        if let Ok(count) = typed.trim().parse::<usize>()
+            && (1..=most.get_untracked()).contains(&count)
+        {
+            owner.with(|| draft.resize(count));
+        }
+    };
+    view! {
+        <Panel title=t.at("event_create.basic_info_header")>
+            <div class="fields">
+                <Field
+                    label=t.at("event_create.name_label")
+                    about=t.at("event_create.name_placeholder_example")
+                    wrong=Signal::derive(long)
+                >
+                    <Line text=draft.name />
+                </Field>
+                <Field
+                    label=t.at("event_create.team_count_label")
+                    about=Signal::derive(count_about)
+                    wrong=Signal::derive(miscounted)
+                >
+                    <Line
+                        text=draft.count
+                        kind="number"
+                        off=Signal::derive(move || most.get() == 0)
+                        change=recount
+                    />
+                </Field>
+            </div>
+        </Panel>
+    }
+}
+
+/// One problem to pick.
+#[component]
+fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
+    let t = use_t();
+    let id = problem.id.clone();
+    let mine = id.clone();
+    let on = Memo::new(move |_| draft.problems.with(|chosen| chosen.contains(&mine)));
+    let shared = problem.is_shared();
+    let off = Signal::derive(move || {
+        let is_full = draft.problems.with(Vec::len) >= plan.with(|plan| plan.max_problems);
+        !on.get() && (is_full || (shared && plan.with(|plan| plan.shared > 0)))
+    });
+    let change = move |on: bool| {
+        draft.problems.update(|chosen| {
+            chosen.retain(|other| *other != id);
+            if on {
+                chosen.push(id.clone());
+            }
+        });
+    };
+    let name = problem.name(t);
+    let goals = problem.goals(t).to_vec();
+    let summary = problem.summary(t).to_owned();
+    let description = problem.description(t).to_owned();
+    let first = goals.first().cloned().map(|goal| {
+        view! {
+            <p class="small short">
+                <strong>{t.at("problem_detail.section_learning_goals")} ": "</strong>
+                {goal}
+            </p>
+        }
+    });
+    let goal = |goal: String| view! { <li>{goal}</li> };
+    let goals = (!goals.is_empty()).then(|| {
+        view! {
+            <h4>{t.at("problem_detail.section_learning_goals")}</h4>
+            <ul>{goals.into_iter().map(goal).collect_view()}</ul>
+        }
+    });
+    let theme = move |theme: String| {
+        let name = theme_name(t, &theme);
+        view! { <Badge tone=Tone::Quiet>{name}</Badge> }
+    };
+    let themes = problem.themes().into_iter().map(theme).collect_view();
+    let environment = problem.environment();
+    let badge = category_badge(&problem);
+    let difficulty = t.difficulty(problem.difficulty());
+    let duration = problem.duration().to_owned();
+    let details = t.fill("event_create.problem_details", [("name", name.clone())]);
+    view! {
+        <article class="card" class:chosen=on>
+            <div class="row small">{badge} <span>{difficulty}</span> <span>{duration}</span></div>
+            <Check on=on change=change off_limits=off>
+                <strong>{name}</strong>
+            </Check>
+            <p class="short">{summary}</p>
+            {first}
+            <p class="faint small">
+                {t.at("event_create.execution_environment")} ": " {environment}
+            </p>
+            <div class="row tight">{themes}</div>
+            <details class="small">
+                <summary>{details}</summary>
+                <div class="stack tight">{goals} <Markdown source=description /></div>
+            </details>
+        </article>
+    }
+}
+
+/// The chosen problems, wherever they are in the list.
+#[component]
+fn Chosen(draft: Draft) -> impl IntoView {
+    let t = use_t();
+    let offers = use_offers();
+    let one = move |id: String| {
+        let name = offers.name(t, &id);
+        let remove = t.fill("problem_search.remove_selected", [("name", name.clone())]);
+        let press = move |_| {
+            draft
+                .problems
+                .update(|chosen| chosen.retain(|other| *other != id))
+        };
+        view! {
+            <li class="token">
+                {name}
+                <button type="button" class="close" aria-label=remove on:click=press>
+                    "×"
+                </button>
+            </li>
+        }
+    };
+    move || {
+        let chosen = draft.problems.get();
+        (!chosen.is_empty())
+            .then(|| view! { <ul class="tokens">{chosen.into_iter().map(one).collect_view()}</ul> })
+    }
+}
+
+#[component]
+fn ProblemSet(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
+    let t = use_t();
+    let offers = use_offers();
+    let search = Search::new();
+    // What the search by purpose has found. It narrows the list down further.
+    let meant = RwSignal::new(None::<Vec<String>>);
+    let page = RwSignal::new(1);
+    let filtered = Memo::new(move |_| {
+        offers.catalog.with(|catalog| {
+            let problems = catalog.iter().flat_map(|catalog| &catalog.items);
+            let found = problems.filter(|problem| search.finds(t, problem));
+            found.cloned().collect::<Vec<_>>()
+        })
+    });
+    let found = Memo::new(move |_| {
+        page.set(1);
+        let filtered = filtered.get();
+        match meant.get() {
+            None => filtered,
+            Some(ids) => {
+                let problem = |id: &String| filtered.iter().find(|one| one.id == *id).cloned();
+                ids.iter().filter_map(problem).collect()
+            }
+        }
+    });
+    let pages = Memo::new(move |_| found.with(Vec::len).div_ceil(PAGE).max(1));
+    let shown = Memo::new(move |_| {
+        let from = (page.get().clamp(1, pages.get()) - 1) * PAGE;
+        found.with(|found| {
+            found
+                .iter()
+                .skip(from)
+                .take(PAGE)
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    });
+    let matches = move |all: usize| {
+        search.is_active().then(|| {
+            let counts = [
+                ("filtered", found.with(Vec::len).to_string()),
+                ("total", all.to_string()),
+            ];
+            view! {
+                <div class="row small">
+                    <span>{t.fill("problem_search.match_count", counts)}</span>
+                    <Button kind=Kind::Plain press=move |()| search.clear()>
+                        {t.at("problem_search.clear_filters")}
+                    </Button>
+                </div>
+            }
+        })
+    };
+    let counted = move || {
+        let count = draft.problems.with(Vec::len).to_string();
+        let max = plan.with(|plan| plan.max_problems).to_string();
+        t.fill(
+            "event_create.problem_selection_count",
+            [("count", count), ("max", max)],
+        )
+    };
+    let shared = move || {
+        plan.with(|plan| plan.shared > 0)
+            .then(|| format!(" {}", t.text("problem_search.coordination_change")))
+    };
+    let cards = move || {
+        let shown = shown.get();
+        if shown.is_empty() {
+            let empty = t.text("problem_search.empty_filtered");
+            return view! { <Empty title=empty /> }.into_any();
+        }
+        let card = |problem| view! { <Card problem=problem draft=draft plan=plan /> };
+        view! { <div class="cards">{shown.into_iter().map(card).collect_view()}</div> }.into_any()
+    };
+    let show = move |catalog: &Catalog| {
+        let all = catalog.items.len();
+        let has_shared = catalog.items.iter().any(Problem::is_shared);
+        view! {
+            <PurposeSearch among=filtered found=meant />
+            <h3>{t.at("problem_search.filter_label")}</h3>
+            <p class="faint small">{t.at("problem_search.filter_description")}</p>
+            <Filters search=search />
+            {move || matches(all)}
+            <h3>{t.at("event_create.use_problems_label")}</h3>
+            <p class="faint small">
+                {counted} " · " {t.at("problem_search.selection_preserved")}
+            </p>
+            {has_shared
+                .then(|| {
+                    view! {
+                        <p class="small">{t.at("problem_search.coordination_limit")} {shared}</p>
+                    }
+                })}
+            <Chosen draft=draft />
+            {cards}
+            <Pages page=page count=pages />
+        }
+    };
+    let title = move || {
+        let count = draft.problems.with(Vec::len);
+        format!("{} ({count})", t.text("event_create.problemset_header"))
+    };
+    view! {
+        <Panel title=Signal::derive(title)>
+            <WithCatalog show=show />
+        </Panel>
+    }
+}
+
+/// Why the chosen problems do not fit.
+#[component]
+fn Conflicts(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
+    let t = use_t();
+    move || {
+        let plan = plan.get();
+        let (teams, problems) = (draft.rows.with(Vec::len), draft.problems.with(Vec::len));
+        let max = |max: usize| [("max", max.to_string())];
+        let mut conflicts = Vec::new();
+        if teams * problems > plan.max_jobs {
+            conflicts.push(t.fill("local_host.job_count_invalid", max(plan.max_jobs)));
+        } else if problems > plan.max_problems {
+            conflicts.push(t.fill("event_create.problem_count_invalid", max(plan.max_problems)));
+        }
+        if plan.shared > 1 {
+            conflicts.push(t.text("problem_search.coordination_limit_error"));
+        }
+        let conflict = |conflict: String| {
+            view! { <Notice tone=Tone::Bad>{conflict}</Notice> }
+        };
+        conflicts.into_iter().map(conflict).collect_view()
+    }
+}
+
+/// The AWS accounts to put teams into, once they are known.
+#[derive(Clone, Copy)]
+struct Choices {
+    accounts: RwSignal<Option<Vec<Account>>>,
+    error: RwSignal<Option<String>>,
+    loading: RwSignal<bool>,
+}
+
+impl Choices {
+    fn new() -> Self {
+        Self {
+            accounts: RwSignal::default(),
+            error: RwSignal::default(),
+            loading: RwSignal::default(),
+        }
+    }
+
+    fn load(self) {
+        let console = use_console();
+        if self.loading.get_untracked() || console.config().region.is_none() {
+            return;
+        }
+        self.loading.set(true);
+        self.error.set(None);
+        spawn_local(async move {
+            match Accounts::ask(console).await {
+                Ok(accounts) => drop(self.accounts.try_set(Some(accounts.usable()))),
+                Err(failure) => drop(self.error.try_set(Some(failure.to_string()))),
+            }
+            self.loading.try_set(false);
+        });
+    }
+}
+
+#[component]
+fn AccountNews(choices: Choices) -> impl IntoView {
+    let t = use_t();
+    let owner = Owner::current().expect("a component has an owner");
+    let reload = Callback::new(move |()| owner.with(|| choices.load()));
+    let again = move || {
+        view! {
+            <Button busy=choices.loading press=reload>
+                {t.at("event_create.accounts_reload")}
+            </Button>
+        }
+    };
+    move || {
+        if let Some(error) = choices.error.get() {
+            return view! {
+                <Notice tone=Tone::Bad title=t.at("event_create.accounts_load_error_header")>
+                    {error}
+                    <div>{again()}</div>
+                </Notice>
+            }
+            .into_any();
+        }
+        match choices
+            .accounts
+            .with(|accounts| accounts.as_ref().map(Vec::is_empty))
+        {
+            None => view! {
+                <Loading text=t.at("event_create.accounts_loading_header") />
+            }
+            .into_any(),
+            Some(true) => view! {
+                <Notice tone=Tone::Warning title=t.at("event_create.no_verified_header")>
+                    <p>{t.at("event_create.no_verified_body")}</p>
+                    <div class="row">
+                        {again()}
+                        <Link to="/competitor-accounts">
+                            {t.at("event_create.go_to_competitor_accounts")}
+                        </Link>
+                    </div>
+                </Notice>
+            }
+            .into_any(),
+            Some(false) => ().into_any(),
+        }
+    }
+}
+
+#[component]
+fn Divided(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
+    let t = use_t();
+    // Nothing filled in yet is no mistake.
+    let long = move |text: RwSignal<String>| {
+        Signal::derive(move || {
+            let length = text.with(|text| tenkacloud_core::js::length(text.trim()));
+            let max = ("max", DIVISION_TEXT_MAX.to_string());
+            (length > DIVISION_TEXT_MAX).then(|| t.fill("divisions.text_too_long", [max]))
+        })
+    };
+    let rule = move |division: &'static str| {
+        view! {
+            <li>
+                <strong>{t.text(&format!("divisions.name_{division}"))}</strong>
+                ": "
+                {t.text(&format!("divisions.rule_{division}"))}
+            </li>
+        }
+    };
+    let unfit = move || {
+        let problems = plan.with(|plan| plan.undividable.join(", "));
+        (!problems.is_empty()).then(|| {
+            let text = t.fill("divisions.unsupported_problems", [("problems", problems)]);
+            view! { <Notice tone=Tone::Bad>{text}</Notice> }
+        })
+    };
+    let undecided = move || {
+        let count = draft.undecided();
+        (count > 0).then(|| {
+            let count = ("count", count.to_string());
+            view! { <p>{t.fill("divisions.unassigned_teams", [count])}</p> }
+        })
+    };
+    view! {
+        <More title=t.at("divisions.create_header")>
+            <Check
+                on=draft.divided
+                change=move |on| draft.divided.set(on)
+                about=t.at("divisions.create_description")
+            >
+                {t.at("divisions.create_enable")}
+            </Check>
+            {move || {
+                draft
+                    .divided
+                    .get()
+                    .then(|| {
+                        view! {
+                            <ul>{DIVISIONS.map(rule).collect_view()}</ul>
+                            <div class="fields">
+                                <Field
+                                    label=t.at("divisions.agent_model")
+                                    about=t.at("divisions.agent_model_description")
+                                    wrong=long(draft.model)
+                                >
+                                    <Line text=draft.model />
+                                </Field>
+                                <Field
+                                    label=t.at("divisions.agent_budget")
+                                    about=t.at("divisions.agent_budget_description")
+                                    wrong=long(draft.budget)
+                                >
+                                    <Line text=draft.budget />
+                                </Field>
+                            </div>
+                            <Notice>{t.at("divisions.unverified_note")}</Notice>
+                            {unfit}
+                            {undecided}
+                        }
+                    })
+            }}
+        </More>
+    }
+}
+
+/// The name of a registration of another cloud, and whether there is one.
+#[component]
+fn Connection(row: Row, cloud: String) -> impl IntoView {
+    let t = use_t();
+    let console = use_console();
+    let said = RwSignal::new(None::<&'static str>);
+    let busy = RwSignal::new(false);
+    let can_ask = CONNECTED.contains(&&*cloud);
+    let cloud = StoredValue::new(cloud);
+    let check = move |()| {
+        let name = row.connection.get_untracked();
+        busy.set(true);
+        said.set(None);
+        spawn_local(async move {
+            let cloud = cloud.get_value();
+            let at = path(["admin", "team-cloud-credentials", &cloud, &name]);
+            let known = console.send::<Value>(Call::get(at)).await;
+            let text = match known.map(|known| known["registered"] == true) {
+                Ok(true) => "event_create.credential_registered",
+                Ok(false) => "event_create.credential_unregistered",
+                Err(_) => "event_create.check_credential_failed",
+            };
+            // The answer is about the name that was asked for.
+            if row.connection.try_get_untracked() == Some(name) {
+                said.try_set(Some(text));
+            }
+            busy.try_set(false);
+        });
+    };
+    let wrong = Signal::derive(move || !row.connection.with(|name| is_slug(name)));
+    let label = t.fill(
+        "event_create.col_non_aws_credential",
+        [("provider", cloud.get_value())],
+    );
+    view! {
+        <div class="stack tight">
+            <Line
+                text=row.connection
+                label=label
+                wrong=wrong
+                change=move |_: String| said.set(None)
+            />
+            {can_ask
+                .then(|| {
+                    view! {
+                        <Button kind=Kind::Plain off=wrong busy=busy press=check>
+                            {t.at("event_create.check_credential")}
+                        </Button>
+                    }
+                })}
+            <span class="small" role="status">
+                {move || said.get().map(|said| t.text(said))}
+            </span>
+        </div>
+    }
+}
+
+#[component]
+fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
+    let t = use_t();
+    let amazon = Memo::new(move |_| plan.with(|plan| plan.amazon));
+    let clouds = Memo::new(move |_| plan.with(|plan| plan.clouds.clone()));
+    let options = Memo::new(move |_| {
+        let option = |account: &Account| {
+            let place = format!("{} · {}", account.name(), account.region);
+            (account.key(), place)
+        };
+        let accounts = choices.accounts.get().unwrap_or_default();
+        accounts.iter().map(option).collect::<Vec<_>>()
+    });
+    let none = Memo::new(move |_| options.with(Vec::is_empty));
+    let account = move |row: Row, number: String| {
+        let empty = Signal::derive(move || {
+            t.text(if none.get() {
+                "event_create.no_verified_helper"
+            } else {
+                "event_create.select_verified_placeholder"
+            })
+        });
+        let label = format!("{} {number}", t.text("event_create.col_aws_account"));
+        view! {
+            <td>
+                <Choice
+                    options=options
+                    chosen=row.account
+                    choose=move |key| row.account.set(key)
+                    label=label
+                    empty=empty
+                    off=none
+                />
+            </td>
+        }
+    };
+    let division = move |row: Row, number: String| {
+        let name = |name: &str| (name.to_owned(), t.text(&format!("divisions.name_{name}")));
+        view! {
+            <td>
+                <Choice
+                    options=Signal::stored(DIVISIONS.map(name).to_vec())
+                    chosen=row.division
+                    choose=move |division| row.division.set(division)
+                    label=t.fill("divisions.col_division_aria", [("row", number)])
+                    empty=t.at("divisions.select_placeholder")
+                />
+            </td>
+        }
+    };
+    let row = move |(number, row): (usize, Row)| {
+        let number = (number + 1).to_string();
+        let label = t.fill(
+            "event_create.col_internal_slug_aria",
+            [("row", number.clone())],
+        );
+        let wrong = Signal::derive(move || !row.slug.with(|slug| is_slug(slug)));
+        let (for_division, for_account) = (number.clone(), number);
+        view! {
+            <tr>
+                <td>
+                    <Line text=row.slug label=label example="team-1" wrong=wrong />
+                </td>
+                {move || draft.divided.get().then(|| division(row, for_division.clone()))}
+                {move || amazon.get().then(|| account(row, for_account.clone()))}
+                {move || {
+                    let cloud = |cloud: String| {
+                        view! {
+                            <td>
+                                <Connection row=row cloud=cloud />
+                            </td>
+                        }
+                    };
+                    clouds.get().into_iter().map(cloud).collect_view()
+                }}
+            </tr>
+        }
+    };
+    let table = move || {
+        let mut heads = vec![t.text("event_create.col_internal_slug")];
+        heads.extend(
+            draft
+                .divided
+                .get()
+                .then(|| t.text("divisions.col_division")),
+        );
+        heads.extend(amazon.get().then(|| t.text("event_create.col_aws_account")));
+        let cloud =
+            |cloud: String| t.fill("event_create.col_non_aws_credential", [("provider", cloud)]);
+        heads.extend(clouds.get().into_iter().map(cloud));
+        let rows = move || {
+            draft
+                .rows
+                .get()
+                .into_iter()
+                .enumerate()
+                .map(row)
+                .collect_view()
+        };
+        view! { <Table heads=heads rows=rows /> }
+    };
+    // On this machine alone, nobody has to choose anything for the teams.
+    let simple =
+        Memo::new(move |_| !draft.divided.get() && !amazon.get() && clouds.with(Vec::is_empty));
+    let settings = move || {
+        if simple.get() {
+            let open = draft.slugs().iter().any(|slug| !is_slug(slug)) || draft.has_twins();
+            let count = ("count", draft.rows.with_untracked(Vec::len).to_string());
+            view! {
+                <p>{t.fill("event_create.team_ids_automatic", [count])}</p>
+                <More title=t.at("event_create.team_settings") open=open>
+                    {table}
+                </More>
+            }
+            .into_any()
+        } else {
+            table().into_any()
+        }
+    };
+    let title = move || {
+        let count = draft.rows.with(Vec::len).to_string();
+        t.fill("event_create.teams_header", [("count", count)])
+    };
+    let about = move || {
+        t.text(if amazon.get() || !clouds.with(Vec::is_empty) {
+            "event_create.teams_description"
+        } else {
+            "event_create.teams_description_local"
+        })
+    };
+    let twins = Memo::new(move |_| draft.has_twins());
+    let unnamed = Memo::new(move |_| draft.slugs().iter().any(|slug| !is_slug(slug)));
+    view! {
+        <Panel title=Signal::derive(title) about=Signal::derive(about)>
+            {move || amazon.get().then(|| view! { <AccountNews choices=choices /> })}
+            {move || {
+                twins
+                    .get()
+                    .then(|| {
+                        view! {
+                            <Notice tone=Tone::Bad>
+                                {t.at("event_create.duplicate_slug_error")}
+                            </Notice>
+                        }
+                    })
+            }}
+            {move || {
+                unnamed
+                    .get()
+                    .then(|| {
+                        view! {
+                            <Notice tone=Tone::Bad>{t.at("event_create.team_id_invalid")}</Notice>
+                        }
+                    })
+            }}
+            {settings}
+        </Panel>
+    }
+}
+
+/// The event is there: its keys are shown once, and its environments can be set up.
+#[component]
+fn Created(created: RwSignal<Option<Event>>) -> impl IntoView {
+    let t = use_t();
+    let console = use_console();
+    let router = use_router();
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let deployment = StoredValue::new(Pending::default());
+    let leave = move || {
+        if let Some(event) = created.get_untracked() {
+            router.go(&format!("/{}", path(["events", &event.event_id])));
+        }
+    };
+    let deploy = move |()| {
+        let Some(event) = created.get_untracked() else {
+            return;
+        };
+        let id = event.event_id;
+        let body = json!({});
+        let key = deployment
+            .try_update_value(|pending| pending.key(&id, &body, || browser::random_hex(16)))
+            .unwrap_or_default();
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            let call = Call::post(path(["events", &id, "deploy"]));
+            let sent = console.tell(call.json(body).operation(key.clone())).await;
+            busy.try_set(false);
+            match sent {
+                Ok(()) => {
+                    deployment.update_value(|pending| pending.done(&key));
+                    leave();
+                }
+                // The keys are nowhere else, so the dialog stays.
+                Err(failure) => drop(error.try_set(Some(failure.to_string()))),
+            }
+        });
+    };
+    let teams = move || -> Vec<Team> {
+        let teams = created.with(|event| event.as_ref().map(|event| event.teams.clone()));
+        teams.unwrap_or_default()
+    };
+    let keys = move || {
+        if console.team_keys() {
+            view! { <LoginKeys teams=teams() /> }.into_any()
+        } else {
+            view! {
+                <Notice title=t.at("members.invite_next_header")>
+                    {t.at("members.invite_next_body")}
+                </Notice>
+            }
+            .into_any()
+        }
+    };
+    let failed = move || {
+        error.get().map(|error| {
+            view! {
+                <Notice tone=Tone::Bad title=t.at("event_create.deploy_failed_header")>
+                    {error}
+                </Notice>
+            }
+        })
+    };
+    view! {
+        <Dialog
+            title=t.at("event_create.deploy_modal_header")
+            open=Signal::derive(move || created.with(Option::is_some))
+            close=move |()| {
+                if !busy.get_untracked() {
+                    leave();
+                }
+            }
+            wide=true
+        >
+            <div class="stack">
+                {keys} {move || view! { <AgentKeys teams=teams() /> }}
+                <Notice title=t.at("event_create.deploy_modal_alert_header")>
+                    {t.at("event_create.deploy_modal_alert_body")}
+                </Notice> {failed}
+                <div class="row end">
+                    <Button off=busy press=move |()| leave()>
+                        {t.at("event_create.deploy_modal_later")}
+                    </Button>
+                    <Button
+                        kind=Kind::Primary
+                        off=console.read_only()
+                        busy=busy
+                        press=deploy
+                    >
+                        {t.at("event_create.deploy_modal_now")}
+                    </Button>
+                </div>
+            </div>
+        </Dialog>
+    }
+}
+
+#[component]
+pub fn NewEvent() -> impl IntoView {
+    let t = use_t();
+    let console = use_console();
+    let router = use_router();
+    let offers = use_offers();
+    let draft = Draft::new();
+    let choices = Choices::new();
+    Effect::new(move || choices.load());
+    let plan = Memo::new(move |_| {
+        let teams = draft.rows.with(Vec::len);
+        let chosen = draft.problems.get();
+        let plan = |catalog: &Catalog| Plan::of(t, catalog, &chosen, teams);
+        let plan = offers.catalog.with(|catalog| catalog.as_ref().map(plan));
+        plan.unwrap_or_default()
+    });
+    let ready = Memo::new(move |_| console.may_change() && plan.with(|plan| draft.is_ready(plan)));
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let created = RwSignal::new(None::<Event>);
+    let creation = StoredValue::new(Pending::default());
+    let submit = move |()| {
+        if busy.get_untracked() || !ready.get_untracked() {
+            return;
+        }
+        let accounts = choices.accounts.get_untracked().unwrap_or_default();
+        let body = untrack(|| plan.with(|plan| draft.body(plan, &accounts)));
+        // The same event sent twice, because an answer got lost, is made once.
+        let key = creation
+            .try_update_value(|pending| pending.key("", &body, || browser::random_hex(16)))
+            .unwrap_or_default();
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            let call = Call::post("events").json(body).operation(key.clone());
+            match console.send::<Event>(call).await {
+                Ok(event) => {
+                    creation.update_value(|pending| pending.done(&key));
+                    created.try_set(Some(event));
+                }
+                Err(failure) => drop(error.try_set(Some(failure.to_string()))),
+            }
+            busy.try_set(false);
+        });
+    };
+    let summary = move || {
+        let problems = draft.problems.with(Vec::len).to_string();
+        let teams = draft.rows.with(Vec::len).to_string();
+        t.fill(
+            "event_create.selection_summary",
+            [("problems", problems), ("teams", teams)],
+        )
+    };
+    view! {
+        <Title text=t.at("event_create.title") about=t.at("event_create.description") />
+        <Basics draft=draft plan=plan />
+        <ProblemSet draft=draft plan=plan />
+        <Conflicts draft=draft plan=plan />
+        <Divided draft=draft plan=plan />
+        <Teams draft=draft plan=plan choices=choices />
+        <More title=t.at("event_create.advanced_scoring")>
+            <Check
+                on=draft.ctfd
+                change=move |on| draft.ctfd.set(on)
+                about=t.at("local_host.ctfd_scoring_description")
+            >
+                {t.at("local_host.ctfd_scoring")}
+            </Check>
+        </More>
+        {move || {
+            error
+                .get()
+                .map(|error| {
+                    view! {
+                        <Notice tone=Tone::Bad title=t.at("event_create.error_header")>
+                            {error}
+                        </Notice>
+                    }
+                })
+        }}
+        <div class="form-end">
+            <span class="small">{summary}</span>
+            <div class="row">
+                <Button press=move |()| router.go("/events")>{t.at("event_create.cancel")}</Button>
+                <Button
+                    kind=Kind::Primary
+                    off=Signal::derive(move || !ready.get())
+                    busy=busy
+                    press=submit
+                >
+                    {t.at("event_create.submit")}
+                </Button>
+            </div>
+        </div>
+        <Created created=created />
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::Offers;
+    use crate::testing::{catalog, problem, screen};
+
+    fn known() -> Catalog {
+        catalog(vec![
+            problem("web", json!({})),
+            problem("aws", json!({ "runtime": "cloudformation" })),
+            problem(
+                "both",
+                json!({ "runtime": "composite", "providers": ["aws", "gcp"] }),
+            ),
+            problem(
+                "duel",
+                json!({ "runtime": "coordination", "supportsDivisions": true }),
+            ),
+            problem("race", json!({ "runtime": "coordination" })),
+        ])
+    }
+
+    fn plan(t: T, draft: Draft) -> Plan {
+        let chosen = draft.problems.get();
+        Plan::of(t, &known(), &chosen, draft.rows.with(Vec::len))
+    }
+
+    #[test]
+    fn names_of_teams_are_what_the_server_takes() {
+        assert!(is_slug("team-1") && is_slug("a") && is_slug(&"a".repeat(40)));
+        for wrong in ["", "-a", "a-", "Team", "a b", "チーム", &"a".repeat(41)] {
+            assert!(!is_slug(wrong), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn is_ready_when_everything_fits() {
+        screen(|shown| {
+            let t = shown.t;
+            let draft = Draft::new();
+            let ready = || draft.is_ready(&plan(t, draft));
+            draft.name.set("Cup".into());
+            assert!(!ready());
+            draft.problems.set(vec!["web".into()]);
+            assert!(ready());
+            // Keeps what is filled in when the number of teams changes.
+            draft.rows.with(|rows| rows[0].slug.set("red".into()));
+            draft.resize(3);
+            draft.count.set("3".into());
+            assert_eq!(draft.slugs(), ["red", "team-2", "team-3"]);
+            assert!(ready());
+            draft.rows.with(|rows| rows[2].slug.set("red".into()));
+            assert!(draft.has_twins() && !ready());
+            draft.resize(2);
+            draft.count.set(String::new());
+            assert!(!ready());
+            draft.count.set("2".into());
+            assert!(ready());
+            draft.problems.set(vec!["duel".into(), "race".into()]);
+            assert!(!ready());
+            draft.name.set("x".repeat(121));
+            draft.problems.set(vec!["web".into()]);
+            assert!(!ready());
+        });
+    }
+
+    #[test]
+    fn every_team_gets_a_place_in_each_cloud() {
+        screen(|shown| {
+            let t = shown.t;
+            let draft = Draft::new();
+            draft.name.set("Cup".into());
+            draft.problems.set(vec!["both".into(), "web".into()]);
+            let made = plan(t, draft);
+            assert!(made.amazon && made.clouds == ["gcp"] && !draft.is_ready(&made));
+            let account = json!({
+                "awsAccountId": "111111111111", "region": "r", "competitorRoleName": "R", "verified": true,
+                "simulatorAuthority": { "authorityId": "a", "generation": 1 },
+            });
+            let account: Account = serde_json::from_value(account).expect("an account");
+            draft.rows.with(|rows| rows[0].account.set(account.key()));
+            assert!(draft.is_ready(&made));
+            draft.ctfd.set(true);
+            assert_eq!(
+                draft.body(&made, &[account]),
+                json!({
+                    "name": "Cup", "scoringAuthority": "ctfd",
+                    "teams": [{
+                        "internalSlug": "team-1", "awsAccountId": "111111111111",
+                        "simulatorAuthority": { "authorityId": "a", "generation": 1 },
+                        "nonAwsCredentialTeamSlug": "team-1",
+                    }],
+                    "problems": [{ "problemId": "both" }, { "problemId": "web" }],
+                })
+            );
+        });
+    }
+
+    #[test]
+    fn divisions_need_problems_for_them_and_a_choice_of_each_team() {
+        screen(|shown| {
+            let t = shown.t;
+            let draft = Draft::new();
+            draft.name.set("Cup".into());
+            draft.problems.set(vec!["web".into()]);
+            draft.divided.set(true);
+            draft.model.set(" M ".into());
+            draft.budget.set("10 USD".into());
+            draft.rows.with(|rows| rows[0].division.set("ai".into()));
+            assert_eq!(plan(t, draft).undividable, ["Problem web"]);
+            assert!(!draft.is_ready(&plan(t, draft)));
+            draft.problems.set(vec!["duel".into()]);
+            let made = plan(t, draft);
+            assert!(draft.is_ready(&made));
+            let body = draft.body(&made, &[]);
+            assert_eq!(
+                body["divisions"],
+                json!({ "agentModel": "M", "agentBudget": "10 USD" })
+            );
+            assert_eq!(body["teams"][0]["division"], "ai");
+            draft.rows.with(|rows| rows[0].division.set(String::new()));
+            assert!(draft.undecided() == 1 && !draft.is_ready(&made));
+        });
+    }
+
+    #[test]
+    fn shows_the_form_with_what_the_server_offers() {
+        screen(|shown| {
+            let offers = Offers::provide(shown.console);
+            offers.catalog.set(Some(known()));
+            let page = view! { <NewEvent /> }.to_html();
+            assert!(page.contains("Problem web") && page.contains("1〜40"));
+        });
+    }
+}

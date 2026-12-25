@@ -3,9 +3,11 @@
 //!     cargo run -p tenkacloud-wasm-bundle -- service <output directory>
 //!     cargo run -p tenkacloud-wasm-bundle -- exercise <output directory>
 //!     cargo run -p tenkacloud-wasm-bundle -- portal <output directory>
+//!     cargo run -p tenkacloud-wasm-bundle -- console <output directory>
 //!
 //! The service is what the executable deploys to Workers. The exercise is one problem of the
-//! catalog inside a web page. The portal is the page of participants.
+//! catalog inside a web page. The portal is the page of participants, the console the one of
+//! organizers.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -30,7 +32,7 @@ struct Bundle {
     page: Option<&'static str>,
 }
 
-const BUNDLES: [Bundle; 3] = [
+const BUNDLES: [Bundle; 4] = [
     Bundle {
         name: "service",
         package: "tenkacloud-worker",
@@ -64,6 +66,21 @@ const BUNDLES: [Bundle; 3] = [
             "portal/web/start.js",
         ],
         page: Some("portal/web/host.html"),
+    },
+    Bundle {
+        name: "console",
+        package: "tenkacloud-console",
+        profile: "worker",
+        resets: false,
+        files: &[
+            "ui/web/base.css",
+            "ui/web/favicon.svg",
+            "ui/web/sign-in.css",
+            "console/web/console.css",
+            "console/web/report.css",
+            "console/web/start.js",
+        ],
+        page: Some("console/web/host.html"),
     },
 ];
 
@@ -159,7 +176,7 @@ fn main() -> Built<()> {
     let mut arguments = std::env::args_os().skip(1);
     let name = arguments.next().unwrap_or_default();
     let bundle = BUNDLES.iter().find(|bundle| name == bundle.name);
-    let bundle = bundle.ok_or("Name what to build: service, exercise or portal.")?;
+    let bundle = bundle.ok_or("Name what to build: service, exercise, portal or console.")?;
     let output = arguments.next().ok_or("Name the output directory.")?;
     let output = std::path::absolute(output)?;
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
