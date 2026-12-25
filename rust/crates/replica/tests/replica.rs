@@ -30,7 +30,8 @@ fn prepare(database: Rc<dyn SqlDatabase>) -> Result<()> {
          CREATE TABLE host_events(id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;
          CREATE TABLE host_teams(id TEXT PRIMARY KEY,
            event_id TEXT NOT NULL REFERENCES host_events(id) ON DELETE CASCADE,
-           score INTEGER NOT NULL, note TEXT) STRICT;",
+           score INTEGER NOT NULL, note TEXT) STRICT;
+         CREATE TABLE host_audit(id INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;",
     )
 }
 
@@ -152,6 +153,21 @@ fn another_host_sees_every_committed_row_and_no_other_organization() {
 }
 
 #[test]
+fn a_table_that_is_emptied_at_once_is_empty_for_everybody() {
+    run(async || {
+        let shared = shared().await?;
+        let (first, second) = (prepared(&shared).await?, host(&shared, "acme")?);
+        let count = "SELECT count(*) FROM host_teams";
+        assert_eq!(integer(&read(&second, count).await?[0], 0)?, 2);
+        exec(&first, "DELETE FROM host_teams").await?;
+        for work in [&first, &second, &host(&shared, "acme")?] {
+            assert_eq!(integer(&read(work, count).await?[0], 0)?, 0);
+        }
+        Ok(())
+    });
+}
+
+#[test]
 fn concurrent_requests_of_several_hosts_lose_no_update() {
     run(async || {
         let shared = shared().await?;
@@ -235,7 +251,8 @@ fn a_lost_answer_is_neither_repeated_nor_forgotten() {
         assert_eq!(score(&host(&shared, "acme")?).await?, 2);
         *shared.lose.borrow_mut() = vec![Lost::Request; 3];
         let failed = exec(&work, raise).await.expect_err("unknown");
-        assert_eq!(failed.to_string(), "The database did not answer. Retry.");
+        let kind = failed.host_error().map(|refusal| &*refusal.kind);
+        assert_eq!(kind, Some("outcome_unknown"));
         assert_eq!(score(&work).await?, 2);
         *shared.lose.borrow_mut() = vec![Lost::Request, Lost::Request, Lost::Answer];
         assert!(exec(&work, raise).await.is_err());
@@ -387,6 +404,43 @@ fn an_intent_is_durable_before_its_effect_and_later_sections_move_on() {
         assert_eq!(names, ["a", "b", "mine", "other"]);
         let both = "SELECT id FROM host_teams WHERE note='answered' AND score=5";
         assert_eq!(read(&second, both).await?.len(), 1);
+        Ok(())
+    });
+}
+
+#[test]
+fn nobody_loses_an_entry_of_the_history_or_fails_because_of_one() {
+    run(async || {
+        let shared = shared().await?;
+        let hosts = [prepared(&shared).await?, host(&shared, "acme")?];
+        exec(&hosts[0], "INSERT INTO host_audit VALUES(1,'[{\"n\":-1}]')").await?;
+        // The whole room asks the cloud for access at once, and each answer is written down.
+        let asked = tokio::sync::Barrier::new(20);
+        let ask = |n: usize| {
+            let (work, asked) = (&hosts[n % 2], &asked);
+            serve(work, false, move || -> Section<'_, Result<()>> {
+                Box::pin(async move {
+                    write(work, "UPDATE host_teams SET note='asked' WHERE id='a'", &[])?;
+                    work.effects.settled().await;
+                    asked.wait().await;
+                    // Every fourth finds the row full, and begins the next one.
+                    let row = if n.is_multiple_of(4) { 2 } else { 1 };
+                    let begin = "INSERT INTO host_audit VALUES(?,'[]') ON CONFLICT DO NOTHING";
+                    write(work, begin, params![row])?;
+                    let add = "UPDATE host_audit SET body=json_insert(body,'$[#]',json_object('n',?)) WHERE id=?";
+                    write(work, add, params![n as i64, row])
+                })
+            })
+        };
+        for answer in futures_util::future::join_all((0..20).map(ask)).await {
+            answer??;
+        }
+        for (id, count) in [(1, 16), (2, 5)] {
+            let entries = format!(
+                "SELECT DISTINCT value FROM host_audit, json_each(body) WHERE host_audit.id={id}"
+            );
+            assert_eq!(read(&hosts[1], &entries).await?.len(), count);
+        }
         Ok(())
     });
 }

@@ -273,7 +273,7 @@ fn a_disruption_may_only_run_commands_on_its_own_server() {
         });
         let fire = format!("/events/{event}/disruptions/fire");
         stage.admin("POST", &fire, body).await?;
-        stage.host.disruption_tick().await?;
+        stage.disrupt().await?;
         let sent = stage.simulator.commands.borrow().clone();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0]["InstanceIds"], json!([server]));

@@ -39,13 +39,10 @@ pub(super) fn policy(target: &DisruptionTarget) -> Value {
     ])
 }
 
-/// Whether CloudFormation itself answered that it did not take the update.
+/// Whether CloudFormation certainly did not take the update.
 fn refused(error: &AwsError) -> bool {
-    let failed = ["InternalFailure", "InternalError", "ServiceUnavailable"];
     // The other operation of that token is this one, sent before.
-    let taken = "TokenAlreadyExistsException";
-    let code = error.code.as_deref();
-    code.is_some_and(|code| code != taken && !failed.contains(&code))
+    error.refused && error.code.as_deref() != Some("TokenAlreadyExistsException")
 }
 
 pub(super) async fn submit(
@@ -80,13 +77,12 @@ pub(super) async fn submit(
     };
     match client.update(update).await {
         Ok(()) => accepted(operation_key),
-        Err(error) if error.nothing_to_update() => {
-            // To the recovery it is the proof it looks for; an injection without effect is none.
-            if *dispatch == target.revert {
-                accepted(UNCHANGED)
-            } else {
-                rejected("The team's stack already has these parameters, so nothing was changed.")
-            }
+        // To the recovery it is the proof it looks for; an injection without effect is none.
+        Err(error) if error.nothing_to_update() && *dispatch == target.revert => {
+            accepted(UNCHANGED)
+        }
+        Err(error) if error.nothing_to_update() && refused(&error) => {
+            rejected("The team's stack already has these parameters, so nothing was changed.")
         }
         Err(error) if refused(&error) => rejected(&format!(
             "CloudFormation refused the update: {}",
@@ -96,13 +92,17 @@ pub(super) async fn submit(
     }
 }
 
-/// The latest status of the whole stack in the update with this token, if it began.
+/// By then CloudFormation shows the beginning of every update that it took.
+const SHOWN_MS: i64 = 120_000;
+
+/// The latest status of the whole stack in the update with this token, if it began, and whether
+/// every event since then was read.
 async fn status(
     client: &CloudFormation,
     target: &DisruptionTarget,
     token: &str,
     since: i64,
-) -> Result<Option<String>> {
+) -> Result<(Option<String>, bool)> {
     let mut page: Option<String> = None;
     for _ in 0..PAGES {
         let (events, next) = client.events(&target.stack_id, page.as_deref()).await?;
@@ -112,16 +112,16 @@ async fn status(
                 && event.physical_id.as_deref() == Some(&target.stack_id)
         });
         if let Some(event) = own {
-            return Ok(Some(event.status.clone()));
+            return Ok((Some(event.status.clone()), true));
         }
         let earlier = |at: Option<i64>| at.is_some_and(|at| at < since);
         let past = events.last().is_some_and(|event| earlier(event.timestamp));
         page = next.filter(|_| !past);
         if page.is_none() {
-            break;
+            return Ok((None, true));
         }
     }
-    Ok(None)
+    Ok((None, false))
 }
 
 pub(super) async fn observe(
@@ -132,7 +132,7 @@ pub(super) async fn observe(
     if operation_id == UNCHANGED {
         return Ok(Observation::Completed);
     }
-    let status = status(client, target, operation_id, target.deployed_at).await?;
+    let (status, _) = status(client, target, operation_id, target.deployed_at).await?;
     Ok(match status.as_deref() {
         Some("UPDATE_COMPLETE") => Observation::Completed,
         Some(
@@ -145,13 +145,18 @@ pub(super) async fn observe(
     })
 }
 
-pub(super) async fn discover(client: &CloudFormation, sent: &Sent<'_>) -> Result<Discovery> {
+pub(super) async fn discover(
+    client: &CloudFormation,
+    sent: &Sent<'_>,
+    now: i64,
+) -> Result<Discovery> {
     let status = status(client, sent.target, sent.operation_key, sent.at - 60_000).await?;
     Ok(match status {
-        Some(_) => Discovery::Found {
+        (Some(_), _) => Discovery::Found {
             operation_id: sent.operation_key.to_owned(),
         },
-        None => undiscovered(
+        (None, true) if now >= sent.at + SHOWN_MS => Discovery::Settled,
+        (None, _) => undiscovered(
             "The original stack update has not been identified. No retry or completed recovery can be claimed.",
         ),
     })

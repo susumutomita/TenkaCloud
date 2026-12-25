@@ -12,6 +12,7 @@ use tenkacloud_catalog::{
 use tenkacloud_core::cloud::EndpointSlot;
 use tenkacloud_core::clouds::{AMAZON, Target};
 use tenkacloud_core::coordination::{is_reviewed_battle, shares_a_plugin};
+use tenkacloud_core::disruption_catalog::declared_disruptions;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::js::{Num, insert_some, number};
@@ -481,7 +482,7 @@ fn problem(
     definition: Map<String, Value>,
 ) -> Result<Problem> {
     let definition = Value::Object(definition).to_string();
-    Ok(Problem {
+    let problem = Problem {
         problem_id: problem_id.to_owned(),
         name: field(metadata, "name")?.to_owned(),
         public_catalog: Some(public_catalog_entry(metadata, directory)?),
@@ -491,7 +492,10 @@ fn problem(
         runtime: Some(runtime),
         definition: definition.into(),
         extra: Map::new(),
-    })
+    };
+    // An event reads them with every score, so what it could not read is not offered.
+    declared_disruptions(&problem)?;
+    Ok(problem)
 }
 
 /// What a host can offer of the selected catalogs.

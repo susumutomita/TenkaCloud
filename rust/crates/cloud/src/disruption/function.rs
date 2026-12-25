@@ -58,7 +58,7 @@ pub(super) async fn submit(
                 ended.request_id
             ),
         },
-        Err(error) if error.code.is_some() => {
+        Err(error) if error.refused => {
             rejected(&format!("Lambda refused the invocation: {}", error.fault))
         }
         Err(_) => unknown("The outcome of the invocation is unknown. The function may still run."),
@@ -70,8 +70,7 @@ pub(super) fn observe(operation_id: &str) -> Observation {
         return Observation::Completed;
     }
     Observation::Failed {
-        reason: "The function failed, or nobody saw its end. Its recovery is still required."
-            .to_owned(),
+        reason: "The function failed. Its recovery is still required.".to_owned(),
     }
 }
 
@@ -80,7 +79,5 @@ pub(super) fn discover(sent: &Sent<'_>, now: i64) -> Discovery {
     if now < sent.at + ENDED_MS {
         return undiscovered("The invocation may still be running.");
     }
-    Discovery::Found {
-        operation_id: format!("{FAILED}unseen"),
-    }
+    Discovery::Settled
 }

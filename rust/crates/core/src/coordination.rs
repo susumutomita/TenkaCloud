@@ -230,6 +230,15 @@ pub(crate) struct MatchRow {
     saved: Option<(Rc<str>, i64)>,
 }
 
+/// How a transition is written.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Save {
+    Lazily,
+    Now,
+    /// As the first one of a match that takes the place of another.
+    Anew,
+}
+
 struct Authorized {
     team: Team,
     event: HostedEvent,
@@ -255,15 +264,14 @@ impl HostingDomain {
         {
             end = end.min(locked);
         }
-        let start = event
-            .starts()
-            .or_else(|| crate::js::parse_date(&event.created_at));
         let duration = event
             .starts()
             .zip(event.ends())
             .map(|(start, end)| end - start - paused);
+        // Nothing has passed of a match that has no start yet.
+        let elapsed = |start: i64| (self.now().min(end) - start - paused).max(0);
         MatchClock {
-            elapsed_ms: (self.now().min(end) - start.unwrap_or(0) - paused).max(0),
+            elapsed_ms: event.starts().map_or(0, elapsed),
             duration_ms: duration.filter(|duration| *duration > 0),
         }
     }
@@ -345,13 +353,14 @@ impl HostingDomain {
         })
     }
 
-    /// Writes at once when forced or scored, otherwise at most once per [`FLUSH_INTERVAL_MS`].
+    /// Writes at once unless it is told to write lazily and nobody scored; then at most once per
+    /// [`FLUSH_INTERVAL_MS`].
     fn save_match(
         &self,
         event: &HostedEvent,
         problem: &Problem,
         result: &Transition,
-        force: bool,
+        save: Save,
         receipt: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
         let now = self.now();
@@ -366,10 +375,13 @@ impl HostingDomain {
         }
         .into();
         if body.len() > STATE_LIMIT {
+            if self.shared() {
+                bail!(507, "state_over_budget" => "The state of this Battle is larger than this service can store. Nothing was changed.");
+            }
             bail!(503, "Coordination state exceeds the local runtime limit.");
         }
         let scored = result.deltas.iter().any(|(_, delta)| *delta != 0.0);
-        if !force
+        if save == Save::Lazily
             && !scored
             && let Some(row) = self.matches.borrow_mut().get_mut(&event.event_id)
             && row
@@ -383,7 +395,7 @@ impl HostingDomain {
         self.store.transaction(|| {
             self.store
                 .put_coordination(&event.event_id, &problem.problem_id, &body)?;
-            self.award(event, problem, &result.deltas)?;
+            self.award(event, problem, &result.deltas, save == Save::Anew)?;
             self.capture_event(&event.event_id)?;
             self.capture_triggers(event)?;
             receipt()
@@ -400,11 +412,14 @@ impl HostingDomain {
         event: &HostedEvent,
         problem: &Problem,
         deltas: &[(String, f64)],
+        anew: bool,
     ) -> Result<()> {
         let occurred_at = iso(self.now().min(event.ends().unwrap_or(i64::MAX)));
         for (team_id, delta) in deltas.iter().filter(|(_, delta)| *delta != 0.0) {
             let mut team = self.store.team(team_id)?;
-            if !self.progress_allows(&team, &problem.problem_id)? {
+            // What a team earned in a match that is over is taken back even while the problem is
+            // closed to it.
+            if !anew && !self.progress_allows(&team, &problem.problem_id)? {
                 continue;
             }
             let job = self
@@ -449,19 +464,28 @@ impl HostingDomain {
         let Some(problem) = problem else {
             return refused(404, "not_found");
         };
-        self.tick_match(event, true)?;
-        let ended = serde_json::to_string(&self.load_match(event, problem)?)?;
+        let current = self.load_match(event, problem)?;
+        let mut ended = serde_json::to_string(&current)?;
+        if self.match_runs(event) {
+            // A match that cannot go on is a reason to start over. It is kept as it was then.
+            match self.advance(event, problem, &current) {
+                Ok(last) => {
+                    let last = serde_json::to_string(&last.next)?;
+                    if last.len() <= STATE_LIMIT {
+                        ended = last;
+                    }
+                }
+                Err(error) => self.platform.log(&format!(
+                    "The match that ends in event {} could not be brought up to date: {error}",
+                    event.event_id
+                )),
+            }
+        }
         let created = LocalMatch {
             scores: self.earned(event, problem)?,
             ..self.create_match(event, problem)?
         };
-        let result = transition(
-            &*self.plugin(problem)?,
-            &created,
-            &self.roster(event)?,
-            &self.match_clock(event),
-            None,
-        )?;
+        let result = self.advance(event, problem, &created)?;
         let mut name = [0_u8; 16];
         self.platform.random(&mut name);
         let run = format!("r{}", crate::js::hex(&name));
@@ -476,7 +500,7 @@ impl HostingDomain {
         };
         // An ended match has a row of its own; no problem is called like that.
         let row = |run: &str| format!("{problem_id}#{run}");
-        self.save_match(event, problem, &result, true, || {
+        self.save_match(event, problem, &result, Save::Anew, || {
             for run in &retired {
                 self.store.delete_coordination(&event.event_id, &row(run))?;
             }
@@ -558,10 +582,7 @@ impl HostingDomain {
         let Some(problem) = battle(event) else {
             return Ok(());
         };
-        if event.starts().is_none_or(|starts| starts > self.now())
-            || !matches!(event.status, EventStatus::Ready | EventStatus::Ended)
-            || event.scoring_locked
-        {
+        if !self.match_runs(event) {
             return Ok(());
         }
         let current = self.load_match(event, problem)?;
@@ -569,18 +590,36 @@ impl HostingDomain {
         if !settle && since.is_some_and(|since| (0..SHARED_TICK_MS).contains(&since)) {
             return Ok(());
         }
-        let result = transition(
-            &*self.plugin(problem)?,
-            &current,
-            &self.roster(event)?,
-            &self.match_clock(event),
-            None,
-        )?;
+        let result = self.advance(event, problem, &current)?;
         let same = result.next.state == current.state && result.next.scores == current.scores;
         if self.shared() && same {
             return Ok(());
         }
-        self.save_match(event, problem, &result, settle, || Ok(()))
+        let save = if settle { Save::Now } else { Save::Lazily };
+        self.save_match(event, problem, &result, save, || Ok(()))
+    }
+
+    /// Whether the clock of the event's Battle is running.
+    fn match_runs(&self, event: &HostedEvent) -> bool {
+        event.starts().is_some_and(|starts| starts <= self.now())
+            && matches!(event.status, EventStatus::Ready | EventStatus::Ended)
+            && !event.scoring_locked
+    }
+
+    /// The match at the current time of the event.
+    fn advance(
+        &self,
+        event: &HostedEvent,
+        problem: &Problem,
+        current: &LocalMatch,
+    ) -> Result<Transition> {
+        transition(
+            &*self.plugin(problem)?,
+            current,
+            &self.roster(event)?,
+            &self.match_clock(event),
+            None,
+        )
     }
 
     fn roster(&self, event: &HostedEvent) -> Result<Vec<String>> {
@@ -722,12 +761,14 @@ impl HostingDomain {
                 (200, crate::object!({ "projection": projection }))
             }
         };
-        self.save_match(&event, &problem, &result, true, || match &request.nonce {
-            Some(nonce) => {
-                self.store
-                    .put_receipt(&team.team_id, nonce, &fingerprint, status, &answer)
+        self.save_match(&event, &problem, &result, Save::Now, || {
+            match &request.nonce {
+                Some(nonce) => {
+                    self.store
+                        .put_receipt(&team.team_id, nonce, &fingerprint, status, &answer)
+                }
+                None => Ok(()),
             }
-            None => Ok(()),
         })?;
         Ok(ApiResponse::new(status, Value::Object(answer)))
     }

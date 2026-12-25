@@ -10,6 +10,7 @@ use tenkacloud_core::battle::HostPlugin;
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts, PluginLoader};
 use tenkacloud_core::db::{SqlDatabase, text};
 use tenkacloud_core::error::Result;
+use tenkacloud_core::fail;
 use tenkacloud_core::model::{Problem, Runtime};
 use tenkacloud_core::params;
 use tenkacloud_core::pinned::Definition;
@@ -17,7 +18,8 @@ use tenkacloud_sqlite::LocalDatabase;
 
 const DUEL: &str = "crypto-battle";
 
-/// Every move adds its points to the team that made it. Its state shows when it was ticked.
+/// Every move adds its points to the team that made it. Its state shows when it was ticked, and as
+/// in a real game its clock never runs backwards. No points at all break it.
 struct Tally;
 
 impl HostPlugin for Tally {
@@ -35,8 +37,11 @@ impl HostPlugin for Tally {
         Ok(json!({ "scores": scores, "at": null, "secret": context["matchSecret"] }))
     }
     fn tick(&self, state: &Value, elapsed_ms: i64, _timing: Option<&Value>) -> Result<Value> {
+        if state["broken"] == true {
+            fail!("The game is broken.");
+        }
         let mut state = state.clone();
-        state["at"] = elapsed_ms.into();
+        state["at"] = elapsed_ms.max(state["at"].as_i64().unwrap_or(0)).into();
         Ok(state)
     }
     fn dispatch(
@@ -46,6 +51,7 @@ impl HostPlugin for Tally {
         operation: &Value,
     ) -> Result<std::result::Result<Value, String>> {
         let mut state = state.clone();
+        state["broken"] = operation["points"].is_null().into();
         let points = state["scores"][team_id].as_i64().unwrap_or(0);
         state["scores"][team_id] = (points + operation["points"].as_i64().unwrap_or(0)).into();
         Ok(Ok(state))
@@ -230,6 +236,8 @@ fn a_battle_can_start_over_before_play_and_while_scoring_is_locked() {
         let host = serve(&database, &TestPlatform::start()).await?;
         let (event, teams) = host.create(&[DUEL], &["red", "blue"]).await?;
         host.deploy(&event).await?;
+        // Long after the event was created, but nothing of the match has passed yet.
+        host.advance(3_600_000);
         let first = over(&host, &event, DUEL).await?["runId"].clone();
         host.start_event(&event).await?;
         host.advance(60_000);
@@ -247,6 +255,59 @@ fn a_battle_can_start_over_before_play_and_while_scoring_is_locked() {
         assert_eq!(look(&host, &teams[1]).await?["at"], 120_000);
         earn(&host, &teams[1], 4, run.as_str()).await?;
         assert_eq!(shown(&host, &teams[1]).await?, (run, 4.into()));
+        Ok(())
+    });
+}
+
+#[test]
+fn a_battle_that_cannot_go_on_can_start_over() {
+    run(async {
+        let database = Rc::new(LocalDatabase::memory()?);
+        let platform = TestPlatform::start();
+        let host = serve(&database, &platform).await?;
+        let (event, teams) = host.create(&[DUEL], &["red", "blue"]).await?;
+        host.deploy(&event).await?;
+        host.start_event(&event).await?;
+        host.advance(60_000);
+        earn(&host, &teams[0], 40, None).await?;
+        let path = "/portal/me/coordination/op";
+        let body = json!({ "op": { "points": null } });
+        host.play(&teams[0], "POST", path, Some(body)).await?;
+        host.advance(60_000);
+        assert!(look(&host, &teams[0]).await.is_err());
+
+        over(&host, &event, DUEL).await?;
+        let told = platform.log.borrow().join("\n");
+        assert!(told.contains("could not be brought up to date: The game is broken."));
+        assert_eq!(look(&host, &teams[0]).await?["at"], 120_000);
+        assert_eq!(shown(&host, &teams[0]).await?.1, 0);
+        let rows = kept(&database, &event)?;
+        assert_eq!(rows[1].1["state"]["scores"][&teams[0].team_id], 40);
+        Ok(())
+    });
+}
+
+#[test]
+fn a_team_that_the_battle_is_closed_to_keeps_no_points_of_the_match_that_ended() {
+    run(async {
+        let database = Rc::new(LocalDatabase::memory()?);
+        let host = serve(&database, &TestPlatform::start()).await?;
+        let (event, teams) = host.create(&["alpha", DUEL], &["red", "blue"]).await?;
+        host.deploy(&event).await?;
+        host.start_event(&event).await?;
+        host.advance(60_000);
+        earn(&host, &teams[0], 40, None).await?;
+        let flag = json!({ "key": "challengePrerequisiteGate", "enabled": true });
+        host.admin("PUT", "/feature-flags", Some(flag)).await?;
+        let gate = json!({
+            "gateProblemId": "alpha", "unlockTargetIds": [DUEL], "defaultPolicy": "required",
+            "completionBonus": 0,
+        });
+        let path = format!("/events/{event}/progression-gate");
+        host.admin("PUT", &path, Some(gate)).await?;
+        assert_eq!(host.store.team(&teams[0].team_id)?.score.0, 40.0);
+        over(&host, &event, DUEL).await?;
+        assert_eq!(host.store.team(&teams[0].team_id)?.score.0, 0.0);
         Ok(())
     });
 }

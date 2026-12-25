@@ -3,10 +3,10 @@
 //! An injection is recorded before it is sent. Whatever its submission answers, the revert keeps
 //! its ownership until the revert command is observed to finish.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
-use futures_util::stream::{self, StreamExt};
+use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -166,6 +166,9 @@ struct Request {
     due_at: i64,
     ends_at: i64,
     cancelled: bool,
+    /// Why a condition of the problem could not fire it. Nothing was sent then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refusal: Option<String>,
     /// Legacy metadata is preserved unchanged; it has no role in runtime recovery.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     accepted_audit: Option<Value>,
@@ -379,7 +382,10 @@ impl HostingDomain {
             "event_id=? AND due_at>?",
             params![&job.event_id, now - LONGEST_PENALTY_MS - LATE_MS],
         )?;
+        // One that is just being sent costs nothing yet: it may still be refused.
+        let begun = |row: &&Execution| row.status != Status::Injecting;
         let penalties = rows.iter().filter(|row| row.target.job_id == job.job_id);
+        let penalties = penalties.filter(begun);
         let penalties = penalties.filter_map(|row| row.penalty.as_ref());
         let current: BTreeMap<&str, f64> = penalties
             .filter(|penalty| penalty.until.is_some_and(|until| until > now))
@@ -522,6 +528,7 @@ impl HostingDomain {
         let mut items = Vec::new();
         for row in requests.into_iter().skip(offset).take(limit) {
             let mut item = serde_json::to_value(&row.input)?;
+            let refused = refusal_view(&row);
             if let Some(item) = item.as_object_mut() {
                 item.insert("auditId".into(), row.audit_id.into());
                 item.insert("firedBy".into(), row.fired_by.into());
@@ -530,7 +537,8 @@ impl HostingDomain {
                 item.insert("parameters".into(), Value::Object(row.parameters));
                 item.insert("cancelled".into(), row.cancelled.into());
                 item.insert("scheduledFor".into(), iso(row.due_at).into());
-                let own = executions.remove(&row.request_id).unwrap_or_default();
+                let mut own = executions.remove(&row.request_id).unwrap_or_default();
+                own.extend(refused);
                 item.insert("executions".into(), own.into());
             }
             items.push(item);
@@ -541,6 +549,19 @@ impl HostingDomain {
         }
         Ok(Value::Object(result))
     }
+}
+
+/// A refused request as the one failed injection that it would have been.
+fn refusal_view(row: &Request) -> Option<Value> {
+    Some(json!({
+        "id": row.audit_id,
+        "teamId": row.target_team_ids.first()?,
+        "tick": 1,
+        "status": Status::Failed,
+        "dueAt": iso(row.due_at),
+        "updatedAt": row.fired_at,
+        "reason": row.refusal.as_ref()?,
+    }))
 }
 
 fn execution_view(row: &Execution) -> Value {
@@ -569,6 +590,37 @@ fn execution_view(row: &Execution) -> Value {
     }
     insert_some(&mut view, "revertAt", row.revert_at.map(iso));
     Value::Object(view)
+}
+
+fn short_digest(value: String) -> String {
+    js::truncate(&sha256_hex(value), 32)
+}
+
+impl Request {
+    /// One without targets, parameters or a repetition.
+    fn new(
+        event: &HostedEvent,
+        input: FireRequest,
+        fired_by: &str,
+        (now, due_at): (i64, i64),
+    ) -> Result<Self> {
+        Ok(Self {
+            event_id: event.event_id.clone(),
+            request_id: input.request_id.clone(),
+            fingerprint: input.fingerprint()?,
+            audit_id: short_digest(format!("{}:{}", event.event_id, input.request_id)),
+            input,
+            fired_by: fired_by.to_owned(),
+            fired_at: iso(now),
+            target_team_ids: Vec::new(),
+            parameters: Map::new(),
+            due_at,
+            ends_at: due_at,
+            cancelled: false,
+            refusal: None,
+            accepted_audit: None,
+        })
+    }
 }
 
 /// Accepting a request pins every target before anything is sent.
@@ -622,9 +674,8 @@ impl HostingDomain {
         fired_by: &str,
         trigger_due_at: Option<i64>,
     ) -> Result<Request> {
-        let fingerprint = input.fingerprint()?;
         if let Some(existing) = self.disruption_request(&event.event_id, &input.request_id)? {
-            if existing.fingerprint != fingerprint {
+            if existing.fingerprint != input.fingerprint()? {
                 bail!(409, "request_conflict" => "This request ID was already used for a different payload.");
             }
             return Ok(existing);
@@ -702,21 +753,11 @@ impl HostingDomain {
             Timing::Scheduled => now + input.after_minutes.unwrap_or(1) * MINUTE_MS,
             Timing::Immediate | Timing::Recurring => now + interval,
         });
-        let short_digest = |value: String| js::truncate(&sha256_hex(value), 32);
         let row = Request {
-            event_id: event.event_id.clone(),
-            request_id: input.request_id.clone(),
-            fingerprint,
-            audit_id: short_digest(format!("{}:{}", event.event_id, input.request_id)),
-            input,
-            fired_by: fired_by.to_owned(),
-            fired_at: iso(now),
             target_team_ids: teams.into_iter().map(|team| team.team_id).collect(),
             parameters,
-            due_at,
             ends_at: due_at + interval * (count - 1),
-            cancelled: false,
-            accepted_audit: None,
+            ..Request::new(event, input, fired_by, (now, due_at))?
         };
         self.put_disruption_request(&row)?;
         for tick in 1..=count {
@@ -879,7 +920,18 @@ impl HostingDomain {
                 max_fires: recurrence.map(|each| each.max_fires),
             };
             let by = format!("metadata:{}", trigger.kind());
-            self.enqueue(event, input, &by, Some(due_at))?;
+            match self.enqueue(event, input.clone(), &by, Some(due_at)) {
+                // The score that met the condition counts all the same, and so do the others.
+                Err(Fault::Host(refusal)) if refusal.status < 500 => {
+                    self.put_disruption_request(&Request {
+                        target_team_ids: vec![job.team_id.clone()],
+                        parameters: input.parameters.clone().unwrap_or_default(),
+                        refusal: Some(refusal.message),
+                        ..Request::new(event, input, &by, (self.now(), due_at))?
+                    })?;
+                }
+                fired => drop(fired?),
+            }
         }
         Ok(())
     }
@@ -887,6 +939,12 @@ impl HostingDomain {
 
 /// Whether one of them could undo or hide what the other did.
 fn overlaps(one: &DisruptionTarget, other: &DisruptionTarget) -> bool {
+    // What was done to an environment went with it when it was built again.
+    if one.simulator_authority != other.simulator_authority
+        || (one.job_id == other.job_id && one.deployed_at != other.deployed_at)
+    {
+        return false;
+    }
     let shared = |each| other.resources.contains(each);
     let updates = |target: &DisruptionTarget| target.inject.kind == ActionKind::CfnStackUpdate;
     // An update may replace every resource of its stack.
@@ -895,10 +953,10 @@ fn overlaps(one: &DisruptionTarget, other: &DisruptionTarget) -> bool {
     act && (replaced || one.resources.iter().any(shared))
 }
 
-/// How many teams are served at once. One after another, the last ones would come too late.
-const AT_ONCE: usize = 16;
 /// How long a sent command is given before it is asked about again.
 const OBSERVE_MS: i64 = 5_000;
+/// How long a revert that was not taken waits before it is sent again.
+const RETRY_MS: i64 = 60_000;
 const REVERT_LOST: &str = "The original deployment generation is unavailable. Recovery must use its retained resources, never a replacement stack.";
 
 /// Sending and observing commands.
@@ -924,13 +982,51 @@ impl HostingDomain {
         Ok(())
     }
 
-    pub async fn disruption_tick(&self) -> Result<()> {
-        // Cleanup is serviced before new trigger work, including after event end.
-        self.run_disruptions().await?;
+    /// Fires what the conditions of the problems ask for, and serves everything that is due.
+    pub fn disruption_tick(&self) -> Result<()> {
+        // What is under way is taken back even where a condition cannot be judged.
+        self.serve_disruptions()?;
         for event in self.store.events()? {
             self.store.transaction(|| self.capture_triggers(&event))?;
         }
-        self.run_disruptions().await
+        self.serve_disruptions()
+    }
+
+    /// Starts to serve every environment on its own, unless an earlier start still does: an
+    /// account that answers slowly must not make the others miss their time.
+    pub(crate) fn serve_disruptions(&self) -> Result<()> {
+        let rows = self.active_executions()?;
+        let due = rows
+            .into_iter()
+            .filter(|row| self.serve_at(row).is_some_and(|at| at <= self.now()));
+        let environments: BTreeSet<String> = due.map(|row| row.target.job_id).collect();
+        for id in environments {
+            self.attend(
+                format!("the disruptions of environment {id}"),
+                move |host| async move { host.disrupt_environment(&id).await },
+            );
+        }
+        Ok(())
+    }
+
+    /// When a request has something to do next, or nothing if it never will.
+    fn serve_at(&self, row: &Execution) -> Option<i64> {
+        let now = self.now();
+        Some(match row.status {
+            Status::Queued => row.due_at,
+            Status::RevertDue => row.revert_at.unwrap_or(now),
+            Status::RecoveryRequired if self.replaced(&row.target) => return None,
+            Status::RecoveryRequired if row.revert.is_none() => row.revert_at.unwrap_or(now),
+            _ => now,
+        })
+    }
+
+    /// Whether the environment is gone for good. Whatever was done to it went with it.
+    fn replaced(&self, target: &DisruptionTarget) -> bool {
+        let job = self.store.job(&target.job_id);
+        job.is_ok_and(|job| {
+            job.status == JobStatus::Deleted || job.deployed_at != Some(target.deployed_at)
+        })
     }
 
     /// Whether a sent or requested disruption has to be served now; `next` learns when the others
@@ -939,10 +1035,8 @@ impl HostingDomain {
         let now = self.now();
         let mut due = false;
         for row in self.active_executions()? {
-            let at = match row.status {
-                Status::Queued => row.due_at,
-                Status::RevertDue => row.revert_at.unwrap_or(now),
-                _ => now,
+            let Some(at) = self.serve_at(&row) else {
+                continue;
             };
             due |= at <= now;
             next.at(match row.status {
@@ -954,30 +1048,28 @@ impl HostingDomain {
         Ok(due)
     }
 
-    /// One pass at a time; a caller arriving during one waits for it instead of adding another.
-    async fn run_disruptions(&self) -> Result<()> {
-        let Ok(_running) = self.disruption_work.try_lock() else {
-            self.drain_disruptions().await;
-            return Ok(());
-        };
+    async fn disrupt_environment(&self, job_id: &str) -> Result<()> {
         let mut rows = self.active_executions()?;
-        rows.sort_by_key(|row| row.due_at);
+        rows.retain(|row| row.target.job_id == job_id);
         let queued = |row: &Execution| row.status == Status::Queued;
-        // What is under way ends first, so that it no longer owns what the next one needs.
         let (new, begun): (Vec<_>, Vec<_>) = rows.into_iter().partition(queued);
-        self.step_all(begun).await?;
-        self.step_all(new).await
+        // Where a new one needs what is under way, that one ends first, so that it no longer
+        // owns it.
+        let owned = |row: &Execution| {
+            begun
+                .iter()
+                .any(|other| overlaps(&other.target, &row.target))
+        };
+        let (later, mut first): (Vec<_>, Vec<_>) = new.into_iter().partition(owned);
+        first.extend(begun);
+        self.step_all(first).await?;
+        self.step_all(later).await
     }
 
     /// What a step claims is saved before it waits for anything, so the others see it.
     async fn step_all(&self, rows: Vec<Execution>) -> Result<()> {
-        let steps = stream::iter(rows).map(|row| self.step_disruption(row));
-        let outcomes: Vec<Result<()>> = steps.buffered(AT_ONCE).collect().await;
-        outcomes.into_iter().collect()
-    }
-
-    pub(crate) async fn drain_disruptions(&self) {
-        drop(self.disruption_work.lock().await);
+        let steps = rows.into_iter().map(|row| self.step_disruption(row));
+        join_all(steps).await.into_iter().collect()
     }
 
     async fn step_disruption(&self, row: Execution) -> Result<()> {
@@ -1000,6 +1092,11 @@ impl HostingDomain {
             .assert_disruption_target(&row.target, &row.request_id, false)
             .is_err()
         {
+            // Nothing is written while nothing changes.
+            if row.status == Status::RecoveryRequired && row.reason.as_deref() == Some(REVERT_LOST)
+            {
+                return Ok(());
+            }
             return self.save_execution(row.with(Status::RecoveryRequired, Some(REVERT_LOST)));
         }
         match row.status {
@@ -1012,6 +1109,7 @@ impl HostingDomain {
             Status::RevertPending | Status::RecoveryRequired if row.revert.is_some() => {
                 self.observe_revert(row, &*adapter).await
             }
+            Status::RecoveryRequired if row.revert_at.is_some_and(|at| at > self.now()) => Ok(()),
             Status::RevertPending | Status::RecoveryRequired => {
                 let reason = "The inject command must finish before recovery can be claimed.";
                 self.observe_inject(row.with(Status::InjectUnknown, Some(reason)), &*adapter)
@@ -1047,8 +1145,7 @@ impl HostingDomain {
             return skip("The request was cancelled, play ended, or its deployment changed.");
         }
         let conflict = self.active_executions()?.iter().any(|other| {
-            other.target.simulator_authority == row.target.simulator_authority
-                && other.id != row.id
+            other.id != row.id
                 && other.status != Status::Queued
                 && overlaps(&other.target, &row.target)
         });
@@ -1093,29 +1190,26 @@ impl HostingDomain {
         })
     }
 
-    /// The known or rediscovered command id, or the reason it is still unknown.
+    /// The known or rediscovered command, or why it is still unknown.
     async fn command_id(
         &self,
         row: &Execution,
         operation: &Operation,
         reverting: bool,
         adapter: &dyn DisruptionAdapter,
-    ) -> std::result::Result<String, String> {
+    ) -> Discovery {
         if let Some(id) = operation.operation_id.as_ref().filter(|id| !id.is_empty()) {
-            return Ok(id.clone());
+            let operation_id = id.clone();
+            return Discovery::Found { operation_id };
         }
         let dispatch = if reverting {
             &row.target.revert
         } else {
             &row.target.inject
         };
-        match adapter
+        adapter
             .discover(&row.target, dispatch, &operation.key, operation.sent_at)
             .await
-        {
-            Discovery::Found { operation_id } => Ok(operation_id),
-            Discovery::Unknown { reason } => Err(reason),
-        }
     }
 
     async fn observe_inject(
@@ -1126,9 +1220,17 @@ impl HostingDomain {
         let Some(inject) = row.inject.clone() else {
             return Ok(());
         };
+        let due = |row: &Execution, outcome: &str, revert_at| Execution {
+            inject_outcome: Some(outcome.to_owned()),
+            revert_at,
+            ..row.with(Status::RevertDue, None)
+        };
         let id = match self.command_id(&row, &inject, false, adapter).await {
-            Ok(id) => id,
-            Err(reason) => {
+            Discovery::Found { operation_id } => operation_id,
+            Discovery::Settled => {
+                return self.save_execution(due(&row, "failed", Some(self.now())));
+            }
+            Discovery::Unknown { reason } => {
                 return self.save_execution(row.with(Status::InjectUnknown, Some(&reason)));
             }
         };
@@ -1139,15 +1241,12 @@ impl HostingDomain {
             });
             self.save_execution(row.with(Status::InjectPending, None))?;
         }
-        let due = |outcome: &str, revert_at| Execution {
-            inject_outcome: Some(outcome.to_owned()),
-            revert_at,
-            ..row.with(Status::RevertDue, None)
-        };
         match adapter.observe(&row.target, &id).await {
             Observation::Pending => Ok(()),
-            Observation::Completed => self.save_execution(due("completed", row.revert_at)),
-            Observation::Failed { .. } => self.save_execution(due("failed", Some(self.now()))),
+            Observation::Completed => self.save_execution(due(&row, "completed", row.revert_at)),
+            Observation::Failed { .. } => {
+                self.save_execution(due(&row, "failed", Some(self.now())))
+            }
             Observation::Unknown { reason } => {
                 self.save_execution(row.with(Status::InjectUnknown, Some(&reason)))
             }
@@ -1168,7 +1267,13 @@ impl HostingDomain {
             .submit(&row.target, &row.target.revert, &revert.key, current)
             .await;
         self.save_execution(match sent {
-            Submission::Rejected { reason } | Submission::Unknown { reason } => {
+            // Nothing was sent, so there is nothing to look for: it is sent again.
+            Submission::Rejected { reason } => Execution {
+                revert: None,
+                revert_at: Some(self.now() + RETRY_MS),
+                ..reverting.with(Status::RecoveryRequired, Some(&reason))
+            },
+            Submission::Unknown { reason } => {
                 reverting.with(Status::RecoveryRequired, Some(&reason))
             }
             Submission::Accepted { operation_id } => Execution {
@@ -1190,8 +1295,14 @@ impl HostingDomain {
             return Ok(());
         };
         let id = match self.command_id(&row, &revert, true, adapter).await {
-            Ok(id) => id,
-            Err(reason) => {
+            Discovery::Found { operation_id } => operation_id,
+            Discovery::Settled => {
+                return self.save_execution(Execution {
+                    revert_at: Some(self.now()),
+                    ..row.with(Status::RevertDue, None)
+                });
+            }
+            Discovery::Unknown { reason } => {
                 return self.save_execution(row.with(Status::RecoveryRequired, Some(&reason)));
             }
         };

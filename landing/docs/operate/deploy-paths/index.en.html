@@ -129,7 +129,7 @@ tenkacloud cloud restore --input alpha.export
 <ol>
 <li>Finish every event in the installation, and keep the results that you need.</li>
 <li>Run the Teardown of each event, and check that no exercise stack is left in the competitors&#39; accounts.</li>
-<li>Remove the platform with <code>make destroy</code> of the version that you deployed. The <a href="https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting">deployment guide</a> says how to check that version out and which resources stay.</li>
+<li>Remove the platform with <code>make destroy</code> of the version that you deployed. If you deployed from the AWS console with the CloudFormation launcher, remove the platform with its CodeBuild project, and delete the launcher stack at the end. The <a href="https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting">deployment guide</a> has the steps for both, and says which resources stay.</li>
 </ol>
 
 </article>

@@ -735,6 +735,7 @@ impl HostingDomain {
                     let removal = event.teardown_at.as_deref().and_then(parse_date);
                     if redeployable && removal.is_some_and(|removal| removal <= self.now()) {
                         event.teardown_at = None;
+                        event.schedule_error = None;
                     }
                     event.status = EventStatus::Deploying;
                     self.save_event(event)?;

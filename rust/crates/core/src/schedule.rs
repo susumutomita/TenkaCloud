@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use crate::domain::HostingDomain;
 use crate::error::Result;
 use crate::js::iso;
-use crate::model::{EventStatus, HostedEvent};
+use crate::model::{EventStatus, HostedEvent, JobStatus};
 use crate::reconcile::Next;
 use crate::{bail, js};
 
@@ -41,6 +41,9 @@ pub struct ScheduleError {
     pub operation: String,
     pub since: String,
     pub message: String,
+    /// When it was last tried, if that was accepted and failed later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tried_at: Option<String>,
 }
 
 fn due(time: Option<&String>, now: i64) -> Option<bool> {
@@ -128,7 +131,7 @@ impl HostingDomain {
 
     /// Begins what is due for this event. Says when to look again, if something still is to come.
     pub(crate) fn keep_schedule(&self, event: &mut HostedEvent, next: &mut Next) -> Result<()> {
-        use EventStatus::{Deploying, Draft, Ended, Ready};
+        use EventStatus::{Deploying, Draft, Ended, Ready, Teardown};
         let now = self.now();
         self.store.transaction(|| self.decide_start(event))?;
         let mut later = |time: &Option<String>| {
@@ -170,7 +173,47 @@ impl HostingDomain {
                 *event = self.store.event(&event.event_id)?;
             }
         }
+        if event.status == Teardown && event.teardown_at.is_some() {
+            later(&event.teardown_at);
+            if due(event.teardown_at.as_ref(), now) == Some(true) {
+                self.store.transaction(|| self.finish_removal(event))?;
+            }
+        }
         Ok(())
+    }
+
+    /// Nobody watches a removal that was left to the service. What could not be removed is told,
+    /// and tried again until it is gone.
+    fn finish_removal(&self, event: &mut HostedEvent) -> Result<()> {
+        let jobs = self.store.event_jobs(&event.event_id)?;
+        if jobs.iter().any(|job| self.changing(job)) {
+            return Ok(());
+        }
+        let left = jobs.iter().filter(|job| job.status != JobStatus::Deleted);
+        let left = left.count();
+        if left == 0 {
+            event.schedule_error = None;
+            return self.save_event(event);
+        }
+        let now = self.now();
+        let known = event.schedule_error.take();
+        let known = known.filter(|known| known.tried_at.is_some());
+        let tried = known.as_ref().and_then(|known| known.tried_at.as_deref());
+        let tried = tried.and_then(js::parse_date);
+        let again = tried.is_some_and(|tried| tried + RETRY_MS <= now);
+        event.schedule_error = Some(ScheduleError {
+            operation: "teardown".to_owned(),
+            since: known.map_or_else(|| iso(now), |known| known.since),
+            message: format!(
+                "{left} of {} environments could not be removed. Their deployments say why.",
+                jobs.len()
+            ),
+            tried_at: Some(iso(tried.filter(|_| !again).unwrap_or(now))),
+        });
+        if again {
+            self.teardown_event(event)?;
+        }
+        self.save_event(event)
     }
 
     /// Writes down how an operation went that no request waits for.
@@ -197,6 +240,7 @@ impl HostingDomain {
                         operation: operation.to_owned(),
                         since: iso(self.now()),
                         message,
+                        tried_at: None,
                     });
                 }
             }

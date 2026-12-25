@@ -176,16 +176,17 @@ impl AwsDisruptions {
 
     async fn discover(&self, sent: Sent<'_>) -> Discovery {
         let target = sent.target;
+        let now = self.sts.api.platform.now();
         let discovered = async {
             Ok::<_, Fault>(match target.inject.kind {
-                ActionKind::LambdaInvoke => function::discover(&sent, self.sts.api.platform.now()),
+                ActionKind::LambdaInvoke => function::discover(&sent, now),
                 ActionKind::SsmRunCommand => {
                     let client = self.commands(target, self.credentials(target).await?);
-                    command::discover(&client, &sent).await?
+                    command::discover(&client, &sent, now).await?
                 }
                 ActionKind::CfnStackUpdate => {
                     let client = self.stacks(target, self.credentials(target).await?);
-                    update::discover(&client, &sent).await?
+                    update::discover(&client, &sent, now).await?
                 }
             })
         };

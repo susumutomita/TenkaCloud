@@ -30,6 +30,8 @@ const ATTEMPTS: u32 = 4;
 #[derive(Debug, Clone)]
 pub struct AwsError {
     pub code: Option<String>,
+    /// Certainly nothing was done: the service said so, and no earlier attempt may have been taken.
+    pub refused: bool,
     pub fault: Fault,
 }
 
@@ -48,7 +50,11 @@ impl AwsError {
 
 impl From<Fault> for AwsError {
     fn from(fault: Fault) -> Self {
-        Self { code: None, fault }
+        Self {
+            code: None,
+            refused: false,
+            fault,
+        }
     }
 }
 
@@ -108,6 +114,13 @@ pub struct AwsApi {
     pub platform: Rc<dyn Platform>,
 }
 
+struct Answer {
+    status: u16,
+    body: Vec<u8>,
+    /// An earlier attempt whose outcome nobody knows may have been taken.
+    doubtful: bool,
+}
+
 /// Whether AWS refused a request only because it is busy. Its answer is XML or JSON.
 fn busy(status: u16, body: &[u8]) -> bool {
     let codes = [
@@ -160,13 +173,17 @@ impl AwsApi {
         }
         let request = Request::post(self.url(client)?, form.finish())
             .header("content-type", "application/x-www-form-urlencoded");
-        let (status, body) = self.repeated(client, request, timeout).await?;
-        let body = String::from_utf8(body)
+        let answer = self.repeated(client, request, timeout).await?;
+        let body = String::from_utf8(answer.body)
             .map_err(|_| Fault::internal(format!("{action} returned text that is not UTF-8.")))?;
-        if (200..300).contains(&status) {
+        if (200..300).contains(&answer.status) {
             return Ok(body);
         }
-        Err(xml_error(action, status, &body))
+        let error = xml_error(action, answer.status, &body);
+        Err(AwsError {
+            refused: error.refused && !answer.doubtful,
+            ..error
+        })
     }
 
     /// Asks again while AWS is busy or its answer gets lost. Only for a request that does the same
@@ -176,17 +193,22 @@ impl AwsApi {
         client: &Client<'_>,
         request: Request,
         timeout: u64,
-    ) -> Result<(u16, Vec<u8>)> {
-        let mut attempt = 1;
+    ) -> Result<Answer> {
+        let (mut attempt, mut doubtful) = (1, false);
         loop {
             let answer = self.signed(client, request.clone(), timeout).await;
-            let settled = match &answer {
-                Ok((status, body)) => !busy(*status, body),
-                Err(_) => false,
+            let (settled, taken) = match &answer {
+                Ok((status, body)) => (!busy(*status, body), *status >= 500),
+                Err(_) => (false, true),
             };
             if settled || attempt == ATTEMPTS || self.simulator.is_some() {
-                return answer;
+                return answer.map(|(status, body)| Answer {
+                    status,
+                    body,
+                    doubtful,
+                });
             }
+            doubtful |= taken;
             let mut jitter = [0];
             self.platform.random(&mut jitter);
             let pause = (250_u64 << attempt) + u64::from(jitter[0]);
@@ -231,8 +253,10 @@ fn json_error(operation: &str, status: u16, body: &Map<String, Value>) -> AwsErr
     };
     let message = text(["message", "Message", "errorMessage"])
         .unwrap_or_else(|| format!("{operation} failed (HTTP {status})."));
+    let code = text(["__type", "code", "Code"]);
     AwsError {
-        code: text(["__type", "code", "Code"]),
+        refused: code.is_some() && (400..500).contains(&status),
+        code,
         fault: Fault::Internal(message),
     }
 }
@@ -282,6 +306,7 @@ fn xml_error(action: &str, status: u16, body: &str) -> AwsError {
     match parsed {
         Some((code, message)) => AwsError {
             code: Some(code),
+            refused: (400..500).contains(&status),
             fault: Fault::Internal(message),
         },
         None => Fault::internal(format!("{action} failed (HTTP {status}).")).into(),
@@ -827,7 +852,10 @@ impl Ssm {
         // A command that may have been sent already is looked for, never sent again.
         let (status, body) = match operation {
             "SendCommand" => self.api.signed(&client, request, self.timeout_ms).await?,
-            _ => self.api.repeated(&client, request, self.timeout_ms).await?,
+            _ => {
+                let answer = self.api.repeated(&client, request, self.timeout_ms);
+                answer.await.map(|answer| (answer.status, answer.body))?
+            }
         };
         let body: Map<String, Value> = serde_json::from_slice(&body)
             .map_err(|_| Fault::internal(format!("{operation} returned invalid JSON.")))?;
@@ -947,7 +975,7 @@ impl Lambda {
             .api
             .repeated(&self.client(), request, self.timeout_ms)
             .await?;
-        let (status, body) = answer;
+        let Answer { status, body, .. } = answer;
         let invalid = || Fault::internal(format!("{operation} returned an invalid answer."));
         let body: Map<String, Value> = serde_json::from_slice(&body).map_err(|_| invalid())?;
         if !(200..300).contains(&status) {
@@ -981,13 +1009,10 @@ impl Lambda {
             return Ok(ended);
         }
         let body = serde_json::from_slice(&body).unwrap_or_default();
-        let AwsError { code, fault } = json_error("Invoke", status, &body);
         // Only a refusal is certain that the function did not run.
-        let refused = (400..500).contains(&status);
-        let code = code.or_else(|| Some(status.to_string()));
         Err(AwsError {
-            code: code.filter(|_| refused),
-            fault,
+            refused: (400..500).contains(&status),
+            ..json_error("Invoke", status, &body)
         })
     }
 }

@@ -14,6 +14,7 @@ use tenkacloud_core::fail;
 use tenkacloud_files::resolve;
 use tenkacloud_yaml::{Map, Yaml, parse};
 
+use crate::compose::inherited;
 use crate::pattern;
 
 const TOP_LEVEL_KEYS: [&str; 5] = ["services", "volumes", "networks", "name", "version"];
@@ -42,6 +43,13 @@ const SERVICE_KEYS: [&str; 20] = [
 ];
 const BUILD_KEYS: [&str; 3] = ["context", "dockerfile", "target"];
 const NETWORK_KEYS: [&str; 5] = ["driver", "internal", "driver_opts", "name", "external"];
+/// Options that keep a confinement or tighten it, besides a seccomp profile of the problem.
+const SECURITY_OPTIONS: [&str; 4] = [
+    "no-new-privileges",
+    "no-new-privileges:true",
+    "no-new-privileges=true",
+    "seccomp=default",
+];
 
 /// Keys whose refusal names the danger; any other unlisted key is refused as unknown.
 const DANGEROUS_SERVICE_KEYS: [(&str, &str, &str); 8] = [
@@ -88,8 +96,16 @@ const UNKNOWN: &str = "unknown-compose-feature";
 static LOOPBACK_PORT: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^(?:127\.0\.0\.1|localhost):[0-9]{1,5}:[0-9]{1,5}(?:/tcp)?$"));
 static NO_NEW_PRIVILEGES_OFF: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?i)no-new-privileges\s*:\s*false"));
+    LazyLock::new(|| pattern(r"(?i)no-new-privileges\s*[:=]"));
 static INTERPOLATION: LazyLock<Regex> = LazyLock::new(|| pattern(r"\$\{([^}]+)\}"));
+/// A variable that Compose looks up, or an escaped `$`, which names none.
+static REFERENCE: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"\$\$|\$\{?([A-Za-z_][A-Za-z0-9_]*)"));
+/// What Docker itself accepts as the name of a volume. Compose takes `..` for a directory even
+/// when the file declares a volume of that name.
+static VOLUME_NAME: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[A-Za-z0-9][A-Za-z0-9_.-]+$"));
+/// What Compose fetches instead of reading a directory.
+static REMOTE_CONTEXT: LazyLock<Regex> = LazyLock::new(|| pattern(r"[:@]|^github\.com/"));
 
 /// `candidate` below one of `roots`, by name and, when it exists, after following every link.
 /// Returns the path by name.
@@ -127,20 +143,21 @@ fn shared_runtimes(problem_dir: &Path) -> PathBuf {
     root.unwrap_or(problem_dir).join("runtimes")
 }
 
-/// `text` with every `${NAME:-default}` replaced by its literal default, or `None` when a
-/// reference has none: Compose would take it from the environment, which cannot be reviewed.
+/// `text` with every `${NAME:-default}` replaced by its literal default, or `None` when anything
+/// else would be left to expand: Compose would take that from the environment, which cannot be
+/// reviewed. The default is what Compose uses, because it is given no such variable.
 pub(crate) fn static_text(text: &str) -> Option<String> {
     let mut resolved = true;
     let text = INTERPOLATION.replace_all(text, |captures: &regex::Captures<'_>| {
         match captures[1].split_once(":-") {
-            Some((_, default)) => default.to_owned(),
-            None => {
+            Some((name, default)) if !inherited(name) => default.to_owned(),
+            _ => {
                 resolved = false;
                 String::new()
             }
         }
     });
-    resolved.then(|| text.into_owned())
+    (resolved && !text.contains('$')).then(|| text.into_owned())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,22 +171,6 @@ struct Review<'a> {
     compose_dir: &'a Path,
     named_volumes: Vec<String>,
     violations: Vec<Violation>,
-}
-
-/// `<source>:<target>[:<options>]`, split at the first colon outside `${...}`.
-fn volume_source(spec: &str) -> Option<&str> {
-    let mut depth = 0_usize;
-    let mut previous = '\0';
-    for (index, character) in spec.char_indices() {
-        match character {
-            '{' if previous == '$' => depth += 1,
-            '}' if depth > 0 => depth -= 1,
-            ':' if depth == 0 => return Some(&spec[..index]),
-            _ => {}
-        }
-        previous = character;
-    }
-    None
 }
 
 fn sequence(value: Option<Yaml>) -> Vec<Yaml> {
@@ -202,7 +203,41 @@ impl Review<'_> {
         }
     }
 
+    /// The environment that Compose itself runs with is not the exercise's to read.
+    fn references(&mut self, path: &str, value: &Yaml) {
+        match value {
+            Yaml::String(text) => {
+                for found in REFERENCE.captures_iter(text) {
+                    if let Some(name) = found.get(1).map(|name| name.as_str()) {
+                        self.host_variable(path, name);
+                    }
+                }
+            }
+            Yaml::Seq(items) => {
+                for item in items.items().iter() {
+                    self.references(path, item);
+                }
+            }
+            Yaml::Map(fields) => {
+                for (key, value) in fields.entries() {
+                    self.references(&format!("{path}.{key}"), &value);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn host_variable(&mut self, path: &str, name: &str) {
+        if inherited(name) {
+            let path = path.trim_start_matches('.');
+            self.deny(
+                "host-environment",
+                format!("{path} reads {name} of this host's own environment"),
+            );
+        }
+    }
+
     fn document(&mut self, document: &Map) {
+        self.references("", &Yaml::Map(document.clone()));
         for key in document.keys() {
             if !TOP_LEVEL_KEYS.contains(&key.as_str()) && !key.starts_with("x-") {
                 self.unknown(format!(
@@ -229,6 +264,9 @@ impl Review<'_> {
         const RULE: &str = "external-network-or-volume";
         for (name, definition) in volumes.entries() {
             let path = format!("volumes.{name}");
+            if !VOLUME_NAME.is_match(&name) {
+                self.unknown(format!("{path} is not the name of a volume"));
+            }
             self.named_volumes.push(name);
             let definition = match definition {
                 Yaml::Null => continue,
@@ -238,7 +276,7 @@ impl Review<'_> {
                     continue;
                 }
             };
-            for key in definition.keys().iter().filter(|key| *key != "name") {
+            for key in definition.keys() {
                 self.deny(
                     RULE,
                     format!(
@@ -294,6 +332,12 @@ impl Review<'_> {
                     ),
                 );
             }
+            if definition.has("name") {
+                self.deny(
+                    "external-network-or-volume",
+                    format!("{path}.name is denied (every team would share that network)"),
+                );
+            }
             if definition
                 .get("external")
                 .is_some_and(|value| value.truthy())
@@ -333,6 +377,22 @@ impl Review<'_> {
         if let Some(build) = service.get("build") {
             self.build(&format!("{path}.build"), &build);
         }
+        // A name without a value takes the value that Compose itself was given.
+        let unset = match service.get("environment") {
+            Some(Yaml::Map(variables)) => variables
+                .entries()
+                .into_iter()
+                .filter_map(|(name, value)| value.is_null().then_some(name))
+                .collect(),
+            variables => sequence(variables)
+                .iter()
+                .filter_map(|variable| variable.as_str().map(str::to_owned))
+                .filter(|variable| !variable.contains('='))
+                .collect::<Vec<_>>(),
+        };
+        for name in unset {
+            self.host_variable(&format!("{path}.environment"), &name);
+        }
         self.mounts(&path, sequence(service.get("volumes")));
         self.ports(&path, sequence(service.get("ports")));
         self.security_options(&path, sequence(service.get("security_opt")));
@@ -363,6 +423,12 @@ impl Review<'_> {
                 ),
             );
         };
+        if REMOTE_CONTEXT.is_match(&context) || context.starts_with('~') {
+            return self.deny(
+                RULE,
+                format!("{path}.context \"{declared}\" is not a directory of the problem"),
+            );
+        }
         let (base, problem_dir) = (self.compose_dir, self.problem_dir);
         let roots = [problem_dir, &shared_runtimes(problem_dir)];
         let label = format!("{path}.context");
@@ -372,9 +438,17 @@ impl Review<'_> {
         let label = format!("{path}.dockerfile");
         match dockerfile {
             None => {}
-            Some(Yaml::String(dockerfile)) => {
-                self.contained(RULE, (&label, &dockerfile), &context, &[&context]);
-            }
+            Some(Yaml::String(declared)) => match static_text(&declared) {
+                Some(dockerfile) => {
+                    self.contained(RULE, (&label, &dockerfile), &context, &[&context]);
+                }
+                None => self.deny(
+                    RULE,
+                    format!(
+                        "{label} \"{declared}\" depends on an environment variable with no static default"
+                    ),
+                ),
+            },
             Some(_) => self.deny(RULE, format!("{label} must be a string")),
         }
     }
@@ -388,22 +462,23 @@ impl Review<'_> {
                 ));
                 continue;
             };
-            let Some(declared) = volume_source(&entry) else {
+            // Compose expands the entry before it looks for the source in it.
+            let Some(resolved) = static_text(&entry) else {
+                self.deny(
+                    RULE,
+                    format!(
+                        "{path}.volumes entry \"{entry}\" depends on an environment variable with no static default"
+                    ),
+                );
+                continue;
+            };
+            let Some((source, _)) = resolved.split_once(':') else {
                 self.unknown(format!(
                     "{path}.volumes entry \"{entry}\" is not a \"<source>:<target>\" bind mount or named volume"
                 ));
                 continue;
             };
-            let Some(source) = static_text(declared) else {
-                self.deny(
-                    RULE,
-                    format!(
-                        "{path}.volumes source \"{declared}\" depends on an environment variable with no static default"
-                    ),
-                );
-                continue;
-            };
-            if self.named_volumes.contains(&source) {
+            if self.named_volumes.iter().any(|name| name == source) {
                 continue;
             }
             if source.starts_with('/') {
@@ -415,9 +490,18 @@ impl Review<'_> {
                 );
                 continue;
             }
+            if !source.starts_with('.') {
+                self.deny(
+                    RULE,
+                    format!(
+                        "{path}.volumes source \"{source}\" is neither a declared volume nor a path that starts with ./ or ../"
+                    ),
+                );
+                continue;
+            }
             let label = format!("{path}.volumes source");
             let (base, roots) = (self.compose_dir, [self.problem_dir]);
-            self.contained(RULE, (&label, &source), base, &roots);
+            self.contained(RULE, (&label, source), base, &roots);
         }
     }
 
@@ -446,24 +530,42 @@ impl Review<'_> {
 
     fn security_options(&mut self, path: &str, options: Vec<Yaml>) {
         const RULE: &str = "unconfined-security-profile";
-        let options = options.iter().filter_map(Yaml::as_str);
         for option in options {
-            if option.to_ascii_lowercase().contains("unconfined") {
+            let Yaml::String(option) = option else {
+                self.unknown(format!("{path}.security_opt has a non-string entry"));
+                continue;
+            };
+            let Some(resolved) = static_text(&option) else {
+                self.deny(
+                    RULE,
+                    format!(
+                        "{path}.security_opt \"{option}\" depends on an environment variable with no static default"
+                    ),
+                );
+                continue;
+            };
+            if SECURITY_OPTIONS.contains(&resolved.as_str()) {
+                continue;
+            }
+            if resolved.to_ascii_lowercase().contains("unconfined") {
                 self.deny(
                     RULE,
                     format!("{path}.security_opt \"{option}\" disables a confinement profile"),
                 );
-            } else if NO_NEW_PRIVILEGES_OFF.is_match(option) {
+            } else if NO_NEW_PRIVILEGES_OFF.is_match(&resolved) {
                 self.deny(
                     RULE,
                     format!("{path}.security_opt \"{option}\" re-enables privilege escalation"),
                 );
-            } else if let Some(profile) = option.strip_prefix("seccomp=")
-                && !matches!(profile, "" | "default")
-            {
+            } else if let Some(profile) = resolved.strip_prefix("seccomp=") {
                 let label = format!("{path}.security_opt seccomp profile");
                 let (base, roots) = (self.compose_dir, [self.problem_dir]);
                 self.contained(RULE, (&label, profile), base, &roots);
+            } else {
+                self.deny(
+                    RULE,
+                    format!("{path}.security_opt \"{option}\" is not in the reviewed allowlist"),
+                );
             }
         }
     }
@@ -579,8 +681,16 @@ volumes:
             ("extra_hosts: []", UNKNOWN),
             ("volumes: ['/var/run/docker.sock:/s']", "docker-socket-bind"),
             ("volumes: ['../../../outside:/x']", "host-bind-mount"),
-            ("volumes: ['${HOME}:/x']", "host-bind-mount"),
-            ("volumes: ['${HOME:-/etc}:/x']", "docker-socket-bind"),
+            ("volumes: ['${DATA}:/x']", "host-bind-mount"),
+            ("volumes: ['${ETC:-/etc}:/x']", "docker-socket-bind"),
+            ("volumes: ['$DATA/.ssh:/x']", "host-bind-mount"),
+            ("volumes: ['${X:-${DATA}}:/x']", "host-bind-mount"),
+            ("volumes: ['${X-/etc}:/x']", "host-bind-mount"),
+            ("volumes: ['~/.ssh:/x']", "host-bind-mount"),
+            ("volumes: ['${X:-~}/.ssh:/x']", "host-bind-mount"),
+            ("volumes: ['..${X:-/../..}:/x']", "host-bind-mount"),
+            ("volumes: ['../../..${X:-:/x}']", "host-bind-mount"),
+            ("volumes: ['undeclared:/x']", "host-bind-mount"),
             ("volumes: [{ type: bind }]", UNKNOWN),
             ("volumes: ['/anonymous']", UNKNOWN),
             ("ports: ['8080:80']", "wildcard-publish"),
@@ -594,6 +704,14 @@ volumes:
             ),
             ("build: { context: /etc }", "build-context-escape"),
             ("build: { context: '${X}' }", "build-context-escape"),
+            ("build: { context: '~/app' }", "build-context-escape"),
+            ("build: https://example.com/app.git", "build-context-escape"),
+            ("build: 'git@example.com:app'", "build-context-escape"),
+            ("build: github.com/example/app", "build-context-escape"),
+            (
+                "build: { context: ./app, dockerfile: '$FILE' }",
+                "build-context-escape",
+            ),
             (
                 "build: { context: ./app, dockerfile: ../../Dockerfile }",
                 "build-context-escape",
@@ -610,6 +728,22 @@ volumes:
                 "security_opt: ['seccomp=../../../outside/p.json']",
                 "unconfined-security-profile",
             ),
+            (
+                "security_opt: ['seccomp=un${X:-con}fined']",
+                "unconfined-security-profile",
+            ),
+            (
+                "security_opt: ['no-new-privileges=0']",
+                "unconfined-security-profile",
+            ),
+            (
+                "security_opt: ['label=disable']",
+                "unconfined-security-profile",
+            ),
+            (
+                "security_opt: ['seccomp:../../../outside/p.json']",
+                "unconfined-security-profile",
+            ),
             ("networks: [egress-app]", "reserved-egress-network"),
             ("networks: { egress-app: {} }", "reserved-egress-network"),
         ] {
@@ -620,6 +754,18 @@ volumes:
             (
                 "volumes: { data: { driver_opts: { o: bind } } }",
                 vec!["external-network-or-volume"; 2],
+            ),
+            (
+                "volumes: { data: { name: shared } }",
+                vec!["external-network-or-volume"],
+            ),
+            (
+                "networks: { lan: { name: shared } }",
+                vec!["external-network-or-volume"],
+            ),
+            (
+                "volumes: { '..': }\nservices: { app: { volumes: ['..:/x'] } }",
+                vec![UNKNOWN],
             ),
             (
                 "networks: { lan: { driver: macvlan } }",
@@ -633,6 +779,26 @@ volumes:
         ] {
             assert_eq!(catalog.rules(text), rules, "{text}");
         }
+    }
+
+    #[test]
+    fn the_environment_of_compose_itself_cannot_be_read() {
+        let catalog = Catalog::new();
+        for lines in [
+            "environment: [HOME]",
+            "environment: { HTTPS_PROXY: }",
+            "environment: { PROXY: '${https_proxy:-none}' }",
+            "environment: ['AUTH=$DOCKER_AUTH_CONFIG']",
+            "entrypoint: [sh, -c, 'echo ${X:-$PATH}']",
+        ] {
+            assert_eq!(catalog.service(lines), ["host-environment"], "{lines}");
+        }
+        // A default that the host's own value would replace decides nothing.
+        let rules = ["host-environment", "host-bind-mount"];
+        assert_eq!(catalog.service("volumes: ['${HOME:-./app}:/x']"), rules);
+        // Those that only the container expands, and the secrets the host derives, stay.
+        let own = "environment: { SEED: '${FLAG_SEED:?missing}', FLAG_SEED: }\nhealthcheck: { test: 'ls $$HOME' }";
+        assert_eq!(catalog.service(own), Vec::<&str>::new());
     }
 
     #[test]
