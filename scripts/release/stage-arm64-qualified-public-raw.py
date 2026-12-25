@@ -27,9 +27,9 @@ MIB = bridge.MIB
 PAYLOAD_PART = 4 * MIB
 RENAME_NOREPLACE = 1
 LIMIT = 12 * 1024
-# Byte identities measured together on Jammy ARM64, run 50007581204.
+# Byte identities measured together on Jammy ARM64, run 51693088669.
 DISK = {"bytes": 112340992, "sha256": "1ad01b3ef9d310ad603b8d8e4165c8a798ab98c43b3c3b21e16ea886fffee16e"}
-PAYLOAD = {"bytes": 2755, "sha256": "bc0ac6c58c205104f957ceea9ba5ac02bb7f8f21fa0ce5e9e1152eb31c91871a"}
+PAYLOAD = {"bytes": 3090, "sha256": "77e4efb9d04a5ccc88ed0fa9d7746bbc94a6706d79289bf01d5f19afb6c624aa"}
 DPKG = {"bytes": 10734, "sha256": "1fe7a8f09584a278450781c5895ec6781eda07eb4ff5b31e38642460ab309c79"}
 DEBIAN_NOTICE = "70f4de4d187527d7b3bc22ffd4b752c95f84310218e3f9d3aa438950f444c3e6"
 JAMMY_GPGV = {"name": "jammy-arm64-gpgv",

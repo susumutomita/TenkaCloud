@@ -1,5 +1,5 @@
 {
-  "css_sha256": "bb92f2ca72714651b6f26a8e0f44992887e832c27bb8db3392ded851a7fa763b",
+  "css_sha256": "eb2efac8937c486027947c828880e728d551e7a8a01692d095ed5d0c9a9914ab",
   "fonts": [
     {
       "bytes": 16700,
@@ -172,8 +172,8 @@
     "upstream": "https://github.com/googlefonts/opensans/blob/6cbc400d4855abee59d85c4ed871d510399bce7b/OFL.txt"
   },
   "raw_legal_sha256": "7c38f7faf3e922a9e33c11431219abeed74143cab1a7a6482a603890e902bf82",
-  "raw_notice_sha256": "f8b7a4acf9de8bfe47539b69999a0c58c964690e985893a780e61e7586337fe9",
+  "raw_notice_sha256": "f4d58be3cd8b77ef176a0916b54a5d57f4e803187b3e0c7ff7e7a46d0e2a2fb0",
   "scope": "Exact reviewed standalone fonts embedded in Simulator console CSS only",
-  "simulator": "3db2a08c04175af48f28bb7baeb2adcd7fea255f",
-  "stock_notice_reference": "sha256:f8b7a4acf9de8bfe47539b69999a0c58c964690e985893a780e61e7586337fe9"
+  "simulator": "973896b36a80c047bd3c44669c37824b53f008e0",
+  "stock_notice_reference": "sha256:f4d58be3cd8b77ef176a0916b54a5d57f4e803187b3e0c7ff7e7a46d0e2a2fb0"
 }

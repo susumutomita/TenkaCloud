@@ -82,24 +82,22 @@ class WorkflowTest(unittest.TestCase):
         for commit, _ in q.CHECKOUTS.values():
             self.assertIn("ref: " + commit, source)
 
-    def test_historical_metadata_is_not_executed_and_hashes_bind_every_body(self):
-        names = ("Prepare fixture", "Native fixture", "Browser fixture", "Measure fixture")
-        chunks = [f"echo step{i}\n\n".encode() for i, _ in enumerate(names)]
-        data = b"on: push\nsteps:\n" + b"".join(
-            f"      - name: {name}\n        run: |\n          echo step{i}\n\n".encode()
-            for i, name in enumerate(names)
-        ) + b"      - name: Retain non-qualification data\n        run: |\n          echo NOT-EXECUTED\n"
-        body_pins = {name: q.bridge.sha(body) for name, body in zip(names, chunks)}
-        with patch.object(q, "RECIPE_PIN", pin(data)), patch.object(q, "BODIES", body_pins):
-            self.assertEqual(list(q.recipe_bodies(data).values()), chunks)
-            with self.assertRaisesRegex(ValueError, "workflow changed"):
-                q.recipe_bodies(data.replace(b"NOT-EXECUTED", b"ALTERED"))
-        altered = data.replace(b"step2", b"other")
-        with patch.object(q, "RECIPE_PIN", pin(altered)), patch.object(q, "BODIES", body_pins):
-            with self.assertRaisesRegex(ValueError, "script bytes changed"):
-                q.recipe_bodies(altered)
-        with self.assertRaisesRegex(ValueError, "workflow changed"):
-            q.recipe_bodies(b"fake qualification")
+    def test_every_step_is_the_pinned_products_own_script_in_order(self):
+        workspace, scratch = Path("/fixture/workspace"), Path("/fixture/scratch")
+        here = workspace / "product/scripts/release/arm64-practice-qualification"
+        both = [workspace, scratch / "cold-stock"]
+        found = list(q.steps(workspace, scratch))
+        self.assertEqual([name for name, _ in found],
+                         ["build-inputs.sh", "stage.sh", "play.sh", "measure-sources.sh"])
+        for name, command in found:
+            payload = [str(q.raw.PAYLOAD["bytes"]), q.raw.PAYLOAD["sha256"]] if name == "measure-sources.sh" else []
+            self.assertEqual(list(command), ["bash", "--noprofile", "--norc", here / name, *both, *payload])
+            script = HERE / "arm64-practice-qualification" / name
+            subprocess.run(["bash", "-n", script], check=True)
+            self.assertTrue(script.read_text().startswith("#!/usr/bin/env bash\n"))
+            self.assertIn("\nset -euo pipefail\n", script.read_text())
+        self.assertEqual(q.CHECKOUTS["product"], q.materials.PRODUCT)
+        self.assertEqual(q.CHECKOUTS["simulator"], q.materials.SIMULATOR)
 
     def test_bootstrap_approval_uses_independent_pin_and_no_origin_override(self):
         doc = {"format": 1, "scope": "reviewed-arm64-qualification-supplement-only",
@@ -313,7 +311,7 @@ class WorkflowTest(unittest.TestCase):
     def test_actual_debian_notice_is_hashed_before_same_run_result(self):
         with tempfile.TemporaryDirectory() as directory:
             scratch = Path(directory)
-            (scratch / "cold-arm64-native-proof-complete").write_text(q.RECIPE_BLOB + "\n")
+            (scratch / "cold-arm64-native-proof-complete").write_text(q.materials.PRODUCT[0] + "\n")
             (scratch / "cold-arm64-source-only.test").mkdir()
             base = scratch / "cold-stock"
             runtime = base / "site/keep-it-cold/practice/arm64-e2e-proof"
@@ -328,10 +326,4 @@ class WorkflowTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--validate-historical-recipe":
-        bodies = q.recipe_bodies(Path(sys.argv[2]).read_bytes())
-        for body in bodies.values():
-            subprocess.run(["bash", "-n"], input=body, check=True)
-        print("The four exact historical scripts match both SHA-256 pins and Bash syntax. None executed.")
-        sys.argv[1:] = []
     unittest.main(verbosity=2)

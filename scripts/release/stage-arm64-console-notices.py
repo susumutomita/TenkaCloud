@@ -21,7 +21,7 @@ LOCK = "console-fonts.lock.json"
 LICENSE = "Open-Sans-OFL-1.1.txt"
 RECIPE_PINS = {
     TOOL: (4383, "e5a284bb5429a1e2149151910c0baded33826b59541ac970c4a2e8cc82b1c0fa"),
-    LOCK: (6964, "9e74fc8d1951fe8c6cbbd6c45482163b476f126ba31fd36b623d18d8b885f6b1"),
+    LOCK: (6964, "dc1d809172f96b108a4301180d2fc37bd9427ef157fe26b9db1a985cf71d503e"),
     LICENSE: (4216, "01cd5ffb3a528c219a86e49a814c6c53bd8a69b9a3c305dd237074ba1c811af7"),
 }
 CSS = "embedded-console.css"
@@ -47,15 +47,15 @@ unicode_grapheme = load_verifier("unicode_grapheme", UNICODE_SCRIPT)
 formatjs = load_verifier("formatjs", FORMATJS_SCRIPT)
 candidate = load_verifier("candidate", RECIPE.parent / "arm64-practice-candidate.py")
 ORIGINAL = {
-    CSS: (1358676, "bb92f2ca72714651b6f26a8e0f44992887e832c27bb8db3392ded851a7fa763b"),
+    CSS: (1406579, "eb2efac8937c486027947c828880e728d551e7a8a01692d095ed5d0c9a9914ab"),
     LEGAL: (262, "7c38f7faf3e922a9e33c11431219abeed74143cab1a7a6482a603890e902bf82"),
-    NOTICE: (96522, "f8b7a4acf9de8bfe47539b69999a0c58c964690e985893a780e61e7586337fe9"),
+    NOTICE: (102179, "f4d58be3cd8b77ef176a0916b54a5d57f4e803187b3e0c7ff7e7a46d0e2a2fb0"),
     JS_LEGAL: (1519, "14a90f8294b138d228ef0a64656ee4a7e6db34977710e599cc426e71ee3f09af"),
 }
 EXPECTED = {
     LEGAL: (278, "5d7b34a7c4a1cb6a75b516c512a73c5db433f94e029488bd195df50fc74d975a"),
-    NOTICE: (101303, "354928794cbc670dfdf091cef605fe884df42de558bce7594078b1eca710e741"),
-    CORRECTION: (1149, "361a0cc7da5da9924aa335c90b0fc9778eea69c39d4d16db3513e9f73a8273e4"),
+    NOTICE: (106960, "f536837ee8dcc5960199511f8d45d9ca67bf978576250f2fa936def6a714d433"),
+    CORRECTION: (1149, "f4870e06b09a29e7126124631637fa312ae9ec34de3f9f5592a1066d17065688"),
 }
 SCOPED_TAR = "console-notice-sources.tar"
 SCOPED_NAME = "console-notices/" + SCOPED_TAR
@@ -203,7 +203,7 @@ def archived_font_lock(raw):
     """Preserve the reviewed archive bytes independently of repository formatting."""
     canonical = (json.dumps(json_unique(raw), sort_keys=True, indent=2) + "\n").encode("utf-8")
     require(pin(canonical) == {
-        "bytes": 7764, "sha256": "ef4132245ce69f1690a8420d98576d9b2da85a8d1de4d2863d4d2f60be810d2d",
+        "bytes": 7764, "sha256": "88bb46d05d3d7f8fd1b9842217bb8fbe2aaa239aa90b7f28704f89995bc7df62",
     }, "Wrong reviewed canonical font lock")
     return canonical
 

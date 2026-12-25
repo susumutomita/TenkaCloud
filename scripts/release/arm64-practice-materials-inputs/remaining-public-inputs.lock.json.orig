@@ -76,7 +76,7 @@
   },
   "budget": {
     "conservativeWorkingInputDesign": "Stage only exact-member matches. Bound and measure additional principal Simulator and preferred source slices, fresh build recipes, guest map and README before release; then test actual publisher outer gzip and part budget. Do not use theoretical subtraction as measured archive fit.",
-    "externalTarExactBytes": 848988160,
+    "externalTarExactBytes": 849029120,
     "measuredInputGroups": {
       "console-editable": {
         "exactMemberPayloadBytes": 2138034,
@@ -86,9 +86,9 @@
         "exactMemberPayloadBytes": 19014823,
         "members": 63
       },
-      "go-16-linked": {
-        "exactMemberPayloadBytes": 36938464,
-        "members": 16
+      "go-18-linked": {
+        "exactMemberPayloadBytes": 46704580,
+        "members": 18
       },
       "go-runtime": {
         "exactMemberPayloadBytes": 34253464,
@@ -99,10 +99,10 @@
         "members": 11
       }
     },
-    "principalProductSampleExactCompressedBytes": 32984042,
-    "principalSimulatorExactCompressedBytes": 28373091,
-    "provisionallyCountedMemberPayloadBytes": 97373076,
-    "rawSubtractionResidualNotFinalCapacity": 65499167,
+    "principalProductSampleExactCompressedBytes": 40865768,
+    "principalSimulatorExactCompressedBytes": 34854460,
+    "provisionallyCountedMemberPayloadBytes": 107139192,
+    "rawSubtractionResidualNotFinalCapacity": 41328996,
     "reserveReviewBytes": 524288,
     "sourceLimitBytes": 1073741824
   },
@@ -111,7 +111,7 @@
       "npmMaterial": {
         "node_modules/@babel/runtime": {
           "archive": "console/npm/@babel/runtime/7.29.10.tgz",
-          "attributedOutputBytes": 358,
+          "attributedOutputBytes": 1091,
           "metafileInputs": 19,
           "use": "metafile-loaded-contributed"
         },
@@ -123,7 +123,7 @@
         },
         "node_modules/@cloudscape-design/component-toolkit": {
           "archive": "console/npm/@cloudscape-design/component-toolkit/1.0.0-beta.192.tgz",
-          "attributedOutputBytes": 19205,
+          "attributedOutputBytes": 19222,
           "metafileInputs": 40,
           "use": "metafile-loaded-contributed"
         },
@@ -135,8 +135,8 @@
         },
         "node_modules/@cloudscape-design/components": {
           "archive": "console/npm/@cloudscape-design/components/3.0.1408.tgz",
-          "attributedOutputBytes": 2127200,
-          "metafileInputs": 913,
+          "attributedOutputBytes": 2341098,
+          "metafileInputs": 1045,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@cloudscape-design/global-styles": {
@@ -159,43 +159,43 @@
         },
         "node_modules/@codemirror/autocomplete": {
           "archive": "console/npm/@codemirror/autocomplete/6.20.4.tgz",
-          "attributedOutputBytes": 35383,
+          "attributedOutputBytes": 35443,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@codemirror/commands": {
           "archive": "console/npm/@codemirror/commands/6.11.1.tgz",
-          "attributedOutputBytes": 23511,
+          "attributedOutputBytes": 23543,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@codemirror/lang-python": {
           "archive": "console/npm/@codemirror/lang-python/6.2.1.tgz",
-          "attributedOutputBytes": 7051,
+          "attributedOutputBytes": 7066,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@codemirror/language": {
           "archive": "console/npm/@codemirror/language/6.13.1.tgz",
-          "attributedOutputBytes": 25250,
+          "attributedOutputBytes": 25298,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@codemirror/lint": {
           "archive": "console/npm/@codemirror/lint/6.9.7.tgz",
-          "attributedOutputBytes": 11251,
+          "attributedOutputBytes": 11257,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@codemirror/search": {
           "archive": "console/npm/@codemirror/search/6.7.2.tgz",
-          "attributedOutputBytes": 20355,
+          "attributedOutputBytes": 20385,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@codemirror/state": {
           "archive": "console/npm/@codemirror/state/6.7.6.tgz",
-          "attributedOutputBytes": 47299,
+          "attributedOutputBytes": 47359,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
@@ -207,31 +207,31 @@
         },
         "node_modules/@codemirror/view": {
           "archive": "console/npm/@codemirror/view/6.43.15.tgz",
-          "attributedOutputBytes": 196489,
+          "attributedOutputBytes": 196715,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@dnd-kit/accessibility": {
           "archive": "console/npm/@dnd-kit/accessibility/3.1.1.tgz",
-          "attributedOutputBytes": 581,
+          "attributedOutputBytes": 582,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@dnd-kit/core": {
           "archive": "console/npm/@dnd-kit/core/6.3.1.tgz",
-          "attributedOutputBytes": 39483,
+          "attributedOutputBytes": 39518,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@dnd-kit/sortable": {
           "archive": "console/npm/@dnd-kit/sortable/7.0.2.tgz",
-          "attributedOutputBytes": 5424,
+          "attributedOutputBytes": 5420,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@dnd-kit/utilities": {
           "archive": "console/npm/@dnd-kit/utilities/3.2.2.tgz",
-          "attributedOutputBytes": 3230,
+          "attributedOutputBytes": 3237,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
@@ -267,31 +267,31 @@
         },
         "node_modules/@lezer/common": {
           "archive": "console/npm/@lezer/common/1.5.5.tgz",
-          "attributedOutputBytes": 21082,
+          "attributedOutputBytes": 21102,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@lezer/highlight": {
           "archive": "console/npm/@lezer/highlight/1.2.5.tgz",
-          "attributedOutputBytes": 7228,
+          "attributedOutputBytes": 7240,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@lezer/lr": {
           "archive": "console/npm/@lezer/lr/1.4.12.tgz",
-          "attributedOutputBytes": 27014,
+          "attributedOutputBytes": 27040,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@lezer/python": {
           "archive": "console/npm/@lezer/python/1.1.19.tgz",
-          "attributedOutputBytes": 38162,
+          "attributedOutputBytes": 38182,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/@marijn/find-cluster-break": {
           "archive": "console/npm/@marijn/find-cluster-break/1.0.4.tgz",
-          "attributedOutputBytes": 2355,
+          "attributedOutputBytes": 2363,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
@@ -309,13 +309,13 @@
         },
         "node_modules/clsx": {
           "archive": "console/npm/clsx/1.2.1.tgz",
-          "attributedOutputBytes": 362,
+          "attributedOutputBytes": 363,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
         "node_modules/codemirror": {
           "archive": "console/npm/codemirror/6.0.2.tgz",
-          "attributedOutputBytes": 214,
+          "attributedOutputBytes": 215,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
@@ -351,21 +351,21 @@
         },
         "node_modules/d3-path": {
           "archive": "console/npm/d3-path/1.0.9.tgz",
-          "attributedOutputBytes": 0,
-          "metafileInputs": 0,
-          "use": "install-closure-not-metafile"
+          "attributedOutputBytes": 1886,
+          "metafileInputs": 2,
+          "use": "metafile-loaded-contributed"
         },
         "node_modules/d3-shape": {
           "archive": "console/npm/d3-shape/1.3.7.tgz",
-          "attributedOutputBytes": 0,
-          "metafileInputs": 0,
-          "use": "install-closure-not-metafile"
+          "attributedOutputBytes": 1277,
+          "metafileInputs": 52,
+          "use": "metafile-loaded-contributed"
         },
         "node_modules/date-fns": {
           "archive": "console/npm/date-fns/2.30.0.tgz",
-          "attributedOutputBytes": 0,
+          "attributedOutputBytes": 30500,
           "metafileInputs": 313,
-          "use": "metafile-loaded-zero-attribution"
+          "use": "metafile-loaded-contributed"
         },
         "node_modules/decimal.js": {
           "archive": "console/npm/decimal.js/10.6.0.tgz",
@@ -411,9 +411,9 @@
         },
         "node_modules/mnth": {
           "archive": "console/npm/mnth/2.0.0.tgz",
-          "attributedOutputBytes": 0,
-          "metafileInputs": 0,
-          "use": "install-closure-not-metafile"
+          "attributedOutputBytes": 1090,
+          "metafileInputs": 3,
+          "use": "metafile-loaded-contributed"
         },
         "node_modules/object-assign": {
           "archive": "console/npm/object-assign/4.1.1.tgz",
@@ -453,7 +453,7 @@
         },
         "node_modules/react-transition-group": {
           "archive": "console/npm/react-transition-group/4.4.5.tgz",
-          "attributedOutputBytes": 4056,
+          "attributedOutputBytes": 4059,
           "metafileInputs": 11,
           "use": "metafile-loaded-contributed"
         },
@@ -465,7 +465,7 @@
         },
         "node_modules/style-mod": {
           "archive": "console/npm/style-mod/4.1.4.tgz",
-          "attributedOutputBytes": 2232,
+          "attributedOutputBytes": 2238,
           "metafileInputs": 1,
           "use": "metafile-loaded-contributed"
         },
@@ -483,46 +483,46 @@
         },
         "node_modules/weekstart": {
           "archive": "console/npm/weekstart/1.1.0.tgz",
-          "attributedOutputBytes": 0,
-          "metafileInputs": 0,
-          "use": "install-closure-not-metafile"
+          "attributedOutputBytes": 2345,
+          "metafileInputs": 4,
+          "use": "metafile-loaded-contributed"
         }
       },
       "officialRebuildOutputs": {
         "CONSOLE-NOTICES.txt": {
-          "bytes": 96522,
-          "sha256": "f8b7a4acf9de8bfe47539b69999a0c58c964690e985893a780e61e7586337fe9"
+          "bytes": 102179,
+          "sha256": "f4d58be3cd8b77ef176a0916b54a5d57f4e803187b3e0c7ff7e7a46d0e2a2fb0"
         },
         "bundle-digests.json": {
           "bytes": 397,
-          "sha256": "f2f2651618b2e56ffd85c90a572a758f5afdef9e07cc3c1ab22e7674d71057b7"
+          "sha256": "176a7995fe2c286f0fe8be050e5668d1323f56eaaff5ff456db9abd9b5b14965"
         },
         "bundle-inputs.json": {
-          "bytes": 2184474,
-          "sha256": "f28cdbdf5a994d5b311ba220aea0ff3cdeb5ef30bae04417932353921d0684f5"
+          "bytes": 2670695,
+          "sha256": "42a7ccc33b85da21e3e4419e7ea2e75d87ff26e87f1f3709d037cced12d5f53b"
         },
         "console-packages.json": {
-          "bytes": 10492,
-          "sha256": "2aaba42653a365753d87ff43f47bb605d661f651fb409378be35df8851244467"
+          "bytes": 11433,
+          "sha256": "5e61af82c2af0ffeed66c92f5bbaf6891f90c2a00bb613c01fc93b591392b1d0"
         },
         "embedded-console.css": {
-          "bytes": 1358676,
-          "sha256": "bb92f2ca72714651b6f26a8e0f44992887e832c27bb8db3392ded851a7fa763b"
+          "bytes": 1406579,
+          "sha256": "eb2efac8937c486027947c828880e728d551e7a8a01692d095ed5d0c9a9914ab"
         },
         "embedded-console.css.LEGAL.txt": {
           "bytes": 262,
           "sha256": "7c38f7faf3e922a9e33c11431219abeed74143cab1a7a6482a603890e902bf82"
         },
         "embedded-console.js": {
-          "bytes": 4037887,
-          "sha256": "83c02d5de63c5c8e29c4c195efd33ab5a454a24ef06ba05ce230d4f8e29bd8e8"
+          "bytes": 5407592,
+          "sha256": "7c55f497e57402044d2177de3d461197486b7b9cd94b917851229f2f466fb76c"
         },
         "embedded-console.js.LEGAL.txt": {
           "bytes": 1519,
           "sha256": "14a90f8294b138d228ef0a64656ee4a7e6db34977710e599cc426e71ee3f09af"
         }
       },
-      "originalPackageNoticesConfirmed": 46,
+      "originalPackageNoticesConfirmed": 50,
       "preferredSourceAssociations": {
         "@babel/runtime": {
           "declaredLicense": "MIT",
@@ -978,6 +978,32 @@
             "sha256": "924800defa2bf95a0bfd16dde589ecebbcd9e36b03635274da84968c77a3721e"
           }
         },
+        "d3-path": {
+          "declaredLicense": "BSD-3-Clause",
+          "modulePath": "node_modules/d3-path",
+          "registryInput": "console/npm/d3-path/1.0.9.tgz",
+          "sourceAnchor": {
+            "commit": "151f962faa58f110993c6d71faefad57c174b66c",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "d7dacfa1cd324688a35e011e86ddaef84fc39bad",
+            "manifestPath": "package.json",
+            "repository": "https://github.com/d3/d3-path.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "d3-shape": {
+          "declaredLicense": "BSD-3-Clause",
+          "modulePath": "node_modules/d3-shape",
+          "registryInput": "console/npm/d3-shape/1.3.7.tgz",
+          "sourceAnchor": {
+            "commit": "246e232651631a78c4803430e3bac326b4a4147b",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "abd321fb08c3d25ccd3b91ee0398494c1c68dd4e",
+            "manifestPath": "package.json",
+            "repository": "https://github.com/d3/d3-shape.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
         "date-fns": {
           "declaredLicense": "MIT",
           "modulePath": "node_modules/date-fns",
@@ -1023,6 +1049,23 @@
             "manifestPath": "packages/intl-messageformat/package.json",
             "repository": "https://github.com/formatjs/formatjs.git",
             "tag": "intl-messageformat@10.7.18"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "mnth": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/mnth",
+          "registryInput": "console/npm/mnth/2.0.0.tgz",
+          "sourceAnchor": {
+            "commit": "cf6dd056a6ecfce2f9868b61dccdefe33466b947",
+            "expectedPackageVersion": "2.0.0",
+            "kind": "matchingTagAndSourceManifest",
+            "manifestGitBlob": "a45e9b02bcf379858228f693fccddb34f907d6bb",
+            "manifestPath": "packages/mnth/package.json",
+            "observedManifestVersion": "2.0.0",
+            "repository": "https://github.com/nextools/metarepo.git",
+            "sourceManifestDeclaration": "MIT",
+            "tag": "mnth@2.0.0"
           },
           "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
         },
@@ -1156,28 +1199,45 @@
             "repository": "https://github.com/marijnh/w3c-keyname.git"
           },
           "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
+        },
+        "weekstart": {
+          "declaredLicense": "MIT",
+          "modulePath": "node_modules/weekstart",
+          "registryInput": "console/npm/weekstart/1.1.0.tgz",
+          "sourceAnchor": {
+            "commit": "05636a53241e683e6aec508952e2149d5799fbb9",
+            "kind": "publisherGitHeadCanonicalManifestMatch",
+            "manifestGitBlob": "5654079f2c2999938b3a35ad313224ee7d118a39",
+            "manifestPath": "package.json",
+            "repository": "https://github.com/gamtiq/weekstart.git"
+          },
+          "status": "official-source-anchor-pinned; selective editable material review or exact archive size not yet independently pinned"
         }
       },
       "requiredDisposition": "Do not infer corresponding editable source from npm SRI alone; shipping registry inputs reproduces stock console, then review actual inlined data and attributable source origins separately.",
       "roles": {
-        "install-closure-not-metafile": 23,
-        "metafile-loaded-contributed": 36,
-        "metafile-loaded-zero-attribution": 4
+        "install-closure-not-metafile": 19,
+        "metafile-loaded-contributed": 41,
+        "metafile-loaded-zero-attribution": 3
       },
       "zeroAttributedLoadedPaths": [
         "node_modules/@codemirror/streamparser",
-        "node_modules/date-fns",
         "node_modules/dom-helpers",
         "node_modules/prop-types"
       ]
     },
     "go": {
-      "goModProxyOfflineRule": "Derive exact .mod bytes from original checked ZIP member; do not repeat those 16 files in the corresponding-source pack. Missing .info is not a source gap; only a chosen offline file-proxy replay may require separately measured and pinned official .info metadata.",
-      "goSumSha256": "69ffd08828be7b912d093bf64e7a263d34d554f9af0ceeecad275f12ee2a6d91",
-      "graphOnlyPolicy": "Not linked and no independent exact .info proof for these two: do not assert they enter the runtime closure. If Go's real closed build requires them, pin the exact proxy sidecars then rerun; do not stage unrelated module ZIPs blindly.",
+      "goModProxyOfflineRule": "Derive exact .mod bytes from original checked ZIP member; do not repeat those 18 files in the corresponding-source pack. Missing .info is not a source gap; only a chosen offline file-proxy replay may require separately measured and pinned official .info metadata.",
+      "goSumSha256": "1aa8824f493a10b4b527cc631bda500fc69e6a2048da64eae1677bcb80e93668",
+      "graphOnlyPolicy": "Not linked and no independent exact .info proof for these: do not assert they enter the runtime closure. If Go's real closed build requires them, pin the exact proxy sidecars then rerun; do not stage unrelated module ZIPs blindly.",
       "graphOnlySumRows": {
-        "golang.org/x/sys@v0.44.0": "h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=",
-        "golang.org/x/text@v0.36.0": "h1:NIdBknypM8iqVmPiuco0Dh6P5Jcdk8lJL0CUebqK164="
+        "github.com/davecgh/go-spew@v1.1.2-0.20180830191138-d8f796af33cc": "h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=",
+        "github.com/google/go-cmp@v0.7.0": "h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=",
+        "github.com/pmezard/go-difflib@v1.0.0": "h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=",
+        "github.com/stretchr/testify@v1.11.1": "h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=",
+        "golang.org/x/text@v0.41.0": "h1:jvf1O8ajNzZqhSrQBPbutR/EB83Cc0CFrezNQIwbb5M=",
+        "gopkg.in/yaml.v3@v3.0.1": "h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=",
+        "gotest.tools/v3@v3.5.2": "h1:LtdLGcnqToBH83WByAAi/wiwSFCArdFIUV/xxN4pcjA="
       },
       "languageVersion": "go1.26.12",
       "linked": {
@@ -1192,6 +1252,18 @@
           "optionalReplayInfoProxyPath": "github.com/beevik/etree/@v/v1.8.1.info",
           "proxyModPath": "github.com/beevik/etree/@v/v1.8.1.mod",
           "zip": "go/modules/github.com/beevik/etree@v1.8.1.zip"
+        },
+        "github.com/cedar-policy/cedar-go@v1.9.4": {
+          "goMod": {
+            "bytes": 235,
+            "sha256": "0db74fe717fa60ad37a29123411e0cce8999f09caa479c348f69ef02a8bf0e59"
+          },
+          "goModH1": "h1:xF1pHCQW69SIyMguq5BX1ZP9CwdessfnZELtjUpyW7U=",
+          "goModZipMember": "github.com/cedar-policy/cedar-go@v1.9.4/go.mod",
+          "moduleH1": "h1:bNt3ecaB4LIp8mah4Gq15WaIimggjxqC6p+FFqsFWvs=",
+          "optionalReplayInfoProxyPath": "github.com/cedar-policy/cedar-go/@v/v1.9.4.info",
+          "proxyModPath": "github.com/cedar-policy/cedar-go/@v/v1.9.4.mod",
+          "zip": "go/modules/github.com/cedar-policy/cedar-go@v1.9.4.zip"
         },
         "github.com/corazawaf/libinjection-go@v0.3.5": {
           "goMod": {
@@ -1216,6 +1288,18 @@
           "optionalReplayInfoProxyPath": "github.com/crewjam/saml/@v/v0.6.3.info",
           "proxyModPath": "github.com/crewjam/saml/@v/v0.6.3.mod",
           "zip": "go/modules/github.com/crewjam/saml@v0.6.3.zip"
+        },
+        "github.com/go-json-experiment/json@v1.27.2": {
+          "goMod": {
+            "bytes": 269,
+            "sha256": "64ddb6e13b6f1d3d6fb44c9a938b485b2c2d5c6fe6d897370a3900dff5a4b1f1"
+          },
+          "goModH1": "h1:tphK2c80bpPhMOI4v6bIc2xWywPfbqi1Z06+RcrMkDg=",
+          "goModZipMember": "github.com/go-json-experiment/json@v1.27.2/go.mod",
+          "moduleH1": "h1:rZIyqYh+Qq+nEa+Y5iwohr8h7G/MfLJqu2CD4/ZONqM=",
+          "optionalReplayInfoProxyPath": "github.com/go-json-experiment/json/@v/v1.27.2.info",
+          "proxyModPath": "github.com/go-json-experiment/json/@v/v1.27.2.mod",
+          "zip": "go/modules/github.com/go-json-experiment/json@v1.27.2.zip"
         },
         "github.com/golang-jwt/jwt/v5@v5.3.1": {
           "goMod": {
@@ -2464,10 +2548,35 @@
       ],
       "module": "github.com/beevik/etree",
       "proxyPath": "github.com/beevik/etree/@v/v1.8.1.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "c0338bfc955c839a435fc49156536be7e39525455412940f12ef1e0a903ee706",
       "url": "https://proxy.golang.org/github.com/beevik/etree/@v/v1.8.1.zip",
       "version": "v1.8.1"
+    },
+    "go/modules/github.com/cedar-policy/cedar-go@v1.9.4.zip": {
+      "bytes": 8903854,
+      "h1": "h1:bNt3ecaB4LIp8mah4Gq15WaIimggjxqC6p+FFqsFWvs=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/cedar-policy/cedar-go@v1.9.4/LICENSE": {
+          "bytes": 10142,
+          "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b"
+        },
+        "github.com/cedar-policy/cedar-go@v1.9.4/NOTICE": {
+          "bytes": 31,
+          "sha256": "1655edcbb2f7a4304842eab37a9c4df680835aa7b3f1c1da7823601a868f16ac"
+        }
+      },
+      "licenses": [
+        "github.com/cedar-policy/cedar-go@v1.9.4/LICENSE",
+        "github.com/cedar-policy/cedar-go@v1.9.4/NOTICE"
+      ],
+      "module": "github.com/cedar-policy/cedar-go",
+      "proxyPath": "github.com/cedar-policy/cedar-go/@v/v1.9.4.zip",
+      "replayGroup": "go-18-linked",
+      "sha256": "8971f1b999f041e409e4040a22f7b26e7dabdb9d06d74a80d16849a076ac074c",
+      "url": "https://proxy.golang.org/github.com/cedar-policy/cedar-go/@v/v1.9.4.zip",
+      "version": "v1.9.4"
     },
     "go/modules/github.com/corazawaf/libinjection-go@v0.3.5.zip": {
       "bytes": 260956,
@@ -2484,7 +2593,7 @@
       ],
       "module": "github.com/corazawaf/libinjection-go",
       "proxyPath": "github.com/corazawaf/libinjection-go/@v/v0.3.5.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "ed56f80423f0a19a9361875d228e7db373478d2325d5b0775330b7f35b50684b",
       "url": "https://proxy.golang.org/github.com/corazawaf/libinjection-go/@v/v0.3.5.zip",
       "version": "v0.3.5"
@@ -2504,10 +2613,30 @@
       ],
       "module": "github.com/crewjam/saml",
       "proxyPath": "github.com/crewjam/saml/@v/v0.6.3.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "6f435d5242e075ec9f6b4dff6e40786823d1bb70b56cb4e48e50fed0d034190a",
       "url": "https://proxy.golang.org/github.com/crewjam/saml/@v/v0.6.3.zip",
       "version": "v0.6.3"
+    },
+    "go/modules/github.com/go-json-experiment/json@v1.27.2.zip": {
+      "bytes": 862262,
+      "h1": "h1:rZIyqYh+Qq+nEa+Y5iwohr8h7G/MfLJqu2CD4/ZONqM=",
+      "kind": "go-module",
+      "licenseFiles": {
+        "github.com/go-json-experiment/json@v1.27.2/LICENSE": {
+          "bytes": 1479,
+          "sha256": "14a34c4db2d21bf9cf80d028b802cd22fed9bf597a6c2db7ce30ee6ffd04967a"
+        }
+      },
+      "licenses": [
+        "github.com/go-json-experiment/json@v1.27.2/LICENSE"
+      ],
+      "module": "github.com/go-json-experiment/json",
+      "proxyPath": "github.com/go-json-experiment/json/@v/v1.27.2.zip",
+      "replayGroup": "go-18-linked",
+      "sha256": "14e441d5794214d9d633775dde4bd9c1f4a8480f0e5e90ef2a9a626319ba2c04",
+      "url": "https://proxy.golang.org/github.com/go-json-experiment/json/@v/v1.27.2.zip",
+      "version": "v1.27.2"
     },
     "go/modules/github.com/golang-jwt/jwt/v5@v5.3.1.zip": {
       "bytes": 91789,
@@ -2524,7 +2653,7 @@
       ],
       "module": "github.com/golang-jwt/jwt/v5",
       "proxyPath": "github.com/golang-jwt/jwt/v5/@v/v5.3.1.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "5c9a74494e2bc746cee56558b5473252af5767f7ea4044caa9ea0fa2a056fec7",
       "url": "https://proxy.golang.org/github.com/golang-jwt/jwt/v5/@v/v5.3.1.zip",
       "version": "v5.3.1"
@@ -2544,7 +2673,7 @@
       ],
       "module": "github.com/google/btree",
       "proxyPath": "github.com/google/btree/@v/v1.1.2.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "faee8550c5fffb4ae1dadde5ccaccb13298726f9fad226bb4eed0c03c90a481d",
       "url": "https://proxy.golang.org/github.com/google/btree/@v/v1.1.2.zip",
       "version": "v1.1.2"
@@ -2564,7 +2693,7 @@
       ],
       "module": "github.com/jonboulle/clockwork",
       "proxyPath": "github.com/jonboulle/clockwork/@v/v0.5.0.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "f6b22626f17e5d4be7c755f83f97b575764da4c9ea4deccd5c5794912ce508aa",
       "url": "https://proxy.golang.org/github.com/jonboulle/clockwork/@v/v0.5.0.zip",
       "version": "v0.5.0"
@@ -2584,7 +2713,7 @@
       ],
       "module": "github.com/ncruces/go-sqlite3",
       "proxyPath": "github.com/ncruces/go-sqlite3/@v/v0.30.0.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "b231bf4a5c09ed756fd67d804eb9bf8577c2dc1e84e5dc5edaf41c4c9afa8729",
       "url": "https://proxy.golang.org/github.com/ncruces/go-sqlite3/@v/v0.30.0.zip",
       "version": "v0.30.0"
@@ -2604,7 +2733,7 @@
       ],
       "module": "github.com/ncruces/julianday",
       "proxyPath": "github.com/ncruces/julianday/@v/v1.0.0.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "f66d44790fa44062db6e03b8987dd24ec7e73ddf0fb78835e5e19d2bf3eb34e7",
       "url": "https://proxy.golang.org/github.com/ncruces/julianday/@v/v1.0.0.zip",
       "version": "v1.0.0"
@@ -2624,7 +2753,7 @@
       ],
       "module": "github.com/russellhaering/goxmldsig",
       "proxyPath": "github.com/russellhaering/goxmldsig/@v/v1.6.1.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "c78e1655ef2b7cd158ced11231c70efaa0921d29fa40ef98fc756cd9b26a983d",
       "url": "https://proxy.golang.org/github.com/russellhaering/goxmldsig/@v/v1.6.1.zip",
       "version": "v1.6.1"
@@ -2649,7 +2778,7 @@
       ],
       "module": "github.com/tetratelabs/wazero",
       "proxyPath": "github.com/tetratelabs/wazero/@v/v1.9.0.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "caa5349be0eeac1d14b0faee72e5a9b2de198374e064fb9158e39d1d891217b7",
       "url": "https://proxy.golang.org/github.com/tetratelabs/wazero/@v/v1.9.0.zip",
       "version": "v1.9.0"
@@ -2674,7 +2803,7 @@
       ],
       "module": "go.yaml.in/yaml/v3",
       "proxyPath": "go.yaml.in/yaml/v3/@v/v3.0.6.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "5ec6b154ced05b5fe8b15aef1287d647a70c9a53f43aa14e42d2bb5aee6cffac",
       "url": "https://proxy.golang.org/go.yaml.in/yaml/v3/@v/v3.0.6.zip",
       "version": "v3.0.6"
@@ -2694,7 +2823,7 @@
       ],
       "module": "golang.org/x/crypto",
       "proxyPath": "golang.org/x/crypto/@v/v0.55.0.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "0660bba47b3643fe1beb1b97af93b6a4d2bf2ed069d9e52a2b1bdf6f17cf3e79",
       "url": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.55.0.zip",
       "version": "v0.55.0"
@@ -2714,7 +2843,7 @@
       ],
       "module": "golang.org/x/exp",
       "proxyPath": "golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "01d8fecd44e904b86e66c78cf6b403b27312513c0534455ee7b9c86600d9b7aa",
       "url": "https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20250711185948-6ae5c78190dc.zip",
       "version": "v0.0.0-20250711185948-6ae5c78190dc"
@@ -2734,7 +2863,7 @@
       ],
       "module": "golang.org/x/sys",
       "proxyPath": "golang.org/x/sys/@v/v0.47.0.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "cdac013ddced0262926ec29ffcda645da39670e61c7e5b761e572b6b1809bb1b",
       "url": "https://proxy.golang.org/golang.org/x/sys/@v/v0.47.0.zip",
       "version": "v0.47.0"
@@ -2754,7 +2883,7 @@
       ],
       "module": "golang.org/x/time",
       "proxyPath": "golang.org/x/time/@v/v0.15.0.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "8cfb20e915fa5d6c3fd264304233f8d71a3385e48a37819239c532ad9da27f84",
       "url": "https://proxy.golang.org/golang.org/x/time/@v/v0.15.0.zip",
       "version": "v0.15.0"
@@ -2774,7 +2903,7 @@
       ],
       "module": "gvisor.dev/gvisor",
       "proxyPath": "gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.zip",
-      "replayGroup": "go-16-linked",
+      "replayGroup": "go-18-linked",
       "sha256": "c6f1d622c87136ed37789426d79bd54a6b9114a199d447c177ac5f8eabd846ec",
       "url": "https://proxy.golang.org/gvisor.dev/gvisor/@v/v0.0.0-20260909235104-1db01ca840f4.zip",
       "version": "v0.0.0-20260909235104-1db01ca840f4"
@@ -2868,51 +2997,49 @@
   },
   "profile": "debian-awscli-2.23.6-1-arm64",
   "referenceArtifacts": {
-    "console-notice-sources.tar": "2124d166bfbd62e575057745731f4422bc972080209265a93ef582b53b6efa8a",
-    "console-preferred-source-evidence.json": "b6ebb00bea077e8f4cd3beb58788a17a92efdca2ea8d5f0170d6b32f67cecafb",
-    "go.sum": "69ffd08828be7b912d093bf64e7a263d34d554f9af0ceeecad275f12ee2a6d91",
+    "console-notice-sources.tar": "75b0912720c80119a336772892c1a313026b276b1b898f3f16ba467470ccc353",
+    "go.sum": "1aa8824f493a10b4b527cc631bda500fc69e6a2048da64eae1677bcb80e93668",
     "haverbeke-official-measure.json": "5e28d44ab4127c37749482cd8f1c4175e2b6ab3bfcdfa52a29bf928925398847",
-    "package-lock.json": "6057bd5a85dae9e00c87e94ca612ec76de1225a5ae07c46396693eafd59b110d",
-    "remaining-source-materials.lock.json": "f713a13d2f3262e76eb84ab1d61d2735c142a7d662927d9d2fd161860ac30a0d",
-    "stock-console-independent-proof.json": "7854e87a3f3a93cff073782779dbb00bcfc3b8cfc005143d1cda87674d36380e"
+    "package-lock.json": "6057bd5a85dae9e00c87e94ca612ec76de1225a5ae07c46396693eafd59b110d"
   },
   "releaseReady": false,
   "reusedNoSecondCopy": {
     "external": {
       "actualJammyRun": {
         "artifactRetained": false,
-        "job": 154058369208,
-        "run": 49979936248
+        "run": 51693088669,
+        "job": 159796048849
       },
-      "bytes": 848988160,
+      "bytes": 849029120,
       "existingRelevantGroupCount": 57,
       "existingRelevantGroupPayloadBytes": 217839140,
       "file": "external-inputs.tar",
       "memberCount": 556,
-      "sha256": "930217fb9e4902196fe15de765afcc086873b91cbb6281301832b474b1650e69",
-      "use": "Reference 556 exact source entries. Never substitute Python-WASI SQLite/SDK/libc or Unkernel Binaryen for Go SQLite's distinct source/tool inputs."
+      "sha256": "035bee14a4e327abd40c71009b0e178495184b9955fb6ea10e202239df8bf09f",
+      "use": "Reference 556 exact source entries. Never substitute Python-WASI SQLite/SDK/libc or Unkernel Binaryen for Go SQLite's distinct source/tool inputs.",
+      "members": 556
     },
     "principalProduct": {
       "file": "TenkaCloud.tar.gz",
       "publicMeasurement": {
-        "job": 154117516358,
-        "run": 49998099197
+        "run": 51693088669,
+        "job": 159796048849
       },
       "sample": {
-        "bytes": 32984042,
-        "sha256": "aae41bec4ca87a14a6323aff4b58010d3696651a0ae6cfc0ce49290562353cb1"
+        "bytes": 40865768,
+        "sha256": "b650c4a708cc1a6a74b05d5845f803c9f7f1b6f1cb6d75708d6116585f8fe937"
       },
       "use": "Two same-source Go helpers and web/app/training assets. Use independent packaging qualification identity; sample does not attest new builder."
     },
     "principalSimulator": {
       "file": "TenkaCloudSimulator.tar.gz",
       "publicMeasurement": {
-        "job": 154117516358,
-        "run": 49998099197
+        "run": 51693088669,
+        "job": 159796048849
       },
       "sample": {
-        "bytes": 28373091,
-        "sha256": "2a96b6b95fc1b573ec5e3253167c1ec1a78394f8664ee4dae8f9f4adcb504542"
+        "bytes": 34854460,
+        "sha256": "79d5261b2bda57d28b5d3123f6e7280889e5d7262a179348a2cc83c620a73806"
       },
       "use": "Keep stock first-party tools/console/package{,-lock}.json, build.mjs and src, app/assets, actual simulator Go tree and its original notices here. Do not duplicate the measured 371-file 832,439 B editable console slice."
     },
@@ -2927,26 +3054,34 @@
       "offer": "Do not include this diagnostic archive (it duplicates the original license). Include the two exact raw data files and refer to the license preserved in scoped notice packet."
     },
     "scopedNotices": {
-      "bytes": 696320,
+      "bytes": 2682880,
       "filePath": "build-recipes.tar.gz!/console-notices/console-notice-sources.tar",
-      "sha256": "2124d166bfbd62e575057745731f4422bc972080209265a93ef582b53b6efa8a",
-      "use": "Original notices, eight Open Sans WOFF2 and OFL, raw UCD17 rights+data + grapheme sources, CLDR46 timeData/license, exact historical UCD13 original license, generated files/evidence, Caridy MIT+source. UCD13 raw data not in this pack; stage two originals separately. References preserve the whole reviewed packet bytes; no license-edit or synthetic data."
+      "sha256": "75b0912720c80119a336772892c1a313026b276b1b898f3f16ba467470ccc353",
+      "use": "Original notices, eight Open Sans WOFF2 and OFL, raw UCD17 rights+data + grapheme sources, CLDR46 timeData/license, exact historical UCD13 original license, generated files/evidence, Caridy MIT+source. Includes both raw UCD13 data files, so that the notice replay needs no other input. References preserve the whole reviewed packet bytes; no license-edit or synthetic data."
     },
     "wasiHostTools": "Both SDK27 and Binaryen124 original official install tarballs together 230,455,757 B and acquired only for independent reproduction. Normal distributable source pack must not include them as opaque payload or treat them as corresponding source."
   },
   "scope": "bounded-public-source-materials-review-not-release",
   "target": {
-    "productCommit": "1991c369af9ebc89fb14da8643f819626fd07c50",
-    "productTree": "685990091560177c24411081ac77c3ab62d1ec77",
-    "simulatorCommit": "3db2a08c04175af48f28bb7baeb2adcd7fea255f",
-    "simulatorTree": "36eca85acd6bb6237a8ff640a86ae93ba404b8ef"
+    "productCommit": "6f9c47046f1771a17878185667fc2b42ce09c15c",
+    "productTree": "89acb27359f149259d2ee3df50c6abc385be8d9f",
+    "simulatorCommit": "973896b36a80c047bd3c44669c37824b53f008e0",
+    "simulatorTree": "4c5b8ec46574e9ca0ba3a04e5034c84f536d65b6"
   },
   "unresolvedReleaseGates": [
     "Some remote measured sources are not retained artifacts. Materialize them and verify all SHA256/size plus archive inventory in one clean protected runner; do not attest based on a previous log alone.",
     "SDK27 source Git link closure identified, but exact header/compiler-generated-source scope and build recipe notices for actual redistributed materials need independent review. The linked libc + WASI definitions are separately measured source archives.",
-    "All 40 console registry inputs have official-source association; 8 additional canonical tarballs measured, and 5 only validate editable origin plus generated exact package input. Other origin slices/final rights need review; no blanket npm-license inference.",
+    "All 44 console registry inputs have official-source association; 8 additional canonical tarballs measured, and 5 only validate editable origin plus generated exact package input. Other origin slices/final rights need review; no blanket npm-license inference.",
     "Official build-only Go/npm tool reproduction uses the real protected compiler/runner proofs; narrow optional file-proxy replay has not itself rebuilt exact native Go1.26.12 candidate here.",
     "Unkernel patched host linker/tool/cache and base native guest source review are separate from this manifest.",
     "Final same-candidate runtime-bound complete-source BOM, complete review/recipes, source and publisher cap measurements are not produced by this inventory."
-  ]
+  ],
+  "previousTargetReviewArtifacts": {
+    "files": {
+      "console-preferred-source-evidence.json": "b6ebb00bea077e8f4cd3beb58788a17a92efdca2ea8d5f0170d6b32f67cecafb",
+      "remaining-source-materials.lock.json": "f713a13d2f3262e76eb84ab1d61d2735c142a7d662927d9d2fd161860ac30a0d",
+      "stock-console-independent-proof.json": "7854e87a3f3a93cff073782779dbb00bcfc3b8cfc005143d1cda87674d36380e"
+    },
+    "use": "Hashes of unpublished reviews of the previous product and Simulator. They are not evidence for this target."
+  }
 }

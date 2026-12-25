@@ -21,18 +21,18 @@ KNOWN_ROOT = HERE / "arm64-practice-materials-inputs"
 WORKFLOW = ".github/workflows/arm64-practice-materials.yml"
 JOB = "materialize"
 RAW_ARTIFACT = "keep-it-cold-arm64-qualified-public-raw"
-KNOWN_LOCK = "e51edf85dbff1c127c096cb45d593a668b5d5ef78fcadc5da1d095e98f1ad267"
+KNOWN_LOCK = "8fffda8c0fb796c91c9e87b784eed7c20d8784d4e9328e65addcc5c285df3db8"
+KNOWN_COUNT = 103
 KNOWN_SCOPE = "bounded-public-source-materials-review-not-release"
-PRODUCT = ("1991c369af9ebc89fb14da8643f819626fd07c50", "685990091560177c24411081ac77c3ab62d1ec77")
-SIMULATOR = ("3db2a08c04175af48f28bb7baeb2adcd7fea255f", "36eca85acd6bb6237a8ff640a86ae93ba404b8ef")
-EXTERNAL = {"bytes": 848988160, "sha256": "930217fb9e4902196fe15de765afcc086873b91cbb6281301832b474b1650e69"}
+PRODUCT = ("6f9c47046f1771a17878185667fc2b42ce09c15c", "89acb27359f149259d2ee3df50c6abc385be8d9f")
+SIMULATOR = ("973896b36a80c047bd3c44669c37824b53f008e0", "4c5b8ec46574e9ca0ba3a04e5034c84f536d65b6")
+EXTERNAL = {"bytes": 849029120, "sha256": "035bee14a4e327abd40c71009b0e178495184b9955fb6ea10e202239df8bf09f"}
 PRINCIPALS = {
     "sources/TenkaCloud.tar.gz": ("TenkaCloud", PRODUCT,
-        {"bytes": 32984042, "sha256": "aae41bec4ca87a14a6323aff4b58010d3696651a0ae6cfc0ce49290562353cb1"}),
+        {"bytes": 40865768, "sha256": "b650c4a708cc1a6a74b05d5845f803c9f7f1b6f1cb6d75708d6116585f8fe937"}),
     "sources/TenkaCloudSimulator.tar.gz": ("TenkaCloudSimulator", SIMULATOR,
-        {"bytes": 28373091, "sha256": "2a96b6b95fc1b573ec5e3253167c1ec1a78394f8664ee4dae8f9f4adcb504542"}),
+        {"bytes": 34854460, "sha256": "79d5261b2bda57d28b5d3123f6e7280889e5d7262a179348a2cc83c620a73806"}),
 }
-KNOWN_MEASURED = {"bytes": 90580636, "sha256": "242995e353a4ad739e74a9fe691c39671079d9b40b28b5290a1513acf8361a9b"}
 REMAINING = "sources/remaining-sources.tar.gz"
 INVENTORY = "SOURCE-INVENTORY.json"
 CLOSURE = "CLOSURE-REVIEW.json"
@@ -40,9 +40,9 @@ EVIDENCE_LIMIT = 64 * 1024
 ORIGINS = {"productCommit": PRODUCT[0], "productTree": PRODUCT[1],
            "simulatorCommit": SIMULATOR[0], "simulatorTree": SIMULATOR[1]}
 
-# CPython origin/artifacts are from Simulator #915 third_party/python.json
+# CPython origin/artifacts are from the pinned Simulator third_party/python.json
 # (blob 1347df04d4d88459d96f76f7b114b2b40521c850), also present at fallback 4e8a224.
-# The Go family is bound to the measured 101-input lock and exact native tuple.
+# The Go family is bound to the measured public-input lock and exact native tuple.
 CPYTHON_WASI_IDENTITY = {
     "family": "browser-cpython-wasi",
     "python": "3.12.16",
@@ -94,7 +94,7 @@ CPYTHON_RUNTIME_SHA = {
     "runtime/python.wasm.gz": "6e637be0e159d1430239aa86573c665bd142af43d571b238e6aa43496df5dd72",
     "runtime/PYTHON-NOTICES.txt": "82dad663657a24338a4d4a450d75bc9b0743d99e6e9acdb515a45926145acc14",
 }
-NCRUCES_PAYLOAD_SHA = "bc0ac6c58c205104f957ceea9ba5ac02bb7f8f21fa0ce5e9e1152eb31c91871a"
+NCRUCES_PAYLOAD_SHA = "77e4efb9d04a5ccc88ed0fa9d7746bbc94a6706d79289bf01d5f19afb6c624aa"
 NCRUCES_REQUIRED = ('go/modules/github.com/ncruces/go-sqlite3@v0.30.0.zip', 'go/sqlite/sqlite-autoconf-3510000.tar.gz', 'wasi/source/wasi-definitions-59cbe140.tar.gz', 'wasi/source/wasi-libc-3f7eb4c7.tar.gz')
 WASI_EVIDENCE = {
     "recovery-wasi": {
@@ -107,7 +107,7 @@ WASI_EVIDENCE = {
     },
 }
 
-# Distinct linked/generated-material questions raised by the verified 101-input
+# Distinct linked/generated-material questions raised by the verified public-input
 # manifest and the fixed Jammy release profile. Cite the actual related shipped
 # files and fixed source packs for each. Do not infer rights or closure from
 # counts or from package license names.
@@ -296,10 +296,10 @@ def non_linked(member):
 
 def known_sources():
     raw = read(KNOWN_ROOT / "remaining-public-inputs.lock.json.orig", candidate.REVIEW_LIMIT)
-    require(bridge.sha(raw) == KNOWN_LOCK, "Previously verified 101-source inventory changed")
+    require(bridge.sha(raw) == KNOWN_LOCK, "Previously verified public-source inventory changed")
     old = parse(raw)
     require(old["scope"] == KNOWN_SCOPE and old.get("releaseReady") is False and old["target"] == ORIGINS
-            and len(old["inputs"]) == 101, "Incorrect bounded public source evidence")
+            and len(old["inputs"]) == KNOWN_COUNT, "Incorrect bounded public source evidence")
     return {name: {k: row[k] for k in ("sha256", "bytes")} for name, row in old["inputs"].items()}
 
 
@@ -446,7 +446,7 @@ def verify_remaining(path, expected, plan, bom, known=None):
             keys(index, {"format", "scope", "target", "members"}, "remaining-source inventory")
             require(type(index["format"]) is int and index["format"] == 1 and index["target"] == ORIGINS
                     and index["scope"] == "independently-reviewed-public-remaining-sources",
-                    "Historical 101-input evidence cannot be used as a full reviewed source pack")
+                    "Historical public-input evidence cannot be used as a full reviewed source pack")
             rows = index["members"]
             require(type(rows) is dict and len(known) <= len(rows) <= 1024
                     and all(rows.get(key) == pin for key, pin in known.items()),

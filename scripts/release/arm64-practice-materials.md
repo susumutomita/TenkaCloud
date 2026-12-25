@@ -8,19 +8,19 @@
 
 | 素材 | 個別に確かめた出所と状態 |
 | --- | --- |
-| TenkaCloud の主ソース | [1991c369af9ebc89fb14da8643f819626fd07c50](https://github.com/susumutomita/TenkaCloud/tree/1991c369af9ebc89fb14da8643f819626fd07c50)、ツリー `685990091560177c24411081ac77c3ab62d1ec77`。固定の `git archive` と `gzip -n -6` で 32,984,042 B、SHA-256 `aae41bec4ca87a14a6323aff4b58010d3696651a0ae6cfc0ce49290562353cb1`。 |
-| Simulator の主ソース | [3db2a08c04175af48f28bb7baeb2adcd7fea255f](https://github.com/susumutomita/TenkaCloudSimulator/tree/3db2a08c04175af48f28bb7baeb2adcd7fea255f)、ツリー `36eca85acd6bb6237a8ff640a86ae93ba404b8ef`。同じ方法で 28,373,091 B、SHA-256 `2a96b6b95fc1b573ec5e3253167c1ec1a78394f8664ee4dae8f9f4adcb504542`。両方の固定値は [主ソースのジョブ](https://github.com/susumutomita/TenkaCloud/actions/runs/49998099197/job/154117516358)で計測しました。 |
-| 外部入力 556 件 | [Jammy の実行](https://github.com/susumutomita/TenkaCloud/actions/runs/49979936248/job/154058369208)で組み立てた `external-inputs.tar`。848,988,160 B、SHA-256 `930217fb9e4902196fe15de765afcc086873b91cbb6281301832b474b1650e69`。元の手順は [Debian ソース収集キット](https://github.com/susumutomita/TenkaCloud/tree/d8a6094d516d78b81c71dab8ea68ed96f34aef95/scripts/release/arm64-debian-source-verification)です。Debian の署名済み一覧と、正確な Unkernel・関連入力を照合します。過去のジョブは外部アーカイブを保管していません。 |
-| ランタイムとディスク | Jammy の同じ実行で固定した Debian ARM64 ディスクは 112,340,992 B、SHA-256 `1ad01b3ef9d310ad603b8d8e4165c8a798ab98c43b3c3b21e16ea886fffee16e`。7 ファイルのペイロード、SDK、コンソール、通知と、分割したディスクのすべてが必要です。[再計測](https://github.com/susumutomita/TenkaCloud/actions/runs/50007581204/job/154148781593)で保管した小さな記録だけでは作れません。 |
+| TenkaCloud の主ソース | [6f9c47046f1771a17878185667fc2b42ce09c15c](https://github.com/susumutomita/TenkaCloud/tree/6f9c47046f1771a17878185667fc2b42ce09c15c)、ツリー `89acb27359f149259d2ee3df50c6abc385be8d9f`。固定の `git archive` と `gzip -n -6` で 40,865,768 B、SHA-256 `b650c4a708cc1a6a74b05d5845f803c9f7f1b6f1cb6d75708d6116585f8fe937`。 |
+| Simulator の主ソース | [973896b36a80c047bd3c44669c37824b53f008e0](https://github.com/susumutomita/TenkaCloudSimulator/tree/973896b36a80c047bd3c44669c37824b53f008e0)、ツリー `4c5b8ec46574e9ca0ba3a04e5034c84f536d65b6`。同じ方法で 34,854,460 B、SHA-256 `79d5261b2bda57d28b5d3123f6e7280889e5d7262a179348a2cc83c620a73806`。両方の固定値は[主ソースと公開入力のジョブ](https://github.com/susumutomita/TenkaCloud/actions/runs/51693088669/job/159796048381)で確かめました。 |
+| 外部入力 556 件 | 同じ[実機の計測](https://github.com/susumutomita/TenkaCloud/actions/runs/51693088669/job/159796048849)で組み立てた `external-inputs.tar`。849,029,120 B、SHA-256 `035bee14a4e327abd40c71009b0e178495184b9955fb6ea10e202239df8bf09f`。手順は[レビュー済みの Debian ソース収集キット](https://github.com/susumutomita/TenkaCloud/tree/d8a6094d516d78b81c71dab8ea68ed96f34aef95/scripts/release/arm64-debian-source-verification)を、[`arm64-practice-qualification/`](./arm64-practice-qualification/README.md) で今の版に合わせたものです。Debian の署名済み一覧と、正確な Unkernel・関連入力を照合します。計測したアーカイブは保管していません。 |
+| ランタイムとディスク | 同じ計測で 2 回組み立てて一致した Debian ARM64 ディスクは 112,340,992 B、SHA-256 `1ad01b3ef9d310ad603b8d8e4165c8a798ab98c43b3c3b21e16ea886fffee16e`。7 ファイルのペイロード、SDK、コンソール、通知と、分割したディスクのすべてが必要です。計測が残すのはサイズと SHA-256 だけで、ファイルは保管していません。 |
 | ビルド手順とゲストの記録 | [既存の独立レビュー手順](./arm64-base-recipes/README.md)で、正確な候補の記録とともに生成した `build-recipes.tar.gz`、`guest-dpkg.tsv` と `README.md`。コンソールの通知を生成した元データと手順も含みます。過去の証拠をファイル名だけ変更したものは受け付けません。 |
-| 残りの対応ソース | [公開入力 101 件の検証](https://github.com/susumutomita/TenkaCloud/actions/runs/50011451939/job/154161847069)で確認したソースは、合計 97,373,076 B です。npm 公式レジストリ、Go の公式配布元とモジュールプロキシ、SQLite 公式配布元、Unicode Consortium・WASI・コンソール上流の固定 Git リビジョンを使いました。101 件は下限であり、対応ソースがすべて揃ったという確認ではありません。 |
+| 残りの対応ソース | [主ソースと公開入力のジョブ](https://github.com/susumutomita/TenkaCloud/actions/runs/51693088669/job/159796048381)で取得し直した公開入力 103 件は、合計 107,139,192 B です。npm 公式レジストリ、Go の公式配布元とモジュールプロキシ、SQLite 公式配布元、Unicode Consortium・WASI・コンソール上流の固定 Git リビジョンを使いました。103 件は下限であり、対応ソースがすべて揃ったという確認ではありません。 |
 | 検証用のブラウザーツール | 後続の [ブラウザー検証](./arm64-practice-bridge.md)が要求する、別途レビュー済みの npm lock。ツール名とバージョンだけでは受け付けません。最終 Chromium ツリーの承認と実走も別に行います。 |
 
-101 件の元の一覧は `arm64-practice-materials-inputs/remaining-public-inputs.lock.json.orig` です。Git の blob は `a45636e632a619440f82e3d5a4074c66df1ae473`、SHA-256 は `e51edf85dbff1c127c096cb45d593a668b5d5ef78fcadc5da1d095e98f1ad267` です。拡張子 `.orig` は元のバイトを整形で変更しないためです。過去の計測結果は 90,580,636 B、SHA-256 `242995e353a4ad739e74a9fe691c39671079d9b40b28b5290a1513acf8361a9b` の証拠用アーカイブで、配布ファイルではありません。
+103 件の一覧は `arm64-practice-materials-inputs/remaining-public-inputs.lock.json.orig` です。Git の blob は `103a12875182fcaab897e27a57881ff44398364d`、SHA-256 は `8fffda8c0fb796c91c9e87b784eed7c20d8784d4e9328e65addcc5c285df3db8` です。拡張子 `.orig` は元のバイトを整形で変更しないためです。
 
-`remaining-sources.tar.gz` の先頭には `SOURCE-INVENTORY.json`、次に独立レビュー済みの `CLOSURE-REVIEW.json` を置きます。一覧には `format: 1`、`scope: independently-reviewed-public-remaining-sources`、対象の `target`（プロダクトと Simulator のコミット・ツリー）と、相対パスごとの `members`（`bytes` と `sha256`）が必要です。そのあとに、一覧どおりのファイルをソート順の USTAR で収めます。既知の 101 件は同じ名前、同じバイト数、同じ SHA-256 で含めます。以前の証拠用アーカイブは、名前を変えたり、取得し直したりしただけでは使えません。このリポジトリは新しい一覧や承認を自動生成しません。
+`remaining-sources.tar.gz` の先頭には `SOURCE-INVENTORY.json`、次に独立レビュー済みの `CLOSURE-REVIEW.json` を置きます。一覧には `format: 1`、`scope: independently-reviewed-public-remaining-sources`、対象の `target`（プロダクトと Simulator のコミット・ツリー）と、相対パスごとの `members`（`bytes` と `sha256`）が必要です。そのあとに、一覧どおりのファイルをソート順の USTAR で収めます。既知の 103 件は同じ名前、同じバイト数、同じ SHA-256 で含めます。以前の証拠用アーカイブは、名前を変えたり、取得し直したりしただけでは使えません。このリポジトリは新しい一覧や承認を自動生成しません。
 
-対応ソースの確認では、今ある 101 件に加え、以下の項目を確認します。
+対応ソースの確認では、今ある 103 件に加え、以下の項目を確認します。
 
 - Unkernel SDK のコンパイラとリンカの出所、配布する WebAssembly のソース。
 - コンソールの編集可能な元データ、生成物、派生データの通知。
@@ -28,7 +28,7 @@
 - Go と SQLite のリンク済み依存関係、実際のネイティブバイナリと WebAssembly の再現手順。
 - Debian ゲストに入ったバイナリと署名済みソースの対応、同梱する通知。
 
-`CLOSURE-REVIEW.json` は `format: 1`、`scope: independent-arm64-profile-source-closure`、対象の `profile` と `target`、`baseRecipeReviewSha256`、上記の項目に対応する `slots` を持ちます。各項目には、実際に配布するファイルの `runtimeSubjects`、既存ソースアーカイブの `existingPacks`、追加ソースの `remainingMembers` と、`closure-evidence/` 以下に保管する `evidence` を記録します。出所や配布条件を確認したレビュー担当者が、項目ごとの `findings` に、判断と根拠、確認したソースの参照先を記載します。101 件に追加するファイルは、少なくとも 1 つの項目に紐づけます。コードは独立レビューの固定値、対象ファイルのバイト、ソースの参照、判断の記録を照合します。コード自体が配布条件を判断するわけではありません。
+`CLOSURE-REVIEW.json` は `format: 1`、`scope: independent-arm64-profile-source-closure`、対象の `profile` と `target`、`baseRecipeReviewSha256`、上記の項目に対応する `slots` を持ちます。各項目には、実際に配布するファイルの `runtimeSubjects`、既存ソースアーカイブの `existingPacks`、追加ソースの `remainingMembers` と、`closure-evidence/` 以下に保管する `evidence` を記録します。出所や配布条件を確認したレビュー担当者が、項目ごとの `findings` に、判断と根拠、確認したソースの参照先を記載します。103 件に追加するファイルは、少なくとも 1 つの項目に紐づけます。コードは独立レビューの固定値、対象ファイルのバイト、ソースの参照、判断の記録を照合します。コード自体が配布条件を判断するわけではありません。
 
 復旧用の Python と、Simulator が使う Go の SQLite は別の入力です。Python は CPython 3.12.16、SQLite 3.54.1、WASI SDK 34.0 を使います。Go 側は `github.com/ncruces/go-sqlite3@v0.30.0`、SQLite 3.51.0、WASI SDK 27.0 を使います。両方が WASI を使っていても、互いの libc や SDK の出所にはできません。
 
@@ -55,7 +55,7 @@
 
 ## 現在、実行できない理由
 
-正確な Jammy ランタイムとディスク、対応ソース一式、クリーンな梱包元に紐づくビルド手順の、同一候補の全ファイルが未保管です。101 件だけでは、Unkernel の変更済みリンカの材料や、WASI とコンソールの生成物に対応するソース、各素材の再配布条件も確定しません。review、完全な追加ソースの一覧、ブラウザーのツール lock、公開可能な生データの artifact がそろう前に、このジョブは動かせません。
+正確な Jammy ランタイムとディスク、対応ソース一式、クリーンな梱包元に紐づくビルド手順の、同一候補の全ファイルが未保管です。103 件だけでは、Unkernel の変更済みリンカの材料や、WASI とコンソールの生成物に対応するソース、各素材の再配布条件も確定しません。review、完全な追加ソースの一覧、ブラウザーのツール lock、公開可能な生データの artifact がそろう前に、このジョブは動かせません。
 
 ## 任意のローカル確認
 

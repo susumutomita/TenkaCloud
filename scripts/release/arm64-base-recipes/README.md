@@ -6,6 +6,8 @@
 
 ## 確認済みの過去のビルド
 
+次に組み立てる候補は、TenkaCloud `6f9c47046f1771a17878185667fc2b42ce09c15c` と TenkaCloudSimulator `973896b36a80c047bd3c44669c37824b53f008e0` です。以下は、手順の根拠として保管する以前のビルドの記録で、次の候補の検証には使いません。
+
 - TenkaCloud はコミット `1991c369af9ebc89fb14da8643f819626fd07c50`、ツリー `685990091560177c24411081ac77c3ab62d1ec77`。
 - TenkaCloudSimulator #915 はコミット `3db2a08c04175af48f28bb7baeb2adcd7fea255f`、ツリー `36eca85acd6bb6237a8ff640a86ae93ba404b8ef`。
 - [Ubuntu 22.04 ARM64 の検証](https://github.com/susumutomita/TenkaCloud/actions/runs/49979936248/job/154058369208)では同一ディスクの 2 ビルド、ブラウザー上の防御手順、同じディスクでの署名付き Debian 入力の計測が通った。ワークフローの原文と、そのログの関係する行を保管する。検証済みのディスクは 112,340,992 B、SHA-256 は `1ad01b3ef9d310ad603b8d8e4165c8a798ab98c43b3c3b21e16ea886fffee16e`。外部入力の計測は 556 点、848,988,160 B、SHA-256 `930217fb9e4902196fe15de765afcc086873b91cbb6281301832b474b1650e69`である。この実行は成果物を保存していない。ログの数値は成果物本体ではない。
