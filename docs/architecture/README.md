@@ -91,6 +91,4 @@ The Mermaid sources below describe the current boundaries:
 - [State-preserving local lifecycle](diagrams/local-play-sequence.mmd)
 
 Mermaid sources can be rendered with `diagrams/render.sh` when its documented
-Mermaid CLI is available. The slides of the JAWS talk have a Draw.io drawing of their
-own in the landing page, which `diagrams/export-jaws-slide.py` reads. It shows the earlier
-structure of that time.
+Mermaid CLI is available.

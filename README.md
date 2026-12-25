@@ -53,11 +53,11 @@ Reading a postmortem is not the same as fixing the thing. TenkaCloud lets a team
 
 ## The whole product in 61 seconds
 
-<a href="./landing/videos/lp/tenkacloud-60s.mp4">
+<a href="https://tenkacloud.com/videos/lp/tenkacloud-60s.mp4">
   <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="TenkaCloud: solve and score in the participant portal, host an event from one PC, then solve the same problem on the local Simulator" width="720">
 </a>
 
-Music, no narration, Japanese headlines. Every screen is a real capture from a local run ([how it was recorded](./docs/assets/lp-60s/README.md)). Earlier 30-second silent overview: [16:9](./landing/videos/lp/tenkacloud-30s.mp4) · [9:16](./landing/videos/lp/tenkacloud-30s-vertical.mp4).
+Music, no narration, Japanese headlines. Every screen is a real capture from a local run.
 
 > TenkaCloud is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Amazon Web Services, Inc. AWS and related marks are trademarks of Amazon.com, Inc. or its affiliates.
 
@@ -252,7 +252,7 @@ In a checkout, `make pack-init`, `make pack-validate` and `make pack-test` with 
 | Host in the cloud, or remove it | [Deployment guide](./DEPLOYMENT_GUIDE.md) |
 | Try the experimental organizer Terraform CLI | [Terraform exercises (Japanese; not connected to hosting or scoring)](./docs/terraform-exercises.md) |
 | Prepare competitor accounts | [Account onboarding](./infrastructure/templates/README.md) |
-| Ask an LLM to help | [LLM entry point](./landing/llms.txt) · [Task guide and code map](./landing/llms-full.txt) |
+| Ask an LLM to help | [LLM entry point](https://tenkacloud.com/llms.txt) · [Task guide and code map](https://tenkacloud.com/llms-full.txt) |
 | Understand the architecture | [Architecture guide](./docs/architecture/README.md) |
 | Ask for help | [GitHub Discussions](https://github.com/susumutomita/TenkaCloud/discussions) (public) |
 

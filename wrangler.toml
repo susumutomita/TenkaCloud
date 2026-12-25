@@ -1,20 +1,6 @@
-# Cloudflare Pages build configuration.
-#
-# The published site is the static `landing/` directory. The `build:pages`
-# script (see package.json) builds the participant-portal demo and stages it
-# under `landing/portal-demo/` so the landing page can embed a live mock.
-#
-# `name` is the Cloudflare Pages project name. Cloudflare's Pages config
-# validation requires it at the top level and it cannot be supplied via an
-# environment variable, so a fork or other deployment replaces this single
-# line with its own project name.
-#
-# `pages_build_output_dir` is the repo-relative publish directory — identical
-# for every environment — and its presence unlocks the dashboard's
-# "build output directory" field.
-#
-# Only the optional ARM64 disk route invokes Pages Functions. All existing
-# pages, 32-bit practice and immutable disk pieces remain static.
-name = "tenkacloud-www"
+# Cloudflare Pages settings with which the web build of Keep It Cold is tried locally: the pages
+# in `landing/keep-it-cold`, and the function that reads the disk of its 64-bit edition. The web
+# site is another repository with settings of its own.
+name = "keep-it-cold"
 pages_build_output_dir = "landing"
 compatibility_date = "2026-12-16"

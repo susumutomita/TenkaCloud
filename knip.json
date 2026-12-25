@@ -9,7 +9,6 @@
     "apps/developer-portal/src/app/**/page.ja.mdx",
     ".claude/**",
     "problems/**",
-    "landing/**",
     "references/**"
   ],
   "ignoreExportsUsedInFile": true,
@@ -32,10 +31,7 @@
     ".": {
       "entry": [
         "scripts/*.ts",
-        "scripts/landing/generate-landing-docs.ts",
-        "scripts/landing/generate-landing-locales.ts",
         "scripts/landing/stamp-asset-versions.ts",
-        "scripts/landing/onboarding-videos/render-*.ts",
         "scripts/ops/*.ts",
         "scripts/quality/*.ts",
         "scripts/security/*.ts",

@@ -23,7 +23,7 @@ rustup installs the Rust version that `rust/rust-toolchain.toml` pins when a com
 
 Read [AGENTS.md](./AGENTS.md) for platform boundaries. Use the
 [developer manual](./apps/developer-portal/src/app/developers/docs/manual/developer/page.mdx)
-for code ownership, or the [LLM task guide](./landing/llms-full.txt) to locate code
+for code ownership, or the [LLM task guide](https://tenkacloud.com/llms-full.txt) to locate code
 by symptom. No change needs a cloud account to be developed and tested.
 
 The host is the Rust workspace in [`rust/`](./rust/README.md); its browser interfaces are the

@@ -26,4 +26,3 @@ for path in Path('apps/developer-portal/public/docs/assets/architecture').glob('
         tag += f' height="{height}"'
     path.write_text(tag + text[end:])
 PY
-bun run scripts/landing/generate-landing-docs.ts

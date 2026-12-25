@@ -13,27 +13,16 @@ import {
   readArm64PagesRelease,
   stageArm64PagesRelease,
 } from "./stage-arm64-pages-release.mjs";
-import { writeExercisePages } from "./stop-the-leak-pages.mjs";
 
 /**
- * landing の HTML が参照する `./styles/main.css?v=…` / `./app.js?v=…` の
- * キャッシュバスターを、参照先ファイルの内容ハッシュへ書き換える。
- *
- * 背景: 以前は日付の手動バスター (`?v=20260625-2`) で、CSS を変えても bump を
- * 忘れると CDN/ブラウザが古いアセットを返し続け、「HTML は新しいのに新クラスの
- * スタイルが無い」壊れ方をする (#2711 の hero カードで実際に発生)。内容ハッシュ
- * なら変更すれば必ず URL が変わり、変わらなければ同じ URL でキャッシュが効く。
- *
- * 実行タイミング: `bun run generate:landing-locales` 系と同じく手元で実行して
- * commit する (landing-seo.test.ts がハッシュ一致を機械検証する)。さらに
- * `build:pages` (Cloudflare Pages のビルド) でも最後に走るので、deploy 時にも
- * 必ず正しいハッシュが刻まれる。
+ * Puts the Keep It Cold exercise into `landing/keep-it-cold`, as the web site serves it. The site
+ * itself is another repository, which takes this directory through `bun run build:site`.
  */
 
 const root = join(import.meta.dir, "../..");
 const landing = join(root, "landing");
 
-export function assetVersion(content: string | Buffer): string {
+function assetVersion(content: string | Buffer): string {
   // Cache-buster fingerprint, not a security control: the digest only has to change when
   // the asset's bytes change, and it ends up in a `?v=` query string. Collision
   // resistance buys nothing here.
@@ -41,82 +30,9 @@ export function assetVersion(content: string | Buffer): string {
   return createHash("sha1").update(content).digest("hex").slice(0, 10);
 }
 
-/**
- * ハッシュを刻む対象。 HTML から `./<path>?v=…` で参照されるものを列挙する。
- * 新しいアセットを HTML に足したらここにも足す (= 足し忘れるとキャッシュ
- * バスターが効かず、 古い JS/CSS が配信され続ける)。
- */
-export const STAMPED_ASSETS = [
-  "styles/main.css",
-  "app.js",
-  "install-app.js",
-  "styles/incident.css",
-  "styles/platform.css",
-  "incident-story.js",
-  "platform-page.js",
-  "platform-motion.js",
-  "entry-scenes.js",
-] as const;
+const WEB_REFERENCE = /(["'])(\.\/[^"'?\s]+\.(?:js|css))(?:\?v=[a-f0-9]{10})?\1/g;
 
-export type AssetVersions = Record<string, string>;
-
-/**
- * 差し替えても URL が変わらない動画。 本番ドメインの Cloudflare キャッシュは地域ごとに
- * 古い版を返し続けることがある (2026-11 の 60 秒動画の差し替えで、 新しいブラウザでも
- * 旧版が再生された)。 参照に内容ハッシュを `?v=` で刻み、 差し替えたら URL も変える。
- * パスは landing/ からの相対。
- */
-export const STAMPED_MEDIA = [
-  "videos/lp/tenkacloud-60s.mp4",
-  "videos/lp/stop-the-leak.ja.mp4",
-  "videos/lp/stop-the-leak.en.mp4",
-  "assets/lp-motion/participant.mp4",
-  "assets/lp-motion/organizer.mp4",
-  "assets/lp-motion/game.mp4",
-  "assets/lp-motion/simulator.mp4",
-] as const;
-
-/** STAMPED_MEDIA を参照する HTML (landing/ からの相対)。 参照を足したらここにも足す。 */
-export const MEDIA_PAGES = [
-  "index.html",
-  "index.en.html",
-  "ss-bootcamp4-2026-11/index.html",
-] as const;
-
-/**
- * `"/videos/…"`、 `"../videos/…"` のように引用符で囲まれた参照に、 現在の内容ハッシュを
- * 刻む。 古い `?v=` は置き換え、 まだ無ければ足す。
- */
-export function stampMedia(html: string, versions: AssetVersions): string {
-  return Object.entries(versions).reduce((stamped, [asset, version]) => {
-    const escaped = asset.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const reference = new RegExp(`(["'])((?:\\.\\./)*/?${escaped})(?:\\?v=[a-f0-9]{10})?\\1`, "g");
-    return stamped.replaceAll(reference, `$1$2?v=${version}$1`);
-  }, html);
-}
-
-export function currentMediaVersions(): AssetVersions {
-  return Object.fromEntries(
-    STAMPED_MEDIA.map((asset) => [asset, assetVersion(readFileSync(join(landing, asset)))]),
-  );
-}
-
-export function stampHtml(html: string, versions: AssetVersions): string {
-  return Object.entries(versions).reduce((stamped, [asset, version]) => {
-    const escaped = asset.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return stamped.replaceAll(new RegExp(`(\\./${escaped})\\?v=[^"]*`, "g"), `$1?v=${version}`);
-  }, html);
-}
-
-export function currentVersions(): AssetVersions {
-  return Object.fromEntries(
-    STAMPED_ASSETS.map((asset) => [asset, assetVersion(readFileSync(join(landing, asset)))]),
-  );
-}
-
-const GAME_REFERENCE = /(["'])(\.\/[^"'?\s]+\.(?:js|css))(?:\?v=[a-f0-9]{10})?\1/g;
-
-export function cloudMasterVersion(files: Record<string, string>): string {
+function webVersion(files: Record<string, string>): string {
   return assetVersion(
     Object.keys(files)
       .sort((a, b) => a.localeCompare(b, "en"))
@@ -128,19 +44,19 @@ export function cloudMasterVersion(files: Record<string, string>): string {
   );
 }
 
-export function stampCloudMasterFile(
+function stampWebFile(
   source: string,
   name: string,
   files: Record<string, string>,
   version: string,
 ): string {
-  return source.replace(GAME_REFERENCE, (match, quote: string, path: string) => {
+  return source.replace(WEB_REFERENCE, (match, quote: string, path: string) => {
     const target = posix.join(posix.dirname(name), path);
     return Object.hasOwn(files, target) ? `${quote}${path}?v=${version}${quote}` : match;
   });
 }
 
-export function cloudMasterFiles(directory: string): Record<string, string> {
+function webFiles(directory: string): Record<string, string> {
   const files: Record<string, string> = {};
   function visit(relative = "") {
     for (const entry of readdirSync(join(directory, relative), { withFileTypes: true })) {
@@ -152,16 +68,6 @@ export function cloudMasterFiles(directory: string): Record<string, string> {
   }
   visit();
   return files;
-}
-
-function stampCloudMaster(directory: string) {
-  const files = cloudMasterFiles(directory);
-  const version = cloudMasterVersion(files);
-  const targets = { ...files, "index.html": readFileSync(join(directory, "index.html"), "utf8") };
-  for (const [name, before] of Object.entries(targets)) {
-    const after = stampCloudMasterFile(before, name, files, version);
-    if (after !== before) writeFileSync(join(directory, name), after);
-  }
 }
 
 // Build the same browser-only game from its canonical source; do not ship tests or fixtures.
@@ -185,11 +91,11 @@ function stageVerifiedKeepItCold(
     (arm64 ? 'export const practiceEntry = "arm64-practice.mjs";\n' : "");
   const source = join(root, "examples/keep-it-cold/web");
   const files = {
-    ...cloudMasterFiles(source),
+    ...webFiles(source),
     "brand.css": readFileSync(join(root, "packages/web-kit/src/brand/brand.css"), "utf8"),
     "practice-config.js": practiceConfig,
   };
-  const version = cloudMasterVersion(files);
+  const version = webVersion(files);
   const targets = {
     ...files,
     "index.html": readFileSync(join(source, "index.html"), "utf8"),
@@ -199,7 +105,7 @@ function stageVerifiedKeepItCold(
   for (const [name, content] of Object.entries(targets)) {
     const path = join(destination, name);
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, stampCloudMasterFile(content, name, files, version));
+    writeFileSync(path, stampWebFile(content, name, files, version));
   }
   const practiceTarget = join(destination, "practice");
   rmSync(practiceTarget, { recursive: true, force: true });
@@ -318,45 +224,4 @@ function stampKeepItColdPages() {
   if (nextHeaders !== undefined) writeFileSync(headersPath, nextHeaders);
 }
 
-function main() {
-  // Version the entire module graph, not just its entry: cached dependencies can otherwise
-  // mix incompatible releases. Normalize generated versions before hashing to stay idempotent.
-  stampCloudMaster(join(landing, "cloud-master"));
-  stampCloudMaster(join(landing, "mail-detective"));
-  stampCloudMaster(join(landing, "work-dm"));
-  stampCloudMaster(join(landing, "stop-the-leak"));
-  writeExercisePages();
-  stampCloudMaster(join(landing, "trace-lab"));
-  stampKeepItColdPages();
-  const mediaVersions = currentMediaVersions();
-  for (const name of MEDIA_PAGES) {
-    const path = join(landing, name);
-    const before = readFileSync(path, "utf8");
-    const after = stampMedia(before, mediaVersions);
-    if (after !== before) {
-      writeFileSync(path, after);
-      console.log(`stamped ${name} (${JSON.stringify(mediaVersions)})`);
-    }
-  }
-  const versions = {
-    ...currentVersions(),
-    ...Object.fromEntries(
-      ["styles/pricing.css", "pricing-page.js"].map((name) => [
-        name,
-        assetVersion(readFileSync(join(landing, name))),
-      ]),
-    ),
-  };
-  const targets = readdirSync(landing).filter((name) => name.endsWith(".html"));
-  for (const name of targets) {
-    const path = join(landing, name);
-    const before = readFileSync(path, "utf8");
-    const after = stampHtml(before, versions);
-    if (after !== before) {
-      writeFileSync(path, after);
-      console.log(`stamped ${name} (${JSON.stringify(versions)})`);
-    }
-  }
-}
-
-if (import.meta.main) main();
+if (import.meta.main) stampKeepItColdPages();

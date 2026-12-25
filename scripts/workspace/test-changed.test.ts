@@ -87,11 +87,11 @@ describe("planChangedTests routing", () => {
     });
   });
 
-  it("routes documents, workflows and generated sites to the script suite that reads them", () => {
+  it("routes documents and workflows to the script suite that reads them", () => {
     for (const path of [
       "README.md",
       "docs/architecture/README.md",
-      "landing/index.html",
+      "landing/_routes.json",
       "release/host-candidate.json",
       ".github/workflows/ci.yml",
       ".vscode/tasks.json",

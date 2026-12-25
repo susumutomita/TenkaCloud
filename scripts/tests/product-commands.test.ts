@@ -117,8 +117,6 @@ test("fast script checks preserve every root group while required CI retains all
     "./scripts/security/*.test.ts",
   ]);
   expect(fast).toContain("bun run release:check");
-  expect(fast).toContain("generate-landing-locales.ts --check");
-  expect(fast).toContain("generate-landing-docs.ts --check");
   expect(fast).not.toContain("test:host");
   expect(fast).not.toContain("test:authoring");
   expect(pkg.scripts["test:host"]).toBe("bun test ./scripts/host-build/*.test.ts");

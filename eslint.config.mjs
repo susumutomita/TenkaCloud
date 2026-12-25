@@ -41,6 +41,7 @@ export default [
       // time. It reports nothing today, but linting a file only one side of the gate has means
       // any future violation in it would enter the ceiling and CI could never reproduce it.
       "**/next-env.d.ts",
+      // Where the web build of Keep It Cold goes (git-ignored).
       "landing/**",
       "problems/**",
       // Local-only state (`.gitignore:174`): local-play sessions and the local-host UI bundles
