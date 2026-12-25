@@ -71,7 +71,7 @@
 | CAT-03 | 開催中にカタログが変わっても旧版で続ける | `a_branch_is_resolved_again_and_older_editions_stay_available`、`a_restarted_host_keeps_scores_sessions_and_runtimes` | 維持 | 未 |
 | CAT-04 | 正答や運営項目を公開しない | `a_catalog_keeps_no_answer_and_accepts_only_fixed_judgements`、`an_organization_cannot_be_reached_through_another_one` | 維持。共有サービスのカタログは全組織で 1 つ | 未 |
 | CAT-05 | 実行できない問題は理由を示す | `a_battle_is_offered_only_with_a_configured_runtime`、`a_problem_without_a_pinned_catalog_gets_no_internet` | 維持 | 未 |
-| なし | 作問用の採点の試験 `tenkacloud-pack-test` | `a_flag_needs_its_output`、`an_address_answers_as_the_test_says`、`a_composite_problem_is_asked_at_its_own_targets`、`a_test_passes_only_if_everything_is_as_expected`、`nothing_to_judge_is_no_success`、`an_author_tests_the_scoring_of_a_problem_of_their_own` | 維持。コマンドは `tenkacloud pack test` | 未 |
+| なし | 作問用の採点の試験 `tenkacloud-pack-test` | `a_flag_needs_its_output`、`an_address_answers_as_the_test_says`、`a_composite_problem_is_asked_at_its_own_targets`、`a_test_passes_only_if_everything_is_as_expected`、`nothing_to_judge_is_no_success`、`an_author_tests_the_scoring_of_a_problem_of_their_own` | 同等の代替。コマンドは `tenkacloud pack test`。違いは「開発用のコマンド」 | 未 |
 | なし | チュートリアルの最後の確認 | `the_tutorial_ends_with_a_problem_of_ones_own` | 維持。コマンドは `tenkacloud pack verify-tutorial` | 未 |
 | なし | 問題のテンプレートの試し配置と削除 | `an_author_deploys_updates_and_removes_a_problem`、`a_failed_creation_is_explained_and_made_again`、`a_stack_that_no_trial_made_stays_as_it_is`、`a_deletion_waits_for_nothing_that_is_under_way`、`a_problem_is_given_what_an_event_gives_it` | 同等の代替。違いは「開発用のコマンド」。実 AWS では未確認 | 未 |
 | なし | 作問用の `pack init` と `pack validate` | `an_author_creates_a_pack_and_finds_what_they_broke`、`a_manifest_is_told_everything_that_is_wrong_with_it`、`a_problem_is_told_everything_that_is_wrong_with_it` | 維持。旧実装と 22 個の正しいパックと壊れたパックで比べ、同じ場所を指摘した | 未 |
@@ -414,10 +414,19 @@ make tenkacloud-acceptance ARGS="--load 1800"
 | --- | --- | --- |
 | `bun run pack` の `install`、`list`、`inspect`、`remove`、`activate`、`deactivate` | 保存先は旧 AWS 開催の配布物に入るだけで、大会の問題一覧には出ない | `tenkacloud start --catalog <directory>` か `catalog-sources.json` |
 | `tenkacloud-pack-report` | 公開していないパッケージのコマンドで、`pack validate` と同じ検証をしていた | `tenkacloud pack validate --json`。パックの ID、版、ファイルの指紋も出る |
-| `tenkacloud-pack-test` | 同上 | `tenkacloud pack test`。試験の書き方と採点の結果は同じ |
+| `tenkacloud-pack-test` | 同上 | `tenkacloud pack test`。試験の書き方は同じ。採点の違いは下記 |
 | `bun run onboarding:verify-custom-challenge` | 確認する条件を変えずに Rust へ移した | `tenkacloud pack verify-tutorial`。例の問題は `tenkacloud pack example` が作る |
 | `scripts/deploy-battles.sh`、`destroy-battles.sh`(`make deploy-battles`、`make destroy-battles`) | 大会を作らずに問題のテンプレートを試す処理を Rust へ移した。違いは下記 | `tenkacloud pack deploy`、`tenkacloud pack destroy`。`make` の名前は同じ |
 | `bun run tenkacloud turso-live` | 旧 AWS 開催が使う Turso の設定 | `tenkacloud cloud deploy` |
+
+`tenkacloud pack test` の採点は、次の 2 つの場合だけ変更前と違います。
+
+| 場合 | 変更前 | `tenkacloud pack test` |
+| --- | --- | --- |
+| `phased-polling` の採点 | URL のパス `metaPath` を出力の名前とみなし、その出力があれば成功 | 有効かどうかだけを確かめる。得点は参加者の操作で決まるため |
+| 確かめる URL の出力が空 | 失敗(`failure`) | 採点できない(`not-runnable`) |
+
+`phased-polling` の試験に `expected.score` があると通らなくなります。その行を消してください。
 
 `tenkacloud pack deploy` と `destroy` は、スタックの名前、渡す値の種類、失敗したスタックの作り直し、続きの問題を止めないことを変えていません。
 次の点が違います。
