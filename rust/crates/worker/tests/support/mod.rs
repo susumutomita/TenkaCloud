@@ -88,7 +88,9 @@ impl HostPlugin for Counting {
     ) -> Result<std::result::Result<Value, String>> {
         let mut state = state.clone();
         let moves = state["moves"].as_array_mut().expect("moves");
-        moves.push(json!([team_id, operation["n"]]));
+        let bulk = operation["bulk"].as_u64().unwrap_or(0);
+        let bulk = "x".repeat(usize::try_from(bulk).expect("a length"));
+        moves.push(json!([team_id, operation["n"], bulk]));
         Ok(Ok(state))
     }
     fn project_for_team(&self, state: &Value, _team_id: &str) -> Result<Value> {

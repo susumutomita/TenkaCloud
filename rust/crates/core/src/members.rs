@@ -21,6 +21,8 @@ const SESSIONS: i64 = 8;
 /// all rows of an organization, so the history neither grows without end nor has a row for each.
 const RECORDED: usize = 100;
 const RECORDS: i64 = 100;
+/// The table of the history. Its rows only grow until the oldest are dropped.
+pub const HISTORY: &str = "host_audit";
 
 /// Computed from what the organization's provider calls a person. It says nothing outside this
 /// organization, and nothing to whoever reads it.
@@ -262,6 +264,10 @@ impl HostStore {
             "DELETE FROM host_member_sessions WHERE member_id=?",
             params![id.to_string()],
         )
+    }
+
+    pub(crate) fn end_all_member_sessions(&self) -> Result<()> {
+        self.run("DELETE FROM host_member_sessions", &[])
     }
 
     pub(crate) fn organizing_member(

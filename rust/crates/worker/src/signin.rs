@@ -15,7 +15,7 @@ use tenkacloud_core::{bail, js};
 use tenkacloud_oidc::{Attempt, Provider};
 use url::Url;
 
-use crate::service::{Reply, Service, json, redirect, unknown_is_invalid};
+use crate::service::{Reply, Service, json, redirect, unknown_organization};
 
 /// Where a provider sends browsers back to. Each application registers its own.
 pub const CALLBACK: &str = "/auth/callback";
@@ -235,9 +235,16 @@ impl Service {
         if is_member_session(&session) {
             let name = claimed_tenant(&session);
             let name = name.ok_or_else(|| refuse(401, "Invalid credential."))?;
-            let organization = self.organization(&name).await?;
-            let left = organization.run(async |host| host.leave(&session));
-            left.await.map_err(unknown_is_invalid)?;
+            let left = async {
+                let organization = self.organization(&name).await?;
+                organization.run(async |host| host.leave(&session)).await
+            };
+            match left.await {
+                // Nothing is left to end, and whether there is such an organization is not for
+                // strangers to know.
+                Err(error) if unknown_organization(&error) => {}
+                left => left?,
+            }
         }
         let mut reply = json(200, &json!({ "revoked": true }));
         let over = cookie(SESSION_COOKIE, "", 0, "Strict")?;

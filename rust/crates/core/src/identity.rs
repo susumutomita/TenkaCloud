@@ -159,14 +159,19 @@ impl HostingDomain {
         Sealer::new(&self.settings.master_key, SECRET)
     }
 
-    pub fn identity(&self) -> Result<Option<Identity>> {
+    /// What is known of the provider without the key of the service.
+    fn stored_identity(&self) -> Result<Option<Stored>> {
         if !self.shared() {
             return Ok(None);
         }
-        let Some(stored) = self.store.setting(SETTING)? else {
+        let stored = self.store.setting(SETTING)?;
+        Ok(stored.as_deref().map(serde_json::from_str).transpose()?)
+    }
+
+    pub fn identity(&self) -> Result<Option<Identity>> {
+        let Some(stored) = self.stored_identity()? else {
             return Ok(None);
         };
-        let stored: Stored = serde_json::from_str(&stored)?;
         let open = |sealed: String| {
             let opened = self.identity_sealer()?.open(&sealed);
             let opened = opened.and_then(|secret| String::from_utf8(secret).ok());
@@ -204,11 +209,12 @@ impl HostingDomain {
 
     /// Whether the console key and its sessions open nothing.
     pub(crate) fn organizers_need_identity(&self) -> Result<bool> {
-        Ok(self.settings.identity_required || self.identity()?.is_some_and(|it| it.in_force))
+        let identity = self.stored_identity()?;
+        Ok(self.settings.identity_required || identity.is_some_and(|it| it.in_force))
     }
     /// Whether a team's shared key alone opens nothing.
     pub(crate) fn participants_need_identity(&self) -> Result<bool> {
-        let identity = self.identity()?;
+        let identity = self.stored_identity()?;
         Ok(self.settings.identity_required
             || identity.is_some_and(|identity| identity.in_force && identity.participants))
     }
@@ -243,12 +249,33 @@ impl HostingDomain {
     pub fn register_identity(&self, identity: &Identity) -> Result<()> {
         self.checked_identity(identity)?;
         self.store.transaction(|| {
+            let until = self.turn_away(&identity.issuer)?;
             self.store_identity(&Identity {
                 in_force: true,
                 ..identity.clone()
             })?;
-            self.audit("operator", "identity.registered", &identity.issuer, None)
+            self.audit("operator", "identity.registered", &identity.issuer, until)
         })
+    }
+
+    /// Shows out everybody whom another provider than `issuer` vouched for. Says until when a
+    /// cloud still lets one of them in.
+    fn turn_away(&self, issuer: &str) -> Result<Option<i64>> {
+        let known = self.stored_identity()?;
+        if known.is_none_or(|known| known.issuer == issuer) {
+            return Ok(None);
+        }
+        let now = self.now();
+        let mut until = None;
+        for mut member in self.store.members()? {
+            until = until.max(member.cloud_access_until.filter(|until| *until > now));
+            if member.revoked_at.is_none() {
+                member.revoked_at = Some(now);
+                self.store.put_member(&member)?;
+            }
+        }
+        self.store.end_all_member_sessions()?;
+        Ok(until)
     }
 
     /// An invitation for the first owner, or for another one where none is left.
@@ -609,12 +636,13 @@ impl HostingDomain {
             in_force,
         };
         self.checked_identity(&identity)?;
+        let until = self.turn_away(&identity.issuer)?;
         self.store_identity(&identity)?;
         self.audit(
             &actor(principal),
             "identity.changed",
             &identity.issuer,
-            None,
+            until,
         )?;
         self.identity_view()
     }

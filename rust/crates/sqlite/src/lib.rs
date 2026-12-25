@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::types::{Assign, ValueRef};
 use rusqlite::{Connection, OpenFlags};
 use tenkacloud_core::db::{Row, SqlDatabase, SqlValue};
@@ -69,6 +70,14 @@ impl LocalDatabase {
         let hook = move |_, _: &str, table: &str, rowid| seen.add(table, rowid);
         let hooked = connection.update_hook(Some(hook));
         hooked.map_err(|error| fault(&error))?;
+        // A table that is emptied at once tells the hook nothing. This answer does not forbid to
+        // delete: SQLite then deletes row by row. No table can be dropped any more.
+        let singly = |asked: AuthContext<'_>| match asked.action {
+            AuthAction::Delete { .. } => Authorization::Ignore,
+            _ => Authorization::Allow,
+        };
+        let singled = connection.authorizer(Some(singly));
+        singled.map_err(|error| fault(&error))?;
         Ok(touched)
     }
     fn adopt(connection: rusqlite::Result<Connection>) -> Result<Self> {

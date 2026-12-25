@@ -479,6 +479,11 @@ fn a_battle_that_starts_over_is_the_same_new_match_for_every_process() {
         let moved = act(&first, Some(current)).await?.body["projection"].clone();
         assert_ne!(moved["secret"], ended["secret"]);
         assert_eq!(moved["moves"].as_array().map(Vec::len), Some(1));
+        // What the service cannot store is refused, and the match goes on without it.
+        let body = json!({ "op": { "n": 2, "bulk": 3_000_000 } });
+        let huge = game.portal(0, "POST", "/portal/me/coordination/op", Some(body));
+        let huge = refusal(first.participant(huge).await).0;
+        assert_eq!(huge, (507, "state_over_budget".into()));
         let score = second
             .run(|host| async { Ok(host.store.team(&game.teams[0].0)?.score.0) })
             .await?;
@@ -796,6 +801,36 @@ fn a_removal_that_was_refused_at_its_time_says_why_and_is_tried_again() {
         minutes_pass(&service, &process, 5).await?;
         let removed = game.detail(&process).await?;
         assert_eq!(removed["status"], "TEARDOWN");
+        assert_eq!(removed["teardownStatus"], "complete");
+        assert_eq!(removed["scheduleError"], Value::Null);
+        assert_eq!(service.stacks().1, ["DELETE_COMPLETE", "DELETE_COMPLETE"]);
+        Ok(())
+    });
+}
+
+#[test]
+fn an_environment_that_could_not_be_removed_at_its_time_is_removed_later() {
+    hosting(async |service| {
+        let process = service.process("acme").await?;
+        let game = Game::create(&process, HELLO).await?;
+        game.ask(&process, "POST", "/deploy", Value::Null).await?;
+        let removal = json!({ "teardownAt": from_now(&service, 5) });
+        game.schedule(&process, removal).await?;
+        minutes_pass(&service, &process, 4).await?;
+        assert_eq!(game.detail(&process).await?["status"], "READY");
+        service.simulator.fail("DeleteStack");
+        minutes_pass(&service, &process, 6).await?;
+        let failed = game.detail(&process).await?;
+        assert_eq!(failed["status"], "TEARDOWN");
+        let told = &failed["scheduleError"];
+        assert_eq!(told["operation"], "teardown");
+        let why = "2 of 2 environments could not be removed. Their deployments say why.";
+        assert_eq!(told["message"], why);
+        let made = service.simulator.made("DeleteStack").len();
+        assert!((4..=20).contains(&made), "{made}");
+        service.simulator.heal();
+        minutes_pass(&service, &process, 5).await?;
+        let removed = game.detail(&process).await?;
         assert_eq!(removed["teardownStatus"], "complete");
         assert_eq!(removed["scheduleError"], Value::Null);
         assert_eq!(service.stacks().1, ["DELETE_COMPLETE", "DELETE_COMPLETE"]);

@@ -781,7 +781,9 @@ fn anybody_plays_alone_for_a_while_and_leaves_nothing_behind() {
         clock.sleep(31 * minute as u64).await;
         look().await?;
         assert_eq!(told(&get(&session, "/api/portal/me").await)["eventGate"]["kind"], "scoring_ended");
-        assert_eq!(sit("192.0.2.3").await.0, 201);
+        let (status, _, third) = sit("192.0.2.3").await;
+        let third = third["teamLoginKey"].as_str().expect("key").to_owned();
+        assert_eq!(status, 201);
         look().await?;
         clock.sleep(31 * minute as u64).await;
         look().await?;
@@ -800,6 +802,9 @@ fn anybody_plays_alone_for_a_while_and_leaves_nothing_behind() {
             sit("192.0.2.9").await;
         }
         assert_eq!(sit("192.0.2.9").await.0, 429);
+        // Whoever got one at that address can still sit down.
+        let signed = asked("192.0.2.9", &third, "POST", "/api/portal/session", json!({})).await;
+        assert_eq!(signed.status, 200);
         let closed = service(&shared, &clock, "participant", None)?;
         let refused = ask(&closed, "", "POST", path, json!({})).await;
         assert_eq!(refused.status, 401);

@@ -469,6 +469,16 @@ fn people_get_exactly_what_they_were_invited_to() {
         assert_eq!(cookie(&reply, SESSION).as_deref(), Some(""));
         assert_eq!(world.me(&back).await.status, 401);
         assert_eq!(world.me(&red).await.status, 200);
+        // Whether there is an organization of some name is not told either.
+        for name in ["acme", "nobody"] {
+            let forged = Browser {
+                session: RefCell::new(Some(format!("tcms1.{name}-{}", "x".repeat(43)))),
+                ..Browser::default()
+            };
+            let reply = world.ask(&forged, "POST", &out, Value::Null).await;
+            assert_eq!(reply.status, 200, "{name}");
+            assert_eq!(cookie(&reply, SESSION).as_deref(), Some(""));
+        }
         // Nobody is signed in for ever.
         later(12 * HOUR_MS).await;
         let me = world.me(&red).await;
@@ -584,6 +594,24 @@ fn an_organizer_with_a_key_moves_their_organization_to_a_provider() {
         let shown = told(&ask("PUT", "/identity-provider", given).await);
         assert_eq!(shown["inForce"], false);
         assert!(!shown.to_string().contains("ecret:with"), "{shown}");
+        // Whoever maintains the database replaces a key that got out, without the service's own.
+        let around = (&world.shared, &world.clock, &world.outside);
+        let maintained = service(around, "admin", &json!({ "masterKey": "0".repeat(32) }))?;
+        let maintained = maintained.organization("acme").await?;
+        let rotated = maintained.run(async |host| host.rotate_organizer_key());
+        rotated.await?;
+        let served = world.admin.organization("acme").await?;
+        let key = served.run(async |host| host.rotate_organizer_key()).await?;
+        let session = world
+            .ask(&nobody, "POST", &login, json!({ "key": key }))
+            .await;
+        let token = told(&session)["idToken"].take();
+        let bearer = format!("Bearer {}", token.as_str().expect("token"));
+        let headers = [("authorization", &*bearer)];
+        let ask = async |method: &str, path: &str, body: Value| {
+            let address = format!("{ADMIN}/api{path}");
+            world.send("", &headers, method, &address, body).await
+        };
         // Until an owner proved that it works, the key does.
         let invited = told(&ask("POST", "/invitations", role).await);
         let owner = world
@@ -707,6 +735,49 @@ fn one_person_is_shown_out_and_the_others_go_on() {
         ] {
             assert!(done.contains(&action), "{action} {done:?}");
         }
+        Ok(())
+    });
+}
+
+#[test]
+fn whoever_came_through_a_provider_that_was_replaced_is_a_stranger() {
+    world(Value::Null, async |world| {
+        let before = world.owner("acme", ISSUER).await?;
+        let (_, codes) = world.event(&before).await;
+        let player = world.join(PORTAL, "u-1", &codes[0]).await;
+        let after = world.owner("acme", OTHER_ISSUER).await?;
+        let events = format!("{ADMIN}/api/events");
+        let ended = world.refused(&before, "GET", &events, Value::Null).await;
+        assert_eq!(ended, (401, "session_expired".to_owned()));
+        let ended = world.me(&player).await;
+        assert_eq!(
+            (ended.status, &told(&ended)["kind"]),
+            (401, &json!("session_expired"))
+        );
+        // Nor do they count as owners who could go on without the only one.
+        let members = world.organize(&after, "GET", "/members", Value::Null).await;
+        let members = members["items"].as_array().expect("items");
+        let enabled = members.iter().filter(|member| member["enabled"] == true);
+        assert_eq!((members.len(), enabled.count()), (3, 1));
+        let me = world.organize(&after, "GET", "/host/me", Value::Null).await;
+        let only = me["memberId"].as_str().expect("id");
+        let only = format!("{ADMIN}/api/members/{only}");
+        let last = world.refused(&after, "DELETE", &only, Value::Null).await;
+        assert_eq!(last, (409, "last_owner".to_owned()));
+        // The same people come back with an invitation, and another secret changes nothing.
+        let player = world.join(PORTAL, "u-1", &codes[1]).await;
+        let renewed = Identity {
+            issuer: OTHER_ISSUER.to_owned(),
+            client_id: CLIENT.to_owned(),
+            client_secret: Some("renewed".to_owned()),
+            participants: true,
+            in_force: true,
+        };
+        let served = world.admin.organization("acme").await?;
+        served
+            .run(async |host| host.register_identity(&renewed))
+            .await?;
+        assert_eq!(world.me(&player).await.status, 200);
         Ok(())
     });
 }

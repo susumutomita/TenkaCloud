@@ -447,13 +447,18 @@ impl HostStore {
     pub fn events(&self) -> Result<Vec<HostedEvent>> {
         self.pinning("SELECT body FROM host_events ORDER BY rowid DESC", &[])
     }
-    /// The events that are being prepared or can be played.
+    /// The events that are being prepared or can be played, or whose time says that they are to be
+    /// removed.
     pub fn open_events(&self) -> Result<Vec<HostedEvent>> {
         self.pinning(
             "SELECT body FROM host_events WHERE json_extract(body,'$.status') IN ('DEPLOYING','READY')
                OR (json_extract(body,'$.status')='DRAFT'
                  AND (json_extract(body,'$.deployAt') OR json_extract(body,'$.awaitsTeams')))
                OR (json_extract(body,'$.status')='ENDED' AND json_extract(body,'$.teardownAt'))
+               OR (json_extract(body,'$.status')='TEARDOWN' AND json_extract(body,'$.teardownAt')
+                 AND (json_extract(body,'$.scheduleError') IS NOT NULL OR EXISTS (
+                   SELECT 1 FROM host_jobs WHERE event_id=host_events.id
+                     AND json_extract(host_jobs.body,'$.status')='FAILED')))
              ORDER BY rowid",
             &[],
         )

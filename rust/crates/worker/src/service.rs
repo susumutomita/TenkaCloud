@@ -159,6 +159,8 @@ pub struct Service {
     pub(crate) site: Site,
     pub(crate) identities: Client,
     limiter: InvalidCredentials,
+    /// Counts the practice seats that somebody took, apart from failures.
+    seated: InvalidCredentials,
     /// The latest used one is the last.
     organizations: RefCell<Vec<(String, Rc<Organization>)>>,
 }
@@ -202,6 +204,7 @@ impl Service {
             deployment,
             catalog,
             limiter: InvalidCredentials::default(),
+            seated: InvalidCredentials::default(),
             organizations: RefCell::default(),
         })
     }
@@ -288,12 +291,13 @@ impl Service {
             && matches!(&*path, "/host/login" | "/portal/session")
             || step == Some(Step::Begin);
         let seat = (head.method.as_str(), &*path) == TAKE_SEAT;
-        if guarded && (trades || seat) {
+        if guarded && trades {
             self.limiter.assert_allowed(remote, now)?;
         }
         if seat {
             // Whoever takes seat after seat leaves none for others.
-            self.limiter.record(remote.to_owned(), now);
+            self.seated.assert_allowed(remote, now)?;
+            self.seated.record(remote.to_owned(), now);
         }
         let mut waiting = None;
         let answer = match step {
@@ -558,12 +562,15 @@ impl Service {
 
 /// Whether an organization exists is not for strangers to know.
 pub(crate) fn unknown_is_invalid(error: Fault) -> Fault {
-    match error.host_error() {
-        Some(refusal) if refusal.kind == "unknown_organization" => {
-            refuse(401, "Invalid credential.")
-        }
-        _ => error,
+    if unknown_organization(&error) {
+        return refuse(401, "Invalid credential.");
     }
+    error
+}
+
+pub(crate) fn unknown_organization(error: &Fault) -> bool {
+    let kind = error.host_error().map(|refusal| &*refusal.kind);
+    kind == Some("unknown_organization")
 }
 
 enum Answered {

@@ -8,6 +8,7 @@ use serde_json::value::RawValue;
 use tenkacloud_core::db::{Row, SqlDatabase, SqlValue, integer, text};
 use tenkacloud_core::error::{Fault, Result, refuse_as};
 use tenkacloud_core::js::hex;
+use tenkacloud_core::members::HISTORY;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::{fail, params};
 use tenkacloud_sqlite::{LocalDatabase, Touched};
@@ -73,6 +74,33 @@ pub(crate) fn outdated() -> Fault {
         "Another operation changed the same data first. Review the current state and retry.",
         "concurrent_change",
     )
+}
+
+/// Nobody knows whether something was stored, and then nobody claims to.
+fn undecided() -> Fault {
+    refuse_as(
+        503,
+        "The database did not say whether this was stored. Review the current state before you repeat it.",
+        "outcome_unknown",
+    )
+}
+
+/// A row of the history to which somebody added what `after` has more than `before`, while others
+/// made it `current`. Entries of the history never contradict each other.
+fn joined(before: Option<&str>, after: &str, current: &str) -> Result<Option<Rc<str>>> {
+    type Entries<'a> = (i64, Vec<&'a RawValue>);
+    let known: Vec<&RawValue> = match before {
+        Some(before) => serde_json::from_str::<Entries>(before)?.1,
+        None => Vec::new(),
+    };
+    let (_, after) = serde_json::from_str::<Entries>(after)?;
+    let (id, mut entries) = serde_json::from_str::<Entries>(current)?;
+    let same = after.iter().zip(&known).all(|(a, b)| a.get() == b.get());
+    if !same || after.len() < known.len() {
+        return Ok(None);
+    }
+    entries.extend(&after[known.len()..]);
+    Ok(Some(serde_json::to_string(&(id, entries))?.into()))
 }
 
 /// The last row that somebody knows, in the order of generations.
@@ -643,7 +671,7 @@ impl Replica {
         lease: Option<&Lease>,
         repeated: bool,
     ) -> Result<(), Rejected> {
-        let mut reason = repeated.then(String::new);
+        let mut doubtful = repeated;
         for _ in 0..COMMIT_ATTEMPTS {
             match self.write(changes, generation, writer, lease).await {
                 Ok(()) => {
@@ -658,7 +686,7 @@ impl Replica {
                     return Ok(());
                 }
                 Err(RemoteFault::Refused(..))
-                    if reason.is_some() && self.remembered(generation, writer).await? =>
+                    if doubtful && self.remembered(generation, writer).await? =>
                 {
                     // An attempt whose answer was lost did it, and others have gone on since.
                     self.refresh().await?;
@@ -676,10 +704,10 @@ impl Replica {
                         Rejected::Outdated
                     });
                 }
-                Err(RemoteFault::Unknown(unknown)) => reason = Some(unknown),
+                Err(RemoteFault::Unknown(_)) => doubtful = true,
             }
         }
-        Err(RemoteFault::Unknown(reason.unwrap_or_default()).into())
+        Err(undecided().into())
     }
 
     /// Whether the commit `writer`, computed on `generation`, was kept.
@@ -688,17 +716,14 @@ impl Replica {
             "SELECT generation,instr(writers,?)>0 FROM tenkacloud_organizations WHERE id=?",
             params![writer, &self.organization],
         );
-        let answer = self.remote.batch(vec![statement]).await?;
+        let answer = self.remote.batch(vec![statement]).await;
+        let answer = answer.map_err(|_| undecided())?;
         let Some(organization) = answer.iter().flatten().next() else {
             return Ok(false);
         };
         let kept = integer(organization, 1)? != 0;
         if !kept && integer(organization, 0)? - generation > REMEMBERED {
-            return Err(refuse_as(
-                503,
-                "The database did not say whether this was stored. Review the current state before you repeat it.",
-                "outcome_unknown",
-            ));
+            return Err(undecided());
         }
         Ok(kept)
     }
@@ -763,7 +788,21 @@ impl Replica {
         let mut added: HashMap<Rc<str>, i64> = HashMap::new();
         for mut change in changes {
             let current = self.rows.borrow().get(&change.row).cloned();
-            if current != change.before {
+            if current != change.before && *change.row.0 == *HISTORY {
+                change.after = match (&change.after, &current) {
+                    (Some(after), Some(current)) => {
+                        let joined = joined(change.before.as_deref(), after, current)?;
+                        if joined.is_none() {
+                            return Ok(None);
+                        }
+                        joined
+                    }
+                    // Both dropped the oldest entries.
+                    (None, None) => None,
+                    _ => return Ok(None),
+                };
+                change.before = current;
+            } else if current != change.before {
                 if change.before.is_some() {
                     return Ok(None);
                 }
