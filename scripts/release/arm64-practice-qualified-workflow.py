@@ -35,7 +35,7 @@ APPROVAL_BODY_ENV = "ARM64_RAW_SUPPLEMENT_APPROVAL"
 APPROVAL_PIN_ENV = "ARM64_RAW_SUPPLEMENT_APPROVAL_SHA256"
 APPROVAL_ENV = (APPROVAL_BODY_ENV, APPROVAL_PIN_ENV)
 SUPPLEMENT_REQUIRED = {"review.json", bridge.TOOLS, "runtime-overlay/embedded-console.css.LEGAL.txt",
-                       "runtime-overlay/CONSOLE-NOTICES.txt",
+                       "runtime-overlay/CONSOLE-NOTICES.txt", "runtime-overlay/" + raw.THIRD_PARTY,
                        *("sources/" + item for item in raw.REVIEWED_SOURCES)}
 
 

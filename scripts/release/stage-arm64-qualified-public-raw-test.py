@@ -56,6 +56,7 @@ class RawStagingTest(unittest.TestCase):
             "runtime/embedded-console.css": runtime / "embedded-console.css",
             "runtime/embedded-console.css.LEGAL.txt": reviewed / "runtime-overlay/embedded-console.css.LEGAL.txt",
             "runtime/CONSOLE-NOTICES.txt": reviewed / "runtime-overlay/CONSOLE-NOTICES.txt",
+            "runtime/THIRD-PARTY-NOTICES.txt": reviewed / "runtime-overlay/THIRD-PARTY-NOTICES.txt",
             "runtime/bundle-digests.json": reviewed / "runtime-overlay/bundle-digests.json",
             "disk/arm64-disk-manifest.json": qa / "site/keep-it-cold/arm64-disk-manifest.json",
             f"disk/arm64-parts/{'a' * 64}.part": qa / f"site/keep-it-cold/arm64-parts/{'a' * 64}.part",
@@ -71,6 +72,23 @@ class RawStagingTest(unittest.TestCase):
         for omitted in tuple(stage.materials.PRINCIPALS) + ("disk/debian.erofs", "proof/record.json"):
             with self.subTest(omitted=omitted), self.assertRaises(ValueError):
                 stage.source_path(qa, measured, reviewed, omitted)
+
+    def test_third_party_notice_is_the_original_followed_by_the_additions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            qa, reviewed = Path(directory, "qa"), Path(directory, "reviewed")
+            original = qa / "site/keep-it-cold/practice/arm64-e2e-proof" / stage.THIRD_PARTY
+            notice = reviewed / "runtime-overlay" / stage.THIRD_PARTY
+            for path in (original, notice):
+                path.parent.mkdir(parents=True)
+            original.write_bytes(b"original notice\n")
+            additions = stage.THIRD_PARTY_ADDITIONS.read_bytes()
+            self.assertIn(b"kwvk-naga.wasm", additions)
+            notice.write_bytes(b"original notice\n" + additions)
+            stage.require_third_party_notice(qa, reviewed)
+            for wrong in (b"original notice\n", additions, b"changed notice\n" + additions):
+                notice.write_bytes(wrong)
+                with self.subTest(wrong=wrong[:16]), self.assertRaisesRegex(ValueError, "not the original notice"):
+                    stage.require_third_party_notice(qa, reviewed)
 
     def test_no_tokens_even_with_valid_inputs(self):
         with patch.dict(os.environ, {"PATH": os.environ["PATH"]}, clear=True):
@@ -128,7 +146,7 @@ class RawStagingTest(unittest.TestCase):
             with patch.object(stage.candidate, "packager_identity", return_value=identity), \
                     patch.object(stage.materials, "verified_review", return_value=({"files": rows}, 4)), \
                     patch.object(stage.bridge, "validate_tools"), patch.object(stage, "native_records"), \
-                    patch.object(stage, "require_runtime_inventory"):
+                    patch.object(stage, "require_runtime_inventory"), patch.object(stage, "require_third_party_notice"):
                 with self.assertRaisesRegex(ValueError, "Missing or inaccessible raw source: sources/build-recipes"):
                     stage.stage(qa, measured, reviewed, approval, digest, root / "raw")
             self.assertFalse((root / "raw").exists())

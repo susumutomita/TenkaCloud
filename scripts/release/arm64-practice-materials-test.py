@@ -76,16 +76,44 @@ class Materializer(unittest.TestCase):
                          m.KNOWN_LOCK)
         known = m.known_sources()
         self.assertEqual(len(known), m.KNOWN_COUNT)
-        self.assertEqual(sum(r["bytes"] for r in known.values()), 107139192)
+        self.assertEqual(sum(r["bytes"] for r in known.values()), 136039398)
         self.assertIn("console/data/unicode-13.0.0/UnicodeData.txt", known)
         self.assertIn("wasi/source/wasi-libc-3f7eb4c7.tar.gz", known)
+        for rule in m.SLOTS.values():
+            for prefix in rule["remainingPrefixes"]:
+                self.assertTrue(any(name.startswith(prefix) for name in known), prefix)
 
 
-    def test_replay_helpers_resolve_original_default_without_network_or_workspace_write(self):
+    def acquisition(self):
         cli = m.KNOWN_ROOT / "acquire-materials.py"
         implementation = importlib.util.spec_from_file_location("acquire_test", cli)
         acquire = importlib.util.module_from_spec(implementation)
         implementation.loader.exec_module(acquire)
+        return cli, acquire
+
+    def test_acquisition_retries_only_transient_failures(self):
+        _, acquire = self.acquisition()
+        url = "https://snapshot.debian.org/archive/debian/fixture"
+        busy = acquire.urllib.error.HTTPError(url, 503, "Backend.max_conn reached", {}, None)
+        gone = acquire.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        good, short, wrong = b"source", b"sour", b"other!"
+        tries = len(acquire.RETRY_DELAYS) + 1
+        for replies, waits, error in (
+                ([busy, short, good], 2, None), ([gone], 0, acquire.urllib.error.HTTPError),
+                ([wrong], 0, ValueError), ([busy] * tries, tries - 1, acquire.urllib.error.HTTPError)):
+            with self.subTest(replies=replies), tempfile.TemporaryDirectory() as directory, \
+                    patch.object(acquire.time, "sleep") as sleep, \
+                    patch.object(acquire.urllib.request, "build_opener") as opener:
+                opener.return_value.open.side_effect = [
+                    io.BytesIO(reply) if isinstance(reply, bytes) else reply for reply in replies]
+                path = Path(directory, "fixture")
+                with contextlib.nullcontext() if error is None else self.assertRaises(error):
+                    acquire.https_source(url, path, pin(good))
+                    self.assertEqual(path.read_bytes(), good)
+                self.assertEqual((sleep.call_count, opener.return_value.open.call_count), (waits, len(replies)))
+
+    def test_replay_helpers_resolve_original_default_without_network_or_workspace_write(self):
+        cli, acquire = self.acquisition()
         self.assertEqual(acquire.measure.DEFAULT_LOCK, m.KNOWN_ROOT / "remaining-public-inputs.lock.json.orig")
         self.assertFalse((m.KNOWN_ROOT / "remaining-public-inputs.lock.json").exists())
         with patch.object(sys, "argv", [str(cli), "--check-lock"]), \

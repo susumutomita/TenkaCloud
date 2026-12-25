@@ -4,7 +4,7 @@
 
 ## 検証済みの実行と、そこから取れないもの
 
-[ARM64 実機の計測](https://github.com/susumutomita/TenkaCloud/actions/runs/51693088669/job/159796048849)では同じディスクを 2 回ビルドし、通常の上級編入口から Chromium で最後まで通しました。CLI での読み戻しと再挑戦も確認しました。署名付き外部ソースの計測も同じ実行です。これらは公開版の確認ではありません。
+[ARM64 実機の計測](https://github.com/susumutomita/TenkaCloud/actions/runs/51733925079/job/159929069289)では同じディスクを 2 回ビルドし、通常の上級編入口から Chromium で最後まで通しました。CLI での読み戻しと再挑戦も確認しました。署名付き外部ソースの計測も同じ実行です。これらは公開版の確認ではありません。
 
 手順は、固定した product 自身の [`arm64-practice-qualification/`](./arm64-practice-qualification/README.md) にあるスクリプトです。以前の検証で使ったワークフローは、履歴としてだけ残します。
 
@@ -16,7 +16,7 @@
 
 | checkout | コミット | ツリーまたは役割 |
 | --- | --- | --- |
-| product | 6f9c47046f1771a17878185667fc2b42ce09c15c | 89acb27359f149259d2ee3df50c6abc385be8d9f |
+| product | 2ebc47f73efeb0c64a046bfcd17d2872534838e9 | 2d58a0a27dee876a40ca37424bb0094bf8353087 |
 | simulator | 973896b36a80c047bd3c44669c37824b53f008e0 | 4c5b8ec46574e9ca0ba3a04e5034c84f536d65b6 |
 | unkernel-pinned | 8c60aa603a3e57e385b2abc7217702faf9a6cf81 | ノーマルの Debian ゲストとビルドレシピ |
 | source-kit | d8a6094d516d78b81c71dab8ea68ed96f34aef95 | 署名検証と入力アーカイブ収集 |
@@ -33,11 +33,18 @@ checkout の認証情報を保持しません。Node は実測した v24.24.0 �
 
 署名付きソースの計測は、補正前のコンソールで実行します。計測後に [コンソール通知とビルド手順](./arm64-console-notices.md)に従い補正した通知を別のディレクトリに作ります。最終候補では JS、CSS、その他の実行ファイルを差し替えません。
 
+`THIRD-PARTY-NOTICES.txt` は、Unkernel の通知をそのまま残し、[書かれていない部品の表示](./arm64-third-party-additions.md)を後ろに足します。ステージングは、この 2 つをつないだ内容と 1 バイトでも違えば止まります。
+
+~~~bash
+cat "$RAW_RUNTIME/THIRD-PARTY-NOTICES.txt" scripts/release/arm64-third-party-additions.md \
+  > "$REVIEWED_INPUTS/runtime-overlay/THIRD-PARTY-NOTICES.txt"
+~~~
+
 ## 作るフォルダ
 
 | ステージする場所 | 実ファイル |
 | --- | --- |
-| inputs/runtime/ | 同じランナーの cold-stock/site/keep-it-cold/practice/arm64-e2e-proof/。通知 2 件と、必要なら対応する bundle-digests.json だけを、レビューされた runtime-overlay/ から読む |
+| inputs/runtime/ | 同じランナーの cold-stock/site/keep-it-cold/practice/arm64-e2e-proof/。通知 3 件と、必要なら対応する bundle-digests.json だけを、レビューされた runtime-overlay/ から読む |
 | inputs/disk/ | cold-stock/site/keep-it-cold/arm64-disk-manifest.json と同じ場所の arm64-parts/。112,340,992 B の実ディスクをパーツ順に検証 |
 | inputs/sources/external-inputs.tar | 同じランナーに 1 つだけ作られる cold-arm64-source-only.*/external-inputs.tar。署名付き 556 件 |
 | inputs/sources/guest-dpkg.tsv | 同じランナーの cold-stock/debian-qa/after-1.tsv |
@@ -81,7 +88,7 @@ arm64-practice-qualified-inputs.yml は手動実行専用です。通常の PR �
 
 stage_reviewed=true には、下記のレビュー済み補助 ZIP が必要です。生の ARM64 候補も、封印済みの候補も入力しません。先にデフォルトの検証で素材のハッシュを取り、対応ソースの充足性と公に渡せる条件を担当者が判断します。この順序なら、候補の ZIP がまだ存在しなくてもレビューを始められます。
 
-補助 ZIP のメンバーは、上表の review.json、browser-package-lock.json、補正した通知 2 件、その通知を使うビルド手順、追加の対応ソース、再構築手順だけです。レビューに含めた場合は、補正後の bundle-digests.json も入れます。パスは runtime-overlay/ と sources/ 以下の表記に従い、ディレクトリエントリやログ、秘密、ランタイムの実体、ディスクを含めません。
+補助 ZIP のメンバーは、上表の review.json、browser-package-lock.json、補正した通知 3 件、その通知を使うビルド手順、追加の対応ソース、再構築手順だけです。レビューに含めた場合は、補正後の bundle-digests.json も入れます。パスは runtime-overlay/ と sources/ 以下の表記に従い、ディレクトリエントリやログ、秘密、ランタイムの実体、ディスクを含めません。
 
 実際に再配布できる補助 ZIP が完成した場合だけ、独立した承認者が以下を固定します。
 
@@ -89,7 +96,7 @@ stage_reviewed=true には、下記のレビュー済み補助 ZIP が必要で�
 - ARM64_RAW_SUPPLEMENT_APPROVAL に format: 1、scope: reviewed-arm64-qualification-supplement-only、前節の承認を入れた rawApproval、ZIP の bytes と sha256 を入れた supplement を設定する。
 - ARM64_RAW_SUPPLEMENT_APPROVAL_SHA256 には、外部から確定した承認 JSON の SHA-256 を設定する。承認も ZIP の固定値もない場合、ネイティブビルドを始める前に止まる。
 
-補助 ZIP の実物は未確認です。これまでの計測の記録、103 件の暫定ソース一覧、既存のフォールバック用アセットでは代用できません。再ビルド前には、承認された ZIP の公開メタデータだけを確認します。ブラウザー検証に承認、トークン、補助 ZIP は渡しません。
+補助 ZIP の実物は未確認です。これまでの計測の記録、352 件の暫定ソース一覧、既存のフォールバック用アセットでは代用できません。再ビルド前には、承認された ZIP の公開メタデータだけを確認します。ブラウザー検証に承認、トークン、補助 ZIP は渡しません。
 ブラウザー検証後に Environment から元の承認と SHA-256 を再度受け取り、その承認に一致する ZIP を取得します。
 作業ディレクトリのファイルを承認の代わりには使いません。最後に分割ディスクを順番どおりに読み、Debian CLI の通知も含めて検証済みハッシュと照合します。
 このワークフローには素材を保管するステップがないため、出力は実行後に消えます。後続の素材ジョブが認める GitHub Actions の転送を使うには、独立した再配布承認のあとに、その固定ステップを別途レビューします。これを本番への切り替えや公開成功として扱いません。
