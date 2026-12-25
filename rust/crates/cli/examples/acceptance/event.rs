@@ -442,11 +442,13 @@ async fn ask(
         None => format!("https://{service}.{region}.amazonaws.com"),
     };
     let url = Url::parse(&endpoint).map_err(io)?;
-    let mut request = Request::post(url.join(path).map_err(io)?, input.to_string())
-        .header("content-type", "application/x-amz-json-1.1");
-    if service == "ssm" {
-        request = request.header("x-amz-target", "AmazonSSM.GetParameter");
-    }
+    let request = Request::post(url.join(path).map_err(io)?, input.to_string());
+    let request = match service {
+        "ssm" => request
+            .header("content-type", "application/x-amz-json-1.1")
+            .header("x-amz-target", "AmazonSSM.GetParameter"),
+        _ => request.header("content-type", "application/json"),
+    };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(io)?;
     let now = i64::try_from(now.as_millis()).map_err(io)?;
     receive(sign(request, &credentials, &region, service, now)?).await
@@ -516,7 +518,9 @@ pub async fn viewer(host: &Site) -> Result<Event> {
     let function = output("FunctionName")?;
     let path = format!("/2015-03-31/functions/{function}/invocations");
     let (status, answer) = ask(host, &event, "lambda", &path, json!({ "name": name })).await?;
-    expect("the function answers with", &json!(status), &json!(200))?;
+    if status != 200 {
+        fail!("The function answers with {status}: {answer}");
+    }
     let solved = event.submit(host, 0, &field(&answer, "/value")?).await?;
     expect("the value is", &solved["kind"], &json!("ok"))?;
     Ok(event)
