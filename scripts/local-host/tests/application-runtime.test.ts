@@ -107,6 +107,7 @@ interface TeamView {
   }[];
 }
 
+// Starting the application takes almost three seconds, and twice that on a busy machine.
 test("an application folder becomes a scored problem, with every stack and no change to the folder", async () => {
   const fixture = application(12);
   expect(startCommand(fixture.application)).toEqual({
@@ -148,7 +149,7 @@ test("an application folder becomes a scored problem, with every stack and no ch
   await running.service.drain();
   expect(job()).toMatchObject({ status: "DELETED", unit: null });
   expect(readFileSync(join(fixture.application, "ended.log"), "utf8")).toBe("stopped\n");
-});
+}, 30_000);
 
 test("a host that restarts finds the running application, and its shutdown ends it", async () => {
   const fixture = application(1);
@@ -164,7 +165,7 @@ test("a host that restarts finds the running application, and its shutdown ends 
   expect(second.store.jobs()[0]).toMatchObject({ status: "DELETED", unit: null });
   expect(readFileSync(join(fixture.application, "ended.log"), "utf8")).toBe("stopped\n");
   expect(job).toBeFunction();
-});
+}, 30_000);
 
 test("a failed start says why, leaves nothing running and can be repeated", async () => {
   const fixture = application(1);
