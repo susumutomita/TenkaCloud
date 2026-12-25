@@ -10,9 +10,12 @@
 //! - `--docker` adds an exercise on this machine's Docker.
 //! - `--workerd <executable> --sqld <executable>` holds it on the Workers that the executable
 //!   writes, instead of on the executable's own host.
+//! - `--service <console> <portal>` holds it on a service that somebody deployed, at these two
+//!   addresses, instead of on the executable. `--aws-account <ID>` adds Hello World there.
 //! - `--load <seconds>` only lets 100 people play at once, on Workers first in one organization and
 //!   then in two, and counts what that uses (Linux).
 
+mod deployed;
 mod event;
 mod load;
 mod local;
@@ -35,9 +38,10 @@ use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tokio::task::LocalSet;
 
+use crate::deployed::Deployed;
 use crate::workers::Servers;
 
-const PATIENCE: Duration = Duration::from_secs(180);
+const PATIENCE: Duration = Duration::from_secs(300);
 
 fn io(error: impl std::fmt::Display) -> Fault {
     Fault::internal(error.to_string())
@@ -57,6 +61,7 @@ struct Setup {
     simulator: Simulator,
     docker: bool,
     servers: Option<Servers>,
+    deployed: Option<Deployed>,
     load: Option<Duration>,
 }
 
@@ -68,6 +73,7 @@ impl Setup {
         let mut simulator = Simulator::Off;
         let mut docker = false;
         let (mut workerd, mut sqld, mut load) = (None, None, None);
+        let (mut service, mut account) = (None, None);
         while let Some(argument) = arguments.next() {
             if argument == "--load" {
                 let seconds = arguments.next().and_then(|seconds| seconds.parse().ok());
@@ -75,6 +81,20 @@ impl Setup {
                     fail!("--load needs a number of seconds.");
                 };
                 load = Some(Duration::from_secs(seconds));
+                continue;
+            }
+            if argument == "--service" {
+                service = arguments.next().zip(arguments.next());
+                if service.is_none() {
+                    fail!("--service needs the addresses of the console and of the portal.");
+                }
+                continue;
+            }
+            if argument == "--aws-account" {
+                account = arguments.next();
+                if account.is_none() {
+                    fail!("--aws-account needs an account ID.");
+                }
                 continue;
             }
             let mut executable = || match arguments.next() {
@@ -98,6 +118,17 @@ impl Setup {
         if servers.is_some() && (docker || matches!(simulator, Simulator::Managed)) {
             fail!("Workers run no Docker exercises, and download no Simulator.");
         }
+        let local = servers.is_some() || docker || !matches!(simulator, Simulator::Off);
+        let deployed = match service {
+            Some(_) if local => fail!("A deployed service brings everything that it needs."),
+            Some((admin, participant)) => Some(Deployed {
+                admin,
+                participant,
+                account,
+            }),
+            None if account.is_some() => fail!("--aws-account belongs to --service."),
+            None => None,
+        };
         let private = Permissions::from_mode(0o700);
         let home = tempfile::Builder::new().permissions(private).tempdir();
         Ok(Self {
@@ -106,6 +137,7 @@ impl Setup {
             simulator,
             docker,
             servers,
+            deployed,
             load,
         })
     }
@@ -161,6 +193,9 @@ impl Setup {
 }
 
 async fn accept(setup: &Setup) -> Result<()> {
+    if let Some(deployed) = &setup.deployed {
+        return deployed.compete(setup.load).await;
+    }
     if let Some(servers) = &setup.servers {
         return workers::compete(setup, servers).await;
     }

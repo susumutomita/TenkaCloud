@@ -18,7 +18,8 @@ use tenkacloud_https::http::ProxiedTransport;
 use tenkacloud_worker::COMPATIBILITY_DATE;
 
 use crate::event::{
-    BATTLE, Site, battle, exchange, expect, hello, practice, rematch, send, unattended,
+    BATTLE, Site, battle, exchange, expect, hello, hidden, practice, refused, register, rematch,
+    send, unattended,
 };
 use crate::members::Company;
 use crate::platform::Cloudflare;
@@ -622,17 +623,9 @@ async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Resu
     let running = service.start().await?;
     println!("service ready");
     practice(&service.participant, PRACTICE_SEATS).await?;
-    for unknown in [
-        key.replacen(ORGANIZATION, "nobody", 1),
-        key.replacen(ORGANIZATION, NEIGHBOR, 1),
-    ] {
-        let login = json!({ "key": unknown });
-        let answer = exchange(&service.admin, "", "POST", "/api/host/login", login).await?;
-        expect(
-            "a foreign key is refused with",
-            &json!(answer.0),
-            &json!(401),
-        )?;
+    for foreign in ["nobody", NEIGHBOR] {
+        let foreign = key.replacen(ORGANIZATION, foreign, 1);
+        refused(&service.admin, &foreign).await?;
     }
     members::meet(
         company,
@@ -647,34 +640,14 @@ async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Resu
     let mut events = vec![battle(&site).await?];
     rematch(&site, &events[0]).await?;
     if simulated {
+        register(&site).await?;
         events.push(hello(&site).await?);
     }
     let mut scores = Vec::<Value>::new();
     for event in &events {
-        let answer = exchange(
-            &site.admin,
-            &neighbor.organizer,
-            "GET",
-            &event.path,
-            Value::Null,
-        )
-        .await?;
-        expect(
-            "the neighbor's organizer sees",
-            &json!(answer.0),
-            &json!(404),
-        )?;
+        hidden(event, &neighbor).await?;
         scores.push(event.problem(&site, 0).await?["score"].take());
     }
-    let listed = send(
-        &site.admin,
-        &neighbor.organizer,
-        "GET",
-        "/api/events",
-        Value::Null,
-    )
-    .await?;
-    println!("  the neighbor lists {listed}");
     connect(&site, &neighbor).await?;
     drop(running);
     let running = service.start().await?;
@@ -693,7 +666,7 @@ async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Resu
     )?;
     site.organize("DELETE", CONNECTION, Value::Null).await?;
     println!("by its schedule alone");
-    unattended(&site).await?;
+    unattended(&site, SCHEDULE).await?;
     let mut last = running;
     for event in &events {
         println!("{} is torn down", event.problem);
@@ -803,7 +776,7 @@ async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
             let scheduled = async {
                 loop {
                     for site in &sites {
-                        unattended(site).await?;
+                        unattended(site, SCHEDULE).await?;
                     }
                 }
             };

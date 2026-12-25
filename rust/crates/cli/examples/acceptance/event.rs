@@ -7,8 +7,8 @@ use tenkacloud_cloud::{Credentials, sign};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::js::iso;
-use tenkacloud_https::http::DirectTransport;
-use tenkacloud_https::message::{Request, Response};
+use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
+use tenkacloud_https::message::{Request, Response, Transport as _};
 use url::Url;
 
 use crate::{PATIENCE, io};
@@ -22,13 +22,16 @@ pub const DOCKER: &str = "sqli-demo";
 pub const APPLICATION: &str = "order-desk";
 /// What that application deploys to the Simulator that it starts.
 pub const STACK: &str = "order-desk-main";
-const ACCOUNT: &str = "000000000000";
+/// The only account of the Simulator.
+const SIMULATED: &str = "000000000000";
 
 /// Where a competition is held, with the organizer signed in.
 pub struct Site {
     pub admin: String,
     pub participant: String,
     pub organizer: String,
+    /// The registered AWS account that a team gets.
+    pub account: String,
 }
 
 impl Site {
@@ -39,12 +42,48 @@ impl Site {
             organizer: field(&session, "/idToken")?,
             admin,
             participant,
+            account: SIMULATED.to_owned(),
         })
     }
 
     pub async fn organize(&self, method: &'static str, path: &str, body: Value) -> Result<Value> {
         send(&self.admin, &self.organizer, method, path, body).await
     }
+
+    /// The ID and the status of each event that the organizer sees.
+    pub async fn events(&self) -> Result<Vec<(String, String)>> {
+        let answer = self.organize("GET", "/api/events", Value::Null).await?;
+        let Some(events) = answer["items"].as_array() else {
+            fail!("The organizer lists {answer}");
+        };
+        let pair = |event| Ok((field(event, "/eventId")?, field(event, "/status")?));
+        events.iter().map(pair).collect()
+    }
+}
+
+/// A key that opens nothing on this service.
+pub async fn refused(admin: &str, key: &str) -> Result<()> {
+    let login = json!({ "key": key });
+    let (status, _) = exchange(admin, "", "POST", "/api/host/login", login).await?;
+    let what = "a foreign key is refused with";
+    expect(what, &json!(status), &json!(401))
+}
+
+/// Another organization of the same service neither sees `event` nor removes it.
+pub async fn hidden(event: &Event, neighbor: &Site) -> Result<()> {
+    let (admin, organizer) = (&neighbor.admin, &neighbor.organizer);
+    for (method, what) in [
+        ("GET", "the neighbor's organizer sees"),
+        ("DELETE", "the neighbor's organizer removes it with"),
+    ] {
+        let (status, _) = exchange(admin, organizer, method, &event.path, Value::Null).await?;
+        expect(what, &json!(status), &json!(404))?;
+    }
+    let listed = neighbor.events().await?;
+    if listed.iter().any(|(id, _)| event.path.ends_with(id)) {
+        fail!("The neighbor lists {}.", event.path);
+    }
+    Ok(())
 }
 
 /// The JSON answer to one request; `null` as `body` sends none.
@@ -75,11 +114,15 @@ pub async fn exchange(
 }
 
 pub async fn receive(request: Request) -> Result<(u16, Value)> {
-    let address = request.url.socket_addrs(|| None).map_err(io)?;
-    let Some(address) = address.first() else {
-        fail!("{} has no address.", request.url)
+    let response = if request.url.scheme() == "https" {
+        ProxiedTransport.send(request).await?
+    } else {
+        let address = request.url.socket_addrs(|| None).map_err(io)?;
+        let Some(address) = address.first() else {
+            fail!("{} has no address.", request.url)
+        };
+        DirectTransport::new().send_to(*address, request).await?
     };
-    let response = DirectTransport::new().send_to(*address, request).await?;
     let status = response.status;
     let body = response.read(8 << 20).await?;
     Ok((status, serde_json::from_slice(&body).unwrap_or(Value::Null)))
@@ -125,7 +168,7 @@ impl Event {
     async fn draft(host: &Site, problem: &'static str) -> Result<Self> {
         println!("{problem}");
         let account = if matches!(problem, HELLO | PAGE) {
-            json!(ACCOUNT)
+            json!(host.account)
         } else {
             Value::Null
         };
@@ -134,7 +177,7 @@ impl Event {
             json!({ "internalSlug": "beta" }),
         ];
         if !account.is_null() {
-            // The Simulator has one account, so one team uses it.
+            // There is one account, so one team uses it.
             teams[0]["awsAccountId"] = account;
         }
         let teams = if matches!(problem, HELLO | PAGE | APPLICATION) {
@@ -291,15 +334,17 @@ async fn duel(host: &Site, event: &Event) -> Result<()> {
     expect("scores", &scores, &json!([10, 0]))
 }
 
-/// An event that nobody deploys, starts, ends or removes: all of that was scheduled.
-pub async fn unattended(host: &Site) -> Result<()> {
+/// An event that nobody deploys, starts, ends or removes: all of that was scheduled. The service
+/// looks at its schedule once in each `every`.
+pub async fn unattended(host: &Site, every: Duration) -> Result<()> {
     let event = Event::draft(host, BATTLE).await?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(io)?;
     let now = i64::try_from(now.as_millis()).map_err(io)?;
     let after = |seconds: i64| iso(now + seconds * 1000);
+    let start = i64::try_from(every.as_secs()).map_err(io)? * 2;
     let times = json!({
-        "deployAt": after(1), "startsAt": after(30), "endsAt": after(40),
-        "teardownAt": after(40), "timeZone": "Asia/Tokyo",
+        "deployAt": after(1), "startsAt": after(start), "endsAt": after(start + 10),
+        "teardownAt": after(start + 10), "timeZone": "Asia/Tokyo",
     });
     let schedule = format!("{}/schedule", event.path);
     host.organize("PATCH", &schedule, times).await?;
@@ -382,24 +427,38 @@ async fn parameter(host: &Site, event: &Event, name: &str) -> Result<(u16, Value
         session_token: Some(field(issued, "/sessionToken")?),
         expiration: None,
     };
-    let url = Url::parse(&field(issued, "/endpointUrl")?).map_err(io)?;
+    let region = field(issued, "/region")?;
+    // Only a Simulator has an address of its own.
+    let endpoint = match issued["endpointUrl"].as_str() {
+        Some(endpoint) => endpoint.to_owned(),
+        None => format!("https://ssm.{region}.amazonaws.com"),
+    };
+    let url = Url::parse(&endpoint).map_err(io)?;
     let request = Request::post(url, json!({ "Name": name }).to_string())
         .header("content-type", "application/x-amz-json-1.1")
         .header("x-amz-target", "AmazonSSM.GetParameter");
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(io)?;
-    let region = field(issued, "/region")?;
     let now = i64::try_from(now.as_millis()).map_err(io)?;
     receive(sign(request, &credentials, &region, "ssm", now)?).await
 }
 
-pub async fn hello(host: &Site) -> Result<Event> {
-    let accounts = "/api/admin/competitor-accounts";
+const ACCOUNTS: &str = "/api/admin/competitor-accounts";
+
+/// Registers the account of the Simulator.
+pub async fn register(host: &Site) -> Result<()> {
     let account = json!({
-        "awsAccountId": ACCOUNT, "competitorRoleName": "TenkaCloud-SimulatorDeploy-Role",
+        "awsAccountId": SIMULATED, "competitorRoleName": "TenkaCloud-SimulatorDeploy-Role",
     });
-    host.organize("POST", accounts, account).await?;
-    host.organize("POST", &format!("{accounts}/{ACCOUNT}/verify"), Value::Null)
-        .await?;
+    host.organize("POST", ACCOUNTS, account).await?;
+    verify(host).await
+}
+
+pub async fn verify(host: &Site) -> Result<()> {
+    let path = format!("{ACCOUNTS}/{}/verify", host.account);
+    host.organize("POST", &path, Value::Null).await.map(drop)
+}
+
+pub async fn hello(host: &Site) -> Result<Event> {
     let event = Event::create(host, HELLO).await?;
     let problem = event.problem(host, 0).await?;
     let name = field(&problem, "/stackOutputs/ParameterName")?;

@@ -71,3 +71,25 @@ With `ARGS="--load 1800"`, either of them holds an event for 100 people at once 
 minutes. On the Workers, two more sizes follow. It fails if a request fails, a submission is lost
 or the answers take too long.
 [What was measured](../docs/architecture/rust-migration-ledger.md#負荷と費用の記録) is recorded.
+
+#### On a deployed service
+
+The same event can be held on a service that `tenkacloud cloud deploy` put into real accounts. The
+test gets the two addresses and the organizer keys of two organizations, and no cloud credentials.
+It tears down every event that it began, also when it fails.
+
+1. Deploy the service without `--require-identity`, and create two organizations for the test, for example `rehearsal` and
+   `neighbor`, with `tenkacloud cloud create`. Cloudflare may need some minutes until it fires the
+   schedule of a new service.
+2. Put their organizer keys into `TENKACLOUD_ORGANIZER_KEY` and `TENKACLOUD_NEIGHBOR_KEY`.
+3. Run it with the addresses that the deployment printed:
+
+```bash
+make tenkacloud-acceptance ARGS="--service https://my-service-admin.example.workers.dev https://my-service-participant.example.workers.dev"
+```
+
+`--aws-account 123456789012` adds Hello World in that AWS account, which the console of the first
+organization must list already. It creates a stack there and removes it. `--load 300` measures 100
+people for five minutes instead; the answers then include the way from this machine to the service,
+and the requests count toward the bill. Remove the two organizations with
+`tenkacloud cloud delete`.
