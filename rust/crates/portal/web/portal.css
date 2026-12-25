@@ -1,0 +1,123 @@
+/* What only the screens of participants have. */
+@layer page {
+  .countdown {
+    position: sticky;
+    top: 66px;
+    z-index: 3;
+    justify-self: end;
+    font-variant-numeric: tabular-nums;
+    & .badge {
+      padding: 5px 14px;
+      font-size: 14px;
+    }
+  }
+
+  @media (max-width: 900px) {
+    .countdown {
+      top: 8px;
+    }
+  }
+
+  .result {
+    display: block;
+    width: 100%;
+    max-width: 720px;
+    border-radius: 16px;
+  }
+
+  .hints {
+    display: grid;
+    gap: 12px;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* The program in the container draws with a fixed grid of characters. */
+  .terminal {
+    --terminal-text: #e8e8ed;
+    --terminal-back: #161618;
+    position: relative;
+    height: 320px;
+    padding: 8px;
+    overflow: auto;
+    font: 13px/18px var(--font-mono);
+    color: var(--terminal-text);
+    overflow-wrap: normal;
+    background: var(--terminal-back);
+    border-radius: 10px;
+    cursor: text;
+    &:focus-within {
+      outline: 2px solid var(--link);
+      outline-offset: 2px;
+    }
+    & [role="log"] > div {
+      min-height: 18px;
+      white-space: pre;
+    }
+    & .ruler {
+      position: absolute;
+      visibility: hidden;
+      white-space: pre;
+    }
+    & .wide {
+      display: inline-block;
+      width: 2ch;
+    }
+    & .cursor {
+      color: var(--terminal-back);
+      background: var(--terminal-text);
+    }
+    & textarea {
+      position: sticky;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: 0 0 -1px;
+      resize: none;
+      opacity: 0;
+      border: none;
+    }
+  }
+
+  .celebration {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    overflow: hidden;
+    pointer-events: none;
+    & i {
+      position: absolute;
+      top: -24px;
+      width: 9px;
+      height: 15px;
+      border-radius: 2px;
+      animation: fall 3s ease-in forwards;
+    }
+  }
+  @keyframes fall {
+    to {
+      translate: 0 108vh;
+      rotate: 720deg;
+      opacity: 0.4;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .celebration {
+      display: none;
+    }
+  }
+}
+
+/* A panel that a problem brings along knows nothing of this page and finds a plain one. Its own
+   styles are in no layer, so they still win. */
+@layer island {
+  .island :where(*:not(svg, svg *)) {
+    all: revert;
+  }
+  /* A long choice would widen the page of a phone. */
+  .island :where(label) {
+    min-width: 0;
+  }
+}

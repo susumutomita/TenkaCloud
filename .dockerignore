@@ -8,8 +8,6 @@ node_modules
 .tenkacloud/
 tmp/
 .claude/
-apps/participant-portal/public/runtime-config.json
-apps/participant-portal/public/runtime-config.backup.json
 .env
 **/.env
 **/.env.*

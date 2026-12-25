@@ -1,7 +1,6 @@
 {
   ".claude": 302,
   "apps/application-admin-console": 1368,
-  "apps/participant-portal": 256,
   "packages/portal-contracts": 22,
   "packages/portal-plugin-sdk": 7,
   "packages/problem-sdk": 40,

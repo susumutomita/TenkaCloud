@@ -1,0 +1,276 @@
+//! How scores went up over time.
+//!
+//! One line is the reader's own and has a color; all others are gray, because a hundred colors
+//! would tell nobody apart. Pointing at the chart names the closest line.
+
+use std::fmt::Write;
+
+use leptos::ev::PointerEvent;
+use leptos::html;
+use leptos::prelude::*;
+
+use crate::time;
+
+/// A score that stays as it is until the next point.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub name: String,
+    pub own: bool,
+    /// Milliseconds since 1970 and the score from then on, the oldest first.
+    pub points: Vec<(i64, i64)>,
+}
+
+impl Line {
+    /// Adds up what came and went.
+    pub fn of_changes(name: String, own: bool, mut changes: Vec<(i64, i64)>) -> Self {
+        changes.sort_by_key(|(at, _)| *at);
+        let mut sum = 0;
+        let points = changes.into_iter().map(|(at, change)| {
+            sum += change;
+            (at, sum)
+        });
+        Self {
+            name,
+            own,
+            points: points.collect(),
+        }
+    }
+
+    /// Everybody begins with nothing.
+    fn at(&self, moment: i64) -> i64 {
+        let after = self.points.partition_point(|(at, _)| *at <= moment);
+        self.points[..after].last().map_or(0, |(_, score)| *score)
+    }
+}
+
+/// What part of the world the chart shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Scale {
+    from: i64,
+    to: i64,
+    low: i64,
+    high: i64,
+    step: i64,
+}
+
+/// 1, 2 or 5 times a power of ten, so that about four of them fill the height.
+fn nice_step(range: i64) -> i64 {
+    let mut power = 1;
+    loop {
+        for step in [1, 2, 5].map(|step| step * power) {
+            if step * 5 >= range {
+                return step;
+            }
+        }
+        power *= 10;
+    }
+}
+
+impl Scale {
+    fn of(lines: &[Line]) -> Option<Self> {
+        let points = || lines.iter().flat_map(|line| &line.points);
+        let from = points().map(|(at, _)| *at).min()?;
+        let last = points().map(|(at, _)| *at).max()?;
+        let low = points().map(|(_, score)| *score).min()?.min(0);
+        let high = points().map(|(_, score)| *score).max()?.max(10);
+        let step = nice_step(high - low);
+        // One moment alone would have no width.
+        let to = last.max(from + 60_000);
+        Some(Self {
+            // The first change is one that the eye can see.
+            from: from - (to - from) / 40,
+            to,
+            low: low.div_euclid(step) * step,
+            high: (high + step - 1).div_euclid(step) * step,
+            step,
+        })
+    }
+
+    /// From 0 at the left to 100 at the right.
+    fn across(self, at: i64) -> f64 {
+        (at - self.from) as f64 / (self.to - self.from) as f64 * 100.0
+    }
+
+    /// From 0 at the top to 100 at the bottom.
+    fn down(self, score: i64) -> f64 {
+        (self.high - score) as f64 / (self.high - self.low) as f64 * 100.0
+    }
+
+    fn path(self, line: &Line) -> String {
+        let mut path = format!("M0 {:.2}", self.down(0));
+        for (at, score) in &line.points {
+            // Points come at once, not little by little.
+            let _ = write!(path, "H{:.2}V{:.2}", self.across(*at), self.down(*score));
+        }
+        path + "H100"
+    }
+
+    /// The line closest to a place in the chart.
+    fn closest(self, lines: &[Line], x: f64, y: f64) -> Option<(&Line, i64, i64)> {
+        let moment = self.from + (x / 100.0 * (self.to - self.from) as f64) as i64;
+        let known = lines.iter().map(|line| (line, line.at(moment)));
+        let distance = |score: i64| (self.down(score) - y).abs();
+        // On the same height one's own line wins.
+        let (line, score) = known.min_by(|(left, a), (right, b)| {
+            let nearer = distance(*a).total_cmp(&distance(*b));
+            nearer.then(right.own.cmp(&left.own))
+        })?;
+        Some((line, moment, score))
+    }
+}
+
+/// Lines of scores.
+#[component]
+pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
+    let scale = Scale::of(&lines)?;
+    let plot = NodeRef::<html::Div>::new();
+    let pointed = RwSignal::new(None);
+    let draw = |line: &Line| {
+        let class = if line.own { "own" } else { "other" };
+        view! { <path class=class d=scale.path(line) vector-effect="non-scaling-stroke"></path> }
+    };
+    // One's own line lies on top.
+    let others = lines
+        .iter()
+        .filter(|line| !line.own)
+        .map(draw)
+        .collect_view();
+    let own = lines
+        .iter()
+        .filter(|line| line.own)
+        .map(draw)
+        .collect_view();
+    let count = (scale.high - scale.low) / scale.step;
+    let level = |index| {
+        let score = scale.low + index * scale.step;
+        let top = format!("top:{:.2}%", scale.down(score));
+        view! {
+            <span class="level" style=top>
+                {score}
+            </span>
+        }
+    };
+    let levels = (0..=count).map(level).collect_view();
+    let line = |index| {
+        let top = scale.down(scale.low + index * scale.step);
+        view! { <span class="line" style=format!("top:{top:.2}%")></span> }
+    };
+    let background = (0..=count).map(line).collect_view();
+    let moments = [0, 50, 100].map(|x| {
+        let at = scale.from + (scale.to - scale.from) * x / 100;
+        // Within a few minutes, only the seconds tell the moments apart.
+        let long = scale.to - scale.from > 10 * 60_000;
+        let time: String = time::time_of_day(at)
+            .chars()
+            .take(if long { 5 } else { 8 })
+            .collect();
+        view! { <span style=format!("left:{x}%")>{time}</span> }
+    });
+    let ends = lines.iter().filter(|line| line.own).map(|line| {
+        let top = format!("top:{:.2}%", scale.down(line.at(scale.to)));
+        view! {
+            <span class="end" style=top>
+                {line.name.clone()}
+            </span>
+        }
+    });
+    let ends = ends.collect_view();
+    let lines = StoredValue::new(lines);
+    let point = move |event: PointerEvent| {
+        let Some(area) = plot.get_untracked() else {
+            return;
+        };
+        let area = area.get_bounding_client_rect();
+        let x = (f64::from(event.client_x()) - area.left()) / area.width() * 100.0;
+        let y = (f64::from(event.client_y()) - area.top()) / area.height() * 100.0;
+        let found = lines.with_value(|lines| {
+            let (line, moment, score) = scale.closest(lines, x.clamp(0.0, 100.0), y)?;
+            Some((line.name.clone(), moment, score))
+        });
+        pointed.set(found);
+    };
+    let tip = move || {
+        let (name, moment, score) = pointed.get()?;
+        let (x, y) = (scale.across(moment), scale.down(score));
+        // Near the right edge the text goes to the left.
+        let side = if x > 60.0 { "tip left" } else { "tip" };
+        Some(view! {
+            <span class="hair" style=format!("left:{x:.2}%")></span>
+            <span class="dot" style=format!("left:{x:.2}%;top:{y:.2}%")></span>
+            <span class=side style=format!("left:{x:.2}%;top:{y:.2}%")>
+                <strong>{name}</strong>
+                {format!("{score} pt")}
+                <small>{time::time_of_day(moment)}</small>
+            </span>
+        })
+    };
+    Some(view! {
+        <figure class="chart" role="img" aria-label=label>
+            <div class="levels">{levels}</div>
+            <div
+                class="plot"
+                node_ref=plot
+                on:pointermove=point
+                on:pointerdown=point
+                on:pointerleave=move |_| {
+                    pointed.try_set(None);
+                }
+            >
+                {background}
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                    {others}
+                    {own}
+                </svg>
+                {ends}
+                {tip}
+            </div>
+            <div class="moments">{moments}</div>
+        </figure>
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(name: &str, own: bool, changes: &[(i64, i64)]) -> Line {
+        Line::of_changes(name.into(), own, changes.to_vec())
+    }
+
+    #[test]
+    fn adds_up_in_the_order_of_time() {
+        let line = line("a", true, &[(200, -5), (100, 20)]);
+        assert_eq!(line.points, [(100, 20), (200, 15)]);
+        assert_eq!((line.at(99), line.at(150), line.at(900)), (0, 20, 15));
+    }
+
+    #[test]
+    fn puts_round_numbers_at_the_side() {
+        assert_eq!([0, 10, 11, 26, 700].map(nice_step), [1, 2, 5, 10, 200]);
+        let lines = [line("a", true, &[(0, 130), (400_000, -140)])];
+        let scale = Scale::of(&lines).expect("scale");
+        assert_eq!((scale.low, scale.high, scale.step), (-50, 150, 50));
+        let path = scale.path(&lines[0]);
+        assert_eq!(path, "M0 75.00H2.44V10.00H100.00V80.00H100");
+        // Whoever has no points yet is there as well.
+        assert_eq!(scale.path(&line("b", false, &[])), "M0 75.00H100");
+        assert_eq!(Scale::of(&[]), None);
+    }
+
+    #[test]
+    fn names_the_closest_line() {
+        let lines = [
+            line("low", false, &[(0, 10), (100_000, 0)]),
+            line("late", false, &[(90_000, 100)]),
+            line("own", true, &[(0, 10)]),
+        ];
+        let scale = Scale::of(&lines).expect("scale");
+        let named = |x, y| {
+            scale
+                .closest(&lines, x, y)
+                .map(|(line, _, score)| (&*line.name, score))
+        };
+        assert_eq!(named(50.0, 0.0), Some(("own", 10)));
+        assert_eq!(named(95.0, 0.0), Some(("late", 100)));
+    }
+}

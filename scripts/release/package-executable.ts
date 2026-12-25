@@ -66,7 +66,7 @@ function components(sysroot: string): Component[] {
   const permission = readFileSync(join(sysroot, "share/doc/rust/licenses/MIT.txt"), "utf8");
   const musl = { name: "musl", license: "MIT", origin: "https://musl.libc.org" };
   return [
-    ...crates(JSON.parse(metadata), ["tenkacloud", "tenkacloud-worker"]),
+    ...crates(JSON.parse(metadata), ["tenkacloud", "tenkacloud-portal", "tenkacloud-worker"]),
     ...interfaces,
     font,
     { ...reference, texts: licenseTexts(swagger) },

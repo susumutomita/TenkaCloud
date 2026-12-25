@@ -24,7 +24,9 @@ function clone(first: string, second: string, lines: number): Clone {
 
 describe("areaOf", () => {
   it("should map apps and packages to their per-workspace area", () => {
-    expect(areaOf("apps/participant-portal/src/config.ts")).toBe("apps/participant-portal");
+    expect(areaOf("apps/application-admin-console/src/config.ts")).toBe(
+      "apps/application-admin-console",
+    );
     expect(areaOf("packages/web-kit/src/markdown.tsx")).toBe("packages/web-kit");
   });
 
@@ -38,9 +40,9 @@ describe("areaOf", () => {
 describe("aggregateDuplicatedLines", () => {
   it("should credit a clone's lines to both endpoint areas", () => {
     const totals = aggregateDuplicatedLines([
-      clone("apps/admin-console/src/a.ts", "apps/participant-portal/src/b.ts", 12),
+      clone("apps/admin-console/src/a.ts", "apps/application-admin-console/src/b.ts", 12),
     ]);
-    expect(totals).toEqual({ "apps/admin-console": 12, "apps/participant-portal": 12 });
+    expect(totals).toEqual({ "apps/admin-console": 12, "apps/application-admin-console": 12 });
   });
 
   it("should count a same-area clone twice within that area", () => {

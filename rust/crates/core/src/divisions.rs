@@ -18,7 +18,7 @@ use crate::scoring::uptime_definition;
 pub const DIVISION_PATH: &str = "/portal/me/division";
 const INSTRUCTION_PATH: &str = "/portal/me/division/instruction";
 const TEXT_MAX: usize = 120;
-const INSTRUCTION_MAX: usize = 8000;
+pub const INSTRUCTION_MAX: usize = 8000;
 
 /// The signed-in team, which of its credentials signed in, and whether that one may only read.
 #[derive(Debug, Clone)]

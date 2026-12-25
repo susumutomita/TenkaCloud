@@ -308,7 +308,7 @@ describe("planChangedTests on this repository", () => {
     const deleted = "packages/web-kit/src/ProblemAuthors.tsx";
     const remaining = repoFiles.filter((file) => file !== deleted);
     expect(repoPlan([deleted], remaining).workspaces).toEqual(
-      expect.arrayContaining(["apps/application-admin-console", "apps/participant-portal"]),
+      expect.arrayContaining(["apps/application-admin-console"]),
     );
   });
 
@@ -318,7 +318,6 @@ describe("planChangedTests on this repository", () => {
     expect(plan.workspaces).toEqual(
       expect.arrayContaining([
         "apps/application-admin-console",
-        "apps/participant-portal",
         "packages/portal-contracts",
         "packages/problem-sdk",
         "packages/web-kit",

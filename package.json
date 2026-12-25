@@ -14,10 +14,9 @@
   "scripts": {
     "test:host": "bun test ./scripts/host-build/*.test.ts",
     "build": "bun run scripts/workspace/run-workspaces.ts build && bun run build:host",
-    "build:site": "bash scripts/ops/build-site.sh",
     "typecheck": "bun run typecheck:scripts && bun run scripts/workspace/run-workspaces.ts typecheck",
     "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
-    "test:scripts": "bun run release:check && bun test ./scripts/docs/*.test.ts ./scripts/landing/*.test.ts ./scripts/workspace/*.test.ts ./scripts/release/*.test.ts ./scripts/quality/*.test.ts ./scripts/ops/*.test.ts ./scripts/tests/*.test.ts ./scripts/security/*.test.ts",
+    "test:scripts": "bun run release:check && bun test ./scripts/docs/*.test.ts ./scripts/landing/*.test.ts ./scripts/workspace/*.test.ts ./scripts/release/*.test.ts ./scripts/quality/*.test.ts ./scripts/tests/*.test.ts ./scripts/security/*.test.ts",
     "test:rust": "cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked && cargo test --workspace --locked",
     "test:keep-it-cold": "node --test examples/keep-it-cold/*.test.mjs examples/keep-it-cold/practice/*.test.mjs",
     "test:root": "bun run test:scripts && bun run test:authoring && bun run test:host && bun run test:keep-it-cold",
@@ -59,7 +58,11 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@tenkacloud/coordination-plugin-sdk": "workspace:*",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "esbuild": "0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "swagger-ui-dist": "5.34.1",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"

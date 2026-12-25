@@ -263,8 +263,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { shard: portal, part: 1, parts: 2 }
-          - { shard: portal, part: 2, parts: 2 }
           - { shard: app-admin, part: 1, parts: 3 }
           - { shard: app-admin, part: 2, parts: 3 }
           - { shard: app-admin, part: 3, parts: 3 }

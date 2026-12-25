@@ -1,0 +1,246 @@
+//! What a team sees first.
+
+use leptos::prelude::*;
+use tenkacloud_core::js::parse_date;
+use tenkacloud_ui::i18n::use_t;
+use tenkacloud_ui::parts::{Button, Empty, Kind, Loading, Pairs, Panel, Title};
+use tenkacloud_ui::router::use_router;
+use tenkacloud_ui::time::{local, now};
+
+use crate::division::DivisionPanel;
+use crate::model::{Gate, Leaderboard, Problem, TeamView};
+use crate::scores::Timeline;
+use crate::state::{trouble, use_portal};
+
+/// Where the event is.
+#[derive(Clone, Debug, PartialEq)]
+enum Stand {
+    NotStarted(Option<String>, bool),
+    /// The rank, and of how many.
+    Ended(Option<(u64, usize)>),
+    /// Every answer was right.
+    Cleared,
+    /// Everything runs and has to go on running.
+    Defending,
+}
+
+/// Nothing while there is still something to answer: the list of problems says more.
+fn stand(view: &TeamView, board: Option<&Leaderboard>, now: i64) -> Option<Stand> {
+    if let Some(Gate::ScoringNotStarted { starts_at, held }) = &view.event_gate {
+        return Some(Stand::NotStarted(starts_at.clone(), *held));
+    }
+    let ends_at = board.and_then(|board| parse_date(board.ends_at.as_deref()?));
+    if view.event_gate == Some(Gate::ScoringEnded) || ends_at.is_some_and(|end| end <= now) {
+        let rank = board.and_then(|board| Some((board.mine()?.rank, board.entries.len())));
+        return Some(Stand::Ended(rank));
+    }
+    if view.problems.is_empty() || view.problems.iter().any(Problem::waits_for_an_answer) {
+        return None;
+    }
+    let finished = view.problems.iter().all(Problem::can_be_finished);
+    Some(if finished {
+        Stand::Cleared
+    } else {
+        Stand::Defending
+    })
+}
+
+#[component]
+fn Hero(stand: Stand) -> impl IntoView {
+    let t = use_t();
+    let (name, text) = match stand {
+        Stand::NotStarted(Some(at), _) => (
+            "not_started",
+            t.fill(
+                "next_action.not_started_starts_at",
+                [("startsAt", local(&at))],
+            ),
+        ),
+        Stand::NotStarted(None, true) => ("not_started", t.text("next_action.not_started_held")),
+        Stand::NotStarted(None, false) => {
+            ("not_started", t.text("next_action.not_started_unknown"))
+        }
+        Stand::Ended(Some((rank, of))) => (
+            "ended",
+            t.fill(
+                "next_action.ended_with_rank",
+                [("rank", rank.to_string()), ("total", of.to_string())],
+            ),
+        ),
+        Stand::Ended(None) => ("ended", t.text("next_action.ended_no_rank")),
+        Stand::Cleared => ("all_cleared", t.text("next_action.all_cleared_body")),
+        Stand::Defending => ("defending", t.text("next_action.defending_body")),
+    };
+    view! {
+        <Panel
+            title=t.text(&format!("next_action.{name}_header"))
+            about=t.text(&format!("next_action.{name}_description"))
+        >
+            <p class="big">{text}</p>
+        </Panel>
+    }
+}
+
+#[component]
+fn Score() -> impl IntoView {
+    let t = use_t();
+    let portal = use_portal();
+    move || {
+        let view = portal.view.get()?;
+        let rank = portal.board.with(|board| {
+            let board = board.as_ref()?;
+            Some(format!("{} / {}", board.mine()?.rank, board.entries.len()))
+        });
+        let sum: i64 = view.problems.iter().map(|problem| problem.score).sum();
+        let solved = view.problems.iter().filter(|problem| problem.solved());
+        let big = |text: String| view! { <span class="big">{text}</span> }.into_any();
+        let items = vec![
+            (t.text("home.score_total"), big(format!("{sum} pt"))),
+            (t.text("home.rank_label"), big(rank.unwrap_or("—".into()))),
+            (
+                t.text("home.score_problem_count"),
+                view.problems.len().into_any(),
+            ),
+            (
+                t.text("home.score_completed_count"),
+                solved.count().into_any(),
+            ),
+        ];
+        Some(view! {
+            <Panel title=t.at("home.team_score_header")>
+                <Pairs items=items />
+            </Panel>
+        })
+    }
+}
+
+#[component]
+pub fn Home() -> impl IntoView {
+    let t = use_t();
+    let portal = use_portal();
+    let router = use_router();
+    let title = move || {
+        let name = portal.view.with(|view| {
+            let view = view.as_ref()?;
+            Some(view.team.team_name.clone())
+        });
+        let name = name.unwrap_or_default();
+        let short: String = name.chars().take(24).collect();
+        let more = if short == name { "" } else { "…" };
+        t.fill("home.welcome", [("teamName", short + more)])
+    };
+    let event = portal.config().title();
+    let about = move || t.fill("home.welcome_description", [("eventTitle", event.into())]);
+    let count = Memo::new(move |_| {
+        let count = |view: &TeamView| view.problems.len();
+        portal.view.with(|view| view.as_ref().map(count))
+    });
+    let stand = Memo::new(move |_| {
+        let view = portal.view.read();
+        let board = portal.board.read();
+        stand(view.as_ref()?, board.as_ref(), now())
+    });
+    let problems = move || {
+        match count.get() {
+        None => portal
+            .error
+            .with(Option::is_none)
+            .then(|| view! { <Loading text=t.at("app.loading") /> })
+            .into_any(),
+        Some(0) => view! {
+            <Panel title=t.at("home.no_problems_header")>
+                <Empty title=t.text("home.no_problems_header") about=t.text("home.no_problems_body")>
+                    <Button kind=Kind::Primary press=move |()| router.go("/scoreboard")>
+                        {t.at("nav.scoreboard")}
+                    </Button>
+                </Empty>
+            </Panel>
+        }
+        .into_any(),
+        Some(count) => view! {
+            <Timeline />
+            <Panel title=t.at("home.quests_quick_link_header")>
+                <p>
+                    {move || t.fill("home.quests_quick_link_body", [("count", count.to_string())])}
+                </p>
+                <div>
+                    <Button kind=Kind::Primary press=move |()| router.go("/problems")>
+                        {t.at("home.quests_quick_link_button")}
+                    </Button>
+                </div>
+            </Panel>
+        }
+        .into_any(),
+    }
+    };
+    view! {
+        <Title text=Signal::derive(title) about=Signal::derive(about) />
+        {trouble(portal, t)}
+        {move || stand.get().map(|stand| view! { <Hero stand=stand /> })}
+        <DivisionPanel />
+        <Score />
+        {problems}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::testing::{board, problem, screen};
+
+    fn stands(view: Value, ends_at: Option<&str>) -> Option<Stand> {
+        let mut found = None;
+        screen(view, |shown| {
+            let view = shown.portal.view.get_untracked().expect("view");
+            found = stand(&view, Some(&board(json!({ "endsAt": ends_at }))), 1000);
+        });
+        found
+    }
+
+    #[test]
+    fn knows_where_the_event_stands() {
+        let flag =
+            |submitted: bool| json!({ "scoring": { "kind": "flag", "flagSubmitted": submitted } });
+        let gate = json!({ "kind": "scoring_not_started", "held": true });
+        assert_eq!(
+            stands(json!({ "eventGate": gate }), None),
+            Some(Stand::NotStarted(None, true))
+        );
+        let ended = json!({ "eventGate": { "kind": "scoring_ended", "endsAt": "x" } });
+        assert_eq!(stands(ended, None), Some(Stand::Ended(Some((2, 2)))));
+        assert!(matches!(
+            stands(json!({}), Some("1970-01-01T00:00:01Z")),
+            Some(Stand::Ended(_))
+        ));
+        assert_eq!(stands(json!({}), None), None);
+        let open = json!({ "problems": [problem("a", flag(true)), problem("b", flag(false))] });
+        assert_eq!(stands(open, None), None);
+        let cleared = json!({ "problems": [problem("a", flag(true))] });
+        assert_eq!(stands(cleared, None), Some(Stand::Cleared));
+        let battle = json!({ "score": 5, "scoring": { "kind": "uptime" } });
+        let battle = json!({ "problems": [problem("a", flag(true)), problem("b", battle)] });
+        assert_eq!(stands(battle, None), Some(Stand::Defending));
+    }
+
+    #[test]
+    fn shows_the_score_and_the_way_on() {
+        let problems = [
+            problem("a", json!({ "score": 30 })),
+            problem("b", json!({})),
+        ];
+        screen(json!({ "problems": problems }), |shown| {
+            shown.portal.board.set(Some(board(json!({}))));
+            let html = view! { <Home /> }.to_html();
+            assert!(html.contains("30 pt") && html.contains("2 / 2"), "{html}");
+        });
+        screen(json!({}), |shown| {
+            let html = view! { <Home /> }.to_html();
+            assert!(
+                html.contains(&shown.t.text("home.no_problems_body")),
+                "{html}"
+            );
+        });
+    }
+}

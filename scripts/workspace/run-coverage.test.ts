@@ -26,7 +26,6 @@ const root = join(import.meta.dir, "../..");
 // loudly instead of silently shrinking the coverage matrix.
 const EXPECTED_DIRS = [
   "apps/application-admin-console",
-  "apps/participant-portal",
   "packages/problem-cost",
   "packages/problem-runtime",
   "packages/problem-sdk",
@@ -66,12 +65,9 @@ describe("SHARDS", () => {
     }
   });
 
-  // The three SPAs used to share one `spas` leg, which is paced by its slowest member:
-  // application-admin-console is ~4.7x admin-console, so the leg finished when the big one did
-  // and the small ones' runners sat idle. Each heavy SPA now owns a shard it can be split within.
-  it("should give each heavy SPA its own shard", () => {
+  // The console is by far the largest suite. It owns a shard, so that it can be split.
+  it("should give the console its own shard", () => {
     expect(SHARDS["app-admin"]).toEqual(["apps/application-admin-console"]);
-    expect(SHARDS.portal).toEqual(["apps/participant-portal"]);
   });
 
   it("should assign the packages to the packages shard", () => {
@@ -164,7 +160,9 @@ describe("resolveLcovPaths", () => {
   });
 
   it("should upload the report of a split workspace from each of its parts", () => {
-    expect(resolveLcovPaths("portal")).toEqual(["./apps/participant-portal/coverage/lcov.info"]);
+    expect(resolveLcovPaths("app-admin")).toEqual([
+      "./apps/application-admin-console/coverage/lcov.info",
+    ]);
   });
 });
 
@@ -238,7 +236,6 @@ describe("COVERAGE_PARTS / coverageMatrixLegs", () => {
     });
     const expectedParts: Record<string, number> = {
       "apps/application-admin-console": 3,
-      "apps/participant-portal": 2,
     };
     const expected = EXPECTED_DIRS.flatMap((workspace) => {
       const parts = expectedParts[workspace] ?? 1;
@@ -253,7 +250,7 @@ describe("COVERAGE_PARTS / coverageMatrixLegs", () => {
   });
 
   it("should reject a split shard that holds more than one workspace", () => {
-    const split = SHARD_NAMES.find((shard) => COVERAGE_PARTS[shard] > 1) ?? "portal";
+    const split = SHARD_NAMES.find((shard) => COVERAGE_PARTS[shard] > 1) ?? "app-admin";
     expect(COVERAGE_PARTS[split]).toBeGreaterThan(1);
     const smuggled = [
       ...COVERAGE_WORKSPACES,

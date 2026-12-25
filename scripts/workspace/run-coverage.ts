@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Run coverage for the 14 entries in COVERAGE_WORKSPACES.
- * --shard selects portal, app-admin or packages; without it, all entries run sequentially.
+ * Run coverage for every entry in COVERAGE_WORKSPACES.
+ * --shard selects app-admin or packages; without it, all entries run sequentially.
  * Each failure stops the run after writing its timing summary. Successful runs normalize
  * LCOV source paths using the same workspace registry before returning.
  */
@@ -12,9 +12,9 @@ import { resolve } from "node:path";
 
 const REPO_ROOT = resolve(import.meta.dir, "../..");
 
-export type ShardName = "portal" | "app-admin" | "packages";
+export type ShardName = "app-admin" | "packages";
 
-export const SHARD_NAMES: readonly ShardName[] = ["portal", "app-admin", "packages"];
+export const SHARD_NAMES: readonly ShardName[] = ["app-admin", "packages"];
 
 export interface CoverageWorkspace {
   readonly dir: string;
@@ -22,7 +22,7 @@ export interface CoverageWorkspace {
   readonly shard: ShardName;
 }
 
-// The root suite and CI shards share this registry. run-coverage.test.ts pins all 14 entries.
+// The root suite and CI shards share this registry. run-coverage.test.ts pins them.
 // A shard containing one workspace can split its test files with --part.
 export const COVERAGE_WORKSPACES: readonly CoverageWorkspace[] = [
   {
@@ -30,7 +30,6 @@ export const COVERAGE_WORKSPACES: readonly CoverageWorkspace[] = [
     filter: "@TenkaCloud/application-admin-console",
     shard: "app-admin",
   },
-  { dir: "apps/participant-portal", filter: "@TenkaCloud/participant-portal", shard: "portal" },
   { dir: "packages/problem-cost", filter: "@tenkacloud/problem-cost", shard: "packages" },
   { dir: "packages/problem-runtime", filter: "@tenkacloud/problem-runtime", shard: "packages" },
   { dir: "packages/problem-sdk", filter: "@tenkacloud/problem-sdk", shard: "packages" },
@@ -65,7 +64,6 @@ function shardDirs(shard: ShardName): readonly string[] {
 // shape the empty object does not have: drop a shard from the reduce and the assertion still
 // says the key is there. Spelled out, `Record<ShardName, …>` makes a new shard a type error here.
 export const SHARDS: Readonly<Record<ShardName, readonly string[]>> = {
-  portal: shardDirs("portal"),
   "app-admin": shardDirs("app-admin"),
   packages: shardDirs("packages"),
 };
@@ -77,7 +75,6 @@ export const SHARDS: Readonly<Record<ShardName, readonly string[]>> = {
  */
 export const COVERAGE_PARTS: Readonly<Record<ShardName, number>> = {
   "app-admin": 3,
-  portal: 2,
   packages: 1,
 };
 

@@ -113,7 +113,6 @@ test("fast script checks preserve every root group while required CI retains all
     "./scripts/workspace/*.test.ts",
     "./scripts/release/*.test.ts",
     "./scripts/quality/*.test.ts",
-    "./scripts/ops/*.test.ts",
     "./scripts/tests/*.test.ts",
     "./scripts/security/*.test.ts",
   ]);

@@ -1,0 +1,44 @@
+{
+  "organization_sign_in": {
+    "field": "Invitation or organization name",
+    "hint": "Paste your invitation the first time. After that, your organization's name is enough.",
+    "submit": "Sign in with your organization",
+    "redirecting": "Opening your organization's sign-in page…",
+    "or": "or",
+    "already_in_event": "You already play for another team of this event. Ask the organizers to move you.",
+    "already_organizer": "You are an organizer already. An owner can change your role.",
+    "identity_changed": "Your organization changed how it signs in. Try again.",
+    "identity_not_configured": "Nobody signs in to an organization of this name here. Check the name, or sign in with a key.",
+    "identity_provider_unavailable": "Your organization's sign-in service does not answer. Try again later, or ask its administrator.",
+    "invalid_invitation": "This invitation is unknown, used, withdrawn or expired. Ask for a new one.",
+    "no_membership": "You have no access yet. Ask an organizer of your organization to invite you.",
+    "sign_in_declined": "Your organization's sign-in service did not let you in.",
+    "sign_in_expired": "Signing in took too long, or began in another browser. Try again.",
+    "sign_in_rejected": "The answer of your organization's sign-in service was not accepted.",
+    "sign_out_failed": "Signing out could not be confirmed. Reload this page to see whether you are still signed in.",
+    "too_many": "Too many attempts from your network. Wait a minute and try again.",
+    "wrong_invitation": "This invitation is for the other application: organizers and participants sign in at different addresses.",
+    "failed": "Signing in failed. Try again."
+  },
+  "parts": {
+    "close": "Close",
+    "loading": "Loading…",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copy_failed": "Copying failed. Select the text instead.",
+    "causes": "Possible causes:",
+    "language": "Language",
+    "external": "opens in a new tab",
+    "authors": "Author",
+    "previous_page": "Previous page",
+    "next_page": "Next page",
+    "menu": "Menu"
+  },
+  "difficulty": {
+    "1": "Intro",
+    "2": "Beginner",
+    "3": "Intermediate",
+    "4": "Advanced",
+    "5": "Expert"
+  }
+}

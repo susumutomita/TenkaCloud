@@ -6,7 +6,11 @@
       "name": "tenkacloud",
       "dependencies": {
         "@tenkacloud/coordination-plugin-sdk": "workspace:*",
+        "@xterm/addon-fit": "0.11.0",
+        "@xterm/xterm": "6.0.0",
         "esbuild": "0.28.2",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
         "swagger-ui-dist": "5.34.1",
         "yaml": "^2.9.1",
         "zod": "^4.6.7",
@@ -56,40 +60,6 @@
         "react-dom": "^19.3.1",
         "react-router": "^8.5.1",
         "yaml": "^2.9.1",
-      },
-      "devDependencies": {
-        "@testing-library/dom": "^10.4.2",
-        "@testing-library/jest-dom": "^8.0.0",
-        "@testing-library/react": "^16.3.3",
-        "@testing-library/user-event": "^14.6.15",
-        "@types/react": "^19.3.0",
-        "@types/react-dom": "^19.3.0",
-        "@typescript/native": "catalog:",
-        "@vitejs/plugin-react-swc": "^4.3.3",
-        "jsdom": "^31.0.0",
-        "typescript": "catalog:",
-        "vite": "^8.2.2",
-        "vitest": "^5.0.3",
-      },
-    },
-    "apps/participant-portal": {
-      "name": "@TenkaCloud/participant-portal",
-      "version": "0.1.0",
-      "dependencies": {
-        "@cloudscape-design/components": "^3.0.1407",
-        "@cloudscape-design/global-styles": "^1.0.71",
-        "@tenkacloud/format": "workspace:*",
-        "@tenkacloud/portal-contracts": "workspace:*",
-        "@tenkacloud/portal-plugin-sdk": "workspace:*",
-        "@tenkacloud/problem-sdk": "workspace:*",
-        "@tenkacloud/web-kit": "workspace:*",
-        "@xterm/addon-fit": "0.11.0",
-        "@xterm/xterm": "6.0.0",
-        "http-status-codes": "^2.3.0",
-        "react": "^19.3.1",
-        "react-dom": "^19.3.1",
-        "react-router": "^8.5.1",
-        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@testing-library/dom": "^10.4.2",
@@ -254,8 +224,6 @@
   },
   "packages": {
     "@TenkaCloud/application-admin-console": ["@TenkaCloud/application-admin-console@workspace:apps/application-admin-console"],
-
-    "@TenkaCloud/participant-portal": ["@TenkaCloud/participant-portal@workspace:apps/participant-portal"],
 
     "@adobe/css-tools": ["@adobe/css-tools@4.4.4", "", {}, "sha512-Elp+iwUx5rN5+Y8xLt5/GRoG20WGoDCQ/1Fb+1LiGtvwbDavuSk0jhD/eZdckHAuzcDzccnkv+rEjyWfRx18gg=="],
 
