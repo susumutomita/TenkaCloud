@@ -434,6 +434,7 @@ Simulator の環境とアプリの問題を使った交互の試験は、して�
    手順は[配置ガイド](../../DEPLOYMENT_GUIDE.md#previous-aws-hosting)にある。
 
 削除するのは、`infrastructure/` の Lambda と CDK、`make deploy` などのコマンド、問題パックの保存先です。
+主催者画面からは、Cognito と SAML でのサインイン、利用者、設定、容量、展開一覧のページも消えます。
 競技者アカウントの初期設定に使う `infrastructure/templates/competitor-bootstrap.yaml` は残します。
 公開済みの画面がこの場所の URL を案内しているため、移動もしません。
 
