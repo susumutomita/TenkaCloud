@@ -28,13 +28,14 @@ export const LOCAL_DRILL_LAUNCH_COMMAND = {
 
 /**
  * 実際に checkpoint 1 (Portal port) を満たせる = portal ごと起動する書き方をすべて許容する。
- * `make local-up` はポータルを起動しない API-only escape hatch (Makefile) なので、
- * このドリルの正解には含めない。
+ * 実行ファイルだけを受け取った人は `make` を使わず、`./tenkacloud` で起動する。
  */
 const ACCEPTED_LAUNCH_COMMANDS = [
   LOCAL_DRILL_LAUNCH_COMMAND.code,
-  "tenkacloud local",
-  "bun run tenkacloud local",
+  "tenkacloud",
+  "tenkacloud start",
+  "./tenkacloud",
+  "./tenkacloud start",
 ] as const;
 
 /** 提出値が「ローカルモード起動コマンド」チェックポイントと一致するか (空白・大文字小文字は許容)。 */
