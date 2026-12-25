@@ -341,3 +341,35 @@ fn copy(from: &Record, to: &mut Record, keys: &[&str]) {
         js::insert_some(to, key, from.get(*key).cloned());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_attack_scoring_apart_from_health_probes() {
+        for (scoring, kind) in [
+            (
+                json!({ "kind": "uptime-flat", "pointsPerSuccess": 1 }),
+                "uptime-flat",
+            ),
+            (
+                json!({ "kind": "uptime-multi", "pointsAllOk": 5 }),
+                "uptime-multi",
+            ),
+            (
+                json!({ "kind": "uptime-multi", "attackBlocked": { "slot": "web" } }),
+                "uptime-multi+attack-scoring",
+            ),
+            (
+                json!({ "kind": "uptime-multi", "attackProbes": [{ "slot": "web" }] }),
+                "uptime-multi+attack-scoring",
+            ),
+            (json!({}), "unknown"),
+            (json!({ "kind": 3 }), "unknown"),
+        ] {
+            assert_eq!(scoring_kind(Some(&scoring)), kind, "{scoring}");
+        }
+        assert_eq!(scoring_kind(None), "unknown");
+    }
+}
