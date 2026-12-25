@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { needsLoader } from "./executable-format";
 import { bundled, type Component, crates, licenseTexts, notices } from "./executable-notices";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -20,7 +21,7 @@ function release(executable: string): string {
   const named = /^tenkacloud (v\d+\.\d+\.\d+|unreleased),/u.exec(said)?.[1];
   if (!named) throw new Error(`The executable says "${said}", which names no release.`);
   // Linked to a C library, it would only start where that library is at least as new as here.
-  if (process.platform === "linux" && run("ldd", [executable]).includes("=>"))
+  if (process.platform === "linux" && needsLoader(readFileSync(executable)))
     throw new Error("The executable needs shared libraries. Run make tenkacloud.");
   return named;
 }
