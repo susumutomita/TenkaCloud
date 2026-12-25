@@ -21,7 +21,7 @@ KNOWN_ROOT = HERE / "arm64-practice-materials-inputs"
 WORKFLOW = ".github/workflows/arm64-practice-materials.yml"
 JOB = "materialize"
 RAW_ARTIFACT = "keep-it-cold-arm64-qualified-public-raw"
-KNOWN_LOCK = "eca2d1192d2eb63343a193f010b3fd3f616697befa69aa7def0ba47a4f94e7ee"
+KNOWN_LOCK = "8fffda8c0fb796c91c9e87b784eed7c20d8784d4e9328e65addcc5c285df3db8"
 KNOWN_COUNT = 103
 KNOWN_SCOPE = "bounded-public-source-materials-review-not-release"
 PRODUCT = ("6f9c47046f1771a17878185667fc2b42ce09c15c", "89acb27359f149259d2ee3df50c6abc385be8d9f")
@@ -94,7 +94,7 @@ CPYTHON_RUNTIME_SHA = {
     "runtime/python.wasm.gz": "6e637be0e159d1430239aa86573c665bd142af43d571b238e6aa43496df5dd72",
     "runtime/PYTHON-NOTICES.txt": "82dad663657a24338a4d4a450d75bc9b0743d99e6e9acdb515a45926145acc14",
 }
-NCRUCES_PAYLOAD_SHA = "d8534ecc00000000000000000000000000000000000000000000000000000000"
+NCRUCES_PAYLOAD_SHA = "77e4efb9d04a5ccc88ed0fa9d7746bbc94a6706d79289bf01d5f19afb6c624aa"
 NCRUCES_REQUIRED = ('go/modules/github.com/ncruces/go-sqlite3@v0.30.0.zip', 'go/sqlite/sqlite-autoconf-3510000.tar.gz', 'wasi/source/wasi-definitions-59cbe140.tar.gz', 'wasi/source/wasi-libc-3f7eb4c7.tar.gz')
 WASI_EVIDENCE = {
     "recovery-wasi": {

@@ -1,8 +1,8 @@
-name: Measure the next Keep It Cold ARM64 candidate
+name: Rehearse the pinned Keep It Cold ARM64 qualification
 
-# Temporary. Builds, plays and measures one merged commit with one pinned Simulator on
-# this working branch and prints byte counts and SHA-256 values only. No secrets, artifacts,
-# caches, releases or approvals. It is removed before this branch is merged.
+# Temporary. Runs the qualification driver of this working branch with the same umask and
+# environment as the protected workflow and prints byte counts and SHA-256 values only.
+# No secrets, artifacts, caches, releases or approvals. Removed before this branch is merged.
 on:
   push:
     branches: [claude/eager-thompson-3o79cg]
@@ -16,42 +16,52 @@ concurrency:
   group: arm64-practice-measure-candidate
   cancel-in-progress: true
 
-env:
-  PRODUCT: 6f9c47046f1771a17878185667fc2b42ce09c15c
-  SIMULATOR: 973896b36a80c047bd3c44669c37824b53f008e0
-
 jobs:
-  measure:
-    name: Build, play and measure without retaining anything
+  rehearse:
+    name: Rehearse the qualification driver without retaining anything
     runs-on: ubuntu-22.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: packager
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          submodules: false
+          lfs: false
+      - name: Check out the exact product origin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.PRODUCT }}
+          ref: 6f9c47046f1771a17878185667fc2b42ce09c15c
           path: product
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          submodules: false
+          lfs: false
+      - name: Check out the exact stock Simulator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: susumutomita/TenkaCloudSimulator
-          ref: ${{ env.SIMULATOR }}
+          ref: 973896b36a80c047bd3c44669c37824b53f008e0
           path: simulator
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          submodules: false
+          lfs: false
+      - name: Check out the exact Debian image builder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: pithings/unkernel
           ref: 8c60aa603a3e57e385b2abc7217702faf9a6cf81
           path: unkernel-pinned
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          submodules: false
+          lfs: false
+      - name: Check out the exact source measurement kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: d8a6094d516d78b81c71dab8ea68ed96f34aef95
           path: source-kit
           persist-credentials: false
+          submodules: false
+          lfs: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.12"
@@ -59,62 +69,21 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.24.0"
-      - name: Build the exact inputs
-        run: bash packager/scripts/release/arm64-practice-qualification/build-inputs.sh "$PWD" "$RUNNER_TEMP/cold-stock"
-      - name: Build the guest disk twice and stage the site
-        id: stage
-        run: bash packager/scripts/release/arm64-practice-qualification/stage.sh "$PWD" "$RUNNER_TEMP/cold-stock"
-      - name: Print the measured bytes
-        run: python3 -I -B packager/scripts/release/arm64-practice-qualification/report.py "$RUNNER_TEMP/cold-stock"
-      - name: Print the modules linked into the Simulator
-        run: go version -m "$RUNNER_TEMP/cold-stock/input/simulator" "$RUNNER_TEMP/cold-stock/input/console-op"
-      - name: Play the complete journey on this build
-        run: bash packager/scripts/release/arm64-practice-qualification/play.sh "$PWD" "$RUNNER_TEMP/cold-stock"
-      - name: Measure the signed sources of the same build
-        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
+      - name: Run the driver's replay and fingerprint check
+        shell: python3 -I -B {0}
         run: |
-          set -euo pipefail
-          qualification=packager/scripts/release/arm64-practice-qualification
-          runtime="$RUNNER_TEMP/cold-stock/site/keep-it-cold/practice/arm64-e2e-proof/arm64-assets.json"
-          bash "$qualification/measure-sources.sh" "$PWD" "$RUNNER_TEMP/cold-stock" \
-            "$(stat -c %s "$runtime")" "$(sha256sum "$runtime" | cut -d' ' -f1)"
-          measured=("$RUNNER_TEMP"/cold-arm64-source-only.*)
-          test "${#measured[@]}" = 1
-          python3 -I -B "$qualification/report.py" "$RUNNER_TEMP/cold-stock" --measured "${measured[0]}" | grep -E '"(sources|guest|proof)/'
-  inputs:
-    name: Fetch every listed public input and measure the main sources
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: packager
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.PRODUCT }}
-          path: product
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: susumutomita/TenkaCloudSimulator
-          ref: ${{ env.SIMULATOR }}
-          path: simulator
-          persist-credentials: false
-      - name: Measure the main source archives
-        run: |
-          set -euo pipefail
-          for name in product:TenkaCloud simulator:TenkaCloudSimulator; do
-            repository=${name%%:*} prefix=${name#*:}
-            commit=$(git -C "$repository" rev-parse HEAD)
-            git --no-replace-objects -C "$repository" -c tar.umask=0022 archive --format=tar \
-              --prefix="$prefix/" "$commit" | gzip -n -6 >"$RUNNER_TEMP/$prefix.tar.gz"
-            printf '%s commit=%s tree=%s bytes=%s sha256=%s\n' "$prefix" "$commit" \
-              "$(git -C "$repository" rev-parse 'HEAD^{tree}')" "$(stat -c %s "$RUNNER_TEMP/$prefix.tar.gz")" \
-              "$(sha256sum "$RUNNER_TEMP/$prefix.tar.gz" | cut -d' ' -f1)"
-          done
-      - name: Fetch every listed public input at its pinned bytes
-        run: |
-          set -euo pipefail
-          work=$(mktemp -d "$RUNNER_TEMP/public-inputs.XXXXXX")
-          python3 -I -B packager/scripts/release/arm64-practice-materials-inputs/acquire-materials.py "$work"
+          import importlib.util, os
+          from pathlib import Path
+          workspace, scratch = Path(os.environ["GITHUB_WORKSPACE"]), Path(os.environ["RUNNER_TEMP"])
+          spec = importlib.util.spec_from_file_location(
+              "driver", workspace / "packager/scripts/release/arm64-practice-qualified-workflow.py")
+          driver = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(driver)
+          os.umask(0o077)
+          driver.raw.offline()
+          driver.raw.candidate.packager_identity()
+          driver.no_stale_supplement(scratch)
+          driver.replay(workspace, scratch, "proof-only")
+          base, _, disk = driver.evidence(scratch)
+          driver.observe(base, disk)
+          print("PASS: the driver and its pins match this build")

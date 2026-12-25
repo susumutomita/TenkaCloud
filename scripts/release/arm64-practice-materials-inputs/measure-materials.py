@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 
 MIB = 1 << 20
 MAX_RAW = 128*MIB
-LOCK_SHA = "eca2d1192d2eb63343a193f010b3fd3f616697befa69aa7def0ba47a4f94e7ee"
+LOCK_SHA = "8fffda8c0fb796c91c9e87b784eed7c20d8784d4e9328e65addcc5c285df3db8"
 INPUTS = 103
 SCOPE = "bounded-public-source-materials-review-not-release"
 OUTPUT = "remaining-public-inputs.evidence.tar.gz"
