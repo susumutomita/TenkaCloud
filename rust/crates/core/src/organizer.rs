@@ -16,8 +16,8 @@ use crate::front::Role;
 use crate::js::{Num, insert_some, iso, parse_date, safe_integer};
 use crate::model::{
     AwsTarget, CompetitorAccount, DefinitionKind, EventStatus, HostedEvent, Job, JobStatus,
-    Problem, Runtime, SimulatorAuthority, Team, authority_binding, authority_unavailable, object,
-    text,
+    Problem, Runtime, SimulatorAuthority, Team, authority_binding, authority_unavailable,
+    definition_kind, object, text,
 };
 use crate::platform::identifier;
 use crate::ports::{MAX_EVENT_JOBS, MAX_JOBS, SLOT_STRIDE, gateway_offset};
@@ -614,8 +614,7 @@ impl HostingDomain {
         let mut supported = self.engine.supports_on_demand() && self.engine.supports_evaluate();
         for problem in problems {
             let definition: Value = serde_json::from_str(&problem.definition)?;
-            supported &= crate::model::definition_kind(&problem.definition)?
-                == DefinitionKind::Compose
+            supported &= definition_kind(&problem.definition)? == DefinitionKind::Compose
                 && definition
                     .pointer("/problem/scoring/kind")
                     .is_some_and(|kind| kind == "verify");
@@ -706,7 +705,8 @@ impl HostingDomain {
         }
         let mut gateways = 0;
         for problem in &problems {
-            gateways += usize::from(!demand && self.engine.requires_gateway(&problem.definition)?);
+            let later = demand && definition_kind(&problem.definition)? == DefinitionKind::Compose;
+            gateways += usize::from(!later && self.engine.requires_gateway(&problem.definition)?);
         }
         self.assert_gateway_capacity(requested.len() * gateways)?;
         self.assert_instances(&problems, requested.len())?;

@@ -8,13 +8,15 @@ use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::js::iso;
 use tenkacloud_https::http::DirectTransport;
-use tenkacloud_https::message::Request;
+use tenkacloud_https::message::{Request, Response};
 use url::Url;
 
 use crate::{PATIENCE, io};
 
 pub const BATTLE: &str = "crypto-battle";
 const HELLO: &str = "hello-world";
+/// Its stack serves a web page, which the host relays from the Simulator.
+pub const PAGE: &str = "kintone-aruaru";
 pub const DOCKER: &str = "sqli-demo";
 /// The ID that the host makes from the name of the application's directory.
 pub const APPLICATION: &str = "order-desk";
@@ -122,7 +124,7 @@ pub struct Event {
 impl Event {
     async fn draft(host: &Site, problem: &'static str) -> Result<Self> {
         println!("{problem}");
-        let account = if problem == HELLO {
+        let account = if matches!(problem, HELLO | PAGE) {
             json!(ACCOUNT)
         } else {
             Value::Null
@@ -135,7 +137,7 @@ impl Event {
             // The Simulator has one account, so one team uses it.
             teams[0]["awsAccountId"] = account;
         }
-        let teams = if matches!(problem, HELLO | APPLICATION) {
+        let teams = if matches!(problem, HELLO | PAGE | APPLICATION) {
             &teams[..1]
         } else {
             &teams[..]
@@ -404,25 +406,80 @@ pub async fn hello(host: &Site) -> Result<Event> {
     Ok(event)
 }
 
+/// An exercise that a browser entered by its access link.
+struct Entered {
+    /// Where the link led to.
+    page: Url,
+    cookie: String,
+}
+
+impl Entered {
+    async fn by(link: &str) -> Result<Self> {
+        let link = Url::parse(link).map_err(io)?;
+        let entered = Self::ask(Request::get(link.clone())).await?;
+        let header = |name| entered.header_value(name).unwrap_or_default();
+        let cookie = header("set-cookie").split(';').next().unwrap_or_default();
+        Ok(Self {
+            page: link.join(header("location")).map_err(io)?,
+            cookie: cookie.to_owned(),
+        })
+    }
+
+    async fn ask(request: Request) -> Result<Response> {
+        let address = request.url.socket_addrs(|| None).map_err(io)?[0];
+        DirectTransport::new().send_to(address, request).await
+    }
+
+    fn post(&self, path: &str, kind: &str, body: &str) -> Result<Request> {
+        let url = self.page.join(path).map_err(io)?;
+        Ok(Request::post(url, body)
+            .header("content-type", kind)
+            .header("origin", self.page.origin().ascii_serialization())
+            .header("cookie", self.cookie.clone()))
+    }
+}
+
+/// Makes the three people of the reception app smile, as its page does it.
+pub async fn page(host: &Site) -> Result<Event> {
+    let event = Event::create(host, PAGE).await?;
+    let problem = event.problem(host, 0).await?;
+    let entered = Entered::by(&field(&problem, "/stackOutputs/PlayUrl")?).await?;
+    let request = Request::get(entered.page.clone()).header("cookie", entered.cookie.clone());
+    let shown = Entered::ask(request).await?;
+    let kind = shown.header_value("content-type").unwrap_or_default();
+    let kind = json!([shown.status, kind]);
+    expect(
+        "the page answers",
+        &kind,
+        &json!([200, "text/html; charset=utf-8"]),
+    )?;
+    let moves = [
+        json!({ "do": "start" }),
+        json!({ "do": "set", "key": "recordDeletable", "value": false }),
+        json!({ "do": "set", "key": "お名前", "value": "READ" }),
+        json!({ "do": "update" }),
+    ];
+    let mut answer = Value::Null;
+    for mut next in moves {
+        next["ticket"] = answer["ticket"].take();
+        let request = entered.post("", "application/json", &next.to_string())?;
+        let (status, state) = receive(request).await?;
+        if status != 200 {
+            fail!("The page answered {status}: {state}");
+        }
+        answer = state;
+    }
+    let solved = event.submit(host, 0, &field(&answer, "/code")?).await?;
+    expect("the code of the page is", &solved["kind"], &json!("ok"))?;
+    Ok(event)
+}
+
 /// Follows the access link and logs in the way the exercise teaches.
 async fn injected_flag(link: &str) -> Result<String> {
-    let link = Url::parse(link).map_err(io)?;
-    let address = link.socket_addrs(|| None).map_err(io)?[0];
-    let entered = DirectTransport::new()
-        .send_to(address, Request::get(link.clone()))
-        .await?;
-    let cookie = entered
-        .header_value("set-cookie")
-        .unwrap_or_default()
-        .to_owned();
-    let cookie = cookie.split(';').next().unwrap_or_default();
-    let origin = link.origin().ascii_serialization();
-    let login = link.join("/login").map_err(io)?;
-    let request = Request::post(login, "username=admin%27+--&password=x")
-        .header("content-type", "application/x-www-form-urlencoded")
-        .header("origin", origin)
-        .header("cookie", cookie);
-    let (status, answer) = receive(request).await?;
+    let form = "application/x-www-form-urlencoded";
+    let login = Entered::by(link).await?;
+    let login = login.post("/login", form, "username=admin%27+--&password=x")?;
+    let (status, answer) = receive(login).await?;
     if status != 200 {
         fail!("The exercise answered {status}: {answer}");
     }

@@ -10,7 +10,7 @@ use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 
 use crate::event::{
-    DOCKER, Event, STACK, Site, application, battle, docker, expect, hello, running,
+    DOCKER, Event, PAGE, STACK, Site, application, battle, docker, expect, hello, page, running,
 };
 use crate::load::{Match, hold, peak_memory, processor_ms};
 use crate::terminal::Terminal;
@@ -54,13 +54,32 @@ fn write_application(directory: &Path) -> std::io::Result<()> {
     fs::write(directory.join("template.json"), template.to_string())
 }
 
+/// Writes a catalog whose only problem has a web page of its own.
+fn write_catalog(directory: &Path) -> std::io::Result<()> {
+    let fixtures = "../../../scripts/problem-pack/test/fixtures/ci-catalog/current/challenges";
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(fixtures)
+        .join(PAGE);
+    let problem = directory.join("challenges").join(PAGE);
+    fs::create_dir_all(&problem)?;
+    for name in ["metadata.json", "simulation.json", "template.yaml"] {
+        fs::copy(source.join(format!("{name}.fixture")), problem.join(name))?;
+    }
+    // Every problem of a catalog has both.
+    for name in ["README.md", "README.ja.md"] {
+        fs::write(problem.join(name), PAGE)?;
+    }
+    Ok(())
+}
+
 struct Host {
     terminal: Terminal,
     site: Site,
 }
 
 impl Host {
-    async fn start(setup: &Setup) -> Result<Self> {
+    /// With other problems than the executable's own if `catalog` names some.
+    async fn start(setup: &Setup, catalog: Option<&Path>) -> Result<Self> {
         let mut arguments: Vec<&OsStr> = vec!["start".as_ref()];
         match &setup.simulator {
             Simulator::Off => arguments.push("--no-simulator".as_ref()),
@@ -72,6 +91,9 @@ impl Host {
         let own = setup.home.path().join("Order Desk");
         if own.exists() {
             arguments.extend(["--application".as_ref(), own.as_os_str()]);
+        }
+        if let Some(catalog) = catalog {
+            arguments.extend(["--catalog".as_ref(), catalog.as_os_str()]);
         }
         let began = Instant::now();
         let mut terminal = Terminal::open(setup, &arguments, &[])?;
@@ -182,7 +204,7 @@ async fn carry(host: &Host, time: Duration) -> Result<()> {
 
 pub async fn compete(setup: &Setup) -> Result<()> {
     if let Some(time) = setup.load {
-        let host = Host::start(setup).await?;
+        let host = Host::start(setup, None).await?;
         let carried = carry(&host, time).await;
         host.explain(carried).await?;
         return host.stop(setup);
@@ -191,16 +213,27 @@ pub async fn compete(setup: &Setup) -> Result<()> {
     if setup.simulated() {
         write_application(&own).map_err(io)?;
     }
-    let host = Host::start(setup).await?;
+    let host = Host::start(setup, None).await?;
     let played = Played::play(setup, &host.site).await;
     let played = host.explain(played).await?;
     host.stop(setup)?;
     if setup.simulated() && fs::read_to_string(own.join("ended.log")).map_err(io)? != "stopped\n" {
         fail!("The application did not end with the host.");
     }
-    let host = Host::start(setup).await?;
+    // Saved events keep their problems, whatever the restarted host offers.
+    let other = setup.home.path().join("other-problems");
+    if setup.simulated() {
+        write_catalog(&other).map_err(io)?;
+    }
+    let host = Host::start(setup, setup.simulated().then_some(&other)).await?;
     println!("restarted");
-    let finished = played.finish(&host.site).await;
+    let finished = async {
+        if setup.simulated() {
+            page(&host.site).await?.tear_down(&host.site).await?;
+        }
+        played.finish(&host.site).await
+    };
+    let finished = finished.await;
     host.explain(finished).await?;
     host.stop(setup)?;
     println!("{}", setup.run(&["clear".as_ref(), "--yes".as_ref()])?);

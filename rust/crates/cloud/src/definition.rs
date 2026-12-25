@@ -16,6 +16,8 @@ pub struct Features {
     pub services: Vec<String>,
     /// It reported a configured Battle VM runtime.
     pub battle: bool,
+    /// This host relays the pages that stacks on it serve.
+    pub pages: bool,
     /// It is AWS.
     pub amazon: bool,
 }
@@ -26,32 +28,48 @@ pub(crate) struct Reviewed {
     services: &'static [&'static str],
     /// Needs a real guest, probes and a terminal.
     pub battle: bool,
+    /// The stack output with the address of the page that participants open.
+    pub page: Option<&'static str>,
 }
 
 /// Extending this list requires a rehearsal of the unchanged problem on the Simulator, and a
 /// review of its template's cost and blast radius.
-pub(crate) const REVIEWED: [Reviewed; 3] = [
+pub(crate) const REVIEWED: [Reviewed; 4] = [
     Reviewed {
         problem_id: "hello-world",
         services: &[],
         battle: false,
+        page: None,
     },
     Reviewed {
         problem_id: "hello-world-battle",
         services: &[],
         battle: true,
+        page: None,
     },
     Reviewed {
         problem_id: "lambda-settings-viewer",
         services: &["lambda"],
         battle: false,
+        page: None,
+    },
+    // One Python Lambda function behind one throttled API Gateway address, and two IAM roles. The
+    // function reads one optional SSM parameter that only an organizer can create.
+    Reviewed {
+        problem_id: "kintone-aruaru",
+        services: &[],
+        battle: false,
+        page: Some("PlayUrl"),
     },
 ];
 
 impl Reviewed {
     pub fn supported(&self, features: &Features) -> bool {
         let served = |service: &&str| features.services.iter().any(|name| name == service);
-        features.amazon || ((!self.battle || features.battle) && self.services.iter().all(served))
+        features.amazon
+            || ((!self.battle || features.battle)
+                && (self.page.is_none() || features.pages)
+                && self.services.iter().all(served))
     }
 }
 
@@ -129,6 +147,10 @@ pub struct StackDefinition {
     /// The stack output holding the flag. Participants never see it through the host.
     #[serde(default)]
     flag_output_key: Option<String>,
+    /// The stack output with the address of a page that the host relays, because participants
+    /// cannot open it where the stack runs.
+    #[serde(default)]
+    pub web_output_key: Option<String>,
     /// Set for a Battle about the team's own server, whose address this output names.
     #[serde(default)]
     host_hint_output_key: Option<String>,

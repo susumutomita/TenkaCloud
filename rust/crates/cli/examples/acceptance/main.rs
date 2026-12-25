@@ -5,8 +5,8 @@
 //!
 //! The Battle is always played.
 //!
-//! - `--simulator <executable>` adds Hello World on that Simulator, and `--managed-simulator` on
-//!   the release that the executable downloads.
+//! - `--simulator <executable>` adds Hello World, an application and a problem with a web page on
+//!   that Simulator, and `--managed-simulator` on the release that the executable downloads.
 //! - `--docker` adds an exercise on this machine's Docker.
 //! - `--workerd <executable> --sqld <executable>` holds it on the Workers that the executable
 //!   writes, instead of on the executable's own host.

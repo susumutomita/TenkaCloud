@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, open, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { proxyOptions } from "./https-proxy.mjs";
+import { proxyOptions, relayable } from "./https-proxy.mjs";
 import { defenseWrites, sameHistory, shellScript } from "./participant-cli.mjs";
 import { verifyRouted } from "./routed-proof.mjs";
 
@@ -22,6 +22,16 @@ test("loopback static routing never forwards auth, cookies, or an arbitrary host
   assert.equal(proxyOptions({ method: "POST", url: "/keep-it-cold/", headers },8789),null);
 });
 
+test("the loopback proxy passes on the Pages redirect of a .html page, and no other way out", () => {
+  const answer = (statusCode, location) => relayable({ statusCode, headers: location === undefined ? {} : { location } });
+  assert.ok(answer(200) && answer(206) && answer(304) && answer(404));
+  assert.ok(answer(308, "/keep-it-cold/practice/arm64-e2e-proof/arm64-console"));
+  for (const location of [undefined, "/", "/api/recovery", "/keep-it-cold/../api/recovery", "//elsewhere.invalid/keep-it-cold/",
+    "https://elsewhere.invalid/keep-it-cold/"]) {
+    assert.equal(answer(308, location), false, String(location));
+  }
+});
+
 test("guest proof fails closed on a different aws executable with no /opt CLI", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "cold-cli-test-only-"));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -30,7 +40,7 @@ test("guest proof fails closed on a different aws executable with no /opt CLI", 
 
   // Assert the command shape from the journal without executing source text.
   const checks = ['test "$(command -v aws)" = /usr/bin/aws', 'test ! -e /opt/tenka-cli'];
-  const journey = await readFile(new URL("./browser-flow.mjs", import.meta.url), "utf8");
+  const journey = await readFile(new URL("./journey.mjs", import.meta.url), "utf8");
   assert.ok(journey.includes(checks.map((line) => "   '" + line + "',").join("\n")));
   const shell = `set -eu
 test() {
@@ -53,11 +63,21 @@ test() {
   assert.equal(proof.stdout, "");
 });
 
-test("the isolated runner receives every module of the browser journey", async () => {
-  const journey = await readFile(new URL("./browser-flow.mjs", import.meta.url), "utf8");
-  const local = [...journey.matchAll(/from "\.\/([a-z-]+)\.mjs"/g)].map((match) => match[1]);
-  const copied = /cp "\$scripts"\/\{([a-z,-]+)\}\.mjs/.exec(await readFile(new URL("./browser.sh", import.meta.url), "utf8"));
-  assert.deepEqual(copied[1].split(",").sort(), ["browser-flow", ...local].sort());
+test("each isolated runner receives every module of the browser journey", async () => {
+  const modules = async (url) => {
+    const source = await readFile(url, "utf8");
+    const local = [...source.matchAll(/from "(\.\/[a-z-]+\.mjs)"/g)].map((match) => new URL(match[1], import.meta.url));
+    return [url, ...(await Promise.all(local.map(modules))).flat()];
+  };
+  for (const [entry, runner] of [
+    ["./browser-flow.mjs", "./browser.sh"],
+    ["../arm64-practice-qualification/play.mjs", "../arm64-practice-qualification/play.sh"],
+  ]) {
+    const needed = (await modules(new URL(entry, import.meta.url))).map((url) => url.pathname.split("/").at(-1).slice(0, -4));
+    const copied = /cp "\$scripts"\/\{([a-z,-]+)\}\.mjs/.exec(await readFile(new URL(runner, import.meta.url), "utf8"));
+    assert.deepEqual([...copied[1].split(","), entry.split("/").at(-1).slice(0, -4)].filter((name, i, all) => all.indexOf(name) === i).sort(),
+      [...new Set(needed)].sort());
+  }
 });
 
 test("CLI writes fail when S3, IAM or Lambda refuses or ignores the ordinary command", async (t) => {

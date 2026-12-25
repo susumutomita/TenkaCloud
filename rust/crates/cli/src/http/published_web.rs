@@ -199,6 +199,7 @@ impl PublishedWebBroker {
             denied_paths: &["/__join".to_owned()],
             key_hash: &grant.key_hash,
             forward_authorization: false,
+            relay: None,
             authorization: &visitor,
         };
         proxy_application(&mut request, &application).await

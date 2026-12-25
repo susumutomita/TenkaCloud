@@ -464,7 +464,7 @@ fn a_simulator_offers_only_what_it_advertises() {
             .iter()
             .map(|problem| problem.problem_id.clone())
             .collect();
-        assert_eq!(offered, ["hello-world"]);
+        assert_eq!(offered, ["hello-world", "kintone-aruaru"]);
         let (_, teams) = stage.play(&[ID], &TEAMS[..1]).await?;
         let view = problem(&stage, &teams[0]).await;
         assert_eq!(view["accessCapabilities"], json!(["cli-credentials"]));

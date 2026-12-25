@@ -60,8 +60,9 @@ directory. Without arguments it plays the Cryptography Battle and changes nothin
 make tenkacloud-acceptance ARGS="--simulator /absolute/path/to/tenkacloud-simulator --docker"
 ```
 
-`--simulator` adds Hello World on that Simulator, `--managed-simulator` lets the executable
-download one, and `--docker` starts real exercise containers on this machine.
+`--simulator` adds Hello World, an application and a problem with a web page on that Simulator,
+`--managed-simulator` lets the executable download one, and `--docker` starts real exercise
+containers on this machine.
 `make tenkacloud-workers-acceptance` holds the event on the Workers instead, in Cloudflare's
 local runtime (Linux x64). Neither of them uses AWS, Cloudflare or Turso accounts.
 

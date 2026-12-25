@@ -21,10 +21,29 @@ const STACK_NAME: &str = "tc-simulator-bootstrap";
 const OWNER_TAG: &str = "tenkacloud:simulator-bootstrap";
 const POLLS: usize = 30;
 
-/// Stack-name prefixes of the reviewed problems the deploy role may create.
-const STACK_PREFIXES: [&str; 2] = ["tc-hello-world-", "tc-lambda-settings-viewer-"];
-/// Of those, the problems whose stacks contain a Lambda function and its execution role.
-const LAMBDA_PREFIXES: [&str; 1] = ["tc-lambda-settings-viewer-"];
+/// Stack-name prefixes that the deploy role covers, by what the problems' stacks contain.
+struct Prefixes {
+    stacks: &'static [&'static str],
+    /// Stacks with a Lambda function and its execution role.
+    lambda: &'static [&'static str],
+    /// Of those, stacks that also publish the function through API Gateway.
+    web: &'static [&'static str],
+}
+const REVIEWED: Prefixes = Prefixes {
+    stacks: &[
+        "tc-hello-world-",
+        "tc-lambda-settings-viewer-",
+        "tc-kintone-aruaru-",
+    ],
+    lambda: &["tc-lambda-settings-viewer-", "tc-kintone-aruaru-"],
+    web: &["tc-kintone-aruaru-"],
+};
+/// The problems covered before API Gateway pages were supported. Released, so it stays as it is.
+const REVIEWED_V2: Prefixes = Prefixes {
+    stacks: &["tc-hello-world-", "tc-lambda-settings-viewer-"],
+    lambda: &["tc-lambda-settings-viewer-"],
+    web: &[],
+};
 
 pub struct Trust<'a> {
     pub operator_account_id: &'a str,
@@ -102,7 +121,7 @@ fn parameter_arn(region: &str, prefix: &str) -> String {
 
 /// The first released template (Hello World only). Its text is frozen.
 fn legacy_template(trust: &Trust<'_>) -> String {
-    let prefix = STACK_PREFIXES[0];
+    let prefix = "tc-hello-world-";
     let statements = vec![
         allow(&STACK_ACTIONS, stack_arn(trust.region, prefix)),
         allow(&ROLE_ACTIONS, role_arn(prefix)),
@@ -112,21 +131,21 @@ fn legacy_template(trust: &Trust<'_>) -> String {
     template(role).to_string()
 }
 
-fn reviewed_statements(region: &str) -> Vec<Value> {
+fn reviewed_statements(region: &str, prefixes: &Prefixes) -> Vec<Value> {
     let each = |format: &dyn Fn(&str) -> String, prefixes: &[&str]| -> Vec<String> {
         prefixes.iter().map(|prefix| format(prefix)).collect()
     };
     let function =
         |prefix: &str| format!("arn:aws:lambda:{region}:{SIMULATOR_ACCOUNT}:function:{prefix}*");
-    vec![
+    let mut statements = vec![
         allow(
             &STACK_ACTIONS,
-            each(&|prefix| stack_arn(region, prefix), &STACK_PREFIXES),
+            each(&|prefix| stack_arn(region, prefix), prefixes.stacks),
         ),
-        allow(&ROLE_ACTIONS, each(&role_arn, &STACK_PREFIXES)),
+        allow(&ROLE_ACTIONS, each(&role_arn, prefixes.stacks)),
         allow(
             &PARAMETER_ACTIONS,
-            each(&|prefix| parameter_arn(region, prefix), &STACK_PREFIXES),
+            each(&|prefix| parameter_arn(region, prefix), prefixes.stacks),
         ),
         allow(
             &[
@@ -134,17 +153,39 @@ fn reviewed_statements(region: &str) -> Vec<Value> {
                 "lambda:DeleteFunction",
                 "lambda:GetFunctionConfiguration",
             ],
-            each(&function, &LAMBDA_PREFIXES),
+            each(&function, prefixes.lambda),
         ),
         // CreateFunction hands the function its execution role; only that problem's own roles.
-        allow(&["iam:PassRole"], each(&role_arn, &LAMBDA_PREFIXES)),
-    ]
+        allow(&["iam:PassRole"], each(&role_arn, prefixes.lambda)),
+    ];
+    if !prefixes.web.is_empty() {
+        statements.extend([
+            allow(
+                &["lambda:AddPermission", "lambda:RemovePermission"],
+                each(&function, prefixes.web),
+            ),
+            // AWS assigns API IDs, so an API's ARN cannot name the problem that owns it.
+            allow(
+                &[
+                    "apigateway:GET",
+                    "apigateway:POST",
+                    "apigateway:PUT",
+                    "apigateway:DELETE",
+                ],
+                vec![
+                    format!("arn:aws:apigateway:{region}::/restapis"),
+                    format!("arn:aws:apigateway:{region}::/restapis/*"),
+                ],
+            ),
+        ]);
+    }
+    statements
 }
 
 /// The template for a Simulator without a Battle runtime: releases before Battle support reject
-/// policy conditions. Its text is frozen.
-fn reviewed_template(trust: &Trust<'_>) -> String {
-    let statements = reviewed_statements(trust.region);
+/// policy conditions.
+fn reviewed_template(trust: &Trust<'_>, prefixes: &Prefixes) -> String {
+    let statements = reviewed_statements(trust.region, prefixes);
     let policy = "ReviewedProblemDeploy";
     template(role(trust, SIMULATOR_DEPLOY_ROLE, policy, statements)).to_string()
 }
@@ -259,8 +300,8 @@ fn battle_command_statements(region: &str) -> Vec<Value> {
 }
 
 /// Adds the Battle permissions, and a separate command role that cannot deploy.
-fn battle_template(trust: &Trust<'_>) -> String {
-    let mut statements = reviewed_statements(trust.region);
+fn battle_template(trust: &Trust<'_>, prefixes: &Prefixes) -> String {
+    let mut statements = reviewed_statements(trust.region, prefixes);
     statements.extend(battle_deploy_statements(trust.region));
     let policy = "ReviewedProblemDeploy";
     let mut template = template(role(trust, SIMULATOR_DEPLOY_ROLE, policy, statements));
@@ -379,15 +420,17 @@ pub async fn bootstrap_roles(
         fail!("Simulator bootstrap requires the native simulator operator identity.");
     }
     let template = if battle {
-        battle_template(trust)
+        battle_template(trust, &REVIEWED)
     } else {
-        reviewed_template(trust)
+        reviewed_template(trust, &REVIEWED)
     };
     let ownership = sha256_hex(&template);
     let replaceable: Vec<String> = [
         legacy_template(trust),
-        reviewed_template(trust),
-        battle_template(trust),
+        reviewed_template(trust, &REVIEWED_V2),
+        battle_template(trust, &REVIEWED_V2),
+        reviewed_template(trust, &REVIEWED),
+        battle_template(trust, &REVIEWED),
     ]
     .iter()
     .map(sha256_hex)
@@ -417,17 +460,30 @@ mod tests {
             external_id: "host-external-id-0123456789",
             region: "ap-northeast-1",
         };
-        assert_eq!(
-            sha256_hex(legacy_template(&trust)),
-            "1997a251dc6308dd8f0fdca3404dbc67226d3fcd3a401c2cdfb756728b587c8f"
-        );
-        assert_eq!(
-            sha256_hex(reviewed_template(&trust)),
-            "5c30768768b2baa01959053cf1792f6c06d76fee4fb3e99ff115bda78d2dc03a"
-        );
-        assert_eq!(
-            sha256_hex(battle_template(&trust)),
-            "833ae202dd065a91bda91d42ece613c0dd5c540b51f8d6d6e25c694cc00170c4"
-        );
+        let known = [
+            (
+                legacy_template(&trust),
+                "1997a251dc6308dd8f0fdca3404dbc67226d3fcd3a401c2cdfb756728b587c8f",
+            ),
+            (
+                reviewed_template(&trust, &REVIEWED_V2),
+                "5c30768768b2baa01959053cf1792f6c06d76fee4fb3e99ff115bda78d2dc03a",
+            ),
+            (
+                battle_template(&trust, &REVIEWED_V2),
+                "833ae202dd065a91bda91d42ece613c0dd5c540b51f8d6d6e25c694cc00170c4",
+            ),
+            (
+                reviewed_template(&trust, &REVIEWED),
+                "39738ca96c3fc17e8f41603edd4931e417fcb2a4e8b37d2d6b0067292f12324f",
+            ),
+            (
+                battle_template(&trust, &REVIEWED),
+                "94a62ef8e6e04fd613f9a68c754b453af5b4b400841bebe5b875004d49d2b6f7",
+            ),
+        ];
+        for (template, digest) in known {
+            assert_eq!(sha256_hex(&template), digest, "{template}");
+        }
     }
 }

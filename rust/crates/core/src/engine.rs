@@ -103,6 +103,27 @@ pub struct GatewayPolicy {
     pub denied_paths: Vec<String>,
 }
 
+/// What a team's browser asks of its exercise, once the gateway has let it in.
+pub struct SurfaceRequest {
+    pub method: &'static str,
+    pub path: String,
+    pub query: Option<String>,
+    pub content_type: Option<String>,
+    pub body: Vec<u8>,
+}
+
+pub struct SurfaceAnswer {
+    pub status: u16,
+    pub content_type: &'static str,
+    pub body: Vec<u8>,
+}
+
+/// Asks an exercise that the gateway cannot ask by itself.
+#[async_trait(?Send)]
+pub trait SurfaceRelay {
+    async fn ask(&self, request: SurfaceRequest) -> Result<SurfaceAnswer>;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkbenchAction {
     Config,
@@ -334,7 +355,8 @@ pub trait RuntimeEngine {
     fn has_aws(&self) -> bool {
         false
     }
-    /// Decided by kind alone, so slot allocation still works for retained jobs of absent runtimes.
+    /// Decided by the definition alone, so slot allocation still works for retained jobs of absent
+    /// runtimes.
     fn requires_gateway(&self, _definition: &Definition) -> Result<bool> {
         Ok(true)
     }
@@ -400,6 +422,10 @@ pub trait RuntimeEngine {
         Ok(None)
     }
     fn gateway_policy(&self, _job: &Job) -> Result<Option<GatewayPolicy>> {
+        Ok(None)
+    }
+    /// How the gateway reaches the surface; `None` means by itself, over the loopback.
+    fn surface_relay(&self, _job: &Job) -> Result<Option<Rc<dyn SurfaceRelay>>> {
         Ok(None)
     }
 

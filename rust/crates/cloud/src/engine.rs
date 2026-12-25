@@ -6,10 +6,10 @@ use async_trait::async_trait;
 use futures_util::future::join_all;
 use serde_json::{Map, Value, json};
 use tenkacloud_core::bail;
-use tenkacloud_core::cloud::{StackUnit, private_output_key, retired_aws_runtime};
+use tenkacloud_core::cloud::{StackUnit, private_output_key, relays_page, retired_aws_runtime};
 use tenkacloud_core::engine::{
     AssertCurrent, AwsAccessKind, DeploymentLogOptions, DisruptionAdapter, DisruptionTarget,
-    ParticipantAwsAccess, Probe, Retain, RuntimeEngine,
+    GatewayPolicy, ParticipantAwsAccess, Probe, Retain, RuntimeEngine, SurfaceRelay,
 };
 use tenkacloud_core::error::{Fault, Result, refuse, refuse_as};
 use tenkacloud_core::fail;
@@ -32,6 +32,7 @@ use crate::connection::{CloudHosting, Connection, select};
 use crate::definition::{Features, Flag, Scoring, StackDefinition, is_battle, supported};
 use crate::disruption::{RoutedDisruptions, SsmDisruptions};
 use crate::logs::{Cursor, LogView, page};
+use crate::page::{PageRelay, Stage};
 use crate::participant::Access;
 
 const JOB_TAG: &str = "tenkacloud:job";
@@ -203,6 +204,31 @@ fn missing_output<'a>(definition: &'a StackDefinition, unit: &StackUnit) -> Opti
     };
     let mut required = definition.required_outputs().into_iter();
     required.find(|key| !present(key))
+}
+
+/// Where a finished stack serves the page that this host relays, for a problem with one.
+fn stage(definition: &StackDefinition, unit: &StackUnit) -> Result<Option<Stage>> {
+    let key = definition.web_output_key.as_deref();
+    key.map(|key| Stage::parse(unit.output(key), &unit.region))
+        .transpose()
+}
+
+/// Where a job whose page this host relays serves it.
+fn own_stage(connection: &Connection, job: &Job) -> Result<Stage> {
+    let definition = CloudFormationEngine::supported(connection, job)?;
+    let stage = stage(&definition, &StackUnit::of(job)?)?;
+    stage.ok_or_else(|| refuse(404, "Challenge route not exposed."))
+}
+
+async fn open_page(
+    connection: &Connection,
+    definition: &StackDefinition,
+    unit: &StackUnit,
+) -> Result<()> {
+    match stage(definition, unit)? {
+        Some(page) => page.open(connection, &unit.stack_name).await,
+        None => Ok(()),
+    }
 }
 
 fn no_logs() -> Value {
@@ -508,7 +534,7 @@ fn access_capabilities(
 }
 
 /// Never the flag, nor what only the host itself may read. The template's links to the AWS Console
-/// lead nowhere from a Simulator.
+/// lead nowhere from a Simulator, and the host adds a link of its own to a page that it relays.
 fn visible_outputs(
     definition: &StackDefinition,
     unit: Option<StackUnit>,
@@ -518,6 +544,7 @@ fn visible_outputs(
     let answers = definition.answer_keys();
     let visible = |key: &String| {
         !answers.contains(&key.as_str())
+            && definition.web_output_key.as_ref() != Some(key)
             && !private_output_key(key)
             && !(simulated && key.ends_with("ConsoleUrl"))
     };
@@ -540,8 +567,8 @@ impl RuntimeEngine for CloudFormationEngine {
     fn has_aws(&self) -> bool {
         true
     }
-    fn requires_gateway(&self, _definition: &Definition) -> Result<bool> {
-        Ok(false)
+    fn requires_gateway(&self, definition: &Definition) -> Result<bool> {
+        relays_page(definition)
     }
 
     async fn start(&self, job: &Job, retain: Retain<'_>) -> Result<()> {
@@ -624,12 +651,13 @@ impl RuntimeEngine for CloudFormationEngine {
         stack.unit.stack_id = stack.unit.stack_id.or(settled.id);
         retain(Some(serde_json::to_string(&stack.unit)?))?;
         match missing_output(&definition, &stack.unit) {
-            None => Ok(()),
+            None => {}
             Some(key) if definition.answer_keys().contains(&key) => {
                 fail!("Stack {name} has no {key} flag output.")
             }
             Some(_) => fail!("The uptime stack did not return its EC2 host and instance outputs."),
         }
+        open_page(&connection, &definition, &stack.unit).await
     }
 
     async fn recover(&self, job: &Job) -> Result<()> {
@@ -642,12 +670,13 @@ impl RuntimeEngine for CloudFormationEngine {
         }
         let definition = StackDefinition::parse(&job.definition)?;
         match missing_output(&definition, &stack.unit) {
-            None => Ok(()),
+            None => {}
             Some(key) if definition.answer_keys().contains(&key) => {
                 fail!("Stack {name} has no retained {key} flag output.")
             }
             Some(_) => fail!("The uptime stack has no retained EC2 host and instance outputs."),
         }
+        open_page(&connection, &definition, &stack.unit).await
     }
 
     async fn stop(&self, job: &Job) -> Result<()> {
@@ -820,13 +849,45 @@ impl RuntimeEngine for CloudFormationEngine {
         outcome(context, body, Some(event))
     }
 
-    /// A stack has no page to proxy; participants open the Console with their own credentials.
+    /// The page of a problem that has one, on the Simulator's own origin. Any other stack has
+    /// nothing to relay; its participants open the Console with their own credentials.
     fn surface(&self, job: &Job) -> Result<String> {
         let (connection, _) = self.routes.of_job(job)?;
-        if connection.simulator.is_none() {
+        let Some(simulator) = &connection.simulator else {
             bail!(409, "console_unavailable" => "This environment has no page of its own. Open the AWS Console instead.")
+        };
+        if !relays_page(&job.definition)? {
+            bail!(409, "console_unavailable" => "AWS console access is unavailable in simulator mode.")
         }
-        bail!(409, "console_unavailable" => "AWS console access is unavailable in simulator mode.")
+        let page = own_stage(&connection, job)?;
+        Ok(format!("{}{}", simulator.origin(), page.path))
+    }
+    /// The one link that participants get, under the name of the output that it replaces.
+    fn surfaces(&self, job: &Job) -> Result<Option<Vec<(String, String)>>> {
+        let page = StackDefinition::parse(&job.definition)?.web_output_key;
+        let named = page.map(|name| Ok(vec![(name, self.surface(job)?)]));
+        named.transpose()
+    }
+    fn gateway_policy(&self, job: &Job) -> Result<Option<GatewayPolicy>> {
+        Ok(relays_page(&job.definition)?.then(|| GatewayPolicy {
+            application_routes: true,
+            denied_paths: Vec::new(),
+        }))
+    }
+    fn surface_relay(&self, job: &Job) -> Result<Option<Rc<dyn SurfaceRelay>>> {
+        if !relays_page(&job.definition)? {
+            return Ok(None);
+        }
+        let routes = Rc::clone(&self.routes);
+        let find = move |job: &Job| {
+            let (connection, _) = routes.of_job(job)?;
+            let page = own_stage(&connection, job)?;
+            Ok((connection, page))
+        };
+        Ok(Some(Rc::new(PageRelay {
+            job: job.clone(),
+            find: Box::new(find),
+        })))
     }
 
     fn disruption_adapter(&self) -> Option<Rc<dyn DisruptionAdapter>> {

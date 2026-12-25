@@ -297,7 +297,12 @@ fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).map_err(|error| io_fault(path, &error))
 }
 
-fn stack_problem(problem_id: &str, directory: &Path, source: &Snapshot) -> Result<Problem> {
+fn stack_problem(
+    problem_id: &str,
+    directory: &Path,
+    source: &Snapshot,
+    features: &Features,
+) -> Result<Problem> {
     let metadata = read_metadata(directory)?;
     let field = |name: &str| {
         let value = metadata.get(name).and_then(Value::as_str);
@@ -339,6 +344,12 @@ fn stack_problem(problem_id: &str, directory: &Path, source: &Snapshot) -> Resul
     insert_some(&mut definition, "writeup", text(metadata.get("writeup")));
     definition.insert("disruptions".into(), list("disruptions"));
     definition.insert("phases".into(), list("phases"));
+    // On AWS itself participants open the page at its own address.
+    let reviewed = REVIEWED.iter().filter(|_| !features.amazon);
+    let page = reviewed
+        .filter(|entry| entry.problem_id == problem_id)
+        .find_map(|entry| entry.page);
+    insert_some(&mut definition, "webOutputKey", page);
     if problem_id == "hello-world" {
         definition.insert("scoreFloor".into(), 0.into());
     }
@@ -405,7 +416,7 @@ pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackO
         for entry in REVIEWED.iter().filter(|entry| entry.supported(features)) {
             let directory = directory(entry, source);
             if directory.join("metadata.json").exists() {
-                let problem = stack_problem(entry.problem_id, &directory, source)?;
+                let problem = stack_problem(entry.problem_id, &directory, source, features)?;
                 offer.problems.push(problem);
                 reviewed.insert(entry.problem_id);
             }
@@ -424,7 +435,7 @@ pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackO
             let Some(runs) = runs_on_amazon(problem_id, &read_metadata(&directory)?) else {
                 continue;
             };
-            match runs.and_then(|()| stack_problem(problem_id, &directory, source)) {
+            match runs.and_then(|()| stack_problem(problem_id, &directory, source, features)) {
                 Ok(problem) => offer.problems.push(problem),
                 Err(reason) => offer.left_out.push((problem_id.into(), reason.to_string())),
             }

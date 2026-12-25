@@ -87,6 +87,7 @@ impl Connection {
             features: Features {
                 services: capabilities.native_services,
                 battle: battle.is_some(),
+                pages: parts.relays_pages,
                 amazon: false,
             },
             battle,
@@ -251,6 +252,8 @@ pub struct ConnectParts<'a> {
     pub external_id: &'a dyn Fn() -> Result<String>,
     pub platform: Rc<dyn Platform>,
     pub transport: Rc<dyn Transport>,
+    /// Whether the host has gateways, on which it can relay the pages of a Simulator's stacks.
+    pub relays_pages: bool,
 }
 
 impl CloudHosting {

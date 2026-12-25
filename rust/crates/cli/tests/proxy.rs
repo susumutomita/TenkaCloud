@@ -103,6 +103,7 @@ impl Gateway {
                         denied_paths: &["/verify".to_owned()],
                         key_hash: &sha256_hex(KEY),
                         forward_authorization: true,
+                        relay: None,
                         authorization: &*state,
                     };
                     let answer = proxy_application(&mut request, &application).await;

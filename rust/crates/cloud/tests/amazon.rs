@@ -373,6 +373,7 @@ fn every_problem_that_can_be_scored_is_offered() {
             [
                 "hello-world",
                 "hello-world-battle",
+                "kintone-aruaru",
                 "lambda-settings-viewer",
                 "microservice-migration-battle",
                 "security-battle-royale",
@@ -386,10 +387,10 @@ fn every_problem_that_can_be_scored_is_offered() {
             "it also deploys to clouds that this host does not operate: gcp, azure, sakura";
         let left_out = [("hello-multicloud".to_owned(), reason.to_owned())];
         assert_eq!(offer.left_out, left_out);
-        // A Simulator rehearsed none of these.
+        // Only the reviewed ones were rehearsed on a Simulator.
         let simulated = Stage::battle().await?;
         let offer = stack_offer(&[snapshot()], simulated.hosting.features())?;
-        assert_eq!((offer.problems.len(), offer.left_out.len()), (3, 0));
+        assert_eq!((offer.problems.len(), offer.left_out.len()), (4, 0));
         Ok(())
     });
 }

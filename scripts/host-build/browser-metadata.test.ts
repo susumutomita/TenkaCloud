@@ -42,11 +42,13 @@ test("hosting exposes every selectable Docker verify exercise as public Challeng
   expect(hostBrowserProblemPaths()).toEqual(
     [
       ...dockerOnDisk,
-      "challenges/hello-world",
-      "battles/hello-world-battle",
-      ...reviewedCoordinationPaths.filter((path) =>
-        existsSync(join(root, "problems", path, "metadata.json")),
-      ),
+      // The catalog of CI has all of these; one that an organizer selected may lack some.
+      ...[
+        "challenges/hello-world",
+        "battles/hello-world-battle",
+        "challenges/kintone-aruaru",
+        ...reviewedCoordinationPaths,
+      ].filter((path) => existsSync(join(root, "problems", path, "metadata.json"))),
     ].sort((a, b) => a.localeCompare(b)),
   );
   for (const path of localProblems) {

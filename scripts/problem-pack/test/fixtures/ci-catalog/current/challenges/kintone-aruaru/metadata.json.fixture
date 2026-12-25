@@ -1,0 +1,93 @@
+{
+  "$schema": "../../SCHEMA.json",
+  "id": "kintone-aruaru",
+  "name": "kintoneあるある：守ったつもりの受付アプリ",
+  "category": "Challenge",
+  "status": "ready",
+  "visibility": "public",
+  "difficulty": 1,
+  "estimatedDuration": "約3分",
+  "shortDescription": "3人を笑顔にしたらクリア。イベントの受付アプリで、個人情報を守った「つもり」が、守れていませんでした。お客さま、責任者、受付のアルバイトの困りごとを、kintone の設定だけで直してください。直るたびに、3人の顔が変わります。",
+  "description": "kintone のアクセス権の「あるある」を、3分ほどで体験する問題です。題材は、設定の公開し忘れ（押し忘れ）、初期設定のままの削除権限（許しすぎ）、必要な項目まで隠した設定（隠しすぎ）の3つです。\n\n採点は設定の書き方を読みません。受付のアルバイトから見て、名前が見える、来場を付けられる、電話番号が見えない、レコードを消せない、の全部がそろったときに合言葉を出します。アプリごと閉じる、電話番号を消す、といった近道では出ません。\n\n参加者が開くのは、チームごとの URL 1つです。AWS では、API Gateway の先の Lambda 関数1つが画面と判定を受け持ち、何も保存しません。主催者が競技者アカウントの Parameter Store に kintone の接続情報を入れておくと、参加者は本物の kintone の設定画面で直します。入れなければ練習モードで動き、kintone ではないことを画面に表示します。手順と制約は README を参照してください。サイボウズ株式会社とは関係のない、非公式の教材です。",
+  "instructions": "## ルール\n\n**3人を笑顔にしたらクリアです。** めやすは3分。\n\nイベントの受付アプリです。個人情報は守ってある、つもりでした。困っている3人の話を聞いて、kintone の設定だけで直してください。\n\n## やること\n\n1. このページの下のほう、「アクセス先 URL」にある **PlayUrl** を開く\n2. **スタート** を押して、設定を直す。直るたびに、3人の顔が変わる\n3. 3人とも笑ったら、出てきた合言葉 `TC{…}` を、このページのいちばん下の「Flag」欄に貼って提出する\n\nまちがえて提出すると、1回5点の減点です。設定は何度変えても減点されません。\n\n## 出てくることば\n\n| ことば | 意味 |\n| --- | --- |\n| レコード | 登録された1件ぶんのデータ。ここではお客さま1人 |\n| フィールド | レコードの中の1つの項目。「お名前」「電話番号」など |\n| アクセス権 | だれが、見る・変える・消すことをしてよいかの設定 |\n| Everyone | 全員のこと。受付のひなたさんも入る |",
+  "writeup": "## 3つの「あるある」\n\n| あるある | 起きていたこと | 直し方 |\n| --- | --- | --- |\n| 押し忘れ | 電話番号を隠す設定は保存してあったが、公開していなかった | 「アプリを更新」を押す |\n| 許しすぎ | 全員がお客さまの登録を消せた | Everyone の「レコード削除」を外す |\n| 隠しすぎ | お名前まで隠れて、受付ができなかった | 「お名前」の閲覧を Everyone に戻す |\n\n## 持ち帰ってほしいこと\n\n- **設定した、と、守れている、は別のことです。** 確かめる方法は1つ。使う人のログインで、画面を見ることです。採点もそうしています。\n- **新しい kintone アプリは、はじめは全員がレコードの追加・編集・削除をできます。** 使う人に合わせて、いらない権限を外します。\n- **守りすぎも事故です。** 仕事に必要な項目まで隠すと、現場が止まります。隠すのは、見えて困る項目だけにします。\n\nサイボウズの「[みんなで安心してkintoneを使うためのヒヤリハットクイズ](https://kintone.cybozu.co.jp/support/arukikata/hiyarihat/)」には、ほかの場面ものっています。",
+  "tags": [
+    "kintone",
+    "no-code",
+    "access-control",
+    "privacy",
+    "first-time",
+    "challenge",
+    "flag"
+  ],
+  "exposedPorts": [
+    {
+      "port": 443,
+      "name": "PlayUrl"
+    }
+  ],
+  "learningGoals": [
+    "保存した設定は、公開するまで使う人に届かないと分かる",
+    "全員に与えた権限のうち、いらないものだけを外せるようになる",
+    "守ることと仕事が続くことの両方を、使う人の画面で確かめられるようになる"
+  ],
+  "i18n": {
+    "en": {
+      "name": "kintone Classics: The Reception App We Thought Was Safe",
+      "shortDescription": "Make all three people smile to win. In an event reception app we thought the personal details were safe, and they were not. Fix what troubles a guest, the organizer and the part-time receptionist, using kintone settings only. Their faces change with every fix.",
+      "description": "A three-minute exercise on classic slip-ups with kintone permissions: a setting that was never published, delete permission left at its default, and a setting that also hides what the work needs.\n\nThe judge never reads how the settings are written. It shows the code when, for the receptionist, names are visible, guests can be checked in, phone numbers are hidden and records cannot be deleted, all at once. Shortcuts such as closing the app or erasing the numbers do not work.\n\nEach team opens one address. On AWS, one Lambda function behind API Gateway serves the page and judges it, and stores nothing. When the organizer has put the login of their own kintone in Parameter Store in the competitor account, participants fix the app in the real kintone settings. Otherwise it runs in practice mode, and the page says that this is not kintone. See the README for steps and limits. Unofficial material, not affiliated with Cybozu, Inc.",
+      "instructions": "## The rule\n\n**Make all three people smile to win.** Aim for three minutes.\n\nThis is an event reception app. We thought the personal details were safe. Listen to the three people in trouble, and fix it with kintone settings only.\n\n## What to do\n\n1. Scroll down to \"Access URLs\" on this page and open **PlayUrl**\n2. Press **Start** and fix the settings. The three faces change with every fix\n3. When all three smile, paste the code `TC{…}` that appears into the \"Flag\" box at the bottom of this page and submit it\n\nA wrong submission costs 5 points. Changing the settings costs nothing, however often you do it.\n\n## Words you will meet\n\n| Word | Meaning |\n| --- | --- |\n| Record | The data of one entry; here, one guest |\n| Field | One item in a record, such as the name or the phone number |\n| Permission | The setting that says who may view, change or delete |\n| Everyone | All users, including Hinata at the reception |",
+      "writeup": "## Three classic slip-ups\n\n| Slip-up | What had happened | The fix |\n| --- | --- | --- |\n| Forgot to publish | The setting that hides the phone numbers was saved but never published | Press \"Update app\" |\n| Allowed too much | Everyone could delete guests | Clear \"Delete records\" for Everyone |\n| Hid too much | The names were hidden too, so nobody could be checked in | Give Everyone \"View\" on the name again |\n\n## What to take home\n\n- **\"I set it\" and \"it is safe\" are two different things.** There is one way to know: look at the screen with the login of a person who uses it. That is how this exercise is judged, too.\n- **In a new kintone app, everyone can add, edit and delete records at first.** Take away what the people who use it do not need.\n- **Too much protection is an accident as well.** Hide what the work needs and the work stops. Hide only what must not be seen.\n\nCybozu's own [quiz on kintone near misses](https://kintone.cybozu.co.jp/support/arukikata/hiyarihat/) (in Japanese) has more situations.",
+      "learningGoals": [
+        "See that a saved setting reaches nobody until it is published",
+        "Take away only the unneeded part of a permission given to everyone",
+        "Check on the user's own screen that the data is safe and the work goes on"
+      ],
+      "hints": [
+        {
+          "id": "hint-1",
+          "content": "Saving a setting does not bring it to other people's screens. The settings page has a button that delivers the saved changes to everybody."
+        },
+        {
+          "id": "hint-2",
+          "content": "The trouble sits in two places. Whether records can be deleted is under \"Permissions for app\"; whether an item can be seen is under \"Permissions for fields\". In both, Hinata counts as \"Everyone\"."
+        },
+        {
+          "id": "hint-3",
+          "content": "1. Under \"Permissions for app\", clear \"Delete records\" for Everyone. Leave the other boxes ticked.\n2. Under \"Permissions for fields\", tick \"View\" for Everyone on the name (お名前). Leave the phone number (電話番号) cleared.\n3. Press \"Update app\"."
+        }
+      ]
+    }
+  },
+  "cfnTemplate": "template.yaml",
+  "cfnParameters": {
+    "FlagSeed": "__RANDOM_PASSWORD__"
+  },
+  "simulationOverlay": {
+    "schemaVersion": "1",
+    "entry": "simulation.json"
+  },
+  "scoring": {
+    "kind": "flag",
+    "flagOutputKey": "SmileCode",
+    "points": 100,
+    "wrongAnswerPenalty": 5,
+    "hints": [
+      {
+        "id": "hint-1",
+        "content": "設定は、保存しただけでは、ほかの人の画面に届きません。設定画面には、保存した変更をみんなに届けるためのボタンがあります。",
+        "penalty": 10
+      },
+      {
+        "id": "hint-2",
+        "content": "困りごとは2か所に分かれています。レコードを消せるかどうかは「アプリのアクセス権」、項目が見えるかどうかは「フィールドのアクセス権」です。ひなたさんは、どちらでも「Everyone」に入ります。",
+        "penalty": 15
+      },
+      {
+        "id": "hint-3",
+        "content": "1. 「アプリのアクセス権」で、Everyone の「レコード削除」のチェックを外す。ほかのチェックは残す。\n2. 「フィールドのアクセス権」で、「お名前」の Everyone の「閲覧」にチェックを入れる。「電話番号」は外れたままにする。\n3. 「アプリを更新」を押す。",
+        "penalty": 25
+      }
+    ]
+  }
+}

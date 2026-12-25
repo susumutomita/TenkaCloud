@@ -1,4 +1,4 @@
-name: Replay exact Keep It Cold ARM64 raw qualification
+name: Qualify exact Keep It Cold ARM64 raw inputs
 
 on:
   workflow_dispatch:
@@ -49,7 +49,7 @@ jobs:
       - name: Check out the exact product origin
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 1991c369af9ebc89fb14da8643f819626fd07c50
+          ref: 6f9c47046f1771a17878185667fc2b42ce09c15c
           path: product
           persist-credentials: false
           submodules: false
@@ -58,7 +58,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: susumutomita/TenkaCloudSimulator
-          ref: 3db2a08c04175af48f28bb7baeb2adcd7fea255f
+          ref: 973896b36a80c047bd3c44669c37824b53f008e0
           path: simulator
           persist-credentials: false
           submodules: false
@@ -77,14 +77,6 @@ jobs:
         with:
           ref: d8a6094d516d78b81c71dab8ea68ed96f34aef95
           path: source-kit
-          persist-credentials: false
-          submodules: false
-          lfs: false
-      - name: Check out the already qualified workflow as data only
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: 204183bfc212b999d64cbde3c39bfb6de196e69b
-          path: qualification-recipe
           persist-credentials: false
           submodules: false
           lfs: false

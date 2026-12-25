@@ -77,6 +77,7 @@ impl Lanes {
             external_id: &key,
             platform: platform.clone(),
             transport: Rc::new(Fork(ports.collect())),
+            relays_pages: true,
         };
         let hosting = CloudHosting::connect_all(&settings(), &parts).await?;
         let connection = hosting.account_connection();
@@ -452,6 +453,7 @@ fn explicit_connections_need_distinct_authorities_and_have_no_fallback() {
             external_id: &key,
             platform: platform.clone(),
             transport: Rc::new(Fork(ports.collect())),
+            relays_pages: true,
         };
         let mut unnamed = settings();
         unnamed[1].authority = None;

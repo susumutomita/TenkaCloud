@@ -73,6 +73,7 @@ impl Service {
                 external_id: &external_id,
                 platform: Rc::clone(&parts.platform),
                 transport: Rc::clone(&parts.transport),
+                relays_pages: false,
             };
             let hosting = CloudHosting::connect(&settings(), &connect).await?;
             let teams = Rc::clone(&parts.store);

@@ -341,8 +341,8 @@ impl HostingDomain {
         Ok(problem)
     }
 
-    /// A stack's outputs or a Docker exercise's Web link, only while the environment runs and
-    /// the event is scoring.
+    /// A stack's outputs, and the link to an exercise that the host opens on its own gateway, only
+    /// while the environment runs and the event is scoring.
     async fn grant_access(
         &self,
         problem: &mut View,
@@ -367,10 +367,12 @@ impl HostingDomain {
         if !own || current.is_none() {
             problem.insert("stackOutputs".into(), json!({}));
         }
-        let exercise = current.filter(|_| runtime == Runtime::Docker);
-        let Some((job, surfaces)) = exercise.zip(self.surfaces()) else {
+        let Some((job, surfaces)) = current.zip(self.surfaces()) else {
             return Ok(());
         };
+        if runtime != Runtime::Docker && !self.engine.requires_gateway(&job.definition)? {
+            return Ok(());
+        }
         let linked: Result<(View, Vec<(String, String)>)> = async {
             let endpoints = match self.engine.surfaces(&job)? {
                 Some(endpoints) => endpoints,
@@ -395,11 +397,13 @@ impl HostingDomain {
         }
         .await;
         match linked {
-            Ok((links, origins)) => {
+            Ok((mut links, origins)) => {
                 problem
                     .values_mut()
                     .for_each(|value| gateway_text(value, &origins));
-                problem.insert("stackOutputs".into(), Value::Object(links));
+                if let Some(Value::Object(outputs)) = problem.get_mut("stackOutputs") {
+                    outputs.append(&mut links);
+                }
             }
             Err(error) => {
                 // One environment's gateway must not take the whole team view down. The host

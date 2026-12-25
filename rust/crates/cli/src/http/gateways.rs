@@ -158,6 +158,7 @@ impl JobGateway {
                 denied_paths: &policy.denied_paths,
                 key_hash: &sha256_hex(&team.login_key),
                 forward_authorization: true,
+                relay: domain.engine.surface_relay(&self.job)?,
                 authorization: &visitor,
             };
             return proxy_application(request, &application).await;
@@ -402,7 +403,8 @@ impl SurfaceGateways {
     async fn create(&self, domain: &Rc<HostingDomain>, job: &Job) -> Result<Rc<Open>> {
         let surface = Url::parse(&domain.engine.surface(job)?);
         let loopback = surface.ok().filter(|surface| {
-            surface.host_str() == Some("127.0.0.1") && literal_address(surface).is_ok()
+            matches!(surface.host_str(), Some("127.0.0.1" | "[::1]"))
+                && literal_address(surface).is_ok()
         });
         let Some(upstream) = loopback.and_then(|_| surface_origin(domain, job)) else {
             fail!("Challenge surface must be an explicit loopback HTTP endpoint.");

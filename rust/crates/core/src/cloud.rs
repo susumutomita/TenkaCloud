@@ -8,6 +8,7 @@ use crate::error::{Fault, Result};
 use crate::fail;
 use crate::js;
 use crate::model::{Job, SimulatorAuthority};
+use crate::pinned::Definition;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,6 +30,11 @@ pub struct EndpointSlot {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+}
+
+/// Whether participants reach a page of the stack only through a gateway of the host.
+pub fn relays_page(definition: &Definition) -> Result<bool> {
+    Ok(definition.member("webOutputKey")?.is_string())
 }
 
 /// Recorded before CreateStack, so an interrupted create can still be cleaned up.

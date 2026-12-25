@@ -126,6 +126,7 @@ impl Application<'_> {
             external_id: &key,
             platform: Rc::clone(&self.platform),
             transport: Rc::new(DirectTransport::new()),
+            relays_pages: true,
         };
         Ok(match (&self.options.simulator, connections) {
             (_, []) => None,

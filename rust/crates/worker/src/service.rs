@@ -410,6 +410,7 @@ impl Service {
             external_id,
             platform: Rc::clone(&parts.platform),
             transport: Rc::clone(&parts.transport),
+            relays_pages: false,
         };
         if let Some(aws) = &self.deployment.aws {
             let settings = AmazonSettings::new(

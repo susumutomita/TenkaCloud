@@ -27,6 +27,9 @@ pub const COMPETITOR_ROLE: &str = "arn:aws:iam::123456789012:role/TenkaCloud-Com
 pub const ACCESS_KEY: &str = "AKIAIOSFODNN7EXAMPLE";
 pub const JOB_TAG: &str = "tenkacloud:job";
 const PREFIX: &str = "/_simulator/v1/battle-capabilities";
+/// What the Simulator answers for an API Gateway address.
+const PAGES: &str = "/_simulator/providers/aws/_execute-api/";
+pub const PAGE: &str = "<!doctype html><title>Reception</title>";
 
 /// One request as the Simulator understood it.
 #[derive(Debug, Clone, Default)]
@@ -39,6 +42,8 @@ pub struct Call {
     pub caller: String,
     /// The origin it was sent to.
     pub origin: String,
+    /// Everything its sender said about it, for a request to a page.
+    pub headers: Vec<(String, String)>,
 }
 
 impl Call {
@@ -91,6 +96,8 @@ pub struct Simulator {
     pub creation: Cell<Creation>,
     pub flag: Cell<Flag>,
     pub probe_status: Cell<u16>,
+    /// How the pages of the stacks answer.
+    pub page_status: Cell<u16>,
     pub hook: RefCell<Option<Hook>>,
 }
 
@@ -176,6 +183,7 @@ impl Simulator {
             creation: Cell::default(),
             flag: Cell::default(),
             probe_status: Cell::new(200),
+            page_status: Cell::new(200),
             hook: RefCell::default(),
         }
     }
@@ -302,6 +310,11 @@ impl Simulator {
             output("BriefingParameterName", format!("/{name}/briefing"));
             return outputs;
         }
+        if name.starts_with("tc-kintone-aruaru") {
+            output("PlayUrl", play_url(index));
+            output("SmileCode", flag_of(name));
+            return outputs;
+        }
         let lambda = name.contains("lambda-settings-viewer");
         let key = if lambda {
             "ReleaseTokenValue"
@@ -340,6 +353,12 @@ impl Simulator {
         } else if path == "/" {
             fields.extend(url::form_urlencoded::parse(text.as_bytes()).into_owned());
             fields.get("Action").cloned().unwrap_or_default()
+        } else if let Some(page) = path.strip_prefix(PAGES) {
+            let query = request.url.query().map(|query| format!("?{query}"));
+            let target = format!("{page}{}", query.unwrap_or_default());
+            fields.insert("target".to_owned(), target);
+            fields.insert("text".to_owned(), text.clone());
+            format!("{} page", request.method)
         } else {
             path.trim_start_matches(PREFIX)
                 .trim_start_matches('/')
@@ -369,6 +388,11 @@ impl Simulator {
             body,
             caller,
             origin: request.url.origin().ascii_serialization(),
+            headers: if path.starts_with(PAGES) {
+                request.headers.clone()
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -575,6 +599,30 @@ impl Simulator {
         )
     }
 
+    /// Every answer of a page is a download behind the operator token.
+    fn page(&self, call: &Call) -> Response {
+        let stacks = self.stacks.borrow();
+        let stage = |(index, stack): (usize, &Stack)| {
+            let live = stack.status == "CREATE_COMPLETE";
+            live && call.field("target").split('?').next() == Some(&*page_target(index))
+        };
+        let exists = stacks.iter().enumerate().any(stage);
+        let (status, body) = match (call.caller.as_str(), exists) {
+            ("operator", true) if call.operation == "GET page" => {
+                (self.page_status.get(), PAGE.to_owned())
+            }
+            ("operator", true) => {
+                let received = json!({ "received": call.field("text") });
+                (self.page_status.get(), received.to_string())
+            }
+            ("operator", false) => (404, "no such API".to_owned()),
+            _ => (401, "operator token required".to_owned()),
+        };
+        Response::new(status, body)
+            .header("content-type", "application/octet-stream")
+            .header("content-disposition", "attachment")
+    }
+
     fn serve(&self, call: &Call) -> Result<Response> {
         let battle = self.battle.borrow().clone();
         let deploys = |served: Response| {
@@ -596,6 +644,7 @@ impl Simulator {
                 Some(availability) => json_answer(200, &availability),
                 None => Response::new(404, "not found"),
             },
+            operation if operation.ends_with(" page") => self.page(call),
             "resolve" => self.battle_receipt(),
             "seal" => json_answer(200, &json!({})),
             operation if operation.starts_with("probes/") => self.probe(call),
@@ -648,6 +697,15 @@ pub fn event_page(events: &[(&str, &str, &str, &str, i64)], next: Option<&str>) 
 /// Unique per stack, so one team's flag never fits another's.
 pub fn flag_of(stack: &str) -> String {
     format!("TC{{{stack}}}")
+}
+
+/// The address of a stack's page as CloudFormation returns it, which only AWS itself answers.
+pub fn play_url(index: usize) -> String {
+    format!("https://{index:010}.execute-api.{REGION}.amazonaws.com/play/")
+}
+/// Where the Simulator serves the same page.
+pub fn page_target(index: usize) -> String {
+    format!("{REGION}/{index:010}/play/")
 }
 
 pub fn host_hint(index: usize) -> String {

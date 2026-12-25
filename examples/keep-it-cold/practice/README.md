@@ -71,8 +71,17 @@ therefore read the same events. The browser sends one typed lookup to the guest;
 cannot add, change or stop records. The bucket and the parameters are created by a
 CloudFormation stack, which the Simulator does not record, so the setup leaves no trace
 in the history. This needs a Simulator with supplied events, `PutParameter` events and
-the embedded event history page. The ARM64 candidate pins an earlier Simulator commit,
-so it must be repinned before the next candidate is built.
+the embedded event history page, which the pinned one has.
+
+The ARM64 edition needs a browser with JSPI: Chrome or Edge 137, Firefox 153, Safari 27,
+or a later version. Any other browser is told so before it downloads the Linux system,
+and is offered the beginner edition instead.
+
+Measured on 2026-12-25 in desktop Chromium, on a 4-core x86-64 machine with a local
+server and a base disk that has no AWS CLI: ready to play 63 to 65 seconds after the
+start button (three runs), 140 MiB downloaded by then (106 MiB of it guest programs), and
+about 1.6 GiB of memory for the whole browser. The complete candidate took 99 seconds
+from opening the page on the ARM64 runner that qualifies it. No phone has been measured.
 
 To rebuild the browser UI, use Go 1.26.3 and install the lockfile dependencies in the exact pinned
 Simulator checkout's `tools/console`, then run `./bundle-console.sh SIMULATOR_CHECKOUT OUTPUT_DIR`.

@@ -4,12 +4,11 @@
 
 ## 検証済みの実行と、そこから取れないもの
 
-[Jammy ARM64 の検証](https://github.com/susumutomita/TenkaCloud/actions/runs/50007581204/job/154148781593)では同じディスクを 2 回ビルドし、通常の上級編入口から Chromium で最後まで通しました。CLI での読み戻しと再挑戦も確認しました。署名付き外部ソースの計測も同じ実行です。これらは公開版の確認ではありません。
+[ARM64 実機の計測](https://github.com/susumutomita/TenkaCloud/actions/runs/51693088669/job/159796048849)では同じディスクを 2 回ビルドし、通常の上級編入口から Chromium で最後まで通しました。CLI での読み戻しと再挑戦も確認しました。署名付き外部ソースの計測も同じ実行です。これらは公開版の確認ではありません。
 
-検証レシピは TenkaCloud のコミット 204183bfc212b999d64cbde3c39bfb6de196e69b にある
-.github/workflows/verify-cold-jammy-assembly-records.yml です。Git blob は fd8f5142a7c904a7b547b8df3f46387282c947f4 です。このワークフローは履歴として保管し、そのまま起動しません。
+手順は、固定した product 自身の [`arm64-practice-qualification/`](./arm64-practice-qualification/README.md) にあるスクリプトです。以前の検証で使ったワークフローは、履歴としてだけ残します。
 
-現在の Actions artifact は SHA-256 / パッケージ表など 8 ファイルだけの記録です。ランタイム、分割ディスク、848,988,160 B の外部入力アーカイブはアップロードされませんでした。過去の artifact に名前を付け直してもシェルや転送元にはなりません。
+計測が残すのは、ログに出したサイズと SHA-256 だけです。ランタイム、分割ディスク、849,029,120 B の外部入力アーカイブはアップロードしていません。過去の artifact に名前を付け直しても、転送元にはなりません。
 
 ## 何を、どこで再現するか
 
@@ -17,20 +16,20 @@
 
 | checkout | コミット | ツリーまたは役割 |
 | --- | --- | --- |
-| product | 1991c369af9ebc89fb14da8643f819626fd07c50 | 685990091560177c24411081ac77c3ab62d1ec77 |
-| simulator | 3db2a08c04175af48f28bb7baeb2adcd7fea255f | 36eca85acd6bb6237a8ff640a86ae93ba404b8ef |
+| product | 6f9c47046f1771a17878185667fc2b42ce09c15c | 89acb27359f149259d2ee3df50c6abc385be8d9f |
+| simulator | 973896b36a80c047bd3c44669c37824b53f008e0 | 4c5b8ec46574e9ca0ba3a04e5034c84f536d65b6 |
 | unkernel-pinned | 8c60aa603a3e57e385b2abc7217702faf9a6cf81 | ノーマルの Debian ゲストとビルドレシピ |
 | source-kit | d8a6094d516d78b81c71dab8ea68ed96f34aef95 | 署名検証と入力アーカイブ収集 |
 | packager | 独立レビューで固定 | 対応ソースと最終構成を組み立てるコード。実際にビルドした product とは区別 |
 
-検証済みワークフローの以下の 4 つの処理を順に使用します。後続にいつも進む条件は付けず、各ステップに失敗したら生データを作りません。
+product の以下の 4 つのスクリプトを順に使用します。後続にいつも進む条件は付けず、各ステップに失敗したら生データを作りません。
 
-1. Verify the exact trees and build the guest, stock console and Ubuntu-only runner
-2. Build the ephemeral Debian CLI image and stage only the alternate runtime
-3. Check actual routed Pages responses and play the complete defensive path in sandboxed Chromium
-4. Measure signed sources on the same image tested above
+1. `build-inputs.sh`: Simulator、ゲスト用プログラム、コンソールの組み立てと、固定した外部ファイルの取得
+2. `stage.sh`: Debian CLI 入りディスクの 2 回の組み立てと、本番と同じ配置
+3. `play.sh`: 実際の Pages の応答の確認と、サンドボックス付き Chromium での通しプレイ
+4. `measure-sources.sh`: 上で遊んだものと同じビルドに対応する、署名付きソースの計測
 
-checkout の認証情報を保持しません。Node は実測した v24.24.0 に固定し、Go 1.26.12、npm 11.21.3、Python 3.10.12、gpgv 2.2.27、Zig 0.16.0、mkfs.erofs 1.9.4 と、原文の入力ハッシュを確認します。通常の防御ハンズオンをループバックだけで通します。実 AWS、公開 Pages、利用者のブラウザにはアクセスしません。旧ワークフローの末尾の記録用 artifact 作成・アップロードはコピーしません。
+checkout の認証情報を保持しません。Node は実測した v24.24.0 に固定し、Go 1.26.12、npm 11.21.3、Python 3.10.12、gpgv 2.2.27、Zig 0.16.0、mkfs.erofs 1.9.4 と、原文の入力ハッシュを確認します。通常の防御ハンズオンをループバックだけで通します。実 AWS、公開 Pages、利用者のブラウザにはアクセスしません。
 
 署名付きソースの計測は、補正前のコンソールで実行します。計測後に [コンソール通知とビルド手順](./arm64-console-notices.md)に従い補正した通知を別のディレクトリに作ります。最終候補では JS、CSS、その他の実行ファイルを差し替えません。
 
@@ -74,7 +73,7 @@ arm64-practice-qualified-inputs.yml は手動実行専用です。通常の PR �
 
 メンテナーは保護された main と独立した承認者に制限した Environment **keep-it-cold-arm64-raw-qualification** を先に用意します。自己承認とバイパスは許可しません。リポジトリ変数 ARM64_RAW_QUALIFICATION_MAIN_SHA に、構成をレビューした main の SHA を登録した場合だけジョブが対象になります。この変更は Environment や変数を設定しません。
 
-デフォルトの stage_reviewed=false では、同じ Jammy ARM64 イメージ、通常の上級編、CLI の読み戻しと再挑戦、署名付きソースの計測を順に実行します。古い YAML をチェックアウトしても、そのトリガーやアップロードは実行しません。原文の Git blob・SHA-256 と、対象のシェル 4 本のハッシュを照合し、該当する処理だけを実行します。いずれかが失敗した場合、後続のステージングには進みません。この検証が証明するのは ARM64 ホスト上で動く ARM64 ゲストです。同じ候補を x86_64 ホストで確認する試験は、候補を封印した後に別途必要です。
+デフォルトの stage_reviewed=false では、同じ Jammy ARM64 イメージ、通常の上級編、CLI の読み戻しと再挑戦、署名付きソースの計測を順に実行します。実行するのは、固定したコミットの product にある 4 つのスクリプトだけです。いずれかが失敗した場合、後続のステージングには進みません。この検証が証明するのは ARM64 ホスト上で動く ARM64 ゲストです。同じ候補を x86_64 ホストで確認する試験は、候補を封印した後に別途必要です。
 
 結果の要約にはファイル名・サイズ・SHA-256 だけを記録します。実行ログには検証段階、クリアタイム、失敗時の診断が残ります。ソースもログもアーティファクトには含めません。元の npm install は、実行時に間接依存のバージョンを解決します。この手順ではブラウザーツールの全依存を固定していません。ディスクとランタイムは実物のハッシュを照合します。通知を補正する前のランタイムを計測するので、最終レビューでは補正した通知の固定値を使います。配布用のソースや承認用資料は自動生成しません。
 
@@ -90,7 +89,7 @@ stage_reviewed=true には、下記のレビュー済み補助 ZIP が必要で�
 - ARM64_RAW_SUPPLEMENT_APPROVAL に format: 1、scope: reviewed-arm64-qualification-supplement-only、前節の承認を入れた rawApproval、ZIP の bytes と sha256 を入れた supplement を設定する。
 - ARM64_RAW_SUPPLEMENT_APPROVAL_SHA256 には、外部から確定した承認 JSON の SHA-256 を設定する。承認も ZIP の固定値もない場合、ネイティブビルドを始める前に止まる。
 
-補助 ZIP の実物は未確認です。既存の 8 件の記録、101 件の暫定ソース一覧、既存のフォールバック用アセットでは代用できません。再ビルド前には、承認された ZIP の公開メタデータだけを確認します。ブラウザー検証に承認、トークン、補助 ZIP は渡しません。
+補助 ZIP の実物は未確認です。これまでの計測の記録、103 件の暫定ソース一覧、既存のフォールバック用アセットでは代用できません。再ビルド前には、承認された ZIP の公開メタデータだけを確認します。ブラウザー検証に承認、トークン、補助 ZIP は渡しません。
 ブラウザー検証後に Environment から元の承認と SHA-256 を再度受け取り、その承認に一致する ZIP を取得します。
 作業ディレクトリのファイルを承認の代わりには使いません。最後に分割ディスクを順番どおりに読み、Debian CLI の通知も含めて検証済みハッシュと照合します。
 このワークフローには素材を保管するステップがないため、出力は実行後に消えます。後続の素材ジョブが認める GitHub Actions の転送を使うには、独立した再配布承認のあとに、その固定ステップを別途レビューします。これを本番への切り替えや公開成功として扱いません。

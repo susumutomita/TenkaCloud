@@ -21,6 +21,15 @@ export function proxyOptions(req, port) {
   return { hostname: "127.0.0.1", port, path: url.pathname + url.search, method: req.method, headers };
 }
 
+// Pages sends a .html request to its extensionless URL. Pass that on as the live
+// site does, but let no answer lead the browser out of the exercise.
+export function relayable({ statusCode, headers }) {
+  if (statusCode < 300 || statusCode >= 400 || statusCode === 304) return true;
+  const { location } = headers;
+  return typeof location === "string" && location.startsWith("/keep-it-cold/") &&
+    new URL(location, "http://127.0.0.1").pathname.startsWith("/keep-it-cold/");
+}
+
 export async function startProxy(port, tls) {
   assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65535);
   const server = createServer(
@@ -29,7 +38,7 @@ export async function startProxy(port, tls) {
       const options = proxyOptions(req, port);
       if (!options) return res.writeHead(404).end();
       const child = request(options, (reply) => {
-        if (reply.statusCode >= 300 && reply.statusCode < 400 && reply.statusCode !== 304) {
+        if (!relayable(reply)) {
           reply.destroy();
           return res.writeHead(502).end();
         }

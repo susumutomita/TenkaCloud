@@ -43,6 +43,7 @@ impl Installation {
             external_id: &key,
             platform: self.platform.clone(),
             transport: Rc::clone(&self.simulator) as Rc<dyn Transport>,
+            relays_pages: true,
         };
         CloudHosting::connect(&settings(), &parts).await
     }

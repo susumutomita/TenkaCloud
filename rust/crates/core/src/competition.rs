@@ -8,12 +8,12 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
 use crate::battle::HostPlugin;
-use crate::cloud::retired_aws_runtime;
+use crate::cloud::{relays_page, retired_aws_runtime};
 use crate::engine::{
     Applications, AssertCurrent, AwsAccessKind, ContainerCost, DeploymentLogOptions,
     DisruptionAdapter, GatewayPolicy, NetworkState, ParticipantAwsAccess, Probe,
-    PublishedServiceId, PublishedTarget, Retain, RuntimeEngine, TerminalHandlers, TerminalProcess,
-    WorkbenchAction,
+    PublishedServiceId, PublishedTarget, Retain, RuntimeEngine, SurfaceRelay, TerminalHandlers,
+    TerminalProcess, WorkbenchAction,
 };
 use crate::error::{Fault, Result, refuse};
 use crate::js::{Num, insert_some};
@@ -226,6 +226,14 @@ impl CompetitionEngine {
         &*self.parts.docker
     }
 
+    /// The runtime of a job that has an exercise of its own.
+    fn exercises(&self, job: &Job) -> Result<&dyn RuntimeEngine> {
+        match job.kind()? {
+            DefinitionKind::Cloudformation => self.aws(),
+            _ => Ok(self.docker()),
+        }
+    }
+
     fn compose(definition: &Definition) -> Result<bool> {
         Ok(definition_kind(definition)? == DefinitionKind::Compose)
     }
@@ -246,7 +254,11 @@ impl RuntimeEngine for CompetitionEngine {
         self.parts.cloud.is_some()
     }
     fn requires_gateway(&self, definition: &Definition) -> Result<bool> {
-        Self::compose(definition)
+        Ok(match definition_kind(definition)? {
+            DefinitionKind::Compose => true,
+            DefinitionKind::Cloudformation => relays_page(definition)?,
+            _ => false,
+        })
     }
     fn host_ports(
         &self,
@@ -421,10 +433,13 @@ impl RuntimeEngine for CompetitionEngine {
         }
     }
     fn surfaces(&self, job: &Job) -> Result<Option<Vec<(String, String)>>> {
-        self.docker().surfaces(job)
+        self.exercises(job)?.surfaces(job)
     }
     fn gateway_policy(&self, job: &Job) -> Result<Option<GatewayPolicy>> {
-        self.docker().gateway_policy(job)
+        self.exercises(job)?.gateway_policy(job)
+    }
+    fn surface_relay(&self, job: &Job) -> Result<Option<Rc<dyn SurfaceRelay>>> {
+        self.exercises(job)?.surface_relay(job)
     }
 
     fn terminal_supported(&self, job: &Job) -> Result<bool> {

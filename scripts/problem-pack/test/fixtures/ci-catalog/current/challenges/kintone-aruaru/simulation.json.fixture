@@ -1,0 +1,30 @@
+{
+  "$schema": "../../SIMULATION_SCHEMA.json",
+  "schemaVersion": "1",
+  "requirements": [
+    {
+      "targetId": "default",
+      "service": "apigateway",
+      "resourceType": "restapi",
+      "operation": "ANY",
+      "fidelity": "L2",
+      "plane": "participant"
+    },
+    {
+      "targetId": "default",
+      "service": "lambda",
+      "resourceType": "function",
+      "operation": "Invoke",
+      "fidelity": "L2",
+      "plane": "workload"
+    },
+    {
+      "targetId": "default",
+      "service": "ssm",
+      "resourceType": "*",
+      "operation": "GetParameter",
+      "fidelity": "L2",
+      "plane": "workload"
+    }
+  ]
+}

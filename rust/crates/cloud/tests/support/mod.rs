@@ -83,6 +83,7 @@ static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
     let problems = [
         "challenges/hello-world",
         "challenges/lambda-settings-viewer",
+        "challenges/kintone-aruaru",
         "battles/hello-world-battle",
         // Only a host on AWS offers the problems below.
         "challenges/hello-multicloud",
@@ -271,6 +272,7 @@ impl Stage {
             external_id: &key,
             platform: platform.clone(),
             transport: Rc::clone(&simulator) as Rc<dyn Transport>,
+            relays_pages: true,
         };
         let hosting = if simulator.amazon {
             CloudHosting::amazon(&amazon(), &parts)?

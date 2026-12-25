@@ -77,6 +77,7 @@
 | AWS のコンソールと CLI 認証情報 | `a_participants_session_is_narrow_and_ends_with_the_event`、`only_the_viewer_role_of_the_teams_own_stack_is_assumed` | 維持。セッションポリシーで権限をさらに絞る | 未 |
 | 同じアカウントを使うチーム同士の分離 | `teams_sharing_an_account_see_and_open_only_their_own_server` | 維持 | 未 |
 | Simulator | `a_binding_that_does_not_match_fails_before_any_request`、`a_command_goes_to_and_is_found_in_its_own_simulator_only` | 維持。実 AWS へは切り替えない | 未 |
+| AWS の問題が API Gateway で公開する Web ページ | `a_team_opens_its_own_stacks_page_and_nothing_else_of_the_simulator`、`an_environment_is_ready_only_once_its_page_answers`、`aws_itself_needs_no_relay` | 維持。ローカルの Simulator では、そのチームのページだけを演習用のポートで中継する。実 AWS では、参加者が元の URL を直接開く | 未 |
 | 競技者アカウントの登録と一括登録 | `a_list_of_accounts_says_what_became_of_every_entry`、`an_account_stays_as_long_as_an_event_uses_it` | 維持 | 未 |
 | Google Cloud、Azure、さくらのクラウド、複合問題 | なし | 対象外・要承認。旧 AWS 開催にだけ残る。共有サービスでは、選べない問題の名前と理由を主催者に示す | 未 |
 
@@ -157,7 +158,7 @@
 
 | ID | 自動化した確認 | 残っていること | 承認者 |
 | --- | --- | --- | --- |
-| N-01 100 人の負荷 | 負荷試験(20 チーム、100 セッション、および 50 人 × 2 組織)を 30 分 × 3 回。結果は「負荷と費用の記録」 | 実際の Workers と Turso での測定 | 未 |
+| N-01 100 人の負荷 | 負荷試験(20 チーム、100 セッション、および 50 人 × 2 組織)を 30 分 × 3 回。ローカルのホストでも、100 セッションを 30 分 × 3 回。結果は「負荷と費用の記録」 | 実際の Workers と Turso での測定 | 未 |
 | N-02 正しさと可用性 | `one_answer_scores_once_however_many_processes_take_it`、`a_lost_answer_is_neither_repeated_nor_forgotten`、`every_minute_is_scored_once_while_processes_take_turns`、`concurrent_requests_of_several_hosts_lose_no_update` | なし | 未 |
 | N-03 応答時間 | 負荷試験の p95。3 回とも目標を満たした(「負荷と費用の記録」) | 実際のネットワークでの測定 | 未 |
 | N-04 過負荷 | `guessing_is_slowed_down_for_whoever_does_it`、`waiting_for_a_turn_is_not_the_endpoints_time` | 組織ごとの展開数の上限は、大会の環境数の上限だけ | 未 |
@@ -167,7 +168,7 @@
 
 ## 負荷と費用の記録
 
-### 測り方
+### 共有サービスの測り方
 
 2026-12-24 に、コミット `6834c2f` のコードで測りました。
 実際の Cloudflare と Turso は使っていません。公開されている同じ実行環境を手元で動かしています。
@@ -187,7 +188,7 @@ make tenkacloud-workers-acceptance ARGS="--load 1800"
 | 重ねた処理 | 毎分の採点と、別の大会の予約した展開、開始、終了、撤収 |
 | 回数 | 各 30 分を 3 回。3 回は同じコンテナで並行して実行した(負荷平均は平均 1.0、最大 2.7) |
 
-### 応答時間と正しさ
+### 共有サービスの応答時間と正しさ
 
 時間は p50 / p95 / p99(ミリ秒)です。「一覧」は、4 種類の取得のうち p95 が最も長いもの(進行状況)です。
 
@@ -214,7 +215,7 @@ make tenkacloud-workers-acceptance ARGS="--load 1800"
 1 件ずつ同時に送ると p95 が 0.8 秒、40 プロセスでは 1.7 秒でした。拒否は 0 件です。
 実際の Workers が何プロセスで動くかは選べないので、実環境での測定が必要です。
 
-### 使った資源
+### 共有サービスが使った資源
 
 1 時間の休止中は、大会のない組織だけがある状態です。
 
@@ -230,6 +231,26 @@ CPU 時間は `workerd` 3 プロセスの合計です。ログは保存してい
 メモリは 1 プロセス最大 359 MB でした。手元の `workerd` は、上限がないためごみを回収せずに広がります。
 同じ負荷の途中でごみを回収させると、1 つの Worker が使う量は、JavaScript が 5 MB 以下、Wasm が 8 MB 以下でした。
 Workers の上限は 128 MB です。
+
+### ローカルのホスト
+
+2026-12-25 に、配布する形(C ライブラリを含む Linux x64)の実行ファイルで測りました。
+同じコンテナ、同じ人数、同じ画面の更新と提出です。データはホストの SQLite に保存します。
+
+```bash
+make tenkacloud-acceptance ARGS="--load 1800"
+```
+
+| 回 | 要求数 | 一覧 | 提出の数 | 提出 | CPU 時間 | メモリ |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 54,760 | 20 / 310 / 390 | 160 | 501 / 571 / 579 | 793 秒 | 76 MB |
+| 2 | 54,760 | 18 / 295 / 361 | 160 | 419 / 610 / 612 | 761 秒 | 76 MB |
+| 3 | 54,799 | 20 / 317 / 390 | 200 | 438 / 591 / 597 | 802 秒 | 76 MB |
+
+- 目標を、すべての回で満たした。失敗した要求は 0 件で、受け付けた提出はすべて残っていた。
+- 100 人が同時に送った提出は、1 件ずつ順番に処理する。提出の時間の大半は、その待ち時間。
+- 3 つのホストを並行して動かした(負荷平均は平均 1.4、最大 2.3)。1 つのホストが使った CPU は、平均でおよそ 0.4 コア。
+- 毎分、別の大会を 1 つ、作成から撤収まで進めた。演習用のコンテナの負荷は含まない。
 
 ### 費用の見積り
 

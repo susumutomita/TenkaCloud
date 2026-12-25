@@ -1,10 +1,13 @@
 //! Proxies only the immutable owned application origin; never a caller-selected destination.
 
+use std::rc::Rc;
+
 use async_trait::async_trait;
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, StatusCode};
 use tenkacloud_core::auth::is_portal_session_token;
 use tenkacloud_core::bail;
+use tenkacloud_core::engine::{SurfaceRelay, SurfaceRequest};
 use tenkacloud_core::error::{Result, refuse};
 use tenkacloud_core::js::{decode_uri_component, sha256_hex};
 use tenkacloud_core::model::Job;
@@ -15,7 +18,7 @@ use super::transport::{Reply, Request, reply};
 use super::upstream::{DEADLINE, MAX_BYTES, UpstreamResponse, fetch, literal_address};
 use tenkacloud_core::front::authority;
 
-const METHODS: [Method; 7] = [
+static METHODS: [Method; 7] = [
     Method::GET,
     Method::HEAD,
     Method::POST,
@@ -51,6 +54,8 @@ pub struct Application<'a> {
     pub denied_paths: &'a [String],
     pub key_hash: &'a str,
     pub forward_authorization: bool,
+    /// Asks the application where the proxy itself cannot.
+    pub relay: Option<Rc<dyn SurfaceRelay>>,
     pub authorization: &'a dyn Authorization,
 }
 
@@ -231,13 +236,37 @@ pub fn same_deployment(left: &Job, right: &Job) -> bool {
         && left.deployed_at == right.deployed_at
 }
 
+async fn relayed(
+    relay: &dyn SurfaceRelay,
+    method: &'static Method,
+    request: &Request,
+    incoming: &Url,
+    body: Option<Vec<u8>>,
+) -> Result<UpstreamResponse> {
+    let kind = request.header(header::CONTENT_TYPE);
+    let answer = relay.ask(SurfaceRequest {
+        method: method.as_str(),
+        path: incoming.path().to_owned(),
+        query: incoming.query().map(str::to_owned),
+        content_type: kind.map(str::to_owned),
+        body: body.unwrap_or_default(),
+    });
+    let answer = answer.await?;
+    let kind = HeaderValue::from_static(answer.content_type);
+    Ok(UpstreamResponse {
+        status: answer.status,
+        headers: HeaderMap::from_iter([(header::CONTENT_TYPE, kind)]),
+        body: answer.body.into(),
+    })
+}
+
 pub async fn proxy_application(
     request: &mut Request,
     application: &Application<'_>,
 ) -> Result<Reply> {
-    if !METHODS.contains(&request.method) {
+    let Some(method) = METHODS.iter().find(|each| **each == request.method) else {
         bail!(405, "Unsupported challenge method.");
-    }
+    };
     let incoming = request.url(application.origin)?;
     if private_path(incoming.path(), application.denied_paths)? {
         bail!(404, "The verifier is not a public challenge endpoint.");
@@ -263,15 +292,20 @@ pub async fn proxy_application(
     let mut target = application.upstream.clone();
     target.set_path(incoming.path());
     target.set_query(incoming.query());
-    let response = fetch(
-        literal_address(application.upstream)?,
-        request.method.clone(),
-        path_and_query(&incoming)?,
-        upstream_headers(request, application, &cookie_prefix)?,
-        body,
-        DEADLINE,
-    )
-    .await?;
+    let response = match &application.relay {
+        Some(relay) => relayed(&**relay, method, request, &incoming, body).await?,
+        None => {
+            fetch(
+                literal_address(application.upstream)?,
+                method.clone(),
+                path_and_query(&incoming)?,
+                upstream_headers(request, application, &cookie_prefix)?,
+                body,
+                DEADLINE,
+            )
+            .await?
+        }
+    };
     let current = application.authorization.job().await?;
     if !same_deployment(&current, &forwarded) {
         bail!(
