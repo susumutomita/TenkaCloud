@@ -4,7 +4,7 @@
 
 ## 検証済みの実行と、そこから取れないもの
 
-[ARM64 実機の計測](https://github.com/susumutomita/TenkaCloud/actions/runs/51693088669/job/159796048849)では同じディスクを 2 回ビルドし、通常の上級編入口から Chromium で最後まで通しました。CLI での読み戻しと再挑戦も確認しました。署名付き外部ソースの計測も同じ実行です。これらは公開版の確認ではありません。
+[ARM64 実機の計測](https://github.com/susumutomita/TenkaCloud/actions/runs/51733925079/job/159929069289)では同じディスクを 2 回ビルドし、通常の上級編入口から Chromium で最後まで通しました。CLI での読み戻しと再挑戦も確認しました。署名付き外部ソースの計測も同じ実行です。これらは公開版の確認ではありません。
 
 手順は、固定した product 自身の [`arm64-practice-qualification/`](./arm64-practice-qualification/README.md) にあるスクリプトです。以前の検証で使ったワークフローは、履歴としてだけ残します。
 
@@ -16,7 +16,7 @@
 
 | checkout | コミット | ツリーまたは役割 |
 | --- | --- | --- |
-| product | 6f9c47046f1771a17878185667fc2b42ce09c15c | 89acb27359f149259d2ee3df50c6abc385be8d9f |
+| product | 2ebc47f73efeb0c64a046bfcd17d2872534838e9 | 2d58a0a27dee876a40ca37424bb0094bf8353087 |
 | simulator | 973896b36a80c047bd3c44669c37824b53f008e0 | 4c5b8ec46574e9ca0ba3a04e5034c84f536d65b6 |
 | unkernel-pinned | 8c60aa603a3e57e385b2abc7217702faf9a6cf81 | ノーマルの Debian ゲストとビルドレシピ |
 | source-kit | d8a6094d516d78b81c71dab8ea68ed96f34aef95 | 署名検証と入力アーカイブ収集 |
@@ -96,7 +96,7 @@ stage_reviewed=true には、下記のレビュー済み補助 ZIP が必要で�
 - ARM64_RAW_SUPPLEMENT_APPROVAL に format: 1、scope: reviewed-arm64-qualification-supplement-only、前節の承認を入れた rawApproval、ZIP の bytes と sha256 を入れた supplement を設定する。
 - ARM64_RAW_SUPPLEMENT_APPROVAL_SHA256 には、外部から確定した承認 JSON の SHA-256 を設定する。承認も ZIP の固定値もない場合、ネイティブビルドを始める前に止まる。
 
-補助 ZIP の実物は未確認です。これまでの計測の記録、103 件の暫定ソース一覧、既存のフォールバック用アセットでは代用できません。再ビルド前には、承認された ZIP の公開メタデータだけを確認します。ブラウザー検証に承認、トークン、補助 ZIP は渡しません。
+補助 ZIP の実物は未確認です。これまでの計測の記録、352 件の暫定ソース一覧、既存のフォールバック用アセットでは代用できません。再ビルド前には、承認された ZIP の公開メタデータだけを確認します。ブラウザー検証に承認、トークン、補助 ZIP は渡しません。
 ブラウザー検証後に Environment から元の承認と SHA-256 を再度受け取り、その承認に一致する ZIP を取得します。
 作業ディレクトリのファイルを承認の代わりには使いません。最後に分割ディスクを順番どおりに読み、Debian CLI の通知も含めて検証済みハッシュと照合します。
 このワークフローには素材を保管するステップがないため、出力は実行後に消えます。後続の素材ジョブが認める GitHub Actions の転送を使うには、独立した再配布承認のあとに、その固定ステップを別途レビューします。これを本番への切り替えや公開成功として扱いません。

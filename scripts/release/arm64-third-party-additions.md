@@ -56,7 +56,7 @@ DEALINGS IN THE SOFTWARE.
 ### Rust code inside Debian packages
 
 Debian's `sqv` and `python3-bcrypt` contain the standard library of Rust 1.85.0
-and the Rust packages that Debian names in their `Built-Using` and
-`Static-Built-Using` fields. The copyright files in the guest cover the two
-packages themselves. The license texts of the Rust code they contain are in the
-source archive.
+and the Rust packages listed under `debian/built-using/` in the source archive.
+The copyright files in the guest cover the two packages themselves. The license
+terms of the Rust code they contain are in each package's `debian/copyright`
+there.
