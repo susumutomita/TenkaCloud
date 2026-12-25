@@ -13,6 +13,7 @@ interface Arm64PagesRelease {
 export const requiredArm64PagesFiles: readonly string[];
 export function createArm64PagesManifest(input: string): { sha256: string; files: number };
 export function readArm64PagesRelease(input: string, pin: string): Arm64PagesRelease;
+export function licenseLinks(base: string, names: string[]): string;
 export function stageArm64PagesRelease(
   destination: string,
   release: Arm64PagesRelease,
