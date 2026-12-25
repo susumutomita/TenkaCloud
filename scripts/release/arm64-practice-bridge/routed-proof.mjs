@@ -48,7 +48,7 @@ export async function verifyRouted(origin, cold, pin) {
   for (const name of ["arm64-assets.json", "arm64-practice.mjs", "embedded-console.js"]) {
     const res = await get(origin, rootPath + selector + name);
     assert.equal(res.status, 200);
-    assert.equal(hash(await readResponse(res, 5 * 1024 * 1024)), entries["runtime/" + name]);
+    assert.equal(hash(await readResponse(res, 8 * 1024 * 1024)), entries["runtime/" + name]);
   }
 
   const disk = JSON.parse(readFileSync(join(cold, "disk/arm64-disk-manifest.json")));
