@@ -74,12 +74,27 @@ impl Stacks {
     }
 }
 
-fn outputs(properties: &Value) -> Vec<Output> {
-    let outputs = properties["outputs"].as_object().into_iter().flatten();
+fn secure(output: &Value) -> bool {
+    let kind = output["type"].as_str().unwrap_or_default();
+    kind.to_ascii_lowercase().starts_with("secure")
+}
+
+/// The published interface leaves open how an output looks. Its example has plain values, and
+/// deployments of Azure otherwise name the type next to the value.
+fn outputs(returned: &Value, template: &Value) -> Vec<Output> {
+    let outputs = returned.as_object().into_iter().flatten();
     let outputs = outputs.filter_map(|(name, output)| {
-        let kind = output["type"].as_str().unwrap_or_default();
-        let sensitive = kind.to_ascii_lowercase().starts_with("secure");
-        Output::new(name, output.get("value"), sensitive)
+        let typed = output.as_object().is_some_and(|members| {
+            let known = |name: &String| name == "type" || name == "value";
+            output["type"].is_string() && members.keys().all(known)
+        });
+        let value = if typed {
+            output.get("value")
+        } else {
+            Some(output)
+        };
+        let sensitive = secure(&template["outputs"][name]) || (typed && secure(output));
+        Output::new(name, value, sensitive)
     });
     outputs.collect()
 }
@@ -115,11 +130,20 @@ impl Provider for Stacks {
         let properties = &stack["properties"];
         let state = properties["provisioningState"].as_str().unwrap_or_default();
         Ok(match state.to_ascii_lowercase().as_str() {
-            "succeeded" => Phase::Ready(outputs(properties)),
+            "succeeded" => Phase::Ready,
             "failed" | "canceled" => Phase::Failed(failure(properties)),
-            "deleting" | "deletingresources" => Phase::Deleting,
+            "deleting" => Phase::Deleting,
+            // Also `deletingResources`: only what the stack no longer has.
             _ => Phase::Working,
         })
+    }
+
+    async fn outputs(&self, name: &str, body: &Value) -> Result<Vec<Output>> {
+        let answer = self.send(plain("GET", self.stack(name)?)).await?;
+        let stack = self
+            .api
+            .accept("the outputs of a deployment stack", answer)?;
+        Ok(outputs(&stack["properties"]["outputs"], &body["template"]))
     }
 
     async fn deploy(&self, order: &Order<'_>) -> Result<()> {
@@ -166,5 +190,38 @@ impl Provider for Stacks {
         self.api
             .accept("to delete a deployment stack", answer)
             .map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_output_is_found_with_and_without_its_type() {
+        let template = json!({ "outputs": { "Key": { "type": "secureString" } } });
+        let typed = json!({
+            "Url": { "type": "String", "value": "https://a.example" },
+            "Key": { "type": "SecureString", "value": "hidden" },
+            "Withheld": { "type": "SecureString" },
+            "Ports": { "type": "Object", "value": { "type": "tcp", "from": 1 } },
+        });
+        let direct = json!({
+            "Url": "https://a.example", "Key": "hidden", "Withheld": null,
+            "Ports": { "type": "tcp", "from": 1 },
+        });
+        for returned in [typed, direct] {
+            let found = outputs(&returned, &template).into_iter();
+            let mut found: Vec<_> = found.map(|it| (it.name, it.value, it.sensitive)).collect();
+            found.sort();
+            let expected = [
+                ("Key", "hidden", true),
+                ("Ports", r#"{"type":"tcp","from":1}"#, false),
+                ("Url", "https://a.example", false),
+            ];
+            let expected = expected
+                .map(|(name, value, sensitive)| (name.to_owned(), value.to_owned(), sensitive));
+            assert_eq!(found, expected);
+        }
     }
 }

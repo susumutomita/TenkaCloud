@@ -79,7 +79,7 @@
 | Simulator | `a_binding_that_does_not_match_fails_before_any_request`、`a_command_goes_to_and_is_found_in_its_own_simulator_only` | 維持。実 AWS へは切り替えない | 未 |
 | AWS の問題が API Gateway で公開する Web ページ | `a_team_opens_its_own_stacks_page_and_nothing_else_of_the_simulator`、`an_environment_is_ready_only_once_its_page_answers`、`aws_itself_needs_no_relay` | 維持。ローカルの Simulator では、そのチームのページだけを演習用のポートで中継する。実 AWS では、参加者が元の URL を直接開く | 未 |
 | 競技者アカウントの登録と一括登録 | `a_list_of_accounts_says_what_became_of_every_entry`、`an_account_stays_as_long_as_an_event_uses_it` | 維持 | 未 |
-| Google Cloud、Azure、さくらのクラウドの問題 | `a_flag_in_azure_is_scored_and_never_shown`、`another_process_goes_on_with_what_was_begun`、`a_deployment_whose_answer_got_lost_is_not_made_twice`、`what_another_connection_leads_to_is_never_removed`、`teams_bring_their_own_clouds_only_where_the_operator_says_so` | 同等の代替。共有サービスを `--other-clouds` 付きで配置したときだけ使う。各社の API を再現した試験だけで確かめ、実際のクラウドは未検証 | 未 |
+| Google Cloud、Azure、さくらのクラウドの問題 | `a_flag_in_azure_is_scored_and_never_shown`、`another_process_goes_on_with_what_was_begun`、`a_deployment_whose_answer_got_lost_is_not_made_twice`、`what_another_connection_leads_to_is_never_removed`、`another_key_of_sakura_cloud_is_believed_only_for_what_it_finds`、`what_appears_only_after_its_creation_failed_is_removed_too`、`what_nobody_can_read_is_removed_all_the_same`、`teams_bring_their_own_clouds_only_where_the_operator_says_so` | 同等の代替。共有サービスを `--other-clouds` 付きで配置したときだけ使う。各社の API を再現した試験だけで確かめ、実際のクラウドは未検証 | 未 |
 | 複数のクラウドにまたがる問題と `composite-probe` の採点 | `one_problem_runs_in_four_clouds_at_once`、`a_target_waits_for_those_it_depends_on` | 維持。同上 | 未 |
 | Google Cloud での組織間の分離 | `google_cloud_has_to_trust_this_organization_and_no_other` | 新規。1 つの運用者の AWS ユーザーを全組織が使うため、組織ごとに別の identity を発行する。ほかの identity も信頼しているサービスアカウントには配置しない | 未 |
 
@@ -350,7 +350,7 @@ make tenkacloud-acceptance ARGS="--load 1800"
 1. 開催できるのは共有サービスだけ。ローカルのホストは、接続の登録を 422 で拒否し、問題も選べない。
 2. 旧画面で選べたのは、さくらのクラウドの問題だけだった。Google Cloud、Azure、複数のクラウドの問題も選べるようにした。
 3. Google Cloud は、AWS ユーザーの名前ではなく、組織ごとの identity を信頼する。旧 AWS 開催の設定は、そのままでは使えない。
-4. 接続を使う環境が残っている間は、接続を削除できない。別の場所を指す接続に変えたときは、元の接続を登録し直すまで撤収しない。
+4. 接続を使う環境が残っている間は、接続を削除できない。別の場所を指す接続に変えたときは、元の接続を登録し直すまで撤収しない。さくらのクラウドのキーからは、どのアカウントのものかが分からない。別のキーに変えたあとで環境が見つからなければ、消えたとみなさず、撤収の失敗として示す。
 5. 同じ名前の配置が別の環境のものだったときは、使わず、消さない。さくらのクラウドには持ち主の印を付けられないため、環境ごとに違う名前だけで見分ける。
 6. 提供者が秘密と示した出力は、問題が宣言していなければ保存しない。解答になる出力は表示しない。
 7. Azure の Bicep は、`cloud deploy` を実行する端末の `bicep` コマンドで ARM テンプレートに変換して固定する。コマンドがなければ、その問題を理由付きで外す。

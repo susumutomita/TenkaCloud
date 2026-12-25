@@ -49,6 +49,8 @@ pub fn connection(provider: &str) -> Value {
 /// A deployment of any provider, and where it is.
 #[derive(Debug, Clone, PartialEq)]
 pub enum State {
+    /// It was asked for, and appears after this many more looks.
+    Coming(u8),
     /// It is ready after this many more looks.
     Working(u8),
     Ready,
@@ -90,6 +92,10 @@ pub struct Clouds {
     pub fails: Cell<&'static str>,
     /// The provider whose answer to the next creation gets lost.
     pub loses: Cell<&'static str>,
+    /// The provider where it takes a while until anybody sees what was asked for.
+    pub delays: Cell<&'static str>,
+    /// Whether the outputs of a deployment in Google Cloud can be read.
+    pub withholds: Cell<bool>,
     /// The provider that answers nobody.
     pub silent: Cell<&'static str>,
 }
@@ -120,6 +126,8 @@ impl Clouds {
             apprun: Cell::new(false),
             fails: Cell::new(""),
             loses: Cell::new(""),
+            delays: Cell::new(""),
+            withholds: Cell::new(false),
             silent: Cell::new(""),
         })
     }
@@ -156,7 +164,10 @@ impl Clouds {
         self.made.borrow_mut().push(Made {
             provider,
             name: name.to_owned(),
-            state: State::Working(2),
+            state: match self.delays.get() == provider {
+                true => State::Coming(2),
+                false => State::Working(2),
+            },
             body,
         });
     }
@@ -167,6 +178,11 @@ impl Clouds {
         let own = |made: &Made| made.provider == provider && made.name == name;
         let index = made.iter().position(own)?;
         let state = match made[index].state.clone() {
+            State::Coming(left) if left > 0 => {
+                made[index].state = State::Coming(left - 1);
+                return None;
+            }
+            State::Coming(_) => State::Working(2),
             State::Working(0) if self.fails.get() == provider => State::Failed,
             State::Working(0) => State::Ready,
             State::Working(left) => State::Working(left - 1),
@@ -231,7 +247,7 @@ impl Clouds {
         assert_eq!(header("x-goog-cloud-target-resource"), AUDIENCE);
         assert_eq!(header("host"), format!("sts.{REGION}.amazonaws.com"));
         assert_eq!(header("x-amz-security-token"), "federated-token");
-        let authorization = header("authorization");
+        let authorization = header("Authorization");
         let signed =
             "SignedHeaders=host;x-amz-date;x-amz-security-token;x-goog-cloud-target-resource,";
         assert!(authorization.contains(signed), "{authorization}");
@@ -272,6 +288,9 @@ impl Clouds {
         let name = path.strip_prefix(PROJECT).unwrap().trim_start_matches('/');
         let (name, revision) = name.split_once("/revisions/").unwrap_or((name, ""));
         if !revision.is_empty() {
+            if self.withholds.get() {
+                return refused(403, "PERMISSION_DENIED");
+            }
             let outputs = json!({
                 "GcpHelloUrl": { "value": "https://hello.gcp.example/" },
                 "AdminPassword": { "value": "TC{gcp-admin}", "sensitive": true },
@@ -291,7 +310,7 @@ impl Clouds {
             return refused(404, "NOT_FOUND");
         };
         let state = match made.state {
-            State::Working(_) => "CREATING",
+            State::Coming(_) | State::Working(_) => "CREATING",
             State::Ready => "ACTIVE",
             State::Failed => "FAILED",
             State::Deleting(_) => "DELETING",
@@ -341,7 +360,7 @@ impl Clouds {
             return refused(404, "DeploymentStackNotFound");
         };
         let state = match made.state {
-            State::Working(_) => "deploying",
+            State::Coming(_) | State::Working(_) => "deploying",
             State::Ready => "succeeded",
             State::Failed => "failed",
             State::Deleting(_) => "deleting",
@@ -369,17 +388,25 @@ impl Clouds {
     }
 
     fn sakura(&self, request: &Request, body: &Value) -> Response {
-        let key = STANDARD.encode("sakura-key:sakura-secret");
-        if request.header_value("authorization") != Some(&*format!("Basic {key}")) {
+        let key = |name: &str| {
+            let key = STANDARD.encode(format!("{name}:sakura-secret"));
+            request.header_value("authorization") == Some(&*format!("Basic {key}"))
+        };
+        let path = request.url.path().strip_prefix(APPRUN).unwrap();
+        let elsewhere = key("elsewhere-key");
+        if !elsewhere && !key("sakura-key") && !key("second-key") {
             return refused(401, "unauthorized");
         }
-        let path = request.url.path().strip_prefix(APPRUN).unwrap();
-        if (request.method, path) == ("POST", "/user") {
-            self.apprun.set(true);
-            return answer(201, &Value::Null);
-        }
-        if !self.apprun.get() {
-            return refused(404, "not_found");
+        let known = !elsewhere && self.apprun.get();
+        match (request.method, path) {
+            ("POST", "/user") => {
+                self.apprun.set(true);
+                return answer(201, &Value::Null);
+            }
+            ("GET", "/user") if known => return answer(200, &json!({ "id": 1 })),
+            ("GET", "/user") => return refused(404, "not_found"),
+            _ if !known => return refused(403, "forbidden"),
+            _ => {}
         }
         if (request.method, path) == ("POST", "/applications") {
             self.make("sakura", body["name"].as_str().unwrap(), body.clone());
@@ -395,7 +422,7 @@ impl Clouds {
                 let status = match self.look("sakura", name)?.state {
                     State::Ready | State::Deleting(_) => "Healthy",
                     State::Failed => "UnHealthy",
-                    State::Working(_) => "Deploying",
+                    State::Coming(_) | State::Working(_) => "Deploying",
                 };
                 let url = "https://hello.sakura.example";
                 Some(json!({ "id": name, "name": name, "status": status, "public_url": url }))
@@ -527,7 +554,7 @@ static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
         write(&format!("{id}/application.json"), application.as_bytes());
         write(
             &format!("{id}/main.bicep"),
-            b"targetScope = 'resourceGroup'\n",
+            b"module network 'br:registry.example.invalid/network:1' = { name: 'network' }\n",
         );
     };
     let mut flag = plain["scoring"].clone();
@@ -557,7 +584,7 @@ static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
     // What no host can score or deploy.
     problem("relay-flag", relay, None);
     let source = json!({ "provider": "azure", "engine": "bicep", "entry": "main.bicep" });
-    problem("needs-compiler", source, None);
+    problem("needs-registry", source, None);
     let outside = json!({ "provider": "sakura", "engine": "apprun", "entry": "../hello-azure/application.json" });
     problem("outside", outside, None);
     (owned, root)

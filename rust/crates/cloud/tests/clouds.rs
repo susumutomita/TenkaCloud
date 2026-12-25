@@ -398,6 +398,74 @@ fn a_deployment_whose_answer_got_lost_is_not_made_twice() {
 }
 
 #[test]
+fn what_appears_only_after_its_creation_failed_is_removed_too() {
+    run(async {
+        let stage = Stage::everywhere().await?;
+        let clouds = stage.clouds.clone().unwrap();
+        connect(&stage, "red", &["azure"]).await?;
+        let (event, _) = stage.create(&["hello-azure"], &["red"]).await?;
+        clouds.loses.set("azure");
+        clouds.delays.set("azure");
+        stage.deploy(&event).await?;
+        assert_eq!(stage.job_states(&event), ["FAILED"]);
+        assert_eq!(clouds.count("azure"), 1);
+        stage.remove(&event).await?;
+        assert_eq!(stage.job_states(&event), ["DELETED"]);
+        assert!(clouds.is_empty());
+        Ok(())
+    });
+}
+
+#[test]
+fn what_nobody_can_read_is_removed_all_the_same() {
+    run(async {
+        let stage = Stage::everywhere().await?;
+        let clouds = stage.clouds.clone().unwrap();
+        stage.account().await?;
+        connect(&stage, "red", &ALL).await?;
+        let (event, _) = stage.create(&[SAMPLE], &["red"]).await?;
+        clouds.withholds.set(true);
+        stage.deploy(&event).await?;
+        assert_eq!(stage.job_states(&event), ["FAILED"]);
+        assert_eq!(clouds.deployment("gcp").state, State::Ready);
+        stage.remove(&event).await?;
+        assert_eq!(stage.job_states(&event), ["DELETED"]);
+        assert!(clouds.is_empty());
+        Ok(())
+    });
+}
+
+#[test]
+fn another_key_of_sakura_cloud_is_believed_only_for_what_it_finds() {
+    run(async {
+        let stage = Stage::everywhere().await?;
+        let clouds = stage.clouds.clone().unwrap();
+        connect(&stage, "red", &["azure", "sakura"]).await?;
+        let (event, _) = stage.create(&["relay"], &["red"]).await?;
+        stage.deploy(&event).await?;
+        assert_eq!(stage.job_states(&event), ["COMPLETE"]);
+        let register = async |key: &str| {
+            let path = "/admin/team-cloud-credentials/sakura/red";
+            let key = json!({ "accessToken": key, "accessTokenSecret": "sakura-secret" });
+            stage.admin("PUT", path, key).await.map(drop)
+        };
+        // That of another account finds nothing, which does not mean that nothing is left.
+        register("elsewhere-key").await?;
+        stage.remove(&event).await?;
+        assert_eq!(stage.job_states(&event), ["FAILED"]);
+        let shown = detail(&stage, &event).await?.to_string();
+        assert!(shown.contains("another place"), "{shown}");
+        assert_eq!(clouds.count("sakura"), 1);
+        // A new key of the same account does.
+        register("second-key").await?;
+        stage.remove(&event).await?;
+        assert_eq!(stage.job_states(&event), ["DELETED"]);
+        assert!(clouds.is_empty());
+        Ok(())
+    });
+}
+
+#[test]
 fn what_another_connection_leads_to_is_never_removed() {
     run(async {
         let stage = Stage::everywhere().await?;
@@ -454,7 +522,8 @@ fn problems_that_cannot_run_are_left_out_with_a_reason() {
         found.next().unwrap().1.clone()
     };
     assert!(reason("relay-flag").contains("names no target of a composite problem"));
-    assert!(reason("needs-compiler").contains("bicep"));
+    // No machine compiles it: one lacks the compiler, and the other is told to fetch nothing.
+    assert!(reason("needs-registry").contains("bicep"));
     assert!(reason("outside").contains("no file of the problem"));
     // Google Cloud and AWS both need the operator's own account.
     let (offered, left_out) = offer(true, false);

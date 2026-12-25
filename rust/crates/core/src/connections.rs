@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::api::{ApiRequest, ApiResponse};
 use crate::auth::Sealer;
 use crate::error::{Fault, Result, refuse, refuse_as};
+use crate::js::sha256_hex;
 use crate::model::{DefinitionKind, EventStatus, Job, JobStatus, Team};
 use crate::platform::Platform;
 use crate::store::{HostStore, MAX_TEAM_CONNECTIONS};
@@ -77,6 +78,14 @@ pub struct OtherClouds {
     /// The AWS identity as which this organization's exercises enter Google Cloud. An operator
     /// without an AWS account has none, and offers nothing there.
     pub google_identity: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leads {
+    There,
+    /// Another key, which may belong to the same account. Only what it finds is proof.
+    Perhaps,
+    Elsewhere,
 }
 
 /// How the API names each cloud.
@@ -191,18 +200,25 @@ impl Connection {
         })
     }
 
-    /// Where this connection deploys to, as far as its credentials say it.
-    pub fn place(&self) -> Option<String> {
+    /// Where this connection deploys to, as far as its credentials say it. Those of Sakura Cloud
+    /// say nothing about their account, and so they stand for it themselves.
+    pub fn place(&self) -> String {
         match self {
-            Self::Sakura(_) => None,
-            Self::Azure(it) => Some(format!(
+            Self::Sakura(it) => format!("the account of key {:.16}", sha256_hex(&it.access_token)),
+            Self::Azure(it) => format!(
                 "/subscriptions/{}/resourceGroups/{}",
                 it.subscription_id, it.resource_group
-            )),
-            Self::Google(it) => Some(format!(
-                "projects/{}/locations/{}",
-                it.project_id, it.location
-            )),
+            ),
+            Self::Google(it) => format!("projects/{}/locations/{}", it.project_id, it.location),
+        }
+    }
+
+    /// Whether this connection leads to where something was deployed to.
+    pub fn leads_to(&self, place: Option<&str>) -> Leads {
+        match self {
+            _ if place == Some(&*self.place()) => Leads::There,
+            Self::Sakura(_) => Leads::Perhaps,
+            _ => Leads::Elsewhere,
         }
     }
 
@@ -452,7 +468,7 @@ mod tests {
         };
         let place = azure(|_| {}).map(|connection| connection.place());
         let expected = "/subscriptions/1-2/resourceGroups/rg_1.(a)";
-        assert_eq!(place, Ok(Some(expected.to_owned())));
+        assert_eq!(place, Ok(expected.to_owned()));
         let refused = [
             azure(|value| value["resourceGroup"] = json!("../other")),
             azure(|value| value["subscriptionId"] = json!("a/b")),
@@ -472,5 +488,7 @@ mod tests {
         let value = json!({ "accessToken": "visible", "accessTokenSecret": "hidden" });
         let connection = Connection::parse("sakura", &value).ok();
         assert_eq!(format!("{connection:?}"), "Some(Connection to Sakura)");
+        let place = connection.map(|connection| connection.place());
+        assert!(!place.unwrap_or_default().contains("visible"));
     }
 }

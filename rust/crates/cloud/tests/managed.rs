@@ -59,8 +59,13 @@ impl Machine {
         fs::set_permissions(&root, Permissions::from_mode(0o700)).unwrap();
         let binary = root.join("simulator.sh");
         let script = format!("#!/bin/sh\nset -eu\ntrap 'exit 0' TERM INT\n{script}\n");
-        fs::write(&binary, script).unwrap();
-        fs::set_permissions(&binary, Permissions::from_mode(0o700)).unwrap();
+        // Linux runs no file that is still open for writing, and what another test starts at this
+        // moment inherits all that is open here. So another process writes it.
+        let source = root.join("simulator.source");
+        fs::write(&source, script).unwrap();
+        let mut install = std::process::Command::new("install");
+        install.args(["-m", "700"]).args([&source, &binary]);
+        assert!(install.status().unwrap().success());
         let lines: Rc<RefCell<Vec<Notice>>> = Rc::default();
         let seen = Rc::clone(&lines);
         Self {

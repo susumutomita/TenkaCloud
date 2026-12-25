@@ -44,8 +44,13 @@ impl Stopped {
             private(&stopped.home.path().join(directory)).expect("directory");
         }
         let docker = stopped.home.path().join("bin/docker");
-        fs::write(&docker, DOCKER).expect("docker");
-        fs::set_permissions(&docker, Permissions::from_mode(0o700)).expect("docker");
+        // Another process writes it: what another test starts at this moment inherits all that is
+        // open here, and Linux runs no file that is still open for writing.
+        let draft = stopped.home.path().join("docker");
+        fs::write(&draft, DOCKER).expect("docker");
+        let mut install = std::process::Command::new("install");
+        install.args(["-m", "700"]).args([&draft, &docker]);
+        assert!(install.status().expect("install").success());
         stopped.with_store(|store| {
             store.put_event(&event("Synthetic clear"))?;
             store.put_team(&team())?;

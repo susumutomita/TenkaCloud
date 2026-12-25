@@ -77,7 +77,7 @@ pub(super) enum Phase {
     /// It is being made or changed.
     Working,
     Deleting,
-    Ready(Vec<Output>),
+    Ready,
     Failed(String),
 }
 
@@ -85,6 +85,8 @@ pub(super) enum Phase {
 pub(super) trait Provider {
     /// Finds the deployment `name`, and refuses one that belongs to another owner.
     async fn look(&self, name: &str, owner: &str) -> Result<Phase>;
+    /// What a ready deployment returned, that was made of `body`.
+    async fn outputs(&self, name: &str, body: &Value) -> Result<Vec<Output>>;
     async fn deploy(&self, order: &Order<'_>) -> Result<()>;
     /// Asks for the removal of all that belongs to the deployment.
     async fn remove(&self, name: &str) -> Result<()>;

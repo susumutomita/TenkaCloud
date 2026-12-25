@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use tenkacloud_core::clouds::{
     AMAZON, CloudUnit, Outputs, Target, TargetStatus, providers, shown, stack_job, targets,
 };
-use tenkacloud_core::connections::{Connection, TeamConnections};
+use tenkacloud_core::connections::{Connection, Leads, TeamConnections};
 use tenkacloud_core::engine::{Retain, RuntimeEngine};
 use tenkacloud_core::error::{Fault, Result, refuse};
 use tenkacloud_core::js::trim;
@@ -87,6 +87,22 @@ impl Work<'_> {
     }
 }
 
+/// Who has a begun target.
+struct Keeper {
+    provider: Box<dyn Provider>,
+    /// The target's name there.
+    name: String,
+    /// Whether what it does not find is nowhere.
+    certain: bool,
+}
+
+fn elsewhere(target: &Target) -> Fault {
+    Fault::internal(format!(
+        "The team's connection now leads to another place than {} was deployed to. Register the former one again.",
+        target.id
+    ))
+}
+
 /// The name of a target's deployment, that no other environment has: what is random of the job
 /// comes first, because a template may shorten the name.
 fn deployment_name(job: &Job, target: &Target, problem: &str, team: &str) -> String {
@@ -143,16 +159,17 @@ impl CloudsEngine {
             .ok_or_else(tenkacloud_core::cloud::retired_aws_runtime)
     }
 
-    /// The team's connection to a cloud, and what identifies the place that it deploys to.
-    fn provider(&self, team: &Team, provider: &str) -> Result<(Box<dyn Provider>, Option<String>)> {
-        let connection = self.parts.connections.of_team(team, provider)?;
-        let place = connection.place();
+    fn connection(&self, team: &Team, target: &Target) -> Result<Connection> {
+        self.parts.connections.of_team(team, &target.provider)
+    }
+
+    fn provider(&self, connection: Connection) -> Result<Box<dyn Provider>> {
         let api = |label| Api {
             label,
             transport: Rc::clone(&self.parts.transport),
             platform: Rc::clone(&self.parts.platform),
         };
-        let provider: Box<dyn Provider> = match connection {
+        Ok(match connection {
             Connection::Sakura(connection) => Box::new(sakura::AppRun {
                 api: api("Sakura Cloud"),
                 connection,
@@ -176,25 +193,28 @@ impl CloudsEngine {
                     token: Token::default(),
                 })
             }
-        };
-        Ok((provider, place))
+        })
     }
 
-    /// The provider that still keeps a begun target, and the target's name there.
-    fn keeper(&self, work: &Work<'_>, target: &Target) -> Result<(Box<dyn Provider>, String)> {
-        let (provider, place) = self.provider(&work.team, &target.provider)?;
+    /// Finds out who keeps a begun target.
+    fn keeper(&self, work: &Work<'_>, target: &Target) -> Result<Keeper> {
+        let connection = self.connection(&work.team, target)?;
         let unit = work.unit.borrow();
-        let begun = unit.target(&target.id);
-        let Some(name) = begun.and_then(|begun| begun.name.clone()) else {
+        let Some((begun, name)) = unit
+            .target(&target.id)
+            .and_then(|begun| Some((begun, begun.name.clone()?)))
+        else {
             fail!("Target {} has no recorded name.", target.id);
         };
-        if begun.is_some_and(|begun| begun.place != place) {
-            fail!(
-                "The team's connection now leads to another place than {} was deployed to. Register the former one again.",
-                target.id
-            );
+        let leads = connection.leads_to(begun.place.as_deref());
+        if leads == Leads::Elsewhere {
+            return Err(elsewhere(target));
         }
-        Ok((provider, name))
+        Ok(Keeper {
+            certain: leads == Leads::There,
+            provider: self.provider(connection)?,
+            name,
+        })
     }
 
     /// Changes what is known of a target, and keeps it before anything else happens.
@@ -227,19 +247,26 @@ impl CloudsEngine {
         let team = &work.team.internal_slug;
         let problem_id = &work.job.problem_id;
         if !begun {
-            let (_, place) = self.provider(&work.team, &target.provider)?;
+            let place = self.connection(&work.team, target)?.place();
             let name = deployment_name(work.job, target, problem_id, team);
             let now = self.parts.platform.now();
             self.record(work, &target.id, keep, |target| {
                 target.status = TargetStatus::InProgress;
                 target.since = Some(now);
-                target.place = place;
+                target.place = Some(place);
                 target.name = Some(name);
             })?;
         }
-        let (provider, name) = self.keeper(work, target)?;
+        let Keeper {
+            provider,
+            name,
+            certain,
+        } = self.keeper(work, target)?;
         let owner = &work.job.job_id;
         if provider.look(&name, owner).await? == Phase::Absent {
+            if !certain {
+                return Err(elsewhere(target));
+            }
             let order = Order {
                 name: &name,
                 owner,
@@ -261,7 +288,12 @@ impl CloudsEngine {
             .borrow()
             .target(&target.id)
             .and_then(|it| it.since);
-        let returned = self.made(&*provider, &name, owner, since).await?;
+        let since = since.unwrap_or_else(|| self.parts.platform.now());
+        self.made(&*provider, &name, owner, since).await?;
+        let ask = async || provider.outputs(&name, &target.body).await;
+        let returned = self
+            .persist(&name, since, ask, |outputs| Ok(Some(outputs)))
+            .await?;
         let kept = returned.into_iter().filter(|output| {
             // A secret that the problem did not declare is nothing that this host should keep.
             !output.sensitive || target.sensitive.contains(&output.name)
@@ -309,21 +341,20 @@ impl CloudsEngine {
     }
 
     /// Asks until `decide` has an answer. A provider that does not answer at once is asked again.
-    async fn await_phase<T>(
+    async fn persist<A, T>(
         &self,
-        provider: &dyn Provider,
         name: &str,
-        owner: &str,
         since: i64,
-        mut decide: impl FnMut(Phase) -> Result<Option<T>>,
+        ask: impl AsyncFn() -> Result<A>,
+        mut decide: impl FnMut(A) -> Result<Option<T>>,
     ) -> Result<T> {
         let platform = &self.parts.platform;
         let mut unanswered = 0;
         loop {
-            match provider.look(name, owner).await {
-                Ok(phase) => {
+            match ask().await {
+                Ok(answer) => {
                     unanswered = 0;
-                    if let Some(decided) = decide(phase)? {
+                    if let Some(decided) = decide(answer)? {
                         return Ok(decided);
                     }
                 }
@@ -342,14 +373,14 @@ impl CloudsEngine {
         provider: &dyn Provider,
         name: &str,
         owner: &str,
-        since: Option<i64>,
-    ) -> Result<Vec<provider::Output>> {
+        since: i64,
+    ) -> Result<()> {
         let asked = self.parts.platform.now();
-        let since = since.unwrap_or(asked);
-        self.await_phase(provider, name, owner, since, |phase| {
+        let look = async || provider.look(name, owner).await;
+        self.persist(name, since, look, |phase| {
             let settling = self.parts.platform.now() < asked + SETTLING_MS;
             match phase {
-                Phase::Ready(outputs) => Ok(Some(outputs)),
+                Phase::Ready => Ok(Some(())),
                 Phase::Failed(why) => fail!("{name} failed: {why}"),
                 Phase::Absent if !settling => {
                     fail!("{name} did not appear, or disappeared while it was being created.")
@@ -370,25 +401,44 @@ impl CloudsEngine {
                 None => Ok(()),
             };
         }
-        let (provider, name) = self.keeper(work, target)?;
-        let provider = &*provider;
-        let owner = &work.job.job_id;
+        let Keeper {
+            provider,
+            name,
+            certain,
+        } = self.keeper(work, target)?;
+        let look = async || provider.look(&name, &work.job.job_id).await;
         let begun = self.parts.platform.now();
+        // What nobody ever saw can still appear: a request outlives whoever waited for its answer.
+        let appears_until = {
+            let unit = work.unit.borrow();
+            let unseen = unit.target(&target.id);
+            let unseen = unseen.filter(|target| target.status != TargetStatus::Complete);
+            unseen.map_or(begun, |target| target.updated_at + SETTLING_MS)
+        };
         // No provider deletes what it is still making.
         let phase = self
-            .await_phase(provider, &name, owner, begun, |phase| {
-                Ok((phase != Phase::Working).then_some(phase))
+            .persist(&name, begun, &look, |phase| {
+                let settled = match phase {
+                    Phase::Working => false,
+                    Phase::Absent => self.parts.platform.now() >= appears_until,
+                    _ => true,
+                };
+                Ok(settled.then_some(phase))
             })
             .await?;
         if phase == Phase::Absent {
-            return Ok(());
+            return if certain {
+                Ok(())
+            } else {
+                Err(elsewhere(target))
+            };
         }
         let mut deleting = phase == Phase::Deleting;
         if !deleting {
             provider.remove(&name).await?;
         }
         let asked = self.parts.platform.now();
-        self.await_phase(provider, &name, owner, asked, |phase| {
+        self.persist(&name, asked, &look, |phase| {
             let settling = self.parts.platform.now() < asked + SETTLING_MS;
             match phase {
                 Phase::Absent => return Ok(Some(())),
@@ -502,9 +552,9 @@ impl RuntimeEngine for CloudsEngine {
                 let job = stack_job(job, target, &[])?;
                 return self.stacks()?.recover(&job).await;
             }
-            let (provider, name) = self.keeper(&work, target)?;
+            let Keeper { provider, name, .. } = self.keeper(&work, target)?;
             match provider.look(&name, &job.job_id).await? {
-                Phase::Ready(_) => Ok(()),
+                Phase::Ready => Ok(()),
                 Phase::Failed(why) => fail!("{name} failed: {why}"),
                 Phase::Absent => fail!("{name} is gone."),
                 Phase::Working | Phase::Deleting => fail!("{name} is being changed."),

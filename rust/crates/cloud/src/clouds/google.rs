@@ -75,7 +75,11 @@ impl InfrastructureManager {
         let headers: Vec<Value> = signed
             .headers
             .iter()
-            .map(|(key, value)| json!({ "key": key, "value": value }))
+            .map(|(key, value)| match key.as_str() {
+                // As Google's documentation and its own clients write it.
+                "authorization" => json!({ "key": "Authorization", "value": value }),
+                key => json!({ "key": key, "value": value }),
+            })
             .collect();
         let token = json!({ "url": url, "method": signed.method, "headers": headers });
         Ok(encode_uri_component(&token.to_string()))
@@ -154,6 +158,10 @@ impl InfrastructureManager {
     fn deployment(&self, name: &str) -> String {
         format!("{}/deployments/{name}", self.location())
     }
+    async fn state(&self, name: &str) -> Result<Answer> {
+        let url = address(&format!("{CONFIG}/{}", self.deployment(name)))?;
+        self.send(plain("GET", url)).await
+    }
 
     /// Puts the module where Infrastructure Manager reads it, and names exactly these bytes. The
     /// same module is stored once, and never changed or removed: another team may use it.
@@ -192,11 +200,40 @@ impl InfrastructureManager {
         };
         Ok(format!("gs://{bucket}/{object}#{generation}"))
     }
+}
 
-    async fn outputs(&self, name: &str, revision: &Value) -> Result<Vec<Output>> {
+#[async_trait(?Send)]
+impl Provider for InfrastructureManager {
+    async fn look(&self, name: &str, owner: &str) -> Result<Phase> {
+        let answer = self.state(name).await?;
+        if answer.status == 404 {
+            return Ok(Phase::Absent);
+        }
+        let deployment = self.api.accept("the state of a deployment", answer)?;
+        if deployment["labels"][OWNER] != owner.to_lowercase() {
+            fail!("The deployment {name} does not belong to job {owner}.");
+        }
+        let state = deployment["state"].as_str().unwrap_or_default();
+        Ok(match state {
+            "ACTIVE" => Phase::Ready,
+            "FAILED" | "SUSPENDED" => {
+                let why = reason(&deployment["stateDetail"])
+                    .or_else(|| reason(&deployment["errorCode"]))
+                    .unwrap_or_else(|| "no reason given".into());
+                Phase::Failed(why)
+            }
+            "DELETING" => Phase::Deleting,
+            "DELETED" => Phase::Absent,
+            _ => Phase::Working,
+        })
+    }
+
+    async fn outputs(&self, name: &str, _body: &Value) -> Result<Vec<Output>> {
+        let answer = self.state(name).await?;
+        let deployment = self.api.accept("the state of a deployment", answer)?;
         let own = format!("{}/revisions/", self.deployment(name));
         let foreign = || Fault::internal("Google Cloud named the revision of another deployment.");
-        let revision = revision.as_str().ok_or_else(foreign)?;
+        let revision = deployment["latestRevision"].as_str().ok_or_else(foreign)?;
         let id = revision.strip_prefix(&own).ok_or_else(foreign)?;
         if id.is_empty() || id.contains(['/', '?', '#', '.']) {
             return Err(foreign());
@@ -213,34 +250,6 @@ impl InfrastructureManager {
             )
         });
         Ok(outputs.collect())
-    }
-}
-
-#[async_trait(?Send)]
-impl Provider for InfrastructureManager {
-    async fn look(&self, name: &str, owner: &str) -> Result<Phase> {
-        let url = address(&format!("{CONFIG}/{}", self.deployment(name)))?;
-        let answer = self.send(plain("GET", url)).await?;
-        if answer.status == 404 {
-            return Ok(Phase::Absent);
-        }
-        let deployment = self.api.accept("the state of a deployment", answer)?;
-        if deployment["labels"][OWNER] != owner.to_lowercase() {
-            fail!("The deployment {name} does not belong to job {owner}.");
-        }
-        let state = deployment["state"].as_str().unwrap_or_default();
-        Ok(match state {
-            "ACTIVE" => Phase::Ready(self.outputs(name, &deployment["latestRevision"]).await?),
-            "FAILED" | "SUSPENDED" => {
-                let why = reason(&deployment["stateDetail"])
-                    .or_else(|| reason(&deployment["errorCode"]))
-                    .unwrap_or_else(|| "no reason given".into());
-                Phase::Failed(why)
-            }
-            "DELETING" => Phase::Deleting,
-            "DELETED" => Phase::Absent,
-            _ => Phase::Working,
-        })
     }
 
     async fn deploy(&self, order: &Order<'_>) -> Result<()> {

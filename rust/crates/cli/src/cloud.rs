@@ -776,7 +776,7 @@ pub async fn run(
             let deployed = Deployed::new(required("name")?, &environment)?;
             if !options.flag("yes") {
                 fail!(
-                    "This stops the service {0} for all of its organizations at once. Their data stays in the database, and exercises in AWS accounts keep running until their events are torn down. Confirm with: tenkacloud cloud remove --name {0} --yes",
+                    "This stops the service {0} for all of its organizations at once. Their data stays in the database, and exercises in the clouds of teams keep running, and only the service can tear them down. End those events first. Confirm with: tenkacloud cloud remove --name {0} --yes",
                     deployed.name
                 );
             }

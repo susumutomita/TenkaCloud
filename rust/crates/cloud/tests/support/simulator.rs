@@ -423,6 +423,11 @@ impl Simulator {
 
     fn assume(&self, call: &Call) -> Response {
         let role = call.field("RoleArn");
+        let session = call.field("RoleSessionName");
+        let known = |byte: u8| byte.is_ascii_alphanumeric() || b"_+=,.@-".contains(&byte);
+        if !(2..=64).contains(&session.len()) || !session.bytes().all(known) {
+            return failure(400, "ValidationError", "The session has no valid name.");
+        }
         let trusted = self.roles.borrow().get(role).cloned();
         if call.caller != "operator" || trusted.as_deref() != Some(call.field("ExternalId")) {
             return failure(403, "AccessDenied", "The role does not trust this caller.");

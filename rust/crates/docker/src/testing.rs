@@ -3,8 +3,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::fs::{self, Permissions};
-use std::os::unix::fs::PermissionsExt;
+use std::fs;
 use std::sync::{Arc, Mutex};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -92,11 +91,13 @@ impl FakeDocker {
             calls.display()
         );
         let path = self.directory.path().join(name);
-        // Renamed into place: a file another test's child still holds open cannot be executed.
+        // Linux runs no file that is still open for writing, and what another test starts at this
+        // moment inherits all that is open here. So another process writes it.
         let draft = path.with_extension("new");
         fs::write(&draft, script).unwrap();
-        fs::set_permissions(&draft, Permissions::from_mode(0o755)).unwrap();
-        fs::rename(&draft, &path).unwrap();
+        let mut install = std::process::Command::new("install");
+        install.args(["-m", "755"]).args([&draft, &path]);
+        assert!(install.status().unwrap().success());
     }
     pub fn set(&self, name: &str, value: &str) {
         self.environment

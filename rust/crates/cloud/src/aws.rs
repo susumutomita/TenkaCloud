@@ -315,6 +315,14 @@ fn date(value: Option<String>, name: &str) -> Result<Option<i64>> {
     }
 }
 
+/// The name of a role session for a job, of which AWS takes no more than 64 characters. The end
+/// of a job's ID is what no other job has.
+pub fn session_name(prefix: &str, job_id: &str) -> String {
+    let room = 64_usize.saturating_sub(prefix.len());
+    let id = job_id.get(job_id.len().saturating_sub(room)..);
+    format!("{prefix}{}", id.unwrap_or(job_id))
+}
+
 /// One `AssumeRole` request. The ExternalId is never optional.
 pub struct AssumeRole<'a> {
     pub role_arn: &'a str,
@@ -987,6 +995,18 @@ impl Lambda {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_name_fits_and_keeps_what_is_unique() {
+        let name = session_name("tc-0123456789-", "c0a8012e-of-one-problem-1");
+        assert_eq!(name, "tc-0123456789-c0a8012e-of-one-problem-1");
+        let target = format!("{}-01jabcdefghjkmnpqrstvwxyz0", "a".repeat(32));
+        let name = session_name("tc-0123456789-", &target);
+        assert_eq!(name.len(), 64);
+        assert!(
+            name.starts_with("tc-0123456789-") && name.ends_with("-01jabcdefghjkmnpqrstvwxyz0")
+        );
+    }
 
     #[test]
     fn a_response_of_another_shape_is_an_error() {

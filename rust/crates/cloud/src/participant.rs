@@ -11,7 +11,9 @@ use tenkacloud_core::error::{AssumeRoleStage, Fault, Result, refuse_as};
 use tenkacloud_core::js::iso;
 use tenkacloud_core::model::{Job, Team};
 
-use crate::aws::{AssumeRole, CloudFormation, CredentialsProvider, OperatorSts, SimulatorApi};
+use crate::aws::{
+    AssumeRole, CloudFormation, CredentialsProvider, OperatorSts, SimulatorApi, session_name,
+};
 use crate::console::{ConsoleIssuer, ConsoleTarget};
 use crate::sigv4::Credentials;
 use crate::validate;
@@ -71,7 +73,7 @@ fn access_target(job: &Job, team: &Team) -> Result<AccessTarget> {
         .map_err(|_| not_ready("This environment has no valid AWS access target."))?;
     let units: Vec<char> = team.team_id.chars().collect();
     let suffix: String = units[units.len().saturating_sub(10)..].iter().collect();
-    let target = parse_unit(&unit, format!("tc-{suffix}-{}", job.job_id))
+    let target = parse_unit(&unit, session_name(&format!("tc-{suffix}-"), &job.job_id))
         .ok_or_else(|| not_ready("This environment has no participant viewer role."))?;
     let account_id = &target.account_id;
     let matches = job.team_id == team.team_id

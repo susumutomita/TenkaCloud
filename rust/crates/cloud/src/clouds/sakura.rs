@@ -32,6 +32,18 @@ impl AppRun {
         self.api.send(request).await
     }
 
+    /// Whether nobody used AppRun in this account before. Only its user says so: the other
+    /// requests are then refused as if the key had no right to them.
+    async fn newcomer(&self) -> Result<bool> {
+        let url = address(&format!("{BASE}/user"))?;
+        let answer = self.send(plain("GET", url)).await?;
+        if answer.status == 404 {
+            return Ok(true);
+        }
+        self.api.accept("the user of AppRun", answer)?;
+        Ok(false)
+    }
+
     /// Every application of that name. An account that never used AppRun has none.
     async fn named(&self, name: &str) -> Result<Vec<Value>> {
         let mut found = Vec::new();
@@ -40,7 +52,7 @@ impl AppRun {
                 "{BASE}/applications?page_num={page}&page_size={PAGE}&sort_field=created_at&sort_order=asc"
             );
             let answer = self.send(plain("GET", address(&url)?)).await?;
-            if answer.status == 404 {
+            if matches!(answer.status, 403 | 404) && self.newcomer().await? {
                 return Ok(found);
             }
             let body = self.api.accept("the list of applications", answer)?;
@@ -111,10 +123,7 @@ impl Provider for AppRun {
             return Ok(Phase::Absent);
         };
         Ok(match application["status"].as_str() {
-            Some("Healthy") => {
-                let address = Output::new("BaseUrl", application.get("public_url"), false);
-                Phase::Ready(address.into_iter().collect())
-            }
+            Some("Healthy") => Phase::Ready,
             Some("UnHealthy") => {
                 Phase::Failed(self.failure(Self::application(application)?).await?)
             }
@@ -122,24 +131,26 @@ impl Provider for AppRun {
         })
     }
 
+    async fn outputs(&self, name: &str, _body: &Value) -> Result<Vec<Output>> {
+        let found = self.named(name).await?;
+        let address = found.first().and_then(|found| found.get("public_url"));
+        let address = Output::new("BaseUrl", address, false);
+        Ok(address.into_iter().collect())
+    }
+
     async fn deploy(&self, order: &Order<'_>) -> Result<()> {
         let application = application(order)?;
-        let create = || async {
-            let url = address(&format!("{BASE}/applications"))?;
-            self.send(json("POST", url, &application)).await
-        };
-        let mut answer = create().await?;
-        if answer.status == 404 {
-            // Nobody used AppRun in this account before.
+        if self.newcomer().await? {
             let url = address(&format!("{BASE}/user"))?;
-            let user = self
-                .send(json("POST", url, &Value::Object(Map::new())))
-                .await?;
+            let nothing = Value::Object(Map::new());
+            let user = self.send(json("POST", url, &nothing)).await?;
+            // Another environment can have opened it in the meantime.
             if user.status != 409 {
                 self.api.accept("to open AppRun for this account", user)?;
             }
-            answer = create().await?;
         }
+        let url = address(&format!("{BASE}/applications"))?;
+        let answer = self.send(json("POST", url, &application)).await?;
         self.api.accept("a new application", answer).map(drop)
     }
 

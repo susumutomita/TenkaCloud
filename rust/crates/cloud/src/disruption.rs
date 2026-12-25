@@ -13,7 +13,7 @@ use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::model::authority_unavailable;
 
-use crate::aws::{AssumeRole, CloudFormation, Lambda, OperatorSts, Ssm};
+use crate::aws::{AssumeRole, CloudFormation, Lambda, OperatorSts, Ssm, session_name};
 use crate::sigv4::Credentials;
 
 mod command;
@@ -95,7 +95,7 @@ impl AwsDisruptions {
         };
         let request = AssumeRole {
             role_arn,
-            session_name: format!("tc-disruption-{}", target.job_id),
+            session_name: session_name("tc-disruption-", &target.job_id),
             external_id: &self.external_id,
             duration_seconds: 900,
             policy,
