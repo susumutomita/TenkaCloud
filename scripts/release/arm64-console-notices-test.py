@@ -40,7 +40,7 @@ class ScopedNoticeTests(unittest.TestCase):
     def test_reviewed_tool_lock_and_full_license_pins(self):
         recipe = {name: fonts.checked(fonts.RECIPE / name, record) for name, record in fonts.RECIPE_PINS.items()}
         canonical = fonts.archived_font_lock(recipe[fonts.LOCK])
-        self.assertEqual(fonts.sha(canonical), "88bb46d05d3d7f8fd1b9842217bb8fbe2aaa239aa90b7f28704f89995bc7df62")
+        self.assertEqual(fonts.sha(canonical), "ef4132245ce69f1690a8420d98576d9b2da85a8d1de4d2863d4d2f60be810d2d")
         with self.assertRaisesRegex(ValueError, "Wrong reviewed canonical font lock"):
             fonts.archived_font_lock(b"{}")
         lock = json.loads(canonical)
@@ -160,11 +160,11 @@ class ScopedNoticeTests(unittest.TestCase):
         expected = json.loads(result)
         self.assertFalse(expected["releaseReady"])
         self.assertEqual(expected["noticeSourceMember"], {
-            "bytes": 2682880, "name": fonts.SCOPED_NAME,
-            "sha256": "75b0912720c80119a336772892c1a313026b276b1b898f3f16ba467470ccc353",
+            "bytes": 696320, "name": fonts.SCOPED_NAME,
+            "sha256": "2124d166bfbd62e575057745731f4422bc972080209265a93ef582b53b6efa8a",
         })
         self.assertEqual(expected["runtimeOverlay"][fonts.NOTICE]["sha256"],
-                         "4c6f12b6c4da5a8eda042eaff151e779436c8cf8f494b52ed7c0edc22fa5e05f")
+                         "dedcb0a76799a5fa9b2b0d31ab02846c6493d47d3dd0b3b6c431d0019e7d9da6")
         with tarfile.open(archive) as tar:
             self.assertEqual(len(tar.getnames()), 40)
             for source, mapping in (
@@ -200,6 +200,8 @@ class ScopedNoticeTests(unittest.TestCase):
             self.assertEqual(final.count(ucd13_license), 1)
             self.assertEqual(sorted(row["codePoints"] for group in expected["unicode13WhitespaceLiterals"].values()
                                     for row in group.values()), [11, 11, 17])
+            self.assertIn("Complete original Unicode 13.0.0 PropList.txt and UnicodeData.txt", expected["pending"])
+            self.assertFalse(any(name.endswith(("/PropList.txt", "/UnicodeData.txt")) for name in tar.getnames()))
             self.assertEqual(originals[fonts.JS].count(table), 1)
             self.assertEqual(UNICODE.pins(table), UNICODE.LITERAL_PIN)
         for name, data in originals.items():
@@ -214,8 +216,8 @@ class ScopedNoticeTests(unittest.TestCase):
         _, members = fonts.read_scoped(output / fonts.SCOPED_TAR)
         modified = self.root / "tampered.tar"
         originals = [
-            fonts.formatjs.OFFICIAL_MATERIALS[fonts.formatjs.UCD13_CATEGORIES],
-            fonts.formatjs.CARIDY_MATERIALS[fonts.formatjs.CARIDY_ORIGINAL],
+            fonts.formatjs.OFFICIAL_MATERIALS[fonts.formatjs.FORMATJS_REVIEW],
+            fonts.formatjs.CARIDY_MATERIALS[fonts.formatjs.CARIDY_REVIEW],
             fonts.formatjs.LOCKED_MATERIALS[fonts.formatjs.TIME],
         ]
         for path in ["formatjs/" + name for name in originals]:
@@ -276,8 +278,8 @@ class ScopedNoticeTests(unittest.TestCase):
                 shutil.copyfile(source / name, path)
         for root, *members in (
             (copies[0], fonts.formatjs.CLDR_LICENSE, fonts.formatjs.CLDR_DATA, fonts.formatjs.UCD13_LICENSE,
-             fonts.formatjs.UCD13_PROPERTIES, fonts.formatjs.UCD13_CATEGORIES),
-            (copies[1], fonts.formatjs.CARIDY_LICENSE, fonts.formatjs.CARIDY_ORIGINAL),
+             fonts.formatjs.FORMATJS_REVIEW),
+            (copies[1], fonts.formatjs.CARIDY_LICENSE, fonts.formatjs.CARIDY_ORIGINAL, fonts.formatjs.CARIDY_REVIEW),
             (copies[2], fonts.formatjs.DATE, fonts.formatjs.TIME, fonts.formatjs.SPACE, fonts.formatjs.WHITE),
         ):
             for name in members:

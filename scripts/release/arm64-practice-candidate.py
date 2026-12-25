@@ -37,16 +37,16 @@ SOURCES = PACKS | {RECIPES, "guest-dpkg.tsv", "README.md"}
 NOTICE_RECIPE = "console-notices/console-notice-sources.tar"
 BASE_RECIPE = "reviewed-build-recipes.tar.gz"
 BASE_RECIPE_LIMIT = base_recipes.LIMIT
-# Scoped notices of the pinned stock Simulator console. The independent complete-source
+# Scoped, reviewed stock #915 notices. The independent complete-source
 # review still needs the full original source set, not this recipe member.
 # New runtime bytes/notices need their own independent review.
-NOTICE_SOURCE = {"bytes": 2682880, "sha256": "75b0912720c80119a336772892c1a313026b276b1b898f3f16ba467470ccc353"}
+NOTICE_SOURCE = {"bytes": 696320, "sha256": "2124d166bfbd62e575057745731f4422bc972080209265a93ef582b53b6efa8a"}
 NOTICE_RUNTIME = {
-    "runtime/embedded-console.css": {"bytes": 1406579, "sha256": "eb2efac8937c486027947c828880e728d551e7a8a01692d095ed5d0c9a9914ab"},
+    "runtime/embedded-console.css": {"bytes": 1358676, "sha256": "bb92f2ca72714651b6f26a8e0f44992887e832c27bb8db3392ded851a7fa763b"},
     "runtime/embedded-console.css.LEGAL.txt": {"bytes": 278, "sha256": "5d7b34a7c4a1cb6a75b516c512a73c5db433f94e029488bd195df50fc74d975a"},
-    "runtime/embedded-console.js": {"bytes": 5407592, "sha256": "7c55f497e57402044d2177de3d461197486b7b9cd94b917851229f2f466fb76c"},
+    "runtime/embedded-console.js": {"bytes": 4037887, "sha256": "83c02d5de63c5c8e29c4c195efd33ab5a454a24ef06ba05ce230d4f8e29bd8e8"},
     "runtime/embedded-console.js.LEGAL.txt": {"bytes": 1519, "sha256": "14a90f8294b138d228ef0a64656ee4a7e6db34977710e599cc426e71ee3f09af"},
-    "runtime/CONSOLE-NOTICES.txt": {"bytes": 116608, "sha256": "4c6f12b6c4da5a8eda042eaff151e779436c8cf8f494b52ed7c0edc22fa5e05f"},
+    "runtime/CONSOLE-NOTICES.txt": {"bytes": 110951, "sha256": "dedcb0a76799a5fa9b2b0d31ab02846c6493d47d3dd0b3b6c431d0019e7d9da6"},
 }
 SHA = re.compile("[0-9a-f]{64}")
 COMMIT = re.compile("[0-9a-f]{40}")

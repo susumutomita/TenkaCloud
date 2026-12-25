@@ -71,11 +71,11 @@ class Materializer(unittest.TestCase):
             with self.subTest(field=key), self.assertRaisesRegex(ValueError, "protected main"):
                 m.hosted(self.plan, {**event(), key: value})
 
-    def test_known_inputs_reuse_the_exact_observed_inputs_not_a_release_archive(self):
+    def test_known_101_reuses_the_exact_observed_inputs_not_a_release_archive(self):
         self.assertEqual(pin((m.KNOWN_ROOT / "remaining-public-inputs.lock.json.orig").read_bytes())["sha256"],
                          m.KNOWN_LOCK)
         known = m.known_sources()
-        self.assertEqual(len(known), m.KNOWN_COUNT)
+        self.assertEqual(len(known), 101)
         self.assertEqual(sum(r["bytes"] for r in known.values()), 97373076)
         self.assertIn("console/data/unicode-13.0.0/UnicodeData.txt", known)
         self.assertIn("wasi/source/wasi-libc-3f7eb4c7.tar.gz", known)
@@ -94,7 +94,7 @@ class Materializer(unittest.TestCase):
             acquire.main()
         https.assert_not_called()
         git_source.assert_not_called()
-        self.assertIn(f"Verified pinned {m.KNOWN_COUNT}-input lock; no source acquired.", console.getvalue())
+        self.assertIn("Verified pinned 101-input lock; no source acquired.", console.getvalue())
 
     def remaining(self, name, scope, items, claims=None, closure=None):
         path = self.root / name

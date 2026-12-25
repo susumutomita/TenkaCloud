@@ -1,4 +1,4 @@
-"""Rebuild, play and measure the pinned Jammy ARM64 candidate, or stage its reviewed materials locally."""
+"""Replay the pinned defensive Jammy ARM64 qualification, or stage its reviewed materials locally."""
 
 import argparse
 import hashlib
@@ -19,15 +19,26 @@ materials, bridge, release = raw.materials, raw.bridge, raw.release
 require = raw.require
 WORKFLOW = ".github/workflows/arm64-practice-qualified-inputs.yml"
 JOB = "qualify-raw"
+RECIPE = ".github/workflows/verify-cold-jammy-assembly-records.yml"
+RECIPE_BLOB = "fd8f5142a7c904a7b547b8df3f46387282c947f4"
+RECIPE_PIN = {"bytes": 78352, "sha256": "1588c7b9923211d093110466e0491e37ee779d104c1324d33ffef924a1eaee55"}
 CHECKOUTS = {
     "product": materials.PRODUCT,
     "simulator": materials.SIMULATOR,
     "unkernel-pinned": ("8c60aa603a3e57e385b2abc7217702faf9a6cf81", "d2a6cd6cd9a6d4f973ed8273f19203e3da8a8439"),
     "source-kit": ("d8a6094d516d78b81c71dab8ea68ed96f34aef95", "931ac5a9edcbcfab10663a06e629bd2e83002157"),
+    "qualification-recipe": ("204183bfc212b999d64cbde3c39bfb6de196e69b", "0e245d7c37ac8b50b7da5da6b8a7fcbd3e225c0c"),
 }
-# The product's own scripts, so that its source archive holds what built it.
-STEPS = "product/scripts/release/arm64-practice-qualification"
-PAYLOAD_ARGS = (str(raw.PAYLOAD["bytes"]), raw.PAYLOAD["sha256"])
+BODIES = {
+    "Verify the exact trees and build the guest, stock console and Ubuntu-only runner":
+        "ffefaa48573a1e8752ef453d9c36a715b68bf7ed14aeaca4721af38a3785aaf8",
+    "Build the ephemeral Debian CLI image and stage only the alternate runtime":
+        "226d01ca2ac2812613800cad8c9d58fa90bdadb5ace7563939e0be4795294abf",
+    "Check actual routed Pages responses and play the complete defensive path in sandboxed Chromium":
+        "2902c007cc723bfdbc394696b8041d2925b969a47af37b4f789fc1747f4545c9",
+    "Measure signed sources on the same image tested above":
+        "5d784c47cff6828a04d5d8a31a1d33d77dcf1e7b96fcbb1ef95137e53db8477c",
+}
 MODES = {"proof-only", "stage-reviewed"}
 BOOTSTRAP_LIMIT = 32 * 1024
 SUPPLEMENT_LIMIT = 256 * raw.MIB
@@ -66,16 +77,31 @@ def context():
     return mode, identity, workspace, scratch
 
 
-def steps(workspace, scratch):
-    both = (workspace, scratch / "cold-stock")
-    for script, extra in (("build-inputs.sh", ()), ("stage.sh", ()), ("play.sh", ()),
-                          ("measure-sources.sh", PAYLOAD_ARGS)):
-        yield script, ("bash", "--noprofile", "--norc", workspace / STEPS / script, *both, *extra)
+def recipe_bodies(data):
+    require(len(data) == RECIPE_PIN["bytes"] and bridge.sha(data) == RECIPE_PIN["sha256"],
+            "Exact historical qualification workflow changed")
+    lines = data.splitlines(keepends=True)
+    starts = [i for i, line in enumerate(lines) if line.startswith(b"      - ")]
+    sections = [lines[start:end] for start, end in zip(starts, starts[1:] + [len(lines)])]
+    qualified = {}
+    for section in sections:
+        name = section[0].removeprefix(b"      - name: ").rstrip().decode("ascii")
+        if name not in BODIES:
+            continue
+        require(name not in qualified and section.count(b"        run: |\n") == 1, "Ambiguous qualification step")
+        body = section[section.index(b"        run: |\n") + 1:]
+        require(all(line == b"\n" or line.startswith(b"          ") for line in body),
+                "Unexpected qualification script indentation")
+        script = b"".join(line.removeprefix(b"          ") for line in body)
+        require(bridge.sha(script) == BODIES[name] and b"$" + b"{{" not in script, "Qualification script bytes changed")
+        qualified[name] = script
+    require(tuple(qualified) == tuple(BODIES), "Wrong qualification step inventory or order")
+    return qualified
 
 
 def import_product_origin(workspace):
-    # The packager checkout is shallow, so the exact product origin is missing.
-    # Read its already verified local checkout, without remote fetch
+    # The exact product origin is on the qualification branch, not a main
+    # ancestor. Read its already verified local checkout, without remote fetch
     # or worktree changes, into the packager Git object database.
     git = raw.candidate.base_recipes.git
     source = workspace / "product"
@@ -90,16 +116,22 @@ def import_product_origin(workspace):
 
 
 def replay(workspace, scratch, mode):
+    git = raw.candidate.base_recipes.git
     for path, target in CHECKOUTS.items():
         require(raw.candidate.base_recipes.clean_checkout(workspace / path) == target, "Wrong immutable replay checkout")
     if mode == "stage-reviewed":
         import_product_origin(workspace)
+    history = workspace / "qualification-recipe"
+    require(git(history, "rev-parse", "HEAD:" + RECIPE).decode().strip() == RECIPE_BLOB,
+            "Wrong historical qualification workflow blob")
+    scripts = recipe_bodies(git(history, "cat-file", "blob", RECIPE_BLOB))
     for name, want in (("node", "v24.24.0"), ("npm", "11.21.3"), ("go", "go version go1.26.12 linux/arm64")):
         cmd = [name, "version" if name == "go" else "--version"]
         require(subprocess.check_output(cmd, text=True).strip() == want, "Unqualified native tool: " + name)
     require(shutil.disk_usage(scratch).free >= 6 * 1024 * raw.MIB, "Insufficient same-runner replay scratch")
     with tempfile.TemporaryDirectory(prefix="cold-qualification-shell-", dir=scratch) as folder:
-        home = Path(folder) / "home"
+        work = Path(folder)
+        home = work / "home"
         home.mkdir()
         env = {"PATH": os.environ["PATH"], "HOME": str(home), "LC_ALL": "C", "TZ": "UTC", "CI": "true",
                "RUNNER_OS": "Linux", "RUNNER_TEMP": str(scratch), "GITHUB_WORKSPACE": str(workspace),
@@ -108,13 +140,16 @@ def replay(workspace, scratch, mode):
                "GIT_TERMINAL_PROMPT": "0"}
         require(not (scratch / "cold-stock").exists() and not list(scratch.glob("cold-arm64-source-only.*")),
                 "Replay needs fresh same-runner output locations")
-        for name, command in steps(workspace, scratch):
-            print("Running the pinned step:", name, flush=True)
-            # No tokens, credentials, workflow command file handles or runner
-            # expression interpolation.
-            subprocess.run(command, cwd=workspace, env=env, check=True, timeout=45 * 60)
+        for i, (name, body) in enumerate(scripts.items()):
+            cmd = work / f"step-{i}.sh"
+            cmd.write_bytes(body)
+            print("Replaying reviewed step:", name, flush=True)
+            # No tokens, credentials, workflow command file handles, runner
+            # expression interpolation, historical trigger or Actions steps.
+            subprocess.run(["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", cmd],
+                           cwd=workspace, env=env, check=True, timeout=45 * 60)
     with (scratch / "cold-arm64-native-proof-complete").open("xb") as completion:
-        completion.write((materials.PRODUCT[0] + "\n").encode())
+        completion.write((RECIPE_BLOB + "\n").encode())
 
 
 def bootstrap_approval(data, sha, identity):
@@ -221,7 +256,7 @@ def fetch_supplement(pin, plan, folder):
 
 def evidence(scratch):
     require(raw.small(scratch / "cold-arm64-native-proof-complete", 41, "native replay completion") ==
-            (materials.PRODUCT[0] + "\n").encode(), "No successfully completed exact native/browser replay")
+            (RECIPE_BLOB + "\n").encode(), "No successfully completed exact native/browser replay")
     base = scratch / "cold-stock"
     choices = sorted(scratch.glob("cold-arm64-source-only.*"))
     require(len(choices) == 1 and choices[0].resolve() == choices[0] and choices[0].is_dir(),
@@ -284,7 +319,7 @@ def observe(base, disk_pins):
     raw.require_runtime_inventory(files)
     pins = {name: file_pin(path, 25 * raw.MIB, name) for name, path in sorted(files.items())}
     print(bridge.encoded({"scope": "same-run-raw-qualification-fingerprints-only", "releaseReady": False,
-                          "productCommit": materials.PRODUCT[0], "runtimeUncorrected": pins, "disk": disk_pins,
+                          "recipeGitBlob": RECIPE_BLOB, "runtimeUncorrected": pins, "disk": disk_pins,
                           "sources/external-inputs.tar": materials.EXTERNAL,
                           "sources/guest-dpkg.tsv": raw.DPKG}).decode(), end="")
 

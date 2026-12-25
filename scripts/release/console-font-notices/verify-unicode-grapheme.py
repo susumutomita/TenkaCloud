@@ -1,4 +1,4 @@
-"""Offline replay of the Unicode 17 grapheme table in the pinned stock Simulator console."""
+"""Offline replay of the reviewed Unicode 17 grapheme table in stock Simulator #915."""
 
 import argparse
 import hashlib
@@ -22,8 +22,8 @@ PACKAGE = {
     "src/index.js": (4270, "4e9e441fac9db54e09e4e3b1cb0b0393da207ebe943f2ff9efc577821fc03751",
                      "b380d7c15c1766fbd098dab79659322686359dac"),
 }
-STOCK = (5407592, "7c55f497e57402044d2177de3d461197486b7b9cd94b917851229f2f466fb76c")
-STOCK_REVISION = "973896b36a80c047bd3c44669c37824b53f008e0"
+STOCK = (4037887, "83c02d5de63c5c8e29c4c195efd33ab5a454a24ef06ba05ce230d4f8e29bd8e8")
+STOCK_REVISION = "3db2a08c04175af48f28bb7baeb2adcd7fea255f"
 UCD_COMMIT = "dab2709cbea876ec702b6cb150921e8e611e4891"
 UCD_URL = "https://www.unicode.org/Public/17.0.0/ucd/auxiliary/GraphemeBreakProperty.txt"
 UCD_SOURCE = f"https://github.com/unicode-org/unicodetools/blob/{UCD_COMMIT}"
