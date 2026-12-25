@@ -99,14 +99,14 @@
         "members": 11
       },
       "rust-standard-library": {
-        "exactMemberPayloadBytes": 11806012,
-        "members": 2
+        "exactMemberPayloadBytes": 16851504,
+        "members": 15
       }
     },
     "principalProductSampleExactCompressedBytes": 40869954,
     "principalSimulatorExactCompressedBytes": 34854460,
-    "provisionallyCountedMemberPayloadBytes": 118945204,
-    "rawSubtractionResidualNotFinalCapacity": 29518798,
+    "provisionallyCountedMemberPayloadBytes": 123990696,
+    "rawSubtractionResidualNotFinalCapacity": 24473306,
     "reserveReviewBytes": 524288,
     "sourceLimitBytes": 1073741824
   },
@@ -2536,6 +2536,188 @@
       "sha256": "f7acbdf8ed599a9b1b23f51b5913ff515eb70bfecd69eb8b9fd193637e817923",
       "sri": "sha512-HjYc14IQUwDcnGICuc8tVtqAd6EFpoAQMqgrqcNtWWZB+F1b7iTq44GzwM1qvnH4upFgbhJsaNHuK93NOFheSg==",
       "version": "2.0.0"
+    },
+    "debian/rust-1.85.0-crates/addr2line-0.22.0.crate": {
+      "bytes": 39156,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "Apache-2.0 OR MIT"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "6e4503c46a5c0c7844e948c9a4d6acd9f50cccb4de1c48eb9e291ea17470c678",
+      "url": "https://static.crates.io/crates/addr2line/addr2line-0.22.0.crate"
+    },
+    "debian/rust-1.85.0-crates/adler-1.0.2.crate": {
+      "bytes": 12778,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "0BSD OR MIT OR Apache-2.0"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "f26201604c87b1e01bd3d98f8d5d9a8fcbb815e8cedb41ffccbeb4bf593a35fe",
+      "url": "https://static.crates.io/crates/adler/adler-1.0.2.crate"
+    },
+    "debian/rust-1.85.0-crates/allocator-api2-0.2.21.crate": {
+      "bytes": 63622,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "MIT OR Apache-2.0"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923",
+      "url": "https://static.crates.io/crates/allocator-api2/allocator-api2-0.2.21.crate"
+    },
+    "debian/rust-1.85.0-crates/cfg-if-1.0.0.crate": {
+      "bytes": 7934,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "MIT/Apache-2.0"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd",
+      "url": "https://static.crates.io/crates/cfg-if/cfg-if-1.0.0.crate"
+    },
+    "debian/rust-1.85.0-crates/compiler_builtins-0.1.140.crate": {
+      "bytes": 201105,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "df14d41c5d172a886df3753d54238eefb0f61c96cbd8b363c33ccc92c457bee3",
+      "url": "https://static.crates.io/crates/compiler_builtins/compiler_builtins-0.1.140.crate"
+    },
+    "debian/rust-1.85.0-crates/gimli-0.29.0.crate": {
+      "bytes": 275756,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "MIT OR Apache-2.0"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "40ecd4077b5ae9fd2e9e169b102c6c330d0605168eb0e8bf79952b256dbefffd",
+      "url": "https://static.crates.io/crates/gimli/gimli-0.29.0.crate"
+    },
+    "debian/rust-1.85.0-crates/hashbrown-0.15.2.crate": {
+      "bytes": 138478,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "MIT OR Apache-2.0"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "bf151400ff0baff5465007dd2f3e717f3fe502074ca563069ce3a6629d07b289",
+      "url": "https://static.crates.io/crates/hashbrown/hashbrown-0.15.2.crate"
+    },
+    "debian/rust-1.85.0-crates/libc-0.2.169.crate": {
+      "bytes": 757901,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "MIT OR Apache-2.0"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "b5aba8db14291edd000dfcc4d620c7ebfb122c613afb886ca8803fa4e128a20a",
+      "url": "https://static.crates.io/crates/libc/libc-0.2.169.crate"
+    },
+    "debian/rust-1.85.0-crates/memchr-2.7.4.crate": {
+      "bytes": 96670,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "Unlicense OR MIT"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "78ca9ab1a0babb1e7d5695e3530886289c18cf2f87ec19a575a0abdce112e3a3",
+      "url": "https://static.crates.io/crates/memchr/memchr-2.7.4.crate"
+    },
+    "debian/rust-1.85.0-crates/miniz_oxide-0.7.4.crate": {
+      "bytes": 56119,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "MIT OR Zlib OR Apache-2.0"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "b8a240ddb74feaf34a79a7add65a741f3167852fba007066dcac1ca548d89c08",
+      "url": "https://static.crates.io/crates/miniz_oxide/miniz_oxide-0.7.4.crate"
+    },
+    "debian/rust-1.85.0-crates/object-0.36.7.crate": {
+      "bytes": 329938,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "Apache-2.0 OR MIT"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "62948e14d923ea95ea2c7c86c71013138b66525b86bdc08d2dcc262bdb497b87",
+      "url": "https://static.crates.io/crates/object/object-0.36.7.crate"
+    },
+    "debian/rust-1.85.0-crates/rustc-demangle-0.1.24.crate": {
+      "bytes": 29047,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "MIT/Apache-2.0"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "719b953e2095829ee67db738b3bfa9fa368c94900df327b3f07fe6e794d2fe1f",
+      "url": "https://static.crates.io/crates/rustc-demangle/rustc-demangle-0.1.24.crate"
+    },
+    "debian/rust-src-1.85.0.tar.xz": {
+      "bytes": 3036988,
+      "containedIn": [
+        "disk: /usr/bin/sqv",
+        "disk: /usr/lib/python3/dist-packages/bcrypt/_bcrypt.abi3.so"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "library: MIT OR Apache-2.0, see COPYRIGHT in the archive"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "e8f242b4bdfdc2c3f7e51016e51832ebf3dce214138f2636a37d90db110ea204",
+      "url": "https://static.rust-lang.org/dist/2025-02-20/rust-src-1.85.0.tar.xz"
     },
     "debian/rust-src-1.99.1.tar.xz": {
       "bytes": 5863216,

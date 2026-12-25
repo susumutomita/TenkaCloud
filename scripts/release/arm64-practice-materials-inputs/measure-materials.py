@@ -14,8 +14,8 @@ from pathlib import Path, PurePosixPath
 
 MIB = 1 << 20
 MAX_RAW = 128*MIB
-LOCK_SHA = "545c54d3e6d75a4b1fdb2962d43896d263d116bf3922ab2c6ba87f4c966a3b34"
-INPUTS = 105
+LOCK_SHA = "9bea262ddf233a7c56a3a62a7f75e4f15c3496e6d97ed5bd9f16bbe066a7a037"
+INPUTS = 118
 SCOPE = "bounded-public-source-materials-review-not-release"
 OUTPUT = "remaining-public-inputs.evidence.tar.gz"
 DEFAULT_LOCK = Path(__file__).resolve().with_name("remaining-public-inputs.lock.json.orig")
