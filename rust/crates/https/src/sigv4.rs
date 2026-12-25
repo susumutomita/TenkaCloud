@@ -1,13 +1,13 @@
-//! AWS Signature Version 4 for the body-signed requests this host sends.
+//! AWS Signature Version 4 for requests whose body is signed too.
 
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::{hex, iso, sha256_hex};
 
-use tenkacloud_https::message::{Request, host_header};
+use crate::message::{Request, host_header};
 
-/// Explicit credentials only; no profile, environment or metadata lookup exists in this crate.
+/// Explicit credentials only; nothing looks for them in a profile, the environment or a metadata service.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Credentials {
     pub access_key_id: String,
@@ -22,6 +22,52 @@ fn mac(key: &[u8], message: &str) -> Result<Vec<u8>> {
         .map_err(|_| Fault::internal("The signing key is unusable."))?;
     mac.update(message.as_bytes());
     Ok(mac.finalize().into_bytes().to_vec())
+}
+
+/// Everything that a signature covers, and the hour and place it is for.
+pub struct Signable<'a> {
+    pub method: &'a str,
+    pub path: &'a str,
+    pub query: &'a str,
+    /// Lower-case names, sorted, with their values.
+    pub headers: &'a [(String, String)],
+    /// The SHA-256 of the body, in hexadecimal.
+    pub digest: &'a str,
+    /// `YYYYMMDDTHHMMSSZ`.
+    pub stamp: &'a str,
+    pub region: &'a str,
+    pub service: &'a str,
+}
+
+impl Signable<'_> {
+    pub fn scope(&self) -> String {
+        let day = self.stamp.get(..8).unwrap_or_default();
+        format!("{day}/{}/{}/aws4_request", self.region, self.service)
+    }
+    pub fn signed_headers(&self) -> String {
+        let names: Vec<&str> = self.headers.iter().map(|(name, _)| name.as_str()).collect();
+        names.join(";")
+    }
+    pub fn signature(&self, secret_access_key: &str) -> Result<String> {
+        let mut canonical = format!("{}\n{}\n{}\n", self.method, self.path, self.query);
+        for (name, value) in self.headers {
+            let value: Vec<&str> = value.split_whitespace().collect();
+            canonical += &format!("{name}:{}\n", value.join(" "));
+        }
+        canonical += &format!("\n{}\n{}", self.signed_headers(), self.digest);
+        let message = format!(
+            "AWS4-HMAC-SHA256\n{}\n{}\n{}",
+            self.stamp,
+            self.scope(),
+            sha256_hex(canonical)
+        );
+        let key = format!("AWS4{secret_access_key}").into_bytes();
+        let scope = self.scope();
+        let key = scope
+            .split('/')
+            .try_fold(key, |key, part| mac(&key, part))?;
+        Ok(hex(&mac(&key, &message)?))
+    }
 }
 
 /// Adds `x-amz-date`, `x-amz-content-sha256`, the session token and `authorization`, covering every
@@ -40,7 +86,7 @@ pub fn sign(
 
 /// Like [`sign`], without naming the digest of the body in a header of its own. A query must have
 /// its parameters sorted, and nothing in it that needs to be escaped.
-pub(crate) fn authorize(
+pub fn authorize(
     request: Request,
     credentials: &Credentials,
     region: &str,
@@ -52,8 +98,6 @@ pub(crate) fn authorize(
         .filter(|character| !matches!(character, '-' | ':'))
         .collect();
     let stamp = format!("{}Z", stamp.split('.').next().unwrap_or(""));
-    let day = &stamp[..8.min(stamp.len())];
-    let digest = sha256_hex(&request.body);
     let host = host_header(&request.url);
     let mut request = request
         .header("host", host)
@@ -61,40 +105,25 @@ pub(crate) fn authorize(
     if let Some(token) = &credentials.session_token {
         request = request.header("x-amz-security-token", token.clone());
     }
-    let mut headers: Vec<(String, String)> = request
-        .headers
-        .iter()
-        .map(|(name, value)| {
-            let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
-            (name.to_ascii_lowercase(), value)
-        })
-        .collect();
+    let lower = |(name, value): &(String, String)| (name.to_ascii_lowercase(), value.clone());
+    let mut headers: Vec<(String, String)> = request.headers.iter().map(lower).collect();
     headers.sort();
-    let names: Vec<&str> = headers.iter().map(|(name, _)| name.as_str()).collect();
-    let signed = names.join(";");
-    let canonical_headers: String = headers
-        .iter()
-        .map(|(name, value)| format!("{name}:{value}\n"))
-        .collect();
-    let canonical = format!(
-        "{}\n{}\n{}\n{canonical_headers}\n{signed}\n{digest}",
-        request.method,
-        request.url.path(),
-        request.url.query().unwrap_or("")
-    );
-    let scope = format!("{day}/{region}/{service}/aws4_request");
-    let message = format!(
-        "AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{}",
-        sha256_hex(canonical)
-    );
-    let secret = format!("AWS4{}", credentials.secret_access_key);
-    let key = [region, service, "aws4_request"]
-        .iter()
-        .try_fold(mac(secret.as_bytes(), day)?, |key, part| mac(&key, part))?;
-    let signature = hex(&mac(&key, &message)?);
+    let signable = Signable {
+        method: request.method,
+        path: request.url.path(),
+        query: request.url.query().unwrap_or(""),
+        headers: &headers,
+        digest: &sha256_hex(&request.body),
+        stamp: &stamp,
+        region,
+        service,
+    };
     let authorization = format!(
-        "AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={signed}, Signature={signature}",
-        credentials.access_key_id
+        "AWS4-HMAC-SHA256 Credential={}/{}, SignedHeaders={}, Signature={}",
+        credentials.access_key_id,
+        signable.scope(),
+        signable.signed_headers(),
+        signable.signature(&credentials.secret_access_key)?
     );
     Ok(request.header("authorization", authorization))
 }

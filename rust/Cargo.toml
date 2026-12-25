@@ -11,6 +11,7 @@ members = [
   "crates/network",
   "crates/docker",
   "crates/cloud",
+  "crates/simulator",
   "crates/battle",
   "crates/application",
   "crates/oidc",
@@ -29,6 +30,7 @@ rust-version = "1.97"
 tenkacloud-core = { path = "crates/core" }
 tenkacloud-files = { path = "crates/files" }
 tenkacloud-https = { path = "crates/https" }
+tenkacloud-simulator = { path = "crates/simulator" }
 tenkacloud-sqlite = { path = "crates/sqlite" }
 tenkacloud-replica = { path = "crates/replica" }
 tenkacloud-catalog = { path = "crates/catalog" }

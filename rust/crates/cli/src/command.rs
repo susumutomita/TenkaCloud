@@ -19,7 +19,7 @@ use crate::local::{self, KeyDisplay};
 use crate::mcp;
 use crate::options::Options;
 use crate::output::{say, warn};
-use crate::{pack, terraform};
+use crate::{pack, simulator, terraform};
 
 const HELP: &str = include_str!("help.txt");
 /// The tag of the release that this executable was built for.
@@ -168,6 +168,10 @@ fn run(arguments: &[String]) -> Result<()> {
                 }
                 Ok(())
             });
+        }
+        "simulator" => {
+            let home = home()?;
+            return host_locally(simulator::run(rest, &home));
         }
         "terraform" => return terraform::run(rest, &environment),
         "vpn-seal" => return seal_vpn(rest),

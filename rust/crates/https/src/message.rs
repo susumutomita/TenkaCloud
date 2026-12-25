@@ -87,6 +87,9 @@ impl Response {
         self.headers.push((name.to_owned(), value.to_owned()));
         self
     }
+    pub fn headers(&self) -> &[(String, String)] {
+        &self.headers
+    }
     pub fn ok(&self) -> bool {
         (200..300).contains(&self.status)
     }

@@ -16,4 +16,5 @@ mod output;
 pub mod pack;
 pub mod platform;
 pub mod server;
+pub mod simulator;
 pub mod terraform;

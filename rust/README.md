@@ -42,6 +42,7 @@ file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud
 | `catalog`, `yaml`, `files` | Problem acquisition and validation, the reviewed Compose subset, private files |
 | `docker`, `network` | Compose exercises, team networks, the Linux firewall guard and WireGuard ingress |
 | `cloud`, `https` | CloudFormation exercises on the Simulator and AWS; outbound requests |
+| `simulator` | The AWS services that problems use, simulated without network, file or clock of its own, so that it also runs in a browser |
 | `battle` | Coordination Battles in an embedded JavaScript engine without file, network or process access |
 | `application` | Applications of the same machine as problems |
 
@@ -63,7 +64,8 @@ make tenkacloud-acceptance ARGS="--simulator /absolute/path/to/tenkacloud-simula
 `--simulator` adds Hello World, an application and a problem with a web page on that Simulator,
 `--managed-simulator` lets the executable download one, and `--docker` starts real exercise
 containers on this machine. If the downloaded Simulator has no `--aws-sdk-dir`, which the
-application needs, it says so and leaves the application out.
+application needs, it says so and leaves the application out. `--built-in-simulator` plays Hello
+World on the Simulator inside the executable, which has no functions and web pages yet.
 `make tenkacloud-workers-acceptance` holds the event on the Workers instead, in Cloudflare's
 local runtime (Linux x64). Neither of them uses AWS, Cloudflare or Turso accounts.
 

@@ -14,7 +14,6 @@ async-trait.workspace = true
 base64.workspace = true
 futures-util.workspace = true
 indexmap.workspace = true
-hmac.workspace = true
 roxmltree = "0.20"
 serde.workspace = true
 serde_json.workspace = true

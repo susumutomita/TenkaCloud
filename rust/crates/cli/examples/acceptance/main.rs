@@ -7,6 +7,7 @@
 //!
 //! - `--simulator <executable>` adds Hello World, an application and a problem with a web page on
 //!   that Simulator, and `--managed-simulator` on the release that the executable downloads.
+//!   `--built-in-simulator` adds Hello World on the one inside the executable.
 //! - `--docker` adds an exercise on this machine's Docker.
 //! - `--workerd <executable> --sqld <executable>` holds it on the Workers that the executable
 //!   writes, instead of on the executable's own host.
@@ -49,6 +50,8 @@ fn io(error: impl std::fmt::Display) -> Fault {
 
 enum Simulator {
     Off,
+    /// The one inside the executable, which has no functions or web pages yet.
+    BuiltIn,
     /// The release that the executable downloads.
     Managed,
     Binary(PathBuf),
@@ -104,6 +107,7 @@ impl Setup {
             match argument.as_str() {
                 "--simulator" => simulator = Simulator::Binary(executable()?),
                 "--managed-simulator" => simulator = Simulator::Managed,
+                "--built-in-simulator" => simulator = Simulator::BuiltIn,
                 "--docker" => docker = true,
                 "--workerd" => workerd = Some(executable()?),
                 "--sqld" => sqld = Some(executable()?),
@@ -115,7 +119,9 @@ impl Setup {
             (None, None) => None,
             _ => fail!("--workerd and --sqld belong together."),
         };
-        if servers.is_some() && (docker || matches!(simulator, Simulator::Managed)) {
+        if servers.is_some()
+            && (docker || matches!(simulator, Simulator::Managed | Simulator::BuiltIn))
+        {
             fail!("Workers run no Docker exercises, and download no Simulator.");
         }
         let local = servers.is_some() || docker || !matches!(simulator, Simulator::Off);
@@ -144,6 +150,11 @@ impl Setup {
 
     fn simulated(&self) -> bool {
         !matches!(self.simulator, Simulator::Off)
+    }
+
+    /// Whether its Simulator runs the code of functions, and so has applications and web pages.
+    fn runs_functions(&self) -> bool {
+        matches!(self.simulator, Simulator::Managed | Simulator::Binary(_))
     }
 
     /// Nothing of the caller's environment but how to find programs and leave the network.

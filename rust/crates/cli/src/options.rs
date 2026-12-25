@@ -41,7 +41,7 @@ const VALUES: [&str; 27] = [
     "simulator-region",
     "catalog",
 ];
-const FLAGS: [&str; 10] = [
+const FLAGS: [&str; 11] = [
     "unsafe-lan",
     "unsafe-docker-lan",
     "competition-network",
@@ -50,6 +50,7 @@ const FLAGS: [&str; 10] = [
     "behind-proxy",
     "unsafe-http",
     "no-simulator",
+    "built-in-simulator",
     "update-simulator",
     "simulator-bootstrap",
     "help",
@@ -149,6 +150,8 @@ pub struct ConsoleAppliance {
 #[derive(Clone)]
 pub enum SimulatorChoice {
     Off,
+    /// The one that is part of this executable.
+    BuiltIn,
     /// This host starts and stops one on the same machine.
     Managed {
         binary: Option<PathBuf>,
@@ -578,6 +581,14 @@ fn simulator_choice(arguments: &Arguments, loopback: bool) -> Result<SimulatorCh
     }
     if binary.is_some_and(|binary| binary.trim().is_empty()) {
         fail!("--simulator-binary must name an existing executable.");
+    }
+    if arguments.flag("built-in-simulator") {
+        if !managed || binary.is_some() || update || bundle.is_some() {
+            fail!(
+                "--built-in-simulator is for participants on this machine only, and excludes every other Simulator option."
+            );
+        }
+        return Ok(SimulatorChoice::BuiltIn);
     }
     if let Some(explicit) = explicit {
         return Ok(explicit);
@@ -1067,6 +1078,10 @@ mod tests {
             parse("--no-simulator").simulator,
             SimulatorChoice::Off
         ));
+        assert!(matches!(
+            parse("--built-in-simulator").simulator,
+            SimulatorChoice::BuiltIn
+        ));
         let managed = parse("--simulator-binary /x/native --battle-bundle /x/bundle").simulator;
         assert!(matches!(
             managed,
@@ -1123,6 +1138,22 @@ mod tests {
             (
                 "--no-simulator --simulator-binary /x/native".into(),
                 "cannot be combined",
+            ),
+            (
+                "--built-in-simulator --no-simulator".into(),
+                "--built-in-simulator",
+            ),
+            (
+                "--built-in-simulator --battle-bundle /x/bundle".into(),
+                "--built-in-simulator",
+            ),
+            (
+                format!("--built-in-simulator {SIMULATOR}"),
+                "--built-in-simulator",
+            ),
+            (
+                format!("--built-in-simulator {LAN}"),
+                "--built-in-simulator",
             ),
             (
                 "--no-simulator --battle-bundle /x/bundle".into(),

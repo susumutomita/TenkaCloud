@@ -2750,6 +2750,7 @@ dependencies = [
  "tenkacloud-network",
  "tenkacloud-oidc",
  "tenkacloud-replica",
+ "tenkacloud-simulator",
  "tenkacloud-sqlite",
  "tenkacloud-worker",
  "tenkacloud-yaml",
@@ -2835,7 +2836,6 @@ dependencies = [
  "flate2",
  "futures-util",
  "getrandom 0.3.4",
- "hmac 0.12.1",
  "indexmap",
  "regex",
  "roxmltree",
@@ -2921,12 +2921,14 @@ dependencies = [
  "async-trait",
  "bytes",
  "futures-util",
+ "hmac 0.12.1",
  "http-body-util",
  "hyper",
  "hyper-util",
  "rustls",
  "rustls-native-certs",
  "serde_json",
+ "sha2 0.10.9",
  "tenkacloud-core",
  "tokio",
  "tokio-rustls",
@@ -2985,6 +2987,21 @@ dependencies = [
  "tenkacloud-https",
  "tenkacloud-sqlite",
  "tokio",
+ "url",
+]
+
+[[package]]
+name = "tenkacloud-simulator"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "regex",
+ "serde",
+ "serde_json",
+ "tenkacloud-core",
+ "tenkacloud-https",
+ "tenkacloud-yaml",
  "url",
 ]
 

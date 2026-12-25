@@ -88,6 +88,7 @@ impl Host {
         let mut arguments: Vec<&OsStr> = vec!["start".as_ref()];
         match &setup.simulator {
             Simulator::Off => arguments.push("--no-simulator".as_ref()),
+            Simulator::BuiltIn => arguments.push("--built-in-simulator".as_ref()),
             Simulator::Managed => {}
             Simulator::Binary(path) => {
                 arguments.extend(["--simulator-binary".as_ref(), path.as_os_str()]);
@@ -117,7 +118,7 @@ impl Host {
     /// older than that; an executable that the caller chose must not be.
     fn starts_applications(&self, setup: &Setup) -> Result<bool> {
         let binary = match &setup.simulator {
-            Simulator::Off => return Ok(false),
+            Simulator::Off | Simulator::BuiltIn => return Ok(false),
             Simulator::Managed => self.downloaded()?,
             Simulator::Binary(path) => path.clone(),
         };
@@ -256,7 +257,7 @@ pub async fn compete(setup: &Setup) -> Result<()> {
         return host.stop(setup);
     }
     let own = setup.home.path().join("Order Desk");
-    if setup.simulated() {
+    if setup.runs_functions() {
         write_application(&own).map_err(io)?;
     }
     let host = Host::start(setup, None).await?;
@@ -269,13 +270,13 @@ pub async fn compete(setup: &Setup) -> Result<()> {
     }
     // Saved events keep their problems, whatever the restarted host offers.
     let other = setup.home.path().join("other-problems");
-    if setup.simulated() {
+    if setup.runs_functions() {
         write_catalog(&other).map_err(io)?;
     }
-    let host = Host::start(setup, setup.simulated().then_some(&other)).await?;
+    let host = Host::start(setup, setup.runs_functions().then_some(&other)).await?;
     println!("restarted");
     let finished = async {
-        if setup.simulated() {
+        if setup.runs_functions() {
             page(&host.site).await?.tear_down(&host.site).await?;
         }
         played.finish(&host.site).await
