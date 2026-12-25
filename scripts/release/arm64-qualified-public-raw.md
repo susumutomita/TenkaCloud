@@ -33,11 +33,18 @@ checkout の認証情報を保持しません。Node は実測した v24.24.0 �
 
 署名付きソースの計測は、補正前のコンソールで実行します。計測後に [コンソール通知とビルド手順](./arm64-console-notices.md)に従い補正した通知を別のディレクトリに作ります。最終候補では JS、CSS、その他の実行ファイルを差し替えません。
 
+`THIRD-PARTY-NOTICES.txt` は、Unkernel の通知をそのまま残し、[書かれていない部品の表示](./arm64-third-party-additions.md)を後ろに足します。ステージングは、この 2 つをつないだ内容と 1 バイトでも違えば止まります。
+
+~~~bash
+cat "$RAW_RUNTIME/THIRD-PARTY-NOTICES.txt" scripts/release/arm64-third-party-additions.md \
+  > "$REVIEWED_INPUTS/runtime-overlay/THIRD-PARTY-NOTICES.txt"
+~~~
+
 ## 作るフォルダ
 
 | ステージする場所 | 実ファイル |
 | --- | --- |
-| inputs/runtime/ | 同じランナーの cold-stock/site/keep-it-cold/practice/arm64-e2e-proof/。通知 2 件と、必要なら対応する bundle-digests.json だけを、レビューされた runtime-overlay/ から読む |
+| inputs/runtime/ | 同じランナーの cold-stock/site/keep-it-cold/practice/arm64-e2e-proof/。通知 3 件と、必要なら対応する bundle-digests.json だけを、レビューされた runtime-overlay/ から読む |
 | inputs/disk/ | cold-stock/site/keep-it-cold/arm64-disk-manifest.json と同じ場所の arm64-parts/。112,340,992 B の実ディスクをパーツ順に検証 |
 | inputs/sources/external-inputs.tar | 同じランナーに 1 つだけ作られる cold-arm64-source-only.*/external-inputs.tar。署名付き 556 件 |
 | inputs/sources/guest-dpkg.tsv | 同じランナーの cold-stock/debian-qa/after-1.tsv |
@@ -81,7 +88,7 @@ arm64-practice-qualified-inputs.yml は手動実行専用です。通常の PR �
 
 stage_reviewed=true には、下記のレビュー済み補助 ZIP が必要です。生の ARM64 候補も、封印済みの候補も入力しません。先にデフォルトの検証で素材のハッシュを取り、対応ソースの充足性と公に渡せる条件を担当者が判断します。この順序なら、候補の ZIP がまだ存在しなくてもレビューを始められます。
 
-補助 ZIP のメンバーは、上表の review.json、browser-package-lock.json、補正した通知 2 件、その通知を使うビルド手順、追加の対応ソース、再構築手順だけです。レビューに含めた場合は、補正後の bundle-digests.json も入れます。パスは runtime-overlay/ と sources/ 以下の表記に従い、ディレクトリエントリやログ、秘密、ランタイムの実体、ディスクを含めません。
+補助 ZIP のメンバーは、上表の review.json、browser-package-lock.json、補正した通知 3 件、その通知を使うビルド手順、追加の対応ソース、再構築手順だけです。レビューに含めた場合は、補正後の bundle-digests.json も入れます。パスは runtime-overlay/ と sources/ 以下の表記に従い、ディレクトリエントリやログ、秘密、ランタイムの実体、ディスクを含めません。
 
 実際に再配布できる補助 ZIP が完成した場合だけ、独立した承認者が以下を固定します。
 

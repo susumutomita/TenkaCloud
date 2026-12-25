@@ -34,7 +34,9 @@ DPKG = {"bytes": 10734, "sha256": "1fe7a8f09584a278450781c5895ec6781eda07eb4ff5b
 DEBIAN_NOTICE = "70f4de4d187527d7b3bc22ffd4b752c95f84310218e3f9d3aa438950f444c3e6"
 JAMMY_GPGV = {"name": "jammy-arm64-gpgv",
               "binarySha256": "e8bad70745029fb1e2dc7edfa98cfd68bd6b551e14b1920fbb3d5efeffc01722"}
-NOTICE_OVERLAY = {"embedded-console.css.LEGAL.txt", "CONSOLE-NOTICES.txt", "bundle-digests.json"}
+THIRD_PARTY = "THIRD-PARTY-NOTICES.txt"
+THIRD_PARTY_ADDITIONS = Path(__file__).resolve().with_name("arm64-third-party-additions.md")
+NOTICE_OVERLAY = {"embedded-console.css.LEGAL.txt", "CONSOLE-NOTICES.txt", THIRD_PARTY, "bundle-digests.json"}
 REVIEWED_SOURCES = {"build-recipes.tar.gz", "remaining-sources.tar.gz", "README.md"}
 HASH_FIELDS = {"baseRecipeReviewSha256", "remainingInventorySha256", "closureReviewSha256", "toolsLockSha256"}
 GIT_FIELDS = {"packagerCommit", "packagerTree"}
@@ -117,6 +119,13 @@ def source_path(qa, measured, reviewed, name):
         if leaf in REVIEWED_SOURCES:
             return reviewed / "sources" / leaf
     raise ValueError("No reviewed raw source route: " + name)
+
+
+def require_third_party_notice(qa, reviewed):
+    original = small(qa / "site/keep-it-cold/practice/arm64-e2e-proof" / THIRD_PARTY, MIB, "original third-party notice")
+    require(small(reviewed / "runtime-overlay" / THIRD_PARTY, MIB, "reviewed third-party notice") ==
+            original + THIRD_PARTY_ADDITIONS.read_bytes(),
+            "The reviewed third-party notice is not the original notice followed by the packager's additions")
 
 
 def require_runtime_inventory(rows):
@@ -244,6 +253,7 @@ def stage(qa, measured, reviewed, approval_path, approval_sha256, output):
     native_records(qa, measured, bom["files"])
     rows = {name: pin_fields(row) for name, row in bom["files"].items() if name not in materials.PRINCIPALS}
     require_runtime_inventory(rows)
+    require_third_party_notice(qa, reviewed)
     sources = {name: source_path(qa, measured, reviewed, name) for name in rows}
     for name, path in sorted(sources.items()):
         with open_input(path, name) as (_, size):
