@@ -110,7 +110,7 @@ tenkacloud cloud create --organization alpha
 <li>チームが、AWS を信頼する Workload Identity プールを作り、<code>google.subject</code> に <code>assertion.arn</code> を割り当てる。</li>
 <li>チームが、サービスアカウントの Workload Identity ユーザーを、手順 2 の identity だけに許可する。</li>
 </ol>
-<p>ほかの identity も信頼しているサービスアカウントには、環境を作りません。同じサービスを使う別の組織が、そのプロジェクトを使えてしまうためです。</p>
+<p>運用者の AWS アカウントのどの identity も信頼しているサービスアカウントには、環境を作りません。同じサービスを使う別の組織が、そのプロジェクトを使えてしまうためです。別の組織の identity を名指しで足した場合は見分けられないので、手順 2 の identity だけを許可してください。</p>
 <p>実際の Google Cloud、Azure、さくらのクラウドでの配置は、まだ確認していません。大会で使う前に、必ず作成から撤収までのリハーサルをしてください。</p>
 <h3 id="shared-service-backup">組織をバックアップ・復元・移動する</h3><pre><code class="language-sh">tenkacloud cloud export --organization alpha --output alpha.export
 tenkacloud cloud restore --input alpha.export

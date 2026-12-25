@@ -55,6 +55,8 @@ pub struct CloudsParts {
     /// Google Cloud trusts nobody without it.
     pub operator: Option<Operator>,
     pub organization: String,
+    /// Whether new environments may be made. Those that exist can always be removed.
+    pub offered: bool,
 }
 
 pub struct CloudsEngine {
@@ -263,7 +265,13 @@ impl CloudsEngine {
             certain,
         } = self.keeper(work, target)?;
         let owner = &work.job.job_id;
-        if provider.look(&name, owner).await? == Phase::Absent {
+        let found = async || {
+            let look = async || provider.look(&name, owner).await;
+            let now = self.parts.platform.now();
+            self.persist(&name, now, look, |phase| Ok(Some(phase)))
+                .await
+        };
+        if found().await? == Phase::Absent {
             if !certain {
                 return Err(elsewhere(target));
             }
@@ -277,8 +285,7 @@ impl CloudsEngine {
             };
             if let Err(refused) = provider.deploy(&order).await {
                 // An answer can get lost, or say that an earlier request already made it.
-                let phase = provider.look(&name, owner).await;
-                if !matches!(phase, Ok(ref phase) if *phase != Phase::Absent) {
+                if matches!(found().await, Err(_) | Ok(Phase::Absent)) {
                     return Err(refused);
                 }
             }
@@ -407,7 +414,8 @@ impl CloudsEngine {
             certain,
         } = self.keeper(work, target)?;
         let look = async || provider.look(&name, &work.job.job_id).await;
-        let begun = self.parts.platform.now();
+        let now = self.parts.platform.now();
+        let begun = work.job.removing_since.unwrap_or(now);
         // What nobody ever saw can still appear: a request outlives whoever waited for its answer.
         let appears_until = {
             let unit = work.unit.borrow();
@@ -438,7 +446,10 @@ impl CloudsEngine {
             provider.remove(&name).await?;
         }
         let asked = self.parts.platform.now();
-        self.persist(&name, asked, &look, |phase| {
+        // Another process may have asked before. Together they wait as long as one that settled and
+        // was then deleted.
+        let since = asked.min(begun + TIMEOUT_MS);
+        self.persist(&name, since, &look, |phase| {
             let settling = self.parts.platform.now() < asked + SETTLING_MS;
             match phase {
                 Phase::Absent => return Ok(Some(())),
@@ -505,6 +516,9 @@ impl RuntimeEngine for CloudsEngine {
     /// Makes every target as soon as all that it depends on exists, and the others at once. One
     /// that fails stops only those that need it, so that the organizer sees every reason.
     async fn start(&self, job: &Job, retain: Retain<'_>) -> Result<()> {
+        if job.unit.is_none() && !self.parts.offered {
+            fail!("This service no longer makes environments in clouds other than AWS.");
+        }
         let work = self.work(job)?;
         let retain = RefCell::new(retain);
         let keep = |unit| (retain.borrow_mut())(unit);

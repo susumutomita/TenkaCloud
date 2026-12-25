@@ -472,6 +472,7 @@ impl Service {
                 stacks,
                 operator: self.google(organization)?,
                 organization: organization.to_owned(),
+                offered: self.deployment.other_clouds,
             },
             problems.cloned().collect(),
         )?;

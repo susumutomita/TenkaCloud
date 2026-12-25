@@ -27,6 +27,10 @@
 画面は変更前と同じ React アプリです。ビルドした画面のファイルは実行ファイルに含まれます。
 利用者の端末に Git、Node.js、Bun、Rust は不要です。Docker は Docker 演習にだけ必要です。
 
+以前の版が作った SQLite は、変更前のホストと同じ手順で、起動時に今のスキーマへ更新します。
+更新できないときは何も変えません。使わなくなった主催者アカウントと SAML の記録は残り、ログインには使えません
+(`an_older_database_keeps_its_records_and_ends_its_sessions`、`a_database_that_cannot_be_brought_up_to_date_stays_as_it_was`、`no_account_or_session_of_a_retired_sign_in_opens_the_console`)。
+
 ## 領域ごとの対応
 
 「確認」の列は、`rust/crates/` にある自動テストの名前です。
@@ -83,7 +87,7 @@
 | 競技者アカウントの登録と一括登録 | `a_list_of_accounts_says_what_became_of_every_entry`、`an_account_stays_as_long_as_an_event_uses_it` | 維持 | 未 |
 | Google Cloud、Azure、さくらのクラウドの問題 | `a_flag_in_azure_is_scored_and_never_shown`、`another_process_goes_on_with_what_was_begun`、`a_deployment_whose_answer_got_lost_is_not_made_twice`、`what_another_connection_leads_to_is_never_removed`、`another_key_of_sakura_cloud_is_believed_only_for_what_it_finds`、`what_appears_only_after_its_creation_failed_is_removed_too`、`what_nobody_can_read_is_removed_all_the_same`、`teams_bring_their_own_clouds_only_where_the_operator_says_so` | 同等の代替。共有サービスを `--other-clouds` 付きで配置したときだけ使う。各社の API を再現した試験だけで確かめ、実際のクラウドは未検証 | 未 |
 | 複数のクラウドにまたがる問題と `composite-probe` の採点 | `one_problem_runs_in_four_clouds_at_once`、`a_target_waits_for_those_it_depends_on` | 維持。同上 | 未 |
-| Google Cloud での組織間の分離 | `google_cloud_has_to_trust_this_organization_and_no_other` | 新規。1 つの運用者の AWS ユーザーを全組織が使うため、組織ごとに別の identity を発行する。ほかの identity も信頼しているサービスアカウントには配置しない | 未 |
+| Google Cloud での組織間の分離 | `google_cloud_has_to_trust_this_organization_and_no_other` | 新規。1 つの運用者の AWS ユーザーを全組織が使うため、組織ごとに別の identity を発行する。運用者のどの identity も信頼しているサービスアカウントには配置しない。別の組織の identity を名指しで足した場合は見分けられない | 未 |
 
 ### 問題デプロイ
 
@@ -104,7 +108,8 @@
 | 減点、ヒント、複数フラグ | `penalties_hints_and_awards_add_up_and_a_solved_problem_is_settled`、`a_step_is_worth_what_it_declares_and_opens_only_its_own_explanation` | 維持 | 未 |
 | `attack-detection` による採点 | `a_stack_that_counts_attacks_earns_points_for_each_of_them` | 要承認。毎分、スタックの出力を読み直して増えた数に配点する。出力が SSM パラメーターの名前なら、その値を数とする。旧実装は展開時の値を使い続け、得点が入らなかった | 未 |
 | 定期採点 | `a_registered_server_scores_every_minute_through_its_own_guest`、`every_minute_is_scored_once_while_processes_take_turns` | 維持 | 未 |
-| Battle | `a_battle_keeps_every_move_and_every_tick_that_anybody_saw`、`a_changed_bundle_is_refused` | 維持。新しい大会では Rust 側のバンドラーを使う | 未 |
+| Battle | `a_battle_keeps_every_move_and_every_tick_that_anybody_saw`、`a_changed_bundle_is_refused`、`looking_on_is_written_from_time_to_time_and_what_counts_at_once`、`a_match_of_another_version_goes_on_only_if_its_battle_can_read_it` | 維持。新しい大会では Rust 側のバンドラーを使う | 未 |
+| Battle の時計と終了 | `a_battle_knows_how_long_it_lasts_without_the_pauses`、`a_battle_ends_when_the_host_says_and_stays_as_it_ended` | 維持 | 未 |
 | `coordination/reset` による Battle のやり直し | `a_battle_starts_over_and_keeps_the_match_that_ended`、`a_battle_can_start_over_before_play_and_while_scoring_is_locked`、`a_battle_that_starts_over_is_the_same_new_match_for_every_process` | 維持。管理画面にも操作を加えた | 未 |
 | 部門ごとの順位と復旧の判定 | `every_division_has_a_ranking_of_its_own`、`an_outage_a_short_recovery_and_a_gap_are_no_recovery` | 維持 | 未 |
 | 途中で状態が変わった提出 | `an_environment_that_went_away_during_a_check_awards_nothing` | 維持 | 未 |
@@ -339,6 +344,8 @@ make tenkacloud-acceptance ARGS="--load 1800"
     復旧のコマンド自体が失敗したときは、これまでと同じく人の対応を待つ。
 14. 起動条件を満たした障害に対象がないときは、その障害だけを失敗として履歴に残す。旧実装は、同じ大会の採点も止めた。
 15. 応答の遅いアカウントは、他のチームの障害の開始を遅らせない。
+16. `cfn-stack-update` でスタックの出力が変わっても、採点は配置したときの出力を使う。旧実装と同じ。問題は、変えても出力が変わらないパラメーターを選ぶ。
+    型が `AWS::SSM::Parameter::Value<…>` のパラメーターは、名前を挙げなくても、更新のたびに CloudFormation が最新の値を読み直す。これも旧実装と同じ。
 
 ### 共有サービスだけの扱い
 
@@ -357,6 +364,7 @@ make tenkacloud-acceptance ARGS="--load 1800"
 12. 参加者への招待は、招待されたチームへの直接の参加になる。
 13. 操作の履歴に、Battle の操作は含まない。
 14. `cloud deploy` は、いまより弱い保護への変更を拒否する。変えるときは `--drop-protection` を付ける。
+    AWS の環境が残っている間は、`--aws-account` を別のアカウントに変えることも拒否する。
 15. カタログは、すべての組織で 1 つ。
 16. `practice` という名前の組織は、「今すぐ遊ぶ」だけが使う。主催者はいない。
 17. IdP を別の発行者に変えると、前の IdP で入った人は全員サインアウトになる。新しい招待で入り直す。
@@ -373,7 +381,10 @@ make tenkacloud-acceptance ARGS="--load 1800"
 6. 提供者が秘密と示した出力は、問題が宣言していなければ保存しない。解答になる出力は表示しない。
 7. Azure の Bicep は、`cloud deploy` を実行する端末の `bicep` コマンドで ARM テンプレートに変換して固定する。コマンドがなければ、その問題を理由付きで外す。
 8. 旧実装の誤りを直した。Google Cloud と Azure の撤収は、作った資源も消す。さくらのクラウドの `application.json` は、イメージの名前ではなくアプリの定義として読む。
-9. 参加者用の画面に、複数のクラウドの問題の AWS コンソールを開くボタンはない。旧画面にもなく、API だけがある。出力は「対象: 名前」の形で表示する。
+9. 配置と撤収は、提供者が終わらせなければ失敗として示す。撤収は、受け付けてから最長 2 時間で打ち切る。主催者はやり直せる。
+10. Terraform のモジュールは、チーム自身のバケットに、内容のハッシュを名前にして置く。同じ名前のものがすでにあれば、中身を読み直さずに使う。旧実装と同じ。
+11. 複数のクラウドの環境は、依存の順序に関係なく、同時に撤収する。旧実装と同じ。
+12. 参加者用の画面に、複数のクラウドの問題の AWS コンソールを開くボタンはない。旧画面にもなく、API だけがある。出力は「対象: 名前」の形で表示する。
 
 `hello-multicloud` のさくらのクラウドの定義は、イメージの名前が約 136 文字ある。AppRun の API 仕様の上限は 128 文字なので、実際の API は拒否する可能性がある。問題は [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) にある。
 

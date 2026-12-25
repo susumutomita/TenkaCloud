@@ -264,6 +264,12 @@ impl Aws {
         })
     }
 
+    /// The operator's account that the teams' accounts let in now, if it is another one.
+    fn replaces<'a>(&self, deployed: &'a Value) -> Option<&'a str> {
+        let account = deployed["aws"]["accountId"].as_str();
+        account.filter(|account| *account != self.account)
+    }
+
     async fn check(&self) -> Result<()> {
         let settings = AmazonSettings::new(
             &self.account,
@@ -422,16 +428,29 @@ impl Deployed {
         if let Some(aws) = aws {
             aws.check().await?;
         }
+        let mut replaced = None;
         for role in [Role::Admin, Role::Participant] {
             let script = self.script(role);
-            let deployed = self.cloudflare.told(&script, "DEPLOYMENT").await?;
-            if !wanted.may_drop && deployed.is_some_and(|it| protection.is_less_than(role, &it)) {
+            let Some(deployed) = self.deployment(role).await? else {
+                continue;
+            };
+            if !wanted.may_drop && protection.is_less_than(role, &deployed) {
                 fail!(
                     "{script} is deployed with --require-identity or behind Cloudflare Access, and this deployment names less. Name the same options again, or confirm with --drop-protection."
                 );
             }
+            if let Some(account) = aws.as_ref().and_then(|aws| aws.replaces(&deployed)) {
+                replaced = Some(account.to_owned());
+            }
         }
         let key = self.master_key(home, database).await?;
+        if let Some(account) = replaced
+            && stacks_in_use(&*database.remote).await?
+        {
+            fail!(
+                "Exercises of this service still run in AWS accounts that let in {account} only. Name --aws-account {account} again, or tear them down first."
+            );
+        }
         if aws.is_none() && stacks_in_use(&*database.remote).await? {
             fail!(
                 "Exercises of this service still run in AWS accounts. Name --aws-account and --aws-region again, or tear them down first."
@@ -569,9 +588,31 @@ impl Deployed {
         Ok(key)
     }
 
+    /// What is deployed as this part of the service, if anything. A script of the same name that is
+    /// something else is neither replaced nor removed.
+    async fn deployment(&self, role: Role) -> Result<Option<Value>> {
+        let script = self.script(role);
+        let deployed = self.cloudflare.told(&script, "DEPLOYMENT").await?;
+        if let Some(deployed) = &deployed
+            && deployed["role"] != role.as_str()
+        {
+            fail!("{script} is another service of the account. Choose another --name.");
+        }
+        Ok(deployed)
+    }
+
+    /// Goes on where an earlier removal ended.
     async fn remove(&self) -> Result<()> {
+        let mut deployed = Vec::new();
         for role in [Role::Admin, Role::Participant] {
-            let script = self.script(role);
+            if self.deployment(role).await?.is_some() {
+                deployed.push(self.script(role));
+            }
+        }
+        if deployed.is_empty() {
+            fail!("No service {} is deployed in this account.", self.name);
+        }
+        for script in deployed {
             self.cloudflare.delete(&script).await?;
             say(format_args!("Removed {script}."));
         }
@@ -905,6 +946,12 @@ pub async fn run(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+
+    use async_trait::async_trait;
+    use futures_util::future::LocalBoxFuture;
+    use tenkacloud_https::message::{Request, Response};
     use tenkacloud_worker::Deployment;
 
     use super::*;
@@ -927,7 +974,70 @@ mod tests {
         let deployment = json!({
             "role": "admin", "origin": "https://a.example", "masterKey": "k", "aws": given,
         });
+        // Accounts that let in another operator would keep this one out.
+        assert_eq!(aws.replaces(&deployment), None);
+        assert_eq!(aws.replaces(&json!({ "role": "admin" })), None);
+        let former = json!({ "aws": { "accountId": "888888888888" } });
+        assert_eq!(aws.replaces(&former), Some("888888888888"));
         serde_json::from_value::<Deployment>(deployment)?;
+        Ok(())
+    }
+
+    /// The scripts of an account, with what each is told.
+    struct Account(RefCell<BTreeMap<String, Value>>);
+
+    #[async_trait(?Send)]
+    impl Transport for Account {
+        async fn send(&self, request: Request) -> Result<Response> {
+            let path = request.url.path().rsplit_once("/scripts/");
+            let path = path.map_or("", |(_, path)| path);
+            let mut scripts = self.0.borrow_mut();
+            let found = match request.method {
+                "DELETE" => scripts.remove(path),
+                _ => {
+                    let told = scripts.get(path.trim_end_matches("/settings"));
+                    told.map(|told| json!({ "bindings": [{ "name": "DEPLOYMENT", "json": told }] }))
+                }
+            };
+            Ok(match found {
+                Some(found) => {
+                    let answer = json!({ "success": true, "result": found });
+                    Response::new(200, answer.to_string())
+                }
+                None => Response::new(404, json!({ "success": false }).to_string()),
+            })
+        }
+        fn elapsed(&self, _milliseconds: u64) -> LocalBoxFuture<'static, ()> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_removal_goes_on_where_it_ended_and_touches_no_other_script() -> Result<()> {
+        let part = |name: &str, role: &str| (name.to_owned(), json!({ "role": role }));
+        let account = Rc::new(Account(RefCell::new(BTreeMap::from([
+            part("play-participant", "participant"),
+            part("shop-admin", "clerk"),
+            part("shop-participant", "participant"),
+        ]))));
+        let service = |name: &str| -> Result<Deployed> {
+            let transport = Rc::clone(&account) as Rc<dyn Transport>;
+            Ok(Deployed {
+                name: name.to_owned(),
+                cloudflare: Cloudflare::new(transport, None, &"a".repeat(32), "t".to_owned())?,
+            })
+        };
+        // An earlier one ended after the organizers' part.
+        service("play")?.remove().await?;
+        assert!(!account.0.borrow().contains_key("play-participant"));
+        let gone = service("play")?.remove().await.unwrap_err().to_string();
+        assert!(gone.contains("No service play is deployed"), "{gone}");
+        let foreign = service("shop")?.remove().await.unwrap_err().to_string();
+        assert!(
+            foreign.contains("shop-admin is another service"),
+            "{foreign}"
+        );
+        assert_eq!(account.0.borrow().len(), 2);
         Ok(())
     }
 

@@ -16,6 +16,7 @@ use crate::model::{
     object,
 };
 use crate::score::projected_score;
+use crate::store::decode;
 use crate::{bail, fail};
 
 pub const STATE_LIMIT: usize = 2 * 1024 * 1024;
@@ -285,7 +286,7 @@ impl HostingDomain {
             .coordination(&event.event_id, &problem.problem_id)?;
         if self.shared() {
             return match saved.filter(|body| !body.is_empty()) {
-                Some(body) => Ok(serde_json::from_str(&body)?),
+                Some(body) => decode(&body),
                 // Once anybody saw it, every process has to know its secret.
                 None => {
                     let created = self.create_match(event, problem)?;
@@ -306,7 +307,7 @@ impl HostingDomain {
                 None,
             ),
         };
-        let loaded = serde_json::from_str(&body)?;
+        let loaded = decode(&body)?;
         let row = MatchRow {
             problem_id: problem.problem_id.clone(),
             body,

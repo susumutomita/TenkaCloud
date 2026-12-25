@@ -98,6 +98,8 @@ pub struct Clouds {
     pub withholds: Cell<bool>,
     /// The provider that answers nobody.
     pub silent: Cell<&'static str>,
+    /// How many of the next requests stay unanswered.
+    pub unanswered: Cell<u8>,
 }
 
 fn answer(status: u16, body: &Value) -> Response {
@@ -129,6 +131,7 @@ impl Clouds {
             delays: Cell::new(""),
             withholds: Cell::new(false),
             silent: Cell::new(""),
+            unanswered: Cell::new(0),
         })
     }
 
@@ -465,7 +468,9 @@ impl Transport for Clouds {
             "login.microsoftonline.com" | "management.azure.com" => "azure",
             _ => "gcp",
         };
-        if self.silent.get() == provider {
+        let unanswered = self.unanswered.get();
+        self.unanswered.set(unanswered.saturating_sub(1));
+        if self.silent.get() == provider || unanswered > 0 {
             return Err(Fault::internal("The connection was reset."));
         }
         let before = self.count(provider);
@@ -484,6 +489,8 @@ impl Transport for Clouds {
         };
         if self.loses.get() == provider && self.count(provider) > before {
             self.loses.set("");
+            // The trouble is not over with this one.
+            self.unanswered.set(2);
             return Err(Fault::internal("The connection was reset."));
         }
         Ok(answer)

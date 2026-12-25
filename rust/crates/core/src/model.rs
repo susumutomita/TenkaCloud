@@ -498,6 +498,9 @@ pub struct Job {
     /// An organizer operation on this single environment that has not finished yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<JobOperation>,
+    /// When the removal that is under way began, for every process that waits for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removing_since: Option<i64>,
     /// A managed local shutdown stopped this runtime; resume in place without recreating it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub resume_after_local_down: bool,

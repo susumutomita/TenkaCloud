@@ -15,7 +15,7 @@ use crate::auth::Sealer;
 use crate::db::{Row, SqlDatabase, SqlValue, integer, text};
 use crate::engine::NetworkRetention;
 use crate::error::{Fault, Result, refuse};
-use crate::js::{same_digest, sha256_hex};
+use crate::js::{same_digest, sha256_hex, whole_characters};
 use crate::members::{MemberId, is_member_session};
 use crate::model::{
     CompetitorAccount, DivisionActor, EventStatus, HostedEvent, Job, JobStatus, SimulatorAuthority,
@@ -171,8 +171,17 @@ impl Pinning for Job {
     }
 }
 
-fn parse<T: DeserializeOwned>(row: &Row) -> Result<T> {
-    Ok(serde_json::from_str(text(row, 0)?)?)
+pub(crate) fn parse<T: DeserializeOwned>(row: &Row) -> Result<T> {
+    decode(text(row, 0)?)
+}
+
+/// Reads what this host stored, or an earlier release of it that could cut a message in the middle
+/// of a character.
+pub(crate) fn decode<T: DeserializeOwned>(stored: &str) -> Result<T> {
+    serde_json::from_str(stored).or_else(|refused| match whole_characters(stored) {
+        Some(whole) => Ok(serde_json::from_str(&whole)?),
+        None => Err(refused.into()),
+    })
 }
 
 pub(crate) fn encode<T: Serialize>(value: &T) -> Result<String> {
@@ -1035,7 +1044,7 @@ impl HostStore {
             .map_err(|_| Fault::internal("Invalid stored receipt status."))?;
         Ok(Some(Receipt {
             status,
-            body: serde_json::from_str(text(&row, 2)?)?,
+            body: decode(text(&row, 2)?)?,
         }))
     }
     pub fn put_receipt(

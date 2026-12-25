@@ -22,6 +22,7 @@
   "include": [
     "scripts/security/audit-dependencies.ts",
     "scripts/release/**/*.ts",
+    "scripts/host-build/**/*.ts",
     "scripts/problem-pack/**/*.ts"
   ]
 }

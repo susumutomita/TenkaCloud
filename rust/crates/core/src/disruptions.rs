@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::api::{ApiRequest, ApiResponse, Query};
 use crate::cloud::StackUnit;
-use crate::db::{SqlValue, text};
+use crate::db::SqlValue;
 use crate::disruption_catalog::{
     Disruption, Effect, Trigger, current_phase, declared_disruptions, disruption_parameters,
     pin_disruption, unsupported_disruption,
@@ -28,7 +28,7 @@ use crate::model::{HostedEvent, Job, JobStatus, Problem, Team, assert_playing, c
 use crate::platform::random_below;
 use crate::progression::present;
 use crate::reconcile::Next;
-use crate::store::{HostStore, OrganizerPrincipal};
+use crate::store::{HostStore, OrganizerPrincipal, parse};
 use crate::uptime::uptime_generation;
 use crate::{bail, params};
 
@@ -329,7 +329,7 @@ impl HostingDomain {
                 params![event_id],
             )?
             .iter()
-            .map(|row| Ok(serde_json::from_str(text(row, 0)?)?))
+            .map(parse)
             .collect()
     }
     fn disruption_request(&self, event_id: &str, request_id: &str) -> Result<Option<Request>> {
@@ -337,9 +337,7 @@ impl HostingDomain {
             "SELECT body FROM host_disruption_requests WHERE event_id=? AND request_id=?",
             params![event_id, request_id],
         )?;
-        rows.first()
-            .map(|row| Ok(serde_json::from_str(text(row, 0)?)?))
-            .transpose()
+        rows.first().map(parse).transpose()
     }
     fn put_disruption_request(&self, request: &Request) -> Result<()> {
         self.store.database.query(
@@ -368,7 +366,7 @@ impl HostingDomain {
         );
         let rows = self.store.database.query(&sql, params)?;
         rows.iter()
-            .map(|row| serde_json::from_str::<Execution>(text(row, 0)?)?.normalized())
+            .map(|row| parse::<Execution>(row)?.normalized())
             .collect()
     }
     fn event_executions(&self, event_id: &str) -> Result<Vec<Execution>> {

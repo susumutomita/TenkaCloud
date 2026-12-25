@@ -5,15 +5,12 @@ mod support;
 use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
-use support::{Entrant, FakeEngine, Host, TestPlatform, refusal, run};
+use support::{Entrant, Host, TestPlatform, refusal, run};
 use tenkacloud_core::battle::HostPlugin;
-use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts, PluginLoader};
 use tenkacloud_core::db::{SqlDatabase, text};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
-use tenkacloud_core::model::{Problem, Runtime};
 use tenkacloud_core::params;
-use tenkacloud_core::pinned::Definition;
 use tenkacloud_sqlite::LocalDatabase;
 
 const DUEL: &str = "crypto-battle";
@@ -67,36 +64,8 @@ impl HostPlugin for Tally {
     }
 }
 
-struct Plugins;
-
-impl PluginLoader for Plugins {
-    fn load(&self, _definition: &Definition) -> Result<Rc<dyn HostPlugin>> {
-        Ok(Rc::new(Tally))
-    }
-}
-
-/// A process that offers the Battle and the container exercise `alpha`.
 async fn serve(database: &Rc<LocalDatabase>, platform: &Rc<TestPlatform>) -> Result<Host> {
-    let definition = json!({ "kind": "coordination", "metadata": {} }).to_string();
-    let duel = json!({ "problemId": DUEL, "name": "Duel", "definition": definition });
-    let duel = Problem {
-        runtime: Some(Runtime::Coordination),
-        ..serde_json::from_value(duel)?
-    };
-    let docker = FakeEngine::with(&["alpha"]);
-    let engine = CompetitionEngine::new(CompetitionParts {
-        docker: Rc::clone(&docker) as _,
-        offers_docker: true,
-        cloud: None,
-        clouds: None,
-        applications: None,
-        battles: vec![duel],
-        plugins: Rc::new(Plugins),
-        submissions: Vec::new(),
-        warnings: Vec::new(),
-    })?;
-    let database = Rc::clone(database) as Rc<dyn SqlDatabase>;
-    Host::serve(Rc::new(engine), docker, database, Rc::clone(platform)).await
+    Host::with_battle(DUEL, Rc::new(Tally), database, platform).await
 }
 
 async fn over(host: &Host, event: &str, problem: &str) -> Result<Value> {

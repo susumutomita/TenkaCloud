@@ -303,6 +303,7 @@ fn another_process_goes_on_with_what_was_begun() {
         };
         let job = interrupted(&stage, made, 1);
         clouds.edit("azure", State::Working(1));
+        clouds.unanswered.set(2);
         let kept = RefCell::new(job.clone());
         let engine = stage.others.clone().unwrap();
         let mut retain = |unit| {
