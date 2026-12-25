@@ -107,6 +107,9 @@ pub(super) async fn submit(
     match client.send_command(input).await {
         Ok(Some(operation_id)) => Submission::Accepted { operation_id },
         Ok(None) => unknown("SSM returned no command ID. The command may still execute."),
+        Err(error) if error.refused => {
+            rejected(&format!("SSM refused the command: {}", error.fault))
+        }
         Err(_) => unknown("SSM submission outcome is unknown. The command may still execute."),
     }
 }
@@ -144,7 +147,10 @@ pub(super) async fn observe(
     })
 }
 
-pub(super) async fn discover(client: &Ssm, sent: &Sent<'_>) -> Result<Discovery> {
+/// By then SSM lists every command that it took.
+const LISTED_MS: i64 = 120_000;
+
+pub(super) async fn discover(client: &Ssm, sent: &Sent<'_>, now: i64) -> Result<Discovery> {
     let since = iso(sent.at - 60_000);
     let mut found = BTreeSet::new();
     let mut token: Option<String> = None;
@@ -166,8 +172,10 @@ pub(super) async fn discover(client: &Ssm, sent: &Sent<'_>) -> Result<Discovery>
             "Multiple matching SSM commands require operator recovery.",
         ));
     }
-    Ok(match found.pop_first().filter(|_| token.is_none()) {
+    let complete = token.is_none();
+    Ok(match found.pop_first().filter(|_| complete) {
         Some(operation_id) => Discovery::Found { operation_id },
+        None if complete && now >= sent.at + LISTED_MS => Discovery::Settled,
         None => undiscovered(
             "The original SSM command has not been identified. No retry or completed recovery can be claimed.",
         ),

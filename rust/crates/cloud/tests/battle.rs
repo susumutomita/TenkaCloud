@@ -3,6 +3,8 @@
 
 mod support;
 
+use std::rc::Rc;
+
 use serde_json::{Value, json};
 use support::simulator::{COMMAND_ROLE, Simulator};
 use support::{Entrant, Stage, fault, platform, refusal, run};
@@ -279,14 +281,14 @@ fn a_disruption_runs_and_reverts_with_the_command_role_only() {
         let job = stage.job(&teams[0], ID);
         ready(&stage, &job);
         // The answer to the first submission is lost; the command itself was accepted.
-        let simulator = std::rc::Rc::downgrade(&stage.simulator);
+        let simulator = Rc::downgrade(&stage.simulator);
         stage.simulator.on(move |call| {
             let first = simulator.upgrade().unwrap().commands.borrow().is_empty();
             let lost = first && call.operation == "SendCommand";
             async move { lost.then(|| Err(tenkacloud_core::error::Fault::internal("timeout"))) }
         });
         fire(&stage, &event, &teams[0], "request-0001").await?;
-        stage.host.disruption_tick().await?;
+        stage.disrupt().await?;
         assert!(stage.simulator.commands.borrow().is_empty());
         stage.simulator.heal();
         fire(&stage, &event, &teams[1], "request-0002")
@@ -294,8 +296,8 @@ fn a_disruption_runs_and_reverts_with_the_command_role_only() {
             .unwrap_err();
         ready(&stage, &stage.job(&teams[1], ID));
         fire(&stage, &event, &teams[1], "request-0003").await?;
-        stage.host.disruption_tick().await?;
-        stage.host.disruption_tick().await?;
+        stage.disrupt().await?;
+        stage.disrupt().await?;
         let sent = stage.simulator.commands.borrow().clone();
         assert_eq!(sent.len(), 1);
         assert_eq!(
@@ -309,7 +311,7 @@ fn a_disruption_runs_and_reverts_with_the_command_role_only() {
 
         stage.advance(10 * 60_000);
         for _ in 0..3 {
-            stage.host.disruption_tick().await?;
+            stage.disrupt().await?;
         }
         let commands = stage.simulator.commands.borrow().clone();
         let started = json!(["systemctl start nginx || true"]);
@@ -363,7 +365,7 @@ fn a_disruption_can_take_points_off_every_minute_for_a_while() {
         stage.simulator.take();
         fire_one(&stage, &event, alpha, ("fine", "request-0001")).await?;
         fire_one(&stage, &event, alpha, ("fine", "request-0002")).await?;
-        stage.host.disruption_tick().await?;
+        stage.disrupt().await?;
         assert!(stage.simulator.take().is_empty());
         let shown = audit(&stage, &event).await;
         let shown = &shown["items"][0]["executions"][0];
@@ -373,23 +375,51 @@ fn a_disruption_can_take_points_off_every_minute_for_a_while() {
         // A command that was never sent did nothing, so it costs nothing.
         stage.simulator.fail("AssumeRole");
         fire_one(&stage, &event, beta, ("costly-outage", "request-0003")).await?;
-        stage.host.disruption_tick().await?;
+        stage.disrupt().await?;
         stage.simulator.heal();
         assert_eq!(minute().await?, [70.0, 100.0]);
 
         // One with a command costs its own points besides.
         fire_one(&stage, &event, alpha, ("costly-outage", "request-0004")).await?;
-        stage.host.disruption_tick().await?;
+        stage.disrupt().await?;
         assert_eq!(stage.simulator.commands.borrow().len(), 1);
         assert_eq!(minute().await?, [63.0, 100.0]);
         // The first penalty has ended, and then the other one.
         assert_eq!(minute().await?, [93.0, 100.0]);
         assert_eq!(minute().await?, [100.0, 100.0]);
 
+        // One that is still being sent costs nothing yet, and nothing at all once it is refused.
+        stage.simulator.take();
+        let release = Rc::new(tokio::sync::Notify::new());
+        let held = Rc::clone(&release);
+        stage.simulator.on(move |call| {
+            let (send, held) = (call.operation == "SendCommand", Rc::clone(&held));
+            async move {
+                if !send {
+                    return None;
+                }
+                held.notified().await;
+                let refused = json!({ "__type": "AccessDeniedException", "message": "No." });
+                Some(Ok(Response::new(400, refused.to_string())))
+            }
+        });
+        fire_one(&stage, &event, beta, ("costly-outage", "request-0005")).await?;
+        stage.host.disruption_tick()?;
+        while stage.simulator.made("SendCommand").is_empty() {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(minute().await?, [100.0, 100.0]);
+        release.notify_waiters();
+        stage.host.drain().await?;
+        stage.simulator.heal();
+        let refused = &audit(&stage, &event).await["items"][0]["executions"][0];
+        assert_eq!(refused["status"], "failed");
+        assert_eq!(refused["reason"], "SSM refused the command: No.");
+
         // Its own condition fires it for everybody.
         let due = stage.job(beta, ID).deployed_at.unwrap() + 90 * 60_000;
         stage.advance(due - stage.platform.now.get());
-        stage.host.disruption_tick().await?;
+        stage.disrupt().await?;
         assert_eq!(minute().await?, [70.0, 70.0]);
         // Its service answered all the time, which is what the history tells.
         let entry = &stage.team(beta).score_events[0];

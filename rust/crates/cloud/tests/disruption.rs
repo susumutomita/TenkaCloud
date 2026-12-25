@@ -3,10 +3,13 @@
 
 mod support;
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use serde_json::{Value, json};
 use support::simulator::{COMPETITOR, Call, REGION, Stack, failure};
 use support::{Entrant, Stage, refusal, run};
-use tenkacloud_core::error::Result;
+use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::model::JobStatus;
 
 const BATTLE: &str = "hello-world-battle";
@@ -40,7 +43,7 @@ impl Drill {
     }
     async fn ticks(&self, count: usize) -> Result<()> {
         for _ in 0..count {
-            self.stage.host.disruption_tick().await?;
+            self.stage.disrupt().await?;
         }
         Ok(())
     }
@@ -281,6 +284,213 @@ fn a_function_that_may_run_long_or_refuses_is_not_a_disruption() {
         drill.fire("errors", "request-0002").await?;
         assert_eq!(drill.state("request-0002").await.0, "failed");
         assert!(drill.stage.simulator.invocations.borrow().is_empty());
+        Ok(())
+    });
+}
+
+#[test]
+fn a_revert_that_was_not_taken_is_sent_until_it_is() {
+    run(async {
+        let drill = Drill::open().await?;
+        let simulator = &drill.stage.simulator;
+        for (disruption, request) in [
+            ("errors", "request-0001"),
+            ("shrink", "request-0002"),
+            ("frontend-down", "request-0003"),
+        ] {
+            drill.fire(disruption, request).await?;
+            drill.ticks(2).await?;
+            // The role allows nothing for a while, so nothing is sent.
+            simulator.on(|call| {
+                let refused = call.operation == "AssumeRole";
+                async move { refused.then(|| Ok(failure(403, "AccessDenied", "No."))) }
+            });
+            drill.stage.advance(10 * 60_000);
+            drill.ticks(1).await?;
+            let (status, reason) = drill.state(request).await;
+            assert_eq!(status, "recovery_required", "{disruption}");
+            assert!(reason.contains("does not permit"), "{reason}");
+            simulator.heal();
+            drill.ticks(1).await?;
+            assert_eq!(drill.state(request).await.0, "recovery_required");
+            drill.stage.advance(60_000);
+            drill.ticks(2).await?;
+            assert_eq!(drill.state(request).await.0, REVERTED, "{disruption}");
+        }
+        assert_eq!(drill.red().parameters["NamePrefix"], "large");
+        assert_eq!(simulator.invocations.borrow().len(), 2);
+        assert_eq!(simulator.commands.borrow().len(), 2);
+        Ok(())
+    });
+}
+
+#[test]
+fn a_submission_that_never_arrived_is_not_waited_for_forever() {
+    run(async {
+        let drill = Drill::open().await?;
+        let simulator = &drill.stage.simulator;
+        for (disruption, operation, requests) in [
+            ("errors", "POST function", ["request-0001", "request-0002"]),
+            ("shrink", "UpdateStack", ["request-0003", "request-0004"]),
+            (
+                "frontend-down",
+                "SendCommand",
+                ["request-0005", "request-0006"],
+            ),
+        ] {
+            // First what takes it back does not arrive, then the disruption itself does not.
+            drill.fire(disruption, requests[0]).await?;
+            drill.ticks(2).await?;
+            simulator.fail(operation);
+            drill.stage.advance(10 * 60_000);
+            drill.ticks(1).await?;
+            simulator.heal();
+            drill.ticks(1).await?;
+            assert_eq!(drill.state(requests[0]).await.0, "recovery_required");
+            drill.stage.advance(121_000);
+            drill.ticks(3).await?;
+            assert_eq!(drill.state(requests[0]).await.0, REVERTED, "{disruption}");
+
+            simulator.fail(operation);
+            drill.fire(disruption, requests[1]).await?;
+            simulator.heal();
+            drill.ticks(1).await?;
+            assert_eq!(drill.state(requests[1]).await.0, "inject_unknown");
+            drill.stage.advance(121_000);
+            drill.ticks(3).await?;
+            assert_eq!(drill.state(requests[1]).await.0, REVERTED, "{disruption}");
+        }
+        Ok(())
+    });
+}
+
+#[test]
+fn a_refusal_after_a_lost_answer_proves_nothing() {
+    run(async {
+        let drill = Drill::open().await?;
+        let simulator = Rc::downgrade(&drill.stage.simulator);
+        let (own, first) = (drill.red().id, Cell::new(true));
+        drill.stage.simulator.on(move |call| {
+            let update = call.operation == "UpdateStack";
+            let lost = update && first.replace(first.get() && !update);
+            if lost {
+                let token = call.field("ClientRequestToken").to_owned();
+                simulator.upgrade().unwrap().edit(|stack| {
+                    if stack.id == own {
+                        stack
+                            .updates
+                            .push((token.clone(), "UPDATE_COMPLETE".to_owned()));
+                        stack.parameters.insert("NamePrefix".into(), "small".into());
+                    }
+                });
+            }
+            async move {
+                match (update, lost) {
+                    (_, true) => Some(Err(Fault::internal("timeout"))),
+                    (true, _) => Some(Ok(failure(400, "Throttling", "Rate exceeded"))),
+                    _ => None,
+                }
+            }
+        });
+        drill.fire("shrink", "request-0001").await?;
+        drill.stage.simulator.heal();
+        assert_eq!(drill.red().parameters["NamePrefix"], "small");
+        drill.ticks(1).await?;
+        drill.stage.advance(61_000);
+        drill.ticks(3).await?;
+        assert_eq!(drill.state("request-0001").await.0, REVERTED);
+        assert_eq!(drill.red().parameters["NamePrefix"], "large");
+        Ok(())
+    });
+}
+
+#[test]
+fn what_was_done_to_a_replaced_environment_blocks_nothing() {
+    run(async {
+        let drill = Drill::open().await?;
+        drill.fire("errors", "request-0001").await?;
+        // A function has the same name in every stack of the environment.
+        let mut job = drill.stage.job(&drill.teams[0], BATTLE);
+        job.deployed_at = job.deployed_at.map(|at| at + 1);
+        drill.stage.store.put_job(&job)?;
+        drill.fire("errors", "request-0002").await?;
+        drill.ticks(1).await?;
+        drill.stage.advance(61_000);
+        drill.ticks(2).await?;
+        assert_eq!(drill.state("request-0002").await.0, REVERTED);
+        assert_eq!(drill.state("request-0001").await.0, "recovery_required");
+        // Nobody looks after the first one any more.
+        assert!(!drill.stage.host.waiting()?);
+        Ok(())
+    });
+}
+
+#[test]
+fn a_condition_whose_target_is_missing_stops_no_scoring() {
+    run(async {
+        let drill = Drill::open().await?;
+        drill.stage.advance(200 * 60_000);
+        drill.ticks(1).await?;
+        let path = format!("/events/{}/disruptions/audit", drill.event);
+        let audit = drill.stage.admin("GET", &path, Value::Null).await?.body;
+        let items = audit["items"].as_array().unwrap();
+        let aimless: Vec<_> = items
+            .iter()
+            .filter(|item| item["disruptionId"] == "aimless")
+            .collect();
+        assert_eq!(aimless.len(), 2);
+        for item in aimless {
+            let [shown] = &item["executions"].as_array().unwrap()[..] else {
+                panic!("one failure for one team: {item}")
+            };
+            assert_eq!(shown["status"], "failed");
+            assert_eq!(item["targetTeamIds"], json!([shown["teamId"]]));
+            assert!(shown["reason"].as_str().unwrap().contains("NoSuchOutput"));
+        }
+        // It is told once.
+        drill.ticks(2).await?;
+        let again = drill.stage.admin("GET", &path, Value::Null).await?.body;
+        assert_eq!(again["items"].as_array().unwrap().len(), items.len());
+        Ok(())
+    });
+}
+
+#[test]
+fn a_team_whose_account_does_not_answer_holds_up_no_other() {
+    run(async {
+        let drill = Drill::open().await?;
+        let release = Rc::new(tokio::sync::Notify::new());
+        let (own, held) = (drill.red().name, Rc::clone(&release));
+        drill.stage.simulator.on(move |call| {
+            let slow = call.operation == "POST function" && call.field("function").contains(&own);
+            let held = Rc::clone(&held);
+            async move {
+                if slow {
+                    held.notified().await;
+                }
+                None
+            }
+        });
+        let host = &drill.stage.host;
+        let path = format!("/events/{}/disruptions/fire", drill.event);
+        let fire = async |team: usize, request: &str| {
+            let body = json!({
+                "disruptionId": "errors", "problemId": BATTLE, "scope": "team",
+                "targetTeamIds": [drill.teams[team].team_id], "requestId": request,
+            });
+            drill.stage.admin("POST", &path, body).await?;
+            host.disruption_tick()?;
+            for _ in 0..200 {
+                tokio::task::yield_now().await;
+            }
+            Ok::<_, Fault>(drill.state(request).await.0)
+        };
+        assert_eq!(fire(0, "request-0001").await?, "injecting");
+        assert_eq!(fire(1, "request-0002").await?, "inject_pending");
+        assert!(host.attending());
+        release.notify_waiters();
+        host.drain().await?;
+        assert_eq!(drill.state("request-0001").await.0, "inject_pending");
         Ok(())
     });
 }

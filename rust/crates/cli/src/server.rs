@@ -366,7 +366,7 @@ impl LocalHost {
         running.tickers.push(Ticker::start(Duration::from_secs(1), false, move || {
             let host = Rc::clone(&host);
             async move {
-                if host.disruption_tick().await.is_err() {
+                if host.disruption_tick().is_err() {
                     say(
                         "Disruption processing failed; inspect durable execution history before retrying.",
                     );

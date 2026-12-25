@@ -346,9 +346,7 @@ fn substitute(value: &Value, parameters: &Map<String, Value>) -> Result<Value> {
                 };
                 let key = key.as_str();
                 let Some(parameter) = parameters.get(key) else {
-                    fail!(
-                        "disruption action placeholder {{{{{key}}}}} has no value in the fired parameters"
-                    );
+                    bail!(422, "invalid_parameters" => "disruption action placeholder {{{{{key}}}}} has no value in the fired parameters");
                 };
                 result.push_str(&text[from..whole.start()]);
                 result.push_str(&crate::js::to_text(parameter));
@@ -394,7 +392,7 @@ fn dispatches(
         } else {
             "targetRef"
         };
-        fail!("disruption action {label}=\"{reference}\" not found in team stackOutputs");
+        bail!(422, "invalid_target" => "disruption action {label}=\"{reference}\" not found in team stackOutputs");
     };
     let named = |name: &Option<String>| name.clone().filter(|name| !name.is_empty());
     let params = |template: &Option<Map<String, Value>>| match template {

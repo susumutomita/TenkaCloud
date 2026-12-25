@@ -28,6 +28,8 @@ const OPERATION: Duration = Duration::from_secs(10 * 60);
 const QUERY: Duration = Duration::from_secs(60);
 const TAIL: usize = 16 * 1024;
 const MAX_OUTPUT: u64 = 1024 * 1024;
+/// How the organizer chooses between the two ways to run Compose.
+const CLI_CHOICE: &str = "TENKACLOUD_COMPOSE_CLI";
 
 pub(crate) const DAEMON_UNAVAILABLE: &str = "Docker daemon is unavailable. Start Docker Desktop or Docker Engine, then retry the deployment from the host console.";
 
@@ -41,6 +43,41 @@ static NO_DAEMON: LazyLock<Regex> = LazyLock::new(|| {
 });
 static NO_ADDRESSES: LazyLock<Regex> =
     LazyLock::new(|| pattern("(?i)all predefined address pools have been fully subnetted"));
+
+/// Whether Docker's own commands need this variable of the host. A Compose file may expand every
+/// variable that Compose is given, so it is given no other one, and reads none of these either.
+pub(crate) fn inherited(name: &str) -> bool {
+    const NAMES: [&str; 25] = [
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "TMPDIR",
+        "XDG_CONFIG_HOME",
+        "XDG_RUNTIME_DIR",
+        // How a daemon on another machine and a registry's password are reached.
+        "SSH_AUTH_SOCK",
+        "SSH_AGENT_PID",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "GNUPGHOME",
+        "PASSWORD_STORE_DIR",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "no_proxy",
+        "COMPOSE_HTTP_TIMEOUT",
+        "COMPOSE_PARALLEL_LIMIT",
+        CLI_CHOICE,
+    ];
+    let own = |prefix: &&str| name.starts_with(prefix);
+    NAMES.contains(&name) || ["DOCKER_", "BUILDKIT_", "BUILDX_"].iter().any(own)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ComposeCli {
@@ -61,6 +98,8 @@ impl ComposeCli {
         if self == Self::Plugin {
             args.push("compose".into());
         }
+        // A `.env` beside the problem would replace the defaults that were reviewed.
+        args.extend(["--env-file".into(), "/dev/null".into()]);
         args.extend(["-f".into(), unit.compose_path.clone().into()]);
         args.extend(["-p".into(), (&unit.compose_project_name).into()]);
         if let Some(directory) = directory {
@@ -122,7 +161,8 @@ impl DockerCli {
         Self::with_environment(env::vars_os().collect())
     }
 
-    pub(crate) fn with_environment(environment: BTreeMap<OsString, OsString>) -> Self {
+    pub(crate) fn with_environment(mut environment: BTreeMap<OsString, OsString>) -> Self {
+        environment.retain(|name, _| name.to_str().is_some_and(inherited));
         Self { environment }
     }
 
@@ -178,7 +218,7 @@ impl DockerCli {
     }
 
     fn requested(&self) -> Result<Option<ComposeCli>> {
-        let requested = self.variable("TENKACLOUD_COMPOSE_CLI");
+        let requested = self.variable(CLI_CHOICE);
         let requested = requested.map(OsStr::to_string_lossy).unwrap_or_default();
         match requested.split_whitespace().collect::<Vec<_>>()[..] {
             [] => Ok(None),
@@ -421,7 +461,7 @@ mod tests {
                 .await
                 .unwrap();
             let expected = format!(
-                "docker compose -f /run/tch-1.compose.yml -p tch-1 --project-directory /problem/local {operation} [s3cret]"
+                "docker compose --env-file /dev/null -f /run/tch-1.compose.yml -p tch-1 --project-directory /problem/local {operation} [s3cret]"
             );
             assert_eq!(docker.calls().last().unwrap(), &expected);
         }
@@ -432,6 +472,19 @@ mod tests {
                 .await
                 .is_ok_and(|running| !running)
         );
+    }
+
+    #[tokio::test]
+    async fn compose_is_given_no_other_variable_of_this_host() {
+        let docker = FakeDocker::new(
+            "test -z \"$AWS_SECRET_ACCESS_KEY$PROBLEM_ROOT\" && test -n \"$HTTPS_PROXY\"",
+        );
+        docker.set("AWS_SECRET_ACCESS_KEY", "synthetic");
+        docker.set("PROBLEM_ROOT", "/");
+        docker.set("HTTPS_PROXY", "http://127.0.0.1:1");
+        let (unit, none) = (unit(false), Variables::new());
+        let cli = docker.cli();
+        cli.run(&unit, ComposeAction::Up, &none).await.unwrap();
     }
 
     #[tokio::test]
@@ -504,7 +557,7 @@ mod tests {
                 .calls()
                 .last()
                 .unwrap()
-                .starts_with("docker-compose -f /run/")
+                .starts_with("docker-compose --env-file /dev/null -f /run/")
         );
         docker.cli().is_running(&unit(false)).await.unwrap();
         let query = docker.calls().last().unwrap().clone();

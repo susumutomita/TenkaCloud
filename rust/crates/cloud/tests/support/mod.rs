@@ -144,6 +144,11 @@ static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
     };
     disruptions.push(breaker("errors", false));
     disruptions.push(breaker("crash", true));
+    // Its condition is met late, and no stack has what it is aimed at.
+    let mut aimless = breaker("aimless", false);
+    aimless["action"]["functionRef"] = json!("NoSuchOutput");
+    aimless["triggers"] = json!([{ "kind": "after-deploy", "afterMinutes": 200 }]);
+    disruptions.push(aimless);
     fs::write(&battle, declared.to_string()).unwrap();
     // One whose stack counts the attacks it saw by itself.
     let directory = root.join("battles/intrusion-watch");
@@ -569,6 +574,15 @@ impl Stage {
         self.begin(&event).await?;
         self.simulator.take();
         Ok((event, teams))
+    }
+
+    /// Two looks at the disruptions, as the host takes them, and what they begin.
+    pub async fn disrupt(&self) -> Result<()> {
+        for _ in 0..2 {
+            self.host.disruption_tick()?;
+            self.host.drain().await?;
+        }
+        Ok(())
     }
 
     pub fn jobs(&self, event: &str) -> Vec<Job> {

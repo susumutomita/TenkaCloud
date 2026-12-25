@@ -23,6 +23,7 @@ struct Attended {
 impl Drop for Attended {
     fn drop(&mut self) {
         self.host.attended.borrow_mut().remove(&self.key);
+        self.host.idle.notify_waiters();
     }
 }
 
@@ -109,11 +110,16 @@ impl HostingDomain {
         if let Some(practice) = self.settings.practice {
             self.keep_seats(practice, &mut next)?;
         }
-        if self.disruptions_due(&mut next)? || triggers {
-            self.attend("disruptions".to_owned(), |host| async move {
-                host.disruption_tick().await
-            });
+        let served = if triggers {
+            self.disruption_tick()
+        } else {
+            self.serve_disruptions()
+        };
+        if let Err(error) = served {
+            self.platform
+                .log(&format!("Work on disruptions failed: {error}"));
         }
+        self.disruptions_due(&mut next)?;
         Ok(next.0)
     }
 

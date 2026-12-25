@@ -113,17 +113,16 @@ pub struct HostingDomain {
     pub(crate) terminals: HostTerminals,
     /// Battle state by event; see [`crate::coordination`].
     pub(crate) matches: RefCell<HashMap<String, MatchRow>>,
-    pub(crate) disruption_work: tokio::sync::Mutex<()>,
     pub(crate) network_requests: RefCell<HashMap<String, NetworkRequest>>,
     pub(crate) retentions: Rc<Retentions>,
     pub(crate) busy_events: RefCell<HashMap<String, EventWork>>,
     /// jobId → eventId of single-environment operations still running.
     pub(crate) busy_jobs: RefCell<HashMap<String, String>>,
-    /// What [`HostingDomain::reconcile`] began in this process.
+    /// What [`HostingDomain::attend`] began in this process.
     pub(crate) attended: RefCell<HashSet<String>>,
     queue: SerialQueue,
     tasks: Cell<usize>,
-    idle: tokio::sync::Notify,
+    pub(crate) idle: tokio::sync::Notify,
     this: Weak<Self>,
 }
 
@@ -192,7 +191,6 @@ impl HostingDomain {
             public_web: RefCell::default(),
             terminals: HostTerminals::default(),
             matches: RefCell::default(),
-            disruption_work: tokio::sync::Mutex::default(),
             network_requests: RefCell::default(),
             retentions,
             busy_events: RefCell::default(),
@@ -275,12 +273,11 @@ impl HostingDomain {
     pub async fn drain(&self) -> Result<()> {
         loop {
             let idle = self.idle.notified();
-            if self.tasks.get() == 0 {
+            if self.tasks.get() == 0 && !self.attending() {
                 break;
             }
             idle.await;
         }
-        self.drain_disruptions().await;
         self.engine.drain_network_checks().await
     }
 

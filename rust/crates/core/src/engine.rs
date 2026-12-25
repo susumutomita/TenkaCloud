@@ -266,8 +266,15 @@ pub enum Observation {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Discovery {
-    Found { operation_id: String },
-    Unknown { reason: String },
+    Found {
+        operation_id: String,
+    },
+    /// Nothing of it is under way any more: it was never carried out, or nobody saw it end. What
+    /// takes it back can be sent, and also sent again.
+    Settled,
+    Unknown {
+        reason: String,
+    },
 }
 
 /// Problems that are applications of this machine and run with their own start command.
