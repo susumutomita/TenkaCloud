@@ -130,6 +130,7 @@ fn succeed(job: &mut Job, status: JobStatus) {
     job.status = status;
     job.error = None;
     job.diagnostic = None;
+    job.removing_since = None;
 }
 
 /// Ports and gateway slots.
@@ -536,11 +537,21 @@ impl HostingDomain {
     /// Removes the job's runtime, if it owns one, and then its ownership record.
     async fn discard_runtime(&self, job: &mut Job) -> Result<()> {
         if job.unit.is_some() {
-            self.engine.stop(job).await?;
+            self.remove_runtime(job).await?;
             job.unit = None;
+            job.removing_since = None;
             self.store.put_job(job)?;
         }
         Ok(())
+    }
+
+    /// However many processes take part, one after the other, their time counts together.
+    async fn remove_runtime(&self, job: &mut Job) -> Result<()> {
+        if job.removing_since.is_none() {
+            job.removing_since = Some(self.now());
+            self.store.put_job(job)?;
+        }
+        self.engine.stop(job).await
     }
 
     /// Starts the job's runtime, storing its descriptor before the runtime can exist.
@@ -586,6 +597,7 @@ impl HostingDomain {
         operation: FailedOperation,
     ) -> Result<()> {
         job.diagnostic = None;
+        job.removing_since = None;
         let retained = self.store.job(&job.job_id)?;
         job.unit = retained.unit;
         if job.network_isolation_version == Some(1)
@@ -863,6 +875,7 @@ impl HostingDomain {
             diagnostic: None,
             deployed_at: None,
             operation: None,
+            removing_since: None,
             resume_after_local_down: false,
             extra: Map::new(),
         })
@@ -1005,7 +1018,7 @@ impl HostingDomain {
     async fn remove_environment(&self, job: &mut Job) -> Result<()> {
         self.close_surface(&job.job_id).await?;
         if job.unit.is_some() {
-            self.engine.stop(job).await?;
+            self.remove_runtime(job).await?;
         }
         job.unit = None;
         succeed(job, JobStatus::Deleted);
@@ -1251,14 +1264,14 @@ impl HostingDomain {
         let before = self.retention(&job.job_id);
         let removing = job.status == JobStatus::Deleting && job.operation.is_none();
         let recovered = if removing {
-            self.engine.stop(&job).await
+            self.remove_runtime(&mut job).await
         } else {
             self.engine.recover(&job).await
         };
         match recovered {
             Ok(()) if removing => {
-                job.status = JobStatus::Deleted;
                 job.unit = None;
+                succeed(&mut job, JobStatus::Deleted);
             }
             Ok(()) => {
                 self.keep_retained_unit(&mut job)?;

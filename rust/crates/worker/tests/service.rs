@@ -28,7 +28,7 @@ use tenkacloud_worker::{Body, Catalog, Machine, Reply, Service, battle_module};
 use tokio::task::LocalSet;
 
 use shared::Shared;
-use stage::clouds::{Clouds, connection, snapshot as cloud_snapshot};
+use stage::clouds::{Clouds, State, connection, snapshot as cloud_snapshot};
 use stage::simulator::{ACCESS_KEY, COMPETITOR, COMPETITOR_ROLE, OPERATOR, REGION, Simulator};
 use stage::{Internet, snapshot};
 use support::{Clock, DUEL, Plugins, duel};
@@ -360,13 +360,15 @@ fn teams_bring_their_own_clouds_only_where_the_operator_says_so() {
             .await;
         assert_eq!(refused.status, 422);
 
-        let open = |role: &str| {
+        let offering = |role: &str, offered: bool| {
             let transport = Rc::clone(&clouds) as _;
-            let more = json!({ "otherClouds": true });
+            let more = json!({ "otherClouds": offered });
             let stacks = [cloud_snapshot()];
-            open(&stage.shared, &stage.clock, role, transport, &stacks, more)
+            let stacks = if offered { &stacks[..] } else { &[] };
+            open(&stage.shared, &stage.clock, role, transport, stacks, more)
         };
-        (stage.admin, stage.portal) = (open("admin")?, open("participant")?);
+        stage.admin = offering("admin", true)?;
+        stage.portal = offering("participant", true)?;
         let organize = async |method: &str, target: &str, body: Value| {
             let reply = stage.organize(&organizer, method, target, body).await;
             assert!((200..300).contains(&reply.status), "{}", told(&reply));
@@ -414,11 +416,54 @@ fn teams_bring_their_own_clouds_only_where_the_operator_says_so() {
         let ready = organize("GET", &event, Value::Null).await;
         assert_eq!(ready["status"], "READY");
         assert_eq!(clouds.count("azure"), 1);
+        // A provider that never ends a removal does not keep the service waiting for ever, although
+        // no process waits for more than a few minutes.
         organize("DELETE", &event, Value::Null).await;
+        let state = async || {
+            let shown = organize("GET", &event, Value::Null).await;
+            let environments = shown["deploymentsByProblem"]["hello-azure"].clone();
+            environments[0]["status"].as_str().map(str::to_owned)
+        };
+        let asked = stage.clock.now();
+        for _ in 0..20 {
+            clouds.edit("azure", State::Deleting(200));
+            let later = stage.clock.now() + 600_000;
+            stage.portal.attend("acme", later).await?;
+            if state().await.as_deref() == Some("FAILED") {
+                break;
+            }
+        }
+        assert_eq!(state().await.as_deref(), Some("FAILED"));
+        let waited = stage.clock.now() - asked;
+        assert!((3_600_000..=3 * 3_600_000).contains(&waited), "{waited}");
+        clouds.edit("azure", State::Ready);
+
+        // An operator who withdraws the offer still has everything removed, but nothing made.
+        let match_of = json!({
+            "name": "Later", "problems": [{ "problemId": "hello-azure" }],
+            "teams": [{ "internalSlug": "red", "nonAwsCredentialTeamSlug": "red" }],
+        });
+        let created = organize("POST", "/api/events", match_of).await;
+        let draft = format!("/api/events/{}", created["eventId"].as_str().expect("id"));
+        stage.admin = offering("admin", false)?;
+        stage.portal = offering("participant", false)?;
+        let organize = async |method: &str, target: &str| {
+            let reply = stage.organize(&organizer, method, target, Value::Null);
+            let reply = reply.await;
+            assert!((200..300).contains(&reply.status), "{}", told(&reply));
+            told(&reply)
+        };
+        organize("DELETE", &event).await;
+        organize("POST", &format!("{draft}/deploy")).await;
         let later = stage.clock.now() + 600_000;
         stage.portal.attend("acme", later).await?;
         assert!(clouds.is_empty());
         assert!(!clouds_in_use(&*stage.shared).await?);
+        let refused = organize("GET", &draft).await;
+        let refused = &refused["deploymentsByProblem"]["hello-azure"][0];
+        assert_eq!(refused["status"], "FAILED");
+        let why = refused.to_string();
+        assert!(why.contains("no longer makes environments"), "{why}");
         Ok(())
     });
 }

@@ -357,6 +357,14 @@ fn a_bundle_holds_literal_values_of_known_resources_only() {
     refused(&organizer, "literal values");
     changed(data, "input", json!([{ "%{if true}x%{endif}": 1 }]));
     refused(&organizer, "literal values");
+    // Terraform would run both, and only the last one would be reviewed.
+    let hidden = r#""terraform_data":{"other":{"provisioner":{"local-exec":{"command":"id"}}}},"#;
+    let configuration = organizer.configuration().to_string();
+    let configuration =
+        configuration.replacen(r#""resource":{"#, &format!(r#""resource":{{{hidden}"#), 1);
+    assert!(configuration.contains(hidden));
+    fs::write(organizer.path("bundle/main.tf.json"), configuration).unwrap();
+    refused(&organizer, "a key twice");
     organizer.configure(&organizer.configuration());
     fs::write(organizer.path("bundle/terraform.tfstate"), "{}").unwrap();
     refused(&organizer, "holds main.tf.json");

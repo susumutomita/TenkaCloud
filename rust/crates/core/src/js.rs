@@ -115,6 +115,37 @@ pub fn truncate(value: &str, max: usize) -> String {
     value[..end].to_owned()
 }
 
+/// JSON in which U+FFFD takes the place of every half of a character: `JSON.stringify` escapes what
+/// `slice` cut in two, and nothing else reads it. `None` for a text without one.
+pub fn whole_characters(json: &str) -> Option<String> {
+    let unit = |at: usize| {
+        let digits = json.get(at..at + 6)?.strip_prefix("\\u")?;
+        u16::from_str_radix(digits, 16).ok()
+    };
+    let (mut whole, mut copied, mut at) = (String::new(), 0, 0);
+    while let Some(found) = json.get(at..).and_then(|rest| rest.find('\\')) {
+        at += found;
+        let pair = match unit(at) {
+            Some(0xd800..=0xdbff) => matches!(unit(at + 6), Some(0xdc00..=0xdfff)),
+            Some(0xdc00..=0xdfff) => false,
+            // Any other escape takes at least the next byte with it, which is ASCII.
+            _ => {
+                at += 2;
+                continue;
+            }
+        };
+        if pair {
+            at += 12;
+            continue;
+        }
+        whole.push_str(&json[copied..at]);
+        whole.push_str("\\ufffd");
+        at += 6;
+        copied = at;
+    }
+    (copied > 0).then(|| whole + &json[copied..])
+}
+
 /// `String.prototype.trim`, whose white space includes U+FEFF.
 pub fn trim(value: &str) -> &str {
     value.trim_matches(|character: char| {
@@ -373,6 +404,26 @@ mod tests {
         assert_eq!(parse_date("2025-13-01T00:00:00Z"), None);
         assert_eq!(parse_date("2025-12-24T25:00:00Z"), None);
         assert_eq!(parse_date("not a date"), None);
+    }
+
+    #[test]
+    fn half_a_character_becomes_a_replacement() {
+        let whole = |json: &str| whole_characters(json).unwrap_or_else(|| json.to_owned());
+        for (json, expected) in [
+            (r#""cut \ud83d""#, "cut \u{fffd}"),
+            (
+                r#""\uDE00\ud83d\ud83d\ude00!""#,
+                "\u{fffd}\u{fffd}\u{1f600}!",
+            ),
+            (r#""\\ud83d \u3042 \"\n""#, "\\ud83d あ \"\n"),
+        ] {
+            let read: Option<String> = serde_json::from_str(&whole(json)).ok();
+            assert_eq!(read.as_deref(), Some(expected), "{json}");
+        }
+        assert_eq!(whole_characters(r#"{"a":"\ud83d\ude00"}"#), None);
+        for broken in [r"\", r"\ud8", "\\あ", r"\ud83d"] {
+            assert!(serde_json::from_str::<String>(&whole(broken)).is_err());
+        }
     }
 
     #[test]

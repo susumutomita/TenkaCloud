@@ -169,15 +169,15 @@ impl StackClient {
     }
 
     /// The stack once it takes another request: AWS deletes none that it is still updating.
-    async fn updated(&self) -> Result<Option<Stack>> {
+    /// `since` is when that was first waited for.
+    async fn updated(&self, since: i64) -> Result<Option<Stack>> {
         let platform = self.client.platform();
-        let started = platform.now();
         loop {
             let stack = self.describe().await?;
             let Some(busy) = stack.as_ref().filter(|stack| updating(stack)) else {
                 return Ok(stack);
             };
-            if platform.now() >= started + TIMEOUT_MS {
+            if platform.now() >= since + TIMEOUT_MS {
                 fail!("Stack {} is still {}.", busy.name, busy.status);
             }
             platform.sleep(POLL_MS).await;
@@ -533,7 +533,9 @@ impl RuntimeEngine for CloudFormationEngine {
     async fn stop(&self, job: &Job) -> Result<()> {
         let (connection, _) = self.routes.of_job(job)?;
         let mut stack = self.client(&connection, job, StackUnit::of(job)?)?;
-        let Some(found) = stack.updated().await? else {
+        let begun = job.removing_since;
+        let begun = begun.unwrap_or_else(|| stack.client.platform().now());
+        let Some(found) = stack.updated(begun).await? else {
             return Ok(());
         };
         // The description was awaited; the seal is a new operator request.

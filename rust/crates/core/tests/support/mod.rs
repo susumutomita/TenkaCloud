@@ -9,6 +9,8 @@ use async_trait::async_trait;
 use futures_util::future::LocalBoxFuture;
 use serde_json::{Map, Value, json};
 use tenkacloud_core::api::{ApiRequest, ApiResponse, Query};
+use tenkacloud_core::battle::HostPlugin;
+use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts, PluginLoader};
 use tenkacloud_core::db::SqlDatabase;
 use tenkacloud_core::domain::{HostSettings, HostingDomain, SurfaceGateway};
 use tenkacloud_core::engine::{
@@ -17,7 +19,7 @@ use tenkacloud_core::engine::{
 };
 use tenkacloud_core::error::{Fault, Result, WorkbenchFailure, refuse};
 use tenkacloud_core::model::{
-    Context, EngineResult, Job, Problem, RuntimePorts, ScoreEvent, Team, Verdict,
+    Context, EngineResult, Job, Problem, Runtime, RuntimePorts, ScoreEvent, Team, Verdict,
 };
 use tenkacloud_core::pinned::Definition;
 use tenkacloud_core::platform::Platform;
@@ -316,6 +318,14 @@ impl SurfaceGateway for Links {
     }
 }
 
+struct OnePlugin(Rc<dyn HostPlugin>);
+
+impl PluginLoader for OnePlugin {
+    fn load(&self, _definition: &Definition) -> Result<Rc<dyn HostPlugin>> {
+        Ok(Rc::clone(&self.0))
+    }
+}
+
 pub struct Host {
     pub host: Rc<HostingDomain>,
     pub store: Rc<HostStore>,
@@ -399,6 +409,35 @@ impl Host {
             links,
             organizer,
         })
+    }
+
+    /// A process that offers the Battle `id` of `plugin` and the container exercise `alpha`.
+    pub async fn with_battle(
+        id: &str,
+        plugin: Rc<dyn HostPlugin>,
+        database: &Rc<LocalDatabase>,
+        platform: &Rc<TestPlatform>,
+    ) -> Result<Self> {
+        let definition = json!({ "kind": "coordination", "metadata": {} }).to_string();
+        let battle = json!({ "problemId": id, "name": "Duel", "definition": definition });
+        let battle = Problem {
+            runtime: Some(Runtime::Coordination),
+            ..serde_json::from_value(battle)?
+        };
+        let docker = FakeEngine::with(&["alpha"]);
+        let engine = CompetitionEngine::new(CompetitionParts {
+            docker: Rc::clone(&docker) as _,
+            offers_docker: true,
+            cloud: None,
+            clouds: None,
+            applications: None,
+            battles: vec![battle],
+            plugins: Rc::new(OnePlugin(plugin)),
+            submissions: Vec::new(),
+            warnings: Vec::new(),
+        })?;
+        let database = Rc::clone(database) as Rc<dyn SqlDatabase>;
+        Self::serve(Rc::new(engine), docker, database, Rc::clone(platform)).await
     }
 
     /// The same database served by a new process.

@@ -402,6 +402,7 @@ impl Stage {
                 stacks: Some(Rc::clone(&engine) as Rc<dyn RuntimeEngine>),
                 operator: Some(operator.clone()),
                 organization: "acme".to_owned(),
+                offered: true,
             };
             let everything = Features {
                 amazon: true,

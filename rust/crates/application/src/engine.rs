@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Output, Stdio};
 use std::rc::Rc;
 
 use async_trait::async_trait;
@@ -71,6 +71,9 @@ struct Unit {
     /// Distinguishes this application's environments that run at the same time.
     slot: usize,
     environment: IndexMap<String, String>,
+    /// Whether a container engine answered before the application started, which can have used it.
+    #[serde(default)]
+    containers: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -87,10 +90,10 @@ impl Unit {
         }
     }
 
-    async fn remove_containers(&self) -> Result<()> {
+    async fn remove_containers(&self) -> Result<bool> {
         match self.environment.get("COMPOSE_PROJECT_NAME") {
-            Some(project) => remove_containers(project).await,
-            None => Ok(()),
+            Some(project) => remove_containers("docker", project, self.containers).await,
+            None => Ok(false),
         }
     }
 }
@@ -132,19 +135,34 @@ async fn free_port() -> Result<u16> {
 }
 
 /// Removes the containers, networks and volumes of one Compose project. The project name is this
-/// host's own, so containers that the organizer started by hand are never touched.
-async fn remove_containers(project: &str) -> Result<()> {
+/// host's own, so containers that the organizer started by hand are never touched. Says whether a
+/// container engine answered: one that is `expected` to has to, or nobody knows what is left.
+async fn remove_containers(docker: &str, project: &str, expected: bool) -> Result<bool> {
     let docker = async |arguments: &[&str]| {
-        let mut command = Command::new("docker");
+        let mut command = Command::new(docker);
         command.args(arguments).stdin(Stdio::null()).output().await
     };
     let label = format!("label=com.docker.compose.project={project}");
+    let reason = |refused: &Output| String::from_utf8_lossy(&refused.stderr).trim().to_owned();
     let listed = docker(&["ps", "--all", "--quiet", "--filter", &label]).await;
-    // Without a container engine there is no container to remove.
-    let present = listed
-        .is_ok_and(|listed| listed.status.success() && !listed.stdout.trim_ascii().is_empty());
-    if !present {
-        return Ok(());
+    let unknown = match listed {
+        Ok(listed) if listed.status.success() => {
+            if listed.stdout.trim_ascii().is_empty() {
+                return Ok(true);
+            }
+            None
+        }
+        Ok(refused) => Some(reason(&refused)),
+        Err(error) => Some(error.to_string()),
+    };
+    if let Some(unknown) = unknown {
+        if expected {
+            fail!(
+                "Docker does not say whether containers of {project} are left. Start it and try again: {}",
+                js::truncate(&unknown, 500)
+            );
+        }
+        return Ok(false);
     }
     let down = [
         "compose",
@@ -155,8 +173,8 @@ async fn remove_containers(project: &str) -> Result<()> {
         "--remove-orphans",
     ];
     let reason = match docker(&down).await {
-        Ok(removed) if removed.status.success() => return Ok(()),
-        Ok(removed) => String::from_utf8_lossy(&removed.stderr).trim().to_owned(),
+        Ok(removed) if removed.status.success() => return Ok(true),
+        Ok(refused) => reason(&refused),
         Err(error) => error.to_string(),
     };
     fail!(
@@ -285,12 +303,13 @@ impl Inner {
         retain: &mut dyn FnMut(Option<String>) -> Result<()>,
     ) -> Result<()> {
         let process = self.process(job)?;
-        let unit = Unit {
+        let mut unit = Unit {
             kind: Kind::Application,
             slot,
             environment: self.environment(job, &settings, slot).await?,
+            containers: false,
         };
-        unit.remove_containers().await?;
+        unit.containers = unit.remove_containers().await?;
         retain(Some(serde_json::to_string(&unit)?))?;
         // A manifest that is written in the same second as this start belongs to it.
         let since = self.platform.now() - 1_000;
@@ -587,5 +606,46 @@ impl Uncontained for ApplicationEngine {
             time_limit: TIME_LIMIT,
         };
         judge(rule, answer, &context).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::*;
+
+    /// A container engine that lists `containers` and fails as told.
+    async fn asked(listing: &str, removal: &str, expected: bool) -> Result<bool> {
+        let directory = tempfile::tempdir().expect("directory");
+        let docker = directory.path().join("docker");
+        let script = format!("#!/bin/sh\ncase $1 in ps) {listing};; *) {removal};; esac\n");
+        fs::write(&docker, script).expect("script");
+        fs::set_permissions(&docker, fs::Permissions::from_mode(0o700)).expect("mode");
+        remove_containers(&docker.to_string_lossy(), "tenka-1", expected).await
+    }
+
+    #[tokio::test]
+    async fn containers_that_nobody_can_list_do_not_count_as_removed() {
+        const STOPPED: &str = "echo 'Cannot connect to the Docker daemon' >&2; exit 1";
+        // An application on a machine without Docker has none.
+        assert!(!asked(STOPPED, ":", false).await.expect("no engine"));
+        assert!(
+            !remove_containers("/nowhere/docker", "tenka-1", false)
+                .await
+                .expect("no command")
+        );
+        let unknown = asked(STOPPED, ":", true).await.unwrap_err().to_string();
+        assert!(unknown.contains("Cannot connect"), "{unknown}");
+        assert!(
+            remove_containers("/nowhere/docker", "tenka-1", true)
+                .await
+                .is_err()
+        );
+        for expected in [false, true] {
+            assert!(asked(":", "exit 1", expected).await.expect("none is left"));
+            assert!(asked("echo c1", ":", expected).await.expect("removed"));
+            assert!(asked("echo c1", "exit 1", expected).await.is_err());
+        }
     }
 }

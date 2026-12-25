@@ -96,22 +96,50 @@ impl Deployed {
     }
 }
 
-/// Tears down every event that was not there `before`.
+/// Tears down every event that was not there `before`, and waits until nothing of it is left.
 async fn clear(site: &Site, before: &[(String, String)]) -> Result<()> {
-    for (id, status) in site.events().await? {
-        if status == "TEARDOWN" || before.iter().any(|(known, _)| *known == id) {
+    let mut left = Vec::new();
+    for (id, _) in site.events().await? {
+        if before.iter().any(|(known, _)| *known == id) {
             continue;
         }
-        println!("the event {id} is torn down");
-        let path = format!("/api/events/{id}");
-        let began = Instant::now();
-        // It refuses while something else still happens to the event.
-        while let Err(refused) = site.organize("DELETE", &path, Value::Null).await {
-            if began.elapsed() > PATIENCE {
-                return Err(refused);
-            }
-            tokio::time::sleep(Duration::from_secs(5)).await;
+        if let Err(error) = remove(site, &id).await {
+            left.push(format!("event {id}: {error}"));
         }
     }
+    if !left.is_empty() {
+        fail!("{}", left.join(" "));
+    }
     Ok(())
+}
+
+async fn remove(site: &Site, id: &str) -> Result<()> {
+    let path = format!("/api/events/{id}");
+    let began = Instant::now();
+    loop {
+        let event = site.organize("GET", &path, Value::Null).await?;
+        let environments = event["deploymentsByProblem"].as_object();
+        let environments = environments
+            .into_iter()
+            .flat_map(|problems| problems.values());
+        let environments = environments.filter_map(Value::as_array).flatten();
+        let left = environments.filter_map(|environment| environment["status"].as_str());
+        let left: Vec<&str> = left.filter(|status| *status != "DELETED").collect();
+        let begun = event["status"] == "TEARDOWN";
+        if begun && left.is_empty() {
+            return Ok(());
+        }
+        // It refuses while something else still happens to the event, and what failed is tried
+        // again.
+        let mut refused = None;
+        if !begun || left.contains(&"FAILED") {
+            println!("the event {id} is torn down");
+            refused = site.organize("DELETE", &path, Value::Null).await.err();
+        }
+        if began.elapsed() > PATIENCE {
+            let why = refused.map_or_else(String::new, |refused| format!(" ({refused})"));
+            fail!("its environments are {left:?}{why}.");
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
 }

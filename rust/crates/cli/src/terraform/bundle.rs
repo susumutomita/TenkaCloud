@@ -1,9 +1,12 @@
 //! What an organizer reviews before Terraform runs it: one configuration of literal values, the
 //! lock file and, for a provider, its mirror.
 
+use std::collections::HashSet;
+use std::fmt::{self, Formatter};
 use std::fs;
 use std::path::Path;
 
+use serde::de::{Deserialize, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
 use tenkacloud_core::js::sha256_hex;
 
@@ -16,6 +19,55 @@ const MAX_FILES: usize = 1000;
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
 
 type Record = Map<String, Value>;
+
+/// JSON whose objects have every key once. Terraform makes something of each of them, but only the
+/// last one would be checked here.
+struct Distinct;
+
+impl<'de> Deserialize<'de> for Distinct {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Keys;
+        impl<'de> Visitor<'de> for Keys {
+            type Value = Distinct;
+            fn expecting(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+                formatter.write_str("JSON with distinct keys")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Distinct, A::Error> {
+                let mut keys = HashSet::new();
+                while let Some(key) = map.next_key::<String>()? {
+                    map.next_value::<Distinct>()?;
+                    if !keys.insert(key) {
+                        return Err(A::Error::custom("a repeated key"));
+                    }
+                }
+                Ok(Distinct)
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Distinct, A::Error> {
+                while items.next_element::<Distinct>()?.is_some() {}
+                Ok(Distinct)
+            }
+            fn visit_bool<E>(self, _: bool) -> Result<Distinct, E> {
+                Ok(Distinct)
+            }
+            fn visit_i64<E>(self, _: i64) -> Result<Distinct, E> {
+                Ok(Distinct)
+            }
+            fn visit_u64<E>(self, _: u64) -> Result<Distinct, E> {
+                Ok(Distinct)
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<Distinct, E> {
+                Ok(Distinct)
+            }
+            fn visit_str<E>(self, _: &str) -> Result<Distinct, E> {
+                Ok(Distinct)
+            }
+            fn visit_unit<E>(self) -> Result<Distinct, E> {
+                Ok(Distinct)
+            }
+        }
+        deserializer.deserialize_any(Keys)
+    }
+}
 
 pub(super) struct Bundle {
     /// By their paths below the bundle, in the order of the digest.
@@ -38,6 +90,9 @@ pub(super) fn read_bundle(directory: &Path) -> Outcome<Bundle> {
     let (Some(configuration), Some(_)) = (content(CONFIGURATION), content(LOCK)) else {
         return refuse("A bundle needs main.tf.json and the reviewed .terraform.lock.hcl.");
     };
+    if serde_json::from_slice::<Distinct>(configuration).is_err() {
+        return refuse("The configuration is no JSON, or an object in it has a key twice.");
+    }
     let kintone = check(&serde_json::from_slice(configuration)?)?;
     if kintone && !files.iter().any(|(name, _)| name.starts_with("mirror/")) {
         return refuse("A bundle with a provider needs its reviewed mirror.");

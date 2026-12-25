@@ -113,7 +113,7 @@ tenkacloud cloud create --organization alpha
 <li>The team creates a Workload Identity pool that trusts AWS, and maps <code>google.subject</code> to <code>assertion.arn</code>.</li>
 <li>The team allows only the identity from step 2 as a Workload Identity User of the service account.</li>
 </ol>
-<p>Nothing is deployed with a service account that also trusts other identities, because another organization of the same service could then use that project.</p>
+<p>Nothing is deployed with a service account that trusts every identity of the operator&#39;s AWS account, because another organization of the same service could then use that project. An identity of another organization that the team names itself is not detected, so allow only the one from step 2.</p>
 <p>A deployment to the real Google Cloud, Azure or Sakura Cloud has not been confirmed yet. Rehearse one from its creation to its removal before you use it in an event.</p>
 <h3 id="shared-service-backup">Back up, restore and move an organization</h3><pre><code class="language-sh">tenkacloud cloud export --organization alpha --output alpha.export
 tenkacloud cloud restore --input alpha.export
