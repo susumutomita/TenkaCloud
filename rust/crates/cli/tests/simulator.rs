@@ -41,7 +41,8 @@ impl Machine {
         let stat = fs::metadata(self.data.join(name)).unwrap();
         stat.permissions().mode() & 0o777
     }
-    async fn ssm(&self, served: &Served, operation: &str, input: Value) -> (u16, Value) {
+    /// The answer to the operator.
+    async fn ask(&self, service: &str, request: Request) -> (u16, String) {
         let token = fs::read_to_string(self.data.join("simulator-token")).unwrap();
         let operator = Credentials {
             access_key_id: "TCSIMOPERATOR".into(),
@@ -49,16 +50,27 @@ impl Machine {
             session_token: None,
             expiration: None,
         };
-        let url = Url::parse(&served.settings().endpoint).unwrap();
-        let request = Request::post(url, input.to_string())
-            .header("content-type", "application/x-amz-json-1.1")
-            .header("x-amz-target", format!("AmazonSSM.{operation}"));
-        let request = sign(request, &operator, REGION, "ssm", self.platform.now()).unwrap();
+        let request = sign(request, &operator, REGION, service, self.platform.now()).unwrap();
         let answer = DirectTransport::new().send(request).await.unwrap();
         let status = answer.status;
         let body = answer.read(100_000).await.unwrap();
-        (status, serde_json::from_slice(&body).unwrap())
+        (status, String::from_utf8(body).unwrap())
     }
+    async fn send(&self, service: &str, request: Request) -> (u16, Value) {
+        let (status, body) = self.ask(service, request).await;
+        (status, serde_json::from_str(&body).unwrap())
+    }
+    async fn ssm(&self, served: &Served, operation: &str, input: Value) -> (u16, Value) {
+        let request = Request::post(address(served, "/"), input.to_string())
+            .header("content-type", "application/x-amz-json-1.1")
+            .header("x-amz-target", format!("AmazonSSM.{operation}"));
+        self.send("ssm", request).await
+    }
+}
+
+fn address(served: &Served, path: &str) -> Url {
+    let origin = Url::parse(&served.settings().endpoint).unwrap();
+    origin.join(path).unwrap()
 }
 
 async fn raw(served: &Served, method: &str, host: &str) -> String {
@@ -119,7 +131,7 @@ fn only_this_machine_by_its_own_address_is_answered() {
         assert!(raw(&served, "GET", "").await.starts_with("HTTP/1.1 200"));
         let elsewhere = raw(&served, "GET", "simulator.example:80").await;
         assert!(elsewhere.starts_with("HTTP/1.1 421"), "{elsewhere}");
-        assert!(raw(&served, "DELETE", "").await.starts_with("HTTP/1.1 405"));
+        assert!(raw(&served, "TRACE", "").await.starts_with("HTTP/1.1 405"));
         served.close().await;
     });
 }
@@ -133,5 +145,88 @@ fn a_directory_that_others_can_read_is_refused() {
         let refused = machine.serve().await.err().unwrap().to_string();
         assert!(refused.contains("readable by other users"), "{refused}");
         assert!(!Path::new(&machine.data.join("account.db")).exists());
+    });
+}
+
+async fn invoke(machine: &Machine, served: &Served, name: &str, event: Value) -> (u16, Value) {
+    let path = format!("/2015-03-31/functions/{name}/invocations");
+    let request = Request::post(address(served, &path), event.to_string());
+    machine.send("lambda", request).await
+}
+
+const FUNCTIONS: &str = r#"
+Resources:
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: Read
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement: { Effect: Allow, Action: "ssm:*Parameter", Resource: "*" }
+  Sleeper:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: sleeper
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 20
+      Role: !GetAtt Role.Arn
+      Code:
+        ZipFile: |
+          import time
+          def handler(event, context):
+              time.sleep(event["seconds"])
+              return "slept"
+  Reader:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: reader
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt Role.Arn
+      Code:
+        ZipFile: |
+          import boto3
+          def handler(event, context):
+              ssm = boto3.client("ssm")
+              return ssm.get_parameter(Name="/kept")["Parameter"]["Value"]
+"#;
+
+#[test]
+fn functions_run_beside_each_other_and_end_with_the_simulator() {
+    run(async {
+        let machine = Machine::new();
+        let served = machine.serve().await.unwrap();
+        let named = json!({ "Name": "/kept", "Value": "one", "Type": "String" });
+        machine.ssm(&served, "PutParameter", named).await;
+        let template = url::form_urlencoded::byte_serialize(FUNCTIONS.as_bytes());
+        let template: String = template.collect();
+        let body = format!(
+            "Action=CreateStack&StackName=play&Capabilities.member.1=CAPABILITY_IAM&TemplateBody={template}"
+        );
+        let request = Request::post(address(&served, "/"), body)
+            .header("content-type", "application/x-www-form-urlencoded");
+        let (status, body) = machine.ask("cloudformation", request).await;
+        assert_eq!(status, 200, "{body}");
+
+        // The first call reads the interpreter.
+        let read = invoke(&machine, &served, "reader", json!({})).await;
+        assert_eq!(read, (200, json!("one")));
+        let began = std::time::Instant::now();
+        let sleeps = invoke(&machine, &served, "sleeper", json!({ "seconds": 15 }));
+        let meanwhile = async {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let read = invoke(&machine, &served, "reader", json!({})).await;
+            served.close().await;
+            read
+        };
+        let ((stopped, _), read) = tokio::join!(sleeps, meanwhile);
+        assert_eq!((stopped, read), (500, (200, json!("one"))));
+        assert!(began.elapsed().as_secs() < 8, "{:?}", began.elapsed());
     });
 }

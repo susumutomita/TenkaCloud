@@ -11,8 +11,8 @@ use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 
 use crate::event::{
-    DOCKER, Event, PAGE, STACK, Site, application, battle, docker, expect, hello, page, register,
-    rematch, running,
+    DOCKER, Event, PAGE, STACK, Site, VIEWER, application, battle, docker, expect, hello, page,
+    register, rematch, running, viewer,
 };
 use crate::load::{Match, hold, peak_memory, processor_ms};
 use crate::terminal::Terminal;
@@ -59,20 +59,20 @@ fn write_application(directory: &Path) -> std::io::Result<()> {
     fs::write(directory.join("template.json"), template.to_string())
 }
 
-/// Writes a catalog whose only problem has a web page of its own.
+/// Writes a catalog whose problems have functions.
 fn write_catalog(directory: &Path) -> std::io::Result<()> {
     let fixtures = "../../../scripts/problem-pack/test/fixtures/ci-catalog/current/challenges";
-    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join(fixtures)
-        .join(PAGE);
-    let problem = directory.join("challenges").join(PAGE);
-    fs::create_dir_all(&problem)?;
-    for name in ["metadata.json", "simulation.json", "template.yaml"] {
-        fs::copy(source.join(format!("{name}.fixture")), problem.join(name))?;
-    }
-    // Every problem of a catalog has both.
-    for name in ["README.md", "README.ja.md"] {
-        fs::write(problem.join(name), PAGE)?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join(fixtures);
+    for id in [PAGE, VIEWER] {
+        let (source, problem) = (fixtures.join(id), directory.join("challenges").join(id));
+        fs::create_dir_all(&problem)?;
+        for name in ["metadata.json", "simulation.json", "template.yaml"] {
+            fs::copy(source.join(format!("{name}.fixture")), problem.join(name))?;
+        }
+        // Every problem of a catalog has both.
+        for name in ["README.md", "README.ja.md"] {
+            fs::write(problem.join(name), id)?;
+        }
     }
     Ok(())
 }
@@ -257,7 +257,7 @@ pub async fn compete(setup: &Setup) -> Result<()> {
         return host.stop(setup);
     }
     let own = setup.home.path().join("Order Desk");
-    if setup.runs_functions() {
+    if setup.applications() {
         write_application(&own).map_err(io)?;
     }
     let host = Host::start(setup, None).await?;
@@ -270,14 +270,15 @@ pub async fn compete(setup: &Setup) -> Result<()> {
     }
     // Saved events keep their problems, whatever the restarted host offers.
     let other = setup.home.path().join("other-problems");
-    if setup.runs_functions() {
+    if setup.simulated() {
         write_catalog(&other).map_err(io)?;
     }
-    let host = Host::start(setup, setup.runs_functions().then_some(&other)).await?;
+    let host = Host::start(setup, setup.simulated().then_some(&other)).await?;
     println!("restarted");
     let finished = async {
-        if setup.runs_functions() {
+        if setup.simulated() {
             page(&host.site).await?.tear_down(&host.site).await?;
+            viewer(&host.site).await?.tear_down(&host.site).await?;
         }
         played.finish(&host.site).await
     };

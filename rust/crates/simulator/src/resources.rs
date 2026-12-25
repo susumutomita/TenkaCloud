@@ -1,5 +1,7 @@
 //! What a stack can contain.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tenkacloud_core::js::sha256_hex;
@@ -7,10 +9,11 @@ use tenkacloud_core::js::sha256_hex;
 use crate::access::Call;
 use crate::refusal::{Answer, refuse};
 use crate::store::Documents;
-use crate::{iam, ssm};
+use crate::{gateway, iam, lambda, ssm};
 
 /// A resource of a template, with every function in it resolved.
 pub(crate) struct Declared<'a> {
+    pub region: &'a str,
     pub stack: &'a str,
     pub stack_id: &'a str,
     pub logical: &'a str,
@@ -89,6 +92,8 @@ pub(crate) struct Resource {
     pub kind: String,
     pub physical: String,
     pub properties: Map<String, Value>,
+    #[serde(default)]
+    pub attributes: BTreeMap<String, String>,
     /// It stays when its stack goes.
     pub retained: bool,
 }
@@ -115,7 +120,13 @@ pub(crate) trait Kind {
 
 pub(crate) fn kind(name: &str) -> Answer<&'static dyn Kind> {
     Ok(match name {
+        "AWS::ApiGateway::Deployment" => &gateway::Deployments,
+        "AWS::ApiGateway::Method" => &gateway::ApiMethods,
+        "AWS::ApiGateway::RestApi" => &gateway::Apis,
+        "AWS::ApiGateway::Stage" => &gateway::Stages,
         "AWS::IAM::Role" => &iam::Roles,
+        "AWS::Lambda::Function" => &lambda::Functions,
+        "AWS::Lambda::Permission" => &lambda::Permissions,
         "AWS::SSM::Parameter" => &ssm::Parameters,
         _ => refuse!(
             400,

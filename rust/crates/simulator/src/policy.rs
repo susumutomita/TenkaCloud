@@ -86,7 +86,7 @@ pub(crate) fn effect(statement: &Value) -> Answer<bool> {
 }
 
 /// `*` stands for any text and `?` for any one character.
-fn covers(pattern: &str, text: &str) -> bool {
+pub(crate) fn covers(pattern: &str, text: &str) -> bool {
     let (pattern, text) = (pattern.as_bytes(), text.as_bytes());
     let (mut p, mut t) = (0, 0);
     let mut star = None;

@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { needsLoader } from "./executable-format";
 import { bundled, type Component, crates, licenseTexts, notices } from "./executable-notices";
 
@@ -86,6 +87,8 @@ function pack(executable: string, output: string): string {
     copyFileSync(executable, join(directory, "tenkacloud"));
     copyFileSync(join(ROOT, "LICENSE"), join(directory, "LICENSE"));
     writeFileSync(join(directory, "THIRD-PARTY-NOTICES.txt"), notices(components(sysroot)));
+    const python = readFileSync(join(ROOT, "rust/crates/python/assets/notices.txt.gz"));
+    writeFileSync(join(directory, "PYTHON-NOTICES.txt"), gunzipSync(python));
     copyFileSync(
       join(sysroot, "share/doc/rust/COPYRIGHT-library.html"),
       join(directory, "RUST-STANDARD-LIBRARY-NOTICES.html"),

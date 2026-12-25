@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::access::{ACCOUNT, Call, Caller};
+use crate::access::{ACCOUNT, Call};
 use crate::policy::{Policy, effect, known_members, statements, texts};
 use crate::refusal::{Answer, refuse};
 use crate::resources::{Declared, Kind, Planned, Resource};
@@ -93,14 +93,12 @@ fn trust(document: &Value) -> Answer<Vec<Trust>> {
     statements(document)?.into_iter().map(read).collect()
 }
 
-/// Whether the trust policy lets `caller` assume the role.
-pub(crate) fn trusts(document: &Value, caller: &Caller, external_id: Option<&str>) -> Answer<bool> {
-    let account = format!("arn:aws:iam::{}:root", caller.account);
+/// Whether the trust policy lets someone with one of these names assume the role.
+pub(crate) fn trusts(document: &Value, names: &[&str], external_id: Option<&str>) -> Answer<bool> {
     let mut trusted = false;
     for statement in trust(document)? {
-        let mut names = statement.principals.iter();
-        let named =
-            names.any(|name| [caller.account, &account, &caller.arn].contains(&name.as_str()));
+        let mut principals = statement.principals.iter();
+        let named = principals.any(|name| names.contains(&name.as_str()));
         let ids = statement.external_ids;
         let known = ids.is_none_or(|ids| ids.iter().any(|id| Some(id.as_str()) == external_id));
         if named && known {

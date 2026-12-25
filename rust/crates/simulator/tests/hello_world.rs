@@ -1,21 +1,19 @@
 //! The first problem, from its stack to its answer, as the host and a participant's tools ask.
 #![allow(clippy::unwrap_used, reason = "tests fail loudly")]
 
-use std::cell::{Cell, RefCell};
+mod support;
+
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use futures_util::future::LocalBoxFuture;
-use serde_json::{Value, json};
+use serde_json::json;
+use support::{Account, REGION, TOKEN, operator, url};
 use tenkacloud_core::platform::Platform;
-use tenkacloud_https::message::{Request, Response};
-use tenkacloud_https::sigv4::{Credentials, sign};
-use tenkacloud_simulator::{Changed, Forgetful, Journal, Simulator, Store};
-use url::Url;
-use url::form_urlencoded::Serializer;
+use tenkacloud_https::message::Request;
+use tenkacloud_https::sigv4::Credentials;
+use tenkacloud_simulator::{Changed, Journal, Store};
 
-const TOKEN: &str = "operator-token-operator-token-operator-token";
-const REGION: &str = "ap-northeast-1";
 const TEMPLATE: &str = r#"
 AWSTemplateFormatVersion: "2010-09-09"
 Parameters:
@@ -58,181 +56,6 @@ Outputs:
   Answer: { Value: !GetAtt Hello.Value }
   RoleArn: { Value: !GetAtt Viewer.Arn }
 "#;
-
-struct Machine {
-    now: Cell<i64>,
-    next: Cell<u8>,
-}
-
-impl Platform for Machine {
-    fn now(&self) -> i64 {
-        self.now.get()
-    }
-    fn random(&self, out: &mut [u8]) {
-        for byte in out {
-            self.next.set(self.next.get().wrapping_add(1));
-            *byte = self.next.get();
-        }
-    }
-    fn log(&self, message: &str) {
-        panic!("{message}");
-    }
-    fn spawn(&self, _: LocalBoxFuture<'static, ()>) {}
-    fn sleep(&self, _: u64) -> LocalBoxFuture<'static, ()> {
-        Box::pin(std::future::pending())
-    }
-    fn ports_free(&self, _: Vec<u16>, _: String) -> LocalBoxFuture<'static, bool> {
-        Box::pin(std::future::pending())
-    }
-}
-
-struct Account {
-    machine: Rc<Machine>,
-    simulator: Simulator,
-}
-
-struct Reply {
-    status: u16,
-    headers: Vec<(&'static str, String)>,
-    text: String,
-}
-
-impl Reply {
-    /// The text of the first element of that name.
-    fn part(&self, name: &str) -> String {
-        let (_, rest) = self.text.split_once(&format!("<{name}>")).unwrap();
-        let (part, _) = rest.split_once(&format!("</{name}>")).unwrap();
-        part.to_owned()
-    }
-    fn json(&self) -> Value {
-        serde_json::from_str(&self.text).unwrap()
-    }
-    fn header(&self, name: &str) -> &str {
-        let named = self.headers.iter().find(|(key, _)| *key == name);
-        named.map(|(_, value)| value.as_str()).unwrap()
-    }
-}
-
-fn reply(response: Response) -> Reply {
-    let names = [
-        "set-cookie",
-        "location",
-        "content-security-policy",
-        "referrer-policy",
-    ];
-    let header = |name: &'static str| Some((name, response.header_value(name)?.to_owned()));
-    let headers = names.into_iter().filter_map(header).collect();
-    let status = response.status;
-    let body = futures_util::FutureExt::now_or_never(response.read(1 << 20));
-    let text = String::from_utf8(body.unwrap().unwrap()).unwrap();
-    Reply {
-        status,
-        headers,
-        text,
-    }
-}
-
-fn url(path: &str) -> Url {
-    Url::parse("http://127.0.0.1:4566")
-        .unwrap()
-        .join(path)
-        .unwrap()
-}
-
-impl Account {
-    fn new(store: Store) -> Self {
-        let machine = Rc::new(Machine {
-            now: Cell::new(1_790_985_600_000),
-            next: Cell::new(0),
-        });
-        let simulator = Simulator::new(machine.clone(), TOKEN.to_owned(), store);
-        Self { machine, simulator }
-    }
-    fn forgetful() -> Self {
-        Self::new(Store::new(BTreeMap::new(), Box::new(Forgetful)))
-    }
-    fn send(&self, request: &Request) -> Reply {
-        reply(self.simulator.handle(request))
-    }
-    fn signed(&self, who: &Credentials, service: &str, request: Request) -> Request {
-        sign(request, who, REGION, service, self.machine.now()).unwrap()
-    }
-    fn query(&self, who: &Credentials, service: &str, fields: &[(&str, &str)]) -> Reply {
-        let body = Serializer::new(String::new()).extend_pairs(fields).finish();
-        let request = Request::post(url("/"), body)
-            .header("content-type", "application/x-www-form-urlencoded");
-        self.send(&self.signed(who, service, request))
-    }
-    fn ssm(&self, who: &Credentials, operation: &str, input: &Value) -> Reply {
-        let request = Request::post(url("/"), input.to_string())
-            .header("content-type", "application/x-amz-json-1.1")
-            .header("x-amz-target", format!("AmazonSSM.{operation}"));
-        self.send(&self.signed(who, "ssm", request))
-    }
-    fn deploy(&self, team: &str, template: &str) -> Reply {
-        let name = format!("tc-hello-{team}");
-        let external_id = format!("external-id-of-{team}");
-        let fields = [
-            ("Action", "CreateStack"),
-            ("StackName", &name),
-            ("TemplateBody", template),
-            ("Parameters.member.1.ParameterKey", "NamePrefix"),
-            ("Parameters.member.1.ParameterValue", &name),
-            ("Parameters.member.2.ParameterKey", "Operator"),
-            ("Parameters.member.2.ParameterValue", "999999999999"),
-            ("Parameters.member.3.ParameterKey", "ExternalId"),
-            ("Parameters.member.3.ParameterValue", &external_id),
-            ("Parameters.member.4.ParameterKey", "FlagSeed"),
-            ("Parameters.member.4.ParameterValue", team),
-            ("Capabilities.member.1", "CAPABILITY_NAMED_IAM"),
-            ("Tags.member.1.Key", "tenkacloud:job"),
-            ("Tags.member.1.Value", team),
-        ];
-        self.query(&operator(), "cloudformation", &fields)
-    }
-    fn assume(&self, role: &str, external_id: &str) -> Reply {
-        let fields = [
-            ("Action", "AssumeRole"),
-            ("Version", "2011-06-15"),
-            ("RoleArn", role),
-            ("RoleSessionName", "participant"),
-            ("DurationSeconds", "900"),
-            ("ExternalId", external_id),
-        ];
-        self.query(&operator(), "sts", &fields)
-    }
-    /// The role session of a team whose stack is there.
-    fn participant(&self, team: &str) -> Credentials {
-        let stack = [
-            ("Action", "DescribeStacks"),
-            ("StackName", &format!("tc-hello-{team}")),
-        ];
-        let stack = self.query(&operator(), "cloudformation", &stack);
-        let role = stack
-            .text
-            .split("<OutputKey>RoleArn</OutputKey>")
-            .nth(1)
-            .unwrap();
-        let role = role.split(['<', '>']).nth(2).unwrap();
-        let issued = self.assume(role, &format!("external-id-of-{team}"));
-        assert_eq!(issued.status, 200, "{}", issued.text);
-        Credentials {
-            access_key_id: issued.part("AccessKeyId"),
-            secret_access_key: issued.part("SecretAccessKey"),
-            session_token: Some(issued.part("SessionToken")),
-            expiration: None,
-        }
-    }
-}
-
-fn operator() -> Credentials {
-    Credentials {
-        access_key_id: "TCSIMOPERATOR".into(),
-        secret_access_key: TOKEN.into(),
-        session_token: None,
-        expiration: None,
-    }
-}
 
 #[test]
 fn a_participant_reads_the_answer_of_their_own_team_only() {
@@ -515,7 +338,7 @@ fn only_the_operator_sees_the_capabilities() {
     };
     assert_eq!(ask("").status, 401);
     let services = &ask(TOKEN).json()["nativeSdk"]["services"];
-    assert_eq!(services, &json!(["sts", "cloudformation", "ssm"]));
+    assert_eq!(services, &json!(["sts", "cloudformation", "ssm", "lambda"]));
 }
 
 #[test]

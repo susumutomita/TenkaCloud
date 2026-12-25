@@ -8,6 +8,7 @@ pub mod clear;
 pub mod cloud;
 pub mod cloudflare;
 pub mod command;
+mod functions;
 pub mod http;
 pub mod local;
 pub mod mcp;

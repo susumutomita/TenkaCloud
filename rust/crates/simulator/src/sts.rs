@@ -56,17 +56,40 @@ impl Session {
                 "The session has ended: its time is over or its role is gone."
             );
         };
-        let mut policy = Policy::default();
-        for document in &role.policies {
-            policy.add(document)?;
-        }
         Ok(Caller {
-            account: ACCOUNT,
-            arn: arn(&self.role, &self.name),
-            user_id: format!("{}:{}", role.id, self.name),
-            policy: Some(policy),
             session: Some((key.to_owned(), self.expires)),
+            ..acting(&role, &self.name)?
         })
+    }
+}
+
+/// Someone with the rights of the role.
+fn acting(role: &Role, name: &str) -> Answer<Caller> {
+    let mut policy = Policy::default();
+    for document in &role.policies {
+        policy.add(document)?;
+    }
+    Ok(Caller {
+        account: ACCOUNT,
+        arn: arn(&role.name, name),
+        user_id: format!("{}:{name}", role.id),
+        policy: Some(policy),
+        session: None,
+    })
+}
+
+/// A service in a role, whose ARN is given; nobody when the role is gone or does not trust it.
+pub(crate) fn service(
+    documents: &Documents<'_>,
+    role: &str,
+    service: &str,
+    name: &str,
+) -> Answer<Option<Caller>> {
+    let role = role.strip_prefix(&iam::role_arn(""));
+    let role = role.map(|role| iam::role(documents, role)).transpose()?;
+    match role.flatten() {
+        Some(role) if iam::trusts(&role.trust, &[service], None)? => Ok(Some(acting(&role, name)?)),
+        _ => Ok(None),
     }
 }
 
@@ -145,7 +168,9 @@ fn assume(
     // Nobody learns from the refusal whether the role exists.
     let role = arn_of_role.strip_prefix(&iam::role_arn(""));
     let role = role.map(|name| iam::role(documents, name)).transpose()?;
-    let trusting = |role: &Role| iam::trusts(&role.trust, call.caller, external_id);
+    let account = format!("arn:aws:iam::{}:root", call.caller.account);
+    let names = [call.caller.account, &account, &call.caller.arn];
+    let trusting = |role: &Role| iam::trusts(&role.trust, &names, external_id);
     let trusting = match role.flatten() {
         Some(role) if trusting(&role)? && call.caller.may("sts:AssumeRole", arn_of_role) => role,
         _ => refuse!(

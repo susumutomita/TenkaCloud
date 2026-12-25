@@ -17,6 +17,7 @@ use tenkacloud_simulator::{Changed, Journal, MAX_BODY, Simulator, Store};
 use tenkacloud_sqlite::LocalDatabase;
 use url::Url;
 
+use crate::functions::Threads;
 use crate::http::transport::{Reply, Request, Server, bind, handler, reply};
 use crate::options::Arguments;
 use crate::output::say;
@@ -86,8 +87,13 @@ async fn answer(simulator: &Simulator, port: u16, mut request: Request) -> Resul
         );
     }
     let method = match request.method.as_str() {
+        "DELETE" => "DELETE",
         "GET" => "GET",
+        "HEAD" => "HEAD",
+        "OPTIONS" => "OPTIONS",
+        "PATCH" => "PATCH",
         "POST" => "POST",
+        "PUT" => "PUT",
         _ => bail!(405, "The Simulator has no such method."),
     };
     let Ok(url) = Url::parse(&format!("http://{host}{}", request.target)) else {
@@ -98,12 +104,13 @@ async fn answer(simulator: &Simulator, port: u16, mut request: Request) -> Resul
     };
     let headers = request.headers.iter().filter_map(given).collect();
     let body = request.body(MAX_BODY, "The request is too long.").await?;
-    let answer = simulator.handle(&message::Request {
+    let request = message::Request {
         method,
         url,
         headers,
         body,
-    });
+    };
+    let answer = simulator.handle(&request).await;
     let status = answer.status;
     let known = |(name, value): &(String, String)| {
         let name = HeaderName::from_bytes(name.as_bytes()).ok()?;
@@ -121,6 +128,7 @@ async fn answer(simulator: &Simulator, port: u16, mut request: Request) -> Resul
 pub struct Served {
     settings: SimulatorSettings,
     server: Server,
+    functions: Rc<Threads>,
     token: PathBuf,
 }
 
@@ -129,6 +137,7 @@ impl Served {
         &self.settings
     }
     pub async fn close(&self) {
+        self.functions.end();
         self.server.close().await;
     }
 }
@@ -143,7 +152,10 @@ pub async fn serve(directory: &Path, port: u16, platform: &Rc<dyn Platform>) -> 
     let (listener, address) = bound.map_err(|error| {
         Fault::internal(format!("The Simulator cannot use port {port}: {error}"))
     })?;
-    let simulator = Rc::new(Simulator::new(Rc::clone(platform), secret, store));
+    let functions = Rc::new(Threads::default());
+    let runner = Rc::clone(&functions);
+    let simulator = Simulator::new(Rc::clone(platform), secret, store, runner);
+    let simulator = Rc::new(simulator);
     let port = address.port();
     let answering = handler(move |request| {
         let simulator = Rc::clone(&simulator);
@@ -155,6 +167,7 @@ pub async fn serve(directory: &Path, port: u16, platform: &Rc<dyn Platform>) -> 
     Ok(Served {
         settings,
         server: Server::start_patient(listener, answering),
+        functions,
         token,
     })
 }

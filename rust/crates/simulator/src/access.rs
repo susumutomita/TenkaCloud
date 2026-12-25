@@ -1,6 +1,6 @@
 //! Who sent a request, and what they may do.
 
-use tenkacloud_core::js::{parse_date, same_digest, sha256_hex};
+use tenkacloud_core::js::{encode_uri_component, hex, parse_date, same_digest, sha256_hex};
 use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::Request;
 use tenkacloud_https::sigv4::Signable;
@@ -70,6 +70,14 @@ pub(crate) struct Call<'a> {
     pub platform: &'a dyn Platform,
 }
 
+pub(crate) fn uuid(platform: &dyn Platform) -> String {
+    let mut bytes = [0; 16];
+    platform.random(&mut bytes);
+    let digits = hex(&bytes);
+    let [a, b, c, d, e] = [0..8, 8..12, 12..16, 16..20, 20..32].map(|part| &digits[part]);
+    format!("{a}-{b}-{c}-{d}-{e}")
+}
+
 /// What an `Authorization` header says.
 struct Claim<'a> {
     key: &'a str,
@@ -134,6 +142,25 @@ fn only<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
     values.next().is_none().then_some(value.as_str())
 }
 
+/// The path as a signature covers it: escaped once more than it was sent.
+fn canonical_path(path: &str) -> String {
+    let parts: Vec<String> = path.split('/').map(encode_uri_component).collect();
+    parts.join("/")
+}
+
+/// The query in the order of its names.
+fn canonical_query(query: &str) -> String {
+    let pair = |part| str::split_once(part, '=').unwrap_or((part, ""));
+    let parts = query.split('&').filter(|part| !part.is_empty());
+    let mut pairs: Vec<(&str, &str)> = parts.map(pair).collect();
+    pairs.sort_unstable();
+    let parts: Vec<String> = pairs
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
+    parts.join("&")
+}
+
 /// Whoever signed the request, with the region and the service it is for.
 pub(crate) fn authenticate<'a>(
     request: &'a Request,
@@ -173,8 +200,8 @@ pub(crate) fn authenticate<'a>(
     let headers: Option<Vec<(String, String)>> = names.iter().map(header).collect();
     let signable = Signable {
         method: request.method,
-        path: request.url.path(),
-        query: request.url.query().unwrap_or_default(),
+        path: &canonical_path(request.url.path()),
+        query: &canonical_query(request.url.query().unwrap_or_default()),
         headers: &headers.ok_or_else(unknown)?,
         digest: &sha256_hex(&request.body),
         stamp,

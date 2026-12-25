@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use tenkacloud_core::js::{hex, iso};
 use tenkacloud_https::message::Response;
 
-use crate::access::{ACCOUNT, Call};
+use crate::access::{ACCOUNT, Call, uuid};
 use crate::refusal::{Answer, refuse};
 use crate::resources::{Declared, Resource, kind};
 use crate::store::Documents;
@@ -304,13 +304,10 @@ fn compile(
         "Outputs",
     ];
     known(&template, &sections, "the template")?;
-    let mut unique = [0; 16];
-    call.platform.random(&mut unique);
-    let unique = hex(&unique);
-    let [a, b, c, d, e] = [0..8, 8..12, 12..16, 16..20, 20..32].map(|part| &unique[part]);
     let id = format!(
-        "arn:aws:cloudformation:{}:{ACCOUNT}:stack/{name}/{a}-{b}-{c}-{d}-{e}",
-        call.region
+        "arn:aws:cloudformation:{}:{ACCOUNT}:stack/{name}/{}",
+        call.region,
+        uuid(call.platform)
     );
     let mut values = parameters(mapping(&template, "Parameters")?, given)?;
     values.extend(
@@ -365,6 +362,7 @@ fn compile(
             Some(_) => invalid!("The properties of {logical} are not a mapping."),
         };
         let planned = kind.plan(&Declared {
+            region: call.region,
             stack: name,
             stack_id: &id,
             logical,
@@ -378,15 +376,19 @@ fn compile(
         scope
             .values
             .insert(logical.clone(), planned.physical.clone());
-        let attribute = |(name, value)| (format!("{logical}.{name}"), value);
+        let attribute =
+            |(name, value): &(&str, String)| (format!("{logical}.{name}"), value.clone());
         scope
             .attributes
-            .extend(planned.attributes.into_iter().map(attribute));
+            .extend(planned.attributes.iter().map(attribute));
+        let own = planned.attributes.into_iter();
+        let attributes = own.map(|(name, value)| (name.to_owned(), value)).collect();
         resources.push(Resource {
             logical: logical.clone(),
             kind: kind_name.to_owned(),
             physical: planned.physical,
             properties,
+            attributes,
             retained,
         });
     }

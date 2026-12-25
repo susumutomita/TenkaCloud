@@ -11,6 +11,7 @@ members = [
   "crates/network",
   "crates/docker",
   "crates/cloud",
+  "crates/python",
   "crates/simulator",
   "crates/battle",
   "crates/application",
@@ -34,6 +35,7 @@ tenkacloud-simulator = { path = "crates/simulator" }
 tenkacloud-sqlite = { path = "crates/sqlite" }
 tenkacloud-replica = { path = "crates/replica" }
 tenkacloud-catalog = { path = "crates/catalog" }
+tenkacloud-python = { path = "crates/python" }
 tenkacloud-yaml = { path = "crates/yaml" }
 tenkacloud-network = { path = "crates/network" }
 tenkacloud-docker = { path = "crates/docker" }
@@ -87,6 +89,20 @@ unimplemented = "deny"
 
 [profile.dev]
 debug = 0
+
+# Without optimization, the interpreter of the functions takes seconds to start.
+[profile.dev.package.wasmi]
+opt-level = 3
+[profile.dev.package.wasmi_core]
+opt-level = 3
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+[profile.dev.package.wasmi_collections]
+opt-level = 3
+[profile.dev.package.wasmparser]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

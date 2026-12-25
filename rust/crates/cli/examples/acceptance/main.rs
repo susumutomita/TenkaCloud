@@ -152,8 +152,8 @@ impl Setup {
         !matches!(self.simulator, Simulator::Off)
     }
 
-    /// Whether its Simulator runs the code of functions, and so has applications and web pages.
-    fn runs_functions(&self) -> bool {
+    /// Whether an application can start a Simulator for itself.
+    fn applications(&self) -> bool {
         matches!(self.simulator, Simulator::Managed | Simulator::Binary(_))
     }
 

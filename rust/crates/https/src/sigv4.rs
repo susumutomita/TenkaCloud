@@ -17,7 +17,8 @@ pub struct Credentials {
     pub expiration: Option<i64>,
 }
 
-fn mac(key: &[u8], message: &str) -> Result<Vec<u8>> {
+/// The SHA-256 HMAC of `message`.
+pub fn mac(key: &[u8], message: &str) -> Result<Vec<u8>> {
     let mut mac = Hmac::<Sha256>::new_from_slice(key)
         .map_err(|_| Fault::internal("The signing key is unusable."))?;
     mac.update(message.as_bytes());
