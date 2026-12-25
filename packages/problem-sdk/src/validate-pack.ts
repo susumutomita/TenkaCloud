@@ -1,7 +1,7 @@
 /**
  * [Problem SDK / Issue #2106 ← #2088] Standalone, offline pack validator for
  * authoring tools in TypeScript. `tenkacloud pack validate` runs the same checks in
- * `rust/crates/catalog/src/pack.rs`.
+ * `rust/crates/catalog/src/pack/mod.rs`.
  *
  * `validatePackDirectory(dir)` is a local author tool: it reads a problem-pack
  * directory and reports author-facing diagnostics with NO CDK synth, no cloud

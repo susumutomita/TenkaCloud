@@ -76,12 +76,10 @@ tenkacloud cloud restore --input alpha.export
 
 ローカル大会では、所有情報付きの Docker Compose project、組み込み Battle、TenkaCloud Simulator を使います。共有サービスの AWS 問題は、確認した競技者アカウント、region、role、必須の ExternalId を使います。Docker / Compose 問題はローカル開催専用です。組み込みの Cryptography Battle は両方の開催方法に対応します。問題リソースには費用が発生する場合があります。ローカル停止では、以前の AWS 対応版が作成した stack を削除しません。
 
-cloud pipeline は固定した現行ソースで CodePipeline/CodeBuild の配置・撤収を実行します。DB の選択やソース変更でデータは自動移行しません。
-
 <h2 id="previous-aws-hosting">以前の AWS 開催を撤収する</h2>
 
 以前の版は、`make deploy` で AWS Lambda の上に開催基盤を作れました。この開催方法はリポジトリから削除しました。配置済みの環境は動き続けます。大会、チーム、得点はそこに残り、**共有サービスには移行しません**。
 
 1. その環境ですべての大会を終え、必要な結果を保存します。
 2. 各大会の Teardown を実行し、競技者アカウントに問題の stack が残っていないことを確認します。
-3. 配置したときの版の `make destroy` で基盤を撤収します。版の取り出し方と、残るリソースは[配置ガイド](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting)にあります。
+3. 配置したときの版の `make destroy` で基盤を撤収します。AWS コンソールから CloudFormation のランチャーで配置した場合は、その CodeBuild で撤収し、最後にランチャーの stack も削除します。どちらの手順と、残るリソースも[配置ガイド](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting)にあります。

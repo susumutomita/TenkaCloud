@@ -148,6 +148,20 @@ teams and scores stay there.
    `infrastructure/README.md` there. `make destroy ENV=<environment>` shows the account, region
    and owned targets before it deletes them.
 
+If you deployed from the AWS console with the CloudFormation launcher (`cloud-pipeline.yaml`), do
+steps 1 and 2, and let its CodeBuild project remove the platform instead of steps 3 and 4:
+
+1. Open the URL in the launcher stack's output `StartBuildConsoleUrl`, and choose **Start build
+   with overrides**.
+2. Look at the environment variable `REPO_REF`. Keep a full commit SHA as it is. If it names a
+   branch such as `main`, the build stops before it changes anything, because the branch no longer
+   contains the hosting. Override it with the full SHA of the version that you deployed. If you do
+   not know it, follow step 3 above and use what `git rev-parse HEAD` prints.
+3. Set `ACTION` to `destroy`, check that the project belongs to the account, region and environment
+   to remove, and start the build. It deletes the platform without asking again.
+4. When the build log says `Teardown finished`, delete the launcher stack. It still has the build
+   project and its deployment role, whose permissions are broad and include IAM.
+
 `make destroy` leaves an external Turso database; `make destroy-all` also deletes the rows that
 the installation owns. The bucket of source archives, the shared `CDKToolkit` and the roles that
 competitors created stay in both cases. Delete them yourself after you have checked that nothing

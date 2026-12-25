@@ -82,4 +82,4 @@ Earlier versions could build a platform on AWS Lambda with `make deploy`. That h
 
 1. Finish every event in the installation, and keep the results that you need.
 2. Run the Teardown of each event, and check that no exercise stack is left in the competitors' accounts.
-3. Remove the platform with `make destroy` of the version that you deployed. The [deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting) says how to check that version out and which resources stay.
+3. Remove the platform with `make destroy` of the version that you deployed. If you deployed from the AWS console with the CloudFormation launcher, remove the platform with its CodeBuild project, and delete the launcher stack at the end. The [deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting) has the steps for both, and says which resources stay.
