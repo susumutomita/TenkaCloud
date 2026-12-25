@@ -51,7 +51,8 @@
     "catalog": "bun run scripts/problem-pack/downloaded-catalog-main.ts",
     "test:authoring": "bun test ./scripts/problem-pack/test ./scripts/onboarding/verify-custom-challenge.test.ts",
     "release:check": "bun run scripts/release/host-candidate.ts --check",
-    "release:candidate": "bun run scripts/release/host-candidate.ts"
+    "release:candidate": "bun run scripts/release/host-candidate.ts",
+    "release:executable": "bun run scripts/release/package-executable.ts"
   },
   "trustedDependencies": [],
   "scarfSettings": {

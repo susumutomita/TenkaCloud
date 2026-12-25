@@ -27,6 +27,11 @@ workflows:
     '.github/workflows/detect-suspicious-comments.yml':
         - 'actions/checkout@v7.0.1'
         - 'oven-sh/setup-bun@v2.2.0'
+    '.github/workflows/release-executable.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v4.4.0'
+        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'oven-sh/setup-bun@v2.0.2'
 dependencies:
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1':
         ref: 'v7.0.1'

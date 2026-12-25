@@ -74,6 +74,10 @@ impl Terminal {
         Ok(Self { process, shown })
     }
 
+    pub fn id(&self) -> u32 {
+        self.process.id()
+    }
+
     pub fn shown(&self) -> String {
         self.shown
             .lock()

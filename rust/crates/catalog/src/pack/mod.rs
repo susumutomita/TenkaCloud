@@ -19,7 +19,7 @@ use manifest::Manifest;
 
 pub(crate) const MANIFEST_NAME: &str = "tenkacloud-pack.json";
 /// The platform version packs declare compatibility with.
-const PLATFORM_VERSION: &str = env!("TENKACLOUD_VERSION");
+pub const PLATFORM_VERSION: &str = env!("TENKACLOUD_VERSION");
 
 pub(crate) struct Pack {
     /// Relative path holding `<category>/<id>/metadata.json`.

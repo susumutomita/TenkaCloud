@@ -85,14 +85,14 @@ jobs:
       - uses: $/.github/actions/bun-install
       - name: Prepare offline platform catalog fixtures
         run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
-      # Apple's own compiler has no WebAssembly target.
-      - name: Provide a compiler for WebAssembly
-        if: runner.os == 'macOS'
-        run: ls -d "$(brew --prefix)"/opt/llvm*/bin/clang || brew install llvm
+      - uses: $/.github/actions/executable-tools
       - name: Build the executable
         run: make tenkacloud
       - name: Hold a Battle on the executable
         run: make tenkacloud-acceptance
+      # As a release does it, which also refuses an executable that needs shared libraries.
+      - name: Pack the executable
+        run: make tenkacloud-package
       # The same rules on the runtime that Cloudflare uses and the database server that Turso uses.
       - name: Hold a Battle on Workers
         if: matrix.os == 'ubuntu-latest'

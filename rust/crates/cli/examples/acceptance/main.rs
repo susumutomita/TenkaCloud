@@ -9,8 +9,9 @@
 //!   the release that the executable downloads.
 //! - `--docker` adds an exercise on this machine's Docker.
 //! - `--workerd <executable> --sqld <executable>` holds it on the Workers that the executable
-//!   writes, instead of on the executable's own host. `--load <seconds>` only lets 100 people play
-//!   at once, first in one organization and then in two, and counts what that uses.
+//!   writes, instead of on the executable's own host.
+//! - `--load <seconds>` only lets 100 people play at once, on Workers first in one organization and
+//!   then in two, and counts what that uses (Linux).
 
 mod event;
 mod load;
@@ -96,9 +97,6 @@ impl Setup {
         };
         if servers.is_some() && (docker || matches!(simulator, Simulator::Managed)) {
             fail!("Workers run no Docker exercises, and download no Simulator.");
-        }
-        if servers.is_none() && load.is_some() {
-            fail!("--load is for the Workers.");
         }
         let private = Permissions::from_mode(0o700);
         let home = tempfile::Builder::new().permissions(private).tempdir();

@@ -1,11 +1,13 @@
 //! The definition of a problem as it was when an event chose it.
 
+use std::cell::RefCell;
 use std::fmt;
 use std::ops::Deref;
 use std::sync::{Arc, OnceLock};
 
-use serde::de::{IgnoredAny, MapAccess, Visitor};
+use serde::de::{Error as _, IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
 use crate::error::Result;
@@ -35,7 +37,7 @@ impl Definition {
     pub fn member(&self, name: &str) -> Result<&Value> {
         Ok(self.outline()?.get(name).unwrap_or(&Value::Null))
     }
-    pub(crate) fn digest(&self) -> &str {
+    pub fn digest(&self) -> &str {
         self.0.digest.get_or_init(|| sha256_hex(&*self.0.text))
     }
 }
@@ -85,8 +87,37 @@ impl Serialize for Definition {
 
 impl<'de> Deserialize<'de> for Definition {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        String::deserialize(deserializer).map(Self::from)
+        let json = Box::<RawValue>::deserialize(deserializer)?;
+        if json.get().len() < LARGE {
+            let text: String = serde_json::from_str(json.get()).map_err(D::Error::custom)?;
+            return Ok(text.into());
+        }
+        KNOWN.with_borrow_mut(|known| {
+            if let Some(index) = known.iter().position(|(each, _)| each.get() == json.get()) {
+                let found = known.remove(index);
+                let definition = found.1.clone();
+                known.push(found);
+                return Ok(definition);
+            }
+            let text: String = serde_json::from_str(json.get()).map_err(D::Error::custom)?;
+            let definition = Self::from(text);
+            if known.len() == KEPT {
+                known.remove(0);
+            }
+            known.push((json, definition.clone()));
+            Ok(definition)
+        })
     }
+}
+
+/// JSON strings of at least so many bytes are worth to be recognized.
+const LARGE: usize = 4096;
+const KEPT: usize = 32;
+
+thread_local! {
+    /// The definitions read last, the latest at the end. A host's own database keeps the whole
+    /// definition in each row of an event and its environments, and a request reads several.
+    static KNOWN: RefCell<Vec<(Box<RawValue>, Definition)>> = const { RefCell::new(Vec::new()) };
 }
 
 struct Outline(Map<String, Value>);
@@ -137,5 +168,33 @@ mod tests {
         );
         assert_eq!(json, serde_json::to_string(text).expect("json"));
         assert!(Definition::from("[]").outline().is_err());
+    }
+
+    #[test]
+    fn a_large_definition_is_read_once_until_others_took_its_place() {
+        let text = |name: usize| format!(r#"{{"name":{name},"text":"\n{}"}}"#, "é".repeat(LARGE));
+        let read = |name: usize| {
+            let json = serde_json::to_string(&text(name)).expect("json");
+            serde_json::from_str::<Definition>(&json).expect("definition")
+        };
+        let first = read(0);
+        assert_eq!(&*first, text(0));
+        for other in 1..KEPT {
+            assert!(!Arc::ptr_eq(&first.0, &read(other).0));
+        }
+        assert!(Arc::ptr_eq(&first.0, &read(0).0));
+        for other in KEPT..2 * KEPT {
+            assert_eq!(&*read(other), text(other));
+        }
+        let again = read(0);
+        assert!(!Arc::ptr_eq(&first.0, &again.0));
+        assert_eq!(first, again);
+        let value = serde_json::to_value(&first).expect("value");
+        assert_eq!(
+            serde_json::from_value::<Definition>(value).expect("definition"),
+            first
+        );
+        assert!(serde_json::from_str::<Definition>("1").is_err());
+        assert!(serde_json::from_str::<Definition>(&format!("[{}]", "1,".repeat(LARGE))).is_err());
     }
 }

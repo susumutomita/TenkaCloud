@@ -165,11 +165,21 @@ pack-list: ## List installed problem packs | install済み問題packを一覧表
 
 # ===== Host candidate | host candidate =====
 # Within rust/, because that is where rustup finds the pinned toolchain.
-.PHONY: tenkacloud tenkacloud-acceptance tenkacloud-workers-acceptance
+.PHONY: tenkacloud tenkacloud-package tenkacloud-acceptance tenkacloud-workers-acceptance
+# On Linux the C library is linked in. Otherwise the executable would only start where that library
+# is at least as new as on the machine that built it.
+ifeq ($(shell uname -s),Linux)
+STATIC_TARGET := $(shell uname -m)-unknown-linux-musl
+endif
 tenkacloud: ## Build the single-executable host with its interfaces and catalog | 画面と問題カタログを含む単一実行ファイルをビルド
+	@[ -z "$(STATIC_TARGET)" ] || command -v musl-gcc > /dev/null || { echo "The executable is linked statically with musl-gcc. Install it first, on Debian and Ubuntu with: sudo apt install musl-tools" >&2; exit 1; }
+	$(if $(STATIC_TARGET),cd rust && rustup target add $(STATIC_TARGET))
 	bun run build:host
 	cd rust && cargo run --locked --package tenkacloud-worker-bundle -- ../.tenkacloud/worker
-	cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" TENKACLOUD_WORKER="$(CURDIR)/.tenkacloud/worker" cargo build --release --locked --package tenkacloud
+	cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" TENKACLOUD_WORKER="$(CURDIR)/.tenkacloud/worker" cargo build --release --locked --package tenkacloud $(if $(STATIC_TARGET),--target $(STATIC_TARGET))
+	$(if $(STATIC_TARGET),install -D rust/target/$(STATIC_TARGET)/release/tenkacloud rust/target/release/tenkacloud)
+tenkacloud-package: ## Pack that executable with its licenses and a checksum (OUTPUT=.cache/release) | 単一実行ファイルをライセンス表記とchecksum付きで梱包
+	bun run release:executable rust/target/release/tenkacloud $(or $(OUTPUT),.cache/release)
 tenkacloud-acceptance: ## Hold a test competition on that executable (ARGS="--managed-simulator --docker" for more) | 単一実行ファイルで試験大会を開く
 	cd rust && cargo run --locked --package tenkacloud --example acceptance -- target/release/tenkacloud $(ARGS)
 WORKERS_RUNTIME := $(CURDIR)/.cache/workers-runtime

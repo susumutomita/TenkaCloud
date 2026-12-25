@@ -105,9 +105,11 @@ impl SqlDatabase for LocalDatabase {
                     entry.push(match row.get_ref(index)? {
                         ValueRef::Null => SqlValue::Null,
                         ValueRef::Integer(value) => SqlValue::Integer(value),
-                        ValueRef::Text(value) => {
-                            SqlValue::Text(String::from_utf8_lossy(value).into_owned())
-                        }
+                        // Rows can be large, and checking them is much faster than repairing.
+                        ValueRef::Text(value) => SqlValue::Text(match str::from_utf8(value) {
+                            Ok(text) => text.to_owned(),
+                            Err(_) => String::from_utf8_lossy(value).into_owned(),
+                        }),
                         ValueRef::Real(_) | ValueRef::Blob(_) => {
                             return Err(rusqlite::Error::InvalidColumnType(
                                 index,

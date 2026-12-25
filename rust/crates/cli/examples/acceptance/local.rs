@@ -12,6 +12,7 @@ use tenkacloud_core::fail;
 use crate::event::{
     DOCKER, Event, STACK, Site, application, battle, docker, expect, hello, running,
 };
+use crate::load::{Match, hold, peak_memory, processor_ms};
 use crate::terminal::Terminal;
 use crate::{Setup, Simulator, io};
 
@@ -154,7 +155,38 @@ impl Played {
     }
 }
 
+/// 100 people at once in 20 teams, while another event comes and goes every minute.
+async fn carry(host: &Host, time: Duration) -> Result<()> {
+    let (site, process) = (&host.site, host.terminal.id());
+    let matches = [Match::begin(site, 20).await?];
+    let others = async {
+        let mut minutes = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            minutes.tick().await;
+            battle(site).await?.tear_down(site).await?;
+        }
+    };
+    let before = processor_ms(process)?;
+    let origins = std::slice::from_ref(&site.participant);
+    tokio::select! {
+        played = hold(&matches, origins, 5, time) => played?,
+        failed = others => return failed,
+    }
+    println!(
+        "  {:.1} s of processor time, {:.0} MB of memory at most",
+        (processor_ms(process)? - before) / 1_000.0,
+        peak_memory(process)?
+    );
+    Ok(())
+}
+
 pub async fn compete(setup: &Setup) -> Result<()> {
+    if let Some(time) = setup.load {
+        let host = Host::start(setup).await?;
+        let carried = carry(&host, time).await;
+        host.explain(carried).await?;
+        return host.stop(setup);
+    }
     let own = setup.home.path().join("Order Desk");
     if setup.simulated() {
         write_application(&own).map_err(io)?;

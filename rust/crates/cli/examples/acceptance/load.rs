@@ -297,3 +297,27 @@ pub async fn hold(
     println!("  {moves} accepted moves are all there");
     Ok(())
 }
+
+/// Processor time that a process used up to now, in milliseconds.
+pub fn processor_ms(process: u32) -> Result<f64> {
+    let status = std::fs::read_to_string(format!("/proc/{process}/stat")).map_err(io)?;
+    // The name in parentheses may hold anything; user and system time are the 14th and 15th field.
+    let fields = status
+        .rsplit_once(')')
+        .map(|(_, rest)| rest.split_whitespace());
+    let ticks = fields.into_iter().flatten().skip(11).take(2);
+    let ticks: f64 = ticks.filter_map(|field| field.parse::<f64>().ok()).sum();
+    Ok(ticks * 1_000.0 / rustix::param::clock_ticks_per_second() as f64)
+}
+
+/// The most memory that a process held at a time up to now, in megabytes.
+pub fn peak_memory(process: u32) -> Result<f64> {
+    let status = std::fs::read_to_string(format!("/proc/{process}/status"));
+    let status = status.map_err(io)?;
+    let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:"));
+    let peak = peak.and_then(|peak| peak.trim().strip_suffix("kB"));
+    match peak.and_then(|kilobytes| kilobytes.trim().parse::<f64>().ok()) {
+        Some(kilobytes) => Ok(kilobytes / 1e3),
+        None => fail!("The memory of a process is missing in {status}"),
+    }
+}

@@ -47,6 +47,10 @@ tokio-tungstenite.workspace = true
 ureq.workspace = true
 url.workspace = true
 
+# The allocator of the C library that gets linked in is much slower, for Rust and for JavaScript.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc.workspace = true
+
 [dev-dependencies]
 http.workspace = true
 p256.workspace = true

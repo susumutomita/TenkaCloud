@@ -31,6 +31,8 @@ export default mergeConfig(
       ),
       emptyOutDir: true,
       sourcemap: false,
+      // Whoever passes the executable on has to pass these on as well (package-executable.ts).
+      license: { fileName: "third-party-licenses.json" },
       rollupOptions: { input: fileURLToPath(new URL("./host.html", import.meta.url)) },
     },
   },

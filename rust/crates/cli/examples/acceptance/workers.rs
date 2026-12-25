@@ -281,7 +281,9 @@ impl Usage {
         database: &Database,
         way: &load::Way,
     ) -> Result<Self> {
-        let used = services.iter().map(|(running, _)| processor_ms(running));
+        let used = services
+            .iter()
+            .map(|(running, _)| load::processor_ms(running.0.id()));
         let path = "/v1/namespaces/default/stats";
         let rows = send(&database.statistics, "", "GET", path, Value::Null).await?;
         let rows = |name: &str| rows[name].as_f64().unwrap_or(f64::NAN);
@@ -302,18 +304,6 @@ impl Usage {
             (self.transferred - before.transferred) as f64 / 1e6,
             self.stored / 1e6,
         );
-    }
-}
-
-/// The most memory that a process held at a time up to now, in megabytes.
-fn peak_memory(running: &Running) -> Result<f64> {
-    let status = std::fs::read_to_string(format!("/proc/{}/status", running.0.id()));
-    let status = status.map_err(io)?;
-    let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:"));
-    let peak = peak.and_then(|peak| peak.trim().strip_suffix("kB"));
-    match peak.and_then(|kilobytes| kilobytes.trim().parse::<f64>().ok()) {
-        Some(kilobytes) => Ok(kilobytes / 1e3),
-        None => fail!("The memory of a process is missing in {status}"),
     }
 }
 
@@ -740,19 +730,6 @@ async fn relocate(service: &Service<'_>, site: &Site, key: &str) -> Result<Site>
     service.enter(key).await
 }
 
-/// Processor time that a process used up to now, in milliseconds.
-fn processor_ms(running: &Running) -> Result<f64> {
-    let path = format!("/proc/{}/stat", running.0.id());
-    let status = std::fs::read_to_string(path).map_err(io)?;
-    // The name in parentheses may hold anything; user and system time are the 14th and 15th field.
-    let fields = status
-        .rsplit_once(')')
-        .map(|(_, rest)| rest.split_whitespace());
-    let ticks = fields.into_iter().flatten().skip(11).take(2);
-    let ticks: f64 = ticks.filter_map(|field| field.parse::<f64>().ok()).sum();
-    Ok(ticks * 1_000.0 / rustix::param::clock_ticks_per_second() as f64)
-}
-
 /// 100 people at once: in 20 teams of one organization, then in 10 teams of each of two. The 50
 /// people in between tell whether the two organizations slowed each other down.
 async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
@@ -803,7 +780,10 @@ async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
             let after = Usage::of(&services, &database, &way).await?;
             after.print_since(before);
             for (running, _) in &services {
-                println!("  {:.0} MB of memory at most", peak_memory(running)?);
+                println!(
+                    "  {:.0} MB of memory at most",
+                    load::peak_memory(running.0.id())?
+                );
             }
             Ok::<_, Fault>(())
         };

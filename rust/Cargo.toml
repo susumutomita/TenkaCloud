@@ -54,6 +54,7 @@ hyper-util = { version = "0.1", default-features = false }
 hkdf = "0.12"
 hmac = "0.12"
 indexmap = { version = "2", features = ["serde"] }
+mimalloc = { version = "3.7", default-features = false, features = ["override"] }
 p256 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdsa"] }
 percent-encoding = "2"
 regex = "1"

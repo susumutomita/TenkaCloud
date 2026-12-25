@@ -19,6 +19,7 @@ use crate::engine::{Arg, Contract, Failure, Instance, Limits};
 #[derive(Default)]
 pub struct BundleLoader {
     limits: Limits,
+    /// By the digest of the definition that pins the bundle.
     plugins: RefCell<HashMap<String, Rc<BundlePlugin>>>,
 }
 
@@ -37,6 +38,9 @@ impl BundleLoader {
 
 impl PluginLoader for BundleLoader {
     fn load(&self, definition: &Definition) -> Result<Rc<dyn HostPlugin>> {
+        if let Some(plugin) = self.plugins.borrow().get(definition.digest()) {
+            return Ok(Rc::clone(plugin) as Rc<dyn HostPlugin>);
+        }
         #[derive(Deserialize)]
         struct Pinned {
             kind: String,
@@ -50,9 +54,6 @@ impl PluginLoader for BundleLoader {
         if !coordinates || sha256_hex(&pinned.bundle) != pinned.digest {
             fail!("Invalid pinned coordination bundle.");
         }
-        if let Some(plugin) = self.plugins.borrow().get(&pinned.digest) {
-            return Ok(Rc::clone(plugin) as Rc<dyn HostPlugin>);
-        }
         let instance = Instance::load(&pinned.bundle, self.limits).map_err(|error| error.fault)?;
         let plugin = Rc::new(BundlePlugin {
             bundle: pinned.bundle,
@@ -62,7 +63,7 @@ impl PluginLoader for BundleLoader {
         });
         self.plugins
             .borrow_mut()
-            .insert(pinned.digest, Rc::clone(&plugin));
+            .insert(definition.digest().to_owned(), Rc::clone(&plugin));
         Ok(plugin)
     }
 }

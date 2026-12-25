@@ -13,6 +13,23 @@ rust/target/release/tenkacloud help
 `make local` builds the same host faster, without the Workers and with less optimization,
 and keeps its state in `.tenkacloud` of the checkout.
 
+On Linux `make tenkacloud` links the C library in, for which it needs `musl-gcc` (Debian and
+Ubuntu: `sudo apt install musl-tools`). The result starts on any distribution of the same
+processor. `make tenkacloud-package` packs it for others: with the licenses of everything that
+it contains, and with a checksum.
+
+## Releases
+
+The workflow *Release the executable* builds it for Linux and macOS, on x64 and arm64, holds a
+Battle on each and prepares a draft of the release with their checksums:
+
+1. Push the tag of the release, such as `v3.0.0`.
+2. Start the workflow on that tag, not on a branch. It takes the problems at one commit for all.
+3. Read the draft, try an executable, and publish the draft. Until then nothing is public.
+
+The macOS executables are not signed by an Apple developer account. macOS refuses to open such a
+file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud` clears that.
+
 ## Crates
 
 | Crate | Responsibility |
@@ -48,6 +65,7 @@ download one, and `--docker` starts real exercise containers on this machine.
 `make tenkacloud-workers-acceptance` holds the event on the Workers instead, in Cloudflare's
 local runtime (Linux x64). Neither of them uses AWS, Cloudflare or Turso accounts.
 
-With `ARGS="--load 1800"` it holds events for 100 people at once instead, for 30 minutes in each
-of three sizes, and fails if a request fails, a submission is lost or the answers take too long.
+With `ARGS="--load 1800"`, either of them holds an event for 100 people at once instead, for 30
+minutes. On the Workers, two more sizes follow. It fails if a request fails, a submission is lost
+or the answers take too long.
 [What was measured](../docs/architecture/rust-migration-ledger.md#負荷と費用の記録) is recorded.

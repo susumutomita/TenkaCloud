@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
 
+use tenkacloud_catalog::PLATFORM_VERSION;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_network::{NetworkGuard, VpnIngress, load_vpn_plan};
@@ -20,6 +21,11 @@ use crate::options::Options;
 use crate::output::{say, warn};
 
 const HELP: &str = include_str!("help.txt");
+/// The tag of the release that this executable was built for.
+const RELEASE: &str = match option_env!("TENKACLOUD_RELEASE") {
+    Some(tag) => tag,
+    None => "unreleased",
+};
 
 fn environment(name: &str) -> Option<String> {
     std::env::var(name).ok()
@@ -105,7 +111,9 @@ fn run(arguments: &[String]) -> Result<()> {
     };
     match command {
         "help" | "--help" | "-h" => say(HELP),
-        "version" | "--version" => say(format_args!("tenkacloud {}", env!("CARGO_PKG_VERSION"))),
+        "version" | "--version" => say(format_args!(
+            "tenkacloud {RELEASE}, for problem packs of platform {PLATFORM_VERSION}"
+        )),
         "mcp" => return mcp::run(rest, environment),
         "start" => {
             let home = home()?;
