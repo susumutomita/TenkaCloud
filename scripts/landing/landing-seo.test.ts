@@ -503,6 +503,23 @@ describe("Keep It Cold practice build output", () => {
     }
   });
 
+  function expectServedLicenses(sources: string, page: string) {
+    const links = [...page.matchAll(/<li><a href="(\.\.\/practice\/[^"]+)">/g)].map(
+      (match) => match[1] ?? "",
+    );
+    expect(links.map((link) => link.split("/").slice(3).join("/"))).toEqual([
+      "PYTHON-NOTICES.txt",
+      "THIRD_PARTY_NOTICES.txt",
+      "console-ui.css.LEGAL.txt",
+      "console-ui.js.LEGAL.txt",
+      "package/LICENSE-APACHE",
+      "package/LICENSE-MIT",
+      "xterm-fit.LICENSE.txt",
+      "xterm.LICENSE.txt",
+    ]);
+    expect(links.filter((link) => !existsSync(join(sources, link)))).toEqual([]);
+  }
+
   it("only publishes a runtime with staged, matching corresponding sources", () => {
     const root = mkdtempSync(join(tmpdir(), "keep-it-cold-release-"));
     try {
@@ -579,6 +596,7 @@ describe("Keep It Cold practice build output", () => {
       const homeSources = readFileSync(join(homeDestination, "sources", "index.html"), "utf8");
       expect(homeSources).toContain("console-integration-source.tar.gz");
       expect(homeSources).toContain(digest("workspace:console-integration-source.tar.gz"));
+      expectServedLicenses(join(homeDestination, "sources"), homeSources);
       rmSync(join(workspace, "console-ui.css.LEGAL.txt"));
       expect(() => stageKeepItColdProduction(homeDestination, pack, sources, workspace)).toThrow();
       expect(readFileSync(join(homeDestination, "practice-config.js"), "utf8")).toBe(homeConfig);

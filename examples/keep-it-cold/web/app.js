@@ -86,6 +86,9 @@ if (!practiceMode) {
         "上級編は、ブラウザの中で64ビットのLinuxを動かします。お使いのブラウザは、必要な機能（JSPI）に対応していません。Chrome・Edgeは137以降、Firefoxは153以降、Safariは27以降で開いてください。初級編は、このブラウザでも遊べます。",
         "The advanced edition runs 64-bit Linux inside your browser. This browser does not have a feature it needs (JSPI). Open this page in Chrome or Edge 137, Firefox 153, or Safari 27, or a later version. You can still play the beginner edition in this browser.",
       );
+  q("practiceSources").hidden = false;
+  q("practiceSources").href = practiceConfig.practiceEntry ? "./sources/arm64/" : "./sources/";
+  q("practiceSources").textContent = say("ライセンスと対応ソース", "Licenses and source code");
   practicePlay = mountPracticePlay(document, {
     language,
     elapsed: () => clock(Math.floor((state.t * TICK_MS) / 1000)),
