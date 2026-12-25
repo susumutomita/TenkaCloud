@@ -97,12 +97,16 @@
       "sqlite-wasm": {
         "exactMemberPayloadBytes": 5028291,
         "members": 11
+      },
+      "rust-standard-library": {
+        "exactMemberPayloadBytes": 11806012,
+        "members": 2
       }
     },
-    "principalProductSampleExactCompressedBytes": 40865768,
+    "principalProductSampleExactCompressedBytes": 40869954,
     "principalSimulatorExactCompressedBytes": 34854460,
-    "provisionallyCountedMemberPayloadBytes": 107139192,
-    "rawSubtractionResidualNotFinalCapacity": 41328996,
+    "provisionallyCountedMemberPayloadBytes": 118945204,
+    "rawSubtractionResidualNotFinalCapacity": 29518798,
     "reserveReviewBytes": 524288,
     "sourceLimitBytes": 1073741824
   },
@@ -2533,6 +2537,20 @@
       "sri": "sha512-HjYc14IQUwDcnGICuc8tVtqAd6EFpoAQMqgrqcNtWWZB+F1b7iTq44GzwM1qvnH4upFgbhJsaNHuK93NOFheSg==",
       "version": "2.0.0"
     },
+    "debian/rust-src-1.99.1.tar.xz": {
+      "bytes": 5863216,
+      "containedIn": [
+        "disk: /usr/lib/kw/xwayland-satellite"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "library: MIT OR Apache-2.0, see COPYRIGHT in the archive",
+        "library/vendor: each crate names its own"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "e485a88c45db546b73571df7bebfcb4454ba4fb552c492e25fc5b00eeb5bf22d",
+      "url": "https://static.rust-lang.org/dist/2026-10-15/rust-src-1.99.1.tar.xz"
+    },
     "go/modules/github.com/beevik/etree@v1.8.1.zip": {
       "bytes": 46593,
       "h1": "h1:MchsAnqPGCGsfQezhwcouHPlAHlcAOqWpyCVZoyWfjU=",
@@ -2980,6 +2998,20 @@
       "sha3-256": "fa52f9cc74dbca004aa650ae698036a3350611f672649e165078f4eae21d6a2e",
       "url": "https://sqlite.org/2025/sqlite-autoconf-3510000.tar.gz"
     },
+    "unkernel/rust-src-1.100.1.tar.xz": {
+      "bytes": 5942796,
+      "containedIn": [
+        "runtime/sdk/kwvk-naga.wasm"
+      ],
+      "kind": "rust-standard-library-source",
+      "licenses": [
+        "library: MIT OR Apache-2.0, see COPYRIGHT in the archive",
+        "library/vendor: each crate names its own"
+      ],
+      "replayGroup": "rust-standard-library",
+      "sha256": "7fa2b6310c255785f6567c5745b38a7c75070703f777d0c8c53a867019b31128",
+      "url": "https://static.rust-lang.org/dist/2026-11-27/rust-src-1.100.1.tar.xz"
+    },
     "wasi/source/wasi-definitions-59cbe140.tar.gz": {
       "acquisition": "gitArchiveRecipes/wasi/source/wasi-definitions-59cbe140.tar.gz",
       "bytes": 161049,
@@ -3026,8 +3058,8 @@
         "job": 159796048849
       },
       "sample": {
-        "bytes": 40865768,
-        "sha256": "b650c4a708cc1a6a74b05d5845f803c9f7f1b6f1cb6d75708d6116585f8fe937"
+        "bytes": 40869954,
+        "sha256": "782fc5e3cfba2efc0fea71fe9219cbd9f312a228945da510504adb9b941bd692"
       },
       "use": "Two same-source Go helpers and web/app/training assets. Use independent packaging qualification identity; sample does not attest new builder."
     },
@@ -3063,8 +3095,8 @@
   },
   "scope": "bounded-public-source-materials-review-not-release",
   "target": {
-    "productCommit": "6f9c47046f1771a17878185667fc2b42ce09c15c",
-    "productTree": "89acb27359f149259d2ee3df50c6abc385be8d9f",
+    "productCommit": "2ebc47f73efeb0c64a046bfcd17d2872534838e9",
+    "productTree": "2d58a0a27dee876a40ca37424bb0094bf8353087",
     "simulatorCommit": "973896b36a80c047bd3c44669c37824b53f008e0",
     "simulatorTree": "4c5b8ec46574e9ca0ba3a04e5034c84f536d65b6"
   },

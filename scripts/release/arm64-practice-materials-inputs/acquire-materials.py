@@ -16,7 +16,8 @@ HOME = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("cold_measure", HOME/"measure-materials.py")
 measure = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(measure)
-ROOTS = {"go.dev", "proxy.golang.org", "raw.githubusercontent.com", "registry.npmjs.org", "sqlite.org"}
+ROOTS = {"go.dev", "proxy.golang.org", "raw.githubusercontent.com", "registry.npmjs.org", "snapshot.debian.org",
+         "sqlite.org", "static.rust-lang.org"}
 REDIRECTS = {"go.dev": {"dl.google.com", "go.dev"},
              "proxy.golang.org": {"storage.googleapis.com", "proxy.golang.org"},
              "sqlite.org": {"sqlite.org", "www.sqlite.org"}}

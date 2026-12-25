@@ -49,7 +49,7 @@ jobs:
       - name: Check out the exact product origin
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 6f9c47046f1771a17878185667fc2b42ce09c15c
+          ref: 2ebc47f73efeb0c64a046bfcd17d2872534838e9
           path: product
           persist-credentials: false
           submodules: false

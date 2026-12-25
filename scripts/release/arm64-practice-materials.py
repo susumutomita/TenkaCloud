@@ -21,15 +21,15 @@ KNOWN_ROOT = HERE / "arm64-practice-materials-inputs"
 WORKFLOW = ".github/workflows/arm64-practice-materials.yml"
 JOB = "materialize"
 RAW_ARTIFACT = "keep-it-cold-arm64-qualified-public-raw"
-KNOWN_LOCK = "8fffda8c0fb796c91c9e87b784eed7c20d8784d4e9328e65addcc5c285df3db8"
-KNOWN_COUNT = 103
+KNOWN_LOCK = "545c54d3e6d75a4b1fdb2962d43896d263d116bf3922ab2c6ba87f4c966a3b34"
+KNOWN_COUNT = 105
 KNOWN_SCOPE = "bounded-public-source-materials-review-not-release"
-PRODUCT = ("6f9c47046f1771a17878185667fc2b42ce09c15c", "89acb27359f149259d2ee3df50c6abc385be8d9f")
+PRODUCT = ("2ebc47f73efeb0c64a046bfcd17d2872534838e9", "2d58a0a27dee876a40ca37424bb0094bf8353087")
 SIMULATOR = ("973896b36a80c047bd3c44669c37824b53f008e0", "4c5b8ec46574e9ca0ba3a04e5034c84f536d65b6")
 EXTERNAL = {"bytes": 849029120, "sha256": "035bee14a4e327abd40c71009b0e178495184b9955fb6ea10e202239df8bf09f"}
 PRINCIPALS = {
     "sources/TenkaCloud.tar.gz": ("TenkaCloud", PRODUCT,
-        {"bytes": 40865768, "sha256": "b650c4a708cc1a6a74b05d5845f803c9f7f1b6f1cb6d75708d6116585f8fe937"}),
+        {"bytes": 40869954, "sha256": "782fc5e3cfba2efc0fea71fe9219cbd9f312a228945da510504adb9b941bd692"}),
     "sources/TenkaCloudSimulator.tar.gz": ("TenkaCloudSimulator", SIMULATOR,
         {"bytes": 34854460, "sha256": "79d5261b2bda57d28b5d3123f6e7280889e5d7262a179348a2cc83c620a73806"}),
 }
@@ -116,7 +116,7 @@ SLOTS = {
         "subjects": ("runtime/sdk/unkernel.wasm", "runtime/sdk/virgl.wasm", "runtime/sdk/kwvk-naga.wasm",
                      "runtime/THIRD-PARTY-NOTICES.txt"),
         "packs": ("sources/external-inputs.tar", "sources/build-recipes.tar.gz"),
-        "remainingPrefixes": (),
+        "remainingPrefixes": ("unkernel/",),
         "questions": ("patched-linker-and-compiler-origins", "sdk-wasm-source-and-rebuild-mapping"),
     },
     "stock-console": {
@@ -141,7 +141,7 @@ SLOTS = {
     "debian-guest": {
         "subjects": ("disk/arm64-disk-manifest.json", "runtime/DEBIAN-AWSCLI-NOTICE.txt", "sources/guest-dpkg.tsv"),
         "packs": ("sources/external-inputs.tar", "sources/build-recipes.tar.gz"),
-        "remainingPrefixes": (),
+        "remainingPrefixes": ("debian/",),
         "questions": ("installed-binary-to-signed-source-coverage", "guest-distribution-notices"),
     },
 }

@@ -76,9 +76,12 @@ class Materializer(unittest.TestCase):
                          m.KNOWN_LOCK)
         known = m.known_sources()
         self.assertEqual(len(known), m.KNOWN_COUNT)
-        self.assertEqual(sum(r["bytes"] for r in known.values()), 107139192)
+        self.assertEqual(sum(r["bytes"] for r in known.values()), 118945204)
         self.assertIn("console/data/unicode-13.0.0/UnicodeData.txt", known)
         self.assertIn("wasi/source/wasi-libc-3f7eb4c7.tar.gz", known)
+        for rule in m.SLOTS.values():
+            for prefix in rule["remainingPrefixes"]:
+                self.assertTrue(any(name.startswith(prefix) for name in known), prefix)
 
 
     def test_replay_helpers_resolve_original_default_without_network_or_workspace_write(self):
