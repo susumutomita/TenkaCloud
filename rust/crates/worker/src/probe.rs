@@ -25,6 +25,7 @@ pub struct PublicProbe {
     platform: Rc<dyn Platform>,
     /// Whoever holds one of them may ask.
     turns: [Mutex<()>; AT_ONCE],
+    reaches_addresses: bool,
 }
 
 /// The first bytes of an answer; a longer one is cut.
@@ -45,6 +46,15 @@ impl PublicProbe {
             transport,
             platform,
             turns: Default::default(),
+            reaches_addresses: false,
+        }
+    }
+
+    /// Cloudflare refuses a request whose URL has no host name; `transport` does not.
+    pub fn reaching_addresses(self) -> Self {
+        Self {
+            reaches_addresses: true,
+            ..self
         }
     }
 
@@ -122,9 +132,8 @@ impl Probe for PublicProbe {
         })
     }
 
-    /// The platform refuses a request whose URL has no host name.
     fn reaches_addresses(&self) -> bool {
-        false
+        self.reaches_addresses
     }
 }
 
@@ -242,6 +251,7 @@ mod tests {
             assert_eq!(probe.probe(url, read()).await.status, None);
         }
         assert!(!probe.reaches_addresses());
+        assert!(probe.reaching_addresses().reaches_addresses());
         assert!(internet.asked.take().is_empty());
     }
 

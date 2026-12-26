@@ -41,10 +41,7 @@ pub struct Operator {
 impl Operator {
     /// What the team's service account has to trust, and nothing else.
     pub fn arn(&self) -> String {
-        let Self {
-            account_id, name, ..
-        } = self;
-        format!("arn:aws:sts::{account_id}:federated-user/{name}")
+        self.sts.vouched(&self.account_id, &self.name)
     }
 }
 
@@ -61,9 +58,11 @@ impl InfrastructureManager {
     /// A request to AWS that only the bearer of the identity can sign, made out for this one
     /// audience.
     async fn subject_token(&self, name: &str) -> Result<String> {
-        let sts = &self.operator.sts;
+        let Operator {
+            sts, account_id, ..
+        } = &self.operator;
         let region = &sts.region;
-        let credentials = sts.vouch(name).await?.complete()?;
+        let credentials = sts.vouch(account_id, name).await?.complete()?;
         let url = format!(
             "https://sts.{region}.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15"
         );

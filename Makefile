@@ -162,7 +162,7 @@ pack-verify-tutorial: $(LOCAL_EXECUTABLE) ## Check the pack of the last tutorial
 
 # ===== Host candidate | host candidate =====
 # Within rust/, because that is where rustup finds the pinned toolchain.
-.PHONY: tenkacloud tenkacloud-package tenkacloud-acceptance tenkacloud-workers-acceptance
+.PHONY: tenkacloud tenkacloud-package tenkacloud-acceptance tenkacloud-workers-acceptance tenkacloud-service-acceptance
 # On Linux the C library is linked in. Otherwise the executable would only start where that library
 # is at least as new as on the machine that built it.
 ifeq ($(shell uname -s),Linux)
@@ -184,6 +184,9 @@ tenkacloud-workers-acceptance: ## Hold it on the Workers that the executable wri
 	scripts/quality/workers-runtime.sh $(WORKERS_RUNTIME)
 	cd rust && TENKACLOUD_SQLD=$(WORKERS_RUNTIME)/sqld cargo test --locked --package tenkacloud-replica --test turso -- --include-ignored
 	$(MAKE) tenkacloud-acceptance ARGS="--workerd $(WORKERS_RUNTIME)/workerd --sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"
+tenkacloud-service-acceptance: ## Hold it on the executable as the shared service of a container (Linux x64, uses Docker) | 単一実行ファイルを共有サービスとして起動して試験大会を開く
+	scripts/quality/workers-runtime.sh $(WORKERS_RUNTIME)
+	$(MAKE) tenkacloud-acceptance ARGS="--sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"
 
 .PHONY: local down local-reset local-clear release-check release-candidate
 # The same host as in a released executable, with the interfaces and the problems of this checkout,

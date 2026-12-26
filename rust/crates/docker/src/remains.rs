@@ -17,6 +17,7 @@ use crate::policy::assert_compose_policy;
 use crate::runtime_directory::{
     OWNER_FILE, SECRET_FILE, owner, project_name, remove_runtime_files,
 };
+use crate::writable::{COPIES, are_own};
 
 static SEED: LazyLock<Regex> = LazyLock::new(|| pattern(r"\A[0-9a-f]{64}\n\z"));
 
@@ -107,6 +108,7 @@ impl RuntimeDirectory {
                 );
             }
             known.push(OWNER_FILE.to_owned());
+            known.push(COPIES.to_owned());
         } else if remainder {
             assert_legacy_remainder(&path, job)?;
         }
@@ -120,6 +122,12 @@ impl RuntimeDirectory {
             let file = path.join(name);
             if !known.contains(name) {
                 fail!("Unknown runtime file {}; history retained.", quoted(&file));
+            }
+            if name == COPIES {
+                if !are_own(&file)? {
+                    fail!("Unsafe runtime file {}; history retained.", quoted(&file));
+                }
+                continue;
             }
             assert_plain_file(&file)?;
             let seed = remainder && name == SECRET_FILE;
@@ -368,6 +376,12 @@ mod tests {
         let found = legacy.found().unwrap();
         assert!(!found[0].legacy);
         assert_eq!(found[0].files.len(), 3);
+        let copies = legacy.directory().join(COPIES);
+        symlink("/etc", &copies).unwrap();
+        assert!(legacy.refusal().contains("Unsafe runtime file"));
+        fs::remove_file(&copies).unwrap();
+        fs::create_dir_all(copies.join("0/written")).unwrap();
+        let found = legacy.found().unwrap();
         found[0].remove(legacy.data.path(), &legacy.job).unwrap();
         assert!(!legacy.directory().exists());
     }

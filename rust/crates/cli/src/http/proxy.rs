@@ -182,12 +182,26 @@ fn own_cookie(value: &HeaderValue, cookie_prefix: &str) -> Result<Option<HeaderV
     header_value(&format!("{cookie_prefix}{}", parts.join(";"))).map(Some)
 }
 
+/// What a server that names no type sent, such as Apache for a `.log` file. Text is shown as plain
+/// text, which no browser runs; it would only download the rest of `application/octet-stream`.
+fn unnamed_type(body: &[u8]) -> HeaderValue {
+    let visible = |letter: char| !letter.is_control() || matches!(letter, '\t' | '\n' | '\r');
+    let text = str::from_utf8(body).is_ok_and(|text| text.chars().all(visible));
+    HeaderValue::from_static(if text {
+        "text/plain; charset=utf-8"
+    } else {
+        "application/octet-stream"
+    })
+}
+
 fn application_reply(
     response: UpstreamResponse,
     target: &Url,
     application: &Application<'_>,
     cookie_prefix: &str,
 ) -> Result<Reply> {
+    let kind = response.headers.get(header::CONTENT_TYPE).cloned();
+    let kind = kind.unwrap_or_else(|| unnamed_type(&response.body));
     let mut answer = reply(
         response.status,
         &[
@@ -199,9 +213,7 @@ fn application_reply(
         response.body,
     );
     let headers = answer.headers_mut();
-    let kind = response.headers.get(header::CONTENT_TYPE).cloned();
-    let unknown = HeaderValue::from_static("application/octet-stream");
-    headers.insert(header::CONTENT_TYPE, kind.unwrap_or(unknown));
+    headers.insert(header::CONTENT_TYPE, kind);
     if let Some(location) = response.headers.get(header::LOCATION) {
         let next = location
             .to_str()
@@ -341,6 +353,20 @@ mod tests {
         }
         for path in ["/verify-me", "/", "/a/verify"] {
             assert!(!private_path(path, &denied).unwrap_or(true), "{path}");
+        }
+    }
+
+    #[test]
+    fn only_text_of_an_unnamed_type_is_shown() {
+        for (body, kind) in [
+            (
+                "GET /wp-login.php\t200\r\n名前".as_bytes(),
+                "text/plain; charset=utf-8",
+            ),
+            (&[0x1f, 0x8b, 8, 0], "application/octet-stream"),
+            (b"\x00asm", "application/octet-stream"),
+        ] {
+            assert_eq!(unnamed_type(body), kind);
         }
     }
 

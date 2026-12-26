@@ -22,6 +22,7 @@ mod testing;
 mod unit;
 mod verify;
 mod workbench;
+mod writable;
 
 pub use compose::DockerCli;
 pub use definition::docker_catalog;

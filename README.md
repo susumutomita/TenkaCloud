@@ -179,7 +179,7 @@ The configured ports remain 5174 and 5175. Inside Codespaces, `make local` valid
 
 ### Host in the cloud
 
-The executable that `make tenkacloud` builds can also put the competition on Cloudflare Workers, for any number of organizations, with their data in one libSQL database such as Turso. The rules, the interfaces and the HTTP contracts are those of the local host. AWS exercises and the Cryptography Battle run there; Docker/Compose exercises are local-only.
+The executable that `make tenkacloud` builds can also put the competition on Cloudflare Workers, or [run it on AWS, Google Cloud, Azure or a machine of your own](./DEPLOYMENT_GUIDE.md#run-it-in-another-cloud), for any number of organizations, with their data in one libSQL database such as Turso. The rules, the interfaces and the HTTP contracts are those of the local host. AWS exercises and the Cryptography Battle run there; Docker/Compose exercises are local-only.
 
 This is a **preview**. It has been exercised in Cloudflare's local runtime with a local database, not with a real Cloudflare account, a hosted database or real AWS accounts. Rehearse one event from its creation to its removal before you invite participants.
 
@@ -240,7 +240,7 @@ In a checkout, `make pack-init`, `make pack-validate` and `make pack-test` with 
 
 **Do I need an AWS account?** No for local hosting and the built-in Cryptography Battle. Yes for AWS resource exercises, which need a separate competitor account for events with third-party participants. Hosting in the cloud needs a Cloudflare account and a database instead.
 
-**Which clouds are supported?** The platform is hosted locally or on Cloudflare Workers. Cloud exercises run on AWS. Google Cloud, Azure, Sakura Cloud and multi-cloud exercises are in development and have not been confirmed in an event yet.
+**Which clouds are supported?** The platform is hosted locally or on Cloudflare Workers. There are templates for AWS, Google Cloud and Azure, which have not been applied to a real cloud yet. Cloud exercises run on AWS. Google Cloud, Azure, Sakura Cloud and multi-cloud exercises are in development and have not been confirmed in an event yet.
 
 **Is it free?** The software is Apache-2.0. Cloud usage charges are yours; see [Running costs](#running-costs).
 

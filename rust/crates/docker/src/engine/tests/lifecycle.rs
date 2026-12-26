@@ -1,3 +1,5 @@
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
 use super::*;
 
 #[test]
@@ -66,6 +68,83 @@ fn an_environment_is_retained_guarded_started_verified_and_removed() {
         );
         assert!(!unit.compose_path.parent().unwrap().exists());
         assert!(f.engine().reservations.borrow().is_empty());
+    });
+}
+
+#[test]
+fn what_a_container_writes_belongs_to_its_team() {
+    run(async {
+        let f = Fixture::with(None, false);
+        let mut own = Vec::new();
+        for team in ["alpha", "beta"] {
+            let job = f.pending(team, Extra::default());
+            f.start(&job).await.0.unwrap();
+            let job = f.ledger.job(team);
+            let written = fs::read_to_string(f.compose_path(&job)).unwrap();
+            let copy = f.data.join("runtimes").join(team).join("writable/0");
+            assert!(written.contains(&format!("{}:/state", copy.display())));
+            assert!(copy.is_dir());
+            own.push(copy);
+        }
+        fs::write(own[0].join("work"), "alpha").unwrap();
+        assert!(!own[1].join("work").exists());
+        f.engine.pause(&f.ledger.job("alpha")).await.unwrap();
+        f.engine.resume(&f.ledger.job("alpha")).await.unwrap();
+        assert_eq!(fs::read(own[0].join("work")).unwrap(), b"alpha");
+        f.engine.stop(&f.ledger.job("alpha")).await.unwrap();
+        assert!(!f.data.join("runtimes/alpha").exists() && own[1].exists());
+    });
+}
+
+#[test]
+fn what_a_container_wrote_as_another_user_goes_with_its_environment() {
+    run(async {
+        let f = Fixture::with(None, false);
+        let job = f.pending("alpha", Extra::default());
+        f.start(&job).await.0.unwrap();
+        let written = f.data.join("runtimes/alpha/writable/0/digest");
+        fs::create_dir(&written).unwrap();
+        fs::write(written.join("a"), "1").unwrap();
+        // Nobody but root empties this directory, as if it was one of another user.
+        fs::set_permissions(&written, fs::Permissions::from_mode(0o555)).unwrap();
+        let root = fs::metadata("/proc/self").unwrap().uid() == 0;
+        f.machine
+            .fail("empty-copies", "No container could remove it.");
+        let kept = f.engine.stop(&f.ledger.job("alpha")).await;
+        assert_eq!(kept.is_ok(), root, "{kept:?}");
+        if let Err(fault) = kept {
+            assert!(fault.to_string().contains("as an administrator"));
+            f.machine.succeed("empty-copies");
+            f.engine.stop(&f.ledger.job("alpha")).await.unwrap();
+        }
+        assert!(!f.data.join("runtimes/alpha").exists());
+    });
+}
+
+#[test]
+fn an_environment_of_an_earlier_host_keeps_the_mounts_it_was_created_with() {
+    run(async {
+        let f = Fixture::with(None, false);
+        let job = f.pending("alpha", Extra::default());
+        f.start(&job).await.0.unwrap();
+        let mut job = f.ledger.job("alpha");
+        let mut unit: serde_json::Value = serde_json::from_str(job.unit.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            unit.as_object_mut().unwrap().remove("ownMounts"),
+            Some(true.into())
+        );
+        job.unit = Some(unit.to_string());
+        let path = f.compose_path(&job);
+        let copy = f.data.join("runtimes/alpha/writable");
+        let text = fs::read_to_string(&path).unwrap();
+        let earlier = text.replace(&*copy.join("0").to_string_lossy(), "./state");
+        fs::write(&path, earlier).unwrap();
+        fs::remove_dir_all(copy).unwrap();
+        f.ledger.put(job);
+        f.engine().revoke("alpha");
+        f.engine.recover(&f.ledger.job("alpha")).await.unwrap();
+        f.engine.stop(&f.ledger.job("alpha")).await.unwrap();
+        assert!(!f.data.join("runtimes/alpha").exists());
     });
 }
 

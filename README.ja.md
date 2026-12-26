@@ -141,7 +141,7 @@ bun --version # mise.toml の指定版を確認
 
 ### クラウドで開催する
 
-`make tenkacloud` で作る実行ファイルは、大会を Cloudflare Workers に配置できます。組織の数に上限はなく、データは Turso などの libSQL データベース 1 つに保存します。規則、画面、HTTP の契約はローカルの host と同じです。AWS の問題と Cryptography Battle を開催できます。Docker / Compose 問題はローカルだけで開催します。
+`make tenkacloud` で作る実行ファイルは、大会を Cloudflare Workers に配置できます。[AWS、Google Cloud、Azure、自分のサーバーで動かす](./DEPLOYMENT_GUIDE.md#run-it-in-another-cloud)こともできます。組織の数に上限はなく、データは Turso などの libSQL データベース 1 つに保存します。規則、画面、HTTP の契約はローカルの host と同じです。AWS の問題と Cryptography Battle を開催できます。Docker / Compose 問題はローカルだけで開催します。
 
 これは**プレビュー**です。確認したのは Cloudflare のローカル実行環境とローカルのデータベースまでです。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでは未検証です。参加者を招く前に、大会の作成から撤収までを一度リハーサルしてください。
 
@@ -202,7 +202,7 @@ checkout では、`make local-build` のあとに `ARGS="./my-pack"` を付け�
 
 **AWS アカウントは必要ですか?** ローカル開催と組み込みの Cryptography Battle には不要です。AWS リソースを使う演習には必要で、外部の参加者を招く場合は競技者アカウントを分けてください。クラウドでの開催には、代わりに Cloudflare アカウントとデータベースが必要です。
 
-**対応しているクラウドは?** 基盤はローカルか Cloudflare Workers に置けます。クラウドの演習は AWS で動きます。Google Cloud・Azure・さくらのクラウドと、複数クラウドにまたがる演習は開発中で、大会での動作はまだ確認できていません。
+**対応しているクラウドは?** 基盤はローカルか Cloudflare Workers に置けます。AWS、Google Cloud、Azure で動かすテンプレートもありますが、実際のクラウドではまだ試していません。クラウドの演習は AWS で動きます。Google Cloud・Azure・さくらのクラウドと、複数クラウドにまたがる演習は開発中で、大会での動作はまだ確認できていません。
 
 **無料ですか?** ソフトウェアは Apache-2.0 です。クラウドの利用料は開催者の負担です。[運用費用](#運用費用)を参照してください。
 

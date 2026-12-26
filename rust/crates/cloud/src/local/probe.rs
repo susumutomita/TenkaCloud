@@ -1,22 +1,29 @@
-//! Scoring requests to participants' public endpoints. Every request connects to the address that
-//! was checked, so a name cannot point it at this host's networks, and follows no redirect.
+//! Requests to participants' public endpoints. Every one connects to the address that was checked,
+//! so a name cannot point it at this host's networks, and follows no redirect by itself.
 
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use futures_util::future::LocalBoxFuture;
 use tenkacloud_core::cloud::{public_address, public_endpoint_url};
 use tenkacloud_core::engine::{Probe, ProbeOptions, ProbeResult};
+use tenkacloud_core::error::Result;
+use tenkacloud_core::fail;
 use tokio::time::timeout;
 use url::{Host, Url};
 
 use tenkacloud_https::http::{DirectTransport, within};
-use tenkacloud_https::message::Request;
+use tenkacloud_https::message::{Request, Response, Transport};
 
 const TIMEOUT_MS: u64 = 8_000;
 
+/// Reaches public addresses only, and no proxy.
 #[derive(Default)]
-pub struct PublicProbe(DirectTransport);
+pub struct PublicTransport(DirectTransport);
+
+#[derive(Default)]
+pub struct PublicProbe(PublicTransport);
 
 /// The first of a name's IPv4 addresses, provided that none of them is private.
 async fn pinned(url: &Url) -> Option<SocketAddr> {
@@ -37,11 +44,28 @@ fn checked(found: &[SocketAddr]) -> Option<SocketAddr> {
     found.first().copied().filter(|_| found.iter().all(public))
 }
 
+#[async_trait(?Send)]
+impl Transport for PublicTransport {
+    async fn send(&self, request: Request) -> Result<Response> {
+        let public = public_endpoint_url(request.url.as_str());
+        let address = match public {
+            Some(url) => pinned(&url).await,
+            None => None,
+        };
+        match address {
+            Some(address) => self.0.send_to(address, request).await,
+            None => fail!("The endpoint is not public."),
+        }
+    }
+    fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
+        self.0.elapsed(milliseconds)
+    }
+}
+
 impl PublicProbe {
     async fn status(&self, url: &str, options: &ProbeOptions) -> Option<u16> {
         let url = public_endpoint_url(url).filter(|_| options.post_body.is_none())?;
-        let address = pinned(&url).await?;
-        let exchange = self.0.send_to(address, Request::get(url));
+        let exchange = self.0.send(Request::get(url));
         let answer = within(options.timeout_ms.unwrap_or(TIMEOUT_MS), exchange).await;
         Some(answer.ok()?.status)
     }

@@ -45,7 +45,11 @@ No Worker, database or queue exists per organization, and memory of a Worker is 
 only copy of a decision: an answer leaves after its rows are committed. A lease admits one
 writer per organization, and a Cron Trigger continues deployments, scoring and schedules.
 
-AWS exercises run in accounts of the competitors. The service has one AWS user, which may
+`tenkacloud cloud serve` is the same service as a process, for a container platform or a machine.
+It keeps nothing on its machine either, so any number of them share the database. The [access design](cloud-access.md) (Japanese) says for each cloud who deploys it, as whom
+it runs, where its secrets are and who can enter.
+
+AWS exercises run in accounts of the competitors. The service has one AWS user or role, which may
 only assume the roles of these accounts, and every role requires an ExternalId of the
 organization that registered it. Deployment credentials are not participant credentials:
 participants get temporary credentials of their own stack's viewer role, which a policy
@@ -59,7 +63,8 @@ Exercises in Google Cloud, Azure and Sakura Cloud exist only where the operator 
 `--other-clouds`. Docker exercises stay on the local host. The [cloud
 commands](../../rust/README.md) also export, restore, move and delete one organization.
 
-The shared service has been exercised in Cloudflare's local runtime with a local database.
+The shared service has been exercised in Cloudflare's local runtime and as a local process, with a
+local database.
 What that does and does not show, together with the measured load and an estimate of the
 costs, is in the [migration ledger](rust-migration-ledger.md) (Japanese).
 

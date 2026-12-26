@@ -36,16 +36,23 @@ impl Assets {
 
 struct Embedded;
 
+fn embedded(path: &str) -> Option<&'static [u8]> {
+    let found = WEB.binary_search_by(|(name, _)| (*name).cmp(path)).ok()?;
+    Some(WEB[found].1)
+}
+
 impl WebFiles for Embedded {
     fn names(&self) -> Vec<String> {
         WEB.iter().map(|(name, _)| (*name).to_owned()).collect()
     }
     fn read(&self, path: &str) -> Option<Cow<'static, [u8]>> {
-        let found = WEB.binary_search_by(|(name, _)| (*name).cmp(path)).ok()?;
         let mut content = Vec::new();
-        GzDecoder::new(WEB[found].1)
+        GzDecoder::new(embedded(path)?)
             .read_to_end(&mut content)
             .ok()?;
         Some(Cow::Owned(content))
+    }
+    fn packed(&self, path: &str) -> Option<&'static [u8]> {
+        embedded(path)
     }
 }

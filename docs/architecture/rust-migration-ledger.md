@@ -18,7 +18,7 @@
 | 環境 | 実装 | データの正本 | この変更での扱い |
 | --- | --- | --- | --- |
 | ローカル | 1 つの実行ファイル `tenkacloud`([`rust/`](../../rust/README.md)) | SQLite(スキーマは変更前と同じ) | TypeScript のホストを置き換える |
-| 共有サービス | 同じ処理を Cloudflare Workers で動かす | Turso などの libSQL。1 つの DB を組織 ID で分ける | 新しく追加する |
+| 共有サービス | 同じ処理を Cloudflare Workers で動かす。または `tenkacloud cloud serve` で、AWS、Google Cloud、Azure、自分のサーバーのプロセスとして動かす | Turso などの libSQL。1 つの DB を組織 ID で分ける | 新しく追加する |
 | 旧 AWS 開催 | `infrastructure/` の Lambda | DynamoDB または Turso | 削除する。配置済みの環境とデータには触れない |
 
 1 つの大会を書き込むホストは、常に 1 つです。ローカルでは、起動中のプロセスが
@@ -79,8 +79,9 @@
 | なし | 問題のテンプレートの試し配置と削除 | `an_author_deploys_updates_and_removes_a_problem`、`a_failed_creation_is_explained_and_made_again`、`a_stack_that_no_trial_made_stays_as_it_is`、`a_deletion_waits_for_nothing_that_is_under_way`、`a_problem_is_given_what_an_event_gives_it` | 同等の代替。違いは「開発用のコマンド」。実 AWS では未確認 | 所有者(2026-12-25) |
 | なし | 作問用の `pack init` と `pack validate` | `an_author_creates_a_pack_and_finds_what_they_broke`、`a_manifest_is_told_everything_that_is_wrong_with_it`、`a_problem_is_told_everything_that_is_wrong_with_it` | 維持。旧実装と 22 個の正しいパックと壊れたパックで比べ、同じ場所を指摘した | 未 |
 
-共有サービスは Docker 演習に対応しません。選べない問題の名前と理由を、主催者の問題一覧に表示します
-(`an_organizer_reads_why_a_problem_cannot_be_chosen`)。
+共有サービスは Docker 演習に対応しません。ローカルのホストは、実際のクラウドが必要な問題に対応しません。
+どちらも、選べない問題の名前と理由を、主催者の問題一覧に表示します
+(`an_organizer_reads_why_a_problem_cannot_be_chosen`、`every_problem_that_can_be_scored_is_offered`)。
 
 ### 参加者のアクセスと外部プロバイダー
 
@@ -102,6 +103,7 @@
 | --- | --- | --- | --- |
 | Docker 演習の作成、一時停止、再開、撤収 | `an_environment_is_retained_guarded_started_verified_and_removed`、`a_failed_start_removes_what_it_created` | 維持 | 未 |
 | チーム間のネットワーク分離 | `one_teams_start_waits_for_no_other_and_never_shares_its_addresses`、`a_failed_family_never_admits_and_keeps_the_installed_drops` | 維持 | 未 |
+| チームのコンテナが書いたファイルの分離 | `what_a_container_writes_belongs_to_its_team`、`an_environment_of_an_earlier_host_keeps_the_mounts_it_was_created_with` | 要承認。旧実装は、問題パックのフォルダを全チームで共有した。違いは「コマンドと起動」 | 未 |
 | 外部通信の承認 | `only_a_declared_request_of_the_pinned_problem_is_approved`、`approved_destinations_get_exact_tuples_and_nothing_else` | 維持 | 未 |
 | CloudFormation 演習 | `each_team_gets_its_own_stack_which_is_removed_again`、`a_stack_of_someone_else_is_neither_scored_nor_deleted` | 維持 | 未 |
 | ExternalId の必須化 | `the_external_id_is_one_private_file_and_every_role_requires_it`、`each_organization_deploys_with_an_external_id_of_its_own` | 維持 | 未 |
@@ -147,6 +149,7 @@
 | 1 つのプロセスによる所有と再起動 | `state_is_private_and_has_one_writer`、`a_restart_keeps_teams_credentials_scores_receipts_and_runtimes` | 維持 | 未 |
 | 履歴の消去 | `a_confirmed_clear_removes_history_and_environments_and_keeps_organizer_access` | 維持 | 未 |
 | CTFd との連携 | `ctfd_scores_its_own_events_through_a_trusted_connection_only` | 維持。ローカルだけ | 未 |
+| Cloudflare 以外での共有サービス(`cloud serve`、`cloud key`、`cloud template`) | `a_platform_without_arguments_sets_variables`、`every_template_sets_variables_that_the_service_reads`、`a_role_takes_the_place_of_the_operators_user`、`nothing_leaves_this_machine_without_encryption`、`make tenkacloud-service-acceptance` | 新規。[アクセス設計](cloud-access.md)。旧 AWS 開催の代わりに AWS でも動かせる。実際のクラウドは未検証 | 未 |
 | 組織単位のバックアップ、復元、移動、削除 | `a_restored_organization_is_what_was_exported_for_whoever_knew_the_deleted_one`、`an_organization_moves_to_another_database_and_is_never_served_in_both` | 新規 | 未 |
 | 操作の履歴 | `nothing_secret_or_personal_is_stored` | 同等の代替。最新の 10,000 件を残す | 未 |
 | 主催者用の Terraform コマンド(実験段階) | `only_an_approved_plan_is_applied_and_only_once`、`what_changed_after_the_review_is_not_run`、`a_failure_keeps_the_state_and_an_apply_is_never_repeated` | 維持。保存した状態は旧実装と相互に読める | 未 |
@@ -197,6 +200,9 @@
 ```bash
 make tenkacloud-workers-acceptance ARGS="--load 1800"
 ```
+
+`cloud serve` は、2026-12-26 に 60 秒だけ測りました。100 人の 1 組織で、一覧の p95 は 63 ms、提出の p95 は 480 ms でした。
+失敗した要求はなく、1 プロセスのメモリは最大 48 MB です。30 分の測定はしていません。以下は Workers の結果です。
 
 | 項目 | 条件 |
 | --- | --- |
@@ -330,6 +336,13 @@ make tenkacloud-acceptance ARGS="--load 1800"
     - `HOME` やプロキシなど、主催者の環境変数の参照
     - パス、公開するポート、ネットワークと環境変数の名前、`security_opt` で使う、`${NAME:-値}` 以外の形の変数
 18. Compose には、Docker が使う変数と問題の秘密だけを渡す。問題の隣にある `.env` は読まない。
+19. 問題のフォルダを書き込める形でコンテナに渡す Compose(`./state:/app/state` など)には、環境ごとの複製を渡す。
+    旧実装は、全チームに問題パックの同じフォルダを渡していた。あるチームが書いた内容が他のチームに見え、大会が終わっても残った。
+    ホストを root で動かすと、コンテナが書き込めず解けない問題もあった(`stackstack-recover`)。
+    コンテナがホストと別の利用者で書いたファイルは、撤収のときに同じイメージのコンテナで消す
+    (`what_a_container_wrote_as_another_user_goes_with_its_environment`)。
+    旧実装や以前の版で作った環境は、作ったときのフォルダのまま動く。
+20. ホストの終了時に、Docker 環境を 8 つまで同時に止める。旧実装は 1 つずつ止めた。
 
 ### 競技と画面
 
@@ -354,6 +367,8 @@ make tenkacloud-acceptance ARGS="--load 1800"
 15. 応答の遅いアカウントは、他のチームの障害の開始を遅らせない。
 16. `cfn-stack-update` でスタックの出力が変わっても、採点は配置したときの出力を使う。旧実装と同じ。問題は、変えても出力が変わらないパラメーターを選ぶ。
     型が `AWS::SSM::Parameter::Value<…>` のパラメーターは、名前を挙げなくても、更新のたびに CloudFormation が最新の値を読み直す。これも旧実装と同じ。
+17. 問題のサーバーが種類(`Content-Type`)を付けずに返したテキストは、`text/plain` としてブラウザに表示する。
+    旧実装では、ログなどのファイルがダウンロードになった。
 
 ### 画面の書き直し
 
@@ -386,7 +401,7 @@ WebAssembly にして実行ファイルに含めます。URL、呼び出す API�
 #### 主催者画面
 
 1. 問題の一覧と説明は、いつもホストから取得する。画面のファイルには含めない。
-2. 選べない問題は、一覧に出さない。旧画面は「ローカル大会では未対応」などと表示し、選べない状態で並べた。
+2. 選べない問題は、一覧に並べず、名前と理由を一覧の上に表示する。旧画面は「ローカル大会では未対応」などと表示し、選べない状態で並べた。
 3. 日付と時刻は、1 つの欄で入力する。
 4. 削除などの確認は、ブラウザの確認画面ではなく、画面の中のダイアログで行う。
 5. 作成した直後の自動の配置が断られても、一度だけ表示する参加コードのダイアログは閉じない。
@@ -416,7 +431,7 @@ WebAssembly にして実行ファイルに含めます。URL、呼び出す API�
 5. AWS の問題は、サービスごとに 1 つのリージョンへ展開する。
 6. 確定できたか分からない書き込みは、503 `outcome_unknown` を返す。成功とは表示しない。
 7. Battle の状態が大きすぎるときは、507 `state_over_budget` を返す。
-8. 認証の試行は、1 つのアドレスにつき 1 分 10 回まで。正しい鍵を持つ人は締め出さない。
+8. 認証の試行は、1 つのアドレスにつき 1 分 10 回まで。正しい鍵を持つ人は締め出さない。`cloud serve` はプロセスごとに数える。
 9. 組織を閉じると 503 `organization_closed` を返す。削除した組織の名前は、復元以外では使えない。
 10. チームの参加コードとエージェントの鍵は、暗号化して保存する。
 11. IdP を使う組織では、人が使う MCP クライアントはサインインできない。AI エージェントの鍵は使える。

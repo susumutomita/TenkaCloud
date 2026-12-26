@@ -225,14 +225,14 @@ pub fn WithCatalog<V: IntoView + 'static>(
         })
     };
     let warnings = move || {
-        let warning = |warning: &String| {
-            let warning = warning.clone();
-            view! { <Notice tone=Tone::Warning>{warning}</Notice> }
-        };
-        offers.catalog.with(|catalog| {
-            let warnings = catalog.iter().flat_map(|catalog| &catalog.warnings);
-            warnings.map(warning).collect_view()
-        })
+        let warnings = offers.catalog.with(|catalog| {
+            let warnings = catalog.as_ref().map(|catalog| catalog.warnings.clone());
+            warnings.filter(|warnings| !warnings.is_empty())
+        })?;
+        let warnings = warnings
+            .into_iter()
+            .map(|warning| view! { <div>{warning}</div> });
+        Some(view! { <Notice tone=Tone::Warning>{warnings.collect_view()}</Notice> })
     };
     view! {
         {error}

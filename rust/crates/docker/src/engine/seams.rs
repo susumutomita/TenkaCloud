@@ -29,6 +29,8 @@ pub(crate) trait Containers {
         action: ComposeAction,
         variables: &Variables,
     ) -> Result<()>;
+    /// Empties the private copies that containers wrote to as another user.
+    async fn empty_copies(&self, unit: &ComposeUnit) -> Result<()>;
     async fn is_running(&self, unit: &ComposeUnit) -> Result<bool>;
     /// Waits until `url` answers at all.
     async fn ready(&self, url: &str) -> Result<()>;
@@ -66,6 +68,9 @@ impl Containers for DockerCli {
         variables: &Variables,
     ) -> Result<()> {
         Self::run(self, unit, action, variables).await
+    }
+    async fn empty_copies(&self, unit: &ComposeUnit) -> Result<()> {
+        Self::empty_copies(self, unit).await
     }
     async fn is_running(&self, unit: &ComposeUnit) -> Result<bool> {
         Self::is_running(self, unit).await

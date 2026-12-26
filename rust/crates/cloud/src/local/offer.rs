@@ -583,10 +583,45 @@ fn place(
     Some(checked())
 }
 
+/// Why a host with nothing but a Simulator does not have a problem.
+fn needs(place: &str) -> String {
+    format!("it needs {place}, which a shared service can use (tenkacloud cloud)")
+}
+
+impl StackOffer {
+    /// What a host without a Simulator has: nothing, but its organizers read why.
+    pub fn without_simulator(snapshots: &[Snapshot]) -> Result<Self> {
+        const REASON: &str = "it needs the Simulator, which this host runs without";
+        let mut offer = stack_offer(snapshots, &Features::default())?;
+        let ready = std::mem::take(&mut offer.problems).into_iter();
+        offer
+            .left_out
+            .extend(ready.map(|problem| (problem.problem_id, String::new())));
+        for (problem_id, reason) in &mut offer.left_out {
+            if REVIEWED.iter().any(|entry| entry.problem_id == problem_id) {
+                *reason = REASON.into();
+            }
+        }
+        Ok(offer)
+    }
+    /// What organizers read about the problems they do not find.
+    pub fn notices(&self) -> impl Iterator<Item = String> {
+        let left_out = self.left_out.iter();
+        left_out.map(|(problem_id, reason)| format!("Not offered: {problem_id}, because {reason}."))
+    }
+}
+
 /// The problems of the selected catalogs that need a cloud: on AWS all of them, on a Simulator
 /// those that were rehearsed on it, and in other clouds those of a host that operates them.
 pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackOffer> {
     let mut offer = StackOffer::default();
+    let simulated = !features.amazon && !features.other_clouds;
+    let everything = Features {
+        amazon: true,
+        other_clouds: true,
+        ..Features::default()
+    };
+    let asked = if simulated { &everything } else { features };
     for source in snapshots {
         let mut reviewed = HashSet::new();
         for entry in REVIEWED.iter().filter(|entry| entry.supported(features)) {
@@ -597,9 +632,6 @@ pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackO
                 reviewed.insert(entry.problem_id);
             }
         }
-        if !features.amazon && !features.other_clouds {
-            continue;
-        }
         for directory in problem_directories(&source.problem_root)? {
             let name = directory.file_name().and_then(|name| name.to_str());
             let Some(problem_id) = name.filter(|name| !reviewed.contains(name)) else {
@@ -608,14 +640,22 @@ pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackO
             if !directory.join("metadata.json").exists() {
                 continue;
             }
-            let Some(place) = place(problem_id, &read_metadata(&directory)?, features) else {
+            let Some(place) = place(problem_id, &read_metadata(&directory)?, asked) else {
                 continue;
             };
             let problem = place.and_then(|place| match place {
-                Place::Stack => stack_problem(problem_id, &directory, source, features),
+                Place::Stack => stack_problem(problem_id, &directory, source, asked),
+                // The tools that check their files are only needed where they are deployed.
+                Place::Clouds(_) if simulated => Err(Fault::internal(needs("other clouds"))),
                 Place::Clouds(targets) => clouds_problem(problem_id, &directory, source, &targets),
             });
             match problem {
+                Ok(_) if simulated => {
+                    let reviewed = REVIEWED.iter().find(|entry| entry.problem_id == problem_id);
+                    let reason = reviewed.and_then(|entry| entry.lacks(features));
+                    let reason = reason.unwrap_or_else(|| needs("AWS"));
+                    offer.left_out.push((problem_id.into(), reason));
+                }
                 Ok(problem) => offer.problems.push(problem),
                 Err(reason) => offer.left_out.push((problem_id.into(), reason.to_string())),
             }

@@ -1,7 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  The IAM user as which a TenkaCloud service hosts exercises. Create it in the operator's own
-  account, never in one of a competitor.
+  The IAM user as which a TenkaCloud service hosts exercises, or the role of a service on Google
+  Cloud. Create it in the operator's own account, never in one of a competitor. A service on Amazon
+  ECS needs neither: its own template has the role.
 
 Parameters:
   GoogleCloud:
@@ -11,14 +12,25 @@ Parameters:
     Type: String
     AllowedValues: ["no", "yes"]
     Default: "no"
+  GoogleServiceAccountId:
+    Description: >-
+      The unique ID (21 digits) of the service account as which the service runs on Google Cloud.
+      Then it becomes the role below without any access key, and no user is created.
+    Type: String
+    AllowedPattern: "([0-9]{21})?"
+    Default: ""
 
 Conditions:
   HostsGoogleCloud: !Equals [!Ref GoogleCloud, "yes"]
+  RunsOnGoogleCloud: !Not [!Equals [!Ref GoogleServiceAccountId, ""]]
+  RunsElsewhere: !Equals [!Ref GoogleServiceAccountId, ""]
+  NeedsIdentities: !And [!Condition HostsGoogleCloud, !Condition RunsOnGoogleCloud]
 
 Resources:
   # Its access key is created separately, so that no stack output ever holds the secret.
   Operator:
     Type: AWS::IAM::User
+    Condition: RunsElsewhere
     Properties:
       UserName: TenkaCloud-Operator
       Policies:
@@ -42,11 +54,62 @@ Resources:
                   Action: sts:GetFederationToken
                   Resource: !Sub arn:aws:sts::${AWS::AccountId}:federated-user/tc-*
                 - !Ref AWS::NoValue
+  OperatorRole:
+    Type: AWS::IAM::Role
+    Condition: RunsOnGoogleCloud
+    Properties:
+      RoleName: TenkaCloud-Operator
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: accounts.google.com }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                accounts.google.com:aud: !Ref GoogleServiceAccountId
+                accounts.google.com:sub: !Ref GoogleServiceAccountId
+                # The service asks Google for a token that is good for this role alone.
+                accounts.google.com:oaud: !Sub arn:aws:iam::${AWS::AccountId}:role/TenkaCloud-Operator
+      Policies:
+        - PolicyName: AssumeCompetitorRoles
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: OnlyWithExternalId
+                Effect: Allow
+                Action: sts:AssumeRole
+                Resource:
+                  - arn:aws:iam::*:role/TenkaCloud-*
+                  - arn:aws:iam::*:role/tc-*
+                Condition:
+                  "Null":
+                    sts:ExternalId: "false"
+  # Without any permission. Its session names tell Google Cloud which organization asks.
+  Identity:
+    Type: AWS::IAM::Role
+    Condition: NeedsIdentities
+    Properties:
+      RoleName: TenkaCloud-Identity
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !GetAtt OperatorRole.Arn }
+            Action: sts:AssumeRole
+            Condition:
+              StringLike:
+                sts:RoleSessionName: tc-*
 
 Outputs:
   AccountId:
     Description: What to pass as --aws-account.
     Value: !Ref AWS::AccountId
   UserName:
+    Condition: RunsElsewhere
     Description: Create its access key with "aws iam create-access-key --user-name".
     Value: !Ref Operator
+  RoleArn:
+    Condition: RunsOnGoogleCloud
+    Description: What to pass as --aws-role.
+    Value: !GetAtt OperatorRole.Arn

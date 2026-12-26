@@ -16,6 +16,8 @@ use tenkacloud_files::{
     Unreadable, create_new, io_fault, lstat, owned, private_directory, read_private, resolve,
 };
 
+use crate::writable::{COPIES, remove_copies};
+
 pub(crate) const OWNER_FILE: &str = ".tenkacloud-runtime-owner";
 pub(crate) const SECRET_FILE: &str = "problem-secrets.key";
 const ENVIRONMENT_FILE: &str = "compose.env";
@@ -105,6 +107,9 @@ pub(crate) fn remove_runtime_files(data: &Path, job_id: &str, compose_path: &Pat
     for entry in fs::read_dir(&directory).map_err(fault)? {
         let entry = entry.map_err(fault)?;
         let name = entry.file_name();
+        if name == COPIES {
+            continue;
+        }
         let known = [&*compose_name, SECRET_FILE, OWNER_FILE, ENVIRONMENT_FILE];
         if !known.iter().any(|known| name == **known) {
             fail!("Runtime contains unknown files; refusing cleanup.");
@@ -114,6 +119,7 @@ pub(crate) fn remove_runtime_files(data: &Path, job_id: &str, compose_path: &Pat
             payload.push(entry.path());
         }
     }
+    remove_copies(&directory)?;
     // The marker goes last, so that a failed removal can be tried again.
     for path in &payload {
         unlink(path)?;

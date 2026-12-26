@@ -28,6 +28,7 @@ use super::*;
 use crate::compatibility::NativeRequirement;
 use crate::compose::{ComposeAction, Variables};
 use crate::definition::docker_catalog_at;
+use crate::writable::COPIES;
 
 const COMPOSE: &str = "services:
   web:
@@ -35,7 +36,7 @@ const COMPOSE: &str = "services:
     environment: { FLAG_SEED: '${FLAG_SEED}' }
     ports: ['127.0.0.1:18080:8080']
   api: { image: synthetic }
-  shell: { build: { context: ., target: participant } }
+  shell: { build: { context: ., target: participant }, volumes: ['./state:/state'] }
   verifier:
     image: synthetic
     ports: ['127.0.0.1:18081:8081']
@@ -182,6 +183,18 @@ impl Containers for Host {
         if matches!(action, "compose-down" | "compose-stop") {
             self.0.up.borrow_mut().remove(project);
         }
+        Ok(())
+    }
+    async fn empty_copies(&self, unit: &ComposeUnit) -> Result<()> {
+        self.0
+            .step("empty-copies", &unit.compose_project_name)
+            .await?;
+        let copies = unit.compose_path.with_file_name(COPIES);
+        let opened = std::process::Command::new("chmod")
+            .args(["-R", "u+rwx"])
+            .arg(copies)
+            .status();
+        assert!(opened.unwrap().success());
         Ok(())
     }
     async fn is_running(&self, _: &ComposeUnit) -> Result<bool> {

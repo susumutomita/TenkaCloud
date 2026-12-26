@@ -20,6 +20,7 @@ use crate::compose::{ComposeAction, DAEMON_UNAVAILABLE, is_daemon_unavailable, p
 use crate::definition::DockerDefinition;
 use crate::runtime_directory::{master_secret, remove_runtime_files, secret_env};
 use crate::unit::ComposeUnit;
+use crate::writable::{needs_container, write_copies};
 
 fn write_compose(unit: &ComposeUnit, text: &str) -> Result<()> {
     let path = &unit.compose_path;
@@ -125,6 +126,7 @@ impl Engine {
         let started = async {
             let master = master_secret(&planned.directory, &*self.platform)?;
             let secrets = secret_env(&master, &job.problem_id, &unit.secret_env)?;
+            write_copies(&planned.directory, &planned.writable)?;
             if let Some(plan) = guarded {
                 self.guard.install(plan).await?;
             }
@@ -223,7 +225,7 @@ impl Engine {
                 retain(Some(removed.text()?))?;
                 self.guard.remove(plan).await?;
             }
-            remove_runtime_files(&self.data, &job.job_id, &unit.compose_path)?;
+            self.remove_files(&job.job_id, unit).await?;
             retain(None)?;
             self.release_networks(&job.job_id);
             Ok(())
@@ -390,7 +392,20 @@ impl Engine {
         }
         self.revoke(&job.job_id);
         self.release_networks(&job.job_id);
-        remove_runtime_files(&self.data, &job.job_id, &unit.compose_path)
+        self.remove_files(&job.job_id, &unit).await
+    }
+
+    /// The files of an environment whose containers are gone.
+    async fn remove_files(&self, job_id: &str, unit: &ComposeUnit) -> Result<()> {
+        let removed = remove_runtime_files(&self.data, job_id, &unit.compose_path);
+        if !matches!(&removed, Err(fault) if needs_container(fault)) {
+            return removed;
+        }
+        if let Err(fault) = self.containers.empty_copies(unit).await {
+            self.platform.log(&fault.to_string());
+            return removed;
+        }
+        remove_runtime_files(&self.data, job_id, &unit.compose_path)
     }
 
     /// Stops the containers and keeps them with their data.

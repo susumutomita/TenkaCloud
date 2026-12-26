@@ -35,7 +35,7 @@ pub struct ListenerOptions {
 /// Behind a proxy every socket is the proxy's, so one attacker's failures would lock out everyone.
 /// The rightmost `X-Forwarded-For` entry is the one the trusted proxy appended; entries to its
 /// left come from the client and can be forged.
-fn client_address(request: &Request, behind_proxy: bool) -> String {
+pub(crate) fn client_address(request: &Request, behind_proxy: bool) -> String {
     let forwarded = request
         .headers
         .get_all("x-forwarded-for")
@@ -86,7 +86,7 @@ impl Listener {
         match route {
             Route::Health => Ok(json_reply(200, &self.site.health())),
             Route::Configuration => Ok(self.configuration()),
-            Route::File(file) => serve(&*self.options.files, &file),
+            Route::File(file) => serve(&*self.options.files, &file, &request),
             Route::Api(path) => {
                 self.api(&mut request, &path, url.query().unwrap_or_default())
                     .await

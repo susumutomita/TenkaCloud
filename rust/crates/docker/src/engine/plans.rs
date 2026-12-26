@@ -26,6 +26,7 @@ use crate::ports::{remap_compose, remap_problem};
 use crate::relay::relay_compose;
 use crate::runtime_directory::{prepare_runtime_directory, project_name};
 use crate::unit::ComposeUnit;
+use crate::writable::{Writable, own_mounts};
 
 const ISOLATION_REQUIRED: &str = "network_isolation_required";
 pub(super) const PINNED_ISOLATION_REFUSAL: &str = "This event was prepared with network isolation, and this host cannot provide it (it needs --competition-network and --docker-network-pool on supported native Linux). Create a new event. On a Mac with trusted participants, start with --lan <ip> --unsafe-lan --unsafe-docker-lan.";
@@ -42,6 +43,8 @@ pub(super) struct Planned {
     /// The environment's private directory.
     pub directory: PathBuf,
     pub relays: Vec<RelayBinding>,
+    /// What the environment needs a copy of before its containers start.
+    pub writable: Vec<Writable>,
 }
 
 /// An environment that this host owns and whose files are unchanged.
@@ -293,6 +296,11 @@ impl Engine {
         let Some(project_directory) = problem.compose_path.parent() else {
             fail!("The problem's Compose file has no directory.")
         };
+        let mut writable = Vec::new();
+        let mut text = text;
+        if retained.is_none_or(|unit| unit.own_mounts) {
+            (text, writable) = own_mounts(&text, project_directory, &directory)?;
+        }
         let mut moved = remap_problem(problem, &moved)?;
         moved.compose_project_name.clone_from(&project);
         let mut unit = ComposeUnit {
@@ -309,6 +317,7 @@ impl Engine {
             egress_request_ids: None,
             published_service_ids: None,
             public_network_routes: None,
+            own_mounts: !writable.is_empty(),
             teardown: None,
         };
         if let Some(network) = network {
@@ -335,6 +344,7 @@ impl Engine {
             compose_text: text,
             directory,
             relays,
+            writable,
         })
     }
 
@@ -399,6 +409,7 @@ impl Engine {
             && unit.compose_project_name == expected.compose_project_name
             && unit.project_directory == expected.project_directory
             && unit.remapped_compose_path == expected.remapped_compose_path
+            && unit.own_mounts == expected.own_mounts
             && unit.isolation_version == expected.isolation_version
             && unit.isolation_generation == expected.isolation_generation;
         if !owned {

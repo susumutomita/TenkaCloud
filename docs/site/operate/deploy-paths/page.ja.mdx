@@ -10,9 +10,9 @@ title: "起動と配置の境界"
 
 `make local` は Rust の host をビルドして起動します。host は一つの実行ファイルで、二つの画面を配信し、SQLite へ状態を保存します。`make down` は所有するローカル環境を止め、大会データを保持します。`make tenkacloud` は、checkout のない PC でも使えるように、同じ host を問題ごと一つの実行ファイルにします。[はじめに](/docs/getting-started/)で初期管理者、大会作成、参加者ログインを確認してください。
 
-<h2 id="shared-service">共有サービス：Cloudflare Workers で複数の組織が開催する</h2>
+<h2 id="shared-service">共有サービス：クラウドで複数の組織が開催する</h2>
 
-`make tenkacloud` で作る実行ファイルは、大会を Cloudflare Workers に配置することもできます。組織の数に上限はなく、データは Turso などの libSQL データベース 1 つに保存します。規則、画面、HTTP の契約はローカルの host と同じです。Hello World などの対応する AWS 問題と Cryptography Battle を開催できます。Docker 問題は対象外です。確認したのは Cloudflare のローカル実行環境とローカルのデータベースまでです。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでのリハーサルは未実施です。
+`make tenkacloud` で作る実行ファイルは、大会を Cloudflare Workers に配置することもできます。組織の数に上限はなく、データは Turso などの libSQL データベース 1 つに保存します。規則、画面、HTTP の契約はローカルの host と同じです。Hello World などの対応する AWS 問題と Cryptography Battle を開催できます。Docker 問題は対象外です。Workers のほかに、AWS、Google Cloud、Azure、自分のサーバーでも[動かせます](#shared-service-platforms)。確認したのは Cloudflare のローカル実行環境とローカルのデータベースまでです。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでのリハーサルは未実施です。
 
 環境変数 `CLOUDFLARE_ACCOUNT_ID` と `CLOUDFLARE_API_TOKEN` に配置先のアカウント、`TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` にデータベースを設定してから実行します。
 
@@ -22,6 +22,21 @@ tenkacloud cloud create --organization alpha
 ```
 
 データベースは、新しい空のものを使います。primary が 1 つで、read replica を持たない構成にしてください。replica は、別のリクエストがすでに変えた行を返すことがあるためです。最初の配置で、サービスの鍵をこの利用者の TenkaCloud データの `cloud` ディレクトリに作ります。**このファイルを必ずバックアップしてください。** チームのキーを暗号化し、競技者の AWS アカウントが信頼する ExternalId の元になる鍵で、失うと作り直せません。同じ名前で `tenkacloud cloud deploy` を実行すると、コードだけを入れ替えてデータを保ちます。新しい実行ファイルに入っている Battle が変わるときは、開催中の大会を先に終えてください。
+
+<h3 id="shared-service-platforms">AWS・Google Cloud・Azure・自分のサーバーで動かす</h3>
+
+同じ実行ファイルは、`tenkacloud cloud serve` で共有サービスのプロセスとしても動きます。規則、画面、データは Workers と同じです。`tenkacloud cloud template` が、各クラウドの道具で適用するテンプレートを出力します。TenkaCloud に、そのクラウドの管理者の権限を渡す必要はありません。
+
+| 動かす場所 | テンプレート | 適用する道具 |
+| --- | --- | --- |
+| AWS（ECS Fargate） | `cloud template --for aws` | CloudFormation |
+| Google Cloud（Cloud Run） | `cloud template --for google` | Terraform |
+| Azure（Container Apps） | `cloud template --for azure` | Bicep |
+| さくらのクラウドなどのサーバー | `cloud template --for machine` | systemd と、TLS を終わらせるプロキシ |
+
+最初の 3 つが動かすコンテナのイメージは、`cloud template --for image` が出力する Dockerfile と実行ファイルだけから作ります。サービスの鍵は `tenkacloud cloud key --name my-service` で作り、クラウドの秘密の保管場所へ入れます。手順は[配置ガイド](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#run-it-in-another-cloud)、誰が何にアクセスできるかは[アクセス設計](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/cloud-access.md)にあります。
+
+確認したのは、手元のコンテナとローカルのデータベースでの開催と、各クラウドの検査ツールによるテンプレートの検査までです。実際のクラウドには、まだ配置していません。
 
 <h3 id="shared-service-practice">招待なしで遊べる枠を開く</h3>
 

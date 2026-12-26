@@ -1,15 +1,16 @@
-//! Hosting for many organizations on Cloudflare Workers: `tenkacloud cloud …`.
+//! Hosting for many organizations, on Cloudflare Workers or as a process of its own:
+//! `tenkacloud cloud …`.
 
 mod moving;
+mod serving;
+mod terms;
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use serde_json::{Value, json};
 use tenkacloud_battle::{BundleLoader, coordination_catalog, pin_shared_plugins};
-use tenkacloud_cloud::{
-    AmazonSettings, Features, OPERATOR_TEMPLATE, PublicProbe, StackOffer, stack_offer,
-};
+use tenkacloud_cloud::{Features, OPERATOR_TEMPLATE, PublicProbe, stack_offer};
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::coordination::shares_a_plugin;
 use tenkacloud_core::domain::HostSettings;
@@ -26,8 +27,8 @@ use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_https::message::Transport;
 use tenkacloud_oidc::Client;
 use tenkacloud_replica::{
-    Remote, State, Turso, battles_in_use, claim_database, clouds_in_use, create_organization, note,
-    operations, organizations, stacks_in_use, state,
+    Remote, State, Turso, battles_in_use, claim_database, create_organization, note, operations,
+    organizations, stacks_in_use, state,
 };
 use tenkacloud_worker::{
     CALLBACK, Catalog, Machine, NoContainers, Organization, Parts, Runtimes, battle_module, derive,
@@ -41,8 +42,9 @@ use crate::local::KeyDisplay;
 use crate::options::Arguments;
 use crate::output::say;
 use crate::platform::LocalPlatform;
+use terms::{Aws, Terms, Wanted};
 
-const VALUES: [&str; 16] = [
+const VALUES: [&str; 17] = [
     "catalog",
     "input",
     "organization",
@@ -59,6 +61,7 @@ const VALUES: [&str; 16] = [
     "client-id",
     "practice-seats",
     "practice-minutes",
+    "for",
 ];
 const FLAGS: [&str; 9] = [
     "close",
@@ -152,15 +155,10 @@ fn catalog(catalogs: &Catalogs, other_clouds: bool) -> Result<Catalog> {
         other_clouds,
         ..Features::default()
     };
-    let StackOffer {
-        problems: mut stacks,
-        left_out,
-    } = stack_offer(editions, &everything)?;
+    let offer = stack_offer(editions, &everything)?;
+    let mut notices: Vec<String> = offer.notices().collect();
+    let mut stacks = offer.problems;
     pin_shared_plugins(&mut stacks, editions)?;
-    let left_out = left_out.into_iter();
-    let mut notices: Vec<String> = left_out
-        .map(|(problem_id, reason)| format!("Not offered: {problem_id}, because {reason}."))
-        .collect();
     let (battles, not_offered) = catalogs.battles(coordination_catalog(editions)?);
     notices.extend(not_offered);
     let exercises = docker_catalog(editions)?;
@@ -231,170 +229,6 @@ fn transport_to(address: &str) -> Rc<dyn Transport> {
     }
 }
 
-/// The operator's AWS account, and the user in it as whom the service hosts exercises.
-struct Aws {
-    account: String,
-    region: String,
-    access_key_id: String,
-    secret_access_key: String,
-}
-
-impl Aws {
-    fn new(
-        account: &str,
-        region: &str,
-        environment: impl Fn(&str) -> Option<String>,
-    ) -> Result<Self> {
-        let set = |name| environment(name).filter(|value| !value.is_empty());
-        // Not the names that the operator's other tools read, whose key may do far more.
-        let (Some(access_key_id), Some(secret_access_key)) = (
-            set("TENKACLOUD_AWS_ACCESS_KEY_ID"),
-            set("TENKACLOUD_AWS_SECRET_ACCESS_KEY"),
-        ) else {
-            fail!(
-                "Set TENKACLOUD_AWS_ACCESS_KEY_ID and TENKACLOUD_AWS_SECRET_ACCESS_KEY to a key of the user that the template of \"tenkacloud cloud aws-operator\" creates."
-            );
-        };
-        Ok(Self {
-            account: account.to_owned(),
-            region: region.to_owned(),
-            access_key_id,
-            secret_access_key,
-        })
-    }
-
-    /// What the service is told in the open. The secret is a binding of its own.
-    fn deployment(&self) -> Value {
-        json!({
-            "accountId": self.account, "region": self.region, "accessKeyId": self.access_key_id,
-        })
-    }
-
-    /// The operator's account that the teams' accounts let in now, if it is another one.
-    fn replaces<'a>(&self, deployed: &'a Value) -> Option<&'a str> {
-        let account = deployed["aws"]["accountId"].as_str();
-        account.filter(|account| *account != self.account)
-    }
-
-    async fn check(&self) -> Result<()> {
-        let settings = AmazonSettings::new(
-            &self.account,
-            &self.region,
-            &self.access_key_id,
-            &self.secret_access_key,
-        )?;
-        let (transport, platform) = (Rc::new(ProxiedTransport), Rc::new(LocalPlatform));
-        settings.check(transport, platform).await
-    }
-}
-
-/// Who is let in at all, before anybody signs in to an organization.
-#[derive(Default)]
-struct Protection {
-    /// Keys open nothing, in any organization.
-    identity_required: bool,
-    /// The team of Cloudflare Access, and the audience tag of its application for each role.
-    access: Option<(String, Vec<(Role, String)>)>,
-}
-
-impl Protection {
-    fn new(options: &Arguments) -> Result<Self> {
-        let given = |name| options.value(name).filter(|value| !value.is_empty());
-        let audiences = [
-            (Role::Admin, given("access-admin")),
-            (Role::Participant, given("access-participant")),
-        ];
-        let audiences = audiences.into_iter();
-        let audiences: Vec<_> = audiences
-            .filter_map(|(role, audience)| Some((role, audience?.to_owned())))
-            .collect();
-        let access = match (given("access-team"), audiences.is_empty()) {
-            (Some(team), false) => Some((team.to_owned(), audiences)),
-            (None, true) => None,
-            _ => fail!(
-                "Name --access-team, and with --access-admin or --access-participant the audience tag of the Access application in front of that address."
-            ),
-        };
-        Ok(Self {
-            identity_required: options.flag("require-identity"),
-            access,
-        })
-    }
-
-    fn audience(&self, role: Role) -> Option<(&str, &str)> {
-        let (team, audiences) = self.access.as_ref()?;
-        let mut of_role = audiences.iter().filter(|(guarded, _)| *guarded == role);
-        of_role.next().map(|(_, tag)| (team.as_str(), tag.as_str()))
-    }
-
-    fn describe(&self, role: Role, deployment: &mut Value) {
-        if self.identity_required {
-            deployment["identityRequired"] = json!(true);
-        }
-        if let Some((team, audience)) = self.audience(role) {
-            deployment["access"] = json!({ "team": team, "audience": audience });
-        }
-    }
-
-    /// Whether the service lets somebody in with these settings whom it refuses now.
-    fn is_less_than(&self, role: Role, deployed: &Value) -> bool {
-        deployed["identityRequired"] == true && !self.identity_required
-            || !deployed["access"].is_null() && self.audience(role).is_none()
-    }
-}
-
-/// What the operator chose for a deployment.
-struct Wanted<'a> {
-    /// The organizers' address and the participants', unless they are the platform's.
-    domains: Option<(&'a str, &'a str)>,
-    aws: Option<Aws>,
-    /// Whether teams may also bring their own connections to other clouds.
-    other_clouds: bool,
-    catalog: Option<&'a Path>,
-    protection: Protection,
-    /// Whether this may let somebody in whom the deployed service refuses.
-    may_drop: bool,
-    practice: Option<Practice>,
-}
-
-impl<'a> Wanted<'a> {
-    fn new(options: &'a Arguments, environment: impl Fn(&str) -> Option<String>) -> Result<Self> {
-        let given = |name| options.value(name).filter(|value| !value.is_empty());
-        let domains = match (given("admin-domain"), given("participant-domain")) {
-            (Some(admin), Some(participant)) if admin != participant => Some((admin, participant)),
-            (None, None) => None,
-            _ => fail!("Name two different domains, --admin-domain and --participant-domain."),
-        };
-        let aws = match (given("aws-account"), given("aws-region")) {
-            (Some(account), Some(region)) => Some(Aws::new(account, region, environment)?),
-            (None, None) => None,
-            _ => fail!("Name both --aws-account and --aws-region."),
-        };
-        Ok(Self {
-            domains,
-            aws,
-            other_clouds: options.flag("other-clouds"),
-            catalog: given("catalog").map(Path::new),
-            protection: Protection::new(options)?,
-            may_drop: options.flag("drop-protection"),
-            practice: practice(given("practice-seats"), given("practice-minutes"))?,
-        })
-    }
-}
-
-fn practice(seats: Option<&str>, minutes: Option<&str>) -> Result<Option<Practice>> {
-    let Some(seats) = seats else {
-        if minutes.is_some() {
-            fail!("Say with --practice-seats how many people can practice at a time.");
-        }
-        return Ok(None);
-    };
-    let (Ok(seats), Ok(minutes)) = (seats.parse(), minutes.unwrap_or("30").parse()) else {
-        fail!("--practice-seats and --practice-minutes are whole numbers.");
-    };
-    Practice { seats, minutes }.checked().map(Some)
-}
-
 /// The service with this name in the operator's account.
 struct Deployed {
     name: String,
@@ -425,12 +259,10 @@ impl Deployed {
 
     /// Creates the service, or replaces its code and settings. What it stored stays.
     async fn deploy(&self, home: &Path, database: &Database, wanted: &Wanted<'_>) -> Result<()> {
-        let Wanted {
-            domains,
-            aws,
-            protection,
-            ..
-        } = wanted;
+        let Wanted { domains, terms, .. } = wanted;
+        let Terms {
+            aws, protection, ..
+        } = terms;
         if let Some(aws) = aws {
             aws.check().await?;
         }
@@ -449,7 +281,7 @@ impl Deployed {
                 replaced = Some(account.to_owned());
             }
         }
-        let key = self.master_key(home, database).await?;
+        let key = database.claim(home, &self.name).await?;
         if let Some(account) = replaced
             && stacks_in_use(&*database.remote).await?
         {
@@ -457,28 +289,16 @@ impl Deployed {
                 "Exercises of this service still run in AWS accounts that let in {account} only. Name --aws-account {account} again, or tear them down first."
             );
         }
-        if aws.is_none() && stacks_in_use(&*database.remote).await? {
-            fail!(
-                "Exercises of this service still run in AWS accounts. Name --aws-account and --aws-region again, or tear them down first."
-            );
-        }
-        if !wanted.other_clouds && clouds_in_use(&*database.remote).await? {
-            fail!(
-                "Exercises of this service still run in other clouds than AWS. Name --other-clouds again, or tear them down first."
-            );
-        }
+        terms.fit(&*database.remote, false).await?;
         let in_use = battles_in_use(&*database.remote).await?;
-        let practice = wanted.practice.as_ref();
         let bundles = bundles(
             home,
-            wanted.catalog,
+            terms.catalog,
             &in_use,
-            practice.is_some(),
-            wanted.other_clouds,
+            terms.practice.is_some(),
+            terms.other_clouds,
         )?;
-        if practice.is_some() && create_organization(&*database.remote, PRACTICE).await? {
-            note(&*database.remote, PRACTICE, "created").await?;
-        }
+        terms.open_practice(&*database.remote).await?;
         let (admin, participant) = match domains {
             Some((admin, participant)) => ((*admin).to_owned(), (*participant).to_owned()),
             None => {
@@ -490,21 +310,7 @@ impl Deployed {
         let origin = |host: &str| format!("https://{host}");
         for (role, bundle) in &bundles {
             let script = self.script(*role);
-            let mut deployment = json!({ "role": role.as_str(), "origin": origin(&participant) });
-            if *role == Role::Admin {
-                deployment["origin"] = json!(origin(&admin));
-                deployment["participantOrigin"] = json!(origin(&participant));
-            }
-            if let Some(aws) = aws {
-                deployment["aws"] = aws.deployment();
-            }
-            if wanted.other_clouds {
-                deployment["otherClouds"] = json!(true);
-            }
-            protection.describe(*role, &mut deployment);
-            if let Some(practice) = practice {
-                deployment["practice"] = json!(practice);
-            }
+            let deployment = terms.deployment(*role, &origin(&admin), &origin(&participant));
             // Counts wrong credentials for all of the platform's processes together.
             let guesses = u32::from_str_radix(&sha256_hex(&script)[..7], 16).unwrap_or_default();
             let mut bindings = vec![
@@ -522,8 +328,7 @@ impl Deployed {
                     json!({ "type": "secret_text", "name": "DATABASE_TOKEN", "text": token }),
                 );
             }
-            if let Some(aws) = aws {
-                let secret = &aws.secret_access_key;
+            if let Some(secret) = aws.as_ref().and_then(Aws::secret) {
                 bindings
                     .push(json!({ "type": "secret_text", "name": "AWS_SECRET", "text": secret }));
             }
@@ -546,7 +351,7 @@ impl Deployed {
             origin(&admin),
             origin(&participant)
         ));
-        if let Some(Practice { seats, minutes }) = practice {
+        if let Some(Practice { seats, minutes }) = terms.practice {
             say(format_args!(
                 "Practice: whoever opens the participants' address can play alone for {minutes} minutes, {seats} at a time."
             ));
@@ -568,30 +373,6 @@ impl Deployed {
             "A new address can take a few minutes to answer. Add an organization with: tenkacloud cloud create --organization <name>{identity}"
         ));
         Ok(())
-    }
-
-    /// Everything the service signs and seals depends on this key. It is written down here before
-    /// anything uses it, and a database accepts no other one.
-    async fn master_key(&self, home: &Path, database: &Database) -> Result<String> {
-        let path = key_file(home, &self.name)?;
-        let known = path.exists();
-        let key = persistent_key(&path, &LocalPlatform, true)?;
-        if !claim_database(&*database.remote, &derive(&key, "mark", "database")?).await? {
-            if !known {
-                std::fs::remove_file(&path).map_err(|error| io_fault(&path, &error))?;
-            }
-            fail!(
-                "The database belongs to a service with another key. Restore {} from the backup of the machine that deployed it.",
-                path.display()
-            );
-        }
-        if !known {
-            say(format_args!(
-                "Created the service's key in {}. Back it up: without it the stored keys of the teams and the trust of the connected AWS accounts are lost.",
-                path.display()
-            ));
-        }
-        Ok(key)
     }
 
     /// What is deployed as this part of the service, if anything. A script of the same name that is
@@ -646,6 +427,13 @@ fn key_file(home: &Path, service: &str) -> Result<PathBuf> {
     Ok(directory.join(format!("{service}.key")))
 }
 
+/// A variable, unless it is empty. A store of secrets keeps the line break of the file that a secret
+/// came from.
+fn set(environment: impl Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    let value = environment(name)?.trim().to_owned();
+    (!value.is_empty()).then_some(value)
+}
+
 /// The shared database, as the environment names it.
 struct Database {
     address: String,
@@ -656,11 +444,17 @@ struct Database {
 
 impl Database {
     fn connect(environment: impl Fn(&str) -> Option<String>) -> Result<Self> {
-        let set = |name| environment(name).filter(|value| !value.is_empty());
+        Self::connect_with(environment, |address| Ok(transport_to(address)))
+    }
+    fn connect_with(
+        environment: impl Fn(&str) -> Option<String>,
+        transport: impl FnOnce(&str) -> Result<Rc<dyn Transport>>,
+    ) -> Result<Self> {
+        let set = |name| set(&environment, name);
         let Some(address) = set("TURSO_DATABASE_URL") else {
             fail!("Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to the service's database.");
         };
-        let transport = transport_to(&address);
+        let transport = transport(&address)?;
         let token = set("TURSO_AUTH_TOKEN");
         let remote = Turso::new(Rc::clone(&transport), &address, token.as_deref())?;
         Ok(Self {
@@ -669,6 +463,30 @@ impl Database {
             remote: Rc::new(remote),
             transport,
         })
+    }
+
+    /// Everything the service signs and seals depends on this key. It is written down here before
+    /// anything uses it, and a database accepts no other one.
+    async fn claim(&self, home: &Path, service: &str) -> Result<String> {
+        let path = key_file(home, service)?;
+        let known = path.exists();
+        let key = persistent_key(&path, &LocalPlatform, true)?;
+        if !claim_database(&*self.remote, &derive(&key, "mark", "database")?).await? {
+            if !known {
+                std::fs::remove_file(&path).map_err(|error| io_fault(&path, &error))?;
+            }
+            fail!(
+                "The database belongs to a service with another key. Restore {} from the backup of the machine that deployed it.",
+                path.display()
+            );
+        }
+        if !known {
+            say(format_args!(
+                "Created the service's key in {}. Back it up: without it the stored keys of the teams and the trust of the connected AWS accounts are lost.",
+                path.display()
+            ));
+        }
+        Ok(key)
     }
 
     /// The rules on one organization's rows. No exercise runs here, and nobody signs in. `key` is
@@ -797,6 +615,9 @@ pub async fn run(
     let Some((command, rest)) = arguments.split_first() else {
         return Ok(false);
     };
+    if command == "serve" {
+        return serving::run(rest, home, &environment).await;
+    }
     let options = Arguments::parse(rest, &VALUES, &FLAGS)?;
     if options.flag("help") {
         return Ok(false);
@@ -818,7 +639,27 @@ pub async fn run(
             let database = Database::connect(&environment)?;
             deployed.deploy(home, &database, &wanted).await?;
         }
+        "key" => {
+            let service = required("name")?;
+            let database = Database::connect(&environment)?;
+            database.claim(home, service).await?;
+            // Its content is for the platform's own store of secrets, and for nobody's screen.
+            say(format_args!(
+                "The key of {service} is in {}.",
+                key_file(home, service)?.display()
+            ));
+        }
         "aws-operator" => say(OPERATOR_TEMPLATE.trim_end()),
+        "template" => match required("for")? {
+            "aws" => say(include_str!("cloud/templates/aws.yaml").trim_end()),
+            "google" => say(include_str!("cloud/templates/google.tf").trim_end()),
+            "azure" => say(include_str!("cloud/templates/azure.bicep").trim_end()),
+            "machine" => say(include_str!("cloud/templates/tenkacloud.service").trim_end()),
+            "image" => say(include_str!("cloud/templates/Dockerfile").trim_end()),
+            _ => fail!(
+                "--for is aws, google, azure or machine, or image for the container image that the first three run."
+            ),
+        },
         "remove" => {
             let deployed = Deployed::new(required("name")?, &environment)?;
             if !options.flag("yes") {
@@ -958,36 +799,8 @@ mod tests {
     use async_trait::async_trait;
     use futures_util::future::LocalBoxFuture;
     use tenkacloud_https::message::{Request, Response};
-    use tenkacloud_worker::Deployment;
 
     use super::*;
-
-    #[test]
-    fn the_service_understands_the_aws_account_it_is_given() -> Result<()> {
-        let environment = |name: &str| match name {
-            "TENKACLOUD_AWS_ACCESS_KEY_ID" => Some("AKIAIOSFODNN7EXAMPLE".to_owned()),
-            "TENKACLOUD_AWS_SECRET_ACCESS_KEY" => Some("kept apart".to_owned()),
-            _ => None,
-        };
-        // Another key of the same machine is never taken instead.
-        let foreign = |name: &str| name.starts_with("AWS_").then(|| "x".to_owned());
-        assert!(Aws::new("999999999999", "ap-northeast-1", foreign).is_err());
-        let aws = Aws::new("999999999999", "ap-northeast-1", environment)?;
-        let mut given = aws.deployment();
-        assert!(!given.to_string().contains("kept apart"));
-        // As `worker.js` completes it.
-        given["secretAccessKey"] = json!(aws.secret_access_key);
-        let deployment = json!({
-            "role": "admin", "origin": "https://a.example", "masterKey": "k", "aws": given,
-        });
-        // Accounts that let in another operator would keep this one out.
-        assert_eq!(aws.replaces(&deployment), None);
-        assert_eq!(aws.replaces(&json!({ "role": "admin" })), None);
-        let former = json!({ "aws": { "accountId": "888888888888" } });
-        assert_eq!(aws.replaces(&former), Some("888888888888"));
-        serde_json::from_value::<Deployment>(deployment)?;
-        Ok(())
-    }
 
     /// The scripts of an account, with what each is told.
     struct Account(RefCell<BTreeMap<String, Value>>);
@@ -1044,21 +857,6 @@ mod tests {
             "{foreign}"
         );
         assert_eq!(account.0.borrow().len(), 2);
-        Ok(())
-    }
-
-    #[test]
-    fn practice_is_offered_only_as_the_operator_says() -> Result<()> {
-        assert_eq!(practice(None, None)?, None);
-        let half_an_hour = Practice {
-            seats: 20,
-            minutes: 30,
-        };
-        assert_eq!(practice(Some("20"), None)?, Some(half_an_hour));
-        assert!(practice(None, Some("30")).is_err());
-        for (seats, minutes) in [("0", "30"), ("many", "30"), ("20", "1"), ("20", "-5")] {
-            assert!(practice(Some(seats), Some(minutes)).is_err());
-        }
         Ok(())
     }
 }
