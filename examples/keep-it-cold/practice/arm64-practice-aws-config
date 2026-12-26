@@ -1,8 +1,0 @@
-[default]
-region = us-east-1
-endpoint_url = http://127.0.0.1:4566
-request_checksum_calculation = when_required
-response_checksum_validation = when_required
-s3 =
-    addressing_style = path
-    payload_signing_enabled = true

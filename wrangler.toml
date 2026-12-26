@@ -1,6 +1,0 @@
-# Cloudflare Pages settings with which the web build of Keep It Cold is tried locally: the pages
-# in `landing/keep-it-cold`, and the function that reads the disk of its 64-bit edition. The web
-# site is another repository with settings of its own.
-name = "keep-it-cold"
-pages_build_output_dir = "landing"
-compatibility_date = "2026-12-16"

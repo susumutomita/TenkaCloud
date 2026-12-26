@@ -42,12 +42,11 @@ typecheck: ## Type-check the TypeScript of scripts/ and of the contracts for aut
 
 test: ## Run every test | すべてのテストを実行
 	bun run test
-# The tests in scripts/ also read documents, examples and workflows, so they run for every change.
+# The tests in scripts/ also read documents and workflows, so they run for every change.
 # The Rust workspace embeds the two documents that it is tested against.
 CHANGED = $(shell git diff --name-only --no-renames HEAD; git ls-files --others --exclude-standard)
 test-changed: ## Run only the tests affected by uncommitted changes | 未commitの変更に関係するテストだけを実行
 	$(if $(CHANGED),bun run test:scripts)
-	$(if $(filter examples/keep-it-cold/% package.json bun.lock,$(CHANGED)),bun run test:keep-it-cold)
 	$(if $(filter rust/% docs/site/reference.json .claude/skills/tenkacloud-setup/% package.json bun.lock,$(CHANGED)),bun run test:rust)
 # Fast script checks only; `make test` runs every suite.
 test-scripts: ## Run fast script and generated-file checks | scriptと生成物を高速検証

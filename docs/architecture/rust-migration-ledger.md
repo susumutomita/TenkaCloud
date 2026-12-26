@@ -524,8 +524,9 @@ WebAssembly にして実行ファイルに含めます。URL、呼び出す API�
 次は、実行ファイルと Workers に入らないので TypeScript のまま残します。
 
 - Cloudscape のスタイルとアイコンの取り出し、依存関係の監査、リポジトリの検査
-- Keep It Cold の Web 版の組み立てと配布
 - 問題の作者が使う型(`rust/crates/battle/sdk/`、`rust/crates/portal/js/`)
+
+演習 Keep It Cold は、Web サイトの一部なので [TenkaCloudSite](https://github.com/susumutomita/TenkaCloudSite) へ移しました。
 
 ## 切替と切戻し
 
