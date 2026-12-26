@@ -1,24 +1,18 @@
-<!-- Use a specific Conventional Commit title. Describe the final change for a reviewer
-who has not seen the conversation. Scale detail to the change; omit irrelevant sections. -->
+<!-- 最初の表示される1〜2文に、だれが何をしようとして何に困るかを書く。件名にはマージ後にできることを。 -->
 
-## Change
+### 問題
+<!-- 利用者の困り事と元の Issue の完全なリンクを1つ。実装の説明は次へ。 -->
 
-<!-- What problem does this solve, and what will work after merging? A short before/after
-example is often enough. Keep the code needed for that behavior in the same PR.
-Add `Closes #N` only for issues fully resolved by this change. -->
+### マージすると変わること
+<!-- 利用者が見て分かる変化。画面変更: 変更前と変更後の画像。 -->
 
-## Validation
+### 直し方と理由
+<!-- 選んだ変更と理由。 -->
 
-<!-- Record actual commands, results, and the behavior they cover.
-`make before-commit` is required before committing (the pre-commit hook runs it).
-Include relevant type/build/synth checks and regression evidence for the changed paths.
-Mark unrun checks explicitly. Real AWS/device/third-party checks can be optional event
-rehearsals; they do not require keeping a development PR in Draft. -->
+### ほかへの影響
+<!-- 変わる側・変わらない側、マージ/デプロイ前に必要なこと、復旧方法。関係なければ「なし」と理由。 -->
 
-## Risks and recovery
+### 確かめたこと
+<!-- 試した操作と結果。未確認のことも分けて書く。既存のテスト・品質ゲートは省略しない。 -->
 
-<!-- Which existing behavior could change? For resource, data, auth, or cross-plane
-contract changes, describe affected consumers, physical impact, and recovery steps.
-Use a diagram or table when it helps the review. Omit this section if not applicable.
-Deployment, releases, destructive actions, and shared-environment changes still require
-explicit authorization; merging a PR is not an instruction to deploy it. -->
+<!-- リポジトリ固有の確認は docs/review/legacy-pr-checklist.md と AGENTS.md を参照。 -->
