@@ -17,6 +17,8 @@ use crate::io;
 
 pub const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
 pub const TOKEN: &str = "deployment-token";
+/// As much as Cloudflare itself accepts in one file.
+const LARGEST_FILE: u64 = 25 * 1024 * 1024;
 /// Files that one request may bring, so that a deployment needs several.
 const BUCKET: usize = 40;
 
@@ -175,6 +177,9 @@ impl State {
                 fail!("{hash} is no hash of a file.");
             }
             let size = entry["size"].as_u64().unwrap_or(u64::MAX);
+            if size > LARGEST_FILE {
+                fail!("Cloudflare accepts no file as large as {path}.");
+            }
             let (names, _) = missing.entry(hash.to_owned()).or_insert((Vec::new(), size));
             names.push(name.to_owned());
         }

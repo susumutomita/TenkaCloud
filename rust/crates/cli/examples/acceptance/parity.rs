@@ -97,7 +97,7 @@ impl Native {
             Service::new(
                 machine,
                 plugins,
-                Rc::new(PublicProbe::default()),
+                Box::new(|| Rc::new(PublicProbe::default()) as _),
                 deployment,
                 catalog,
             )
