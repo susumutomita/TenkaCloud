@@ -102,7 +102,7 @@ fn Summary() -> impl IntoView {
     };
     view! {
         <Panel title=t.at("event_detail.event_summary_header")>
-            {lock} {move || view! { <Pairs items=facts() columns=4 /> }}
+            {lock} {move || view! { <Pairs items=facts() columns=4 apart=true /> }}
         </Panel>
     }
 }
