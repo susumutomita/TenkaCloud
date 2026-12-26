@@ -17,5 +17,5 @@ pub use containers::NoContainers;
 pub use deploy::{COMPATIBILITY_DATE, battle_module};
 pub use organization::{Machine, Organization, Parts, Runtimes};
 pub use probe::PublicProbe;
-pub use service::{Body, Catalog, Deployment, Reply, Service, derive};
+pub use service::{Body, Catalog, Deployment, Probes, Reply, Service, derive};
 pub use signin::CALLBACK;
