@@ -135,7 +135,7 @@ test("the four development targets retain safe installation and the complete ver
   expect(tests.status).toBe(0);
   expect(tests.stdout).toContain("bun run test");
   for (const target of ["lint", "before-commit"]) {
-    const result = make("-n", target);
+    const result = make("-n", target, "CHANGED=README.md");
     expect(result.status).toBe(0);
     for (const check of ["lint:md", "lint:text", "lint:format"])
       expect(result.stdout).toContain(`bun run ${check}`);
