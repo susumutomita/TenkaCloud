@@ -2,6 +2,8 @@
 HELP_LANG ?= en
 HELP_SCOPE ?= user
 HELP_RENDERER := scripts/ops/make-help.awk
+# Where rustup puts Rust. The terminal in which it was installed does not look there yet.
+export PATH := $(PATH):$(or $(CARGO_HOME),$(HOME)/.cargo)/bin
 
 # ===== Help | ヘルプ =====
 .PHONY: help
@@ -168,7 +170,7 @@ pack-verify-tutorial: $(LOCAL_EXECUTABLE) ## Check the pack of the last tutorial
 ifeq ($(shell uname -s),Linux)
 STATIC_TARGET := $(shell uname -m)-unknown-linux-musl
 endif
-tenkacloud: ## Build the single-executable host with its interfaces and catalog | 画面と問題カタログを含む単一実行ファイルをビルド
+tenkacloud: rust-installed ## Build the single-executable host with its interfaces and catalog | 画面と問題カタログを含む単一実行ファイルをビルド
 	@[ -z "$(STATIC_TARGET)" ] || command -v musl-gcc > /dev/null || { echo "The executable is linked statically with musl-gcc. Install it first, on Debian and Ubuntu with: sudo apt install musl-tools" >&2; exit 1; }
 	$(if $(STATIC_TARGET),cd rust && rustup target add $(STATIC_TARGET))
 	bun run build:host
@@ -194,9 +196,10 @@ tenkacloud-service-acceptance: ## Hold it on the executable as the shared servic
 LOCAL_HOST := TENKACLOUD_HOME="$(CURDIR)/.tenkacloud" $(LOCAL_EXECUTABLE)
 $(LOCAL_EXECUTABLE):
 	@echo "The executable is not built yet. Run make local-build first." >&2; exit 1
-.PHONY: local-build
-local-build:
-	@command -v cargo > /dev/null || { echo "The local host is built with Rust. Install it from https://rustup.rs, then run this again." >&2; exit 1; }
+.PHONY: local-build rust-installed
+rust-installed:
+	@command -v cargo > /dev/null || { echo "TenkaCloud is built with Rust. Install it as https://rustup.rs says, then run this again." >&2; exit 1; }
+local-build: rust-installed
 	@bun run catalog download "$(CATALOG_SOURCES)"
 	@bun run build:host --summary
 	@cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" cargo build --profile local --locked --package tenkacloud
