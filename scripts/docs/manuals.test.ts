@@ -162,7 +162,7 @@ describe("what the manuals have to say", () => {
     for (const source of both("operate/use-existing-pack"))
       for (const detail of [
         'id="catalog-source-schema"',
-        "SelectionSchema",
+        "rust/crates/catalog/src/source.rs",
         ".tenkacloud/catalog-store",
         "make catalog-download",
         "../../private-event-problems",

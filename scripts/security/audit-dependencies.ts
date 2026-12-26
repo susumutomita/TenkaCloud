@@ -22,15 +22,12 @@
  *   - preprepare / prepare / postprepare (= install 後にも実行、 攻撃に多用)
  *   - prepublish / prepublishOnly は除外 (= publish 時のみ、 consumer install では発火せず)
  *
- * False positive を避けるため workspace package (= packages/*) は skip。
- *
  * 出力: baseline と差分なし → "OK"。 差分あり → 一覧 + exit 1。
  */
 
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compareCodePoints } from "../lib/code-point-order";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, "../..");
@@ -142,56 +139,6 @@ function inspectPackage(pkgDir: string, expectedName: string): Finding | undefin
   return { packageName: pkg.name ?? expectedName, scriptKeys };
 }
 
-function readRootPackage(): PackageJson {
-  // CI 中 / 開発中の操作ミスで root package.json が消えた / 壊れた時に、 stack trace ではなく
-  // 何の file がどう壊れているかを示すメッセージで止める (= caller の listWorkspacePackages /
-  // runAudit に readable な failure を伝える)。
-  const p = join(REPO_ROOT, "package.json");
-  if (!existsSync(p)) {
-    throw new Error(`Root package.json not found at ${p}`);
-  }
-  try {
-    return JSON.parse(readFileSync(p, "utf8"));
-  } catch (e) {
-    throw new Error(
-      `Failed to parse root package.json at ${p}: ${e instanceof Error ? e.message : String(e)}`,
-    );
-  }
-}
-
-/**
- * `<wsPath>/package.json` を読み name を返す。 存在 / parse 失敗時は undefined。
- */
-function readPackageNameAt(wsPath: string): string | undefined {
-  const pkgJson = join(wsPath, "package.json");
-  if (!existsSync(pkgJson)) return undefined;
-  try {
-    const pkg = JSON.parse(readFileSync(pkgJson, "utf8")) as PackageJson;
-    return pkg.name;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * packages/* の各 workspace package dir を列挙する。
- */
-function* iterateWorkspacePackageDirs(): Generator<string> {
-  const base = join(REPO_ROOT, "packages");
-  for (const entry of readdirSync(base)) yield join(base, entry);
-}
-
-function listWorkspacePackages(): readonly string[] {
-  const names: string[] = [];
-  const root = readRootPackage();
-  if (root.name) names.push(root.name);
-  for (const wsPath of iterateWorkspacePackageDirs()) {
-    const name = readPackageNameAt(wsPath);
-    if (name) names.push(name);
-  }
-  return names;
-}
-
 function loadBaseline(): BaselineSnapshot | undefined {
   if (!existsSync(BASELINE_PATH)) return undefined;
   try {
@@ -204,7 +151,7 @@ function loadBaseline(): BaselineSnapshot | undefined {
 function saveBaseline(findings: readonly Finding[]): void {
   const entries: Record<string, readonly LifecycleKey[]> = {};
   for (const f of [...findings].sort((a, b) => a.packageName.localeCompare(b.packageName))) {
-    entries[f.packageName] = [...f.scriptKeys].sort(compareCodePoints);
+    entries[f.packageName] = [...f.scriptKeys].sort();
   }
   const snapshot: BaselineSnapshot = {
     version: 1,
@@ -230,12 +177,12 @@ function diffAgainstBaseline(findings: readonly Finding[], baseline: BaselineSna
   for (const [name, keys] of currentByName.entries()) {
     const prior = baseline.entries[name];
     if (!prior) {
-      added.push({ name, scriptKeys: [...keys].sort(compareCodePoints) });
+      added.push({ name, scriptKeys: [...keys].sort() });
     } else {
       const priorSet = new Set(prior);
       const newlyAdded = keys.filter((k) => !priorSet.has(k));
       if (newlyAdded.length > 0) {
-        newHooks.push({ name, added: [...newlyAdded].sort(compareCodePoints) });
+        newHooks.push({ name, added: [...newlyAdded].sort() });
       }
     }
   }
@@ -249,27 +196,19 @@ function diffAgainstBaseline(findings: readonly Finding[], baseline: BaselineSna
 export interface AuditOutcome {
   readonly ok: boolean;
   readonly totalScanned: number;
-  readonly skippedWorkspace: readonly string[];
   readonly diff?: DiffResult;
   readonly mode: "baseline-missing" | "diff" | "updated";
 }
 
 export function runAudit(opts?: { nodeModulesPath?: string; update?: boolean }): AuditOutcome {
   const rootNodeModules = opts?.nodeModulesPath ?? join(REPO_ROOT, "node_modules");
-  const workspaceNames = new Set(listWorkspacePackages());
-
-  const allFindings = scanNodeModules(rootNodeModules);
-  const findings = allFindings.filter((f) => !workspaceNames.has(f.packageName));
-  const skippedWorkspace = allFindings
-    .filter((f) => workspaceNames.has(f.packageName))
-    .map((f) => f.packageName);
+  const findings = scanNodeModules(rootNodeModules);
 
   if (opts?.update) {
     saveBaseline(findings);
     return {
       ok: true,
       totalScanned: findings.length,
-      skippedWorkspace,
       mode: "updated",
     };
   }
@@ -280,13 +219,12 @@ export function runAudit(opts?: { nodeModulesPath?: string; update?: boolean }):
     return {
       ok: false,
       totalScanned: findings.length,
-      skippedWorkspace,
       mode: "baseline-missing",
     };
   }
   const diff = diffAgainstBaseline(findings, baseline);
   const ok = diff.added.length === 0 && diff.newHooks.length === 0;
-  return { ok, totalScanned: findings.length, skippedWorkspace, diff, mode: "diff" };
+  return { ok, totalScanned: findings.length, diff, mode: "diff" };
 }
 
 function main(): void {
@@ -295,9 +233,7 @@ function main(): void {
   const outcome = runAudit({ update });
 
   if (outcome.mode === "updated") {
-    console.log(
-      `Updated ${BASELINE_PATH} with ${outcome.totalScanned} package(s) (${outcome.skippedWorkspace.length} workspace skipped).`,
-    );
+    console.log(`Updated ${BASELINE_PATH} with ${outcome.totalScanned} package(s).`);
     return;
   }
   if (outcome.mode === "baseline-missing") {

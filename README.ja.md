@@ -42,7 +42,6 @@ TenkaCloud は、GameDay 型のチーム戦や CTF 型のフラグ問題のよ�
 [ランディングページ](https://tenkacloud.com) · [役割別マニュアル](https://tenkacloud.com/docs/manual/) · [デモポータル](https://tenkacloud.com/portal-demo/?demo=1) · [クイックスタート](#クイックスタート) · [自分の問題を追加する](#自分の問題を追加する)
 
 [![CI](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml/badge.svg)](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/susumutomita/TenkaCloud/graph/badge.svg?token=WfleGvJor9)](https://codecov.io/gh/susumutomita/TenkaCloud)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 
 <a href="https://www.producthunt.com/products/tenkacloud?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-tenkacloud" target="_blank" rel="noopener noreferrer"><img alt="TenkaCloud - Open-source cloud competitions on real AWS accounts | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1209524&amp;theme=light&amp;t=1785406694086"></a>
@@ -181,7 +180,7 @@ IdP によるサインイン、招待なしの練習枠、AWS 以外のクラウ
 
 解決済み commit と内容の digest は `.tenkacloud/catalog-store/selected.json` に記録します。取得するのは設定した取得元だけで、旧カタログは再取得しません。保存済み大会の問題定義・進捗・画面には既存のローカル snapshot を使い、新規大会の問題としては表示しません。環境を移す場合も必要な資材を保持してください。失われた旧版を自動復元する機能はありません。
 
-CI はカタログを取得せず、`scripts/problem-pack/test/fixtures/ci-catalog` の固定の入力でテストします。通常起動は `catalog-sources.json` を直接使います。別の固定版取得コマンドや、commit するカタログ lock、カタログ更新 PR の仕組みはありません。
+CI はカタログを取得せず、`rust/fixtures/ci-catalog` の固定の入力でテストします。通常起動は `catalog-sources.json` を直接使います。別の固定版取得コマンドや、commit するカタログ lock、カタログ更新 PR の仕組みはありません。
 
 再利用する問題や非公開コンテンツは、Problem Pack として作成し、オフラインで検証し、そのまま開催に使えます。
 
@@ -192,7 +191,7 @@ tenkacloud pack test ./my-pack
 tenkacloud start --catalog ./my-pack
 ```
 
-checkout では、`make local-build` のあとに `ARGS="./my-pack"` を付けた `make pack-init`、`make pack-validate`、`make pack-test` も使えます。ほかの問題と一緒に開催するときは、`catalog-sources.json` に書きます。[pack チュートリアル](./docs/site/tutorials/first-pack/page.ja.mdx) · [外部 Git pack の手順](./scripts/problem-pack/README-external-git-pack.md)
+checkout では、`make local-build` のあとに `ARGS="./my-pack"` を付けた `make pack-init`、`make pack-validate`、`make pack-test` も使えます。ほかの問題と一緒に開催するときは、`catalog-sources.json` に書きます。[pack チュートリアル](./docs/site/tutorials/first-pack/page.ja.mdx) · [別の Git リポジトリの pack を使う](./docs/site/operate/use-existing-pack/page.ja.mdx)
 
 ## よくある質問
 

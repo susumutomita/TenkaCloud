@@ -3,47 +3,22 @@
   "version": "1.11.0",
   "description": "",
   "private": true,
-  "workspaces": [
-    "packages/*"
-  ],
-  "catalog": {
-    "@typescript/native": "npm:typescript@~7.1.2",
-    "typescript": "npm:@typescript/typescript6@~6.0.2"
-  },
   "scripts": {
-    "test:host": "bun test ./scripts/host-build/*.test.ts",
-    "build": "bun run build:host",
-    "typecheck": "bun run typecheck:scripts && bun run scripts/workspace/run-workspaces.ts typecheck",
-    "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
+    "typecheck": "tsc --noEmit -p tsconfig.scripts.json",
     "cloudscape": "bun run scripts/cloudscape/extract.ts",
-    "test:scripts": "bun run release:check && bun test ./scripts/cloudscape/*.test.ts ./scripts/docs/*.test.ts ./scripts/landing/*.test.ts ./scripts/workspace/*.test.ts ./scripts/release/*.test.ts ./scripts/quality/*.test.ts ./scripts/tests/*.test.ts ./scripts/security/*.test.ts",
+    "test:scripts": "bun test ./scripts/*/*.test.ts",
     "test:rust": "cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked && cargo test --workspace --locked",
     "test:keep-it-cold": "node --test examples/keep-it-cold/*.test.mjs examples/keep-it-cold/practice/*.test.mjs",
-    "test:root": "bun run test:scripts && bun run test:authoring && bun run test:host && bun run test:keep-it-cold",
-    "test": "bun run test:root && bun run test:rust && bun run scripts/workspace/run-workspaces.ts test",
-    "test:changed": "bun run scripts/workspace/test-changed.ts",
-    "test:coverage": "bun run scripts/workspace/run-coverage.ts",
+    "test": "bun run test:scripts && bun run test:keep-it-cold && bun run test:rust",
     "audit:dependencies": "bun run scripts/security/audit-dependencies.ts",
-    "dead-code": "knip --no-config-hints",
-    "generate:reference": "bun scripts/docs/generate-reference.ts",
     "stamp:landing-assets": "bun run scripts/landing/stamp-asset-versions.ts",
-    "lint": "bun run lint:format && bun run lint:eslint-scope && bun run lint:ts",
-    "lint:ts": "eslint . --max-warnings 0 --concurrency=auto",
-    "lint:ts:prune": "eslint . --prune-suppressions",
-    "lint:eslint-scope": "bun run scripts/quality/check-eslint-scope.ts",
     "lint:md": "markdownlint-cli2 '**/*.md' '#**/node_modules' '#references' '#client' '#src' '#**/cdk.out/**' '#**/cdk.out.test/**' '#**/dist' '#problems/**' '#.tenkacloud/catalog-store/**' '#.tenkacloud/catalog-build/**' '#.cache/**'",
     "lint:text": "textlint '**/*.md' '!problems/**' '!.tenkacloud/catalog-store/**' '!.tenkacloud/catalog-build/**'",
     "lint:format": "biome check --error-on-warnings",
     "fix:md": "markdownlint-cli2 --fix '**/*.md' '#**/node_modules' '#references' '#client' '#src' '#**/cdk.out/**' '#**/cdk.out.test/**' '#**/dist' '#problems/**' '#.tenkacloud/catalog-store/**' '#.tenkacloud/catalog-build/**' '#.cache/**'",
     "fix:text": "textlint --fix '**/*.md'",
     "fix:format": "biome check --write",
-    "prepare": "husky",
-    "build:host": "bun run scripts/host-build/build-main.ts",
-    "catalog": "bun run scripts/problem-pack/downloaded-catalog-main.ts",
-    "test:authoring": "bun test ./scripts/problem-pack/test",
-    "release:check": "bun run scripts/release/host-candidate.ts --check",
-    "release:candidate": "bun run scripts/release/host-candidate.ts",
-    "release:executable": "bun run scripts/release/package-executable.ts"
+    "prepare": "husky"
   },
   "trustedDependencies": [],
   "scarfSettings": {
@@ -58,15 +33,12 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@huggingface/transformers": "4.3.2",
-    "@tenkacloud/coordination-plugin-sdk": "workspace:*",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "esbuild": "0.28.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "swagger-ui-dist": "5.34.1",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "swagger-ui-dist": "5.34.1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
@@ -74,18 +46,12 @@
     "@cloudscape-design/global-styles": "1.0.71",
     "@textlint-ja/textlint-rule-preset-ai-writing": "^1.7.0",
     "@types/bun": "^1.4.4",
-    "@typescript/native": "catalog:",
-    "@vitest/coverage-v8": "5.0.5",
-    "ajv": "8.20.0",
-    "ajv-formats": "^3.0.1",
-    "eslint": "^10.17.0",
-    "eslint-plugin-sonarjs": "^4.2.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@typescript/native": "npm:typescript@~7.1.2",
     "husky": "^9.1.7",
-    "jscpd": "^5.4.3",
     "jsdom": "^31.0.0",
-    "knip": "^6.44.1",
     "markdownlint-cli2": "^0.25.0",
-    "playwright-core": "1.64.1",
     "postcss": "8.5.25",
     "textlint": "^15.8.0",
     "textlint-filter-rule-comments": "^1.3.0",
@@ -94,19 +60,15 @@
     "textlint-rule-preset-ja-spacing": "^3.0.4",
     "textlint-rule-preset-ja-technical-writing": "^12.0.2",
     "textlint-rule-spellcheck-tech-word": "^5.0.0",
-    "typescript": "catalog:",
-    "typescript-eslint": "^8.77.0"
+    "typescript": "npm:@typescript/typescript6@~6.0.2",
+    "yaml": "^2.9.1"
   },
   "overrides": {
-    "@vitest/coverage-istanbul": "5.0.5",
-    "@vitest/coverage-v8": "5.0.5",
     "esbuild": "$esbuild",
     "fast-uri": "4.1.1",
     "linkify-it": "6.1.0",
     "markdown-it": "14.2.0",
     "postcss": "8.5.25",
-    "undici": "8.12.2",
-    "vite": "7.3.5",
-    "vitest": "5.0.5"
+    "undici": "8.12.2"
   }
 }

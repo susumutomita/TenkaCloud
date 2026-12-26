@@ -5,10 +5,9 @@ title: "Problem metadata reference"
 # Problem metadata reference <MaturityBadge level="stable" />
 
 Each problem in a pack carries a `metadata.json`. The fields below are **normative
-reference** derived from the `ProblemMetadata` contract and the
-`validateProblemMetadata` validator in `@tenkacloud/problem-sdk`. The SDK owns the
-`id`, `runtime`, and `scoring` fields and is forward-compatible with extra
-catalog-display fields it does not interpret.
+reference** for what `tenkacloud pack validate` checks
+([`sections.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/pack/sections.rs)). It ignores the extra
+catalog-display fields that it does not interpret.
 
 ## Fields
 

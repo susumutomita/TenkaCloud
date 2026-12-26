@@ -22,7 +22,7 @@ members = [
   "crates/portal",
   "crates/console",
   "crates/worker",
-  "crates/wasm-bundle",
+  "crates/build",
   "crates/cli",
 ]
 

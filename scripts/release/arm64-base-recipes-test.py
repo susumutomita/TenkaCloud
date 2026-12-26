@@ -271,7 +271,7 @@ class LocalProductGraphTests(unittest.TestCase):
 
     def test_source_drift_detected_for_examples_guard_reader_route_and_brand(self):
         for path in ("examples/keep-it-cold/web/language.js", "functions/keep-it-cold/reader.js",
-                     "landing/_routes.json", "landing/_headers", "packages/web-kit/src/brand/brand.css",
+                     "landing/_routes.json", "landing/_headers", "examples/keep-it-cold/web/brand.css",
                      "scripts/landing/stage-arm64-pages-release.mjs"):
             with self.subTest(path=path):
                 self.write(path, b"TEST ONLY changed")

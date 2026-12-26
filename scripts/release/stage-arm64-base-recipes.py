@@ -44,7 +44,6 @@ RUNTIME_GRAPH = "proof/product-runtime-graph.json"
 GRAPH_OBJECTS = {
     "examples/keep-it-cold": "tree", "functions": "tree",
     "landing/_routes.json": "blob", "landing/_headers": None,
-    "packages/web-kit/src/brand/brand.css": "blob",
     "scripts/landing/arm64-practice-release-entry.mjs": "blob",
     "scripts/landing/pack-arm64-practice-payload.mjs": "blob",
     "scripts/landing/stage-arm64-pages-release.mjs": "blob",

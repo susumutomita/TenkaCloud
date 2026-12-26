@@ -2,7 +2,7 @@
 //!
 //! `TENKACLOUD_ASSETS` names the generated `.tenkacloud` directory of a checkout whose interfaces
 //! are built. Without it the executable has no interfaces and says so instead of starting.
-//! `TENKACLOUD_WORKER` names what `tenkacloud-wasm-bundle` wrote. Only an executable that carries
+//! `TENKACLOUD_WORKER` names what `tenkacloud-build` wrote. Only an executable that carries
 //! it can host on Cloudflare Workers.
 
 use std::error::Error;
@@ -67,7 +67,10 @@ fn embed(assets: &Path, output: &mut Output) -> Built<Option<(PathBuf, PathBuf)>
     let built = interfaces.join("catalog-selection.json");
     println!("cargo:rerun-if-changed={}", built.display());
     if fs::read_to_string(&built)? != selection {
-        return Err("The selected catalog differs from the built interfaces; run `bun run build:host` first.".into());
+        return Err(
+            "The selected catalog differs from the built interfaces; run `make build` first."
+                .into(),
+        );
     }
     for application in APPLICATIONS {
         output.add_directory(application, &interfaces.join(application))?;

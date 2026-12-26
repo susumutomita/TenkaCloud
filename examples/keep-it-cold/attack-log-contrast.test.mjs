@@ -32,7 +32,7 @@ test("a player can read the timestamp on the highlighted incident row", () => {
 });
 
 test("the evidence panel text contrasts with its background", () => {
-  const styles = ["../../packages/web-kit/src/brand/brand.css", "./web/style.css", "./web/theme.css"]
+  const styles = ["./web/brand.css", "./web/style.css", "./web/theme.css"]
     .map((path) => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
   const html = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
   const { window } = new JSDOM(html.replace("</head>", `<style>${styles}</style></head>`));
@@ -62,7 +62,7 @@ function assertReadable(window, element, minimum = 4.5, against = undefined) {
 }
 
 function beginnerPage() {
-  const styles = ["../../packages/web-kit/src/brand/brand.css", "./web/style.css", "./web/theme.css"]
+  const styles = ["./web/brand.css", "./web/style.css", "./web/theme.css"]
     .map((path) => `<style>${readFileSync(new URL(path, import.meta.url), "utf8")}</style>`).join("");
   const html = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
   const { window } = new JSDOM(html.replace("</head>", `${styles}</head>`));

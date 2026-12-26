@@ -17,7 +17,7 @@ make install
 make local
 ```
 
-`make local` は起動前に `catalog-sources.json` の Git 取得元（URL と `ref`）またはローカル取得元（`path`）から問題を取得します。既定は TenkaCloudChallenge の `main` で、この Git 取得にはネットワーク接続が必要です。取得に失敗すると起動を中止します。`make tenkacloud` で作る実行ファイルには、`make catalog-download` で取得した同じ選択の問題が入ります。保存済みの大会は取得時の不変 snapshot を使い続けます。`problems/` は生成される build 用ビューで、Git submodule ではありません。作問用 branch を使う場合は設定の `ref` を変更します。設定と取得処理は [catalog-sources.json](https://github.com/susumutomita/TenkaCloud/blob/main/catalog-sources.json) と [downloaded-catalog.ts](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/problem-pack/downloaded-catalog.ts) で確認できます。
+`make local` は起動前に `catalog-sources.json` の Git 取得元（URL と `ref`）またはローカル取得元（`path`）から問題を取得します。既定は TenkaCloudChallenge の `main` で、この Git 取得にはネットワーク接続が必要です。取得に失敗すると起動を中止します。`make tenkacloud` で作る実行ファイルには、`make catalog-download` で取得した同じ選択の問題が入ります。保存済みの大会は取得時の不変 snapshot を使い続けます。`problems/` は生成される build 用ビューで、Git submodule ではありません。作問用 branch を使う場合は設定の `ref` を変更します。設定と取得処理は [catalog-sources.json](https://github.com/susumutomita/TenkaCloud/blob/main/catalog-sources.json) と [acquire.rs](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/acquire.rs) で確認できます。
 
 既定の開催者 URL は `http://127.0.0.1:5174`、参加者 URL は `http://127.0.0.1:5175` です。実際にはプロセスが表示した URL を使います。主催者キーだけでログインし、ユーザー名・パスワードは使いません。対話ターミナルで `make local` を起動するたびに新しいキーを一度だけ表示し、以前の主催者キーとログインを失効させます。起動中の再発行は、別の対話ターミナルで同じデータディレクトリを指定して `make local-reset` を実行します。大会・得点・参加者キー・問題のデータを保持します。非対話起動と public/container 起動では既存のキーを保持し、ログにキーを出力しません。
 

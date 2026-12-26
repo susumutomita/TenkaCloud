@@ -36,8 +36,7 @@ impl Platform for Machine {
 }
 
 fn file(name: &str) -> String {
-    let problem =
-        "../../../scripts/problem-pack/test/fixtures/ci-catalog/current/challenges/kintone-aruaru";
+    let problem = "../../fixtures/ci-catalog/current/challenges/kintone-aruaru";
     let path = format!("{}/{problem}/{name}.fixture", env!("CARGO_MANIFEST_DIR"));
     fs::read_to_string(path).unwrap()
 }

@@ -13,7 +13,6 @@
       "**/*.tsx",
       "**/*.js",
       "**/*.jsx",
-      "eslint.config.mjs",
       "**/*.json",
       "!**/node_modules",
       "!**/dist",
@@ -22,8 +21,7 @@
       "!**/coverage",
       "!**/build",
       "!references",
-      "!problems",
-      "!eslint-suppressions.json"
+      "!problems"
     ]
   },
   "formatter": {

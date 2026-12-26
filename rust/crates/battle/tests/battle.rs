@@ -193,6 +193,45 @@ fn a_reviewed_battle_is_bundled_and_played() {
     );
 }
 
+/// Authors also test their plugins with these, outside the host.
+#[test]
+fn a_plugin_uses_the_functions_of_its_contract() {
+    let plugin = r#"
+import { defineCoordinationPlugin, dispatchOp, isPrivateCoordinationOutputKey, runTick, safeProjectForTeam } from "@tenkacloud/coordination-plugin-sdk";
+const still = {
+  initialState: () => ({ sum: 0 }),
+  validateOp: (_: unknown, team: string) => team === "a" ? { ok: true } : { ok: false, error: "not a" },
+  applyOp: (state: { sum: number }, _: string, op: number) => ({ sum: state.sum + op }),
+  projectForTeam: (state: { sum: number }) => { if (state.sum > 1) throw new Error("broken"); return state; },
+};
+const moving = { ...still, tick: (state: { sum: number }, now: number, timing?: { matchDurationMs?: number }) => ({ sum: state.sum + now, timing }) };
+const state = { sum: 1 };
+export default defineCoordinationPlugin({ ...still, initialState: () => ({
+  accepted: dispatchOp(still, state, "a", 2),
+  refused: dispatchOp(still, state, "b", 2),
+  unmoved: runTick(still, state, 5) === state,
+  moved: runTick(moving, state, 5, { matchDurationMs: 9 }),
+  shown: safeProjectForTeam(still, state, "a", "nothing"),
+  hidden: safeProjectForTeam(still, { sum: 2 }, "a", "nothing"),
+  secret: ["CoordinationPrivateKey", "target.CoordinationPrivateKey", "CoordinationUrl"].map(isPrivateCoordinationOutputKey),
+}) });
+"#;
+    let (_directory, problems) = catalog(&[("coordination/plugin.ts", plugin)]);
+    let definition = &problems.expect("catalog")[0].definition;
+    let plugin = BundleLoader::new().load(definition).expect("plugin");
+    let state = plugin.initial_state(&json!({})).expect("initial state");
+    let expected = json!({
+        "accepted": { "ok": true, "state": { "sum": 3 } },
+        "refused": { "ok": false, "error": "not a" },
+        "unmoved": true,
+        "moved": { "sum": 6, "timing": { "matchDurationMs": 9 } },
+        "shown": { "sum": 1 },
+        "hidden": "nothing",
+        "secret": [true, true, false],
+    });
+    assert_eq!(state, expected);
+}
+
 #[test]
 fn a_plugin_reaches_only_reviewed_modules_of_its_catalog() {
     let importing = |request: &str| {

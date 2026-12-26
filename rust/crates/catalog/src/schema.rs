@@ -12,9 +12,8 @@ use crate::internal;
 use crate::pack::{self, MANIFEST_NAME};
 use crate::problems::{directory_name, problem_directories, read_raw_metadata};
 
-/// The contract of every `metadata.json` outside an SDK pack, shared with the web builds.
-pub(crate) const METADATA_SCHEMA: &str =
-    include_str!("../../../../scripts/problem-pack/catalog-schema.json");
+/// The contract of every `metadata.json` outside an SDK pack.
+pub(crate) const METADATA_SCHEMA: &str = include_str!("metadata-schema.json");
 
 /// Validates the tree and returns where its problems are, relative to it.
 pub(crate) fn validated_problems_root(directory: &Path) -> Result<String> {

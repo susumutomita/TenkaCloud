@@ -511,8 +511,8 @@ static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
     let owned = tempfile::tempdir().unwrap();
     let digest = "c".repeat(64);
     let root = owned.path().join("catalog-store/snapshots").join(digest);
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../scripts/problem-pack/test/fixtures/ci-catalog/current/challenges");
+    let fixtures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ci-catalog/current/challenges");
     let fixture = |name: &str| fs::read(fixtures.join(name)).unwrap();
     let write = |name: &str, content: &[u8]| {
         let path = root.join("challenges").join(name);

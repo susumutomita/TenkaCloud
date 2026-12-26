@@ -2,17 +2,15 @@
 
 | Directory or command | Purpose |
 | --- | --- |
-| `host-build/` | Builds the organizer and participant interfaces that the [host executable](../rust/README.md) carries |
-| `lib/` | Helpers shared between scripts |
-| `problem-pack/` | Catalog acquisition for the builds |
-| `release/` | Unpublished candidate identity checks; no publication command |
-| `quality/`, `workspace/`, `security/` | Quality gates, workspace checks and dependency audit |
-| `docs/` | Generates the reference tables of the [manuals](../docs/site) and checks the manuals |
+| `cloudscape/` | Takes the styles and icons that the interfaces name from the npm package of Cloudscape |
+| `release/` | The downloads of Keep It Cold |
+| `quality/`, `security/`, `tests/` | Quality gates, dependency audit and checks of the commands |
+| `docs/` | Checks the [manuals](../docs/site) |
 | `landing/` | Puts the web version of Keep It Cold together for the web site |
 | `ops/` | The help text of `make` |
 
-From the repository root, `make local` builds and starts the competition host. The host itself
-is the Rust workspace in [`rust/`](../rust/README.md).
+From the repository root, `make local` builds and starts the competition host. The host itself,
+its interfaces and what builds them are the Rust workspace in [`rust/`](../rust/README.md).
 `make down` stops the owned local process and Docker runtimes, preserving event
 and Docker data. Pass options with `LOCAL_ARGS`; a custom data directory must
 match between start and down. New on-demand Docker jobs remain stopped until a

@@ -3969,6 +3969,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tenkacloud-build"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "tenkacloud-catalog",
+ "tenkacloud-core",
+ "wasm-bindgen-cli-support",
+]
+
+[[package]]
 name = "tenkacloud-catalog"
 version = "0.1.0"
 dependencies = [
@@ -4256,15 +4272,6 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
-]
-
-[[package]]
-name = "tenkacloud-wasm-bundle"
-version = "0.1.0"
-dependencies = [
- "serde_json",
- "sha2 0.10.9",
- "wasm-bindgen-cli-support",
 ]
 
 [[package]]

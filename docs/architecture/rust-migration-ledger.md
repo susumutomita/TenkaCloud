@@ -519,11 +519,13 @@ WebAssembly にして実行ファイルに含めます。URL、呼び出す API�
 
 `bun run pack` と `turso-live` の 2 つと、CodeBuild のための `scripts/deploy-battles.sh`、`delete-battles.sh` は、旧 AWS 開催と一緒に削除します。
 
-次は、開催には使わないので TypeScript のまま残します。
+カタログの取得、画面のビルド、実行ファイルの梱包も Rust に移しました(`rust/crates/build/`)。
+`packages/`、`scripts/host-build/`、`scripts/problem-pack/` は削除します。
+次は、実行ファイルと Workers に入らないので TypeScript のまま残します。
 
-- 画面を実行ファイルに含めるためのビルド(`scripts/host-build/`、`scripts/problem-pack/`)
-- 文書とサイトの生成、リリースの確認、依存関係の監査、リポジトリの検査
-- カタログの取得と文書の生成が使う、問題の型と検証のパッケージ(`packages/problem-sdk` など)
+- Cloudscape のスタイルとアイコンの取り出し、依存関係の監査、リポジトリの検査
+- Keep It Cold の Web 版の組み立てと配布
+- 問題の作者が使う型(`rust/crates/battle/sdk/`、`rust/crates/portal/js/`)
 
 ## 切替と切戻し
 

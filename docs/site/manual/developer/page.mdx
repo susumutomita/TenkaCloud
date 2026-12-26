@@ -32,17 +32,16 @@ run on the shared service on Workers.
 | Docker verification, scoring and Compose; team networks | `rust/crates/docker/`, `rust/crates/network/` |
 | Hosting on Workers with a shared database | `rust/crates/worker/`, `rust/crates/replica/` |
 | CloudFormation on the Simulator and AWS, mandatory ExternalId | `rust/crates/cloud/` |
-| Build of the interfaces that the host carries | `scripts/host-build/` |
+| Problem acquisition for builds, build of the interfaces, packing of a release | `rust/crates/build/` |
 | Organizer and participant interfaces, and their common parts | `rust/crates/console/`, `rust/crates/portal/`, `rust/crates/ui/` |
 | Pack creation and validation | `rust/crates/catalog/src/pack/`, `rust/crates/cli/src/pack.rs` |
-| Public contracts and author tools | `packages/` |
-| Catalog content and CloudFormation templates | pinned `problems/` submodule |
+| Types for the authors of Battles and of participant panels | `rust/crates/battle/sdk/`, `rust/crates/portal/js/portal-plugin-sdk.ts` |
+| Catalog content and CloudFormation templates | the repositories that `catalog-sources.json` names; `problems/` is a generated view |
 | Competitor account initialization | `infrastructure/templates/competitor-bootstrap.yaml` |
 
 ## Verify
 
-Run `bun run test:rust`, `bun run test:host`, `bun run test:authoring`, `bun run typecheck` and
-`make before-commit`. Keep existing lint and coverage thresholds. Test the real
+Run `bun run test:rust`, `bun run typecheck` and `make before-commit`. Keep existing lint thresholds. Test the real
 HTTP/SQLite path for state and authorization changes. The [Rust workspace](https://github.com/susumutomita/TenkaCloud/blob/main/rust/README.md#acceptance)
 describes how to hold a whole event against the built executable. Record browser and optional live AWS/IdP evidence
 separately; local tests do not prove external account access.

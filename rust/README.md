@@ -42,7 +42,7 @@ file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud
 | `browser` | One problem of the catalog inside a web page, with the Simulator and nothing behind it |
 | `console`, `portal` | What organizers and participants see, in their browser |
 | `ui` | The parts, languages and sign-in of the interfaces, with the styles and icons of Cloudscape |
-| `wasm-bundle` | The build of these into WebAssembly, JavaScript and pages |
+| `build` | What `make` runs to select problems, to build the interfaces and the service into WebAssembly, JavaScript and pages, and to pack a release |
 | `oidc` | Sign-in with an organization's identity provider; assertions of Cloudflare Access |
 | `catalog`, `yaml`, `files` | Problem acquisition and validation, the reviewed Compose subset, private files |
 | `docker`, `network` | Compose exercises, team networks, the Linux firewall guard and WireGuard ingress |
@@ -64,7 +64,7 @@ say how the parts stand to each other.
 
 ### A problem inside a web page
 
-`cargo run -p tenkacloud-wasm-bundle -- exercise <directory>` writes the files that a web page needs
+`cargo run -p tenkacloud-build -- exercise <directory>` writes the files that a web page needs
 to run a problem by itself. `play.js` there deploys the problem's own `template.yaml` on a Simulator
 in a thread of the page and shows the page of its stack in a frame:
 
@@ -88,7 +88,7 @@ this is for trying a problem, not for a competition.
 
 ## Checks
 
-`bun run test:rust` runs formatting, Clippy and every test. The tests use temporary
+`bun run test:rust` runs formatting, Clippy and every test, after `make install`. The tests use temporary
 directories, loopback servers and stand-ins for Docker, `iptables`, WireGuard and AWS.
 
 ### Acceptance

@@ -207,7 +207,7 @@ describe("Keep It Cold practice build output", () => {
       expect(html).toContain(`./brand.css?v=${version}`);
       expect(html).toContain(`./theme.css?v=${version}`);
       expect(readFileSync(join(destination, "brand.css"), "utf8")).toBe(
-        read("packages/web-kit/src/brand/brand.css"),
+        read("examples/keep-it-cold/web/brand.css"),
       );
       const app = readFileSync(join(destination, "app.js"), "utf8");
       expect(app).toContain(`./engine.js?v=${version}`);

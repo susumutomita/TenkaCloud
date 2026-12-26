@@ -92,7 +92,6 @@ function stageVerifiedKeepItCold(
   const source = join(root, "examples/keep-it-cold/web");
   const files = {
     ...webFiles(source),
-    "brand.css": readFileSync(join(root, "packages/web-kit/src/brand/brand.css"), "utf8"),
     "practice-config.js": practiceConfig,
   };
   const version = webVersion(files);
