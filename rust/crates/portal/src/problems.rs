@@ -117,7 +117,7 @@ fn state(problem: &Problem, t: T) -> AnyView {
         }
         (Some(_), _) => t.text("study.accepted"),
         (None, Some(scoring)) if scoring.kind == "flag" => {
-            let points = scoring.points.unwrap_or(0).to_string();
+            let points = scoring.points.unwrap_or_default().to_string();
             t.fill(
                 "quests.submission_cleared_with_points",
                 [("points", points)],

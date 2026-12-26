@@ -9,6 +9,7 @@ use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{Area, Button, Field, Kind, Loading, Notice, Panel, Tone};
+use tenkacloud_ui::points::Points;
 use tenkacloud_ui::router::{Redirect, use_router};
 
 use self::document::{Cell, Document, Facts, Grid, Section};
@@ -102,7 +103,7 @@ fn ranking(t: T, event: &Event) -> Vec<Grid> {
 fn problems(t: T, event: &Event) -> Grid {
     let row = |target: &Target| {
         let id = &target.problem_id;
-        let (mut solved, mut points) = (0, 0);
+        let (mut solved, mut points) = (0, Points::default());
         for team in event.score_events_by_team.iter().flatten() {
             let mine = || team.events.iter().filter(|event| event.problem_id == *id);
             let ok = mine().any(|event| event.source == "flag" && event.result == "ok");
@@ -115,7 +116,7 @@ fn problems(t: T, event: &Event) -> Grid {
                 .copied()
                 .unwrap_or_else(|| mine().map(|event| event.points).sum());
         }
-        let average = points as f64 / event.teams.len().max(1) as f64;
+        let average = points.value() / event.teams.len().max(1) as f64;
         let jobs = event.jobs_of(id);
         let ready = jobs.iter().filter(was_ready).count();
         vec![

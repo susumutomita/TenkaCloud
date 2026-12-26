@@ -50,7 +50,7 @@ struct Disruption {
     /// Why this server cannot cause it.
     unavailable_reason: Option<String>,
     parameters: Option<Value>,
-    default_after_minutes: Option<u32>,
+    default_after_minutes: Option<f64>,
     #[serde(default)]
     triggers: Vec<Trigger>,
 }
@@ -218,8 +218,9 @@ fn Aim(entry: Entry, shared: Shared) -> impl IntoView {
     let chosen = RwSignal::new(Vec::<String>::new());
     let count = RwSignal::new("1".to_owned());
     let timing = RwSignal::new(Timing::Now);
-    let after = entry.disruption.default_after_minutes.unwrap_or(30);
-    let after = RwSignal::new(after.to_string());
+    // The form takes whole minutes only.
+    let after = entry.disruption.default_after_minutes.unwrap_or(30.0);
+    let after = RwSignal::new(after.ceil().to_string());
     let interval = RwSignal::new("5".to_owned());
     let times = RwSignal::new("5".to_owned());
     let about = entry.disruption.description.clone();

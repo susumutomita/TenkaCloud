@@ -18,6 +18,7 @@ use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
     Area, Button, Check, Dialog, Field, Fold, Foot, Kind, Line, More, Notice, Subtitle, Tone,
 };
+use tenkacloud_ui::points::Points;
 use tenkacloud_ui::time::{now, since};
 
 use crate::failure::explain;
@@ -30,13 +31,16 @@ use crate::state::Portal;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Verdict {
     #[serde(rename_all = "camelCase")]
-    Ok { score_delta: i64, total_score: i64 },
+    Ok {
+        score_delta: Points,
+        total_score: Points,
+    },
     #[serde(rename_all = "camelCase")]
-    AlreadyScored { total_score: i64 },
+    AlreadyScored { total_score: Points },
     #[serde(rename_all = "camelCase")]
     Wrong {
-        score_delta: i64,
-        total_score: i64,
+        score_delta: Points,
+        total_score: Points,
         wrong_count: u64,
         message: Option<String>,
     },
@@ -375,7 +379,7 @@ pub fn Hints(
     let paid = move || {
         let opened = |hints: &Vec<Hint>| {
             let opened = hints.iter().filter(|hint| hint.revealed);
-            opened.map(|hint| hint.penalty).sum::<i64>()
+            opened.map(|hint| hint.penalty).sum::<Points>()
         };
         let penalty = hints.with(opened);
         (solved.get() && penalty > 0).then(|| {
@@ -388,7 +392,8 @@ pub fn Hints(
         hint_number(t, "problem_panel.hint_confirm_header", index)
     });
     let question = move || {
-        let penalty = asked.with(|asked| asked.as_ref().map_or(0, |(_, hint)| hint.penalty));
+        let penalty = asked.with(|asked| asked.as_ref().map(|(_, hint)| hint.penalty));
+        let penalty = penalty.unwrap_or_default();
         t.fill(
             "problem_panel.hint_confirm_penalty",
             [("penalty", penalty.to_string())],
@@ -447,7 +452,7 @@ pub fn OneAnswer() -> impl IntoView {
     let points = move || {
         scoring
             .with(|scoring| scoring.as_ref()?.points)
-            .unwrap_or(0)
+            .unwrap_or_default()
     };
     let points = move || [("points", points().to_string())];
     let hints = Signal::derive(move || {

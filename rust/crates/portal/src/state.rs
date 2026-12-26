@@ -28,6 +28,7 @@ const NEWS: u64 = 60_000;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Session {
     pub token: Token,
+    pub team_id: String,
     pub team_name: String,
     /// The team chose its own name already.
     pub named: bool,
@@ -59,6 +60,7 @@ fn restore(kept: Option<&str>, now: i64) -> (Option<Session>, bool) {
         stored.filter(|stored| stored.expires_at > now && !stored.session_token.is_empty());
     let session = session.map(|stored| Session {
         token: Token::Key(stored.session_token),
+        team_id: stored.team_id,
         team_name: stored.team_name,
         named: stored.team_name_set_by_competitor,
         event_id: stored.event_id,
@@ -76,7 +78,7 @@ impl Session {
         };
         let stored = Stored {
             session_token: token.clone(),
-            team_id: String::new(),
+            team_id: self.team_id.clone(),
             team_name: self.team_name.clone(),
             event_id: self.event_id.clone(),
             expires_at: self.expires_at,
@@ -190,6 +192,7 @@ impl Portal {
         let view: TeamView = api.send(Call::get("portal/me")).await?;
         let session = Session {
             token,
+            team_id: view.team.team_id.clone().unwrap_or_default(),
             team_name: view.team.team_name.clone(),
             named: view.team.team_name_set_by_competitor,
             event_id: view.team.event_id.clone().unwrap_or_default(),
@@ -346,12 +349,14 @@ impl Portal {
         });
     }
 
-    /// Whether the answer still belongs to whoever is signed in.
+    /// Whether the answer still belongs to whoever is signed in. The cookie of a member stays the
+    /// same when this person goes on with another team.
     fn is_for(self, session: &Session) -> bool {
-        self.session.with_untracked(|current| {
-            let token = current.as_ref().map(|current| &current.token);
-            token == Some(&session.token)
-        })
+        let same = |current: &Session| {
+            (&current.token, &current.team_id) == (&session.token, &session.team_id)
+        };
+        self.session
+            .with_untracked(|current| current.as_ref().is_some_and(same))
     }
 
     async fn read(self, session: &Session) {
@@ -557,6 +562,21 @@ mod tests {
         assert_eq!(restore(Some(&kept(100)), 100), (None, true));
         assert_eq!(restore(Some("{"), 50), (None, true));
         assert_eq!(restore(None, 50), (None, false));
+    }
+
+    #[test]
+    fn an_answer_for_another_team_of_the_same_person_is_dropped() {
+        crate::testing::screen(json!({}), |shown| {
+            let mine = shown.portal.session.get_untracked().expect("session");
+            let with = |change: fn(&mut Session)| {
+                let mut session = mine.clone();
+                change(&mut session);
+                shown.portal.is_for(&session)
+            };
+            assert!(with(|session| session.team_name = "New name".into()));
+            assert!(!with(|session| session.team_id = "b".into()));
+            assert!(!with(|session| session.token = Token::Cookie));
+        });
     }
 
     #[test]

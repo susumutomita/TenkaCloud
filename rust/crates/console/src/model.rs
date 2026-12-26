@@ -1,6 +1,7 @@
 //! Events as the server describes them.
 
 use std::collections::BTreeMap;
+use tenkacloud_ui::points::Points;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -201,11 +202,11 @@ pub struct ScoreEvent {
     pub reason: Option<String>,
     pub assurance: Option<String>,
     pub edition: Option<String>,
-    pub points: i64,
+    pub points: Points,
     pub result: String,
     pub occurred_at: String,
     /// The score after it.
-    pub projected_total: Option<i64>,
+    pub projected_total: Option<Points>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -216,8 +217,8 @@ pub struct TeamScores {
     /// From the first to the last.
     pub events: Vec<ScoreEvent>,
     /// The total after everything, also what is too long ago to be listed.
-    pub projected_total: Option<i64>,
-    pub projected_by_problem: Option<BTreeMap<String, i64>>,
+    pub projected_total: Option<Points>,
+    pub projected_by_problem: Option<BTreeMap<String, Points>>,
 }
 
 /// People and agents compete apart from each other.

@@ -11,6 +11,7 @@ use leptos::html;
 use leptos::prelude::*;
 
 use crate::parts::classes;
+use crate::points::Points;
 use crate::time;
 
 /// A score that stays as it is until the next point.
@@ -19,14 +20,14 @@ pub struct Line {
     pub name: String,
     pub own: bool,
     /// Milliseconds since 1970 and the score from then on, the oldest first.
-    pub points: Vec<(i64, i64)>,
+    pub points: Vec<(i64, Points)>,
 }
 
 impl Line {
     /// Adds up what came and went.
-    pub fn of_changes(name: String, own: bool, mut changes: Vec<(i64, i64)>) -> Self {
+    pub fn of_changes(name: String, own: bool, mut changes: Vec<(i64, Points)>) -> Self {
         changes.sort_by_key(|(at, _)| *at);
-        let mut sum = 0;
+        let mut sum = Points::default();
         let points = changes.into_iter().map(|(at, change)| {
             sum += change;
             (at, sum)
@@ -39,9 +40,11 @@ impl Line {
     }
 
     /// Everybody begins with nothing.
-    fn at(&self, moment: i64) -> i64 {
+    fn at(&self, moment: i64) -> Points {
         let after = self.points.partition_point(|(at, _)| *at <= moment);
-        self.points[..after].last().map_or(0, |(_, score)| *score)
+        self.points[..after]
+            .last()
+            .map_or(Points::default(), |(_, score)| *score)
     }
 }
 
@@ -73,8 +76,9 @@ impl Scale {
         let points = || lines.iter().flat_map(|line| &line.points);
         let from = points().map(|(at, _)| *at).min()?;
         let last = points().map(|(at, _)| *at).max()?;
-        let low = points().map(|(_, score)| *score).min()?.min(0);
-        let high = points().map(|(_, score)| *score).max()?.max(10);
+        let scores = || points().map(|(_, score)| score.value());
+        let low = scores().fold(0.0, f64::min).floor() as i64;
+        let high = scores().fold(10.0, f64::max).ceil() as i64;
         let step = nice_step(high - low);
         // One moment alone would have no width.
         let to = last.max(from + 60_000);
@@ -94,24 +98,29 @@ impl Scale {
     }
 
     /// From 0 at the top to 100 at the bottom.
-    fn down(self, score: i64) -> f64 {
-        (self.high - score) as f64 / (self.high - self.low) as f64 * 100.0
+    fn down(self, score: f64) -> f64 {
+        (self.high as f64 - score) / (self.high - self.low) as f64 * 100.0
     }
 
     fn path(self, line: &Line) -> String {
-        let mut path = format!("M0 {:.2}", self.down(0));
+        let mut path = format!("M0 {:.2}", self.down(0.0));
         for (at, score) in &line.points {
             // Points come at once, not little by little.
-            let _ = write!(path, "H{:.2}V{:.2}", self.across(*at), self.down(*score));
+            let _ = write!(
+                path,
+                "H{:.2}V{:.2}",
+                self.across(*at),
+                self.down(score.value())
+            );
         }
         path + "H100"
     }
 
     /// The line closest to a place in the chart.
-    fn closest(self, lines: &[Line], x: f64, y: f64) -> Option<(&Line, i64, i64)> {
+    fn closest(self, lines: &[Line], x: f64, y: f64) -> Option<(&Line, i64, Points)> {
         let moment = self.from + (x / 100.0 * (self.to - self.from) as f64) as i64;
         let known = lines.iter().map(|line| (line, line.at(moment)));
-        let distance = |score: i64| (self.down(score) - y).abs();
+        let distance = |score: Points| (self.down(score.value()) - y).abs();
         // On the same height one's own line wins.
         let (line, score) = known.min_by(|(left, a), (right, b)| {
             let nearer = distance(*a).total_cmp(&distance(*b));
@@ -184,7 +193,7 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
     let count = (scale.high - scale.low) / scale.step;
     let level = |index| {
         let score = scale.low + index * scale.step;
-        let top = format!("top:{:.2}%", scale.down(score));
+        let top = format!("top:{:.2}%", scale.down(score as f64));
         view! {
             <span class="level" style=top>
                 {score}
@@ -193,7 +202,7 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
     };
     let levels = (0..=count).map(level).collect_view();
     let line = |index| {
-        let top = scale.down(scale.low + index * scale.step);
+        let top = scale.down((scale.low + index * scale.step) as f64);
         view! { <span class="line" style=format!("top:{top:.2}%")></span> }
     };
     let background = (0..=count).map(line).collect_view();
@@ -209,7 +218,7 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
     });
     let ends = lines.iter().zip(&colors);
     let ends = ends.filter(|(_, color)| color.is_some());
-    let ends = ends.map(|(line, _)| (scale.down(line.at(scale.to)), line.name.clone()));
+    let ends = ends.map(|(line, _)| (scale.down(line.at(scale.to).value()), line.name.clone()));
     let end = |(top, name)| {
         view! {
             <span class="end" style=format!("top:{top:.2}%")>
@@ -234,7 +243,7 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
     };
     let tip = move || {
         let (name, moment, score) = pointed.get()?;
-        let (x, y) = (scale.across(moment), scale.down(score));
+        let (x, y) = (scale.across(moment), scale.down(score.value()));
         // Near the right edge the text goes to the left.
         let side = if x > 60.0 { "tip left" } else { "tip" };
         Some(view! {
@@ -277,15 +286,19 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
 mod tests {
     use super::*;
 
-    fn line(name: &str, own: bool, changes: &[(i64, i64)]) -> Line {
-        Line::of_changes(name.into(), own, changes.to_vec())
+    fn line(name: &str, own: bool, changes: &[(i64, i32)]) -> Line {
+        let change = |(at, change): &(i64, i32)| (*at, Points::from(*change));
+        Line::of_changes(name.into(), own, changes.iter().map(change).collect())
     }
 
     #[test]
     fn adds_up_in_the_order_of_time() {
         let line = line("a", true, &[(200, -5), (100, 20)]);
-        assert_eq!(line.points, [(100, 20), (200, 15)]);
-        assert_eq!((line.at(99), line.at(150), line.at(900)), (0, 20, 15));
+        assert_eq!(line.points, [(100, 20.into()), (200, 15.into())]);
+        assert_eq!(
+            [99, 150, 900].map(|at| line.at(at)),
+            [0, 20, 15].map(Points::from)
+        );
     }
 
     #[test]
@@ -304,7 +317,7 @@ mod tests {
     #[test]
     fn colors_a_few_lines_of_others() {
         let page = |lines: Vec<Line>| view! { <Steps label="Scores" lines=lines /> }.to_html();
-        let team = |index: usize| line(&format!("team{index}"), false, &[(0, 10 * index as i64)]);
+        let team = |index: usize| line(&format!("team{index}"), false, &[(0, 10 * index as i32)]);
         let few = page((0..3).map(team).collect());
         assert!(few.contains("color3") && !few.contains("color4"));
         // They are far enough apart.
@@ -331,7 +344,7 @@ mod tests {
                 .closest(&lines, x, y)
                 .map(|(line, _, score)| (&*line.name, score))
         };
-        assert_eq!(named(50.0, 0.0), Some(("own", 10)));
-        assert_eq!(named(95.0, 0.0), Some(("late", 100)));
+        assert_eq!(named(50.0, 0.0), Some(("own", 10.into())));
+        assert_eq!(named(95.0, 0.0), Some(("late", 100.into())));
     }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isProblemAuthors } from "../src/problem-authors";
+import { isProblemAuthors } from "../src/problem-authors.js";
 
 describe("explicit public author credits", () => {
   it("accepts Japanese, long names, multiple authors and names without links", () => {
