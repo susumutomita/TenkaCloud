@@ -211,7 +211,7 @@ Codespaces 内の `make local` は、`CODESPACES=true`、端末名 `CODESPACE_NA
 
 これは既存の native public mode を使い、Codespace 内では両 listener が `0.0.0.0` になります。Ports の 5174 は Private のまま、主催者本人の GitHub 認証と TenkaCloud 主催者キーで開きます。public 起動のログにはキーを出しません。キーを取得する場合は別の非共有対話ターミナルで `make local-reset` を実行し、独自 `--data` なら同じディレクトリを指定します。この操作は主催者キーを再発行し、古い主催者セッションを失効させます。参加者には 5175 とチームキーを使います。port visibility は自動変更せず、共有や公開の判断は別途必要です。`--behind-proxy` の X-Forwarded-For 信頼も自動では有効にしません。
 
-public mode では Docker / Compose 問題を提供しません。初期化の Bun 導入は [README](https://github.com/susumutomita/TenkaCloud/blob/main/README.ja.md)を参照してください。転送 origin・認証拒否・URL 配信はローカル fixture で検証しましたが、実 Codespaces の proxy、browser、再起動、多人数開催は未検証です。Codespace の停止・保存制限も確認してください。[公式 port 転送](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace)と [lifecycle](https://docs.github.com/en/codespaces/about-codespaces/understanding-the-codespace-lifecycle)を参照します。
+public mode では Docker / Compose 問題を提供しません。新しい Codespace では [post-create.sh](https://github.com/susumutomita/TenkaCloud/blob/main/.devcontainer/post-create.sh) が Bun と依存を導入します。以前からある Codespace では、更新後に `bash .devcontainer/post-create.sh` を自分で実行してください。転送 origin・認証拒否・URL 配信はローカル fixture で検証しましたが、実 Codespaces の proxy、browser、再起動、多人数開催は未検証です。Codespace の停止・保存制限も確認してください。[公式 port 転送](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace)と [lifecycle](https://docs.github.com/en/codespaces/about-codespaces/understanding-the-codespace-lifecycle)を参照します。
 
 次は[開催者マニュアル](/docs/manual/organizer/)、[参加者マニュアル](/docs/manual/participant/)、[配置の境界](/docs/operate/deploy-paths/)です。
 

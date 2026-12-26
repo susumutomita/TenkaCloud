@@ -41,6 +41,10 @@ This is a **preview**. It has been exercised with a local database, in Cloudflar
 and in a local container, not with a real cloud account, a hosted database or real AWS accounts.
 Rehearse one event from its creation to its removal before you invite participants.
 
+Cloudflare Workers, the database and the resources of the problems are charged to you. The
+[measured use and an estimate](./docs/architecture/rust-migration-ledger.md#費用の見積り) (Japanese)
+help to plan a budget.
+
 ### Before the first deployment
 
 Build the executable with the problems that you want to offer:
