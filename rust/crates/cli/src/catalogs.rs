@@ -1,10 +1,10 @@
 //! The problems of one run: the catalog this executable was built with, or one that the
 //! organizer names.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::Path;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 use tenkacloud_catalog::{
     CatalogLock, CatalogStore, Selection, Snapshot, import_catalog, problem_directories,
     public_metadata, read_metadata,
@@ -17,9 +17,8 @@ use crate::output::say;
 
 pub struct Catalogs {
     pub editions: Vec<Snapshot>,
-    /// Problems of editions that the web interfaces were not built from, with what these show
-    /// of a problem.
-    unknown: HashMap<String, Map<String, Value>>,
+    /// Problems with a panel for participants that this executable was built without.
+    without_panel: HashSet<String>,
 }
 
 impl Catalogs {
@@ -52,45 +51,36 @@ impl Catalogs {
     fn of(editions: Vec<Snapshot>, own: Catalog) -> Result<Self> {
         let own = CatalogLock::parse(own.selection)?.sources;
         let own: HashSet<&str> = own.iter().map(|edition| edition.digest()).collect();
-        let mut unknown = HashMap::new();
+        let mut without_panel = HashSet::new();
         for edition in &editions {
             if own.contains(edition.revision.digest()) {
                 continue;
             }
             for directory in problem_directories(&edition.problem_root)? {
                 let shown = public_metadata(&read_metadata(&directory)?, &directory)?;
-                if let Some(id) = shown.get("id").and_then(Value::as_str) {
-                    unknown.insert(id.to_owned(), shown);
+                let id = shown.get("id").and_then(Value::as_str);
+                if let Some(id) = id.filter(|_| shown.contains_key("dashboard")) {
+                    without_panel.insert(id.to_owned());
                 }
             }
         }
-        Ok(Self { editions, unknown })
-    }
-
-    /// The same problems with what the interfaces have to be told about them.
-    pub fn described(&self, mut problems: Vec<Problem>) -> Vec<Problem> {
-        for problem in &mut problems {
-            let shown = self.unknown.get(&problem.problem_id);
-            problem.organizer_metadata = shown.cloned().map(Value::Object);
-        }
-        problems
+        Ok(Self {
+            editions,
+            without_panel,
+        })
     }
 
     /// The Battles that can be played here, and why others cannot. The panel of a Battle is code,
     /// and participants' browsers only run what is part of this executable.
     pub fn battles(&self, battles: Vec<Problem>) -> (Vec<Problem>, Vec<String>) {
-        let has_own_panel = |battle: &Problem| {
-            let shown = self.unknown.get(&battle.problem_id);
-            shown.is_some_and(|shown| shown.contains_key("dashboard"))
-        };
-        let (absent, offered): (Vec<_>, Vec<_>) = battles.into_iter().partition(has_own_panel);
+        let is_absent = |battle: &Problem| self.without_panel.contains(&battle.problem_id);
+        let (absent, offered): (Vec<_>, Vec<_>) = battles.into_iter().partition(is_absent);
         let reasons = absent.iter().map(|battle| {
             format!(
                 "{} is not offered: this edition of it has a panel for participants that is not part of this executable. Use an executable that was built with its catalog.",
                 battle.problem_id
             )
         });
-        let reasons = reasons.collect();
-        (self.described(offered), reasons)
+        (offered, reasons.collect())
     }
 }

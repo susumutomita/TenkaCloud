@@ -137,10 +137,6 @@ dist
 !.yarn/sdks
 !.yarn/versions
 
-# Vite logs files
-vite.config.js.timestamp-*
-vite.config.ts.timestamp-*
-
 .DS_Store
 *.pdf
 
@@ -154,8 +150,6 @@ vite.config.ts.timestamp-*
 !.claude/skills/
 
 .playwright-mcp
-apps/*/test-results/
-apps/*/playwright-report/
 package-lock.json
 
 tmp

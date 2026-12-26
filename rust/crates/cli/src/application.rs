@@ -238,7 +238,6 @@ impl Application<'_> {
         let cloud = simulators
             .map(|simulators| {
                 let problems = stack_offer(editions, simulators.features())?.problems;
-                let problems = catalogs.described(problems);
                 let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
                 Ok::<_, Fault>(simulators.engine(problems, team))
             })
@@ -254,7 +253,7 @@ impl Application<'_> {
         let warnings = unavailable.chain(not_offered).collect();
         let offers_docker = docker.offered(self.options);
         let problems = if offers_docker {
-            catalogs.described(docker_catalog(editions)?)
+            docker_catalog(editions)?
         } else {
             Vec::new()
         };

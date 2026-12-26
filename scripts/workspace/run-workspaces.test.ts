@@ -12,20 +12,10 @@ import {
 } from "./run-workspaces";
 
 /**
- * Issue #993 follow-up: the root `package.json` `build` / `typecheck` / `test`
- * scripts used to be hand-maintained `bun run --filter <pkg> && ...` chains.
- * Adding a workspace meant remembering to touch several one-liners by hand,
- * and nothing failed loudly if you forgot. This suite pins
- * scripts/workspace/run-workspaces.ts as the single reviewable seam that replaced
- * them: the repo-parity test below is the thing a reviewer diffs when a
- * workspace is added, removed, or moved between the build/typecheck/test
- * sets. (`test:coverage` is owned by scripts/workspace/run-coverage.ts, #2513, whose
- * own COVERAGE_WORKSPACES registry is a separate list.)
- *
- * The parity list is written out rather than derived: deriving it from the same
- * discovery call it checks would make the test agree with whatever the repo happens
- * to contain, which is the one thing it exists not to do. Adding a workspace is meant
- * to fail here once, so that a human confirms which of build/typecheck/test it joins.
+ * The repo-parity test below is what a reviewer compares when a workspace is added, removed or
+ * moved. Its list is written out rather than derived: deriving it from the same discovery call
+ * would make the test agree with whatever the repo happens to contain. Adding a workspace is
+ * meant to fail here once, so that a human confirms which of typecheck/test it joins.
  */
 
 const repoRoot = join(import.meta.dir, "../..");
@@ -97,96 +87,48 @@ describe("discoverWorkspaces", () => {
 });
 
 describe("planTask", () => {
-  const scriptsAll = { build: "x", typecheck: "x", test: "x" };
+  const scriptsAll = { typecheck: "x", test: "x" };
 
   function ws(dir: string, scripts: Record<string, string> = scriptsAll): WorkspaceInfo {
     return { dir, name: dir, scripts };
   }
 
-  it("should throw for an unknown task", () => {
-    expect(() => planTask("lint", [ws("apps/a")])).toThrow(/unknown task/i);
-  });
-
-  it("should throw for the retired test:coverage task (owned by run-coverage.ts)", () => {
-    expect(() => planTask("test:coverage", [ws("apps/a")])).toThrow(/unknown task/i);
+  it("should throw for a task that it does not run", () => {
+    for (const task of ["lint", "build", "test:coverage"])
+      expect(() => planTask(task, [ws("packages/a")])).toThrow(/unknown task/i);
   });
 
   it("should throw when a task resolves to zero workspaces", () => {
-    const workspaces = [ws("apps/a", { test: "x" })];
-    expect(() => planTask("build", workspaces)).toThrow(/zero workspaces/i);
+    expect(() => planTask("typecheck", [ws("packages/a", { test: "x" })])).toThrow(
+      /zero workspaces/i,
+    );
   });
 
-  it("should restrict build to the apps group only", () => {
-    const workspaces = [
-      ws("apps/a"),
-      ws("apps/b", { typecheck: "x", test: "x" }), // no build script
-      ws("packages/c"), // has build, but packages/* is never built at the root
-    ];
-
-    const plan = planTask("build", workspaces);
-
-    expect(plan.included.map((w) => w.dir)).toEqual(["apps/a"]);
-    expect(plan.skipped.map((w) => w.dir)).toEqual(["apps/b"]);
-    // packages/c is filtered out by the group rule, not treated as a "skip".
-    expect(plan.skipped.some((w) => w.dir === "packages/c")).toBe(false);
-  });
-
-  it("should order the plan group-then-alphabetical regardless of input order", () => {
-    const workspaces = [ws("packages/z"), ws("apps/b"), ws("apps/a"), ws("packages/a")];
-
-    const plan = planTask("typecheck", workspaces);
-
-    expect(plan.included.map((w) => w.dir)).toEqual([
-      "apps/a",
-      "apps/b",
-      "packages/a",
-      "packages/z",
+  it("should order by directory and name what it skips", () => {
+    const plan = planTask("typecheck", [
+      ws("packages/z"),
+      ws("packages/m", { test: "x" }),
+      ws("packages/a"),
     ]);
-  });
-
-  it("should list every supported task", () => {
-    expect(TASKS).toEqual(["build", "typecheck", "test"]);
+    expect(plan.included.map(({ dir }) => dir)).toEqual(["packages/a", "packages/z"]);
+    expect(plan.skipped.map(({ dir }) => dir)).toEqual(["packages/m"]);
   });
 });
 
 describe("repo parity (the reviewable seam)", () => {
   const workspaces = discoverWorkspaces(repoRoot);
-
-  const appsAlphabetical = ["apps/application-admin-console", "apps/participant-portal"];
-
-  const packagesAlphabetical = [
+  const expected = [
     "packages/ai-eval",
     "packages/coordination-plugin-sdk",
-    "packages/format",
-    "packages/portal-contracts",
     "packages/portal-plugin-sdk",
-    "packages/problem-cost",
     "packages/problem-runtime",
     "packages/problem-sdk",
     "packages/security-harness",
-    "packages/web-kit",
   ];
 
-  const allWorkspaces = [...appsAlphabetical, ...packagesAlphabetical];
-
-  it("should discover exactly the workspaces from the root package.json", () => {
-    expect(workspaces).toHaveLength(12);
-    expect(workspaces.map((w) => w.dir).sort()).toEqual([...allWorkspaces].sort());
-  });
-
-  it("should plan build as every apps/* workspace (packages/* excluded)", () => {
-    const plan = planTask("build", workspaces);
-    expect(plan.included.map((w) => w.dir)).toEqual(appsAlphabetical);
-  });
-
-  it("should plan typecheck across every workspace", () => {
-    const plan = planTask("typecheck", workspaces);
-    expect(plan.included.map((w) => w.dir)).toEqual(allWorkspaces);
-  });
-
-  it("should plan test across every workspace", () => {
-    const plan = planTask("test", workspaces);
-    expect(plan.included.map((w) => w.dir)).toEqual(allWorkspaces);
+  it.each([...TASKS])("should plan %s across every workspace", (task) => {
+    expect(workspaces).toHaveLength(expected.length);
+    expect(planTask(task, workspaces).included.map(({ dir }) => dir)).toEqual(expected);
   });
 });
 

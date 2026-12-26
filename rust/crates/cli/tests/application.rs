@@ -11,7 +11,7 @@ use std::time::Duration;
 use serde_json::json;
 use support::{block_on, call, gateway_ports};
 use tempfile::TempDir;
-use tenkacloud_catalog::{CatalogStore, Selection};
+use tenkacloud_catalog::{CatalogStore, Selection, problem_directories};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::model::Problem;
@@ -200,31 +200,21 @@ fn private() -> Result<TempDir> {
 }
 
 #[test]
-fn another_catalog_is_named_in_three_ways_and_described_to_the_interfaces() -> Result<()> {
+fn another_catalog_is_named_in_three_ways() -> Result<()> {
     let directory = private()?;
     let root = directory.path().canonicalize().map_err(io)?;
     let home = root.join("home");
     let (_, own) = catalog(&root, "first-problem")?;
     let (store, _) = catalog(&root, "second-problem")?;
-    let both = || vec![problem("first-problem"), problem("second-problem")];
     let source = root.join("source/second-problem");
     for named in [&store, &source, &source.with_extension("json")] {
         let catalogs = Catalogs::select(&home, own, Some(named))?;
-        assert_eq!(catalogs.editions.len(), 1);
-        let [first, second] = &catalogs.described(both())[..] else {
-            fail!("Two problems were given.");
+        let [edition] = &catalogs.editions[..] else {
+            fail!("Only the named catalog is used.");
         };
-        assert!(first.organizer_metadata.is_none());
-        let shown = second.organizer_metadata.as_ref().expect("metadata");
-        assert_eq!(shown["shortDescription"], "Fixture");
-        // What only its author may read stays on the host.
-        assert_eq!(shown["scoring"], json!({ "kind": "flag" }));
+        let problems = problem_directories(&edition.problem_root)?;
+        assert!(problems.len() == 1 && problems[0].ends_with("second-problem"));
     }
-
-    // The interfaces were built from this executable's own catalog.
-    let catalogs = Catalogs::select(&home, own, None)?;
-    let known = catalogs.described(both());
-    assert!(known.iter().all(|each| each.organizer_metadata.is_none()));
     Ok(())
 }
 

@@ -6,10 +6,10 @@
  * disable scoring / endpoints at runtime). Owns no I/O.
  */
 
-import { isProblemAuthors } from "@tenkacloud/portal-contracts/problem-authors";
 import type { PackDiagnostic } from "./diagnostics.js";
 import { parseEndpointSlot } from "./endpoints-metadata.js";
 import { parseDisruptionEntry, parsePhaseEntry } from "./metadata-parser.js";
+import { isProblemAuthors } from "./problem-authors.js";
 import { parseScoringMetadata } from "./scoring-metadata.js";
 
 /** The minimal problem shape this module needs (metadata + where to report it). */

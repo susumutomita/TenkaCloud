@@ -174,7 +174,7 @@ fn catalog(catalogs: &Catalogs, other_clouds: bool) -> Result<Catalog> {
     notices.iter().for_each(say);
     Ok(Catalog {
         battles,
-        stacks: catalogs.described(stacks),
+        stacks,
         notices,
     })
 }

@@ -16,34 +16,28 @@
 # Generate/recover the key in a private exec terminal; it never enters container logs:
 # docker exec -it <container> tenkacloud reset --data /data
 
-FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS build
-WORKDIR /app
-# Manifests first, so the install layer is keyed on the dependency tree. Every
-# workspace in package.json needs its manifest for --frozen-lockfile.
-COPY package.json bun.lock ./
-COPY packages ./packages
-COPY apps/application-admin-console/package.json ./apps/application-admin-console/
-COPY apps/participant-portal/package.json ./apps/participant-portal/
-# --ignore-scripts for the same supply-chain reason as `make install`.
-RUN --mount=type=cache,target=/root/.bun/install/cache \
-      bun install --frozen-lockfile --ignore-scripts
-COPY . .
-RUN bun run build:host
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS bun
 
 FROM rust:1.97.0-slim-bookworm@sha256:6d220bf85c74e842a79da63997af8d2e74455c0b8847d8bb3a5888572334991d AS executable
 WORKDIR /app
 # The image's own toolchain is the pinned one; it needs no other components here.
 ENV RUSTUP_TOOLCHAIN=1.97.0
-# Carries the version that problem packs declare compatibility with.
-COPY package.json ./
-COPY rust ./rust
-COPY scripts/problem-pack/catalog-schema.json ./scripts/problem-pack/
-COPY packages/coordination-plugin-sdk/src ./packages/coordination-plugin-sdk/src
-COPY --from=build /app/node_modules/swagger-ui-dist ./node_modules/swagger-ui-dist
-COPY --from=build /app/.tenkacloud ./.tenkacloud
+# The interfaces are Rust as well and run in the browser as WebAssembly.
+RUN rustup target add wasm32-unknown-unknown
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+# Manifests first, so the install layer is keyed on the dependency tree. Every
+# workspace in package.json needs its manifest for --frozen-lockfile.
+COPY package.json bun.lock ./
+COPY packages ./packages
+# --ignore-scripts for the same supply-chain reason as `make install`.
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+      bun install --frozen-lockfile --ignore-scripts
+COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/rust/target \
-      cd rust && TENKACLOUD_ASSETS=/app/.tenkacloud cargo build --release --locked --package tenkacloud \
+      bun run build:host \
+      && cd rust \
+      && TENKACLOUD_ASSETS=/app/.tenkacloud cargo build --release --locked --package tenkacloud \
       && cp target/release/tenkacloud /usr/local/bin/tenkacloud
 
 # The executable carries the interfaces and the catalog. The host reads the system's certificate

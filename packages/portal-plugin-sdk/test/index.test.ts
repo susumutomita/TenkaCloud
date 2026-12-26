@@ -10,12 +10,12 @@ import {
 
 /**
  * Issue #2206: portal-plugin-sdk had zero tests despite being consumed by
- * participant-portal's plugin loader. This pins the runtime surface
+ * the participant interface. This pins the runtime surface
  * (`PORTAL_SLOT_NAMES`, the only value export) and the public type shapes a
  * problem author's `portal/<SlotName>.tsx` must satisfy.
  */
 describe("PORTAL_SLOT_NAMES", () => {
-  it("should declare exactly the 3 reserved slot names participant-portal renders", () => {
+  it("should declare exactly the 3 reserved slot names the participant interface renders", () => {
     expect(PORTAL_SLOT_NAMES).toEqual(["StatusPanel", "RegistrationPanel", "HelpDrawer"]);
   });
 

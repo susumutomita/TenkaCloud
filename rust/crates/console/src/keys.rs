@@ -1,0 +1,133 @@
+//! Keys that teams sign in with. The server shows each only once.
+
+use leptos::prelude::*;
+use tenkacloud_ui::i18n::use_t;
+use tenkacloud_ui::parts::{Cell, Copy, Notice, Row, Table, Tone};
+
+use crate::model::Team;
+use crate::state::use_console;
+
+/// One line for each team, ready for a table elsewhere.
+fn lines(teams: &[Team], key: impl Fn(&Team) -> Option<&String>) -> String {
+    let line = |team: &Team| Some(format!("{}\t{}", team.internal_slug, key(team)?));
+    teams.iter().filter_map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// The keys of people, each also as an address to open.
+#[component]
+pub fn LoginKeys(teams: Vec<Team>) -> impl IntoView {
+    let t = use_t();
+    let console = use_console();
+    let all = lines(&teams, |team| team.team_login_key.as_ref());
+    let row = move |team: Team| {
+        let key = team.team_login_key.unwrap_or_default();
+        let slug = team.internal_slug;
+        let invite = console.config().invite(&key);
+        let label = t.fill(
+            "event_create.login_keys_copy_invite",
+            [("slug", slug.clone())],
+        );
+        view! {
+            <Row>
+                <Cell>
+                    <code>{slug}</code>
+                </Cell>
+                <Cell>
+                    <code>{key}</code>
+                </Cell>
+                <Cell>
+                    <Copy text=Signal::stored(invite) label=Signal::stored(label) />
+                </Cell>
+            </Row>
+        }
+    };
+    let heads = [
+        "event_create.login_keys_team",
+        "event_create.login_keys_key",
+        "event_create.login_keys_invite",
+    ];
+    let rows = move || teams.clone().into_iter().map(row).collect_view();
+    view! {
+        <Notice tone=Tone::Warning title=t.at("event_create.login_keys_header")>
+            {t.at("event_create.login_keys_body")}
+        </Notice>
+        <Table heads=heads.map(|key| t.text(key)).to_vec() rows=rows />
+        <Copy text=Signal::stored(all) label=t.at("event_create.login_keys_copy_all") />
+    }
+}
+
+/// The keys of the agents of an event with divisions.
+#[component]
+pub fn AgentKeys(teams: Vec<Team>) -> impl IntoView {
+    let t = use_t();
+    let teams: Vec<_> = teams
+        .into_iter()
+        .filter(|team| team.agent_key.is_some())
+        .collect();
+    let all = lines(&teams, |team| team.agent_key.as_ref());
+    let row = move |team: Team| {
+        let division = team
+            .division
+            .map(|division| t.text(&format!("divisions.name_{division}")));
+        view! {
+            <Row>
+                <Cell>
+                    <code>{team.internal_slug}</code>
+                </Cell>
+                <Cell>{division}</Cell>
+                <Cell>
+                    <code>{team.agent_key}</code>
+                </Cell>
+            </Row>
+        }
+    };
+    let heads = [
+        "event_create.login_keys_team",
+        "divisions.col_division",
+        "divisions.agent_key",
+    ];
+    (!teams.is_empty()).then(|| {
+        let rows = move || teams.clone().into_iter().map(row).collect_view();
+        view! {
+            <h3>{t.at("divisions.agent_keys_header")}</h3>
+            <p class="faint">{t.at("divisions.agent_keys_description")}</p>
+            <Table heads=heads.map(|key| t.text(key)).to_vec() rows=rows />
+            <Copy text=Signal::stored(all) label=t.at("divisions.agent_keys_copy_all") />
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::testing::{event, screen};
+
+    #[test]
+    fn shows_every_key_once_and_as_an_address() {
+        screen(|_| {
+            let teams = json!({ "teams": [
+                { "teamId": "a", "internalSlug": "red", "teamLoginKey": "k/1", "division": "ai", "agentKey": "g1" },
+                { "teamId": "b", "internalSlug": "blue", "teamLoginKey": "k2", "division": "human" },
+            ] });
+            let teams = event(teams).teams;
+            assert_eq!(
+                lines(&teams, |team| team.team_login_key.as_ref()),
+                "red\tk/1\nblue\tk2"
+            );
+            assert_eq!(lines(&teams, |team| team.agent_key.as_ref()), "red\tg1");
+            let page = view! { <LoginKeys teams=teams.clone() /> }.to_html();
+            assert!(page.contains("k/1") && page.contains("k2"));
+            let page = view! { <AgentKeys teams=teams.clone() /> }.to_html();
+            assert!(page.contains("g1") && !page.contains("blue"));
+            assert_eq!(
+                view! { <AgentKeys teams=vec![] /> }
+                    .to_html()
+                    .matches("table")
+                    .count(),
+                0
+            );
+        });
+    }
+}

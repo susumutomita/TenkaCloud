@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use tenkacloud_catalog::{
-    RuntimeTarget, Snapshot, problem_directories, public_catalog_entry, read_metadata,
-    runtime_targets, skill_catalog,
+    RuntimeTarget, Snapshot, problem_directories, public_catalog_entry, public_metadata,
+    read_metadata, runtime_targets, skill_catalog,
 };
 use tenkacloud_core::cloud::EndpointSlot;
 use tenkacloud_core::clouds::{AMAZON, Target};
@@ -504,7 +504,7 @@ fn problem(
         public_catalog: Some(public_catalog_entry(metadata, directory)?),
         skill_catalog: skill_catalog(metadata, &definition)?,
         organizer_content: organizer_problem_content(metadata),
-        organizer_metadata: None,
+        organizer_metadata: Some(public_metadata(metadata, directory)?.into()),
         runtime: Some(runtime),
         definition: definition.into(),
         extra: Map::new(),

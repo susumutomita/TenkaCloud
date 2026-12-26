@@ -22,14 +22,13 @@ references/**
 
 # 英語ドキュメントは Japanese textlint rule (= ja-technical-writing / ja-spacing /
 # spellcheck-tech-word の日本語側 dictionary) の対象外。 プロジェクトは
-# OSS 配布で英語を正本としているため、 README / CONTRIBUTING / apps/*/README は
+# OSS 配布で英語を正本としているため、 README / CONTRIBUTING は
 # 全て英語固定 (#1087)。
 # problems/<category>/<id>/README.en.md は問題ごとの英語 README (= 同階層の
 # README.md が日本語 narrative、 README.en.md が英訳)。 spellcheck-tech-word が
 # 英文中の "session" を "セッション" に書き換えるなど誤検出するため除外する。
 README.md
 CONTRIBUTING.md
-apps/*/README.md
 # ダウンロードした問題パックは外部リポジトリの lint policy で検証する。
 problems/**
 .tenkacloud/catalog-store/**

@@ -41,7 +41,8 @@ const MetadataSchema = z.object({
   }),
 });
 
-const LICENSE_FILE = /^(un)?licen[cs]e|^copying|^copyright|^notice|\.licen[cs]e\.txt$/iu;
+const LICENSE_FILE =
+  /^(un)?licen[cs]e|^copying|^copyright|^notice|^third-party-licen[cs]es|\.licen[cs]e\.txt$/iu;
 const SOURCE_CODE = /\.(c|h|go|html|js|json|pl|py|rs|sh|toml|ts)$/iu;
 
 /** The license files of a package, and of the sources by others that it carries. */
@@ -87,6 +88,8 @@ export function crates(metadata: unknown, roots: string[]): Component[] {
   });
 }
 
+const PackageSchema = z.object({ version: z.string(), license: z.string() });
+
 const BundledSchema = z.array(
   z.object({
     name: z.string(),
@@ -96,7 +99,7 @@ const BundledSchema = z.array(
   }),
 );
 
-/** The packages in a built interface, from the list that Vite writes. */
+/** The npm packages in a built interface, from the list that host-build/licenses.ts writes. */
 export function bundled(list: unknown): Component[] {
   return BundledSchema.parse(list).map((each) => {
     if (!each.identifier && !each.text)
@@ -106,6 +109,24 @@ export function bundled(list: unknown): Component[] {
       license: each.identifier ?? "see below",
       origin: `https://www.npmjs.com/package/${each.name}`,
       texts: each.text ? [each.text] : [],
+    };
+  });
+}
+
+/** What the interface has of npm packages without running any code of theirs: styles, a font, icons. */
+export function styles(modules: string, names: string[]): Component[] {
+  return names.map((name) => {
+    const directory = join(modules, name);
+    const about = PackageSchema.parse(
+      JSON.parse(readFileSync(join(directory, "package.json"), "utf8")),
+    );
+    const texts = licenseTexts(directory);
+    if (texts.length === 0) throw new Error(`${name} has no license text.`);
+    return {
+      name: `${name} ${about.version}`,
+      license: about.license,
+      origin: `https://www.npmjs.com/package/${name}`,
+      texts,
     };
   });
 }

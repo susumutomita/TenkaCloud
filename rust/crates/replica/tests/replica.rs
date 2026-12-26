@@ -7,7 +7,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::Poll;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use futures_util::future::{LocalBoxFuture, join_all};
 use tenkacloud_core::db::{Row, SqlDatabase, SqlValue, integer, text};
@@ -19,6 +19,7 @@ use tenkacloud_replica::{
     delete_organization, operations, reopen, restore, serve, state, waiting,
 };
 use tokio::task::{LocalSet, spawn_local, yield_now};
+use tokio::time::Instant;
 
 use support::{Lost, Shared};
 
@@ -40,6 +41,8 @@ async fn shared() -> Result<Rc<Shared>> {
 }
 
 thread_local! {
+    /// When the test began.
+    static BEGAN: Instant = Instant::now();
     /// By how many milliseconds the clock of these hosts is ahead.
     static AHEAD: Cell<i64> = const { Cell::new(0) };
 }
@@ -48,8 +51,8 @@ struct Machine;
 
 impl Platform for Machine {
     fn now(&self) -> i64 {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH);
-        i64::try_from(now.expect("time").as_millis()).expect("time") + AHEAD.get()
+        let since = BEGAN.with(Instant::elapsed).as_millis();
+        1_800_000_000_000 + i64::try_from(since).expect("time") + AHEAD.get()
     }
     fn random(&self, out: &mut [u8]) {
         getrandom::fill(out).expect("random bytes");
@@ -104,8 +107,18 @@ async fn score(work: &Work) -> Result<i64> {
 }
 
 fn run(test: impl AsyncFnOnce() -> Result<()>) {
+    run_with_clock(false, test);
+}
+
+/// Time only passes while everybody waits, so a busy machine changes nothing.
+fn run_undisturbed(test: impl AsyncFnOnce() -> Result<()>) {
+    run_with_clock(true, test);
+}
+
+fn run_with_clock(paused: bool, test: impl AsyncFnOnce() -> Result<()>) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
+        .start_paused(paused)
         .build();
     let result = LocalSet::new().block_on(&runtime.expect("runtime"), test());
     result.expect("test");
@@ -169,7 +182,7 @@ fn a_table_that_is_emptied_at_once_is_empty_for_everybody() {
 
 #[test]
 fn concurrent_requests_of_several_hosts_lose_no_update() {
-    run(async || {
+    run_undisturbed(async || {
         let shared = shared().await?;
         prepared(&shared).await?;
         let hosts = (0..20).map(|_| host(&shared, "acme"));
@@ -192,7 +205,7 @@ fn concurrent_requests_of_several_hosts_lose_no_update() {
 
 #[test]
 fn who_comes_too_late_hears_with_the_refusal_what_came_first() {
-    run(async || {
+    run_undisturbed(async || {
         let shared = shared().await?;
         let hosts = [prepared(&shared).await?, host(&shared, "acme")?];
         assert_eq!(score(&hosts[1]).await?, 0);
@@ -211,7 +224,7 @@ fn who_comes_too_late_hears_with_the_refusal_what_came_first() {
 
 #[test]
 fn who_was_refused_commits_together_with_those_who_waited_meanwhile() {
-    run(async || {
+    run_undisturbed(async || {
         let shared = shared().await?;
         let (many, one) = (prepared(&shared).await?, host(&shared, "acme")?);
         assert_eq!(score(&one).await?, 0);
@@ -284,7 +297,7 @@ fn a_commit_that_others_followed_is_not_made_again() {
 
 #[test]
 fn requests_that_become_durable_together_see_each_other_and_fail_alone() {
-    run(async || {
+    run_undisturbed(async || {
         let shared = shared().await?;
         let work = prepared(&shared).await?;
         let add = |id: &'static str| {
@@ -313,7 +326,7 @@ fn requests_that_become_durable_together_see_each_other_and_fail_alone() {
 
 #[test]
 fn a_group_whose_first_member_vanishes_is_finished_by_the_others() {
-    run(async || {
+    run_undisturbed(async || {
         let shared = shared().await?;
         let work = prepared(&shared).await?;
         let raise = "UPDATE host_teams SET score=score+1 WHERE id='a'";
@@ -344,7 +357,7 @@ fn a_group_whose_first_member_vanishes_is_finished_by_the_others() {
                         _ => {}
                     }
                 }
-                yield_now().await;
+                Machine.sleep(1).await;
             }
             assert!(vanished.is_some());
             assert_eq!(score(&work).await?, score_before + 4);

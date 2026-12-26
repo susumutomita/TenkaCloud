@@ -32,8 +32,7 @@ host は開催者・参加者アプリを配信し、競技状態を SQLite に�
 | Workers と共有 DB での開催 | `rust/crates/worker/`、`rust/crates/replica/` |
 | Simulator と AWS の CloudFormation、必須の ExternalId | `rust/crates/cloud/` |
 | host に入れる画面のビルド | `scripts/host-build/` |
-| 開催者アプリ | `apps/application-admin-console/` |
-| 参加者アプリ | `apps/participant-portal/` |
+| 開催者の画面、参加者の画面、共通の部品 | `rust/crates/console/`、`rust/crates/portal/`、`rust/crates/ui/` |
 | pack の作成・検証 | `rust/crates/catalog/src/pack/`、`rust/crates/cli/src/pack.rs` |
 | 公開 SDK と作者向けツール | `packages/` |
 | 問題コンテンツと CloudFormation | pin した `problems/` submodule |

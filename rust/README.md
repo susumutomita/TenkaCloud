@@ -39,7 +39,9 @@ file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud
 | `sqlite`, `replica` | The database of the rules: a private file, or a copy of an organization's rows on libSQL |
 | `worker` | The service for many organizations on Workers |
 | `browser` | One problem of the catalog inside a web page, with the Simulator and nothing behind it |
-| `wasm-bundle` | The build of these two into WebAssembly and JavaScript |
+| `console`, `portal` | What organizers and participants see, in their browser |
+| `ui` | The parts, languages and sign-in of the interfaces, with the styles and icons of Cloudscape |
+| `wasm-bundle` | The build of these into WebAssembly, JavaScript and pages |
 | `oidc` | Sign-in with an organization's identity provider; assertions of Cloudflare Access |
 | `catalog`, `yaml`, `files` | Problem acquisition and validation, the reviewed Compose subset, private files |
 | `docker`, `network` | Compose exercises, team networks, the Linux firewall guard and WireGuard ingress |
@@ -48,6 +50,15 @@ file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud
 | `python` | CPython for the simulated functions, interpreted without file, network or process access |
 | `battle` | Coordination Battles in an embedded JavaScript engine without file, network or process access |
 | `application` | Applications of the same machine as problems |
+
+### The look of the interfaces
+
+They look as Cloudscape, the design system of the AWS console, has its parts. The screens name
+its classes and icons as Rust constants, such as `cs::button::VARIANT_PRIMARY` and
+`svg::REFRESH`. `bun run cloudscape` takes exactly those from the npm package and writes
+`ui/src/cloudscape.rs` and the two style sheets in `ui/web`; run it after naming another one. A
+test compares what is committed. `ui/web/base.css` and the sheets of `console` and `portal` only
+say how the parts stand to each other.
 
 ### A problem inside a web page
 

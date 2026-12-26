@@ -62,7 +62,7 @@ pub struct Problem {
     /// Organizer-only catalog text; never copied into a participant response.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organizer_content: Option<Value>,
-    /// Public metadata of a problem that the organizer console's build cannot contain.
+    /// What the organizer's list of problems shows, likewise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organizer_metadata: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

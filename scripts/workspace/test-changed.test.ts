@@ -305,24 +305,16 @@ describe("planChangedTests on this repository", () => {
   });
 
   it("still selects the importers of a file whose deletion or rename is staged", () => {
-    const deleted = "packages/web-kit/src/ProblemAuthors.tsx";
+    const deleted = "packages/problem-runtime/src/index.ts";
     const remaining = repoFiles.filter((file) => file !== deleted);
     expect(repoPlan([deleted], remaining).workspaces).toEqual(
-      expect.arrayContaining(["apps/application-admin-console", "apps/participant-portal"]),
+      expect.arrayContaining(["packages/problem-sdk"]),
     );
   });
 
-  it("runs every declared consumer of the public contracts package", () => {
-    const plan = repoPlan(["packages/portal-contracts/src/skill-evidence.ts"]);
+  it("runs every declared consumer of the problem SDK", () => {
+    const plan = repoPlan(["packages/problem-sdk/src/content-digest.ts"]);
     expect(plan.suites).toEqual(expect.arrayContaining(["authoring", "host"]));
-    expect(plan.workspaces).toEqual(
-      expect.arrayContaining([
-        "apps/application-admin-console",
-        "apps/participant-portal",
-        "packages/portal-contracts",
-        "packages/problem-sdk",
-        "packages/web-kit",
-      ]),
-    );
+    expect(plan.workspaces).toEqual(["packages/problem-sdk"]);
   });
 });

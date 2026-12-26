@@ -16,15 +16,14 @@ import { discoverWorkspaces, planTask } from "../workspace/run-workspaces";
  * must be part of the orchestrator's plan for that task, and the root scripts must actually
  * delegate to the orchestrator (otherwise the plan proves nothing).
  *
- * `test:coverage` is not asserted here: it is owned by `scripts/workspace/run-coverage.ts` (#2513),
- * and scripts/workspace/run-coverage.test.ts pins its 17-dir COVERAGE_WORKSPACES list.
+ * `test:coverage` is not asserted here: `scripts/workspace/run-coverage.ts` refuses a workspace
+ * without that script.
  */
 
 const REPO_ROOT = join(__dirname, "..", "..");
 const PACKAGES_DIR = join(REPO_ROOT, "packages");
 
 interface RootScripts {
-  readonly build: string;
   readonly typecheck: string;
   readonly test: string;
 }
@@ -60,9 +59,8 @@ function plannedDirs(task: "typecheck" | "test"): readonly string[] {
 }
 
 describe("root package.json quality-gate enumeration (issue #2206)", () => {
-  it("should delegate the root build, typecheck, and test scripts to the workspace orchestrator", () => {
-    const { build, typecheck, test } = rootScripts();
-    expect(build).toContain("scripts/workspace/run-workspaces.ts build");
+  it("should delegate the root typecheck and test scripts to the workspace orchestrator", () => {
+    const { typecheck, test } = rootScripts();
     expect(typecheck).toContain("scripts/workspace/run-workspaces.ts typecheck");
     expect(test).toContain("scripts/workspace/run-workspaces.ts test");
   });

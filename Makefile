@@ -27,13 +27,12 @@ catalog-download: ## Download selected catalog repositories without executing th
 	bun run catalog download $(CATALOG_SOURCES)
 catalog-prepare: ## Prepare the selected catalog for builds | 選択した問題catalogのbuild用ビューを作成
 	bun run catalog prepare
-# How many workspaces `build` / `typecheck` run at once. 1 (serial, fail-fast, output in order)
+# How many workspaces `typecheck` runs at once. 1 (serial, fail-fast, output in order)
 # is the default a developer wants in a terminal; CI passes WORKSPACE_JOBS=4 because one
 # `tsc --noEmit` uses a single core and the serial chain left three of the runner's four idle.
 WORKSPACE_JOBS ?= 1
 
-build: catalog-prepare ## Build all retained applications and host (WORKSPACE_JOBS=n for parallel) | 継続する全アプリとhostをbuild
-	bun run scripts/workspace/run-workspaces.ts build --jobs $(WORKSPACE_JOBS)
+build: catalog-prepare ## Build the interfaces that the executable carries | 実行ファイルに入れる画面をbuild
 	bun run build:host
 typecheck: ## Type-check every TypeScript workspace (WORKSPACE_JOBS=n for parallel) | 全workspaceのTypeScript型検査
 	bun run typecheck:scripts
@@ -46,7 +45,7 @@ test: ## Run tests in every workspace | 全workspaceのテストを実行
 	bun run test
 test-changed: ## Run only the tests affected by uncommitted changes | 未commitの変更に関係するテストだけを実行
 	bun run test:changed
-test-coverage: ## Run all coverage shards sequentially | 全coverage shardを直列実行
+test-coverage: ## Run the tests of every workspace with coverage | 全workspaceのテストをcoverage付きで実行
 	bun run test:coverage
 # Fast script checks only; `make test` runs every suite.
 test-scripts: ## Run fast script and generated-file checks | scriptと生成物を高速検証
@@ -84,8 +83,6 @@ before-commit: $(GATE_CHECKS) ## Run lint, dead-code and the tests for changed f
 # `make test`、CI 全体の再現には ci-local を使う。
 # (CI は audit-deps / catalog validation / build も走らせる)。`ci-local` は CI が走らせるものを
 # CI と同じ順で全部走らせる (Codecov upload だけ除く)。
-# Issue #2513: CI は同じ workspace 集合を 3 shard の matrix で並列に走らせる。ここでは 3 shard を
-# 1 プロセスで直列に走らせる — 同じ検査・同じ workspace・意図的に違う並列度。
 ci-local: ## Run the full GitHub Actions gate locally | GitHub Actions相当の全gateをローカル実行
 	git fetch --no-tags origin main:refs/remotes/origin/main
 	$(MAKE) audit-deps

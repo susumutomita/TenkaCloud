@@ -103,9 +103,6 @@ export function retainedCatalogSnapshots(root: string) {
     return { revision, directory, problemRoot };
   });
 }
-export function retainedCatalogRoots(root: string): string[] {
-  return [...new Set(retainedCatalogSnapshots(root).map((entry) => entry.problemRoot))];
-}
 
 /** The message names only the repository-local lock, so launchers may print it as is. */
 export class CatalogMutationActive extends Error {}

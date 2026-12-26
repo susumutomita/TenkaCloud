@@ -2,15 +2,19 @@
 //!
 //!     cargo run -p tenkacloud-wasm-bundle -- service <output directory>
 //!     cargo run -p tenkacloud-wasm-bundle -- exercise <output directory>
+//!     cargo run -p tenkacloud-wasm-bundle -- portal <output directory>
+//!     cargo run -p tenkacloud-wasm-bundle -- console <output directory>
 //!
 //! The service is what the executable deploys to Workers. The exercise is one problem of the
-//! catalog inside a web page.
+//! catalog inside a web page. The portal is the page of participants, the console the one of
+//! organizers.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use wasm_bindgen_cli_support::Bindgen;
 
 type Built<T> = Result<T, Box<dyn Error>>;
@@ -21,27 +25,67 @@ struct Bundle {
     profile: &'static str,
     /// For a module that begins anew after a panic, because others use it as well.
     resets: bool,
-    scripts: &'static [&'static str],
+    /// What is copied beside the module.
+    files: &'static [&'static str],
+    /// The page that shows the module. Everything else then goes below `assets`, into a directory
+    /// whose name changes with what is in it.
+    page: Option<&'static str>,
 }
 
-const BUNDLES: [Bundle; 2] = [
+const BUNDLES: [Bundle; 4] = [
     Bundle {
         name: "service",
         package: "tenkacloud-worker",
         profile: "worker",
         resets: true,
-        scripts: &[
+        files: &[
             "worker/js/worker.js",
             "worker/js/platform.js",
             "battle/src/engine.js",
         ],
+        page: None,
     },
     Bundle {
         name: "exercise",
         package: "tenkacloud-browser",
         profile: "page",
         resets: false,
-        scripts: &["browser/js/worker.js", "browser/js/play.js"],
+        files: &["browser/js/worker.js", "browser/js/play.js"],
+        page: None,
+    },
+    Bundle {
+        name: "portal",
+        package: "tenkacloud-portal",
+        profile: "worker",
+        resets: false,
+        files: &[
+            "ui/web/base.css",
+            "ui/web/cloudscape-global.css",
+            "ui/web/cloudscape.css",
+            "ui/web/favicon.svg",
+            "portal/web/portal.css",
+            "portal/web/sign-in.css",
+            "portal/web/start.js",
+            "portal/web/team-setup.css",
+        ],
+        page: Some("portal/web/host.html"),
+    },
+    Bundle {
+        name: "console",
+        package: "tenkacloud-console",
+        profile: "worker",
+        resets: false,
+        files: &[
+            "ui/web/base.css",
+            "ui/web/cloudscape-global.css",
+            "ui/web/cloudscape.css",
+            "ui/web/favicon.svg",
+            "console/web/console.css",
+            "console/web/report.css",
+            "console/web/sign-in.css",
+            "console/web/start.js",
+        ],
+        page: Some("console/web/host.html"),
     },
 ];
 
@@ -99,11 +143,45 @@ fn compile(workspace: &Path, bundle: &Bundle) -> Built<PathBuf> {
     Err("The compiler named no WebAssembly module.".into())
 }
 
+/// Digests every file with its name, whatever order the directory gives them in.
+fn digest(directory: &Path, name: &str, digests: &mut Vec<String>) -> Built<()> {
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        let name = format!("{name}/{}", entry.file_name().to_string_lossy());
+        if entry.file_type()?.is_dir() {
+            digest(&entry.path(), &name, digests)?;
+        } else {
+            let digest = Sha256::digest(std::fs::read(entry.path())?);
+            digests.push(format!("{name} {digest:x}"));
+        }
+    }
+    Ok(())
+}
+
+/// Moves what was written so far to where the page expects it, and writes the page.
+fn wrap(output: &Path, page: &Path) -> Built<()> {
+    let mut digests = vec![];
+    digest(output, "", &mut digests)?;
+    digests.sort();
+    let digest = format!("{:x}", Sha256::digest(digests.join("\n")));
+    let assets = format!("assets/{}", &digest[..16]);
+    let aside = output.with_extension("files");
+    if aside.exists() {
+        std::fs::remove_dir_all(&aside)?;
+    }
+    std::fs::rename(output, &aside)?;
+    std::fs::create_dir_all(output.join("assets"))?;
+    std::fs::rename(&aside, output.join(&assets))?;
+    let page = std::fs::read_to_string(page)?.replace("{assets}", &format!("/{assets}"));
+    std::fs::write(output.join("host.html"), page)?;
+    Ok(())
+}
+
 fn main() -> Built<()> {
     let mut arguments = std::env::args_os().skip(1);
     let name = arguments.next().unwrap_or_default();
     let bundle = BUNDLES.iter().find(|bundle| name == bundle.name);
-    let bundle = bundle.ok_or("Name what to build: service or exercise.")?;
+    let bundle = bundle.ok_or("Name what to build: service, exercise, portal or console.")?;
     let output = arguments.next().ok_or("Name the output directory.")?;
     let output = std::path::absolute(output)?;
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -122,10 +200,14 @@ fn main() -> Built<()> {
         .remove_producers_section(true)
         .reset_state_function(bundle.resets)
         .generate(&output)?;
-    for own in bundle.scripts {
-        let source = workspace.join("crates").join(own);
+    let crates = workspace.join("crates");
+    for own in bundle.files {
+        let source = crates.join(own);
         let name = source.file_name().ok_or("A source has no name.")?;
         std::fs::copy(&source, output.join(name))?;
+    }
+    if let Some(page) = bundle.page {
+        wrap(&output, &crates.join(page))?;
     }
     println!("{}", output.display());
     Ok(())

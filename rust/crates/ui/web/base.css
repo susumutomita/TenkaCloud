@@ -1,0 +1,792 @@
+/* The frame of every screen, and how its parts stand to each other. The parts themselves look as
+   Cloudscape has them: see cloudscape.css, whose rules are in no layer and therefore win. */
+@layer global, page, island;
+@layer page {
+  :root {
+    --text: #0f141a;
+    --faint: #656871;
+    --rim: #8c8c94;
+    --edge: #c6c6cd;
+    --soft: #ebebf0;
+    --shade: #f6f6f9;
+    --link: #006ce0;
+    --link-over: #002b66;
+    --font-sans: "Open Sans", "Helvetica Neue", Roboto, Arial, sans-serif;
+    --font-code: Monaco, Menlo, Consolas, "Courier Prime", Courier, "Courier New", monospace;
+    color-scheme: light;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--text);
+    background: #ffffff;
+    overflow-wrap: anywhere;
+  }
+
+  /* The pages before signing in have their own styles. */
+  :where(.shell, .report) {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  :where(.shell) :is(h1, h2, h3, h4, p, ul, ol, dl, dd, pre, figure) {
+    margin: 0;
+  }
+
+  :where(.shell) h2 {
+    font-size: 20px;
+    line-height: 24px;
+  }
+  :where(.shell) h3 {
+    font-size: 18px;
+    line-height: 22px;
+    letter-spacing: -0.01em;
+  }
+  :where(.shell) h4 {
+    font-size: 16px;
+    line-height: 20px;
+  }
+
+  :where(.shell) :is(ul, ol) {
+    padding-inline-start: 20px;
+  }
+
+  a {
+    color: var(--link);
+    text-underline-offset: 0.25em;
+    text-decoration-thickness: 1px;
+    &:hover {
+      color: var(--link-over);
+    }
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  code {
+    font-family: monospace;
+    font-size: 1em;
+  }
+
+  pre {
+    font-family: var(--font-code);
+    font-size: 12px;
+    line-height: 16px;
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: 12px 16px;
+    overflow-x: auto;
+    overflow-wrap: normal;
+    background: var(--shade);
+    border-radius: 8px;
+  }
+
+  /* ---------- words ---------- */
+
+  .small {
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.005em;
+    color: #424650;
+  }
+  .faint {
+    color: var(--faint);
+  }
+  .strong {
+    font-weight: 700;
+  }
+  .big {
+    font-size: 42px;
+    font-weight: 700;
+    line-height: 48px;
+    letter-spacing: -0.03em;
+  }
+  .info {
+    color: var(--link);
+  }
+  .good {
+    color: #00802f;
+  }
+  .warning {
+    color: #855900;
+  }
+  .bad {
+    color: #db0000;
+  }
+  .hidden {
+    display: none;
+  }
+  /* A sentence of its own, as Cloudscape sets it. */
+  .said {
+    padding-block: 4px;
+  }
+  .as-written {
+    white-space: pre-wrap;
+  }
+  .broken {
+    margin: 24px;
+    color: #db0000;
+    white-space: pre-wrap;
+  }
+  /* For those who listen to the page. */
+  .heard {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ---------- arrangement ---------- */
+
+  .stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    &.m {
+      gap: 16px;
+    }
+    &.s {
+      gap: 12px;
+    }
+    &.xs {
+      gap: 8px;
+    }
+    &.xxs {
+      gap: 4px;
+    }
+  }
+
+  /* A column of a table is as wide as its longest line. */
+  td .stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    &.end {
+      justify-content: flex-end;
+    }
+    &.apart {
+      justify-content: space-between;
+    }
+  }
+
+  /* Things beside each other where there is room. */
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    align-items: start;
+    gap: 20px;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 20px;
+  }
+
+  .card {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 20px;
+    padding: 16px 20px 20px;
+    background: #ffffff;
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+  }
+
+  /* Values with a line between the columns. How many there are depends on the room. */
+  .columns {
+    container-type: inline-size;
+    & > * {
+      display: grid;
+      grid-template-columns: repeat(var(--now, 1), minmax(0, 1fr));
+      gap: 20px 40px;
+      /* The lines left of the first column are out of sight. */
+      clip-path: inset(-8px);
+      & > * {
+        position: relative;
+        &::before {
+          content: "";
+          position: absolute;
+          inset-block: 0;
+          inset-inline-start: -20px;
+          border-inline-start: 1px solid var(--edge);
+        }
+      }
+    }
+    &:not(.pairs) {
+      @container (min-width: 465px) {
+        & > * {
+          --now: min(var(--count), 2);
+        }
+      }
+      @container (min-width: 688px) {
+        & > * {
+          --now: var(--count);
+        }
+      }
+    }
+    &.pairs > * {
+      column-gap: 20px;
+      & > * {
+        padding-inline: 20px;
+        &::before {
+          inset-inline-start: -10px;
+        }
+      }
+    }
+    &.pairs[data-columns="1"] > * > * {
+      padding-inline-start: 0;
+    }
+    @container (max-width: 299.98px) {
+      &.pairs > * > * {
+        padding-inline-start: 0;
+      }
+    }
+    @container (min-width: 300px) {
+      &.pairs > * {
+        --now: min(var(--count), 2);
+      }
+      &[data-columns="2"].pairs > * > :nth-child(2n + 1) {
+        padding-inline-start: 0;
+      }
+    }
+    @container (min-width: 300px) and (max-width: 449.98px) {
+      &[data-columns="3"].pairs > * > :nth-child(2n + 1) {
+        padding-inline-start: 0;
+      }
+    }
+    @container (min-width: 450px) {
+      &[data-columns="3"].pairs > * {
+        --now: 3;
+        & > :nth-child(3n + 1) {
+          padding-inline-start: 0;
+        }
+      }
+    }
+    @container (min-width: 300px) and (max-width: 599.98px) {
+      &[data-columns="4"].pairs > * > :nth-child(2n + 1) {
+        padding-inline-start: 0;
+      }
+    }
+    @container (min-width: 600px) {
+      &[data-columns="4"].pairs > * {
+        --now: 4;
+        & > :nth-child(4n + 1) {
+          padding-inline-start: 0;
+        }
+      }
+    }
+  }
+
+  /* ---------- what the parts leave open ---------- */
+
+  ol.bare,
+  ul.bare {
+    padding: 0;
+    list-style: none;
+  }
+  button.bare {
+    padding: 0;
+    text-align: start;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  .loading {
+    padding: 20px;
+    text-align: center;
+  }
+
+  .empty {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    padding: 32px 20px;
+    text-align: center;
+    & > p {
+      color: var(--faint);
+    }
+  }
+
+  .nothing {
+    padding: 20px;
+    text-align: center;
+    & > p {
+      padding-block-start: 12px;
+    }
+  }
+
+  /* A number to fill in, with words around it. */
+  .narrow > div {
+    width: 200px;
+  }
+
+  .plain {
+    display: grid;
+    gap: 8px;
+  }
+
+  .copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .snippet {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    & > code {
+      min-width: 0;
+      padding-block: 2px;
+    }
+  }
+
+  textarea.code {
+    font-family: var(--font-code) !important;
+    font-size: 12px !important;
+    line-height: 18px !important;
+    white-space: pre;
+    overflow-x: auto;
+    tab-size: 4;
+  }
+
+  .markdown {
+    display: flow-root;
+    /* What the browser has for them. */
+    & :is(h1, h2, h3, h4, p, ul, ol, pre) {
+      margin: revert;
+    }
+    & :is(ul, ol) {
+      padding-inline-start: revert;
+    }
+    & :is(h1, h2, h3, h4) {
+      font-size: revert;
+      line-height: inherit;
+      letter-spacing: revert;
+    }
+    & table {
+      display: block;
+      overflow-x: auto;
+      border-collapse: collapse;
+    }
+    & :is(th, td) {
+      padding: 6px 12px;
+      text-align: start;
+      border: 1px solid var(--edge);
+    }
+  }
+
+  /* The browser has its own idea of where a dialog is and how large. */
+  .dialog {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    padding: 0;
+    margin: 0;
+    background: #232b3759;
+    border: none;
+    &:not([open]) {
+      display: none !important;
+    }
+    &::backdrop {
+      background: none;
+    }
+    /* A list that opens inside has its place in the window, not in the sheet. */
+    & .sheet {
+      animation-fill-mode: none !important;
+    }
+  }
+  .foot {
+    margin: -4px -20px -16px;
+  }
+
+  /* The menu of the member's team begins with who that is. */
+  .about {
+    padding: 8px 20px;
+    font-size: 12px;
+    line-height: 16px;
+    border-block-end: 1px solid var(--edge);
+  }
+
+  /* ---------- the frame around every screen ---------- */
+
+  .shell {
+    --bar: 57px;
+    & > .bar {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1000;
+    }
+    & .tools-opener,
+    & > .phone-bar {
+      display: none;
+    }
+    & > .bar .tools > :last-child > * {
+      margin-inline-end: 16px;
+    }
+    & > .body {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      min-height: calc(100vh - var(--bar));
+      & > .reopener {
+        display: none;
+      }
+      & > .side {
+        position: sticky;
+        inset-block-start: var(--bar);
+        box-sizing: border-box;
+        height: calc(100vh - var(--bar));
+        overflow-y: auto;
+        background: #ffffff;
+        border-inline-end: 1px solid var(--edge);
+        & > .shut {
+          position: absolute;
+          inset-block-start: 15px;
+          inset-inline-end: 16px;
+          z-index: 1;
+        }
+        & button.bare {
+          width: calc(100% + 16px);
+        }
+      }
+      & > .content {
+        box-sizing: border-box;
+        align-content: start;
+        width: 100%;
+        max-width: 1328px;
+        padding: 12px 24px 40px;
+        margin-inline: auto;
+      }
+    }
+    &.closed > .body {
+      grid-template-columns: minmax(0, 1fr);
+      & > .side {
+        display: none;
+      }
+      & > .reopener {
+        display: block;
+        position: absolute;
+        margin: 12px;
+      }
+      & > .content {
+        padding-inline: 68px;
+      }
+    }
+    & .opener {
+      padding: 6px;
+      line-height: 0;
+      color: #424650;
+      border-radius: 50%;
+      background: none;
+      border: none;
+      cursor: pointer;
+      &:hover {
+        color: var(--text);
+        background: var(--shade);
+      }
+    }
+  }
+
+  @media (min-width: 1921px) {
+    .shell > .body > .content {
+      max-width: 1488px;
+    }
+  }
+  @media (min-width: 2541px) {
+    .shell > .body > .content {
+      max-width: 1668px;
+    }
+  }
+
+  /* Only the icons of the tools, whose words are still there for whoever hears them. */
+  .tight .tools button > span:not(:first-child) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The bar gets lower with the window. */
+  @media (max-width: 912px) {
+    .shell {
+      --bar: 49px;
+      & > .bar header > div {
+        block-size: 48px !important;
+        padding-inline-start: 20px !important;
+      }
+    }
+  }
+  @media (max-width: 465px) {
+    .shell {
+      --bar: 41px;
+      & > .bar header > div {
+        block-size: 40px !important;
+      }
+      & > .bar a > svg {
+        width: 24px;
+        height: 24px;
+      }
+    }
+  }
+
+  /* What stands in the bar goes below it when there is no room. */
+  @media (max-width: 688px) {
+    .shell {
+      & .tools-opener {
+        display: block;
+        padding: 12px;
+        margin-inline-start: auto;
+        color: #dedee3;
+      }
+      & > .bar .tools {
+        display: none !important;
+      }
+      &.tools-open > .bar .tools {
+        position: absolute;
+        inset-block-start: 100%;
+        inset-inline: 0;
+        display: grid !important;
+        gap: 4px;
+        height: auto !important;
+        padding: 8px 12px;
+        background: #ffffff;
+        border-block-end: 1px solid var(--edge);
+        box-shadow: 0 4px 8px 1px rgb(0 7 22 / 0.1);
+        & > div {
+          min-height: 40px;
+          &::after {
+            display: none !important;
+          }
+        }
+      }
+    }
+  }
+
+  @media (max-width: 688px) {
+    .shell {
+      & > .phone-bar {
+        position: sticky;
+        inset-block-start: var(--bar);
+        z-index: 900;
+        display: flex;
+        align-items: center;
+        height: 40px;
+        padding-inline: 14px;
+        background: #ffffff;
+        border-block-end: 1px solid var(--edge);
+        box-shadow: 0 4px 8px 1px rgb(0 7 22 / 0.1);
+      }
+      & > .body,
+      &.closed > .body {
+        display: block;
+        & > .reopener {
+          display: none;
+        }
+        & > .side {
+          display: none;
+        }
+        & > .content {
+          padding: 12px 20px 40px;
+        }
+      }
+      &.opened > .body > .side {
+        position: fixed;
+        inset: 0;
+        z-index: 1100;
+        display: block;
+        height: 100%;
+        border: none;
+      }
+    }
+  }
+
+  /* ---------- lines over time ---------- */
+
+  /* One's own team is .color0. Neighbours stay apart for everybody. */
+  .color0 {
+    --series: #037f0c;
+  }
+  .color1 {
+    --series: #0972d3;
+  }
+  .color2 {
+    --series: #e07700;
+  }
+  .color3 {
+    --series: #8456ce;
+  }
+  .color4 {
+    --series: #00a1a7;
+  }
+  .color5 {
+    --series: #c33d69;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    padding: 0;
+    font-size: 13px;
+    list-style: none;
+    & li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    & .key {
+      width: 16px;
+      height: 3px;
+      background: var(--series);
+      border-radius: 2px;
+    }
+  }
+
+  .chart {
+    display: grid;
+    grid-template: "levels plot" 260px ". moments" 22px / 52px minmax(0, 1fr);
+    font-size: 12px;
+    color: var(--faint);
+    & .levels {
+      grid-area: levels;
+      position: relative;
+    }
+    & .level {
+      position: absolute;
+      right: 10px;
+      translate: 0 -50%;
+      font-variant-numeric: tabular-nums;
+    }
+    & .line {
+      position: absolute;
+      inset-inline: 0;
+      height: 1px;
+      background: var(--soft);
+    }
+    & .plot {
+      grid-area: plot;
+      position: relative;
+      margin-right: 96px;
+      touch-action: pan-y;
+    }
+    & svg {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+    & path {
+      fill: none;
+      stroke: var(--series);
+      stroke-width: 2px;
+      stroke-linejoin: round;
+      &.own {
+        stroke-width: 3px;
+      }
+    }
+    & .end {
+      position: absolute;
+      left: calc(100% + 8px);
+      width: 88px;
+      overflow: hidden;
+      translate: 0 -50%;
+      font-weight: 600;
+      color: var(--text);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & .hair {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--rim);
+      pointer-events: none;
+    }
+    & .dot {
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      translate: -50% -50%;
+      background: var(--text);
+      border: 2px solid #ffffff;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    & .tip {
+      position: absolute;
+      z-index: 2;
+      display: grid;
+      padding: 6px 10px;
+      translate: 12px -50%;
+      color: var(--text);
+      white-space: nowrap;
+      background: #ffffff;
+      border: 1px solid var(--edge);
+      border-radius: 8px;
+      box-shadow: 0 6px 16px -8px rgb(0 0 0 / 0.4);
+      pointer-events: none;
+      &.left {
+        translate: calc(-100% - 12px) -50%;
+      }
+    }
+    & .moments {
+      grid-area: moments;
+      position: relative;
+      margin-right: 96px;
+      & span {
+        position: absolute;
+        top: 6px;
+        translate: -50% 0;
+        white-space: nowrap;
+      }
+    }
+  }
+
+  @media (max-width: 600px) {
+    .chart {
+      grid-template-columns: 40px minmax(0, 1fr);
+      & .plot,
+      & .moments {
+        margin-right: 64px;
+      }
+      & .end {
+        width: 58px;
+      }
+    }
+  }
+
+  /* On paper there is nothing to press. */
+  @media print {
+    .shell > :is(.bar, .phone-bar),
+    .shell > .body > :is(.side, .reopener),
+    .no-print {
+      display: none !important;
+    }
+    .shell > .body {
+      display: block;
+      & > .content {
+        display: block;
+        padding: 0;
+      }
+    }
+  }
+}

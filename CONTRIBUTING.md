@@ -26,8 +26,8 @@ Read [AGENTS.md](./AGENTS.md) for platform boundaries. Use the
 for code ownership, or the [LLM task guide](https://tenkacloud.com/llms-full.txt) to locate code
 by symptom. No change needs a cloud account to be developed and tested.
 
-The host is the Rust workspace in [`rust/`](./rust/README.md); its browser interfaces are the
-React applications in `apps/`. `make local` builds both and starts them. With
+The host is the Rust workspace in [`rust/`](./rust/README.md); its browser interfaces are
+crates of the same workspace, compiled to WebAssembly. `make local` builds and starts everything. With
 `make local LOCAL_ARGS="--no-build"` the last built executable starts again. Stop with
 `make down` to keep event and problem data. Docker is required only for Docker problem execution.
 Use `bun run test:rust` for the host's format, lint, HTTP and SQLite tests, `bun run test:host`
@@ -45,7 +45,7 @@ The default `make help` separates hosting commands from these development comman
 
 The catalog section also lists `make catalog-download` (download explicitly selected sources),
 `make validate-problems` (validate the staged catalog pin) and `make build` (build
-artifacts without publishing). Running events keep the edition they started with.
+the interfaces that the executable carries). Running events keep the edition they started with.
 
 ## Make one reviewable change
 

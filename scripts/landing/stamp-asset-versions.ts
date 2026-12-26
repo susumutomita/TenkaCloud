@@ -16,7 +16,7 @@ import {
 
 /**
  * Puts the Keep It Cold exercise into `landing/keep-it-cold`, as the web site serves it. The site
- * itself is another repository, which takes this directory through `bun run build:site`.
+ * itself is another repository, which takes this directory from a pinned commit.
  */
 
 const root = join(import.meta.dir, "../..");

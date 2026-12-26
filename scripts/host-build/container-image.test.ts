@@ -20,11 +20,25 @@ function readByTheBuild(): string[] {
   return [...new Set(found)].filter((path) => !path.startsWith("rust/")).sort();
 }
 
+/** What the image build does not see: directories of the root, and names in any directory. */
+function isIgnored(path: string, patterns: readonly string[]): boolean {
+  return patterns.some((pattern) => {
+    const name = pattern.replace(/^\*\*\//u, "").replace(/\/$/u, "");
+    return pattern.startsWith("**/")
+      ? path.split("/").includes(name)
+      : path === name || path.startsWith(`${name}/`);
+  });
+}
+
 test("the container image is built from every file that the executable reads", () => {
   const dockerfile = readFileSync(join(ROOT, "docker/host/Dockerfile"), "utf8");
-  const [, stage = ""] = dockerfile.split(" AS executable\n");
-  const copied = [...stage.matchAll(/^COPY (?!--)(\S+) /gmu)].map(([, path]) => path ?? "");
+  expect(dockerfile).toContain("\nCOPY . .\n");
+  const ignored = readFileSync(join(ROOT, "docker/host/Dockerfile.dockerignore"), "utf8")
+    .split("\n")
+    .filter((line) => /^[^#!]/u.test(line));
+  expect(isIgnored("docs/mcp.md", ignored)).toBe(true);
+  expect(isIgnored("packages/problem-sdk/node_modules/a.js", ignored)).toBe(true);
   const needed = readByTheBuild();
   expect(needed).toContain("package.json");
-  expect(needed.filter((path) => !copied.some((from) => path.startsWith(from)))).toEqual([]);
+  expect(needed.filter((path) => isIgnored(path, ignored))).toEqual([]);
 });

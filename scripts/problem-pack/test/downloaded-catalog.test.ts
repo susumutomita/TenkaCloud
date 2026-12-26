@@ -14,8 +14,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { hostBrowserProblemPaths } from "../../host-build/browser-metadata.js";
-import { CatalogLockSchema, retainedCatalogRoots, selectedCatalogRoots } from "../catalog-read.js";
+import { offeredProblemPaths } from "../../host-build/problem-content.js";
+import {
+  CatalogLockSchema,
+  retainedCatalogSnapshots,
+  selectedCatalogRoots,
+} from "../catalog-read.js";
 import {
   downloadCatalog,
   downloadConfiguredCatalog,
@@ -25,6 +29,8 @@ import type { GitArchiveFetcher } from "../git-source.js";
 import { selectedProblemIds } from "./selected-problems.js";
 
 const repository = resolve(import.meta.dirname, "../../..");
+const retainedRoots = (root: string) =>
+  retainedCatalogSnapshots(root).map(({ problemRoot }) => problemRoot);
 const revision = "a".repeat(40);
 const config = (ids: string[]) => ({
   schemaVersion: 1,
@@ -63,7 +69,7 @@ test("configured branch acquisition resolves again, keeps old snapshots internal
     downloadConfiguredCatalog(root, undefined, deps);
     expect(selectedCatalogRoots(root)[0]).not.toBe(first);
     expect(fetched).toEqual([revision, "b".repeat(40)]);
-    expect(retainedCatalogRoots(root)).toContain(String(first));
+    expect(retainedRoots(root)).toContain(String(first));
     expect(readFileSync(join(String(first), "shared.txt"), "utf8")).toBe(revision);
     expect(readFileSync(path, "utf8")).toBe(text);
     expect(readFileSync(join(root, "catalog-lock.json"), "utf8")).toBe(lock);
@@ -120,7 +126,7 @@ test("A, B and A+B acquisition, selected problems and browser views agree withou
       expect(existsSync(join(root, "problems"))).toBe(ids[0] !== "sample-a" || ids.length !== 1);
       materializeCatalog(root);
       expect(selectedProblemIds(root)).toEqual(ids);
-      expect(hostBrowserProblemPaths(root)).toEqual(ids.map((id) => `challenges/${id}`));
+      expect(offeredProblemPaths(root)).toEqual(ids.map((id) => `challenges/${id}`));
       expect(existsSync(join(root, "MUST-NOT-EXECUTE"))).toBe(false);
       expect(selectedCatalogRoots(root)).toHaveLength(ids.length);
     }
@@ -134,12 +140,12 @@ test("reselection retains the old edition's source files, and refuses a changed 
     downloadCatalog(root, config(["sample-b"]), { fetcher });
     materializeCatalog(root);
     expect(selectedProblemIds(root)).toEqual(["sample-b"]);
-    expect(retainedCatalogRoots(root)).toContain(old);
+    expect(retainedRoots(root)).toContain(old);
     expect(readFileSync(join(old, "challenges/sample-a/.runtime-input"), "utf8")).toBe(
       "hidden but pinned input",
     );
     writeFileSync(join(old, "shared.txt"), "tampered shared input");
-    expect(() => retainedCatalogRoots(root)).toThrow("Retained catalog snapshot digest mismatch");
+    expect(() => retainedRoots(root)).toThrow("Retained catalog snapshot digest mismatch");
   }));
 
 test("failed fetch, unsafe source, malformed metadata and duplicate IDs preserve the selected edition", () =>
@@ -174,7 +180,7 @@ test("failed fetch, unsafe source, malformed metadata and duplicate IDs preserve
       }),
     ).toThrow("metadata");
     expect(readFileSync(path, "utf8")).toBe(original);
-    expect(retainedCatalogRoots(root)).toHaveLength(1);
+    expect(retainedRoots(root)).toHaveLength(1);
     expect(selectedProblemIds(root)).toEqual(["sample-a"]);
   }));
 
@@ -396,6 +402,6 @@ test("historical acquisition settings are rejected before fetch and preserve sto
     ).toThrow("retained");
     expect(fetched).toBe(false);
     expect(readFileSync(path, "utf8")).toBe(previous);
-    expect(retainedCatalogRoots(root)).toHaveLength(1);
+    expect(retainedRoots(root)).toHaveLength(1);
     expect(selectedProblemIds(root)).toEqual(["sample-a"]);
   }));

@@ -443,9 +443,9 @@ fn resolve(path: &str) -> Result<(String, &'static str)> {
             None => Err(refuse(404, "Asset type is not served.")),
         };
     }
-    if path == "/plugin-versions.json" {
+    if path == "/problem-assets.json" {
         return Ok((
-            "plugin-versions.json".into(),
+            "problem-assets.json".into(),
             "application/json; charset=utf-8",
         ));
     }
@@ -457,18 +457,15 @@ fn resolve(path: &str) -> Result<(String, &'static str)> {
 
 fn application(role: Role, path: &str) -> Result<File> {
     let (path, kind) = resolve(path)?;
-    let (scripts, connections) = match role {
-        Role::Admin => (
-            "'self' 'wasm-unsafe-eval'",
-            "'self' https://huggingface.co https://*.hf.co",
-        ),
-        Role::Participant => ("'self'", "'self'"),
+    let connections = match role {
+        Role::Admin => "'self' https://huggingface.co https://*.hf.co",
+        Role::Participant => "'self'",
     };
     Ok(File {
         path: format!("{}/{path}", role.application()),
         kind,
         policy: Some(format!(
-            "default-src 'self'; script-src {scripts}; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src {connections}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src {connections}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         )),
     })
 }
