@@ -334,7 +334,7 @@ impl HostingDomain {
                 if self.engine.network_supported(job)? {
                     problem.insert("competitionNetwork".into(), true.into());
                 }
-                if runtime == Runtime::Docker && self.engine.terminal_supported(job)? {
+                if self.engine.terminal_supported(job)? {
                     problem.insert("terminal".into(), true.into());
                 }
             }

@@ -73,7 +73,7 @@
 | CAT-02 | 重複、破損、中断は採用しない | `nothing_invalid_replaces_an_accepted_selection`、`a_changed_snapshot_or_selection_is_refused` | 維持 | 未 |
 | CAT-03 | 開催中にカタログが変わっても旧版で続ける | `a_branch_is_resolved_again_and_older_editions_stay_available`、`a_restarted_host_keeps_scores_sessions_and_runtimes` | 維持 | 未 |
 | CAT-04 | 正答や運営項目を公開しない | `a_catalog_keeps_no_answer_and_accepts_only_fixed_judgements`、`an_organization_cannot_be_reached_through_another_one` | 維持。共有サービスのカタログは全組織で 1 つ | 未 |
-| CAT-05 | 実行できない問題は理由を示す | `a_battle_is_offered_only_with_a_configured_runtime`、`a_problem_without_a_pinned_catalog_gets_no_internet` | 維持 | 未 |
+| CAT-05 | 実行できない問題は理由を示す | `a_battle_is_offered_only_with_machines`、`a_problem_without_a_pinned_catalog_gets_no_internet` | 維持 | 未 |
 | なし | 作問用の採点の試験 `tenkacloud-pack-test` | `a_flag_needs_its_output`、`an_address_answers_as_the_test_says`、`a_composite_problem_is_asked_at_its_own_targets`、`a_test_passes_only_if_everything_is_as_expected`、`nothing_to_judge_is_no_success`、`an_author_tests_the_scoring_of_a_problem_of_their_own` | 同等の代替。コマンドは `tenkacloud pack test`。違いは「開発用のコマンド」 | 所有者(2026-12-25) |
 | なし | チュートリアルの最後の確認 | `the_tutorial_ends_with_a_problem_of_ones_own` | 維持。コマンドは `tenkacloud pack verify-tutorial` | 所有者(2026-12-25) |
 | なし | 問題のテンプレートの試し配置と削除 | `an_author_deploys_updates_and_removes_a_problem`、`a_failed_creation_is_explained_and_made_again`、`a_stack_that_no_trial_made_stays_as_it_is`、`a_deletion_waits_for_nothing_that_is_under_way`、`a_problem_is_given_what_an_event_gives_it` | 同等の代替。違いは「開発用のコマンド」。実 AWS では未確認 | 所有者(2026-12-25) |
@@ -88,9 +88,10 @@
 | 対象 | 確認 | 区分 | 承認者 |
 | --- | --- | --- | --- |
 | AWS のコンソールと CLI 認証情報 | `a_participants_session_is_narrow_and_ends_with_the_event`、`only_the_viewer_role_of_the_teams_own_stack_is_assumed` | 維持。セッションポリシーで権限をさらに絞る | 未 |
-| 同じアカウントを使うチーム同士の分離 | `teams_sharing_an_account_see_and_open_only_their_own_server` | 維持 | 未 |
+| 同じアカウントを使うチーム同士の分離 | `teams_sharing_an_account_see_only_their_own_server`、`a_terminal_has_the_rights_of_its_own_team_only` | 維持 | 未 |
 | Simulator | `a_binding_that_does_not_match_fails_before_any_request`、`a_command_goes_to_and_is_found_in_its_own_simulator_only` | 維持。実 AWS へは切り替えない | 未 |
-| 実行ファイルに含まれる Simulator(`--built-in-simulator`、`tenkacloud simulator`) | `a_participant_reads_the_answer_of_their_own_team_only`、`a_role_trusts_its_external_id_and_ends_with_its_stack`、`only_a_whole_and_recent_signature_counts`、`a_browser_gets_one_parameter_of_one_session`、`an_account_outlives_its_server_and_has_one_at_a_time`、`only_this_machine_by_its_own_address_is_answered`、`a_function_has_the_rights_of_its_own_role`、`a_participant_replaces_the_code`、`a_page_answers_whoever_knows_the_token`、`there_is_nothing_of_this_machine`、`functions_run_beside_each_other_and_end_with_the_simulator` | 追加。IAM ロール、STS、CloudFormation、Parameter Store、Lambda(Python 3.12)、API Gateway のルートだけがあり、`hello-world`、`lambda-settings-viewer`、`kintone-aruaru` を解ける。関数のコードは WebAssembly の中で解釈し、この機械のファイル、ネットワーク、プロセスには届かない。`hello-world-battle` には、これまでの Simulator を使う | 未 |
+| 実行ファイルに含まれる Simulator(ローカルのホストが使うもの。単独では `tenkacloud simulator`) | `a_participant_reads_the_answer_of_their_own_team_only`、`a_role_trusts_its_external_id_and_ends_with_its_stack`、`only_a_whole_and_recent_signature_counts`、`a_browser_gets_one_parameter_of_one_session`、`an_account_outlives_its_server_and_has_one_at_a_time`、`only_this_machine_by_its_own_address_is_answered`、`a_function_has_the_rights_of_its_own_role`、`a_participant_replaces_the_code`、`a_page_answers_whoever_knows_the_token`、`there_is_nothing_of_this_machine`、`functions_run_beside_each_other_and_end_with_the_simulator`、`an_sdk_finds_an_account_of_its_own_until_the_simulator_ends` | 同等の代替。Go の Simulator を取得して起動する処理はなくした。IAM ロール、STS、CloudFormation、Parameter Store、Run Command、Lambda(Python 3.12)、API Gateway のルート、VPC の EC2 だけがあり、`hello-world`、`lambda-settings-viewer`、`kintone-aruaru`、`hello-world-battle` を解ける。関数のコードは WebAssembly の中で解釈し、この機械のファイル、ネットワーク、プロセスには届かない。違いは「コマンドと起動」 | 未 |
+| チームごとの仮想マシン(`hello-world-battle`) | `a_registered_server_scores_every_minute_through_its_own_guest`、`a_probe_answers_only_for_its_own_server`、`a_disruption_runs_and_reverts_with_the_command_role_only`、`a_stack_is_complete_when_its_machine_runs_and_takes_it_along`、`a_request_comes_in_only_where_the_network_is_open`、`a_participant_gets_a_terminal_of_their_own_machine_only`、`a_machine_serves_takes_commands_and_survives_the_host` | 同等の代替。QEMU の仮想マシンをホスト自身が動かす。仮想マシンのネットワークはホストのプロセスの中で終わり、この機械、ほかのチーム、インターネットには届かない。端末は、Simulator の Console ではなく参加者画面で開く。ディスクは `tenkacloud simulator prepare` で一度だけ作る。違いは「コマンドと起動」 | 未 |
 | AWS の問題が API Gateway で公開する Web ページ | `a_team_opens_its_own_stacks_page_and_nothing_else_of_the_simulator`、`an_environment_is_ready_only_once_its_page_answers`、`aws_itself_needs_no_relay` | 維持。ローカルの Simulator では、そのチームのページだけを演習用のポートで中継する。実 AWS では、参加者が元の URL を直接開く | 未 |
 | 競技者アカウントの登録と一括登録 | `a_list_of_accounts_says_what_became_of_every_entry`、`an_account_stays_as_long_as_an_event_uses_it` | 維持 | 未 |
 | Google Cloud、Azure、さくらのクラウドの問題 | `a_flag_in_azure_is_scored_and_never_shown`、`another_process_goes_on_with_what_was_begun`、`a_deployment_whose_answer_got_lost_is_not_made_twice`、`what_another_connection_leads_to_is_never_removed`、`another_key_of_sakura_cloud_is_believed_only_for_what_it_finds`、`what_appears_only_after_its_creation_failed_is_removed_too`、`what_nobody_can_read_is_removed_all_the_same`、`teams_bring_their_own_clouds_only_where_the_operator_says_so` | 同等の代替。共有サービスを `--other-clouds` 付きで配置したときだけ使う。各社の API を再現した試験だけで確かめ、実際のクラウドは未検証 | 未 |
@@ -107,7 +108,7 @@
 | 外部通信の承認 | `only_a_declared_request_of_the_pinned_problem_is_approved`、`approved_destinations_get_exact_tuples_and_nothing_else` | 維持 | 未 |
 | CloudFormation 演習 | `each_team_gets_its_own_stack_which_is_removed_again`、`a_stack_of_someone_else_is_neither_scored_nor_deleted` | 維持 | 未 |
 | ExternalId の必須化 | `the_external_id_is_one_private_file_and_every_role_requires_it`、`each_organization_deploys_with_an_external_id_of_its_own` | 維持 | 未 |
-| 自分のマシンのアプリを使う問題 | `an_application_folder_becomes_a_judged_problem_with_every_stack` | 維持。ローカルだけ。アプリが作るスタックの表示と採点には、`--aws-sdk-dir` に対応する Simulator が要る。2026-12-25 に取得できる公開版 v0.2.0 は対応しないため、対応する版を `--simulator-binary` で渡す | 未 |
+| 自分のマシンのアプリを使う問題 | `an_application_folder_becomes_a_judged_problem_with_every_stack` | 維持。ローカルだけ。アプリは、実行ファイルに含まれる Simulator を `--aws-sdk-dir` 付きで起動する。別の Simulator は `--simulator-binary` で渡せる | 未 |
 
 ### 採点と競技
 
@@ -313,7 +314,11 @@ make tenkacloud-acceptance ARGS="--load 1800"
    `--no-build` を付けると、前回ビルドしたカタログで始まる。
 4. `HTTP_PROXY` などを設定していても起動する。
 5. 端末が閉じたとき(SIGHUP)は、安全に停止する。端末への表示に失敗しても、ホストは続く。
-6. Simulator の更新確認に失敗した後は、「最新」と表示しない。
+6. AWS の Simulator は実行ファイルに含まれる。取得、更新の確認、版の固定(`--update-simulator`、`simulator-binaries`)はない。
+   以前の Simulator が `simulator/practice.db` に残した環境は引き継がない。先に古い版で撤収する。
+   `--simulator-binary` は、`--application` のアプリが起動する Simulator だけを替える。
+   仮想マシンには、`--battle-bundle` の代わりに `tenkacloud simulator prepare` で作ったディスクと、機械に入っている QEMU を使う。
+   `--simulator-endpoint` でつないだ別の Simulator では、仮想マシンを使う問題を選べない。
 7. `runtime.compatibility` を満たさない問題は、起動時に拒否する。
 8. 秘密のファイルを他人が読める場合は、エラーにする。`tenkacloud mcp --env-file` も同じ。
 9. `make local`、`docker/host` のコンテナ、MCP は、すべて同じ実行ファイルを使う。

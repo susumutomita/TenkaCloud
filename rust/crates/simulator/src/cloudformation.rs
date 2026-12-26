@@ -1,4 +1,4 @@
-//! CloudFormation: stacks, created and deleted as one step.
+//! CloudFormation: stacks, created and deleted as one step. Only machines take their time.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,6 +8,8 @@ use tenkacloud_core::js::{hex, iso};
 use tenkacloud_https::message::Response;
 
 use crate::access::{ACCOUNT, Call, uuid};
+use crate::ec2::{self, INSTANCE};
+use crate::machines::Condition;
 use crate::refusal::{Answer, refuse};
 use crate::resources::{Declared, Resource, kind};
 use crate::store::Documents;
@@ -21,12 +23,22 @@ const MAX_RESOURCES: usize = 500;
 const MAX_HISTORIES: usize = 100;
 const EVENTS_IN_A_PAGE: usize = 100;
 const STACK: &str = "AWS::CloudFormation::Stack";
+const COMPLETE: &str = "CREATE_COMPLETE";
+const IN_PROGRESS: &str = "CREATE_IN_PROGRESS";
+/// The names of the stacks whose machines still start, by their region.
+const PENDING: &str = "pending/";
 
 #[derive(Serialize, Deserialize)]
 struct Stack {
     id: String,
     name: String,
     created: i64,
+    /// An account of the first version has complete stacks only, and does not say so.
+    #[serde(default = "complete")]
+    status: String,
+    /// Why it is like this, for whoever asks what went wrong.
+    #[serde(default)]
+    reason: String,
     outputs: BTreeMap<String, String>,
     tags: BTreeMap<String, String>,
     /// In the order in which they were created.
@@ -41,6 +53,12 @@ struct Event {
     kind: String,
     at: i64,
     status: String,
+    #[serde(default)]
+    reason: String,
+}
+
+fn complete() -> String {
+    COMPLETE.to_owned()
 }
 
 /// What happened to one stack, oldest first.
@@ -54,6 +72,9 @@ struct History {
 
 fn stack_key(region: &str, name: &str) -> String {
     format!("stack/{region}/{name}")
+}
+fn pending_key(region: &str, name: &str) -> String {
+    format!("{PENDING}{region}/{name}")
 }
 fn history_key(id: &str) -> String {
     format!("events/{id}")
@@ -74,7 +95,14 @@ impl History {
             kind: kind.to_owned(),
             at: call.now,
             status: status.to_owned(),
+            reason: String::new(),
         });
+    }
+    /// Says why the last event happened.
+    fn because(&mut self, reason: &str) {
+        if let Some(event) = self.events.last_mut() {
+            reason.clone_into(&mut event.reason);
+        }
     }
 }
 
@@ -146,7 +174,7 @@ pub(crate) fn answer(
                 + &element("LogicalResourceId", logical)
                 + &element("PhysicalResourceId", &found.physical)
                 + &element("ResourceType", &found.kind)
-                + &element("ResourceStatus", "CREATE_COMPLETE")
+                + &element("ResourceStatus", state(&stack, found))
                 + &element("LastUpdatedTimestamp", &iso(stack.created));
             format!("<StackResourceDetail>{detail}</StackResourceDetail>")
         }
@@ -164,6 +192,21 @@ pub(crate) fn answer(
     Ok(response(namespace, action, &result))
 }
 
+/// Everything but a machine is there at once.
+fn state(stack: &Stack, resource: &Resource) -> &'static str {
+    match stack.status == IN_PROGRESS && resource.kind == INSTANCE {
+        true => IN_PROGRESS,
+        false => COMPLETE,
+    }
+}
+
+fn reason(name: &str, reason: &str) -> String {
+    match reason {
+        "" => String::new(),
+        reason => element(name, reason),
+    }
+}
+
 fn described(stack: &Stack) -> String {
     let pairs = |list: &str, key: &str, value: &str, pairs: &BTreeMap<String, String>| {
         let member = |(name, text): (&String, &String)| {
@@ -177,11 +220,12 @@ fn described(stack: &Stack) -> String {
         format!("<{list}>{members}</{list}>")
     };
     format!(
-        "<member>{}{}{}{}{}{}</member>",
+        "<member>{}{}{}{}{}{}{}</member>",
         element("StackId", &stack.id),
         element("StackName", &stack.name),
         element("CreationTime", &iso(stack.created)),
-        element("StackStatus", "CREATE_COMPLETE"),
+        element("StackStatus", &stack.status),
+        reason("StackStatusReason", &stack.reason),
         pairs("Outputs", "OutputKey", "OutputValue", &stack.outputs),
         pairs("Tags", "Key", "Value", &stack.tags),
     )
@@ -210,7 +254,7 @@ fn events(call: &Call<'_>, stack: &str, token: &str, documents: &Documents<'_>) 
     newest.truncate(EVENTS_IN_A_PAGE);
     let member = |event: &&Event| {
         format!(
-            "<member>{}{}{}{}{}{}{}{}</member>",
+            "<member>{}{}{}{}{}{}{}{}{}</member>",
             element("StackId", &history.stack),
             element("StackName", &history.name),
             element("EventId", &event.id),
@@ -219,6 +263,7 @@ fn events(call: &Call<'_>, stack: &str, token: &str, documents: &Documents<'_>) 
             element("ResourceType", &event.kind),
             element("Timestamp", &iso(event.at)),
             element("ResourceStatus", &event.status),
+            reason("ResourceStatusReason", &event.reason),
         )
     };
     let members: String = newest.iter().map(member).collect();
@@ -309,7 +354,9 @@ fn compile(
         call.region,
         uuid(call.platform)
     );
-    let mut values = parameters(mapping(&template, "Parameters")?, given)?;
+    let mut values = parameters(mapping(&template, "Parameters")?, given, |name| {
+        ec2::image(call, name)
+    })?;
     values.extend(
         [
             ("AWS::Region", call.region),
@@ -367,6 +414,7 @@ fn compile(
             stack_id: &id,
             logical,
             properties: &properties,
+            earlier: &resources,
         })?;
         let retained = match resource.get("DeletionPolicy").and_then(Value::as_str) {
             None | Some("Delete") => false,
@@ -404,6 +452,8 @@ fn compile(
         id,
         name: name.to_owned(),
         created: call.now,
+        status: COMPLETE.to_owned(),
+        reason: String::new(),
         outputs,
         tags,
         resources,
@@ -424,7 +474,7 @@ fn create(call: &Call<'_>, form: &Form, documents: &mut Documents<'_>) -> Answer
     }
     let given = form.pairs("Parameters", "ParameterKey", "ParameterValue")?;
     let tags = form.pairs("Tags", "Key", "Value")?;
-    let stack = compile(call, name, form.text("TemplateBody"), given, tags)?;
+    let mut stack = compile(call, name, form.text("TemplateBody"), given, tags)?;
     may(call, "CreateStack", &stack.id)?;
     let key = stack_key(call.region, name);
     if documents.get::<Stack>(&key)?.is_some() {
@@ -467,35 +517,106 @@ fn create(call: &Call<'_>, form: &Form, documents: &mut Documents<'_>) -> Answer
         deleted: None,
         events: Vec::new(),
     };
-    history.add(call, None, "CREATE_IN_PROGRESS");
-    for resource in &stack.resources {
+    history.add(call, None, IN_PROGRESS);
+    for (at, resource) in stack.resources.iter().enumerate() {
         let kind = kind(&resource.kind)?;
         for (action, on) in kind.actions(call.region, resource, false) {
             call.caller.check(&action, &on)?;
         }
-        history.add(call, Some(resource), "CREATE_IN_PROGRESS");
-        kind.create(call, resource, documents)?;
-        history.add(call, Some(resource), "CREATE_COMPLETE");
+        history.add(call, Some(resource), IN_PROGRESS);
+        kind.create(call, resource, &stack.resources[..at], documents)?;
+        if resource.kind == INSTANCE {
+            IN_PROGRESS.clone_into(&mut stack.status);
+        } else {
+            history.add(call, Some(resource), COMPLETE);
+        }
     }
-    history.add(call, None, "CREATE_COMPLETE");
+    if stack.status == COMPLETE {
+        history.add(call, None, COMPLETE);
+    } else {
+        documents.put(pending_key(call.region, name), &(call.region, name))?;
+    }
     documents.put(history_key(&stack.id), &history)?;
     documents.put(key, &stack)?;
     Ok(stack.id)
 }
 
-fn delete(call: &Call<'_>, name: &str, documents: &mut Documents<'_>) -> Answer<()> {
-    let stack = find(call, documents, name)?;
-    may(call, "DeleteStack", &stack.id)?;
-    let key = history_key(&stack.id);
-    let Some(mut history) = documents.get::<History>(&key)? else {
-        refuse!(
+/// Completes the stacks whose machines run by now, and takes back those with one that failed.
+pub(crate) fn settle(call: &Call<'_>, documents: &mut Documents<'_>) -> Answer<()> {
+    for (region, name) in documents.list::<(String, String)>(PENDING)? {
+        let (key, pending) = (stack_key(&region, &name), pending_key(&region, &name));
+        let Some(mut stack) = documents.get::<Stack>(&key)? else {
+            documents.remove(&pending);
+            continue;
+        };
+        let machines = stack.resources.iter().filter(|one| one.kind == INSTANCE);
+        let machines: Vec<Resource> = machines.cloned().collect();
+        let condition = |one: &Resource| match call.machines {
+            Some(machines) => machines.condition(&one.physical),
+            None => Condition::Ended("This Simulator runs no machines.".to_owned()),
+        };
+        let conditions: Vec<Condition> = machines.iter().map(condition).collect();
+        let failed = conditions
+            .iter()
+            .any(|one| matches!(one, Condition::Ended(_)));
+        if !failed && conditions.contains(&Condition::Starts) {
+            continue;
+        }
+        let call = &Call {
+            region: &region,
+            ..*call
+        };
+        let mut history = history(documents, &stack)?;
+        let mut lost = Vec::new();
+        for (machine, condition) in machines.iter().zip(conditions) {
+            if let Condition::Ended(reason) = condition {
+                history.add(call, Some(machine), "CREATE_FAILED");
+                history.because(&reason);
+                lost.push(machine.logical.as_str());
+            } else if !failed {
+                history.add(call, Some(machine), COMPLETE);
+            }
+        }
+        if failed {
+            stack.reason = format!(
+                "The following resource(s) failed to create: [{}].",
+                lost.join(", ")
+            );
+            history.add(call, None, "ROLLBACK_IN_PROGRESS");
+            history.because(&stack.reason);
+            remove(call, &stack.resources, &mut history, documents)?;
+            stack.resources.clear();
+            "ROLLBACK_COMPLETE".clone_into(&mut stack.status);
+        } else {
+            COMPLETE.clone_into(&mut stack.status);
+        }
+        history.add(call, None, &stack.status);
+        documents.put(history_key(&stack.id), &history)?;
+        documents.put(key, &stack)?;
+        documents.remove(&pending);
+    }
+    Ok(())
+}
+
+fn history(documents: &Documents<'_>, stack: &Stack) -> Answer<History> {
+    match documents.get(&history_key(&stack.id))? {
+        Some(history) => Ok(history),
+        None => refuse!(
             500,
             "InternalFailure",
             "The events of the stack are missing."
-        );
-    };
-    history.add(call, None, "DELETE_IN_PROGRESS");
-    for resource in stack.resources.iter().rev() {
+        ),
+    }
+}
+
+/// Deletes the resources, the last one first.
+fn remove(
+    call: &Call<'_>,
+    resources: &[Resource],
+    history: &mut History,
+    documents: &mut Documents<'_>,
+) -> Answer<()> {
+    for resource in resources.iter().rev() {
         if resource.retained {
             history.add(call, Some(resource), "DELETE_SKIPPED");
             continue;
@@ -508,10 +629,30 @@ fn delete(call: &Call<'_>, name: &str, documents: &mut Documents<'_>) -> Answer<
         kind.delete(call, resource, documents)?;
         history.add(call, Some(resource), "DELETE_COMPLETE");
     }
+    Ok(())
+}
+
+/// The resources of a stack.
+pub(crate) fn resources(
+    documents: &Documents<'_>,
+    region: &str,
+    name: &str,
+) -> Answer<Vec<Resource>> {
+    let stack = documents.get::<Stack>(&stack_key(region, name))?;
+    Ok(stack.map(|stack| stack.resources).unwrap_or_default())
+}
+
+fn delete(call: &Call<'_>, name: &str, documents: &mut Documents<'_>) -> Answer<()> {
+    let stack = find(call, documents, name)?;
+    may(call, "DeleteStack", &stack.id)?;
+    let mut history = history(documents, &stack)?;
+    history.add(call, None, "DELETE_IN_PROGRESS");
+    remove(call, &stack.resources, &mut history, documents)?;
     history.add(call, None, "DELETE_COMPLETE");
     history.deleted = Some(call.now);
-    documents.put(key, &history)?;
+    documents.put(history_key(&stack.id), &history)?;
     documents.remove(&stack_key(call.region, &stack.name));
+    documents.remove(&pending_key(call.region, &stack.name));
     let mut ended: Vec<History> = documents.list("events/")?;
     ended.retain(|history| history.deleted.is_some());
     ended.sort_by_key(|history| history.deleted);

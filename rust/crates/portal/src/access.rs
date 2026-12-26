@@ -189,8 +189,8 @@ fn Aws(problem: Problem, console: Console) -> impl IntoView {
     view! {
         <Panel code=true title=problem.problem_id.clone() actions=button>
             <div class="stack m">
-            {(!opens && problem.in_simulator())
-                .then(|| view! { <Notice>{t.at("sso_credentials.simulator_console_update")}</Notice> })}
+            {(!opens && !problem.terminal && problem.in_simulator())
+                .then(|| view! { <Notice>{t.at("sso_credentials.simulator_console_absent")}</Notice> })}
             {(!opens && !commands)
                 .then(|| view! { <p>{t.at("sso_credentials.aws_access_unavailable")}</p> })}
             {move || view! { <Pairs items=items() columns=2 /> }}

@@ -7,16 +7,12 @@ use std::ffi::OsStr;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use tenkacloud_cloud::{Installer, Notify, Session, SimulatorSettings, SimulatorToken, Stop};
+use tenkacloud_cloud::{SimulatorSettings, SimulatorToken};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
-use tenkacloud_core::platform::Platform;
-use tenkacloud_host::platform::LocalPlatform;
-use tenkacloud_https::http::ProxiedTransport;
 use tenkacloud_worker::COMPATIBILITY_DATE;
 
 use crate::event::{
@@ -26,7 +22,7 @@ use crate::event::{
 use crate::members::Company;
 use crate::platform::Cloudflare;
 use crate::terminal::Terminal;
-use crate::{PATIENCE, Setup, Simulator, io, load, members, parity, platform};
+use crate::{PATIENCE, Setup, io, load, members, parity, platform};
 
 /// The platform's schedule fires each minute. Nothing here depends on how often it does.
 const SCHEDULE: Duration = Duration::from_secs(15);
@@ -569,33 +565,27 @@ async fn answers(running: &mut Running, origin: &str, path: &str) -> Result<()> 
     }
 }
 
+/// The executable's own Simulator, as a server that the service is told of.
+async fn simulate(setup: &Setup) -> Result<(Running, SimulatorSettings)> {
+    let (port, data) = (free_port()?, setup.home.path().join("simulator"));
+    let given = port.to_string();
+    let arguments = ["simulator", "--port", &given, "--data"].map(AsRef::as_ref);
+    let arguments = [&arguments[..], &[data.as_os_str()]].concat();
+    let running = Running::start(setup, &setup.binary, &arguments)?;
+    listening(port).await?;
+    let token = SimulatorToken::File(data.join("simulator-token"));
+    let endpoint = format!("http://127.0.0.1:{port}");
+    let settings = SimulatorSettings::new(&endpoint, token, "ap-northeast-1", true)?;
+    Ok((running, settings))
+}
+
 pub async fn compete(setup: &Setup, servers: &Servers) -> Result<()> {
-    let done = match &setup.simulator {
-        Simulator::Binary(binary) => {
-            let platform: Rc<dyn Platform> = Rc::new(LocalPlatform);
-            let notify = Notify::new(|_| ());
-            let installer = Installer::new(
-                Rc::new(ProxiedTransport),
-                Rc::clone(&platform),
-                notify.clone(),
-            );
-            let session = Session {
-                data_directory: setup.home.path(),
-                binary: Some(binary),
-                battle_bundle: None,
-                update: false,
-                installer: &installer,
-                platform: &platform,
-                notify: &notify,
-            };
-            let (_stopping, stop) = Stop::channel();
-            let run = async |settings: &SimulatorSettings, _: &Path, _| {
-                hold(setup, servers, Some(settings)).await
-            };
-            session.host(&stop, run).await
-        }
-        _ => hold(setup, servers, None).await,
+    let simulator = match setup.simulator {
+        true => Some(simulate(setup).await?),
+        false => None,
     };
+    let settings = simulator.as_ref().map(|(_, settings)| settings);
+    let done = hold(setup, servers, settings).await;
     if done.is_err() {
         let workerd = servers.workerd.as_ref().unwrap_or(&setup.binary);
         for server in [&servers.sqld, workerd] {

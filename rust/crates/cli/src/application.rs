@@ -6,12 +6,12 @@ use std::rc::Rc;
 use tenkacloud_application::{ApplicationEngine, Hosting, Timing};
 use tenkacloud_battle::{BundleLoader, coordination_catalog};
 use tenkacloud_cloud::{
-    CloudHosting, ConnectParts, Installer, Notice, Notify, PublicProbe, Session, SimulatorSettings,
-    SimulatorToken, StackOffer, Stop, TeamOf, external_id, load_connections, stack_offer,
+    CloudHosting, ConnectParts, Guests, PublicProbe, SimulatorSettings, SimulatorToken, StackOffer,
+    Stop, TeamOf, external_id, load_connections, stack_offer,
 };
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::engine::RuntimeEngine;
-use tenkacloud_core::error::Result;
+use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::model::{Job, Problem};
 use tenkacloud_core::platform::Platform;
@@ -22,7 +22,7 @@ use tenkacloud_docker::{
     DockerCli, DockerHosting, DockerHostingEngine, Uncontained, docker_catalog,
 };
 use tenkacloud_files::io_fault;
-use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
+use tenkacloud_https::http::DirectTransport;
 use tenkacloud_network::{NetworkGuard, VpnIngress, load_vpn_plan};
 
 use crate::assets::Assets;
@@ -53,9 +53,7 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
     let connections = match &options.simulator {
         SimulatorChoice::Connections(path) => load_connections(path)?,
         SimulatorChoice::Connection(settings) => vec![settings.clone()],
-        SimulatorChoice::Off | SimulatorChoice::BuiltIn | SimulatorChoice::Managed { .. } => {
-            Vec::new()
-        }
+        SimulatorChoice::Off | SimulatorChoice::BuiltIn { .. } => Vec::new(),
     };
     connections
         .iter()
@@ -86,49 +84,36 @@ struct Application<'a> {
 impl Application<'_> {
     async fn run(&self, connections: &[SimulatorSettings]) -> Result<()> {
         let stop = self.lifecycle.stop();
-        if matches!(self.options.simulator, SimulatorChoice::BuiltIn) {
-            let directory = self.options.data_directory.join("simulator");
-            let served = simulator::serve(&directory, 0, &self.platform).await?;
-            let connections = std::slice::from_ref(served.settings());
-            let hosted = self.host(connections, None, stop.clone()).await;
-            served.close().await;
-            return hosted;
+        let SimulatorChoice::BuiltIn { disk } = &self.options.simulator else {
+            return self.host(connections, None, stop).await;
+        };
+        let data = &self.options.data_directory;
+        let usual = || Some(data.join(simulator::MACHINE_DISK)).filter(|path| path.is_file());
+        let disk = disk.clone().or_else(usual);
+        if let Some(disk) = &disk {
+            say(format_args!(
+                "Virtual machines begin with {}.",
+                disk.display()
+            ));
         }
-        let SimulatorChoice::Managed {
-            binary,
-            update,
-            battle_bundle,
-        } = &self.options.simulator
-        else {
-            return self.host(connections, None, stop.clone()).await;
+        let serving = simulator::Serving {
+            directory: Some(&data.join("simulator")),
+            disk: disk.as_deref(),
+            ..simulator::Serving::default()
         };
-        let notify = Notify::new(|notice| match notice {
-            Notice::Info(line) => say(line),
-            Notice::Warning(line) => warn(line),
-        });
-        let installer = Installer::new(
-            Rc::new(ProxiedTransport),
-            Rc::clone(&self.platform),
-            notify.clone(),
-        );
-        let session = Session {
-            data_directory: &self.options.data_directory,
-            binary: binary.as_deref(),
-            battle_bundle: battle_bundle.as_deref(),
-            update: *update,
-            installer: &installer,
-            platform: &self.platform,
-            notify: &notify,
-        };
-        session
-            .host(stop, async |settings, binary, stop| {
-                let connections = std::slice::from_ref(settings);
-                self.host(connections, Some(binary), stop).await
-            })
-            .await
+        let served = simulator::serve(&serving, &self.platform).await?;
+        let settings = served.settings()?;
+        let connections = std::slice::from_ref(&settings);
+        let hosted = self.host(connections, served.machines(), stop).await;
+        served.close().await;
+        hosted
     }
 
-    async fn simulators(&self, connections: &[SimulatorSettings]) -> Result<Option<CloudHosting>> {
+    async fn simulators(
+        &self,
+        connections: &[SimulatorSettings],
+        guests: Option<Rc<dyn Guests>>,
+    ) -> Result<Option<CloudHosting>> {
         if matches!(connections, [only, ..] if matches!(only.token, SimulatorToken::Direct(_))) {
             warn(
                 "WARNING: --simulator-token exposes the operator token in process arguments and may leave it in shell history. Prefer automatic startup or --simulator-token-file. The token is not printed or saved by the host.",
@@ -140,6 +125,7 @@ impl Application<'_> {
             platform: Rc::clone(&self.platform),
             transport: Rc::new(DirectTransport::new()),
             relays_pages: true,
+            guests,
         };
         Ok(match (&self.options.simulator, connections) {
             (_, []) => None,
@@ -150,19 +136,18 @@ impl Application<'_> {
         })
     }
 
-    /// `simulator` is the binary that applications of this machine get for a Simulator of their
-    /// own.
+    /// `guests` are the virtual machines of the Simulator in this process.
     async fn host(
         &self,
         connections: &[SimulatorSettings],
-        simulator: Option<&Path>,
-        stop: Stop,
+        guests: Option<Rc<dyn Guests>>,
+        stop: &Stop,
     ) -> Result<()> {
         if stop.requested() {
             return Ok(());
         }
         say("Starting the host server...");
-        let simulators = self.simulators(connections).await?;
+        let simulators = self.simulators(connections, guests).await?;
         if stop.requested() {
             return Ok(());
         }
@@ -196,7 +181,7 @@ impl Application<'_> {
                     directory,
                     docker,
                     simulators.as_ref(),
-                    self.applications(directory, simulator)?,
+                    self.applications(directory)?,
                     store,
                 )?,
                 account_connection: simulators.as_ref().map(CloudHosting::account_connection),
@@ -204,23 +189,30 @@ impl Application<'_> {
             })
         });
         let host = Rc::new(host.await?);
-        let served = self.serve(&host, connections, &stop).await;
+        let served = self.serve(&host, connections, stop).await;
         let stopped = host.stop(true).await;
         served.and(stopped)
     }
 
-    fn applications(
-        &self,
-        directory: &Path,
-        simulator: Option<&Path>,
-    ) -> Result<Option<ApplicationEngine>> {
+    fn applications(&self, directory: &Path) -> Result<Option<ApplicationEngine>> {
         if self.options.applications.is_empty() {
             return Ok(None);
         }
+        let named = self.options.application_simulator.as_ref();
+        let built_in = matches!(self.options.simulator, SimulatorChoice::BuiltIn { .. });
+        let simulator = match named {
+            Some(binary) => Some(vec![binary.clone().into_os_string()]),
+            None if built_in => {
+                let own = std::env::current_exe();
+                let own = own.map_err(|error| Fault::internal(error.to_string()))?;
+                Some(vec![own.into_os_string(), "simulator".into()])
+            }
+            None => None,
+        };
         let hosting = Hosting {
             data_directory: directory.to_owned(),
             paths: self.options.applications.clone(),
-            simulator: simulator.map(Path::to_owned),
+            simulator,
             timing: Timing::default(),
         };
         ApplicationEngine::new(hosting, Rc::clone(&self.platform)).map(Some)
@@ -305,7 +297,7 @@ impl Application<'_> {
             matches!(options.simulator, SimulatorChoice::Connections(_)),
         ) {
             say(format_args!(
-                "AWS simulator: {} ({}); participant Console access is provided by compatible Simulator versions, never real AWS federation. Local competitor account: 000000000000; deployment role: TenkaCloud-SimulatorDeploy-Role.",
+                "AWS Simulator: {} ({}), which never reaches AWS. Register the account 000000000000 with the role TenkaCloud-SimulatorDeploy-Role.",
                 simulator.endpoint, simulator.region
             ));
         }

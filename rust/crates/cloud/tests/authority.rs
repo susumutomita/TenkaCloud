@@ -21,8 +21,8 @@ use tenkacloud_cloud::{
     external_id, stack_offer,
 };
 use tenkacloud_core::engine::{
-    AwsAccessKind, Discovery, DisruptionDispatch, DisruptionTarget, Observation, ProbeOptions,
-    RuntimeEngine, Submission,
+    AwsAccessKind, Discovery, DisruptionDispatch, DisruptionTarget, Observation, RuntimeEngine,
+    Submission,
 };
 use tenkacloud_core::error::Result;
 use tenkacloud_core::model::{AwsTarget, Job, Problem, SimulatorAuthority, Team};
@@ -78,6 +78,7 @@ impl Lanes {
             platform: platform.clone(),
             transport: Rc::new(Fork(ports.collect())),
             relays_pages: true,
+            guests: simulators[0].guests(),
         };
         let hosting = CloudHosting::connect_all(&settings(), &parts).await?;
         let connection = hosting.account_connection();
@@ -199,18 +200,9 @@ fn every_operation_stays_with_the_simulator_that_owns_the_job() {
         let (alpha, beta) = (lanes.job("alpha"), lanes.job("beta"));
         let engine = &lanes.engine;
         engine.recover(&beta).await?;
-        for kind in [AwsAccessKind::Cli, AwsAccessKind::Console] {
-            engine
-                .participant_aws_access(kind, &beta, i64::MAX, Rc::new(|| Ok(())))
-                .await?;
-        }
-        let unit: Value = serde_json::from_str(beta.unit.as_deref().unwrap())?;
-        let url = format!(
-            "http://{}/",
-            unit["outputs"]["Ec2HostHint"].as_str().unwrap()
-        );
-        let probe = engine.uptime_probe(&beta)?.unwrap();
-        assert!(probe.probe(&url, ProbeOptions::default()).await.ok);
+        engine
+            .participant_aws_access(AwsAccessKind::Cli, &beta, i64::MAX, Rc::new(|| Ok(())))
+            .await?;
         engine.stop(&beta).await?;
         assert_eq!(lanes.simulators[1].statuses(), ["DELETE_COMPLETE"]);
         assert!(lanes.simulators[0].take().is_empty());
@@ -328,7 +320,7 @@ fn a_team_that_changed_its_binding_stops_the_operation_under_way() {
             .await;
         assert_eq!(refusal(refused).0.1, UNAVAILABLE);
         assert_eq!(reset(), ["AssumeRole"]);
-        // Neither a new seal nor a deletion follows a description of a changed binding.
+        // No deletion follows a description of a changed binding.
         during("DescribeStacks");
         assert_eq!(refusal(lanes.engine.stop(&job).await).0.1, UNAVAILABLE);
         assert_eq!(reset(), ["AssumeRole", "DescribeStacks"]);
@@ -454,6 +446,7 @@ fn explicit_connections_need_distinct_authorities_and_have_no_fallback() {
             platform: platform.clone(),
             transport: Rc::new(Fork(ports.collect())),
             relays_pages: true,
+            guests: simulators[0].guests(),
         };
         let mut unnamed = settings();
         unnamed[1].authority = None;

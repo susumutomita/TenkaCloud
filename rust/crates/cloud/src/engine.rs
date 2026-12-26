@@ -10,25 +10,26 @@ use tenkacloud_core::cloud::{StackUnit, private_output_key, relays_page, retired
 use tenkacloud_core::engine::{
     AssertCurrent, AwsAccessKind, DeploymentLogOptions, DisruptionAdapter, DisruptionTarget,
     GatewayPolicy, ParticipantAwsAccess, Probe, Retain, RuntimeEngine, SurfaceRelay,
+    TerminalHandlers, TerminalProcess,
 };
 use tenkacloud_core::error::{Fault, Result, refuse, refuse_as};
 use tenkacloud_core::fail;
 use tenkacloud_core::js::{to_text, trim};
 use tenkacloud_core::model::{
-    AwsTarget, Context, EngineResult, Job, Problem, SimulatorAuthority, Team, authority_binding,
-    authority_unavailable, checked_authority,
+    AwsTarget, Context, EngineResult, Job, JobStatus, Problem, SimulatorAuthority, Team,
+    authority_binding, authority_unavailable, checked_authority,
 };
 use tenkacloud_core::object;
 use tenkacloud_core::pinned::Definition;
 use tenkacloud_core::platform::{Platform, random_below};
 
 use crate::aws::{CloudFormation, CredentialsProvider, Guard, NewStack, Ssm, Stack};
-use crate::battle::SimulatorBattle;
 use crate::bootstrap::SIMULATOR_ACCOUNT;
 use crate::connection::{CloudHosting, Connection, select};
 use crate::definition::{Features, StackDefinition, is_battle, supported};
 use crate::disruption::{AwsDisruptions, RoutedDisruptions};
 use crate::exercise::{hint, submit};
+use crate::guests::{GuestProbe, Guests};
 use crate::logs::{Cursor, LogView, page};
 use crate::page::{PageRelay, Stage};
 use crate::participant::Access;
@@ -341,14 +342,15 @@ impl CloudFormationEngine {
         })
     }
 
-    fn battle(connection: &Connection, job: &Job) -> Result<Option<Rc<SimulatorBattle>>> {
-        let Some(battle) = &connection.battle else {
+    /// The machines of the Simulator, for a job that is about one of them.
+    fn guests(connection: &Connection, job: &Job) -> Result<Option<Rc<dyn Guests>>> {
+        let Some(guests) = &connection.guests else {
             return Ok(None);
         };
         let definition = StackDefinition::parse(&job.definition)?;
         let probed = definition.exercise.answer_keys().is_empty()
             && is_battle(&definition.exercise.problem_id);
-        Ok(probed.then(|| Rc::clone(battle)))
+        Ok(probed.then(|| Rc::clone(guests)))
     }
 
     fn problem_view(&self, context: &Context, problem: &Problem) -> Result<Map<String, Value>> {
@@ -393,7 +395,7 @@ fn access_capabilities(
         value.is_some_and(|value| !value.is_empty())
     };
     let console = match &connection.console {
-        Some(console) => output("ParameterName") || (console.instance && output("InstanceId")),
+        Some(_) => output("ParameterName"),
         None => connection.simulator.is_none() && output("ParticipantViewerRoleArn"),
     };
     match (supported(problem_id, &connection.features), console) {
@@ -548,18 +550,6 @@ impl RuntimeEngine for CloudFormationEngine {
         let Some(found) = stack.updated(begun).await? else {
             return Ok(());
         };
-        // The description was awaited; the seal is a new operator request.
-        self.routes.guard(&connection, job)()?;
-        if let Some(battle) = Self::battle(&connection, job)?
-            && let Err(error) = battle.seal(job).await
-        {
-            // Deletion still releases the guest, which is the stronger cleanup.
-            let message = format!(
-                "Simulator Battle seal for job {} failed: {error}",
-                job.job_id
-            );
-            stack.client.platform().log(&message);
-        }
         let Some(stack_id) = found.id.filter(|id| !id.is_empty()) else {
             fail!(
                 "Stack {} has no ID; refusing deletion.",
@@ -679,13 +669,48 @@ impl RuntimeEngine for CloudFormationEngine {
 
     fn requires_guest_readiness(&self, job: &Job) -> Result<bool> {
         let (connection, _) = self.routes.of_job(job)?;
-        Ok(Self::battle(&connection, job)?.is_some())
+        Ok(Self::guests(&connection, job)?.is_some())
     }
 
     fn uptime_probe(&self, job: &Job) -> Result<Option<Rc<dyn Probe>>> {
         let (connection, _) = self.routes.of_job(job)?;
         let guard = self.routes.guard(&connection, job);
-        Ok(Self::battle(&connection, job)?.and_then(|battle| battle.probe(job, guard)))
+        let platform = &connection.sts.api.platform;
+        Ok(Self::guests(&connection, job)?
+            .and_then(|guests| GuestProbe::of(job, &guests, platform, guard)))
+    }
+
+    fn terminal_supported(&self, job: &Job) -> Result<bool> {
+        let (connection, _) = self.routes.of_job(job)?;
+        Ok(job.status == JobStatus::Complete && Self::guests(&connection, job)?.is_some())
+    }
+
+    async fn open_terminal(
+        &self,
+        job: &Job,
+        handlers: Rc<dyn TerminalHandlers>,
+        assert_current: AssertCurrent,
+    ) -> Result<Rc<dyn TerminalProcess>> {
+        let (connection, team) = self.routes.of_job(job)?;
+        let Some(guests) = Self::guests(&connection, job)? else {
+            fail!("This environment has no terminal.");
+        };
+        let guard = self.routes.guard(&connection, job);
+        let access = Access {
+            simulator: connection.simulator.as_ref(),
+            kind: AwsAccessKind::Cli,
+            job,
+            team: &team,
+            external_id: &connection.external_id,
+            sts: &connection.sts,
+            console: None,
+            until: i64::MAX,
+            assert_current: Rc::new(move || {
+                assert_current()?;
+                guard()
+            }),
+        };
+        access.terminal(&guests, handlers).await
     }
 
     async fn current_output(&self, job: &Job, key: &str) -> Result<Option<String>> {

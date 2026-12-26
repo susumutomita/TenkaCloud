@@ -5,6 +5,7 @@ mod support;
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use support::simulator::{
@@ -81,6 +82,31 @@ fn each_team_gets_its_own_stack_which_is_removed_again() {
                 .iter()
                 .all(|call| call.field("StackName").starts_with("arn:aws:"))
         );
+        Ok(())
+    });
+}
+
+#[test]
+fn no_team_waits_for_the_stack_of_another() {
+    run(async {
+        let stage = Stage::plain().await?;
+        stage.account().await?;
+        let (event, _) = stage.create(&["hello-world"], &TEAMS).await?;
+        // Neither creation is answered before both have begun.
+        let both = Rc::new(tokio::sync::Barrier::new(2));
+        *stage.simulator.hook.borrow_mut() = Some(Rc::new(move |call| {
+            let creates = call.operation == "CreateStack";
+            let both = Rc::clone(&both);
+            Box::pin(async move {
+                if creates {
+                    both.wait().await;
+                }
+                None
+            })
+        }));
+        let deployed = tokio::time::timeout(Duration::from_secs(30), stage.deploy(&event));
+        deployed.await.expect("one waits for the other")?;
+        assert_eq!(stage.job_states(&event), ["COMPLETE", "COMPLETE"]);
         Ok(())
     });
 }

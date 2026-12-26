@@ -12,7 +12,7 @@ use crate::domain::HostingDomain;
 use crate::engine::{AssertCurrent, TerminalHandlers, TerminalProcess};
 use crate::error::{Fault, Result, refuse, refuse_as};
 use crate::js::{decode_uri_component, safe_integer, sha256_hex};
-use crate::model::{DefinitionKind, Job, Runtime};
+use crate::model::Job;
 use crate::platform::random_token;
 use crate::ports::{empty_object, valid_problem_id};
 use crate::{bail, fail};
@@ -330,14 +330,13 @@ impl HostingDomain {
             || job.event_id != grant.event_id
             || job.problem_id != grant.problem_id
             || generation(&job) != grant.generation
-            || job.kind()? != DefinitionKind::Compose
         {
             bail!(409, "not_running" => "Terminal environment changed.");
         }
         let event = self.store.event(&job.event_id)?;
-        let pinned = event.problem(&job.problem_id).is_some_and(|problem| {
-            problem.definition == job.definition && problem.runtime() == Runtime::Docker
-        });
+        let pinned = event
+            .problem(&job.problem_id)
+            .is_some_and(|problem| problem.definition == job.definition);
         if !pinned || !self.engine.terminal_supported(&job)? {
             return Err(refuse_as(
                 404,

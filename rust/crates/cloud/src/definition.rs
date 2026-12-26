@@ -11,8 +11,8 @@ use crate::exercise::Exercise;
 pub struct Features {
     /// Signing services its native SDK sessions accept.
     pub services: Vec<String>,
-    /// It reported a configured Battle VM runtime.
-    pub battle: bool,
+    /// It runs virtual machines, in the process of this host.
+    pub guests: bool,
     /// This host relays the pages that stacks on it serve.
     pub pages: bool,
     /// It is AWS.
@@ -72,8 +72,8 @@ impl Reviewed {
         if features.amazon {
             return None;
         }
-        if self.battle && !features.battle {
-            let reason = "it needs a virtual machine, which the Simulator only has with a guest bundle (--battle-bundle)";
+        if self.battle && !features.guests {
+            let reason = "it needs a virtual machine, which the Simulator only has after tenkacloud simulator prepare";
             return Some(reason.into());
         }
         if self.page.is_some() && !features.pages {

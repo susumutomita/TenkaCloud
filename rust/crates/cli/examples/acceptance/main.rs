@@ -5,9 +5,8 @@
 //!
 //! The Battle is always played.
 //!
-//! - `--simulator <executable>` adds Hello World, an application and two problems with functions on
-//!   that Simulator, and `--managed-simulator` on the release that the executable downloads.
-//!   `--built-in-simulator` adds the same, without the application, on the one inside the executable.
+//! - `--simulator` adds Hello World, an application and two problems with functions on the AWS
+//!   Simulator inside the executable, and Hello World to a shared service.
 //! - `--docker` adds an exercise on this machine's Docker.
 //! - `--workerd <executable> --sqld <executable>` holds it on the Workers that the executable
 //!   writes, instead of on the executable's own host. `--sqld <executable>` alone holds it on
@@ -49,20 +48,11 @@ fn io(error: impl std::fmt::Display) -> Fault {
     Fault::internal(error.to_string())
 }
 
-enum Simulator {
-    Off,
-    /// The one inside the executable, which starts no applications yet.
-    BuiltIn,
-    /// The release that the executable downloads.
-    Managed,
-    Binary(PathBuf),
-}
-
 /// What to run, and where its state goes.
 struct Setup {
     binary: PathBuf,
     home: tempfile::TempDir,
-    simulator: Simulator,
+    simulator: bool,
     docker: bool,
     servers: Option<Servers>,
     deployed: Option<Deployed>,
@@ -74,8 +64,7 @@ impl Setup {
         let Some(binary) = arguments.next() else {
             fail!("Name the tenkacloud executable to test.")
         };
-        let mut simulator = Simulator::Off;
-        let mut docker = false;
+        let (mut simulator, mut docker) = (false, false);
         let (mut workerd, mut sqld, mut load) = (None, None, None);
         let (mut service, mut account) = (None, None);
         while let Some(argument) = arguments.next() {
@@ -106,9 +95,7 @@ impl Setup {
                 None => fail!("{argument} needs an executable."),
             };
             match argument.as_str() {
-                "--simulator" => simulator = Simulator::Binary(executable()?),
-                "--managed-simulator" => simulator = Simulator::Managed,
-                "--built-in-simulator" => simulator = Simulator::BuiltIn,
+                "--simulator" => simulator = true,
                 "--docker" => docker = true,
                 "--workerd" => workerd = Some(executable()?),
                 "--sqld" => sqld = Some(executable()?),
@@ -120,12 +107,10 @@ impl Setup {
             (None, None) => None,
             (Some(_), None) => fail!("--workerd needs --sqld."),
         };
-        if servers.is_some()
-            && (docker || matches!(simulator, Simulator::Managed | Simulator::BuiltIn))
-        {
-            fail!("A shared service runs no Docker exercises, and downloads no Simulator.");
+        if servers.is_some() && docker {
+            fail!("A shared service runs no Docker exercises.");
         }
-        let local = servers.is_some() || docker || !matches!(simulator, Simulator::Off);
+        let local = servers.is_some() || docker || simulator;
         let deployed = match service {
             Some(_) if local => fail!("A deployed service brings everything that it needs."),
             Some((admin, participant)) => Some(Deployed {
@@ -147,15 +132,6 @@ impl Setup {
             deployed,
             load,
         })
-    }
-
-    fn simulated(&self) -> bool {
-        !matches!(self.simulator, Simulator::Off)
-    }
-
-    /// Whether an application can start a Simulator for itself.
-    fn applications(&self) -> bool {
-        matches!(self.simulator, Simulator::Managed | Simulator::Binary(_))
     }
 
     /// Nothing of the caller's environment but how to find programs and leave the network.

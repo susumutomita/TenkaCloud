@@ -10,7 +10,8 @@ use crate::resources::{Declared, Kind, Planned, Resource};
 use crate::store::Documents;
 
 /// Policies of AWS that a role may name. What they allow is not simulated, so they add nothing.
-const MANAGED_POLICIES: [&str; 2] = [
+const MANAGED_POLICIES: [&str; 3] = [
+    "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore",
     "arn:aws:iam::aws:policy/SignInLocalDevelopmentAccess",
     "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
 ];
@@ -184,6 +185,7 @@ impl Kind for Roles {
         &self,
         call: &Call<'_>,
         resource: &Resource,
+        _: &[Resource],
         documents: &mut Documents<'_>,
     ) -> Answer<()> {
         let name = &resource.physical;
@@ -208,6 +210,95 @@ impl Kind for Roles {
         documents: &mut Documents<'_>,
     ) -> Answer<()> {
         documents.remove(&key(&resource.physical));
+        Ok(())
+    }
+}
+
+/// The name that a machine gives for its role.
+pub(crate) struct Profiles;
+
+fn profile_arn(name: &str) -> String {
+    format!("arn:aws:iam::{ACCOUNT}:instance-profile/{name}")
+}
+
+fn profile_key(name: &str) -> String {
+    format!("instance-profile/{}", name.to_ascii_lowercase())
+}
+
+/// The name of the role behind an instance profile.
+pub(crate) fn profile(documents: &Documents<'_>, name: &str) -> Answer<Option<String>> {
+    documents.get(&profile_key(name))
+}
+
+impl Kind for Profiles {
+    fn plan(&self, declared: &Declared<'_>) -> Answer<Planned> {
+        declared.only(&["InstanceProfileName", "Roles"])?;
+        let name = declared.text("InstanceProfileName")?;
+        let name = name.map_or_else(|| declared.name(128), str::to_owned);
+        let valid =
+            |character: char| character.is_ascii_alphanumeric() || "_+=,.@-".contains(character);
+        let roles = declared.list("Roles")?;
+        if !(1..=128).contains(&name.len())
+            || !name.chars().all(valid)
+            || !matches!(roles, [Value::String(_)])
+        {
+            refuse!(
+                400,
+                "ValidationError",
+                "An instance profile has a name of up to 128 characters and one role."
+            );
+        }
+        Ok(Planned::new(&name).attribute("Arn", profile_arn(&name)))
+    }
+
+    fn actions(&self, _: &str, resource: &Resource, deleting: bool) -> Vec<(String, String)> {
+        let actions = if deleting {
+            [
+                "iam:RemoveRoleFromInstanceProfile",
+                "iam:DeleteInstanceProfile",
+            ]
+        } else {
+            ["iam:CreateInstanceProfile", "iam:AddRoleToInstanceProfile"]
+        };
+        let arn = profile_arn(&resource.physical);
+        actions
+            .map(|action| (action.to_owned(), arn.clone()))
+            .into()
+    }
+
+    fn create(
+        &self,
+        call: &Call<'_>,
+        resource: &Resource,
+        _: &[Resource],
+        documents: &mut Documents<'_>,
+    ) -> Answer<()> {
+        let name = &resource.physical;
+        if profile(documents, name)?.is_some() {
+            refuse!(
+                400,
+                "AlreadyExistsException",
+                "The instance profile {name} already exists."
+            );
+        }
+        let named = resource.properties.get("Roles");
+        let named = named
+            .and_then(|roles| roles[0].as_str())
+            .unwrap_or_default();
+        let Some(role) = role(documents, named)? else {
+            refuse!(400, "NoSuchEntity", "There is no role {named}.");
+        };
+        call.caller.check("iam:PassRole", &role_arn(&role.name))?;
+        documents.put(profile_key(name), &role.name)
+    }
+
+    fn delete(
+        &self,
+        _: &Call<'_>,
+        resource: &Resource,
+        documents: &mut Documents<'_>,
+    ) -> Answer<()> {
+        documents.remove(&profile_key(&resource.physical));
         Ok(())
     }
 }

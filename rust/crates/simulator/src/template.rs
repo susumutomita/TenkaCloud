@@ -12,6 +12,8 @@ use crate::refusal::{Answer, refuse};
 
 /// How long a text may get, as in a template that is sent along with its request.
 const MAX_TEXT: usize = 51_200;
+/// The type of a parameter that stands for what a parameter of Systems Manager says.
+const IMAGE_ID: &str = "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>";
 
 macro_rules! invalid {
     ($($message:tt)+) => { refuse!(400, "ValidationError", $($message)+) };
@@ -221,10 +223,12 @@ pub(crate) fn references(value: &Value, found: &mut BTreeSet<String>) -> Answer<
     Ok(())
 }
 
-/// The parameters with their values, checked against what the template asks of them.
+/// The parameters with their values, checked against what the template asks of them. `image` finds
+/// the machine image that a public parameter of Systems Manager names.
 pub(crate) fn parameters(
     definitions: &Map<String, Value>,
     mut given: BTreeMap<String, String>,
+    image: impl Fn(&str) -> Answer<String>,
 ) -> Answer<BTreeMap<String, String>> {
     let mut values = BTreeMap::new();
     for (name, definition) in definitions {
@@ -248,11 +252,10 @@ pub(crate) fn parameters(
                 invalid!("The parameter {name} has an unknown member {field}.");
             }
         }
-        let number = match member("Type").and_then(Value::as_str) {
-            Some("String") => false,
-            Some("Number") => true,
-            _ => invalid!("This Simulator supports only the types String and Number: {name}."),
-        };
+        let kind = member("Type").and_then(Value::as_str).unwrap_or_default();
+        if !["String", "Number", IMAGE_ID].contains(&kind) {
+            invalid!("This Simulator does not support the type {kind} of the parameter {name}.");
+        }
         let fallback = member("Default").and_then(Value::as_str);
         let Some(value) = given.remove(name).or_else(|| fallback.map(str::to_owned)) else {
             invalid!("The parameter {name} has no value.");
@@ -267,7 +270,7 @@ pub(crate) fn parameters(
             }
         };
         #[expect(clippy::cast_precision_loss, reason = "a request is far shorter")]
-        let (measured, least, most) = if number {
+        let (measured, least, most) = if kind == "Number" {
             let Some(measured) = value.parse::<f64>().ok().filter(|value| value.is_finite()) else {
                 invalid!("The parameter {name} is not a number.");
             };
@@ -293,6 +296,10 @@ pub(crate) fn parameters(
             // Not the value itself: it may be a secret.
             invalid!("The value of the parameter {name} is not one that the template allows.");
         }
+        let value = match kind {
+            IMAGE_ID => image(&value)?,
+            _ => value,
+        };
         values.insert(name.clone(), value);
     }
     match given.keys().next() {
@@ -434,6 +441,7 @@ Kind: { Type: String, Default: a, AllowedValues: [a, b], NoEcho: true }
             parameters(
                 template.as_object().unwrap(),
                 given.iter().map(owned).collect(),
+                |name| Ok(format!("ami-of-{name}")),
             )
         };
         let found = values(&[("Name", "abc"), ("Size", "5.5")]).unwrap();

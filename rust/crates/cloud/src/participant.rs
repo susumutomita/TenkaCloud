@@ -5,7 +5,8 @@ use std::rc::Rc;
 use serde_json::{Value, json};
 use tenkacloud_core::bail;
 use tenkacloud_core::engine::{
-    AWS_SESSION_SECONDS, AssertCurrent, AwsAccessKind, ParticipantAwsAccess,
+    AWS_SESSION_SECONDS, AssertCurrent, AwsAccessKind, ParticipantAwsAccess, TerminalHandlers,
+    TerminalProcess,
 };
 use tenkacloud_core::error::{AssumeRoleStage, Fault, Result, refuse_as};
 use tenkacloud_core::js::iso;
@@ -14,7 +15,8 @@ use tenkacloud_core::model::{Job, Team};
 use crate::aws::{
     AssumeRole, CloudFormation, CredentialsProvider, OperatorSts, SimulatorApi, session_name,
 };
-use crate::console::{ConsoleIssuer, ConsoleTarget};
+use crate::console::ConsoleIssuer;
+use crate::guests::Guests;
 use crate::sigv4::Credentials;
 use crate::validate;
 use tenkacloud_https::message::{Request, within};
@@ -296,6 +298,41 @@ impl Access<'_> {
         Ok(login.into())
     }
 
+    /// The participant's session on a Simulator.
+    async fn viewer(&self, target: &AccessTarget) -> Result<Credentials> {
+        // Recheck the competitor connection so removing its bootstrap role still revokes issuance.
+        let deployer = Session {
+            role: &target.deploy_role,
+            external_id: self.external_id,
+            stage: AssumeRoleStage::Competitor,
+            policy: None,
+        };
+        self.assume(target, deployer).await?;
+        // The problem template trusts the operator account, not the competitor deploy role.
+        let viewer = Session {
+            role: &target.viewer_role,
+            external_id: &self.job.job_id,
+            stage: AssumeRoleStage::ParticipantViewer,
+            policy: None,
+        };
+        self.assume(target, viewer).await
+    }
+
+    /// A shell in the team's own machine, with the rights of the participant's own session.
+    pub(crate) async fn terminal(
+        &self,
+        guests: &Rc<dyn Guests>,
+        handlers: Rc<dyn TerminalHandlers>,
+    ) -> Result<Rc<dyn TerminalProcess>> {
+        let target = access_target(self.job, self.team)?;
+        let viewer = self.viewer(&target).await?;
+        let instance = target.instance.unwrap_or_default();
+        let shell = guests.terminal(&viewer, &target.region, &instance, handlers);
+        let shell = shell.await?;
+        (self.assert_current)().inspect_err(|_| shell.kill())?;
+        Ok(shell)
+    }
+
     pub(crate) async fn issue(&self) -> Result<ParticipantAwsAccess> {
         if self.simulator.is_some() && self.kind == AwsAccessKind::Console && self.console.is_none()
         {
@@ -306,22 +343,7 @@ impl Access<'_> {
         let Some(simulator) = self.simulator else {
             return self.issue_amazon(&target).await;
         };
-        // Recheck the competitor connection so removing its bootstrap role still revokes issuance.
-        let deployer = Session {
-            role: &target.deploy_role,
-            external_id: self.external_id,
-            stage: AssumeRoleStage::Competitor,
-            policy: None,
-        };
-        self.assume(&target, deployer).await?;
-        // The problem template trusts the operator account, not the competitor deploy role.
-        let viewer = Session {
-            role: &target.viewer_role,
-            external_id: &self.job.job_id,
-            stage: AssumeRoleStage::ParticipantViewer,
-            policy: None,
-        };
-        let viewer = self.assume(&target, viewer).await?;
+        let viewer = self.viewer(&target).await?;
         if self.kind == AwsAccessKind::Cli {
             return Ok(ParticipantAwsAccess::Cli {
                 credentials: json!({
@@ -337,20 +359,11 @@ impl Access<'_> {
             });
         }
         let parameter = target.parameter.filter(|name| !name.is_empty());
-        let console = self.console.and_then(|console| {
-            let instance = target
-                .instance
-                .filter(|id| !id.is_empty() && console.instance);
-            let named = parameter
-                .map(ConsoleTarget::Parameter)
-                .or_else(|| instance.map(ConsoleTarget::Instance));
-            Some((console, named?))
-        });
-        let Some((console, named)) = console else {
+        let Some((console, parameter)) = self.console.zip(parameter) else {
             bail!(409, "not_ready" => "This environment has no Simulator Console target.");
         };
         let login_url = console
-            .issue(&viewer, &named, &target.region, &self.assert_current)
+            .issue(&viewer, &parameter, &target.region, &self.assert_current)
             .await?;
         (self.assert_current)()?;
         Ok(ParticipantAwsAccess::Console { login_url })

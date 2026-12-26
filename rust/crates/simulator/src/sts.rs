@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use tenkacloud_core::js::{hex, iso, same_digest};
 use tenkacloud_https::message::Response;
+use tenkacloud_https::sigv4::Credentials;
 
 use crate::access::{ACCOUNT, Call, Caller};
 use crate::iam::{self, Role};
@@ -40,6 +41,27 @@ impl Sessions {
         match self.0.get(key) {
             Some(session) => session.caller(key, documents, now),
             None => refuse!(403, "ExpiredToken", "The session has ended."),
+        }
+    }
+    /// Whoever has these credentials.
+    pub fn holder(
+        &self,
+        credentials: &Credentials,
+        documents: &Documents<'_>,
+        now: i64,
+    ) -> Answer<Caller> {
+        let key = &credentials.access_key_id;
+        let session = self.find(
+            key,
+            credentials.session_token.as_deref().unwrap_or_default(),
+        );
+        match session.filter(|one| same_digest(&one.secret, &credentials.secret_access_key)) {
+            Some(session) => session.caller(key, documents, now),
+            None => refuse!(
+                403,
+                "InvalidClientTokenId",
+                "The credentials are not valid."
+            ),
         }
     }
 }

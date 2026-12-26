@@ -506,6 +506,7 @@ impl Service {
             platform: Rc::clone(&parts.platform),
             transport: Rc::clone(&parts.transport),
             relays_pages: false,
+            guests: None,
         };
         if let Some(settings) = &self.amazon {
             // An account that trusts one organization refuses every other one of the service.

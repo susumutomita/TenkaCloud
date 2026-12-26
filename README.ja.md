@@ -82,7 +82,7 @@ make local
 
 Claude Code があれば、clone したリポジトリで `claude` を起動し、`/tenkacloud-setup` と入力します。Claude Code が環境とポートを確かめ、開催の目的を聞いて `make install` を実行します。最後に、自分の端末で実行する `make local` のコマンドを組み立てます。
 
-最初の `make local` はホストをコンパイルするので、数分かかります。その後 `make tenkacloud` を実行すると、画面と問題を含む同じホストを、1 つの実行ファイル `rust/target/release/tenkacloud` として作ります。Linux でのビルドには `musl-gcc` も要ります（Debian と Ubuntu では `sudo apt install musl-tools`）。できたファイルは、ディストリビューションを選ばずに起動します。OS と CPU が同じ別の PC へコピーして `./tenkacloud` を実行すれば、大会を開けます。その PC に Git・Bun・Node・Rust は要りません。Docker は Docker 問題を使うときだけ必要です。データは `~/.local/share/tenkacloud`（macOS では `~/Library/Application Support/TenkaCloud`）に保存します。ここでの `make down`・`make local-reset`・`make local-clear` に当たる操作は、`tenkacloud down`・`tenkacloud reset`・`tenkacloud clear` です。すべての指定は `tenkacloud help` で確認できます。
+最初の `make local` はホストをコンパイルするので、数分かかります。その後 `make tenkacloud` を実行すると、画面と問題を含む同じホストを、1 つの実行ファイル `rust/target/release/tenkacloud` として作ります。Linux でのビルドには `musl-gcc` も要ります（Debian と Ubuntu では `sudo apt install musl-tools`）。macOS では LLVM が要ります（`brew install llvm`）。できたファイルは、ディストリビューションを選ばずに起動します。OS と CPU が同じ別の PC へコピーして `./tenkacloud` を実行すれば、大会を開けます。その PC に Git・Bun・Node・Rust は要りません。Docker は Docker 問題を使うときだけ必要です。データは `~/.local/share/tenkacloud`（macOS では `~/Library/Application Support/TenkaCloud`）に保存します。ここでの `make down`・`make local-reset`・`make local-clear` に当たる操作は、`tenkacloud down`・`tenkacloud reset`・`tenkacloud clear` です。すべての指定は `tenkacloud help` で確認できます。
 
 1. 表示された開催者 URL を開き、対話ターミナルで `make local` を起動するたびに一度だけ表示される新しい**主催者キー**でログインする。ユーザー名やパスワードは不要である。
 2. 大会・チーム・問題を選び、問題環境を準備して大会を開始する。

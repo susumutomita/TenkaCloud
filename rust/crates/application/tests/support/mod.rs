@@ -189,7 +189,7 @@ impl Fixture {
         let hosting = Hosting {
             data_directory: self.data.clone(),
             paths: vec![self.application.clone()],
-            simulator: Some(self.simulator.clone()),
+            simulator: Some(vec![self.simulator.clone().into()]),
             timing: Timing {
                 poll_ms: 50,
                 settle_ms: 600,

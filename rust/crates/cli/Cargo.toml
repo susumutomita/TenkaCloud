@@ -25,6 +25,7 @@ getrandom.workspace = true
 http-body-util.workspace = true
 hyper = { workspace = true, features = ["client", "http1", "server"] }
 hyper-util = { workspace = true, features = ["tokio"] }
+rcgen.workspace = true
 regex.workspace = true
 rustix.workspace = true
 serde.workspace = true
@@ -36,6 +37,7 @@ tenkacloud-cloud.workspace = true
 tenkacloud-core.workspace = true
 tenkacloud-docker.workspace = true
 tenkacloud-files.workspace = true
+tenkacloud-guest.workspace = true
 tenkacloud-https.workspace = true
 tenkacloud-network.workspace = true
 tenkacloud-oidc.workspace = true
@@ -45,6 +47,7 @@ tenkacloud-simulator.workspace = true
 tenkacloud-sqlite.workspace = true
 tenkacloud-worker.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "signal", "sync", "time"] }
+tokio-rustls.workspace = true
 tokio-tungstenite.workspace = true
 ureq.workspace = true
 url.workspace = true

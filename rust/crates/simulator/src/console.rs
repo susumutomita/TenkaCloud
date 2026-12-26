@@ -96,6 +96,7 @@ impl Console {
                     region: &pass.region,
                     now: visit.now,
                     platform: visit.platform,
+                    machines: None,
                 };
                 match (method, visit.path) {
                     (_, "console") => Ok(page(visit, Some(&call), &home(visit, &pass))),

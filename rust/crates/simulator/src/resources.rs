@@ -9,7 +9,7 @@ use tenkacloud_core::js::sha256_hex;
 use crate::access::Call;
 use crate::refusal::{Answer, refuse};
 use crate::store::Documents;
-use crate::{gateway, iam, lambda, ssm};
+use crate::{ec2, gateway, iam, lambda, ssm};
 
 /// A resource of a template, with every function in it resolved.
 pub(crate) struct Declared<'a> {
@@ -18,9 +18,16 @@ pub(crate) struct Declared<'a> {
     pub stack_id: &'a str,
     pub logical: &'a str,
     pub properties: &'a Map<String, Value>,
+    /// What the stack creates before it.
+    pub earlier: &'a [Resource],
 }
 
 impl<'a> Declared<'a> {
+    /// An ID as EC2 gives it, which nothing else has.
+    pub fn id(&self, prefix: &str) -> String {
+        let unique = sha256_hex(format!("{}\0{}", self.stack_id, self.logical));
+        format!("{prefix}-{}", &unique[..17])
+    }
     /// The name of a resource whose template does not give it one.
     pub fn name(&self, longest: usize) -> String {
         let unique = sha256_hex(format!("{}\0{}", self.stack_id, self.logical));
@@ -103,10 +110,12 @@ pub(crate) trait Kind {
     fn plan(&self, declared: &Declared<'_>) -> Answer<Planned>;
     /// The permissions that creating or deleting it takes: an action and what it is done to.
     fn actions(&self, region: &str, resource: &Resource, deleting: bool) -> Vec<(String, String)>;
+    /// `earlier` is what the stack created before it.
     fn create(
         &self,
         call: &Call<'_>,
         resource: &Resource,
+        earlier: &[Resource],
         documents: &mut Documents<'_>,
     ) -> Answer<()>;
     /// Succeeds when the resource is already gone.
@@ -120,10 +129,13 @@ pub(crate) trait Kind {
 
 pub(crate) fn kind(name: &str) -> Answer<&'static dyn Kind> {
     Ok(match name {
+        ec2::INSTANCE => &ec2::Instances,
+        name if let Some(part) = ec2::part(name) => part,
         "AWS::ApiGateway::Deployment" => &gateway::Deployments,
         "AWS::ApiGateway::Method" => &gateway::ApiMethods,
         "AWS::ApiGateway::RestApi" => &gateway::Apis,
         "AWS::ApiGateway::Stage" => &gateway::Stages,
+        "AWS::IAM::InstanceProfile" => &iam::Profiles,
         "AWS::IAM::Role" => &iam::Roles,
         "AWS::Lambda::Function" => &lambda::Functions,
         "AWS::Lambda::Permission" => &lambda::Permissions,

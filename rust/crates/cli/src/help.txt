@@ -20,6 +20,8 @@ Usage: tenkacloud [start] [options]
        tenkacloud pack destroy <problem directory>... [--team <name>] [--region <region>] [--wait]  Delete it again
        tenkacloud simulator [--data <directory>] [--port 4566]  Start the AWS Simulator of this executable alone, for the
                                                 AWS CLI and SDKs of this machine
+       tenkacloud simulator prepare  Make the disk that virtual machines begin with, once. Exercises with
+                                                such a machine need it, and QEMU (qemu-system-x86_64)
        tenkacloud terraform <command>           Experimental: digest, prepare, plan, apply and status of an exercise that
                                                 the organizer sets up with Terraform, apart from any event
        tenkacloud vpn-seal --config <root-owned-json>  Close the VPN ingress; the boot service runs it before WireGuard starts
@@ -38,17 +40,15 @@ Options of start:
   --submission-catalog <file>  Organizer-owned fixed-edition answer / self-report catalog
   --application <directory>  Run an application of this machine with its own start command and use it as a problem (repeatable, same-machine hosting only). The directory is the application itself, which gets a draft problem, or a problem directory with an application.json
 
-AWS exercises on a local Simulator (same-machine hosting starts a verified release automatically):
-  --no-simulator          Start only Docker/browser exercises, without downloading or starting Simulator
-  --built-in-simulator    Use the Simulator inside this executable, without downloading or starting another one. It has IAM, STS, CloudFormation, SSM, Lambda and API Gateway; problems that need others stay hidden
-  --update-simulator      Strict update: stop if the newest compatible stable release cannot be checked or verified. Without it, startup still checks every start and falls back to the locked release only when GitHub is unreachable, times out, or answers 403, 429 or 5xx
-  --simulator-binary <executable>  Override the locked native release
-  --battle-bundle <directory>  Guest bundle for the Simulator Battle VM runtime (TenkaCloudSimulator test/battle/image/build_bundle.py). Default: <data>/battle-bundle when it exists
+AWS exercises on the Simulator inside this executable (same-machine hosting offers them automatically):
+  --no-simulator          Offer only Docker/browser exercises
+  --machine-disk <file>   What the virtual machines of exercises begin with. Default: <data>/machine-disk.qcow2 when it exists
+  --simulator-binary <executable>  With --application: the Simulator that applications start for themselves instead of this executable's
   --simulator-endpoint http://127.0.0.1:PORT --simulator-token-file <private-file> --simulator-region ap-northeast-1
-                          Explicit local AWS simulator, never real AWS
+                          Another AWS Simulator on this machine, never real AWS. Its virtual machines cannot be reached
   --simulator-token <token>  Alternative to --simulator-token-file; process arguments and shell history may expose it
   --simulator-bootstrap   Create/reuse this installation's limited local deployment role for the reviewed Simulator problems
-  --simulator-connections <private-json>  Explicit external authority bindings; no process startup or shutdown
+  --simulator-connections <private-json>  Several such Simulators, each for the environments that it owns
 
 Docker exercises:
   --max-active-per-team 3  Per-team local environment limit

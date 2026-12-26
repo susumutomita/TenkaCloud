@@ -466,7 +466,11 @@ impl RuntimeEngine for CompetitionEngine {
     }
 
     fn terminal_supported(&self, job: &Job) -> Result<bool> {
-        Ok(Self::compose(&job.definition)? && self.docker().terminal_supported(job)?)
+        match job.kind()? {
+            DefinitionKind::Compose => self.docker().terminal_supported(job),
+            DefinitionKind::Cloudformation => self.aws()?.terminal_supported(job),
+            _ => Ok(false),
+        }
     }
     async fn open_terminal(
         &self,
@@ -474,7 +478,7 @@ impl RuntimeEngine for CompetitionEngine {
         handlers: Rc<dyn TerminalHandlers>,
         assert_current: AssertCurrent,
     ) -> Result<Rc<dyn TerminalProcess>> {
-        self.docker()
+        self.exercises(job)?
             .open_terminal(job, handlers, assert_current)
             .await
     }
