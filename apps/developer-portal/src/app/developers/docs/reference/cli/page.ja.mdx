@@ -59,6 +59,7 @@ tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region ap-nor
 `AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN` から読みます。AWS CLI のプロファイルを使う場合は、
 `aws configure export-credentials --format env` の出力を設定してください。大会と同じ値を渡すので、
 テンプレートは `NamePrefix`、`TenkaCloudAccountId`、`ExternalId` を宣言する必要があります。
+大会で渡す `NamePrefix` は 41 文字までです。リソースの名前を続けるときは、AWS の上限に収めてください。
 同じ名前でも、試し配置で作ったものではないスタックには触れません。
 終了コードは、1 つでも配置や削除に失敗すると `1`、始められないと `2` です。
 

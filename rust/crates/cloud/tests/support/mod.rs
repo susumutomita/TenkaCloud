@@ -200,6 +200,8 @@ pub struct Internet {
     pub probed: RefCell<Vec<String>>,
     /// The host has reason to ask it.
     pub open: Cell<bool>,
+    /// It reaches only hosts with a name, as the shared service does.
+    pub by_name_only: Cell<bool>,
 }
 
 impl Internet {
@@ -228,6 +230,9 @@ impl Probe for Internet {
             body: options.read_body.then_some(body),
             ..ProbeResult::default()
         }
+    }
+    fn reaches_addresses(&self) -> bool {
+        !self.by_name_only.get()
     }
 }
 

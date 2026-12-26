@@ -1,6 +1,7 @@
 // @vitest-environment node
+import { gunzipSync } from "node:zlib";
 import type { Plugin, PluginOption } from "vite";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import cloud from "../vite.config";
 import host from "../vite.host.config";
 
@@ -48,4 +49,26 @@ it("keeps local search imports and their oversized WASM out of cloud/demo builds
         plugin && typeof plugin === "object" && "name" in plugin && plugin.name === boundary.name,
     ),
   ).toBe(false);
+});
+
+it("packs every WASM file of the local host build and leaves the other files alone", () => {
+  const packed = host.plugins?.find(
+    (plugin: PluginOption) =>
+      plugin && typeof plugin === "object" && "name" in plugin && plugin.name === "packed-programs",
+  ) as Plugin;
+  if (typeof packed.generateBundle !== "function") throw new Error("Expected a build hook");
+  const program = new Uint8Array(100_000);
+  const bundle = {
+    "assets/run.wasm": { type: "asset", source: program },
+    "assets/style.css": { type: "asset", source: "a{}" },
+    "assets/host.js": { type: "chunk", code: "" },
+  };
+  const emitFile = vi.fn();
+  Reflect.apply(packed.generateBundle, { emitFile }, [{}, bundle, true]);
+  expect(Object.keys(bundle)).toEqual(["assets/style.css", "assets/host.js"]);
+  expect(emitFile).toHaveBeenCalledOnce();
+  const [file] = emitFile.mock.calls[0];
+  expect(file).toMatchObject({ type: "asset", fileName: "assets/run.wasm.gz" });
+  expect(file.source.length).toBeLessThan(program.length);
+  expect(new Uint8Array(gunzipSync(file.source))).toEqual(program);
 });
