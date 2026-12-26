@@ -53,6 +53,44 @@ impl Call {
     }
 }
 
+/// What AWS says about the first parameter, or name of a resource, that is longer than it may be.
+fn too_long(template: &str, given: &BTreeMap<String, String>) -> Option<String> {
+    let mut parameter = "";
+    for line in template.lines() {
+        let Some((key, value)) = line.trim().split_once(':') else {
+            continue;
+        };
+        let value = value.trim();
+        if line.starts_with("  ") && !line.starts_with("   ") {
+            parameter = key;
+        }
+        let (name, most) = match key {
+            "MaxLength" => (
+                given.get(parameter).cloned(),
+                value.parse().expect("length"),
+            ),
+            "BucketName" => (named(value, given), 63),
+            "FunctionName" | "RoleName" => (named(value, given), 64),
+            "InstanceProfileName" | "ManagedPolicyName" => (named(value, given), 128),
+            _ => continue,
+        };
+        if let Some(name) = name.filter(|name| name.len() > most) {
+            return Some(format!("{key}: {name} has more than {most} characters"));
+        }
+    }
+    None
+}
+
+/// The name that a template composes with `!Sub`.
+fn named(value: &str, given: &BTreeMap<String, String>) -> Option<String> {
+    let mut name = value.strip_prefix("!Sub ")?.trim_matches('"').to_owned();
+    for (key, value) in given {
+        name = name.replace(&format!("${{{key}}}"), value);
+    }
+    let name = name.replace("${AWS::AccountId}", COMPETITOR);
+    Some(name.replace("${AWS::Region}", REGION))
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Stack {
     pub id: String,
@@ -480,6 +518,9 @@ impl Simulator {
         let mut given = parameters(call).into_keys();
         if let Some(unknown) = given.find(|key| !declared.contains(key)) {
             let message = format!("Parameters: [{unknown}] do not exist in the template");
+            return Ok(failure(400, "ValidationError", &message));
+        }
+        if let Some(message) = too_long(call.field("TemplateBody"), &parameters(call)) {
             return Ok(failure(400, "ValidationError", &message));
         }
         let tag = |index: usize| {

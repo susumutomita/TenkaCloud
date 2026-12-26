@@ -8,6 +8,7 @@ mod lifecycle;
 mod publications;
 
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::fs;
 use std::future::Future;
 use std::sync::atomic::{AtomicU16, Ordering};
@@ -57,6 +58,8 @@ struct Machine {
     /// What other programs on the host occupy.
     routes: RefCell<Vec<String>>,
     stopped: Cell<bool>,
+    /// The projects with containers, which the guard refuses to take for stopped ones.
+    up: RefCell<HashSet<String>>,
     now: Cell<i64>,
     log: RefCell<Vec<String>>,
 }
@@ -171,7 +174,15 @@ impl Containers for Host {
             ComposeAction::Stop => "compose-stop",
             ComposeAction::Restart => "compose-restart",
         };
-        self.0.step(action, &unit.compose_project_name).await
+        let project = &unit.compose_project_name;
+        if matches!(action, "compose-up" | "compose-restart") {
+            self.0.up.borrow_mut().insert(project.clone());
+        }
+        self.0.step(action, project).await?;
+        if matches!(action, "compose-down" | "compose-stop") {
+            self.0.up.borrow_mut().remove(project);
+        }
+        Ok(())
     }
     async fn is_running(&self, _: &ComposeUnit) -> Result<bool> {
         Ok(!self.0.stopped.get())
@@ -227,10 +238,16 @@ impl Guard for Host {
         self.0.step("quarantine", &plan.project).await
     }
     async fn reset_stopped(&self, plan: &NetworkPlan) -> Result<()> {
-        self.0.step("reset", &plan.project).await
+        self.0.step("reset", &plan.project).await?;
+        if self.0.up.borrow().contains(&plan.project) {
+            fail!("Owned workloads must be stopped before a guard recovery.");
+        }
+        Ok(())
     }
     async fn stop_owned(&self, plan: &NetworkPlan) -> Result<()> {
-        self.0.step("stop-owned", &plan.project).await
+        self.0.step("stop-owned", &plan.project).await?;
+        self.0.up.borrow_mut().remove(&plan.project);
+        Ok(())
     }
     async fn publish(&self, plan: &NetworkPlan, previous: &NetworkPlan) -> Result<()> {
         assert_eq!(plan.generation, previous.generation);
@@ -513,6 +530,8 @@ impl Fixture {
             started.unit.published_service_ids = Some(ids.collect());
         }
         fs::write(&started.unit.compose_path, planned.compose_text).unwrap();
+        let project = started.unit.compose_project_name.clone();
+        self.machine.up.borrow_mut().insert(project);
         job.unit = Some(started.unit.text().unwrap());
         self.ledger.put(job.clone());
         self.engine()

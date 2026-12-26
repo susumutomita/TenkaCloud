@@ -150,10 +150,14 @@ impl Reply {
     }
 }
 
+/// Makes the probe of one organization. No two share one: an attendance may be ended without a
+/// word, and the turns it then keeps for ever must not be those of the others.
+pub type Probes = Box<dyn Fn() -> Rc<dyn Probe>>;
+
 pub struct Service {
     pub(crate) machine: Machine,
     plugins: Rc<dyn PluginLoader>,
-    probe: Rc<dyn Probe>,
+    probes: Probes,
     deployment: Deployment,
     catalog: Catalog,
     pub(crate) site: Site,
@@ -169,7 +173,7 @@ impl Service {
     pub fn new(
         machine: Machine,
         plugins: Rc<dyn PluginLoader>,
-        probe: Rc<dyn Probe>,
+        probes: Probes,
         deployment: Deployment,
         catalog: Catalog,
     ) -> Result<Self> {
@@ -200,7 +204,7 @@ impl Service {
             identities: Client::new(Rc::clone(&machine.transport), Rc::clone(&machine.platform)),
             machine,
             plugins,
-            probe,
+            probes,
             deployment,
             catalog,
             limiter: InvalidCredentials::default(),
@@ -540,7 +544,7 @@ impl Service {
         })?;
         Ok(Runtimes {
             engine: Rc::new(engine),
-            public_probe: Rc::clone(&self.probe),
+            public_probe: (self.probes)(),
             account_connection: hosting.map(|hosting| hosting.account_connection()),
         })
     }

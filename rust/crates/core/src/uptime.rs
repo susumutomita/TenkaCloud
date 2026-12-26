@@ -219,13 +219,17 @@ impl HostingDomain {
         }
         let url = match value {
             None => None,
-            Some(value) => match value
-                .as_str()
-                .filter(|url| public_endpoint_url(url).is_some())
-            {
-                Some(url) => Some(url),
-                None => bail!(400, "invalid_url" => "A public HTTP(S) URL is required."),
-            },
+            Some(value) => {
+                let value = value.as_str().unwrap_or("");
+                let Some(public) = public_endpoint_url(value) else {
+                    bail!(400, "invalid_url" => "A public HTTP(S) URL is required.");
+                };
+                // Scoring would find it down, whatever answers there.
+                if public.domain().is_none() && !self.public_probe.reaches_addresses() {
+                    bail!(422, "host_name_required" => "This service reaches an endpoint by its host name, not by an IP address.");
+                }
+                Some(value)
+            }
         };
         let event = self.store.event(&team.event_id)?;
         if gate(&event, self.now()) != Gate::Ok {
