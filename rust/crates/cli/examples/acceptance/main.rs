@@ -10,11 +10,12 @@
 //!   `--built-in-simulator` adds the same, without the application, on the one inside the executable.
 //! - `--docker` adds an exercise on this machine's Docker.
 //! - `--workerd <executable> --sqld <executable>` holds it on the Workers that the executable
-//!   writes, instead of on the executable's own host.
+//!   writes, instead of on the executable's own host. `--sqld <executable>` alone holds it on
+//!   the executable as the shared service.
 //! - `--service <console> <portal>` holds it on a service that somebody deployed, at these two
 //!   addresses, instead of on the executable. `--aws-account <ID>` adds Hello World there.
-//! - `--load <seconds>` only lets 100 people play at once, on Workers first in one organization and
-//!   then in two, and counts what that uses (Linux).
+//! - `--load <seconds>` only lets 100 people play at once, on a shared service first in one
+//!   organization and then in two, and counts what that uses (Linux).
 
 mod deployed;
 mod event;
@@ -25,8 +26,8 @@ mod parity;
 mod platform;
 #[path = "../../../oidc/tests/support/mod.rs"]
 mod provider;
+mod shared;
 mod terminal;
-mod workers;
 
 use std::ffi::OsStr;
 use std::fs::Permissions;
@@ -40,7 +41,7 @@ use tenkacloud_core::fail;
 use tokio::task::LocalSet;
 
 use crate::deployed::Deployed;
-use crate::workers::Servers;
+use crate::shared::Servers;
 
 const PATIENCE: Duration = Duration::from_secs(300);
 
@@ -115,14 +116,14 @@ impl Setup {
             }
         }
         let servers = match (workerd, sqld) {
-            (Some(workerd), Some(sqld)) => Some(Servers { workerd, sqld }),
+            (workerd, Some(sqld)) => Some(Servers { workerd, sqld }),
             (None, None) => None,
-            _ => fail!("--workerd and --sqld belong together."),
+            (Some(_), None) => fail!("--workerd needs --sqld."),
         };
         if servers.is_some()
             && (docker || matches!(simulator, Simulator::Managed | Simulator::BuiltIn))
         {
-            fail!("Workers run no Docker exercises, and download no Simulator.");
+            fail!("A shared service runs no Docker exercises, and downloads no Simulator.");
         }
         let local = servers.is_some() || docker || !matches!(simulator, Simulator::Off);
         let deployed = match service {
@@ -208,7 +209,7 @@ async fn accept(setup: &Setup) -> Result<()> {
         return deployed.compete(setup.load).await;
     }
     if let Some(servers) = &setup.servers {
-        return workers::compete(setup, servers).await;
+        return shared::compete(setup, servers).await;
     }
     let done = local::compete(setup).await;
     if done.is_err() {

@@ -6,7 +6,8 @@
 配置する競技者 AWS アカウントで、事前に 1 回実行する CloudFormation テンプレートです。
 公開済みの運営画面がこの場所の URL を案内するため、ファイルの場所は変えません。
 
-運営側に必要な AWS ユーザーは、`tenkacloud cloud aws-operator` が出力する別のテンプレートで作ります。
+運営側に必要な AWS ユーザーやロールは、`tenkacloud cloud aws-operator` が出力する別のテンプレートで作ります。
+[クラウドごとのアクセス設計](../../docs/architecture/cloud-access.md)に、誰が何にアクセスできるかをまとめています。
 
 競技者アカウントの初期設定は、これまでの 2 つの方法を使います。
 

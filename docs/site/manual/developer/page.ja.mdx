@@ -46,5 +46,5 @@ host は開催者・参加者アプリを配信し、競技状態を SQLite に�
 大会を通しで確かめる手順は [Rust workspace の説明](https://github.com/susumutomita/TenkaCloud/blob/main/rust/README.md#acceptance)にあります。
 ブラウザ検証と任意の実 AWS・IdP 検証は、ローカルテストと分けて報告します。
 
-`make down` は大会と Docker のデータを保持します。クラウド開催は、`tenkacloud cloud deploy` で Cloudflare Workers に配置する[共有サービス](/docs/operate/deploy-paths/#shared-service)です。データは Turso などの libSQL データベース 1 つに保存します。競技者のアカウントに環境を作る AWS 問題と、Cryptography Battle を開催できます。Docker / Compose 問題はローカル開催専用です。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでのリハーサルは行っていません。共有サービスの変更は、`make tenkacloud-workers-acceptance` で、Cloudflare のローカル実行環境に対して確認します。
+`make down` は大会と Docker のデータを保持します。クラウド開催は、`tenkacloud cloud deploy` で Cloudflare Workers に配置する[共有サービス](/docs/operate/deploy-paths/#shared-service)です。データは Turso などの libSQL データベース 1 つに保存します。競技者のアカウントに環境を作る AWS 問題と、Cryptography Battle を開催できます。Docker / Compose 問題はローカル開催専用です。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでのリハーサルは行っていません。共有サービスの変更は、`make tenkacloud-workers-acceptance` で、Cloudflare のローカル実行環境に対して確認します。ほかのクラウドで動かすプロセスは、`make tenkacloud-service-acceptance` で確認します。
 

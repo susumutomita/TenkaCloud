@@ -2,7 +2,8 @@
 
 The competition host is one executable. It carries the organizer and participant
 interfaces and a problem catalog, and hosts on this machine with SQLite or, through
-`tenkacloud cloud`, on Cloudflare Workers with a libSQL database such as Turso.
+`tenkacloud cloud`, on Cloudflare Workers or as a process in any other cloud, with a libSQL database
+such as Turso.
 The same rules decide in both.
 
 ```bash
@@ -105,10 +106,11 @@ containers on this machine. If the downloaded Simulator has no `--aws-sdk-dir`, 
 application needs, it says so and leaves the application out. `--built-in-simulator` plays the same
 on the Simulator inside the executable, except for the application, which starts a Simulator itself.
 `make tenkacloud-workers-acceptance` holds the event on the Workers instead, in Cloudflare's
-local runtime (Linux x64). Neither of them uses AWS, Cloudflare or Turso accounts.
+local runtime (Linux x64), and `make tenkacloud-service-acceptance` on `tenkacloud cloud serve`, as a
+container platform runs it. None of them uses AWS, Cloudflare or Turso accounts.
 
-With `ARGS="--load 1800"`, either of them holds an event for 100 people at once instead, for 30
-minutes. On the Workers, two more sizes follow. It fails if a request fails, a submission is lost
+With `ARGS="--load 1800"`, any of them holds an event for 100 people at once instead, for 30
+minutes. On the shared service, two more sizes follow. It fails if a request fails, a submission is lost
 or the answers take too long.
 [What was measured](../docs/architecture/rust-migration-ledger.md#負荷と費用の記録) is recorded.
 

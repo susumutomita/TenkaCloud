@@ -2,7 +2,8 @@
 //!
 //! Every request to a Simulator goes to one numeric loopback origin, and every one to AWS to the
 //! service's own regional address. All carry explicit credentials; nothing here reads
-//! an AWS profile, environment credential, metadata service or proxy setting.
+//! an AWS profile, environment credential or proxy setting. Only [`PlatformRole`] asks a metadata
+//! service, for a shared service whose operator chose a role instead of a lasting key.
 
 mod aws;
 mod battle;
@@ -21,7 +22,7 @@ mod reader;
 mod settings;
 mod validate;
 
-pub use aws::{CloudFormation, NewStack, SimulatorApi};
+pub use aws::{CloudFormation, CredentialsProvider, NewStack, SimulatorApi};
 pub use clouds::{CloudsEngine, CloudsParts, Operator};
 pub use connection::{CloudHosting, ConnectParts};
 pub use definition::Features;

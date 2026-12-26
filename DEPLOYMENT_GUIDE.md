@@ -1,7 +1,8 @@
 # TenkaCloud deployment guide
 
-Use `make local` to host on your computer, or `tenkacloud cloud deploy` to host on Cloudflare
-Workers for one or many organizations.
+Use `make local` to host on your computer. To host for one or many organizations, run the shared
+service on Cloudflare Workers with `tenkacloud cloud deploy`, or on AWS, Google Cloud, Azure or a
+machine of your own with `tenkacloud cloud serve`.
 The [README quickstart](./README.md#quickstart) covers installation and a first event.
 
 ## Local hosting
@@ -23,14 +24,22 @@ action removes its problem environments.
 
 ## Cloud hosting
 
-The host executable carries the shared service: the same rules, interfaces and HTTP contracts
-on Cloudflare Workers, with the data of every organization in one libSQL database such as
-Turso. AWS exercises and the Cryptography Battle run there. Docker/Compose exercises need local
-hosting.
+The host executable carries the shared service: the same rules, interfaces and HTTP contracts,
+with the data of every organization in one libSQL database such as Turso. AWS exercises and the
+Cryptography Battle run there. Docker/Compose exercises need local hosting.
 
-This is a **preview**. It has been exercised in Cloudflare's local runtime with a local
-database, not with a real Cloudflare account, a hosted database or real AWS accounts. Rehearse
-one event from its creation to its removal before you invite participants.
+| Where it runs | How | Section |
+| --- | --- | --- |
+| Cloudflare Workers | `cloud deploy` puts it there | [Deploy to Workers](#deploy-to-workers-and-add-an-organization) |
+| AWS, Google Cloud, Azure | A template that you apply with the platform's own tool | [Run it in another cloud](#run-it-in-another-cloud) |
+| Sakura Cloud, or any Linux machine | `cloud serve` behind a proxy that ends TLS | [Run it on a machine](#run-it-on-a-machine) |
+
+Who may reach what in each of them is described in the [access
+design](./docs/architecture/cloud-access.md) (Japanese). Read it before you choose.
+
+This is a **preview**. It has been exercised with a local database, in Cloudflare's local runtime
+and in a local container, not with a real cloud account, a hosted database or real AWS accounts.
+Rehearse one event from its creation to its removal before you invite participants.
 
 ### Before the first deployment
 
@@ -47,12 +56,12 @@ store them in the repository.
 
 | Variable | Value |
 | --- | --- |
-| `CLOUDFLARE_ACCOUNT_ID` | The account to deploy to |
-| `CLOUDFLARE_API_TOKEN` | A token that may edit Workers scripts of this account |
+| `CLOUDFLARE_ACCOUNT_ID` | The account to deploy to. Only for Workers |
+| `CLOUDFLARE_API_TOKEN` | A token that may edit Workers scripts of this account. Only for Workers |
 | `TURSO_DATABASE_URL` | A new, empty database with one primary and no read replica |
 | `TURSO_AUTH_TOKEN` | A token that may write to this database |
 
-### Deploy and add an organization
+### Deploy to Workers and add an organization
 
 ```bash
 rust/target/release/tenkacloud cloud deploy --name my-service
@@ -81,15 +90,90 @@ earlier deployment again.
 manual](./docs/site/operate/deploy-paths/page.mdx)
 explains practice seats, other clouds, and how to back up, restore and move an organization.
 
+### Run it in another cloud
+
+`tenkacloud cloud template` prints a template for the platform's own tool. TenkaCloud never sees
+your credentials for that platform. The template creates the network entrance, the identity of the
+service with the least permissions, the log and the containers. The options of the table above are
+its parameters.
+
+1. Create the key of the service. The command says in which file it is. **Back this file up.**
+
+   ```bash
+   rust/target/release/tenkacloud cloud key --name my-service
+   ```
+
+2. Build the container image from the executable alone. It holds no secret.
+
+   ```bash
+   mkdir image && cp rust/target/release/tenkacloud image/
+   ```
+
+   ```bash
+   rust/target/release/tenkacloud cloud template --for image > image/Dockerfile
+   ```
+
+   ```bash
+   docker build --platform linux/amd64 --tag "$REGISTRY/tenkacloud:1" image
+   ```
+
+   ```bash
+   docker push "$REGISTRY/tenkacloud:1"
+   ```
+
+3. Put the content of the key file and the token of the database into the platform's store of
+   secrets, as the table below says.
+4. Print the template, read it and apply it.
+5. Add an organization with `tenkacloud cloud create`, as on Workers.
+
+| | AWS | Google Cloud | Azure |
+| --- | --- | --- | --- |
+| Template | `--for aws`, CloudFormation | `--for google`, Terraform | `--for azure`, Bicep |
+| Runs on | ECS with Fargate and a load balancer | Cloud Run | Container Apps |
+| Registry | ECR | Artifact Registry | Container Registry |
+| Secrets | Two of Secrets Manager; pass their ARNs | Two of Secret Manager; pass their names | `service-key` and `database-token` in a Key Vault with role-based access |
+| Addresses | Your own two names and a certificate of ACM | `run.app`, shown as outputs | `azurecontainerapps.io`, shown as outputs |
+| Limit organizers to some addresses | `OrganizersFrom` | Not in the template | `organizersFrom` |
+| Apply | `aws cloudformation deploy --capabilities CAPABILITY_NAMED_IAM` | `terraform apply` | `az deployment group create` |
+
+To replace the service with a newer one, push the image under a new tag and apply the template with
+it. Two versions run next to each other for a moment, which is safe: they share the database.
+
+For exercises in AWS:
+
+- **On AWS** set `CompetitorAccounts` to `yes`. The service uses the role of its task, and there is no
+  access key.
+- **On Google Cloud** apply the template once without `aws_account`. Deploy the template of `cloud
+  aws-operator` into your AWS account, with its parameter `GoogleServiceAccountId` set to the output
+  `service_account_id`. Then apply the first template again with `aws_account`. There is no access
+  key here either.
+- **On Azure** deploy the template of `cloud aws-operator`, create an access key of its user, put
+  it into the Key Vault as `aws-secret-access-key`, and set `awsAccount` and `awsAccessKeyId`.
+
+### Run it on a machine
+
+`tenkacloud cloud template --for machine` prints a systemd unit for a server of Sakura Cloud, EC2 or
+any other Linux machine. Its comments say which file holds the settings, and how a proxy such as
+Caddy ends TLS in front of it. `tenkacloud help` lists the options of `cloud serve`; each of them can
+also be a variable, such as `TENKACLOUD_ADMIN_ORIGIN` for `--admin-origin`.
+
+The image of the section above also runs on other container platforms that end TLS and pass the
+original `Host` header. Run one container for organizers with `TENKACLOUD_ROLE=admin` and one for
+participants with `TENKACLOUD_ROLE=participant`; each listens at the port that `PORT` names. Keep one
+of the organizers' running all the time, because it goes on with deployments, scoring and
+schedules. If the platform tells the addresses only after it has created the containers, as AppRun
+of Sakura Cloud does, start with any two `https` addresses and set the real ones afterwards.
+
 ### AWS exercises
 
-The service acts through one AWS user of yours, which may do nothing but assume the roles of
+On AWS and Google Cloud the service enters AWS as a role, see [above](#run-it-in-another-cloud).
+Everywhere else it acts through one AWS user of yours, which may do nothing but assume the roles of
 the competitors' accounts:
 
 1. Deploy the CloudFormation template that `tenkacloud cloud aws-operator` prints into an AWS
    account of yours. Create an access key for its user `TenkaCloud-Operator`.
 2. Set `TENKACLOUD_AWS_ACCESS_KEY_ID` and `TENKACLOUD_AWS_SECRET_ACCESS_KEY`, and run
-   `cloud deploy` with `--aws-account` and `--aws-region`.
+   `cloud deploy` or `cloud serve` with `--aws-account` and `--aws-region`.
 3. Organizers register each competitor account. Its owner deploys the
    [competitor bootstrap](./infrastructure/templates/README.md) with the displayed operator
    account, role name and ExternalId. Verify the account before you select it for a team.
@@ -114,7 +198,8 @@ after it is gone.
 rust/target/release/tenkacloud cloud remove --name my-service --yes
 ```
 
-This takes the Workers out of the account. The database and the key file stay until you delete
+This takes the Workers out of the account. In another cloud, delete what the template created with
+the same tool. The database and the key file stay until you delete
 them. The bootstrap roles in the competitors' accounts belong to their owners, who delete them.
 Retained data and resources can continue to incur charges.
 

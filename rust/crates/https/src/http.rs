@@ -24,6 +24,8 @@ use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsConnector;
+use ureq::config::ConfigBuilder;
+use ureq::typestate::AgentScope;
 use url::Host;
 
 use crate::message::{Chunks, Request, Response, Transport, host_header, timed_out};
@@ -176,6 +178,19 @@ impl Transport for DirectTransport {
 /// HTTPS through the user's proxy. Redirects are returned, never followed.
 pub struct ProxiedTransport;
 
+/// The same over connections that stay open, for a service that asks the same servers all the time.
+pub struct KeptTransport(ureq::Agent);
+
+impl KeptTransport {
+    pub fn new() -> Result<Self> {
+        let config = agent()?.max_idle_connections_per_host(KEPT);
+        Ok(Self(config.max_idle_connections(4 * KEPT).build().into()))
+    }
+}
+
+/// How many connections to one server wait for the next request.
+const KEPT: usize = 16;
+
 /// Bounds a download whose reader has gone away; the reader has its own, shorter limit.
 const ABANDONED: Duration = Duration::from_secs(180);
 const CHUNK: usize = 64 * 1024;
@@ -187,21 +202,29 @@ struct Head {
     body: mpsc::Receiver<Result<Bytes>>,
 }
 
-fn download(request: &Request, head: oneshot::Sender<Result<Head>>) {
+fn agent() -> Result<ConfigBuilder<AgentScope>> {
+    let config = crate::config()?
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_global(Some(ABANDONED))
+        .user_agent("tenkacloud-host");
+    Ok(config)
+}
+
+fn download(
+    agent: impl FnOnce() -> Result<ureq::Agent>,
+    request: &Request,
+    head: oneshot::Sender<Result<Head>>,
+) {
     let failed = |error: &ureq::Error| Fault::internal(format!("Unable to connect: {error}"));
     let respond = || {
-        let config = crate::config()?
-            .max_redirects(0)
-            .http_status_as_error(false)
-            .timeout_global(Some(ABANDONED))
-            .user_agent("tenkacloud-host");
+        let agent = agent()?;
         let mut outgoing = ureq::http::Request::builder()
             .method(request.method)
             .uri(request.url.as_str());
         for (name, value) in &request.headers {
             outgoing = outgoing.header(name, value);
         }
-        let agent = config.build().new_agent();
         let answer = if request.body.is_empty() {
             outgoing.body(()).map(|request| agent.run(request))
         } else {
@@ -250,19 +273,37 @@ fn download(request: &Request, head: oneshot::Sender<Result<Head>>) {
     }
 }
 
+async fn downloaded(
+    agent: impl FnOnce() -> Result<ureq::Agent> + Send + 'static,
+    request: Request,
+) -> Result<Response> {
+    let (head, answered) = oneshot::channel();
+    // A thread of its own: the process may exit while a stalled server still holds it.
+    std::thread::spawn(move || download(agent, &request, head));
+    let Ok(head) = answered.await else {
+        fail!("The download stopped unexpectedly.")
+    };
+    let head = head?;
+    let answer = Response::live(head.status, Received(head.body));
+    let headers = head.headers.iter();
+    Ok(headers.fold(answer, |answer, (name, value)| answer.header(name, value)))
+}
+
 #[async_trait(?Send)]
 impl Transport for ProxiedTransport {
     async fn send(&self, request: Request) -> Result<Response> {
-        let (head, answered) = oneshot::channel();
-        // A thread of its own: the process may exit while a stalled server still holds it.
-        std::thread::spawn(move || download(&request, head));
-        let Ok(head) = answered.await else {
-            fail!("The download stopped unexpectedly.")
-        };
-        let head = head?;
-        let answer = Response::live(head.status, Received(head.body));
-        let headers = head.headers.iter();
-        Ok(headers.fold(answer, |answer, (name, value)| answer.header(name, value)))
+        downloaded(|| Ok(agent()?.build().into()), request).await
+    }
+    fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
+        Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))
+    }
+}
+
+#[async_trait(?Send)]
+impl Transport for KeptTransport {
+    async fn send(&self, request: Request) -> Result<Response> {
+        let agent = self.0.clone();
+        downloaded(move || Ok(agent), request).await
     }
     fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
         Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))

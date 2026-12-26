@@ -501,7 +501,7 @@ pub fn assert_listener_ports(
 }
 
 /// Opt-in only: no AWS environment variable enables simulation.
-fn simulator_connection(arguments: &Arguments) -> Result<Option<SimulatorSettings>> {
+pub(crate) fn simulator_connection(arguments: &Arguments) -> Result<Option<SimulatorSettings>> {
     let endpoint = arguments.value("simulator-endpoint");
     let file = arguments.value("simulator-token-file");
     let direct = arguments.value("simulator-token");

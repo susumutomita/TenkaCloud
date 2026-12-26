@@ -10,9 +10,9 @@ This documents the draft integration candidate. Local event/team operation is im
 
 `make local` builds the Rust host, a single executable that serves two browser applications and persists to SQLite, and starts it. `make down` stops owned local runtimes and preserves event data. `make tenkacloud` builds the same host together with its problems for machines without a checkout. See [getting started](/docs/getting-started/) for bootstrap, event creation and participant login.
 
-<h2 id="shared-service">Shared service: many organizations on Cloudflare Workers</h2>
+<h2 id="shared-service">Shared service: many organizations in a cloud</h2>
 
-The host executable that `make tenkacloud` builds can also put the competition on Cloudflare Workers, for any number of organizations, with their data in one libSQL database such as Turso. The rules, the interfaces and the HTTP contracts are those of the local host. Hello World, the other supported AWS exercises and the Cryptography Battle run there; Docker exercises do not. It has been exercised in Cloudflare's local runtime with a local database; a deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed.
+The host executable that `make tenkacloud` builds can also put the competition on Cloudflare Workers, for any number of organizations, with their data in one libSQL database such as Turso. The rules, the interfaces and the HTTP contracts are those of the local host. Hello World, the other supported AWS exercises and the Cryptography Battle run there; Docker exercises do not. It also [runs on AWS, Google Cloud, Azure or a machine of your own](#shared-service-platforms) instead of Workers. It has been exercised in Cloudflare's local runtime with a local database; a deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed.
 
 Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the account to deploy to, and `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the database.
 
@@ -22,6 +22,21 @@ tenkacloud cloud create --organization alpha
 ```
 
 Use a new, empty database with a single primary and no read replica: a replica may answer with rows that another request has already changed. The first deployment creates the service's key in the `cloud` directory of this user's TenkaCloud data. **Back this file up.** It seals the keys of the teams and derives the ExternalIds that competitors' AWS accounts trust, and nothing else can replace it. `tenkacloud cloud deploy` with the same name replaces the code and keeps the data; finish running events first when the new executable carries other Battles.
+
+<h3 id="shared-service-platforms">Run it on AWS, Google Cloud, Azure or your own machine</h3>
+
+The same executable also runs as a process of the shared service, with `tenkacloud cloud serve`. The rules, the interfaces and the data are those of the Workers. `tenkacloud cloud template` prints a template that you apply with the platform's own tool, so TenkaCloud never gets your administrator's credentials.
+
+| Where it runs | Template | Tool that applies it |
+| --- | --- | --- |
+| AWS (ECS with Fargate) | `cloud template --for aws` | CloudFormation |
+| Google Cloud (Cloud Run) | `cloud template --for google` | Terraform |
+| Azure (Container Apps) | `cloud template --for azure` | Bicep |
+| A server of Sakura Cloud or any other | `cloud template --for machine` | systemd, and a proxy that ends TLS |
+
+The container image of the first three is built from the Dockerfile that `cloud template --for image` prints and the executable alone. `tenkacloud cloud key --name my-service` creates the service's key, whose content goes into the platform's store of secrets. The steps are in the [deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#run-it-in-another-cloud), and who may reach what is in the [access design](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/cloud-access.md) (Japanese).
+
+An event has been held in a local container with a local database, and each template has passed its platform's own checker. None of them has been applied to a real cloud yet.
 
 <h3 id="shared-service-practice">Let anybody practice without an invitation</h3>
 

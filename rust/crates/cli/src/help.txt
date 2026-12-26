@@ -4,7 +4,7 @@ Usage: tenkacloud [start] [options]
        tenkacloud down   [--data <directory>]   Stop the host and its environments; keep their data
        tenkacloud reset  [--data <directory>]   Issue a new organizer key in this terminal; revoke organizer sessions
        tenkacloud clear  [--data <directory>] [--plan] [--yes]  Delete all events, their history and their environments after confirmation; --plan only lists them
-       tenkacloud cloud <command>               Host for many organizations on Cloudflare Workers, see below
+       tenkacloud cloud <command>               Host for many organizations in a cloud, see below
        tenkacloud mcp [--env-file <private-file>]  Participant tools for an MCP client over standard input and output, for the team
                                                 that TENKACLOUD_PARTICIPANT_API_URL and TENKACLOUD_TEAM_KEY name
        tenkacloud pack init <new directory> [--runtime <provider/engine>]  Create a problem pack to begin with
@@ -67,9 +67,10 @@ Other machines:
                           Native console-only appliance behind an operator-managed TLS proxy
   --web-port 5176 --web-services web  Loopback Web broker and declared HTTP service IDs
 
-Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database:
-  deploy --name <service>         Create or update the service in the account that CLOUDFLARE_ACCOUNT_ID and
-                                  CLOUDFLARE_API_TOKEN name. --admin-domain <host> --participant-domain <host>
+Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database. The service runs on Cloudflare
+Workers (deploy), or as this executable in a container or on a machine of AWS, Google Cloud, Azure or any other (serve):
+  deploy --name <service>         Create or update the service on Workers, in the account that CLOUDFLARE_ACCOUNT_ID
+                                  and CLOUDFLARE_API_TOKEN name. --admin-domain <host> --participant-domain <host>
                                   give it domains of the account instead of workers.dev.
                                   --aws-account <id> --aws-region <region> also offer exercises in AWS accounts of
                                   the competitors, who trust that account. TENKACLOUD_AWS_ACCESS_KEY_ID and
@@ -87,9 +88,24 @@ Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's da
                                   --practice-seats <n> lets anybody who opens the participants' address play the crypto
                                   battle alone, without a key, <n> people at a time. --practice-minutes <m> is how long one
                                   of them lasts (30). A later deployment names them again; without them practice ends
+  serve --admin-origin <https address> --participant-origin <https address>
+                                  Run the service here, behind a proxy or load balancer that ends TLS and keeps the Host
+                                  header. It keeps nothing on this machine, so several can run at once.
+                                  --bind 127.0.0.1 --admin-port 5174 --participant-port 5175 are where it listens;
+                                  --role admin or --role participant serves one of both applications only.
+                                  --name <service> names the key that is kept on this machine; TENKACLOUD_SERVICE_KEY
+                                  holds the key itself. --aws-role <arn> is the role that the service becomes on Google
+                                  Cloud, without any AWS key; on Amazon ECS it uses the role of its task.
+                                  The options of deploy apply too, except the domains. Every option can be a variable,
+                                  such as TENKACLOUD_ADMIN_ORIGIN for --admin-origin
+  key --name <service>            Create the key of a service on this machine, or find it, and say in which file it is
+  template --for <platform>       Print what an operator applies with the platform's own tool to have the service there:
+                                  aws (CloudFormation), google (Terraform), azure (Bicep), machine (systemd), or image
+                                  (the Dockerfile of the container that the first three run)
   aws-operator                    Print the CloudFormation template that creates this user, which may do nothing
                                   but assume the competitors' roles. With its parameter GoogleCloud=yes the user may also
-                                  vouch for one identity per organization, which Google Cloud then trusts
+                                  vouch for one identity per organization, which Google Cloud then trusts. With
+                                  GoogleServiceAccountId it creates a role for a service on Google Cloud instead
   remove --name <service> --yes   Take the service out of the account; its database stays
   build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
                                   --catalog and --other-clouds choose the problems, as for deploy

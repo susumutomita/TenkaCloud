@@ -9,7 +9,7 @@ use tenkacloud_core::fail;
 use tenkacloud_core::model::{SimulatorAuthority, authority_unavailable, checked_authority};
 use tenkacloud_core::platform::Platform;
 
-use crate::aws::{AssumeRole, CloudFormation, OperatorSts, SimulatorApi};
+use crate::aws::{AssumeRole, CloudFormation, Identity, OperatorSts, SimulatorApi};
 use crate::battle::SimulatorBattle;
 use crate::bootstrap::{
     SIMULATOR_ACCOUNT, SIMULATOR_COMMAND_ROLE, SIMULATOR_DEPLOY_ROLE, Trust, bootstrap_roles,
@@ -30,6 +30,8 @@ fn role_arn(role: &str) -> String {
 pub(crate) struct Connection {
     /// The Simulator that stands in for AWS.
     pub simulator: Option<SimulatorApi>,
+    /// How the Simulator recognizes its operator. AWS itself has none.
+    pub operator_token: String,
     pub authority: Option<SimulatorAuthority>,
     pub sts: OperatorSts,
     /// Read once, so a host whose Simulator refuses its token does not start.
@@ -61,12 +63,12 @@ impl Connection {
         let sts = OperatorSts {
             api: api.services(),
             region: settings.region.clone(),
-            operator: Credentials {
+            operator: Identity::Fixed(Credentials {
                 access_key_id: "TCSIMOPERATOR".to_owned(),
-                secret_access_key: token,
+                secret_access_key: token.clone(),
                 session_token: None,
                 expiration: None,
-            },
+            }),
         };
         let caller = sts.caller().await.map_err(|error| {
             Fault::internal(format!(
@@ -81,6 +83,7 @@ impl Connection {
         let command_role = battle.as_ref().map(|_| role_arn(SIMULATOR_COMMAND_ROLE));
         let connection = Rc::new(Self {
             simulator: Some(api),
+            operator_token: token,
             authority: checked_authority(settings.authority.as_ref())?,
             operator_account_id,
             console: capabilities.console.map(Rc::new),
@@ -112,6 +115,7 @@ impl Connection {
         let external_id = (parts.external_id)()?;
         Ok(Rc::new(Self {
             simulator: None,
+            operator_token: String::new(),
             authority: None,
             operator_account_id: settings.account_id().to_owned(),
             console: None,

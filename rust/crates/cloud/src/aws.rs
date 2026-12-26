@@ -21,6 +21,7 @@ const RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
 /// The Simulator answers a stack mutation when it has finished, within its own five-minute budget.
 const STACK_TIMEOUT_MS: u64 = 10 * 60_000;
 const STS_TIMEOUT_MS: u64 = 60_000;
+const STS_VERSION: &str = "2011-06-15";
 /// AWS itself answers a stack mutation when it has begun.
 const AMAZON_TIMEOUT_MS: u64 = 30_000;
 /// How often AWS is asked before a busy or lost answer counts as one.
@@ -387,12 +388,48 @@ impl Assumed {
     }
 }
 
+/// A role of the operator's account without any permission, which names the organization of whoever
+/// assumes it.
+const IDENTITY_ROLE: &str = "TenkaCloud-Identity";
+
+/// Credentials of `role_arn` for whom `token` names, which AWS learns from its issuer.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) async fn assume_with_token(
+    transport: &dyn Transport,
+    region: &str,
+    role_arn: &str,
+    token: &str,
+) -> Result<Credentials> {
+    let action = "AssumeRoleWithWebIdentity";
+    let mut form = form_urlencoded::Serializer::new(String::new());
+    form.append_pair("Action", action)
+        .append_pair("Version", STS_VERSION)
+        .append_pair("RoleArn", role_arn)
+        .append_pair("RoleSessionName", "tenkacloud")
+        .append_pair("DurationSeconds", "3600")
+        .append_pair("WebIdentityToken", token);
+    let address = Url::parse(&format!("https://sts.{region}.amazonaws.com/"))
+        .map_err(|_| Fault::internal("The AWS request address is invalid."))?;
+    let request = Request::post(address, form.finish())
+        .header("content-type", "application/x-www-form-urlencoded");
+    let (status, body) = within(transport, AMAZON_TIMEOUT_MS, async {
+        let response = transport.send(request).await?;
+        Ok((response.status, response.read(RESPONSE_LIMIT).await?))
+    })
+    .await?;
+    let body = String::from_utf8_lossy(&body);
+    if status != 200 {
+        return Err(xml_error(action, status, &body).into());
+    }
+    issued(action, &body)?.complete()
+}
+
 /// STS as the operator, whom competitor roles trust.
 #[derive(Clone)]
 pub struct OperatorSts {
     pub api: AwsApi,
     pub region: String,
-    pub operator: Credentials,
+    pub operator: Identity,
 }
 
 impl OperatorSts {
@@ -405,10 +442,10 @@ impl OperatorSts {
         let client = Client {
             service: "sts",
             region: &self.region,
-            credentials: &self.operator,
+            credentials: &self.operator.credentials(&*self.api.platform).await?,
         };
         self.api
-            .query(&client, "2011-06-15", action, fields, timeout)
+            .query(&client, STS_VERSION, action, fields, timeout)
             .await
     }
 
@@ -443,8 +480,28 @@ impl OperatorSts {
         issued(action, &body)
     }
 
+    /// The identity of `name` for which [`Self::vouch`] vouches.
+    pub fn vouched(&self, account_id: &str, name: &str) -> String {
+        let by = match self.operator {
+            Identity::Fixed(_) => "federated-user".to_owned(),
+            Identity::Session(_) => format!("assumed-role/{IDENTITY_ROLE}"),
+        };
+        format!("arn:aws:sts::{account_id}:{by}/{name}")
+    }
+
     /// Credentials that may do nothing at all, and only say that the operator vouches for `name`.
-    pub async fn vouch(&self, name: &str) -> AwsResult<Assumed> {
+    pub async fn vouch(&self, account_id: &str, name: &str) -> AwsResult<Assumed> {
+        if let Identity::Session(_) = self.operator {
+            // AWS lets only a user, not a role, name an identity by itself.
+            let role = AssumeRole {
+                role_arn: &format!("arn:aws:iam::{account_id}:role/{IDENTITY_ROLE}"),
+                session_name: name.to_owned(),
+                external_id: name,
+                duration_seconds: 900,
+                policy: None,
+            };
+            return self.assume(role, None).await;
+        }
         let action = "GetFederationToken";
         let fields = [
             ("Name".to_owned(), name.to_owned()),
@@ -552,12 +609,44 @@ pub type CredentialsProvider = Rc<dyn Fn() -> LocalBoxFuture<'static, Result<Cre
 /// Fails when the connection may no longer be used. Runs before every request.
 pub type Guard = Rc<dyn Fn() -> Result<()>>;
 
-enum Identity {
+/// Credentials that end, and what issues the next ones.
+pub struct Renewed {
+    provider: CredentialsProvider,
+    current: std::cell::RefCell<Option<Credentials>>,
+}
+
+/// As whom requests are signed.
+#[derive(Clone)]
+pub enum Identity {
     Fixed(Credentials),
-    Session {
-        provider: CredentialsProvider,
-        current: std::cell::RefCell<Option<Credentials>>,
-    },
+    Session(Rc<Renewed>),
+}
+
+impl Identity {
+    pub fn session(provider: CredentialsProvider) -> Self {
+        Self::Session(Rc::new(Renewed {
+            provider,
+            current: std::cell::RefCell::default(),
+        }))
+    }
+
+    pub async fn credentials(&self, platform: &dyn Platform) -> Result<Credentials> {
+        let Renewed { provider, current } = match self {
+            Self::Fixed(credentials) => return Ok(credentials.clone()),
+            Self::Session(renewed) => &**renewed,
+        };
+        let usable = current.borrow().clone().filter(|credentials| {
+            credentials
+                .expiration
+                .is_none_or(|at| at - platform.now() >= RENEW_BEFORE_MS)
+        });
+        if let Some(credentials) = usable {
+            return Ok(credentials);
+        }
+        let credentials = provider().await?;
+        *current.borrow_mut() = Some(credentials.clone());
+        Ok(credentials)
+    }
 }
 
 pub struct CloudFormation {
@@ -575,7 +664,7 @@ impl CloudFormation {
         Self {
             api: sts.api.clone(),
             region: sts.region.clone(),
-            identity: Identity::Fixed(sts.operator.clone()),
+            identity: sts.operator.clone(),
             guard: Rc::new(|| Ok(())),
         }
     }
@@ -597,10 +686,7 @@ impl CloudFormation {
         Self {
             api,
             region,
-            identity: Identity::Session {
-                provider,
-                current: std::cell::RefCell::default(),
-            },
+            identity: Identity::session(provider),
             guard,
         }
     }
@@ -610,21 +696,7 @@ impl CloudFormation {
     }
 
     pub async fn credentials(&self) -> Result<Credentials> {
-        let (provider, current) = match &self.identity {
-            Identity::Fixed(credentials) => return Ok(credentials.clone()),
-            Identity::Session { provider, current } => (provider, current),
-        };
-        let usable = current.borrow().clone().filter(|credentials| {
-            credentials
-                .expiration
-                .is_none_or(|at| at - self.api.platform.now() >= RENEW_BEFORE_MS)
-        });
-        if let Some(credentials) = usable {
-            return Ok(credentials);
-        }
-        let credentials = provider().await?;
-        *current.borrow_mut() = Some(credentials.clone());
-        Ok(credentials)
+        self.identity.credentials(self.platform()).await
     }
 
     async fn call(&self, action: &str, fields: &[(String, String)]) -> AwsResult<String> {

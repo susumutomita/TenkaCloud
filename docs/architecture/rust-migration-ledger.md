@@ -18,7 +18,7 @@
 | 環境 | 実装 | データの正本 | この変更での扱い |
 | --- | --- | --- | --- |
 | ローカル | 1 つの実行ファイル `tenkacloud`([`rust/`](../../rust/README.md)) | SQLite(スキーマは変更前と同じ) | TypeScript のホストを置き換える |
-| 共有サービス | 同じ処理を Cloudflare Workers で動かす | Turso などの libSQL。1 つの DB を組織 ID で分ける | 新しく追加する |
+| 共有サービス | 同じ処理を Cloudflare Workers で動かす。または `tenkacloud cloud serve` で、AWS、Google Cloud、Azure、自分のサーバーのプロセスとして動かす | Turso などの libSQL。1 つの DB を組織 ID で分ける | 新しく追加する |
 | 旧 AWS 開催 | `infrastructure/` の Lambda | DynamoDB または Turso | 削除する。配置済みの環境とデータには触れない |
 
 1 つの大会を書き込むホストは、常に 1 つです。ローカルでは、起動中のプロセスが
@@ -147,6 +147,7 @@
 | 1 つのプロセスによる所有と再起動 | `state_is_private_and_has_one_writer`、`a_restart_keeps_teams_credentials_scores_receipts_and_runtimes` | 維持 | 未 |
 | 履歴の消去 | `a_confirmed_clear_removes_history_and_environments_and_keeps_organizer_access` | 維持 | 未 |
 | CTFd との連携 | `ctfd_scores_its_own_events_through_a_trusted_connection_only` | 維持。ローカルだけ | 未 |
+| Cloudflare 以外での共有サービス(`cloud serve`、`cloud key`、`cloud template`) | `a_platform_without_arguments_sets_variables`、`every_template_sets_variables_that_the_service_reads`、`a_role_takes_the_place_of_the_operators_user`、`nothing_leaves_this_machine_without_encryption`、`make tenkacloud-service-acceptance` | 新規。[アクセス設計](cloud-access.md)。旧 AWS 開催の代わりに AWS でも動かせる。実際のクラウドは未検証 | 未 |
 | 組織単位のバックアップ、復元、移動、削除 | `a_restored_organization_is_what_was_exported_for_whoever_knew_the_deleted_one`、`an_organization_moves_to_another_database_and_is_never_served_in_both` | 新規 | 未 |
 | 操作の履歴 | `nothing_secret_or_personal_is_stored` | 同等の代替。最新の 10,000 件を残す | 未 |
 | 主催者用の Terraform コマンド(実験段階) | `only_an_approved_plan_is_applied_and_only_once`、`what_changed_after_the_review_is_not_run`、`a_failure_keeps_the_state_and_an_apply_is_never_repeated` | 維持。保存した状態は旧実装と相互に読める | 未 |
@@ -197,6 +198,9 @@
 ```bash
 make tenkacloud-workers-acceptance ARGS="--load 1800"
 ```
+
+`cloud serve` は、2026-12-26 に 60 秒だけ測りました。100 人の 1 組織で、一覧の p95 は 63 ms、提出の p95 は 480 ms でした。
+失敗した要求はなく、1 プロセスのメモリは最大 48 MB です。30 分の測定はしていません。以下は Workers の結果です。
 
 | 項目 | 条件 |
 | --- | --- |
@@ -416,7 +420,7 @@ WebAssembly にして実行ファイルに含めます。URL、呼び出す API�
 5. AWS の問題は、サービスごとに 1 つのリージョンへ展開する。
 6. 確定できたか分からない書き込みは、503 `outcome_unknown` を返す。成功とは表示しない。
 7. Battle の状態が大きすぎるときは、507 `state_over_budget` を返す。
-8. 認証の試行は、1 つのアドレスにつき 1 分 10 回まで。正しい鍵を持つ人は締め出さない。
+8. 認証の試行は、1 つのアドレスにつき 1 分 10 回まで。正しい鍵を持つ人は締め出さない。`cloud serve` はプロセスごとに数える。
 9. 組織を閉じると 503 `organization_closed` を返す。削除した組織の名前は、復元以外では使えない。
 10. チームの参加コードとエージェントの鍵は、暗号化して保存する。
 11. IdP を使う組織では、人が使う MCP クライアントはサインインできない。AI エージェントの鍵は使える。

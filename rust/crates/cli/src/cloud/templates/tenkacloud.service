@@ -1,0 +1,51 @@
+# A machine of your own as the shared service: a server of Sakura Cloud, EC2, or any other with
+# systemd. Put this file at /etc/systemd/system/tenkacloud.service.
+#
+# /etc/tenkacloud/service.env, readable for root only, holds:
+#
+#   TENKACLOUD_ADMIN_ORIGIN=https://admin.example.com
+#   TENKACLOUD_PARTICIPANT_ORIGIN=https://play.example.com
+#   TURSO_DATABASE_URL=libsql://...
+#   TURSO_AUTH_TOKEN=...
+#   TENKACLOUD_SERVICE_KEY=...   the content of the file that "tenkacloud cloud key" writes
+#
+# Browsers never reach the service itself, but a proxy on the same machine that ends TLS and keeps
+# the Host header. Nobody else reaches the ports. For Caddy, /etc/caddy/Caddyfile is:
+#
+#   admin.example.com {
+#     # Only organizers from these addresses. Leave both lines out to let anybody try.
+#     @others not remote_ip 203.0.113.0/24
+#     respond @others 404
+#     reverse_proxy 127.0.0.1:5174
+#   }
+#   play.example.com {
+#     reverse_proxy 127.0.0.1:5175
+#   }
+
+[Unit]
+Description=TenkaCloud shared service
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/tenkacloud cloud serve
+EnvironmentFile=/etc/tenkacloud/service.env
+Environment=TENKACLOUD_HOME=/var/lib/tenkacloud
+Restart=always
+RestartSec=5
+# It has a user of its own, sees nothing of the others and can change nothing but its directory.
+DynamicUser=yes
+StateDirectory=tenkacloud
+StateDirectoryMode=0700
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

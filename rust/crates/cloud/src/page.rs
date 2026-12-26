@@ -117,7 +117,7 @@ impl Stage {
             content_type: None,
             body: Vec::new(),
         };
-        let token = &connection.sts.operator.secret_access_key;
+        let token = &connection.operator_token;
         let page = self.ask(simulator, token, page, FIRST_TIMEOUT_MS).await?;
         if page.status != 200 {
             fail!(
@@ -149,7 +149,7 @@ impl SurfaceRelay for PageRelay {
         else {
             bail!(404, "Challenge route not exposed.")
         };
-        let token = &connection.sts.operator.secret_access_key;
+        let token = &connection.operator_token;
         stage.ask(simulator, token, request, TIMEOUT_MS).await
     }
 }

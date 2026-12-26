@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Sha256;
 use tenkacloud_cloud::{
-    AmazonSettings, CloudHosting, CloudsEngine, CloudsParts, ConnectParts, Operator,
-    SimulatorSettings, SimulatorToken, TeamOf,
+    AmazonSettings, CloudHosting, CloudsEngine, CloudsParts, ConnectParts, CredentialsProvider,
+    Operator, SimulatorSettings, SimulatorToken, TeamOf,
 };
 use tenkacloud_core::api::{ApiRequest, ApiResponse};
 use tenkacloud_core::auth::{claimed_tenant, valid_tenant};
@@ -77,6 +77,10 @@ pub struct Deployment {
     /// Whether anybody can play alone without an invitation, and how many at a time.
     #[serde(default)]
     pub practice: Option<Practice>,
+    /// Issues the credentials of the operator's AWS role, where the platform gives this process one
+    /// in place of a key.
+    #[serde(skip)]
+    pub operator_role: Option<CredentialsProvider>,
 }
 
 /// The application that Cloudflare Access protects. It decides who reaches this service, and
@@ -96,8 +100,23 @@ pub struct Access {
 pub struct Amazon {
     account_id: String,
     region: String,
-    access_key_id: String,
-    secret_access_key: String,
+    access_key_id: Option<String>,
+    secret_access_key: Option<String>,
+}
+
+impl Amazon {
+    fn settings(&self, role: Option<&CredentialsProvider>) -> Result<AmazonSettings> {
+        let Self {
+            account_id, region, ..
+        } = self;
+        match (&self.access_key_id, &self.secret_access_key, role) {
+            (Some(id), Some(secret), None) => AmazonSettings::new(account_id, region, id, secret),
+            (None, None, Some(role)) => {
+                AmazonSettings::with_role(account_id, region, Rc::clone(role))
+            }
+            _ => fail!("The operator's AWS account needs either a key or a role."),
+        }
+    }
 }
 
 /// A Simulator in place of AWS, for rehearsals on one machine.
@@ -110,7 +129,7 @@ pub struct Simulated {
 }
 
 /// The reviewed problems of the catalogs this service was set up with.
-#[derive(Deserialize, Serialize, Default)]
+#[derive(Clone, Deserialize, Serialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Catalog {
     pub battles: Vec<Problem>,
@@ -155,6 +174,7 @@ pub struct Service {
     plugins: Rc<dyn PluginLoader>,
     probe: Rc<dyn Probe>,
     deployment: Deployment,
+    amazon: Option<AmazonSettings>,
     catalog: Catalog,
     pub(crate) site: Site,
     pub(crate) identities: Client,
@@ -195,7 +215,10 @@ impl Service {
             }
         }
         let portal = deployment.participant_origin.clone();
+        let role = deployment.operator_role.as_ref();
+        let amazon = deployment.aws.as_ref().map(|aws| aws.settings(role));
         Ok(Self {
+            amazon: amazon.transpose()?,
             site: Site::new(deployment.role, &deployment.origin, portal)?,
             identities: Client::new(Rc::clone(&machine.transport), Rc::clone(&machine.platform)),
             machine,
@@ -207,6 +230,11 @@ impl Service {
             seated: InvalidCredentials::default(),
             organizations: RefCell::default(),
         })
+    }
+
+    /// What a platform's health check is told, whatever address it asks at.
+    pub fn health(&self) -> Reply {
+        json(200, &self.site.health())
     }
 
     /// Answers one request from the address `remote`. `body` reads up to so many bytes.
@@ -257,7 +285,7 @@ impl Service {
             Route::Configuration => {
                 let simulator = self.deployment.simulator.as_ref();
                 let simulator = simulator.map(|simulator| &*simulator.region);
-                let aws = self.deployment.aws.as_ref().map(|aws| &*aws.region);
+                let aws = self.amazon.as_ref().map(AmazonSettings::region);
                 let region = aws.or(simulator);
                 let mut configuration = self.site.configuration(region.is_some(), region);
                 configuration["organizations"] = true.into();
@@ -420,22 +448,10 @@ impl Service {
         derive(&self.deployment.master_key, purpose, name)
     }
 
-    fn amazon(&self) -> Result<Option<AmazonSettings>> {
-        let settings = self.deployment.aws.as_ref().map(|aws| {
-            AmazonSettings::new(
-                &aws.account_id,
-                &aws.region,
-                &aws.access_key_id,
-                &aws.secret_access_key,
-            )
-        });
-        settings.transpose()
-    }
-
     /// As whom the exercises of one organization enter Google Cloud. A team that trusts this
     /// identity refuses every other organization of the service.
     fn google(&self, organization: &str) -> Result<Option<Operator>> {
-        let Some(settings) = self.amazon()? else {
+        let Some(settings) = &self.amazon else {
             return Ok(None);
         };
         let own = self.derive("google-identity", organization)?;
@@ -487,13 +503,13 @@ impl Service {
             transport: Rc::clone(&parts.transport),
             relays_pages: false,
         };
-        if let Some(settings) = self.amazon()? {
+        if let Some(settings) = &self.amazon {
             // An account that trusts one organization refuses every other one of the service.
             let external_id = || {
                 let own = self.derive("external-id", organization)?;
                 Ok(format!("tenkacloud-{own}"))
             };
-            return CloudHosting::amazon(&settings, &connect(&external_id)).map(Some);
+            return CloudHosting::amazon(settings, &connect(&external_id)).map(Some);
         }
         match &self.deployment.simulator {
             None => Ok(None),

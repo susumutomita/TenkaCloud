@@ -14,7 +14,7 @@ use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::Transport;
 
 use super::offer::{USUAL_TEMPLATE, declared_parameters, read};
-use crate::aws::{AwsApi, CloudFormation, NewStack, OperatorSts, Stack, StackUpdate};
+use crate::aws::{AwsApi, CloudFormation, Identity, NewStack, OperatorSts, Stack, StackUpdate};
 use crate::engine::{RANDOM_PASSWORD, password};
 use crate::sigv4::Credentials;
 use crate::validate;
@@ -133,7 +133,7 @@ impl TrialAccount {
         let sts = OperatorSts {
             api,
             region: region.to_owned(),
-            operator: credentials,
+            operator: Identity::Fixed(credentials),
         };
         let caller = sts.caller().await?;
         if !validate::account(&caller.account) {

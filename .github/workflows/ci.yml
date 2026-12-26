@@ -97,6 +97,10 @@ jobs:
       - name: Hold a Battle on Workers
         if: matrix.os == 'ubuntu-latest'
         run: make tenkacloud-workers-acceptance
+      # And as the process that a container platform runs, with the same database server.
+      - name: Hold a Battle on the shared service
+        if: matrix.os == 'ubuntu-latest'
+        run: make tenkacloud-service-acceptance
       # Needs GitHub Releases and Docker Hub, so an outage there must not block a merge.
       - name: Rehearse with the released Simulator and Docker
         id: rehearsal

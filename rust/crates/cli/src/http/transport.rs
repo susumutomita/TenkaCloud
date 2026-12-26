@@ -34,6 +34,9 @@ use tokio::time::{Instant, sleep_until, timeout_at};
 const HEADERS_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(15);
+/// A load balancer sends the next request over a connection that it believes to be open: the end of
+/// one that rests is its own to decide. The longest of the known ones waits for ten minutes.
+const BALANCED_TIMEOUT: Duration = Duration::from_secs(620);
 const MAX_HEADERS: usize = 40;
 
 pub type Reply = hyper::Response<Full<Bytes>>;
@@ -246,7 +249,7 @@ async fn connection(
     stream: TcpStream,
     remote: SocketAddr,
     handler: Handler,
-    hurried: bool,
+    clients: Clients,
     working: mpsc::Sender<()>,
     mut closing: watch::Receiver<bool>,
 ) {
@@ -264,7 +267,7 @@ async fn connection(
     });
     let mut http = http1::Builder::new();
     http.timer(TokioTimer::new())
-        .header_read_timeout(HEADERS_TIMEOUT)
+        .header_read_timeout(clients.headers_timeout())
         .max_headers(MAX_HEADERS);
     let mut serving = pin!(http.serve_connection(io, service).with_upgrades());
     let mut open = true;
@@ -272,11 +275,29 @@ async fn connection(
         tokio::select! {
             // A broken client connection concerns only that client.
             _ = serving.as_mut() => return,
-            () = activity.silent(), if hurried => return,
+            () = activity.silent(), if clients == Clients::Browsers => return,
             _ = closing.wait_for(|closing| *closing), if open => {
                 open = false;
                 serving.as_mut().graceful_shutdown();
             }
+        }
+    }
+}
+
+/// Who connects to a server, and how long it bears with them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Clients {
+    Browsers,
+    Tools,
+    Balancer,
+}
+
+impl Clients {
+    /// Also how long a connection rests between two requests.
+    fn headers_timeout(self) -> Duration {
+        match self {
+            Self::Browsers | Self::Tools => HEADERS_TIMEOUT,
+            Self::Balancer => BALANCED_TIMEOUT,
         }
     }
 }
@@ -306,13 +327,17 @@ pub fn origin(hostname: &str, port: u16) -> String {
 impl Server {
     /// Serves browsers: a connection that moves no byte for 15 seconds is closed.
     pub fn start(listener: TcpListener, handler: Handler) -> Self {
-        Self::serve(listener, handler, true)
+        Self::serve(listener, handler, Clients::Browsers)
     }
     /// Serves this host's own tools, which wait as long as the operation they asked for takes.
     pub fn start_patient(listener: TcpListener, handler: Handler) -> Self {
-        Self::serve(listener, handler, false)
+        Self::serve(listener, handler, Clients::Tools)
     }
-    fn serve(listener: TcpListener, handler: Handler, hurried: bool) -> Self {
+    /// Serves a load balancer, which protects this host from slow clients and keeps connections.
+    pub fn start_balanced(listener: TcpListener, handler: Handler) -> Self {
+        Self::serve(listener, handler, Clients::Balancer)
+    }
+    fn serve(listener: TcpListener, handler: Handler, clients: Clients) -> Self {
         let (closing, watched) = watch::channel(false);
         let accepting = tokio::task::spawn_local(async move {
             // Every request holds a clone, including one whose client is already gone.
@@ -332,7 +357,7 @@ impl Server {
                         let _ = stream.set_nodelay(true);
                         let (handler, working) = (Rc::clone(&handler), working.clone());
                         let task =
-                            connection(stream, remote, handler, hurried, working, watched.clone());
+                            connection(stream, remote, handler, clients, working, watched.clone());
                         connections.spawn_local(task);
                     }
                     // Out of descriptors: give running requests a moment to release some.
