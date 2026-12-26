@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::future::pending;
+use std::io;
 use std::rc::Rc;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -10,6 +11,7 @@ use std::time::Duration;
 use futures_util::FutureExt;
 use futures_util::future::{LocalBoxFuture, Shared};
 use regex::Regex;
+use rustix::io::Errno;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::{fail, js};
 use tenkacloud_network::{NetworkPlan, RelayBinding, RelayTarget};
@@ -26,9 +28,19 @@ const MAX_CONNECTIONS: usize = 32;
 const ADMISSION: Duration = Duration::from_secs(20);
 const AUDIT: Duration = Duration::from_secs(10);
 const PROOF: Duration = Duration::from_secs(60);
+/// How long nobody is accepted once this host cannot open another connection.
+const PAUSE: Duration = Duration::from_millis(100);
 
 static BINDING: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^(?:127\.0\.0\.1|localhost):([0-9]+):([0-9]+)(?:/tcp)?$"));
+
+/// Whether accepting failed for a reason that passes and says nothing about the environment: the
+/// host has no descriptor left at this moment, or the client is gone.
+fn passes(error: &io::Error) -> bool {
+    let shortage = [Errno::MFILE, Errno::NFILE, Errno::NOBUFS, Errno::NOMEM];
+    error.kind() == io::ErrorKind::ConnectionAborted
+        || Errno::from_io_error(error).is_some_and(|errno| shortage.contains(&errno))
+}
 
 fn internal(networks: &Map, name: &str) -> bool {
     let network = networks.get(name);
@@ -235,6 +247,7 @@ impl LoopbackRelays {
         let mut waiting: Vec<Client> = Vec::new();
         let mut checked: Vec<Client> = Vec::new();
         let mut check: Option<LocalBoxFuture<'static, Result<RelayTarget>>> = None;
+        let mut paused = Instant::now();
         loop {
             if check.is_none() && !waiting.is_empty() {
                 checked = std::mem::take(&mut waiting);
@@ -257,8 +270,12 @@ impl LoopbackRelays {
                     None => pending().await,
                 }
             };
+            let accept = async {
+                sleep_until(paused).await;
+                listener.accept().await
+            };
             tokio::select! {
-                accepted = listener.accept() => match accepted {
+                accepted = accept => match accepted {
                     Ok((stream, _)) => {
                         let slot = Slot::take(&self.connections).filter(|_| self.admitted());
                         if let Some(slot) = slot {
@@ -266,6 +283,8 @@ impl LoopbackRelays {
                             waiting.push(Client { stream, expires, _slot: slot });
                         }
                     }
+                    // The client waits, and so do those that come after it.
+                    Err(error) if passes(&error) => paused = Instant::now() + PAUSE,
                     Err(error) => {
                         return self.fail(Fault::internal(format!("Internal transport failed: {error}")));
                     }
@@ -523,6 +542,14 @@ mod tests {
             assert_eq!(failure, "Internal service generation changed.");
         };
         LocalSet::new().run_until(test).await;
+    }
+
+    #[test]
+    fn an_environment_outlives_a_moment_without_descriptors() {
+        for errno in [Errno::MFILE, Errno::NFILE, Errno::CONNABORTED] {
+            assert!(passes(&errno.into()), "{errno}");
+        }
+        assert!(!passes(&Errno::BADF.into()));
     }
 
     #[tokio::test]
