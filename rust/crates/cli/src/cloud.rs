@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 use tenkacloud_battle::{BundleLoader, coordination_catalog, pin_shared_plugins};
-use tenkacloud_cloud::{Features, OPERATOR_TEMPLATE, PublicProbe, StackOffer, stack_offer};
+use tenkacloud_cloud::{Features, OPERATOR_TEMPLATE, PublicProbe, stack_offer};
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::coordination::shares_a_plugin;
 use tenkacloud_core::domain::HostSettings;
@@ -155,15 +155,10 @@ fn catalog(catalogs: &Catalogs, other_clouds: bool) -> Result<Catalog> {
         other_clouds,
         ..Features::default()
     };
-    let StackOffer {
-        problems: mut stacks,
-        left_out,
-    } = stack_offer(editions, &everything)?;
+    let offer = stack_offer(editions, &everything)?;
+    let mut notices: Vec<String> = offer.notices().collect();
+    let mut stacks = offer.problems;
     pin_shared_plugins(&mut stacks, editions)?;
-    let left_out = left_out.into_iter();
-    let mut notices: Vec<String> = left_out
-        .map(|(problem_id, reason)| format!("Not offered: {problem_id}, because {reason}."))
-        .collect();
     let (battles, not_offered) = catalogs.battles(coordination_catalog(editions)?);
     notices.extend(not_offered);
     let exercises = docker_catalog(editions)?;

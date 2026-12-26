@@ -235,9 +235,13 @@ impl Application<'_> {
         let catalogs = self.catalogs;
         let editions = &catalogs.editions;
         let teams = Rc::clone(store);
+        let mut warnings: Vec<String> = Vec::new();
+        warnings.extend(docker.unavailable.map(str::to_owned));
         let cloud = simulators
             .map(|simulators| {
-                let problems = stack_offer(editions, simulators.features())?.problems;
+                let offer = stack_offer(editions, simulators.features())?;
+                warnings.extend(offer.notices());
+                let problems = offer.problems;
                 let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
                 Ok::<_, Fault>(simulators.engine(problems, team))
             })
@@ -249,8 +253,7 @@ impl Application<'_> {
             None => Vec::new(),
         };
         let (battles, not_offered) = catalogs.battles(coordination_catalog(editions)?);
-        let unavailable = docker.unavailable.map(str::to_owned).into_iter();
-        let warnings = unavailable.chain(not_offered).collect();
+        warnings.extend(not_offered);
         let offers_docker = docker.offered(self.options);
         let problems = if offers_docker {
             docker_catalog(editions)?

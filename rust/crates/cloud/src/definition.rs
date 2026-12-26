@@ -64,11 +64,24 @@ pub(crate) const REVIEWED: [Reviewed; 4] = [
 
 impl Reviewed {
     pub fn supported(&self, features: &Features) -> bool {
-        let served = |service: &&str| features.services.iter().any(|name| name == service);
-        features.amazon
-            || ((!self.battle || features.battle)
-                && (self.page.is_none() || features.pages)
-                && self.services.iter().all(served))
+        self.lacks(features).is_none()
+    }
+
+    /// Why this host cannot run the problem, if so.
+    pub fn lacks(&self, features: &Features) -> Option<String> {
+        if features.amazon {
+            return None;
+        }
+        if self.battle && !features.battle {
+            let reason = "it needs a virtual machine, which the Simulator only has with a guest bundle (--battle-bundle)";
+            return Some(reason.into());
+        }
+        if self.page.is_some() && !features.pages {
+            return Some("the page of its stack cannot be opened here".into());
+        }
+        let served = |service: &&&str| features.services.iter().any(|name| name == **service);
+        let absent = self.services.iter().find(|service| !served(service))?;
+        Some(format!("the connected Simulator does not offer {absent}"))
     }
 }
 

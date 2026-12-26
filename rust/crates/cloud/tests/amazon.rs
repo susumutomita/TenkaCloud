@@ -11,7 +11,7 @@ use support::simulator::{
     OPERATOR, REGION, Simulator, failure, parameters,
 };
 use support::{Entrant, Stage, amazon, fault, metadata, platform, refusal, run, snapshot};
-use tenkacloud_cloud::{AmazonSettings, stack_offer};
+use tenkacloud_cloud::{AmazonSettings, Features, stack_offer};
 use tenkacloud_core::engine::RuntimeEngine;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::iso;
@@ -391,7 +391,27 @@ fn every_problem_that_can_be_scored_is_offered() {
         // Only the reviewed ones were rehearsed on a Simulator.
         let simulated = Stage::battle().await?;
         let offer = stack_offer(&[snapshot()], simulated.hosting.features())?;
-        assert_eq!((offer.problems.len(), offer.left_out.len()), (4, 0));
+        assert_eq!(offer.problems.len(), 4);
+        let notices: Vec<String> = offer.notices().collect();
+        let needs = |id: &str, place: &str| {
+            let reason =
+                format!("it needs {place}, which a shared service can use (tenkacloud cloud)");
+            notices.contains(&format!("Not offered: {id}, because {reason}."))
+        };
+        assert!(needs("stackstack", "AWS") && !needs("hello-world-battle", "AWS"));
+        assert!(needs("hello-multicloud", "other clouds"));
+        // Without a guest bundle, its Battle about a server stays out as well.
+        let features = Features {
+            battle: false,
+            ..simulated.hosting.features().clone()
+        };
+        let offer_without = stack_offer(&[snapshot()], &features)?;
+        let (_, reason) = offer_without
+            .left_out
+            .iter()
+            .find(|(id, _)| id == "hello-world-battle")
+            .unwrap();
+        assert!(reason.contains("--battle-bundle"));
         // The organizer's list shows them, without what only their author may read.
         for problem in &offer.problems {
             let shown = problem.organizer_metadata.as_ref().unwrap();
