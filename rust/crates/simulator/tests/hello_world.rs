@@ -184,6 +184,31 @@ fn a_role_trusts_its_external_id_and_ends_with_its_stack() {
 }
 
 #[test]
+fn whoever_trusts_a_role_trusts_its_sessions() {
+    let account = Account::forgetful();
+    let own = "Action: ssm:DescribeParameters";
+    account.deploy("red", &TEMPLATE.replace(own, "Action: sts:AssumeRole"));
+    let red = account.participant("red");
+    let trusted = account.output("red", "RoleArn");
+    for (team, principal, status) in [
+        ("blue", &*trusted, 200),
+        ("green", "arn:aws:iam::000000000000:role/x", 403),
+    ] {
+        account.deploy(
+            team,
+            &TEMPLATE.replace("arn:aws:iam::${Operator}:root", principal),
+        );
+        let fields = [
+            ("Action", "AssumeRole"),
+            ("RoleArn", &*account.output(team, "RoleArn")),
+            ("RoleSessionName", "me"),
+            ("ExternalId", &format!("external-id-of-{team}")),
+        ];
+        assert_eq!(account.query(&red, "sts", &fields).status, status, "{team}");
+    }
+}
+
+#[test]
 fn only_a_whole_and_recent_signature_counts() {
     let account = Account::forgetful();
     let request = || {
