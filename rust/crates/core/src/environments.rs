@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
 
+use futures_util::StreamExt;
 use serde_json::{Map, Value, json};
 
 use crate::api::{ApiRequest, ApiResponse};
@@ -1173,9 +1174,12 @@ impl HostingDomain {
             }
             Ok(())
         })?;
-        for job_id in &running {
-            self.run_job_operation(job_id, JobOperation::Stop).await?;
-        }
+        // Every container has ten seconds to end by itself, so one after another takes minutes.
+        let stops = running.iter();
+        let stops = stops.map(|job_id| self.run_job_operation(job_id, JobOperation::Stop));
+        let stops = futures_util::stream::iter(stops).buffer_unordered(8);
+        let stops: Vec<Result<()>> = stops.collect().await;
+        stops.into_iter().collect::<Result<()>>()?;
         // An application of this machine keeps no state between two starts, so it is removed.
         for job_id in &applications {
             self.run_job_operation(job_id, JobOperation::Teardown)
