@@ -16,7 +16,7 @@
       "devDependencies": {
         "@biomejs/biome": "2.6.6",
         "@cloudscape-design/components": "3.0.1407",
-        "@cloudscape-design/global-styles": "1.0.71",
+        "@cloudscape-design/global-styles": "1.0.73",
         "@textlint-ja/textlint-rule-preset-ai-writing": "^1.7.0",
         "@types/bun": "^1.4.4",
         "@types/react": "^19.3.0",
@@ -38,7 +38,6 @@
       },
     },
   },
-  "trustedDependencies": [],
   "overrides": {
     "esbuild": "0.28.2",
     "fast-uri": "4.1.1",
@@ -96,7 +95,7 @@
 
     "@cloudscape-design/components": ["@cloudscape-design/components@3.0.1407", "", { "dependencies": { "@cloudscape-design/collection-hooks": "^1.0.0", "@cloudscape-design/component-toolkit": "^1.0.0-beta", "@cloudscape-design/test-utils-core": "^1.0.0", "@cloudscape-design/theming-runtime": "^1.0.0", "@dnd-kit/core": "^6.0.8", "@dnd-kit/sortable": "^7.0.2", "@dnd-kit/utilities": "^3.2.1", "ace-builds": "^1.34.0", "clsx": "^1.1.0", "d3-shape": "^1.3.7", "date-fns": "^2.25.0", "intl-messageformat": "^10.3.1", "mnth": "^2.0.0", "react-is": "^18.2.0", "react-transition-group": "^4.4.2", "tslib": "^2.4.0", "weekstart": "^1.1.0" }, "peerDependencies": { "react": ">=16.8.0" } }, "sha512-nzTvmYDh6zAtpYUrePV82bD4K7nl/YACYOF8IIvxOUixvsBUkrXAYyaMtM8H8I3bLGps63OhH40IT++WuIQ9iw=="],
 
-    "@cloudscape-design/global-styles": ["@cloudscape-design/global-styles@1.0.71", "", {}, "sha512-dt9ECM4bp8MBoTmCremOX10rim1EKGufp4Tdu/BtScmzzgtjRQZ0fmgIv+JA9RiwIhSUv9qVCnb6Ji2i/gigAg=="],
+    "@cloudscape-design/global-styles": ["@cloudscape-design/global-styles@1.0.73", "", {}, "sha512-UD41vZa1ZED1cey26BVQNL3lKPh+AomN17GrRxfRu2wWlERAsMeO+4qj5yI24mR0XL5iUK77GW1+eGvnJvI7vQ=="],
 
     "@cloudscape-design/test-utils-core": ["@cloudscape-design/test-utils-core@1.0.99", "", { "dependencies": { "css-selector-tokenizer": "^0.8.0", "css.escape": "^1.5.1" } }, "sha512-4ZM6Yl/aTdyZ+xNQUlbHkYa0R9HKbDnzeTecY/9k33CHaODwW47y7jclLh5dm/FIzKg6CSuoCSHRHT6OIxOHGQ=="],
 

@@ -43,7 +43,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
     "@cloudscape-design/components": "3.0.1407",
-    "@cloudscape-design/global-styles": "1.0.71",
+    "@cloudscape-design/global-styles": "1.0.73",
     "@textlint-ja/textlint-rule-preset-ai-writing": "^1.7.0",
     "@types/bun": "^1.4.4",
     "@types/react": "^19.3.0",
