@@ -10,6 +10,7 @@ workflows:
     '.github/workflows/detect-suspicious-comments.yml':
         - 'actions/checkout@v7.0.1'
         - 'oven-sh/setup-bun@v2.2.0'
+    '.github/workflows/issue-pr-format.yml': []
     '.github/workflows/release-executable.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v4.4.0'
