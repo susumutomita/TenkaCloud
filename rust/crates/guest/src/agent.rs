@@ -74,8 +74,8 @@ impl Agent {
     }
 
     async fn call(&self, command: &str, arguments: Value, patience: Duration) -> Result<Value> {
-        let mut kept = self.line.lock().await;
         let talk = async {
+            let mut kept = self.line.lock().await;
             let mut line = match kept.take() {
                 Some(line) => line,
                 None => self.greet().await?,

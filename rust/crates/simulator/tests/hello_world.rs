@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use support::{Account, REGION, TOKEN, operator, url};
 use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::Request;
@@ -386,8 +386,29 @@ fn an_account_continues_from_its_documents() {
         Box::new(Kept(documents.clone())),
     ));
     account.deploy("red", TEMPLATE);
-    let kept = documents.borrow().clone();
+    let mut kept = documents.borrow().clone();
+    // The first version kept complete stacks only, and wrote neither of these.
+    for document in kept.values_mut() {
+        let mut read: Value = serde_json::from_str(document).unwrap();
+        let events = read.get_mut("events").and_then(Value::as_array_mut);
+        for part in events.into_iter().flatten() {
+            part.as_object_mut().unwrap().remove("reason").unwrap();
+        }
+        if let Some(stack) = read
+            .as_object_mut()
+            .filter(|read| read.contains_key("outputs"))
+        {
+            assert_eq!(stack.remove("status").unwrap(), "CREATE_COMPLETE");
+            stack.remove("reason").unwrap();
+        }
+        *document = read.to_string();
+    }
     let account = Account::new(Store::new(kept, Box::new(Kept(documents.clone()))));
+    for action in ["DescribeStacks", "DescribeStackEvents"] {
+        let asked = [("Action", action), ("StackName", "tc-hello-red")];
+        let told = account.query(&operator(), "cloudformation", &asked);
+        assert!(told.text.contains(">CREATE_COMPLETE<"), "{}", told.text);
+    }
     let red = account.participant("red");
     let read = account.ssm(
         &red,

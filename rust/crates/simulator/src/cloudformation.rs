@@ -33,8 +33,11 @@ struct Stack {
     id: String,
     name: String,
     created: i64,
+    /// An account of the first version has complete stacks only, and does not say so.
+    #[serde(default = "complete")]
     status: String,
     /// Why it is like this, for whoever asks what went wrong.
+    #[serde(default)]
     reason: String,
     outputs: BTreeMap<String, String>,
     tags: BTreeMap<String, String>,
@@ -50,7 +53,12 @@ struct Event {
     kind: String,
     at: i64,
     status: String,
+    #[serde(default)]
     reason: String,
+}
+
+fn complete() -> String {
+    COMPLETE.to_owned()
 }
 
 /// What happened to one stack, oldest first.

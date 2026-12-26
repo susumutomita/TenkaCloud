@@ -336,6 +336,9 @@ impl DockerCli {
             let mut args: Vec<OsString> = ["run", "--rm", "--pull", "never"]
                 .into_iter()
                 .chain(["--network", "none", "--read-only", "--user", "0:0"])
+                // It belongs to the problem, and needs no more than to remove files of anybody.
+                .chain(["--cap-drop", "ALL", "--cap-add", "DAC_OVERRIDE"])
+                .chain(["--cap-add", "FOWNER", "--security-opt", "no-new-privileges"])
                 .chain(["--entrypoint", "rm", "--volume"])
                 .map(OsString::from)
                 .collect();
@@ -539,7 +542,8 @@ mod tests {
         docker.cli().empty_copies(&unit).await.unwrap();
         let expected = |image: &str| {
             format!(
-                "docker run --rm --pull never --network none --read-only --user 0:0 --entrypoint rm --volume {}:/tenkacloud {image} -rf -- /tenkacloud/0 []",
+                "docker run --rm --pull never --network none --read-only --user 0:0 --cap-drop ALL --cap-add DAC_OVERRIDE \
+                     --cap-add FOWNER --security-opt no-new-privileges --entrypoint rm --volume {}:/tenkacloud {image} -rf -- /tenkacloud/0 []",
                 copies.display()
             )
         };

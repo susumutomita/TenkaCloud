@@ -32,11 +32,13 @@ pub const MACHINE_MAC: &str = "02:00:00:00:00:02";
 const FRAME: usize = 14 + 1500;
 /// Of one direction of one connection.
 const WINDOW: usize = 64 * 1024;
-/// Frames that QEMU has not taken yet. Beyond it, nothing more is sent.
+/// Frames that QEMU has not taken yet. Beyond it, nothing more is sent or received.
 const BACKLOG: usize = 1024 * 1024;
 /// Connections to the metadata address that wait at the same time.
 const LISTENERS: usize = 8;
 const MAX_CONNECTIONS: usize = 128;
+/// Of those that the machine has to the metadata address at the same time.
+const MAX_QUESTIONS: usize = 32;
 /// A machine that is silent for so long has lost the connection.
 const SILENCE: smoltcp::time::Duration = smoltcp::time::Duration::from_secs(60);
 
@@ -87,11 +89,15 @@ impl Device for Frames {
     type TxToken<'a> = Leaving<'a>;
 
     fn receive(&mut self, _: Instant) -> Option<(Arrived, Leaving<'_>)> {
+        // Each frame can have an answer.
+        if self.full() {
+            return None;
+        }
         let frame = self.arrived.pop_front()?;
         Some((Arrived(frame), Leaving(&mut self.leaving)))
     }
     fn transmit(&mut self, _: Instant) -> Option<Leaving<'_>> {
-        (self.leaving.len() < BACKLOG).then_some(Leaving(&mut self.leaving))
+        (!self.full()).then_some(Leaving(&mut self.leaving))
     }
     fn capabilities(&self) -> DeviceCapabilities {
         let mut capabilities = DeviceCapabilities::default();
@@ -102,6 +108,10 @@ impl Device for Frames {
 }
 
 impl Frames {
+    fn full(&self) -> bool {
+        self.leaving.len() >= BACKLOG
+    }
+
     /// Takes the whole frames out of what has arrived. Fails for one that no machine may send.
     fn cut(&mut self) -> io::Result<()> {
         let mut from = 0;
@@ -126,6 +136,8 @@ type Dialed = oneshot::Sender<DuplexStream>;
 /// A connection, with the end of it that this process holds.
 struct Link {
     socket: SocketHandle,
+    /// Whether this process opened it, and not the machine.
+    dialed: bool,
     own: DuplexStream,
     /// The other end, until the connection is there.
     given: Option<(DuplexStream, Dialed)>,
@@ -230,13 +242,61 @@ impl Link {
 }
 
 impl Gateway {
+    fn new(
+        link: UnixStream,
+        machine: Address,
+        metadata: Rc<Metadata>,
+        seed: u64,
+        dials: mpsc::Receiver<(u16, Dialed)>,
+    ) -> Self {
+        let began = tokio::time::Instant::now();
+        let mut frames = Frames {
+            arriving: Vec::new(),
+            arrived: VecDeque::new(),
+            leaving: VecDeque::new(),
+        };
+        let mut config = Config::new(GATEWAY.into());
+        config.random_seed = seed;
+        let mut interface = Interface::new(config, &mut frames, Instant::ZERO);
+        interface.update_ip_addrs(|addresses| {
+            let own = [
+                IpCidr::new(machine.gateway().into(), machine.prefix),
+                IpCidr::new(METADATA_ADDRESS.into(), 32),
+            ];
+            for address in own {
+                addresses.push(address).expect("there is room for both");
+            }
+        });
+        let mut sockets = SocketSet::new(Vec::new());
+        let listeners = (0..LISTENERS).map(|_| sockets.add(listener())).collect();
+        Self {
+            link,
+            frames,
+            interface,
+            sockets,
+            listeners,
+            links: Vec::new(),
+            dials,
+            machine: machine.ip,
+            metadata,
+            began,
+            timer: Box::pin(sleep_until(began)),
+            next_port: 49152 + (seed % 16_000) as u16,
+        }
+    }
+
     fn now(&self) -> Instant {
         let elapsed = self.began.elapsed().as_millis();
         Instant::from_millis(i64::try_from(elapsed).unwrap_or(i64::MAX))
     }
 
+    fn count(&self, dialed: bool) -> usize {
+        let links = self.links.iter();
+        links.filter(|link| link.dialed == dialed).count()
+    }
+
     fn dial(&mut self, port: u16, dialed: Dialed) {
-        if self.links.len() >= MAX_CONNECTIONS {
+        if self.count(true) >= MAX_CONNECTIONS {
             return;
         }
         // Each connection has another port here for as long as the last ones are remembered.
@@ -254,6 +314,7 @@ impl Gateway {
 
     fn adopt(&mut self, socket: SocketHandle, dialed: Option<Dialed>) {
         let (own, given) = duplex(WINDOW);
+        let outward = dialed.is_some();
         let given = match dialed {
             Some(dialed) => Some((given, dialed)),
             None => {
@@ -264,6 +325,7 @@ impl Gateway {
         };
         self.links.push(Link {
             socket,
+            dialed: outward,
             own,
             given,
             sent: false,
@@ -272,6 +334,10 @@ impl Gateway {
     }
 
     fn accept(&mut self) -> bool {
+        // The others wait, and the machine is refused when nobody listens any more.
+        if self.count(false) >= MAX_QUESTIONS {
+            return false;
+        }
         let sockets = &self.sockets;
         let taken = self.listeners.iter().position(|listener| {
             let socket = sockets.get::<Socket<'_>>(*listener);
@@ -286,9 +352,9 @@ impl Gateway {
         true
     }
 
-    /// Reads what QEMU has sent, unless there is enough to work on.
+    /// Reads what QEMU has sent, unless there still is something to work on.
     fn read(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        if self.frames.arrived.len() > 64 {
+        if !self.frames.arrived.is_empty() {
             return Poll::Ready(Ok(()));
         }
         let mut bytes = [0; 64 * 1024];
@@ -345,7 +411,11 @@ impl Gateway {
             if let Poll::Ready(written) = self.write(cx) {
                 written?;
             }
-            if moved {
+            if self.frames.full() {
+                // `write` goes on as soon as QEMU takes something.
+                return Poll::Pending;
+            }
+            if moved || !self.frames.arrived.is_empty() {
                 continue;
             }
             let Some(delay) = self.interface.poll_delay(now, &self.sockets) else {
@@ -367,41 +437,8 @@ pub struct Network(mpsc::Sender<(u16, Dialed)>);
 impl Network {
     /// Serves the machine whose QEMU is at the other end of `link`.
     pub fn new(link: UnixStream, machine: Address, metadata: Rc<Metadata>, seed: u64) -> Self {
-        let began = tokio::time::Instant::now();
-        let mut frames = Frames {
-            arriving: Vec::new(),
-            arrived: VecDeque::new(),
-            leaving: VecDeque::new(),
-        };
-        let mut config = Config::new(GATEWAY.into());
-        config.random_seed = seed;
-        let mut interface = Interface::new(config, &mut frames, Instant::ZERO);
-        interface.update_ip_addrs(|addresses| {
-            let own = [
-                IpCidr::new(machine.gateway().into(), machine.prefix),
-                IpCidr::new(METADATA_ADDRESS.into(), 32),
-            ];
-            for address in own {
-                addresses.push(address).expect("there is room for both");
-            }
-        });
-        let mut sockets = SocketSet::new(Vec::new());
-        let listeners = (0..LISTENERS).map(|_| sockets.add(listener())).collect();
         let (sender, dials) = mpsc::channel(8);
-        let mut gateway = Gateway {
-            link,
-            frames,
-            interface,
-            sockets,
-            listeners,
-            links: Vec::new(),
-            dials,
-            machine: machine.ip,
-            metadata,
-            began,
-            timer: Box::pin(sleep_until(began)),
-            next_port: 49152 + (seed % 16_000) as u16,
-        };
+        let mut gateway = Gateway::new(link, machine, metadata, seed, dials);
         // How it ends says nothing that the end of QEMU does not say.
         tokio::task::spawn_local(async move { poll_fn(|cx| gateway.poll(cx)).await });
         Self(sender)
@@ -413,5 +450,94 @@ impl Network {
         let (dialed, answer) = oneshot::channel();
         self.0.send((port, dialed)).await.map_err(|_| refused())?;
         answer.await.map_err(|_| refused())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use futures_util::future::join_all;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::task::{LocalSet, spawn_local};
+    use tokio::time::timeout;
+
+    use super::*;
+
+    /// An ARP packet of the machine that asks who has the metadata address, with its length.
+    const QUESTION: &[u8] = b"\0\0\0\x2a\xff\xff\xff\xff\xff\xff\x02\0\0\0\0\x02\x08\x06\
+        \0\x01\x08\0\x06\x04\0\x01\x02\0\0\0\0\x02\x0a\x63\x01\x04\0\0\0\0\0\0\xa9\xfe\xa9\xfe";
+
+    fn gateway(link: UnixStream, ip: [u8; 4], prefix: u8) -> (Network, Gateway) {
+        let ip = ip.into();
+        let metadata = Rc::new(Metadata {
+            values: Default::default(),
+            user_data: Vec::new(),
+            token: "secret".to_owned(),
+            packages: None,
+        });
+        let (sender, dials) = mpsc::channel(8);
+        let gateway = Gateway::new(link, Address { ip, prefix }, metadata, 0, dials);
+        (Network(sender), gateway)
+    }
+
+    fn run(test: impl Future<Output = ()>) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        LocalSet::new().block_on(&runtime.unwrap(), test);
+    }
+
+    #[test]
+    fn a_machine_that_does_not_read_is_not_read_either() {
+        const QUESTIONS: usize = 100_000;
+        run(async {
+            let (machine, link) = UnixStream::pair().unwrap();
+            let (_network, mut gateway) = gateway(link, [10, 99, 1, 4], 24);
+            let (mut from, mut to) = machine.into_split();
+            let asks = spawn_local(async move {
+                to.write_all(&QUESTION.repeat(QUESTIONS)).await.unwrap();
+                to
+            });
+            let serves = poll_fn(|cx| gateway.poll(cx));
+            assert!(timeout(Duration::from_secs(1), serves).await.is_err());
+            assert!(gateway.frames.full() && !asks.is_finished());
+            assert!(gateway.frames.leaving.len() < BACKLOG + FRAME);
+            // It goes on when the machine does.
+            let mut answers = vec![0; QUESTION.len() * QUESTIONS];
+            let reads = timeout(Duration::from_secs(60), from.read_exact(&mut answers));
+            tokio::select! {
+                read = reads => drop(read.unwrap().unwrap()),
+                _ = poll_fn(|cx| gateway.poll(cx)) => panic!("the network ended"),
+            }
+            assert!(asks.is_finished());
+        });
+    }
+
+    #[test]
+    fn a_machine_has_only_so_many_connections_to_its_metadata() {
+        run(async {
+            let (machine, link) = UnixStream::pair().unwrap();
+            let (_network, mut gateway) = self::gateway(link, [10, 99, 1, 4], 24);
+            // The same code at the other end, which has 10.99.1.5.
+            let (network, mut machine) = self::gateway(machine, [10, 99, 1, 4], 30);
+            machine.machine = METADATA_ADDRESS;
+            spawn_local(async move { poll_fn(|cx| machine.poll(cx)).await });
+            let asks = async {
+                let mut asked = Vec::new();
+                // As many at once as listeners.
+                for _ in 0..10 {
+                    let connections = (0..LISTENERS).map(|_| network.connect(80));
+                    asked.extend(join_all(connections).await.into_iter().flatten());
+                }
+                asked.len()
+            };
+            let asked = tokio::select! {
+                asked = timeout(Duration::from_secs(9), asks) => asked.unwrap(),
+                _ = poll_fn(|cx| gateway.poll(cx)) => panic!("the network ended"),
+            };
+            assert_eq!(asked, MAX_QUESTIONS + LISTENERS);
+            assert_eq!(gateway.count(false), MAX_QUESTIONS);
+        });
     }
 }

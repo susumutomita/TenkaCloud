@@ -45,6 +45,8 @@ const LAUNCH: Duration = Duration::from_secs(30);
 const BOOT: Duration = Duration::from_secs(15 * 60);
 /// For what the machine does at its first start.
 const SETUP: Duration = Duration::from_secs(15 * 60);
+/// For the machine to write to its disk what it has in its memory.
+const FLUSH: Duration = Duration::from_secs(5);
 const RETRY: Duration = Duration::from_millis(50);
 
 /// What a machine begins with.
@@ -338,11 +340,9 @@ impl Guest {
     /// Lets the machine write what it only remembers.
     pub async fn flush(&self) {
         if *self.condition.borrow() == Condition::Runs {
+            let sync = self.agent.run("/usr/bin/sync", &[], FLUSH);
             // One that does not answer loses it, as in a power failure.
-            let _ = self
-                .agent
-                .run("/usr/bin/sync", &[], Duration::from_secs(5))
-                .await;
+            let _ = timeout(FLUSH, sync).await;
         }
     }
 }

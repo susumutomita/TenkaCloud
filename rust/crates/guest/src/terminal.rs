@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use tenkacloud_core::engine::{TerminalHandlers, TerminalProcess};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 use tokio::sync::{Semaphore, mpsc, watch};
 use tokio::time::{MissedTickBehavior, interval, timeout};
@@ -22,8 +22,12 @@ pub const CONSOLES: usize = 4;
 const LOOK: Duration = Duration::from_secs(1);
 const SHELL: &str = "/bin/sh";
 const PATIENCE: Duration = Duration::from_secs(20);
-/// What an earlier shell wrote last can still arrive for so long.
+/// When nothing arrives for so long, a shell has written its last.
 const QUIET: Duration = Duration::from_millis(100);
+/// Then it does not matter what arrives: whoever is in the machine can write to a console forever.
+const LAST: Duration = Duration::from_secs(1);
+/// What is typed, or pasted, before a program of the machine reads it.
+const MAX_INPUT: usize = 1024 * 1024;
 
 /// The user of a session, as the agent of Systems Manager creates it, and the shell of its own. The
 /// console stays open all the time, because it forgets its size when nobody has it open.
@@ -151,13 +155,23 @@ impl Drop for Claim {
     }
 }
 
+/// Hears what a shell wrote last.
+async fn rest(line: &mut (impl AsyncRead + Unpin), mut heard: impl FnMut(&[u8])) {
+    let mut bytes = [0; 4096];
+    let hears = async {
+        while let Ok(Ok(length @ 1..)) = timeout(QUIET, line.read(&mut bytes)).await {
+            heard(&bytes[..length]);
+        }
+    };
+    let _ = timeout(LAST, hears).await;
+}
+
 pub async fn open(guest: &Rc<Guest>, handlers: Rc<dyn TerminalHandlers>) -> Result<Terminal> {
     let claim = Claim::new(guest)?;
     let mut line = UnixStream::connect(guest.console(claim.console))
         .await
         .map_err(gone)?;
-    let mut left = [0; 4096];
-    while let Ok(Ok(1..)) = timeout(QUIET, line.read(&mut left)).await {}
+    rest(&mut line, |_| ()).await;
     let shell = login(claim.console);
     let shell = guest.agent.start(SHELL, &["-c", &shell], false).await?;
     let (asked, asks) = mpsc::unbounded_channel();
@@ -185,6 +199,7 @@ async fn serve(
     let mut looks = interval(LOOK);
     looks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut bytes = Vec::new();
+    let mut input = Vec::new();
     let (sizes, wanted) = watch::channel((80, 24));
     // Both wait for the same agent, so neither may keep the other from going on.
     tokio::task::spawn_local(resize(Rc::clone(guest), *console, wanted));
@@ -194,34 +209,219 @@ async fn serve(
                 Ok(1..) => handlers.on_data(&text(&mut bytes)),
                 _ => return None,
             },
+            written = to.write(&input), if !input.is_empty() => match written {
+                Ok(length @ 1..) => drop(input.drain(..length)),
+                _ => return None,
+            },
             asked = asks.recv() => match asked {
-                Some(Asked::Input(data)) => to.write_all(data.as_bytes()).await.ok()?,
-                Some(Asked::Size(cols, rows)) => drop(sizes.send_replace((cols, rows))),
-                Some(Asked::End) | None => {
-                    let unit = unit(*console);
-                    // A machine that does not answer has no terminal either.
-                    let _ = guest.agent.run("/usr/bin/systemctl", &["stop", &unit], PATIENCE).await;
-                    return None;
+                Some(Asked::Input(data)) if input.len() + data.len() <= MAX_INPUT => {
+                    input.extend(data.as_bytes());
                 }
+                Some(Asked::Size(cols, rows)) => drop(sizes.send_replace((cols, rows))),
+                // Somebody closed it, or nothing in the machine reads what is typed.
+                Some(Asked::Input(_) | Asked::End) | None => break,
             },
             _ = looks.tick() => match guest.agent.ended(shell).await {
                 Ok(None) => {}
                 Ok(Some(ran)) => {
-                    // What the shell wrote last is on its way.
-                    while let Ok(Ok(1..)) = timeout(QUIET, from.read_buf(&mut bytes)).await {
+                    rest(&mut from, |last| {
+                        bytes.extend(last);
                         handlers.on_data(&text(&mut bytes));
-                    }
+                    })
+                    .await;
                     return ran.code;
                 }
                 Err(_) => return None,
             },
         }
     }
+    let unit = unit(*console);
+    let stop = ["stop", &unit];
+    let stops = guest.agent.run("/usr/bin/systemctl", &stop, PATIENCE);
+    // A machine that does not answer has no terminal either.
+    let _ = timeout(PATIENCE, stops).await;
+    None
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+
+    use futures_util::future::LocalBoxFuture;
+    use serde_json::{Value, json};
+    use tenkacloud_core::platform::Platform;
+    use tenkacloud_https::message::{Request, Response, Transport};
+    use tenkacloud_simulator::Machine;
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    use tokio::net::UnixListener;
+    use tokio::task::{LocalSet, spawn_local};
+    use tokio::time::sleep;
+
     use super::*;
+    use crate::machine::Origin;
+
+    /// Neither is needed for a terminal.
+    struct Nothing;
+
+    #[async_trait(?Send)]
+    impl Transport for Nothing {
+        async fn send(&self, _: Request) -> Result<Response> {
+            unreachable!()
+        }
+        fn elapsed(&self, _: u64) -> LocalBoxFuture<'static, ()> {
+            unreachable!()
+        }
+    }
+
+    impl Platform for Nothing {
+        fn now(&self) -> i64 {
+            unreachable!()
+        }
+        fn random(&self, _: &mut [u8]) {
+            unreachable!()
+        }
+        fn log(&self, _: &str) {
+            unreachable!()
+        }
+        fn sleep(&self, _: u64) -> LocalBoxFuture<'static, ()> {
+            unreachable!()
+        }
+        fn ports_free(&self, _: Vec<u16>, _: String) -> LocalBoxFuture<'static, bool> {
+            unreachable!()
+        }
+        fn spawn(&self, _: LocalBoxFuture<'static, ()>) {
+            unreachable!()
+        }
+    }
+
+    #[derive(Default)]
+    struct Screen {
+        shown: RefCell<String>,
+        ended: Cell<Option<Option<i32>>>,
+    }
+
+    impl TerminalHandlers for Screen {
+        fn on_data(&self, chunk: &str) {
+            self.shown.borrow_mut().push_str(chunk);
+        }
+        fn on_exit(&self, code: Option<i32>) {
+            self.ended.set(Some(code));
+        }
+    }
+
+    /// The agent of a machine whose shell ends with 7 when `shell` says so. Everything else that it
+    /// is told to run ends at once.
+    async fn agent(at: PathBuf, shell: Rc<Cell<bool>>) {
+        let listener = UnixListener::bind(at).unwrap();
+        let mut started = 0;
+        loop {
+            let (line, _) = listener.accept().await.unwrap();
+            let mut line = BufReader::new(line);
+            let mut asked = String::new();
+            while line.read_line(&mut asked).await.unwrap() > 0 {
+                let question: Value = serde_json::from_str(&asked).unwrap();
+                let arguments = &question["arguments"];
+                let answer = match question["execute"].as_str().unwrap() {
+                    "guest-sync" => arguments["id"].clone(),
+                    "guest-exec" => {
+                        started += 1;
+                        json!({ "pid": started })
+                    }
+                    _ if arguments["pid"] == 1 => json!({ "exited": shell.get(), "exitcode": 7 }),
+                    _ => json!({ "exited": true, "exitcode": 0 }),
+                };
+                let answer = format!("{}\n", json!({ "return": answer }));
+                line.write_all(answer.as_bytes()).await.unwrap();
+                asked.clear();
+            }
+        }
+    }
+
+    /// A machine without QEMU, whose first console says `noise` all the time and reads nothing.
+    fn guest(directory: &Path, noise: &'static str, shell: &Rc<Cell<bool>>) -> Rc<Guest> {
+        let machine = Machine {
+            id: "i-0".to_owned(),
+            memory_mib: 1024,
+            ip: [10, 99, 1, 4].into(),
+            prefix: 24,
+            host_name: String::new(),
+            user_data: Vec::new(),
+            metadata: Default::default(),
+        };
+        let origin = Origin::Image {
+            qemu: PathBuf::new(),
+            packages: Rc::new(Nothing),
+        };
+        let guest = Guest::new(machine, directory.to_owned(), origin, Rc::new(Nothing));
+        spawn_local(agent(directory.join("agent"), Rc::clone(shell)));
+        let console = UnixListener::bind(guest.console(1)).unwrap();
+        spawn_local(async move {
+            let (mut line, _) = console.accept().await.unwrap();
+            while line.write_all(noise.as_bytes()).await.is_ok() {
+                sleep(QUIET / 5).await;
+            }
+        });
+        Rc::new(guest)
+    }
+
+    async fn soon<T>(what: &str, done: impl Future<Output = T>) -> T {
+        let done = timeout(Duration::from_secs(10), done).await;
+        done.unwrap_or_else(|_| panic!("{what} takes too long"))
+    }
+
+    fn run(test: impl Future<Output = ()>) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        LocalSet::new().block_on(&runtime.unwrap(), test);
+    }
+
+    #[test]
+    fn a_console_that_is_never_silent_opens_and_closes() {
+        run(async {
+            for ends in [false, true] {
+                let directory = tempfile::tempdir().unwrap();
+                let (shell, screen) = (Rc::default(), Rc::new(Screen::default()));
+                let guest = guest(directory.path(), "noise ", &shell);
+                let opens = open(&guest, Rc::clone(&screen) as _);
+                let terminal = soon("opening", opens).await.unwrap();
+                if ends {
+                    shell.set(true);
+                } else {
+                    terminal.kill();
+                }
+                soon("closing", terminal.closed()).await.unwrap();
+                assert_eq!(screen.ended.get(), Some(ends.then_some(7)));
+                assert!(!ends || screen.shown.borrow().contains("noise"));
+                assert!(!guest.consoles[0].get());
+            }
+        });
+    }
+
+    #[test]
+    fn input_that_nobody_reads_keeps_no_terminal_open() {
+        run(async {
+            for pastes in [1, 3] {
+                let directory = tempfile::tempdir().unwrap();
+                let screen = Rc::new(Screen::default());
+                let guest = guest(directory.path(), "", &Rc::default());
+                let opens = open(&guest, Rc::clone(&screen) as _);
+                let terminal = soon("opening", opens).await.unwrap();
+                for _ in 0..pastes {
+                    terminal.write(&"x".repeat(MAX_INPUT)).unwrap();
+                }
+                if pastes == 1 {
+                    // It is taken, and the terminal goes on.
+                    sleep(LOOK).await;
+                    assert_eq!(screen.ended.get(), None);
+                    terminal.kill();
+                }
+                soon("closing", terminal.closed()).await.unwrap();
+                assert_eq!(screen.ended.get(), Some(None));
+            }
+        });
+    }
 
     #[test]
     fn a_character_waits_until_it_is_whole() {
