@@ -71,6 +71,9 @@ function formatValidationError(err: unknown, t: TFn): string {
         return t("problem_detail.endpoint_error_unknown_slot");
       case "no_endpoints":
         return t("problem_detail.endpoint_error_no_endpoints");
+      // 共用サービスは、IP アドレスだけの URL へは接続できない。
+      case "host_name_required":
+        return t("problem_detail.endpoint_error_host_name_required");
       // Issue #3591: 部門を分けた大会では、自チームの環境のサーバーだけを登録できる。
       case "not_own_server":
         return t("problem_detail.endpoint_error_not_own_server");

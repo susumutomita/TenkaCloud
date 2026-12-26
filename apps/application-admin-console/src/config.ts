@@ -41,6 +41,11 @@ export interface AppConfig {
   readonly competitorBootstrapTemplateUrl?: string;
   /** Fixed installation role used by the cloud competitor-account registry. */
   readonly competitorRoleName?: string;
+  /**
+   * A service that several organizations share: people sign in with their organization's identity
+   * provider, and with keys only where `keys` says so.
+   */
+  readonly organizations?: { readonly keys: boolean };
   /** Configured host AWS region; absent when local hosting runs only Docker/Battle. */
   readonly hostAwsRegion?: string;
   /**
@@ -331,6 +336,9 @@ async function loadLocalHostConfig(): Promise<AppConfig> {
     apiBaseUrl?: unknown;
     participantPortalUrl?: unknown;
     awsRegion?: unknown;
+    organizations?: unknown;
+    keys?: unknown;
+    otherClouds?: unknown;
   };
   if (
     runtime.mode !== "local-host" ||
@@ -357,7 +365,11 @@ async function loadLocalHostConfig(): Promise<AppConfig> {
     /^[a-z]{2}(?:-gov)?-[a-z]+-\d$/u.test(runtime.awsRegion)
       ? { hostAwsRegion: runtime.awsRegion }
       : {}),
-    features: resolveFeatureFlags(FEATURE_REGISTRY, LOCAL_HOST_FEATURES),
+    ...(runtime.organizations === true ? { organizations: { keys: runtime.keys !== false } } : {}),
+    features: resolveFeatureFlags(FEATURE_REGISTRY, {
+      ...LOCAL_HOST_FEATURES,
+      nonAwsRuntime: runtime.otherClouds === true,
+    }),
     mode: "local-host",
   };
 }

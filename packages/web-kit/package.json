@@ -8,6 +8,7 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./cookie-session": "./src/cookie-session.ts",
     "./pending-operation": "./src/pending-operation.ts"
   },
   "scripts": {

@@ -1,4 +1,5 @@
 import Alert from "@cloudscape-design/components/alert";
+
 /**
  * Issue #1318: Event Detail 画面を 7 workflow tabs に再編する構造。
  *
@@ -15,7 +16,9 @@ import Alert from "@cloudscape-design/components/alert";
  * Tab id は URL fragment (`#tab=schedule` 等) で deep-link 可能。
  */
 
+import { BattleRestartPanel } from "../../components/event-detail/BattleRestartPanel";
 import { EventDivisionsPanel } from "../../components/event-detail/EventDivisionsPanel";
+import { EventInvitationsPanel } from "../../components/event-detail/EventInvitationsPanel";
 import { EventNotificationsPanel } from "../../components/event-detail/EventNotificationsPanel";
 import { EventParticipantsPanel } from "../../components/event-detail/EventParticipantsPanel";
 import { EventProblemSetPanel } from "../../components/event-detail/EventProblemSetPanel";
@@ -93,6 +96,14 @@ export function ScheduleTab({
       freezeMinutesInput={operations.freezeMinutesInput}
       localHost={isLocalHost(config)}
       cloudHost={isCloudHost(config)}
+      automatic={
+        config.organizations && {
+          inFlight: operations.deployScheduleInFlight || operations.teardownInFlight,
+          onPickDeploy: () => operations.setDeployScheduleModalOpen(true),
+          onPickTeardown: () => operations.setTeardownModalOpen(true),
+          onClear: (time) => void operations.handleClearSchedule(time),
+        }
+      }
       onBulkDeploy={(b) => void operations.handleBulkDeploy(b)}
       onConfirmTeardown={() => operations.setConfirmTeardown(true)}
       onEndNowSchedule={() => void operations.handleEndNowSchedule()}
@@ -117,6 +128,7 @@ export function ProblemsTab({
   canMutateTenant,
   config,
   detail,
+  manualRefresh,
   t,
 }: EventTabContentProps) {
   return (
@@ -125,6 +137,13 @@ export function ProblemsTab({
         detail={detail}
         localHost={isLocalHost(config)}
         nativeProblemIds={config.nativeProblemIds}
+        t={t}
+      />
+      <BattleRestartPanel
+        apiClient={apiClient}
+        canMutateTenant={canMutateTenant}
+        detail={detail}
+        onRestarted={manualRefresh}
         t={t}
       />
       {isLocalHost(config) && (
@@ -150,7 +169,12 @@ export function TeamsTab({
   const localHost = isLocalHost(config);
   return (
     <>
-      <EventParticipantsPanel config={config} detail={detail} t={t} />
+      <EventParticipantsPanel
+        config={config}
+        detail={detail}
+        teamKeys={apiClient?.teamKeys}
+        t={t}
+      />
       {localHost && (
         <LocalEnvironmentsPanel
           apiClient={apiClient}
@@ -160,7 +184,16 @@ export function TeamsTab({
           t={t}
         />
       )}
+      {config.organizations && apiClient?.teamKeys === false && (
+        <EventInvitationsPanel
+          apiClient={apiClient}
+          canMutate={canMutateTenant}
+          detail={detail}
+          portalUrl={config.participantPortalUrl ?? ""}
+        />
+      )}
       <EventTeamsPanel
+        teamKeys={apiClient?.teamKeys}
         apiClient={apiClient}
         canMutateTenant={canMutateTenant}
         detail={detail}

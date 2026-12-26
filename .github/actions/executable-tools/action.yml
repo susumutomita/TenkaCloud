@@ -1,0 +1,16 @@
+name: Executable tools
+description: >-
+  Provides the C compilers that `make tenkacloud` needs besides Rust: one that links statically on
+  Linux, and one for WebAssembly on macOS, which Apple's own compiler cannot do.
+
+runs:
+  using: composite
+  steps:
+    - name: Provide a compiler for static executables
+      if: runner.os == 'Linux'
+      shell: bash
+      run: command -v musl-gcc || { sudo apt-get update && sudo apt-get install --yes musl-tools; }
+    - name: Provide a compiler for WebAssembly
+      if: runner.os == 'macOS'
+      shell: bash
+      run: ls -d "$(brew --prefix)"/opt/llvm*/bin/clang || brew install llvm

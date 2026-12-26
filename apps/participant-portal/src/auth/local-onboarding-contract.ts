@@ -1,4 +1,4 @@
-/** Fresh-clone local hosting uses Bun + SQLite; Docker is needed for Docker exercises. */
+/** Fresh-clone local hosting builds the screens with Bun and the host with Rust; Docker is needed for Docker exercises. */
 export const LOCAL_ONBOARDING_COMMANDS = [
   "git clone https://github.com/susumutomita/TenkaCloud.git",
   "cd TenkaCloud",

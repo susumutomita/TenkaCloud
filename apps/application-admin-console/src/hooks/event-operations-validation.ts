@@ -1,6 +1,7 @@
 import { toErrorMessage } from "@tenkacloud/web-kit";
 import { StatusCodes } from "http-status-codes";
 import { ApiError } from "../api/client";
+import { instantsOf } from "../lib/scheduled-times";
 
 /**
  * Issue #2221: pure validation/formatting logic extracted from useEventOperations.ts (the hook
@@ -29,6 +30,19 @@ interface RelativeConstraint {
   readonly violates: (valueMs: number, referenceMs: number) => boolean;
 }
 
+/** A picked time never means something its organizer did not see: daylight saving time may not. */
+function pickedTime(
+  date: string,
+  time: string,
+  formatErrorKey: string,
+): { readonly value: Date } | { readonly errorKey: string } {
+  if (Number.isNaN(new Date(`${date}T${time}:00`).getTime())) return { errorKey: formatErrorKey };
+  const [value, other] = instantsOf(date, time);
+  if (value === undefined) return { errorKey: "event_detail.error_time_skipped" };
+  if (other !== undefined) return { errorKey: "event_detail.error_time_twice" };
+  return { value };
+}
+
 /**
  * Shared implementation behind `validateEndsAtInput` / `validateTeardownAtInput` /
  * `validateDeployAtInput` — all 3 validate a `date` + `time` pair into a `Date`, reject blank
@@ -44,10 +58,9 @@ function validateDateTimeInput(
   constraint?: RelativeConstraint,
 ): EndsAtValidation {
   if (!date || !time) return { canSubmit: false };
-  const value = new Date(`${date}T${time}:00`);
-  if (Number.isNaN(value.getTime())) {
-    return { canSubmit: false, errorKey: `event_detail.error_${keyPrefix}_format` };
-  }
+  const picked = pickedTime(date, time, `event_detail.error_${keyPrefix}_format`);
+  if ("errorKey" in picked) return { canSubmit: false, errorKey: picked.errorKey };
+  const { value } = picked;
   if (value.getTime() < nowMs - 60_000) {
     return { canSubmit: false, errorKey: `event_detail.error_${keyPrefix}_past` };
   }
@@ -118,10 +131,9 @@ export function resolveScheduledStartInput(
   | { readonly ok: false; readonly error: string } {
   if (!date || !time) return { ok: false, error: t("event_detail.error_date_time_required") };
   // DatePicker は YYYY-MM-DD、TimeInput は HH:mm。秒は :00 固定で組む (operator UX が分精度想定)。
-  const local = new Date(`${date}T${time}:00`);
-  if (Number.isNaN(local.getTime())) {
-    return { ok: false, error: t("event_detail.error_date_time_format") };
-  }
+  const picked = pickedTime(date, time, "event_detail.error_date_time_format");
+  if ("errorKey" in picked) return { ok: false, error: t(picked.errorKey) };
+  const local = picked.value;
   if (local.getTime() < nowMs - 60_000) {
     return { ok: false, error: t("event_detail.error_startsat_past") };
   }

@@ -69,11 +69,11 @@
 <p>Use this manual when you create or maintain the content participants solve:
 the scenario, deployable environment, verifier, scoring metadata, and hints.
 You do not need to operate a TenkaCloud event or change platform code.</p>
-<p>Hosting uses immutable snapshots selected by <code>sources</code>. <code>problems/</code> is a generated view; Pack CLI activation records are not hosting inputs. See the <a href="/docs/operate/use-existing-pack/index.en.html#catalog-source-schema">source contract, local-path example and formal schema</a>.</p>
+<p>Hosting uses immutable snapshots selected by <code>sources</code>. <code>problems/</code> is a generated view. See the <a href="/docs/operate/use-existing-pack/index.en.html#catalog-source-schema">source contract, local-path example and formal schema</a>.</p>
 <h2>Your goal</h2>
 <p>A pack is ready to publish when these three outcomes are reproducible:</p>
 <ol>
-<li><code>make pack-validate</code> succeeds from a fresh checkout.</li>
+<li><code>tenkacloud pack validate</code> succeeds from a fresh checkout.</li>
 <li>For a supported local runtime, the author rehearses the complete path from
 start through flag submission.</li>
 <li>A participant-role check can explain the goal and first action from the
@@ -87,12 +87,12 @@ reviewer, or recorded as a deterministic browser assertion; it does not require
 an independent tester. If the statement is unclear, rewrite its situation,
 goal, first action, and completion condition before changing the environment.</p>
 <h2>Create and validate a pack</h2>
-<pre><code class="language-bash">make pack-init ARGS=&quot;./my-first-pack&quot;
-make pack-validate ARGS=&quot;./my-first-pack&quot;
+<pre><code class="language-bash">tenkacloud pack init ./my-first-pack
+tenkacloud pack validate ./my-first-pack
 </code></pre>
 <p>The <a href="/docs/tutorials/first-pack/index.en.html">first pack tutorial</a> follows one
-minimal pack from scaffold to validation, immutable Git pin, install,
-local inspection, and removal.</p>
+minimal pack from scaffold to validation, hosting with it, using it with other
+problems, and taking it away again.</p>
 <h2>Author the participant experience</h2>
 <p>Every problem should answer these questions before introducing technical
 detail:</p>
@@ -157,6 +157,9 @@ number of stacks has no limit;</li>
 <li>the simulated AWS account, stack outputs and stack events of the running
 application.</li>
 </ul>
+<p>The application starts the Simulator that <code>TENKA_SIMULATOR</code> names, with
+<code>--aws-sdk-dir</code>. If the downloaded Simulator does not have that option, pass one
+that does with <code>--simulator-binary</code>.</p>
 <p>The first start writes a draft problem to <code>applications/&lt;name&gt;</code> in the data
 directory (<code>.tenkacloud/host</code> by default). You write the question, the points
 and how answers are judged: <code>metadata.json</code> holds the text and the scoring, and

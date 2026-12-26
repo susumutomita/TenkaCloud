@@ -1,0 +1,15 @@
+[package]
+name = "tenkacloud-worker-bundle"
+description = "Compiles the service for Workers into the files that the executable deploys."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+# The same version as the `wasm-bindgen` that the service is compiled with.
+wasm-bindgen-cli-support = "=0.2.130"

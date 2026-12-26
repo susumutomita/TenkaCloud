@@ -66,37 +66,102 @@
 <main class="doc">
 <article>
 <h1>CLI reference <span class="doc-badge doc-badge--stable">Stable</span></h1>
-<p>The <code>tenkacloud pack</code> CLI is the offline pack tool. Local-directory commands do not call cloud services; Git installation contacts its HTTPS source. The command table below is <strong>normative reference</strong> parsed
-from the CLI&#39;s own usage strings, so the documented command names and options
+<p>The hosting executable <code>tenkacloud</code> also has the commands for problem authors. Only <code>pack deploy</code> and <code>pack destroy</code> connect to AWS; the others work on directories only. The command table below is <strong>normative reference</strong> parsed
+from the usage that the command itself prints, so the documented command names and options
 always match the code.</p>
-<p>Current launch commands are <code>make local</code> and state-preserving <code>make down</code>. <code>make deploy</code> requires reviewed AWS setup. <code>make destroy</code> confirms targets and deletes platform-owned data by default. It leaves external Turso rows; <code>make destroy-all</code> explicitly resets them. Exercise cleanup uses event Teardown before platform removal. Cloud hosting restores the SBT-free Lite backend with Lambda and Cognito, selectable Turso or DynamoDB, generic CloudFormation deployment, flag/multi-flag and scheduled scoring, participant Console/CLI access, and native coordination including Cryptography Battle. Docker/Compose exercises are local-only and are not listed in the cloud catalog. Live AWS and hosted Turso event capacity remain unverified. Select hosting sources using the <a href="/docs/operate/use-existing-pack/index.en.html#catalog-source-schema">catalog source contract</a>. Pack CLI activation records are not current hosting inputs.</p>
+<p>Current launch commands are <code>make local</code> and state-preserving <code>make down</code>. <code>make deploy</code> requires reviewed AWS setup. <code>make destroy</code> confirms targets and deletes platform-owned data by default. It leaves external Turso rows; <code>make destroy-all</code> explicitly resets them. Exercise cleanup uses event Teardown before platform removal. Cloud hosting restores the SBT-free Lite backend with Lambda and Cognito, selectable Turso or DynamoDB, generic CloudFormation deployment, flag/multi-flag and scheduled scoring, participant Console/CLI access, and native coordination including Cryptography Battle. Docker/Compose exercises are local-only and are not listed in the cloud catalog. Live AWS and hosted Turso event capacity remain unverified. Select hosting sources using the <a href="/docs/operate/use-existing-pack/index.en.html#catalog-source-schema">catalog source contract</a>. <code>tenkacloud help</code> lists every other command and option of <code>tenkacloud</code>.</p>
 <p>Original unpinned Lite installations require a one-time confirmation that no active competitions remain, after resource/schema checks and before bootstrap, source upload or deployment. Keep active competitions on their installed version until completion. After verifying that condition, confirm interactively or use <code>CLOUD_ARGS=&quot;--confirm-no-active-events&quot;</code> for a noninteractive upgrade; generic <code>--yes</code> cannot bypass this check. A legacy catalog key alone does not prove a safe upgrade, and historical data is not migrated automatically. New and already-restored installations keep ordinary automatic <code>make deploy</code> behavior.</p>
 <h2>Commands</h2>
 <table class="reference-table"><thead><tr><th>Command</th><th>Usage</th></tr></thead><tbody>
-<tr><td><code>activate</code></td><td><code>tenkacloud pack activate &lt;id@version&gt; --tenant &lt;t&gt; [--store &lt;dir&gt;]</code></td></tr>
-<tr><td><code>deactivate</code></td><td><code>tenkacloud pack deactivate &lt;id@version&gt; --tenant &lt;t&gt; [--store &lt;dir&gt;]</code></td></tr>
-<tr><td><code>init</code></td><td><code>tenkacloud pack init &lt;dir&gt; [--runtime &lt;provider/engine&gt;]</code></td></tr>
-<tr><td><code>inspect</code></td><td><code>tenkacloud pack inspect &lt;id@version&gt; [--store &lt;dir&gt;] [--json]</code></td></tr>
-<tr><td><code>install</code></td><td><code>tenkacloud pack install &lt;dir&gt; [--store &lt;dir&gt;]\n</code></td></tr>
-<tr><td><code>list</code></td><td><code>tenkacloud pack list [--store &lt;dir&gt;] [--json]</code></td></tr>
-<tr><td><code>remove</code></td><td><code>tenkacloud pack remove &lt;id@version&gt; [--store &lt;dir&gt;] [--pins &lt;file&gt;]</code></td></tr>
-<tr><td><code>validate</code></td><td><code>tenkacloud pack validate &lt;dir&gt; [--json]</code></td></tr>
+<tr><td><code>deploy</code></td><td><code>tenkacloud pack deploy &lt;problem directory&gt;... [--team &lt;name&gt;] [--region &lt;region&gt;] [--external-id &lt;id&gt;]</code></td></tr>
+<tr><td><code>destroy</code></td><td><code>tenkacloud pack destroy &lt;problem directory&gt;... [--team &lt;name&gt;] [--region &lt;region&gt;] [--wait]</code></td></tr>
+<tr><td><code>example</code></td><td><code>tenkacloud pack example &lt;new directory&gt;</code></td></tr>
+<tr><td><code>init</code></td><td><code>tenkacloud pack init &lt;new directory&gt; [--runtime &lt;provider/engine&gt;]</code></td></tr>
+<tr><td><code>test</code></td><td><code>tenkacloud pack test &lt;directory&gt; [--json]</code></td></tr>
+<tr><td><code>validate</code></td><td><code>tenkacloud pack validate &lt;directory&gt; [--json]</code></td></tr>
+<tr><td><code>verify-tutorial</code></td><td><code>tenkacloud pack verify-tutorial &lt;directory&gt;</code></td></tr>
 </tbody></table><h2>Exit codes</h2>
-<p>The exit-code contract is shared by every subcommand:</p>
+<p>All of them use the same exit codes, so a CI job can tell 1 from 2:</p>
 <ul>
-<li><code>0</code> — success (valid pack / scaffolded / installed / listed / inspected / removed)</li>
-<li><code>1</code> — refusal (validation failure / digest or compose conflict / not installed /
-pinned removal)</li>
-<li><code>2</code> — tool failure (missing dir / missing manifest / bad usage / unsafe init
-target / unsupported runtime / missing flag value)</li>
+<li><code>0</code>: success (created, valid, or every test passed)</li>
+<li><code>1</code>: the pack is invalid or fails a test; everything that was found is printed</li>
+<li><code>2</code>: nothing could be judged (no directory or manifest, wrong usage, a target that is not
+empty, an unsupported runtime, or a problem with scoring that has no test)</li>
 </ul>
-<p>There is deliberately no <code>update</code> command: a new version is a separate <code>install</code>.</p>
 <h2>Example</h2>
 <p>The example below is illustrative, not normative.</p>
-<pre><code class="language-bash">bun run pack init ./my-pack --runtime aws/cloudformation
-bun run pack validate ./my-pack --json
-bun run pack install ./my-pack
+<pre><code class="language-bash">tenkacloud pack init ./my-pack --runtime aws/cloudformation
+tenkacloud pack validate ./my-pack --json
+tenkacloud pack example ./my-pack/problems/challenges/my-problem
+tenkacloud pack test ./my-pack
 </code></pre>
+<p><code>pack validate --json</code> also reports the ID and the version of the pack, and the digest of the files that
+are published (<code>contentDigest</code>), so a CI job can tell whether what it checked is what gets installed.</p>
+<p>In a checkout, <code>make pack-init ARGS=&quot;./my-pack&quot;</code> and <code>make pack-validate ARGS=&quot;./my-pack&quot;</code>
+do the same after <code>make local-build</code>. The other commands are there as <code>make pack-&lt;command&gt;</code>.</p>
+<h2>Try a problem in AWS</h2>
+<p><code>pack deploy</code> deploys an AWS CloudFormation problem into an AWS account of your own, without an event.
+AWS bills what it creates. Delete it with <code>pack destroy --wait</code> when you are done.</p>
+<pre><code class="language-bash">tenkacloud pack deploy ./my-pack/problems/challenges/my-problem --region ap-northeast-1
+tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region ap-northeast-1 --wait
+</code></pre>
+<p>The stack is named <code>tc-&lt;directory of the problem&gt;-demo-team</code>; <code>--team</code> changes the last part. The variable
+<code>AWS_REGION</code> can name the region, too. The credentials come from the environment
+variables <code>AWS_ACCESS_KEY_ID</code>, <code>AWS_SECRET_ACCESS_KEY</code> and <code>AWS_SESSION_TOKEN</code>. For a profile of the AWS CLI,
+set what <code>aws configure export-credentials --format env</code> prints. The stack gets what an event gives it, so the
+template has to declare <code>NamePrefix</code>, <code>TenkaCloudAccountId</code> and <code>ExternalId</code>. An event&#39;s <code>NamePrefix</code> has at
+most 41 characters; keep the names that you make from it within the limits of AWS. A stack of the same name
+that no trial made stays as it is. The exit code is <code>1</code> if a stack could not be deployed or deleted, and <code>2</code>
+if nothing could be begun.</p>
+<h2>Tests of the scoring</h2>
+<p><code>pack test</code> reads <code>tests/*.json</code> of every problem and scores what they describe, without deploying anything.
+A file holds one test, an array of them, or an object with the array <code>cases</code>. A problem that declares
+scoring needs at least one. <code>pack example</code> creates a problem that has some.</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>name</code></td>
+<td>The name of the test</td>
+</tr>
+<tr>
+<td><code>metadata</code></td>
+<td>The content of the <code>metadata.json</code> to try</td>
+</tr>
+<tr>
+<td><code>runtime</code></td>
+<td>The <code>runtime</code> of a composite problem, for the targets of <code>composite-probe</code></td>
+</tr>
+<tr>
+<td><code>outputs</code></td>
+<td>The names and values of the outputs of the deployment</td>
+</tr>
+<tr>
+<td><code>deployment</code></td>
+<td><code>failed</code> for a deployment that did not succeed</td>
+</tr>
+<tr>
+<td><code>probeResults</code></td>
+<td>What each URL answers: <code>status</code>, and <code>&quot;reachable&quot;: false</code> if nothing does</td>
+</tr>
+<tr>
+<td><code>expected.valid</code></td>
+<td><code>true</code> if the <code>metadata</code> is valid</td>
+</tr>
+<tr>
+<td><code>expected.score</code></td>
+<td><code>success</code>, <code>failure</code> or <code>not-runnable</code></td>
+</tr>
+<tr>
+<td><code>expected.diagnostics</code></td>
+<td>The codes that must be found</td>
+</tr>
+</tbody></table>
+<p>If the score depends on what a participant does (such as <code>phased-polling</code>), only the validity is checked.</p>
 <p>Related: <a href="/docs/reference/validation-errors/index.en.html">validation error reference</a>.</p>
 
 </article>

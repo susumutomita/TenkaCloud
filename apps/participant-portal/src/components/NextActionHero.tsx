@@ -30,7 +30,7 @@ import { computeCountdownState } from "./CountdownTimer";
  */
 
 export type NextActionState =
-  | { readonly kind: "not_started"; readonly startsAt?: string }
+  | { readonly kind: "not_started"; readonly startsAt?: string; readonly held?: boolean }
   | { readonly kind: "ended"; readonly finalRank?: number; readonly totalEntries?: number }
   | {
       readonly kind: "running";
@@ -157,7 +157,7 @@ export function computeNextActionState(args: {
   if (!view) return null;
   const gate = view.eventGate;
   if (gate?.kind === "scoring_not_started") {
-    return { kind: "not_started", startsAt: gate.startsAt };
+    return { kind: "not_started", startsAt: gate.startsAt, held: gate.held };
   }
   // endsAt 経過 (= timer 上は終了) も ended 扱い、 backend gate と独立に判定 (= 末端で
   // race condition を吸収)。
@@ -184,6 +184,18 @@ export function computeNextActionState(args: {
   }
   const next = pickNextProblem(view.problems, preferredNextProblemId);
   return { kind: "running", unsolvedCount: unsolved.length, nextProblem: next };
+}
+
+/** When it starts, as far as anybody knows. */
+function startText(
+  state: Extract<NextActionState, { kind: "not_started" }>,
+  t: (key: string, params?: Readonly<Record<string, string>>) => string,
+): string {
+  if (state.startsAt)
+    return t("next_action.not_started_starts_at", {
+      startsAt: new Date(state.startsAt).toLocaleString(),
+    });
+  return t(state.held ? "next_action.not_started_held" : "next_action.not_started_unknown");
 }
 
 export function NextActionHero({
@@ -219,11 +231,7 @@ export function NextActionHero({
         }
       >
         <Box variant="awsui-value-large" color="text-status-info">
-          {state.startsAt
-            ? t("next_action.not_started_starts_at", {
-                startsAt: new Date(state.startsAt).toLocaleString(),
-              })
-            : t("next_action.not_started_unknown")}
+          {startText(state, t)}
         </Box>
       </Container>
     );

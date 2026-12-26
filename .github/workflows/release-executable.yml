@@ -1,0 +1,98 @@
+name: Release the executable
+
+# Started by hand on the tag of a release. It ends with a draft, so nothing is public until a person
+# has looked at it and publishes it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      catalog: ${{ steps.catalog.outputs.sources }}
+    steps:
+      - name: Require the tag of a release
+        run: |
+          [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Start this workflow on a tag such as v3.0.0, not on $GITHUB_REF." >&2
+            exit 1
+          }
+      - name: Check out the code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/bun-install
+      # Otherwise a problem that changes meanwhile would differ between the operating systems.
+      - name: Pin the problems for all executables
+        id: catalog
+        run: |
+          make catalog-download
+          sources="$(jq --slurp --compact-output \
+            '.[1].sources as $found | .[0] | .sources |= [to_entries[] | .value + {ref: $found[.key].commit}]' \
+            catalog-sources.json .tenkacloud/catalog-store/selected.json)"
+          echo "$sources" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "sources=$sources" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      TENKACLOUD_RELEASE: ${{ github.ref_name }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/bun-install
+      - uses: $/.github/actions/executable-tools
+      - name: Get the pinned problems
+        env:
+          SOURCES: ${{ needs.plan.outputs.catalog }}
+        run: |
+          printf '%s' "$SOURCES" > "$RUNNER_TEMP/catalog-sources.json"
+          make catalog-download CATALOG_SOURCES="$RUNNER_TEMP/catalog-sources.json"
+      - name: Build the executable
+        run: make tenkacloud
+      - name: Hold a Battle on the executable
+        run: make tenkacloud-acceptance
+      - name: Pack the executable
+        run: make tenkacloud-package OUTPUT="$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: executable-${{ matrix.os }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Collect the executables
+        run: |
+          gh run download "$GITHUB_RUN_ID" --dir built
+          mkdir release
+          mv built/*/* release/
+          cd release
+          cat -- *.sha256 > SHA256SUMS
+          rm -- *.sha256
+          sha256sum --check SHA256SUMS
+          [ "$(wc -l < SHA256SUMS)" -eq 4 ]
+      - name: Prepare a draft of the release
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
+            --title "$GITHUB_REF_NAME" release/*

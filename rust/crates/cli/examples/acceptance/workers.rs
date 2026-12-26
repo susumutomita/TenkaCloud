@@ -1,0 +1,833 @@
+//! The competition on the Workers that the executable writes, run by the platform's own open
+//! source runtime on the database server that Turso runs.
+
+use std::ffi::OsStr;
+use std::net::{Ipv4Addr, TcpListener};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use tenkacloud_cloud::{Installer, Notify, Session, SimulatorSettings, SimulatorToken, Stop};
+use tenkacloud_core::error::{Fault, Result};
+use tenkacloud_core::fail;
+use tenkacloud_core::platform::Platform;
+use tenkacloud_host::platform::LocalPlatform;
+use tenkacloud_https::http::ProxiedTransport;
+use tenkacloud_worker::COMPATIBILITY_DATE;
+
+use crate::event::{
+    BATTLE, Site, battle, exchange, expect, hello, hidden, practice, refused, register, rematch,
+    send, unattended,
+};
+use crate::members::Company;
+use crate::platform::Cloudflare;
+use crate::terminal::Terminal;
+use crate::{PATIENCE, Setup, Simulator, io, load, members, parity, platform};
+
+/// The platform's schedule fires each minute. Nothing here depends on how often it does.
+const SCHEDULE: Duration = Duration::from_secs(15);
+/// How many processes serve the 100 people.
+const PROCESSES: usize = 3;
+const SERVICE: &str = "rehearsal";
+const ROLES: [&str; 2] = ["admin", "participant"];
+const ORGANIZATION: &str = "acme";
+const NEIGHBOR: &str = "neighbor";
+const PRACTICE_SEATS: usize = 2;
+/// A team's own cloud account.
+const CONNECTION: &str = "/api/admin/team-cloud-credentials/azure/alpha";
+
+pub struct Servers {
+    pub workerd: PathBuf,
+    pub sqld: PathBuf,
+}
+
+/// A process that does not outlive the test. It ends without a warning, as an isolate does.
+struct Running(Child);
+
+impl Running {
+    fn start(setup: &Setup, program: &Path, arguments: &[&OsStr]) -> Result<Self> {
+        let mut command = setup.command(program.as_os_str());
+        // What it says is of interest only if the test fails, and then all of it.
+        let log = setup.home.path().join(format!(
+            "{}.log",
+            program.file_name().unwrap_or_default().display()
+        ));
+        let log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log);
+        let log = log.map_err(io)?;
+        command.args(arguments).stdin(Stdio::null());
+        command.stdout(log.try_clone().map_err(io)?).stderr(log);
+        command.spawn().map(Self).map_err(io)
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        // It may have ended by itself; there is nothing left to do then.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// A database server without rows.
+struct Database {
+    address: String,
+    /// Where it tells how much it read and wrote.
+    statistics: String,
+    _running: Running,
+}
+
+impl Database {
+    async fn start(setup: &Setup, servers: &Servers, name: &str) -> Result<Self> {
+        let listener = format!("127.0.0.1:{}", free_port()?);
+        let directory = setup.home.path().join(name);
+        let statistics = format!("127.0.0.1:{}", free_port()?);
+        let arguments: [&OsStr; 7] = [
+            "--no-welcome".as_ref(),
+            "--db-path".as_ref(),
+            directory.as_os_str(),
+            "--http-listen-addr".as_ref(),
+            listener.as_ref(),
+            "--admin-listen-addr".as_ref(),
+            statistics.as_ref(),
+        ];
+        let mut running = Running::start(setup, &servers.sqld, &arguments)?;
+        let address = format!("http://{listener}");
+        answers(&mut running, &address, "/health").await?;
+        Ok(Self {
+            address,
+            statistics: format!("http://{statistics}"),
+            _running: running,
+        })
+    }
+}
+
+fn free_port() -> Result<u16> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(io)?;
+    Ok(listener.local_addr().map_err(io)?.port())
+}
+
+struct Service<'a> {
+    setup: &'a Setup,
+    servers: &'a Servers,
+    configuration: PathBuf,
+    database: String,
+    admin: String,
+    participant: String,
+    schedule: String,
+}
+
+/// A JSON string is also one in the runtime's configuration language.
+fn quoted(text: impl Into<String>) -> String {
+    Value::String(text.into()).to_string()
+}
+
+impl<'a> Service<'a> {
+    fn new(
+        setup: &'a Setup,
+        servers: &'a Servers,
+        platform: &Cloudflare,
+        database: String,
+        simulator: Option<&SimulatorSettings>,
+        name: &str,
+    ) -> Result<Self> {
+        let ports = [free_port()?, free_port()?, free_port()?];
+        let [admin, participant, schedule] = ports.map(|port| format!("http://127.0.0.1:{port}"));
+        let mut additions = json!({});
+        if let Some(settings) = simulator {
+            let token = match &settings.token {
+                SimulatorToken::Direct(token) => token.clone(),
+                SimulatorToken::File(path) => std::fs::read_to_string(path).map_err(io)?,
+            };
+            additions["simulator"] = json!({
+                "endpoint": settings.endpoint, "token": token.trim(), "region": settings.region,
+            });
+        }
+        let mut text = String::from("using Workerd = import \"/workerd/workerd.capnp\";\n");
+        for role in ROLES {
+            let mut metadata = platform.script(&script(role))?.metadata;
+            for binding in metadata["bindings"].as_array_mut().into_iter().flatten() {
+                match binding["name"].as_str() {
+                    // The names of the platform lead to this machine.
+                    Some("DEPLOYMENT") => {
+                        let deployment = &mut binding["json"];
+                        if let Some(simulator) = additions.get("simulator") {
+                            deployment["simulator"] = simulator.clone();
+                        }
+                        for (name, origin) in
+                            [("origin", role), ("participantOrigin", "participant")]
+                        {
+                            let deployed =
+                                format!("https://{}.rehearsal.workers.dev", script(origin));
+                            let local = if origin == "admin" {
+                                &admin
+                            } else {
+                                &participant
+                            };
+                            match deployment.get_mut(name) {
+                                Some(origin) if *origin == *deployed => *origin = json!(local),
+                                None if name != "origin" && role != "admin" => {}
+                                other => fail!("The {name} of {role} is {other:?}."),
+                            }
+                        }
+                    }
+                    Some("DATABASE_URL") => binding["text"] = json!(database),
+                    _ => {}
+                }
+            }
+            text.push_str(&worker(&platform.files, role, &metadata)?);
+        }
+        let assets = |role| {
+            let directory = platform.files.join(script(role)).join("assets");
+            quoted(directory.to_string_lossy())
+        };
+        text.push_str(&format!(
+            r#"const schedule :Workerd.Worker = (
+  modules = [(name = "schedule.js", esModule = "export default {{ async fetch(request, env) {{ const {{ outcome }} = await env.ADMIN.scheduled({{ cron: '* * * * *' }}); return Response.json({{ outcome }}); }} }};")],
+  compatibilityDate = "{COMPATIBILITY_DATE}",
+  compatibilityFlags = ["service_binding_extra_handlers"],
+  bindings = [(name = "ADMIN", service = "admin")],
+);
+const config :Workerd.Config = (
+  services = [
+    (name = "admin", worker = .admin),
+    (name = "admin-assets", disk = {admin_assets}),
+    (name = "participant", worker = .participant),
+    (name = "participant-assets", disk = {participant_assets}),
+    (name = "schedule", worker = .schedule),
+    (name = "internet", network = (allow = ["public", "private"])),
+  ],
+  sockets = [
+    (name = "admin", address = "127.0.0.1:{}", http = (), service = "admin"),
+    (name = "participant", address = "127.0.0.1:{}", http = (), service = "participant"),
+    (name = "schedule", address = "127.0.0.1:{}", http = (), service = "schedule"),
+  ],
+);
+"#,
+            ports[0],
+            ports[1],
+            ports[2],
+            admin_assets = assets("admin"),
+            participant_assets = assets("participant"),
+        ));
+        let configuration = platform.files.join(format!("{name}.capnp"));
+        std::fs::write(&configuration, text).map_err(io)?;
+        Ok(Self {
+            setup,
+            servers,
+            configuration,
+            database,
+            admin,
+            participant,
+            schedule,
+        })
+    }
+
+    async fn start(&self) -> Result<Running> {
+        let arguments = ["serve", "--experimental"].map(OsStr::new);
+        let arguments = [&arguments[..], &[self.configuration.as_os_str()]].concat();
+        let mut running = Running::start(self.setup, &self.servers.workerd, &arguments)?;
+        for origin in [&self.admin, &self.participant] {
+            answers(&mut running, origin, "/healthz").await?;
+        }
+        Ok(running)
+    }
+
+    /// The organizer key of a new organization, as its operator sees it.
+    async fn create(&self, organization: &str) -> Result<String> {
+        let arguments = ["cloud", "create", "--organization", organization].map(OsStr::new);
+        let environment = [("TURSO_DATABASE_URL", self.database.as_str())];
+        let mut terminal = Terminal::open(self.setup, &arguments, &environment)?;
+        terminal.wait_for("Created the organization").await?;
+        terminal.after("Organizer key (shown once): ")
+    }
+
+    async fn enter(&self, key: &str) -> Result<Site> {
+        Site::enter(self.admin.clone(), self.participant.clone(), key).await
+    }
+
+    /// What the platform does all the time.
+    async fn fire(&self) -> Result<()> {
+        loop {
+            tokio::time::sleep(SCHEDULE).await;
+            // It goes on when the runtime does not run for a moment.
+            if let Ok(answer) = self.fire_once().await
+                && answer["outcome"] != "ok"
+            {
+                fail!("The schedule failed: {answer}");
+            }
+        }
+    }
+
+    async fn fire_once(&self) -> Result<Value> {
+        Ok(exchange(&self.schedule, "", "GET", "/", Value::Null)
+            .await?
+            .1)
+    }
+}
+
+/// What the platform and the database would charge for, as far as it can be counted here.
+#[derive(Clone, Copy)]
+struct Usage {
+    processor_ms: f64,
+    read: f64,
+    written: f64,
+    transferred: u64,
+    stored: f64,
+}
+
+impl Usage {
+    async fn of(
+        services: &[(Running, Service<'_>)],
+        database: &Database,
+        way: &load::Way,
+    ) -> Result<Self> {
+        let used = services
+            .iter()
+            .map(|(running, _)| load::processor_ms(running.0.id()));
+        let path = "/v1/namespaces/default/stats";
+        let rows = send(&database.statistics, "", "GET", path, Value::Null).await?;
+        let rows = |name: &str| rows[name].as_f64().unwrap_or(f64::NAN);
+        Ok(Self {
+            processor_ms: used.sum::<Result<f64>>()?,
+            read: rows("rows_read_count"),
+            written: rows("rows_written_count"),
+            transferred: way.transferred.get(),
+            stored: rows("storage_bytes_used"),
+        })
+    }
+    fn print_since(self, before: Self) {
+        println!(
+            "  {:.1} s of processor time, {} rows read, {} rows written, {:.1} MB between the Worker and the database, {:.1} MB stored",
+            (self.processor_ms - before.processor_ms) / 1_000.0,
+            self.read - before.read,
+            self.written - before.written,
+            (self.transferred - before.transferred) as f64 / 1e6,
+            self.stored / 1e6,
+        );
+    }
+}
+
+fn script(role: &str) -> String {
+    format!("{SERVICE}-{role}")
+}
+
+/// Has the executable deploy the service, as its operator does.
+async fn deploy(
+    setup: &Setup,
+    platform: &Cloudflare,
+    database: &str,
+    options: &[&str],
+) -> Result<()> {
+    let arguments = ["cloud", "deploy", "--name", SERVICE];
+    let arguments: Vec<&OsStr> = arguments.iter().chain(options).map(OsStr::new).collect();
+    let environment = [
+        ("CLOUDFLARE_API_BASE_URL", &*platform.address),
+        ("CLOUDFLARE_ACCOUNT_ID", platform::ACCOUNT),
+        ("CLOUDFLARE_API_TOKEN", platform::TOKEN),
+        ("TURSO_DATABASE_URL", database),
+    ];
+    let said = setup.run_aside(&arguments, &environment).await?;
+    if said.contains(platform::TOKEN) {
+        fail!("The deployment shows its token: {said}");
+    }
+    let published = json!({ "enabled": true, "previews_enabled": false });
+    let every_minute = json!([{ "cron": "* * * * *" }]);
+    for role in ROLES {
+        let settings = platform.script(&script(role))?.settings;
+        let latest = |what: &str| settings.iter().rfind(|(name, _)| name == what);
+        let schedule = latest("schedules").map(|(_, value)| value);
+        let expected = (role == "admin").then_some(&every_minute);
+        if schedule != expected || latest("subdomain").map(|(_, value)| value) != Some(&published) {
+            fail!("{role} was set up with {settings:?}.");
+        }
+    }
+    Ok(())
+}
+
+/// The deployed files of one role, with `main` as what runs. A path is relative to `output`.
+fn modules(output: &Path, role: &str, main: &str) -> Result<String> {
+    let role = &script(role);
+    let mut modules = vec![(main.to_owned(), main == "worker.js")];
+    for entry in std::fs::read_dir(output.join(role).join("modules")).map_err(io)? {
+        let name = entry
+            .map_err(io)?
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        if name != "worker.js" {
+            modules.push((name, true));
+        }
+    }
+    let modules = modules.into_iter().map(|(name, deployed)| {
+        let kind = match name.rsplit_once('.') {
+            Some((_, "js")) => "esModule",
+            Some((_, "wasm")) => "wasm",
+            Some((_, "txt")) => "text",
+            _ => fail!("Unknown module {name}."),
+        };
+        let path = if deployed {
+            format!("{role}/modules/{name}")
+        } else {
+            name.clone()
+        };
+        Ok(format!("(name = \"{name}\", {kind} = embed \"{path}\")"))
+    });
+    Ok(modules.collect::<Result<Vec<_>>>()?.join(", "))
+}
+
+/// The configuration of the runtime for what was deployed.
+fn worker(files: &Path, role: &str, metadata: &Value) -> Result<String> {
+    let mut bindings = Vec::new();
+    for binding in metadata["bindings"].as_array().into_iter().flatten() {
+        let name = quoted(binding["name"].as_str().unwrap_or_default());
+        let value = match binding["type"].as_str() {
+            Some("json") => format!("json = {}", quoted(binding["json"].to_string())),
+            Some("plain_text" | "secret_text") => format!("text = {}", binding["text"]),
+            Some("assets") => format!("service = \"{role}-assets\""),
+            // This runtime cannot count; the service counts by itself too.
+            Some("ratelimit") if binding["simple"]["period"] == 60 => continue,
+            _ => fail!("Unknown binding {binding}."),
+        };
+        bindings.push(format!("(name = {name}, {value})"));
+    }
+    Ok(format!(
+        "const {role} :Workerd.Worker = (
+  modules = [{}],
+  compatibilityDate = {},
+  bindings = [{}],
+);
+",
+        modules(
+            files,
+            role,
+            metadata["main_module"].as_str().unwrap_or_default()
+        )?,
+        metadata["compatibility_date"],
+        bindings.join(", "),
+    ))
+}
+
+/// Plays one script in this process and inside a Worker, each on a database of its own.
+async fn decide_alike(setup: &Setup, servers: &Servers, output: &Path) -> Result<()> {
+    println!("native and Worker");
+    std::fs::write(output.join("parity.js"), include_str!("parity.js")).map_err(io)?;
+    let native = Database::start(setup, servers, "native").await?;
+    let worker = Database::start(setup, servers, "worker").await?;
+    let port = free_port()?;
+    let [admin, participant] = parity::deployments();
+    let configuration = output.join("parity.capnp");
+    let text = format!(
+        r#"using Workerd = import "/workerd/workerd.capnp";
+const parity :Workerd.Worker = (
+  modules = [{}],
+  compatibilityDate = "{COMPATIBILITY_DATE}",
+  bindings = [
+    (name = "ADMIN", json = {}),
+    (name = "PARTICIPANT", json = {}),
+    (name = "DATABASE_URL", text = {}),
+  ],
+);
+const config :Workerd.Config = (
+  services = [
+    (name = "parity", worker = .parity),
+    (name = "internet", network = (allow = ["private"])),
+  ],
+  sockets = [(name = "parity", address = "127.0.0.1:{port}", http = (), service = "parity")],
+);
+"#,
+        modules(output, "admin", "parity.js")?,
+        quoted(admin.to_string()),
+        quoted(participant.to_string()),
+        quoted(&*worker.address),
+    );
+    std::fs::write(&configuration, text).map_err(io)?;
+    let arguments = ["serve".as_ref(), configuration.as_os_str()];
+    let _running = Running::start(setup, &servers.workerd, &arguments)?;
+    listening(port).await?;
+    let catalog = std::fs::read_to_string(output.join(script("admin")).join("modules/catalog.txt"))
+        .map_err(io)?;
+    let databases = [&*native.address, &*worker.address];
+    parity::compare(databases, &format!("http://127.0.0.1:{port}"), &catalog).await
+}
+
+async fn listening(port: u16) -> Result<()> {
+    let began = Instant::now();
+    while tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+        .await
+        .is_err()
+    {
+        if began.elapsed() > PATIENCE {
+            fail!("Nothing listens on port {port}.");
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    Ok(())
+}
+
+async fn answers(running: &mut Running, origin: &str, path: &str) -> Result<()> {
+    let began = Instant::now();
+    loop {
+        if let Ok((200, _)) = exchange(origin, "", "GET", path, Value::Null).await {
+            return Ok(());
+        }
+        if let Some(status) = running.0.try_wait().map_err(io)? {
+            fail!("The server of {origin} ended with {status}.");
+        }
+        if began.elapsed() > PATIENCE {
+            fail!("{origin} does not answer.");
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+pub async fn compete(setup: &Setup, servers: &Servers) -> Result<()> {
+    let done = match &setup.simulator {
+        Simulator::Binary(binary) => {
+            let platform: Rc<dyn Platform> = Rc::new(LocalPlatform);
+            let notify = Notify::new(|_| ());
+            let installer = Installer::new(
+                Rc::new(ProxiedTransport),
+                Rc::clone(&platform),
+                notify.clone(),
+            );
+            let session = Session {
+                data_directory: setup.home.path(),
+                binary: Some(binary),
+                battle_bundle: None,
+                update: false,
+                installer: &installer,
+                platform: &platform,
+                notify: &notify,
+            };
+            let (_stopping, stop) = Stop::channel();
+            let run = async |settings: &SimulatorSettings, _: &Path, _| {
+                hold(setup, servers, Some(settings)).await
+            };
+            session.host(&stop, run).await
+        }
+        _ => hold(setup, servers, None).await,
+    };
+    if done.is_err() {
+        for server in [&servers.sqld, &servers.workerd] {
+            let name = server.file_name().unwrap_or_default().display();
+            let log = setup.home.path().join(format!("{name}.log"));
+            let log = std::fs::read_to_string(log).unwrap_or_default();
+            eprintln!("--- {name}\n{log}");
+        }
+    }
+    done
+}
+
+async fn hold(
+    setup: &Setup,
+    servers: &Servers,
+    simulator: Option<&SimulatorSettings>,
+) -> Result<()> {
+    if let Some(time) = setup.load {
+        return carry(setup, servers, time).await;
+    }
+    let database = Database::start(setup, servers, "rows").await?;
+    let platform = Cloudflare::start(setup.home.path().join("service")).await?;
+    let seats = PRACTICE_SEATS.to_string();
+    let options = [
+        "--practice-seats",
+        &seats,
+        "--practice-minutes",
+        "5",
+        "--other-clouds",
+    ];
+    deploy(setup, &platform, &database.address, &options).await?;
+    let first = platform.script(&script("admin"))?.metadata;
+    let company = Company::start().await?;
+    let service = Service::new(
+        setup,
+        servers,
+        &platform,
+        database.address.clone(),
+        simulator,
+        "service",
+    )?;
+    tokio::select! {
+        done = play(&service, &company, simulator.is_some()) => done?,
+        failed = service.fire() => failed?,
+    }
+    decide_alike(setup, servers, &platform.files).await?;
+    println!("deployed again, and removed");
+    let guarded = [
+        "--require-identity",
+        "--access-team",
+        "company",
+        "--access-admin",
+        "tag",
+    ];
+    deploy(setup, &platform, &database.address, &guarded).await?;
+    for (role, access) in [
+        ("admin", json!({ "team": "company", "audience": "tag" })),
+        ("participant", Value::Null),
+    ] {
+        let metadata = platform.script(&script(role))?.metadata;
+        let bindings = metadata["bindings"].as_array().into_iter().flatten();
+        let mut bindings = bindings.filter(|binding| binding["name"] == "DEPLOYMENT");
+        let told = bindings.next().map(|binding| binding["json"].clone());
+        let told = told.unwrap_or_default();
+        if told["identityRequired"] != true || told["access"] != access {
+            fail!("{role} is not protected: {told}");
+        }
+    }
+    match deploy(setup, &platform, &database.address, &[]).await {
+        Err(error) if error.to_string().contains("--drop-protection") => {}
+        other => fail!("The protection was dropped without a word: {other:?}"),
+    }
+    deploy(setup, &platform, &database.address, &["--drop-protection"]).await?;
+    for role in ROLES {
+        let again = platform.script(&script(role))?.metadata;
+        let key = |metadata: &Value| {
+            let bindings = metadata["bindings"].as_array().into_iter().flatten();
+            let mut keys = bindings.filter(|binding| binding["name"] == "MASTER_KEY");
+            keys.next().map(|key| key["text"].clone())
+        };
+        if key(&first).is_none() || key(&first) != key(&again) {
+            fail!("The service lost its key.");
+        }
+    }
+    let arguments = ["cloud", "deploy", "--name", "another"].map(OsStr::new);
+    let environment = [
+        ("CLOUDFLARE_API_BASE_URL", &*platform.address),
+        ("CLOUDFLARE_ACCOUNT_ID", platform::ACCOUNT),
+        ("CLOUDFLARE_API_TOKEN", platform::TOKEN),
+        ("TURSO_DATABASE_URL", &*database.address),
+    ];
+    let refused = setup.run_aside(&arguments, &environment).await;
+    match refused {
+        Err(error) if error.to_string().contains("a service with another key") => {}
+        other => fail!("Another service took the database: {other:?}"),
+    }
+    let arguments = ["cloud", "remove", "--name", SERVICE, "--yes"].map(OsStr::new);
+    setup.run_aside(&arguments, &environment).await?;
+    if !platform.scripts().is_empty() {
+        fail!("{:?} are still deployed.", platform.scripts());
+    }
+    Ok(())
+}
+
+async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Result<()> {
+    let key = service.create(ORGANIZATION).await?;
+    let neighbor = service.create(NEIGHBOR).await?;
+    let owner = company.create(service.setup, SERVICE, &service.database);
+    let owner = owner.await?;
+    let running = service.start().await?;
+    println!("service ready");
+    practice(&service.participant, PRACTICE_SEATS).await?;
+    for foreign in ["nobody", NEIGHBOR] {
+        let foreign = key.replacen(ORGANIZATION, foreign, 1);
+        refused(&service.admin, &foreign).await?;
+    }
+    members::meet(
+        company,
+        &owner,
+        &service.admin,
+        &service.participant,
+        BATTLE,
+    )
+    .await?;
+    let neighbor = service.enter(&neighbor).await?;
+    let site = service.enter(&key).await?;
+    let mut events = vec![battle(&site).await?];
+    rematch(&site, &events[0]).await?;
+    if simulated {
+        register(&site).await?;
+        events.push(hello(&site).await?);
+    }
+    let mut scores = Vec::<Value>::new();
+    for event in &events {
+        hidden(event, &neighbor).await?;
+        scores.push(event.problem(&site, 0).await?["score"].take());
+    }
+    connect(&site, &neighbor).await?;
+    drop(running);
+    let running = service.start().await?;
+    println!("restarted, and moved out of the database and back");
+    let site = relocate(service, &site, &key).await?;
+    for (event, score) in events.iter().zip(&scores) {
+        let kept = event.problem(&site, 0).await?;
+        let what = format!("{} keeps its score", event.problem);
+        expect(&what, &kept["score"], score)?;
+    }
+    let connection = site.organize("GET", CONNECTION, Value::Null).await?;
+    expect(
+        "its cloud connection",
+        &connection["registered"],
+        &json!(true),
+    )?;
+    site.organize("DELETE", CONNECTION, Value::Null).await?;
+    println!("by its schedule alone");
+    unattended(&site, SCHEDULE).await?;
+    let mut last = running;
+    for event in &events {
+        println!("{} is torn down", event.problem);
+        site.organize("DELETE", &event.path, Value::Null).await?;
+        // Whoever accepted that is gone. The schedule finds it.
+        drop(last);
+        last = service.start().await?;
+        event.wait(&site, "TEARDOWN", "DELETED").await?;
+    }
+    Ok(())
+}
+
+/// Registers a team's own cloud account, of which the neighbor learns nothing.
+async fn connect(site: &Site, neighbor: &Site) -> Result<()> {
+    let account = json!({
+        "azureTenantId": "tenant", "clientId": "client", "clientSecret": "kept apart",
+        "subscriptionId": "subscription", "resourceGroup": "group",
+    });
+    site.organize("PUT", CONNECTION, account).await?;
+    for (who, registered) in [(site, true), (neighbor, false)] {
+        let told = who.organize("GET", CONNECTION, Value::Null).await?;
+        let told_of_it =
+            json!({ "provider": "azure", "teamSlug": "alpha", "registered": registered });
+        expect("a cloud connection", &told, &told_of_it)?;
+    }
+    Ok(())
+}
+
+/// Takes the organization out of the database and back, while the service runs that knew it.
+async fn relocate(service: &Service<'_>, site: &Site, key: &str) -> Result<Site> {
+    let file = service.setup.home.path().join("organization");
+    let file = file.to_str().unwrap_or_default();
+    let run = async |arguments: &[&str]| {
+        let arguments = arguments.iter().map(OsStr::new).collect::<Vec<_>>();
+        let environment = [("TURSO_DATABASE_URL", &*service.database)];
+        service.setup.run_aside(&arguments, &environment).await
+    };
+    let delete = ["cloud", "delete", "--organization", ORGANIZATION, "--yes"];
+    match run(&delete).await {
+        Err(error)
+            if error
+                .to_string()
+                .contains("tear their environments down first") => {}
+        other => fail!("An organization with running events was deleted: {other:?}"),
+    }
+    site.organize("GET", "/api/events", Value::Null).await?;
+    let export = ["cloud", "export", "--organization", ORGANIZATION];
+    run(&[&export[..], &["--output", file, "--close"]].concat()).await?;
+    let (closed, _) = exchange(
+        &site.admin,
+        &site.organizer,
+        "GET",
+        "/api/events",
+        Value::Null,
+    )
+    .await?;
+    expect("a closed organization answers", &json!(closed), &json!(503))?;
+    run(&[&delete[..], &["--moved"]].concat()).await?;
+    run(&["cloud", "restore", "--input", file]).await?;
+    let (gone, _) = exchange(
+        &site.admin,
+        &site.organizer,
+        "GET",
+        "/api/events",
+        Value::Null,
+    )
+    .await?;
+    expect("sessions stay behind:", &json!(gone), &json!(401))?;
+    service.enter(key).await
+}
+
+/// 100 people at once: in 20 teams of one organization, then in 10 teams of each of two. The 50
+/// people in between tell whether the two organizations slowed each other down.
+async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
+    let platform = Cloudflare::start(setup.home.path().join("service")).await?;
+    let sizes: [(&[&str], usize); 3] = [(&["one"], 20), (&["alone"], 10), (&["left", "right"], 10)];
+    for (organizations, teams) in sizes {
+        println!("{teams} teams in each of {organizations:?}");
+        let database = Database::start(setup, servers, organizations[0]).await?;
+        let near = url::Url::parse(&database.address).map_err(io)?;
+        let way = load::distant(near.port().unwrap_or_default()).await?;
+        let address = format!("http://127.0.0.1:{}", way.port);
+        if platform.scripts().is_empty() {
+            deploy(setup, &platform, &address, &[]).await?;
+        }
+        // The platform runs a service in as many processes as it likes.
+        let mut services = Vec::new();
+        for index in 0..PROCESSES {
+            let name = format!("{}-{index}", organizations[0]);
+            let service = Service::new(setup, servers, &platform, address.clone(), None, &name)?;
+            services.push((service.start().await?, service));
+        }
+        let (_, first) = &services[0];
+        let origins: Vec<String> = services
+            .iter()
+            .map(|(_, each)| each.participant.clone())
+            .collect();
+        let held = async {
+            let mut matches = Vec::new();
+            let mut sites = Vec::new();
+            for organization in organizations {
+                let site = first.enter(&first.create(organization).await?).await?;
+                matches.push(load::Match::begin(&site, teams).await?);
+                sites.push(site);
+            }
+            // Meanwhile events are prepared, started, ended and removed at their times.
+            let scheduled = async {
+                loop {
+                    for site in &sites {
+                        unattended(site, SCHEDULE).await?;
+                    }
+                }
+            };
+            let before = Usage::of(&services, &database, &way).await?;
+            tokio::select! {
+                played = load::hold(&matches, &origins, 5, time) => played?,
+                failed = scheduled => return failed,
+            }
+            let after = Usage::of(&services, &database, &way).await?;
+            after.print_since(before);
+            for (running, _) in &services {
+                println!(
+                    "  {:.0} MB of memory at most",
+                    load::peak_memory(running.0.id())?
+                );
+            }
+            Ok::<_, Fault>(())
+        };
+        tokio::select! {
+            done = held => done?,
+            failed = first.fire() => failed?,
+        }
+    }
+    rest(setup, servers, &platform).await
+}
+
+/// What organizations cost in which nothing happens.
+async fn rest(setup: &Setup, servers: &Servers, platform: &Cloudflare) -> Result<()> {
+    const HOUR: usize = 60;
+    let database = Database::start(setup, servers, "rest").await?;
+    let near = url::Url::parse(&database.address).map_err(io)?;
+    let way = load::distant(near.port().unwrap_or_default()).await?;
+    let address = format!("http://127.0.0.1:{}", way.port);
+    let service = Service::new(setup, servers, platform, address, None, "rest")?;
+    let mut created = 0;
+    let services = [(service.start().await?, service)];
+    for organizations in [1, 10] {
+        while created < organizations {
+            created += 1;
+            services[0].1.create(&format!("empty{created}")).await?;
+        }
+        // What is new gets looked at once.
+        services[0].1.fire_once().await?;
+        let before = Usage::of(&services, &database, &way).await?;
+        for _ in 0..HOUR {
+            services[0].1.fire_once().await?;
+        }
+        println!("{organizations} organizations at rest for an hour");
+        Usage::of(&services, &database, &way)
+            .await?
+            .print_since(before);
+    }
+    Ok(())
+}

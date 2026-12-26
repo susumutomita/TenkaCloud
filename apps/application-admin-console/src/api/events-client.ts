@@ -37,6 +37,16 @@ export interface EventSummary {
   teardownAt?: string;
   /** 自動デプロイ予定時刻 (ISO8601, UTC)。reconciler が `now >= deployAt` で DRAFT event を bulk deploy。 */
   deployAt?: string;
+  /** Shared service only: the start that did not happen, because a team was not ready then. */
+  readonly heldStart?: { readonly startsAt: string; readonly endsAt?: string };
+  /** Shared service only: why a scheduled operation has not happened yet. It is tried again. */
+  readonly scheduleError?: {
+    readonly operation: "deploy" | "teardown";
+    readonly since: string;
+    readonly message: string;
+  };
+  /** Shared service only: the IANA time zone in which the times were chosen. */
+  readonly timeZone?: string;
   /** #558: 採点 lock flag。true なら加点経路全停止 (= 表彰フェーズ)、leaderboard read は許可。 */
   scoringLocked?: boolean;
   /** #558: scoringLocked=true にした時刻 (ISO 8601, UTC)。 */
@@ -403,10 +413,12 @@ export interface SetEventScheduleBody {
   endsAt?: string;
   /** #3453: 5〜240 分。`startNow: true` 専用で、server が自分の時計から endsAt を決める。 */
   durationMinutes?: number;
-  /** 自動撤去予定時刻 (ISO8601)。teardownAt >= endsAt 必須 (backend が検証)。 */
-  teardownAt?: string;
-  /** 自動デプロイ予定時刻 (ISO8601)。deployAt <= endsAt 必須 (backend が検証)。 */
-  deployAt?: string;
+  /** 自動撤去予定時刻 (ISO8601)。teardownAt >= endsAt 必須 (backend が検証)。null は予約の取消 (共有サービスのみ)。 */
+  teardownAt?: string | null;
+  /** 自動デプロイ予定時刻 (ISO8601)。deployAt <= endsAt 必須 (backend が検証)。null は予約の取消 (共有サービスのみ)。 */
+  deployAt?: string | null;
+  /** 共有サービスのみ: 日時を選んだ IANA タイムゾーン。表示にだけ使う。 */
+  timeZone?: string;
   /** Issue #1038 P1 #9 follow-up: 0=freeze 無効 / 1〜180=N 分前から freeze */
   scoreboardFreezeMinutes?: number;
 }
@@ -429,6 +441,25 @@ export interface EndEventResult {
  */
 export async function endEvent(api: ApiClient, eventId: string): Promise<EndEventResult> {
   return api.post<EndEventResult>(`events/${encodeURIComponent(eventId)}/end`, {});
+}
+
+export interface RestartBattleResult {
+  eventId: string;
+  problemId: string;
+  runId: string;
+  previousRunId: string;
+}
+
+/** Starts the event's Battle over. Points of the match that ends are taken back. */
+export async function restartBattle(
+  api: ApiClient,
+  eventId: string,
+  problemId: string,
+): Promise<RestartBattleResult> {
+  return api.post<RestartBattleResult>(
+    `events/${encodeURIComponent(eventId)}/problems/${encodeURIComponent(problemId)}/coordination/reset`,
+    {},
+  );
 }
 
 export interface ArchiveEventResult {

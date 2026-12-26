@@ -1,4 +1,6 @@
-import { localOpenApi } from "../../../../scripts/local-host/openapi";
+import adminApi from "../../../../rust/crates/cli/src/http/openapi-admin.json";
+import participantApi from "../../../../rust/crates/cli/src/http/openapi-participant.json";
+
 export type Capability = "browse-only" | "sandbox-safe" | "authenticated-write";
 
 export interface OpenApiArtifact {
@@ -21,46 +23,51 @@ export interface OpenApiOperation {
 
 // The public portal is browse-only. Interactive requests belong on each local listener.
 export const LOCAL_API_BASE_URL = "/api";
+/** What the listeners of the executable describe themselves. */
+const LOCAL_PATHS: Record<
+  string,
+  Record<
+    string,
+    Pick<OpenApiOperation, "operationId" | "summary" | "responses"> &
+      Partial<Pick<OpenApiOperation, "security" | "description">>
+  >
+> = { ...adminApi.paths, ...participantApi.paths };
 export const OPENAPI_ARTIFACT: OpenApiArtifact = {
   openapi: "3.0.3",
   info: {
     title: "TenkaCloud local lifecycle API",
     version: "1.0.0",
     description:
-      "Minimal lifecycle operations. Run make local and use each listener's /api-docs and /openapi.json. Cloud Try It is not supported.",
+      "Minimal lifecycle operations. Start the host and use each listener's /api-docs and /openapi.json. Cloud Try It is not supported.",
   },
   servers: [
     { url: LOCAL_API_BASE_URL, description: "Local listener only; public portal is browse-only" },
   ],
   components: {
     securitySchemes: {
-      ...localOpenApi("admin").components.securitySchemes,
-      ...localOpenApi("participant").components.securitySchemes,
+      ...adminApi.components.securitySchemes,
+      ...participantApi.components.securitySchemes,
     },
   },
   paths: Object.fromEntries(
-    Object.entries({ ...localOpenApi("admin").paths, ...localOpenApi("participant").paths }).map(
-      ([path, methods]) => [
-        path,
-        Object.fromEntries(
-          Object.entries(methods)
-            .filter(([, operation]) => operation !== undefined)
-            .map(([method, operation]) => [
-              method,
-              {
-                ...operation,
-                security: operation.security ?? [
-                  { [path.startsWith("/portal/") ? "participantSession" : "hostSession"]: [] },
-                ],
-                tags: [path.startsWith("/portal/") ? "Participant" : "Host"],
-                "x-tenkacloud-capability": method === "get" ? "browse-only" : "authenticated-write",
-                description: operation.description ?? "Local lifecycle operation.",
-              },
-            ]),
-        ),
-      ],
-    ),
-  ) as OpenApiArtifact["paths"],
+    Object.entries(LOCAL_PATHS).map(([path, methods]) => [
+      path,
+      Object.fromEntries(
+        Object.entries(methods).map(([method, operation]) => [
+          method,
+          {
+            ...operation,
+            security: operation.security ?? [
+              { [path.startsWith("/portal/") ? "participantSession" : "hostSession"]: [] },
+            ],
+            tags: [path.startsWith("/portal/") ? "Participant" : "Host"],
+            "x-tenkacloud-capability": method === "get" ? "browse-only" : "authenticated-write",
+            description: operation.description ?? "Local lifecycle operation.",
+          },
+        ]),
+      ),
+    ]),
+  ),
 };
 
 export interface ApiOperationSummary {

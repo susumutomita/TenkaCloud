@@ -67,7 +67,7 @@ test("dependency installation has no catalog work and CI consumers prepare offli
   const workflow = parse(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")) as {
     jobs: Record<string, { steps?: { run?: string }[]; needs?: string[] }>;
   };
-  for (const name of ["gates", "lint-ts", "typecheck", "build", "coverage"])
+  for (const name of ["gates", "executable", "lint-ts", "typecheck", "build", "coverage"])
     expect(
       workflow.jobs[name]?.steps?.some(
         (step) => step.run === "bun run scripts/problem-pack/test/prepare-ci-catalog.ts",
@@ -80,6 +80,8 @@ test("dependency installation has no catalog work and CI consumers prepare offli
   expect(commands).not.toContain("validate-problems");
   expect(workflow.jobs.ci?.needs).toEqual([
     "gates",
+    "rust",
+    "executable",
     "lint-ts",
     "typecheck",
     "build",

@@ -1,3 +1,4 @@
+import { authorizationHeader } from "@tenkacloud/web-kit/cookie-session";
 import { StatusCodes } from "http-status-codes";
 
 import {
@@ -75,7 +76,7 @@ function applyPortalQuery(url: URL, query?: Readonly<Record<string, string>>): v
 }
 
 function buildPortalFetchInit(sessionToken: string, options: PortalFetchOptions): RequestInit {
-  const headers: Record<string, string> = { authorization: `Bearer ${sessionToken}` };
+  const headers: Record<string, string> = { ...authorizationHeader(sessionToken) };
   if (options.operationKey) headers["Idempotency-Key"] = options.operationKey;
   const hasBody = options.body !== undefined;
   if (hasBody) headers["content-type"] = "application/json";

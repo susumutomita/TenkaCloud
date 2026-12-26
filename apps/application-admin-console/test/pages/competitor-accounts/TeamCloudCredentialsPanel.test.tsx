@@ -16,6 +16,7 @@ const { mocks } = vi.hoisted(() => ({
     registerTeamCredential: vi.fn(),
     revokeTeamCredential: vi.fn(),
     getTeamCredentialStatus: vi.fn(),
+    getGoogleIdentity: vi.fn(),
   },
 }));
 
@@ -28,17 +29,29 @@ vi.mock("../../../src/api/team-credentials-client", () => ({
   registerTeamCredential: mocks.registerTeamCredential,
   revokeTeamCredential: mocks.revokeTeamCredential,
   getTeamCredentialStatus: mocks.getTeamCredentialStatus,
+  getGoogleIdentity: mocks.getGoogleIdentity,
 }));
 
 const { TeamCloudCredentialsPanel } = await import(
   "../../../src/pages/competitor-accounts/TeamCloudCredentialsPanel"
 );
 
-const config = {
+const config: AppConfig = {
   apiBaseUrl: "https://api.test",
   tenantId: "t1",
-  features: { nonAwsRuntime: true },
-} as AppConfig;
+  features: {
+    nonAwsRuntime: true,
+    samlSso: false,
+    redTeam: false,
+    challengePrerequisiteGate: false,
+  },
+  tenantName: "Fixture",
+  cognitoDomain: "fixture.auth.example.invalid",
+  cognitoClientId: "fixture",
+  redirectUri: "https://example.invalid/callback",
+  scope: "openid",
+  samlIdpDirectory: {},
+};
 const FAKE_CLIENT = { cloudOrganizerRole: "TenantAdmin", put: vi.fn(), del: vi.fn(), get: vi.fn() };
 const READ_ONLY_CLIENT = {
   put: vi.fn(),
@@ -214,5 +227,50 @@ describe("TeamCloudCredentialsPanel (#1413)", () => {
     await waitFor(() =>
       expect(screen.queryByText("team_cloud_credentials.revoked")).not.toBeInTheDocument(),
     );
+  });
+
+  describe("on a shared host", () => {
+    const shared: AppConfig = { ...config, mode: "local-host" };
+    const ARN = "arn:aws:sts::999999999999:federated-user/tc-0123";
+    const renderShared = (provider: "gcp" | "azure") =>
+      render(<TeamCloudCredentialsPanel config={shared} provider={provider} />);
+    beforeEach(() => {
+      mocks.useApiClient.mockReturnValue({ ...FAKE_CLIENT, organizerRole: "Admin" });
+      mocks.getGoogleIdentity.mockResolvedValue(ARN);
+    });
+
+    it("shows the one identity that a service account has to trust, for Google Cloud only", async () => {
+      const { unmount } = renderShared("gcp");
+      expect(await screen.findByDisplayValue(ARN)).toHaveAttribute("readonly");
+      unmount();
+      renderShared("azure");
+      expect(screen.queryByDisplayValue(ARN)).not.toBeInTheDocument();
+      expect(mocks.getGoogleIdentity).toHaveBeenCalledOnce();
+    });
+
+    it("says that an operator without an AWS account hosts nothing in Google Cloud", async () => {
+      mocks.getGoogleIdentity.mockResolvedValue(null);
+      renderShared("gcp");
+      const missing = await screen.findByText("team_cloud_credentials.google_identity_missing");
+      expect(missing).toBeInTheDocument();
+    });
+
+    it("explains why the identity could not be read", async () => {
+      mocks.getGoogleIdentity.mockRejectedValue(new Error("fixture outage"));
+      renderShared("gcp");
+      await screen.findByText(/fixture outage/);
+      expect(screen.queryByDisplayValue(ARN)).not.toBeInTheDocument();
+    });
+
+    it("drops an answer that arrives after the form is closed", async () => {
+      const answers: ((identity: string) => void)[] = [];
+      const pending = new Promise<string>((resolve) => answers.push(resolve));
+      mocks.getGoogleIdentity.mockReturnValue(pending);
+      const { unmount } = renderShared("gcp");
+      unmount();
+      for (const answer of answers) answer(ARN);
+      expect(await pending).toBe(ARN);
+      expect(screen.queryByDisplayValue(ARN)).not.toBeInTheDocument();
+    });
   });
 });

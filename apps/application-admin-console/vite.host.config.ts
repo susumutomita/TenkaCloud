@@ -1,10 +1,11 @@
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { mergeConfig, type Plugin } from "vite";
 import {
   assertHostingModule,
   narrowCatalog,
   publicMetadata,
-} from "../../scripts/local-host/browser-metadata";
+} from "../../scripts/host-build/browser-metadata";
 import baseConfig from "./vite.config";
 
 // The host allowlist must sanitize raw metadata BEFORE the shared catalog projection.
@@ -23,6 +24,22 @@ const localHostCatalogBoundary: Plugin = {
   },
 };
 
+/**
+ * Cloudflare takes no file of more than 25 MiB beside a Worker, and the program that runs the
+ * language model is larger. `semantic-search.worker.ts` unpacks it.
+ */
+const packedPrograms: Plugin = {
+  name: "packed-programs",
+  generateBundle(_, bundle) {
+    for (const [fileName, file] of Object.entries(bundle)) {
+      if (file.type !== "asset" || !fileName.endsWith(".wasm")) continue;
+      Reflect.deleteProperty(bundle, fileName);
+      const source = gzipSync(file.source, { level: 9 });
+      this.emitFile({ type: "asset", fileName: `${fileName}.gz`, source });
+    }
+  },
+};
+
 export default mergeConfig(baseOptions, {
   publicDir: false,
   // A private build constant, not a VITE_* variable: an exported environment variable cannot
@@ -30,6 +47,7 @@ export default mergeConfig(baseOptions, {
   define: { __TENKACLOUD_LOCAL_HOST_BUILD__: "true" },
   plugins: [
     localHostCatalogBoundary,
+    packedPrograms,
     ...(basePlugins ?? []).filter(
       (plugin) => !plugin || !("name" in plugin) || plugin.name !== "cloud-purpose-search-boundary",
     ),
@@ -40,6 +58,8 @@ export default mergeConfig(baseOptions, {
     ),
     emptyOutDir: true,
     sourcemap: false,
+    // Whoever passes the executable on has to pass these on as well (package-executable.ts).
+    license: { fileName: "third-party-licenses.json" },
     rollupOptions: { input: fileURLToPath(new URL("./host.html", import.meta.url)) },
   },
 });

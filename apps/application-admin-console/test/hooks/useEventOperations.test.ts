@@ -556,6 +556,41 @@ describe("useEventOperations — scheduling", () => {
   });
 });
 
+describe("useEventOperations — a shared service", () => {
+  it("sends the time zone in which a time was picked, and takes a schedule back", async () => {
+    ops.setEventSchedule.mockResolvedValue(undefined);
+    const { result, refresh } = setup({ organizations: true });
+    act(() => {
+      result.current.setTeardownDate("2999-01-01");
+      result.current.setTeardownTime("10:00");
+    });
+    await act(async () => {
+      await result.current.handleScheduleTeardown();
+    });
+    expect(ops.setEventSchedule).toHaveBeenLastCalledWith(CLIENT, "evt-1", {
+      teardownAt: expect.any(String),
+      timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    for (const time of ["deployAt", "teardownAt"] as const) {
+      await act(async () => {
+        await result.current.handleClearSchedule(time);
+      });
+      expect(ops.setEventSchedule).toHaveBeenLastCalledWith(CLIENT, "evt-1", { [time]: null });
+    }
+    expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it("says why a schedule could not be taken back", async () => {
+    ops.setEventSchedule.mockRejectedValueOnce(new Error("busy"));
+    const { result, setError } = setup({ organizations: true });
+    await act(async () => {
+      await result.current.handleClearSchedule("deployAt");
+    });
+    expect(setError).toHaveBeenLastCalledWith("busy");
+    expect(result.current.deployScheduleInFlight).toBe(false);
+  });
+});
+
 describe("useEventOperations — freeze minutes", () => {
   it("should reject empty / out-of-range input and accept a valid value", async () => {
     ops.setEventSchedule.mockResolvedValue(undefined);
@@ -807,6 +842,7 @@ describe("useEventOperations — guards", () => {
       await result.current.handleScheduleEnd();
       await result.current.handleScheduleTeardown();
       await result.current.handleScheduleDeploy();
+      await result.current.handleClearSchedule("deployAt");
       await result.current.handleEndNowSchedule();
       await result.current.handleSaveFreezeMinutes();
       await result.current.handleLockScoring();
@@ -836,6 +872,7 @@ describe("useEventOperations — guards", () => {
       await result.current.handleScheduleEnd();
       await result.current.handleScheduleTeardown();
       await result.current.handleScheduleDeploy();
+      await result.current.handleClearSchedule("deployAt");
       await result.current.handleEndNowSchedule();
       await result.current.handleSaveFreezeMinutes();
       await result.current.handleLockScoring();

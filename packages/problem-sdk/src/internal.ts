@@ -9,6 +9,9 @@
  * unchanged. External Pack authors must depend on the package root instead.
  */
 
+// Pack-file walk shared with the Core snapshot installer, so the copied file set
+// is exactly the digested file set (#2866).
+export { type CollectedPackFile, collectPackFiles } from "./content-digest.js";
 // Pack-validator + diagnostics.
 export type { PackDiagnostic, PackDiagnosticCode } from "./diagnostics.js";
 export {
@@ -81,9 +84,6 @@ export {
   type ResolvedTeamGatePolicy,
   resolveTeamGatePolicy,
 } from "./progression-gate.js";
-// Pack-file walk shared with the Core snapshot installer, so the copied file set
-// is exactly the digested file set (#2866).
-export { type CollectedPackFile, collectPackFiles } from "./report.js";
 export { isExistingDirectory, isInside, readDirNames, resolveInside } from "./safe-path.js";
 export {
   type PinnedScorePolicy,

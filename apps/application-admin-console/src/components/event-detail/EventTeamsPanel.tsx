@@ -53,6 +53,7 @@ export function EventTeamsPanel({
   t,
   onRefresh,
   showAccount = true,
+  teamKeys = true,
 }: {
   readonly apiClient?: ApiClient | null;
   readonly canMutateTenant?: boolean;
@@ -60,6 +61,8 @@ export function EventTeamsPanel({
   readonly onRefresh?: () => void;
   /** Issue #3226: the local competition host has no per-team AWS account column. */
   readonly showAccount?: boolean;
+  /** Whether a team's key opens the portal. Agents have keys in any case. */
+  readonly teamKeys?: boolean;
   readonly t: Translate;
 }) {
   const [rotationTeam, setRotationTeam] = useState<TeamSummary | null>(null);
@@ -101,7 +104,9 @@ export function EventTeamsPanel({
           detail.status === "DRAFT" || detail.status === "DEPLOYING" || detail.status === "READY"
         }
         headerText={t("event_detail.teams_header", { count: detail.teams.length })}
-        headerDescription={t("event_detail.teams_description")}
+        headerDescription={t(
+          teamKeys ? "event_detail.teams_description" : "members.teams_description",
+        )}
       >
         <Table
           variant="embedded"
@@ -148,22 +153,26 @@ export function EventTeamsPanel({
                   },
                 ]
               : []),
-            {
-              id: "loginKey",
-              header: t("event_detail.teams_col_login_key"),
-              cell: (team) => (
-                <CopyableKey
-                  value={
-                    canMutateTenant
-                      ? (rotatedKeys[team.teamId]?.teamLoginKey ?? team.teamLoginKey)
-                      : undefined
-                  }
-                  copyLabel={t("event_detail.teams_col_login_key_copy")}
-                  copiedLabel={t("event_detail.teams_col_login_key_copied")}
-                  t={t}
-                />
-              ),
-            },
+            ...(teamKeys
+              ? [
+                  {
+                    id: "loginKey",
+                    header: t("event_detail.teams_col_login_key"),
+                    cell: (team: TeamSummary) => (
+                      <CopyableKey
+                        value={
+                          canMutateTenant
+                            ? (rotatedKeys[team.teamId]?.teamLoginKey ?? team.teamLoginKey)
+                            : undefined
+                        }
+                        copyLabel={t("event_detail.teams_col_login_key_copy")}
+                        copiedLabel={t("event_detail.teams_col_login_key_copied")}
+                        t={t}
+                      />
+                    ),
+                  },
+                ]
+              : []),
             ...(detail.divisions
               ? [
                   {
@@ -187,26 +196,30 @@ export function EventTeamsPanel({
                   },
                 ]
               : []),
-            {
-              id: "access",
-              header: t("event_detail.teams_col_access"),
-              cell: (team) =>
-                canMutateTenant && apiClient ? (
-                  <Button
-                    onClick={() => {
-                      setRotationTeam(team);
-                      setRotationResult(null);
-                      setRotationError(null);
-                    }}
-                  >
-                    {t("event_detail.rotate_key_action")}
-                  </Button>
-                ) : (
-                  <Box variant="small" color="text-status-inactive">
-                    {t("event_detail.rotate_key_admin_only")}
-                  </Box>
-                ),
-            },
+            ...(teamKeys || detail.divisions
+              ? [
+                  {
+                    id: "access",
+                    header: t("event_detail.teams_col_access"),
+                    cell: (team: TeamSummary) =>
+                      canMutateTenant && apiClient ? (
+                        <Button
+                          onClick={() => {
+                            setRotationTeam(team);
+                            setRotationResult(null);
+                            setRotationError(null);
+                          }}
+                        >
+                          {t("event_detail.rotate_key_action")}
+                        </Button>
+                      ) : (
+                        <Box variant="small" color="text-status-inactive">
+                          {t("event_detail.rotate_key_admin_only")}
+                        </Box>
+                      ),
+                  },
+                ]
+              : []),
           ]}
           empty={<Box>{t("event_detail.teams_empty")}</Box>}
         />

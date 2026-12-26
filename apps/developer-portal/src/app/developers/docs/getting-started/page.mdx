@@ -8,7 +8,7 @@ This documents the unpublished integration candidate. Local event/team operation
 
 <h2 id="local-start">Start a local competition</h2>
 
-Prepare Git, Make, Bun 1.4.4 and the reviewed checkout on macOS or Linux (including WSL2). Docker Engine with Compose is needed for Docker exercises. Run from the repository root:
+Prepare Git, Make, Bun 1.4.4, [Rust](https://rustup.rs) (with a C compiler) and the reviewed checkout on macOS or Linux (including WSL2). Docker Engine with Compose is needed for Docker exercises. Run from the repository root:
 
 ```sh
 git clone https://github.com/susumutomita/TenkaCloud.git
@@ -33,7 +33,7 @@ The organizer opens `http://127.0.0.1:5174` on the host. Give participants `http
 
 `--unsafe-lan` acknowledges an HTTP listener; the application does not provide TLS here. The LAN command above supports native problems that do not use Docker, such as Crypto Battle. Starting, resuming or recovering Docker / Compose exercises without the dedicated isolation mode is rejected with `network_isolation_required`. Mac / Docker Desktop does not support that mode. Same-PC loopback exercises remain available, without the dedicated guard's isolation guarantee.
 
-Remote Docker exercises require supported native Linux with explicit `--competition-network` and `--docker-network-pool` settings. The pool must not overlap LAN / VPN routes. Missing prerequisites, including Docker 28.4.x, a rootful local daemon and firewall / nsenter permissions, cause rejection. Read the [guard prerequisites](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/linux-network-guard.ts) first. Selecting a LAN listener alone does not automatically change firewall or VPN settings.
+Remote Docker exercises require supported native Linux with explicit `--competition-network` and `--docker-network-pool` settings. The pool must not overlap LAN / VPN routes. Missing prerequisites, including Docker 28.4.x, a rootful local daemon and firewall / nsenter permissions, cause rejection. Read the [guard prerequisites](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/network/src/guard) first. Selecting a LAN listener alone does not automatically change firewall or VPN settings.
 
 On a Mac or any host that cannot use the isolation mode, a group of fully trusted participants can add `--unsafe-docker-lan` to run Docker exercises from other devices.
 
@@ -140,7 +140,7 @@ This repository does not install or configure headscale. Use Tailscale's control
 
 Arrange a maintenance window, preserve data with `make down`, then start `make local` with the correct IPv4 in `--lan`. Carry over the reviewed `--data`, `CATALOG_SOURCES`, isolation and gateway options; keep the build enabled. For a custom `--data`, also stop with `make down LOCAL_ARGS="--data <same-directory>"`. These are operations for the organizer to review and perform. An IP change requires neither `local-clear` nor deleting data.
 
-Redistribute the new `http://<host-IPv4>:5175/` from the startup log and recheck `/healthz`, login and any active gateways. The organizer still uses `http://127.0.0.1:5174`. Administrators separately review IP-dependent sharing and effective permissions; startup does not repair Tailscale or OS settings. See [`options.ts`](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/options.ts) and [`server.ts`](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/server.ts) for the binding and URL behavior.
+Redistribute the new `http://<host-IPv4>:5175/` from the startup log and recheck `/healthz`, login and any active gateways. The organizer still uses `http://127.0.0.1:5174`. Administrators separately review IP-dependent sharing and effective permissions; startup does not repair Tailscale or OS settings. See [`options.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/options.rs) and [`server.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/server.rs) for the binding and URL behavior.
 
 <h2 id="check-local-connection">Check startup and connectivity</h2>
 
@@ -155,11 +155,11 @@ curl --fail --silent --output /dev/null --write-out '%{http_code}\n' http://100.
 
 Expect `200` from each, then open the login pages in a browser. If unreachable, check the startup URLs, that the IP belongs to the host and the existing route between devices. HTTP responses alone do not verify authentication, scoring or exercise access. Follow the event steps below and check both correct and incorrect submissions and the score.
 
-Implementation evidence: [options.ts](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/options.ts) , [server.ts](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/server.ts), [LAN engine composition](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/application.ts) and [Docker rejection conditions](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/local-host/docker-engine.ts). Developers can run the following regression checks for listener/origin behavior, rejection of unisolated LAN exercises, acquisition failures and snapshot/build consistency. These tests do not prove isolation on a real network.
+Implementation evidence: [options.rs](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/options.rs) , [server.rs](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/server.rs), [LAN engine composition](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/application.rs) and [Docker rejection conditions](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/docker/src/engine/mod.rs). Developers can run the following regression checks for listener/origin behavior, rejection of unisolated LAN exercises, acquisition failures and snapshot/build consistency. These tests do not prove isolation on a real network.
 
 ```sh
 make catalog-download catalog-prepare
-bun test scripts/local-host/tests/public-mode.test.ts scripts/local-host/tests/catalog-startup.test.ts scripts/local-host/tests/lan-isolation.test.ts
+cd rust && cargo test -p tenkacloud -p tenkacloud-docker -p tenkacloud-network
 ```
 
 <h2 id="first-event">Create and play an event</h2>

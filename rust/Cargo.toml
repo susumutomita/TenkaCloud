@@ -1,0 +1,108 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/core",
+  "crates/files",
+  "crates/https",
+  "crates/sqlite",
+  "crates/replica",
+  "crates/catalog",
+  "crates/yaml",
+  "crates/network",
+  "crates/docker",
+  "crates/cloud",
+  "crates/battle",
+  "crates/application",
+  "crates/oidc",
+  "crates/worker",
+  "crates/worker-bundle",
+  "crates/cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+rust-version = "1.97"
+
+[workspace.dependencies]
+tenkacloud-core = { path = "crates/core" }
+tenkacloud-files = { path = "crates/files" }
+tenkacloud-https = { path = "crates/https" }
+tenkacloud-sqlite = { path = "crates/sqlite" }
+tenkacloud-replica = { path = "crates/replica" }
+tenkacloud-catalog = { path = "crates/catalog" }
+tenkacloud-yaml = { path = "crates/yaml" }
+tenkacloud-network = { path = "crates/network" }
+tenkacloud-docker = { path = "crates/docker" }
+tenkacloud-cloud = { path = "crates/cloud" }
+tenkacloud-application = { path = "crates/application" }
+tenkacloud-battle = { path = "crates/battle" }
+tenkacloud-oidc = { path = "crates/oidc" }
+tenkacloud-worker = { path = "crates/worker" }
+
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+async-trait = "0.1"
+base64 = "0.22"
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
+getrandom = "0.3"
+http = "1"
+http-body-util = "0.1"
+hyper = "1"
+hyper-util = { version = "0.1", default-features = false }
+hkdf = "0.12"
+hmac = "0.12"
+indexmap = { version = "2", features = ["serde"] }
+mimalloc = { version = "3.7", default-features = false, features = ["override"] }
+p256 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdsa"] }
+percent-encoding = "2"
+regex = "1"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "logging", "std", "tls12"] }
+rustls-native-certs = "0.8"
+libc = "0.2"
+rustix = { version = "1", features = ["fs", "process", "stdio", "termios"] }
+rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "raw_value"] }
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", default-features = false }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tokio-tungstenite = "0.28"
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider"] }
+url = "2"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "symbols"
+panic = "unwind"
+
+# What `make local` builds and starts at once.
+[profile.local]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
+# What runs on Workers is loaded for every new isolate, so it is made small.
+[profile.worker]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+strip = "debuginfo"

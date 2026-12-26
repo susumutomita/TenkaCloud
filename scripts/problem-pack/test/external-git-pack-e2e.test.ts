@@ -4,7 +4,7 @@
  *
  * This suite proves the FULL external-Git-pack lifecycle the issue describes,
  * DETERMINISTICALLY and OFFLINE. It stitches together the real modules shipped in
- * the dependency chain — #2089 scaffolder, #2106 `@tenkacloud/problem-sdk`
+ * the dependency chain — #2106 `@tenkacloud/problem-sdk`
  * validator, #2097 pinned-Git install, #2095 activation + immutable event pin —
  * with NO network, NO real cloud, and NO real Git network. Every external boundary
  * that would touch the world is replaced by a deterministic INJECTED fake:
@@ -16,7 +16,7 @@
  *     OUTSIDE the core `problems/` tree, so no core problem is ever touched.
  *
  * The flow asserted here mirrors the issue's required steps:
- *   1. scaffold a pack (real #2089 scaffolder) into an isolated fixture repo;
+ *   1. write a pack into an isolated fixture repo;
  *   2. validate it OUTSIDE the core repo with the public SDK validator (#2106);
  *   3. serve a pinned Git revision (full SHA) via the injected fetcher;
  *   4. install the EXACT revision (#2097) — lock records sourceKind "git" + the
@@ -45,10 +45,10 @@ import type { CoreProblemInput, PlatformContext } from "../effective-catalog";
 import { createEventSnapshot, EventSnapshotStore, resolveDeploymentProvenance } from "../event-pin";
 import type { GitArchiveFetcher } from "../git-source";
 import { installGitPack } from "../git-source";
-import { buildPackScaffold } from "../init-pack";
 import { removePack } from "../lifecycle";
 import { ActivationStore } from "../pack-activation";
 import { type PackLockEntry, readLock } from "../snapshot";
+import { writeStarterPack } from "./starter-pack";
 
 // ── Injected determinism (clock / version / platform / ids) ──────────────────
 const INSTALLED_AT = "2026-06-29T00:00:00.000Z";
@@ -91,25 +91,18 @@ afterEach(() => {
 });
 
 /**
- * Author a pack into `dir` using the REAL #2089 scaffolder, then overlay a
- * caller-chosen version and a single problem id so each revision is a distinct,
- * validator-passing pack. The scaffolder is the source of truth for the baseline
- * layout; we only edit the manifest fields the e2e varies.
+ * Author a valid pack into `dir`, then overlay a caller-chosen version and a
+ * single problem id so each revision is a distinct pack.
  */
 function authorPack(dir: string, options: { version: string; problemId: string }): void {
-  // 1. Real scaffolder → deterministic, validator-passing baseline files.
-  const files = buildPackScaffold({ packId: PACK_ID, runtime: "aws/cloudformation" });
-  for (const [rel, content] of files) {
-    const abs = path.join(dir, ...rel.split("/"));
-    fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, content);
-  }
+  // 1. A valid baseline.
+  writeStarterPack(dir, PACK_ID);
   // 2. Stamp the manifest version (a new version is a new immutable revision).
   const manifestPath = path.join(dir, "tenkacloud-pack.json");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
   manifest.version = options.version;
   fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  // 3. Rename the scaffold's single problem to the caller's problem id so each
+  // 3. Rename the baseline's single problem to the caller's problem id so each
   //    revision contributes a distinct problem id (no cross-revision clash).
   const problemsRoot = path.join(dir, "problems", "challenges");
   fs.renameSync(path.join(problemsRoot, "hello-world"), path.join(problemsRoot, options.problemId));
@@ -161,7 +154,7 @@ function newActivationStore(): ActivationStore {
 }
 
 describe("external Git pack e2e: authoring -> install -> activate -> event -> deploy (#2098)", () => {
-  it("should author a scaffolded pack OUTSIDE the core problems/ tree", () => {
+  it("should author a pack OUTSIDE the core problems/ tree", () => {
     authorPack(authorDir, { version: "1.0.0", problemId: "regional-network" });
 
     // The pack lives in the isolated fixture repo, not under the core problems/.

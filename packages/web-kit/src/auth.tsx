@@ -58,11 +58,14 @@ export function AuthProvider({
   config,
   children,
   idleTimeoutMs = IDLE_TIMEOUT_MS,
+  signOut = beginLogout,
 }: {
   config: CognitoOAuthConfig;
   children: ReactNode;
   /** Local competitions use their server-issued eight-hour lifetime instead of the cloud idle limit. */
   idleTimeoutMs?: number;
+  /** Ends the session where it is not one of Cognito. */
+  signOut?: typeof beginLogout;
 }) {
   const [tokens, setTokensState] = useState<TokenSet | null>(null);
   const [ready, setReady] = useState(false);
@@ -78,8 +81,8 @@ export function AuthProvider({
   const logout = useCallback(() => {
     // token は memory 保持なので、revoke 対象の現在値を beginLogout に渡す。
     setTokensState(null);
-    void beginLogout(config, tokens);
-  }, [config, tokens]);
+    void signOut(config, tokens);
+  }, [config, tokens, signOut]);
 
   // Issue #859: idle timeout を tokens が存在するときのみ起動。
   useEffect(() => {

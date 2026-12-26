@@ -1,0 +1,33 @@
+[package]
+name = "tenkacloud-application"
+description = "Applications of this machine as problems, run with their own start command."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+indexmap.workspace = true
+libc.workspace = true
+regex.workspace = true
+rustix = { workspace = true, features = ["process"] }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tenkacloud-catalog.workspace = true
+tenkacloud-cloud.workspace = true
+tenkacloud-core.workspace = true
+tenkacloud-docker.workspace = true
+tenkacloud-files.workspace = true
+tenkacloud-https.workspace = true
+tokio = { workspace = true, features = ["io-util", "net", "process", "rt", "sync", "time"] }
+url.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros"] }
+tokio-rustls.workspace = true

@@ -14,6 +14,7 @@ vi.mock("../../../src/api/client", async (original) => ({
   ...(await original<typeof import("../../../src/api/client")>()),
   useApiClient: () => ({
     cloudOrganizerRole: "TenantAdmin",
+    organizerRole: "Admin",
     tenantAccess: { canMutateTenant: true },
   }),
 }));
@@ -121,9 +122,21 @@ describe("common cloud connection entry", () => {
     click("cloud_connections.continue");
     expect(screen.getByPlaceholderText("123456789012")).toHaveValue("");
   });
+  it("registers a connection on a shared host whose operator enabled other clouds", async () => {
+    setup({ mode: "local-host" });
+    choose("Azure");
+    click("cloud_connections.continue");
+    fill();
+    click("team_cloud_credentials.register_button");
+    await waitFor(() =>
+      expect(mocks.register).toHaveBeenCalledWith(expect.anything(), "azure", "team-a", {
+        dummy: "not-a-secret",
+      }),
+    );
+  });
   it.each([
     { features: undefined },
-    { mode: "local-host", features: config.features },
+    { mode: "local-host", features: undefined },
   ] as Partial<AppConfig>[])(
     "explains unavailable providers and cannot execute registration",
     (override) => {

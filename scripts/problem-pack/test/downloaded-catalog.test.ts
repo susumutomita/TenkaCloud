@@ -14,9 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { hostBrowserProblemPaths } from "../../local-host/browser-metadata.js";
-import { dockerDefinitionOf, loadDockerCatalog } from "../../local-host/docker-catalog.js";
-import type { Job } from "../../local-host/model.js";
+import { hostBrowserProblemPaths } from "../../host-build/browser-metadata.js";
 import { CatalogLockSchema, retainedCatalogRoots, selectedCatalogRoots } from "../catalog-read.js";
 import {
   downloadCatalog,
@@ -24,6 +22,7 @@ import {
   materializeCatalog,
 } from "../downloaded-catalog.js";
 import type { GitArchiveFetcher } from "../git-source.js";
+import { selectedProblemIds } from "./selected-problems.js";
 
 const repository = resolve(import.meta.dirname, "../../..");
 const revision = "a".repeat(40);
@@ -114,45 +113,33 @@ function fixture(run: (root: string, fetcher: GitArchiveFetcher) => void) {
   }
 }
 
-test("A, B and A+B acquisition, selected runtime and browser views agree without core", () =>
+test("A, B and A+B acquisition, selected problems and browser views agree without core", () =>
   fixture((root, fetcher) => {
     for (const ids of [["sample-a"], ["sample-b"], ["sample-a", "sample-b"]]) {
       downloadCatalog(root, config(ids), { fetcher });
       expect(existsSync(join(root, "problems"))).toBe(ids[0] !== "sample-a" || ids.length !== 1);
       materializeCatalog(root);
-      expect(loadDockerCatalog(root).map((entry) => entry.problemId)).toEqual(ids);
+      expect(selectedProblemIds(root)).toEqual(ids);
       expect(hostBrowserProblemPaths(root)).toEqual(ids.map((id) => `challenges/${id}`));
       expect(existsSync(join(root, "MUST-NOT-EXECUTE"))).toBe(false);
       expect(selectedCatalogRoots(root)).toHaveLength(ids.length);
     }
   }));
 
-test("reselection and fresh catalog readers retain the saved old Docker definition and source files", () =>
+test("reselection retains the old edition's source files, and refuses a changed one", () =>
   fixture((root, fetcher) => {
     downloadCatalog(root, config(["sample-a"]), { fetcher });
-    const problem = loadDockerCatalog(root)[0];
-    if (!problem) throw new Error("Expected A");
-    const job: Job = {
-      jobId: "old",
-      eventId: "event",
-      teamId: "team",
-      problemId: problem.problemId,
-      definition: problem.definition,
-      offset: 1000,
-      status: "PENDING",
-      unit: null,
-    };
-    const old = dockerDefinitionOf(job, true);
+    const [old] = selectedCatalogRoots(root);
+    if (!old) throw new Error("Expected A");
     downloadCatalog(root, config(["sample-b"]), { fetcher });
     materializeCatalog(root);
-    expect(loadDockerCatalog(root).map((entry) => entry.problemId)).toEqual(["sample-b"]);
-    expect(dockerDefinitionOf(job, true).problem.problemDir).toBe(old.problem.problemDir);
-    expect(readFileSync(join(old.problem.problemDir, ".runtime-input"), "utf8")).toBe(
+    expect(selectedProblemIds(root)).toEqual(["sample-b"]);
+    expect(retainedCatalogRoots(root)).toContain(old);
+    expect(readFileSync(join(old, "challenges/sample-a/.runtime-input"), "utf8")).toBe(
       "hidden but pinned input",
     );
-    if (!old.catalogSnapshot) throw new Error("Expected pinned snapshot");
-    writeFileSync(join(old.catalogSnapshot.root, "shared.txt"), "tampered shared input");
-    expect(() => dockerDefinitionOf(job, true)).toThrow("pinned catalog snapshot changed");
+    writeFileSync(join(old, "shared.txt"), "tampered shared input");
+    expect(() => retainedCatalogRoots(root)).toThrow("Retained catalog snapshot digest mismatch");
   }));
 
 test("failed fetch, unsafe source, malformed metadata and duplicate IDs preserve the selected edition", () =>
@@ -188,7 +175,7 @@ test("failed fetch, unsafe source, malformed metadata and duplicate IDs preserve
     ).toThrow("metadata");
     expect(readFileSync(path, "utf8")).toBe(original);
     expect(retainedCatalogRoots(root)).toHaveLength(1);
-    expect(loadDockerCatalog(root).map((entry) => entry.problemId)).toEqual(["sample-a"]);
+    expect(selectedProblemIds(root)).toEqual(["sample-a"]);
   }));
 
 test("missing selection, escaping lock paths, source tampering and symbolic links fail closed", () =>
@@ -410,5 +397,5 @@ test("historical acquisition settings are rejected before fetch and preserve sto
     expect(fetched).toBe(false);
     expect(readFileSync(path, "utf8")).toBe(previous);
     expect(retainedCatalogRoots(root)).toHaveLength(1);
-    expect(loadDockerCatalog(root).map((entry) => entry.problemId)).toEqual(["sample-a"]);
+    expect(selectedProblemIds(root)).toEqual(["sample-a"]);
   }));

@@ -48,6 +48,67 @@ jobs:
       - name: Verify workflow dependency lockfile (read-only)
         run: gh actions-lock --verify --no-interactive
 
+  # The Rust host (Issue #3650). rustup reads the pinned toolchain from rust/rust-toolchain.toml.
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Format, lint and test the Rust workspace
+        working-directory: rust
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked
+          cargo test --workspace --locked
+      # The rules and the Simulator client also run on Workers, without files, processes or sockets.
+      - name: Check what runs on Workers
+        working-directory: rust
+        run: cargo clippy --target wasm32-unknown-unknown --package tenkacloud-cloud --package tenkacloud-replica --package tenkacloud-worker --locked
+
+  # The single executable that operators run, with its interfaces and the offline fixture catalog.
+  # The acceptance command holds a competition on it: no Git, Node, Bun or Rust is used by the host.
+  # macOS is not checked here. "Release the executable" holds a Battle there before a release.
+  executable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/bun-install
+      - name: Prepare offline platform catalog fixtures
+        run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
+      - uses: $/.github/actions/executable-tools
+      - name: Build the executable
+        run: make tenkacloud
+      - name: Hold a Battle on the executable
+        run: make tenkacloud-acceptance
+      # As a release does it, which also refuses an executable that needs shared libraries.
+      - name: Pack the executable
+        run: make tenkacloud-package
+      # The same rules on the runtime that Cloudflare uses and the database server that Turso uses.
+      - name: Hold a Battle on Workers
+        if: matrix.os == 'ubuntu-latest'
+        run: make tenkacloud-workers-acceptance
+      # Needs GitHub Releases and Docker Hub, so an outage there must not block a merge.
+      - name: Rehearse with the released Simulator and Docker
+        id: rehearsal
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: make tenkacloud-acceptance ARGS="--managed-simulator --docker"
+      # The step above is shown as passed either way.
+      - name: Say that the rehearsal failed
+        if: steps.rehearsal.outcome == 'failure'
+        run: echo "::warning title=The rehearsal failed::This executable did not hold the competition with the released Simulator and Docker. See the log of the step before."
+
   # Cheap contract gates: dependency lifecycle audit, dead code,
   # prose, formatting, and the repo-root script tests. Together ~25s, so they share one leg.
   gates:
@@ -297,7 +358,7 @@ jobs:
 
   # Stable required check: fail when any surviving gate fails or is skipped.
   ci:
-    needs: [gates, lint-ts, typecheck, build, coverage, source-bundle, actions-lock]
+    needs: [gates, rust, executable, lint-ts, typecheck, build, coverage, source-bundle, actions-lock]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -306,6 +367,8 @@ jobs:
           failed=""
           for entry in \
             "gates:${{ needs.gates.result }}" \
+            "rust:${{ needs.rust.result }}" \
+            "executable:${{ needs.executable.result }}" \
             "lint-ts:${{ needs.lint-ts.result }}" \
             "typecheck:${{ needs.typecheck.result }}" \
             "build:${{ needs.build.result }}" \

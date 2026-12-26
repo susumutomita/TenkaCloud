@@ -76,9 +76,9 @@ test("VS Code hosting tasks use supported Make targets", () => {
 test("local-reset reaches only key rotation, not shutdown or cloud teardown", () => {
   const result = make("-n", "local-reset", "LOCAL_ARGS=--data /tmp/synthetic-host");
   expect(result.status).toBe(0);
-  expect(result.stdout).toContain("scripts/local-host/local.ts reset --data /tmp/synthetic-host");
+  expect(result.stdout).toContain("tenkacloud reset --data /tmp/synthetic-host");
   expect(result.stdout).not.toContain("cloud-hosting");
-  expect(result.stdout).not.toContain("local.ts down");
+  expect(result.stdout).not.toContain("tenkacloud down");
 });
 test("retired demo and test-root targets are removed without dropping root or security tests", () => {
   for (const target of [
@@ -134,10 +134,8 @@ test("fast script checks preserve every root group while required CI retains all
   expect(fast).toContain("generate-landing-docs.ts --check");
   expect(fast).not.toContain("test:host");
   expect(fast).not.toContain("test:authoring");
-  expect(pkg.scripts["test:host"]).toBe(
-    "bun run check:portable-domain && bun test ./scripts/local-host/tests/*.test.ts ./scripts/local-host/container/*.test.ts ./scripts/lib/*.test.ts && bun run scripts/local-host/tests/run.ts",
-  );
-  expect(pkg.scripts["check:portable-domain"]).toBe("bun run scripts/quality/portable-domain.ts");
+  expect(pkg.scripts["test:host"]).toBe("bun test ./scripts/host-build/*.test.ts");
+  expect(pkg.scripts["test:rust"]).toContain("cargo test --workspace");
   const result = make("-n", "test-scripts");
   expect(result.status).toBe(0);
   expect(result.stdout.trim()).toBe("bun run test:scripts");
@@ -162,11 +160,29 @@ test("the four development targets retain safe installation and the complete ver
   }
 });
 
-test("catalog acquisition and validation stay separate from runtime startup", () => {
+test("the local host is built from the selected catalog, then started with only its own options", () => {
   expect(make("-n", "catalog-download").stdout).toContain("catalog download catalog-sources.json");
   expect(make("-n", "validate-problems").stdout).toContain("catalog validate");
-  expect(make("-n", "local").stdout).not.toContain("catalog download");
   expect(make("-n", "build").stdout).toContain("catalog prepare");
+  const steps = [
+    'bun run catalog download "mine.json"',
+    "bun run build:host",
+    "cargo build --profile local",
+    "tenkacloud start --lan 100.96.12.34 --unsafe-lan",
+  ];
+  const start = (...options: string[]) =>
+    make(
+      "-n",
+      "local",
+      "CATALOG_SOURCES=mine.json",
+      `LOCAL_ARGS=${[...options, "--lan 100.96.12.34", "--unsafe-lan"].join(" ")}`,
+    ).stdout;
+  const positions = steps.map((step) => start().indexOf(step));
+  expect(positions).not.toContain(-1);
+  expect(positions).toEqual([...positions].sort((left, right) => left - right));
+  const rebuilt = start("--no-build");
+  expect(rebuilt).toContain(steps[3]);
+  for (const step of steps.slice(0, 3)) expect(rebuilt).not.toContain(step);
 });
 
 // Dry-run only: the CLI's injected subprocess suite verifies AWS and teardown semantics.
@@ -186,7 +202,7 @@ test("cloud product commands reach the existing scoped CLI without replacing loc
   }
   const local = make("-n", "down");
   expect(local.status).toBe(0);
-  expect(local.stdout).toContain("scripts/local-host/local.ts down");
+  expect(local.stdout).toContain("tenkacloud down");
   expect(local.stdout).not.toContain("cloud-hosting");
 });
 

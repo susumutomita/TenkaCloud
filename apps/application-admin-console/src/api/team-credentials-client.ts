@@ -37,6 +37,17 @@ export async function registerTeamCredential(
   return api.put<RegisterTeamCredentialResponse>(credentialPath(provider, teamSlug), credential);
 }
 
+/**
+ * GCP のサービスアカウントが信頼すべき、この組織だけの AWS の identity (ARN)。
+ * 運用者が AWS アカウントを設定していない共有サービスでは null。
+ */
+export async function getGoogleIdentity(api: ApiClient): Promise<string | null> {
+  const trusted = await api.get<{ readonly identity: string | null }>(
+    "admin/team-cloud-credentials/gcp",
+  );
+  return trusted.identity;
+}
+
 /** provider の credential を失効 (revoke / teardown)。 */
 export async function revokeTeamCredential(
   api: ApiClient,

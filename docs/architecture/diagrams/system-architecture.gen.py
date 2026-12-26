@@ -376,25 +376,25 @@ def aws_exercises():
 
 
 def local():
-    # 旧 local / local-host を単一 Bun + SQLite に統合。Docker は Challenge を起動するときだけ。
+    # 旧 local / local-host を単一の Rust 実行ファイル + SQLite に統合。Docker は Challenge を起動するときだけ。
     r0, r1, r2, r3 = 360, 570, 780, 990
     frames = [
         ("local-play", "1", "Local 開催基盤", lane("#F7FCF9", "#2E7B50", 16), 20, 2180, 130),
         ("host", "local-play", "開催者のコンピューター / active Docker context", lane("#FFFFFF", "#405A78", 15, 1), 40, 2160, 190),
-        ("tenkacloud-local", "host", "単一の Bun プロセス", CONSOLE_STACK, 80, 1260, 250, 1160),
+        ("tenkacloud-local", "host", "単一の Rust 実行ファイル", CONSOLE_STACK, 80, 1260, 250, 1160),
         ("problem-compose", "host", "所有するチームごとの Docker Compose（ローカル開催のみ）", BACKEND_STACK, 1510, 2120, 510),
     ]
     icons = [
         ("organizer-browser", "1", "user", "開催者のブラウザ\n127.0.0.1:5174", 300, YU),
         ("browser", "1", "client", "参加者のブラウザ\n既定 127.0.0.1:5175", 810, YU),
-        ("http", "tenkacloud-local", "traditional_server", "Bun HTTP サーバー\n開催者アカウント・チームキーを分離", 590, r0),
+        ("http", "tenkacloud-local", "traditional_server", "HTTP サーバー\n開催者アカウント・チームキーを分離", 590, r0),
         ("sqlite", "tenkacloud-local", "generic_database", "SQLite\n大会・認証・操作・得点を永続化", 300, r1),
         ("scoring", "tenkacloud-local", "gear", "採点・チェックポイント\n判定と receipt を保存", 1030, r0),
         ("problems", "tenkacloud-local", "documents", "problems/（読み取り専用）\nCompose カタログ・native plugin", 300, r2),
         ("lifecycle", "tenkacloud-local", "gear", "Runtime adapters\n最大 512 個の休止ジョブを準備\n自動 eviction・reset なし", 590, r1),
         ("terminal", "tenkacloud-local", "traditional_server", "認可付き Gateway / Terminal\n稼働中だけ 40 slots を使用", 1030, r1),
         ("runner", "tenkacloud-local", "gear", "Container runner\n同時 team 3 / host 12\n設定 memory cap 合計 4096 MiB", 590, r2),
-        ("native-battle", "tenkacloud-local", "gear", "native Cryptography Battle\nBun + SQLite で実行", 1030, r2),
+        ("native-battle", "tenkacloud-local", "gear", "native Cryptography Battle\nホスト内 + SQLite で実行", 1030, r2),
         ("original-keys", "tenkacloud-local", "document", "原本キー・操作記録\n非公開のデータディレクトリ", 300, r3),
         ("docker-sock", "host", "container_2", "Docker daemon\nDocker CLI / Compose", 1380, r2),
         ("problem-container", "problem-compose", "container_1", "問題コンテナ\n参加者の Start / resume で起動", 1810, r1),
@@ -478,7 +478,7 @@ def context():
     boxes=[
         ("mode-lite","aws-account","cloud: Lambda / API Gateway / Cognito\n保存先は DynamoDB または外部 Turso\nAWS 問題・native 競技（Docker は local のみ）",1230,460,880,100,MODE),
         ("cloud-cli","aws-account","make deploy / make destroy（AWS 基盤・既定データを削除）\n競技環境は大会の Teardown で先に撤去／外部 Turso は通常保持",1230,650,880,80,MODE),
-        ("mode-local-host","pc","local\n単一 Bun プロセス + SQLite\n開催管理・参加者画面・native Cryptography Battle",1230,960,880,100,MODE),
+        ("mode-local-host","pc","local\n単一の Rust 実行ファイル + SQLite\n開催管理・参加者画面・native Cryptography Battle",1230,960,880,100,MODE),
         ("mode-local","pc","on-demand Docker / Compose（local のみ）\nチームごとの起動・停止とディスク状態の保持",1230,1150,880,80,MODE),
     ]
     icons=[

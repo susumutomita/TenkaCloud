@@ -4,18 +4,18 @@ export const metadata = { title: "はじめての問題パック" };
 
 # はじめての問題パック <MaturityBadge level="preview" />
 
-開催カタログは `sources` で選択した不変 snapshot を使います。`problems/` は生成ビューで、Pack CLI の有効化記録は開催の入力ではありません。[取得元の仕様・ローカル指定例・正式 schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema)を参照してください。
+開催カタログは `sources` で選択した不変 snapshot を使います。`problems/` は生成ビューです。[取得元の仕様・ローカル指定例・正式 schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema)を参照してください。
 
 既存 pack を扱う場合は[既存パックを使う](/developers/docs/operate/use-existing-pack/)へ進みます。
 
 ## 前提条件
 
-Bun 1.4.4 と依存関係を準備し、TenkaCloud のルートで実行します。ローカルディレクトリの操作にはクラウド認証情報は不要です。Git からの install は指定した HTTPS repository へ接続します。
+開催用の実行ファイル `tenkacloud` を用意します。ほかの道具もクラウドの認証情報も不要です。checkout で作業する場合は、`make local-build` のあとに `make pack-init ARGS="./my-first-pack"` と `make pack-validate ARGS="./my-first-pack"` でも同じことができます。
 
 <h2 id="scaffold">雛形を作る</h2>
 
 ```sh
-make pack-init ARGS="./my-first-pack"
+tenkacloud pack init ./my-first-pack
 ```
 
 manifest、問題一つ、artifact の仮ファイル、README を作成します。仮ファイルのままでは完成した競技ではありません。
@@ -23,33 +23,36 @@ manifest、問題一つ、artifact の仮ファイル、README を作成しま�
 <h2 id="validate">契約を検証する</h2>
 
 ```sh
-make pack-validate ARGS="./my-first-pack"
+tenkacloud pack validate ./my-first-pack
 ```
 
-metadata、runtime 宣言、ファイルを検証します。配置、採点、参加者のプレイ確認は行いません。問題を実装し、その問題のテストを実行してください。
+metadata、runtime 宣言、ファイルを検証し、見つかった問題をすべて表示します。配置、採点、参加者のプレイ確認は行いません。
 
-<h2 id="install">ローカルへ保存して確認する</h2>
+<h2 id="test">採点を試す</h2>
 
 ```sh
-make pack-install ARGS="./my-first-pack"
-make pack-list
-bun run pack inspect com.example.starter@0.1.0
+tenkacloud pack example ./my-first-pack/problems/challenges/my-problem
+tenkacloud pack test ./my-first-pack
 ```
 
-Git install は HTTPS URL と完全な 40 桁 commit SHA を使います。source provenance と content digest を保持し、変更される branch を revision にしないでください。
+`pack example` は、flag で採点する問題を、採点の試験付きで作ります。`metadata.json` の `id` をフォルダ名に合わせ、内容を自分の問題に書き換えてください。`pack test` は、配置をせずに採点だけを試します。[試験の書き方](/developers/docs/reference/cli/)を参照してください。
 
-<h2 id="runtime-boundary">開催へ接続する</h2>
+<h2 id="host">パックを指定して開催する</h2>
 
-検証した元ディレクトリを `sources` の `path` で選択します。[混在例と正式 schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema)を確認してください。Pack CLI の install / activate と現在の開催カタログは別の保存先です。生成物の `problems/` は編集しません。
+```sh
+tenkacloud start --catalog ./my-first-pack
+```
+
+パック内の問題だけを使って、開催画面を起動します。この端末で実行できない問題には、その理由が表示されます。大会を作り、参加者として解き、環境を撤収するところまで確認してください。編集した内容は、次の起動で取り込まれます。作成済みの大会は、作成時の内容を使い続けます。
+
+<h2 id="runtime-boundary">ほかの問題と一緒に使う</h2>
+
+元のディレクトリを `sources` の `path` で選択します。Git で公開したパックは、HTTPS の URL と、レビュー済みの完全な 40 桁の commit SHA で選択します。[混在例と正式 schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema)を確認してください。生成物の `problems/` は編集しません。
 
 <h2 id="common-failures">よくある検証失敗</h2>
 
-`PACK_DIR_MISSING`、`MANIFEST_INVALID`、ID 重複、artifact 欠落は pack 内を修正します。クラウド配置では解決しません。[検証エラー](/developers/docs/reference/validation-errors/)を参照してください。
+`PACK_DIR_MISSING`、`PACK_MANIFEST_INVALID`、ID 重複、artifact 欠落は pack 内を修正します。クラウド配置では解決しません。[検証エラー](/developers/docs/reference/validation-errors/)を参照してください。
 
-<h2 id="teardown">保存した revision を除く</h2>
+<h2 id="teardown">パックの使用をやめる</h2>
 
-```sh
-bun run pack remove com.example.starter@0.1.0
-```
-
-activation や参照が残っている場合は拒否されます。先に内容を確認してください。pack の削除は、問題環境やクラウド基盤の撤収ではありません。
+`--catalog` または `sources` から外して起動し直します。保存済みの大会が使う snapshot は残ります。先に大会の Teardown で問題環境を撤収してください。パックを外しても、問題環境は撤収されません。

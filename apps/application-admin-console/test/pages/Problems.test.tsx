@@ -153,10 +153,9 @@ describe("ProblemsPage", () => {
     expect(screen.getByText("problems.pack_guidance_path_private_title")).toBeInTheDocument();
     expect(screen.getByText("problems.pack_guidance_cli_heading")).toBeInTheDocument();
     for (const command of [
-      'make pack-init ARGS="./my-first-pack"',
-      'make pack-validate ARGS="./my-first-pack"',
-      'make pack-install ARGS="./my-first-pack"',
-      'make pack-activate ARGS="com.example.starter@0.1.0 --tenant <tenant-id>"',
+      "tenkacloud pack init ./my-first-pack",
+      "tenkacloud pack validate ./my-first-pack",
+      "tenkacloud start --catalog ./my-first-pack",
     ]) {
       expect(screen.getByText(command)).toBeInTheDocument();
     }

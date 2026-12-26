@@ -166,15 +166,16 @@ export function problemCatalog(): readonly ProblemDetail[] {
 }
 
 /**
- * Problems that only the running local host knows, such as an application the organizer named
- * when starting it. A problem of this build keeps its own entry.
+ * Problems that only the running host knows: an application the organizer named when starting it,
+ * or another catalog than this build's. What the host says of a problem replaces this build's entry.
  */
 export function includeHostProblems(metadata: readonly HostProblemMetadata[]): void {
-  const added = metadata
-    .filter(({ id }) => !PROBLEM_CATALOG.some((problem) => problem.id === id))
-    .map((problem) => metadataToDetail(problem));
-  currentCatalog = added.length
-    ? [...added, ...PROBLEM_CATALOG].sort((a, b) => a.id.localeCompare(b.id))
+  const named = new Set(metadata.map(({ id }) => id));
+  currentCatalog = named.size
+    ? [
+        ...metadata.map((problem) => metadataToDetail(problem)),
+        ...PROBLEM_CATALOG.filter(({ id }) => !named.has(id)),
+      ].sort((a, b) => a.id.localeCompare(b.id))
     : PROBLEM_CATALOG;
 }
 

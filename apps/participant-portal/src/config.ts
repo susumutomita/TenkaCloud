@@ -50,6 +50,13 @@ export interface AppConfig {
   readonly problemAuthorsSource?: "runtime";
   /** Only the local host serves published Web sessions that logout must revoke. */
   readonly publicWebSessions?: boolean;
+  /**
+   * A service that several organizations share: people sign in with their organization's identity
+   * provider, and with a team's key only where `keys` says so.
+   */
+  readonly organizations?: { readonly keys: boolean };
+  /** How long somebody without an invitation can play alone, where the service offers that. */
+  readonly practiceMinutes?: number;
   readonly apiBaseUrl: string;
   readonly eventTitle: string;
   readonly eventRegion: string;

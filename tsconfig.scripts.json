@@ -23,6 +23,7 @@
     "scripts/security/audit-dependencies.ts",
     "scripts/cloud-hosting/**/*.ts",
     "scripts/release/**/*.ts",
+    "scripts/host-build/**/*.ts",
     "scripts/problem-pack/**/*.ts",
     "scripts/cli/**/*.ts",
     "scripts/ops/env-init.ts",

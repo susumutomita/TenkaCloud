@@ -1,4 +1,6 @@
 import "@cloudscape-design/global-styles/index.css";
+import { beginLogout, type TokenSet } from "@tenkacloud/auth-client";
+import { isCookieSession, signOutOfOrganization } from "@tenkacloud/web-kit";
 import { useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { AuthProvider, useAuth } from "./auth/AuthProvider";
@@ -22,6 +24,7 @@ import { LocalHostCatalogPage } from "./pages/LocalHostCatalog";
 import { LocalHostLoginPage } from "./pages/LocalHostLogin";
 import { LocalHostUnavailablePage } from "./pages/LocalHostUnavailable";
 import { LoginPage } from "./pages/Login";
+import { MembersPage } from "./pages/Members";
 import { ProblemDetailPage } from "./pages/ProblemDetail";
 import { ProblemsPage } from "./pages/Problems";
 import { SettingsPage } from "./pages/Settings";
@@ -46,6 +49,7 @@ function guarded(element: React.ReactNode, config: AppConfig) {
         localHost={isLocalHost(config)}
         cloudHost={isCloudHost(config)}
         hostAwsEnabled={Boolean(config.hostAwsRegion)}
+        organizations={config.organizations !== undefined}
         // The banner only renders the link when demoMode is true, so passing the URL
         // unconditionally is safe (and avoids an untested non-demo ternary branch).
         demoParticipantUrl={config.participantPortalUrl}
@@ -92,16 +96,29 @@ function LocalHostSessionReload() {
   const { tokens } = useAuth();
   const signedIn = useRef(false);
   useEffect(() => {
-    if (tokens) saveLocalHostSession(tokens);
-    else if (signedIn.current) clearLocalHostSession();
+    // A cookie outlives the reload by itself.
+    if (tokens && !isCookieSession(tokens.idToken)) saveLocalHostSession(tokens);
+    else if (!tokens && signedIn.current) clearLocalHostSession();
     signedIn.current = tokens !== null;
   }, [tokens]);
   return null;
 }
 
+async function signOut(config: AppConfig, tokens?: TokenSet | null): Promise<void> {
+  if (!tokens || !isCookieSession(tokens.idToken)) return beginLogout(config, tokens);
+  await signOutOfOrganization(config.apiBaseUrl, "host").then(
+    () => window.location.assign("/login"),
+    () => window.location.assign("/login?sign-in=sign_out_failed"),
+  );
+}
+
 export function App({ config }: { config: AppConfig }) {
   return (
-    <AuthProvider config={config} idleTimeoutMs={isLocalHost(config) ? 8 * 60 * 60_000 : undefined}>
+    <AuthProvider
+      config={config}
+      idleTimeoutMs={isLocalHost(config) ? 8 * 60 * 60_000 : undefined}
+      signOut={(_, tokens) => signOut(config, tokens)}
+    >
       {/* Issue #1954: demo mode は Cognito をスキップして mock session を注入する。 */}
       <DemoSessionBootstrap config={config} />
       {isLocalHost(config) && <LocalHostSessionExpiry />}
@@ -196,6 +213,9 @@ function LocalHostRoutes({ config }: { config: AppConfig }) {
         path="/events/:eventId/report"
         element={guarded(<EventReportPage config={config} />, config)}
       />
+      {config.organizations && (
+        <Route path="/members" element={guarded(<MembersPage config={config} />, config)} />
+      )}
       <Route path="*" element={guarded(<LocalHostUnavailablePage />, config)} />
     </Routes>
   );

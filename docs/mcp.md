@@ -81,8 +81,8 @@ Host は、AI エージェント用キーを人が使ったかどうか、実際
 
 ## ローカル設定の準備
 
-リポジトリで `bun install --frozen-lockfile --ignore-scripts` を実行します。
-`command -v bun` で Bun の絶対パスを確認してください。
+MCP サーバーは TenkaCloud の実行ファイルに入っています。主催者から配られた `tenkacloud` を置くか、
+リポジトリで `make tenkacloud` を実行して作ります。Bun や Node は要りません。
 以下の `/absolute/...` は自分の絶対パスに置き換えます。
 
 リポジトリ外の自分だけが読めるファイル（例：`/absolute/private/tenkacloud-mcp.env`）を作成します。
@@ -97,14 +97,16 @@ TENKACLOUD_TEAM_KEY=自分のチームキー
 chmod 600 /absolute/private/tenkacloud-mcp.env
 ```
 
+自分だけが読めるファイルでなければ、MCP は起動を拒否します。
+同じ名前の環境変数があるときは、環境変数の値を優先します。
+
 ### Claude Code
 
 ユーザー設定へ stdio サーバーを登録する例です。
 
 ```sh
 claude mcp add --scope user --transport stdio tenkacloud -- \
-  /absolute/path/to/bun --env-file=/absolute/private/tenkacloud-mcp.env \
-  run /absolute/path/to/TenkaCloud/scripts/tenkacloud.ts mcp
+  /absolute/path/to/tenkacloud mcp --env-file=/absolute/private/tenkacloud-mcp.env
 ```
 
 Claude Code の `/mcp` で接続状態を確認し、
@@ -114,8 +116,7 @@ Claude Code の `/mcp` で接続状態を確認し、
 
 ```sh
 codex mcp add tenkacloud -- \
-  /absolute/path/to/bun --env-file=/absolute/private/tenkacloud-mcp.env \
-  run /absolute/path/to/TenkaCloud/scripts/tenkacloud.ts mcp
+  /absolute/path/to/tenkacloud mcp --env-file=/absolute/private/tenkacloud-mcp.env
 ```
 
 Codex を起動し直し、`/mcp` で 10 ツールが見えることを確認します。
@@ -130,13 +131,8 @@ Codex を起動し直し、`/mcp` で 10 ツールが見えることを確認し
 {
   "mcpServers": {
     "tenkacloud": {
-      "command": "/absolute/path/to/bun",
-      "args": [
-        "--env-file=/absolute/private/tenkacloud-mcp.env",
-        "run",
-        "/absolute/path/to/TenkaCloud/scripts/tenkacloud.ts",
-        "mcp"
-      ]
+      "command": "/absolute/path/to/tenkacloud",
+      "args": ["mcp", "--env-file=/absolute/private/tenkacloud-mcp.env"]
     }
   }
 }
@@ -177,14 +173,13 @@ API の拒否は MCP の `isError: true` と HTTP ステータスで返します
 
 ## 検証範囲
 
-SDK クライアントによる stdio の `initialize` / `tools/list` / `tools/call`、
+JSON-RPC による stdio の `initialize` / `tools/list` / `tools/call`、
 隔離 SQLite・テスト用ランタイム・実 HTTP を使った開始から採点までの流れ、
 認証失敗、主催者資格情報の拒否、他チームの状態・履歴分離、キー失効、提出再送、
 部門を分けた大会での AI エージェント用キーの扱いを自動テストします。
 
 ```sh
-bun test scripts/local-host/tests/mcp.test.ts
-bun run typecheck:host
+cd rust && cargo test -p tenkacloud mcp
 ```
 
 設定例はローカルの Claude Code / Codex CLI のコマンドヘルプを確認しています。

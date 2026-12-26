@@ -3,9 +3,5 @@ export interface EventArchiveCommandPort<Request, Response> {
   readonly archive: (request: Request) => Promise<Response>;
 }
 
-/** Existing allowed states, shared by Local validation and external repository conditions. */
+/** States an event can be archived from, as the repository conditions check them. */
 export const ARCHIVABLE_EVENT_STATUSES = ["DRAFT", "ENDED", "TEARDOWN"] as const;
-
-export function archivableEventStatus(status: string): boolean {
-  return ARCHIVABLE_EVENT_STATUSES.some((allowed) => allowed === status);
-}

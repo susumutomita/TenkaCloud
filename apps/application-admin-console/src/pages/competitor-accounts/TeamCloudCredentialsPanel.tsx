@@ -72,6 +72,17 @@ export function TeamCloudCredentialsPanel({
             />
           </FormField>
         )}
+        {vm.googleIdentity === null && (
+          <Alert type="warning">{t("team_cloud_credentials.google_identity_missing")}</Alert>
+        )}
+        {vm.googleIdentity && (
+          <FormField
+            label={t("team_cloud_credentials.google_identity_label")}
+            description={t("team_cloud_credentials.google_identity_description")}
+          >
+            <Input value={vm.googleIdentity} readOnly />
+          </FormField>
+        )}
         <FormField
           label={t("team_cloud_credentials.team_label")}
           description={t("team_cloud_credentials.team_description")}

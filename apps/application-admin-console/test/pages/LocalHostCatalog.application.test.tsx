@@ -67,14 +67,15 @@ it.each([
   expect(createWrapper(container).getElement()).toHaveTextContent("Order Desk");
 });
 
-it("keeps this build's own entry and forgets problems of an earlier host", () => {
+it("shows the host's own edition of a problem and forgets what an earlier host said", () => {
   const [bundled] = PROBLEM_CATALOG;
   if (!bundled) throw new Error("The catalog is empty.");
   includeHostProblems([orderDesk, { ...orderDesk, id: bundled.id, name: "Other name" }]);
   expect(findProblem("order-desk")?.name).toBe("Order Desk");
-  expect(findProblem(bundled.id)).toBe(bundled);
+  expect(findProblem(bundled.id)?.name).toBe("Other name");
   expect(listProblemSummaries()).toHaveLength(PROBLEM_CATALOG.length + 1);
 
   includeHostProblems([]);
   expect(findProblem("order-desk")).toBeUndefined();
+  expect(findProblem(bundled.id)).toBe(bundled);
 });

@@ -1,7 +1,7 @@
 flowchart TB
   Organizer["Organizer account: Admin / Operator / Viewer"]
   Team["Participant: event-owned team key"]
-  subgraph Host["Shared competition responsibilities: local Bun or cloud Lambda"]
+  subgraph Host["Shared competition responsibilities: local executable or cloud Lambda"]
     Auth["Separate organizer and team authorization"]
     Event["Events, teams, schedules and owned operations"]
     Runtime["Hosting-specific runtime adapter"]

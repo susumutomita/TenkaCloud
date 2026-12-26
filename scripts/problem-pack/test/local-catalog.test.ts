@@ -11,13 +11,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { loadDockerCatalog } from "../../local-host/docker-catalog";
 import { CatalogLockSchema, SelectionSchema, selectedCatalogSnapshots } from "../catalog-read";
 import {
   downloadCatalog,
   downloadConfiguredCatalog,
   materializeCatalog,
 } from "../downloaded-catalog";
+import { selectedProblemIds } from "./selected-problems";
 
 const roots: string[] = [];
 function fixture() {
@@ -72,12 +72,7 @@ test("mixed Git and multiple local sources use existing metadata discovery, dete
     },
   );
   materializeCatalog(root);
-  expect(loadDockerCatalog(root).map((p) => p.problemId)).toEqual([
-    "alpha",
-    "bravo",
-    "public",
-    "zulu",
-  ]);
+  expect(selectedProblemIds(root)).toEqual(["alpha", "bravo", "public", "zulu"]);
   const previous = selected(root);
   downloadCatalog(
     root,
@@ -111,7 +106,7 @@ test("configured relative paths resolve against the config file, include uncommi
   problem(author, "added");
   downloadConfiguredCatalog(root, "config/sources.json");
   materializeCatalog(root);
-  expect(loadDockerCatalog(root).map((p) => p.problemId)).toEqual(["added", "draft"]);
+  expect(selectedProblemIds(root)).toEqual(["added", "draft"]);
   expect(selectedCatalogSnapshots(root)[0]?.revision.digest).not.toBe(first.revision.digest);
   expect(readFileSync(join(first.problemRoot, "challenges/draft/README.md"), "utf8")).not.toBe(
     "uncommitted edit",
@@ -204,7 +199,7 @@ for (const kind of [
     }
     expect(() => downloadCatalog(root, selection(source))).toThrow();
     expect(selected(root)).toBe(old);
-    expect(loadDockerCatalog(root).map((p) => p.problemId)).toEqual(["accepted"]);
+    expect(selectedProblemIds(root)).toEqual(["accepted"]);
   });
 
 test("cross-source ID collision refuses local+local and local+Git before selection swap", () => {

@@ -94,7 +94,11 @@
 <td>Original SBT-free Lite backend, Lambda/CodeBuild paths and make deploy/destroy; standard CDK bootstrap, saved catalogKey and exact private source archive key/VersionId across updates. Docker/Compose stays local-only; no automatic migration</td>
 </tr>
 <tr>
-<td>External packs, Azure, GCP, Sakura and other scoring kinds</td>
+<td>Google Cloud (Infrastructure Manager), Azure (Deployment Stacks), Sakura Cloud (AppRun) and problems in several clouds</td>
+<td>Offered only by a <a href="/docs/operate/deploy-paths/index.en.html#shared-service-clouds">shared service</a> that was deployed with <code>--other-clouds</code>. Tested against stand-ins for these APIs only; no real cloud has been verified. Not available for local hosting</td>
+</tr>
+<tr>
+<td>External packs and other scoring kinds</td>
 <td>Schema/authoring declarations do not establish current event execution</td>
 </tr>
 </tbody></table>

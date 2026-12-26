@@ -34,8 +34,13 @@ const catalogProblems = JSON.parse(
       "-e",
       `
   import { readFileSync } from "node:fs";
-  import { publicMetadata } from "./scripts/local-host/browser-metadata";
-  import { organizerProblemContent } from "./scripts/local-host/model";
+  import { publicMetadata } from "./scripts/host-build/browser-metadata";
+  // What the host adds for the organizer, as organizer_problem_content in rust/crates/core does.
+  const content = ({ description, learningGoals, i18n }) => ({
+    description,
+    learningGoals,
+    i18n: { en: { description: i18n.en.description, learningGoals: i18n.en.learningGoals } },
+  });
   const paths = ["challenges/xss-demo", "battles/crypto-battle", "challenges/hello-world", "battles/hello-world-battle"];
   console.log(JSON.stringify(paths.map((path) => {
     const filename = process.cwd() + "/problems/" + path + "/metadata.json";
@@ -43,7 +48,7 @@ const catalogProblems = JSON.parse(
     const raw = JSON.parse(source);
     const safe = publicMetadata(source, filename);
     if (!safe) throw new Error("Missing host public projection");
-    return { public: JSON.parse(safe), content: organizerProblemContent(raw) };
+    return { public: JSON.parse(safe), content: content(raw) };
   })));
 `,
     ],

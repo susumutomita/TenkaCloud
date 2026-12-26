@@ -9,7 +9,12 @@
  * interpolate / ja default / en fallback) も移行前と同一。
  */
 
-import { createI18n, difficultyMessages, interpolate } from "@tenkacloud/web-kit";
+import {
+  createI18n,
+  difficultyMessages,
+  interpolate,
+  organizationSignInMessages,
+} from "@tenkacloud/web-kit";
 import en from "./locales/en.json";
 import ja from "./locales/ja.json";
 
@@ -20,11 +25,13 @@ const kit = createI18n<LocaleCode>({
   dictionaries: {
     ja: {
       ...ja,
+      organization_sign_in: organizationSignInMessages.ja,
       problems: { ...ja.problems, ...difficultyMessages.ja },
       problem_detail: { ...ja.problem_detail, ...difficultyMessages.ja },
     },
     en: {
       ...en,
+      organization_sign_in: organizationSignInMessages.en,
       problems: { ...en.problems, ...difficultyMessages.en },
       problem_detail: { ...en.problem_detail, ...difficultyMessages.en },
     },

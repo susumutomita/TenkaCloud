@@ -3,25 +3,25 @@ flowchart TB
   Admin["Organizer browser: 5174"]
   Player["Participant browser: 5175"]
   subgraph Machine["Organizer-controlled computer"]
-    Bun["Single Bun process: HTTP and authorization"]
+    Host["Single Rust executable: HTTP and authorization"]
     SQLite["Private SQLite + original key files"]
-    Native["Native Cryptography Battle: Bun + SQLite; no Docker required"]
+    Native["Native Cryptography Battle: in-process + SQLite; no Docker required"]
     Runner["On-demand Compose: team 3 / host 12 / 4096 MiB defaults"]
     Gateway["40 active-only slots; authorized per-team access"]
     Docker["Docker daemon"]
     Problem["Up to 512 dormant jobs; participant start / stop; retain disk state"]
   end
-  Start --> Bun
-  Admin --> Bun
-  Player --> Bun
-  Bun --> SQLite
-  Bun --> Native
+  Start --> Host
+  Admin --> Host
+  Player --> Host
+  Host --> SQLite
+  Host --> Native
   Native --> SQLite
-  Bun --> Runner
+  Host --> Runner
   Runner --> Docker
   Docker --> Problem
-  Bun --> Gateway
+  Host --> Gateway
   Gateway --> Problem
-  Bun -->|"private verifier requests"| Problem
+  Host -->|"private verifier requests"| Problem
   Note["106 entries are not full playability proof; SQL access and PostgreSQL terminal verified with real Docker/browser"]
   Runner -.-> Note

@@ -6,7 +6,8 @@ contract tests; runtime verification records describe what was actually exercise
 
 ## Current responsibilities
 
-- One Bun process serves the organizer and participant applications
+- One executable, the [Rust host](../../rust/README.md), serves the organizer and participant
+  applications and runs the competition
 - The local organizer key is separate from event-owned participant team keys
 - The participant portal exchanges a team key for a token that ends after twelve hours. The
   token is the key sealed by a server-held secret, so sessions need no table and
@@ -16,11 +17,11 @@ contract tests; runtime verification records describe what was actually exercise
   explicit [host review](../../apps/developer-portal/src/app/developers/docs/operate/use-existing-pack/page.mdx)
 - Event/team state, operation ownership, scores, receipts and authentication live
   in local SQLite with private original key files
-- [On-demand jobs](../../scripts/local-host/on-demand-containers.ts) retain owned
+- [On-demand jobs](../../rust/crates/core/src/environments.rs) retain owned
   environments while participants start, resume and stop them; no automatic eviction
   or reset occurs
-- [Container budgets](../../scripts/local-host/container-budget.ts) and
-  [runtime ports](../../scripts/local-host/runtime-ports.ts) enforce resource admission;
+- [Container budgets](../../rust/crates/docker/src/budget.rs) and
+  [runtime ports](../../rust/crates/docker/src/ports.rs) enforce resource admission;
   authored Compose limits and historical event lifecycles remain distinct
 - Runtime adapters manage owned Docker environments, the in-process Battle and
   coordination exercises; HTTP boundaries do not trust a submitted team identity
@@ -110,10 +111,23 @@ do not establish complete IAM isolation. The catalog IAM audit has unresolved
 findings, so restoration is not a least-privilege certification. Previously issued
 credentials can outlive event end; current event/team state governs applicable new access.
 
+### Shared service on Workers
+
+`tenkacloud cloud deploy` puts the rules of the local host on Cloudflare Workers, one
+script for organizers and one for participants, for any number of organizations. Each
+organization has its own rows in one libSQL database such as Turso. No Worker, database
+or queue exists per organization, and memory of a Worker is never the only copy of a
+decision: an answer leaves after its rows are committed. A lease admits one writer per
+organization, and a Cron Trigger continues deployments, scoring and schedules.
+AWS exercises run in accounts of the competitors through a role that trusts the
+service's operator with an organization's own ExternalId. Docker exercises stay on
+the local host. The [cloud commands](../../rust/README.md) also export, restore, move and
+delete one organization. This service and the Lambda hosting above do not share data.
+
 ## Runtime responsibility and evidence
 
-The [Compose catalog adapter](../../scripts/local-host/docker-catalog.ts) and
-[reviewed native catalog](../../scripts/local-host/coordination-catalog.ts) connect
+The [Compose catalog adapter](../../rust/crates/docker/src/definition.rs) and
+[reviewed native catalog](../../rust/crates/core/src/coordination.rs) connect
 problem definitions to local execution. The [cloud catalog](../../infrastructure/lib/cloud-hosting/catalog.ts)
 owns cloud membership. Preserve capability failures, per-team verifier separation,
 safe endpoint routing and native hardware requirements. Catalog visibility alone

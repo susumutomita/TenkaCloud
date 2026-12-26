@@ -1,63 +1,49 @@
-# External Git problem packs
+# Problem packs in a Git repository of their own
 
-Pack tools create, validate and store reusable problem content independently of
-the competition runtime. Installing a pack does not add it to the event catalog.
-The [pack tutorial](../../apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.mdx)
-explains the authoring contract; [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge)
+A pack is a directory, so it can live in any repository and be hosted together with
+other problems. The
+[pack tutorial](../../apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.mdx)
+explains how to write one; [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge)
 is the competition catalog.
 
 ## Create and validate
 
-Run from the TenkaCloud checkout with its dependencies installed:
-
 ```bash
-bun run pack init /path/to/my-pack
-bun run pack validate /path/to/my-pack
+tenkacloud pack init /path/to/my-pack
+tenkacloud pack validate /path/to/my-pack
 ```
 
 Complete the scaffold's problem and provider artifact, add tests, then validate
-again. A manifest and placeholder are not a playable exercise. Use an absolute
-path outside this checkout; the scaffolder rejects `..` path segments.
+again. A manifest and placeholder are not a playable exercise. Rehearse with
+`tenkacloud start --catalog /path/to/my-pack`, which hosts the problems of this pack only.
 
-## Install a reviewed revision
+`tenkacloud pack validate` ends with 1 for an invalid pack and with 2 when there was nothing to
+judge, so it can run in the CI of the pack's repository. `--json` prints the findings for tools.
 
-Publish the authored pack to your own repository after reviewing it. Record its
-full 40-character commit SHA; branches, tags and abbreviated hashes are not
-accepted as immutable revisions.
+## Host a reviewed revision
 
-```bash
-bun run pack install git https://github.com/<you>/my-pack.git --commit <full-40-character-sha>
-bun run pack list
-bun run pack inspect <pack-id>@<version>
+Publish the pack to your own repository after reviewing it. An organizer names it in
+`catalog-sources.json`, with the full 40-character commit SHA that they reviewed:
+
+```json
+{
+  "schemaVersion": 1,
+  "sources": [
+    { "url": "https://github.com/<you>/my-pack", "ref": "<full-40-character-sha>" }
+  ]
+}
 ```
 
-Use `--subdir <path>` when the manifest is below the repository root. Check that
-`packs-lock.json` records the source URL, resolved commit, subdirectory and content
-digest. Fetching uses Git over HTTPS with hooks disabled. Installation does not
-run lifecycle scripts or deploy provider resources.
+The [source contract](../../apps/developer-portal/src/app/developers/docs/operate/use-existing-pack/page.mdx)
+has the schema and more examples. The host fetches with Git over HTTPS with hooks disabled, runs no
+code of the pack while it does, and keeps an immutable snapshot with the resolved commit and a content
+digest. Saved events keep the snapshot that they were created with.
 
-## Remove a stored revision
+To take the pack away, remove its entry and start the host again. That tears down neither an AWS
+stack nor a running exercise; use the Teardown of the event first.
 
-```bash
-bun run pack remove <pack-id>@<version>
-```
+## Private content
 
-Removal refuses revisions still referenced by local activation or event-pin
-records. Inspect and resolve those references first. Removing a snapshot does not
-tear down an AWS stack or a running exercise.
+Keep company problems and pre-publication event content in a dedicated local directory. Obtain a private repository checkout using your normal authorized Git workflow, then add `{ "path": "../my-private-problems" }` to `catalog-sources.json`'s `sources`. Relative paths resolve from that configuration file. Public HTTPS Git entries and multiple local directories can coexist. Every start validates and snapshots these sources, including uncommitted changes; metadata discovery builds the list automatically. Duplicate IDs fail without replacing the previous selection. Direct private Git authentication is unsupported: the HTTPS fetcher disables credential helpers, and SSH and embedded URL credentials are refused. `problems/` is a generated build view; do not edit it as an input.
 
-## What the repository verifies
-
-The [external Git acceptance test](test/external-git-pack-e2e.test.ts) exercises
-immutable fetch, validation, provenance, scoped activation records, event pins and
-removal with an injected transport. Golden and reference packs test the same
-contracts offline. The manual Git install above checks the real network transport;
-it is not a live AWS rehearsal. Current Local and Cloud hosting consume explicitly selected catalog-store snapshots; see the hosting steps below.
-
-## Private content and Cloud hosting
-
-Keep company problems and pre-publication event content in a dedicated local directory. Obtain a private repository checkout using your normal authorized Git workflow, then add `{ "path": "../my-private-problems" }` to `catalog-sources.json`'s `sources`. Relative paths resolve from that configuration file. Public HTTPS Git entries and multiple local directories can coexist. `make local` and `make deploy` preparation validate and snapshot these sources, including uncommitted changes; metadata discovery builds the list automatically. Duplicate IDs fail without replacing the previous selection.
-
-The author-side `bun run pack install /path/to/my-pack` and activation commands maintain a separate `.tenkacloud/pack-store`. They do not add problems to the current Local or Cloud event catalog. Both current hosting paths consume explicitly selected `.tenkacloud/catalog-store` snapshots. `problems/` is their generated build view; do not edit it as an input. Direct private Git authentication is unsupported: the HTTPS fetcher disables credential helpers, and SSH and embedded URL credentials are refused.
-
-Local copying excludes dot entries (including `.git` and `.env`), dependency/build trees, conventional credentials/secret names and private-key extensions. Included symlinks and special files fail. Use a directory containing only intended teaching assets: arbitrary embedded secrets cannot be detected. Existing catalog metadata/schema and pack validation still apply. See the [getting-started guide](../../apps/developer-portal/src/app/developers/docs/getting-started/page.mdx) for layout, exclusions, relative paths and maintenance details. Installation/acquisition alone is not a live solving, scoring or teardown rehearsal.
+Local copying excludes dot entries (including `.git` and `.env`), dependency/build trees, conventional credentials/secret names and private-key extensions. Included symlinks and special files fail. Use a directory containing only intended teaching assets: arbitrary embedded secrets cannot be detected. Existing catalog metadata/schema and pack validation still apply. See the [getting-started guide](../../apps/developer-portal/src/app/developers/docs/getting-started/page.mdx) for layout, exclusions, relative paths and maintenance details. Acquisition alone is not a live solving, scoring or teardown rehearsal.

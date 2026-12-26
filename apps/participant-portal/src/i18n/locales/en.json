@@ -31,7 +31,9 @@
     "auto_refresh_on": "Auto refresh: On",
     "change_team_name": "Change team name",
     "sign_out": "Sign out",
-    "course_tracks": "Course tracks"
+    "course_tracks": "Course tracks",
+    "switch_team": "Choose another team",
+    "member_id": "Your member ID: {id}"
   },
   "switcher": {
     "aria_label": "Language switcher"
@@ -82,7 +84,19 @@
     "legal": "© 2026 TenkaCloud · Apache License 2.0",
     "done_h": "Signed in",
     "done_p": "Loading your problem environments…",
-    "again": "Use a different key"
+    "again": "Use a different key",
+    "stage_lede_member": "Sign in with your organization's account to reach your problem environments, score, and the live leaderboard.",
+    "session_ended_member": "Sign in again with your organization's account.",
+    "choose_team_h": "Choose your team",
+    "choose_team_p": "You take part in more than one event. Choose the team to play for now.",
+    "no_team_h": "You are in no team yet",
+    "no_team_p": "Paste an invitation from your organizer to join a team.",
+    "practice_h": "Try it without an invitation",
+    "practice_p": "Play the Cryptography Battle alone for {minutes} minutes. No account or invitation is needed. The record of this seat is removed once its time is over.",
+    "practice_play": "Play now",
+    "practice_full": "Every seat is taken. Try again in a few minutes.",
+    "practice_wait": "You started too many times. Try again in one minute.",
+    "practice_failed": "The seat could not be opened. Try again."
   },
   "team_setup": {
     "title": "Choose your team name",
@@ -297,6 +311,7 @@
     "endpoint_error_slot_not_overridable": "This slot is not overridable.",
     "endpoint_error_unknown_slot": "This slot is not declared in metadata.",
     "endpoint_error_no_endpoints": "This problem has no endpoints declared.",
+    "endpoint_error_host_name_required": "Scoring of this event cannot reach a URL with an IP address. Use a host name, such as http://ec2-203-0-113-10.ap-northeast-1.compute.amazonaws.com.",
     "endpoint_error_not_own_server": "With divisions you can register only a server in your own team's environment. Use a host name listed under “Deployment outputs (details)”.",
     "endpoint_error_prerequisite_locked": "Complete the prerequisite (gate) challenge first to start this problem.",
     "endpoint_error_generic": "Error: {errorCode}",
@@ -667,6 +682,7 @@
     "not_started_description": "Problem details, hints, and flag submission unlock when the competition starts.",
     "not_started_starts_at": "Starts at {startsAt}",
     "not_started_unknown": "Waiting for the operator's start signal.",
+    "not_started_held": "The start is on hold because not every team is ready. Please wait for the organizers.",
     "ended_header": "Competition ended",
     "ended_description": "Thanks for participating. Results below.",
     "ended_with_rank": "Final rank: {rank} / {total}",
@@ -684,7 +700,7 @@
     "defending_body": "Keep your endpoints up to keep earning points. Defend them until the event ends."
   },
   "friendly_error": {
-    "auth_expired": "Your session has ended. Sign in again with your team login key.",
+    "auth_expired": "Your session has ended. Sign in again.",
     "invalid_flag": "That flag is incorrect.",
     "invalid_flag_with_remaining": "That flag is incorrect ({remaining} attempt(s) left).",
     "invalid_url": "Invalid URL (must be an absolute URL starting with http:// or https://).",

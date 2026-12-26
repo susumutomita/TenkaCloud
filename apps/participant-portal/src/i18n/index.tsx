@@ -9,7 +9,7 @@
  * ja default / en fallback) も移行前と同一。
  */
 
-import { createI18n, difficultyMessages } from "@tenkacloud/web-kit";
+import { createI18n, difficultyMessages, organizationSignInMessages } from "@tenkacloud/web-kit";
 import { divisionLocaleMessages } from "./division-locales";
 import en from "./locales/en.json";
 import ja from "./locales/ja.json";
@@ -21,6 +21,7 @@ export type LocaleCode = (typeof SUPPORTED_LOCALES)[number];
 const dictionaries = {
   ja: {
     ...ja,
+    organization_sign_in: organizationSignInMessages.ja,
     quests: { ...ja.quests, ...difficultyMessages.ja },
     problem_detail: { ...ja.problem_detail, ...difficultyMessages.ja },
     result_card: resultCardLocaleMessages.ja,
@@ -28,6 +29,7 @@ const dictionaries = {
   },
   en: {
     ...en,
+    organization_sign_in: organizationSignInMessages.en,
     quests: { ...en.quests, ...difficultyMessages.en },
     problem_detail: { ...en.problem_detail, ...difficultyMessages.en },
     result_card: resultCardLocaleMessages.en,

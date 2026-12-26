@@ -55,7 +55,6 @@ export const COVERAGE_WORKSPACES: readonly CoverageWorkspace[] = [
     filter: "@tenkacloud/portal-plugin-sdk",
     shard: "packages",
   },
-  { dir: "packages/problem-test-harness", filter: "@tenkacloud/problem-test", shard: "packages" },
   // Issue #2756: developer-portal already has a working vitest.config.ts and 18 test files,
   // but its tests never ran in CI (the ci job runs no tests; only this coverage matrix does).
   // Placed on the packages shard, the fastest shard to absorb the addition.

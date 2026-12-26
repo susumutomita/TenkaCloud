@@ -66,26 +66,26 @@
 <main class="doc">
 <article>
 <h1>はじめての問題パック <span class="doc-badge doc-badge--preview">Preview</span></h1>
-<p>開催カタログは <code>sources</code> で選択した不変 snapshot を使います。<code>problems/</code> は生成ビューで、Pack CLI の有効化記録は開催の入力ではありません。<a href="/docs/operate/use-existing-pack/#catalog-source-schema">取得元の仕様・ローカル指定例・正式 schema</a>を参照してください。</p>
+<p>開催カタログは <code>sources</code> で選択した不変 snapshot を使います。<code>problems/</code> は生成ビューです。<a href="/docs/operate/use-existing-pack/#catalog-source-schema">取得元の仕様・ローカル指定例・正式 schema</a>を参照してください。</p>
 <p>既存 pack を扱う場合は<a href="/docs/operate/use-existing-pack/">既存パックを使う</a>へ進みます。</p>
 <h2>前提条件</h2>
-<p>Bun 1.4.4 と依存関係を準備し、TenkaCloud のルートで実行します。ローカルディレクトリの操作にはクラウド認証情報は不要です。Git からの install は指定した HTTPS repository へ接続します。</p>
-<h2 id="scaffold">雛形を作る</h2><pre><code class="language-sh">make pack-init ARGS=&quot;./my-first-pack&quot;
+<p>開催用の実行ファイル <code>tenkacloud</code> を用意します。ほかの道具もクラウドの認証情報も不要です。checkout で作業する場合は、<code>make local-build</code> のあとに <code>make pack-init ARGS=&quot;./my-first-pack&quot;</code> と <code>make pack-validate ARGS=&quot;./my-first-pack&quot;</code> でも同じことができます。</p>
+<h2 id="scaffold">雛形を作る</h2><pre><code class="language-sh">tenkacloud pack init ./my-first-pack
 </code></pre>
 <p>manifest、問題一つ、artifact の仮ファイル、README を作成します。仮ファイルのままでは完成した競技ではありません。</p>
-<h2 id="validate">契約を検証する</h2><pre><code class="language-sh">make pack-validate ARGS=&quot;./my-first-pack&quot;
+<h2 id="validate">契約を検証する</h2><pre><code class="language-sh">tenkacloud pack validate ./my-first-pack
 </code></pre>
-<p>metadata、runtime 宣言、ファイルを検証します。配置、採点、参加者のプレイ確認は行いません。問題を実装し、その問題のテストを実行してください。</p>
-<h2 id="install">ローカルへ保存して確認する</h2><pre><code class="language-sh">make pack-install ARGS=&quot;./my-first-pack&quot;
-make pack-list
-bun run pack inspect com.example.starter@0.1.0
+<p>metadata、runtime 宣言、ファイルを検証し、見つかった問題をすべて表示します。配置、採点、参加者のプレイ確認は行いません。</p>
+<h2 id="test">採点を試す</h2><pre><code class="language-sh">tenkacloud pack example ./my-first-pack/problems/challenges/my-problem
+tenkacloud pack test ./my-first-pack
 </code></pre>
-<p>Git install は HTTPS URL と完全な 40 桁 commit SHA を使います。source provenance と content digest を保持し、変更される branch を revision にしないでください。</p>
-<h2 id="runtime-boundary">開催へ接続する</h2><p>検証した元ディレクトリを <code>sources</code> の <code>path</code> で選択します。<a href="/docs/operate/use-existing-pack/#catalog-source-schema">混在例と正式 schema</a>を確認してください。Pack CLI の install / activate と現在の開催カタログは別の保存先です。生成物の <code>problems/</code> は編集しません。</p>
-<h2 id="common-failures">よくある検証失敗</h2><p><code>PACK_DIR_MISSING</code>、<code>MANIFEST_INVALID</code>、ID 重複、artifact 欠落は pack 内を修正します。クラウド配置では解決しません。<a href="/docs/reference/validation-errors/">検証エラー</a>を参照してください。</p>
-<h2 id="teardown">保存した revision を除く</h2><pre><code class="language-sh">bun run pack remove com.example.starter@0.1.0
+<p><code>pack example</code> は、flag で採点する問題を、採点の試験付きで作ります。<code>metadata.json</code> の <code>id</code> をフォルダ名に合わせ、内容を自分の問題に書き換えてください。<code>pack test</code> は、配置をせずに採点だけを試します。<a href="/docs/reference/cli/">試験の書き方</a>を参照してください。</p>
+<h2 id="host">パックを指定して開催する</h2><pre><code class="language-sh">tenkacloud start --catalog ./my-first-pack
 </code></pre>
-<p>activation や参照が残っている場合は拒否されます。先に内容を確認してください。pack の削除は、問題環境やクラウド基盤の撤収ではありません。</p>
+<p>パック内の問題だけを使って、開催画面を起動します。この端末で実行できない問題には、その理由が表示されます。大会を作り、参加者として解き、環境を撤収するところまで確認してください。編集した内容は、次の起動で取り込まれます。作成済みの大会は、作成時の内容を使い続けます。</p>
+<h2 id="runtime-boundary">ほかの問題と一緒に使う</h2><p>元のディレクトリを <code>sources</code> の <code>path</code> で選択します。Git で公開したパックは、HTTPS の URL と、レビュー済みの完全な 40 桁の commit SHA で選択します。<a href="/docs/operate/use-existing-pack/#catalog-source-schema">混在例と正式 schema</a>を確認してください。生成物の <code>problems/</code> は編集しません。</p>
+<h2 id="common-failures">よくある検証失敗</h2><p><code>PACK_DIR_MISSING</code>、<code>PACK_MANIFEST_INVALID</code>、ID 重複、artifact 欠落は pack 内を修正します。クラウド配置では解決しません。<a href="/docs/reference/validation-errors/">検証エラー</a>を参照してください。</p>
+<h2 id="teardown">パックの使用をやめる</h2><p><code>--catalog</code> または <code>sources</code> から外して起動し直します。保存済みの大会が使う snapshot は残ります。先に大会の Teardown で問題環境を撤収してください。パックを外しても、問題環境は撤収されません。</p>
 
 </article>
 </main>

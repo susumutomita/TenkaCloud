@@ -9,38 +9,42 @@ export const metadata = { title: "開発者マニュアル" };
 ## 準備と起動
 
 ```sh
-make catalog-download catalog-prepare
-bun install --frozen-lockfile --ignore-scripts
-bun run build:host
-make local LOCAL_ARGS="--no-build"
+make install
+make local
 ```
 
-Bun 1.4.4 を使います。host は開催者・参加者アプリを配信し、競技状態を SQLite に保存します。
+画面とスクリプトは Bun 1.4.4、host は Rust（版は `rust/rust-toolchain.toml` で固定）でビルドします。
+`make local` は問題の取得、画面のビルド、host のビルド、起動を順に行います。`LOCAL_ARGS="--no-build"` は最後にビルドした host を起動します。
+host は開催者・参加者アプリを配信し、競技状態を SQLite に保存します。
 専用の非公開データディレクトリを用意してください。
 ローカルの Docker 問題には Docker が必要です。AWS サービスの問題はクラウド開催専用です。
 Lambda + Turso/DynamoDB によるクラウド開催と配置・撤収は検証中です。
-組み込みの Battle は Bun で動作します。
+組み込みの Battle は host の中の JavaScript エンジンで動作し、ファイル・ネットワーク・プロセスには触れません。
 
 ## 担当コード
 
 | 領域 | ソース |
 | --- | --- |
-| HTTP、永続化、認証、実行アダプター | `scripts/local-host/` |
-| Docker の検証・採点・Compose | `scripts/local-host/container/` |
-| 共通の純粋な処理と ExternalId | `scripts/lib/` |
-| クラウド API、永続化した処理、CDK 基盤 | `infrastructure/lib/cloud-hosting/`、`infrastructure/lib/problem-deploy/` |
+| 大会の規則、HTTP の契約、認証、採点（ローカルと Workers で共通） | `rust/crates/core/` |
+| 実行ファイル、listener、gateway、コマンド | `rust/crates/cli/` |
+| Docker の検証・採点・Compose、チームのネットワーク | `rust/crates/docker/`、`rust/crates/network/` |
+| Workers と共有 DB での開催 | `rust/crates/worker/`、`rust/crates/replica/` |
+| Simulator と AWS の CloudFormation、必須の ExternalId | `rust/crates/cloud/` |
+| host に入れる画面のビルド | `scripts/host-build/` |
+| AWS 上のクラウド API、永続化した処理、CDK 基盤 | `infrastructure/lib/cloud-hosting/`、`infrastructure/lib/problem-deploy/` |
 | 開催者アプリ | `apps/application-admin-console/` |
 | 参加者アプリ | `apps/participant-portal/` |
-| pack 作成・検証・保存 | `scripts/problem-pack/` |
+| pack の作成・検証 | `rust/crates/catalog/src/pack/`、`rust/crates/cli/src/pack.rs` |
 | 公開 SDK と作者向けツール | `packages/` |
 | 問題コンテンツと CloudFormation | pin した `problems/` submodule |
 | 競技者アカウントの初期設定 | `infrastructure/templates/competitor-bootstrap.yaml` |
 
 ## 確認
 
-`bun run test:host`、`bun run test:authoring`、`bun run typecheck` と
+`bun run test:rust`、`bun run test:host`、`bun run test:authoring`、`bun run typecheck` と
 `make before-commit` を実行します。既存の lint と coverage の基準を維持してください。
 永続化や認証の変更は実 HTTP/SQLite 経路で確認します。
+大会を通しで確かめる手順は [Rust workspace の説明](https://github.com/susumutomita/TenkaCloud/blob/main/rust/README.md#acceptance)にあります。
 ブラウザ検証と任意の実 AWS・IdP 検証は、ローカルテストと分けて報告します。
 
 `make down` は大会と Docker のデータを保持します。クラウドの `make deploy` / `make destroy` は、権限設定と所有対象を確認する既存 CLI を実行します。クラウド開催は Lambda・Cognito と選択した Turso / DynamoDB で、汎用 CloudFormation 配置、flag / multi-flag・定期採点、参加者の Console / CLI アクセス、Cryptography Battle などの組み込み coordination を実行します。Docker / Compose 問題はローカル開催専用で、クラウドのカタログには表示しません。実 AWS・hosted Turso での大会性能は未検証です。`CLOUD_ARGS="--help"` で AWS に接続せず説明を確認できます。

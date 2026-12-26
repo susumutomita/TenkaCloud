@@ -316,11 +316,6 @@
       "count": 1
     }
   },
-  "apps/application-admin-console/test/pages/competitor-accounts/TeamCloudCredentialsPanel.test.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
   "apps/application-admin-console/test/pages/competitor-accounts/useCompetitorAccounts.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
@@ -1833,21 +1828,6 @@
       "count": 3
     }
   },
-  "packages/problem-sdk/test/report.test.ts": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 4
-    }
-  },
-  "packages/problem-test-harness/test/run-harness.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
-  "packages/problem-test-harness/test/scorer.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    }
-  },
   "packages/saml-utils/test/metadata.test.ts": {
     "sonarjs/no-clear-text-protocols": {
       "count": 1
@@ -1938,56 +1918,6 @@
       "count": 2
     }
   },
-  "scripts/lib/cfn-outputs.test.ts": {
-    "sonarjs/no-clear-text-protocols": {
-      "count": 4
-    }
-  },
-  "scripts/lib/ssrf-guard.test.ts": {
-    "sonarjs/no-clear-text-protocols": {
-      "count": 7
-    },
-    "sonarjs/no-hardcoded-ip": {
-      "count": 10
-    }
-  },
-  "scripts/lib/ssrf-guard.ts": {
-    "sonarjs/no-hardcoded-ip": {
-      "count": 6
-    }
-  },
-  "scripts/local-host/container/container-runner.test.ts": {
-    "@typescript-eslint/array-type": {
-      "count": 2
-    },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "scripts/local-host/container/lifecycle.test.ts": {
-    "@typescript-eslint/array-type": {
-      "count": 2
-    },
-    "@typescript-eslint/no-empty-function": {
-      "count": 5
-    },
-    "@typescript-eslint/no-invalid-void-type": {
-      "count": 1
-    }
-  },
-  "scripts/local-host/container/native-compatibility.test.ts": {
-    "@typescript-eslint/array-type": {
-      "count": 1
-    }
-  },
-  "scripts/local-host/container/verifier-only.test.ts": {
-    "@typescript-eslint/array-type": {
-      "count": 2
-    },
-    "sonarjs/publicly-writable-directories": {
-      "count": 1
-    }
-  },
   "scripts/ops/participant-portal-runtime-config.test.ts": {
     "sonarjs/no-os-command-from-path": {
       "count": 1
@@ -2021,11 +1951,6 @@
   "scripts/problem-pack/test/git-source.test.ts": {
     "sonarjs/no-clear-text-protocols": {
       "count": 1
-    }
-  },
-  "scripts/problem-pack/test/pack-cli-init.test.ts": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 2
     }
   },
   "scripts/security/audit-dependencies.test.ts": {

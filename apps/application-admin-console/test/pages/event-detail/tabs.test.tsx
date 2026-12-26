@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EventDetail } from "../../../src/api/events-client";
+import type { AppConfig } from "../../../src/config";
 import type {
   EventOperations,
   EventTabContentProps,
@@ -55,6 +56,19 @@ vi.mock("../../../src/components/event-detail/EventSchedulePanel", () => ({
       <button type="button" onClick={() => p.onUpdateFreezeMinutes("9")}>
         update-freeze
       </button>
+      {p.automatic && (
+        <div data-testid="automatic" data-busy={p.automatic.inFlight}>
+          <button type="button" onClick={p.automatic.onPickDeploy}>
+            pick-deploy
+          </button>
+          <button type="button" onClick={p.automatic.onPickTeardown}>
+            pick-teardown
+          </button>
+          <button type="button" onClick={() => p.automatic.onClear("deployAt")}>
+            clear-deploy
+          </button>
+        </div>
+      )}
     </div>
   ),
 }));
@@ -182,6 +196,36 @@ describe("tab wrappers", () => {
     expect(ops.handleStartNow).toHaveBeenCalledWith(20);
     fireEvent.click(screen.getByText("update-freeze"));
     expect(ops.setFreezeMinutesInput).toHaveBeenCalledWith("9");
+  });
+
+  it("lets a service that keeps the times itself change them one by one", () => {
+    const ops = operations({ teardownInFlight: true, handleClearSchedule: vi.fn() });
+    const config: AppConfig = {
+      cognitoDomain: "",
+      cognitoClientId: "local-host",
+      redirectUri: "",
+      scope: "",
+      tenantId: "local-host",
+      tenantName: "TenkaCloud",
+      apiBaseUrl: "/api",
+      samlIdpDirectory: {},
+      features: {
+        samlSso: false,
+        nonAwsRuntime: false,
+        redTeam: false,
+        challengePrerequisiteGate: false,
+      },
+      mode: "local-host",
+      organizations: { keys: false },
+    };
+    render(<ScheduleTab {...props({ operations: ops, config })} />);
+    expect(screen.getByTestId("automatic")).toHaveAttribute("data-busy", "true");
+    fireEvent.click(screen.getByText("pick-deploy"));
+    expect(ops.setDeployScheduleModalOpen).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByText("pick-teardown"));
+    expect(ops.setTeardownModalOpen).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByText("clear-deploy"));
+    expect(ops.handleClearSchedule).toHaveBeenCalledWith("deployAt");
   });
 
   it("should render the problems and teams panels", () => {

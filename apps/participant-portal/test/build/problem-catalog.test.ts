@@ -52,7 +52,7 @@ describe("problem catalog build projection", () => {
       const moduleId = `${id}?${query}`;
       const safe = execFileSync(
         "bun",
-        ["-e", 'import { publicMetadata } from "./scripts/local-host/browser-metadata.ts"; process.stdout.write(publicMetadata(process.argv[1], process.argv[2]));', source, moduleId],
+        ["-e", 'import { publicMetadata } from "./scripts/host-build/browser-metadata.ts"; process.stdout.write(publicMetadata(process.argv[1], process.argv[2]));', source, moduleId],
         { cwd: root, encoding: "utf8" },
       );
       const output = projectProblemCatalog(safe, moduleId)!;

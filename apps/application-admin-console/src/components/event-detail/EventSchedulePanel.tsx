@@ -12,6 +12,13 @@ import type { BulkDeployBody, EventDetail } from "../../api/events-client";
 import { findProblem } from "../../data/problems";
 import { isTerminalEventStatus } from "../../lib/effective-event-status";
 import type { WizardState } from "../../lib/event-wizard";
+import { reservedEnd } from "../../lib/scheduled-times";
+import {
+  type AutomaticSchedule,
+  AutomaticTimeField,
+  ScheduleAlerts,
+  ScheduledTime,
+} from "./AutomaticSchedule";
 import { StartNowModal } from "./StartNowModal";
 import { Field, scoringBadge } from "./shared";
 
@@ -187,13 +194,14 @@ function DeployTeardownFields({
 
 /**
  * Issue #3226: the local competition host's deploy / teardown controls. There is no reconciler,
- * so scheduled deploy and teardown are not offered (and say so). "Deploy now" prepares or
+ * so scheduled deploy and teardown are not offered (and say so). A shared service has one: `automatic`. "Deploy now" prepares or
  * retries every environment that is not running; a single team's environment is stopped,
  * restarted or removed from the Teams tab. A never-started event can be prepared again after
  * a teardown (the recovery from a failed first deployment).
  */
 function LocalDeployTeardownFields({
   apiClient,
+  automatic,
   bulkInFlight,
   canMutateTenant,
   detail,
@@ -204,6 +212,7 @@ function LocalDeployTeardownFields({
   wizard,
 }: {
   readonly apiClient: ApiClient | null;
+  readonly automatic?: AutomaticSchedule;
   readonly bulkInFlight: BulkInFlight;
   readonly canMutateTenant: boolean;
   readonly detail: EventDetail;
@@ -218,8 +227,23 @@ function LocalDeployTeardownFields({
     detail.status === "DEPLOYING" ||
     (detail.status === "TEARDOWN" && !detail.startsAt);
   const blocked = !apiClient || !canMutateTenant || bulkInFlight !== null;
+  const time = (name: "deploy" | "teardown") =>
+    automatic && (
+      <AutomaticTimeField
+        at={name === "deploy" ? detail.deployAt : detail.teardownAt}
+        disabled={!apiClient || !canMutateTenant}
+        loading={automatic.inFlight}
+        name={name}
+        onClear={() => automatic.onClear(`${name}At`)}
+        onPick={name === "deploy" ? automatic.onPickDeploy : automatic.onPickTeardown}
+        timeZone={detail.timeZone}
+        t={t}
+      />
+    );
+  const removable = !["DRAFT", "TEARDOWN", "ARCHIVED"].includes(detail.status);
   return (
     <>
+      {detail.status === "DRAFT" && time("deploy")}
       <Box margin={{ top: "m" }}>
         <Field label={t("local_host.deploy_label")}>
           <SpaceBetween size="xs">
@@ -244,11 +268,12 @@ function LocalDeployTeardownFields({
           </SpaceBetween>
         </Field>
       </Box>
+      {(removable || detail.status === "DRAFT") && time("teardown")}
       <Box margin={{ top: "m" }}>
         <Field label={t("local_host.teardown_label")}>
           <SpaceBetween size="xs">
             <Box variant="small" color="text-status-inactive">
-              {t("local_host.no_schedules")}
+              {t(automatic ? "event_detail.teardown_manual_hint" : "local_host.no_schedules")}
             </Box>
             <Button
               loading={bulkInFlight === "teardown"}
@@ -344,6 +369,7 @@ function hostScheduleClosed(detail: EventDetail, localHost: boolean, cloudHost: 
 
 export function EventSchedulePanel({
   apiClient,
+  automatic,
   bulkInFlight,
   canMutateTenant,
   completeCount,
@@ -382,6 +408,8 @@ export function EventSchedulePanel({
   /** Issue #3226: the local competition host (no scheduled deploy/teardown, no force redeploy). */
   readonly localHost?: boolean;
   readonly cloudHost?: boolean;
+  /** A shared service deploys and removes environments at chosen times. */
+  readonly automatic?: AutomaticSchedule;
   readonly onBulkDeploy: (body?: BulkDeployBody) => void;
   readonly onConfirmTeardown: () => void;
   readonly onEndNowSchedule: () => void;
@@ -417,11 +445,12 @@ export function EventSchedulePanel({
         </Header>
       }
     >
+      <ScheduleAlerts detail={detail} t={t} />
       <ColumnLayout columns={2} variant="text-grid">
         <Field label={t("event_detail.starts_at_label")}>
           <SpaceBetween size="xs">
             {detail.startsAt ? (
-              <code>{detail.startsAt}</code>
+              <ScheduledTime at={detail.startsAt} timeZone={detail.timeZone} />
             ) : (
               <Box variant="small" color="text-status-inactive">
                 {t("event_detail.starts_at_unset")}
@@ -459,7 +488,7 @@ export function EventSchedulePanel({
                 setStartNowOpen(false);
                 onStartNow(durationMinutes);
               }}
-              reservedEndsAt={detail.endsAt}
+              reservedEndsAt={reservedEnd(detail, Date.now())}
               t={t}
             />
           )}
@@ -467,7 +496,7 @@ export function EventSchedulePanel({
         <Field label={t("event_detail.ends_at_label")}>
           <SpaceBetween size="xs">
             {detail.endsAt ? (
-              <code>{detail.endsAt}</code>
+              <ScheduledTime at={detail.endsAt} timeZone={detail.timeZone} />
             ) : (
               <Box variant="small" color="text-status-inactive">
                 {t("event_detail.ends_at_unset")}
@@ -538,6 +567,7 @@ export function EventSchedulePanel({
       {!cloudHost && localHost && (
         <LocalDeployTeardownFields
           apiClient={apiClient}
+          automatic={automatic}
           bulkInFlight={bulkInFlight}
           canMutateTenant={canMutateTenant}
           detail={detail}

@@ -2,18 +2,17 @@
 
 | Directory or command | Purpose |
 | --- | --- |
-| `local-host/local.ts` | Managed local start/down, controller ownership and state-preserving shutdown |
+| `host-build/` | Builds the organizer and participant interfaces that the [host executable](../rust/README.md) carries |
 | `cloud-hosting/` | Current cloud deployment, standard CDK bootstrap, coordinated teardown and ownership checks |
-| `local-host/` | Unified event/team HTTP server, SQLite state, authentication and exercise adapters |
-| `local-host/container/` | Compose policy, metadata, verifier/checkpoint scoring and workbench helpers |
-| `lib/` | Shared helpers and required AWS ExternalId boundary |
-| `problem-pack/` | Authoring, validation and immutable local snapshots; installation is not event integration |
+| `lib/` | Helpers shared between scripts and the cloud hosting |
+| `problem-pack/` | Catalog acquisition for the builds, and the pack store of the previous AWS hosting |
 | `release/` | Unpublished candidate identity checks; no publication command |
 | `quality/`, `workspace/`, `security/` | Quality gates, workspace checks and dependency audit |
 | `landing/` | Documentation and landing page generation |
-| `deploy-battles.sh`, `destroy-battles.sh`, `delete-battles.sh` | Explicit AWS problem-template author tools; never an implicit startup action |
+| `deploy-battles.sh`, `delete-battles.sh` | Deploy and delete problem stacks in the CodeBuild project of the previous AWS hosting. Authors use `tenkacloud pack deploy` |
 
-From the repository root, `make local` starts the unified competition system.
+From the repository root, `make local` builds and starts the competition host. The host itself
+is the Rust workspace in [`rust/`](../rust/README.md).
 `make down` stops the owned local process and Docker runtimes, preserving event
 and Docker data. Pass options with `LOCAL_ARGS`; a custom data directory must
 match between start and down. New on-demand Docker jobs remain stopped until a
@@ -35,8 +34,7 @@ and confirm owned resources before teardown. See [cloud operations](../infrastru
 for supported exercises, retained data and recovery. AWS problem-template authoring
 commands do not deploy the competition platform.
 
-Use `bun run pack --help` for authoring. Local activation records do
-not add a pack to the event catalog. The generic catalog/workbench exposes 26 current definitions (17 Compose problems) and one terminal
+Problem authors use `tenkacloud pack init` and `tenkacloud pack validate`. The generic catalog/workbench exposes 26 current definitions (17 Compose problems) and one terminal
 declarations. Representative real Docker/browser checks on earlier snapshots covered SQL and PostgreSQL
 terminal checkpoints, team separation and preserved work after restart; they do
 not prove complete play-throughs of every problem. AWS-service problems are

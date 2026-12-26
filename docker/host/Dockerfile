@@ -14,7 +14,7 @@
 # proxy must pass the original Host header (Caddy does by default; nginx needs
 # `proxy_set_header Host $host`). State and the organizer key hash live in /data.
 # Generate/recover the key in a private exec terminal; it never enters container logs:
-# docker exec -it <container> bun run scripts/local-host/local.ts reset --data /data
+# docker exec -it <container> tenkacloud reset --data /data
 
 FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS build
 WORKDIR /app
@@ -32,52 +32,47 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 COPY . .
 RUN bun run build:host
 
-# Resolve runtime dependencies from the same frozen graph used for the UI build.
-FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS runtime-deps
+FROM rust:1.97.0-slim-bookworm@sha256:6d220bf85c74e842a79da63997af8d2e74455c0b8847d8bb3a5888572334991d AS executable
 WORKDIR /app
-COPY package.json bun.lock ./
-COPY infrastructure/package.json ./infrastructure/
-COPY packages ./packages
-COPY apps/application-admin-console/package.json ./apps/application-admin-console/
-COPY apps/developer-portal/package.json ./apps/developer-portal/
-COPY apps/participant-portal/package.json ./apps/participant-portal/
-RUN --mount=type=cache,target=/root/.bun/install/cache \
-      bun install --production --frozen-lockfile --ignore-scripts
+# The image's own toolchain is the pinned one; it needs no other components here.
+ENV RUSTUP_TOOLCHAIN=1.97.0
+# Carries the version that problem packs declare compatibility with.
+COPY package.json ./
+COPY rust ./rust
+COPY scripts/problem-pack/catalog-schema.json ./scripts/problem-pack/
+COPY packages/coordination-plugin-sdk/src ./packages/coordination-plugin-sdk/src
+COPY --from=build /app/node_modules/swagger-ui-dist ./node_modules/swagger-ui-dist
+COPY --from=build /app/.tenkacloud ./.tenkacloud
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/app/rust/target \
+      cd rust && TENKACLOUD_ASSETS=/app/.tenkacloud cargo build --release --locked --package tenkacloud \
+      && cp target/release/tenkacloud /usr/local/bin/tenkacloud
 
-FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS runtime
-WORKDIR /app
+# The executable carries the interfaces and the catalog. The host reads the system's certificate
+# authorities, and the health check needs a client.
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS runtime
 ARG TENKACLOUD_SOURCE_COMMIT
 ARG TENKACLOUD_CATALOG_DIGEST
 LABEL org.opencontainers.image.source="https://github.com/susumutomita/TenkaCloud" \
       org.opencontainers.image.revision=$TENKACLOUD_SOURCE_COMMIT \
       io.tenkacloud.catalog.digest=$TENKACLOUD_CATALOG_DIGEST
-COPY --from=runtime-deps /app/node_modules /app/node_modules
-COPY --from=runtime-deps /app/package.json /app/package.json
-COPY --from=runtime-deps /app/infrastructure/package.json /app/infrastructure/package.json
-COPY packages /app/packages
-COPY scripts/lib /app/scripts/lib
-COPY scripts/problem-pack/catalog-read.ts /app/scripts/problem-pack/catalog-read.ts
-COPY scripts/problem-pack/source-permissions.ts /app/scripts/problem-pack/source-permissions.ts
-COPY scripts/local-host /app/scripts/local-host
-COPY infrastructure/templates/competitor-bootstrap.yaml /app/infrastructure/templates/competitor-bootstrap.yaml
-COPY --from=build --chown=bun:bun /app/problems /app/problems
-COPY --from=build --chown=bun:bun /app/.tenkacloud/catalog-store /app/.tenkacloud/catalog-store
-COPY --from=build --chown=bun:bun /app/.tenkacloud/host-build /app/.tenkacloud/host-build
+# The user keeps the ID that earlier images gave to the owner of /data. The host refuses a data
+# directory that other users can read.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 1000 --user-group --no-create-home tenkacloud \
+    && install --directory --owner tenkacloud --group tenkacloud --mode 700 /data
+COPY --from=executable /usr/local/bin/tenkacloud /usr/local/bin/tenkacloud
 
-ENV HOME=/tmp/tenkacloud-home
+# The catalog is unpacked into the volume too: an event keeps the edition it was created with, also
+# when a later image brings another one.
+ENV HOME=/tmp TENKACLOUD_HOME=/data
 ENV TENKACLOUD_HOST_REQUIRE_PUBLIC=1
-# Host mode refuses a data directory other users can read (scripts/local-host/files.ts).
-# A private checkout umask must not make platform code unreadable to USER bun.
-# Keep code root-owned; only public input readability changes, never /data permissions.
-RUN chmod -R a+rX /app \
-    && test "$(id -u bun)" = "1000" \
-    && mkdir -p /data \
-    && chown bun:bun /data \
-    && chmod 700 /data
 VOLUME ["/data"]
-USER bun
+USER tenkacloud
 EXPOSE 5174 5175
 # Public mode answers /healthz regardless of Host, so the check can use loopback.
 HEALTHCHECK --interval=30s --timeout=5s \
-  CMD wget -qO- http://127.0.0.1:5175/healthz >/dev/null || exit 1
-ENTRYPOINT ["bun", "run", "scripts/local-host/local.ts", "start", "--no-build", "--data", "/data"]
+  CMD ["curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:5175/healthz"]
+ENTRYPOINT ["tenkacloud", "start", "--data", "/data"]

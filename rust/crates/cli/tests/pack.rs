@@ -1,0 +1,172 @@
+//! `tenkacloud pack`, as a problem author and their CI run it.
+#![allow(clippy::unwrap_used)]
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::{Value, json};
+
+/// The exit code, and what was printed.
+fn pack(directory: &Path, arguments: &[&str]) -> (i32, String, String) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tenkacloud"));
+    command.current_dir(directory).arg("pack").args(arguments);
+    // Nothing here has an account of AWS.
+    command.env_remove("AWS_ACCESS_KEY_ID");
+    let ended = command.output().unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    let code = ended.status.code().unwrap();
+    (code, text(ended.stdout), text(ended.stderr))
+}
+
+fn report(directory: &Path) -> (i32, Value) {
+    let (code, printed, _) = pack(directory, &["validate", "my-pack", "--json"]);
+    (code, serde_json::from_str(&printed).unwrap())
+}
+
+#[test]
+fn an_author_creates_a_pack_and_finds_what_they_broke() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let (code, printed, _) = pack(home, &["init", "my-pack", "--runtime", "gcp/infra-manager"]);
+    assert_eq!(code, 0);
+    assert!(printed.contains("tenkacloud pack validate my-pack"));
+    let manifest = home.join("my-pack/tenkacloud-pack.json");
+    let created = fs::read_to_string(&manifest).unwrap();
+    assert!(created.contains("infra-manager"));
+
+    let (code, printed, _) = pack(home, &["validate", "my-pack"]);
+    assert_eq!((code, printed.contains("hello-world")), (0, true));
+    let (code, mut valid) = report(home);
+    let digest = valid["contentDigest"].take();
+    assert_eq!(digest.as_str().unwrap().len(), 64);
+    let expected = json!({
+        "ok": true, "packId": "com.example.starter", "packVersion": "0.1.0",
+        "contentDigest": null, "problemIds": ["hello-world"], "diagnostics": [],
+    });
+    assert_eq!((code, valid), (0, expected));
+    // What is not published does not count.
+    fs::create_dir_all(home.join("my-pack/node_modules")).unwrap();
+    fs::write(home.join("my-pack/node_modules/x"), "").unwrap();
+    fs::write(home.join("my-pack/.hidden"), "").unwrap();
+    assert_eq!(report(home).1["contentDigest"], digest);
+    fs::write(home.join("my-pack/README.md"), "mine").unwrap();
+    assert_ne!(report(home).1["contentDigest"], digest);
+
+    fs::write(&manifest, created.replace("\"0.1.0\"", "\"first\"")).unwrap();
+    let (code, printed, _) = pack(home, &["validate", "my-pack"]);
+    assert_eq!(code, 1);
+    assert!(printed.contains("[PACK_MANIFEST_INVALID] tenkacloud-pack.json:version"));
+    let (code, found) = report(home);
+    assert_eq!((code, &found["ok"]), (1, &json!(false)));
+    assert_eq!(found["diagnostics"][0]["path"], "version");
+
+    let (code, _, refused) = pack(home, &["init", "my-pack"]);
+    assert_eq!((code, refused.contains("my-pack")), (2, true));
+    assert!(fs::read_to_string(&manifest).unwrap().contains("first"));
+}
+
+#[test]
+fn an_author_tests_the_scoring_of_a_problem_of_their_own() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let own = "my-pack/problems/challenges/mine";
+    assert_eq!(pack(home, &["init", "my-pack"]).0, 0);
+    let (code, printed, _) = pack(home, &["example", own]);
+    assert_eq!((code, printed.contains("tests/flag.json")), (0, true));
+    assert_eq!(pack(home, &["example", own]).0, 2);
+    let (code, printed, _) = pack(home, &["test", "my-pack"]);
+    assert_eq!((code, printed.contains("Passed: 2. Failed: 0.")), (0, true));
+    let (code, printed, _) = pack(home, &["verify-tutorial", "my-pack"]);
+    assert_eq!(
+        (code, printed.contains("mine/metadata.json:title")),
+        (1, true)
+    );
+
+    let change = |file: &str, changes: &[(&str, &str)]| {
+        let file = home.join(own).join(file);
+        let mut text = fs::read_to_string(&file).unwrap();
+        for (from, to) in changes {
+            assert!(text.contains(from), "{from}");
+            text = text.replace(from, to);
+        }
+        fs::write(file, text).unwrap();
+    };
+    change("tests/flag.json", &[("\"success\"", "\"failure\"")]);
+    let (code, printed, _) = pack(home, &["test", "my-pack", "--json"]);
+    let found: Value = serde_json::from_str(&printed).unwrap();
+    assert_eq!(
+        (code, &found["passed"], &found["failed"]),
+        (1, &json!(1), &json!(1))
+    );
+    assert_eq!(found["results"][0]["score"], "success");
+    change(
+        "metadata.json",
+        &[
+            ("golden-basic-find-the-flag", "mine"),
+            ("Find the flag", "Mine"),
+            ("Flag-scored golden problem", "Mine"),
+            ("Inspect the stack", "Look at the"),
+        ],
+    );
+    change("template.yaml", &[("golden-reference-flag", "mine")]);
+    let (code, printed, _) = pack(home, &["verify-tutorial", "my-pack"]);
+    assert_eq!(
+        (
+            code,
+            printed.contains("Checkpoint: TC{CUSTOM-CHALLENGE:mine}")
+        ),
+        (0, true)
+    );
+}
+
+#[test]
+fn a_command_that_checks_nothing_is_not_taken_for_an_invalid_pack() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let (code, found) = report(home);
+    assert_eq!(code, 2);
+    assert_eq!(found["diagnostics"][0]["code"], "PACK_DIR_MISSING");
+    let unusable = [
+        vec![],
+        vec!["validate"],
+        vec!["validate", "--json"],
+        vec!["validate", "my-pack", "--store", "x"],
+        vec!["init"],
+        vec!["init", "my-pack", "--runtime"],
+        vec!["init", "my-pack", "--runtime", "aws/sam"],
+        vec!["install", "my-pack"],
+        vec!["test", "my-pack"],
+        vec!["test"],
+        vec!["example", "--json"],
+        vec!["deploy"],
+        vec!["deploy", "--team", "alpha"],
+        vec!["destroy", "my-pack"],
+    ];
+    for arguments in unusable {
+        let (code, printed, told) = pack(home, &arguments);
+        assert_eq!((code, printed.as_str()), (2, ""), "{arguments:?}");
+        assert!(!told.is_empty(), "{arguments:?}");
+    }
+    assert!(!home.join("my-pack").exists());
+    assert_eq!(pack(home, &["--help"]).0, 0);
+}
+
+#[test]
+fn a_trial_begins_only_with_a_problem_and_an_account() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    assert_eq!(pack(home, &["init", "my-pack"]).0, 0);
+    let problem = "my-pack/problems/challenges/hello-world";
+    for command in ["deploy", "destroy"] {
+        let refused = |arguments: &[&str]| {
+            let (code, printed, reason) = pack(home, &[&[command], arguments].concat());
+            assert_eq!((code, printed.as_str()), (2, ""));
+            reason
+        };
+        assert!(refused(&[problem]).contains("AWS_ACCESS_KEY_ID"));
+        assert!(refused(&[problem, "--team", "No Team"]).contains("cannot be the name"));
+        assert!(refused(&[problem, "elsewhere"]).contains("no directory elsewhere"));
+        assert!(refused(&[problem, "--stack", "x"]).contains("--stack"));
+    }
+}

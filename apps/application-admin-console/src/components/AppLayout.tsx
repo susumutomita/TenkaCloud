@@ -32,6 +32,7 @@ export function ShellLayout({
   localHost = false,
   cloudHost = false,
   hostAwsEnabled = false,
+  organizations = false,
 }: {
   children: ReactNode;
   /** Feature-flagged: show the Identity providers (SAML SSO) nav item only when enabled. */
@@ -44,6 +45,8 @@ export function ShellLayout({
   localHost?: boolean;
   cloudHost?: boolean;
   hostAwsEnabled?: boolean;
+  /** A service that several organizations share, where people belong to one of them. */
+  organizations?: boolean;
 }) {
   const auth = useAuth();
   const location = useLocation();
@@ -59,7 +62,8 @@ export function ShellLayout({
   // Issue #831: sign-in user (= email) を TopNav 右上に menu-dropdown で出す。
   // 旧 Home page の "サインインユーザー" KeyValue は削除し、 ここに移動する。
   const claims = auth.tokens ? decodeIdToken(auth.tokens.idToken) : null;
-  const userEmail = claims?.email;
+  // Members of an organization are known by no address, only by the organization they belong to.
+  const userEmail = claims?.email ?? (organizations ? claims?.["custom:tenantName"] : undefined);
   const userMenu: ShellUserMenu | undefined = userEmail
     ? {
         label: userEmail,
@@ -142,7 +146,17 @@ export function ShellLayout({
       text: t("nav.content_section"),
       items: [{ type: "link", href: "/problems", text: t("nav.problems") }],
     },
+    ...(organizations
+      ? [
+          {
+            type: "section" as const,
+            text: t("nav.admin_section"),
+            items: [{ type: "link" as const, href: "/members", text: t("members.title") }],
+          },
+        ]
+      : []),
   ];
+  const localTitle = t(organizations ? "members.app_title" : "local_host.app_title");
 
   // Public demo guidance is separate from the local competition's normal page content.
   let content: ReactNode = children;
@@ -166,7 +180,7 @@ export function ShellLayout({
   const hostedNavItems = cloudHost ? cloudHostNavItems : cloudNavItems;
   return (
     <WebKitShellLayout<LocaleCode>
-      title={localHost ? t("local_host.app_title") : t("app.title")}
+      title={localHost ? localTitle : t("app.title")}
       navHeaderText={t("nav.menu")}
       navItems={localHost ? localHostNavItems : hostedNavItems}
       activeHref={location.pathname}

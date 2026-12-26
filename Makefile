@@ -95,6 +95,7 @@ ci-local: ## Run the full GitHub Actions gate locally | GitHub Actions相当の�
 	$(MAKE) lint-format
 	$(MAKE) lint-ts
 	bun run test:root
+	bun run test:rust
 	$(MAKE) typecheck
 	$(MAKE) test-coverage
 	$(MAKE) build
@@ -148,30 +149,71 @@ validate-problems: ## Verify selected immutable catalog snapshots | 選択した
 	bun run catalog validate
 
 # ===== Problem Packs (author-side CLI) | 問題パック（作成者向けCLI） =====
-.PHONY: pack-init pack-validate pack-install pack-list
+.PHONY: pack-init pack-validate pack-test pack-example pack-verify-tutorial pack-install pack-list
+LOCAL_EXECUTABLE := rust/target/local/tenkacloud
 
-# Local pack tools retain their immutable snapshots. Host event catalog loading is separate.
+pack-init: $(LOCAL_EXECUTABLE) ## Create a problem pack to begin with | 問題packの雛形を作成
+	@$(LOCAL_EXECUTABLE) pack init $(ARGS)
+pack-validate: $(LOCAL_EXECUTABLE) ## Validate a problem pack manifest and assets | 問題packのmanifestとassetを検証
+	@$(LOCAL_EXECUTABLE) pack validate $(ARGS)
+pack-test: $(LOCAL_EXECUTABLE) ## Run the scoring tests of a problem pack offline | 問題packの採点試験をofflineで実行
+	@$(LOCAL_EXECUTABLE) pack test $(ARGS)
+pack-example: $(LOCAL_EXECUTABLE) ## Create a problem scored by a flag to begin with | flagで採点する例の問題を作成
+	@$(LOCAL_EXECUTABLE) pack example $(ARGS)
+pack-verify-tutorial: $(LOCAL_EXECUTABLE) ## Check the pack of the last tutorial lesson | チュートリアル最後の問題packを確認
+	@$(LOCAL_EXECUTABLE) pack verify-tutorial $(ARGS)
+# The store of installed packs is apart from what the host offers. Only the previous AWS hosting reads it.
 PACK := bun run scripts/problem-pack/main.ts
-
-pack-init: ## Scaffold a problem pack | 問題packの雛形を作成
-	$(PACK) init $(ARGS)
-pack-validate: ## Validate a problem pack manifest and assets | 問題packのmanifestとassetを検証
-	$(PACK) validate $(ARGS)
 pack-install: ## Install a problem pack into the local store | 問題packをlocal storeへinstall
 	$(PACK) install $(ARGS)
 pack-list: ## List installed problem packs | install済み問題packを一覧表示
 	$(PACK) list $(ARGS)
 
 # ===== Host candidate | host candidate =====
+# Within rust/, because that is where rustup finds the pinned toolchain.
+.PHONY: tenkacloud tenkacloud-package tenkacloud-acceptance tenkacloud-workers-acceptance
+# On Linux the C library is linked in. Otherwise the executable would only start where that library
+# is at least as new as on the machine that built it.
+ifeq ($(shell uname -s),Linux)
+STATIC_TARGET := $(shell uname -m)-unknown-linux-musl
+endif
+tenkacloud: ## Build the single-executable host with its interfaces and catalog | 画面と問題カタログを含む単一実行ファイルをビルド
+	@[ -z "$(STATIC_TARGET)" ] || command -v musl-gcc > /dev/null || { echo "The executable is linked statically with musl-gcc. Install it first, on Debian and Ubuntu with: sudo apt install musl-tools" >&2; exit 1; }
+	$(if $(STATIC_TARGET),cd rust && rustup target add $(STATIC_TARGET))
+	bun run build:host
+	cd rust && cargo run --locked --package tenkacloud-worker-bundle -- ../.tenkacloud/worker
+	cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" TENKACLOUD_WORKER="$(CURDIR)/.tenkacloud/worker" cargo build --release --locked --package tenkacloud $(if $(STATIC_TARGET),--target $(STATIC_TARGET))
+	$(if $(STATIC_TARGET),install -D rust/target/$(STATIC_TARGET)/release/tenkacloud rust/target/release/tenkacloud)
+tenkacloud-package: ## Pack that executable with its licenses and a checksum (OUTPUT=.cache/release) | 単一実行ファイルをライセンス表記とchecksum付きで梱包
+	bun run release:executable rust/target/release/tenkacloud $(or $(OUTPUT),.cache/release)
+tenkacloud-acceptance: ## Hold a test competition on that executable (ARGS="--managed-simulator --docker" for more) | 単一実行ファイルで試験大会を開く
+	cd rust && cargo run --locked --package tenkacloud --example acceptance -- target/release/tenkacloud $(ARGS)
+WORKERS_RUNTIME := $(CURDIR)/.cache/workers-runtime
+tenkacloud-workers-acceptance: ## Hold it on the Workers that the executable writes (Linux x64, uses Docker) | 単一実行ファイルが書き出すWorkersで試験大会を開く
+	scripts/quality/workers-runtime.sh $(WORKERS_RUNTIME)
+	cd rust && TENKACLOUD_SQLD=$(WORKERS_RUNTIME)/sqld cargo test --locked --package tenkacloud-replica --test turso -- --include-ignored
+	$(MAKE) tenkacloud-acceptance ARGS="--workerd $(WORKERS_RUNTIME)/workerd --sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"
+
 .PHONY: local down local-reset local-clear deploy destroy destroy-all turso-clear turso-reset release-check release-candidate
-local: ## Start the unified local competition console | ローカル競技コンソールを起動
-	@bun run scripts/local-host/local.ts start $(LOCAL_ARGS)
-down: ## Stop owned local runtimes and preserve event data | 所有するローカル環境を停止し大会データを保持
-	bun run scripts/local-host/local.ts down $(LOCAL_ARGS)
-local-reset: ## Rotate the organizer key; preserve event and participant data | 主催者キーを再発行し大会・参加者データを保持
-	bun run scripts/local-host/local.ts reset $(LOCAL_ARGS)
-local-clear: ## Confirm and clear local event history and owned Docker data | 確認してローカル大会履歴と所有Dockerデータを消去
-	bun run scripts/local-host/local.ts clear $(LOCAL_ARGS)
+# The same host as in a released executable, with the interfaces and the problems of this checkout,
+# and with its state in .tenkacloud. LOCAL_ARGS=--no-build starts what was built last.
+LOCAL_HOST := TENKACLOUD_HOME="$(CURDIR)/.tenkacloud" $(LOCAL_EXECUTABLE)
+$(LOCAL_EXECUTABLE):
+	@echo "The executable is not built yet. Run make local-build first." >&2; exit 1
+.PHONY: local-build
+local-build:
+	@command -v cargo > /dev/null || { echo "The local host is built with Rust. Install it from https://rustup.rs, then run this again." >&2; exit 1; }
+	@bun run catalog download "$(CATALOG_SOURCES)"
+	@bun run build:host --summary
+	@cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" cargo build --profile local --locked --package tenkacloud
+local: $(if $(filter --no-build,$(LOCAL_ARGS)),$(LOCAL_EXECUTABLE),local-build) ## Start the unified local competition console | ローカル競技コンソールを起動
+	@$(LOCAL_HOST) start $(filter-out --no-build,$(LOCAL_ARGS))
+down: $(LOCAL_EXECUTABLE) ## Stop owned local runtimes and preserve event data | 所有するローカル環境を停止し大会データを保持
+	@$(LOCAL_HOST) down $(LOCAL_ARGS)
+local-reset: $(LOCAL_EXECUTABLE) ## Rotate the organizer key; preserve event and participant data | 主催者キーを再発行し大会・参加者データを保持
+	@$(LOCAL_HOST) reset $(LOCAL_ARGS)
+local-clear: $(LOCAL_EXECUTABLE) ## Confirm and clear local event history and owned Docker data | 確認してローカル大会履歴と所有Dockerデータを消去
+	@$(LOCAL_HOST) clear $(LOCAL_ARGS)
 # Current checkout's Lambda/DynamoDB path. See infrastructure/README.md for supported
 # problems, reviewed IAM setup, retained resources and the separate historical pipeline.
 deploy: ## Deploy cloud hosting with reviewed AWS setup | 権限設定を確認してクラウド開催を配置
@@ -210,22 +252,14 @@ release-candidate: ## Record an already built image digest and source pins | bui
 # ===== Problem deploy smoke test | 問題デプロイのスモークテスト =====
 .PHONY: deploy-battles destroy-battles
 
-# 引数に問題フォルダを取り、順次 CFn deploy する開発者向け smoke test ツール。 SaaS 配線
-# (Step Functions / EventBridge / tenant API / Cognito) を持ち込まず、 CFn template と AWS 権限の
-# 正しさだけを確認する。 `BATTLES` は必須 (= default を持たない): 引数なしで叩いたときに silently
-# deploy が始まる事故を防ぐため。
+# 引数に問題フォルダを取り、順次 CFn deploy する開発者向け smoke test ツール。大会を作らずに、
+# CFn template と AWS 権限の正しさだけを確認する。`BATTLES` は必須 (= default を持たない):
+# 引数なしで叩いたときに silently deploy が始まる事故を防ぐため。認証情報は AWS_ACCESS_KEY_ID など、
+# region は AWS_REGION から取る。
 #   make deploy-battles BATTLES="problems/battles/security-battle-royale" TEAM_SLUG=alpha
 TEAM_SLUG ?= demo-team
 
-deploy-battles: ## Smoke-deploy selected problem templates to AWS | 指定した問題templateをAWSへsmoke deploy
-	@if [ -z "$(BATTLES)" ]; then \
-	  echo "error: BATTLES が未指定。例: make deploy-battles BATTLES=\"problems/battles/security-battle-royale\"" >&2; \
-	  exit 1; \
-	fi
-	@TEAM_SLUG="$(TEAM_SLUG)" bash scripts/deploy-battles.sh $(BATTLES)
-destroy-battles: ## Delete smoke-deployed problem stacks | smoke deployした問題stackを削除
-	@if [ -z "$(BATTLES)" ]; then \
-	  echo "error: BATTLES が未指定。例: make destroy-battles BATTLES=\"problems/battles/security-battle-royale\"" >&2; \
-	  exit 1; \
-	fi
-	@TEAM_SLUG="$(TEAM_SLUG)" bash scripts/destroy-battles.sh $(BATTLES)
+deploy-battles: $(LOCAL_EXECUTABLE) ## Smoke-deploy selected problem templates to AWS | 指定した問題templateをAWSへsmoke deploy
+	@$(LOCAL_EXECUTABLE) pack deploy $(BATTLES) --team="$(TEAM_SLUG)" $(ARGS)
+destroy-battles: $(LOCAL_EXECUTABLE) ## Delete smoke-deployed problem stacks (WAIT_FOR_DELETE=true waits) | smoke deployした問題stackを削除
+	@$(LOCAL_EXECUTABLE) pack destroy $(BATTLES) --team="$(TEAM_SLUG)" $(if $(filter true,$(WAIT_FOR_DELETE)),--wait) $(ARGS)

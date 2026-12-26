@@ -31,7 +31,9 @@
     "auto_refresh_on": "自動更新: ON",
     "change_team_name": "チーム名を変更",
     "sign_out": "サインアウト",
-    "course_tracks": "講座トラック"
+    "course_tracks": "講座トラック",
+    "switch_team": "別のチームを選ぶ",
+    "member_id": "あなたのメンバー ID: {id}"
   },
   "switcher": {
     "aria_label": "言語切替 / Language"
@@ -82,7 +84,19 @@
     "legal": "© 2026 TenkaCloud · Apache License 2.0",
     "done_h": "サインインしました",
     "done_p": "問題環境を読み込んでいます…",
-    "again": "別のキーでやり直す"
+    "again": "別のキーでやり直す",
+    "stage_lede_member": "所属組織のアカウントでサインインし、自チームの問題環境・スコア・リーダーボードにアクセスします。",
+    "session_ended_member": "所属組織のアカウントで、もう一度サインインしてください。",
+    "choose_team_h": "チームを選択",
+    "choose_team_p": "複数のイベントに参加しています。今回参加するチームを選んでください。",
+    "no_team_h": "まだチームに参加していません",
+    "no_team_p": "運営から受け取った招待コードを貼り付けると、チームに参加できます。",
+    "practice_h": "招待なしで試す",
+    "practice_p": "暗号バトルを 1 人で {minutes} 分間遊べます。登録も招待も要りません。時間が過ぎると、この枠の記録は消えます。",
+    "practice_play": "今すぐ遊ぶ",
+    "practice_full": "いまは満席です。数分後にもう一度お試しください。",
+    "practice_wait": "続けて開始できる回数を超えました。1 分後にもう一度お試しください。",
+    "practice_failed": "開始できませんでした。もう一度お試しください。"
   },
   "team_setup": {
     "title": "チーム名を決めよう",
@@ -297,6 +311,7 @@
     "endpoint_error_slot_not_overridable": "この slot は override 不可です。",
     "endpoint_error_unknown_slot": "この slot は metadata に存在しません。",
     "endpoint_error_no_endpoints": "この問題には endpoint が宣言されていません。",
+    "endpoint_error_host_name_required": "この大会の採点は、IP アドレスだけの URL へは接続できません。ホスト名の URL を使ってください。例: http://ec2-203-0-113-10.ap-northeast-1.compute.amazonaws.com",
     "endpoint_error_not_own_server": "部門を分けた大会では、自チームの環境のサーバーだけを登録できます。「デプロイ出力 (詳細)」にあるホスト名を使ってください。",
     "endpoint_error_prerequisite_locked": "この問題を開始するには、先に Gate 問題を完了してください。",
     "endpoint_error_generic": "エラー: {errorCode}",
@@ -667,6 +682,7 @@
     "not_started_description": "競技開始後に問題詳細・ヒント・flag 提出が解放されます。",
     "not_started_starts_at": "競技開始予定: {startsAt}",
     "not_started_unknown": "運営の開始合図をお待ちください。",
+    "not_started_held": "全チームの準備がそろっていないため、開始を保留しています。 運営の案内をお待ちください。",
     "ended_header": "競技終了",
     "ended_description": "お疲れさまでした。 結果は以下のとおりです。",
     "ended_with_rank": "最終順位: {rank} / {total}",
@@ -684,7 +700,7 @@
     "defending_body": "エンドポイントを稼働させ続けるほどスコアが伸びます。 競技終了まで守り抜きましょう。"
   },
   "friendly_error": {
-    "auth_expired": "サインインが無効になりました。チームログインキーで、もう一度サインインしてください。",
+    "auth_expired": "サインインが無効になりました。もう一度サインインしてください。",
     "invalid_flag": "flag が違います。",
     "invalid_flag_with_remaining": "flag が違います (残 {remaining} 回 試行可)。",
     "invalid_url": "URL の形式が不正です (http:// または https:// で始まる絶対 URL を指定)。",

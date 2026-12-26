@@ -99,7 +99,7 @@ CTFd 自体の試行制限を直接 evaluate で迂回できる追加 P1 も修�
   は participant Function URL を公開し、handler が参加者認証を担当する。
 - [Gateway / handler parity テスト](../../infrastructure/test/tenant-template/api-gateway-route-parity.test.ts)
   と隣接 host テストを確認した。この PR のプラグインが実際に呼ぶ接続先は
-  [local host service](../../scripts/local-host/service.ts) の participant API である。
+  [local host service](../../rust/crates/core/src/participant.rs) の participant API である。
   新しい evaluate route を cloud API に公開したとは主張しない。
 
 ## 未確認・対象外

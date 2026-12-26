@@ -43,7 +43,7 @@ export function CloudConnectionModal({
   const [provider, setProvider] = useState<CloudProvider | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
-  const nonAwsAvailable = !isLocalHost(config) && config.features?.nonAwsRuntime === true;
+  const nonAwsAvailable = config.features?.nonAwsRuntime === true;
   const nonAwsMethod = nonAwsAvailable
     ? "cloud_connections.registration_only"
     : "cloud_connections.unavailable";

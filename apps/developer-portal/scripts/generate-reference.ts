@@ -7,8 +7,7 @@
  * the real sources and emits one typed data module
  * (`src/content/reference-data.ts`) that the MDX reference pages render. Reference
  * facts therefore have ONE source of truth: the schema / runtime / CLI / validator
- * modules in `packages/problem-sdk`, `packages/problem-runtime`, and
- * `infrastructure/lib/problem-pack`.
+ * modules in `packages/problem-sdk`, `packages/problem-runtime` and `rust/crates`.
  *
  * Sources derived from (NOT invented):
  *   - Pack manifest fields           ← `PackManifestSchema` (problem-sdk/manifest.ts)
@@ -16,9 +15,8 @@
  *   - Problem-metadata fields        ← `ProblemMetadata` + validateProblemMetadata
  *   - Runtime capability matrix      ← EXECUTABLE_* / RESERVED_RUNTIMES /
  *                                       CONTAINER_RUNTIMES (problem-runtime)
- *   - CLI subcommands / usage        ← the `*_USAGE` constants in pack-cli.ts
- *   - Validator error codes          ← `ValidationDiagnosticCode` mapping in
- *                                       problem-sdk/diagnostics.ts (PACK_CODE_TO_PUBLIC)
+ *   - CLI subcommands / usage        ← `USAGE` in rust/crates/cli/src/pack.rs
+ *   - Validator error codes          ← the codes in rust/crates/catalog/src/pack/mod.rs
  *   - Security / provenance facts    ← snapshot.ts (digest + GitProvenance) and
  *                                       the manifest's inert-by-design guarantees
  *
@@ -52,14 +50,8 @@ import type {
 const here = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(here, "..", "..", "..");
 const OUTPUT_PATH = resolve(here, "..", "src", "content", "reference-data.ts");
-// The CLI usage strings live across the dispatcher and the install module; both
-// are parsed so the `install` subcommand (whose usage lives in pack-cli-install)
-// is captured alongside the rest.
-const PACK_CLI_PATHS = [
-  resolve(REPO_ROOT, "scripts/problem-pack/pack-cli.ts"),
-  resolve(REPO_ROOT, "scripts/problem-pack/pack-cli-install.ts"),
-];
-const DIAGNOSTICS_PATH = resolve(REPO_ROOT, "packages/problem-sdk/src/diagnostics.ts");
+const PACK_CLI_PATH = resolve(REPO_ROOT, "rust/crates/cli/src/pack.rs");
+const PACK_VALIDATOR_PATH = resolve(REPO_ROOT, "rust/crates/catalog/src/pack/mod.rs");
 
 // --- Pack manifest reference --------------------------------------------------
 
@@ -211,71 +203,53 @@ function buildRuntimeMatrix(): readonly RuntimeCapabilityRow[] {
 
 // --- CLI reference ------------------------------------------------------------
 
-// CLI facts are parsed from the actual `*_USAGE` string constants in pack-cli.ts.
-// Parsing the source keeps the docs coupled to the CLI: rename a command or change
-// a flag and the regenerated output (or the drift check) changes with it.
-const CLI_USAGE_PATTERN = /Usage: tenkacloud pack ([a-z]+) ([^"`\n]*)/g;
+// Parsed from the usage that the command itself prints, so a renamed command or a
+// changed option changes the regenerated output (or fails the drift check).
+const CLI_USAGE_PATTERN = /tenkacloud pack ([a-z-]+) ([^"\\\n]*)/g;
 
 function buildCliReference(): readonly CliCommandReference[] {
-  const commands: CliCommandReference[] = [];
-  const seen = new Set<string>();
-  for (const path of PACK_CLI_PATHS) {
-    const source = readFileSync(path, "utf8");
-    CLI_USAGE_PATTERN.lastIndex = 0;
-    let match: RegExpExecArray | null = CLI_USAGE_PATTERN.exec(source);
-    while (match !== null) {
-      const name = match[1];
-      const args = match[2].trim();
-      if (!seen.has(name)) {
-        seen.add(name);
-        commands.push({ name, usage: `tenkacloud pack ${name} ${args}`.trim() });
-      }
-      match = CLI_USAGE_PATTERN.exec(source);
-    }
-  }
+  const source = readFileSync(PACK_CLI_PATH, "utf8");
+  const usage = /const USAGE: &str = "[\s\S]*?";/.exec(source)?.[0] ?? "";
+  const commands = [...usage.matchAll(CLI_USAGE_PATTERN)].map(([, name = "", options = ""]) => ({
+    name,
+    usage: `tenkacloud pack ${name} ${options}`.trim(),
+  }));
   if (commands.length === 0) {
-    throw new Error("No CLI usage strings parsed from the pack CLI; the CLI contract changed.");
+    throw new Error(`No usage was found in ${PACK_CLI_PATH}; the CLI contract changed.`);
   }
   return commands.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // --- Validation error reference -----------------------------------------------
 
-// Every public, namespaced validator code from diagnostics.ts gets a user-facing
-// explanation. The code set is parsed from the `ValidationDiagnosticCode` union so
-// adding / removing a code in the SDK forces this list (and the docs) to change.
-const VALIDATION_CODE_PATTERN = /ValidationDiagnosticCode\s*=([\s\S]*?);/;
-const CODE_LITERAL_PATTERN = /"([A-Z][A-Z0-9_]+)"/g;
+// Every code of the validator gets a user-facing explanation. The codes are parsed from
+// the validator, so adding or removing one forces this list (and the docs) to change.
+const VALIDATION_CODE_PATTERN = /"((?:PACK|PROBLEM|RUNTIME)_[A-Z_]+)"/g;
 
 const VALIDATION_CODE_EXPLANATIONS: Readonly<Record<string, string>> = {
   PACK_DIR_MISSING: "The pack directory does not exist. Check the path passed to the validator.",
   PACK_MANIFEST_MISSING: "No tenkacloud-pack.json was found at the pack root.",
-  PACK_MANIFEST_UNREADABLE: "tenkacloud-pack.json exists but could not be read or parsed as JSON.",
+  PACK_MANIFEST_UNREADABLE: "tenkacloud-pack.json exists but could not be read.",
   PACK_MANIFEST_INVALID:
-    "tenkacloud-pack.json failed schema validation. The accompanying path points at the offending field.",
+    "tenkacloud-pack.json is not valid JSON, or a field breaks the contract. The path names the field.",
   PACK_PROBLEMS_ROOT_MISSING: "The directory named by problemsRoot does not exist inside the pack.",
   PACK_PROBLEMS_ROOT_TRAVERSAL:
     "problemsRoot escapes the pack root (absolute path or '..' traversal).",
   PACK_DUPLICATE_PROBLEM_ID: "Two problems in the pack declare the same id; ids must be unique.",
-  PACK_ARTIFACT_TRAVERSAL: "A problem references a deploy artifact outside its own directory.",
+  PACK_ARTIFACT_TRAVERSAL: "A problem references a deploy artifact outside of the pack.",
   PACK_ARTIFACT_MISSING: "A problem declares an artifact (template / entry) that does not exist.",
   PROBLEM_METADATA_INVALID:
     "A problem's metadata.json is not a valid object or a required field is missing / malformed.",
   RUNTIME_MISMATCH:
-    "A declared runtime '(provider/engine)' is not a supported runtime capability (a typo or an unsupported pair).",
+    "A problem uses a runtime (provider/engine) that the manifest's requiredRuntimes does not list.",
 };
 
 function buildValidationErrors(): readonly ValidationErrorReference[] {
-  const source = readFileSync(DIAGNOSTICS_PATH, "utf8");
-  const unionMatch = source.match(VALIDATION_CODE_PATTERN);
-  if (!unionMatch) {
-    throw new Error(`Could not locate ValidationDiagnosticCode union in ${DIAGNOSTICS_PATH}.`);
-  }
-  const codes: string[] = [];
-  let match: RegExpExecArray | null = CODE_LITERAL_PATTERN.exec(unionMatch[1]);
-  while (match !== null) {
-    codes.push(match[1]);
-    match = CODE_LITERAL_PATTERN.exec(unionMatch[1]);
+  const source = readFileSync(PACK_VALIDATOR_PATH, "utf8");
+  const found = [...source.matchAll(VALIDATION_CODE_PATTERN)].map(([, code = ""]) => code);
+  const codes = [...new Set(found)];
+  if (codes.length === 0) {
+    throw new Error(`No codes were found in ${PACK_VALIDATOR_PATH}; the validator changed.`);
   }
   const errors: ValidationErrorReference[] = codes.map((code) => {
     const explanation = VALIDATION_CODE_EXPLANATIONS[code];

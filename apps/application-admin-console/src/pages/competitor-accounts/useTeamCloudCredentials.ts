@@ -1,12 +1,13 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { canManageConnections, useApiClient } from "../../api/client";
 import {
+  getGoogleIdentity,
   getTeamCredentialStatus,
   registerTeamCredential,
   revokeTeamCredential,
   type TeamCredentialProvider,
 } from "../../api/team-credentials-client";
-import type { AppConfig } from "../../config";
+import { type AppConfig, isLocalHost } from "../../config";
 import { useT } from "../../i18n";
 import { type FriendlyError, toFriendlyError } from "../../lib/friendly-error";
 
@@ -44,6 +45,8 @@ export interface UseTeamCloudCredentialsResult {
   readonly inFlight: boolean;
   readonly error: FriendlyError | null;
   readonly notice: string | null;
+  /** GCP だけ: サービスアカウントが信頼すべき identity。 null は提供なし、 undefined は対象外か読込中。 */
+  readonly googleIdentity: string | null | undefined;
   /** apiClient あり & slug が valid & 非 inFlight (= status/revoke を許可)。 */
   readonly canSubmit: boolean;
   /** canSubmit かつ credential JSON が非空 (= register を許可)。 */
@@ -68,6 +71,21 @@ export function useTeamCloudCredentials(
   const [inFlight, setInFlight] = useState(false);
   const [error, setError] = useState<FriendlyError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [googleIdentity, setGoogleIdentity] = useState<string | null>();
+  // 旧 AWS 開催は 1 組織専用で、 組織ごとの identity を持たない。
+  const asksIdentity = isLocalHost(config) && provider === "gcp" && canMutate;
+
+  useEffect(() => {
+    if (!apiClient || !asksIdentity) return;
+    let current = true;
+    getGoogleIdentity(apiClient).then(
+      (identity) => current && setGoogleIdentity(identity),
+      (err) => current && setError(toFriendlyError(err)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [apiClient, asksIdentity]);
 
   const slugInvalid = teamSlug.length > 0 && !SLUG_RE.test(teamSlug);
   const canSubmit = !!apiClient && canMutate && !inFlight && teamSlug.length > 0 && !slugInvalid;
@@ -155,6 +173,7 @@ export function useTeamCloudCredentials(
     inFlight,
     error,
     notice,
+    googleIdentity: asksIdentity ? googleIdentity : undefined,
     canSubmit,
     canRegister,
     dismissNotice,

@@ -7,8 +7,8 @@ export const metadata = { title: "Validation error reference" };
 
 The pack validator emits stable, namespaced diagnostic codes. The `code` is the
 contract — tooling switches on it, never on the message string. The table below is
-**normative reference** derived from the `ValidationDiagnosticCode` registry in
-`@tenkacloud/problem-sdk`. Every code has a user-facing explanation here, and the
+**normative reference** derived from the validator behind
+`tenkacloud pack validate`. Every code has a user-facing explanation here, and the
 drift check fails the build if a code is added without one.
 
 ## Codes
@@ -20,9 +20,9 @@ additive (minor) change; removing or repurposing one is a major change.
 
 ## Reading a diagnostic
 
-Each diagnostic carries the stable `code`, a `path` locating the offending value
-(`tenkacloud-pack.json:id` or `metadata.json:scoring`), and a remediation
-`message`. Run `tenkacloud pack validate <dir> --json` to get machine-readable
+Each diagnostic carries the stable `code`, the `file` in the pack
+(`tenkacloud-pack.json`, for example), the `path` of the offending value in it
+(`version`, for example), and a remediation `message`. Run `tenkacloud pack validate <directory> --json` to get machine-readable
 output.
 
 Related: [CLI reference](/developers/docs/reference/cli/) and the

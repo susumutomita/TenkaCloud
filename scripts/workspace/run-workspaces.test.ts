@@ -176,7 +176,6 @@ describe("repo parity (the reviewable seam)", () => {
     "packages/problem-cost",
     "packages/problem-runtime",
     "packages/problem-sdk",
-    "packages/problem-test-harness",
     "packages/saml-utils",
     "packages/security-harness",
     "packages/trust-bridge",
@@ -185,8 +184,8 @@ describe("repo parity (the reviewable seam)", () => {
 
   const allWorkspaces = ["infrastructure", ...appsAlphabetical, ...packagesAlphabetical];
 
-  it("should discover exactly 18 workspaces from the root package.json", () => {
-    expect(workspaces).toHaveLength(18);
+  it("should discover exactly 17 workspaces from the root package.json", () => {
+    expect(workspaces).toHaveLength(17);
     expect(workspaces.map((w) => w.dir).sort()).toEqual([...allWorkspaces].sort());
   });
 

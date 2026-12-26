@@ -12,10 +12,13 @@ type Translate = (key: string, params?: Readonly<Record<string, string | number>
 export function EventParticipantsPanel({
   config,
   detail,
+  teamKeys = true,
   t,
 }: {
   readonly config: AppConfig;
   readonly detail: EventDetail;
+  /** False: people are invited one by one. */
+  readonly teamKeys?: boolean;
   readonly t: Translate;
 }) {
   return (
@@ -52,9 +55,9 @@ export function EventParticipantsPanel({
             <Box>
               <Box variant="awsui-key-label">{t("event_detail.participants_steps_header")}</Box>
               <Box variant="small">
-                1. {t("event_detail.participants_step_1")}
+                1. {t(teamKeys ? "event_detail.participants_step_1" : "members.step_1")}
                 <br />
-                2. {t("event_detail.participants_step_2")}
+                2. {t(teamKeys ? "event_detail.participants_step_2" : "members.step_2")}
                 <br />
                 3. {t("event_detail.participants_step_3")}
                 <br />

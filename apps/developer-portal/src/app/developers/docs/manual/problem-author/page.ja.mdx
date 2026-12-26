@@ -8,13 +8,13 @@ export const metadata = { title: "問題作成者マニュアル" };
 作成・保守する人のためのマニュアルです。TenkaCloud 大会の運用やplatform codeの
 変更は必要ありません。
 
-開催カタログは `sources` で選択した不変 snapshot を使います。`problems/` は生成ビューで、Pack CLI の有効化記録は開催の入力ではありません。[取得元の仕様・ローカル指定例・正式 schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema)を参照してください。
+開催カタログは `sources` で選択した不変 snapshot を使います。`problems/` は生成ビューです。[取得元の仕様・ローカル指定例・正式 schema](/developers/docs/operate/use-existing-pack/#catalog-source-schema)を参照してください。
 
 ## あなたのゴール
 
 公開できる状態とは、次の3点を再現できることです。
 
-1. 新しいcheckoutで`make pack-validate`が成功する。
+1. 新しいcheckoutで`tenkacloud pack validate`が成功する。
 2. 対応するlocal runtimeがある問題は、作成者が起動からflag提出までリハーサルできる。
 3. 参加者役の確認で、参加者向け問題文だけからゴールと最初の操作を説明できる。
 
@@ -29,12 +29,12 @@ reviewer・deterministicなブラウザassertionのいずれでも記録でき�
 ## packを作成して検証する
 
 ```bash
-make pack-init ARGS="./my-first-pack"
-make pack-validate ARGS="./my-first-pack"
+tenkacloud pack init ./my-first-pack
+tenkacloud pack validate ./my-first-pack
 ```
 
 [最初のpackチュートリアル](/developers/docs/tutorials/first-pack/)では、最小構成の
-packを雛形作成、検証、不変Git commitへの固定、install、ローカルでの内容確認、削除まで
+packを雛形作成、検証、packを指定した開催、ほかの問題との併用、使用をやめるまで
 通して扱います。
 
 ## 参加者の体験を書く
@@ -80,6 +80,10 @@ TenkaCloudはアプリ自身のファイルを読み取り、アプリのファ�
 - 起動コマンド。Makefileの`local`ターゲット、または`package.json`の`local`スクリプトを使う。
 - CDKのプロジェクトと、起動のたびにそこから作られたすべてのスタック。スタック数に上限はない。
 - 起動したアプリの模擬AWSアカウント、スタックの出力とイベント。
+
+アプリは、環境変数`TENKA_SIMULATOR`のSimulatorを`--aws-sdk-dir`付きで起動します。自動で
+取得したSimulatorがこのオプションに対応していないときは、対応する版を
+`--simulator-binary`で渡してください。
 
 最初の起動で、データディレクトリ（既定は`.tenkacloud/host`）の`applications/<name>`に
 問題の下書きを作ります。作成者が書くのは、問題文、配点、答えの判定方法です。問題文と

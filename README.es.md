@@ -31,7 +31,7 @@ Leer el informe de un incidente no es lo mismo que resolverlo. Con TenkaCloud, u
 
 ## Pruébalo en tu computadora
 
-Necesitas Git, Make y **Bun 1.4.4** en macOS, Linux o WSL2. Los ejercicios con contenedores necesitan además Docker Engine con Compose v2.
+Necesitas Git, Make, **Bun 1.4.4** y [Rust](https://rustup.rs) en macOS, Linux o WSL2. Los ejercicios con contenedores necesitan además Docker Engine con Compose v2.
 
 ```bash
 git clone https://github.com/susumutomita/TenkaCloud.git

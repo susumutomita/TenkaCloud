@@ -1,14 +1,14 @@
 # Build context for docker/host/Dockerfile (BuildKit reads this file instead of the
-# root .dockerignore). The hosted image carries its catalog because a container
-# platform has no checkout to bind-mount. Only the problems host mode offers
-# are included. scripts/local-host/browser-metadata.ts narrows the UI build to
-# reviewed public metadata and diagrams; CloudFormation templates stay on the host.
+# root .dockerignore). The executable in the image carries the catalog.
+# scripts/host-build/browser-metadata.ts narrows the UI build to reviewed public
+# metadata and diagrams; CloudFormation templates stay on the host.
 .git
 .gitmodules
 problems
 
 node_modules
 **/node_modules
+rust/target
 **/dist
 **/coverage
 **/cdk.out

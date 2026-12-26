@@ -1,0 +1,65 @@
+[package]
+name = "tenkacloud"
+description = "The single-binary TenkaCloud competition host."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "tenkacloud_host"
+
+[[bin]]
+name = "tenkacloud"
+path = "src/main.rs"
+
+[dependencies]
+async-trait.workspace = true
+base64.workspace = true
+flate2.workspace = true
+futures-util = { workspace = true, features = ["sink"] }
+getrandom.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["client", "http1", "server"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+regex.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tenkacloud-application.workspace = true
+tenkacloud-battle.workspace = true
+tenkacloud-catalog.workspace = true
+tenkacloud-cloud.workspace = true
+tenkacloud-core.workspace = true
+tenkacloud-docker.workspace = true
+tenkacloud-files.workspace = true
+tenkacloud-https.workspace = true
+tenkacloud-network.workspace = true
+tenkacloud-oidc.workspace = true
+tenkacloud-replica.workspace = true
+tenkacloud-sqlite.workspace = true
+tenkacloud-worker.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "signal", "sync", "time"] }
+tokio-tungstenite.workspace = true
+ureq.workspace = true
+url.workspace = true
+
+# The allocator of the C library that gets linked in is much slower, for Rust and for JavaScript.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc.workspace = true
+
+[dev-dependencies]
+http.workspace = true
+p256.workspace = true
+percent-encoding.workspace = true
+rustix = { workspace = true, features = ["param"] }
+sha2.workspace = true
+tempfile.workspace = true
+tenkacloud-yaml.workspace = true
+
+[build-dependencies]
+flate2.workspace = true
+tenkacloud-catalog.workspace = true
