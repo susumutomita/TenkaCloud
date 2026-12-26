@@ -1,0 +1,28 @@
+[package]
+name = "tenkacloud-guest"
+description = "Virtual machines of the simulated account, run by QEMU without a network of this machine."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+smoltcp.workspace = true
+tenkacloud-core.workspace = true
+tenkacloud-files.workspace = true
+tenkacloud-https.workspace = true
+tenkacloud-simulator.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
+url.workspace = true
+
+[dev-dependencies]
+getrandom.workspace = true
+tempfile.workspace = true

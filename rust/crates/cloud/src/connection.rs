@@ -10,13 +10,13 @@ use tenkacloud_core::model::{SimulatorAuthority, authority_unavailable, checked_
 use tenkacloud_core::platform::Platform;
 
 use crate::aws::{AssumeRole, CloudFormation, Identity, OperatorSts, SimulatorApi};
-use crate::battle::SimulatorBattle;
 use crate::bootstrap::{
     SIMULATOR_ACCOUNT, SIMULATOR_COMMAND_ROLE, SIMULATOR_DEPLOY_ROLE, Trust, bootstrap_roles,
 };
 use crate::console::{Capabilities, ConsoleIssuer};
 use crate::definition::Features;
 use crate::disruption::{Authority, AwsDisruptions};
+use crate::guests::Guests;
 use crate::settings::{AmazonSettings, SimulatorSettings};
 use crate::sigv4::Credentials;
 use tenkacloud_https::message::Transport;
@@ -39,7 +39,7 @@ pub(crate) struct Connection {
     pub external_id: String,
     pub console: Option<Rc<ConsoleIssuer>>,
     pub features: Features,
-    pub battle: Option<Rc<SimulatorBattle>>,
+    pub guests: Option<Rc<dyn Guests>>,
     pub disruptions: Rc<AwsDisruptions>,
 }
 
@@ -57,8 +57,7 @@ impl Connection {
             Rc::clone(platform),
         )?;
         let capabilities = Capabilities::read(&api, &token).await?;
-        // Only a Simulator started with a configured Battle VM runtime reports this.
-        let battle = SimulatorBattle::connect(&api, &token).await?;
+        let guests = parts.guests.clone();
         let external_id = (parts.external_id)()?;
         let sts = OperatorSts {
             api: api.services(),
@@ -80,7 +79,7 @@ impl Connection {
         if operator_account_id.is_empty() {
             fail!("STS GetCallerIdentity returned no account ID.")
         }
-        let command_role = battle.as_ref().map(|_| role_arn(SIMULATOR_COMMAND_ROLE));
+        let command_role = guests.as_ref().map(|_| role_arn(SIMULATOR_COMMAND_ROLE));
         let connection = Rc::new(Self {
             simulator: Some(api),
             operator_token: token,
@@ -89,12 +88,12 @@ impl Connection {
             console: capabilities.console.map(Rc::new),
             features: Features {
                 services: capabilities.native_services,
-                battle: battle.is_some(),
+                guests: guests.is_some(),
                 pages: parts.relays_pages,
                 amazon: false,
                 other_clouds: false,
             },
-            battle,
+            guests,
             disruptions: Rc::new(AwsDisruptions {
                 sts: sts.clone(),
                 external_id: external_id.clone(),
@@ -123,7 +122,7 @@ impl Connection {
                 amazon: true,
                 ..Features::default()
             },
-            battle: None,
+            guests: None,
             disruptions: Rc::new(AwsDisruptions {
                 sts: sts.clone(),
                 external_id: external_id.clone(),
@@ -141,10 +140,10 @@ impl Connection {
             region: &self.sts.region,
         };
         let client = CloudFormation::operator(&self.sts);
-        bootstrap_roles(&client, &trust, self.features.battle).await?;
+        bootstrap_roles(&client, &trust, self.features.guests).await?;
         self.verify(SIMULATOR_ACCOUNT, SIMULATOR_DEPLOY_ROLE)
             .await?;
-        if self.features.battle {
+        if self.features.guests {
             self.verify(SIMULATOR_ACCOUNT, SIMULATOR_COMMAND_ROLE)
                 .await?;
         }
@@ -259,6 +258,8 @@ pub struct ConnectParts<'a> {
     pub transport: Rc<dyn Transport>,
     /// Whether the host has gateways, on which it can relay the pages of a Simulator's stacks.
     pub relays_pages: bool,
+    /// The machines of the one Simulator that is part of this process.
+    pub guests: Option<Rc<dyn Guests>>,
 }
 
 impl CloudHosting {

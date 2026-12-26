@@ -374,6 +374,7 @@ impl Stage {
             platform: platform.clone(),
             transport: Rc::clone(&simulator) as Rc<dyn Transport>,
             relays_pages: true,
+            guests: simulator.guests(),
         };
         let hosting = if simulator.amazon {
             CloudHosting::amazon(&amazon(), &parts)?

@@ -2,8 +2,7 @@
 
 use std::ffi::OsStr;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -16,10 +15,7 @@ use crate::event::{
 };
 use crate::load::{Match, hold, peak_memory, processor_ms};
 use crate::terminal::Terminal;
-use crate::{Setup, Simulator, io};
-
-/// What `START` asks of the Simulator.
-const SDK_DIRECTORY: &str = "-aws-sdk-dir";
+use crate::{Setup, io};
 
 /// An application's own start script: it starts a Simulator, deploys into it, and then waits.
 const START: &str = r#"#!/bin/sh
@@ -86,13 +82,8 @@ impl Host {
     /// With other problems than the executable's own if `catalog` names some.
     async fn start(setup: &Setup, catalog: Option<&Path>) -> Result<Self> {
         let mut arguments: Vec<&OsStr> = vec!["start".as_ref()];
-        match &setup.simulator {
-            Simulator::Off => arguments.push("--no-simulator".as_ref()),
-            Simulator::BuiltIn => arguments.push("--built-in-simulator".as_ref()),
-            Simulator::Managed => {}
-            Simulator::Binary(path) => {
-                arguments.extend(["--simulator-binary".as_ref(), path.as_os_str()]);
-            }
+        if !setup.simulator {
+            arguments.push("--no-simulator".as_ref());
         }
         let own = setup.home.path().join("Order Desk");
         if own.exists() {
@@ -112,39 +103,6 @@ impl Host {
         .await?;
         println!("host ready after {:.1} s", began.elapsed().as_secs_f64());
         Ok(Self { terminal, site })
-    }
-
-    /// Whether its Simulator can start for an application of its own. A downloaded release may be
-    /// older than that; an executable that the caller chose must not be.
-    fn starts_applications(&self, setup: &Setup) -> Result<bool> {
-        let binary = match &setup.simulator {
-            Simulator::Off | Simulator::BuiltIn => return Ok(false),
-            Simulator::Managed => self.downloaded()?,
-            Simulator::Binary(path) => path.clone(),
-        };
-        let help = Command::new(&binary).arg("--help").output().map_err(io)?;
-        let help = [help.stdout, help.stderr].concat();
-        if String::from_utf8_lossy(&help).contains(SDK_DIRECTORY) {
-            return Ok(true);
-        }
-        let reason = format!("{} has no {SDK_DIRECTORY}", binary.display());
-        if !matches!(setup.simulator, Simulator::Managed) {
-            fail!("{reason}, which an application needs.");
-        }
-        println!("order-desk is left out: {reason}");
-        Ok(false)
-    }
-
-    fn downloaded(&self) -> Result<PathBuf> {
-        let state = PathBuf::from(self.terminal.after("State: ")?);
-        let cache = state.with_file_name("simulator-binaries");
-        for entry in fs::read_dir(&cache).map_err(io)? {
-            let entry = entry.map_err(io)?;
-            if entry.file_name().to_string_lossy().starts_with('v') {
-                return Ok(entry.path());
-            }
-        }
-        fail!("The host kept no Simulator in {}.", cache.display())
     }
 
     /// The host's own terminal tells more about a failure than its answers do.
@@ -173,7 +131,6 @@ struct Played {
     events: Vec<Event>,
     scores: Vec<Value>,
     flag: String,
-    applications: bool,
 }
 
 impl Played {
@@ -181,12 +138,9 @@ impl Played {
         let site = &host.site;
         let mut events = vec![battle(site).await?];
         rematch(site, &events[0]).await?;
-        if setup.simulated() {
+        if setup.simulator {
             register(site).await?;
             events.push(hello(site).await?);
-        }
-        let applications = host.starts_applications(setup)?;
-        if applications {
             events.push(application(site).await?);
         }
         let mut flag = String::new();
@@ -203,7 +157,6 @@ impl Played {
             events,
             scores,
             flag,
-            applications,
         })
     }
 
@@ -257,26 +210,25 @@ pub async fn compete(setup: &Setup) -> Result<()> {
         return host.stop(setup);
     }
     let own = setup.home.path().join("Order Desk");
-    if setup.applications() {
+    if setup.simulator {
         write_application(&own).map_err(io)?;
     }
     let host = Host::start(setup, None).await?;
     let played = Played::play(setup, &host).await;
     let played = host.explain(played).await?;
     host.stop(setup)?;
-    if played.applications && fs::read_to_string(own.join("ended.log")).map_err(io)? != "stopped\n"
-    {
+    if setup.simulator && fs::read_to_string(own.join("ended.log")).map_err(io)? != "stopped\n" {
         fail!("The application did not end with the host.");
     }
     // Saved events keep their problems, whatever the restarted host offers.
     let other = setup.home.path().join("other-problems");
-    if setup.simulated() {
+    if setup.simulator {
         write_catalog(&other).map_err(io)?;
     }
-    let host = Host::start(setup, setup.simulated().then_some(&other)).await?;
+    let host = Host::start(setup, setup.simulator.then_some(&other)).await?;
     println!("restarted");
     let finished = async {
-        if setup.simulated() {
+        if setup.simulator {
             page(&host.site).await?.tear_down(&host.site).await?;
             viewer(&host.site).await?.tear_down(&host.site).await?;
         }

@@ -74,6 +74,7 @@ impl Service {
                 platform: Rc::clone(&parts.platform),
                 transport: Rc::clone(&parts.transport),
                 relays_pages: false,
+                guests: self.simulator.guests(),
             };
             let hosting = CloudHosting::connect(&settings(), &connect).await?;
             let teams = Rc::clone(&parts.store);

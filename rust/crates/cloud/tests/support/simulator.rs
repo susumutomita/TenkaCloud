@@ -10,11 +10,15 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_util::future::LocalBoxFuture;
 use serde_json::{Value, json};
+use tenkacloud_cloud::{Credentials, Guests};
+use tenkacloud_core::engine::{TerminalHandlers, TerminalProcess};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::iso;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::{Request, Response, Transport};
 use tenkacloud_yaml::section_keys;
+use tokio::sync::Semaphore;
+use url::Url;
 
 pub const OPERATOR: &str = "999999999999";
 pub const ACCOUNT: &str = "000000000000";
@@ -27,7 +31,6 @@ pub const COMPETITOR: &str = "123456789012";
 pub const COMPETITOR_ROLE: &str = "arn:aws:iam::123456789012:role/TenkaCloud-CompetitorDeploy-Role";
 pub const ACCESS_KEY: &str = "AKIAIOSFODNN7EXAMPLE";
 pub const JOB_TAG: &str = "tenkacloud:job";
-const PREFIX: &str = "/_simulator/v1/battle-capabilities";
 /// What the Simulator answers for an API Gateway address.
 const PAGES: &str = "/_simulator/providers/aws/_execute-api/";
 pub const PAGE: &str = "<!doctype html><title>Reception</title>";
@@ -140,7 +143,8 @@ pub struct Simulator {
     /// The parameters of SSM.
     pub parameters: RefCell<BTreeMap<String, String>>,
     pub capabilities: RefCell<Value>,
-    pub battle: RefCell<Option<Value>>,
+    /// Whether it runs machines.
+    pub battle: Cell<bool>,
     pub creation: Cell<Creation>,
     /// The operator deploys, into an account of their own.
     pub own_account: Cell<bool>,
@@ -205,6 +209,13 @@ pub const WP2SHELL_FLAGS: [&str; 7] = [
 ];
 
 impl Simulator {
+    /// Notes a call, and answers it if the test does so itself.
+    async fn seen(&self, call: &Call) -> Option<Result<Response>> {
+        self.calls.borrow_mut().push(call.clone());
+        let hook = self.hook.borrow().clone()?;
+        hook(call).await
+    }
+
     pub fn new(platform: Rc<dyn Platform>) -> Rc<Self> {
         Rc::new(Self::of(platform, false))
     }
@@ -232,7 +243,7 @@ impl Simulator {
                     "services": ["sts", "iam", "cloudformation", "ssm", "lambda"],
                 },
             })),
-            battle: RefCell::default(),
+            battle: Cell::default(),
             creation: Cell::default(),
             own_account: Cell::default(),
             flag: Cell::default(),
@@ -255,12 +266,12 @@ impl Simulator {
 
     pub fn with_battle(platform: Rc<dyn Platform>) -> Rc<Self> {
         let simulator = Self::new(platform);
-        let availability =
-            json!({ "configured": true, "protocolVersion": 1, "clockDomain": "fixture-clock" });
-        *simulator.battle.borrow_mut() = Some(availability);
-        let services = json!(["ssm-parameter", "ec2-instance"]);
-        simulator.capabilities.borrow_mut()["consoleHandoff"]["services"] = services;
+        simulator.battle.set(true);
         simulator
+    }
+    /// What a host of this process gets.
+    pub fn guests(self: &Rc<Self>) -> Option<Rc<dyn Guests>> {
+        self.battle.get().then(|| Rc::clone(self) as _)
     }
 
     pub fn on<F>(&self, hook: impl Fn(&Call) -> F + 'static)
@@ -428,9 +439,7 @@ impl Simulator {
             fields.insert("text".to_owned(), text.clone());
             format!("{} page", request.method)
         } else {
-            path.trim_start_matches(PREFIX)
-                .trim_start_matches('/')
-                .to_owned()
+            path.trim_start_matches('/').to_owned()
         };
         let members = body.as_object().into_iter().flatten();
         for (key, value) in members {
@@ -767,32 +776,6 @@ impl Simulator {
         }
     }
 
-    fn battle_receipt(&self) -> Response {
-        let slot = |name: &str, port: u16, path: &str| json!({ "service": { "name": name, "port": port, "path": path } });
-        json_answer(
-            200,
-            &json!({
-                "version": 1, "handle": "handle", "clockDomain": "fixture-clock",
-                "binding": { "endpoints": { "frontend": "/probes/frontend", "api": "/probes/api" } },
-                "slots": { "frontend": slot("frontend", 80, "/"), "api": slot("api", 8080, "/healthz") },
-            }),
-        )
-    }
-
-    fn probe(&self, call: &Call) -> Response {
-        let path = if call.operation.contains("frontend") {
-            "/"
-        } else {
-            "/healthz"
-        };
-        let seen = json!({ "status": self.probe_status.get(), "path": path });
-        let result = json!({ "observation": seen });
-        json_answer(
-            200,
-            &json!({ "resultReady": true, "settled": true, "result": result }),
-        )
-    }
-
     fn handoff(&self, call: &Call) -> Response {
         if !call.caller.ends_with("-viewer") {
             return json_answer(403, &json!({ "error": "viewer sessions only" }));
@@ -829,7 +812,6 @@ impl Simulator {
     }
 
     fn serve(&self, call: &Call) -> Result<Response> {
-        let battle = self.battle.borrow().clone();
         let deploys = |served: Response| {
             let bootstrap = call.field("StackName") == "tc-simulator-bootstrap";
             let owner = if bootstrap || self.own_account.get() {
@@ -846,14 +828,7 @@ impl Simulator {
         Ok(match call.operation.as_str() {
             "_simulator/v1/capabilities" => json_answer(200, &self.capabilities.borrow()),
             "_simulator/v1/console-handoffs" => self.handoff(call),
-            "availability" => match battle {
-                Some(availability) => json_answer(200, &availability),
-                None => Response::new(404, "not found"),
-            },
             operation if operation.ends_with(" page") => self.page(call),
-            "resolve" => self.battle_receipt(),
-            "seal" => json_answer(200, &json!({})),
-            operation if operation.starts_with("probes/") => self.probe(call),
             "GetCallerIdentity" => {
                 let user = format!("arn:aws:iam::{OPERATOR}:user/TenkaCloud-Operator");
                 let identity = [element("Account", OPERATOR), element("Arn", &user)];
@@ -937,16 +912,76 @@ pub fn parameters(call: &Call) -> BTreeMap<String, String> {
 impl Transport for Simulator {
     async fn send(&self, request: Request) -> Result<Response> {
         let call = self.understand(&request);
-        self.calls.borrow_mut().push(call.clone());
-        let hook = self.hook.borrow().clone();
-        if let Some(hook) = hook
-            && let Some(answered) = hook(&call).await
-        {
-            return answered;
+        match self.seen(&call).await {
+            Some(answered) => answered,
+            None => self.serve(&call),
         }
-        self.serve(&call)
     }
     fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
         Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))
+    }
+}
+
+/// A shell that repeats what it is told.
+struct Echo(Rc<dyn TerminalHandlers>, Semaphore);
+
+#[async_trait(?Send)]
+impl TerminalProcess for Echo {
+    fn write(&self, data: &str) -> Result<()> {
+        self.0.on_data(data);
+        Ok(())
+    }
+    fn kill(&self) {
+        self.1.close();
+    }
+    async fn closed(&self) -> Result<()> {
+        drop(self.1.acquire().await);
+        Ok(())
+    }
+}
+
+/// Requests to its machines are calls like any other, `machine` and `terminal`.
+#[async_trait(?Send)]
+impl Guests for Simulator {
+    async fn status(&self, region: &str, stack: &str, url: &Url) -> Result<Option<u16>> {
+        let fields = [("region", region), ("stack", stack), ("url", url.as_str())];
+        let call = Call {
+            operation: "machine".to_owned(),
+            fields: fields.map(|(key, value)| (key.into(), value.into())).into(),
+            ..Call::default()
+        };
+        if let Some(answered) = self.seen(&call).await {
+            return answered.map(|answer| Some(answer.status));
+        }
+        let output = |key: &str| {
+            let stack = self.live(stack)?;
+            let mut outputs = stack.outputs.into_iter();
+            outputs
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value)
+        };
+        let own = output("Ec2HostHint").is_some_and(|host| url.host_str() == Some(&host));
+        let served = [(80, "/"), (8080, "/healthz")];
+        let serves = served.contains(&(url.port_or_known_default().unwrap_or(0), url.path()));
+        Ok((own && serves).then(|| self.probe_status.get()))
+    }
+    async fn terminal(
+        &self,
+        credentials: &Credentials,
+        region: &str,
+        instance: &str,
+        handlers: Rc<dyn TerminalHandlers>,
+    ) -> Result<Rc<dyn TerminalProcess>> {
+        let fields = [("region", region), ("instance", instance)];
+        let call = Call {
+            operation: "terminal".to_owned(),
+            caller: credentials.access_key_id.replace('.', "/"),
+            fields: fields.map(|(key, value)| (key.into(), value.into())).into(),
+            ..Call::default()
+        };
+        if let Some(Err(refused)) = self.seen(&call).await {
+            return Err(refused);
+        }
+        Ok(Rc::new(Echo(handlers, Semaphore::new(0))))
     }
 }

@@ -1,4 +1,4 @@
-//! Systems Manager: Parameter Store.
+//! Systems Manager: Parameter Store, and what else has its address.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::access::{ACCOUNT, Call};
+use crate::commands;
 use crate::refusal::{Answer, refuse};
 use crate::resources::{Declared, Kind, Planned, Resource};
 use crate::store::Documents;
@@ -72,10 +73,10 @@ fn check(name: &str, kind: &str, value: &str, description: &str) -> Answer<()> {
 }
 
 /// The members of a request.
-struct Input(Map<String, Value>);
+pub(crate) struct Input(Map<String, Value>);
 
 impl Input {
-    fn parse(body: &[u8]) -> Answer<Self> {
+    pub fn parse(body: &[u8]) -> Answer<Self> {
         match serde_json::from_slice(body) {
             Ok(Value::Object(members)) => Ok(Self(members)),
             _ => refuse!(
@@ -85,7 +86,7 @@ impl Input {
             ),
         }
     }
-    fn only(&self, names: &[&str]) -> Answer<()> {
+    pub fn only(&self, names: &[&str]) -> Answer<()> {
         match self.0.keys().find(|name| !names.contains(&name.as_str())) {
             Some(name) => refuse!(400, "ValidationException", "{name} is not supported here."),
             None => Ok(()),
@@ -94,7 +95,10 @@ impl Input {
     fn wrong<T>(name: &str) -> Answer<T> {
         refuse!(400, "ValidationException", "{name} has another type.")
     }
-    fn text(&self, name: &str) -> Answer<&str> {
+    pub fn value(&self, name: &str) -> Option<&Value> {
+        self.0.get(name)
+    }
+    pub fn text(&self, name: &str) -> Answer<&str> {
         match self.0.get(name) {
             Some(Value::String(text)) => Ok(text),
             None => Ok(""),
@@ -108,29 +112,34 @@ impl Input {
             Some(_) => Self::wrong(name),
         }
     }
-    fn names(&self) -> Answer<Vec<&str>> {
-        let names = self.0.get("Names").and_then(Value::as_array);
-        let names = names.map(|names| names.iter().map(Value::as_str).collect());
-        match names {
-            Some(Some(names)) => Some(names)
-                .filter(|names: &Vec<&str>| (1..=10).contains(&names.len()))
-                .map_or_else(|| Self::wrong("Names"), Ok),
-            _ => Self::wrong("Names"),
+    /// One to ten texts.
+    pub fn names(&self, name: &str) -> Answer<Vec<&str>> {
+        let names = self.0.get(name).and_then(Value::as_array);
+        let names: Option<Vec<&str>> =
+            names.and_then(|names| names.iter().map(Value::as_str).collect());
+        match names.filter(|names| (1..=10).contains(&names.len())) {
+            Some(names) => Ok(names),
+            None => Self::wrong(name),
         }
     }
-    /// The page of `parameters`, which are in the order of their names, and the token of the next.
-    fn page(&self, mut parameters: Vec<Parameter>, most: usize) -> Answer<(Vec<Parameter>, Value)> {
+    /// How many results the caller wants at once.
+    pub fn size(&self, most: usize) -> Answer<usize> {
         let size = match self.0.get("MaxResults") {
             None => Some(most),
             Some(size) => size.as_u64().and_then(|size| usize::try_from(size).ok()),
         };
-        let Some(size) = size.filter(|size| (1..=most).contains(size)) else {
-            refuse!(
+        match size.filter(|size| (1..=most).contains(size)) {
+            Some(size) => Ok(size),
+            None => refuse!(
                 400,
                 "ValidationException",
                 "MaxResults is from 1 to {most}."
-            );
-        };
+            ),
+        }
+    }
+    /// The page of `parameters`, which are in the order of their names, and the token of the next.
+    fn page(&self, mut parameters: Vec<Parameter>, most: usize) -> Answer<(Vec<Parameter>, Value)> {
+        let size = self.size(most)?;
         let token = self.text("NextToken")?;
         if !token.is_empty() {
             let after = URL_SAFE_NO_PAD.decode(token).ok();
@@ -152,7 +161,7 @@ impl Input {
     clippy::cast_precision_loss,
     reason = "milliseconds of this era are exact"
 )]
-fn seconds(milliseconds: i64) -> f64 {
+pub(crate) fn seconds(milliseconds: i64) -> f64 {
     milliseconds as f64 / 1000.0
 }
 
@@ -234,10 +243,9 @@ pub(crate) fn put(
 pub(crate) fn answer(
     call: &Call<'_>,
     operation: &str,
-    body: &[u8],
+    input: &Input,
     documents: &mut Documents<'_>,
 ) -> Answer<Value> {
-    let input = Input::parse(body)?;
     let region = call.region;
     Ok(match operation {
         "GetParameter" => {
@@ -251,7 +259,7 @@ pub(crate) fn answer(
         "GetParameters" => {
             input.only(&["Names", "WithDecryption"])?;
             let (mut found, mut missing) = (Vec::new(), Vec::new());
-            for name in input.names()? {
+            for name in input.names("Names")? {
                 match find(call, documents, "ssm:GetParameters", name)? {
                     Some(parameter) => found.push(shown(region, &parameter)),
                     None => missing.push(name),
@@ -338,7 +346,7 @@ pub(crate) fn answer(
         "DeleteParameters" => {
             input.only(&["Names"])?;
             let (mut deleted, mut missing) = (Vec::new(), Vec::new());
-            for name in input.names()? {
+            for name in input.names("Names")? {
                 match find(call, documents, "ssm:DeleteParameters", name)? {
                     Some(_) => {
                         documents.remove(&key(region, name));
@@ -349,6 +357,8 @@ pub(crate) fn answer(
             }
             json!({ "DeletedParameters": deleted, "InvalidParameters": missing })
         }
+        "GetCommandInvocation" => commands::invocation(call, input, documents)?,
+        "ListCommands" => commands::list(call, input, documents)?,
         _ => refuse!(
             501,
             "UnknownOperationException",
@@ -431,6 +441,7 @@ impl Kind for Parameters {
         &self,
         call: &Call<'_>,
         resource: &Resource,
+        _: &[Resource],
         documents: &mut Documents<'_>,
     ) -> Answer<()> {
         let parameter = declared(&resource.properties, &resource.physical, call.now);

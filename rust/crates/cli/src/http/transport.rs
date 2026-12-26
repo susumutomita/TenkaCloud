@@ -30,6 +30,7 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, sleep_until, timeout_at};
+use tokio_rustls::TlsAcceptor;
 
 use crate::output::warn;
 
@@ -184,8 +185,12 @@ impl Activity {
     }
 }
 
+trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
+
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
+
 struct Timed {
-    stream: TcpStream,
+    stream: Box<dyn Stream>,
     activity: Arc<Activity>,
 }
 
@@ -247,8 +252,17 @@ async fn answer(
         .unwrap_or_else(|error| error_reply(&error)))
 }
 
+/// `None` for a client that does not manage to speak TLS.
+async fn open(stream: TcpStream, tls: Option<TlsAcceptor>) -> Option<Box<dyn Stream>> {
+    let Some(tls) = tls else {
+        return Some(Box::new(stream));
+    };
+    let greeted = timeout_at(Instant::now() + HEADERS_TIMEOUT, tls.accept(stream)).await;
+    Some(Box::new(greeted.ok()?.ok()?))
+}
+
 async fn connection(
-    stream: TcpStream,
+    stream: Box<dyn Stream>,
     remote: SocketAddr,
     handler: Handler,
     clients: Clients,
@@ -329,17 +343,26 @@ pub fn origin(hostname: &str, port: u16) -> String {
 impl Server {
     /// Serves browsers: a connection that moves no byte for 15 seconds is closed.
     pub fn start(listener: TcpListener, handler: Handler) -> Self {
-        Self::serve(listener, handler, Clients::Browsers)
+        Self::serve(listener, handler, Clients::Browsers, None)
     }
     /// Serves this host's own tools, which wait as long as the operation they asked for takes.
     pub fn start_patient(listener: TcpListener, handler: Handler) -> Self {
-        Self::serve(listener, handler, Clients::Tools)
+        Self::serve(listener, handler, Clients::Tools, None)
+    }
+    /// The same over TLS.
+    pub fn start_encrypted(listener: TcpListener, handler: Handler, tls: TlsAcceptor) -> Self {
+        Self::serve(listener, handler, Clients::Tools, Some(tls))
     }
     /// Serves a load balancer, which protects this host from slow clients and keeps connections.
     pub fn start_balanced(listener: TcpListener, handler: Handler) -> Self {
-        Self::serve(listener, handler, Clients::Balancer)
+        Self::serve(listener, handler, Clients::Balancer, None)
     }
-    fn serve(listener: TcpListener, handler: Handler, clients: Clients) -> Self {
+    fn serve(
+        listener: TcpListener,
+        handler: Handler,
+        clients: Clients,
+        tls: Option<TlsAcceptor>,
+    ) -> Self {
         let (closing, watched) = watch::channel(false);
         let accepting = tokio::task::spawn_local(async move {
             // Every request holds a clone, including one whose client is already gone.
@@ -359,9 +382,13 @@ impl Server {
                         // Latency only; an error here does not affect correctness.
                         let _ = stream.set_nodelay(true);
                         let (handler, working) = (Rc::clone(&handler), working.clone());
-                        let task =
-                            connection(stream, remote, handler, clients, working, watched.clone());
-                        connections.spawn_local(task);
+                        let (tls, watched) = (tls.clone(), watched.clone());
+                        connections.spawn_local(async move {
+                            let Some(stream) = open(stream, tls).await else {
+                                return;
+                            };
+                            connection(stream, remote, handler, clients, working, watched).await;
+                        });
                     }
                     // Out of descriptors: give running requests a moment to release some.
                     Err(error) => {

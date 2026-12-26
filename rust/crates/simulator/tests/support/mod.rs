@@ -16,7 +16,7 @@ use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::{Request, Response};
 use tenkacloud_https::sigv4::{Credentials, sign};
 use tenkacloud_python::{INTERPRETER, LIBRARY, Means, Outcome, Program, Runtime};
-use tenkacloud_simulator::{Ask, Forgetful, Runner, Simulator, Store};
+use tenkacloud_simulator::{Ask, Forgetful, Machines, Runner, Simulator, Store};
 use url::Url;
 use url::form_urlencoded::Serializer;
 
@@ -71,7 +71,7 @@ impl Platform for Machine {
 
 pub struct Account {
     pub machine: Rc<Machine>,
-    simulator: Simulator,
+    pub simulator: Simulator,
 }
 
 pub struct Reply {
@@ -128,6 +128,11 @@ impl Account {
     }
     pub fn forgetful() -> Self {
         Self::new(Store::new(BTreeMap::new(), Box::new(Forgetful)))
+    }
+    pub fn with_machines(self, machines: Rc<dyn Machines>) -> Self {
+        let Self { machine, simulator } = self;
+        let simulator = simulator.with_machines(machines).unwrap();
+        Self { machine, simulator }
     }
     pub fn send(&self, request: &Request) -> Reply {
         reply(self.simulator.handle(request).now_or_never().unwrap())

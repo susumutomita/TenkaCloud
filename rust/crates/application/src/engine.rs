@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::fs;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -59,8 +60,9 @@ pub struct Hosting {
     pub data_directory: PathBuf,
     /// Problem directories, or applications that become a draft problem.
     pub paths: Vec<PathBuf>,
-    /// The simulator that applications get; without it they use the one that they find.
-    pub simulator: Option<PathBuf>,
+    /// The command that starts the simulator for applications; without it they use the one that
+    /// they find.
+    pub simulator: Option<Vec<OsString>>,
     pub timing: Timing,
 }
 
@@ -113,7 +115,7 @@ struct Slot {
 struct Inner {
     data_directory: PathBuf,
     problems: Rc<Vec<Problem>>,
-    simulator: Option<PathBuf>,
+    simulator: Option<Vec<OsString>>,
     timing: Timing,
     platform: Rc<dyn Platform>,
     /// One per job, so that everything that ends an application waits for the same end.

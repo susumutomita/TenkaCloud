@@ -699,10 +699,8 @@ fn asked(problem: &Problem) -> Asked {
 fn Running() -> impl IntoView {
     let played = use_played();
     let network = played.part(|problem| problem.competition_network);
-    let terminal = played.part(|problem| {
-        let ready = problem.status == Deployment::Complete;
-        problem.terminal && problem.provider() == "docker" && ready
-    });
+    let terminal =
+        played.part(|problem| problem.terminal && problem.status == Deployment::Complete);
     let asked = played.part(asked);
     view! {
         <Show when=move || network.get()>

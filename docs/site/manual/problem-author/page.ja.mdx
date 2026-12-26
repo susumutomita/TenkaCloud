@@ -81,9 +81,9 @@ TenkaCloudはアプリ自身のファイルを読み取り、アプリのファ�
 - CDKのプロジェクトと、起動のたびにそこから作られたすべてのスタック。スタック数に上限はない。
 - 起動したアプリの模擬AWSアカウント、スタックの出力とイベント。
 
-アプリは、環境変数`TENKA_SIMULATOR`のSimulatorを`--aws-sdk-dir`付きで起動します。自動で
-取得したSimulatorがこのオプションに対応していないときは、対応する版を
-`--simulator-binary`で渡してください。
+アプリは、環境変数`TENKA_SIMULATOR`のコマンドを`--aws-sdk-dir`付きで起動します。これは
+TenkaCloudの実行ファイルに含まれるSimulatorです。別のSimulatorを使うときは、
+`--simulator-binary`で指定してください。
 
 最初の起動で、データディレクトリ（既定は`.tenkacloud/host`）の`applications/<name>`に
 問題の下書きを作ります。作成者が書くのは、問題文、配点、答えの判定方法です。問題文と

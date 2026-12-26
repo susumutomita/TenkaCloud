@@ -44,6 +44,7 @@ impl Installation {
             platform: self.platform.clone(),
             transport: Rc::clone(&self.simulator) as Rc<dyn Transport>,
             relays_pages: true,
+            guests: self.simulator.guests(),
         };
         CloudHosting::connect(&settings(), &parts).await
     }
@@ -170,10 +171,8 @@ fn an_installation_replaces_only_its_own_earlier_bootstrap() {
     run(async {
         let installation = Installation::plain();
         installation.connect().await?;
-        // The same state served by a Simulator that now runs Battle guests.
-        let battle = Simulator::with_battle(installation.platform.clone());
-        let configured = battle.battle.borrow().clone();
-        *installation.simulator.battle.borrow_mut() = configured;
+        // The same state served by a Simulator that now runs machines.
+        installation.simulator.battle.set(true);
         installation.connect().await?;
         assert_eq!(
             installation.bootstraps(),
@@ -181,7 +180,7 @@ fn an_installation_replaces_only_its_own_earlier_bootstrap() {
         );
         let roles = installation.simulator.roles.borrow().len();
         assert_eq!(roles, 2);
-        *installation.simulator.battle.borrow_mut() = None;
+        installation.simulator.battle.set(false);
         installation.connect().await?;
         let replaced = ["DELETE_COMPLETE", "DELETE_COMPLETE", "CREATE_COMPLETE"];
         assert_eq!(installation.bootstraps(), replaced);

@@ -104,6 +104,7 @@ impl Kind for Apis {
         &self,
         call: &Call<'_>,
         resource: &Resource,
+        _: &[Resource],
         documents: &mut Documents<'_>,
     ) -> Answer<()> {
         let Some(root) = resource.attributes.get("RootResourceId") else {
@@ -229,6 +230,7 @@ impl Kind for ApiMethods {
         &self,
         call: &Call<'_>,
         resource: &Resource,
+        _: &[Resource],
         documents: &mut Documents<'_>,
     ) -> Answer<()> {
         let function = integrated(call.region, &resource.properties)?.to_owned();
@@ -284,6 +286,7 @@ impl Kind for Deployments {
         &self,
         call: &Call<'_>,
         resource: &Resource,
+        _: &[Resource],
         documents: &mut Documents<'_>,
     ) -> Answer<()> {
         change(call, resource, documents, |api| {
@@ -338,6 +341,7 @@ impl Kind for Stages {
         &self,
         call: &Call<'_>,
         resource: &Resource,
+        _: &[Resource],
         documents: &mut Documents<'_>,
     ) -> Answer<()> {
         change(call, resource, documents, |api| {

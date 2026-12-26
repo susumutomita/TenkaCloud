@@ -177,7 +177,7 @@ tenkacloud: ## Build the single-executable host with its interfaces and catalog 
 	$(if $(STATIC_TARGET),install -D rust/target/$(STATIC_TARGET)/release/tenkacloud rust/target/release/tenkacloud)
 tenkacloud-package: ## Pack that executable with its licenses and a checksum (OUTPUT=.cache/release) | 単一実行ファイルをライセンス表記とchecksum付きで梱包
 	bun run release:executable rust/target/release/tenkacloud $(or $(OUTPUT),.cache/release)
-tenkacloud-acceptance: ## Hold a test competition on that executable (ARGS="--managed-simulator --docker" for more) | 単一実行ファイルで試験大会を開く
+tenkacloud-acceptance: ## Hold a test competition on that executable (ARGS="--simulator --docker" for more) | 単一実行ファイルで試験大会を開く
 	cd rust && cargo run --locked --package tenkacloud --example acceptance -- target/release/tenkacloud $(ARGS)
 WORKERS_RUNTIME := $(CURDIR)/.cache/workers-runtime
 tenkacloud-workers-acceptance: ## Hold it on the Workers that the executable writes (Linux x64, uses Docker) | 単一実行ファイルが書き出すWorkersで試験大会を開く

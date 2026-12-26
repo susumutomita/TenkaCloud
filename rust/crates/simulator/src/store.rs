@@ -84,6 +84,15 @@ impl Documents<'_> {
     pub fn remove(&mut self, key: &str) {
         self.changed.insert(key.to_owned(), None);
     }
+    pub fn remove_all(&mut self, prefix: &str) {
+        let keys: Vec<String> = self.keys(prefix).into_iter().map(str::to_owned).collect();
+        self.changed.extend(keys.into_iter().map(|key| (key, None)));
+    }
+
+    /// Whether anything was changed whose key begins with `prefix`.
+    pub fn changed(&self, prefix: &str) -> bool {
+        self.changed.keys().any(|key| key.starts_with(prefix))
+    }
 
     fn keys(&self, prefix: &str) -> Vec<&str> {
         let range = |key: &&String| key.starts_with(prefix);

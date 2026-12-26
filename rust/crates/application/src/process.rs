@@ -66,10 +66,10 @@ fn application_environment(base: impl Iterator<Item = (OsString, OsString)>) -> 
     environment
 }
 
-fn quoted(value: &Path) -> Vec<u8> {
+fn quoted(value: &OsStr) -> Vec<u8> {
     use std::os::unix::ffi::OsStrExt;
     let mut result = vec![b'\''];
-    for byte in value.as_os_str().as_bytes() {
+    for byte in value.as_bytes() {
         match byte {
             b'\'' => result.extend(b"'\\''"),
             byte => result.push(*byte),
@@ -84,7 +84,7 @@ pub struct Launch<'a> {
     /// The application's own directory, which this host never writes to.
     pub directory: &'a Path,
     pub environment: &'a IndexMap<String, String>,
-    pub simulator: Option<&'a Path>,
+    pub simulator: Option<&'a [OsString]>,
 }
 
 /// How the start command ended, for a sentence such as "ended with exit code 2".
@@ -157,7 +157,7 @@ impl ApplicationProcess {
     /// The simulator under the name an application looks for. It starts the host's own simulator
     /// and notes the directory in which the application asks for the AWS SDK settings, because
     /// that directory leads to the application's stacks.
-    fn write_simulator(&self, binary: &Path) -> Result<PathBuf> {
+    fn write_simulator(&self, command: &[OsString]) -> Result<PathBuf> {
         const NAME: &str = "bin/tenkacloud-simulator";
         let bin = self.directory.join("bin");
         create_private(&bin)?;
@@ -166,7 +166,7 @@ note() {
   case $1 in /*) ;; *) set -- "$PWD/$1" ;; esac
   printf '%s\n' "$1" > "#
             .to_vec();
-        script.extend(quoted(&self.directory.join("sdk")));
+        script.extend(quoted(self.directory.join("sdk").as_os_str()));
         script.extend(
             br#"
 }
@@ -178,16 +178,19 @@ for argument in "$@"; do
 done
 exec "#,
         );
-        script.extend(quoted(binary));
-        script.extend(b" \"$@\"\n");
+        for word in command {
+            script.extend(quoted(word));
+            script.push(b' ');
+        }
+        script.extend(b"\"$@\"\n");
         self.write(NAME, 0o700, &script)?;
         Ok(self.directory.join(NAME))
     }
 
     fn environment(&self, launch: &Launch<'_>) -> Result<Environment> {
         let mut environment = application_environment(std::env::vars_os());
-        if let Some(binary) = launch.simulator {
-            let simulator = self.write_simulator(binary)?;
+        if let Some(command) = launch.simulator {
+            let simulator = self.write_simulator(command)?;
             let own = self.directory.join("bin");
             let path = environment
                 .get(OsStr::new("PATH"))
@@ -514,6 +517,6 @@ mod tests {
 
     #[test]
     fn a_path_is_one_word_of_a_shell_script() {
-        assert_eq!(quoted(Path::new("/a b/it's")), b"'/a b/it'\\''s'");
+        assert_eq!(quoted(OsStr::new("/a b/it's")), b"'/a b/it'\\''s'");
     }
 }

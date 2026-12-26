@@ -37,11 +37,11 @@ const VALUES: [&str; 27] = [
     "simulator-token-file",
     "simulator-token",
     "simulator-binary",
-    "battle-bundle",
+    "machine-disk",
     "simulator-region",
     "catalog",
 ];
-const FLAGS: [&str; 11] = [
+const FLAGS: [&str; 9] = [
     "unsafe-lan",
     "unsafe-docker-lan",
     "competition-network",
@@ -50,8 +50,6 @@ const FLAGS: [&str; 11] = [
     "behind-proxy",
     "unsafe-http",
     "no-simulator",
-    "built-in-simulator",
-    "update-simulator",
     "simulator-bootstrap",
     "help",
 ];
@@ -150,13 +148,9 @@ pub struct ConsoleAppliance {
 #[derive(Clone)]
 pub enum SimulatorChoice {
     Off,
-    /// The one that is part of this executable.
-    BuiltIn,
-    /// This host starts and stops one on the same machine.
-    Managed {
-        binary: Option<PathBuf>,
-        update: bool,
-        battle_bundle: Option<PathBuf>,
+    /// The one that is part of this executable. Its virtual machines need a disk to begin with.
+    BuiltIn {
+        disk: Option<PathBuf>,
     },
     /// One the organizer runs on this machine.
     Connection(SimulatorSettings),
@@ -185,6 +179,7 @@ pub struct Options {
     pub simulator: SimulatorChoice,
     /// Applications of this machine, or problem directories that name one.
     pub applications: Vec<PathBuf>,
+    pub application_simulator: Option<PathBuf>,
 }
 
 /// Where the state of the selected host lives.
@@ -197,7 +192,7 @@ pub(crate) fn data_directory(arguments: &Arguments, home: &Path) -> Result<PathB
 
 pub type Environment<'a> = &'a dyn Fn(&str) -> Option<String>;
 
-fn absolute(path: &str) -> Result<PathBuf> {
+pub fn absolute(path: &str) -> Result<PathBuf> {
     std::path::absolute(path).map_err(|error| Fault::internal(format!("{path}: {error}")))
 }
 
@@ -533,11 +528,10 @@ fn simulator_connections(arguments: &Arguments) -> Result<Option<PathBuf>> {
     let Some(path) = arguments.value("simulator-connections") else {
         return Ok(None);
     };
-    let values =
-        ["endpoint", "token-file", "token", "binary", "region"].map(|n| format!("simulator-{n}"));
+    let values = ["endpoint", "token-file", "token", "region"].map(|n| format!("simulator-{n}"));
     let exclusive = !values.iter().any(|name| arguments.value(name).is_some())
-        && arguments.value("battle-bundle").is_none()
-        && !["simulator-bootstrap", "no-simulator", "update-simulator"]
+        && arguments.value("machine-disk").is_none()
+        && !["simulator-bootstrap", "no-simulator"]
             .iter()
             .any(|flag| arguments.flag(flag));
     if path.trim().is_empty() || !exclusive {
@@ -559,48 +553,19 @@ fn simulator_choice(arguments: &Arguments, loopback: bool) -> Result<SimulatorCh
         );
     }
     let off = arguments.flag("no-simulator");
-    let managed = explicit.is_none() && !off && loopback;
-    let bundle = arguments.value("battle-bundle");
-    if bundle.is_some_and(|bundle| bundle.trim().is_empty() || !managed) {
+    if off && explicit.is_some() {
+        fail!("--no-simulator cannot be combined with simulator connection options.");
+    }
+    let disk = arguments.value("machine-disk");
+    let built_in = explicit.is_none() && !off && loopback;
+    if disk.is_some_and(|disk| disk.trim().is_empty() || !built_in) {
         fail!(
-            "--battle-bundle names a bundle directory for automatic same-machine Simulator startup only."
+            "--machine-disk names a file for the Simulator of this executable, which serves participants on this machine only."
         );
     }
-    let binary = arguments.value("simulator-binary");
-    let update = arguments.flag("update-simulator");
-    if update && (!managed || binary.is_some()) {
-        fail!(
-            "--update-simulator is only for automatic same-machine Simulator startup, without --no-simulator or an explicit connection/binary."
-        );
-    }
-    if off && (explicit.is_some() || binary.is_some()) {
-        fail!("--no-simulator cannot be combined with simulator connection or binary options.");
-    }
-    if binary.is_some() && !managed {
-        fail!("--simulator-binary is only for automatic same-machine simulator startup.");
-    }
-    if binary.is_some_and(|binary| binary.trim().is_empty()) {
-        fail!("--simulator-binary must name an existing executable.");
-    }
-    if arguments.flag("built-in-simulator") {
-        if !managed || binary.is_some() || update || bundle.is_some() {
-            fail!(
-                "--built-in-simulator is for participants on this machine only, and excludes every other Simulator option."
-            );
-        }
-        return Ok(SimulatorChoice::BuiltIn);
-    }
-    if let Some(explicit) = explicit {
-        return Ok(explicit);
-    }
-    if !managed {
-        return Ok(SimulatorChoice::Off);
-    }
-    Ok(SimulatorChoice::Managed {
-        binary: binary.map(absolute).transpose()?,
-        update,
-        battle_bundle: bundle.map(absolute).transpose()?,
-    })
+    let disk = disk.map(absolute).transpose()?;
+    let own = built_in.then_some(SimulatorChoice::BuiltIn { disk });
+    Ok(explicit.or(own).unwrap_or(SimulatorChoice::Off))
 }
 
 /// An application runs with the organizer's own rights and listens on this machine's loopback.
@@ -612,6 +577,17 @@ fn applications(arguments: &Arguments, same_machine: bool) -> Result<Vec<PathBuf
         );
     }
     paths.iter().map(|path| absolute(path)).collect()
+}
+
+/// A Simulator that applications start instead of the one of this executable.
+fn application_simulator(arguments: &Arguments) -> Result<Option<PathBuf>> {
+    let binary = arguments.value("simulator-binary");
+    if binary.is_some_and(|binary| binary.trim().is_empty())
+        || (binary.is_some() && arguments.all("application").is_empty())
+    {
+        fail!("--simulator-binary names an executable for what --application names.");
+    }
+    binary.map(absolute).transpose()
 }
 
 impl Options {
@@ -733,6 +709,7 @@ impl Options {
             vpn_peer_path: vpn.map(absolute).transpose()?,
             simulator,
             applications,
+            application_simulator: application_simulator(arguments)?,
         })
     }
 }
@@ -841,11 +818,7 @@ mod tests {
         assert!(options.docker_network_pool.is_none() && !options.competition_network);
         assert!(matches!(
             options.simulator,
-            SimulatorChoice::Managed {
-                binary: None,
-                update: false,
-                battle_bundle: None
-            }
+            SimulatorChoice::BuiltIn { disk: None }
         ));
         assert!(parse("--help").help && parse("-h").help);
         assert_eq!(parse("--data=/x --data /y").data_directory, Path::new("/y"));
@@ -1073,21 +1046,20 @@ mod tests {
     }
 
     #[test]
-    fn a_simulator_is_managed_here_or_explicitly_connected() {
+    fn a_simulator_is_part_of_the_host_or_explicitly_connected() {
         assert!(matches!(
             parse("--no-simulator").simulator,
             SimulatorChoice::Off
         ));
         assert!(matches!(
-            parse("--built-in-simulator").simulator,
-            SimulatorChoice::BuiltIn
+            parse("--machine-disk /x/disk").simulator,
+            SimulatorChoice::BuiltIn { disk: Some(disk) } if disk == Path::new("/x/disk")
         ));
-        let managed = parse("--simulator-binary /x/native --battle-bundle /x/bundle").simulator;
-        assert!(matches!(
-            managed,
-            SimulatorChoice::Managed { binary: Some(binary), battle_bundle: Some(bundle), .. }
-                if binary == Path::new("/x/native") && bundle == Path::new("/x/bundle")
-        ));
+        let desk = parse("--simulator-binary /x/native --application /desk");
+        assert_eq!(
+            desk.application_simulator.as_deref(),
+            Some(Path::new("/x/native"))
+        );
         let connected = parse(&format!("{SIMULATOR} --simulator-bootstrap")).simulator;
         let SimulatorChoice::Connection(connected) = connected else {
             panic!("expected a connection");
@@ -1131,55 +1103,17 @@ mod tests {
             (format!("{SIMULATOR} {LAN}"), "same-machine loopback"),
             (format!("{SIMULATOR} {PUBLIC}"), "same-machine loopback"),
             (format!("{SIMULATOR} {APPLIANCE}"), "same-machine loopback"),
+            ("--simulator-binary /x/native".into(), "--application names"),
+            (format!("{SIMULATOR} --no-simulator"), "cannot be combined"),
             (
-                format!("{SIMULATOR} --simulator-binary /x/native"),
-                "only for automatic",
+                "--no-simulator --machine-disk /x/disk".into(),
+                "--machine-disk",
             ),
             (
-                "--no-simulator --simulator-binary /x/native".into(),
-                "cannot be combined",
+                format!("{SIMULATOR} --machine-disk /x/disk"),
+                "--machine-disk",
             ),
-            (
-                "--built-in-simulator --no-simulator".into(),
-                "--built-in-simulator",
-            ),
-            (
-                "--built-in-simulator --battle-bundle /x/bundle".into(),
-                "--built-in-simulator",
-            ),
-            (
-                format!("--built-in-simulator {SIMULATOR}"),
-                "--built-in-simulator",
-            ),
-            (
-                format!("--built-in-simulator {LAN}"),
-                "--built-in-simulator",
-            ),
-            (
-                "--no-simulator --battle-bundle /x/bundle".into(),
-                "--battle-bundle",
-            ),
-            (
-                format!("{SIMULATOR} --battle-bundle /x/bundle"),
-                "--battle-bundle",
-            ),
-            (
-                format!("{LAN} --battle-bundle /x/bundle"),
-                "--battle-bundle",
-            ),
-            (
-                "--update-simulator --no-simulator".into(),
-                "--update-simulator",
-            ),
-            (
-                "--update-simulator --simulator-binary /x/native".into(),
-                "--update-simulator",
-            ),
-            (format!("--update-simulator {LAN}"), "--update-simulator"),
-            (
-                format!("{PUBLIC} --simulator-binary /x/native"),
-                "only for automatic",
-            ),
+            (format!("{LAN} --machine-disk /x/disk"), "--machine-disk"),
             (
                 "--simulator-connections /x --no-simulator".into(),
                 "exclusive",

@@ -401,9 +401,9 @@ fn every_problem_that_can_be_scored_is_offered() {
         };
         assert!(needs("stackstack", "AWS") && !needs("hello-world-battle", "AWS"));
         assert!(needs("hello-multicloud", "other clouds"));
-        // Without a guest bundle, its Battle about a server stays out as well.
+        // Without virtual machines, its Battle about a server stays out as well.
         let features = Features {
-            battle: false,
+            guests: false,
             ..simulated.hosting.features().clone()
         };
         let offer_without = stack_offer(&[snapshot()], &features)?;
@@ -412,7 +412,7 @@ fn every_problem_that_can_be_scored_is_offered() {
             .iter()
             .find(|(id, _)| id == "hello-world-battle")
             .unwrap();
-        assert!(reason.contains("--battle-bundle"));
+        assert!(reason.contains("tenkacloud simulator prepare"));
         // A host without any Simulator names the same problems, and says what it lacks.
         let none = StackOffer::without_simulator(&[snapshot()])?;
         let reason = |id: &str| {

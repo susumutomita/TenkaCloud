@@ -5,7 +5,8 @@ use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::Request;
 use tenkacloud_https::sigv4::Signable;
 
-use crate::policy::{Decision, Policy};
+use crate::machines::Machines;
+use crate::policy::{Decision, Facts, Policy};
 use crate::refusal::{Answer, Refusal, refuse};
 use crate::store::Documents;
 use crate::sts::Sessions;
@@ -29,7 +30,7 @@ pub(crate) struct Caller {
 }
 
 impl Caller {
-    fn operator() -> Self {
+    pub fn operator() -> Self {
         Self {
             account: OPERATOR_ACCOUNT,
             arn: format!("arn:aws:iam::{OPERATOR_ACCOUNT}:root"),
@@ -39,14 +40,18 @@ impl Caller {
         }
     }
     pub fn may(&self, action: &str, resource: &str) -> bool {
-        let decide = |policy: &Policy| policy.decide(action, resource) == Decision::Allowed;
-        self.policy.as_ref().is_none_or(decide)
+        self.check(action, resource).is_ok()
     }
     pub fn check(&self, action: &str, resource: &str) -> Answer<()> {
+        self.check_with(action, resource, Facts::new())
+    }
+    /// `facts` are about the resource. What there is to know about the caller is added.
+    pub fn check_with(&self, action: &str, resource: &str, mut facts: Facts) -> Answer<()> {
         let Some(policy) = &self.policy else {
             return Ok(());
         };
-        let reason = match policy.decide(action, resource) {
+        facts.insert("aws:userid".to_owned(), self.user_id.clone());
+        let reason = match policy.decide(action, resource, &facts) {
             Decision::Allowed => return Ok(()),
             Decision::Implicit => {
                 format!("because no identity-based policy allows the {action} action")
@@ -68,6 +73,8 @@ pub(crate) struct Call<'a> {
     pub region: &'a str,
     pub now: i64,
     pub platform: &'a dyn Platform,
+    /// `None` where no machine can run.
+    pub machines: Option<&'a dyn Machines>,
 }
 
 pub(crate) fn uuid(platform: &dyn Platform) -> String {

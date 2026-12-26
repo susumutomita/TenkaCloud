@@ -750,6 +750,7 @@ impl Kind for Functions {
         &self,
         call: &Call<'_>,
         resource: &Resource,
+        _: &[Resource],
         documents: &mut Documents<'_>,
     ) -> Answer<()> {
         let (mut function, code) =
@@ -812,6 +813,7 @@ impl Kind for Permissions {
         &self,
         call: &Call<'_>,
         resource: &Resource,
+        _: &[Resource],
         documents: &mut Documents<'_>,
     ) -> Answer<()> {
         let text = |name: &str| {

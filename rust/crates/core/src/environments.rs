@@ -30,6 +30,8 @@ use crate::{bail, fail};
 
 const SLOT_QUEUE: &str = "runtime-slots";
 const LOOPBACK: &str = "127.0.0.1";
+/// That are made at the same time.
+const MAX_STACKS: usize = 32;
 
 /// What goes on, or exists, whether or not this host does.
 #[derive(Debug, Default, Clone)]
@@ -771,11 +773,7 @@ impl HostingDomain {
             &event.event_id.clone(),
             EventWork::Prepare,
             move |host| async move {
-                for job in &targets {
-                    if !on_demand_container(&event, &job.definition)? {
-                        host.start_job(&job.job_id).await?;
-                    }
-                }
+                host.start_jobs(&event, &targets).await?;
                 let mut latest = host.store.event(&event.event_id)?;
                 let mut ready = true;
                 for job in host.store.event_jobs(&event.event_id)? {
@@ -886,6 +884,30 @@ impl HostingDomain {
     /// belongs to that build; an environment still waiting for one retains its previous runtime.
     fn building(&self, job: &Job) -> bool {
         self.shared() && job.status == JobStatus::InProgress && job.deployed_at.is_none()
+    }
+
+    /// Stacks are made at the same time. Containers take this computer one after the other.
+    async fn start_jobs(&self, event: &HostedEvent, jobs: &[Job]) -> Result<()> {
+        let (mut stacks, mut others) = (Vec::new(), Vec::new());
+        for job in jobs {
+            if definition_kind(&job.definition)? == DefinitionKind::Cloudformation {
+                stacks.push(&*job.job_id);
+            } else if !on_demand_container(event, &job.definition)? {
+                others.push(&*job.job_id);
+            }
+        }
+        let stacks = futures_util::stream::iter(stacks)
+            .map(|id| self.start_job(id))
+            .buffer_unordered(MAX_STACKS)
+            .collect::<Vec<_>>();
+        let others = async {
+            for id in others {
+                self.start_job(id).await?;
+            }
+            Ok(())
+        };
+        let (stacks, others) = futures_util::future::join(stacks, others).await;
+        stacks.into_iter().chain([others]).collect()
     }
 
     /// Rebuilds one environment; its failure is recorded on the job, never returned.

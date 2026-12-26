@@ -6,7 +6,6 @@
 //! service, for a shared service whose operator chose a role instead of a lasting key.
 
 mod aws;
-mod battle;
 mod bootstrap;
 mod clouds;
 mod connection;
@@ -15,6 +14,7 @@ mod definition;
 mod disruption;
 mod engine;
 mod exercise;
+mod guests;
 mod logs;
 mod page;
 mod participant;
@@ -27,6 +27,7 @@ pub use clouds::{CloudsEngine, CloudsParts, Operator};
 pub use connection::{CloudHosting, ConnectParts};
 pub use definition::Features;
 pub use engine::{CloudFormationEngine, RANDOM_PASSWORD, TeamOf, password};
+pub use guests::Guests;
 pub use page::Stage;
 pub use reader::{ReadStack, StackReader, stack_timeline};
 pub use settings::{AmazonSettings, OPERATOR_TEMPLATE, SimulatorSettings, SimulatorToken};

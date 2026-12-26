@@ -1,5 +1,7 @@
 //! Identity policies: what a role may do.
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 
 use crate::refusal::{Answer, refuse};
@@ -12,8 +14,84 @@ struct Statement {
     allow: bool,
     actions: Vec<String>,
     resources: Vec<String>,
-    /// Nothing here knows whether its condition holds, so it never allows anything.
-    conditional: bool,
+    conditions: Vec<Condition>,
+}
+
+/// What a request says about itself, by the name of the condition key.
+pub(crate) type Facts = BTreeMap<String, String>;
+
+#[derive(Debug)]
+enum Condition {
+    /// Any of the texts, which are patterns for `StringLike`.
+    Text {
+        key: String,
+        like: bool,
+        texts: Vec<String>,
+    },
+    /// Nothing here evaluates it, so it never allows anything.
+    Unknown,
+}
+
+impl Condition {
+    /// Whether it holds, as far as the facts tell.
+    fn holds(&self, facts: &Facts) -> Option<bool> {
+        let Self::Text { key, like, texts } = self else {
+            return None;
+        };
+        let mut known = facts.iter();
+        let (_, fact) = known.find(|(name, _)| name.eq_ignore_ascii_case(key))?;
+        let texts: Option<Vec<String>> = texts.iter().map(|text| resolved(text, facts)).collect();
+        let fits = |text: &String| {
+            if *like {
+                covers(text, fact)
+            } else {
+                text == fact
+            }
+        };
+        Some(texts?.iter().any(fits))
+    }
+}
+
+fn conditions(declared: Option<&Value>) -> Vec<Condition> {
+    let Some(operators) = declared else {
+        return Vec::new();
+    };
+    let mut conditions = Vec::new();
+    for (operator, keys) in operators.as_object().into_iter().flatten() {
+        let like = match operator.as_str() {
+            "StringEquals" => Some(false),
+            "StringLike" => Some(true),
+            _ => None,
+        };
+        for (key, value) in keys.as_object().into_iter().flatten() {
+            conditions.push(match (like, texts(Some(value))) {
+                (Some(like), Some(texts)) => Condition::Text {
+                    key: key.clone(),
+                    like,
+                    texts,
+                },
+                _ => Condition::Unknown,
+            });
+        }
+    }
+    if conditions.is_empty() {
+        conditions.push(Condition::Unknown);
+    }
+    conditions
+}
+
+/// A text with its variables, such as `${aws:userid}`; `None` when one of them is not known.
+fn resolved(text: &str, facts: &Facts) -> Option<String> {
+    let mut resolved = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once("${") {
+        let (name, after) = after.split_once('}')?;
+        resolved.push_str(before);
+        resolved.push_str(facts.get(name)?);
+        rest = after;
+    }
+    resolved.push_str(rest);
+    Some(resolved)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,26 +207,31 @@ impl Policy {
             self.0.push(Statement {
                 allow: effect(statement)?,
                 actions: actions.iter().map(|one| one.to_ascii_lowercase()).collect(),
-                // A variable is a condition: nothing here knows its value.
-                conditional: statement.get("Condition").is_some()
-                    || resources.iter().any(|resource| resource.contains("${")),
+                conditions: conditions(statement.get("Condition")),
                 resources,
             });
         }
         Ok(())
     }
 
-    pub fn decide(&self, action: &str, resource: &str) -> Decision {
+    pub fn decide(&self, action: &str, resource: &str, facts: &Facts) -> Decision {
         let action = action.to_ascii_lowercase();
         let mut decision = Decision::Implicit;
         for statement in &self.0 {
-            let applies = statement.actions.iter().any(|one| covers(one, &action))
-                && (statement.conditional && !statement.allow
-                    || statement.resources.iter().any(|one| covers(one, resource)));
-            match statement.allow {
-                false if applies => return Decision::Explicit,
-                true if applies && !statement.conditional => decision = Decision::Allowed,
-                _ => {}
+            if !statement.actions.iter().any(|one| covers(one, &action)) {
+                continue;
+            }
+            // A denial also counts when nobody knows whether it applies.
+            let doubt = !statement.allow;
+            let named = |pattern: &String| {
+                resolved(pattern, facts).map_or(doubt, |pattern| covers(&pattern, resource))
+            };
+            let holds = |condition: &Condition| condition.holds(facts).unwrap_or(doubt);
+            if statement.resources.iter().any(named) && statement.conditions.iter().all(holds) {
+                match statement.allow {
+                    false => return Decision::Explicit,
+                    true => decision = Decision::Allowed,
+                }
             }
         }
         decision
@@ -191,7 +274,7 @@ mod tests {
             { "Effect": "Allow", "Action": ["ssm:Get*"], "Resource": own },
             { "Effect": "Deny", "Action": "SSM:GetParameter", "Resource": "*/secret" },
             { "Effect": "Allow", "Action": "s3:*", "Resource": "*", "Condition": { "Bool": {} } },
-            { "Effect": "Deny", "Action": "ec2:*", "Resource": "x", "Condition": { "Bool": {} } },
+            { "Effect": "Deny", "Action": "ec2:*", "Resource": "*", "Condition": { "Bool": {} } },
         ]))
         .unwrap();
         let parameter = |name: &str| format!("arn:aws:ssm:us-east-1:000000000000:parameter/{name}");
@@ -220,11 +303,65 @@ mod tests {
             ("ec2:RunInstances", "y".into(), Decision::Explicit),
         ] {
             assert_eq!(
-                policy.decide(action, &resource),
+                policy.decide(action, &resource, &Facts::new()),
                 decision,
                 "{action} {resource}"
             );
         }
+    }
+
+    #[test]
+    fn conditions_and_variables_ask_what_is_known() {
+        let policy = policy(json!([
+            {
+                "Effect": "Allow",
+                "Action": "ssm:SendCommand",
+                "Resource": "*",
+                "Condition": {
+                    "StringEquals": { "ssm:resourceTag/Problem": ["a", "hello"] },
+                    "StringLike": { "ssm:resourceTag/Prefix": "tc-hello-*" },
+                },
+            },
+            { "Effect": "Allow", "Action": "ssm:End*", "Resource": "session/${aws:userid}-*" },
+            {
+                "Effect": "Deny",
+                "Action": "ssm:End*",
+                "Resource": "*",
+                "Condition": { "StringEquals": { "aws:userid": "${aws:nobody}" } },
+            },
+        ]))
+        .unwrap();
+        let decide = |action: &str, resource: &str, facts: &[(&str, &str)]| {
+            let fact = |(name, value): &(&str, &str)| ((*name).to_owned(), (*value).to_owned());
+            policy.decide(action, resource, &facts.iter().map(fact).collect())
+        };
+        let problem = ("ssm:ResourceTag/Problem", "hello");
+        for (prefix, decision) in [
+            ("tc-hello-red", Decision::Allowed),
+            ("tc-other-red", Decision::Implicit),
+        ] {
+            let facts = [problem, ("ssm:resourceTag/Prefix", prefix)];
+            assert_eq!(decide("ssm:SendCommand", "i-1", &facts), decision);
+        }
+        assert_eq!(
+            decide("ssm:SendCommand", "i-1", &[problem]),
+            Decision::Implicit
+        );
+        // Whether it is denied depends on something that nobody knows.
+        let own = [("aws:userid", "red")];
+        assert_eq!(
+            decide("ssm:EndSession", "session/red-1", &own),
+            Decision::Explicit
+        );
+        let known = [own[0], ("aws:nobody", "nobody")];
+        assert_eq!(
+            decide("ssm:EndSession", "session/red-1", &known),
+            Decision::Allowed
+        );
+        assert_eq!(
+            decide("ssm:EndSession", "session/blue-1", &known),
+            Decision::Implicit
+        );
     }
 
     #[test]

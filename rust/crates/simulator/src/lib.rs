@@ -6,10 +6,13 @@
 
 mod access;
 mod cloudformation;
+mod commands;
 mod console;
+mod ec2;
 mod gateway;
 mod iam;
 mod lambda;
+mod machines;
 mod policy;
 mod refusal;
 mod resources;
@@ -27,15 +30,24 @@ use async_trait::async_trait;
 use futures_util::lock::Mutex;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tenkacloud_core::error::Result as Ran;
+use tenkacloud_core::engine::{TerminalHandlers, TerminalProcess};
+use tenkacloud_core::error::{Fault, Result as Kept};
+use tenkacloud_core::fail;
 use tenkacloud_core::js::same_digest;
 use tenkacloud_core::platform::Platform;
-use tenkacloud_https::message::{Request, Response};
+use tenkacloud_https::message::{Request, Response, host_header};
+use tenkacloud_https::sigv4::Credentials;
 use tenkacloud_python::{Outcome, Program};
+use url::Url;
 
-use crate::access::{Call, REGIONS, authenticate, uuid};
+use crate::access::{ACCOUNT, Call, Caller, REGIONS, authenticate, uuid};
+use crate::commands::Order;
 use crate::console::Console;
+use crate::ec2::Instance;
+pub use crate::machines::{Condition, Machine, Machines, Progress, Ran};
 use crate::refusal::{Answer, Refusal, refuse};
+use crate::ssm::Input;
+use crate::store::Documents;
 pub use crate::store::{Changed, Forgetful, Journal, Store};
 use crate::sts::Sessions;
 use crate::xml::Form;
@@ -53,12 +65,14 @@ pub type Ask<'a> = dyn FnMut(&str) -> String + 'a;
 #[async_trait(?Send)]
 pub trait Runner {
     /// Runs the program to its end.
-    async fn run(&self, program: Program, ask: &mut Ask<'_>) -> Ran<Outcome>;
+    async fn run(&self, program: Program, ask: &mut Ask<'_>) -> Kept<Outcome>;
 }
 
 /// What a request comes to.
 enum Next {
     Done(Response),
+    /// A machine has something to do.
+    Orders(Order, Response),
     Calls(Box<Invocation>),
 }
 
@@ -74,6 +88,7 @@ pub struct Simulator {
     platform: Rc<dyn Platform>,
     operator_token: String,
     runner: Rc<dyn Runner>,
+    machines: Option<Rc<dyn Machines>>,
     store: RefCell<Store>,
     sessions: RefCell<Sessions>,
     console: RefCell<Console>,
@@ -83,6 +98,14 @@ pub struct Simulator {
 
 fn json_response(status: u16, content_type: &str, body: &Value) -> Response {
     Response::new(status, body.to_string()).header("content-type", content_type)
+}
+
+/// The document that Session Manager opens a shell with.
+const SHELL: &str = "SSM-SessionManagerRunShell";
+
+/// For whoever asks without a protocol.
+fn fault(refusal: Refusal) -> Fault {
+    Fault::internal(refusal.cause.unwrap_or(refusal.message))
 }
 
 const JSON_PROTOCOL: &str = "application/x-amz-json-1.1";
@@ -117,10 +140,99 @@ impl Simulator {
             platform,
             operator_token,
             runner,
+            machines: None,
             store: RefCell::new(store),
             sessions: RefCell::default(),
             console: RefCell::new(console),
             turns: RefCell::default(),
+        }
+    }
+
+    /// A Simulator whose stacks can have virtual machines. Those that it has go on.
+    pub fn with_machines(mut self, machines: Rc<dyn Machines>) -> Kept<Self> {
+        self.machines = Some(machines);
+        self.keep().map_err(fault)?;
+        Ok(self)
+    }
+
+    /// Tells the machines which of them there are.
+    fn keep(&self) -> Answer<()> {
+        let Some(machines) = &self.machines else {
+            return Ok(());
+        };
+        let instances = self
+            .store
+            .borrow_mut()
+            .transaction(|documents| documents.list::<Instance>(ec2::INSTANCES))?;
+        let instances = instances.iter().map(Instance::machine);
+        machines.keep(instances.collect::<Answer<_>>()?);
+        Ok(())
+    }
+
+    /// Sends a request from the Internet to a machine of a stack, by its public name, and returns
+    /// the status of the answer; `None` when there is none. A machine that still starts is an error.
+    pub async fn status(&self, region: &str, stack: &str, url: &Url) -> Kept<Option<u16>> {
+        let port = url.port_or_known_default().unwrap_or_default();
+        let anonymous = url.username().is_empty() && url.password().is_none();
+        let instance = self.store.borrow_mut().transaction(|documents| {
+            let resources = cloudformation::resources(documents, region, stack)?;
+            let instance = ec2::host(&resources, url.host_str().unwrap_or_default());
+            let open =
+                |id: &&str| url.scheme() == "http" && anonymous && ec2::open(&resources, id, port);
+            Ok(instance.filter(open).map(str::to_owned))
+        });
+        let (Some(machines), Some(id)) = (&self.machines, instance.map_err(fault)?) else {
+            return Ok(None);
+        };
+        if machines.condition(&id) == Condition::Starts {
+            fail!("The machine {id} still starts.");
+        }
+        let request = format!(
+            "GET {}{} HTTP/1.1\r\nHost: {}\r\nUser-Agent: TenkaCloud\r\nAccept: */*\r\nConnection: close\r\n\r\n",
+            url.path(),
+            url.query()
+                .map(|query| format!("?{query}"))
+                .unwrap_or_default(),
+            host_header(url),
+        );
+        let answer = machines
+            .exchange(&id, port, request.as_bytes(), b"\n")
+            .await;
+        // A machine that does not answer is as its participants left it.
+        Ok(answer.ok().as_deref().and_then(status))
+    }
+
+    /// A shell in a machine, for whoever has these credentials of a role, as Session Manager
+    /// opens one.
+    pub async fn terminal(
+        &self,
+        credentials: &Credentials,
+        region: &str,
+        instance: &str,
+        handlers: Rc<dyn TerminalHandlers>,
+    ) -> Kept<Rc<dyn TerminalProcess>> {
+        let now = self.platform.now();
+        let machine = self.store.borrow_mut().transaction(|documents| {
+            let sessions = self.sessions.borrow();
+            let caller = sessions.holder(credentials, documents, now)?;
+            let machine = Instance::find(documents, instance)?;
+            let Some(machine) = machine.filter(|one| one.region == region) else {
+                refuse!(400, "TargetNotConnected", "{instance} is not connected.");
+            };
+            let documents = format!("arn:aws:ssm:{region}:{ACCOUNT}:document/{SHELL}");
+            caller.check_with("ssm:StartSession", &machine.arn(), machine.facts())?;
+            caller.check("ssm:StartSession", &documents)?;
+            let own = uuid(&*self.platform);
+            let session = format!(
+                "arn:aws:ssm:{region}:{ACCOUNT}:session/{}-{own}",
+                caller.user_id
+            );
+            caller.check("ssmmessages:OpenDataChannel", &session)?;
+            Ok(machine.id)
+        });
+        match (&self.machines, machine.map_err(fault)?) {
+            (Some(machines), id) => machines.terminal(&id, handlers).await,
+            (None, id) => fail!("{id} is not connected."),
         }
     }
 
@@ -153,6 +265,18 @@ impl Simulator {
         };
         let answer = match next {
             Ok(Next::Done(response)) => Ok(response),
+            Ok(Next::Orders(order, response)) => {
+                if let Some(machines) = &self.machines {
+                    let Order {
+                        instance,
+                        command,
+                        script,
+                        seconds,
+                    } = order;
+                    machines.run(&instance, &command, script, seconds);
+                }
+                Ok(response)
+            }
             Ok(Next::Calls(invocation)) => self.invoke(*invocation).await,
             Err(refusal) => Err(refusal),
         };
@@ -242,10 +366,12 @@ impl Simulator {
                     region,
                     now: self.platform.now(),
                     platform: &*self.platform,
+                    machines: self.machines.as_deref(),
                 };
                 match asked.service.as_str() {
                     "ssm" => {
-                        ssm::answer(&call, &asked.operation, asked.input.as_bytes(), documents)
+                        let input = Input::parse(asked.input.as_bytes())?;
+                        ssm::answer(&call, &asked.operation, &input, documents)
                     }
                     service => refuse!(
                         501,
@@ -289,42 +415,103 @@ impl Simulator {
     fn serve(&self, request: &Request) -> Answer<Next> {
         let now = self.platform.now();
         let mut sessions = self.sessions.borrow_mut();
-        self.store.borrow_mut().transaction(|documents| {
+        let mut store = self.store.borrow_mut();
+        let operator = Caller::operator();
+        let own = Call {
+            caller: &operator,
+            region: "",
+            now,
+            platform: &*self.platform,
+            machines: self.machines.as_deref(),
+        };
+        let settled = store.transaction(|documents| {
+            cloudformation::settle(&own, documents)?;
+            Ok(documents.changed(ec2::INSTANCES))
+        })?;
+        let answer = store.transaction(|documents| {
             let (caller, region, service) =
                 authenticate(request, &self.operator_token, &sessions, documents, now)?;
             let call = Call {
                 caller: &caller,
                 region,
-                now,
-                platform: &*self.platform,
+                ..own
             };
-            let form = || Form::parse(&request.body);
-            let function = request.url.path().strip_prefix(lambda::PATH);
-            let response = match (service, function) {
-                ("lambda", Some(path)) => {
-                    return lambda::answer(&call, request, path, documents, &self.operator_token);
+            let next = self.served(&call, service, request, &mut sessions, documents)?;
+            Ok((next, documents.changed(ec2::INSTANCES)))
+        });
+        drop(store);
+        if settled || matches!(answer, Ok((_, true))) {
+            self.keep()?;
+        }
+        answer.map(|(next, _)| next)
+    }
+
+    fn served(
+        &self,
+        call: &Call<'_>,
+        service: &str,
+        request: &Request,
+        sessions: &mut Sessions,
+        documents: &mut Documents<'_>,
+    ) -> Answer<Next> {
+        let form = || Form::parse(&request.body);
+        let function = request.url.path().strip_prefix(lambda::PATH);
+        let response = match (service, function) {
+            ("lambda", Some(path)) => {
+                return lambda::answer(call, request, path, documents, &self.operator_token);
+            }
+            ("sts", None) => sts::answer(call, &form()?, sessions, documents)?,
+            ("cloudformation", None) => cloudformation::answer(call, &form()?, documents)?,
+            ("ssm", None) => {
+                let target = request.header_value("x-amz-target").unwrap_or_default();
+                let input = Input::parse(&request.body)?;
+                let answered = |result| json_response(200, JSON_PROTOCOL, &result);
+                match target.strip_prefix("AmazonSSM.") {
+                    Some("SendCommand") => {
+                        let (result, order) = commands::send(call, &input, documents)?;
+                        return Ok(Next::Orders(order, answered(result)));
+                    }
+                    Some(operation) => answered(ssm::answer(call, operation, &input, documents)?),
+                    None => refuse!(
+                        400,
+                        "UnknownOperationException",
+                        "The operation is missing."
+                    ),
                 }
-                ("sts", None) => sts::answer(&call, &form()?, &mut sessions, documents)?,
-                ("cloudformation", None) => cloudformation::answer(&call, &form()?, documents)?,
-                ("ssm", None) => {
-                    let target = request.header_value("x-amz-target").unwrap_or_default();
-                    let Some(operation) = target.strip_prefix("AmazonSSM.") else {
-                        refuse!(
-                            400,
-                            "UnknownOperationException",
-                            "The operation is missing."
-                        );
-                    };
-                    let result = ssm::answer(&call, operation, &request.body, documents)?;
-                    json_response(200, JSON_PROTOCOL, &result)
-                }
-                _ => refuse!(
-                    501,
-                    "NotImplemented",
-                    "This Simulator has no service {service} at this address."
-                ),
-            };
-            Ok(Next::Done(response))
-        })
+            }
+            _ => refuse!(
+                501,
+                "NotImplemented",
+                "This Simulator has no service {service} at this address."
+            ),
+        };
+        Ok(Next::Done(response))
+    }
+}
+
+/// The status of an answer that begins with these bytes.
+fn status(answer: &[u8]) -> Option<u16> {
+    let line = answer.split(|byte| *byte == b'\n').next()?;
+    let line = str::from_utf8(line).ok()?.strip_prefix("HTTP/1.")?;
+    let status = line.split(' ').nth(1)?.trim_end().parse().ok()?;
+    (100..600).contains(&status).then_some(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::status;
+
+    #[test]
+    fn an_answer_has_a_status_in_its_first_line() {
+        for (answer, expected) in [
+            ("HTTP/1.1 200 OK\r\nx: y", Some(200)),
+            ("HTTP/1.0 404\r\n", Some(404)),
+            ("HTTP/1.1 99999 x\r\n", None),
+            ("HTTP/2 200\r\n", None),
+            ("220 mail\r\n", None),
+            ("", None),
+        ] {
+            assert_eq!(status(answer.as_bytes()), expected, "{answer}");
+        }
     }
 }

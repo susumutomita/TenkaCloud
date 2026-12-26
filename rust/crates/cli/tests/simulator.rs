@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_host::platform::LocalPlatform;
-use tenkacloud_host::simulator::{Served, serve};
+use tenkacloud_host::simulator::{Served, Serving, serve};
 use tenkacloud_https::http::DirectTransport;
 use tenkacloud_https::message::{Request, Transport};
 use tenkacloud_https::sigv4::{Credentials, sign};
@@ -35,7 +35,11 @@ impl Machine {
         }
     }
     async fn serve(&self) -> Result<Served> {
-        serve(&self.data, 0, &self.platform).await
+        let serving = Serving {
+            directory: Some(&self.data),
+            ..Serving::default()
+        };
+        serve(&serving, &self.platform).await
     }
     fn mode(&self, name: &str) -> u32 {
         let stat = fs::metadata(self.data.join(name)).unwrap();
@@ -69,13 +73,13 @@ impl Machine {
 }
 
 fn address(served: &Served, path: &str) -> Url {
-    let origin = Url::parse(&served.settings().endpoint).unwrap();
+    let origin = Url::parse(&served.endpoint).unwrap();
     origin.join(path).unwrap()
 }
 
 async fn raw(served: &Served, method: &str, host: &str) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let address = served.settings().endpoint.trim_start_matches("http://");
+    let address = served.endpoint.trim_start_matches("http://");
     let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
     let host = if host.is_empty() { address } else { host };
     let request =
@@ -228,5 +232,54 @@ fn functions_run_beside_each_other_and_end_with_the_simulator() {
         let ((stopped, _), read) = tokio::join!(sleeps, meanwhile);
         assert_eq!((stopped, read), (500, (200, json!("one"))));
         assert!(began.elapsed().as_secs() < 8, "{:?}", began.elapsed());
+    });
+}
+
+#[test]
+fn an_sdk_finds_an_account_of_its_own_until_the_simulator_ends() {
+    run(async {
+        let machine = Machine::new();
+        let sdk = machine.data.with_file_name("sdk");
+        let serving = Serving {
+            sdk: Some(&sdk),
+            ..Serving::default()
+        };
+        let served = serve(&serving, &machine.platform).await.unwrap();
+        let stat = fs::metadata(&sdk).unwrap();
+        assert_eq!(stat.permissions().mode() & 0o777, 0o700);
+        let read = |name: &str| fs::read_to_string(sdk.join(name)).unwrap();
+        let endpoint = read("endpoint");
+        assert_eq!(endpoint.trim(), served.endpoint);
+        assert!(endpoint.starts_with("https://127.0.0.1:"), "{endpoint}");
+        assert!(read("config").contains(&format!("endpoint_url = {}\n", served.endpoint)));
+        let credentials = read("emulator_credentials");
+        let secret = credentials.trim().rsplit(" = ").next().unwrap();
+        let operator = Credentials {
+            access_key_id: "TCSIMOPERATOR".into(),
+            secret_access_key: secret.into(),
+            session_token: None,
+            expiration: None,
+        };
+        let request = || {
+            let body = "Action=GetCallerIdentity&Version=2011-06-15";
+            let request = Request::post(address(&served, "/"), body)
+                .header("content-type", "application/x-www-form-urlencoded");
+            sign(
+                request,
+                &operator,
+                "us-east-1",
+                "sts",
+                machine.platform.now(),
+            )
+            .unwrap()
+        };
+        let trusting = DirectTransport::trusting(read("ca.pem").as_bytes()).unwrap();
+        let answer = trusting.send(request()).await.unwrap();
+        assert_eq!(answer.status, 200);
+        // Nobody else vouches for its certificate, and the next one makes its own directory.
+        assert!(DirectTransport::new().send(request()).await.is_err());
+        assert!(serve(&serving, &machine.platform).await.is_err());
+        served.close().await;
+        assert!(!sdk.exists() && !machine.data.exists());
     });
 }
