@@ -463,8 +463,8 @@ export default function StatusPanel() {{
     #[test]
     fn the_server_side_of_a_battle_never_enters_a_browser() {
         for place in places() {
-            let secret = refusal(&format!("{place}/crypto-battle/game/src/secret.ts"));
-            assert!(secret.starts_with("Server-only game code"), "{secret}");
+            let refused = refusal(&format!("{place}/crypto-battle/game/src/secret.ts"));
+            assert!(refused.starts_with("Server-only game code"), "{refused}");
             for (id, _) in PANELS {
                 for file in [
                     "metadata.json",
