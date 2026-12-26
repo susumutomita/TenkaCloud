@@ -404,10 +404,14 @@ impl Setup {
             serde_json::from_value(self.deployment.clone()).map_err(invalid)?;
         deployment.operator_role.clone_from(&self.role);
         let platform = Rc::clone(&self.machine.platform);
-        let probe = PublicProbe::new(Rc::new(PublicTransport::default()), platform);
+        let probe = move || {
+            let transport = Rc::new(PublicTransport::default());
+            PublicProbe::new(transport, Rc::clone(&platform)).reaching_addresses()
+        };
+        let probes = Box::new(move || Rc::new(probe()) as _);
         let plugins = Rc::new(BundleLoader::new());
         let (machine, catalog) = (self.machine.clone(), self.catalog.clone());
-        Service::new(machine, plugins, Rc::new(probe), deployment, catalog)
+        Service::new(machine, plugins, probes, deployment, catalog)
     }
 }
 

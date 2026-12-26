@@ -46,7 +46,9 @@ fn startup_cleanup_failure(startup: &Fault, cleanup: &Fault) -> Fault {
 
 impl Engine {
     pub(super) async fn start(self: &Rc<Self>, job: &Job, retain: Retain<'_>) -> Result<()> {
-        let admission = self.admissions.close(&job.job_id);
+        // A failure keeps it until the containers are gone: whoever waits for it then finds an
+        // environment without any.
+        let mut admission = Some(self.admissions.close(&job.job_id));
         let mut job = job.clone();
         self.assert_not_pinned_isolated(&job)?;
         self.assert_isolation_enabled()?;
@@ -66,7 +68,7 @@ impl Engine {
         let (planned, guarded) = prepared.inspect_err(|_| self.release_networks(&job.job_id))?;
         let guarded = guarded.as_ref();
         let started = self
-            .run_start(&job, planned, guarded, admission, &mut *retain)
+            .run_start(&job, planned, guarded, &mut admission, &mut *retain)
             .await;
         match started {
             Ok(()) => Ok(()),
@@ -117,7 +119,7 @@ impl Engine {
         job: &Job,
         planned: Planned,
         guarded: Option<&NetworkPlan>,
-        admission: Latch,
+        admission: &mut Option<Latch>,
         retain: Retain<'_>,
     ) -> Result<(), (ComposeUnit, Fault)> {
         let unit = planned.started.unit.clone();
@@ -135,7 +137,7 @@ impl Engine {
             self.audit(guarded).await?;
             self.admit(job, planned, guarded).await?;
             // Publications wait for admissions, this one included.
-            drop(admission);
+            drop(admission.take());
             if guarded.is_some() && self.ledger().is_some() {
                 self.reconcile_publications(&job.event_id, None, None)
                     .await?;
@@ -421,18 +423,20 @@ impl Engine {
 
     pub(super) async fn resume(self: &Rc<Self>, job: &Job) -> Result<()> {
         let mut job = job.clone();
+        // A change that is being applied takes this environment for a stopped one.
+        while let Some(change) = self.policy_changes.get(&job.event_id) {
+            change.wait().await;
+            self.reload(&mut job)?;
+        }
+        let admission = self.admissions.close(&job.job_id);
         self.refuse_pinned_isolation(&mut job).await?;
         self.assert_isolation_enabled()?;
         self.await_halt(&mut job).await?;
         self.revoke(&job.job_id);
         self.assert_internet_declaration(&job)?;
         let Owned { unit, plan } = self.owned(&job, true).await?;
-        let guarded = {
-            // The environment may still be recorded as running, so publications wait for this.
-            let _admission = self.admissions.close(&job.job_id);
-            let guarded = self.admit_guard(&job, &unit).await;
-            self.halted(&job, &unit, guarded).await?
-        };
+        let guarded = self.admit_guard(&job, &unit).await;
+        let guarded = self.halted(&job, &unit, guarded).await?;
         let master = master_secret(&plan.directory, &*self.platform)?;
         let secrets = secret_env(&master, &job.problem_id, &unit.secret_env)?;
         let resumed = async {
@@ -440,15 +444,17 @@ impl Engine {
                 .run(&unit, ComposeAction::Restart, &secrets)
                 .await?;
             self.audit(guarded.as_ref()).await?;
-            self.admit(&job, plan, guarded.as_ref()).await?;
-            if guarded.is_some() && self.ledger().is_some() {
-                self.reconcile_publications(&job.event_id, None, None)
-                    .await?;
-            }
-            Ok(())
+            self.admit(&job, plan, guarded.as_ref()).await
         };
-        let resumed: Result<()> = resumed.await;
-        self.halted(&job, &unit, resumed).await
+        let resumed = resumed.await;
+        self.halted(&job, &unit, resumed).await?;
+        // Publications wait for admissions, this one included.
+        drop(admission);
+        if guarded.is_some() && self.ledger().is_some() {
+            let published = self.reconcile_publications(&job.event_id, None, None).await;
+            self.halted(&job, &unit, published).await?;
+        }
+        Ok(())
     }
 
     /// Nothing of the environment may stay reachable while it is being stopped.

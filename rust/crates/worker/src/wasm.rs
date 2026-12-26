@@ -435,8 +435,9 @@ impl WorkerService {
                 port,
                 loaded: RefCell::default(),
             });
-            let probe = Rc::new(PublicProbe::new(asked, clock));
-            Service::new(machine, plugins, probe, deployment, catalog)
+            let probe = move || PublicProbe::new(Rc::clone(&asked), Rc::clone(&clock));
+            let probes = Box::new(move || Rc::new(probe()) as _);
+            Service::new(machine, plugins, probes, deployment, catalog)
         };
         create()
             .map(|service| Self(Rc::new(service)))

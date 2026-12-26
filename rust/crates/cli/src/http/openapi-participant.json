@@ -491,7 +491,7 @@
             "description": "Request rejected; JSON error, kind and message."
           }
         },
-        "description": "Uptime Battles only, while scoring is active. In an event with divisions only the team's own server is accepted; anything else answers 422 not_own_server."
+        "description": "Uptime Battles only, while scoring is active. In an event with divisions only the team's own server is accepted; anything else answers 422 not_own_server. A shared service on Cloudflare Workers reaches an endpoint by its host name only; there an IP address answers 422 host_name_required."
       },
       "delete": {
         "operationId": "unregisterEndpoint",

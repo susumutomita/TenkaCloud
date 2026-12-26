@@ -245,10 +245,16 @@ impl Engine {
             self.halt(&unconfirmed, &unit, retry).await;
         }
         if waited {
-            let mut jobs = self.jobs()?.into_iter();
-            if let Some(retained) = jobs.find(|entry| entry.job_id == job.job_id) {
-                *job = retained;
-            }
+            self.reload(job)?;
+        }
+        Ok(())
+    }
+
+    /// Makes `job` what the ledger holds now.
+    pub(super) fn reload(&self, job: &mut Job) -> Result<()> {
+        let mut jobs = self.jobs()?.into_iter();
+        if let Some(retained) = jobs.find(|entry| entry.job_id == job.job_id) {
+            *job = retained;
         }
         Ok(())
     }

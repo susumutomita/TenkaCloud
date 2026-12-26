@@ -31,6 +31,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, sleep_until, timeout_at};
 
+use crate::output::warn;
+
 const HEADERS_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(15);
@@ -345,6 +347,7 @@ impl Server {
             let mut stop = watched.clone();
             let mut stopped = pin!(stop.wait_for(|closing| *closing));
             let mut connections = tokio::task::JoinSet::new();
+            let mut told = false;
             loop {
                 let accepted = tokio::select! {
                     _ = stopped.as_mut() => break,
@@ -361,7 +364,12 @@ impl Server {
                         connections.spawn_local(task);
                     }
                     // Out of descriptors: give running requests a moment to release some.
-                    Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+                    Err(error) => {
+                        if !std::mem::replace(&mut told, true) {
+                            warn(format_args!("New connections have to wait: {error}"));
+                        }
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
                 }
             }
             drop(listener);
