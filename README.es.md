@@ -5,25 +5,24 @@
 
 # TenkaCloud
 
-**Practica el incidente antes de que te despierte.**<br>
-Simulacros de nube y CTF de código abierto, en tu propia infraestructura. Apache 2.0.
+**Formación práctica en la nube para tu equipo.**<br>
+Se aprende haciendo, y los resultados se ven en puntos.
 
-<a href="https://tenkacloud.com/stop-the-leak/es/">
-  <img src="./docs/assets/stop-the-leak/stop-the-leak.es.gif" alt="Un sitio ficticio para miembros: abrir tu propio registro funciona; al cambiar solo el número aparece la dirección de otro miembro" width="360">
+<a href="https://tenkacloud.com/videos/lp/tenkacloud-60s.mp4">
+  <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="Presentación de TenkaCloud en 61 segundos: resolver y puntuar en el portal, organizar un evento desde una sola computadora y resolver el mismo problema en el Simulator local" width="800">
 </a>
-
-**[▶ Detén esta fuga en tu navegador](https://tenkacloud.com/stop-the-leak/es/)**<br>
-<sub>Sin registro, sin instalación y sin cuenta de AWS. El servidor es un programa dentro de la pestaña del navegador, y todos los nombres y direcciones son ficticios.</sub>
+<br>
+<sub>Presentación de 61 segundos (con música, sin narración; títulos en japonés). Todas las pantallas son capturas reales de una ejecución local.</sub>
 
 </div>
 
 > TenkaCloud es un proyecto independiente de código abierto. No está afiliado a Amazon Web Services, Inc. ni cuenta con su respaldo o patrocinio. AWS y las marcas relacionadas son marcas registradas de Amazon.com, Inc. o de sus filiales.
 
-Este es un resumen. La versión de referencia es el [README en inglés](./README.md). El ejercicio del navegador está en español; el resto del producto y de la documentación está en inglés y japonés.
+Este es un resumen. La versión de referencia es el [README en inglés](./README.md). Hay [un ejercicio para el navegador en español](https://tenkacloud.com/stop-the-leak/es/); el resto del producto y de la documentación está en inglés y japonés.
 
 ## Qué es
 
-Leer el informe de un incidente no es lo mismo que resolverlo. Con TenkaCloud, un equipo lo resuelve: eliges los problemas, cada equipo recibe un entorno de trabajo y las respuestas se convierten en puntos. Sirve para batallas por equipos al estilo GameDay, para retos de banderas al estilo CTF o para una hora de práctica tranquila.
+TenkaCloud es una plataforma de código abierto para organizar competencias prácticas de nube en tu propia infraestructura. Eliges los problemas, cada equipo recibe un entorno de trabajo y las respuestas se convierten en puntos. Sirve para batallas por equipos al estilo GameDay, para retos de banderas al estilo CTF o para una hora de práctica tranquila.
 
 - **Empieza en una sola computadora.** No necesitas cuenta de AWS.
 - **Usa AWS real cuando quieras.** Se aloja en la nube y cada equipo trabaja en su propia cuenta de AWS. El uso tiene costo.
