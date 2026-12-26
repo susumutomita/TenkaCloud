@@ -118,6 +118,103 @@ fn a_start_that_a_revocation_overtook_is_rolled_back() {
     });
 }
 
+/// Changes the access of every team while one of them, on its way up, waits for `gate`.
+async fn change_during(f: &Fixture, gate: &Semaphore, revoking: bool) -> Result<()> {
+    f.machine.until("ready").await;
+    let release = async {
+        settle().await;
+        gate.add_permits(9);
+    };
+    let change = async {
+        if revoking {
+            return revoke(f).await;
+        }
+        f.engine
+            .update_internet_access("event", "sample", &|| Ok(()), false)
+            .await
+    };
+    futures_util::future::join(change, release).await.0
+}
+
+#[test]
+fn a_change_during_one_failing_start_spares_the_other_teams() {
+    run(async {
+        for revoking in [true, false] {
+            let f = Fixture::new();
+            let other = f.running("alpha", EGRESS).await;
+            let job = f.pending("beta", EGRESS);
+            let gate = Rc::new(Semaphore::new(0));
+            let held = Rc::clone(&gate);
+            f.machine.on("ready", move |_| {
+                let held = Rc::clone(&held);
+                async move {
+                    held.acquire().await.unwrap().forget();
+                    // A revocation makes the start fail by itself.
+                    if !revoking {
+                        fail!("Synthetic failure.");
+                    }
+                    Ok(())
+                }
+            });
+            f.machine.on("compose-down", |_| async {
+                settle().await;
+                Ok(())
+            });
+            let change = change_during(&f, &gate, revoking);
+            let ((started, _), changed) = futures_util::future::join(f.start(&job), change).await;
+            assert!(started.is_err());
+            changed.unwrap();
+            assert!(f.admitted(&other) && f.machine.up.borrow().len() == 1);
+        }
+    });
+}
+
+#[test]
+fn a_change_during_one_resumption_spares_the_other_teams() {
+    run(async {
+        let f = Fixture::new();
+        let other = f.running("alpha", EGRESS).await;
+        let job = f.running("beta", EGRESS).await;
+        f.engine.pause(&job).await.unwrap();
+        let gate = f.machine.hold("ready");
+        let resumed = f.engine.resume(&job);
+        let change = change_during(&f, &gate, true);
+        let (resumed, changed) = futures_util::future::join(resumed, change).await;
+        // Its rules were those from before the change.
+        assert!(resumed.is_err());
+        changed.unwrap();
+        assert!(f.admitted(&other) && f.machine.up.borrow().len() == 1);
+        // It starts once the change is over, with what is allowed now.
+        f.machine.succeed("ready");
+        f.engine.resume(&f.ledger.job("beta")).await.unwrap();
+        assert!(f.admitted(&job) && routes(&f, "tch-beta") == 0);
+    });
+}
+
+#[test]
+fn a_resumption_waits_for_a_change_that_is_being_applied() {
+    run(async {
+        let f = Fixture::new();
+        let other = f.running("alpha", EGRESS).await;
+        let job = f.running("beta", EGRESS).await;
+        f.engine.pause(&job).await.unwrap();
+        let gate = f.machine.hold("publish");
+        let resumed = async {
+            f.machine.until("publish").await;
+            let release = async {
+                settle().await;
+                gate.add_permits(9);
+            };
+            let resumed = f.engine.resume(&job);
+            futures_util::future::join(resumed, release).await.0
+        };
+        let (changed, resumed) = futures_util::future::join(revoke(&f), resumed).await;
+        changed.unwrap();
+        resumed.unwrap();
+        assert!(f.admitted(&other) && f.admitted(&job));
+    });
+}
+
 #[test]
 fn a_stopped_environment_is_reset_without_being_started() {
     run(async {
