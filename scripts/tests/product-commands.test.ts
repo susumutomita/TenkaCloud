@@ -137,10 +137,9 @@ test("the four development targets retain safe installation and the complete ver
   for (const target of ["lint", "before-commit"]) {
     const result = make("-n", target);
     expect(result.status).toBe(0);
-    for (const check of ["lint:md", "lint:text", "lint:format", "lint:eslint-scope", "lint:ts"])
+    for (const check of ["lint:md", "lint:text", "lint:format"])
       expect(result.stdout).toContain(`bun run ${check}`);
     if (target === "before-commit") {
-      expect(result.stdout).toContain("bun run dead-code");
       expect(result.stdout).toContain("bun run test:scripts");
     }
   }

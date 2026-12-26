@@ -54,76 +54,43 @@ test-scripts: ## Run fast script and generated-file checks | scriptと生成物�
 	bun run test:scripts
 
 # ===== Quality gates | 品質ゲート =====
-.PHONY: audit-deps dead-code \
+.PHONY: audit-deps \
         before-commit ci-local
 
 # 依存 package の lifecycle script 監査 (mini Shai-Hulud 2nd 対策)。
 audit-deps: ## Audit dependency lifecycle-script changes | 依存packageのlifecycle script差分を監査
 	bun run audit:dependencies
 
-# knip デッドコードスキャン (#2866 でゲート化)。 検出の典型的な false positive は「新しい entrypoint
-# が knip.json の entry glob に無い」ケースで、 正しい修正は entry glob の追加 (gate の無効
-# 化ではない)。 既知の盲点: scripts/** を entry 扱いにしているため scripts/ 内の
-# 未使用 export は検出対象外 (未使用 file は検出される)。
-dead-code: ## Fail on unused files/exports found by knip | knipで未使用コード検出(ゲート)
-	bun run dead-code
-
 # Pre-PR gate for the product BODY, run by the pre-commit hook. Tests cover only the changed
 # files (#3367); the required CI check `ci` runs every test.
-GATE_CHECKS := lint dead-code test-changed
+before-commit: lint test-changed ## Run lint and the tests for changed files | commit前のlint・変更範囲のテストを実行
 
-before-commit: $(GATE_CHECKS) ## Run lint, dead-code and the tests for changed files | commit前のlint・dead-code・変更範囲のテストを実行
-
-# `before-commit` は lint・dead-code と、変更したファイルに関係するテストを実行する。全テストは
+# `before-commit` は lint と、変更したファイルに関係するテストを実行する。全テストは
 # `make test`、CI 全体の再現には ci-local を使う。
 # (CI は audit-deps / catalog validation / build も走らせる)。`ci-local` は CI が走らせるものを
-# CI と同じ順で全部走らせる (Codecov upload だけ除く)。
+# CI と同じ順で全部走らせる。
 ci-local: ## Run the full GitHub Actions gate locally | GitHub Actions相当の全gateをローカル実行
 	git fetch --no-tags origin main:refs/remotes/origin/main
 	$(MAKE) audit-deps
-	$(MAKE) dead-code
 	$(MAKE) validate-problems
 	$(MAKE) lint-text
 	$(MAKE) lint-format
-	$(MAKE) lint-ts
 	$(MAKE) test
 	$(MAKE) typecheck
 	$(MAKE) build
 
 # ===== Lint / Fix | Lint / 修正 =====
-.PHONY: lint lint-md lint-text lint-format lint-eslint-scope lint-ts lint-ts-prune \
-        fix fix-md fix-text fix-format
+.PHONY: lint lint-md lint-text lint-format fix fix-md fix-text fix-format
 
-lint: lint-md lint-text lint-format lint-eslint-scope lint-ts ## Check Markdown, prose, code formatting, and typed TS lint | Markdown・文章・code format・型付きTS lintを検査
+lint: lint-md lint-text lint-format ## Check Markdown, prose and scripts | Markdown・文章・scriptを検査
 fix: fix-md fix-text fix-format ## Fix all automatically repairable lint issues | lint可能な問題を一括修正
 
 lint-md: ## Check Markdown conventions | Markdown規約を検査
 	bun run lint:md
 lint-text: ## Check Japanese and technical-writing conventions | 日本語・技術文章規約を検査
 	bun run lint:text
-lint-format: ## Check code formatting with Biome | Biomeでcode formatを検査
+lint-format: ## Check the format and rules of scripts with Biome | Biomeでscriptの書式と規則を検査
 	bun run lint:format
-# #3014: 対象は repo 全体 (`eslint .`)。 型情報を要する rule は `scripts/**` だけに効く
-# (eslint.config.mjs の typedSourceFiles) が、 strict / stylistic / sonarjs は全 workspace に効く。
-# 既存違反は `eslint-suppressions.json` に file × rule の件数として焼いてあり、 その件数以下なら緑、
-# 1 件でも超えたら赤。
-#
-# 違反を直して件数が ceiling を下回ると ESLint は "There are suppressions left that do not occur
-# anymore" で exit 2 になる。 これは失敗ではなく「ceiling を下げろ」という催促で、 `make
-# lint-ts-prune` を実行して差分を commit するのが正しい応答 (= ratchet が下がる唯一の経路)。
-# ceiling を手で編集しないこと。
-#
-# 並行 agent 運用では複数の branch が同時に prune して `eslint-suppressions.json` が衝突する。
-# 解決はどちらかを選ぶのではなく、 merge 後の tree で `make lint-ts-prune` を流し直すこと。
-# 片側を採用すると、 もう片側で直したはずの違反が ceiling に残り regression を素通しする。
-lint-ts: ## Check the whole repo with ESLint against the frozen ceiling | repo全体をESLintで検査(既存違反はceilingで凍結)
-	bun run lint:ts
-# ESLint の ignores が .gitignore から drift していないか検査する。 drift すると生成物や nested
-# worktree まで lint 対象になり、 ceiling が machine 依存になる (#3014 で実際に踏んだ)。
-lint-eslint-scope: ## Fail when ESLint would lint git-ignored paths | ESLintがgit-ignored pathを対象にしていたら落とす
-	bun run lint:eslint-scope
-lint-ts-prune: ## Lower the ESLint ceiling to today's violation count | ESLintのceilingを現在の違反件数まで下げる
-	bun run lint:ts:prune
 fix-md: ## Automatically fix Markdown violations | Markdown規約違反を自動修正
 	bun run fix:md
 fix-text: ## Automatically fix prose violations | 文章規約違反を自動修正

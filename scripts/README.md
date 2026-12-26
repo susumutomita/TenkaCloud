@@ -2,7 +2,6 @@
 
 | Directory or command | Purpose |
 | --- | --- |
-| `lib/` | Helpers shared between scripts |
 | `cloudscape/` | Takes the styles and icons that the interfaces name from the npm package of Cloudscape |
 | `release/` | The downloads of Keep It Cold |
 | `quality/`, `security/`, `tests/` | Quality gates, dependency audit and checks of the commands |

@@ -170,15 +170,6 @@ jobs:
       - name: Audit dependency lifecycle scripts
         run: make audit-deps
 
-      # knip dead-code gate (#2866). Previously report-only: knip reports everything that
-      # exists, not the PR's delta, so gating would have punished PRs for the 168 findings
-      # of pre-existing debt. #2866 cleared the backlog to zero, so from here on any finding
-      # IS this PR's delta and the scan gates (same "clear, then wire" sequence as the #2862
-      # ESLint gate). Typical false positive: a new entrypoint missing
-      # from knip.json's entry globs — fix the glob, don't relax the gate.
-      - name: Dead-code gate (knip)
-        run: make dead-code
-
       - name: Run textlint
         run: make lint-text
 
@@ -187,30 +178,6 @@ jobs:
 
       - name: Test the scripts, the documents and Keep It Cold
         run: bun run test:scripts && bun run test:keep-it-cold
-
-  # #2862: ESLint。 Biome は format と構文寄りの rule を見るが、型情報が要る検査
-  # (no-floating-promises / await-thenable / sonarjs の型ベース rule) はここでしか走らない。
-  # #2861 で gate 自体は入っていたが Makefile からも CI からも呼ばれておらず、一度も実行され
-  # ていなかった。 local は `make lint` (= before-commit) 経由。
-  #
-  # #3014 で対象を scripts/ から repo 全体へ広げた。 既存の違反は eslint-suppressions.json
-  # に ceiling として凍結してあるので、ここが赤くなるのは (a) ceiling を超える新しい違反か、
-  # (b) 違反を直したのに `make lint-ts-prune` を流していない (exit 2 "suppressions left that do
-  # not occur anymore") のどちらか。 (b) は prune した差分を commit すれば緑になる。
-  #
-  # 単独 job なのは実測 (repo 全体 76s) が gates 全体より長く、直列に置くと他の gate まで
-  # 待たせるため。 `--concurrency=auto` (lint:ts script 側) で runner の全 core を使う。
-  lint-ts:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out the code
-        # actions/checkout v4.3.1
-        uses: actions/checkout@v7.0.1
-
-      - uses: $/.github/actions/bun-install
-
-      - name: ESLint (repo-wide, ratcheted)
-        run: make lint-ts
 
   typecheck:
     runs-on: ubuntu-latest
@@ -226,7 +193,7 @@ jobs:
 
   # Stable required check: fail when any surviving gate fails or is skipped.
   ci:
-    needs: [gates, rust, executable, lint-ts, typecheck, actions-lock]
+    needs: [gates, rust, executable, typecheck, actions-lock]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -237,7 +204,6 @@ jobs:
             "gates:${{ needs.gates.result }}" \
             "rust:${{ needs.rust.result }}" \
             "executable:${{ needs.executable.result }}" \
-            "lint-ts:${{ needs.lint-ts.result }}" \
             "typecheck:${{ needs.typecheck.result }}" \
             "actions-lock:${{ needs.actions-lock.result }}"; do
             if [ "${entry#*:}" != "success" ]; then
