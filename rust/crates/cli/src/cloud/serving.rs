@@ -555,12 +555,22 @@ mod tests {
     /// What a template sets, or says in its comments to set.
     #[test]
     fn every_template_sets_variables_that_the_service_reads() {
-        for (template, least) in [
-            (include_str!("templates/aws.yaml"), 7),
-            (include_str!("templates/google.tf"), 9),
-            (include_str!("templates/azure.bicep"), 9),
-            (include_str!("templates/tenkacloud.service"), 4),
-            (include_str!("templates/Dockerfile"), 2),
+        // Whoever deploys on a platform has the same choices as on Workers.
+        let choices = [
+            "REQUIRE_IDENTITY",
+            "OTHER_CLOUDS",
+            "PRACTICE_SEATS",
+            "PRACTICE_MINUTES",
+        ];
+        for (template, needed) in [
+            (include_str!("templates/aws.yaml"), &choices[..]),
+            (include_str!("templates/google.tf"), &choices),
+            (include_str!("templates/azure.bicep"), &choices),
+            (
+                include_str!("templates/tenkacloud.service"),
+                &["ADMIN_ORIGIN"],
+            ),
+            (include_str!("templates/Dockerfile"), &["BIND"]),
         ] {
             let word = |letter: char| letter.is_ascii_uppercase() || letter == '_';
             let words = template.split(|letter| !word(letter));
@@ -578,7 +588,7 @@ mod tests {
                 let known = VALUES.contains(&&*option) || FLAGS.contains(&&*option);
                 assert!(known || secret.contains(name), "TENKACLOUD_{name}");
             }
-            assert!(named.len() >= least, "{named:?}");
+            assert!(needed.iter().all(|name| named.contains(name)), "{named:?}");
         }
     }
 

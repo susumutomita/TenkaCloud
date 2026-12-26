@@ -68,10 +68,22 @@ variable "other_clouds" {
   default     = false
 }
 
+variable "require_identity" {
+  description = "Lets nobody in with a key: every organization signs in with an identity provider of its own."
+  type        = bool
+  default     = false
+}
+
 variable "practice_seats" {
   description = "How many people can play alone at a time without an invitation."
   type        = number
   default     = 0
+}
+
+variable "practice_minutes" {
+  description = "How long each of them can play."
+  type        = number
+  default     = 30
 }
 
 provider "google" {
@@ -97,7 +109,9 @@ locals {
     TENKACLOUD_ADMIN_ORIGIN       = local.origins.admin
     TENKACLOUD_PARTICIPANT_ORIGIN = local.origins.participant
     TENKACLOUD_OTHER_CLOUDS       = tostring(var.other_clouds)
+    TENKACLOUD_REQUIRE_IDENTITY   = tostring(var.require_identity)
     TENKACLOUD_PRACTICE_SEATS     = var.practice_seats == 0 ? "" : tostring(var.practice_seats)
+    TENKACLOUD_PRACTICE_MINUTES   = var.practice_seats == 0 ? "" : tostring(var.practice_minutes)
     TURSO_DATABASE_URL            = var.database_url
   })
   secrets = {

@@ -7,11 +7,11 @@ use tenkacloud_application::{ApplicationEngine, Hosting, Timing};
 use tenkacloud_battle::{BundleLoader, coordination_catalog};
 use tenkacloud_cloud::{
     CloudHosting, ConnectParts, Installer, Notice, Notify, PublicProbe, Session, SimulatorSettings,
-    SimulatorToken, Stop, TeamOf, external_id, load_connections, stack_offer,
+    SimulatorToken, StackOffer, Stop, TeamOf, external_id, load_connections, stack_offer,
 };
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::engine::RuntimeEngine;
-use tenkacloud_core::error::{Fault, Result};
+use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::model::{Job, Problem};
 use tenkacloud_core::platform::Platform;
@@ -33,6 +33,8 @@ use crate::output::{say, warn};
 use crate::platform::LocalPlatform;
 use crate::server::{self, HostParts, LocalHost, Runtimes, ServerSettings};
 use crate::simulator;
+
+const NO_PUBLIC_DOCKER: &str = "Docker Compose problems are not offered in public mode.";
 
 /// What the executable brings, and where this user's state lives.
 pub struct Installation {
@@ -237,15 +239,16 @@ impl Application<'_> {
         let teams = Rc::clone(store);
         let mut warnings: Vec<String> = Vec::new();
         warnings.extend(docker.unavailable.map(str::to_owned));
-        let cloud = simulators
-            .map(|simulators| {
-                let offer = stack_offer(editions, simulators.features())?;
-                warnings.extend(offer.notices());
-                let problems = offer.problems;
-                let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
-                Ok::<_, Fault>(simulators.engine(problems, team))
-            })
-            .transpose()?;
+        if self.options.public.is_some() {
+            warnings.push(NO_PUBLIC_DOCKER.into());
+        }
+        let offer = match simulators {
+            Some(simulators) => stack_offer(editions, simulators.features())?,
+            None => StackOffer::without_simulator(editions)?,
+        };
+        warnings.extend(offer.notices());
+        let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
+        let cloud = simulators.map(|simulators| simulators.engine(offer.problems, team));
         let submissions = match &self.options.submission_catalog {
             Some(path) => submission_catalog(
                 &std::fs::read_to_string(path).map_err(|error| io_fault(path, &error))?,
@@ -316,7 +319,7 @@ impl Application<'_> {
             );
             if options.public.is_some() {
                 say(format_args!(
-                    "{apis}\nOrganizer key: run tenkacloud reset in a private interactive terminal to obtain a key; existing organizer sessions are revoked.\nState: {state}\nDocker Compose problems are not offered in public mode.\n"
+                    "{apis}\nOrganizer key: run tenkacloud reset in a private interactive terminal to obtain a key; existing organizer sessions are revoked.\nState: {state}\n{NO_PUBLIC_DOCKER}\n"
                 ));
             } else {
                 say(format_args!(

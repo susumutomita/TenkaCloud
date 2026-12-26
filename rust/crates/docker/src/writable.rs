@@ -6,7 +6,7 @@ use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
-use tenkacloud_core::error::Result;
+use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_files::{io_fault, lstat, owned, private_directory};
 use tenkacloud_yaml::{Yaml, parse, stringify};
@@ -15,6 +15,8 @@ use crate::policy::static_text;
 
 /// Where the copies are, in the environment's private directory.
 pub(crate) const COPIES: &str = "writable";
+const OF_ANOTHER_USER: &str =
+    "The environment is gone, but another user owns files that its containers wrote.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Writable {
@@ -107,6 +109,39 @@ pub(crate) fn own_mounts(
     Ok((stringify(&document), found))
 }
 
+/// The images of the containers that write below `copies`, where `own_mounts` moved their mounts.
+/// Compose names what it builds after the project, and Compose 1 does so in another way.
+pub(crate) fn writers(text: &str, copies: &Path, project: &str) -> Result<Vec<String>> {
+    let document = parse(text)?.value()?;
+    let services = document
+        .as_map()
+        .and_then(|document| document.get("services"));
+    let Some(Yaml::Map(services)) = services else {
+        return Ok(Vec::new());
+    };
+    let copies = copies.to_string_lossy().replace('$', "$$");
+    let mounted = |volume: &Yaml| {
+        matches!(volume, Yaml::String(volume)
+            if volume.strip_prefix(&*copies).is_some_and(|rest| rest.starts_with('/')))
+    };
+    let mut images = Vec::new();
+    for (name, service) in services.entries() {
+        let Yaml::Map(service) = service else {
+            continue;
+        };
+        let writes = matches!(service.get("volumes"), Some(Yaml::Seq(volumes))
+            if volumes.items().iter().any(mounted));
+        if !writes {
+            continue;
+        }
+        match service.get("image") {
+            Some(Yaml::String(image)) => images.extend(static_text(&image)),
+            _ => images.extend([format!("{project}-{name}"), format!("{project}_{name}")]),
+        }
+    }
+    Ok(images)
+}
+
 /// The user of a container can be anyone, and nobody else reaches a private directory.
 fn open(path: &Path, mode: u32) -> Result<()> {
     let opened = fs::set_permissions(path, fs::Permissions::from_mode(mode));
@@ -166,11 +201,16 @@ pub(crate) fn remove_copies(directory: &Path) -> Result<()> {
     }
     match fs::remove_dir_all(&copies) {
         Err(error) if error.kind() == ErrorKind::PermissionDenied => fail!(
-            "The environment is gone, but another user owns files that its containers wrote. Delete {} as an administrator, and try again.",
+            "{OF_ANOTHER_USER} Delete {} as an administrator, and try again.",
             copies.display()
         ),
         removed => removed.map_err(|error| io_fault(&copies, &error)),
     }
+}
+
+/// Whether only a container can remove the copies, because one of them wrote as somebody else.
+pub(crate) fn needs_container(fault: &Fault) -> bool {
+    matches!(fault, Fault::Internal(message) if message.starts_with(OF_ANOTHER_USER))
 }
 
 #[cfg(test)]
@@ -209,6 +249,16 @@ volumes:
         }
         // Reading it again finds nothing more to move.
         assert_eq!(own(&text).unwrap(), (text.clone(), Vec::new()));
+        let copies = Path::new("/data/run$s/1/writable");
+        let built = ["tch-1-app", "tch-1_app", "tch-1-job", "tch-1_job"];
+        assert_eq!(writers(&text, copies, "tch-1").unwrap(), built);
+        let pulled = text.replace("  job:\n", "  job:\n    image: ${IMAGE:-a@sha256:1}\n");
+        assert_eq!(
+            writers(&pulled, copies, "tch-1").unwrap()[2..],
+            ["a@sha256:1"]
+        );
+        let none = writers(COMPOSE, copies, "tch-1").unwrap();
+        assert_eq!(none, Vec::<String>::new());
         // What an earlier host wrote for other problems must stay the same, byte for byte.
         let untouched = "services: {a: {volumes: [ './c:/c:ro' ]}} # as written\n";
         assert_eq!(own(untouched).unwrap().0, untouched);

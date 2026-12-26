@@ -339,6 +339,8 @@ make tenkacloud-acceptance ARGS="--load 1800"
 19. 問題のフォルダを書き込める形でコンテナに渡す Compose(`./state:/app/state` など)には、環境ごとの複製を渡す。
     旧実装は、全チームに問題パックの同じフォルダを渡していた。あるチームが書いた内容が他のチームに見え、大会が終わっても残った。
     ホストを root で動かすと、コンテナが書き込めず解けない問題もあった(`stackstack-recover`)。
+    コンテナがホストと別の利用者で書いたファイルは、撤収のときに同じイメージのコンテナで消す
+    (`what_a_container_wrote_as_another_user_goes_with_its_environment`)。
     旧実装や以前の版で作った環境は、作ったときのフォルダのまま動く。
 20. ホストの終了時に、Docker 環境を 8 つまで同時に止める。旧実装は 1 つずつ止めた。
 

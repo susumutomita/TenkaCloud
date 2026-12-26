@@ -94,8 +94,9 @@ explains practice seats, other clouds, and how to back up, restore and move an o
 
 `tenkacloud cloud template` prints a template for the platform's own tool. TenkaCloud never sees
 your credentials for that platform. The template creates the network entrance, the identity of the
-service with the least permissions, the log and the containers. The options of the table above are
-its parameters.
+service with the least permissions, the log and the containers. Its parameters are the domains, AWS
+exercises, sign-in only with an identity provider, practice and exercises in other clouds; its
+comments describe each of them. They do not set the options for Cloudflare Access.
 
 1. Create the key of the service. The command says in which file it is. **Back this file up.**
 

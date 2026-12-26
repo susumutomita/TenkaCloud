@@ -589,6 +589,21 @@ fn needs(place: &str) -> String {
 }
 
 impl StackOffer {
+    /// What a host without a Simulator has: nothing, but its organizers read why.
+    pub fn without_simulator(snapshots: &[Snapshot]) -> Result<Self> {
+        const REASON: &str = "it needs the Simulator, which this host runs without";
+        let mut offer = stack_offer(snapshots, &Features::default())?;
+        let ready = std::mem::take(&mut offer.problems).into_iter();
+        offer
+            .left_out
+            .extend(ready.map(|problem| (problem.problem_id, String::new())));
+        for (problem_id, reason) in &mut offer.left_out {
+            if REVIEWED.iter().any(|entry| entry.problem_id == problem_id) {
+                *reason = REASON.into();
+            }
+        }
+        Ok(offer)
+    }
     /// What organizers read about the problems they do not find.
     pub fn notices(&self) -> impl Iterator<Item = String> {
         let left_out = self.left_out.iter();

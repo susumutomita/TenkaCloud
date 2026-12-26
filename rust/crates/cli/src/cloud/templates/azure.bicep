@@ -33,8 +33,14 @@ param awsAccessKeyId string = ''
 @description('Whether teams may also bring Google Cloud, Azure or Sakura Cloud. Google Cloud needs awsAccount too.')
 param otherClouds bool = false
 
+@description('Lets nobody in with a key: every organization signs in with an identity provider of its own.')
+param requireIdentity bool = false
+
 @description('How many people can play alone at a time without an invitation.')
 param practiceSeats int = 0
+
+@description('How long each of them can play.')
+param practiceMinutes int = 30
 
 var roles = ['admin', 'participant']
 var entersAws = awsAccount != ''
@@ -117,7 +123,9 @@ var settings = concat(
     { name: 'TENKACLOUD_ADMIN_ORIGIN', value: origins.admin }
     { name: 'TENKACLOUD_PARTICIPANT_ORIGIN', value: origins.participant }
     { name: 'TENKACLOUD_OTHER_CLOUDS', value: otherClouds ? 'true' : 'false' }
+    { name: 'TENKACLOUD_REQUIRE_IDENTITY', value: requireIdentity ? 'true' : 'false' }
     { name: 'TENKACLOUD_PRACTICE_SEATS', value: practiceSeats == 0 ? '' : string(practiceSeats) }
+    { name: 'TENKACLOUD_PRACTICE_MINUTES', value: practiceSeats == 0 ? '' : string(practiceMinutes) }
     { name: 'TURSO_DATABASE_URL', value: databaseUrl }
     { name: 'TURSO_AUTH_TOKEN', secretRef: 'database-token' }
     { name: 'TENKACLOUD_SERVICE_KEY', secretRef: 'service-key' }

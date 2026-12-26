@@ -11,7 +11,9 @@ Metadata:
       - Label: { default: Network }
         Parameters: [VpcId, SubnetIds]
       - Label: { default: Service }
-        Parameters: [Image, DatabaseUrl, DatabaseToken, ServiceKey, Processes, PracticeSeats]
+        Parameters: [Image, DatabaseUrl, DatabaseToken, ServiceKey, Processes]
+      - Label: { default: Sign-in }
+        Parameters: [RequireIdentity, PracticeSeats, PracticeMinutes]
       - Label: { default: Exercises }
         Parameters: [CompetitorAccounts, OtherClouds]
 
@@ -64,10 +66,22 @@ Parameters:
     MinValue: 1
     MaxValue: 10
     Default: 1
+  RequireIdentity:
+    Description: >-
+      "yes" lets nobody in with a key: every organization signs in with an identity provider of its
+      own.
+    Type: String
+    AllowedValues: ["no", "yes"]
+    Default: "no"
   PracticeSeats:
     Description: How many people can play alone at a time without an invitation. Nobody if empty.
     Type: String
     Default: ""
+  PracticeMinutes:
+    Description: How long each of them can play.
+    Type: Number
+    MinValue: 1
+    Default: 30
   CompetitorAccounts:
     Description: >-
       "yes" if this service hosts exercises in AWS accounts of the competitors, who trust this
@@ -87,6 +101,7 @@ Conditions:
   EntersAws: !Equals [!Ref CompetitorAccounts, "yes"]
   EntersOtherClouds: !Equals [!Ref OtherClouds, "yes"]
   EntersGoogleCloud: !And [!Condition EntersAws, !Condition EntersOtherClouds]
+  NeedsIdentity: !Equals [!Ref RequireIdentity, "yes"]
   Practices: !Not [!Equals [!Ref PracticeSeats, ""]]
   NamesHosts: !Not [!Equals [!Ref HostedZoneId, ""]]
 
@@ -219,8 +234,16 @@ Resources:
               - { Name: TENKACLOUD_OTHER_CLOUDS, Value: "true" }
               - !Ref AWS::NoValue
             - !If
+              - NeedsIdentity
+              - { Name: TENKACLOUD_REQUIRE_IDENTITY, Value: "true" }
+              - !Ref AWS::NoValue
+            - !If
               - Practices
               - { Name: TENKACLOUD_PRACTICE_SEATS, Value: !Ref PracticeSeats }
+              - !Ref AWS::NoValue
+            - !If
+              - Practices
+              - { Name: TENKACLOUD_PRACTICE_MINUTES, Value: !Ref PracticeMinutes }
               - !Ref AWS::NoValue
           Secrets:
             - { Name: TURSO_AUTH_TOKEN, ValueFrom: !Ref DatabaseToken }

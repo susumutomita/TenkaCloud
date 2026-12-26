@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::{OsStr, OsString};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::sync::LazyLock;
@@ -13,6 +14,7 @@ use indexmap::IndexMap;
 use regex::Regex;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
+use tenkacloud_files::io_fault;
 use tenkacloud_network::DOCKER_SOCKET;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
@@ -21,6 +23,7 @@ use tokio::time::{Instant, timeout, timeout_at};
 use crate::pattern;
 use crate::runtime_directory::no_variables;
 use crate::unit::ComposeUnit;
+use crate::writable::{COPIES, writers};
 
 /// Compose reads every declared variable even when it only stops an environment.
 const PLACEHOLDER: &str = "tenkacloud-local-exec";
@@ -191,8 +194,7 @@ impl DockerCli {
         command
     }
 
-    /// The environment of a command about one unit, whose guarded project must live in the
-    /// daemon whose network this host controls.
+    /// The environment of a command about one unit.
     fn unit_command(
         &self,
         cli: ComposeCli,
@@ -202,11 +204,7 @@ impl DockerCli {
     ) -> Command {
         let mut command = self.command(cli.program(), args);
         command.envs(variables);
-        if unit.isolated() {
-            command
-                .env("DOCKER_HOST", DOCKER_SOCKET)
-                .env("DOCKER_CONTEXT", "");
-        }
+        unit_daemon(&mut command, unit);
         command
     }
 
@@ -320,6 +318,40 @@ impl DockerCli {
         )
     }
 
+    /// Empties the copies of a unit whose containers are gone. They ran as any user, whose files
+    /// this host may not remove. A container may, and the image of one that wrote them is here.
+    pub(crate) async fn empty_copies(&self, unit: &ComposeUnit) -> Result<()> {
+        const INSIDE: &str = "/tenkacloud";
+        let copies = unit.compose_path.with_file_name(COPIES);
+        let fault = |error: std::io::Error| io_fault(&copies, &error);
+        let mut targets = Vec::new();
+        for entry in fs::read_dir(&copies).map_err(fault)? {
+            targets.push(Path::new(INSIDE).join(entry.map_err(fault)?.file_name()));
+        }
+        let text = fs::read_to_string(&unit.compose_path)
+            .map_err(|error| io_fault(&unit.compose_path, &error))?;
+        for image in writers(&text, &copies, &unit.compose_project_name)? {
+            let mut mount = copies.clone().into_os_string();
+            mount.push(format!(":{INSIDE}"));
+            let mut args: Vec<OsString> = ["run", "--rm", "--pull", "never"]
+                .into_iter()
+                .chain(["--network", "none", "--read-only", "--user", "0:0"])
+                .chain(["--entrypoint", "rm", "--volume"])
+                .map(OsString::from)
+                .collect();
+            args.extend([mount, image.into(), "-rf".into(), "--".into()]);
+            args.extend(targets.iter().map(OsString::from));
+            let mut command = self.command("docker", args);
+            unit_daemon(&mut command, unit);
+            command.stdout(Stdio::null()).stderr(Stdio::null());
+            let removed = timeout(QUERY, async { command.status().await }).await;
+            if matches!(removed, Ok(Ok(status)) if status.success()) {
+                return Ok(());
+            }
+        }
+        fail!("No container could remove what the environment wrote.")
+    }
+
     /// Whether at least one container of the unit runs. A failed query is not "stopped": that
     /// would hide an environment that still holds a participant's work.
     pub(crate) async fn is_running(&self, unit: &ComposeUnit) -> Result<bool> {
@@ -408,6 +440,15 @@ impl DockerCli {
     }
 }
 
+/// A guarded project must live in the daemon whose network this host controls.
+fn unit_daemon(command: &mut Command, unit: &ComposeUnit) {
+    if unit.isolated() {
+        command
+            .env("DOCKER_HOST", DOCKER_SOCKET)
+            .env("DOCKER_CONTEXT", "");
+    }
+}
+
 fn command_fault(program: &str, error: &std::io::Error) -> Fault {
     Fault::internal(format!("{program} could not be run: {error}"))
 }
@@ -480,6 +521,35 @@ mod tests {
                 .await
                 .is_ok_and(|running| !running)
         );
+    }
+
+    #[tokio::test]
+    async fn a_container_of_the_environment_removes_what_another_user_wrote() {
+        // Compose 1 built this image, so the name that Compose 2 gives is not here.
+        let docker = FakeDocker::new("case \"$*\" in *tch-1-app*) exit 125;; esac");
+        let directory = tempfile::tempdir().unwrap();
+        let mut unit = unit(false);
+        unit.compose_path = directory.path().join("tch-1.compose.yml");
+        let copies = directory.path().join(COPIES);
+        fs::create_dir_all(copies.join("0")).unwrap();
+        let mount = format!("{}/0:/state", copies.display());
+        let compose = |service: &str| format!("services: {{app: {{{service}}}}}");
+        let written = compose(&format!("volumes: ['{mount}']"));
+        fs::write(&unit.compose_path, written).unwrap();
+        docker.cli().empty_copies(&unit).await.unwrap();
+        let expected = |image: &str| {
+            format!(
+                "docker run --rm --pull never --network none --read-only --user 0:0 --entrypoint rm --volume {}:/tenkacloud {image} -rf -- /tenkacloud/0 []",
+                copies.display()
+            )
+        };
+        assert_eq!(
+            docker.calls(),
+            [expected("tch-1-app"), expected("tch-1_app")]
+        );
+        fs::write(&unit.compose_path, compose("volumes: ['data:/state']")).unwrap();
+        assert!(docker.cli().empty_copies(&unit).await.is_err());
+        assert_eq!(docker.calls().len(), 2);
     }
 
     #[tokio::test]
