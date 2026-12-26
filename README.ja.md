@@ -37,8 +37,6 @@ TenkaCloud は、GameDay 型のチーム戦や CTF 型のフラグ問題のよ�
 <br>
 <sub>1 分でわかる TenkaCloud (61 秒・音楽あり・ナレーションなし)。画面はすべてローカルで起動して撮影した実物です。Simulator の場面で動かしているのは Hello World です。現在の起動手順は以下を参照してください。</sub>
 
-**[▶ 情報漏洩を止める1問を、ブラウザーで試す](https://tenkacloud.com/stop-the-leak/?lang=ja)** <sub>(登録・インストール・AWS アカウント不要。データは架空です)</sub>
-
 [ランディングページ](https://tenkacloud.com) · [役割別マニュアル](https://tenkacloud.com/docs/manual/) · [デモポータル](https://tenkacloud.com/portal-demo/?demo=1) · [クイックスタート](#クイックスタート) · [自分の問題を追加する](#自分の問題を追加する)
 
 [![CI](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml/badge.svg)](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml)
