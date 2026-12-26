@@ -18,6 +18,7 @@ use tenkacloud_files::{
 
 pub(crate) const OWNER_FILE: &str = ".tenkacloud-runtime-owner";
 pub(crate) const SECRET_FILE: &str = "problem-secrets.key";
+const ENVIRONMENT_FILE: &str = "compose.env";
 
 pub(crate) fn owner(job_id: &str) -> String {
     format!("tenkacloud-runtime-v1:{job_id}\n")
@@ -55,6 +56,15 @@ pub(crate) fn prepare_runtime_directory(
 fn write_new(path: &Path, content: &str) -> Result<()> {
     let written = create_new(path).and_then(|mut file| file.write_all(content.as_bytes()));
     written.map_err(|error| io_fault(path, &error))
+}
+
+/// The empty file beside the Compose file of an environment.
+pub(crate) fn no_variables(compose_path: &Path) -> Result<PathBuf> {
+    let path = compose_path.with_file_name(ENVIRONMENT_FILE);
+    if lstat(&path)?.is_none() {
+        write_new(&path, "")?;
+    }
+    Ok(path)
 }
 
 fn assert_removable(path: &Path) -> Result<()> {
@@ -95,7 +105,8 @@ pub(crate) fn remove_runtime_files(data: &Path, job_id: &str, compose_path: &Pat
     for entry in fs::read_dir(&directory).map_err(fault)? {
         let entry = entry.map_err(fault)?;
         let name = entry.file_name();
-        if name != *compose_name && name != SECRET_FILE && name != OWNER_FILE {
+        let known = [&*compose_name, SECRET_FILE, OWNER_FILE, ENVIRONMENT_FILE];
+        if !known.iter().any(|known| name == **known) {
             fail!("Runtime contains unknown files; refusing cleanup.");
         }
         assert_removable(&entry.path())?;
