@@ -10,11 +10,11 @@
     "analyze-desumasu-dearu": ["prepare"],
     "balanced-match": ["prepare"],
     "brace-expansion": ["prepare"],
+    "entities": ["prepare"],
     "esbuild": ["postinstall"],
     "glob": ["prepare"],
     "hashery": ["prepare"],
     "hookified": ["prepare"],
-    "jsdom": ["prepare"],
     "kuromojin": ["prepare"],
     "lru-cache": ["prepare"],
     "minimatch": ["prepare"],
@@ -34,8 +34,6 @@
     "textlint-rule-no-mix-dearu-desumasu": ["prepare"],
     "textlint-rule-preset-jtf-style": ["prepare"],
     "textlint-rule-sentence-length": ["prepare"],
-    "textlint-util-to-string": ["prepare"],
-    "undici": ["prepare"],
-    "whatwg-url": ["prepare"]
+    "textlint-util-to-string": ["prepare"]
   }
 }

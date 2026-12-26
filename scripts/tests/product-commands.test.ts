@@ -80,12 +80,6 @@ test("retired targets are removed without dropping root or security tests", () =
     "turso-reset",
   ])
     expect(make("-n", target).status).not.toBe(0);
-  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
-    scripts: Record<string, string>;
-  };
-  expect(pkg.scripts["test:keep-it-cold"]).toBe(
-    "node --test examples/keep-it-cold/*.test.mjs examples/keep-it-cold/practice/*.test.mjs",
-  );
   const developer = make("help", "HELP_SCOPE=developer");
   expect(developer.status).toBe(0);
   expect(developer.stdout).toContain("before-commit");
@@ -96,11 +90,9 @@ test("every group of tests runs in `make test` and in the required check", () =>
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
     scripts: Record<string, string>;
   };
-  expect(pkg.scripts.test).toBe(
-    "bun run test:scripts && bun run test:keep-it-cold && bun run test:rust",
-  );
+  expect(pkg.scripts.test).toBe("bun run test:scripts && bun run test:rust");
   const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
-  expect(workflow).toContain("bun run test:scripts && bun run test:keep-it-cold");
+  expect(workflow).toContain("run: bun run test:scripts\n");
   for (const step of pkg.scripts["test:rust"].split(" && ").slice(1))
     expect(workflow).toContain(step);
   expect(pkg.scripts["test:scripts"]).toBe("bun test ./scripts/*/*.test.ts");
@@ -114,17 +106,15 @@ test("the tests before a commit follow what changed", () => {
         /test:[\w-]+/gu,
       ),
     ].map(([suite]) => suite);
-  const everything = ["test:scripts", "test:keep-it-cold", "test:rust"];
   expect(suites()).toEqual([]);
   expect(suites("README.md")).toEqual(["test:scripts"]);
-  expect(suites("examples/keep-it-cold/web/brand.css")).toEqual(everything.slice(0, 2));
   for (const embedded of [
     "rust/crates/core/src/lib.rs",
     "docs/site/reference.json",
     ".claude/skills/tenkacloud-setup/SKILL.md",
+    "package.json",
   ])
     expect(suites(embedded)).toEqual(["test:scripts", "test:rust"]);
-  expect(suites("package.json")).toEqual(everything);
 });
 
 test("the four development targets retain safe installation and the complete verification path", () => {

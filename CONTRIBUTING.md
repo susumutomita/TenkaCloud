@@ -39,7 +39,7 @@ their own AWS accounts.
 The default `make help` separates hosting commands from these development commands:
 
 - `make install`: install dependencies without lifecycle scripts
-- `make test`: run the tests of the Rust workspace, of the scripts and of Keep It Cold
+- `make test`: run the tests of the Rust workspace and of the scripts
 - `make lint`: check Markdown, prose and the scripts
 - `make before-commit`: run lint and the tests for the changed files
 

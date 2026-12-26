@@ -17,7 +17,6 @@ tmp/
 .claude/
 sampleimages/
 docs/
-landing/
 
 # Mirror the root .dockerignore's secret exclusions: this file replaces it.
 .env

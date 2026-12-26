@@ -3,10 +3,8 @@
 | Directory or command | Purpose |
 | --- | --- |
 | `cloudscape/` | Takes the styles and icons that the interfaces name from the npm package of Cloudscape |
-| `release/` | The downloads of Keep It Cold |
 | `quality/`, `security/`, `tests/` | Quality gates, dependency audit and checks of the commands |
 | `docs/` | Checks the [manuals](../docs/site) |
-| `landing/` | Puts the web version of Keep It Cold together for the web site |
 | `ops/` | The help text of `make` |
 
 From the repository root, `make local` builds and starts the competition host. The host itself,
