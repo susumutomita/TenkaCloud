@@ -167,15 +167,25 @@ impl Problem {
         }
     }
 
-    /// Where it runs, for people.
-    pub fn environment(&self) -> String {
-        let Runtime { provider, engine } = &self.metadata.runtime;
-        match (&*self.providers, provider, engine) {
-            ([_, _, ..], ..) => self.providers.join(" + "),
-            (_, Some(provider), Some(engine)) => format!("{provider} · {engine}"),
-            ([provider], ..) => provider.clone(),
-            _ => self.runtime.clone(),
+    /// Where it runs: clouds, or `docker` or `local`.
+    pub fn places(&self) -> Vec<String> {
+        match (&*self.providers, &self.metadata.runtime.provider) {
+            ([], Some(provider)) => vec![provider.clone()],
+            ([], None) => vec![self.runtime.clone()],
+            (providers, _) => providers.to_vec(),
         }
+    }
+
+    /// Where it runs and by what means, for people.
+    pub fn environment(&self) -> String {
+        let places = self.places();
+        let engine = match (&*places, &self.metadata.runtime.engine) {
+            ([_], Some(engine)) => engine,
+            // What a problem that says nothing else is made of.
+            ([place], None) if place == "aws" => "cloudformation",
+            _ => return places.join(" + "),
+        };
+        format!("{} · {engine}", places[0])
     }
 
     pub fn tags(&self) -> Vec<String> {

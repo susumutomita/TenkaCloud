@@ -71,12 +71,16 @@ fn Hero(stand: Stand) -> impl IntoView {
         Stand::Cleared => ("all_cleared", t.text("next_action.all_cleared_body")),
         Stand::Defending => ("defending", t.text("next_action.defending_body")),
     };
+    let tone = match name {
+        "ended" | "all_cleared" => "good",
+        _ => "info",
+    };
     view! {
         <Panel
             title=t.text(&format!("next_action.{name}_header"))
             about=t.text(&format!("next_action.{name}_description"))
         >
-            <p class="big">{text}</p>
+            <p class=format!("big {tone}")>{text}</p>
         </Panel>
     }
 }
@@ -93,10 +97,15 @@ fn Score() -> impl IntoView {
         });
         let sum: i64 = view.problems.iter().map(|problem| problem.score).sum();
         let solved = view.problems.iter().filter(|problem| problem.solved());
-        let big = |text: String| view! { <span class="big">{text}</span> }.into_any();
+        let big = |tone: &str, text: String| {
+            view! { <div class=format!("big {tone}")>{text}</div> }.into_any()
+        };
         let items = vec![
-            (t.text("home.score_total"), big(format!("{sum} pt"))),
-            (t.text("home.rank_label"), big(rank.unwrap_or("—".into()))),
+            (t.text("home.score_total"), big("good", format!("{sum} pt"))),
+            (
+                t.text("home.rank_label"),
+                big("info", rank.unwrap_or("—".into())),
+            ),
             (
                 t.text("home.score_problem_count"),
                 view.problems.len().into_any(),
@@ -108,7 +117,7 @@ fn Score() -> impl IntoView {
         ];
         Some(view! {
             <Panel title=t.at("home.team_score_header")>
-                <Pairs items=items />
+                <Pairs items=items columns=4 />
             </Panel>
         })
     }
@@ -160,13 +169,17 @@ pub fn Home() -> impl IntoView {
         Some(count) => view! {
             <Timeline />
             <Panel title=t.at("home.quests_quick_link_header")>
-                <p>
-                    {move || t.fill("home.quests_quick_link_body", [("count", count.to_string())])}
-                </p>
-                <div>
-                    <Button kind=Kind::Primary press=move |()| router.go("/problems")>
-                        {t.at("home.quests_quick_link_button")}
-                    </Button>
+                <div class="stack m">
+                    <p>
+                        {move || {
+                            t.fill("home.quests_quick_link_body", [("count", count.to_string())])
+                        }}
+                    </p>
+                    <div>
+                        <Button kind=Kind::Primary press=move |()| router.go("/problems")>
+                            {t.at("home.quests_quick_link_button")}
+                        </Button>
+                    </div>
                 </div>
             </Panel>
         }

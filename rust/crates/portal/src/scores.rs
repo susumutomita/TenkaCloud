@@ -6,12 +6,14 @@ use serde::de::DeserializeOwned;
 use tenkacloud_core::js::parse_date;
 use tenkacloud_ui::browser;
 use tenkacloud_ui::chart::{Line, Steps};
+use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{
-    Badge, Button, Empty, Loading, Notice, Pages, Panel, Segments, Title, Toggle, Tone,
+    Badge, Button, Cell, Loading, Nothing, Notice, Pages, Panel, Row, Segments, Table, Title,
+    Toggle, Tone,
 };
-use tenkacloud_ui::time::{ago, local, now};
+use tenkacloud_ui::time::{local, now, since};
 
 use crate::card::ResultCard;
 use crate::model::{Division, Leaderboard, Rank, ScoreEvent, ScoreEvents, TeamTimeline, Timelines};
@@ -81,40 +83,35 @@ impl<T: DeserializeOwned + Clone + Send + Sync + 'static> Reading<T> {
 fn Ranking(#[prop(into)] title: String, entries: Vec<Rank>) -> impl IntoView {
     let t = use_t();
     let row = move |rank: Rank| {
-        let you = rank.is_my_team.then(|| {
-            view! {
-                " "
-                <Badge>{t.text("scoreboard.you_suffix")}</Badge>
-            }
+        let mine = rank.is_my_team;
+        let place = if mine { "strong good" } else { "strong" };
+        let you = mine.then(|| {
+            view! { <span class="you">" " {t.text("scoreboard.you_suffix")}</span> }
         });
         view! {
-            <tr class:own=rank.is_my_team>
-                <td>"#" {rank.rank}</td>
-                <td>{rank.team_name} {you}</td>
-                <td class="number">{rank.score} " pt"</td>
-                <td class="number">{rank.completed_problems} " / " {rank.total_problems}</td>
-            </tr>
+            <Row>
+                <Cell>
+                    <span class=place>"#" {rank.rank}</span>
+                </Cell>
+                <Cell>
+                    <span class:strong=mine>{rank.team_name} {you}</span>
+                </Cell>
+                <Cell>
+                    <span class="strong good">{rank.score} " pt"</span>
+                </Cell>
+                <Cell>{rank.completed_problems} " / " {rank.total_problems}</Cell>
+            </Row>
         }
     };
-    let empty = entries
+    let heads = ["rank", "team", "score", "progress"];
+    let heads = heads.map(|head| t.text(&format!("scoreboard.col_{head}")));
+    let none = entries
         .is_empty()
-        .then(|| view! { <Empty title=t.text("scoreboard.empty") /> });
+        .then(|| t.text("scoreboard.empty").into_any());
+    let rows = move || entries.iter().cloned().map(row).collect_view();
     view! {
-        <Panel title=title>
-            <div class="table">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>{t.text("scoreboard.col_rank")}</th>
-                            <th>{t.text("scoreboard.col_team")}</th>
-                            <th class="number">{t.text("scoreboard.col_score")}</th>
-                            <th class="number">{t.text("scoreboard.col_progress")}</th>
-                        </tr>
-                    </thead>
-                    <tbody>{entries.into_iter().map(row).collect_view()}</tbody>
-                </table>
-            </div>
-            {empty}
+        <Panel title=title.clone()>
+            <Table heads=heads.to_vec() rows=rows label=title none=none />
         </Panel>
     }
 }
@@ -226,12 +223,10 @@ fn Events(entries: Vec<ScoreEvent>) -> impl IntoView {
     let t = use_t();
     let page = RwSignal::new(1);
     let count = entries.len().div_ceil(PAGE).max(1);
-    if entries.is_empty() {
-        return view! {
-            <Empty title=t.text("score_events.empty_header") about=t.text("score_events.empty_hint") />
-        }
-        .into_any();
-    }
+    let none = entries.is_empty().then(|| {
+        let (title, about) = ("score_events.empty_header", "score_events.empty_hint");
+        view! { <Nothing title=t.text(title) about=t.text(about) /> }.into_any()
+    });
     let row = move |event: &ScoreEvent| {
         let (tone, name) = source(event);
         let name = if name.is_empty() {
@@ -246,24 +241,30 @@ fn Events(entries: Vec<ScoreEvent>) -> impl IntoView {
         } else {
             event.reason.clone().unwrap_or_default()
         };
+        let points = match event.points {
+            ..0 => "strong bad",
+            _ => "strong good",
+        };
+        let when = since(Some(&event.occurred_at), now(), t.locale());
+        let at = local(&event.occurred_at);
+        let problem = event.problem_id.clone();
+        let change = format!("{:+} pt", event.points);
         view! {
-            <tr>
-                <td>
-                    <span title=local(
-                        &event.occurred_at,
-                    )>{ago(Some(&event.occurred_at), now(), t.locale())}</span>
-                </td>
-                <td>
-                    <code>{event.problem_id.clone()}</code>
-                </td>
-                <td>
+            <Row>
+                <Cell>
+                    <span title=at>{when}</span>
+                </Cell>
+                <Cell>
+                    <code>{problem}</code>
+                </Cell>
+                <Cell>
                     <Badge tone=tone>{name}</Badge>
-                </td>
-                <td class="number" class:minus=event.points < 0>
-                    {format!("{:+} pt", event.points)}
-                </td>
-                <td class="faint small">{why}</td>
-            </tr>
+                </Cell>
+                <Cell>
+                    <span class=points>{change}</span>
+                </Cell>
+                <Cell><span class="faint small">{why}</span></Cell>
+            </Row>
         }
     };
     let rows = move || {
@@ -271,24 +272,12 @@ fn Events(entries: Vec<ScoreEvent>) -> impl IntoView {
         let shown = entries.iter().skip(first).take(PAGE);
         shown.map(row).collect_view()
     };
+    let heads = ["occurred_at", "problem", "source", "points", "reason"];
+    let heads = heads.map(|head| t.text(&format!("score_events.col_{head}")));
     view! {
-        <div class="table">
-            <table>
-                <thead>
-                    <tr>
-                        <th>{t.text("score_events.col_occurred_at")}</th>
-                        <th>{t.text("score_events.col_problem")}</th>
-                        <th>{t.text("score_events.col_source")}</th>
-                        <th class="number">{t.text("score_events.col_points")}</th>
-                        <th>{t.text("score_events.col_reason")}</th>
-                    </tr>
-                </thead>
-                <tbody>{rows}</tbody>
-            </table>
-        </div>
-        <Pages page=page count=count />
+        <Table heads=heads.to_vec() rows=rows none=none />
+        {(count > 1).then(|| view! { <Pages page=page count=count /> })}
     }
-    .into_any()
 }
 
 #[component]
@@ -348,7 +337,7 @@ pub fn Scores() -> impl IntoView {
             <Toggle on=scores.follows change=move |on| scores.follows.set(on)>
                 {move || t.fill("score_events.auto_refresh_label", seconds())}
             </Toggle>
-            <Button busy=scores.busy press=refresh>
+            <Button icon=svg::REFRESH busy=scores.busy press=refresh>
                 {t.at("score_events.refresh_latest")}
             </Button>
         </Title>
@@ -403,7 +392,11 @@ pub fn Timeline() -> impl IntoView {
         })
     };
     let about = Signal::derive(move || {
-        let count = ("count", teams().unwrap_or_default().len().to_string());
+        let teams = teams().unwrap_or_default();
+        if teams.iter().all(|team| team.events.is_empty()) {
+            return String::new();
+        }
+        let count = ("count", teams.len().to_string());
         match shown.get() {
             Some(division) => {
                 let name = ("name", division_name(t, division));
@@ -429,7 +422,7 @@ pub fn Timeline() -> impl IntoView {
     let chart = move || {
         if let Some(error) = timelines.error.get() {
             let text = t.fill("score_timeline.fetch_failed", [("error", error)]);
-            return view! { <p class="minus">{text}</p> }.into_any();
+            return view! { <p class="bad">{text}</p> }.into_any();
         }
         let Some(teams) = teams() else {
             return view! { <Loading text=t.at("score_timeline.loading") /> }.into_any();
@@ -445,7 +438,11 @@ pub fn Timeline() -> impl IntoView {
             <Toggle on=timelines.follows change=move |on| timelines.follows.set(on)>
                 {t.text("score_timeline.auto_refresh_label")}
             </Toggle>
-            <Button busy=timelines.busy press=move |()| timelines.read()>
+            <Button
+                icon=svg::REFRESH
+                busy=timelines.busy
+                press=move |()| timelines.read()
+            >
                 {t.text("score_timeline.refresh_latest")}
             </Button>
         }
@@ -504,7 +501,10 @@ mod tests {
             let entries = vec![event("flag", None, 5); 41];
             let html = view! { <Events entries=entries /> }.to_html();
             assert_eq!(html.matches("+5 pt").count(), 20);
-            assert!(html.contains("1 / 3"), "{html}");
+            assert!(
+                html.contains(">3</button>") && !html.contains(">4</button>"),
+                "{html}"
+            );
         });
     }
 
@@ -513,14 +513,14 @@ mod tests {
         screen(json!({}), |shown| {
             shown.portal.board.set(Some(board(json!({}))));
             let html = view! { <Scoreboard /> }.to_html();
-            assert_eq!(html.matches("<table>").count(), 1);
-            assert_eq!(html.matches(r#"<tr class="own">"#).count(), 1, "{html}");
+            assert_eq!(html.matches("<table").count(), 1);
+            assert_eq!(html.matches(r#"class="you""#).count(), 1, "{html}");
             let divided = board(json!({
                 "division": "pair", "otherDivisions": [{ "division": "ai", "entries": [] }],
             }));
             shown.portal.board.set(Some(divided));
             let html = view! { <Scoreboard /> }.to_html();
-            assert_eq!(html.matches("<table>").count(), 2);
+            assert_eq!(html.matches("<table").count(), 2);
         });
     }
 

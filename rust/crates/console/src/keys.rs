@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Copy, Notice, Table, Tone};
+use tenkacloud_ui::parts::{Cell, Copy, Notice, Row, Table, Tone};
 
 use crate::model::Team;
 use crate::state::use_console;
@@ -28,17 +28,17 @@ pub fn LoginKeys(teams: Vec<Team>) -> impl IntoView {
             [("slug", slug.clone())],
         );
         view! {
-            <tr>
-                <td>
+            <Row>
+                <Cell>
                     <code>{slug}</code>
-                </td>
-                <td>
+                </Cell>
+                <Cell>
                     <code>{key}</code>
-                </td>
-                <td>
+                </Cell>
+                <Cell>
                     <Copy text=Signal::stored(invite) label=Signal::stored(label) />
-                </td>
-            </tr>
+                </Cell>
+            </Row>
         }
     };
     let heads = [
@@ -70,15 +70,15 @@ pub fn AgentKeys(teams: Vec<Team>) -> impl IntoView {
             .division
             .map(|division| t.text(&format!("divisions.name_{division}")));
         view! {
-            <tr>
-                <td>
+            <Row>
+                <Cell>
                     <code>{team.internal_slug}</code>
-                </td>
-                <td>{division}</td>
-                <td>
+                </Cell>
+                <Cell>{division}</Cell>
+                <Cell>
                     <code>{team.agent_key}</code>
-                </td>
-            </tr>
+                </Cell>
+            </Row>
         }
     };
     let heads = [

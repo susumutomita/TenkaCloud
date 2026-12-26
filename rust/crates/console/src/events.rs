@@ -8,10 +8,10 @@ use tenkacloud_ui::browser;
 use tenkacloud_ui::http::{Call, Failure, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Badge, Button, Check, Confirm, Empty, Kind, Loading, Notice, Table, Title, Tone,
+    Badge, Button, Cell, Check, Confirm, Empty, Kind, Loading, Notice, Panel, Row, Table, Title,
+    Tone,
 };
 use tenkacloud_ui::router::{Link, use_router};
-use tenkacloud_ui::time;
 
 use crate::model::{Event, Status, Teardown};
 use crate::state::{Console, use_console};
@@ -144,16 +144,18 @@ pub fn Events() -> impl IntoView {
         let about = event.clone();
         let title = event.name.clone();
         let removable = can_archive(&event);
+        let to = format!("/{}", path(["events", &event.event_id]));
+        let state = status_badge(t, &event);
         view! {
-            <tr>
-                <td>
-                    <Link to=format!("/{}", path(["events", &event.event_id]))>{title}</Link>
-                </td>
-                <td>{status_badge(t, &event)}</td>
-                <td>{event.team_count}</td>
-                <td>{event.problem_count}</td>
-                <td>{time::local(&event.created_at)}</td>
-                <td>
+            <Row>
+                <Cell>
+                    <Link to=to>{title}</Link>
+                </Cell>
+                <Cell>{state}</Cell>
+                <Cell>{event.team_count}</Cell>
+                <Cell>{event.problem_count}</Cell>
+                <Cell>{event.created_at}</Cell>
+                <Cell>
                     <Button
                         kind=Kind::Plain
                         off=Signal::derive(move || !console.may_change() || !removable)
@@ -166,8 +168,8 @@ pub fn Events() -> impl IntoView {
                     >
                         {t.text("event_list.archive_action")}
                     </Button>
-                </td>
-            </tr>
+                </Cell>
+            </Row>
         }
     };
     let shown = Memo::new(move |_| {
@@ -201,7 +203,8 @@ pub fn Events() -> impl IntoView {
             ];
             let heads = heads.map(|key| t.text(key)).to_vec();
             let rows = move || shown.clone().into_iter().map(row).collect_view();
-            view! { <Table heads=heads rows=rows label=t.text("event_list.header") /> }.into_any()
+            view! { <Table heads=heads rows=rows label=t.text("event_list.header") bare=true /> }
+                .into_any()
         }
     };
     view! {
@@ -235,7 +238,7 @@ pub fn Events() -> impl IntoView {
                     }
                 })
         }}
-        <section class="panel-box">{list}</section>
+        <Panel bare=true>{list}</Panel>
         <Confirm
             title=t.at("event_list.archive_modal_header")
             open=asking
@@ -287,7 +290,10 @@ mod tests {
     fn shows_the_frame_while_it_asks() {
         screen(|_| {
             let page = view! { <Events /> }.to_html();
-            assert!(page.contains("Event 一覧") && page.contains("spinner"));
+            assert!(
+                page.contains("Event 一覧")
+                    && page.contains(tenkacloud_ui::cloudscape::spinner::ROOT)
+            );
         });
     }
 }

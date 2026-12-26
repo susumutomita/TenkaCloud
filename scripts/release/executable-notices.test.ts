@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bundled, crates, licenseTexts, notices } from "./executable-notices";
+import { bundled, crates, licenseTexts, notices, styles } from "./executable-notices";
 
 const root = mkdtempSync(join(tmpdir(), "tenkacloud-notices-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -68,6 +68,17 @@ test("a bundled package without any license is refused", () => {
   const named = { name: "a", version: "1.0.0", identifier: "MIT", text: "Text." };
   expect(bundled([named])).toMatchObject([{ name: "a 1.0.0", license: "MIT", texts: ["Text."] }]);
   expect(() => bundled([{ name: "b", version: "2.0.0" }])).toThrow("b 2.0.0 names no license");
+});
+
+test("styles and fonts of a package are named with every license that it ships", () => {
+  const about = JSON.stringify({ version: "3.0.0", license: "Apache-2.0" });
+  const files = { LICENSE: "Apache.", "THIRD-PARTY-LICENSES.txt": "Fonts.", NOTICE: "Notice." };
+  crate("modules/look", { ...files, "package.json": about });
+  crate("modules/bare", { "package.json": about });
+  const [look] = styles(join(root, "modules"), ["look"]);
+  expect(look).toMatchObject({ name: "look 3.0.0", license: "Apache-2.0" });
+  expect(look?.texts.toSorted()).toEqual(["Apache.", "Fonts.", "Notice."]);
+  expect(() => styles(join(root, "modules"), ["bare"])).toThrow("bare has no license text");
 });
 
 test("a text that several components share is printed once, and none is left out", () => {

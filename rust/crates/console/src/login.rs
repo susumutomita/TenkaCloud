@@ -7,7 +7,7 @@ use leptos::task::spawn_local;
 use tenkacloud_ui::brand::BrandMark;
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::shell::Languages;
-use tenkacloud_ui::sign_in::{Door, OrganizationSignIn, is_invitation, take_invite};
+use tenkacloud_ui::sign_in::{Arrow, Door, OrganizationSignIn, is_invitation, take_invite};
 
 use crate::state::use_console;
 
@@ -15,30 +15,36 @@ use crate::state::use_console;
 #[component]
 fn Sample() -> impl IntoView {
     let counters = [
-        ("good", 8, "COMPLETE"),
-        ("info", 1, "IN PROGRESS"),
-        ("bad", 1, "FAILED"),
+        ("c ok", 8, "COMPLETE"),
+        ("c info", 1, "IN PROGRESS"),
+        ("c err", 1, "FAILED"),
     ];
-    let counter = |(tone, count, name)| {
+    let counter = |(class, count, name)| {
         view! {
-            <div>
-                <strong>{count}</strong>
-                <span class=format!("now {tone}")>{name}</span>
+            <div class=class>
+                <div class="n">{count}</div>
+                <div class="l">
+                    <span class="d"></span>
+                    {name}
+                </div>
             </div>
         }
     };
     view! {
-        <div class="sample" aria-hidden="true">
-            <div class="line">
+        <div class="opcard" aria-hidden="true">
+            <div class="head">
                 <span>"OPEN ARENA · SEASON 01"</span>
-                <span class="now good">"RUNNING"</span>
-            </div>
-            <div class="line">
-                <span>
-                    <span class="name">"16 teams"</span>
-                    <span class="name">"8 problems"</span>
+                <span class="sb ok">
+                    <span class="d"></span>
+                    "RUNNING"
                 </span>
-                <span class="now info">"DEPLOYING"</span>
+            </div>
+            <div class="row">
+                <span class="name">"16 teams" <span class="sub">"8 problems"</span></span>
+                <span class="sb info">
+                    <span class="d"></span>
+                    "DEPLOYING"
+                </span>
             </div>
             <div class="counters">{counters.map(counter).collect_view()}</div>
         </div>
@@ -109,7 +115,7 @@ fn KeyForm(organizations: bool) -> impl IntoView {
             </div>
             <button
                 type="submit"
-                class="submit"
+                class="sso"
                 disabled=move || busy.get() || key.with(String::is_empty)
             >
                 {move || {
@@ -120,7 +126,7 @@ fn KeyForm(organizations: bool) -> impl IntoView {
                             "local_host.login_submit"
                         },
                     )
-                }}
+                }} <Arrow />
             </button>
             <div class="note">
                 <span class="ic">"i"</span>
@@ -156,7 +162,7 @@ pub fn Login() -> impl IntoView {
         t.at(if organizations { organization } else { key })
     };
     view! {
-        <div class="tc-login">
+        <div class="tc-console-auth">
             <div class="auth">
                 <aside class="stage">
                     <div class="brand">

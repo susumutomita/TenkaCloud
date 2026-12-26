@@ -17,10 +17,11 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tenkacloud_ui::browser;
+use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, Failure, Pending, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Badge, Button, Confirm, ErrorNotice, Kind, Loading, Notice, Tabs, Title, Tone,
+    Badge, Button, Confirm, ErrorNotice, Loading, Notice, Tabs, Title, Tone,
 };
 use tenkacloud_ui::router::{Redirect, use_router};
 
@@ -343,6 +344,7 @@ fn Actions() -> impl IntoView {
         (count > 0).then(|| {
             view! {
                 <Button
+                    icon=svg::REFRESH
                     off=Signal::derive(off)
                     busy=watched.is_busy("retry")
                     press=move |()| environments.deploy(true)
@@ -369,13 +371,15 @@ fn Actions() -> impl IntoView {
         matches!(status.get(), Status::Ended | Status::Archived).then(|| {
             let to = format!("/{}", path(["events", &watched.id(), "report"]));
             view! {
-                <Button press=move |()| router.go(&to)>{t.at("event_detail.print_report")}</Button>
+                <Button icon=svg::FILE press=move |()| router.go(&to)>
+                    {t.at("event_detail.print_report")}
+                </Button>
             }
         })
     };
     let ended = move || watched.off().get() || status.get() != Status::Ready;
     view! {
-        <Button kind=Kind::Plain press=move |()| router.go("/events")>
+        <Button press=move |()| router.go("/events")>
             {t.at("event_detail.back_to_list")}
         </Button>
         {retry}
@@ -396,7 +400,7 @@ fn Actions() -> impl IntoView {
             act=end
         >
             <p>{t.at("event_detail.modal_end_event_body")}</p>
-            <p class="small wrong">{t.at("event_detail.modal_end_event_extra")}</p>
+            <p class="small bad">{t.at("event_detail.modal_end_event_extra")}</p>
         </Confirm>
     }
 }

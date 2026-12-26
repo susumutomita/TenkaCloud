@@ -33,7 +33,13 @@
     "previous_page": "Previous page",
     "next_page": "Next page",
     "menu": "Menu",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "take_back": "Remove {name}",
+    "scroll_left": "Show tabs to the left",
+    "scroll_right": "Show tabs to the right",
+    "languages": "言語切替 / Language",
+    "more": "More actions",
+    "close_menu": "Close the menu"
   },
   "difficulty": {
     "1": "Intro",

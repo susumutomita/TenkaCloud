@@ -6,7 +6,8 @@ use tenkacloud_core::js::parse_date;
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{
-    Button, Choice, Confirm, Dialog, Field, Kind, Line, Loading, Notice, Panel, Status, Table, Tone,
+    Button, Cell, Choice, Confirm, Dialog, Field, Foot, Kind, Line, Loading, Notice, Panel, Row,
+    Status, Table, Tone,
 };
 use tenkacloud_ui::time::{local, now};
 
@@ -114,18 +115,18 @@ fn Person(id: String, source: Source<Items<Member>>, asked: Asked) -> impl IntoV
         member.teams.iter().map(name).collect::<Vec<_>>().join(", ")
     };
     view! {
-        <tr>
-            <td>
+        <Row>
+            <Cell>
                 <div>{of(|member| member.label.clone().unwrap_or_default())}</div>
                 {is_you.then(|| view! { <div>{t.at("members.you")}</div> })}
                 <code class="small">{id.get_value()}</code>
-            </td>
-            <td>{may_be}</td>
-            <td>{of(teams)}</td>
-            <td>{of(|member| local(&member.signed_in_at))}</td>
-            <td>{status}</td>
-            <td>{actions}</td>
-        </tr>
+            </Cell>
+            <Cell>{may_be}</Cell>
+            <Cell>{of(teams)}</Cell>
+            <Cell>{of(|member| local(&member.signed_in_at))}</Cell>
+            <Cell>{status}</Cell>
+            <Cell>{actions}</Cell>
+        </Row>
     }
 }
 
@@ -141,12 +142,12 @@ fn Rename(member: Member, open: RwSignal<bool>, save: Callback<(String, String)>
         <Field label=t.at("members.label_label") about=t.at("members.label_hint")>
             <Line text=label example=t.at("members.label_example") />
         </Field>
-        <div class="row end">
+        <Foot>
             <Button press=move |()| open.set(false)>{t.at("parts.cancel")}</Button>
             <Button kind=Kind::Primary press=send>
                 {t.at("members.label_save")}
             </Button>
-        </div>
+        </Foot>
     }
 }
 
@@ -290,11 +291,15 @@ mod tests {
                 view! { <Person id=id.to_owned() source=source asked=asked /> }.to_html()
             };
             let you = row("m1");
-            assert!(you.contains("あなた") && you.contains("<select") && you.contains("Label m1"));
+            assert!(
+                you.contains("あなた") && you.contains("aria-haspopup") && you.contains("Label m1")
+            );
             // Nobody changes the role of somebody who was shown out, or of a participant.
             let gone = row("m2");
             assert!(
-                gone.contains("閲覧のみ") && gone.contains("利用停止") && !gone.contains("<select")
+                gone.contains("閲覧のみ")
+                    && gone.contains("利用停止")
+                    && !gone.contains("aria-haspopup")
             );
             assert!(!gone.contains("利用を停止"));
             let participant = row("m3");

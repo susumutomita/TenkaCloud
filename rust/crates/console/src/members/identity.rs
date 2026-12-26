@@ -119,7 +119,7 @@ fn Form(source: Source<Provider>, known: Provider) -> impl IntoView {
             about=t.at("members.redirect_hint")
             group=true
         >
-            <div class="stack tight">{back}</div>
+            <div class="stack xxs">{back}</div>
         </Field>
         <div class="row">
             <Button

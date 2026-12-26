@@ -406,7 +406,8 @@
     "terminal_not_running_error": "コンテナが起動していません。起動してから接続してください。",
     "terminal_connect_failed_error": "接続に失敗しました。もう一度お試しください。",
     "terminal_error_header": "ターミナル接続エラー",
-    "network_open_web": "公開 Web を開く"
+    "network_open_web": "公開 Web を開く",
+    "hint_predecessor_required_aria": "ヒント {index} を先に公開すると、このヒントが公開できます。"
   },
   "multi_flag": {
     "progress_header": "解答した flag: {solved} / {total}",

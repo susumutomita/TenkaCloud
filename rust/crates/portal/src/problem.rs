@@ -8,7 +8,7 @@ use tenkacloud_ui::parts::{
     Authors, Badge, Button, External, Loading, More, Notice, Pairs, Panel, Status, Title, Tone,
 };
 use tenkacloud_ui::router::{Link, use_router};
-use tenkacloud_ui::time::{ago, local};
+use tenkacloud_ui::time::{local, since};
 use url::Url;
 
 use crate::access::provider_name;
@@ -261,10 +261,10 @@ fn Info(entry: Memo<Option<Entry>>) -> impl IntoView {
             ),
         ];
         Some(view! {
-            <Pairs items=items />
+            <Pairs items=items columns=2 />
             <div>
                 <strong>{t.text("problem_detail.info_description_label")}</strong>
-                <p>{entry.about(t.locale()).to_owned()}</p>
+                <p class="said">{entry.about(t.locale()).to_owned()}</p>
             </div>
         })
     };
@@ -307,7 +307,7 @@ fn Info(entry: Memo<Option<Entry>>) -> impl IntoView {
     };
     view! {
         <Panel title=t.at("problem_detail.info_header")>
-            {facts} {diagram} {instructions}
+            <div class="stack m">{facts} {diagram} {instructions}</div>
         </Panel>
     }
 }
@@ -385,7 +385,7 @@ fn Alerts(now: ReadSignal<i64>) -> impl IntoView {
     let silent = move || {
         let scored = scored.get()?;
         let at = tenkacloud_core::js::parse_date(&scored)?;
-        let ago = [("ago", ago(Some(&scored), now.get(), t.locale()))];
+        let ago = [("ago", since(Some(&scored), now.get(), t.locale()))];
         (now.get() - at > SILENCE).then(|| {
             let body = t.fill("problem_panel.stale_body", ago);
             warn(Tone::Warning, "problem_panel.stale_header", body)
@@ -472,7 +472,7 @@ fn Writeup() -> impl IntoView {
         Some(view! {
             {hint}
             <div id="problem-writeup" tabindex="-1">
-                <Panel title=t.text("problem_panel.writeup_heading")>
+                <Panel minor=true title=t.text("problem_panel.writeup_heading")>
                     <Markdown source=text />
                 </Panel>
             </div>
@@ -516,9 +516,9 @@ fn Facts(now: ReadSignal<i64>) -> impl IntoView {
             let state = view! { <Status tone=tone>{text}</Status> }.into_any();
             items.push((t.text("problem_panel.health_label"), state));
         }
-        let scored = ago(scored.as_deref(), now.get(), t.locale()).into_any();
+        let scored = since(scored.as_deref(), now.get(), t.locale()).into_any();
         items.push((t.text("problem_panel.last_scored_label"), scored));
-        view! { <Pairs items=items /> }
+        view! { <Pairs items=items columns=1 /> }
     }
 }
 
@@ -579,7 +579,7 @@ fn Attacks() -> impl IntoView {
     let some = Memo::new(move |_| probes.with(|probes| !probes.is_empty()));
     view! {
         <Show when=move || some.get()>
-            <Panel title=t.at("problem_panel.attack_probes_header") actions=summary>
+            <Panel minor=true title=t.at("problem_panel.attack_probes_header") actions=summary>
                 <p class="faint small">{t.at("problem_panel.attack_probes_intro")}</p>
                 {move || probes.get().into_iter().enumerate().map(probe).collect_view()}
             </Panel>
@@ -627,8 +627,12 @@ fn Outputs() -> impl IntoView {
             }
         });
         let shown = view! {
-            <Access name=name.clone() address=address />
-            {inside}
+            <div class="stack xxs">
+                <div>
+                    <Access name=name.clone() address=address />
+                </div>
+                {inside}
+            </div>
         };
         (name, shown.into_any())
     };
@@ -642,8 +646,8 @@ fn Outputs() -> impl IntoView {
         (!links.is_empty()).then(|| {
             let items = links.into_iter().map(&link).collect();
             view! {
-                <Panel title=t.text("problem_panel.outputs_header")>
-                    <Pairs items=items />
+                <Panel minor=true title=t.text("problem_panel.outputs_header")>
+                    <Pairs items=items columns=1 />
                 </Panel>
             }
         })
@@ -656,7 +660,7 @@ fn Outputs() -> impl IntoView {
             let items = rest.into_iter().map(item).collect();
             view! {
                 <More title=t.text("problem_panel.stack_outputs_detail_header")>
-                    <Pairs items=items />
+                    <Pairs items=items columns=1 />
                 </More>
             }
         })
@@ -740,14 +744,16 @@ fn Play() -> impl IntoView {
             about=Signal::derive(about)
             actions=move || deployment(status.get(), t)
         >
-            <Alerts now=now />
-            <Writeup />
-            <Container />
-            <Facts now=now />
-            <Attacks />
-            <Show when=move || running.get()>
-                <Running />
-            </Show>
+            <div class="stack m">
+                <Alerts now=now />
+                <Writeup />
+                <Container />
+                <Facts now=now />
+                <Attacks />
+                <Show when=move || running.get()>
+                    <Running />
+                </Show>
+            </div>
         </Panel>
     }
 }

@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::json;
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Badge, Button, Check, Confirm, Notice, Panel, Table, Tone};
+use tenkacloud_ui::parts::{Badge, Button, Cell, Check, Confirm, Notice, Panel, Row, Table, Tone};
 use tenkacloud_ui::time::local;
 
 use super::use_watched;
@@ -63,17 +63,17 @@ fn ProblemSet() -> impl IntoView {
     let row = move |(id, counts): (String, Counts)| {
         let name = offers.name(t, &id);
         view! {
-            <tr>
-                <td>
-                    <div class="stack tight">
+            <Row>
+                <Cell>
+                    <div class="stack xxs">
                         <span>{name}</span>
                         <span>
                             <code>{id}</code>
                         </span>
                     </div>
-                </td>
-                <td>{environments(t, counts)}</td>
-            </tr>
+                </Cell>
+                <Cell>{environments(t, counts)}</Cell>
+            </Row>
         }
     };
     let heads = [

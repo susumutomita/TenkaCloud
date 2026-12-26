@@ -33,7 +33,13 @@
     "previous_page": "前のページ",
     "next_page": "次のページ",
     "menu": "メニュー",
-    "cancel": "キャンセル"
+    "cancel": "キャンセル",
+    "take_back": "{name} を外す",
+    "scroll_left": "左のタブを見る",
+    "scroll_right": "右のタブを見る",
+    "languages": "言語切替 / Language",
+    "more": "その他の操作",
+    "close_menu": "メニューを閉じる"
   },
   "difficulty": {
     "1": "入門",

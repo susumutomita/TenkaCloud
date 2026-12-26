@@ -2,10 +2,11 @@
 
 use leptos::prelude::*;
 use tenkacloud_ui::browser;
+use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::i18n::{T, Texts, use_t};
-use tenkacloud_ui::parts::{Button, Kind, Notice, Title};
+use tenkacloud_ui::parts::{Button, Menu, Notice, Title};
 use tenkacloud_ui::router::{Redirect, Router, use_router};
-use tenkacloud_ui::shell::{Menu, Place, Section, Shell};
+use tenkacloud_ui::shell::{LanguageMenu, Place, Section, Shell, Tool};
 use tenkacloud_ui::time::now;
 
 use crate::accounts::AccountsPage;
@@ -168,16 +169,17 @@ fn Inside() -> impl IntoView {
     } else {
         "local_host.app_title"
     };
-    let name = Signal::derive(move || {
-        let name = console
+    let leave = Callback::new(move |()| console.sign_out());
+    let items = Signal::derive(move || vec![(t.text("auth.sign_out"), leave)]);
+    let named = Memo::new(move |_| {
+        console
             .session
-            .with(|session| session.as_ref()?.name.clone());
-        name.unwrap_or_else(|| t.text("login.kicker"))
+            .with(|session| session.as_ref()?.name.clone())
     });
-    let items = Signal::derive(move || {
-        let leave = Callback::new(move |()| console.sign_out());
-        vec![(t.text("auth.sign_out"), leave)]
-    });
+    let who = move || match named.get() {
+        Some(name) => view! { <Menu icon=svg::USER_PROFILE text=name items=items /> }.into_any(),
+        None => view! { <Tool text=t.at("auth.sign_out") press=leave /> }.into_any(),
+    };
     let sections = places(&config);
     let shown = Memo::new(move |_| screen(&router.parts(), &config));
     view! {
@@ -186,10 +188,9 @@ fn Inside() -> impl IntoView {
             places=Signal::stored(sections)
             tools=move || {
                 view! {
-                    <Button kind=Kind::Plain press=refresh>
-                        {t.at("nav.refresh_latest")}
-                    </Button>
-                    <Menu label=name items=items />
+                    <Tool icon=svg::REFRESH text=t.at("nav.refresh_latest") press=refresh />
+                    <LanguageMenu />
+                    {who}
                 }
             }
         >

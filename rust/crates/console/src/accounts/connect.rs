@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Button, Choice, Field, Kind, Line, Notice, Pairs, Radios, Tone};
+use tenkacloud_ui::parts::{Button, Choice, Field, Foot, Kind, Line, Notice, Pairs, Radios, Tone};
 
 use super::credentials::Credentials;
 use super::handout::{Handout, ROLE, Trust};
@@ -61,20 +61,22 @@ struct Added {
 #[component]
 pub fn AboutSimulator(simulator: Prepared) -> impl IntoView {
     let t = use_t();
-    let code = |text: String| view! { <code>{text}</code> }.into_any();
-    let mut pairs = Vec::new();
-    if let Some(endpoint) = simulator.endpoint {
-        pairs.push(("AWS_ENDPOINT_URL".to_owned(), code(endpoint)));
-    }
-    let account = t.text("competitor_accounts.add_modal_account_id_label");
-    let role = t.text("competitor_accounts.add_modal_role_label");
-    pairs.push((account, code(simulator.aws_account_id)));
-    pairs.push((role, code(simulator.bootstrap_role_name)));
+    let endpoint = simulator.endpoint;
     view! {
         <Notice title=t.at("competitor_accounts.simulator_header")>
-            <p>{t.at("competitor_accounts.simulator_body")}</p>
-            <Pairs items=pairs />
-            <p>{t.at("competitor_accounts.simulator_verify")}</p>
+            <div class="stack xs">
+                <p>{t.at("competitor_accounts.simulator_body")}</p>
+                {endpoint.map(|endpoint| view! { <p>"AWS_ENDPOINT_URL: " {endpoint}</p> })}
+                <p>
+                    {t.at("competitor_accounts.add_modal_account_id_label")} ": "
+                    {simulator.aws_account_id}
+                </p>
+                <p>
+                    {t.at("competitor_accounts.add_modal_role_label")} ": "
+                    {simulator.bootstrap_role_name}
+                </p>
+                <p>{t.at("competitor_accounts.simulator_verify")}</p>
+            </div>
         </Notice>
     }
 }
@@ -176,7 +178,7 @@ fn AwsForm(
                 wrong=Signal::derive(move || alias.with(|alias| alias.chars().count() > LONGEST_ALIAS))
             />
         </Field>
-        <div class="row end">
+        <Foot>
             {back
                 .map(|back| {
                     view! {
@@ -191,7 +193,7 @@ fn AwsForm(
             <Button kind=Kind::Primary off=Signal::derive(off) busy=busy press=send>
                 {t.at("competitor_accounts.add_modal_submit")}
             </Button>
-        </div>
+        </Foot>
     }
 }
 
@@ -244,7 +246,7 @@ pub fn Connect(
                         view! { <Notice>{t.at("cloud_connections.local_unavailable")}</Notice> }
                     })
             }}
-            <div class="row end">
+            <Foot>
                 <Button press=close>{t.at("competitor_accounts.add_modal_cancel")}</Button>
                 <Button
                     kind=Kind::Primary
@@ -253,7 +255,7 @@ pub fn Connect(
                 >
                     {t.at("cloud_connections.continue")}
                 </Button>
-            </div>
+            </Foot>
         }
     };
     let form = move || {
@@ -280,14 +282,14 @@ pub fn Connect(
         view! {
             <h3>{title}</h3>
             <Credentials cloud=other busy=busy />
-            <div class="row end">
+            <Foot>
                 <Button off=busy press=back>
                     {t.at("cloud_connections.back")}
                 </Button>
                 <Button off=busy press=close>
                     {t.at("competitor_accounts.bulk_modal_close")}
                 </Button>
-            </div>
+            </Foot>
         }
         .into_any()
     };
@@ -352,7 +354,7 @@ mod tests {
                 assert!(!page(Cloud::Aws).contains("この環境では未有効"));
                 // There is nothing to choose between.
                 let page = page(simulators());
-                assert!(page.contains("a / 2") && !page.contains("Azure"));
+                assert!(page.contains(">—<") && !page.contains("Azure"));
             },
         );
     }

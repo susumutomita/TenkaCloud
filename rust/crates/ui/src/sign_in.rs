@@ -93,6 +93,22 @@ async fn leave(base: &str, door: Door, text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// It goes on from here.
+#[component]
+pub fn Arrow() -> impl IntoView {
+    view! {
+        <svg class="arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+                d="M9 6l6 6-6 6"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+            />
+        </svg>
+    }
+}
+
 #[component]
 pub fn OrganizationSignIn(
     #[prop(into)] base: String,
@@ -146,6 +162,10 @@ pub fn OrganizationSignIn(
             </div>
         })
     };
+    let class = match door {
+        Door::Host => "sso",
+        Door::Portal => "submit",
+    };
     let action = move || {
         t.text(if busy.get() {
             "organization_sign_in.redirecting"
@@ -170,8 +190,8 @@ pub fn OrganizationSignIn(
                     />
                 </span>
             </label>
-            <button type="submit" class="submit" disabled=move || !ready()>
-                {action}
+            <button type="submit" class=class disabled=move || !ready()>
+                {action} {(door == Door::Host).then(|| view! { <Arrow /> })}
             </button>
             <div class="note">
                 <span class="ic">"i"</span>

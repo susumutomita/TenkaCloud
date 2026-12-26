@@ -106,7 +106,7 @@ pub fn Container() -> impl IntoView {
             );
             view! {
                 <p>{t.text("host_container.diagnostic")}</p>
-                <Copy text=text label=t.text("host_container.copy") />
+                <Copy text=text kind=Kind::Inline label=t.text("host_container.copy") />
             }
         });
         Some(view! {
@@ -123,14 +123,14 @@ pub fn Container() -> impl IntoView {
             ("start", "host_container.start")
         };
         view! {
-            <Button kind=Kind::Primary off=changes busy=busy press=move |()| run(action)>
+            <Button off=changes busy=busy press=move |()| run(action)>
                 {t.text(key)}
             </Button>
         }
     };
     view! {
         <Show when=move || status.with(Option::is_some)>
-            <Panel title=t.at("host_container.title")>
+            <Panel minor=true title=t.at("host_container.title")>
                 {shown}
                 <p>{t.at("host_container.retained")}</p>
                 {trouble}

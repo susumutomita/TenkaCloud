@@ -3,6 +3,8 @@
 pub mod brand;
 pub mod browser;
 pub mod chart;
+#[rustfmt::skip]
+pub mod cloudscape;
 pub mod editor;
 pub mod http;
 pub mod i18n;

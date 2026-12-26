@@ -2,8 +2,11 @@
 
 use leptos::prelude::*;
 use tenkacloud_ui::browser;
+use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Badge, Button, Confirm, Notice, Pairs, Panel, Status as Mark, Tone};
+use tenkacloud_ui::parts::{
+    Badge, Button, Confirm, Notice, Pairs, Panel, Status as Mark, Subtitle, Tone,
+};
 use tenkacloud_ui::time::{ago, countdown, local, now};
 
 use super::{Watched, phase_badge, use_watched};
@@ -25,7 +28,7 @@ fn PhaseNotice() -> impl IntoView {
         Phase::Running => view! {
             <Notice tone=Tone::Good title=t.at("event_detail.phase_banner_live_header")>
                 <p>{t.at("event_detail.phase_banner_live_body")}</p>
-                <p class="running" role="timer">
+                <p class="big" role="timer">
                     {running}
                 </p>
             </Notice>
@@ -73,7 +76,7 @@ fn Summary() -> impl IntoView {
             view! { <Badge tone=Tone::Bad>{t.text("event_detail.scoring_locked_badge")}</Badge> }
         });
         view! {
-            <span class="row tight">
+            <span class="row xxs">
                 {phase_badge(t, watched.phase.get(), teardown.get())} {locked}
             </span>
         }
@@ -99,7 +102,7 @@ fn Summary() -> impl IntoView {
     };
     view! {
         <Panel title=t.at("event_detail.event_summary_header")>
-            {lock} {move || view! { <Pairs items=facts() /> }}
+            {lock} {move || view! { <Pairs items=facts() columns=4 /> }}
         </Panel>
     }
 }
@@ -129,15 +132,25 @@ fn Way() -> impl IntoView {
     let watched = use_watched();
     let here = Memo::new(move |_| step(watched.phase.get()));
     let item = move |(index, key): (usize, &'static str)| {
-        let class = move || match index.cmp(&here.get()) {
-            std::cmp::Ordering::Less => "badge good",
-            std::cmp::Ordering::Equal => "badge info",
-            std::cmp::Ordering::Greater => "badge quiet",
+        let tone = move || match index.cmp(&here.get()) {
+            std::cmp::Ordering::Less => Tone::Good,
+            std::cmp::Ordering::Equal => Tone::Info,
+            std::cmp::Ordering::Greater => Tone::Quiet,
+        };
+        let badge = move || {
+            let text = format!("{}. {}", index + 1, t.text(key));
+            view! { <Badge tone=tone()>{text}</Badge> }
         };
         view! {
-            <li class=class aria-current=move || (index == here.get()).then_some("step")>
-                {format!("{}. ", index + 1)}
-                {t.at(key)}
+            <li class="row" aria-current=move || (index == here.get()).then_some("step")>
+                {(index > 0)
+                    .then(|| {
+                        view! {
+                            <span class="faint small" aria-hidden="true">
+                                "→"
+                            </span>
+                        }
+                    })} {badge}
             </li>
         }
     };
@@ -146,7 +159,7 @@ fn Way() -> impl IntoView {
             title=t.at("event_detail.phase_header")
             about=t.at("event_detail.phase_description")
         >
-            <ol class="way">{STEPS.into_iter().enumerate().map(item).collect_view()}</ol>
+            <ol class="row bare">{STEPS.into_iter().enumerate().map(item).collect_view()}</ol>
         </Panel>
     }
 }
@@ -262,6 +275,7 @@ pub fn Progress() -> impl IntoView {
     let actions = move || {
         view! {
             <Button
+                icon=svg::REFRESH
                 busy=reading
                 label=t.text("event_detail.deploy_progress_reload_aria")
                 press=reload
@@ -277,12 +291,12 @@ pub fn Progress() -> impl IntoView {
             <Mark tone=ready.tone moving=turns>
                 {t.fill(ready.says, [("failed", ready.failed.to_string())])}
             </Mark>
-            <p class="faint small">{t.text(ready.next)}</p>
+            <p class="small">{t.text(ready.next)}</p>
             {ready
                 .moving
                 .then(|| {
                     view! {
-                        <p class="faint small">
+                        <p class="info small">
                             {t.text("event_detail.deploy_progress_auto_refresh_local")}
                         </p>
                     }
@@ -291,7 +305,7 @@ pub fn Progress() -> impl IntoView {
     };
     view! {
         <Panel title=t.at("local_host.progress_header") about=about actions=actions>
-            {shown}
+            <div class="stack xs">{shown}</div>
         </Panel>
     }
 }
@@ -319,6 +333,7 @@ pub fn Operations() -> impl IntoView {
     let t = use_t();
     let watched = use_watched();
     let status = watched.of(|event| event.status);
+    let local = !watched.console.config().organizations;
     let asking = RwSignal::new(false);
     let put_away = move |()| {
         asking.set(false);
@@ -355,9 +370,18 @@ pub fn Operations() -> impl IntoView {
         })
     };
     view! {
+        <Subtitle text=t.at("event_detail.operations_header") />
         <Notice>{t.at("event_detail.operations_intro")}</Notice>
         {rescue}
         <Progress />
+        {local
+            .then(|| {
+                view! {
+                    <Notice title=t.at("local_host.cloud_only_header")>
+                        {t.at("local_host.cloud_only_body")}
+                    </Notice>
+                }
+            })}
         <Confirm
             title=t.at("event_detail.modal_force_archive_header")
             open=asking

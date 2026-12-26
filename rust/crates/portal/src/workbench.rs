@@ -10,7 +10,7 @@ use tenkacloud_ui::browser::Kept;
 use tenkacloud_ui::editor::Editor;
 use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, Kind, Loading, Notice, Panel, Tone};
+use tenkacloud_ui::parts::{Button, Field, Kind, Loading, Notice, Panel, Tone};
 
 use crate::answer::{Answers, Maker};
 use crate::failure::explain;
@@ -318,8 +318,7 @@ fn Bench(config: Config, starter: Files) -> impl IntoView {
         },
     );
     let editor = move |name: String| {
-        let label = view! { <code>{name.clone()}</code> };
-        let shown = name.clone();
+        let (label, shown) = (Signal::stored(name.clone()), name.clone());
         let content = Memo::new(move |_| files.with(|files| text(files, &shown)));
         let change = move |text: String| {
             files.update(|files| {
@@ -328,11 +327,9 @@ fn Bench(config: Config, starter: Files) -> impl IntoView {
             draft.write(&files.read_untracked());
         };
         view! {
-            <label class="form-field">
-                <span class="name">{label}</span>
-                <span class="faint small">{t.at("workbench.editor_keys")}</span>
+            <Field label=label about=t.at("workbench.editor_keys")>
                 <Editor text=content change=change off=testing />
-            </label>
+            </Field>
         }
     };
     let names = config.with_value(|config| config.submitted_files.clone());
@@ -376,9 +373,8 @@ fn Bench(config: Config, starter: Files) -> impl IntoView {
         (evidence, tested, error)
     };
     view! {
-        <Panel title=t.at("workbench.heading") about=about.unwrap_or_default()>
-            {kept}
-            {names.into_iter().map(editor).collect_view()}
+        <Panel minor=true title=t.at("workbench.heading") about=about.unwrap_or_default()>
+            <div class="stack m">{kept} {names.into_iter().map(editor).collect_view()}</div>
             <div class="row">
                 <Button busy=inspecting press=inspect>
                     {t.at("workbench.inspect_button")}

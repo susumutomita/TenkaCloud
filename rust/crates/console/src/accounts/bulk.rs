@@ -6,7 +6,9 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Button, Field, Kind, Line, Notice, Pairs, Status, Table, Tone};
+use tenkacloud_ui::parts::{
+    Area, Button, Cell, Field, Foot, Kind, Line, Notice, Pairs, Row, Status, Table, Tone,
+};
 
 use super::handout::{Handed, Handout, ROLE, Trust};
 use super::{PATH, is_account};
@@ -156,15 +158,15 @@ fn Results(report: Report, role: String) -> impl IntoView {
         };
         let outcome = format!("competitor_accounts.bulk_outcome_{}", result.outcome);
         view! {
-            <tr>
-                <td>
+            <Row>
+                <Cell>
                     <code>{result.aws_account_id}</code>
-                </td>
-                <td>
+                </Cell>
+                <Cell>
                     <Status tone=tone>{t.text(&outcome)}</Status>
-                </td>
-                <td class="long">{result.message}</td>
-            </tr>
+                </Cell>
+                <Cell wrap=true>{result.message}</Cell>
+            </Row>
         }
     };
     let counts = [
@@ -246,12 +248,13 @@ pub fn Import(busy: RwSignal<bool>, close: Callback<()>, added: Callback<()>) ->
                 note=Signal::derive(move || note().unwrap_or_default())
                 wrong=Signal::derive(wrong)
             >
-                <textarea
-                    rows="10"
-                    placeholder="222222222222\n333333333333\n444444444444"
-                    prop:value=text
-                    on:input=move |event| text.set(event_target_value(&event))
-                ></textarea>
+                <Area
+                    text=text
+                    rows=10
+                    off=busy
+                    wrong=Signal::derive(move || wrong().is_some())
+                    example=Signal::stored("222222222222\n333333333333\n444444444444".to_owned())
+                />
             </Field>
             <Field
                 label=t.at("competitor_accounts.add_modal_role_label")
@@ -260,20 +263,20 @@ pub fn Import(busy: RwSignal<bool>, close: Callback<()>, added: Callback<()>) ->
                 <Line text=role off=busy />
             </Field>
             {region}
-            <div class="row end">
+            <Foot>
                 <Button off=busy press=close>{t.at("competitor_accounts.bulk_modal_cancel")}</Button>
                 <Button kind=Kind::Primary off=Signal::derive(off) busy=busy press=send>
                     {t.at("competitor_accounts.bulk_modal_submit")}
                 </Button>
-            </div>
+            </Foot>
         }
     };
     move || match done.get() {
         Some((report, role)) => view! {
             <Results report=report role=role />
-            <div class="row end">
+            <Foot>
                 <Button press=close>{t.at("competitor_accounts.bulk_modal_close")}</Button>
-            </div>
+            </Foot>
         }
         .into_any(),
         None => form().into_any(),

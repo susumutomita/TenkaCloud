@@ -42,6 +42,11 @@ fn ErrorLine(#[prop(into)] text: Signal<Option<String>>) -> impl IntoView {
     }
 }
 
+/// `8,420`.
+fn grouped(points: i64) -> String {
+    format!("{},{:03}", points / 1000, points % 1000)
+}
+
 /// A ranking that is only there for its looks: before signing in there is none to show.
 #[component]
 fn Board() -> impl IntoView {
@@ -58,7 +63,7 @@ fn Board() -> impl IntoView {
             <div class=if index == 0 { "row lead" } else { "row" }>
                 <span class="rank">{index + 1}</span>
                 <span class="name">{name}</span>
-                <span class="pts">{points}</span>
+                <span class="pts">{move || grouped(points())}</span>
             </div>
         }
     };

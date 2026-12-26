@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::json;
 use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Button, Field, Kind, Notice, Panel, Tone};
+use tenkacloud_ui::parts::{Button, Field, Kind, Line, Notice, Panel, Tone};
 
 use crate::failure::explain;
 use crate::model::Endpoint;
@@ -130,7 +130,7 @@ fn Address(endpoints: Endpoints, known: Memo<Endpoint>) -> impl IntoView {
                 };
                 let text = |part| t.text(&format!("problem_detail.endpoint_not_{kind}_{part}"));
                 view! {
-                    <p class="small">
+                    <p class="small info">
                         {text("pre")} " " <code>{slot.default_key.clone()}</code> " "
                         {text("post")}
                     </p>
@@ -144,7 +144,7 @@ fn Address(endpoints: Endpoints, known: Memo<Endpoint>) -> impl IntoView {
             slot.override_url.as_ref()?;
             let address = slot.default_url.clone().unwrap_or("—".to_owned());
             Some(view! {
-                <p class="small">
+                <p class="small info">
                     {t.text("problem_detail.endpoint_override_active_label")} " "
                     <code>{address}</code> ")"
                 </p>
@@ -158,26 +158,27 @@ fn Address(endpoints: Endpoints, known: Memo<Endpoint>) -> impl IntoView {
         })?;
         let shown = target.clone();
         let name = [("label", label())];
-        let take = move |_| {
+        let take = move |()| {
             wrong.set(None);
             address.set(target.clone());
         };
         Some(view! {
-            <div>
+            <div class="stack xxs">
                 <strong>{t.text("problem_detail.endpoint_scoring_target_label")}</strong>
                 <p class="row">
                     <code>{shown}</code>
-                    <button
-                        type="button"
-                        class="button plain"
-                        disabled=busy
-                        aria-label=t.fill("problem_detail.endpoint_scoring_target_use_aria", name)
-                        on:click=take
+                    <Button
+                        kind=Kind::Inline
+                        off=busy
+                        label=Signal::stored(
+                            t.fill("problem_detail.endpoint_scoring_target_use_aria", name),
+                        )
+                        press=take
                     >
                         {t.text("problem_detail.endpoint_scoring_target_use")}
-                    </button>
+                    </Button>
                 </p>
-                <p class="faint small">{t.text("problem_detail.endpoint_scoring_target_note")}</p>
+                <p class="small">{t.text("problem_detail.endpoint_scoring_target_note")}</p>
             </div>
         })
     };
@@ -190,17 +191,16 @@ fn Address(endpoints: Endpoints, known: Memo<Endpoint>) -> impl IntoView {
             .into_any();
         }
         view! {
-            <form class="stack" on:submit=submit>
+            <form on:submit=submit>
                 <Field label=t.at("problem_detail.endpoint_override_input_label") wrong=wrong>
-                    <input
-                        type="url"
-                        placeholder="https://example.com/api"
-                        prop:value=address
-                        disabled=busy
-                        on:input=move |event| address.set(event_target_value(&event))
+                    <div class="row">
+                    <Line
+                        text=address
+                        kind="url"
+                        example=Signal::stored("https://example.com/api".to_owned())
+                        off=busy
+                        wrong=Signal::derive(move || wrong.with(Option::is_some))
                     />
-                </Field>
-                <div class="row">
                     <Button kind=Kind::Primary submits=true busy=busy>
                         {t.at("problem_detail.endpoint_override_submit")}
                     </Button>
@@ -210,6 +210,7 @@ fn Address(endpoints: Endpoints, known: Memo<Endpoint>) -> impl IntoView {
                         </Button>
                     </Show>
                 </div>
+                </Field>
             </form>
         }
         .into_any()
@@ -220,11 +221,9 @@ fn Address(endpoints: Endpoints, known: Memo<Endpoint>) -> impl IntoView {
         (!portal.read_only()).then(|| (target, form()))
     };
     view! {
-        <Panel title=Signal::derive(label) about=Signal::derive(about_slot)>
-            <div>
-                <strong>{t.at("problem_detail.endpoint_effective_label")}</strong>
-                <div>{used}</div>
-            </div>
+        <Panel minor=true title=Signal::derive(label) about=Signal::derive(about_slot)>
+            <strong>{t.at("problem_detail.endpoint_effective_label")}</strong>
+            <div>{used}</div>
             {replaced}
             {changes}
         </Panel>
@@ -281,8 +280,9 @@ pub fn EndpointForm(endpoints: Endpoints) -> impl IntoView {
     view! {
         <Show when=move || !none.get()>
             <Panel title=t.at("problem_detail.endpoint_header") about=Signal::derive(about)>
-                {state}
-                <For each=list key=|endpoint| endpoint.slot.clone() children=one />
+                <div class="stack m">
+                    {state} <For each=list key=|endpoint| endpoint.slot.clone() children=one />
+                </div>
             </Panel>
         </Show>
     }

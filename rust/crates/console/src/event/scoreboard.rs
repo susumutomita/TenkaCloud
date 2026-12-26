@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use tenkacloud_core::js::parse_date;
 use tenkacloud_ui::chart::{Line, Steps};
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{More, Pairs, Panel, Status, Table, Tone};
+use tenkacloud_ui::parts::{Cell, More, Pairs, Panel, Row, Status, Table, Tone};
 use tenkacloud_ui::time::{local, time_of_day};
 
 use super::use_watched;
@@ -89,16 +89,16 @@ fn Ranking(division: Option<&'static str>, teams: Vec<Standing>) -> impl IntoVie
     let row = |team: Standing| {
         let last = team.last.map_or_else(|| "—".into(), minute);
         view! {
-            <tr>
-                <td>{rank(team.rank)}</td>
-                <td>
+            <Row>
+                <Cell>{rank(team.rank)}</Cell>
+                <Cell>
                     <code>{team.name}</code>
-                </td>
-                <td>
+                </Cell>
+                <Cell>
                     <strong>{format!("{} pt", team.total)}</strong>
-                </td>
-                <td class="faint small">{last}</td>
-            </tr>
+                </Cell>
+                <Cell><span class="faint small">{last}</span></Cell>
+            </Row>
         }
     };
     let heads = [
@@ -202,19 +202,19 @@ fn Verdict(team: String, problem: String, #[prop(into)] agents: bool) -> impl In
             Some(at) => t.fill("divisions.instruction_sent", [("time", local(at))]),
             None => t.text("divisions.instruction_not_sent"),
         });
-        view! { <td>{instruction}</td> }
+        view! { <Cell>{instruction}</Cell> }
     });
     view! {
-        <tr>
-            <td>{of(|_, (team, _)| team.name().to_owned())}</td>
-            <td>
+        <Row>
+            <Cell>{of(|_, (team, _)| team.name().to_owned())}</Cell>
+            <Cell>
                 <code>{shown}</code>
-            </td>
-            <td>{state}</td>
-            <td>{minutes}</td>
-            <td>{observed}</td>
+            </Cell>
+            <Cell>{state}</Cell>
+            <Cell>{minutes}</Cell>
+            <Cell>{observed}</Cell>
             {instruction}
-        </tr>
+        </Row>
     }
 }
 

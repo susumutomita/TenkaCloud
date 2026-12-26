@@ -7,20 +7,31 @@ use serde_json::json;
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{
-    Button, Confirm, Copy, Dialog, External, Field, Kind, Line, Notice, Panel, Several, Snippet,
-    Status, Table, Tone,
+    Button, Cell, Columns, Confirm, Copy, Dialog, External, Fact, Field, Fold, Foot, Kind, Line,
+    More, Notice, Panel, Row, Several, Snippet, Status, Table, Tone,
 };
 
-use super::use_watched;
+use super::{Watched, use_watched};
 use crate::invitations::{Codes, HOURS, Invitation, Items, Member};
 use crate::model::{Event, Job, JobStatus, Status as EventStatus, Team};
 use crate::source::{RENEW, Source};
+
+/// Before the event the way in is what comes next, and later in the way of other things.
+fn comes_next(watched: Watched) -> bool {
+    let status = watched.event.with_untracked(|event| event.status);
+    matches!(
+        status,
+        EventStatus::Draft | EventStatus::Deploying | EventStatus::Ready
+    )
+}
 
 /// What participants need, in the order in which they need it.
 #[component]
 fn Handout(team_keys: bool) -> impl IntoView {
     let t = use_t();
-    let portal = use_watched().console.config().portal;
+    let watched = use_watched();
+    let portal = watched.console.config().portal;
+    let open = comes_next(watched);
     let shown = portal.clone();
     let steps = match team_keys {
         true => [
@@ -36,26 +47,24 @@ fn Handout(team_keys: bool) -> impl IntoView {
     let step = move |key| view! { <li>{t.at(key)}</li> };
     let steps = steps.into_iter().chain(after).map(step).collect_view();
     view! {
-        <Panel title=t.at("event_detail.participants_header")>
-            <div class="fields">
-                <Field label=t.at("event_detail.participants_portal_url") group=true>
-                    <p>
+        <More title=t.at("event_detail.participants_header") look=Fold::Frame open=open>
+            <Columns>
+                <Fact label=t.at("event_detail.participants_portal_url")>
+                    <div class="row">
                         <External to=portal.clone()>
                             <code>{shown}</code>
                         </External>
-                    </p>
-                    <div class="row">
                         <Copy
                             text=Signal::stored(portal)
                             label=t.at("event_detail.participants_copy_aria")
                         />
                     </div>
-                </Field>
-                <Field label=t.at("event_detail.participants_steps_header") group=true>
+                </Fact>
+                <Fact label=t.at("event_detail.participants_steps_header")>
                     <ol class="small">{steps}</ol>
-                </Field>
-            </div>
-        </Panel>
+                </Fact>
+            </Columns>
+        </More>
     }
 }
 
@@ -158,7 +167,8 @@ fn Environment(
             None => {
                 let tone = match job.status {
                     JobStatus::Complete => Tone::Good,
-                    status if status.failed() => Tone::Bad,
+                    JobStatus::Failed => Tone::Bad,
+                    JobStatus::Stopped | JobStatus::Deleted => Tone::Quiet,
                     _ => Tone::Info,
                 };
                 (format!("local_host.env_status_{}", job.status.name()), tone)
@@ -173,19 +183,19 @@ fn Environment(
             );
             view! {
                 <span class="small">
-                    <code class="anywhere">{place}</code>
+                    <code>{place}</code>
                 </span>
             }
         });
         let unstoppable = !job.stop_supported && job.status == JobStatus::Complete;
         Some(view! {
-            <div class="stack tight">
+            <div class="stack xxs">
                 <Status tone=tone moving=is_moving>
                     {t.text(&text)}
                 </Status>
                 {job.progress.map(|step| view! { <span class="faint small">{step}</span> })}
                 {place}
-                {job.error.map(|error| view! { <span class="wrong small">{error}</span> })}
+                {job.error.map(|error| view! { <span class="bad small">{error}</span> })}
                 {unstoppable
                     .then(|| {
                         let text = t.text("local_host.env_stop_unsupported");
@@ -233,17 +243,17 @@ fn Environment(
         }
     };
     view! {
-        <tr>
-            <td>{team.get_value()}</td>
-            <td>
+        <Row>
+            <Cell>{team.get_value()}</Cell>
+            <Cell>
                 <code>{problem}</code>
-            </td>
-            <td>{state}</td>
-            <td>{port}</td>
-            <td>
+            </Cell>
+            <Cell>{state}</Cell>
+            <Cell>{port}</Cell>
+            <Cell>
                 <div class="row">{Operation::ALL.map(button).collect_view()}</div>
-            </td>
-        </tr>
+            </Cell>
+        </Row>
     }
 }
 
@@ -305,11 +315,11 @@ fn EnvironmentList() -> impl IntoView {
     };
     let is_empty = Memo::new(move |_| ids.with(Vec::is_empty));
     let table = move || {
-        if is_empty.get() {
-            return view! { <p class="faint">{t.text("local_host.env_empty")}</p> }.into_any();
-        }
+        let none = is_empty
+            .get()
+            .then(|| t.text("local_host.env_empty").into_any());
         let heads = heads.map(|key| t.text(key)).to_vec();
-        view! { <Table heads=heads rows=rows /> }.into_any()
+        view! { <Table heads=heads rows=rows none=none /> }
     };
     view! {
         <Panel title=t.at("local_host.env_header") about=t.at("local_host.env_description")>
@@ -433,18 +443,18 @@ fn Participants() -> impl IntoView {
             asking.set(true);
         };
         view! {
-            <tr>
-                <td>{name}</td>
-                <td>{team}</td>
-                <td>
+            <Row>
+                <Cell>{name}</Cell>
+                <Cell>{team}</Cell>
+                <Cell>
                     <Button
                         off=Signal::derive(move || members.off().get() || organizes)
                         press=ask
                     >
                         {t.at("members.show_out")}
                     </Button>
-                </td>
-            </tr>
+                </Cell>
+            </Row>
         }
     };
     let list = move || {
@@ -575,9 +585,9 @@ fn Rotation(team: RwSignal<Option<Team>>) -> impl IntoView {
                 </Notice>
                 <Snippet text=keys.team_login_key />
                 {agent}
-                <div class="row end">
+                <Foot>
                     <Button press=close>{t.at("event_detail.rotate_key_done")}</Button>
-                </div>
+                </Foot>
             }
             .into_any()
         }
@@ -588,14 +598,14 @@ fn Rotation(team: RwSignal<Option<Team>>) -> impl IntoView {
                     has_agent().then(|| view! { <p>{t.at("divisions.rotate_both")}</p> })
                 }}
             </Notice>
-            <div class="row end">
+            <Foot>
                 <Button press=close off=busy>
                     {t.at("event_detail.modal_cancel")}
                 </Button>
                 <Button kind=Kind::Primary off=watched.off() busy=busy press=rotate>
                     {t.at("event_detail.rotate_key_confirm")}
                 </Button>
-            </div>
+            </Foot>
         }
         .into_any(),
     };
@@ -638,18 +648,18 @@ fn TeamList(team_keys: bool) -> impl IntoView {
         let division = divided.get().then(|| {
             let name = team.division.as_ref();
             let name = name.map(|name| t.text(&format!("divisions.name_{name}")));
-            view! { <td>{name}</td> }
+            view! { <Cell>{name}</Cell> }
         });
         let login = team_keys.then(|| {
             let key = key(team.team_login_key, "event_detail.teams_col_login_key_copy");
-            view! { <td>{key}</td> }
+            view! { <Cell>{key}</Cell> }
         });
         let agent = divided.get().then(|| {
             let key = match team.division.as_deref() {
                 Some("human") => t.text("divisions.agent_key_none").into_any(),
                 _ => key(team.agent_key, "divisions.agent_key_copy"),
             };
-            view! { <td>{key}</td> }
+            view! { <Cell>{key}</Cell> }
         });
         let access = (team_keys || divided.get()).then(|| {
             let turn = move |()| {
@@ -665,23 +675,23 @@ fn TeamList(team_keys: bool) -> impl IntoView {
                 .into_any(),
                 false => faint("event_detail.rotate_key_admin_only"),
             };
-            view! { <td>{turn}</td> }
+            view! { <Cell>{turn}</Cell> }
         });
         let name = match team.display_name.filter(|name| !name.is_empty()) {
             Some(name) => name.into_any(),
             None => faint("event_detail.teams_col_display_name_unset"),
         };
         view! {
-            <tr>
-                <td>
+            <Row>
+                <Cell>
                     <code>{team.internal_slug}</code>
-                </td>
-                <td>{name}</td>
+                </Cell>
+                <Cell>{name}</Cell>
                 {division}
                 {login}
                 {agent}
                 {access}
-            </tr>
+            </Row>
         }
     };
     let table = move || {
@@ -702,9 +712,9 @@ fn TeamList(team_keys: bool) -> impl IntoView {
         view! { <Table heads=heads rows=rows /> }.into_any()
     };
     view! {
-        <Panel title=title about=t.at(about)>
+        <More title=title about=t.at(about) look=Fold::Frame open=comes_next(watched)>
             {table}
-        </Panel>
+        </More>
         <Rotation team=turning />
     }
 }

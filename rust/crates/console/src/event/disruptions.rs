@@ -10,8 +10,8 @@ use tenkacloud_ui::browser;
 use tenkacloud_ui::http::{Call, Pending, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Button, Choice, Dialog, Field, Kind, Line, Loading, Notice, Panel, Segments, Several, Status,
-    Table, Tone,
+    Button, Cell, Choice, Dialog, Field, Foot, Kind, Line, Loading, Notice, Panel, Row, Segments,
+    Several, Status, Subtitle, Table, Tone,
 };
 use tenkacloud_ui::time::local;
 
@@ -381,7 +381,7 @@ fn Aim(entry: Entry, shared: Shared) -> impl IntoView {
             />
         </Field>
         {when}
-        <div class="row end">
+        <Foot>
             <Button press=move |()| shared.aimed.set(None) off=fired.busy>
                 {t.at("disruptions.cancel")}
             </Button>
@@ -393,7 +393,7 @@ fn Aim(entry: Entry, shared: Shared) -> impl IntoView {
             >
                 {t.at("disruptions.confirm_fire")}
             </Button>
-        </div>
+        </Foot>
     }
 }
 
@@ -411,7 +411,7 @@ fn Offered(shared: Shared) -> impl IntoView {
         let is_offered = reason.is_none();
         let reason = reason.map(|reason| {
             let text = t.text(&format!("disruptions.unavailable_{reason}"));
-            view! { <p class="wrong small">{text}</p> }
+            view! { <p class="bad small">{text}</p> }
         });
         let triggers = if disruption.triggers.is_empty() {
             let none = t.text("disruptions.trigger_manual_only");
@@ -431,25 +431,26 @@ fn Offered(shared: Shared) -> impl IntoView {
             shared.aimed.set(Some(entry.clone()));
         };
         view! {
-            <tr>
-                <td>{disruption.name}</td>
-                <td>
+            <Row>
+                <Cell>{disruption.name}</Cell>
+                <Cell>
                     <code>{problem}</code>
-                </td>
-                <td class="long">
+                </Cell>
+                <Cell wrap=true>
                     <p>{disruption.description}</p>
                     {reason}
-                </td>
-                <td>{triggers}</td>
-                <td>
+                </Cell>
+                <Cell>{triggers}</Cell>
+                <Cell>
                     <Button
+                        kind=Kind::Inline
                         off=Signal::derive(move || shared.fired.off().get() || !is_offered)
                         press=aim
                     >
                         {t.at("disruptions.fire_button")}
                     </Button>
-                </td>
-            </tr>
+                </Cell>
+            </Row>
         }
     };
     let list = move || {
@@ -457,19 +458,19 @@ fn Offered(shared: Shared) -> impl IntoView {
             let is_loading = catalog.error().is_none();
             return is_loading.then(|| view! { <Loading /> }).into_any();
         };
-        if entries.is_empty() {
-            let none = t.text("disruptions.catalog_empty");
-            return view! { <p class="faint">{none}</p> }.into_any();
-        }
+        let none = entries
+            .is_empty()
+            .then(|| t.text("disruptions.catalog_empty").into_any());
         let heads = [
             "disruptions.col_name",
             "disruptions.col_problem",
             "disruptions.col_description",
             "disruptions.col_auto_fire",
-            "disruptions.fire_button",
         ];
+        let mut heads = heads.map(|key| t.text(key)).to_vec();
+        heads.push(String::new());
         let rows = move || entries.clone().into_iter().map(row).collect_view();
-        view! { <Table heads=heads.map(|key| t.text(key)).to_vec() rows=rows /> }.into_any()
+        view! { <Table heads=heads rows=rows none=none /> }.into_any()
     };
     view! {
         {catalog.trouble()}
@@ -529,7 +530,7 @@ fn TeamStates(fired: Source<Items<Fired>>) -> impl IntoView {
     let divided = watched.of(|event| event.divisions.is_some());
     let faint = move |key: &str| {
         let text = t.text(key);
-        view! { <span class="faint small">{text}</span> }.into_any()
+        view! { <span class="faint">{text}</span> }.into_any()
     };
     let environments = move |state: &State| {
         let counted = |key, count: usize| t.fill(key, [("count", count.to_string())]);
@@ -563,7 +564,7 @@ fn TeamStates(fired: Source<Items<Fired>>) -> impl IntoView {
             Some((is_good, source, at)) => {
                 let tone = if is_good { Tone::Good } else { Tone::Bad };
                 view! {
-                    <div class="row tight">
+                    <div class="row">
                         <Status tone=tone>{source}</Status>
                         <span class="faint small">{at.map(minute)}</span>
                     </div>
@@ -588,32 +589,33 @@ fn TeamStates(fired: Source<Items<Fired>>) -> impl IntoView {
         let division = divided.get().then(|| {
             let name = team.division.as_ref();
             let name = name.map(|name| t.text(&format!("divisions.name_{name}")));
-            view! { <td>{name}</td> }
+            view! { <Cell>{name}</Cell> }
         });
         let solved = [("count", team.solved.to_string())];
         let solved = t.fill("disruptions.team_status_solved", solved);
         view! {
-            <tr>
-                <td>{rank(team.rank)}</td>
+            <Row>
+                <Cell>{rank(team.rank)}</Cell>
                 {division}
-                <td>
+                <Cell>
                     <code>{team.name}</code>
-                </td>
-                <td>
-                    <strong>{format!("{} pt", team.total)}</strong>
-                    " "
-                    <span class="faint small">{solved}</span>
-                </td>
-                <td>{environments}</td>
-                <td>{latest}</td>
-                <td>{hit}</td>
-            </tr>
+                </Cell>
+                <Cell>
+                    <div class="row">
+                        <strong>{format!("{} pt", team.total)}</strong>
+                        <span class="faint small">{solved}</span>
+                    </div>
+                </Cell>
+                <Cell>{environments}</Cell>
+                <Cell>{latest}</Cell>
+                <Cell>{hit}</Cell>
+            </Row>
         }
     };
     let table = move || {
-        if states.with(Vec::is_empty) {
-            return faint("disruptions.team_status_empty");
-        }
+        let none = states
+            .with(Vec::is_empty)
+            .then(|| t.text("disruptions.team_status_empty").into_any());
         let heads = [
             (true, "disruptions.team_status_col_rank"),
             (divided.get(), "divisions.col_division"),
@@ -626,15 +628,16 @@ fn TeamStates(fired: Source<Items<Fired>>) -> impl IntoView {
         let heads = heads.into_iter().filter(|(shown, _)| *shown);
         let heads = heads.map(|(_, key)| t.text(key)).collect();
         let rows = move || states.get().into_iter().map(row).collect_view();
-        view! { <Table heads=heads rows=rows /> }.into_any()
+        view! { <Table heads=heads rows=rows none=none /> }
     };
     view! {
-        <Panel
-            title=t.at("disruptions.team_status_header")
-            about=t.at("disruptions.team_status_description")
-        >
+        <div class="stack s">
+            <Subtitle
+                text=t.at("disruptions.team_status_header")
+                about=t.at("disruptions.team_status_description")
+            />
             {table}
-        </Panel>
+        </div>
     }
 }
 
@@ -661,17 +664,21 @@ fn Repeated(recurring: Source<Items<Recurring>>) -> impl IntoView {
     let row = move |row: Recurring| {
         let request = row.request_id;
         view! {
-            <tr>
-                <td>{row.disruption_id}</td>
-                <td>{format!("{}m × {}", row.interval_minutes, row.max_fires)}</td>
-                <td>{scope_name(t, &row.scope)}</td>
-                <td>{local(&row.ends_at)}</td>
-                <td>
-                    <Button off=recurring.off() press=move |()| stop(&request)>
+            <Row>
+                <Cell>{row.disruption_id}</Cell>
+                <Cell>{format!("{}m × {}", row.interval_minutes, row.max_fires)}</Cell>
+                <Cell>{scope_name(t, &row.scope)}</Cell>
+                <Cell>{local(&row.ends_at)}</Cell>
+                <Cell>
+                    <Button
+                        kind=Kind::Inline
+                        off=recurring.off()
+                        press=move |()| stop(&request)
+                    >
                         {t.at("disruptions.recurring_cancel")}
                     </Button>
-                </td>
-            </tr>
+                </Cell>
+            </Row>
         }
     };
     let rows = Memo::new(move |_| {
@@ -686,14 +693,17 @@ fn Repeated(recurring: Source<Items<Recurring>>) -> impl IntoView {
                 "disruptions.recurring_cadence",
                 "disruptions.col_scope",
                 "disruptions.recurring_ends_at",
-                "disruptions.recurring_cancel",
             ];
+            let mut heads = heads.map(|key| t.text(key)).to_vec();
+            heads.push(String::new());
             let title = [("count", count.to_string())];
             let title = t.fill("disruptions.recurring_active_header", title);
             let rows = move || rows.get().into_iter().map(row).collect_view();
             view! {
-                <h3>{title}</h3>
-                <Table heads=heads.map(|key| t.text(key)).to_vec() rows=rows />
+                <div class="stack xs">
+                    <Subtitle text=Signal::stored(title) />
+                    <Table heads=heads rows=rows />
+                </div>
             }
         })
     };
@@ -725,25 +735,32 @@ fn History(fired: Source<Items<Fired>>) -> impl IntoView {
             {execution.reason.map(|reason| view! { <p class="faint small">{reason}</p> })}
         }
     };
+    let reading = RwSignal::new(false);
+    let read = move |()| {
+        reading.set(true);
+        leptos::task::spawn_local(async move {
+            fired.renew().await;
+            reading.try_set(false);
+        });
+    };
     let row = move |fired: Fired| {
         let scheduled = fired.scheduled_for.map(|at| local(&at));
         view! {
-            <tr>
-                <td class="long">{fired.executions.into_iter().map(execution).collect_view()}</td>
-                <td>{local(&fired.fired_at)}</td>
-                <td>{fired.disruption_id}</td>
-                <td>{scope_name(t, &fired.scope)}</td>
-                <td>{fired.target_team_ids.len()}</td>
-                <td>{scheduled.unwrap_or_else(|| "—".into())}</td>
-            </tr>
+            <Row>
+                <Cell wrap=true>{fired.executions.into_iter().map(execution).collect_view()}</Cell>
+                <Cell>{local(&fired.fired_at)}</Cell>
+                <Cell>{fired.disruption_id}</Cell>
+                <Cell>{scope_name(t, &fired.scope)}</Cell>
+                <Cell>{fired.target_team_ids.len()}</Cell>
+                <Cell>{scheduled.unwrap_or_else(|| "—".into())}</Cell>
+            </Row>
         }
     };
     let list = move || {
         let fired = fired.value.get()?.items;
-        if fired.is_empty() {
-            let none = t.text("disruptions.audit_empty");
-            return Some(view! { <p class="faint">{none}</p> }.into_any());
-        }
+        let none = fired
+            .is_empty()
+            .then(|| t.text("disruptions.audit_empty").into_any());
         let heads = [
             "disruptions.execution_header",
             "disruptions.col_fired_at",
@@ -754,10 +771,14 @@ fn History(fired: Source<Items<Fired>>) -> impl IntoView {
         ];
         let rows = move || fired.clone().into_iter().map(row).collect_view();
         let heads = heads.map(|key| t.text(key)).to_vec();
-        Some(view! { <Table heads=heads rows=rows /> }.into_any())
+        Some(view! { <Table heads=heads rows=rows none=none /> })
     };
     view! {
-        <h3>{t.at("disruptions.audit_header")}</h3>
+        <Subtitle text=t.at("disruptions.audit_header")>
+            <Button busy=reading press=read>
+                {t.at("disruptions.refresh")}
+            </Button>
+        </Subtitle>
         {list}
     }
 }
@@ -800,10 +821,10 @@ pub fn Disruptions() -> impl IntoView {
             .then(|| shared.fired.trouble())
     };
     view! {
-        {accepted}
-        {trouble}
-        <TeamStates fired=shared.fired />
         <Panel title=t.at("disruptions.header") about=t.at("disruptions.description")>
+            {trouble}
+            {accepted}
+            <TeamStates fired=shared.fired />
             <Offered shared=shared />
             <Repeated recurring=shared.recurring />
             <History fired=shared.fired />

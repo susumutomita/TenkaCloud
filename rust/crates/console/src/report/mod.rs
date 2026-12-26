@@ -5,9 +5,10 @@ mod skills;
 
 use leptos::prelude::*;
 use tenkacloud_ui::browser;
+use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Button, Field, Kind, Loading, Notice, Panel, Tone};
+use tenkacloud_ui::parts::{Area, Button, Field, Kind, Loading, Notice, Panel, Tone};
 use tenkacloud_ui::router::{Redirect, use_router};
 
 use self::document::{Cell, Document, Facts, Grid, Section};
@@ -318,22 +319,19 @@ fn Paper(event: Event) -> impl IntoView {
                 <Button press=move |()| {
                     router.go(&id.with_value(|id| format!("/events/{id}")))
                 }>{t.at("event_report.back")}</Button>
-                <Button kind=Kind::Primary press=page>
+                <Button kind=Kind::Primary icon=svg::DOWNLOAD press=page>
                     {t.at("event_report.download_html_button")}
                 </Button>
-                <Button press=text>{t.at("event_report.download_md_button")}</Button>
-                <Button press=move |()| {
-                    browser::print()
-                }>{t.at("event_report.print_button")}</Button>
+                <Button kind=Kind::Primary icon=svg::DOWNLOAD press=text>
+                    {t.at("event_report.download_md_button")}
+                </Button>
+                <Button icon=svg::FILE press=move |()| browser::print()>
+                    {t.at("event_report.print_button")}
+                </Button>
             </div>
             <Panel>
                 <Field label=t.at("event_report.cover_note_label")>
-                    <textarea
-                        rows="4"
-                        placeholder=t.text("event_report.cover_note_placeholder")
-                        prop:value=note
-                        on:input=move |event| note.set(event_target_value(&event))
-                    ></textarea>
+                    <Area text=note rows=4 example=t.at("event_report.cover_note_placeholder") />
                 </Field>
             </Panel>
         </div>

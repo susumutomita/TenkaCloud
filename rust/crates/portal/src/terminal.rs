@@ -8,10 +8,10 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tenkacloud_ui::browser::window;
+use tenkacloud_ui::browser::{on_resize, window};
 use tenkacloud_ui::http::{Api, Call, path};
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, Kind, Notice, Panel, Status, Tone};
+use tenkacloud_ui::parts::{Button, Kind, Line, Notice, Panel, Status, Tone};
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{MessageEvent, WebSocket};
@@ -312,15 +312,7 @@ pub fn Terminal(#[prop(into)] problem: String) -> impl IntoView {
             view! {
                 {notice}
                 <form class="row" on:submit=send>
-                    <input
-                        type="text"
-                        autocomplete="off"
-                        spellcheck="false"
-                        placeholder=hint
-                        aria-label=hint
-                        prop:value=line
-                        on:input=move |event| line.set(event_target_value(&event))
-                    />
+                    <Line text=line example=hint label=hint.get_untracked() />
                     <Button submits=true>{t.at("problem_panel.terminal_send_button")}</Button>
                     {disconnect_button()}
                 </form>
@@ -357,7 +349,7 @@ pub fn Terminal(#[prop(into)] problem: String) -> impl IntoView {
         })
     };
     view! {
-        <Panel title=t.at("problem_panel.terminal_header")>
+        <Panel minor=true title=t.at("problem_panel.terminal_header")>
             {trouble}
             {move || {
                 if idle.get() {
@@ -452,17 +444,8 @@ fn Display(shell: Shell, typing: Memo<bool>) -> impl IntoView {
             return;
         }
         focus();
-        measure();
-        let changed = Closure::<dyn FnMut()>::new(measure);
-        let watcher = web_sys::ResizeObserver::new(changed.as_ref().unchecked_ref());
-        if let (Ok(watcher), Some(frame)) = (watcher, frame.get_untracked()) {
-            watcher.observe(&frame);
-            let kept = StoredValue::new_local(changed);
-            let watcher = StoredValue::new_local(watcher);
-            on_cleanup(move || {
-                watcher.with_value(web_sys::ResizeObserver::disconnect);
-                kept.dispose();
-            });
+        if let Some(frame) = frame.get_untracked() {
+            on_resize(&frame, measure);
         }
     });
     let press = move |event: KeyboardEvent| {

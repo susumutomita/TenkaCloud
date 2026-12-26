@@ -3,9 +3,12 @@
 use leptos::prelude::*;
 use serde_json::json;
 use tenkacloud_core::js::length;
+use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, Choice, Dialog, Field, Kind, Line, Notice, Panel, Tone};
+use tenkacloud_ui::parts::{
+    Area, Button, Choice, Dialog, Field, Foot, Kind, Line, Notice, Panel, Tone,
+};
 
 use super::{plainly, use_watched};
 use crate::model::Status;
@@ -79,12 +82,7 @@ fn Writing(open: RwSignal<bool>, sent: RwSignal<bool>) -> impl IntoView {
             about=about("send_notification.body_description", BODY)
             wrong=body_wrong
         >
-            <textarea
-                rows="6"
-                placeholder=t.text("send_notification.body_placeholder")
-                prop:value=body
-                on:input=move |event| body.set(event_target_value(&event))
-            ></textarea>
+            <Area text=body rows=6 example=t.at("send_notification.body_placeholder") />
         </Field>
         <Field label=t.at("send_notification.severity_label")>
             <Choice
@@ -93,7 +91,7 @@ fn Writing(open: RwSignal<bool>, sent: RwSignal<bool>) -> impl IntoView {
                 choose=move |level| severity.set(level)
             />
         </Field>
-        <div class="row end">
+        <Foot>
             <Button press=move |()| open.set(false)>{t.at("send_notification.cancel")}</Button>
             <Button
                 kind=Kind::Primary
@@ -103,7 +101,7 @@ fn Writing(open: RwSignal<bool>, sent: RwSignal<bool>) -> impl IntoView {
             >
                 {t.at("send_notification.submit")}
             </Button>
-        </div>
+        </Foot>
     }
 }
 
@@ -129,6 +127,7 @@ pub fn Notices() -> impl IntoView {
         view! {
             <Button
                 kind=Kind::Primary
+                icon=svg::NOTIFICATION
                 off=Signal::derive(move || watched.off().get() || reason().is_some())
                 press=write
             >

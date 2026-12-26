@@ -5,7 +5,7 @@ use leptos::task::spawn_local;
 use serde::Deserialize;
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, Loading, Notice, Panel, Table, Tone};
+use tenkacloud_ui::parts::{Button, Cell, Loading, Notice, Panel, Row, Table, Tone};
 use tenkacloud_ui::time::local;
 
 use crate::state::use_console;
@@ -32,19 +32,19 @@ fn Entries(entries: RwSignal<Vec<Entry>>) -> impl IntoView {
     let t = use_t();
     let row = |entry: Entry| {
         view! {
-            <tr>
-                <td>{local(&entry.at)}</td>
-                <td>
+            <Row>
+                <Cell>{local(&entry.at)}</Cell>
+                <Cell>
                     <code>{entry.actor}</code>
-                </td>
-                <td>
+                </Cell>
+                <Cell>
                     <code>{entry.action}</code>
-                </td>
-                <td>
+                </Cell>
+                <Cell>
                     <code>{entry.target}</code>
-                </td>
-                <td>{entry.cloud_access_until.map(|until| local(&until))}</td>
-            </tr>
+                </Cell>
+                <Cell>{entry.cloud_access_until.map(|until| local(&until))}</Cell>
+            </Row>
         }
     };
     let rows = move || entries.get().into_iter().map(row).collect_view();

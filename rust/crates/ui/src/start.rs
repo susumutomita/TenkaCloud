@@ -19,12 +19,30 @@ async fn configure<C>(read: fn(&str, &str) -> Result<C, String>) -> Result<C, St
     read(&answer.to_string(), &origin)
 }
 
+/// Cloudscape shows where the focus is only to those who move it with the keyboard.
+fn show_focus() {
+    let mark = |seen: Option<&str>| {
+        let body = window().and_then(|page| page.document()?.body());
+        let Some(body) = body else { return };
+        // The page may be on its way out.
+        let _ = match seen {
+            Some(seen) => body.set_attribute("data-awsui-focus-visible", seen),
+            None => body.remove_attribute("data-awsui-focus-visible"),
+        };
+    };
+    // Both are listened to for as long as the page is there.
+    let keys = window_event_listener(leptos::ev::keydown, move |_| mark(Some("true")));
+    let mouse = window_event_listener(leptos::ev::mousedown, move |_| mark(None));
+    std::mem::forget((keys, mouse));
+}
+
 /// Shows `page` with what `read` makes of the configuration.
 pub fn start<C: 'static, V: IntoView + 'static>(
     read: fn(&str, &str) -> Result<C, String>,
     page: fn(Result<C, String>) -> V,
 ) {
     report_panics();
+    show_focus();
     wasm_bindgen_futures::spawn_local(async move {
         let configured = configure(read).await;
         leptos::mount::mount_to_body(move || page(configured));

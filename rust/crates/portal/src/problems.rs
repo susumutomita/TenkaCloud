@@ -1,10 +1,12 @@
 //! The list of problems.
 
 use leptos::prelude::*;
+use tenkacloud_ui::cloudscape as cs;
 use tenkacloud_ui::http::path;
 use tenkacloud_ui::i18n::{Locale, T, use_t};
 use tenkacloud_ui::parts::{
-    Authors, Badge, Empty, Loading, More, Panel, Segments, Status, Title, Tone,
+    Authors, Badge, Choice, Fold, Line, Loading, More, Nothing, Panel, Segments, Status, Title,
+    Tone, classes, heading_link,
 };
 use tenkacloud_ui::router::Link;
 
@@ -187,17 +189,19 @@ fn card(
     let people = authors(problem, entry);
     view! {
         <article class="card">
-            <h3>
-                <Link to=to>{title}</Link>
-            </h3>
-            <p class="row">
+            <div class="row">
+                <strong>
+                    <Link class=heading_link() to=to>
+                        {title}
+                    </Link>
+                </strong>
                 {kind}
                 {report.then(|| badge(Tone::Quiet, t.text("study.self_report")))} {level}
                 {opens
                     .then(|| badge(Tone::Good, t.text("quests.gate_start_here")))} {bonus}
                 {locked.then(|| badge(Tone::Quiet, t.text("quests.locked_badge")))}
                 {state}
-            </p>
+            </div>
             <Authors people=people />
             {unlock}
         </article>
@@ -208,16 +212,27 @@ fn card(
 /// A list to choose from. The first choice is none of them.
 #[component]
 fn Select(
-    #[prop(into)] label: Signal<String>,
+    label: String,
     #[prop(into)] choices: Signal<Vec<String>>,
     #[prop(into)] choose: Callback<usize>,
 ) -> impl IntoView {
-    let choose = move |event| choose.run(event_target_value(&event).parse().unwrap_or(0));
-    let choice = |(index, text): (usize, String)| view! { <option value=index>{text}</option> };
+    let chosen = RwSignal::new(0_usize);
+    let options = move || {
+        let choice = |(index, text): (usize, String)| (index.to_string(), text);
+        choices.get().into_iter().enumerate().map(choice).collect()
+    };
+    let choose = move |index: String| {
+        let index = index.parse().unwrap_or(0);
+        chosen.set(index);
+        choose.run(index);
+    };
     view! {
-        <select aria-label=label on:change=choose>
-            {move || choices.get().into_iter().enumerate().map(choice).collect_view()}
-        </select>
+        <Choice
+            label=label
+            options=Signal::derive(options)
+            chosen=Signal::derive(move || chosen.get().to_string())
+            choose=choose
+        />
     }
 }
 
@@ -315,7 +330,7 @@ pub fn Problems() -> impl IntoView {
                 .into_any()
         } else {
             view! {
-                <Empty
+                <Nothing
                     title=t.text("quests.empty_unsolved")
                     about=t.text("quests.empty_unsolved_hint")
                 />
@@ -331,26 +346,30 @@ pub fn Problems() -> impl IntoView {
             grid(cards)
         }
     };
-    let counted = move |key: &'static str, cleared: bool| {
-        Signal::derive(move || {
-            let count = found.with(|found| {
-                let found = found
-                    .iter()
-                    .filter(|(problem, _)| problem.cleared() == cleared);
-                found.count()
-            });
-            format!("{} ({count})", t.text(key))
+    let count = move |cleared: bool| {
+        found.with(|found| {
+            let found = found.iter();
+            found.filter(|it| it.0.cleared() == cleared).count()
         })
     };
+    let still_open = move || format!("({})", count(false));
+    let done = move || format!("{} ({})", t.text("quests.section_cleared"), count(true));
     let nothing = Memo::new(move |_| {
         let searches = search.with(|search| *search != Search::default());
         searches && known.with(Option::is_some) && found.with(Vec::is_empty)
     });
+    let results_count = move || {
+        let searches = search.with(|search| !search.text.is_empty());
+        searches.then(|| {
+            let count = [("count", found.with(Vec::len).to_string())];
+            t.fill("quests.filter_results", count)
+        })
+    };
     let results = move || {
         if nothing.get() {
             return view! {
                 <Panel>
-                    <Empty
+                    <Nothing
                         title=t.text("quests.filter_empty_header")
                         about=t.text("quests.filter_empty_body")
                     />
@@ -359,37 +378,37 @@ pub fn Problems() -> impl IntoView {
             .into_any();
         }
         view! {
-            <Panel title=counted("quests.section_unsolved", false)>{open}</Panel>
-            <More title=counted("quests.section_cleared", true)>{cleared}</More>
+            <Panel title=t.at("quests.section_unsolved") count=Signal::derive(still_open)>
+                {open}
+            </Panel>
+            <More title=Signal::derive(done) look=Fold::Frame>
+                {cleared}
+            </More>
         }
         .into_any()
     };
     view! {
         <Title text=t.at("quests.header") about=t.at("quests.header_description") />
         {trouble(portal, t)}
-        <div class="stack">
+        <div class="stack s">
             {kinds}
-            <div class="row">
-                <input
-                    type="search"
-                    aria-label=t.at("quests.search_label")
-                    placeholder=t.at("quests.search_placeholder")
-                    on:input=move |event| {
-                        search.update(|search| search.text = event_target_value(&event));
-                    }
-                />
-                <span class="faint" role="status">
-                    {move || {
-                        t.fill(
-                            "quests.filter_results",
-                            [("count", found.with(Vec::len).to_string())],
-                        )
-                    }}
+            <div class=cs::text_filter::ROOT>
+                <div class=cs::text_filter::INPUT>
+                    <Line
+                        text=RwSignal::new(String::new())
+                        kind="search"
+                        label=t.text("quests.search_label")
+                        example=t.at("quests.search_placeholder")
+                        change=move |text| search.update(|search| search.text = text)
+                    />
+                </div>
+                <span class=classes([cs::text_filter::RESULTS, "found"]) role="status">
+                    {results_count}
                 </span>
             </div>
-            <div class="row">
+            <div class="fields">
                 <Select
-                    label=t.at("quests.difficulty_filter_label")
+                    label=t.text("quests.difficulty_filter_label")
                     choices=Signal::derive(levels)
                     choose=move |index: usize| {
                         let level = u64::try_from(index).ok().filter(|level| *level > 0);
@@ -397,7 +416,7 @@ pub fn Problems() -> impl IntoView {
                     }
                 />
                 <Select
-                    label=t.at("quests.answer_status_filter_label")
+                    label=t.text("quests.answer_status_filter_label")
                     choices=Signal::derive(states)
                     choose=move |index: usize| {
                         let progress = index.checked_sub(1).and_then(|index| PROGRESS.get(index));
@@ -439,7 +458,7 @@ mod tests {
     fn separates_what_is_solved() {
         screen(view(), |_| {
             let html = view! { <Problems /> }.to_html();
-            let (open, cleared) = html.split_once("<details").expect("two sections");
+            let (open, cleared) = html.split_once("解決済み (1)").expect("two sections");
             assert!(
                 open.contains("/problems/job-web") && open.contains("job-fight"),
                 "{html}"

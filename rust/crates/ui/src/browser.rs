@@ -6,6 +6,7 @@ use std::time::Duration;
 use leptos::leptos_dom::helpers::{set_interval_with_handle, set_timeout_with_handle};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
 use wasm_bindgen_futures::JsFuture;
 
 pub fn window() -> Option<web_sys::Window> {
@@ -148,6 +149,50 @@ pub fn focus(inside: &web_sys::Element, selector: &str) {
     let found = inside.query_selector(selector).ok().flatten();
     if let Some(element) = found.and_then(|found| found.dyn_into::<web_sys::HtmlElement>().ok()) {
         let _ = element.focus();
+    }
+}
+
+/// Goes on to the right by so many pixels, or back when there are less than none.
+pub fn scroll_by(element: &web_sys::Element, pixels: f64) {
+    let options = web_sys::ScrollToOptions::new();
+    options.set_left(pixels);
+    options.set_behavior(web_sys::ScrollBehavior::Smooth);
+    element.scroll_by_with_scroll_to_options(&options);
+}
+
+/// Runs `task` when the window gets another size or something in it is scrolled, for as long as
+/// the part of the screen that asked for it exists.
+pub fn on_move(task: impl Fn() + Clone + 'static) {
+    const NAMES: [&str; 2] = ["resize", "scroll"];
+    Effect::new(move || {
+        let Some(window) = window() else { return };
+        let heard = Closure::<dyn Fn()>::new(task.clone());
+        for name in NAMES {
+            let heard = heard.as_ref().unchecked_ref();
+            // Only on the way down, the window hears what is scrolled inside of the page.
+            let _ = window.add_event_listener_with_callback_and_bool(name, heard, true);
+        }
+        let heard = StoredValue::new_local((window, heard));
+        on_cleanup(move || {
+            heard.with_value(|(window, heard)| {
+                for name in NAMES {
+                    let heard = heard.as_ref().unchecked_ref();
+                    let _ = window.remove_event_listener_with_callback_and_bool(name, heard, true);
+                }
+            });
+        });
+    });
+}
+
+/// Runs `task` now and whenever `element` gets another size, for as long as the part of the screen
+/// that asked for it exists.
+pub fn on_resize(element: &web_sys::Element, task: impl FnMut() + 'static) {
+    let changed = Closure::<dyn FnMut()>::new(task);
+    // Whoever watches something is told its size at once.
+    if let Ok(watcher) = web_sys::ResizeObserver::new(changed.as_ref().unchecked_ref()) {
+        watcher.observe(element);
+        let kept = StoredValue::new_local((watcher, changed));
+        on_cleanup(move || kept.with_value(|(watcher, _)| watcher.disconnect()));
     }
 }
 

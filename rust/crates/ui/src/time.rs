@@ -123,6 +123,24 @@ pub fn in_zone(moment: &str, zone: &str) -> Option<String> {
     Some(format!("{} ({zone})", written(at)?))
 }
 
+/// How long something is silent, exact enough to see that a score stands still: "1 h 5 min ago".
+pub fn since(moment: Option<&str>, now: i64, locale: Locale) -> String {
+    let ja = locale == Locale::Ja;
+    let Some(at) = moment.and_then(parse_date) else {
+        return if ja { "未採点" } else { "Not scored yet" }.into();
+    };
+    let seconds = (now - at).max(0) / 1000;
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    match (hours, minutes) {
+        (0, 0) if ja => format!("{seconds} 秒前"),
+        (0, 0) => format!("{seconds} s ago"),
+        (0, _) if ja => format!("{minutes} 分前"),
+        (0, _) => format!("{minutes} min ago"),
+        _ if ja => format!("{hours} 時間 {minutes} 分前"),
+        _ => format!("{hours} h {minutes} min ago"),
+    }
+}
+
 /// How long ago, in one unit: "5 min ago".
 pub fn ago(moment: Option<&str>, now: i64, locale: Locale) -> String {
     let Some(at) = moment.and_then(parse_date) else {
@@ -143,15 +161,11 @@ pub fn ago(moment: Option<&str>, now: i64, locale: Locale) -> String {
     }
 }
 
-/// `1:05:09`, or `05:09` within the last hour.
+/// `01:05:09`.
 pub fn countdown(milliseconds: i64) -> String {
     let seconds = milliseconds.max(0) / 1000;
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes:02}:{seconds:02}")
-    }
+    format!("{hours:02}:{minutes:02}:{seconds:02}")
 }
 
 #[cfg(test)]
@@ -175,10 +189,21 @@ mod tests {
     }
 
     #[test]
-    fn counts_down_with_hours_only_when_there_are_some() {
-        assert_eq!(countdown(3_909_999), "1:05:09");
-        assert_eq!(countdown(309_000), "05:09");
-        assert_eq!(countdown(-1), "00:00");
+    fn says_exactly_how_long_something_is_silent() {
+        let at = |seconds: i64| 1_767_225_600_000 + seconds * 1000;
+        let said = |seconds| since(Some("2026-01-01T00:00:00Z"), at(seconds), Locale::Ja);
+        assert_eq!(said(-5), "0 秒前");
+        assert_eq!(said(59), "59 秒前");
+        assert_eq!(said(125), "2 分前");
+        assert_eq!(said(7500), "2 時間 5 分前");
+        assert_eq!(since(None, at(0), Locale::En), "Not scored yet");
+    }
+
+    #[test]
+    fn counts_down_with_two_digits_each() {
+        assert_eq!(countdown(3_909_999), "01:05:09");
+        assert_eq!(countdown(309_000), "00:05:09");
+        assert_eq!(countdown(-1), "00:00:00");
     }
 
     #[test]

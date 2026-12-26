@@ -8,8 +8,8 @@ use serde_json::{Map, Value, json};
 use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Button, Choice, Confirm, Field, Kind, Line, Loading, Notice, Pairs, Panel, Radios, Several,
-    Table, Toggle, Tone,
+    Button, Cell, Choice, Confirm, Field, Kind, Line, Loading, Notice, Pairs, Panel, Radios, Row,
+    Several, Table, Toggle, Tone,
 };
 
 use super::use_watched;
@@ -215,10 +215,11 @@ fn TeamException(team: Team, draft: RwSignal<Draft>) -> impl IntoView {
     };
     let name = team.name().to_owned();
     let label = format!("{name}: {}", t.text("gate.bonus_placeholder"));
+    let shown = name.clone();
     view! {
-        <tr>
-            <th scope="row">{name.clone()}</th>
-            <td>
+        <Row>
+            <Cell>{shown}</Cell>
+            <Cell>
                 <Choice
                     options=policies
                     chosen=Signal::derive(move || given.get().policy)
@@ -226,8 +227,8 @@ fn TeamException(team: Team, draft: RwSignal<Draft>) -> impl IntoView {
                     label=name
                     off=watched.off()
                 />
-            </td>
-            <td>
+            </Cell>
+            <Cell>
                 <Line
                     text=bonus
                     kind="number"
@@ -237,8 +238,8 @@ fn TeamException(team: Team, draft: RwSignal<Draft>) -> impl IntoView {
                     wrong=Signal::derive(move || points(&given.get().bonus).is_none())
                     change=move |bonus: String| change(&|given| given.bonus = bonus.clone())
                 />
-            </td>
-        </tr>
+            </Cell>
+        </Row>
     }
 }
 
@@ -329,7 +330,7 @@ fn Editor(saved: Option<Gate>, done: RwSignal<bool>) -> impl IntoView {
     };
     let wrong = move || {
         let wrong = body.with(|body| body.as_ref().err().copied())?;
-        Some(view! { <p class="wrong small">{t.text(wrong)}</p> })
+        Some(view! { <p class="bad small">{t.text(wrong)}</p> })
     };
     let removal = is_saved.then(|| {
         view! {

@@ -11,11 +11,14 @@ use leptos::task::spawn_local;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tenkacloud_ui::browser::random_hex;
+use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, Failure, Pending, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
-use tenkacloud_ui::parts::{Button, Dialog, Field, Kind, More, Notice, Tone};
-use tenkacloud_ui::time::{ago, now};
+use tenkacloud_ui::parts::{
+    Area, Button, Check, Dialog, Field, Fold, Foot, Kind, Line, More, Notice, Subtitle, Tone,
+};
+use tenkacloud_ui::time::{now, since};
 
 use crate::failure::explain;
 use crate::model::{Flag, Hint, Submission};
@@ -270,9 +273,9 @@ pub fn Hints(
         if hint.revealed {
             let content = hint.content(t.locale()).cloned();
             let when = hint.revealed_at.as_deref().map(|at| {
-                let ago = ago(Some(at), now(), t.locale());
+                let ago = since(Some(at), now(), t.locale());
                 let text = t.fill("problem_panel.hint_revealed_ago", [("ago", ago)]);
-                view! { <p class="faint small">{text}</p> }
+                view! { <p class="small info">{text}</p> }
             });
             let label = hint_number(t, "problem_panel.hint_label_colon", index);
             return view! {
@@ -296,7 +299,8 @@ pub fn Hints(
             }
             .into_any();
         }
-        let price = if hint.penalty > 0 {
+        let costs = hint.penalty > 0;
+        let price = if costs {
             let penalty = [("penalty", hint.penalty.to_string())];
             t.fill("problem_panel.hint_penalty_note", penalty)
         } else {
@@ -314,6 +318,12 @@ pub fn Hints(
             }
         };
         let before = [("index", index.to_string())];
+        let told = if locked {
+            let key = "problem_panel.hint_predecessor_required_aria";
+            t.fill(key, [("index", index.to_string())])
+        } else {
+            t.text("problem_panel.hint_reveal_button")
+        };
         let why = locked.then(|| {
             let text = t.fill("problem_panel.hint_predecessor_required", before);
             view! { <p class="faint small">{text}</p> }
@@ -322,8 +332,16 @@ pub fn Hints(
             <div>
                 <span class="row">
                     <strong>{label}</strong>
-                    <span class="faint">{price}</span>
-                    <Button off=locked busy=opens press=press>
+                    <span class="price" class:costs=costs>
+                        {price}
+                    </span>
+                    <Button
+                        icon=svg::LOCK_PRIVATE
+                        off=locked
+                        busy=opens
+                        label=told
+                        press=press
+                    >
                         {t.text("problem_panel.hint_reveal_button")}
                     </Button>
                 </span>
@@ -362,7 +380,7 @@ pub fn Hints(
         let penalty = hints.with(opened);
         (solved.get() && penalty > 0).then(|| {
             let penalty = [("penalty", penalty.to_string())];
-            view! { <p>{t.fill("problem_panel.hint_penalty_total", penalty)}</p> }
+            view! { <p class="warning">{t.fill("problem_panel.hint_penalty_total", penalty)}</p> }
         })
     };
     let title = Signal::derive(move || {
@@ -385,29 +403,35 @@ pub fn Hints(
     move || {
         hints.with(|hints| !hints.is_empty()).then(|| {
             view! {
-                <section class="hints">
-                    <h4>{header}</h4>
-                    {paid}
-                    {list}
-                    {move || {
-                        error.get().map(|error| view! { <p class="wrong" role="alert">{error}</p> })
-                    }}
-                </section>
+                <Notice title=Signal::derive(header)>
+                    <div class="stack xs">
+                        {paid} {list}
+                        {move || {
+                            error
+                                .get()
+                                .map(|error| {
+                                    view! { <p class="bad small" role="alert">{error}</p> }
+                                })
+                        }}
+                    </div>
+                </Notice>
                 <Dialog
                     title=title
                     open=Signal::derive(move || asked.with(Option::is_some))
                     close=move |()| asked.set(None)
                 >
-                    <p>{question}</p>
-                    <p class="faint small">{t.at("problem_panel.hint_confirm_footer")}</p>
-                    <div class="row end">
+                    <div class="stack xs">
+                        <p>{question}</p>
+                        <p class="faint small">{t.at("problem_panel.hint_confirm_footer")}</p>
+                    </div>
+                    <Foot>
                         <Button kind=Kind::Plain off=working press=move |()| asked.set(None)>
                             {t.at("problem_panel.hint_confirm_cancel")}
                         </Button>
                         <Button kind=Kind::Primary busy=working press=confirm>
                             {t.at("problem_panel.hint_confirm_submit")}
                         </Button>
-                    </div>
+                    </Foot>
                 </Dialog>
             }
         })
@@ -484,17 +508,13 @@ pub fn OneAnswer() -> impl IntoView {
         view! {
             <form class="stack" on:submit=submit>
                 <Field label=t.at("problem_panel.flag_field_label")>
-                    <input
-                        type="text"
-                        autocomplete="off"
-                        spellcheck="false"
-                        placeholder=t.at("problem_panel.flag_placeholder")
-                        prop:value=answer
-                        disabled=sender.busy
-                        on:input=move |event| answer.set(event_target_value(&event))
+                    <Line
+                        text=answer
+                        example=t.at("problem_panel.flag_placeholder")
+                        off=sender.busy
                     />
                 </Field>
-                <div>
+                <div class="row end">
                     <Button kind=Kind::Primary submits=true busy=sender.busy>
                         {move || t.fill("problem_panel.submit_button", points())}
                     </Button>
@@ -569,8 +589,10 @@ fn SolvedFlag(flag: Memo<Flag>) -> impl IntoView {
     let explained = move || {
         writeup.get().map(|writeup| {
             view! {
-                <h4>{t.text("problem_panel.writeup_heading")}</h4>
-                <Markdown source=writeup />
+                <div>
+                    <Subtitle text=t.text("problem_panel.writeup_heading") />
+                    <Markdown source=writeup />
+                </div>
             }
         })
     };
@@ -581,7 +603,8 @@ fn SolvedFlag(flag: Memo<Flag>) -> impl IntoView {
                 .into_any();
         }
         let hint = |(index, hint): (usize, Hint)| {
-            let price = if hint.penalty > 0 {
+            let costs = hint.penalty > 0;
+            let price = if costs {
                 let penalty = [("penalty", hint.penalty.to_string())];
                 t.fill("multi_flag.review_hint_penalty", penalty)
             } else {
@@ -591,7 +614,9 @@ fn SolvedFlag(flag: Memo<Flag>) -> impl IntoView {
                 <div>
                     <strong>{hint_number(t, "problem_panel.hint_label_colon", index)}</strong>
                     " "
-                    <span class="faint">{price}</span>
+                    <span class="price" class:costs=costs>
+                        {price}
+                    </span>
                     <p>{hint.content(t.locale()).cloned()}</p>
                 </div>
             }
@@ -599,10 +624,13 @@ fn SolvedFlag(flag: Memo<Flag>) -> impl IntoView {
         opened.into_iter().map(hint).collect_view().into_any()
     };
     view! {
-        <More title=title open=writeup.get_untracked().is_some()>
-            <p class="faint">{about}</p>
-            {explained}
-            {hints}
+        <More
+            title=title
+            about=Signal::derive(about)
+            look=Fold::Frame
+            open=writeup.get_untracked().is_some()
+        >
+            <div class="stack s">{explained} {hints}</div>
         </More>
     }
 }
@@ -630,11 +658,8 @@ fn OpenFlag(
     let long = flag.with_untracked(|flag| flag.input.as_deref() == Some("multiline"));
     let edited = long && make.is_some();
     let id = StoredValue::new(id);
-    let value = move || {
-        typed
-            .with(|typed| typed.get(&*id.read_value()).cloned())
-            .unwrap_or_default()
-    };
+    let before = typed.with_untracked(|typed| typed.get(&*id.read_value()).cloned());
+    let text = RwSignal::new(before.unwrap_or_default());
     let change = move |text: String| {
         typed.update(|typed| {
             typed.insert(id.get_value(), text);
@@ -662,26 +687,22 @@ fn OpenFlag(
                 .into_any()
         } else if long {
             view! {
-                <textarea
-                    rows="10"
-                    spellcheck="false"
-                    placeholder=t.at("problem_panel.flag_placeholder")
-                    prop:value=value
-                    disabled=sender.busy
-                    on:input=move |event| change(event_target_value(&event))
-                ></textarea>
+                <Area
+                    text=text
+                    rows=10
+                    example=t.at("problem_panel.flag_placeholder")
+                    off=sender.busy
+                    change=change
+                />
             }
             .into_any()
         } else {
             view! {
-                <input
-                    type="text"
-                    autocomplete="off"
-                    spellcheck="false"
-                    placeholder=t.at("problem_panel.flag_placeholder")
-                    prop:value=value
-                    disabled=sender.busy
-                    on:input=move |event| change(event_target_value(&event))
+                <Line
+                    text=text
+                    example=t.at("problem_panel.flag_placeholder")
+                    off=sender.busy
+                    change=change
                 />
             }
             .into_any()
@@ -692,7 +713,7 @@ fn OpenFlag(
     view! {
         <form class="stack" on:submit=submit>
             <Field label=label>{field()}</Field>
-            <div>
+            <div class="row end">
                 <Button kind=Kind::Primary submits=true busy=sender.busy>
                     {move || t.fill("multi_flag.submit_button", points())}
                 </Button>
@@ -817,17 +838,17 @@ pub fn Study() -> impl IntoView {
     };
     let check = move |name: String| {
         let label = t.fill("study.check", [("name", name.clone())]);
-        let change = move |event| {
-            let on = event_target_checked(&event);
+        let mine = name.clone();
+        let on = move || checked.with(|checked| checked.get(&mine) == Some(&true));
+        let change = move |on| {
             checked.update(|checked| {
                 checked.insert(name.clone(), on);
             });
         };
         view! {
-            <label class="check">
-                <input type="checkbox" disabled=sender.busy on:change=change />
+            <Check on=Signal::derive(on) change=change off_limits=sender.busy>
                 {label}
-            </label>
+            </Check>
         }
     };
     let field = move || {
@@ -837,14 +858,7 @@ pub fn Study() -> impl IntoView {
         }
         view! {
             <Field label=t.at("study.answer")>
-                <input
-                    type="text"
-                    autocomplete="off"
-                    spellcheck="false"
-                    prop:value=answer
-                    disabled=sender.busy
-                    on:input=move |event| answer.set(event_target_value(&event))
-                />
+                <Line text=answer off=sender.busy />
             </Field>
         }
         .into_any()
@@ -860,7 +874,7 @@ pub fn Study() -> impl IntoView {
             <form class="stack" on:submit=submit>
                 {field()}
                 <div>
-                    <Button kind=Kind::Primary submits=true busy=sender.busy>
+                    <Button submits=true busy=sender.busy>
                         {t.at("study.submit")}
                     </Button>
                 </div>
@@ -939,10 +953,17 @@ mod tests {
         played(problem("p", json!({ "scoring": scoring })), |shown| {
             let html = view! { <OneAnswer /> }.to_html();
             assert!(html.contains("content of a"), "{html}");
-            let button = shown.t.text("problem_panel.hint_reveal_button");
-            assert_eq!(html.matches(&button).count(), 2);
-            let hints = html.split("hints\">").nth(1).expect("hints");
-            assert_eq!(hints.matches("disabled").count(), 1, "{hints}");
+            let button = format!(">{}<", shown.t.text("problem_panel.hint_reveal_button"));
+            let buttons: Vec<_> = html
+                .match_indices(&button)
+                .map(|(place, _)| place)
+                .collect();
+            let [second, third] = buttons[..] else {
+                panic!("{html}");
+            };
+            let start = |place: usize| html[..place].rfind("<button").expect("a button");
+            assert!(!html[start(second)..second].contains(" disabled"), "{html}");
+            assert!(html[start(third)..third].contains(" disabled"), "{html}");
         });
     }
 

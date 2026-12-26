@@ -5,31 +5,52 @@
     top: 66px;
     z-index: 3;
     justify-self: end;
+    margin-block-end: -4px;
     font-variant-numeric: tabular-nums;
-    & .badge {
-      padding: 5px 14px;
-      font-size: 14px;
+    &:empty {
+      margin-block-end: -8px;
     }
   }
+  /* Whoever hears the page is told how much was found, so its place is always there. */
+  .found:empty {
+    position: absolute;
+  }
 
-  @media (max-width: 900px) {
-    .countdown {
-      top: 8px;
-    }
+  .you {
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 16px;
+    color: #006ce0;
   }
 
   .result {
     display: block;
+    box-sizing: border-box;
     width: 100%;
-    max-width: 720px;
-    border-radius: 16px;
+    max-width: 960px;
+    height: auto;
+    aspect-ratio: 40 / 21;
+    background: #07111f;
+    border: 1px solid rgb(139 190 218 / 32%);
+    border-radius: 18px;
+    box-shadow: 0 16px 38px rgb(2 12 27 / 22%);
   }
 
-  .hints {
-    display: grid;
-    gap: 12px;
-    padding: 0;
-    list-style: none;
+  .secret {
+    max-width: 520px;
+    padding: 4px 8px;
+    font-size: 12px;
+    word-break: break-all;
+    background: #f3f4f6;
+    border-radius: 4px;
+  }
+
+  /* What a hint costs. */
+  .price {
+    color: #475467;
+    &.costs {
+      color: #b54708;
+    }
   }
 
   /* The program in the container draws with a fixed grid of characters. */
@@ -40,7 +61,7 @@
     height: 320px;
     padding: 8px;
     overflow: auto;
-    font: 13px/18px var(--font-mono);
+    font: 13px/18px var(--font-code);
     color: var(--terminal-text);
     overflow-wrap: normal;
     background: var(--terminal-back);

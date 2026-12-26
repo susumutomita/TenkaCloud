@@ -6,6 +6,9 @@ use leptos::ev::KeyboardEvent;
 use leptos::html;
 use leptos::prelude::*;
 
+use crate::cloudscape as cs;
+use crate::parts::{classes, named};
+
 const INDENT: &str = "    ";
 
 /// What a key does to the text.
@@ -172,19 +175,28 @@ pub fn Editor(
         let _ = field.set_selection_range(start, end);
         change.run(after);
     };
+    let (id, about) = named();
     view! {
-        <textarea
-            node_ref=field
-            class="code"
-            rows=rows
-            autocapitalize="off"
-            autocomplete="off"
-            spellcheck="false"
-            disabled=off
-            prop:value=text
-            on:input=move |event| change.run(event_target_value(&event))
-            on:keydown=press
-        ></textarea>
+        <span class="area">
+            <textarea
+                node_ref=field
+                class=classes([
+                    cs::textarea::TEXTAREA,
+                    cs::textarea::TEXTAREA_RESIZE_BOTH,
+                    "code",
+                ])
+                id=id
+                rows=rows
+                aria-describedby=about
+                autocapitalize="off"
+                autocomplete="off"
+                spellcheck="false"
+                disabled=off
+                prop:value=text
+                on:input=move |event| change.run(event_target_value(&event))
+                on:keydown=press
+            ></textarea>
+        </span>
     }
 }
 

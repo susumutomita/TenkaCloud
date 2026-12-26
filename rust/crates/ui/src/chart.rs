@@ -1,7 +1,7 @@
 //! How scores went up over time.
 //!
-//! One line is the reader's own and has a color; all others are gray, because a hundred colors
-//! would tell nobody apart. Where nobody's own is among them, a few lines get a color each.
+//! One line is the reader's own and always has the same color, and the first few others have one
+//! each. All further ones are gray, because a hundred colors would tell nobody apart.
 //! Pointing at the chart names the closest line.
 
 use std::fmt::Write;
@@ -10,6 +10,7 @@ use leptos::ev::PointerEvent;
 use leptos::html;
 use leptos::prelude::*;
 
+use crate::parts::classes;
 use crate::time;
 
 /// A score that stays as it is until the next point.
@@ -121,7 +122,7 @@ impl Scale {
 }
 
 /// How many colors there are that everybody can tell apart.
-const COLORS: usize = 8;
+const COLORS: usize = 5;
 
 /// The names of lines whose ends are far enough apart to be written beside them.
 fn apart(ends: Vec<(f64, String)>) -> Vec<(f64, String)> {
@@ -140,37 +141,45 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
     let scale = Scale::of(&lines)?;
     let plot = NodeRef::<html::Div>::new();
     let pointed = RwSignal::new(None);
-    let nobodys = lines.iter().all(|line| !line.own);
-    let colored = nobodys && lines.len() <= COLORS;
-    let color = |index: usize| format!("color{}", index + 1);
-    let draw = |(index, line): (usize, &Line)| {
-        let class = match line.own {
-            true => "own".into(),
-            false if colored => color(index),
-            false => String::new(),
-        };
+    // One's own line is green, and the first few others have colors of their own.
+    let mut others = 0;
+    let colors: Vec<_> = lines
+        .iter()
+        .map(|line| {
+            others += usize::from(!line.own);
+            match (line.own, others) {
+                (true, _) => Some("color0".to_owned()),
+                (false, ..=COLORS) => Some(format!("color{others}")),
+                _ => None,
+            }
+        })
+        .collect();
+    let draw = |(line, color): (&Line, &Option<String>)| {
+        let class = classes([
+            color.as_deref().unwrap_or(""),
+            if line.own { "own" } else { "" },
+        ]);
         view! { <path class=class d=scale.path(line) vector-effect="non-scaling-stroke"></path> }
     };
-    // One's own line lies on top.
-    let numbered = || lines.iter().enumerate();
-    let others = numbered()
-        .filter(|(_, line)| !line.own)
-        .map(draw)
-        .collect_view();
-    let own = numbered()
-        .filter(|(_, line)| line.own)
-        .map(draw)
-        .collect_view();
-    let legend = (colored && lines.len() > 1).then(|| {
-        let entry = |(index, line): (usize, &Line)| {
-            view! {
+    let of = |own: bool| {
+        let lines = lines.iter().zip(&colors);
+        lines.filter(move |(line, _)| line.own == own)
+    };
+    // It also lies on top.
+    let others = of(false).map(draw).collect_view();
+    let own = of(true).map(draw).collect_view();
+    let legend = (lines.len() > 1).then(|| {
+        let entry = |(line, color): (&Line, &Option<String>)| {
+            let color = color.as_ref()?;
+            Some(view! {
                 <li>
-                    <span class=format!("key {}", color(index)) aria-hidden="true"></span>
+                    <span class=format!("key {color}") aria-hidden="true"></span>
                     {line.name.clone()}
                 </li>
-            }
+            })
         };
-        view! { <ul class="legend">{numbered().map(entry).collect_view()}</ul> }
+        let entries = lines.iter().zip(&colors).filter_map(entry);
+        view! { <ul class="legend">{entries.collect_view()}</ul> }
     });
     let count = (scale.high - scale.low) / scale.step;
     let level = |index| {
@@ -198,8 +207,9 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
             .collect();
         view! { <span style=format!("left:{x}%")>{time}</span> }
     });
-    let ends = lines.iter().filter(|line| line.own || colored);
-    let ends = ends.map(|line| (scale.down(line.at(scale.to)), line.name.clone()));
+    let ends = lines.iter().zip(&colors);
+    let ends = ends.filter(|(_, color)| color.is_some());
+    let ends = ends.map(|(line, _)| (scale.down(line.at(scale.to)), line.name.clone()));
     let end = |(top, name)| {
         view! {
             <span class="end" style=format!("top:{top:.2}%")>
@@ -296,13 +306,13 @@ mod tests {
         let page = |lines: Vec<Line>| view! { <Steps label="Scores" lines=lines /> }.to_html();
         let team = |index: usize| line(&format!("team{index}"), false, &[(0, 10 * index as i64)]);
         let few = page((0..3).map(team).collect());
-        assert!(few.contains("color3") && few.contains("legend"));
+        assert!(few.contains("color3") && !few.contains("color4"));
         // They are far enough apart.
         assert_eq!(few.matches("class=\"end\"").count(), 3);
         let many = page((0..9).map(team).collect());
-        assert!(!many.contains("color1") && !many.contains("legend"));
+        assert!(many.contains("color5") && !many.contains("color6"));
         let mine = page(vec![team(1), line("own", true, &[(0, 1)])]);
-        assert!(!mine.contains("color1") && !mine.contains("team1"));
+        assert!(mine.contains("color0") && mine.contains("color1"));
         let close = [(50.0, "a"), (52.0, "b"), (57.0, "c")];
         let close = close.map(|(top, name)| (top, name.to_owned()));
         assert_eq!(apart(close.to_vec()).len(), 2);

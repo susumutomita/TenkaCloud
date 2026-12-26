@@ -128,15 +128,22 @@ pub fn opens_here(event: &MouseEvent) -> bool {
 #[component]
 pub fn Link(
     #[prop(into)] to: String,
-    #[prop(optional, into)] class: String,
+    /// Without one, it looks as links do.
+    #[prop(optional, into)]
+    class: Option<TextProp>,
+    /// It leads to where the visitor is.
+    #[prop(optional, into)]
+    current: Signal<bool>,
     children: Children,
 ) -> impl IntoView {
     let router = use_router();
     let address = router.address(&to);
+    let class = class.unwrap_or_else(|| crate::parts::link().into());
     view! {
         <a
             href=address
-            class=class
+            class=move || class.get()
+            aria-current=move || current.get().then_some("page")
             on:click=move |event| {
                 if opens_here(&event) {
                     event.prevent_default();
@@ -177,7 +184,9 @@ mod tests {
             router.go("/problems?all=1");
             assert_eq!(router.path(), "/problems");
             let link = view! { <Link to="/scoreboard">"Scores"</Link> }.to_html();
-            assert_eq!(link, r#"<a href="/scoreboard" class="">Scores</a>"#);
+            let looks = crate::parts::link();
+            let expected = format!(r#"<a href="/scoreboard" class="{looks}">Scores</a>"#);
+            assert_eq!(link, expected);
         });
     }
 }

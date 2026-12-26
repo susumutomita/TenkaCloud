@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use serde::Deserialize;
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Copy, Notice, Table, Tone};
+use tenkacloud_ui::parts::{Cell, Copy, Notice, Row, Table, Tone};
 use tenkacloud_ui::time::local;
 
 use crate::config::invite;
@@ -97,15 +97,16 @@ pub fn Codes(
         address.with_value(|address| invite(address, code))
     };
     let row = move |item: Invitation| {
+        let (subject, link) = (item.subject(t), Signal::stored(link(&item)));
         view! {
-            <tr>
-                <td>{item.subject(t)}</td>
-                <td>{item.label.clone()}</td>
-                <td>{local(&item.expires_at)}</td>
-                <td>
-                    <Copy text=Signal::stored(link(&item)) label=t.at("members.copy_link") />
-                </td>
-            </tr>
+            <Row>
+                <Cell>{subject}</Cell>
+                <Cell>{item.label}</Cell>
+                <Cell>{local(&item.expires_at)}</Cell>
+                <Cell>
+                    <Copy text=link label=t.at("members.copy_link") />
+                </Cell>
+            </Row>
         }
     };
     let rows = move || invitations.get().into_iter().map(row).collect_view();

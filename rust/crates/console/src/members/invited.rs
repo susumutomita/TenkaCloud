@@ -6,7 +6,7 @@ use tenkacloud_ui::browser::origin;
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Button, Field, Kind, Line, Loading, Panel, Radios, Status, Table, Tone,
+    Button, Cell, Field, Kind, Line, Loading, Panel, Radios, Row, Status, Table, Tone,
 };
 use tenkacloud_ui::time::local;
 
@@ -29,16 +29,18 @@ fn row(t: T, source: Source<Items<Invitation>>, item: &Invitation) -> impl IntoV
             </Button>
         }
     });
+    let (subject, label) = (item.subject(t), item.label.clone());
+    let expires = local(&item.expires_at);
     view! {
-        <tr>
-            <td>{item.subject(t)}</td>
-            <td>{item.label.clone()}</td>
-            <td>{local(&item.expires_at)}</td>
-            <td>
+        <Row>
+            <Cell>{subject}</Cell>
+            <Cell>{label}</Cell>
+            <Cell>{expires}</Cell>
+            <Cell>
                 <Status tone=tone>{status}</Status>
-            </td>
-            <td>{withdraw}</td>
-        </tr>
+            </Cell>
+            <Cell>{withdraw}</Cell>
+        </Row>
     }
 }
 

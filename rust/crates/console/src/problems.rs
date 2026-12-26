@@ -5,12 +5,12 @@ use tenkacloud_ui::http::path;
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Authors, Badge, Button, Empty, Field, Kind, Line, Loading, Notice, Pairs, Panel, Segments,
-    Several, Title, Tone,
+    Authors, Badge, Button, Choice, Empty, Field, Line, Loading, More, Notice, Pairs, Panel,
+    Segments, Several, Title, Tone, heading_link,
 };
 use tenkacloud_ui::router::{Link, use_router};
 
-use crate::catalog::{Catalog, Problem, Search, theme_name, use_offers};
+use crate::catalog::{Catalog, Offers, Problem, Search, theme_name, use_offers};
 
 pub fn problem_page(id: &str) -> String {
     format!("/{}", path(["problems", id]))
@@ -34,50 +34,124 @@ pub fn badges(t: T, problem: &Problem) -> impl IntoView + use<> {
         let says = t.fill("problems.badge_duration", [("duration", duration)]);
         view! { <Badge tone=Tone::Quiet>{says}</Badge> }
     });
-    let environment = problem.environment();
+    let places = problem.places();
+    // Other places than usual can be told at once.
+    let tone = if places == ["aws"] {
+        Tone::Quiet
+    } else {
+        Tone::Good
+    };
+    let name = |place: &String| match &**place {
+        "aws" => "AWS".to_owned(),
+        "gcp" => "Google Cloud".to_owned(),
+        "azure" => "Azure".to_owned(),
+        "sakura" => t.text("cloud_connections.sakura"),
+        place => place.to_owned(),
+    };
+    let places = places.iter().map(name).collect::<Vec<_>>().join(" / ");
     view! {
-        <div class="row tight">
-            {category_badge(problem)} <Badge tone=Tone::Quiet>{environment}</Badge>
+        <div class="row">
+            {category_badge(problem)} <Badge tone=tone>{places}</Badge>
             <Badge tone=Tone::Quiet>{t.fill("problems.badge_difficulty", [difficulty])}</Badge>
             {duration}
         </div>
     }
 }
 
-/// The fields that narrow the catalog down.
+/// How often each value occurs in the catalog.
+fn counted(offers: Offers, of: fn(&Catalog) -> Vec<(String, usize)>) -> Vec<(String, usize)> {
+    let counted = offers.catalog.with(|catalog| catalog.as_ref().map(of));
+    counted.unwrap_or_default()
+}
+
+fn times(t: T, count: usize) -> String {
+    t.fill("problems.tag_facet_count", [("count", count.to_string())])
+}
+
+/// Narrows the catalog down to some themes.
 #[component]
-pub fn Filters(search: Search) -> impl IntoView {
+pub fn Themes(search: Search, #[prop(into)] empty: Signal<String>) -> impl IntoView {
     let t = use_t();
     let offers = use_offers();
-    let of = move |counted: fn(&Catalog) -> Vec<(String, usize)>| {
-        let counted = offers.catalog.with(|catalog| catalog.as_ref().map(counted));
-        counted.unwrap_or_default()
-    };
-    let count =
-        move |count: usize| t.fill("problems.tag_facet_count", [("count", count.to_string())]);
-    let themes = move || {
-        let theme = |(theme, times): (String, usize)| {
+    let options = move || {
+        let option = |(theme, count): (String, usize)| {
             let name = theme_name(t, &theme);
-            (theme, name, count(times))
+            (theme, name, times(t, count))
         };
-        of(Catalog::themes).into_iter().map(theme).collect()
+        counted(offers, Catalog::themes)
+            .into_iter()
+            .map(option)
+            .collect()
     };
-    let scorings = move || {
-        let scoring = |(kind, times): (String, usize)| (kind.clone(), kind, count(times));
-        of(Catalog::scorings).into_iter().map(scoring).collect()
-    };
-    let difficulties = move || {
-        let level = |level: u64| (level.to_string(), t.difficulty(level), level.to_string());
+    view! { <Several options=Signal::derive(options) chosen=search.themes empty=empty /> }
+}
+
+#[component]
+pub fn Difficulties(search: Search, #[prop(into)] empty: Signal<String>) -> impl IntoView {
+    let t = use_t();
+    let options = move || {
+        let level = |level: u64| {
+            let name = format!("{level} ({})", t.difficulty(level));
+            (level.to_string(), name, String::new())
+        };
         (1..=5).map(level).collect()
     };
-    let categories = [String::new(), "Battle".into(), "Challenge".into()].map(|category| {
-        let name = if category.is_empty() {
-            t.text("problems.all")
+    view! { <Several options=Signal::derive(options) chosen=search.difficulties empty=empty /> }
+}
+
+/// What a problem can be, where an empty value means all of them.
+fn categories(all: String) -> Vec<(String, String)> {
+    let one = |category: &str| (category.to_owned(), category.to_owned());
+    vec![(String::new(), all), one("Battle"), one("Challenge")]
+}
+
+/// Narrows the problems down for an event, beside more important things.
+#[component]
+pub fn MoreFilters(search: Search) -> impl IntoView {
+    let t = use_t();
+    let offers = use_offers();
+    let scorings = move || {
+        let option = |(kind, count): (String, usize)| (kind.clone(), kind, times(t, count));
+        counted(offers, Catalog::scorings)
+            .into_iter()
+            .map(option)
+            .collect()
+    };
+    view! {
+        <More title=t.at("problem_search.more_filters")>
+            <div class="fields">
+                <Field label=t.at("problem_search.all_categories")>
+                    <Choice
+                        options=Signal::derive(move || {
+                            categories(t.text("problem_search.all_categories"))
+                        })
+                        chosen=search.category
+                        choose=move |category| search.category.set(category)
+                    />
+                </Field>
+                <Field label=t.at("problem_search.scoring_kind_placeholder")>
+                    <Several
+                        options=Signal::derive(scorings)
+                        chosen=search.scorings
+                        empty=t.at("problem_search.scoring_kind_placeholder")
+                    />
+                </Field>
+            </div>
+        </More>
+    }
+}
+
+/// The fields that narrow the catalog down.
+#[component]
+fn Filters(search: Search) -> impl IntoView {
+    let t = use_t();
+    let empty = move || {
+        t.text(if search.every_theme.get() {
+            "problems.tag_placeholder_and"
         } else {
-            category.clone()
-        };
-        (category, name)
-    });
+            "problems.tag_placeholder_or"
+        })
+    };
     let either = move || {
         let key = if search.every_theme.get() {
             "problems.tag_match_and_button"
@@ -88,52 +162,43 @@ pub fn Filters(search: Search) -> impl IntoView {
         search.themes.with(|themes| themes.len() > 1).then(|| {
             view! {
                 <div>
-                    <Button kind=Kind::Plain press=change>
-                        {t.text(key)}
-                    </Button>
+                    <Button press=change>{t.text(key)}</Button>
                 </div>
             }
         })
     };
     view! {
-        <Field label=t.at("problems.search_label")>
-            <Line
-                text=search.text
-                kind="search"
-                example=t.text("problems.search_placeholder")
-            />
-        </Field>
-        <div class="fields">
-            <Field label=t.at("problems.category_label") group=true>
-                <Segments
-                    label=t.at("problems.category_label")
-                    choices=categories.to_vec()
-                    chosen=search.category
-                    choose=move |category| search.category.set(category)
+        <div class="stack m">
+            <Field label=t.at("problems.search_label")>
+                <Line
+                    text=search.text
+                    kind="search"
+                    example=t.at("problems.search_placeholder")
                 />
             </Field>
-            <Field label=t.at("problems.theme_label") group=true>
-                <Several
-                    options=Signal::derive(themes)
-                    chosen=search.themes
-                    empty=t.at("problems.all")
-                />
-                {either}
+            <Field label=t.at("problems.theme_label")>
+                <div class="stack xs">
+                    <Themes search=search empty=Signal::derive(empty) />
+                    {either}
+                </div>
             </Field>
-            <Field label=t.at("problems.difficulty_label") group=true>
-                <Several
-                    options=Signal::derive(difficulties)
-                    chosen=search.difficulties
-                    empty=t.at("problems.all")
-                />
-            </Field>
-            <Field label=t.at("problems.scoring_label") group=true>
-                <Several
-                    options=Signal::derive(scorings)
-                    chosen=search.scorings
-                    empty=t.at("problems.all")
-                />
-            </Field>
+            <div class="fields">
+                <Field label=t.at("problems.category_label") group=true>
+                    {move || {
+                        view! {
+                            <Segments
+                                label=t.at("problems.category_label")
+                                choices=categories(t.text("problems.all"))
+                                chosen=search.category
+                                choose=move |category| search.category.set(category)
+                            />
+                        }
+                    }}
+                </Field>
+                <Field label=t.at("problems.difficulty_label")>
+                    <Difficulties search=search empty=t.at("problems.difficulty_placeholder") />
+                </Field>
+            </div>
         </div>
     }
 }
@@ -196,17 +261,12 @@ pub fn Problems() -> impl IntoView {
             found.cloned().collect::<Vec<_>>()
         })
     });
-    let header = move || {
-        let all = offers
-            .catalog
-            .with(|catalog| catalog.as_ref().map(|catalog| catalog.items.len()));
-        let name = t.text("problems.header");
-        match all {
-            None => name,
-            Some(all) if search.is_active() => {
-                format!("{name} ({} / {all})", found.with(Vec::len))
-            }
-            Some(all) => format!("{name} ({all})"),
+    let count = move || {
+        let known = |catalog: &Option<Catalog>| catalog.as_ref().map(|catalog| catalog.items.len());
+        match offers.catalog.with(known) {
+            None => String::new(),
+            Some(all) if search.is_active() => format!("({} / {all})", found.with(Vec::len)),
+            Some(all) => format!("({all})"),
         }
     };
     let clear = move || {
@@ -256,13 +316,22 @@ pub fn Problems() -> impl IntoView {
         let themes = problem.themes().into_iter().map(theme).collect_view();
         view! {
             <article class="card">
-                <h3>
-                    <Link to=problem_page(&problem.id)>{name}</Link>
-                </h3>
-                {badges(t, &problem)}
-                <p>{summary}</p>
-                <Authors people=problem.authors() />
-                <div class="row tight">{themes}</div>
+                <div class="stack xs">
+                    <h3>
+                        <Link to=problem_page(&problem.id) class=heading_link()>
+                            {name}
+                        </Link>
+                    </h3>
+                    {badges(t, &problem)}
+                </div>
+                <div>
+                    <p>{summary}</p>
+                    <Authors people=problem.authors() />
+                </div>
+                <div>
+                    <div class="strong">{t.at("problems.tags_header")}</div>
+                    <div class="row">{themes}</div>
+                </div>
             </article>
         }
     };
@@ -282,13 +351,11 @@ pub fn Problems() -> impl IntoView {
         }
     };
     view! {
-        <Title text=Signal::derive(header)>{clear}</Title>
-        <Panel>
-            <Filters search=search />
-        </Panel>
-        <section class="panel-box">
-            <WithCatalog show=cards />
-        </section>
+        <Title text=t.at("problems.header") count=Signal::derive(count)>
+            {clear}
+        </Title>
+        <Filters search=search />
+        <WithCatalog show=cards />
     }
 }
 
@@ -323,13 +390,15 @@ fn Known(problem: Problem) -> impl IntoView {
         let goal = |goal: String| view! { <li>{goal}</li> };
         view! {
             <Panel title=t.at("problem_detail.section_learning_goals")>
-                <ul>{goals.into_iter().map(goal).collect_view()}</ul>
+                <div class="markdown">
+                    <ul>{goals.into_iter().map(goal).collect_view()}</ul>
+                </div>
             </Panel>
         }
     });
     let theme = move |theme: String| {
         let name = theme_name(t, &theme);
-        view! { <Badge>{name}</Badge> }
+        view! { <Badge tone=Tone::Quiet>{name}</Badge> }
     };
     let themes = problem.themes().into_iter().map(theme).collect_view();
     view! {
@@ -340,14 +409,14 @@ fn Known(problem: Problem) -> impl IntoView {
         </Title>
         <Authors people=problem.authors() />
         <Panel title=t.at("problem_detail.section_overview")>
-            <Pairs items=facts />
+            <Pairs items=facts columns=4 />
         </Panel>
         <Panel title=t.at("problem_detail.section_description")>
             <Markdown source=problem.description(t).to_owned() />
         </Panel>
         {goals}
         <Panel title=t.at("problem_detail.section_tags")>
-            <div class="row tight">{themes}</div>
+            <div class="row">{themes}</div>
         </Panel>
     }
 }
@@ -381,7 +450,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::catalog::Offers;
     use crate::testing::{catalog, problem, screen};
 
     #[test]

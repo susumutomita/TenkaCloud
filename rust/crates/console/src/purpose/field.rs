@@ -3,7 +3,7 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, External, Field, More, Notice, Tone};
+use tenkacloud_ui::parts::{Area, Button, External, Field, More, Notice, Tone};
 
 use super::meaning::{ABOUT, Document, Meaning, Stage, Trouble};
 use super::{about, described, rank};
@@ -143,12 +143,11 @@ pub fn PurposeSearch(
     view! {
         <More title=t.at("purpose.title")>
             <Field label=t.at("purpose.wish") about=Signal::derive(count)>
-                <textarea
-                    rows="2"
-                    maxlength="2000"
-                    placeholder=t.at("purpose.example")
-                    prop:value=wish
-                    on:input=move |event| wish.set(event_target_value(&event))
+                <Area
+                    text=wish
+                    rows=2
+                    longest=2000
+                    example=t.at("purpose.example")
                     on:keydown=move |event| {
                         // Enter also ends the conversion of Japanese text.
                         if event.key() == "Enter" && !event.shift_key() && !event.is_composing()
@@ -158,7 +157,7 @@ pub fn PurposeSearch(
                             search(());
                         }
                     }
-                ></textarea>
+                />
             </Field>
             <div class="row">
                 <Button

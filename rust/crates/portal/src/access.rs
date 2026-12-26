@@ -5,10 +5,12 @@ use leptos::task::spawn_local;
 use serde::Deserialize;
 use tenkacloud_core::js::parse_date;
 use tenkacloud_ui::browser::{Tab, clock, open_apart};
+use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Button, Copy, Empty, External, Kind, Loading, More, Notice, Pairs, Panel, Status, Title, Tone,
+    Button, Copy, Empty, External, Fold, Kind, Loading, More, Notice, Pairs, Panel, Status, Title,
+    Tone,
 };
 
 use crate::cli::Credentials;
@@ -164,7 +166,7 @@ fn Aws(problem: Problem, console: Console) -> impl IntoView {
         opens.then(|| {
             let press = move |()| console.open(t, &job.read_value());
             view! {
-                <Button kind=Kind::Primary off=off busy=busy press=press>
+                <Button kind=Kind::Primary icon=svg::EXTERNAL off=off busy=busy press=press>
                     {t.at(text)}
                 </Button>
             }
@@ -185,13 +187,15 @@ fn Aws(problem: Problem, console: Console) -> impl IntoView {
         ]
     };
     view! {
-        <Panel title=problem.problem_id.clone() actions=button>
+        <Panel code=true title=problem.problem_id.clone() actions=button>
+            <div class="stack m">
             {(!opens && problem.in_simulator())
                 .then(|| view! { <Notice>{t.at("sso_credentials.simulator_console_update")}</Notice> })}
             {(!opens && !commands)
                 .then(|| view! { <p>{t.at("sso_credentials.aws_access_unavailable")}</p> })}
-            {move || view! { <Pairs items=items() /> }}
+            {move || view! { <Pairs items=items() columns=2 /> }}
             {commands.then(|| view! { <Commands job=job.get_value() /> })}
+            </div>
         </Panel>
     }
 }
@@ -206,7 +210,7 @@ fn Elsewhere(problem: Problem) -> impl IntoView {
     let button = move || {
         page.map(|page| {
             view! {
-                <External to=page class="button">
+                <External to=page button=Kind::Normal>
                     {move || fill("sso_credentials.external_portal_button")}
                 </External>
             }
@@ -218,14 +222,14 @@ fn Elsewhere(problem: Problem) -> impl IntoView {
         "sso_credentials.non_aws_body"
     };
     view! {
-        <Panel title=problem.problem_id.clone() actions=button>
+        <Panel code=true title=problem.problem_id.clone() actions=button>
             {move || {
                 let items = vec![
                     (t.text("sso_credentials.label_provider"), named.get_value().into_any()),
                 ];
-                view! { <Pairs items=items /> }
+                view! { <Pairs items=items columns=2 /> }
             }}
-            <p>{move || fill(hint)}</p>
+            <p class="said">{move || fill(hint)}</p>
         </Panel>
     }
 }
@@ -288,7 +292,7 @@ fn Commands(job: String) -> impl IntoView {
         .into_any(),
         None => view! {
             <div>
-                <Button busy=busy press=issue>
+                <Button icon=svg::KEY busy=busy press=issue>
                     {t.at("sso_credentials.cli.issue_button")}
                 </Button>
             </div>
@@ -296,10 +300,12 @@ fn Commands(job: String) -> impl IntoView {
         .into_any(),
     };
     view! {
-        <More title=t.at("sso_credentials.cli.section_header")>
-            <p class="faint small">{t.at("sso_credentials.cli.body")}</p>
-            {trouble}
-            {shown}
+        <More title=t.at("sso_credentials.cli.section_header") look=Fold::Footer>
+            <div class="stack s">
+                <p class="small">{t.at("sso_credentials.cli.body")}</p>
+                {trouble}
+                {shown}
+            </div>
         </More>
     }
 }
@@ -338,7 +344,7 @@ fn Issued(
         } else {
             let left = format!("{}m {:02}s", left.get() / 60, left.get() % 60);
             let text = t.fill("sso_credentials.cli.ttl_remaining", [("remaining", left)]);
-            view! { <p class="small">{text}</p> }.into_any()
+            view! { <p class="small info">{text}</p> }.into_any()
         }
     };
     let value = move |(name, value, secret): (&'static str, String, bool)| {
@@ -354,8 +360,8 @@ fn Issued(
             <div>
                 <strong>{name}</strong>
                 <p class="row">
-                    <code>{shown}</code>
-                    <Copy text=text kind=Kind::Plain />
+                    <code class="secret">{shown}</code>
+                    <Copy text=text kind=Kind::Icon />
                 </p>
             </div>
         }
@@ -418,7 +424,7 @@ fn Issued(
                 {t.at("sso_credentials.cli.clear_button")}
             </Button>
         </div>
-        <p class="faint small">{t.at("sso_credentials.cli.security_note")}</p>
+        <p class="small">{t.at("sso_credentials.cli.security_note")}</p>
     }
 }
 
@@ -463,7 +469,7 @@ pub fn AccessPage() -> impl IntoView {
         };
         view! {
             <Notice title=t.at("sso_credentials.howto_header")>
-                {t.at("sso_credentials.howto_body")}
+                <p class="said">{t.at("sso_credentials.howto_body")}</p>
             </Notice>
             {state}
             <For each=jobs key=String::clone children=problem />

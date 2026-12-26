@@ -6,7 +6,14 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { needsLoader } from "./executable-format";
-import { bundled, type Component, crates, licenseTexts, notices } from "./executable-notices";
+import {
+  bundled,
+  type Component,
+  crates,
+  licenseTexts,
+  notices,
+  styles,
+} from "./executable-notices";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SYSTEMS: Partial<Record<NodeJS.Platform, string>> = { linux: "linux", darwin: "macos" };
@@ -54,6 +61,10 @@ function components(sysroot: string): Component[] {
   const permission = readFileSync(join(sysroot, "share/doc/rust/licenses/MIT.txt"), "utf8");
   const musl = { name: "musl", license: "MIT", origin: "https://musl.libc.org" };
   return [
+    ...styles(join(ROOT, "node_modules"), [
+      "@cloudscape-design/components",
+      "@cloudscape-design/global-styles",
+    ]),
     ...crates(JSON.parse(metadata), [
       "tenkacloud",
       "tenkacloud-console",

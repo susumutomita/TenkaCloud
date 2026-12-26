@@ -78,7 +78,10 @@
     "empty_filtered": "条件に一致する問題はありません。",
     "empty": "問題がまだ登録されていません。",
     "theme_cryptography": "暗号",
-    "scoring_label": "採点の種類"
+    "tag_placeholder_or": "テーマ・タグを選択 (いずれか含む)",
+    "tag_placeholder_and": "テーマ・タグを選択 (全て含む)",
+    "difficulty_placeholder": "難易度を選択",
+    "tags_header": "タグ"
   },
   "problem_search": {
     "filter_label": "問題カタログを絞り込む",
@@ -89,8 +92,13 @@
     "selection_preserved": "絞り込みを変更しても、選んだ問題は残ります。",
     "coordination_limit": "対戦型（coordination）のBattleは、1イベントにつき最大1つ選べます。Challengeや他の形式のBattleにはこの制約はありません。",
     "coordination_change": "変更するには選択中のチェックを外すか、下の選択済み問題から解除してください。",
-    "remove_selected": "{name}を選択から解除",
-    "coordination_limit_error": "対戦型（coordination）のBattleは1つだけ選べます。別の問題を選ぶには、選択中のBattleを解除してください。"
+    "coordination_limit_error": "対戦型（coordination）のBattleは1つだけ選べます。別の問題を選ぶには、選択中のBattleを解除してください。",
+    "tag_placeholder": "タグ (いずれか含む)",
+    "difficulty_placeholder": "難易度",
+    "scoring_kind_placeholder": "Scoring kind",
+    "all_categories": "全カテゴリ",
+    "more_filters": "その他の絞り込み",
+    "search_placeholder": "問題名 / ID / 説明 / タグから検索"
   },
   "event_create": {
     "limits_unavailable": "イベント作成の上限を取得できません。クラウドの実行設定を更新してから作成してください。",
@@ -354,7 +362,8 @@
     "internet_revoke": "承認を取り消す",
     "internet_granted": "{time} に承認",
     "tabs_label": "イベントの画面",
-    "modal_moment_label": "日時 (この端末のタイムゾーン)"
+    "modal_moment_label": "日時 (この端末のタイムゾーン)",
+    "operations_header": "高度操作"
   },
   "send_notification": {
     "header": "通知を送る",
@@ -637,7 +646,8 @@
     "unavailable_no_action": "この障害には実行可能な操作が定義されていません。",
     "unavailable_unsupported_action": "このホストが実行できない種類の障害です。",
     "unavailable_unsupported_scoring_effect": "この問題は 1 分ごとの稼働採点を行わないため、障害による減点を適用できません。",
-    "unavailable_unsupported_revert_interval": "復旧までの時間が対応上限の 1 時間を超えています。"
+    "unavailable_unsupported_revert_interval": "復旧までの時間が対応上限の 1 時間を超えています。",
+    "refresh": "更新"
   },
   "gate": {
     "header": "進行 / Gate",
@@ -745,7 +755,9 @@
     "env_status_DELETED": "撤収済み",
     "ctfd_scoring_detail": "採点：CTFd。解答・ヒント・順位は CTFd で確認してください。",
     "ctfd_scoring": "この大会を CTFd で採点する",
-    "ctfd_scoring_description": "単一判定の Docker 問題のみ。解答と前提問題は CTFd で設定します。採点主体は大会作成後に変更できません。 CTFd は同じマシンで稼働し、非公開 API に直接接続する必要があります。"
+    "ctfd_scoring_description": "単一判定の Docker 問題のみ。解答と前提問題は CTFd で設定します。採点主体は大会作成後に変更できません。 CTFd は同じマシンで稼働し、非公開 API に直接接続する必要があります。",
+    "cloud_only_header": "ローカル大会で使えない機能",
+    "cloud_only_body": "キャパシティ監視、予約デプロイ・自動撤収、クラウドのデプロイ詳細画面はローカル大会では利用できません。チームごとの環境の停止・再起動・撤収は「チーム」タブで行えます。"
   },
   "cloud_connections": {
     "add": "連携を追加",
@@ -901,7 +913,7 @@
     "label_save": "保存"
   },
   "purpose": {
-    "title": "目的から問題を探す",
+    "title": "問題選択のヘルプ",
     "about": "学びたいことや練習したい場面を文章で書くと、合いそうな問題に絞り込みます。いまの絞り込みに合う{count}件が対象です。入力した文章は、このブラウザーの外へ送りません。",
     "wish": "学びたいこと",
     "example": "例: アクセス制御を学びたい / データベースの脆弱性を練習したい",

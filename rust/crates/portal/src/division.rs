@@ -8,7 +8,9 @@ use tenkacloud_core::divisions::INSTRUCTION_MAX as LONGEST;
 use tenkacloud_core::js;
 use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Button, Dialog, Field, Kind, Notice, Pairs, Panel, Status, Tone};
+use tenkacloud_ui::parts::{
+    Area, Button, Dialog, Field, Foot, Kind, Notice, Pairs, Panel, Status, Tone,
+};
 use tenkacloud_ui::time::local;
 
 use crate::model::{Division, DivisionView, Instruction, Recovery};
@@ -229,12 +231,7 @@ fn Instruct(division: Memo<Option<DivisionView>>) -> impl IntoView {
                 note=Signal::derive(count)
                 wrong=Signal::derive(wrong)
             >
-                <textarea
-                    rows="8"
-                    prop:value=text
-                    disabled=sending
-                    on:input=move |event| text.set(event_target_value(&event))
-                ></textarea>
+                <Area text=text rows=8 off=sending wrong=Signal::derive(too_long) />
             </Field>
             <div>
                 <Button
@@ -252,14 +249,14 @@ fn Instruct(division: Memo<Option<DivisionView>>) -> impl IntoView {
             >
                 <Notice tone=Tone::Warning>{t.at("division.instruction_confirm_body")}</Notice>
                 <p class="as-written">{body}</p>
-                <div class="row end">
+                <Foot>
                     <Button kind=Kind::Plain off=sending press=move |()| asks.set(false)>
                         {t.at("division.instruction_cancel")}
                     </Button>
                     <Button kind=Kind::Primary busy=sending press=send>
                         {t.at("division.instruction_confirm_send")}
                     </Button>
-                </div>
+                </Foot>
             </Dialog>
         }
     };

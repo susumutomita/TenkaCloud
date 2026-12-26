@@ -3,7 +3,7 @@
 use leptos::prelude::*;
 use serde::Deserialize;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Copy, External, Field, Kind, More, Notice, Tone};
+use tenkacloud_ui::parts::{Copy, External, Field, Fold, Kind, More, Notice, Tone};
 
 const GUIDE: &str =
     "https://github.com/susumutomita/TenkaCloud/blob/main/infrastructure/templates/README.md";
@@ -101,7 +101,7 @@ pub fn Handed(handout: Handout) -> impl IntoView {
         <Field label=t.at("competitor_accounts.secret_modal_steps_header") group=true>
             <ol>{steps}</ol>
         </Field>
-        <More title=t.at("competitor_accounts.secret_modal_manual_header")>
+        <More title=t.at("competitor_accounts.secret_modal_manual_header") look=Fold::Frame>
             {values.get_value().map(|(name, text)| value(name, text))}
             <Field label=t.at("competitor_accounts.secret_modal_template_label") group=true>
                 <External to=TEMPLATE>"competitor-bootstrap.yaml"</External>

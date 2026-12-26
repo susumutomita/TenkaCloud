@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{
-    Button, Confirm, Dialog, Field, Kind, Line, Notice, Panel, Radios, Tone,
+    Button, Columns, Confirm, Dialog, Fact, Field, Foot, Kind, Line, Notice, Panel, Radios, Tone,
 };
 use tenkacloud_ui::time;
 
@@ -119,14 +119,11 @@ impl Moment {
 
 /// A moment as the server keeps it, and what the clock on the wall shows then.
 fn moment(at: &str, zone: Option<&str>) -> impl IntoView + use<> {
-    let here = zone.map(str::to_owned).or_else(time::zone);
-    let wall = here.and_then(|zone| time::in_zone(at, &zone));
+    let wall = zone.and_then(|zone| time::in_zone(at, zone));
     view! {
-        <div class="stack tight">
-            <span>
-                <code>{at.to_owned()}</code>
-            </span>
-            {wall.map(|wall| view! { <span class="faint small">{wall}</span> })}
+        <div>
+            <code class="exact">{at.to_owned()}</code>
+            {wall.map(|wall| view! { <div class="faint small">{wall}</div> })}
         </div>
     }
 }
@@ -182,7 +179,7 @@ fn Pick(moment: Moment, asked: RwSignal<Option<Moment>>) -> impl IntoView {
                 wrong=Signal::derive(move || matches!(judged.get(), Some(Err(_))))
             />
         </Field>
-        <div class="row end">
+        <Foot>
             <Button press=move |()| asked.set(None)>{t.at("event_detail.modal_cancel")}</Button>
             <Button
                 kind=Kind::Primary
@@ -192,7 +189,7 @@ fn Pick(moment: Moment, asked: RwSignal<Option<Moment>>) -> impl IntoView {
             >
                 {t.at(words.action)}
             </Button>
-        </div>
+        </Foot>
     }
 }
 
@@ -315,7 +312,7 @@ fn StartNow(open: RwSignal<bool>) -> impl IntoView {
             />
         </Field>
         {custom}
-        <div class="row end">
+        <Foot>
             <Button press=move |()| open.set(false)>{t.at("event_detail.modal_cancel")}</Button>
             <Button
                 kind=Kind::Primary
@@ -325,7 +322,7 @@ fn StartNow(open: RwSignal<bool>) -> impl IntoView {
             >
                 {t.at("event_detail.start_now_confirm")}
             </Button>
-        </div>
+        </Foot>
     }
 }
 
@@ -398,13 +395,9 @@ fn Freeze(#[prop(into)] closed: Signal<bool>) -> impl IntoView {
     });
     let empty = move || typed.with(|typed| typed.trim().is_empty());
     view! {
-        <Field
-            label=t.at("event_detail.freeze_label")
-            about=current
-            wrong=wrong
-            group=true
-        >
+        <Fact label=t.at("event_detail.freeze_label")>
             <div class="row narrow">
+                <span class="faint small">{current}</span>
                 <Line
                     text=typed
                     kind="number"
@@ -422,7 +415,10 @@ fn Freeze(#[prop(into)] closed: Signal<bool>) -> impl IntoView {
                     {t.at("event_detail.freeze_save")}
                 </Button>
             </div>
-        </Field>
+            <div class="bad small" role="alert">
+                {wrong}
+            </div>
+        </Fact>
     }
 }
 
@@ -460,7 +456,7 @@ fn Automatic(moment: Moment, asked: RwSignal<Option<Moment>>) -> impl IntoView {
         None => view! { <p class="faint small">{t.text(none)}</p> }.into_any(),
     };
     view! {
-        <Field label=t.at(label) group=true>
+        <Fact label=t.at(label)>
             {shown}
             <div class="row">
                 <Button off=watched.off() press=pick>
@@ -477,7 +473,7 @@ fn Automatic(moment: Moment, asked: RwSignal<Option<Moment>>) -> impl IntoView {
                         })
                 }}
             </div>
-        </Field>
+        </Fact>
     }
 }
 
@@ -526,7 +522,7 @@ fn Removal(open: RwSignal<bool>) -> impl IntoView {
         >
             <Line text=typed example=TYPED />
         </Field>
-        <div class="row end">
+        <Foot>
             <Button press=move |()| open.set(false)>{t.at("event_detail.modal_cancel")}</Button>
             <Button
                 kind=Kind::Primary
@@ -535,7 +531,7 @@ fn Removal(open: RwSignal<bool>) -> impl IntoView {
             >
                 {t.at("event_detail.modal_teardown_confirm")}
             </Button>
-        </div>
+        </Foot>
     }
 }
 
@@ -597,24 +593,24 @@ fn Supply(asked: RwSignal<Option<Moment>>) -> impl IntoView {
             (automatic && status.get() == Status::Draft)
                 .then(|| view! { <Automatic moment=Moment::Deploy asked=asked /> })
         }}
-        <Field label=t.at("local_host.deploy_label") group=true>
+        <Fact label=t.at("local_host.deploy_label")>
             <p class="faint small">{hint}</p>
             {move || {
                 is_paused
                     .get()
                     .then(|| {
                         view! {
-                            <p class="wrong small">{t.at("local_host.deploy_stopped_hint")}</p>
+                            <p class="bad small">{t.at("local_host.deploy_stopped_hint")}</p>
                         }
                     })
             }}
             <div class="row">{deploy}</div>
-        </Field>
+        </Fact>
         {move || {
             (automatic && !matches!(status.get(), Status::Teardown | Status::Archived))
                 .then(|| view! { <Automatic moment=Moment::Teardown asked=asked /> })
         }}
-        <Field label=t.at("local_host.teardown_label") group=true>
+        <Fact label=t.at("local_host.teardown_label")>
             <p class="faint small">{t.at(by_hand)}</p>
             <div class="row">
                 <Button
@@ -625,7 +621,7 @@ fn Supply(asked: RwSignal<Option<Moment>>) -> impl IntoView {
                     {t.at("event_detail.teardown_at_now")}
                 </Button>
             </div>
-        </Field>
+        </Fact>
         <Dialog
             title=t.at("event_detail.modal_teardown_header")
             open=removing
@@ -693,8 +689,8 @@ pub fn Schedule() -> impl IntoView {
             about=t.at("event_detail.schedule_description")
         >
             <Held />
-            <div class="fields">
-                <Field label=t.at("event_detail.starts_at_label") group=true>
+            <Columns>
+                <Fact label=t.at("event_detail.starts_at_label")>
                     {at(starts, "event_detail.starts_at_unset")}
                     <div class="row">
                         <Button off=off press=pick(Moment::Start)>
@@ -702,8 +698,8 @@ pub fn Schedule() -> impl IntoView {
                         </Button>
                         {start}
                     </div>
-                </Field>
-                <Field label=t.at("event_detail.ends_at_label") group=true>
+                </Fact>
+                <Fact label=t.at("event_detail.ends_at_label")>
                     {at(ends, "event_detail.ends_at_unset")}
                     <div class="row">
                         <Button off=off press=pick(Moment::End)>
@@ -717,11 +713,11 @@ pub fn Schedule() -> impl IntoView {
                             {t.at("event_detail.ends_at_now")}
                         </Button>
                     </div>
-                </Field>
-            </div>
-            <Field label=t.at("event_detail.scoring_status_label") group=true>
+                </Fact>
+            </Columns>
+            <Fact label=t.at("event_detail.scoring_status_label")>
                 <div>{scoring_badge(t, watched)}</div>
-            </Field>
+            </Fact>
             <Freeze closed=closed />
             <Supply asked=asked />
         </Panel>
@@ -747,7 +743,7 @@ pub fn Schedule() -> impl IntoView {
             act=end
         >
             <p>{t.at("event_detail.modal_end_event_body")}</p>
-            <p class="small wrong">{t.at("event_detail.modal_end_event_extra")}</p>
+            <p class="small bad">{t.at("event_detail.modal_end_event_extra")}</p>
         </Confirm>
     }
 }

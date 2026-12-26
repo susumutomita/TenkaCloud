@@ -1,10 +1,11 @@
 //! Which screen is shown, and the frame around it.
 
 use leptos::prelude::*;
+use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::i18n::{T, Texts, use_t};
-use tenkacloud_ui::parts::{Badge, Button, Kind, Tone};
+use tenkacloud_ui::parts::{Badge, Menu, Tone};
 use tenkacloud_ui::router::{Redirect, Router, use_router};
-use tenkacloud_ui::shell::{Menu, Place, Section, Shell};
+use tenkacloud_ui::shell::{LanguageMenu, Place, Section, Shell, Tool};
 use tenkacloud_ui::time;
 
 use crate::access::{AccessPage, Console};
@@ -143,19 +144,17 @@ fn Countdown() -> impl IntoView {
             tenkacloud_core::js::parse_date(ends_at)
         })
     });
-    move || {
+    let badge = move || {
         let left = ends_at.get()? - now.get();
         let (tone, label) = match left {
             ..=0 => (Tone::Quiet, "countdown.ended_label"),
             1..=300_000 => (Tone::Bad, "countdown.last_5_min"),
             _ => (Tone::Info, "countdown.remaining_label"),
         };
-        Some(view! {
-            <p class="countdown">
-                <Badge tone=tone>{t.text(label)} " " {time::countdown(left)}</Badge>
-            </p>
-        })
-    }
+        let left = time::countdown(left);
+        Some(view! { <Badge tone=tone>{t.text(label)} " " {left}</Badge> })
+    };
+    view! { <p class="countdown">{badge}</p> }
 }
 
 #[component]
@@ -190,6 +189,10 @@ fn Tools() -> impl IntoView {
             "nav.auto_refresh_off"
         })
     };
+    let mark = move || match portal.follows.get() {
+        true => svg::STATUS_POSITIVE,
+        false => svg::STATUS_STOPPED,
+    };
     let team = Signal::derive(move || {
         portal
             .session
@@ -219,20 +222,25 @@ fn Tools() -> impl IntoView {
             .unwrap_or_default()
     });
     view! {
+        <LanguageMenu />
         {portal.offers_aws().then(|| view! { <Consoles /> })}
-        <Button kind=Kind::Plain busy=portal.refreshing press=move |()| portal.refresh()>
-            {t.at("nav.refresh_latest")}
-        </Button>
-        <Button
-            kind=Kind::Plain
+        <Tool
+            icon=svg::REFRESH
+            text=t.at("nav.refresh_latest")
+            busy=portal.refreshing
+            press=move |()| portal.refresh()
+        />
+        <Tool
+            icon=Signal::derive(mark)
+            text=Signal::derive(follows)
             press=move |()| portal.follows.update(|follows| *follows = !*follows)
-        >
-            {follows}
-        </Button>
-        <Button kind=Kind::Plain press=move |()| router.go("/scoreboard")>
-            {move || format!("Score: {} / Rank: {}", score(), rank())}
-        </Button>
-        <Menu label=team about=member items=items />
+        />
+        <Tool
+            icon=svg::STATUS_POSITIVE
+            text=Signal::derive(move || format!("Score: {} / Rank: {}", score(), rank()))
+            press=move |()| router.go("/scoreboard")
+        />
+        <Menu icon=svg::USER_PROFILE text=team about=member items=items />
     }
 }
 
@@ -272,19 +280,14 @@ fn Consoles() -> impl IntoView {
                 |(job, problem): (String, String)| (problem, Callback::new(move |()| open(&job)));
             let items: Vec<_> = jobs.into_iter().map(item).collect();
             let items = Signal::stored(items);
-            return view! { <Menu label=t.at(label) items=items /> }.into_any();
+            return view! { <Menu icon=svg::EXTERNAL text=t.at(label) items=items /> }.into_any();
         }
         let only = jobs.into_iter().next();
         let press = move |()| match &only {
             Some((job, _)) => open(job),
             None => router.go("/tools/sso"),
         };
-        view! {
-            <Button kind=Kind::Plain press=press>
-                {t.at(label)}
-            </Button>
-        }
-        .into_any()
+        view! { <Tool icon=svg::EXTERNAL text=t.at(label) press=press /> }.into_any()
     }
 }
 
@@ -343,6 +346,7 @@ fn Inside() -> impl IntoView {
             title=portal.config().title()
             places=Signal::derive(move || places(portal))
             tools=|| view! { <Tools /> }
+            speaks=true
         >
             <Countdown />
             {console.trouble(t)}
@@ -405,8 +409,10 @@ mod tests {
             "problem_panel.health_",
             "problem_detail.endpoint_error_",
             "problem_detail.endpoint_not_",
+            "scoreboard.col_",
             "sso_credentials.cli.stage_",
             "sso_credentials.cli.simulator_",
+            "score_events.col_",
             "score_events.reason_",
             "score_events.coordination_",
         ];

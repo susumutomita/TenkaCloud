@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use tenkacloud_ui::http::{Call, Failure, path};
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Button, Field, Kind, Line, Notice, Tone};
+use tenkacloud_ui::parts::{Area, Button, Field, Kind, Line, Notice, Tone};
 
 use crate::source::Source;
 use crate::state::use_console;
@@ -60,7 +60,7 @@ fn GoogleIdentity() -> impl IntoView {
                         label=t.at("team_cloud_credentials.google_identity_label")
                         about=t.at("team_cloud_credentials.google_identity_description")
                     >
-                        <input type="text" readonly=true prop:value=identity value=identity />
+                        <Line text=identity fixed=true />
                     </Field>
                 }
                 .into_any(),
@@ -156,14 +156,7 @@ pub fn Credentials(cloud: &'static str, busy: RwSignal<bool>) -> impl IntoView {
             about=t.at(help)
             note=t.at("team_cloud_credentials.setup_help_ssm_note")
         >
-            <textarea
-                rows="6"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="{ }"
-                prop:value=secret
-                on:input=move |event| secret.set(event_target_value(&event))
-            ></textarea>
+            <Area text=secret rows=6 off=busy example=Signal::stored("{ }".to_owned()) />
         </Field>
         <div role="status">
             {move || failed.get().map(|why| view! { <Notice tone=Tone::Bad>{why}</Notice> })}

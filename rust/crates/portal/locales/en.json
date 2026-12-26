@@ -406,7 +406,8 @@
     "terminal_not_running_error": "The container is not running. Start it, then connect.",
     "terminal_connect_failed_error": "Failed to connect. Try again.",
     "terminal_error_header": "Terminal connection error",
-    "network_open_web": "Open published Web"
+    "network_open_web": "Open published Web",
+    "hint_predecessor_required_aria": "Reveal Hint {index} first before unlocking this one."
   },
   "multi_flag": {
     "progress_header": "Flags solved: {solved} / {total}",

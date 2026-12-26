@@ -4,7 +4,8 @@ use leptos::prelude::*;
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{
-    Button, Confirm, Dialog, Empty, Kind, Loading, Notice, Panel, Status, Table, Title, Tone,
+    Button, Cell, Confirm, Dialog, Empty, Foot, Kind, Loading, More, Notice, Panel, Row, Status,
+    Table, Title, Tone,
 };
 
 use super::bulk::Import;
@@ -55,7 +56,7 @@ impl Trying {
 }
 
 #[component]
-fn Row(account: Account, trying: Trying, ask: Callback<Account>) -> impl IntoView {
+fn Entry(account: Account, trying: Trying, ask: Callback<Account>) -> impl IntoView {
     let t = use_t();
     let kept = StoredValue::new(account.clone());
     let key = account.key();
@@ -74,22 +75,23 @@ fn Row(account: Account, trying: Trying, ask: Callback<Account>) -> impl IntoVie
         Ok(alias) => alias.into_any(),
         Err(unset) => view! { <span class="faint">{t.text(unset)}</span> }.into_any(),
     };
+    let id = format!("{}{}", account.aws_account_id, account.start());
     view! {
-        <tr>
-            <td>
-                <code>{format!("{}{}", account.aws_account_id, account.start())}</code>
-            </td>
-            <td>{alias}</td>
-            <td>
+        <Row>
+            <Cell>
+                <code>{id}</code>
+            </Cell>
+            <Cell>{alias}</Cell>
+            <Cell>
                 <code>{account.region}</code>
-            </td>
-            <td>
+            </Cell>
+            <Cell>
                 <code>{account.competitor_role_name}</code>
-            </td>
-            <td>
+            </Cell>
+            <Cell>
                 <Status tone=status.0>{status.1}</Status>
-            </td>
-            <td>
+            </Cell>
+            <Cell>
                 <div class="row">
                     <Button
                         off=off
@@ -98,12 +100,12 @@ fn Row(account: Account, trying: Trying, ask: Callback<Account>) -> impl IntoVie
                     >
                         {t.at(verify)}
                     </Button>
-                    <Button off=off press=move |()| ask.run(kept.get_value())>
+                    <Button kind=Kind::Plain off=off press=move |()| ask.run(kept.get_value())>
                         {t.at("competitor_accounts.delete")}
                     </Button>
                 </div>
-            </td>
-        </tr>
+            </Cell>
+        </Row>
     }
 }
 
@@ -159,30 +161,30 @@ fn List(source: Source<Accounts>, import: Callback<()>) -> impl IntoView {
             }
         };
         let busy = Signal::derive(move || trying.all.with(Option::is_some));
-        let some = Memo::new(move |_| untried.get() > 0);
-        let is_aws = Memo::new(move |_| cloud.get() == Some(Cloud::Aws));
         view! {
-            {move || {
-                some.get()
-                    .then(|| {
-                        view! {
-                            <Button off=off busy=busy press=move |()| trying.all()>
-                                {label}
-                            </Button>
-                        }
-                    })
-            }}
-            {move || {
-                is_aws
-                    .get()
-                    .then(|| {
-                        view! {
-                            <Button off=off press=import>
-                                {t.at("competitor_accounts.bulk_button")}
-                            </Button>
-                        }
-                    })
-            }}
+            <Button off=off busy=busy press=move |()| trying.all()>
+                {label}
+            </Button>
+        }
+    };
+    // Nobody has to prepare the accounts of a Simulator.
+    let is_aws = Memo::new(move |_| cloud.get() == Some(Cloud::Aws));
+    let count = Signal::derive(move || format!("({})", accounts.with(Vec::len)));
+    let some = Memo::new(move |_| untried.get() > 0);
+    let list = move |table: Callback<(), AnyView>| {
+        if some.get() {
+            view! {
+                <Panel
+                    title=t.at("cloud_connections.aws_accounts")
+                    count=count
+                    actions=actions
+                    bare=true
+                >
+                    {move || table.run(())}
+                </Panel>
+            }
+        } else {
+            view! { <Panel bare=true>{move || table.run(())}</Panel> }
         }
     };
     let table = move || {
@@ -198,9 +200,10 @@ fn List(source: Source<Accounts>, import: Callback<()>) -> impl IntoView {
             "competitor_accounts.col_status",
             "competitor_accounts.col_actions",
         ];
-        let row = move |account| view! { <Row account=account trying=trying ask=ask /> };
+        let row = move |account| view! { <Entry account=account trying=trying ask=ask /> };
         let rows = move || accounts.iter().cloned().map(row).collect_view();
-        view! { <Table heads=heads.map(|key| t.text(key)).to_vec() rows=rows /> }.into_any()
+        view! { <Table heads=heads.map(|key| t.text(key)).to_vec() rows=rows bare=true /> }
+            .into_any()
     };
     let question = move || {
         let account = asked.with(|asked| {
@@ -219,10 +222,20 @@ fn List(source: Source<Accounts>, import: Callback<()>) -> impl IntoView {
         }
     };
     view! {
-        <Panel title=t.at("cloud_connections.aws_accounts") actions=actions>
-            {about}
-            {table}
-        </Panel>
+        <More title=t.at("cloud_connections.aws_accounts") open=true>
+            <div class="stack m">
+                <div>
+                    <Button
+                        off=Signal::derive(move || off.get() || !is_aws.get())
+                        press=import
+                    >
+                        {t.at("competitor_accounts.bulk_button")}
+                    </Button>
+                </div>
+                {about}
+                {move || list(Callback::new(move |()| table()))}
+            </div>
+        </More>
         <Confirm
             title=t.at("competitor_accounts.delete_modal_header")
             open=asking
@@ -311,11 +324,11 @@ pub fn AccountsPage() -> impl IntoView {
             wide=true
         >
             {move || handout.get().map(|handout| view! { <Handed handout=handout /> })}
-            <div class="row end">
+            <Foot>
                 <Button kind=Kind::Primary press=move |()| handout.set(None)>
                     {t.at("competitor_accounts.secret_modal_close")}
                 </Button>
-            </div>
+            </Foot>
         </Dialog>
     }
 }
@@ -359,8 +372,7 @@ mod tests {
                 .value
                 .set(answer(json!({ "items": items, "simulator": simulator })));
             let local = page();
-            // Nobody has to prepare an account of a Simulator.
-            assert!(local.contains("127.0.0.1:4566") && !local.contains("一括登録"));
+            assert!(local.contains("127.0.0.1:4566"));
         });
     }
 }

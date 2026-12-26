@@ -10,8 +10,8 @@ use tenkacloud_ui::http::{Call, Pending, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Badge, Button, Check, Choice, Dialog, Empty, Field, Kind, Line, Loading, More, Notice, Pages,
-    Panel, Table, Title, Tone,
+    Badge, Button, Cell, Check, Choice, Dialog, Empty, Field, Fold, Foot, Kind, Line, Loading,
+    More, Notice, Pages, Panel, Row, Table, Title, Tokens, Tone,
 };
 use tenkacloud_ui::router::{Link, use_router};
 
@@ -19,7 +19,7 @@ use crate::accounts::{Account, Accounts};
 use crate::catalog::{Catalog, Problem, Search, theme_name, use_offers};
 use crate::keys::{AgentKeys, LoginKeys};
 use crate::model::{Event, Team};
-use crate::problems::{Filters, WithCatalog, category_badge};
+use crate::problems::{Difficulties, MoreFilters, Themes, WithCatalog};
 use crate::purpose::PurposeSearch;
 use crate::state::use_console;
 
@@ -314,7 +314,7 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     let description = problem.description(t).to_owned();
     let first = goals.first().cloned().map(|goal| {
         view! {
-            <p class="small short">
+            <p class="short two">
                 <strong>{t.at("problem_detail.section_learning_goals")} ": "</strong>
                 {goal}
             </p>
@@ -323,8 +323,10 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     let goal = |goal: String| view! { <li>{goal}</li> };
     let goals = (!goals.is_empty()).then(|| {
         view! {
-            <h4>{t.at("problem_detail.section_learning_goals")}</h4>
-            <ul>{goals.into_iter().map(goal).collect_view()}</ul>
+            <div>
+                <strong>{t.at("problem_detail.section_learning_goals")}</strong>
+                <ul>{goals.into_iter().map(goal).collect_view()}</ul>
+            </div>
         }
     });
     let theme = move |theme: String| {
@@ -333,13 +335,17 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     };
     let themes = problem.themes().into_iter().map(theme).collect_view();
     let environment = problem.environment();
-    let badge = category_badge(&problem);
+    let category = problem.category().to_owned();
     let difficulty = t.difficulty(problem.difficulty());
     let duration = problem.duration().to_owned();
     let details = t.fill("event_create.problem_details", [("name", name.clone())]);
     view! {
-        <article class="card" class:chosen=on>
-            <div class="row small">{badge} <span>{difficulty}</span> <span>{duration}</span></div>
+        <article class="card choice" class:chosen=on>
+            <div class="row">
+                <Badge tone=Tone::Quiet>{category}</Badge>
+                <span>{difficulty}</span>
+                <span>{duration}</span>
+            </div>
             <Check on=on change=change off_limits=off>
                 <strong>{name}</strong>
             </Check>
@@ -348,11 +354,8 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
             <p class="faint small">
                 {t.at("event_create.execution_environment")} ": " {environment}
             </p>
-            <div class="row tight">{themes}</div>
-            <details class="small">
-                <summary>{details}</summary>
-                <div class="stack tight">{goals} <Markdown source=description /></div>
-            </details>
+            <div class="row">{themes}</div>
+            <More title=Signal::stored(details)>{goals} <Markdown source=description /></More>
         </article>
     }
 }
@@ -362,28 +365,23 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
 fn Chosen(draft: Draft) -> impl IntoView {
     let t = use_t();
     let offers = use_offers();
-    let one = move |id: String| {
-        let name = offers.name(t, &id);
-        let remove = t.fill("problem_search.remove_selected", [("name", name.clone())]);
-        let press = move |_| {
-            draft
-                .problems
-                .update(|chosen| chosen.retain(|other| *other != id))
+    let items = move || {
+        let one = |id: String| {
+            let summary = offers.catalog.with(|catalog| {
+                let problem = catalog.as_ref()?.find(&id)?;
+                Some(problem.summary(t).to_owned())
+            });
+            let name = offers.name(t, &id);
+            (id, name, summary.unwrap_or_default())
         };
-        view! {
-            <li class="token">
-                {name}
-                <button type="button" class="close" aria-label=remove on:click=press>
-                    "×"
-                </button>
-            </li>
-        }
+        draft.problems.get().into_iter().map(one).collect()
     };
-    move || {
-        let chosen = draft.problems.get();
-        (!chosen.is_empty())
-            .then(|| view! { <ul class="tokens">{chosen.into_iter().map(one).collect_view()}</ul> })
-    }
+    let drop = move |id: String| {
+        draft
+            .problems
+            .update(|chosen| chosen.retain(|other| *other != id));
+    };
+    view! { <Tokens items=Signal::derive(items) drop=drop /> }
 }
 
 #[component]
@@ -431,8 +429,8 @@ fn ProblemSet(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
                 ("total", all.to_string()),
             ];
             view! {
-                <div class="row small">
-                    <span>{t.fill("problem_search.match_count", counts)}</span>
+                <div class="row">
+                    <span class="small">{t.fill("problem_search.match_count", counts)}</span>
                     <Button kind=Kind::Plain press=move |()| search.clear()>
                         {t.at("problem_search.clear_filters")}
                     </Button>
@@ -465,32 +463,54 @@ fn ProblemSet(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
         let all = catalog.items.len();
         let has_shared = catalog.items.iter().any(Problem::is_shared);
         view! {
+            <div class="stack m">
             <PurposeSearch among=filtered found=meant />
-            <h3>{t.at("problem_search.filter_label")}</h3>
-            <p class="faint small">{t.at("problem_search.filter_description")}</p>
-            <Filters search=search />
-            {move || matches(all)}
-            <h3>{t.at("event_create.use_problems_label")}</h3>
-            <p class="faint small">
-                {counted} " · " {t.at("problem_search.selection_preserved")}
-            </p>
-            {has_shared
-                .then(|| {
-                    view! {
-                        <p class="small">{t.at("problem_search.coordination_limit")} {shared}</p>
-                    }
-                })}
-            <Chosen draft=draft />
-            {cards}
-            <Pages page=page count=pages />
+            <Field
+                label=t.at("problem_search.filter_label")
+                about=t.at("problem_search.filter_description")
+                group=true
+            >
+                <div class="stack xs">
+                    <Line
+                        text=search.text
+                        kind="search"
+                        label=t.text("problems.search_label")
+                        example=t.at("problem_search.search_placeholder")
+                    />
+                    <div class="fields">
+                        <Field label=t.at("problems.theme_label")>
+                            <Themes search=search empty=t.at("problem_search.tag_placeholder") />
+                        </Field>
+                        <Field label=t.at("problems.difficulty_label")>
+                            <Difficulties
+                                search=search
+                                empty=t.at("problem_search.difficulty_placeholder")
+                            />
+                        </Field>
+                    </div>
+                    <MoreFilters search=search />
+                    {move || matches(all)}
+                </div>
+            </Field>
+            <Field
+                label=t.at("event_create.use_problems_label")
+                about=Signal::derive(counted)
+                note=t.at("problem_search.selection_preserved")
+                group=true
+            >
+                <div class="stack s">
+                    {has_shared
+                        .then(|| {
+                            view! { <p>{t.at("problem_search.coordination_limit")} {shared}</p> }
+                        })} <Chosen draft=draft /> {cards} <Pages page=page count=pages />
+                </div>
+            </Field>
+            </div>
         }
     };
-    let title = move || {
-        let count = draft.problems.with(Vec::len);
-        format!("{} ({count})", t.text("event_create.problemset_header"))
-    };
+    let count = move || format!("({})", draft.problems.with(Vec::len));
     view! {
-        <Panel title=Signal::derive(title)>
+        <Panel title=t.at("event_create.problemset_header") count=Signal::derive(count)>
             <WithCatalog show=show />
         </Panel>
     }
@@ -636,7 +656,7 @@ fn Divided(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
         })
     };
     view! {
-        <More title=t.at("divisions.create_header")>
+        <More title=t.at("divisions.create_header") look=Fold::Frame>
             <Check
                 on=draft.divided
                 change=move |on| draft.divided.set(on)
@@ -712,7 +732,7 @@ fn Connection(row: Row, cloud: String) -> impl IntoView {
         [("provider", cloud.get_value())],
     );
     view! {
-        <div class="stack tight">
+        <div class="stack xxs">
             <Line
                 text=row.connection
                 label=label
@@ -758,7 +778,7 @@ fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
         });
         let label = format!("{} {number}", t.text("event_create.col_aws_account"));
         view! {
-            <td>
+            <Cell>
                 <Choice
                     options=options
                     chosen=row.account
@@ -767,21 +787,22 @@ fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
                     empty=empty
                     off=none
                 />
-            </td>
+            </Cell>
         }
     };
     let division = move |row: Row, number: String| {
         let name = |name: &str| (name.to_owned(), t.text(&format!("divisions.name_{name}")));
+        let options = Signal::stored(DIVISIONS.map(name).to_vec());
         view! {
-            <td>
+            <Cell>
                 <Choice
-                    options=Signal::stored(DIVISIONS.map(name).to_vec())
+                    options=options
                     chosen=row.division
                     choose=move |division| row.division.set(division)
                     label=t.fill("divisions.col_division_aria", [("row", number)])
                     empty=t.at("divisions.select_placeholder")
                 />
-            </td>
+            </Cell>
         }
     };
     let row = move |(number, row): (usize, Row)| {
@@ -793,23 +814,23 @@ fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
         let wrong = Signal::derive(move || !row.slug.with(|slug| is_slug(slug)));
         let (for_division, for_account) = (number.clone(), number);
         view! {
-            <tr>
-                <td>
+            <Row>
+                <Cell>
                     <Line text=row.slug label=label example="team-1" wrong=wrong />
-                </td>
+                </Cell>
                 {move || draft.divided.get().then(|| division(row, for_division.clone()))}
                 {move || amazon.get().then(|| account(row, for_account.clone()))}
                 {move || {
                     let cloud = |cloud: String| {
                         view! {
-                            <td>
+                            <Cell>
                                 <Connection row=row cloud=cloud />
-                            </td>
+                            </Cell>
                         }
                     };
                     clouds.get().into_iter().map(cloud).collect_view()
                 }}
-            </tr>
+            </Row>
         }
     };
     let table = move || {
@@ -843,10 +864,12 @@ fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
             let open = draft.slugs().iter().any(|slug| !is_slug(slug)) || draft.has_twins();
             let count = ("count", draft.rows.with_untracked(Vec::len).to_string());
             view! {
-                <p>{t.fill("event_create.team_ids_automatic", [count])}</p>
-                <More title=t.at("event_create.team_settings") open=open>
-                    {table}
-                </More>
+                <div>
+                    <p>{t.fill("event_create.team_ids_automatic", [count])}</p>
+                    <More title=t.at("event_create.team_settings") open=open>
+                        {table}
+                    </More>
+                </div>
             }
             .into_any()
         } else {
@@ -974,7 +997,7 @@ fn Created(created: RwSignal<Option<Event>>) -> impl IntoView {
                 <Notice title=t.at("event_create.deploy_modal_alert_header")>
                     {t.at("event_create.deploy_modal_alert_body")}
                 </Notice> {failed}
-                <div class="row end">
+                <Foot>
                     <Button off=busy press=move |()| leave()>
                         {t.at("event_create.deploy_modal_later")}
                     </Button>
@@ -986,7 +1009,7 @@ fn Created(created: RwSignal<Option<Event>>) -> impl IntoView {
                     >
                         {t.at("event_create.deploy_modal_now")}
                     </Button>
-                </div>
+                </Foot>
             </div>
         </Dialog>
     }
@@ -1052,7 +1075,7 @@ pub fn NewEvent() -> impl IntoView {
         <Conflicts draft=draft plan=plan />
         <Divided draft=draft plan=plan />
         <Teams draft=draft plan=plan choices=choices />
-        <More title=t.at("event_create.advanced_scoring")>
+        <More title=t.at("event_create.advanced_scoring") look=Fold::Frame>
             <Check
                 on=draft.ctfd
                 change=move |on| draft.ctfd.set(on)

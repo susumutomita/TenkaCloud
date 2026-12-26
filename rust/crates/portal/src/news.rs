@@ -2,8 +2,8 @@
 
 use leptos::prelude::*;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Badge, Empty, Loading, Notice, Panel, Title, Tone};
-use tenkacloud_ui::time::{ago, local, now};
+use tenkacloud_ui::parts::{Badge, Loading, Nothing, Notice, Panel, Title, Tone};
+use tenkacloud_ui::time::{now, since};
 
 use crate::model::NewsItem;
 use crate::state::use_portal;
@@ -18,13 +18,15 @@ fn Item(item: NewsItem) -> impl IntoView {
     };
     let when = format!(
         "{} ({})",
-        local(&item.occurred_at),
-        ago(Some(&item.occurred_at), now(), t.locale())
+        item.occurred_at,
+        since(Some(&item.occurred_at), now(), t.locale())
     );
     view! {
         <Panel title=item.title actions=move || view! { <Badge tone=tone>{t.text(name)}</Badge> }>
-            <p class="as-written">{item.body}</p>
-            <p class="faint small">{when}</p>
+            <div class="stack xs">
+                <p class="as-written said">{item.body}</p>
+                <p class="faint small">{when}</p>
+            </div>
         </Panel>
     }
 }
@@ -47,7 +49,7 @@ pub fn NewsPage() -> impl IntoView {
         match portal.news.get() {
         Some(news) if news.items.is_empty() => view! {
             <Panel>
-                <Empty title=t.text("notifications.empty_header") about=t.text("notifications.empty_hint") />
+                <Nothing title=t.text("notifications.empty_header") about=t.text("notifications.empty_hint") />
             </Panel>
         }
         .into_any(),
@@ -94,7 +96,7 @@ mod tests {
             shown.portal.news.set(from_value(news).expect("news"));
             let html = view! { <NewsPage /> }.to_html();
             assert!(html.contains("a\n&lt;b&gt;b&lt;/b&gt;"), "{html}");
-            assert!(html.contains("badge bad"), "{html}");
+            assert!(html.contains(">Warning<"), "{html}");
         });
     }
 }

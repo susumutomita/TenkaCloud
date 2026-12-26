@@ -7,7 +7,7 @@ use serde_json::json;
 use tenkacloud_ui::browser::{Tab, window};
 use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, External, Kind, Notice, Panel, Tone};
+use tenkacloud_ui::parts::{Button, External, Notice, Panel, Tone};
 use url::Url;
 
 use crate::model::TeamView;
@@ -244,10 +244,11 @@ pub fn CompetitionNetwork() -> impl IntoView {
     };
     view! {
         <Panel
+            minor=true
             title=t.at("problem_panel.network_header")
             actions=move || {
                 view! {
-                    <Button kind=Kind::Plain off=busy press=refresh>
+                    <Button off=busy press=refresh>
                         {t.at("problem_panel.network_refresh")}
                     </Button>
                 }

@@ -3,8 +3,10 @@
 [Issue #3650](https://github.com/susumutomita/TenkaCloud/issues/3650) の P0 が求める台帳です。
 機能ごとに、現行の入口、Rust の実装、確認したテスト、未対応時の表示、残っている判断をまとめます。
 
-**この台帳はまだ承認されていません。** 表の「区分」は実装者の提案です。
+**この台帳の全体は、まだ承認されていません。** 表の「区分」は実装者の提案です。
 承認者の欄は、担当者が内容を確かめてから記入してください。
+問題作成者用のコマンド(`pack test`、`pack verify-tutorial`、`pack deploy`、`pack destroy`)の行は、
+2026-12-25 にリポジトリの所有者が承認しました。
 旧方式を削除する変更は、承認されるまで取り込みません。[取り込む条件](#旧-aws-開催の削除を取り込む条件)を参照してください。
 
 - 維持: 利用者から見た結果が変わらない。
@@ -72,9 +74,9 @@
 | CAT-03 | 開催中にカタログが変わっても旧版で続ける | `a_branch_is_resolved_again_and_older_editions_stay_available`、`a_restarted_host_keeps_scores_sessions_and_runtimes` | 維持 | 未 |
 | CAT-04 | 正答や運営項目を公開しない | `a_catalog_keeps_no_answer_and_accepts_only_fixed_judgements`、`an_organization_cannot_be_reached_through_another_one` | 維持。共有サービスのカタログは全組織で 1 つ | 未 |
 | CAT-05 | 実行できない問題は理由を示す | `a_battle_is_offered_only_with_a_configured_runtime`、`a_problem_without_a_pinned_catalog_gets_no_internet` | 維持 | 未 |
-| なし | 作問用の採点の試験 `tenkacloud-pack-test` | `a_flag_needs_its_output`、`an_address_answers_as_the_test_says`、`a_composite_problem_is_asked_at_its_own_targets`、`a_test_passes_only_if_everything_is_as_expected`、`nothing_to_judge_is_no_success`、`an_author_tests_the_scoring_of_a_problem_of_their_own` | 同等の代替。コマンドは `tenkacloud pack test`。違いは「開発用のコマンド」 | 未 |
-| なし | チュートリアルの最後の確認 | `the_tutorial_ends_with_a_problem_of_ones_own` | 維持。コマンドは `tenkacloud pack verify-tutorial` | 未 |
-| なし | 問題のテンプレートの試し配置と削除 | `an_author_deploys_updates_and_removes_a_problem`、`a_failed_creation_is_explained_and_made_again`、`a_stack_that_no_trial_made_stays_as_it_is`、`a_deletion_waits_for_nothing_that_is_under_way`、`a_problem_is_given_what_an_event_gives_it` | 同等の代替。違いは「開発用のコマンド」。実 AWS では未確認 | 未 |
+| なし | 作問用の採点の試験 `tenkacloud-pack-test` | `a_flag_needs_its_output`、`an_address_answers_as_the_test_says`、`a_composite_problem_is_asked_at_its_own_targets`、`a_test_passes_only_if_everything_is_as_expected`、`nothing_to_judge_is_no_success`、`an_author_tests_the_scoring_of_a_problem_of_their_own` | 同等の代替。コマンドは `tenkacloud pack test`。違いは「開発用のコマンド」 | 所有者(2026-12-25) |
+| なし | チュートリアルの最後の確認 | `the_tutorial_ends_with_a_problem_of_ones_own` | 維持。コマンドは `tenkacloud pack verify-tutorial` | 所有者(2026-12-25) |
+| なし | 問題のテンプレートの試し配置と削除 | `an_author_deploys_updates_and_removes_a_problem`、`a_failed_creation_is_explained_and_made_again`、`a_stack_that_no_trial_made_stays_as_it_is`、`a_deletion_waits_for_nothing_that_is_under_way`、`a_problem_is_given_what_an_event_gives_it` | 同等の代替。違いは「開発用のコマンド」。実 AWS では未確認 | 所有者(2026-12-25) |
 | なし | 作問用の `pack init` と `pack validate` | `an_author_creates_a_pack_and_finds_what_they_broke`、`a_manifest_is_told_everything_that_is_wrong_with_it`、`a_problem_is_told_everything_that_is_wrong_with_it` | 維持。旧実装と 22 個の正しいパックと壊れたパックで比べ、同じ場所を指摘した | 未 |
 
 共有サービスは Docker 演習に対応しません。選べない問題の名前と理由を、主催者の問題一覧に表示します
@@ -360,7 +362,11 @@ WebAssembly にして実行ファイルに含めます。URL、呼び出す API�
 
 #### 両方の画面
 
-1. 部品のライブラリ(Cloudscape)に Rust 版がないため、部品と見た目は自作のもの。
+1. 見た目は Cloudscape(AWS コンソールのデザインシステム)のまま。部品は Rust で書き直した。
+    - Cloudscape の npm パッケージから、画面が使うクラスの CSS とアイコンだけを `scripts/cloudscape/extract.ts` で取り出す
+    - サインインとチーム設定の画面は、旧画面の CSS をそのまま使う
+    - イベントの詳細などで、旧画面では隙間なく並んでいた枠の間を 20px あける
+    - 旧画面で途中まで表示していた長い大会名は、入るだけ表示する
 2. WebAssembly を使えないブラウザでは動かない。
 3. 実際の開催では使わないデモの機能は移していない。
     - `?demo=1`、`?goto=`、`/start`、ガイド付きのコース、仮のデータ
