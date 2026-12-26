@@ -1,0 +1,23 @@
+[package]
+name = "tenkacloud-build"
+description = "Builds what the executable carries, and packs the executable for a release."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+flate2.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar = { version = "0.4", default-features = false }
+tempfile.workspace = true
+tenkacloud-catalog.workspace = true
+tenkacloud-core.workspace = true
+# The same version as the `wasm-bindgen` that the service is compiled with.
+wasm-bindgen-cli-support = "=0.2.130"

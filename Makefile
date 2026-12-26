@@ -13,6 +13,9 @@ help: ## Show command help (HELP_LANG=ja for Japanese) | コマンド一覧を�
 
 # ===== Setup / Build | セットアップ / ビルド =====
 .PHONY: install install_ci build typecheck
+# Builds what the executable carries. Within rust/, because that is where rustup finds the pinned
+# toolchain.
+BUILD := cd rust && cargo run --locked --package tenkacloud-build --
 
 install: ## Install development dependencies safely | 開発依存関係を安全設定でインストール
 	# --ignore-scripts: defuse mini-shai-hulud 2nd wave (Flatt Tech, 2026-05-12).
@@ -26,51 +29,41 @@ install_ci: ## Install locked CI dependencies without lifecycle scripts | lockfi
 CATALOG_SOURCES ?= catalog-sources.json
 .PHONY: catalog-download catalog-prepare
 catalog-download: ## Download selected catalog repositories without executing them | 選択した問題repoをコード実行なしで取得
-	bun run catalog download $(CATALOG_SOURCES)
+	$(BUILD) catalog download "$(CATALOG_SOURCES)"
 catalog-prepare: ## Prepare the selected catalog for builds | 選択した問題catalogのbuild用ビューを作成
-	bun run catalog prepare
-# How many workspaces `typecheck` runs at once. 1 (serial, fail-fast, output in order)
-# is the default a developer wants in a terminal; CI passes WORKSPACE_JOBS=4 because one
-# `tsc --noEmit` uses a single core and the serial chain left three of the runner's four idle.
-WORKSPACE_JOBS ?= 1
-
-build: catalog-prepare ## Build the interfaces that the executable carries | 実行ファイルに入れる画面をbuild
-	bun run build:host
-typecheck: ## Type-check every TypeScript workspace (WORKSPACE_JOBS=n for parallel) | 全workspaceのTypeScript型検査
-	bun run typecheck:scripts
-	bun run scripts/workspace/run-workspaces.ts typecheck --jobs $(WORKSPACE_JOBS)
+	$(BUILD) catalog prepare
+build: ## Build the interfaces that the executable carries | 実行ファイルに入れる画面をbuild
+	$(BUILD) interfaces
+typecheck: ## Type-check the TypeScript of scripts/ and of the contracts for authors | scripts/と作者向けの型を検査
+	bun run typecheck
 
 # ===== Test | テスト =====
-.PHONY: test test-changed test-coverage test-scripts
+.PHONY: test test-changed test-scripts
 
-test: ## Run tests in every workspace | 全workspaceのテストを実行
+test: ## Run every test | すべてのテストを実行
 	bun run test
+# The tests in scripts/ also read documents, examples and workflows, so they run for every change.
+# The Rust workspace embeds the two documents that it is tested against.
+CHANGED = $(shell git diff --name-only --no-renames HEAD; git ls-files --others --exclude-standard)
 test-changed: ## Run only the tests affected by uncommitted changes | 未commitの変更に関係するテストだけを実行
-	bun run test:changed
-test-coverage: ## Run the tests of every workspace with coverage | 全workspaceのテストをcoverage付きで実行
-	bun run test:coverage
+	$(if $(CHANGED),bun run test:scripts)
+	$(if $(filter examples/keep-it-cold/% package.json bun.lock,$(CHANGED)),bun run test:keep-it-cold)
+	$(if $(filter rust/% docs/site/reference.json .claude/skills/tenkacloud-setup/% package.json bun.lock,$(CHANGED)),bun run test:rust)
 # Fast script checks only; `make test` runs every suite.
 test-scripts: ## Run fast script and generated-file checks | scriptと生成物を高速検証
 	bun run test:scripts
 
 # ===== Quality gates | 品質ゲート =====
-.PHONY: audit-deps dup-check dup-baseline dead-code \
+.PHONY: audit-deps dead-code \
         before-commit ci-local
 
 # 依存 package の lifecycle script 監査 (mini Shai-Hulud 2nd 対策)。
 audit-deps: ## Audit dependency lifecycle-script changes | 依存packageのlifecycle script差分を監査
 	bun run audit:dependencies
 
-# jscpd ベースライン・ラチェット。 重複ゼロは強制しない (責務分離の意図的重複は baseline に焼き込み
-# 済み)。 baseline を超える新しいコピペ / 再実装だけ fail させる。
-dup-check: ## Fail when code duplication grows past the baseline | 重複がbaselineを超えたらfail
-	bun run scripts/quality/check-duplication.ts
-dup-baseline: ## Re-freeze the duplication baseline (justify increases in the PR) | 重複baselineを現状で更新
-	bun run scripts/quality/check-duplication.ts --update
-
 # knip デッドコードスキャン (#2866 でゲート化)。 検出の典型的な false positive は「新しい entrypoint
-# が knip.json の workspace entry glob に無い」ケースで、 正しい修正は entry glob の追加 (gate の無効
-# 化ではない)。 既知の盲点: root workspace は scripts/** を entry 扱いにしているため scripts/ 内の
+# が knip.json の entry glob に無い」ケースで、 正しい修正は entry glob の追加 (gate の無効
+# 化ではない)。 既知の盲点: scripts/** を entry 扱いにしているため scripts/ 内の
 # 未使用 export は検出対象外 (未使用 file は検出される)。
 dead-code: ## Fail on unused files/exports found by knip | knipで未使用コード検出(ゲート)
 	bun run dead-code
@@ -93,10 +86,8 @@ ci-local: ## Run the full GitHub Actions gate locally | GitHub Actions相当の�
 	$(MAKE) lint-text
 	$(MAKE) lint-format
 	$(MAKE) lint-ts
-	bun run test:root
-	bun run test:rust
+	$(MAKE) test
 	$(MAKE) typecheck
-	$(MAKE) test-coverage
 	$(MAKE) build
 
 # ===== Lint / Fix | Lint / 修正 =====
@@ -145,7 +136,7 @@ fix-format: ## Automatically format code with Biome | Biomeでcode formatを自�
 
 # Acquisition uses the platform-owned schema and validates bilingual README files without executing pack scripts.
 validate-problems: ## Verify selected immutable catalog snapshots | 選択した問題snapshotの固定版とdigestを検証
-	bun run catalog validate
+	$(BUILD) catalog validate
 
 # ===== Problem Packs (author-side CLI) | 問題パック（作成者向けCLI） =====
 .PHONY: pack-init pack-validate pack-test pack-example pack-verify-tutorial
@@ -163,7 +154,6 @@ pack-verify-tutorial: $(LOCAL_EXECUTABLE) ## Check the pack of the last tutorial
 	@$(LOCAL_EXECUTABLE) pack verify-tutorial $(ARGS)
 
 # ===== Host candidate | host candidate =====
-# Within rust/, because that is where rustup finds the pinned toolchain.
 .PHONY: tenkacloud tenkacloud-package tenkacloud-acceptance tenkacloud-workers-acceptance tenkacloud-service-acceptance
 # On Linux the C library is linked in. Otherwise the executable would only start where that library
 # is at least as new as on the machine that built it.
@@ -173,12 +163,12 @@ endif
 tenkacloud: rust-installed ## Build the single-executable host with its interfaces and catalog | 画面と問題カタログを含む単一実行ファイルをビルド
 	@[ -z "$(STATIC_TARGET)" ] || command -v musl-gcc > /dev/null || { echo "The executable is linked statically with musl-gcc. Install it first, on Debian and Ubuntu with: sudo apt install musl-tools" >&2; exit 1; }
 	$(if $(STATIC_TARGET),cd rust && rustup target add $(STATIC_TARGET))
-	bun run build:host
-	cd rust && cargo run --locked --package tenkacloud-wasm-bundle -- service ../.tenkacloud/worker
+	$(BUILD) interfaces
+	$(BUILD) service .tenkacloud/worker
 	cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" TENKACLOUD_WORKER="$(CURDIR)/.tenkacloud/worker" cargo build --release --locked --package tenkacloud $(if $(STATIC_TARGET),--target $(STATIC_TARGET))
 	$(if $(STATIC_TARGET),install -D rust/target/$(STATIC_TARGET)/release/tenkacloud rust/target/release/tenkacloud)
 tenkacloud-package: ## Pack that executable with its licenses and a checksum (OUTPUT=.cache/release) | 単一実行ファイルをライセンス表記とchecksum付きで梱包
-	bun run release:executable rust/target/release/tenkacloud $(or $(OUTPUT),.cache/release)
+	$(BUILD) package rust/target/release/tenkacloud "$(or $(OUTPUT),.cache/release)"
 tenkacloud-acceptance: ## Hold a test competition on that executable (ARGS="--simulator --docker" for more) | 単一実行ファイルで試験大会を開く
 	cd rust && cargo run --locked --package tenkacloud --example acceptance -- target/release/tenkacloud $(ARGS)
 WORKERS_RUNTIME := $(CURDIR)/.cache/workers-runtime
@@ -190,7 +180,7 @@ tenkacloud-service-acceptance: ## Hold it on the executable as the shared servic
 	scripts/quality/workers-runtime.sh $(WORKERS_RUNTIME)
 	$(MAKE) tenkacloud-acceptance ARGS="--sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"
 
-.PHONY: local down local-reset local-clear release-check release-candidate
+.PHONY: local down local-reset local-clear
 # The same host as in a released executable, with the interfaces and the problems of this checkout,
 # and with its state in .tenkacloud. LOCAL_ARGS=--no-build starts what was built last.
 LOCAL_HOST := TENKACLOUD_HOME="$(CURDIR)/.tenkacloud" $(LOCAL_EXECUTABLE)
@@ -200,8 +190,8 @@ $(LOCAL_EXECUTABLE):
 rust-installed:
 	@command -v cargo > /dev/null || { echo "TenkaCloud is built with Rust. Install it as https://rustup.rs says, then run this again." >&2; exit 1; }
 local-build: rust-installed
-	@bun run catalog download "$(CATALOG_SOURCES)"
-	@bun run build:host --summary
+	@$(BUILD) catalog download "$(CATALOG_SOURCES)"
+	@$(BUILD) interfaces --summary
 	@cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" cargo build --profile local --locked --package tenkacloud
 local: $(if $(filter --no-build,$(LOCAL_ARGS)),$(LOCAL_EXECUTABLE),local-build) ## Start the unified local competition console | ローカル競技コンソールを起動
 	@$(LOCAL_HOST) start $(filter-out --no-build,$(LOCAL_ARGS))
@@ -211,11 +201,6 @@ local-reset: $(LOCAL_EXECUTABLE) ## Rotate the organizer key; preserve event and
 	@$(LOCAL_HOST) reset $(LOCAL_ARGS)
 local-clear: $(LOCAL_EXECUTABLE) ## Confirm and clear local event history and owned Docker data | 確認してローカル大会履歴と所有Dockerデータを消去
 	@$(LOCAL_HOST) clear $(LOCAL_ARGS)
-
-release-check: ## Validate the unpublished host candidate contract | 未公開 host candidate の契約を検証
-	bun run release:check
-release-candidate: ## Record an already built image digest and source pins | build 済み image digest と source pin を記録
-	bun run release:candidate $(ARGS)
 
 # ===== Problem deploy smoke test | 問題デプロイのスモークテスト =====
 .PHONY: deploy-battles destroy-battles

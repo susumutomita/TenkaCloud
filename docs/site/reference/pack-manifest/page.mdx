@@ -5,8 +5,8 @@ title: "Pack manifest reference"
 # Pack manifest reference <MaturityBadge level="stable" />
 
 The `tenkacloud-pack.json` manifest is the only entrypoint of a problem pack. The
-fields below are **normative reference** generated from the `PackManifestSchema`
-zod schema in `@tenkacloud/problem-sdk`. The schema is `.strict()`, so any unknown
+fields below are **normative reference** and tested against `tenkacloud pack validate`
+([`manifest.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/pack/manifest.rs)). Any unknown
 top-level field is rejected.
 
 ## Fields

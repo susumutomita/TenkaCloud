@@ -1,10 +1,12 @@
 //! `tenkacloud pack`, as a problem author and their CI run it.
 #![allow(clippy::unwrap_used)]
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+use regex::Regex;
 use serde_json::{Value, json};
 
 /// The exit code, and what was printed.
@@ -169,4 +171,67 @@ fn a_trial_begins_only_with_a_problem_and_an_account() {
         assert!(refused(&[problem, "elsewhere"]).contains("no directory elsewhere"));
         assert!(refused(&[problem, "--stack", "x"]).contains("--stack"));
     }
+}
+
+/// `docs/site/reference.json` holds the tables of the manual for authors.
+#[test]
+fn the_manual_lists_the_commands_the_codes_and_the_fields_as_they_are() {
+    let reference = include_str!("../../../../docs/site/reference.json");
+    let reference: Value = serde_json::from_str(reference).unwrap();
+    let column = |table: &str, name: &str| -> Vec<String> {
+        let rows = reference[table].as_array().unwrap().iter();
+        rows.map(|row| row[name].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+
+    let (_, usage, _) = pack(home, &["help"]);
+    let printed = usage
+        .lines()
+        .map(|line| line.trim_start_matches("Usage:").trim());
+    let mut printed: Vec<_> = printed.filter(|line| !line.is_empty()).collect();
+    printed.sort_unstable();
+    assert_eq!(column("cliCommands", "usage"), printed);
+    for (name, usage) in column("cliCommands", "name").iter().zip(printed) {
+        assert_eq!(usage.split(' ').nth(2), Some(name.as_str()));
+    }
+
+    let validator = include_str!("../../catalog/src/pack/mod.rs");
+    let codes = Regex::new(r#""((?:PACK|PROBLEM|RUNTIME)_[A-Z_]+)""#).unwrap();
+    let codes: BTreeSet<_> = codes
+        .captures_iter(validator)
+        .map(|found| found[1].to_owned())
+        .collect();
+    assert_eq!(
+        column("validationErrors", "code"),
+        codes.into_iter().collect::<Vec<_>>()
+    );
+
+    assert_eq!(pack(home, &["init", "my-pack"]).0, 0);
+    let manifest = home.join("my-pack/tenkacloud-pack.json");
+    let created: Value = serde_json::from_str(&fs::read_to_string(&manifest).unwrap()).unwrap();
+    let found = |changed: &Value| {
+        fs::write(&manifest, changed.to_string()).unwrap();
+        let (_, report) = report(home);
+        let found = report["diagnostics"].as_array().unwrap().iter();
+        found
+            .map(|found| found["path"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let mut unknown = created.clone();
+    for field in reference["manifestFields"].as_array().unwrap() {
+        let name = field["name"].as_str().unwrap();
+        let mut without = created.clone();
+        without.as_object_mut().unwrap().remove(name);
+        let expected = if field["required"] == true {
+            vec![name]
+        } else {
+            vec![]
+        };
+        assert_eq!(found(&without), expected);
+        unknown.as_object_mut().unwrap().remove(name);
+    }
+    // Nothing that a new pack has is left out of the manual.
+    assert_eq!(unknown, json!({}));
 }

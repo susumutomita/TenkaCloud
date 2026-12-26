@@ -57,7 +57,7 @@ fn write_application(directory: &Path) -> std::io::Result<()> {
 
 /// Writes a catalog whose problems have functions.
 fn write_catalog(directory: &Path) -> std::io::Result<()> {
-    let fixtures = "../../../scripts/problem-pack/test/fixtures/ci-catalog/current/challenges";
+    let fixtures = "../../fixtures/ci-catalog/current/challenges";
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join(fixtures);
     for id in [PAGE, VIEWER] {
         let (source, problem) = (fixtures.join(id), directory.join("challenges").join(id));

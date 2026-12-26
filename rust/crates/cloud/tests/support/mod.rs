@@ -84,7 +84,7 @@ pub fn platform() -> Rc<TestPlatform> {
 
 /// The reviewed problems of the catalog the repository's own CI builds.
 static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
-    let fixtures = "../../../scripts/problem-pack/test/fixtures/ci-catalog/current";
+    let fixtures = "../../fixtures/ci-catalog/current";
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(fixtures);
     let owned = tempfile::tempdir().unwrap();
     let root = owned.path().join("catalog-store/snapshots").join(DIGEST);

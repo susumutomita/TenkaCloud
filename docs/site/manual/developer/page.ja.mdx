@@ -31,17 +31,16 @@ host は開催者・参加者アプリを配信し、競技状態を SQLite に�
 | Docker の検証・採点・Compose、チームのネットワーク | `rust/crates/docker/`、`rust/crates/network/` |
 | Workers と共有 DB での開催 | `rust/crates/worker/`、`rust/crates/replica/` |
 | Simulator と AWS の CloudFormation、必須の ExternalId | `rust/crates/cloud/` |
-| host に入れる画面のビルド | `scripts/host-build/` |
+| ビルド用の問題の取得、画面のビルド、リリースの梱包 | `rust/crates/build/` |
 | 開催者の画面、参加者の画面、共通の部品 | `rust/crates/console/`、`rust/crates/portal/`、`rust/crates/ui/` |
 | pack の作成・検証 | `rust/crates/catalog/src/pack/`、`rust/crates/cli/src/pack.rs` |
-| 公開 SDK と作者向けツール | `packages/` |
-| 問題コンテンツと CloudFormation | pin した `problems/` submodule |
+| Battle と参加者パネルの作者が使う型 | `rust/crates/battle/sdk/`、`rust/crates/portal/js/portal-plugin-sdk.ts` |
+| 問題コンテンツと CloudFormation | `catalog-sources.json` に書いたリポジトリ。`problems/` は生成されるビュー |
 | 競技者アカウントの初期設定 | `infrastructure/templates/competitor-bootstrap.yaml` |
 
 ## 確認
 
-`bun run test:rust`、`bun run test:host`、`bun run test:authoring`、`bun run typecheck` と
-`make before-commit` を実行します。既存の lint と coverage の基準を維持してください。
+`bun run test:rust`、`bun run typecheck`、`make before-commit` を実行します。既存の lint の基準を維持してください。
 永続化や認証の変更は実 HTTP/SQLite 経路で確認します。
 大会を通しで確かめる手順は [Rust workspace の説明](https://github.com/susumutomita/TenkaCloud/blob/main/rust/README.md#acceptance)にあります。
 ブラウザ検証と任意の実 AWS・IdP 検証は、ローカルテストと分けて報告します。

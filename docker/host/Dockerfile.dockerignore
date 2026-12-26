@@ -1,7 +1,5 @@
 # Build context for docker/host/Dockerfile (BuildKit reads this file instead of the
 # root .dockerignore). The executable in the image carries the catalog.
-# scripts/host-build/browser-metadata.ts narrows the UI build to reviewed public
-# metadata and diagrams; CloudFormation templates stay on the host.
 .git
 .gitmodules
 problems

@@ -83,48 +83,48 @@ test("retired targets are removed without dropping root or security tests", () =
   const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
     scripts: Record<string, string>;
   };
-  expect(pkg.scripts.test).toContain("bun run test:root");
-  expect(pkg.scripts["test:root"]).toBe(
-    "bun run test:scripts && bun run test:authoring && bun run test:host && bun run test:keep-it-cold",
-  );
-
   expect(pkg.scripts["test:keep-it-cold"]).toBe(
     "node --test examples/keep-it-cold/*.test.mjs examples/keep-it-cold/practice/*.test.mjs",
   );
-  expect(pkg.scripts["test:scripts"]).toContain("./scripts/security/*.test.ts");
-  expect(
-    readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"),
-  ).toContain("run: bun run test:root");
   const developer = make("help", "HELP_SCOPE=developer");
   expect(developer.status).toBe(0);
   expect(developer.stdout).toContain("before-commit");
   expect(developer.stdout).not.toContain("security-harness-demo");
 });
 
-test("fast script checks preserve every root group while required CI retains all host regressions", () => {
+test("every group of tests runs in `make test` and in the required check", () => {
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
     scripts: Record<string, string>;
   };
-  const fast = pkg.scripts["test:scripts"] ?? "";
-  const command = fast.split(" && ").find((entry) => entry.startsWith("bun test "));
-  expect(command?.split(" ").slice(2)).toEqual([
-    "./scripts/cloudscape/*.test.ts",
-    "./scripts/docs/*.test.ts",
-    "./scripts/landing/*.test.ts",
-    "./scripts/workspace/*.test.ts",
-    "./scripts/release/*.test.ts",
-    "./scripts/quality/*.test.ts",
-    "./scripts/tests/*.test.ts",
-    "./scripts/security/*.test.ts",
-  ]);
-  expect(fast).toContain("bun run release:check");
-  expect(fast).not.toContain("test:host");
-  expect(fast).not.toContain("test:authoring");
-  expect(pkg.scripts["test:host"]).toBe("bun test ./scripts/host-build/*.test.ts");
-  expect(pkg.scripts["test:rust"]).toContain("cargo test --workspace");
-  const result = make("-n", "test-scripts");
-  expect(result.status).toBe(0);
-  expect(result.stdout.trim()).toBe("bun run test:scripts");
+  expect(pkg.scripts.test).toBe(
+    "bun run test:scripts && bun run test:keep-it-cold && bun run test:rust",
+  );
+  const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  expect(workflow).toContain("bun run test:scripts && bun run test:keep-it-cold");
+  for (const step of pkg.scripts["test:rust"].split(" && ").slice(1))
+    expect(workflow).toContain(step);
+  expect(pkg.scripts["test:scripts"]).toBe("bun test ./scripts/*/*.test.ts");
+  expect(make("-n", "test-scripts").stdout.trim()).toBe("bun run test:scripts");
+});
+
+test("the tests before a commit follow what changed", () => {
+  const suites = (...changed: string[]) =>
+    [
+      ...make("-n", "test-changed", `CHANGED=${changed.join(" ")}`).stdout.matchAll(
+        /test:[\w-]+/gu,
+      ),
+    ].map(([suite]) => suite);
+  const everything = ["test:scripts", "test:keep-it-cold", "test:rust"];
+  expect(suites()).toEqual([]);
+  expect(suites("README.md")).toEqual(["test:scripts"]);
+  expect(suites("examples/keep-it-cold/web/brand.css")).toEqual(everything.slice(0, 2));
+  for (const embedded of [
+    "rust/crates/core/src/lib.rs",
+    "docs/site/reference.json",
+    ".claude/skills/tenkacloud-setup/SKILL.md",
+  ])
+    expect(suites(embedded)).toEqual(["test:scripts", "test:rust"]);
+  expect(suites("package.json")).toEqual(everything);
 });
 
 test("the four development targets retain safe installation and the complete verification path", () => {
@@ -141,18 +141,21 @@ test("the four development targets retain safe installation and the complete ver
       expect(result.stdout).toContain(`bun run ${check}`);
     if (target === "before-commit") {
       expect(result.stdout).toContain("bun run dead-code");
-      expect(result.stdout).toContain("bun run test:changed");
+      expect(result.stdout).toContain("bun run test:scripts");
     }
   }
 });
 
 test("the local host is built from the selected catalog, then started with only its own options", () => {
-  expect(make("-n", "catalog-download").stdout).toContain("catalog download catalog-sources.json");
+  expect(make("-n", "catalog-download").stdout).toContain(
+    'catalog download "catalog-sources.json"',
+  );
   expect(make("-n", "validate-problems").stdout).toContain("catalog validate");
-  expect(make("-n", "build").stdout).toContain("catalog prepare");
+  expect(make("-n", "catalog-prepare").stdout).toContain("catalog prepare");
+  expect(make("-n", "build").stdout).toContain("tenkacloud-build -- interfaces");
   const steps = [
-    'bun run catalog download "mine.json"',
-    "bun run build:host",
+    'tenkacloud-build -- catalog download "mine.json"',
+    "tenkacloud-build -- interfaces --summary",
     "cargo build --profile local",
     "tenkacloud start --lan 100.96.12.34 --unsafe-lan",
   ];

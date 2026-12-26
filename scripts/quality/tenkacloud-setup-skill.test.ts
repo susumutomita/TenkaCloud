@@ -1,12 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  planChangedTests,
-  readReferenceIndex,
-  readWorkspaceNodes,
-  repositoryFiles,
-} from "../workspace/test-changed";
+import { Glob } from "bun";
 
 /**
  * Issue #3452: the `tenkacloud-setup` skill hands users make targets and `make local` flags to
@@ -37,7 +32,6 @@ function unique(values: readonly string[]): string[] {
 }
 
 const code = codeIn(skill);
-const trackedFiles = repositoryFiles(ROOT);
 
 function makefileTargets(): Set<string> {
   const makefile = readFileSync(join(ROOT, "Makefile"), "utf8");
@@ -62,21 +56,13 @@ describe("tenkacloud-setup skill", () => {
           [...line.split("|")[1].matchAll(/`([^`]+)`/gu)].map((match) => match[1]),
         ),
     );
-    const sources = trackedFiles
-      .filter((file) => /^(?:scripts\/.*(?<!\.test)\.ts|rust\/crates\/.*\.rs)$/u.test(file))
+    const sources = ["scripts/**/*.ts", "rust/crates/**/*.rs"]
+      .flatMap((pattern) => [...new Glob(pattern).scanSync(ROOT)])
+      .filter((file) => !file.endsWith(".test.ts"))
       // Rust continues a string on the next line after a backslash.
       .map((file) => readFileSync(join(ROOT, file), "utf8").replace(/\\\n\s*/gu, ""));
     expect(quoted.filter((message) => !sources.some((source) => source.includes(message)))).toEqual(
       [],
     );
-  });
-
-  it("is checked in make before-commit when it changes", () => {
-    const workspaces = readWorkspaceNodes(ROOT);
-    const references = readReferenceIndex(ROOT, workspaces, trackedFiles, [SKILL_PATH]);
-    expect(planChangedTests([SKILL_PATH], workspaces, references)).toMatchObject({
-      kind: "selected",
-      suites: ["scripts", "rust"],
-    });
   });
 });

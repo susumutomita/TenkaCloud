@@ -15,7 +15,7 @@ pub const COMMIT: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 pub fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../scripts/problem-pack/test/fixtures")
+        .join("../../fixtures")
         .canonicalize()
         .unwrap()
 }
@@ -51,7 +51,7 @@ pub fn problem(root: &Path, id: &str) -> PathBuf {
     problem_in(root, "challenges", id)
 }
 
-/// The catalog `prepare-ci-catalog.ts` builds from the committed fixtures.
+/// The catalog `tenkacloud-build catalog fixtures` selects from the committed fixtures.
 pub fn ci_catalog(destination: &Path) {
     unpack(&fixtures().join("ci-catalog/current"), destination);
     for category in ["challenges", "battles"] {

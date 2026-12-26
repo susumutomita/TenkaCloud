@@ -30,8 +30,8 @@ The host is the Rust workspace in [`rust/`](./rust/README.md); its browser inter
 crates of the same workspace, compiled to WebAssembly. `make local` builds and starts everything. With
 `make local LOCAL_ARGS="--no-build"` the last built executable starts again. Stop with
 `make down` to keep event and problem data. Docker is required only for Docker problem execution.
-Use `bun run test:rust` for the host's format, lint, HTTP and SQLite tests, `bun run test:host`
-for the interface build and `bun run test:authoring` for the retained pack tools.
+Use `bun run test:rust` for the format, lint and tests of the host, its interfaces and its build, and
+`bun run test:scripts` for the checks of the repository.
 The shared service on Cloudflare Workers runs the same Rust rules.
 `infrastructure/templates/` holds the CloudFormation template that competitors deploy into
 their own AWS accounts.
@@ -39,7 +39,7 @@ their own AWS accounts.
 The default `make help` separates hosting commands from these development commands:
 
 - `make install`: install dependencies without lifecycle scripts
-- `make test`: run root, authoring, interface build, Rust and workspace tests
+- `make test`: run the tests of the Rust workspace, of the scripts and of Keep It Cold
 - `make lint`: check Markdown, prose, formatting and typed TypeScript lint
 - `make before-commit`: run lint, dead-code checks and the tests for the changed files
 

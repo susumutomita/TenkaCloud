@@ -25,18 +25,16 @@ ENV RUSTUP_TOOLCHAIN=1.97.0
 # The interfaces are Rust as well and run in the browser as WebAssembly.
 RUN rustup target add wasm32-unknown-unknown
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
-# Manifests first, so the install layer is keyed on the dependency tree. Every
-# workspace in package.json needs its manifest for --frozen-lockfile.
+# First, so the install layer is keyed on what it installs.
 COPY package.json bun.lock ./
-COPY packages ./packages
 # --ignore-scripts for the same supply-chain reason as `make install`.
 RUN --mount=type=cache,target=/root/.bun/install/cache \
       bun install --frozen-lockfile --ignore-scripts
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/rust/target \
-      bun run build:host \
-      && cd rust \
+      cd rust \
+      && cargo run --locked --package tenkacloud-build -- interfaces \
       && TENKACLOUD_ASSETS=/app/.tenkacloud cargo build --release --locked --package tenkacloud \
       && cp target/release/tenkacloud /usr/local/bin/tenkacloud
 
@@ -44,10 +42,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # authorities, and the health check needs a client.
 FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS runtime
 ARG TENKACLOUD_SOURCE_COMMIT
-ARG TENKACLOUD_CATALOG_DIGEST
 LABEL org.opencontainers.image.source="https://github.com/susumutomita/TenkaCloud" \
-      org.opencontainers.image.revision=$TENKACLOUD_SOURCE_COMMIT \
-      io.tenkacloud.catalog.digest=$TENKACLOUD_CATALOG_DIGEST
+      org.opencontainers.image.revision=$TENKACLOUD_SOURCE_COMMIT
 # The user keeps the ID that earlier images gave to the owner of /data. The host refuses a data
 # directory that other users can read.
 RUN apt-get update \

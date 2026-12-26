@@ -23,7 +23,7 @@ const MODEL: &str = "onnx-community/embeddinggemma-2-ONNX";
 const REVISION: &str = "daa72c51243991dfcaf9f9137d2c573d8f7790c0";
 /// Where the model is described, with its license.
 pub const ABOUT: &str = "https://huggingface.co/onnx-community/embeddinggemma-2-ONNX";
-/// `scripts/host-build/meaning.ts` puts it there.
+/// `rust/crates/build/src/interfaces.rs` puts it there.
 const SCRIPT: &str = "/assets/meaning/worker.js";
 /// What the library calls the place where it keeps the model.
 const KEPT: &str = "transformers-cache";

@@ -66,7 +66,7 @@
       "name": "id",
       "type": "string",
       "required": true,
-      "description": "Stable, non-empty problem identifier. Validated by the SDK."
+      "description": "Stable, non-empty problem identifier."
     },
     {
       "name": "runtime",
@@ -184,7 +184,7 @@
   "provenanceFacts": [
     {
       "title": "Inert manifest (no executable hooks)",
-      "detail": "v1 manifests carry no author credentials, remote URLs, scripts, or executable hooks. The schema is .strict(), so every unknown top-level field is rejected.",
+      "detail": "v1 manifests carry no author credentials, remote URLs, scripts, or executable hooks. Every unknown top-level field is rejected.",
       "maturity": "stable"
     },
     {

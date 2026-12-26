@@ -174,7 +174,7 @@ export function evaluateSuspiciousComment(
 
   const detection = detectSuspiciousComment(context.body);
   if (!detection.suspicious) return { suspicious: false, skipped: false };
-  return { suspicious: true, skipped: false, ...detection };
+  return { ...detection, skipped: false };
 }
 
 function outputLine(name: string, value: string): string {

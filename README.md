@@ -18,7 +18,6 @@ Open-source, self-hosted cloud drills and CTFs for your team. Apache 2.0.
 [Website](https://tenkacloud.com/index.en.html) · [Quickstart](#quickstart) · [Demo portal](https://tenkacloud.com/portal-demo/?demo=1) · [Docs](https://tenkacloud.com/docs/manual/index.en.html) · [Write your own problems](#add-your-own-problems)
 
 [![CI](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml/badge.svg)](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/susumutomita/TenkaCloud/graph/badge.svg?token=WfleGvJor9)](https://codecov.io/gh/susumutomita/TenkaCloud)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 
 <a href="https://www.producthunt.com/products/tenkacloud?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-tenkacloud" target="_blank" rel="noopener noreferrer"><img alt="TenkaCloud - Open-source cloud competitions on real AWS accounts | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1209524&amp;theme=light&amp;t=1785406694086"></a>
@@ -227,7 +226,7 @@ Each acquisition resolves the configured branch again. Acquisition failures stop
 
 Resolved commits and content digests are recorded in `.tenkacloud/catalog-store/selected.json`. Acquisition fetches only the configured sources; it does not fetch historical catalogs. Existing local snapshots remain available for saved events' definitions, progress and browser modules, and are not offered as new-event problems. Preserve those assets when moving an installation; missing history is not automatically downloaded.
 
-CI does not download a catalog; it tests against the frozen inputs in `scripts/problem-pack/test/fixtures/ci-catalog`. Normal startup uses `catalog-sources.json` directly. There is no separate committed catalog lock, fixed-edition acquisition command or catalog update PR workflow.
+CI does not download a catalog; it tests against the frozen inputs in `rust/fixtures/ci-catalog`. Normal startup uses `catalog-sources.json` directly. There is no separate committed catalog lock, fixed-edition acquisition command or catalog update PR workflow.
 
 For reusable or private content, create a problem pack, check it offline, and host with it:
 
@@ -238,7 +237,7 @@ tenkacloud pack test ./my-pack
 tenkacloud start --catalog ./my-pack
 ```
 
-In a checkout, `make pack-init`, `make pack-validate` and `make pack-test` with `ARGS="./my-pack"` do the same after `make local-build`. To host a pack with other problems, name it in `catalog-sources.json`. [Pack tutorial](./docs/site/tutorials/first-pack/page.mdx) · [External Git pack workflow](./scripts/problem-pack/README-external-git-pack.md)
+In a checkout, `make pack-init`, `make pack-validate` and `make pack-test` with `ARGS="./my-pack"` do the same after `make local-build`. To host a pack with other problems, name it in `catalog-sources.json`. [Pack tutorial](./docs/site/tutorials/first-pack/page.mdx) · [Packs in a Git repository of their own](./docs/site/operate/use-existing-pack/page.mdx)
 
 ## FAQ
 

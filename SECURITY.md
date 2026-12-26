@@ -33,8 +33,7 @@ on request.
 
 ## Scope
 
-**In scope:** the platform code (`rust/*`, `infrastructure/*`, `scripts/*`,
-`packages/*`) and the deploy / federation / scoring paths.
+**In scope:** the platform code (`rust/*`, `infrastructure/*`, `scripts/*`) and the deploy / federation / scoring paths.
 
 **Out of scope — intentional by design:** competition problem templates under
 `problems/` (for example `security-battle-royale`) deliberately ship vulnerable

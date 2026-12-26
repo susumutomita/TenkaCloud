@@ -5,10 +5,9 @@ title: "問題メタデータ"
 # 問題メタデータリファレンス <MaturityBadge level="stable" />
 
 パック内の各問題は `metadata.json` を持ちます。以下のフィールドは、
-`@tenkacloud/problem-sdk` の `ProblemMetadata` コントラクトと
-`validateProblemMetadata` バリデーターから導出された**規範的リファレンス**です。
-SDK は `id`、`runtime`、`scoring` フィールドを所有し、SDK 自身が解釈しない追加の
-カタログ表示用フィールドに対しては前方互換です。
+`tenkacloud pack validate` が検査する内容の**規範的リファレンス**です
+（[`sections.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/pack/sections.rs)）。
+解釈しない追加のカタログ表示用フィールドは無視します。
 
 ## フィールド
 

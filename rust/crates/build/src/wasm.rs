@@ -1,0 +1,210 @@
+//! Compiles crates that run outside of the executable into WebAssembly and the JavaScript around
+//! it.
+//!
+//! The service is what the executable deploys to Workers. The exercise is one problem of the
+//! catalog inside a web page. The portal is the page of participants, the console the one of
+//! organizers.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use wasm_bindgen_cli_support::Bindgen;
+
+use crate::Built;
+
+struct Bundle {
+    name: &'static str,
+    package: &'static str,
+    profile: &'static str,
+    /// For a module that begins anew after a panic, because others use it as well.
+    resets: bool,
+    /// What is copied beside the module.
+    files: &'static [&'static str],
+    /// The page that shows the module. Everything else then goes below `assets`, into a directory
+    /// whose name changes with what is in it.
+    page: Option<&'static str>,
+}
+
+const BUNDLES: [Bundle; 4] = [
+    Bundle {
+        name: "service",
+        package: "tenkacloud-worker",
+        profile: "worker",
+        resets: true,
+        files: &[
+            "worker/js/worker.js",
+            "worker/js/platform.js",
+            "battle/src/engine.js",
+        ],
+        page: None,
+    },
+    Bundle {
+        name: "exercise",
+        package: "tenkacloud-browser",
+        profile: "page",
+        resets: false,
+        files: &["browser/js/worker.js", "browser/js/play.js"],
+        page: None,
+    },
+    Bundle {
+        name: "portal",
+        package: "tenkacloud-portal",
+        profile: "worker",
+        resets: false,
+        files: &[
+            "ui/web/base.css",
+            "ui/web/cloudscape-global.css",
+            "ui/web/cloudscape.css",
+            "ui/web/favicon.svg",
+            "portal/web/portal.css",
+            "portal/web/sign-in.css",
+            "portal/web/start.js",
+            "portal/web/team-setup.css",
+        ],
+        page: Some("portal/web/host.html"),
+    },
+    Bundle {
+        name: "console",
+        package: "tenkacloud-console",
+        profile: "worker",
+        resets: false,
+        files: &[
+            "ui/web/base.css",
+            "ui/web/cloudscape-global.css",
+            "ui/web/cloudscape.css",
+            "ui/web/favicon.svg",
+            "console/web/console.css",
+            "console/web/report.css",
+            "console/web/sign-in.css",
+            "console/web/start.js",
+        ],
+        page: Some("console/web/host.html"),
+    },
+];
+
+/// The variable with which a C compiler for WebAssembly can be chosen.
+const COMPILER: &str = "CC_wasm32_unknown_unknown";
+
+/// SQLite is C, and Apple's own compiler has no WebAssembly target. The one of Homebrew has.
+fn compiler() -> Built<Option<PathBuf>> {
+    if !cfg!(target_os = "macos") || std::env::var_os(COMPILER).is_some() {
+        return Ok(None);
+    }
+    let mut found = Vec::new();
+    for packages in ["/opt/homebrew/opt", "/usr/local/opt"] {
+        for package in std::fs::read_dir(packages).into_iter().flatten() {
+            let package = package?;
+            let compiler = package.path().join("bin/clang");
+            if package.file_name().to_string_lossy().starts_with("llvm") && compiler.exists() {
+                found.push(compiler);
+            }
+        }
+    }
+    let missing =
+        format!("Install LLVM with `brew install llvm`, or name a compiler in {COMPILER}.");
+    found.sort();
+    Ok(Some(found.pop().ok_or(missing)?))
+}
+
+/// Compiles the crate and answers with the path of its WebAssembly module.
+fn compile(workspace: &Path, bundle: &Bundle, quiet: bool) -> Built<PathBuf> {
+    let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+        .args(["rustc", "--locked", "--package", bundle.package, "--lib"])
+        .args(["--crate-type", "cdylib", "--profile", bundle.profile])
+        .args(["--target", "wasm32-unknown-unknown"])
+        .arg("--message-format=json-render-diagnostics")
+        .envs(compiler()?.map(|compiler| (COMPILER, compiler)))
+        .current_dir(workspace)
+        .stderr(if quiet {
+            Stdio::piped()
+        } else {
+            Stdio::inherit()
+        })
+        .output()?;
+    if !output.status.success() {
+        eprint!("{}", String::from_utf8_lossy(&output.stderr));
+        return Err(format!("The {} did not compile.", bundle.name).into());
+    }
+    let target = bundle.package.replace('-', "_");
+    for line in String::from_utf8(output.stdout)?.lines() {
+        let message: Value = serde_json::from_str(line)?;
+        if message["reason"] != "compiler-artifact" || message["target"]["name"] != target.as_str()
+        {
+            continue;
+        }
+        let files = message["filenames"].as_array().into_iter().flatten();
+        let mut files = files.filter_map(Value::as_str);
+        if let Some(module) = files.find(|file| file.ends_with(".wasm")) {
+            return Ok(module.into());
+        }
+    }
+    Err("The compiler named no WebAssembly module.".into())
+}
+
+/// Digests every file with its name, whatever order the directory gives them in.
+fn digest(directory: &Path, name: &str, digests: &mut Vec<String>) -> Built<()> {
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        let name = format!("{name}/{}", entry.file_name().to_string_lossy());
+        if entry.file_type()?.is_dir() {
+            digest(&entry.path(), &name, digests)?;
+        } else {
+            let digest = Sha256::digest(std::fs::read(entry.path())?);
+            digests.push(format!("{name} {digest:x}"));
+        }
+    }
+    Ok(())
+}
+
+/// Moves what was written so far to where the page expects it, and writes the page.
+fn wrap(output: &Path, page: &Path) -> Built<()> {
+    let mut digests = vec![];
+    digest(output, "", &mut digests)?;
+    digests.sort();
+    let digest = format!("{:x}", Sha256::digest(digests.join("\n")));
+    let assets = format!("assets/{}", &digest[..16]);
+    let aside = output.with_extension("files");
+    if aside.exists() {
+        std::fs::remove_dir_all(&aside)?;
+    }
+    std::fs::rename(output, &aside)?;
+    std::fs::create_dir_all(output.join("assets"))?;
+    std::fs::rename(&aside, output.join(&assets))?;
+    let page = std::fs::read_to_string(page)?.replace("{assets}", &format!("/{assets}"));
+    std::fs::write(output.join("host.html"), page)?;
+    Ok(())
+}
+
+/// Replaces what is in `output`. When `quiet`, the compiler's report is shown only if it fails.
+pub fn build(name: &str, output: &Path, quiet: bool) -> Built<()> {
+    let bundle = BUNDLES.iter().find(|bundle| name == bundle.name);
+    let bundle = bundle.ok_or("There is no such bundle.")?;
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let module = compile(&workspace, bundle, quiet)?;
+    if output.exists() {
+        std::fs::remove_dir_all(output)?;
+    }
+    std::fs::create_dir_all(output)?;
+    let mut bindings = Bindgen::new();
+    bindings
+        .input_path(module)
+        .out_name(bundle.name)
+        .web(true)?
+        .typescript(false)
+        .remove_name_section(true)
+        .remove_producers_section(true)
+        .reset_state_function(bundle.resets)
+        .generate(output)?;
+    let crates = workspace.join("crates");
+    for own in bundle.files {
+        let source = crates.join(own);
+        let name = source.file_name().ok_or("A source has no name.")?;
+        std::fs::copy(&source, output.join(name))?;
+    }
+    if let Some(page) = bundle.page {
+        wrap(output, &crates.join(page))?;
+    }
+    Ok(())
+}

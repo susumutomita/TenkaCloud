@@ -62,7 +62,6 @@ assert.equal(size,receipt.bytes);assert.equal(whole.digest('hex'),receipt.sha256
 cpSync(join(disk,'arm64-parts'),join(game,'arm64-parts'),{recursive:true});
 copyFileSync(join(disk,'arm64-disk-manifest.json'),join(game,'arm64-disk-manifest.json'));
 copyFileSync(join(prod,'landing/_routes.json'),join(destination,'_routes.json'));
-copyFileSync(join(prod,'packages/web-kit/src/brand/brand.css'),join(game,'brand.css'));
 writeFileSync(join(destination,'_headers'),addArm64IsolationHeaders(''));
 writeFileSync(join(game,'practice-config.js'),'export const practiceHref = "./'+selector+'";\nexport const practiceEntry = "arm64-practice.mjs";\n');
 globalThis.location=new URL('https://fixture.invalid/keep-it-cold/');

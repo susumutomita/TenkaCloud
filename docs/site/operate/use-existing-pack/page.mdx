@@ -8,7 +8,7 @@ Start with the [hosting quickstart](/docs/getting-started/#local-start) or [prob
 
 <h2 id="catalog-source-schema">Catalog source schema</h2>
 
-The machine-readable source of truth is [`SelectionSchema` and `SourceSchema` in catalog-read.ts](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/problem-pack/catalog-read.ts). Check these definitions in the same checkout as your launcher. The acquisition checks in [`downloaded-catalog.ts`](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/problem-pack/downloaded-catalog.ts) and `git-source.ts` also validate paths, transport and content. `scripts/problem-pack/catalog-schema.json` describes **problem metadata**, not source selection; do not use it to validate this configuration.
+The machine-readable source of truth is [`Selection` and `Source` in source.rs](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/source.rs). Check these definitions in the same checkout as your launcher. The acquisition checks in [`acquire.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/acquire.rs) also validate paths, transport and content. `rust/crates/catalog/src/metadata-schema.json` describes **problem metadata**, not source selection; do not use it to validate this configuration.
 
 | Field | Contract |
 | --- | --- |
@@ -74,7 +74,7 @@ Use a dedicated problem directory. Copying excludes dot files/directories, `node
 3. In a separate verification checkout, run the `make catalog-download` and `make catalog-prepare` commands above. Check metadata, runtime support and acquisition errors before agreeing an adoption window with the organizer. Successful acquisition does not prove the new problem starts or scores correctly.
 4. For Local, preserve the same private data directory, run `make down`, then `make local` with the same `CATALOG_SOURCES` and required `LOCAL_ARGS`. For a custom `--data`, also stop with `make down LOCAL_ARGS="--data <same-directory>"`. Keep the build enabled to incorporate the change. Create a new event, select the problem, and check startup, answers, scoring and teardown. Saved events retain their original snapshots and scores after restart; they do not migrate to the new problem automatically.
 
-For cloud hosting, run `tenkacloud cloud deploy` again after the selection. It changes the real service: review the target and the costs first. Do not rewrite existing event pins or reset all data to replace a problem. See [`downloaded-catalog.ts`](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/problem-pack/downloaded-catalog.ts) for acquisition/retention and [`catalogs.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/catalogs.rs) for old/new event separation. For remote participation, also check [Tailscale prerequisites and connectivity](/docs/getting-started/#tailscale-first-connection) and [binding/URL updates after an IP change](/docs/getting-started/#changed-host-ip). That Tailscale section requires client and local `tailscaled` 1.104.4 or newer, with SSH forwarding disabled on the event host.
+For cloud hosting, run `tenkacloud cloud deploy` again after the selection. It changes the real service: review the target and the costs first. Do not rewrite existing event pins or reset all data to replace a problem. See [`acquire.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/acquire.rs) for acquisition/retention and [`catalogs.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/catalogs.rs) for old/new event separation. For remote participation, also check [Tailscale prerequisites and connectivity](/docs/getting-started/#tailscale-first-connection) and [binding/URL updates after an IP change](/docs/getting-started/#changed-host-ip). That Tailscale section requires client and local `tailscaled` 1.104.4 or newer, with SSH forwarding disabled on the event host.
 
 <h2 id="review-portal-code">Review portal code before hosting</h2>
 
@@ -100,7 +100,7 @@ Catalog acceptance does not enable every runtime. Local native execution retains
 With the repository's pinned tools and installed dependencies, run:
 
 ```sh
-bun test scripts/problem-pack/test/local-catalog.test.ts scripts/problem-pack/test/downloaded-catalog.test.ts
+cargo test --manifest-path rust/Cargo.toml -p tenkacloud-catalog --test acquire
 bun test ./scripts/docs
 ```
 

@@ -29,7 +29,7 @@ use tenkacloud_files::io_fault;
 
 const CRYPTO: &str = "node:crypto";
 const SDK: &str = "@tenkacloud/coordination-plugin-sdk";
-const SDK_SOURCE: &str = include_str!("../../../../packages/coordination-plugin-sdk/src/index.ts");
+const SDK_SOURCE: &str = include_str!("../sdk/coordination-plugin-sdk.ts");
 
 /// The plugin of `entry` with everything it imports, all of it from below `root`.
 pub fn bundle(root: &Path, entry: &Path) -> Result<String> {

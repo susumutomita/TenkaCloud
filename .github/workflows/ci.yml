@@ -12,9 +12,7 @@ permissions:
   actions: read
 
 on:
-  # main への push (= PR merge 後) でも CI を回し coverage を Codecov に upload する。
-  # これが無いと Codecov に BASE (main) の report が無く、 PR で「Please upload report for
-  # BASE」 警告 + diff 不能 (base が "?") になる。 Issue #993 の延長。
+  # main への push (= PR merge 後) でも CI を回し、 merge 後の commit の結果を残す。
   push:
     branches: [main]
   pull_request:
@@ -22,9 +20,8 @@ on:
 
 # force-push や立て続けの follow-up commit が、置き換えられた前の matrix を完走まで
 # 走らせ続けていた分の runner 時間を止める。 push (main) は cancel しない -- 各 merge
-# commit の run がその commit の記録であり、Codecov の BASE report もその commit に
-# 紐づくため、 近接した複数の merge がどちらも完走する必要がある (ci.yml 自身の
-# push スコープと同じ理由、Issue #993 の延長)。
+# commit の run がその commit の記録なので、 近接した複数の merge がどちらも完走する
+# 必要がある。
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -56,6 +53,8 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # The build of the interfaces joins scripts with packages from npm, and is tested with them.
+      - uses: $/.github/actions/bun-install
       - name: Format, lint and test the Rust workspace
         working-directory: rust
         run: |
@@ -83,8 +82,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/bun-install
-      - name: Prepare offline platform catalog fixtures
-        run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
+      - name: Select the problems of the tests
+        working-directory: rust
+        run: cargo run --locked --package tenkacloud-build -- catalog fixtures
       - uses: $/.github/actions/executable-tools
       - name: Build the executable
         run: make tenkacloud
@@ -163,9 +163,6 @@ jobs:
           python3 -I -B scripts/release/arm64-practice-release-test.py
           python3 -I -B scripts/landing/test_arm64_pages_pin.py
 
-      - name: Prepare offline platform catalog fixtures
-        run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
-
       # Supply Chain Security: dependency lifecycle script auditor。
       # scripts/security/audit-baseline.json と比較し、 新規 lifecycle script 付き package /
       # 既存 dep の新規 hook 追加を検出して fail させる (= mini Shai-Hulud 2nd 対策、
@@ -176,9 +173,9 @@ jobs:
       # knip dead-code gate (#2866). Previously report-only: knip reports everything that
       # exists, not the PR's delta, so gating would have punished PRs for the 168 findings
       # of pre-existing debt. #2866 cleared the backlog to zero, so from here on any finding
-      # IS this PR's delta and the scan gates like dup-check above (same "clear, then wire"
-      # sequence as the #2862 ESLint gate). Typical false positive: a new entrypoint missing
-      # from knip.json's workspace entry globs — fix the glob, don't relax the gate.
+      # IS this PR's delta and the scan gates (same "clear, then wire" sequence as the #2862
+      # ESLint gate). Typical false positive: a new entrypoint missing
+      # from knip.json's entry globs — fix the glob, don't relax the gate.
       - name: Dead-code gate (knip)
         run: make dead-code
 
@@ -188,14 +185,8 @@ jobs:
       - name: Format check
         run: make lint-format
 
-      # #2964 follow-up: CI's only other test surface is the `coverage` job, which enters every
-      # workspace. The tests that live at the repo root — the landing generators' --check
-      # mode and the seams under scripts/ — therefore ran nowhere in CI. That is how two workspaces
-      # (packages/ai-eval, packages/tcloud) were added while scripts/workspace/run-workspaces.test.ts,
-      # whose entire job is to fail when a workspace is added, sat red on main and nothing said so.
-      # `make before-commit` catches it locally; this makes CI say the same thing.
-      - name: Repo-root script tests (#2964)
-        run: bun run test:root
+      - name: Test the scripts, the documents and Keep It Cold
+        run: bun run test:scripts && bun run test:keep-it-cold
 
   # #2862: ESLint。 Biome は format と構文寄りの rule を見るが、型情報が要る検査
   # (no-floating-promises / await-thenable / sonarjs の型ベース rule) はここでしか走らない。
@@ -218,9 +209,6 @@ jobs:
 
       - uses: $/.github/actions/bun-install
 
-      - name: Prepare offline platform catalog fixtures
-        run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
-
       - name: ESLint (repo-wide, ratcheted)
         run: make lint-ts
 
@@ -233,66 +221,12 @@ jobs:
 
       - uses: $/.github/actions/bun-install
 
-      - name: Prepare offline platform catalog fixtures
-        run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
-
-      # One `tsc --noEmit` saturates a single core, so the serial workspace chain used 1m33s of
-      # CPU across 51.9s of wall time on a 4-core runner. WORKSPACE_JOBS runs four at a time.
       - name: Type check
-        run: make typecheck WORKSPACE_JOBS=4
-
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out the code
-        # actions/checkout v4.3.1
-        uses: actions/checkout@v7.0.1
-
-      - uses: $/.github/actions/bun-install
-
-      - name: Prepare offline platform catalog fixtures
-        run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
-
-      - name: Build
-        run: make build
-
-  # The TypeScript packages, in one run: scripts/workspace/run-coverage.ts.
-  coverage:
-    runs-on: ubuntu-latest
-    env:
-      TENKACLOUD_VITEST_MAX_WORKERS: "4"
-    steps:
-      - name: Check out the code
-        # actions/checkout v4.3.1
-        uses: actions/checkout@v7.0.1
-
-      - uses: $/.github/actions/bun-install
-
-      - name: Prepare offline platform catalog fixtures
-        run: bun run scripts/problem-pack/test/prepare-ci-catalog.ts
-
-      - name: Run tests with coverage
-        run: make test-coverage
-
-      # The list comes from the workspaces that were measured. A hand-written one once left
-      # several packages out of Codecov while the local gate still checked them.
-      - name: Resolve Codecov lcov files
-        id: lcov
-        run: |
-          echo "files=$(bun run scripts/workspace/run-coverage.ts --print-lcov-paths)" >> "$GITHUB_OUTPUT"
-
-      # 3rd-party action は actions.lock の immutable commit で固定し、実行前に検証する。
-      - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v7.1.1
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          # Codecov 側 outage で CI 全体を落とさない。 coverage 計測は補助、 必須でない。
-          fail_ci_if_error: false
-          files: ${{ steps.lcov.outputs.files }}
+        run: make typecheck
 
   # Stable required check: fail when any surviving gate fails or is skipped.
   ci:
-    needs: [gates, rust, executable, lint-ts, typecheck, build, coverage, actions-lock]
+    needs: [gates, rust, executable, lint-ts, typecheck, actions-lock]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -305,8 +239,6 @@ jobs:
             "executable:${{ needs.executable.result }}" \
             "lint-ts:${{ needs.lint-ts.result }}" \
             "typecheck:${{ needs.typecheck.result }}" \
-            "build:${{ needs.build.result }}" \
-            "coverage:${{ needs.coverage.result }}" \
             "actions-lock:${{ needs.actions-lock.result }}"; do
             if [ "${entry#*:}" != "success" ]; then
               failed="$failed ${entry%%:*}(${entry#*:})"

@@ -5,9 +5,9 @@ title: "パックマニフェスト"
 # パックマニフェストリファレンス <MaturityBadge level="stable" />
 
 `tenkacloud-pack.json` マニフェストは、問題パックの唯一のエントリポイントです。
-以下のフィールドは、`@tenkacloud/problem-sdk` の `PackManifestSchema` zod スキーマ
-から生成された**規範的リファレンス**です。スキーマは `.strict()` のため、未知の
-トップレベルフィールドはすべて拒否されます。
+以下のフィールドは**規範的リファレンス**で、`tenkacloud pack validate` の動作
+（[`manifest.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/pack/manifest.rs)）と一致することをテストしています。
+未知のトップレベルフィールドはすべて拒否されます。
 
 ## フィールド
 
