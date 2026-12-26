@@ -193,7 +193,7 @@ pub fn Shell(
         menu.update(|menu| *menu = menu.filter(|open| !open));
         tools_open.set(false);
     });
-    // Where the words of the tools would take the room of the title, their icons are enough.
+    // Where the words of the tools leave less than half of the title, their icons are enough.
     let bar = NodeRef::<html::Header>::new();
     Effect::new(move || {
         let Some(bar) = bar.get() else { return };
@@ -202,7 +202,7 @@ pub fn Shell(
             on_resize(&bar, move || {
                 let _ = header.class_list().remove_1("tight");
                 let title = header.query_selector("a > span").ok().flatten();
-                if title.is_some_and(|title| title.scroll_width() > title.client_width()) {
+                if title.is_some_and(|title| title.scroll_width() > 2 * title.client_width()) {
                     let _ = header.class_list().add_1("tight");
                 }
             });

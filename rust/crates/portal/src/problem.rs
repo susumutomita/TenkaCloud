@@ -261,7 +261,7 @@ fn Info(entry: Memo<Option<Entry>>) -> impl IntoView {
             ),
         ];
         Some(view! {
-            <Pairs items=items columns=2 />
+            <Pairs items=items columns=2 apart=true />
             <div>
                 <strong>{t.text("problem_detail.info_description_label")}</strong>
                 <p class="said">{entry.about(t.locale()).to_owned()}</p>

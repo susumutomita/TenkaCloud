@@ -809,6 +809,9 @@ pub fn Pairs(
     /// How many columns there are at most.
     #[prop(default = 3)]
     columns: usize,
+    /// They stand as [`Columns`] do, which takes more room for each.
+    #[prop(optional)]
+    apart: bool,
     items: Vec<(String, AnyView)>,
 ) -> impl IntoView {
     let item = |(name, value)| {
@@ -822,7 +825,11 @@ pub fn Pairs(
         }
     };
     view! {
-        <div class="columns pairs" data-columns=columns style=format!("--count: {columns}")>
+        <div
+            class=if apart { "columns" } else { "columns pairs" }
+            data-columns=columns
+            style=format!("--count: {columns}")
+        >
             <dl>{items.into_iter().map(item).collect_view()}</dl>
         </div>
     }

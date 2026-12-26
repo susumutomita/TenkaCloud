@@ -409,7 +409,7 @@ fn Known(problem: Problem) -> impl IntoView {
         </Title>
         <Authors people=problem.authors() />
         <Panel title=t.at("problem_detail.section_overview")>
-            <Pairs items=facts columns=4 />
+            <Pairs items=facts columns=4 apart=true />
         </Panel>
         <Panel title=t.at("problem_detail.section_description")>
             <Markdown source=problem.description(t).to_owned() />
