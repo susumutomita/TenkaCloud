@@ -247,6 +247,7 @@
     "endpoint_error_slot_not_overridable": "This slot is not overridable.",
     "endpoint_error_unknown_slot": "This slot is not declared in metadata.",
     "endpoint_error_no_endpoints": "This problem has no endpoints declared.",
+    "endpoint_error_host_name_required": "Scoring of this event cannot reach a URL with an IP address. Use a host name, such as http://ec2-203-0-113-10.ap-northeast-1.compute.amazonaws.com.",
     "endpoint_error_not_own_server": "With divisions you can register only a server in your own team's environment. Use a host name listed under “Deployment outputs (details)”.",
     "endpoint_error_prerequisite_locked": "Complete the prerequisite (gate) challenge first to start this problem.",
     "endpoint_error_generic": "Error: {errorCode}",

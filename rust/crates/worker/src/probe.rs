@@ -121,6 +121,11 @@ impl Probe for PublicProbe {
             ..ProbeResult::default()
         })
     }
+
+    /// The platform refuses a request whose URL has no host name.
+    fn reaches_addresses(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]
@@ -236,6 +241,7 @@ mod tests {
         ] {
             assert_eq!(probe.probe(url, read()).await.status, None);
         }
+        assert!(!probe.reaches_addresses());
         assert!(internet.asked.take().is_empty());
     }
 

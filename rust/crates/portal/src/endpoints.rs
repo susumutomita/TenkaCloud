@@ -33,6 +33,8 @@ fn why(t: T, failure: &Failure) -> String {
         "unknown_slot",
         "no_endpoints",
         "not_own_server",
+        // A shared service on Workers reaches no address without a name.
+        "host_name_required",
     ];
     match failure.reason().filter(|reason| known.contains(reason)) {
         Some(reason) => t.text(&format!("problem_detail.endpoint_error_{reason}")),
@@ -332,8 +334,10 @@ mod tests {
     fn says_why_an_address_is_refused() {
         played(problem("p", json!({})), |shown| {
             let why = |reason| why(shown.t, &refused(409, json!({ "error": reason })));
-            let text = shown.t.text("problem_detail.endpoint_error_not_own_server");
-            assert_eq!(why("not_own_server"), text);
+            for reason in ["not_own_server", "host_name_required"] {
+                let text = format!("problem_detail.endpoint_error_{reason}");
+                assert_eq!(why(reason), shown.t.text(&text));
+            }
             assert!(why("something").contains("something"));
         });
     }

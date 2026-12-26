@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::{OsStr, OsString};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -19,6 +19,7 @@ use tokio::process::Command;
 use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::pattern;
+use crate::runtime_directory::no_variables;
 use crate::unit::ComposeUnit;
 
 /// Compose reads every declared variable even when it only stops an environment.
@@ -93,19 +94,26 @@ impl ComposeCli {
         }
     }
     /// The arguments that select a unit's project, before the operation.
-    pub fn project(self, unit: &ComposeUnit, directory: Option<&Path>) -> Vec<OsString> {
+    pub fn project(self, unit: &ComposeUnit, directory: Option<&Path>) -> Result<Vec<OsString>> {
         let mut args: Vec<OsString> = Vec::new();
         if self == Self::Plugin {
             args.push("compose".into());
         }
         // A `.env` beside the problem would replace the defaults that were reviewed.
-        args.extend(["--env-file".into(), "/dev/null".into()]);
+        args.extend(["--env-file".into(), self.no_variables(unit)?.into()]);
         args.extend(["-f".into(), unit.compose_path.clone().into()]);
         args.extend(["-p".into(), (&unit.compose_project_name).into()]);
         if let Some(directory) = directory {
             args.extend(["--project-directory".into(), directory.into()]);
         }
-        args
+        Ok(args)
+    }
+    /// A file without variables. Compose 1 takes no device for one.
+    fn no_variables(self, unit: &ComposeUnit) -> Result<PathBuf> {
+        match self {
+            Self::Plugin => Ok("/dev/null".into()),
+            Self::Standalone => no_variables(&unit.compose_path),
+        }
     }
 }
 
@@ -273,7 +281,7 @@ impl DockerCli {
         variables: &Variables,
     ) -> Result<()> {
         let cli = self.compose_cli().await?;
-        let mut args = cli.project(unit, Some(&unit.project_directory));
+        let mut args = cli.project(unit, Some(&unit.project_directory))?;
         args.extend(action.args().iter().map(OsString::from));
         let mut command = self.unit_command(cli, args, unit, variables);
         command.stdout(Stdio::null()).stderr(Stdio::piped());
@@ -316,7 +324,7 @@ impl DockerCli {
     /// would hide an environment that still holds a participant's work.
     pub(crate) async fn is_running(&self, unit: &ComposeUnit) -> Result<bool> {
         let cli = self.compose_cli().await?;
-        let mut args = cli.project(unit, Some(&unit.project_directory));
+        let mut args = cli.project(unit, Some(&unit.project_directory))?;
         let query: &[&str] = match cli {
             ComposeCli::Plugin => &["ps", "--status", "running", "--quiet"],
             // Compose 1.29 filters by status only when it lists services.
@@ -547,19 +555,19 @@ mod tests {
         docker.standalone("");
         let resolved = docker.cli().compose_cli().await.unwrap();
         assert_eq!(resolved, ComposeCli::Standalone);
+        let directory = tempfile::tempdir().unwrap();
+        let mut unit = unit(false);
+        unit.compose_path = directory.path().join("tch-1.compose.yml");
         docker
             .cli()
-            .run(&unit(false), ComposeAction::Stop, &Variables::new())
+            .run(&unit, ComposeAction::Stop, &Variables::new())
             .await
             .unwrap();
-        assert!(
-            docker
-                .calls()
-                .last()
-                .unwrap()
-                .starts_with("docker-compose --env-file /dev/null -f /run/")
-        );
-        docker.cli().is_running(&unit(false)).await.unwrap();
+        let file = directory.path().join("compose.env");
+        assert_eq!(std::fs::read(&file).unwrap(), b"");
+        let expected = format!("docker-compose --env-file {} -f ", file.display());
+        assert!(docker.calls().last().unwrap().starts_with(&expected));
+        docker.cli().is_running(&unit).await.unwrap();
         let query = docker.calls().last().unwrap().clone();
         assert!(query.contains("ps --services --filter status=running"));
         for (requested, message) in [

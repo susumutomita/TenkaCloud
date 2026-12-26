@@ -195,7 +195,7 @@ pub(crate) async fn open(
     assert_current()?;
     let cli = docker.compose_cli().await?;
     let directory: &Path = &unit.project_directory;
-    let project = cli.project(unit, Some(directory));
+    let project = cli.project(unit, Some(directory))?;
     let inspector = Inspector {
         docker: docker.clone(),
         environment: docker.terminal_environment(unit),

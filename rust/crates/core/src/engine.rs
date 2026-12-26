@@ -198,6 +198,10 @@ pub struct ProbeResult {
 #[async_trait(?Send)]
 pub trait Probe {
     async fn probe(&self, url: &str, options: ProbeOptions) -> ProbeResult;
+    /// Whether it reaches a host whose URL has an IP address in place of a name.
+    fn reaches_addresses(&self) -> bool {
+        true
+    }
 }
 
 /// How a disruption reaches the team's environment.

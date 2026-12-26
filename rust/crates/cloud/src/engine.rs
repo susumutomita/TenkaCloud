@@ -38,11 +38,25 @@ const JOB_TAG: &str = "tenkacloud:job";
 const POLL_MS: u64 = 5_000;
 const PARAMETER_TIMEOUT_MS: u64 = 10_000;
 const TIMEOUT_MS: i64 = 60 * 60_000;
+/// The longest `NamePrefix` a template gets. Resources are called after it, and the shortest limit
+/// is that of an S3 bucket: 63 characters, of which `-evidence-` and an account's number take 22.
+const NAME_CHARS: usize = 41;
 /// A catalog value replaced by a fresh secret at every deployment.
 pub const RANDOM_PASSWORD: &str = "__RANDOM_PASSWORD__";
 
 /// Reads the team that owns a job from the host's records.
 pub type TeamOf = Rc<dyn Fn(&Job) -> Result<Team>>;
+
+/// The name of a job's stack, which no other job has, even when another event uses the same team
+/// account and slug: what is random of the job comes last. The problem and the team before it are
+/// for people, as far as they fit.
+fn stack_name(job: &Job, problem: &str, team: &str) -> String {
+    let id = &job.job_id;
+    let random = id.get(id.len().saturating_sub(12)..).unwrap_or(id);
+    let told = format!("tc-{problem}-{team}");
+    let told: String = told.chars().take(NAME_CHARS - 1 - random.len()).collect();
+    format!("{}-{}", told.trim_end_matches('-'), random.to_lowercase())
+}
 
 struct Routes {
     connections: Vec<Rc<Connection>>,
@@ -426,14 +440,6 @@ impl RuntimeEngine for CloudFormationEngine {
         let (connection, team) = self.routes.of_job(job)?;
         let definition = Self::supported(&connection, job)?;
         let target = aws_target(&team)?;
-        // A job gets its own names even when another event uses the same team account and slug.
-        let id = &job.job_id;
-        let suffix = id.get(id.len().saturating_sub(12)..).unwrap_or(id);
-        let suffix = suffix.to_lowercase();
-        let name = format!(
-            "tc-{}-{}-{suffix}",
-            definition.exercise.problem_id, team.internal_slug
-        );
         // A unit retained by now is that of the same creation, which an earlier process began.
         let begun = job.unit.as_ref().map(|_| StackUnit::of(job)).transpose()?;
         let unit = begun.clone().unwrap_or_else(|| StackUnit {
@@ -442,10 +448,11 @@ impl RuntimeEngine for CloudFormationEngine {
             account_id: target.account_id.clone(),
             role_arn: deploy_role(target),
             region: connection.sts.region.clone(),
-            stack_name: name.clone(),
+            stack_name: stack_name(job, &definition.exercise.problem_id, &team.internal_slug),
             stack_id: None,
             outputs: None,
         });
+        let (id, name) = (&job.job_id, unit.stack_name.clone());
         if begun.is_none() {
             retain(Some(serde_json::to_string(&unit)?))?;
         }

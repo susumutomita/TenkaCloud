@@ -104,6 +104,16 @@ mod tests {
         posts: RefCell<Vec<Vec<u8>>>,
     }
 
+    /// Git without the repository of whoever runs the tests: a hook names it in these variables.
+    fn git() -> Command {
+        let mut command = Command::new("git");
+        let names = std::env::vars_os().map(|(name, _)| name);
+        for name in names.filter(|name| name.to_string_lossy().starts_with("GIT_")) {
+            command.env_remove(name);
+        }
+        command
+    }
+
     impl Repository {
         fn new(current: bool) -> Self {
             let directory = tempfile::tempdir().unwrap();
@@ -117,7 +127,7 @@ mod tests {
             repository
         }
         fn git(&self, arguments: &[&str]) -> String {
-            let output = Command::new("git")
+            let output = git()
                 .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
                 .args(["-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"])
                 .args(arguments)
@@ -139,7 +149,7 @@ mod tests {
             fs::write(path, content).unwrap();
         }
         fn serve(&self, options: &[&str], input: &[u8]) -> Vec<u8> {
-            let mut command = Command::new("git");
+            let mut command = git();
             command.args(["upload-pack", "--stateless-rpc"]);
             command.args(options).arg(".");
             command.current_dir(self.directory.path());
@@ -147,7 +157,6 @@ mod tests {
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null());
-            command.env_remove("GIT_PROTOCOL");
             if self.current {
                 command.env("GIT_PROTOCOL", "version=2");
             }

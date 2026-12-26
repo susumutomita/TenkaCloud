@@ -6,6 +6,7 @@ mod shared;
 mod stage;
 mod support;
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use http::{HeaderMap, HeaderValue, Method};
@@ -111,8 +112,8 @@ fn open(
     };
     let deployment = serde_json::from_value(deployment)?;
     let plugins = Rc::new(Plugins);
-    let probe = Rc::new(Internet::default());
-    Service::new(machine, plugins, probe, deployment, catalog)
+    let probes = Box::new(|| Rc::new(Internet::default()) as _);
+    Service::new(machine, plugins, probes, deployment, catalog)
 }
 
 fn serving(test: impl AsyncFnOnce(Stage) -> Result<()>) {
@@ -662,6 +663,41 @@ fn an_application_shows_its_own_files_to_its_own_address() {
         let answer = from(&stage.admin, "", PORTAL, "", "GET", "/", Value::Null).await;
         assert_eq!(answer.status, 403);
         assert!(stage.clock.log.borrow().is_empty());
+        Ok(())
+    });
+}
+
+#[test]
+fn no_organization_waits_for_the_turns_of_another_ones_probe() {
+    serving(async |stage| {
+        let nothing = Simulator::new(Rc::clone(&stage.clock) as _);
+        let machine = Machine {
+            remote: Rc::clone(&stage.shared) as _,
+            platform: Rc::clone(&stage.clock) as _,
+            transport: nothing,
+        };
+        let deployment = json!({
+            "role": "admin", "origin": ADMIN, "participantOrigin": PORTAL,
+            "masterKey": "k".repeat(32),
+        });
+        let made = Rc::new(Cell::new(0));
+        let count = Rc::clone(&made);
+        let probes = Box::new(move || {
+            count.set(count.get() + 1);
+            Rc::new(Internet::default()) as _
+        });
+        let deployment = serde_json::from_value(deployment)?;
+        let service = Service::new(
+            machine,
+            Rc::new(Plugins),
+            probes,
+            deployment,
+            Catalog::default(),
+        )?;
+        for (name, probes) in [("acme", 1), ("other", 2), ("acme", 2)] {
+            service.organization(name).await?;
+            assert_eq!(made.get(), probes, "{name}");
+        }
         Ok(())
     });
 }

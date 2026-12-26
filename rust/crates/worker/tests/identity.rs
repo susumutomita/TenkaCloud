@@ -115,8 +115,8 @@ fn service(
         ..Catalog::default()
     };
     let deployment = serde_json::from_value(deployment)?;
-    let probe = Rc::new(Internet::default());
-    Service::new(machine, Rc::new(Plugins), probe, deployment, catalog)
+    let probes = Box::new(|| Rc::new(Internet::default()) as _);
+    Service::new(machine, Rc::new(Plugins), probes, deployment, catalog)
 }
 
 fn world(settings: Value, test: impl AsyncFnOnce(World) -> Result<()>) {

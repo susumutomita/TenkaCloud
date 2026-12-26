@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
 
+use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 use tenkacloud_catalog::PLATFORM_VERSION;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
@@ -58,6 +59,28 @@ fn home() -> Result<PathBuf> {
         }
     }
     fail!("No home directory is known. Set TENKACLOUD_HOME to an absolute directory.")
+}
+
+/// Every connection of a browser takes several descriptors, and a shell often allows 256 of them,
+/// although the system allows this process more.
+fn allow_many_connections() {
+    let limit = getrlimit(Resource::Nofile);
+    if let Some(more) = more_descriptors(limit)
+        && let Err(error) = setrlimit(Resource::Nofile, more)
+    {
+        warn(format_args!("The limit of open files stays low: {error}"));
+    }
+}
+
+fn more_descriptors(limit: Rlimit) -> Option<Rlimit> {
+    /// macOS refuses a higher one.
+    const ENOUGH: u64 = 10_240;
+    let wanted = limit.maximum.map_or(ENOUGH, |most| most.min(ENOUGH));
+    let low = limit.current.is_some_and(|current| current < wanted);
+    low.then_some(Rlimit {
+        current: Some(wanted),
+        ..limit
+    })
 }
 
 pub fn host_locally(work: impl Future<Output = Result<()>>) -> Result<()> {
@@ -128,6 +151,7 @@ fn run(arguments: &[String]) -> Result<()> {
                 say(HELP);
                 return Ok(());
             }
+            allow_many_connections();
             let assets = Assets::embedded();
             return host_locally(application::start(&options, &Installation { home, assets }));
         }
@@ -178,4 +202,25 @@ fn run(arguments: &[String]) -> Result<()> {
         _ => fail!("Unknown command {command:?}. Run tenkacloud help."),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_host_takes_more_descriptors_than_its_shell_only_where_it_may() {
+        for (current, maximum, raised) in [
+            (256, None, Some(10_240)),
+            (1_024, Some(524_288), Some(10_240)),
+            (256, Some(4_096), Some(4_096)),
+            (4_096, Some(4_096), None),
+            (20_000, Some(20_000), None),
+        ] {
+            let current = Some(current);
+            let more = more_descriptors(Rlimit { current, maximum });
+            let raised = raised.map(|raised| (Some(raised), maximum));
+            assert_eq!(more.map(|more| (more.current, more.maximum)), raised);
+        }
+    }
 }
