@@ -3,15 +3,21 @@
 [Issue #3650](https://github.com/susumutomita/TenkaCloud/issues/3650) の P0 が求める台帳です。
 機能ごとに、現行の入口、Rust の実装、確認したテスト、未対応時の表示、残っている判断をまとめます。
 
-**この台帳の全体は、まだ承認されていません。** 表の「区分」は実装者の提案です。
-承認者の欄は、担当者が内容を確かめてから記入してください。
+**2026-12-27 に、リポジトリの所有者がこの台帳の全体を承認しました。** 日付は日本時間です。
 問題作成者用のコマンド(`pack test`、`pack verify-tutorial`、`pack deploy`、`pack destroy`)の行は、
-2026-12-25 にリポジトリの所有者が承認しました。
-旧方式を削除する変更は、承認されるまで取り込みません。[取り込む条件](#旧-aws-開催の削除を取り込む条件)を参照してください。
+先に 2026-12-25 に承認しています。
+
+承認は、次の確認が済んでいないことを分かったうえでの判断です。済んだという記録ではありません。
+
+- 実際の Cloudflare Workers と Turso での応答時間と請求額。[残っている確認](#残っている確認)を参照してください。
+- 運用担当者による切替と復元のリハーサル。
+- 表の「残っていること」の欄に書いた項目。
+
+承認したあとで結果が変わる変更をするときは、その行の承認者を「未」に戻します。
 
 - 維持: 利用者から見た結果が変わらない。
 - 同等の代替: 手段は変わるが、同じ目的を果たせる。
-- 対象外・要承認: 移していない。または結果が変わる。承認が必要。
+- 対象外・要承認: 移していない。または結果が変わる。承認者の欄に、承認した人と日付を書く。
 
 ## 実行環境と書き込みの所有者
 
@@ -43,41 +49,41 @@
 
 | 現行の契約 | 確認 | 区分 | 承認者 |
 | --- | --- | --- | --- |
-| 運営画面と参加者画面、別々のログイン境界 | `each_listener_refuses_the_other_role`、`a_session_serves_its_own_page_only` | 維持 | 未 |
-| チームキーの再発行で旧セッションを止める | `teams_and_events_cannot_reach_each_other`、`handoffs_are_one_use_private_and_revoked_by_key_rotation` | 維持 | 未 |
-| 開催者キーとセッションの失効 | `sessions_can_be_revoked_expire_and_guessing_is_limited`、`another_terminal_rotates_the_key_and_stops_the_host` | 維持 | 未 |
-| ロールによる閲覧・操作の制限 | `people_get_exactly_what_they_were_invited_to` | 同等の代替(Cognito のロールから、組織の所属と OIDC へ) | 未 |
+| 運営画面と参加者画面、別々のログイン境界 | `each_listener_refuses_the_other_role`、`a_session_serves_its_own_page_only` | 維持 | 所有者(2026-12-27) |
+| チームキーの再発行で旧セッションを止める | `teams_and_events_cannot_reach_each_other`、`handoffs_are_one_use_private_and_revoked_by_key_rotation` | 維持 | 所有者(2026-12-27) |
+| 開催者キーとセッションの失効 | `sessions_can_be_revoked_expire_and_guessing_is_limited`、`another_terminal_rotates_the_key_and_stops_the_host` | 維持 | 所有者(2026-12-27) |
+| ロールによる閲覧・操作の制限 | `people_get_exactly_what_they_were_invited_to` | 同等の代替(Cognito のロールから、組織の所属と OIDC へ) | 所有者(2026-12-27) |
 
 ### 開催とスケジュール
 
 | ID | 現行の契約 | 確認 | 区分 | 承認者 |
 | --- | --- | --- | --- | --- |
-| EV-01 | 大会の作成、詳細、開催中の表示 | `a_competition_runs_from_creation_to_teardown`、`an_event_that_cannot_be_played_is_refused_at_its_creation` | 維持 | 未 |
-| EV-02 | `PATCH /events/:eventId/schedule` | `a_schedule_is_checked_as_a_whole_and_follows_the_host_clock`、`an_order_in_which_nobody_could_play_is_refused` | 維持。ローカルの予約展開と予約撤収は、変更前と同じく 422 | 未 |
-| EV-03 | 手動と予約の一括展開 | `an_event_is_deployed_started_ended_and_removed_at_its_times` | 同等の代替(EventBridge から Cron Triggers へ) | 未 |
-| EV-04 | 受付の永続化と失敗の記録 | `a_deployment_goes_on_where_another_process_stopped`、`one_environment_can_fail_be_retried_stopped_and_restarted` | 維持 | 未 |
-| EV-05 | 外部の展開エンジンと進捗 | `a_failed_creation_is_reported_and_its_stack_is_still_removed`、`deployment_logs_come_only_from_the_teams_own_stack` | 同等の代替(CodeBuild 経路はない) | 未 |
-| EV-06 | 終状態と画面の意味 | `a_locked_or_ended_event_takes_no_more_answers_and_keeps_its_history` | 維持 | 未 |
-| OPS-01 | 予約の再編集と古いタイマー | `an_event_is_deployed_started_ended_and_removed_at_its_times` | 維持。予約は DB の現在値だけを読むので、古い通知は存在しない | 未 |
-| OPS-02 | 受付直後、外部の受理直後、結果の受信前の停止 | `a_deployment_goes_on_where_another_process_stopped`、`a_removal_goes_on_where_another_process_stopped`、`a_stack_that_finished_while_the_host_was_down_is_retried` | 維持 | 未 |
-| OPS-03 | 展開の上限に達した状態での参加 | `every_minute_is_scored_once_while_processes_take_turns`、負荷試験 | 維持 | 未 |
-| OPS-04 | 一部失敗の再実行と撤収の結果不明 | `a_stack_without_its_flag_fails_and_a_retry_replaces_it`、`recovery_refuses_a_stack_that_changed_owner_or_disappeared` | 維持 | 未 |
-| OPS-05 | 凍結、ロック、終了の区別 | `a_freeze_hides_late_scores_and_the_end_publishes_them`、`a_locked_or_ended_event_takes_no_more_answers_and_keeps_its_history` | 維持 | 未 |
-| OPS-06 | 繰り返し演習の取消と復旧の確認 | `a_disruption_runs_and_reverts_with_the_command_role_only` | 維持 | 未 |
+| EV-01 | 大会の作成、詳細、開催中の表示 | `a_competition_runs_from_creation_to_teardown`、`an_event_that_cannot_be_played_is_refused_at_its_creation` | 維持 | 所有者(2026-12-27) |
+| EV-02 | `PATCH /events/:eventId/schedule` | `a_schedule_is_checked_as_a_whole_and_follows_the_host_clock`、`an_order_in_which_nobody_could_play_is_refused` | 維持。ローカルの予約展開と予約撤収は、変更前と同じく 422 | 所有者(2026-12-27) |
+| EV-03 | 手動と予約の一括展開 | `an_event_is_deployed_started_ended_and_removed_at_its_times` | 同等の代替(EventBridge から Cron Triggers へ) | 所有者(2026-12-27) |
+| EV-04 | 受付の永続化と失敗の記録 | `a_deployment_goes_on_where_another_process_stopped`、`one_environment_can_fail_be_retried_stopped_and_restarted` | 維持 | 所有者(2026-12-27) |
+| EV-05 | 外部の展開エンジンと進捗 | `a_failed_creation_is_reported_and_its_stack_is_still_removed`、`deployment_logs_come_only_from_the_teams_own_stack` | 同等の代替(CodeBuild 経路はない) | 所有者(2026-12-27) |
+| EV-06 | 終状態と画面の意味 | `a_locked_or_ended_event_takes_no_more_answers_and_keeps_its_history` | 維持 | 所有者(2026-12-27) |
+| OPS-01 | 予約の再編集と古いタイマー | `an_event_is_deployed_started_ended_and_removed_at_its_times` | 維持。予約は DB の現在値だけを読むので、古い通知は存在しない | 所有者(2026-12-27) |
+| OPS-02 | 受付直後、外部の受理直後、結果の受信前の停止 | `a_deployment_goes_on_where_another_process_stopped`、`a_removal_goes_on_where_another_process_stopped`、`a_stack_that_finished_while_the_host_was_down_is_retried` | 維持 | 所有者(2026-12-27) |
+| OPS-03 | 展開の上限に達した状態での参加 | `every_minute_is_scored_once_while_processes_take_turns`、負荷試験 | 維持 | 所有者(2026-12-27) |
+| OPS-04 | 一部失敗の再実行と撤収の結果不明 | `a_stack_without_its_flag_fails_and_a_retry_replaces_it`、`recovery_refuses_a_stack_that_changed_owner_or_disappeared` | 維持 | 所有者(2026-12-27) |
+| OPS-05 | 凍結、ロック、終了の区別 | `a_freeze_hides_late_scores_and_the_end_publishes_them`、`a_locked_or_ended_event_takes_no_more_answers_and_keeps_its_history` | 維持 | 所有者(2026-12-27) |
+| OPS-06 | 繰り返し演習の取消と復旧の確認 | `a_disruption_runs_and_reverts_with_the_command_role_only` | 維持 | 所有者(2026-12-27) |
 
 ### 問題パック
 
 | ID | 現行の契約 | 確認 | 区分 | 承認者 |
 | --- | --- | --- | --- | --- |
-| CAT-01 | 複数の取得元から同じ固定版を選ぶ | `several_sources_form_one_catalog_and_equal_input_gives_an_equal_selection`、`projections_are_byte_identical` | 維持 | 未 |
-| CAT-02 | 重複、破損、中断は採用しない | `nothing_invalid_replaces_an_accepted_selection`、`a_changed_snapshot_or_selection_is_refused` | 維持 | 未 |
-| CAT-03 | 開催中にカタログが変わっても旧版で続ける | `a_branch_is_resolved_again_and_older_editions_stay_available`、`a_restarted_host_keeps_scores_sessions_and_runtimes` | 維持 | 未 |
-| CAT-04 | 正答や運営項目を公開しない | `a_catalog_keeps_no_answer_and_accepts_only_fixed_judgements`、`an_organization_cannot_be_reached_through_another_one` | 維持。共有サービスのカタログは全組織で 1 つ | 未 |
-| CAT-05 | 実行できない問題は理由を示す | `a_battle_is_offered_only_with_machines`、`a_problem_without_a_pinned_catalog_gets_no_internet` | 維持 | 未 |
+| CAT-01 | 複数の取得元から同じ固定版を選ぶ | `several_sources_form_one_catalog_and_equal_input_gives_an_equal_selection`、`projections_are_byte_identical` | 維持 | 所有者(2026-12-27) |
+| CAT-02 | 重複、破損、中断は採用しない | `nothing_invalid_replaces_an_accepted_selection`、`a_changed_snapshot_or_selection_is_refused` | 維持 | 所有者(2026-12-27) |
+| CAT-03 | 開催中にカタログが変わっても旧版で続ける | `a_branch_is_resolved_again_and_older_editions_stay_available`、`a_restarted_host_keeps_scores_sessions_and_runtimes` | 維持 | 所有者(2026-12-27) |
+| CAT-04 | 正答や運営項目を公開しない | `a_catalog_keeps_no_answer_and_accepts_only_fixed_judgements`、`an_organization_cannot_be_reached_through_another_one` | 維持。共有サービスのカタログは全組織で 1 つ | 所有者(2026-12-27) |
+| CAT-05 | 実行できない問題は理由を示す | `a_battle_is_offered_only_with_machines`、`a_problem_without_a_pinned_catalog_gets_no_internet` | 維持 | 所有者(2026-12-27) |
 | なし | 作問用の採点の試験 `tenkacloud-pack-test` | `a_flag_needs_its_output`、`an_address_answers_as_the_test_says`、`a_composite_problem_is_asked_at_its_own_targets`、`a_test_passes_only_if_everything_is_as_expected`、`nothing_to_judge_is_no_success`、`an_author_tests_the_scoring_of_a_problem_of_their_own` | 同等の代替。コマンドは `tenkacloud pack test`。違いは「開発用のコマンド」 | 所有者(2026-12-25) |
 | なし | チュートリアルの最後の確認 | `the_tutorial_ends_with_a_problem_of_ones_own` | 維持。コマンドは `tenkacloud pack verify-tutorial` | 所有者(2026-12-25) |
 | なし | 問題のテンプレートの試し配置と削除 | `an_author_deploys_updates_and_removes_a_problem`、`a_failed_creation_is_explained_and_made_again`、`a_stack_that_no_trial_made_stays_as_it_is`、`a_deletion_waits_for_nothing_that_is_under_way`、`a_problem_is_given_what_an_event_gives_it` | 同等の代替。違いは「開発用のコマンド」。実 AWS では未確認 | 所有者(2026-12-25) |
-| なし | 作問用の `pack init` と `pack validate` | `an_author_creates_a_pack_and_finds_what_they_broke`、`a_manifest_is_told_everything_that_is_wrong_with_it`、`a_problem_is_told_everything_that_is_wrong_with_it` | 維持。旧実装と 22 個の正しいパックと壊れたパックで比べ、同じ場所を指摘した | 未 |
+| なし | 作問用の `pack init` と `pack validate` | `an_author_creates_a_pack_and_finds_what_they_broke`、`a_manifest_is_told_everything_that_is_wrong_with_it`、`a_problem_is_told_everything_that_is_wrong_with_it` | 維持。旧実装と 22 個の正しいパックと壊れたパックで比べ、同じ場所を指摘した | 所有者(2026-12-27) |
 
 共有サービスは Docker 演習に対応しません。ローカルのホストは、実際のクラウドが必要な問題に対応しません。
 どちらも、選べない問題の名前と理由を、主催者の問題一覧に表示します
@@ -87,109 +93,109 @@
 
 | 対象 | 確認 | 区分 | 承認者 |
 | --- | --- | --- | --- |
-| AWS のコンソールと CLI 認証情報 | `a_participants_session_is_narrow_and_ends_with_the_event`、`only_the_viewer_role_of_the_teams_own_stack_is_assumed` | 維持。セッションポリシーで権限をさらに絞る | 未 |
-| 同じアカウントを使うチーム同士の分離 | `teams_sharing_an_account_see_only_their_own_server`、`a_terminal_has_the_rights_of_its_own_team_only` | 維持 | 未 |
-| Simulator | `a_binding_that_does_not_match_fails_before_any_request`、`a_command_goes_to_and_is_found_in_its_own_simulator_only` | 維持。実 AWS へは切り替えない | 未 |
-| 実行ファイルに含まれる Simulator(ローカルのホストが使うもの。単独では `tenkacloud simulator`) | `a_participant_reads_the_answer_of_their_own_team_only`、`a_role_trusts_its_external_id_and_ends_with_its_stack`、`only_a_whole_and_recent_signature_counts`、`a_browser_gets_one_parameter_of_one_session`、`an_account_outlives_its_server_and_has_one_at_a_time`、`only_this_machine_by_its_own_address_is_answered`、`a_function_has_the_rights_of_its_own_role`、`a_participant_replaces_the_code`、`a_page_answers_whoever_knows_the_token`、`there_is_nothing_of_this_machine`、`functions_run_beside_each_other_and_end_with_the_simulator`、`an_sdk_finds_an_account_of_its_own_until_the_simulator_ends` | 同等の代替。Go の Simulator を取得して起動する処理はなくした。IAM ロール、STS、CloudFormation、Parameter Store、Run Command、Lambda(Python 3.12)、API Gateway のルート、VPC の EC2 だけがあり、`hello-world`、`lambda-settings-viewer`、`kintone-aruaru`、`hello-world-battle` を解ける。関数のコードは WebAssembly の中で解釈し、この機械のファイル、ネットワーク、プロセスには届かない。違いは「コマンドと起動」 | 未 |
-| チームごとの仮想マシン(`hello-world-battle`) | `a_registered_server_scores_every_minute_through_its_own_guest`、`a_probe_answers_only_for_its_own_server`、`a_disruption_runs_and_reverts_with_the_command_role_only`、`a_stack_is_complete_when_its_machine_runs_and_takes_it_along`、`a_request_comes_in_only_where_the_network_is_open`、`a_participant_gets_a_terminal_of_their_own_machine_only`、`a_machine_serves_takes_commands_and_survives_the_host` | 同等の代替。QEMU の仮想マシンをホスト自身が動かす。仮想マシンのネットワークはホストのプロセスの中で終わり、この機械、ほかのチーム、インターネットには届かない。端末は、Simulator の Console ではなく参加者画面で開く。ディスクは `tenkacloud simulator prepare` で一度だけ作る。違いは「コマンドと起動」 | 未 |
-| AWS の問題が API Gateway で公開する Web ページ | `a_team_opens_its_own_stacks_page_and_nothing_else_of_the_simulator`、`an_environment_is_ready_only_once_its_page_answers`、`aws_itself_needs_no_relay` | 維持。ローカルの Simulator では、そのチームのページだけを演習用のポートで中継する。実 AWS では、参加者が元の URL を直接開く | 未 |
-| 競技者アカウントの登録と一括登録 | `a_list_of_accounts_says_what_became_of_every_entry`、`an_account_stays_as_long_as_an_event_uses_it` | 維持 | 未 |
-| Google Cloud、Azure、さくらのクラウドの問題 | `a_flag_in_azure_is_scored_and_never_shown`、`another_process_goes_on_with_what_was_begun`、`a_deployment_whose_answer_got_lost_is_not_made_twice`、`what_another_connection_leads_to_is_never_removed`、`another_key_of_sakura_cloud_is_believed_only_for_what_it_finds`、`what_appears_only_after_its_creation_failed_is_removed_too`、`what_nobody_can_read_is_removed_all_the_same`、`teams_bring_their_own_clouds_only_where_the_operator_says_so` | 同等の代替。共有サービスを `--other-clouds` 付きで配置したときだけ使う。各社の API を再現した試験だけで確かめ、実際のクラウドは未検証 | 未 |
-| 複数のクラウドにまたがる問題と `composite-probe` の採点 | `one_problem_runs_in_four_clouds_at_once`、`a_target_waits_for_those_it_depends_on`、`a_stack_among_other_targets_is_given_only_what_it_takes` | 維持。同上 | 未 |
-| Google Cloud での組織間の分離 | `google_cloud_has_to_trust_this_organization_and_no_other` | 新規。1 つの運用者の AWS ユーザーを全組織が使うため、組織ごとに別の identity を発行する。運用者のどの identity も信頼しているサービスアカウントには配置しない。別の組織の identity を名指しで足した場合は見分けられない | 未 |
+| AWS のコンソールと CLI 認証情報 | `a_participants_session_is_narrow_and_ends_with_the_event`、`only_the_viewer_role_of_the_teams_own_stack_is_assumed` | 維持。セッションポリシーで権限をさらに絞る | 所有者(2026-12-27) |
+| 同じアカウントを使うチーム同士の分離 | `teams_sharing_an_account_see_only_their_own_server`、`a_terminal_has_the_rights_of_its_own_team_only` | 維持 | 所有者(2026-12-27) |
+| Simulator | `a_binding_that_does_not_match_fails_before_any_request`、`a_command_goes_to_and_is_found_in_its_own_simulator_only` | 維持。実 AWS へは切り替えない | 所有者(2026-12-27) |
+| 実行ファイルに含まれる Simulator(ローカルのホストが使うもの。単独では `tenkacloud simulator`) | `a_participant_reads_the_answer_of_their_own_team_only`、`a_role_trusts_its_external_id_and_ends_with_its_stack`、`only_a_whole_and_recent_signature_counts`、`a_browser_gets_one_parameter_of_one_session`、`an_account_outlives_its_server_and_has_one_at_a_time`、`only_this_machine_by_its_own_address_is_answered`、`a_function_has_the_rights_of_its_own_role`、`a_participant_replaces_the_code`、`a_page_answers_whoever_knows_the_token`、`there_is_nothing_of_this_machine`、`functions_run_beside_each_other_and_end_with_the_simulator`、`an_sdk_finds_an_account_of_its_own_until_the_simulator_ends` | 同等の代替。Go の Simulator を取得して起動する処理はなくした。IAM ロール、STS、CloudFormation、Parameter Store、Run Command、Lambda(Python 3.12)、API Gateway のルート、VPC の EC2 だけがあり、`hello-world`、`lambda-settings-viewer`、`kintone-aruaru`、`hello-world-battle` を解ける。関数のコードは WebAssembly の中で解釈し、この機械のファイル、ネットワーク、プロセスには届かない。違いは「コマンドと起動」 | 所有者(2026-12-27) |
+| チームごとの仮想マシン(`hello-world-battle`) | `a_registered_server_scores_every_minute_through_its_own_guest`、`a_probe_answers_only_for_its_own_server`、`a_disruption_runs_and_reverts_with_the_command_role_only`、`a_stack_is_complete_when_its_machine_runs_and_takes_it_along`、`a_request_comes_in_only_where_the_network_is_open`、`a_participant_gets_a_terminal_of_their_own_machine_only`、`a_machine_serves_takes_commands_and_survives_the_host` | 同等の代替。QEMU の仮想マシンをホスト自身が動かす。仮想マシンのネットワークはホストのプロセスの中で終わり、この機械、ほかのチーム、インターネットには届かない。端末は、Simulator の Console ではなく参加者画面で開く。ディスクは `tenkacloud simulator prepare` で一度だけ作る。違いは「コマンドと起動」 | 所有者(2026-12-27) |
+| AWS の問題が API Gateway で公開する Web ページ | `a_team_opens_its_own_stacks_page_and_nothing_else_of_the_simulator`、`an_environment_is_ready_only_once_its_page_answers`、`aws_itself_needs_no_relay` | 維持。ローカルの Simulator では、そのチームのページだけを演習用のポートで中継する。実 AWS では、参加者が元の URL を直接開く | 所有者(2026-12-27) |
+| 競技者アカウントの登録と一括登録 | `a_list_of_accounts_says_what_became_of_every_entry`、`an_account_stays_as_long_as_an_event_uses_it` | 維持 | 所有者(2026-12-27) |
+| Google Cloud、Azure、さくらのクラウドの問題 | `a_flag_in_azure_is_scored_and_never_shown`、`another_process_goes_on_with_what_was_begun`、`a_deployment_whose_answer_got_lost_is_not_made_twice`、`what_another_connection_leads_to_is_never_removed`、`another_key_of_sakura_cloud_is_believed_only_for_what_it_finds`、`what_appears_only_after_its_creation_failed_is_removed_too`、`what_nobody_can_read_is_removed_all_the_same`、`teams_bring_their_own_clouds_only_where_the_operator_says_so` | 同等の代替。共有サービスを `--other-clouds` 付きで配置したときだけ使う。各社の API を再現した試験だけで確かめ、実際のクラウドは未検証 | 所有者(2026-12-27) |
+| 複数のクラウドにまたがる問題と `composite-probe` の採点 | `one_problem_runs_in_four_clouds_at_once`、`a_target_waits_for_those_it_depends_on`、`a_stack_among_other_targets_is_given_only_what_it_takes` | 維持。同上 | 所有者(2026-12-27) |
+| Google Cloud での組織間の分離 | `google_cloud_has_to_trust_this_organization_and_no_other` | 新規。1 つの運用者の AWS ユーザーを全組織が使うため、組織ごとに別の identity を発行する。運用者のどの identity も信頼しているサービスアカウントには配置しない。別の組織の identity を名指しで足した場合は見分けられない | 所有者(2026-12-27) |
 
 ### 問題デプロイ
 
 | 現行の契約 | 確認 | 区分 | 承認者 |
 | --- | --- | --- | --- |
-| Docker 演習の作成、一時停止、再開、撤収 | `an_environment_is_retained_guarded_started_verified_and_removed`、`a_failed_start_removes_what_it_created` | 維持 | 未 |
-| チーム間のネットワーク分離 | `one_teams_start_waits_for_no_other_and_never_shares_its_addresses`、`a_failed_family_never_admits_and_keeps_the_installed_drops` | 維持 | 未 |
-| チームのコンテナが書いたファイルの分離 | `what_a_container_writes_belongs_to_its_team`、`an_environment_of_an_earlier_host_keeps_the_mounts_it_was_created_with` | 要承認。旧実装は、問題パックのフォルダを全チームで共有した。違いは「コマンドと起動」 | 未 |
-| 外部通信の承認 | `only_a_declared_request_of_the_pinned_problem_is_approved`、`approved_destinations_get_exact_tuples_and_nothing_else` | 維持 | 未 |
-| CloudFormation 演習 | `each_team_gets_its_own_stack_which_is_removed_again`、`a_stack_of_someone_else_is_neither_scored_nor_deleted` | 維持 | 未 |
-| ExternalId の必須化 | `the_external_id_is_one_private_file_and_every_role_requires_it`、`each_organization_deploys_with_an_external_id_of_its_own` | 維持 | 未 |
-| 自分のマシンのアプリを使う問題 | `an_application_folder_becomes_a_judged_problem_with_every_stack` | 維持。ローカルだけ。アプリは、実行ファイルに含まれる Simulator を `--aws-sdk-dir` 付きで起動する。別の Simulator は `--simulator-binary` で渡せる | 未 |
+| Docker 演習の作成、一時停止、再開、撤収 | `an_environment_is_retained_guarded_started_verified_and_removed`、`a_failed_start_removes_what_it_created` | 維持 | 所有者(2026-12-27) |
+| チーム間のネットワーク分離 | `one_teams_start_waits_for_no_other_and_never_shares_its_addresses`、`a_failed_family_never_admits_and_keeps_the_installed_drops` | 維持 | 所有者(2026-12-27) |
+| チームのコンテナが書いたファイルの分離 | `what_a_container_writes_belongs_to_its_team`、`an_environment_of_an_earlier_host_keeps_the_mounts_it_was_created_with` | 要承認。旧実装は、問題パックのフォルダを全チームで共有した。違いは「コマンドと起動」 | 所有者(2026-12-27) |
+| 外部通信の承認 | `only_a_declared_request_of_the_pinned_problem_is_approved`、`approved_destinations_get_exact_tuples_and_nothing_else` | 維持 | 所有者(2026-12-27) |
+| CloudFormation 演習 | `each_team_gets_its_own_stack_which_is_removed_again`、`a_stack_of_someone_else_is_neither_scored_nor_deleted` | 維持 | 所有者(2026-12-27) |
+| ExternalId の必須化 | `the_external_id_is_one_private_file_and_every_role_requires_it`、`each_organization_deploys_with_an_external_id_of_its_own` | 維持 | 所有者(2026-12-27) |
+| 自分のマシンのアプリを使う問題 | `an_application_folder_becomes_a_judged_problem_with_every_stack` | 維持。ローカルだけ。アプリは、実行ファイルに含まれる Simulator を `--aws-sdk-dir` 付きで起動する。別の Simulator は `--simulator-binary` で渡せる | 所有者(2026-12-27) |
 
 ### 採点と競技
 
 | 現行の契約 | 確認 | 区分 | 承認者 |
 | --- | --- | --- | --- |
-| 同時提出と再送で二重に加点しない | `concurrent_submissions_award_a_flag_once_and_only_to_its_own_team`、`one_answer_scores_once_however_many_processes_take_it` | 維持 | 未 |
-| 減点、ヒント、複数フラグ | `penalties_hints_and_awards_add_up_and_a_solved_problem_is_settled`、`a_step_is_worth_what_it_declares_and_opens_only_its_own_explanation` | 維持 | 未 |
-| `attack-detection` による採点 | `a_stack_that_counts_attacks_earns_points_for_each_of_them` | 要承認。毎分、スタックの出力を読み直して増えた数に配点する。出力が SSM パラメーターの名前なら、その値を数とする。旧実装は展開時の値を使い続け、得点が入らなかった | 未 |
-| 定期採点 | `a_registered_server_scores_every_minute_through_its_own_guest`、`every_minute_is_scored_once_while_processes_take_turns` | 維持 | 未 |
-| Battle | `a_battle_keeps_every_move_and_every_tick_that_anybody_saw`、`a_changed_bundle_is_refused`、`looking_on_is_written_from_time_to_time_and_what_counts_at_once`、`a_match_of_another_version_goes_on_only_if_its_battle_can_read_it` | 維持。新しい大会では Rust 側のバンドラーを使う | 未 |
-| Battle の時計と終了 | `a_battle_knows_how_long_it_lasts_without_the_pauses`、`a_battle_ends_when_the_host_says_and_stays_as_it_ended` | 維持 | 未 |
-| `coordination/reset` による Battle のやり直し | `a_battle_starts_over_and_keeps_the_match_that_ended`、`a_battle_can_start_over_before_play_and_while_scoring_is_locked`、`a_battle_that_starts_over_is_the_same_new_match_for_every_process` | 維持。管理画面にも操作を加えた | 未 |
-| 部門ごとの順位と復旧の判定 | `every_division_has_a_ranking_of_its_own`、`an_outage_a_short_recovery_and_a_gap_are_no_recovery` | 維持 | 未 |
-| 途中で状態が変わった提出 | `an_environment_that_went_away_during_a_check_awards_nothing` | 維持 | 未 |
-| 提出式と自己申告の問題 | `an_answer_counts_once_and_a_report_is_marked_as_the_teams_own` | 維持 | 未 |
+| 同時提出と再送で二重に加点しない | `concurrent_submissions_award_a_flag_once_and_only_to_its_own_team`、`one_answer_scores_once_however_many_processes_take_it` | 維持 | 所有者(2026-12-27) |
+| 減点、ヒント、複数フラグ | `penalties_hints_and_awards_add_up_and_a_solved_problem_is_settled`、`a_step_is_worth_what_it_declares_and_opens_only_its_own_explanation` | 維持 | 所有者(2026-12-27) |
+| `attack-detection` による採点 | `a_stack_that_counts_attacks_earns_points_for_each_of_them` | 要承認。毎分、スタックの出力を読み直して増えた数に配点する。出力が SSM パラメーターの名前なら、その値を数とする。旧実装は展開時の値を使い続け、得点が入らなかった | 所有者(2026-12-27) |
+| 定期採点 | `a_registered_server_scores_every_minute_through_its_own_guest`、`every_minute_is_scored_once_while_processes_take_turns` | 維持 | 所有者(2026-12-27) |
+| Battle | `a_battle_keeps_every_move_and_every_tick_that_anybody_saw`、`a_changed_bundle_is_refused`、`looking_on_is_written_from_time_to_time_and_what_counts_at_once`、`a_match_of_another_version_goes_on_only_if_its_battle_can_read_it` | 維持。新しい大会では Rust 側のバンドラーを使う | 所有者(2026-12-27) |
+| Battle の時計と終了 | `a_battle_knows_how_long_it_lasts_without_the_pauses`、`a_battle_ends_when_the_host_says_and_stays_as_it_ended` | 維持 | 所有者(2026-12-27) |
+| `coordination/reset` による Battle のやり直し | `a_battle_starts_over_and_keeps_the_match_that_ended`、`a_battle_can_start_over_before_play_and_while_scoring_is_locked`、`a_battle_that_starts_over_is_the_same_new_match_for_every_process` | 維持。管理画面にも操作を加えた | 所有者(2026-12-27) |
+| 部門ごとの順位と復旧の判定 | `every_division_has_a_ranking_of_its_own`、`an_outage_a_short_recovery_and_a_gap_are_no_recovery` | 維持 | 所有者(2026-12-27) |
+| 途中で状態が変わった提出 | `an_environment_that_went_away_during_a_check_awards_nothing` | 維持 | 所有者(2026-12-27) |
+| 提出式と自己申告の問題 | `an_answer_counts_once_and_a_report_is_marked_as_the_teams_own` | 維持 | 所有者(2026-12-27) |
 
 ### 学習と進行
 
 | 現行の契約 | 確認 | 区分 | 承認者 |
 | --- | --- | --- | --- |
-| 前提問題のゲート、チーム別の例外、ボーナス | `a_locked_problem_opens_for_the_team_that_completed_its_gate_only`、`a_team_can_be_let_through_and_a_gate_can_pay_nothing` | 維持 | 未 |
-| 判定中に未解放になった問題 | `a_problem_that_was_locked_during_a_check_awards_and_reveals_nothing` | 維持 | 未 |
-| MCP | `an_agent_plays_for_its_own_team_and_leaves_no_secret_in_the_audit` | 維持 | 未 |
-| AI エージェントの部門とキー | `people_of_the_ai_division_watch_and_only_its_agent_operates_during_play` | 維持 | 未 |
+| 前提問題のゲート、チーム別の例外、ボーナス | `a_locked_problem_opens_for_the_team_that_completed_its_gate_only`、`a_team_can_be_let_through_and_a_gate_can_pay_nothing` | 維持 | 所有者(2026-12-27) |
+| 判定中に未解放になった問題 | `a_problem_that_was_locked_during_a_check_awards_and_reveals_nothing` | 維持 | 所有者(2026-12-27) |
+| MCP | `an_agent_plays_for_its_own_team_and_leaves_no_secret_in_the_audit` | 維持 | 所有者(2026-12-27) |
+| AI エージェントの部門とキー | `people_of_the_ai_division_watch_and_only_its_agent_operates_during_play` | 維持 | 所有者(2026-12-27) |
 
 ### レッドチームと障害演習
 
 | 現行の契約 | 確認 | 区分 | 承認者 |
 | --- | --- | --- | --- |
-| 宣言済みの演習だけを対象に実行する | `a_disruption_may_only_run_commands_on_its_own_server`、`a_disruption_runs_and_reverts_with_the_command_role_only` | 維持 | 未 |
-| 得点の `effect`(障害による減点) | `a_disruption_can_take_points_off_every_minute_for_a_while` | 維持 | 未 |
-| `cfn-stack-update` | `a_stack_update_changes_what_it_names_and_takes_it_back`、`a_stack_update_that_got_lost_or_rolled_back_is_found_and_taken_back`、`a_stack_update_that_is_refused_or_changes_nothing_is_no_disruption` | 同等の代替。実 AWS だけで使う。変える先はチーム自身のスタックに限る。名前を挙げないパラメーターは今の値を保つ。旧実装はデフォルト値に戻していた | 未 |
-| `lambda-invoke` | `a_function_runs_once_and_is_asked_to_undo_what_it_did`、`a_function_that_failed_or_was_not_seen_ending_is_undone_at_once`、`a_function_that_may_run_long_or_refuses_is_not_a_disruption` | 同等の代替。実 AWS だけで使う。結果を確かめるため同期で呼び出し、タイムアウトが 10 秒以下の関数に限る。旧実装は送るだけだった | 未 |
+| 宣言済みの演習だけを対象に実行する | `a_disruption_may_only_run_commands_on_its_own_server`、`a_disruption_runs_and_reverts_with_the_command_role_only` | 維持 | 所有者(2026-12-27) |
+| 得点の `effect`(障害による減点) | `a_disruption_can_take_points_off_every_minute_for_a_while` | 維持 | 所有者(2026-12-27) |
+| `cfn-stack-update` | `a_stack_update_changes_what_it_names_and_takes_it_back`、`a_stack_update_that_got_lost_or_rolled_back_is_found_and_taken_back`、`a_stack_update_that_is_refused_or_changes_nothing_is_no_disruption` | 同等の代替。実 AWS だけで使う。変える先はチーム自身のスタックに限る。名前を挙げないパラメーターは今の値を保つ。旧実装はデフォルト値に戻していた | 所有者(2026-12-27) |
+| `lambda-invoke` | `a_function_runs_once_and_is_asked_to_undo_what_it_did`、`a_function_that_failed_or_was_not_seen_ending_is_undone_at_once`、`a_function_that_may_run_long_or_refuses_is_not_a_disruption` | 同等の代替。実 AWS だけで使う。結果を確かめるため同期で呼び出し、タイムアウトが 10 秒以下の関数に限る。旧実装は送るだけだった | 所有者(2026-12-27) |
 
 ### 運用と連携
 
 | 現行の契約 | 確認 | 区分 | 承認者 |
 | --- | --- | --- | --- |
-| 1 つのプロセスによる所有と再起動 | `state_is_private_and_has_one_writer`、`a_restart_keeps_teams_credentials_scores_receipts_and_runtimes` | 維持 | 未 |
-| 履歴の消去 | `a_confirmed_clear_removes_history_and_environments_and_keeps_organizer_access` | 維持 | 未 |
-| CTFd との連携 | `ctfd_scores_its_own_events_through_a_trusted_connection_only` | 維持。ローカルだけ | 未 |
-| Cloudflare 以外での共有サービス(`cloud serve`、`cloud key`、`cloud template`) | `a_platform_without_arguments_sets_variables`、`every_template_sets_variables_that_the_service_reads`、`a_role_takes_the_place_of_the_operators_user`、`nothing_leaves_this_machine_without_encryption`、`make tenkacloud-service-acceptance` | 新規。[アクセス設計](cloud-access.md)。旧 AWS 開催の代わりに AWS でも動かせる。実際のクラウドは未検証 | 未 |
-| 組織単位のバックアップ、復元、移動、削除 | `a_restored_organization_is_what_was_exported_for_whoever_knew_the_deleted_one`、`an_organization_moves_to_another_database_and_is_never_served_in_both` | 新規 | 未 |
-| 操作の履歴 | `nothing_secret_or_personal_is_stored` | 同等の代替。最新の 10,000 件を残す | 未 |
-| 主催者用の Terraform コマンド(実験段階) | `only_an_approved_plan_is_applied_and_only_once`、`what_changed_after_the_review_is_not_run`、`a_failure_keeps_the_state_and_an_apply_is_never_repeated` | 維持。保存した状態は旧実装と相互に読める | 未 |
+| 1 つのプロセスによる所有と再起動 | `state_is_private_and_has_one_writer`、`a_restart_keeps_teams_credentials_scores_receipts_and_runtimes` | 維持 | 所有者(2026-12-27) |
+| 履歴の消去 | `a_confirmed_clear_removes_history_and_environments_and_keeps_organizer_access` | 維持 | 所有者(2026-12-27) |
+| CTFd との連携 | `ctfd_scores_its_own_events_through_a_trusted_connection_only` | 維持。ローカルだけ | 所有者(2026-12-27) |
+| Cloudflare 以外での共有サービス(`cloud serve`、`cloud key`、`cloud template`) | `a_platform_without_arguments_sets_variables`、`every_template_sets_variables_that_the_service_reads`、`a_role_takes_the_place_of_the_operators_user`、`nothing_leaves_this_machine_without_encryption`、`make tenkacloud-service-acceptance` | 新規。[アクセス設計](cloud-access.md)。旧 AWS 開催の代わりに AWS でも動かせる。実際のクラウドは未検証 | 所有者(2026-12-27) |
+| 組織単位のバックアップ、復元、移動、削除 | `a_restored_organization_is_what_was_exported_for_whoever_knew_the_deleted_one`、`an_organization_moves_to_another_database_and_is_never_served_in_both` | 新規 | 所有者(2026-12-27) |
+| 操作の履歴 | `nothing_secret_or_personal_is_stored` | 同等の代替。最新の 10,000 件を残す | 所有者(2026-12-27) |
+| 主催者用の Terraform コマンド(実験段階) | `only_an_approved_plan_is_applied_and_only_once`、`what_changed_after_the_review_is_not_run`、`a_failure_keeps_the_state_and_an_apply_is_never_repeated` | 維持。保存した状態は旧実装と相互に読める | 所有者(2026-12-27) |
 
 ### 企業向けの認証(分冊 3)
 
 | ID | 確認 | 残っていること | 承認者 |
 | --- | --- | --- | --- |
-| SEC-01 | `behind_access_nothing_is_served_without_it`、`keys_open_nothing_where_people_sign_in` | 実際の Cloudflare Access での 100 人の同時参加 | 未 |
-| SEC-02 | `two_companies_never_meet`、`another_host_sees_every_committed_row_and_no_other_organization` | なし | 未 |
-| SEC-03 | `one_person_is_shown_out_and_the_others_go_on`、`whoever_is_shown_out_gets_no_more_access_to_the_cloud` | 発行済みの AWS セッションは、期限まで使える | 未 |
-| SEC-04 | `a_service_for_companies_is_closed_until_a_provider_is_registered`、`the_published_examples_are_checked_as_their_authors_meant` | 実際の IdP での確認 | 未 |
-| SEC-05 | `an_outage_of_one_provider_stops_new_sign_ins_there_only`、`a_guesser_closes_the_door_for_newcomers_at_their_address_only` | なし | 未 |
-| SEC-06 | `nothing_secret_or_personal_is_stored` | なし | 未 |
+| SEC-01 | `behind_access_nothing_is_served_without_it`、`keys_open_nothing_where_people_sign_in` | 実際の Cloudflare Access での 100 人の同時参加 | 所有者(2026-12-27) |
+| SEC-02 | `two_companies_never_meet`、`another_host_sees_every_committed_row_and_no_other_organization` | なし | 所有者(2026-12-27) |
+| SEC-03 | `one_person_is_shown_out_and_the_others_go_on`、`whoever_is_shown_out_gets_no_more_access_to_the_cloud` | 発行済みの AWS セッションは、期限まで使える | 所有者(2026-12-27) |
+| SEC-04 | `a_service_for_companies_is_closed_until_a_provider_is_registered`、`the_published_examples_are_checked_as_their_authors_meant` | 実際の IdP での確認 | 所有者(2026-12-27) |
+| SEC-05 | `an_outage_of_one_provider_stops_new_sign_ins_there_only`、`a_guesser_closes_the_door_for_newcomers_at_their_address_only` | なし | 所有者(2026-12-27) |
+| SEC-06 | `nothing_secret_or_personal_is_stored` | なし | 所有者(2026-12-27) |
 
 ### 常設の暗号バトルと SaaS の開催(分冊 4)
 
 | 受け入れ | 状態 | 確認 | 承認者 |
 | --- | --- | --- | --- |
-| （1） 開催日時なしで遊べる常設枠 | 実装済み。`cloud deploy --practice-seats` で開く。Cryptography Battle を 1 人で遊ぶ。遊べる時間は、枠の準備が終わった時から数える | `anybody_plays_alone_for_a_while_and_leaves_nothing_behind`、`deleted_rows_are_forgotten_once_they_are_many` | 未 |
-| （2） 主催者だけが大会を作る | 実装済み | `people_get_exactly_what_they_were_invited_to` | 未 |
-| （3） 開始前は提出とアクセスができない | 実装済み | `a_competition_runs_from_creation_to_teardown` | 未 |
-| （4） 100 名の同時入場で漏れない | 実装済み | `two_companies_never_meet`、負荷試験 | 未 |
-| （5） 一部が未準備なら始めない | 実装済み | `an_event_that_is_not_ready_at_its_start_waits_for_its_organizer` | 未 |
-| （6） 延期や再配信で二重に動かない | 実装済み | `an_event_is_deployed_started_ended_and_removed_at_its_times` | 未 |
-| （7） 終了、採点の確定、削除を区別する | 実装済み | `a_removal_that_was_refused_at_its_time_says_why_and_is_tried_again` | 未 |
-| （8） 未承認の実クラウドを起動しない | 実装済み(サービスの運営者が有効にしたクラウドだけを使う)。組織ごとの予算はない | `a_real_aws_stack_of_an_older_revision_is_never_touched` | 未 |
+| （1） 開催日時なしで遊べる常設枠 | 実装済み。`cloud deploy --practice-seats` で開く。Cryptography Battle を 1 人で遊ぶ。遊べる時間は、枠の準備が終わった時から数える | `anybody_plays_alone_for_a_while_and_leaves_nothing_behind`、`deleted_rows_are_forgotten_once_they_are_many` | 所有者(2026-12-27) |
+| （2） 主催者だけが大会を作る | 実装済み | `people_get_exactly_what_they_were_invited_to` | 所有者(2026-12-27) |
+| （3） 開始前は提出とアクセスができない | 実装済み | `a_competition_runs_from_creation_to_teardown` | 所有者(2026-12-27) |
+| （4） 100 名の同時入場で漏れない | 実装済み | `two_companies_never_meet`、負荷試験 | 所有者(2026-12-27) |
+| （5） 一部が未準備なら始めない | 実装済み | `an_event_that_is_not_ready_at_its_start_waits_for_its_organizer` | 所有者(2026-12-27) |
+| （6） 延期や再配信で二重に動かない | 実装済み | `an_event_is_deployed_started_ended_and_removed_at_its_times` | 所有者(2026-12-27) |
+| （7） 終了、採点の確定、削除を区別する | 実装済み | `a_removal_that_was_refused_at_its_time_says_why_and_is_tried_again` | 所有者(2026-12-27) |
+| （8） 未承認の実クラウドを起動しない | 実装済み(サービスの運営者が有効にしたクラウドだけを使う)。組織ごとの予算はない | `a_real_aws_stack_of_an_older_revision_is_never_touched` | 所有者(2026-12-27) |
 
 ### 非機能の受け入れ
 
 | ID | 自動化した確認 | 残っていること | 承認者 |
 | --- | --- | --- | --- |
-| N-01 100 人の負荷 | 負荷試験(20 チーム、100 セッション、および 50 人 × 2 組織)を 30 分 × 3 回。ローカルのホストでも、100 セッションを 30 分 × 3 回。結果は「負荷と費用の記録」 | 実際の Workers と Turso での測定 | 未 |
-| N-02 正しさと可用性 | `one_answer_scores_once_however_many_processes_take_it`、`a_lost_answer_is_neither_repeated_nor_forgotten`、`every_minute_is_scored_once_while_processes_take_turns`、`concurrent_requests_of_several_hosts_lose_no_update` | なし | 未 |
-| N-03 応答時間 | 負荷試験の p95。3 回とも目標を満たした(「負荷と費用の記録」) | 実際のネットワークでの測定 | 未 |
-| N-04 過負荷 | `guessing_is_slowed_down_for_whoever_does_it`、`waiting_for_a_turn_is_not_the_endpoints_time` | 組織ごとの展開数の上限は、大会の環境数の上限だけ | 未 |
-| N-05 費用 | 負荷試験での CPU 時間、DB の行数、転送量と、公開された単価からの見積り(「負荷と費用の記録」) | 実際の請求額と、旧 AWS 開催での実測 | 未 |
-| N-06 運用 | `a_restart_keeps_teams_credentials_scores_receipts_and_runtimes`、`an_outage_of_one_provider_stops_new_sign_ins_there_only`、組織の書き出しと復元 | 運用担当者によるリハーサル | 未 |
-| N-07 安全な展開 | `cloud deploy` は配備中の版を使う大会の Battle を残す。「切替と切戻し」の試験 | プレビュー環境での確認と、担当者の承認 | 未 |
+| N-01 100 人の負荷 | 負荷試験(20 チーム、100 セッション、および 50 人 × 2 組織)を 30 分 × 3 回。ローカルのホストでも、100 セッションを 30 分 × 3 回。結果は「負荷と費用の記録」 | 実際の Workers と Turso での測定 | 所有者(2026-12-27) |
+| N-02 正しさと可用性 | `one_answer_scores_once_however_many_processes_take_it`、`a_lost_answer_is_neither_repeated_nor_forgotten`、`every_minute_is_scored_once_while_processes_take_turns`、`concurrent_requests_of_several_hosts_lose_no_update` | なし | 所有者(2026-12-27) |
+| N-03 応答時間 | 負荷試験の p95。3 回とも目標を満たした(「負荷と費用の記録」) | 実際のネットワークでの測定 | 所有者(2026-12-27) |
+| N-04 過負荷 | `guessing_is_slowed_down_for_whoever_does_it`、`waiting_for_a_turn_is_not_the_endpoints_time` | 組織ごとの展開数の上限は、大会の環境数の上限だけ | 所有者(2026-12-27) |
+| N-05 費用 | 負荷試験での CPU 時間、DB の行数、転送量と、公開された単価からの見積り(「負荷と費用の記録」) | 実際の請求額と、旧 AWS 開催での実測 | 所有者(2026-12-27) |
+| N-06 運用 | `a_restart_keeps_teams_credentials_scores_receipts_and_runtimes`、`an_outage_of_one_provider_stops_new_sign_ins_there_only`、組織の書き出しと復元 | 運用担当者によるリハーサル | 所有者(2026-12-27) |
+| N-07 安全な展開 | `cloud deploy` は配備中の版を使う大会の Battle を残す。「切替と切戻し」の試験 | プレビュー環境での確認と、担当者の承認 | 所有者(2026-12-27) |
 
 ## 負荷と費用の記録
 
@@ -517,10 +523,10 @@ WebAssembly にして実行ファイルに含めます。URL、呼び出す API�
 | `ExternalId` と運営アカウントの指定 | 環境変数 `PROBLEM_EXTERNAL_ID`、`TENKACLOUD_ACCOUNT_ID` | `--external-id`。運営アカウントは、いつも認証情報のアカウント |
 | 別アカウントのロール(`COMPETITOR_ROLE_ARN`)、非公開問題の zip(`CHALLENGE_PAYLOAD_URL`) | 旧 AWS 開催の CodeBuild が使う | なし |
 
-`bun run pack` と `turso-live` の 2 つと、CodeBuild のための `scripts/deploy-battles.sh`、`delete-battles.sh` は、旧 AWS 開催と一緒に削除します。
+`bun run pack` と `turso-live` の 2 つと、CodeBuild のための `scripts/deploy-battles.sh`、`delete-battles.sh` は、旧 AWS 開催と一緒に削除しました。
 
 カタログの取得、画面のビルド、実行ファイルの梱包も Rust に移しました(`rust/crates/build/`)。
-`packages/`、`scripts/host-build/`、`scripts/problem-pack/` は削除します。
+`packages/`、`scripts/host-build/`、`scripts/problem-pack/` は削除しました。
 次は、実行ファイルと Workers に入らないので TypeScript のまま残します。
 
 - Cloudscape のスタイルとアイコンの取り出し、依存関係の監査、リポジトリの検査
@@ -561,19 +567,20 @@ Simulator の環境とアプリの問題を使った交互の試験は、して�
 例外が 1 つあります。得点だけを減らす障害は、変更前の版にない機能です。
 大会で使った後は、変更前の版がそのデータを読めません。手順 2 のコピーに戻してください。
 
-### 旧 AWS 開催の削除を取り込む条件
+### 旧 AWS 開催の削除
 
-1. この台帳を担当者が承認する。
-2. 実際の Cloudflare、Turso、AWS で、旧方式と同じ大会を開き、得点と権限を比べる。
+2026-12-26 に、リポジトリの所有者の指示で取り込みました([PR #3702](https://github.com/susumutomita/TenkaCloud/pull/3702))。
+次の 2 つは、取り込む前に済ませる予定でしたが、済んだという記録がありません。
+
+1. 実際の Cloudflare、Turso、AWS で、旧方式と同じ大会を開き、得点と権限を比べる。
    配置したサービスに対して、[受け入れ試験を `--service` 付きで実行](../../rust/README.md#on-a-deployed-service)する。
    Google Cloud、Azure、さくらのクラウドを使っている場合は、それぞれでも比べる。
-3. 旧方式で配備したすべての環境を、配置したときの版の `make destroy` で撤収する。
+2. 旧方式で配備した環境が残っていれば、配置したときの版の `make destroy` で撤収する。
    手順は[配置ガイド](../../DEPLOYMENT_GUIDE.md#previous-aws-hosting)にある。
 
-削除するのは、`infrastructure/` の Lambda と CDK、`make deploy` などのコマンド、問題パックの保存先です。
-主催者画面からは、Cognito と SAML でのサインイン、利用者、設定、容量、展開一覧のページも消えます。
-競技者アカウントの初期設定に使う `infrastructure/templates/competitor-bootstrap.yaml` は残します。
+削除したのは、`infrastructure/` の Lambda と CDK、`make deploy` などのコマンド、問題パックの保存先です。
+主催者画面からは、Cognito と SAML でのサインイン、利用者、設定、容量、展開一覧のページも消えました。
+競技者アカウントの初期設定に使う `infrastructure/templates/competitor-bootstrap.yaml` は残しています。
 公開済みの画面がこの場所の URL を案内しているため、移動もしません。
 
-取り込んだあとで旧方式が必要になったら、削除の変更を revert します。
-配置済みの環境は、この削除の影響を受けません。
+旧方式が必要になったら、削除の変更を revert します。配置済みの環境は、この削除の影響を受けません。
