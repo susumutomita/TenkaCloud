@@ -1,18 +1,15 @@
 # @TenkaCloud/application-admin-console
 
-Application Plane admin console used by the Tenant Admin (the competition operator). Handles deploying Battle / Challenge problems to competitor AWS accounts, managing Events, and supporting operators during a competition. The same SPA runs in both Lite mode (the `make deploy` default) and SaaS mode (`make deploy-saas`).
+Console of the organizers of a competition. They create events, prepare the problems' environments, connect competitors' cloud accounts and support teams while the event runs. The same application runs on the local host and on the shared service: the `tenkacloud` executable embeds it, and `tenkacloud cloud deploy` uploads it with its Workers.
 
 ## Features
 
-- **Event management** — create / list / detail (deploy progress, team ranking)
+- **Event management** — create / list / detail (deploy progress, team ranking, schedule, progression gate)
 - **Problem catalog** — browse / detail / assign to an Event
-- **Deploy progress** — Step Functions + CodeBuild execution visualization
-- **Competitor accounts** — register competitor AWS accounts and re-issue ExternalId
-- **Teams / SSO credentials** — issue per-team login keys for each Event
-- **Settings** — per-tenant runtime feature-flag toggles (`src/pages/Settings.tsx`, #2231/#2305)
-- **Audit log** — this tenant's own operation history (deploy / event / user actions), scoped to the tenant only
-- **Identity providers** — SAML IdP CRUD for this tenant's Cognito UserPool (silo tier only)
-- **Tenant users** — invite / list / change role / remove users within this tenant
+- **Competitor accounts** — register and verify competitor AWS accounts
+- **Teams** — issue and rotate the login key of each team
+- **Audit log** — the history of this organization's operations
+- **Members** — invite people of the organization and change their roles (shared service)
 
 i18n: Japanese and English.
 
@@ -24,7 +21,9 @@ make dev
 # → http://localhost:5174
 ```
 
-In dev mode, `runtime-config.json` is not fetched — values are read from `import.meta.env.VITE_*`. In production, the source of truth is `/runtime-config.json` served from CloudFront.
+This starts the demo: sample data in the browser, with no server and no sign-in. `make build` builds the same demo, and it is published at `/admin-demo/` of the site.
+
+The real console is a separate build (`vite.host.config.ts`). It reads `/runtime-config.json` from the host that serves it. Run `make local` from the monorepo root to try it.
 
 ## Commands
 

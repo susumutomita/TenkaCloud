@@ -1,10 +1,6 @@
 import {
-  LITE_CLEANUP_DRILL_PROBLEM_ID,
-  LITE_DRILL_PROBLEM_ID,
   LOCAL_DRILL_LAUNCH_COMMAND,
   LOCAL_DRILL_PROBLEM_ID,
-  matchesLiteCleanupDrillCheckpoint,
-  matchesLiteDrillCheckpoint,
   matchesLocalDrillLaunchCommand,
 } from "@tenkacloud/portal-contracts";
 import type { SubmitFlagOutcome } from "../api/portal-client";
@@ -95,7 +91,7 @@ export const WHAT_IS_DRILL_PROBLEM_ID = "what-is-tenkacloud";
 export const AI_AGENT_LOCAL_DRILL_PROBLEM_ID = "ai-agent-local-mac";
 
 /**
- * Issue #2781: オンボーディング最終問題。 解く側から作る側へ移る 6 問目で、
+ * Issue #2781: オンボーディング最終問題。 解く側から作る側へ移る問題で、
  * Problem Pack に `hello-world` を残したまま 2 問目の独自 Challenge を追加する。
  */
 export const CUSTOM_CHALLENGE_PROBLEM_ID = "add-custom-challenge";
@@ -106,9 +102,8 @@ export const CUSTOM_CHALLENGE_VERIFIED_FLAG_ID = "custom-challenge-verified";
 
 /**
  * デモ問題一覧の jobId。 fixture の出題と、 what-is チュートリアル完走パネルの
- * 「次のドリルへ」 ボタン (Lite / ローカル) が同じ問題ページを指すよう共有する。
+ * 「次のドリルへ」 ボタンが同じ問題ページを指すよう共有する。
  */
-export const LITE_DRILL_JOB_ID = "01HZX0KZZ3DR0PW9M4Q7XV2C5D";
 export const LOCAL_DRILL_JOB_ID = "01HZX0M1L0CALPLAYTENKA0002";
 
 /**
@@ -166,16 +161,11 @@ function matchesCustomChallengeCheckpoint(rawFlag: string): boolean {
  *
  * Issue #2781: 以前は問題 id を手書きで列挙していたため、 `QUIZ_ANSWERS` に厳密解答を
  * 持つ `ai-agent-local-mac` が漏れ、 採点は厳密なのに入力欄には緩い案内が出ていた。
- * 判定を `QUIZ_ANSWERS` から導出し、 専用 matcher しか持たないドリル (Lite デプロイ /
- * Lite 片付け) だけを明示的に足すことで、 この契約ずれが再発しないようにする。
+ * 判定を `QUIZ_ANSWERS` から導出し、 この契約ずれが再発しないようにする。
  */
 export function isStrictDrillProblem(problemId: string): boolean {
-  return (
-    // Object.hasOwn: `toString` 等の prototype key を厳密ドリルと誤判定させない。
-    Object.hasOwn(QUIZ_ANSWERS, problemId) ||
-    problemId === LITE_CLEANUP_DRILL_PROBLEM_ID ||
-    problemId === LITE_DRILL_PROBLEM_ID
-  );
+  // Object.hasOwn: `toString` 等の prototype key を厳密ドリルと誤判定させない。
+  return Object.hasOwn(QUIZ_ANSWERS, problemId);
 }
 
 function matchesQuizAnswer(problemId: string, flagId: string, rawFlag: string): boolean {
@@ -183,15 +173,6 @@ function matchesQuizAnswer(problemId: string, flagId: string, rawFlag: string): 
   if (!answers) return false;
   return answers.includes(rawFlag.trim().toLowerCase());
 }
-
-/**
- * 問題まるごとを専用 checkpoint で判定するドリル (どの sub-flag も同じ matcher が見る)。
- * Map なので `toString` 等の prototype key が matcher として引かれることはない。
- */
-const PROBLEM_MATCHERS = new Map<string, (flagId: string, rawFlag: string) => boolean>([
-  [LITE_DRILL_PROBLEM_ID, matchesLiteDrillCheckpoint],
-  [LITE_CLEANUP_DRILL_PROBLEM_ID, matchesLiteCleanupDrillCheckpoint],
-]);
 
 /**
  * 特定の sub-flag だけ専用判定で、 残りの sub-flag は `QUIZ_ANSWERS` へ落ちるドリル。
@@ -210,11 +191,9 @@ const FLAG_MATCHERS = new Map<string, (rawFlag: string) => boolean>([
 
 /**
  * ドリルとしての判定結果。 `undefined` は「厳密ドリルではない」= 汎用判定へ falls back。
- * 判定順は 問題専用 → sub-flag 専用 → クイズ解答表 の順で、 従来の if 連鎖と同じ。
+ * 判定順は sub-flag 専用 → クイズ解答表。
  */
 function matchesDrill(problemId: string, flagId: string, rawFlag: string): boolean | undefined {
-  const byProblem = PROBLEM_MATCHERS.get(problemId);
-  if (byProblem) return byProblem(flagId, rawFlag);
   const byFlag = FLAG_MATCHERS.get(`${problemId}/${flagId}`);
   if (byFlag) return byFlag(rawFlag);
   if (Object.hasOwn(QUIZ_ANSWERS, problemId)) {
@@ -225,7 +204,7 @@ function matchesDrill(problemId: string, flagId: string, rawFlag: string): boole
 
 /**
  * Issue #2696 / #2707: multi-flag 用の dev-mock 判定。 オンボーディングドリル
- * (理解クイズ / ローカル初得点 / Lite デプロイ) は sub-flag ごとの期待解との一致を
+ * (理解クイズ / ローカル初得点 / 独自問題) は sub-flag ごとの期待解との一致を
  * 要求する (= 手順を踏む・問題文を読むと得られる値の確認がドリルの本体なので、
  * canonical flag / Easter egg では通らない)。 それ以外の multi-flag 問題は従来どおり
  * `evaluateMockFlag` の緩い判定に fallback する。

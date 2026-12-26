@@ -265,7 +265,7 @@ export function handleSideNavFollow(
  * の取得結果を共有 (Home の累計スコアパネル / Scoreboard と同 source)。Rank は
  * 自チーム (`isMyTeam`) の rank / total entries で表示。Phase 1 以前の旧 deployment
  * (eventId 無し) は leaderboard 不能なので "—" で fallback。
- * 30s polling は DynamoDB cost guardrail のため default off。TopNavigation から opt-in する。
+ * 30s polling はデータベースの読み取りを増やすため default off。TopNavigation から opt-in する。
  */
 
 /**

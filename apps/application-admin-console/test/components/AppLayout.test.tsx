@@ -70,7 +70,7 @@ afterEach(() => {
 describe("ShellLayout", () => {
   it("should render the console identifier as the header title, not behind the brand (#2662)", () => {
     const { container } = renderShell();
-    expect(topNav(container).findTitle()?.getElement()).toHaveTextContent("app.title");
+    expect(topNav(container).findTitle()?.getElement()).toHaveTextContent("local_host.app_title");
     expect(topNav(container).findTitle()?.getElement().textContent).not.toContain("TenkaCloud");
   });
 
@@ -118,22 +118,6 @@ describe("ShellLayout", () => {
     );
     problemsLink.click();
     expect(mockNav).toHaveBeenCalledWith("/problems");
-    mockNav.mockClear();
-    const usersLink = must(
-      must(createWrapper(container).findSideNavigation(), "side nav").findLinkByHref("/users"),
-      "users link",
-    );
-    usersLink.click();
-    expect(mockNav).toHaveBeenCalledWith("/users");
-  });
-
-  it("should show the Identity providers nav link only when samlSsoEnabled is true", () => {
-    const idpLink = (c: HTMLElement) =>
-      createWrapper(c).findSideNavigation()?.findLinkByHref("/identity-providers");
-    const off = render(<ShellLayout>child-content</ShellLayout>);
-    expect(idpLink(off.container)).toBeFalsy();
-    const on = render(<ShellLayout samlSsoEnabled>child-content</ShellLayout>);
-    expect(idpLink(on.container)).toBeTruthy();
   });
 
   it("should show the user menu and sign out when an email claim is present", () => {

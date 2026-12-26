@@ -3,10 +3,10 @@ import { z } from "zod";
 /**
  * Participant Portal の runtime config。
  *
- * production では CloudFront 同ドメインの `/runtime-config.json` に書かれる。
+ * host が同じ origin の `/runtime-config.json` で返す。
  * dev では fallback で固定値を使う (実 API 呼び出しはできない、UI 確認用)。
  *
- * `apiBaseUrl` は portal backend (Lambda Function URL) への base URL。
+ * `apiBaseUrl` は portal backend への base URL。
  * `eventTitle` は TopBar / Home に表示される現在のイベント名。
  * `mode` は backend 連携モード。`"dev-mock"` はフロント単体動作 (mock auth が有効)。
  *   `"backend"` は本物の backend API を呼ぶ。runtime-config の値が優先、なければ
@@ -71,7 +71,7 @@ export interface AppConfig {
   readonly localTeamLoginKey?: string;
   /**
    * Issue #1420: team credential を使って参加者間 coordination dispatcher を呼び出す
-   * 専用 Lambda の Function URL。coordination が無効な場合や旧 deploy で未配線の場合は undefined。
+   * URL。host が渡さない場合は undefined。
    * portal slot は coordination-client 経由で呼び出す。
    */
   readonly coordinationApiUrl?: string;

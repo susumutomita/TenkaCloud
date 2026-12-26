@@ -19,8 +19,8 @@ import { FriendlyErrorAlert } from "../../components/FriendlyErrorAlert";
 import type { AppConfig } from "../../config";
 import { useT } from "../../i18n";
 import { deriveBulkInputState } from "../../lib/bulk-competitor-accounts";
+import { COMPETITOR_ROLE_NAME } from "../../lib/competitor-bootstrap";
 import { type FriendlyError, toFriendlyError } from "../../lib/friendly-error";
-import { defaultCompetitorRoleName } from "../../lib/resource-naming";
 
 interface BulkImportModalProps {
   config: AppConfig;
@@ -52,23 +52,19 @@ const OUTCOME_INDICATOR: Record<
 function useBulkForm({ config, onDismiss, onCompleted }: Omit<BulkImportModalProps, "visible">) {
   const apiClient = useApiClient(config);
   const canMutate = canManageConnections(config, apiClient);
-  const suggestedRoleName =
-    config.competitorRoleName ?? defaultCompetitorRoleName({ tenantId: config.tenantId });
   const [text, setText] = useState("");
   const [region, setRegion] = useState(config.hostAwsRegion ?? "ap-northeast-1");
-  const [competitorRoleName, setCompetitorRoleName] = useState(suggestedRoleName);
+  const [competitorRoleName, setCompetitorRoleName] = useState(COMPETITOR_ROLE_NAME);
   const [inFlight, setInFlight] = useState(false);
   const [error, setError] = useState<FriendlyError | null>(null);
   const [response, setResponse] = useState<BulkCreateCompetitorAccountsResponse | null>(null);
 
-  const input = deriveBulkInputState(text, config.competitorRoleName ?? competitorRoleName);
-  const configuredRoleMismatch =
-    input.canSubmit && !!config.competitorRoleName && input.roleName !== config.competitorRoleName;
+  const input = deriveBulkInputState(text, competitorRoleName);
 
   const reset = () => {
     setText("");
     setRegion(config.hostAwsRegion ?? "ap-northeast-1");
-    setCompetitorRoleName(suggestedRoleName);
+    setCompetitorRoleName(COMPETITOR_ROLE_NAME);
     setError(null);
     setResponse(null);
   };
@@ -82,14 +78,13 @@ function useBulkForm({ config, onDismiss, onCompleted }: Omit<BulkImportModalPro
     onDismiss();
   };
 
-  const submitDisabled =
-    !apiClient || !canMutate || inFlight || !input.canSubmit || configuredRoleMismatch;
+  const submitDisabled = !apiClient || !canMutate || inFlight || !input.canSubmit;
 
   const handleSubmit = async () => {
     // submit button は disabled={submitDisabled} なので、 client 未取得や未 parse の
     // 状態では呼ばれない (= 防御的不到達)。
     /* v8 ignore next */
-    if (!apiClient || !input.canSubmit || configuredRoleMismatch || !canMutate) return;
+    if (!apiClient || !input.canSubmit || !canMutate) return;
     setInFlight(true);
     setError(null);
     try {
@@ -125,7 +120,6 @@ function useBulkForm({ config, onDismiss, onCompleted }: Omit<BulkImportModalPro
     error,
     response,
     input,
-    configuredRoleMismatch,
     handleDismiss,
     handleSubmit,
     submitDisabled,
@@ -145,7 +139,6 @@ export function BulkImportModal({ config, visible, onDismiss, onCompleted }: Bul
     error,
     response,
     input,
-    configuredRoleMismatch,
     handleDismiss,
     handleSubmit,
     submitDisabled,
@@ -217,23 +210,12 @@ export function BulkImportModal({ config, visible, onDismiss, onCompleted }: Bul
             </FormField>
             <FormField
               label={t("competitor_accounts.add_modal_role_label")}
-              description={t(
-                config.competitorRoleName
-                  ? "competitor_accounts.configured_role_description"
-                  : "competitor_accounts.bulk_modal_role_description",
-              )}
-              errorText={
-                configuredRoleMismatch
-                  ? t("competitor_accounts.configured_role_mismatch", {
-                      role: config.competitorRoleName ?? "",
-                    })
-                  : undefined
-              }
+              description={t("competitor_accounts.bulk_modal_role_description")}
             >
               <Input
-                value={config.competitorRoleName ?? competitorRoleName}
+                value={competitorRoleName}
                 onChange={(e) => setCompetitorRoleName(e.detail.value)}
-                disabled={inFlight || !!config.competitorRoleName}
+                disabled={inFlight}
               />
             </FormField>
           </SpaceBetween>

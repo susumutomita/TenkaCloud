@@ -5,7 +5,7 @@ import ExpandableSection from "@cloudscape-design/components/expandable-section"
 import Header from "@cloudscape-design/components/header";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import Spinner from "@cloudscape-design/components/spinner";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type {
   BulkCreateCompetitorAccountsResponse,
   CompetitorAccountSummary,
@@ -13,14 +13,9 @@ import type {
 } from "../api/competitor-accounts-client";
 import { competitorAccountKey } from "../api/competitor-accounts-client";
 import { FriendlyErrorAlert } from "../components/FriendlyErrorAlert";
-import { LiteDrillCheckpointAlert } from "../components/LiteDrillCheckpointAlert";
-import { type AppConfig, isLocalHost } from "../config";
+import type { AppConfig } from "../config";
 import { useT } from "../i18n";
-import {
-  COMPETITOR_ACCOUNT_ONBOARDING_URL,
-  isBootstrapUrlMissing,
-} from "../lib/competitor-bootstrap";
-import { liteDrillCheckpointCode, markLiteDrillCheckpointShown } from "../lib/lite-drill";
+import { COMPETITOR_ACCOUNT_ONBOARDING_URL } from "../lib/competitor-bootstrap";
 import { BulkImportModal } from "./competitor-accounts/BulkImportModal";
 import { CloudConnectionModal } from "./competitor-accounts/CloudConnectionModal";
 import { CompetitorAccountDeleteModal } from "./competitor-accounts/CompetitorAccountDeleteModal";
@@ -39,22 +34,12 @@ export function CompetitorAccountsPage({ config }: { config: AppConfig }) {
     verifyInFlight,
     deleteInFlight,
     canMutateTenant,
-    lastVerified,
-    clearLastVerified,
     verifyAllProgress,
     reload,
     verify,
     verifyAll,
     remove,
   } = useCompetitorAccounts(config);
-  // Issue #2696: Lite mode (tenantId="local") でだけ、 検証成功直後にオンボーディング
-  // ドリルのチェックポイントコードを表示する。 一度表示したら二度と出さない (2026-07-21)。
-  // `verify()` は setLastVerified → await reload() と 2 段の state 更新に分かれるため、
-  // 毎 render で liteDrillCheckpointCode() を呼び直すと reload 後の再 render で
-  // 「既に表示済み」 判定が効いて即座に Alert が消えてしまう (表示できたのは reload の
-  // ネットワーク往復の間だけ)。 表示可否の判定は lastVerified が立った瞬間に 1 回だけ
-  // effect 内で行い、 結果を local state に固定することでこの race を避ける。
-  const [revealedDrillCode, setRevealedDrillCode] = useState<string | undefined>(undefined);
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [bulkModalVisible, setBulkModalVisible] = useState(false);
   // 一括登録が 1 件でも作ったときに操作者へ渡す 3 値。 結果表を読み終えて modal を
@@ -63,15 +48,6 @@ export function CompetitorAccountsPage({ config }: { config: AppConfig }) {
     useState<CreateCompetitorAccountResponse | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CompetitorAccountSummary | null>(null);
   const [showSecret, setShowSecret] = useState<CreateCompetitorAccountResponse | null>(null);
-
-  useEffect(() => {
-    if (!lastVerified) return;
-    const code = liteDrillCheckpointCode(config, "competitorVerified");
-    if (code) {
-      setRevealedDrillCode(code);
-      markLiteDrillCheckpointShown("competitorVerified");
-    }
-  }, [lastVerified, config]);
 
   const handleConfirmDelete = async () => {
     if (!canMutateTenant || !deleteTarget) return;
@@ -98,11 +74,7 @@ export function CompetitorAccountsPage({ config }: { config: AppConfig }) {
     <SpaceBetween size="l">
       <Header
         variant="h1"
-        description={t(
-          isLocalHost(config)
-            ? "competitor_accounts.host_description"
-            : "competitor_accounts.description",
-        )}
+        description={t("competitor_accounts.host_description")}
         actions={
           <SpaceBetween direction="horizontal" size="xs">
             <Button
@@ -120,16 +92,6 @@ export function CompetitorAccountsPage({ config }: { config: AppConfig }) {
 
       {error && <FriendlyErrorAlert error={error} />}
 
-      {revealedDrillCode && (
-        <LiteDrillCheckpointAlert
-          code={revealedDrillCode}
-          onDismiss={() => {
-            setRevealedDrillCode(undefined);
-            clearLastVerified();
-          }}
-        />
-      )}
-
       <ExpandableSection defaultExpanded headerText={t("cloud_connections.aws_accounts")}>
         <SpaceBetween size="m">
           <Button
@@ -138,14 +100,6 @@ export function CompetitorAccountsPage({ config }: { config: AppConfig }) {
           >
             {t("competitor_accounts.bulk_button")}
           </Button>
-          {!simulator &&
-            !isLocalHost(config) &&
-            isBootstrapUrlMissing(config.competitorBootstrapTemplateUrl) && (
-              <Alert type="warning" header={t("competitor_accounts.bootstrap_url_missing_header")}>
-                {t("competitor_accounts.bootstrap_url_missing_body")}
-              </Alert>
-            )}
-
           {authorityNotice ??
             (simulator ? (
               <SimulatorConnectionNotice simulator={simulator} />
@@ -197,7 +151,7 @@ export function CompetitorAccountsPage({ config }: { config: AppConfig }) {
         onDismiss={() => {
           setBulkModalVisible(false);
           // 結果表を閉じたあとで、 競技者に渡す 3 値を既存の共有 modal で出す。
-          // ExternalId / TenkaCloudAccountId / RoleName は tenant 単位の値なので、
+          // ExternalId / TenkaCloudAccountId / RoleName は組織で 1 組の値なので、
           // 何件登録しても配る内容は 1 組で足りる。
           if (pendingBulkSecret) {
             setShowSecret(pendingBulkSecret);
@@ -223,18 +177,12 @@ export function CompetitorAccountsPage({ config }: { config: AppConfig }) {
         }}
       />
 
-      <SecretRevealModal
-        secret={showSecret}
-        onDismiss={() => setShowSecret(null)}
-        templateUrl={config.competitorBootstrapTemplateUrl}
-        localHost={isLocalHost(config)}
-      />
+      <SecretRevealModal secret={showSecret} onDismiss={() => setShowSecret(null)} />
 
       <CompetitorAccountDeleteModal
         target={deleteTarget}
         inFlight={deleteInFlight}
         canMutateTenant={canMutateTenant}
-        localHost={isLocalHost(config)}
         onDismiss={() => setDeleteTarget(null)}
         onConfirm={() => void handleConfirmDelete()}
       />

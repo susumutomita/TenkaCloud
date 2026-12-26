@@ -3,8 +3,8 @@
  * 「型のみ参照」 callers はこのファイルだけを import すれば足りるようにする。
  *
  * Issue #2203: backend `ParticipantTeamView` 等と 1:1 対応していた手写しミラー型は
- * `@tenkacloud/portal-contracts` に移設し、 backend (participant-handler) と本 SPA が
- * 同一定義を import する (= field 追加の無音ドリフト #2198 を typecheck で検出)。
+ * `@tenkacloud/portal-contracts` に移設し、 host (Rust) は同じ JSON を返す
+ * (#2198 は、片側だけの field 追加で起きた)。
  * まだ移設していない view 型 (score-events / sso / battle-attacks / notifications /
  * reveal-hint / endpoints 系) はこのファイルに残る — 後続 Issue で移設する。
  */

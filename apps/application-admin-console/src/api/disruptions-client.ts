@@ -9,8 +9,7 @@ import type { ApiClient } from "./client";
  *   GET  /events/:eventId/disruptions/audit  — fire history (cursor-paginated)
  *
  * The mechanism is generic: a problem declares each disruption in metadata.json, and the catalog
- * surfaces it. Firing publishes a `*DisruptionFired` event consumed by the cross-account executor
- * Lambda. This client is the operator's read/fire surface.
+ * surfaces it. The host runs a fired disruption. This client is the operator's read/fire surface.
  */
 
 export type DisruptionScope = "all" | "team" | "random-n";

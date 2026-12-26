@@ -149,7 +149,7 @@ validate-problems: ## Verify selected immutable catalog snapshots | 選択した
 	bun run catalog validate
 
 # ===== Problem Packs (author-side CLI) | 問題パック（作成者向けCLI） =====
-.PHONY: pack-init pack-validate pack-test pack-example pack-verify-tutorial pack-install pack-list
+.PHONY: pack-init pack-validate pack-test pack-example pack-verify-tutorial
 LOCAL_EXECUTABLE := rust/target/local/tenkacloud
 
 pack-init: $(LOCAL_EXECUTABLE) ## Create a problem pack to begin with | 問題packの雛形を作成
@@ -162,12 +162,6 @@ pack-example: $(LOCAL_EXECUTABLE) ## Create a problem scored by a flag to begin 
 	@$(LOCAL_EXECUTABLE) pack example $(ARGS)
 pack-verify-tutorial: $(LOCAL_EXECUTABLE) ## Check the pack of the last tutorial lesson | チュートリアル最後の問題packを確認
 	@$(LOCAL_EXECUTABLE) pack verify-tutorial $(ARGS)
-# The store of installed packs is apart from what the host offers. Only the previous AWS hosting reads it.
-PACK := bun run scripts/problem-pack/main.ts
-pack-install: ## Install a problem pack into the local store | 問題packをlocal storeへinstall
-	$(PACK) install $(ARGS)
-pack-list: ## List installed problem packs | install済み問題packを一覧表示
-	$(PACK) list $(ARGS)
 
 # ===== Host candidate | host candidate =====
 # Within rust/, because that is where rustup finds the pinned toolchain.
@@ -194,7 +188,7 @@ tenkacloud-workers-acceptance: ## Hold it on the Workers that the executable wri
 	cd rust && TENKACLOUD_SQLD=$(WORKERS_RUNTIME)/sqld cargo test --locked --package tenkacloud-replica --test turso -- --include-ignored
 	$(MAKE) tenkacloud-acceptance ARGS="--workerd $(WORKERS_RUNTIME)/workerd --sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"
 
-.PHONY: local down local-reset local-clear deploy destroy destroy-all turso-clear turso-reset release-check release-candidate
+.PHONY: local down local-reset local-clear release-check release-candidate
 # The same host as in a released executable, with the interfaces and the problems of this checkout,
 # and with its state in .tenkacloud. LOCAL_ARGS=--no-build starts what was built last.
 LOCAL_HOST := TENKACLOUD_HOME="$(CURDIR)/.tenkacloud" $(LOCAL_EXECUTABLE)
@@ -214,35 +208,6 @@ local-reset: $(LOCAL_EXECUTABLE) ## Rotate the organizer key; preserve event and
 	@$(LOCAL_HOST) reset $(LOCAL_ARGS)
 local-clear: $(LOCAL_EXECUTABLE) ## Confirm and clear local event history and owned Docker data | 確認してローカル大会履歴と所有Dockerデータを消去
 	@$(LOCAL_HOST) clear $(LOCAL_ARGS)
-# Current checkout's Lambda/DynamoDB path. See infrastructure/README.md for supported
-# problems, reviewed IAM setup, retained resources and the separate historical pipeline.
-deploy: ## Deploy cloud hosting with reviewed AWS setup | 権限設定を確認してクラウド開催を配置
-	bun run --no-env-file scripts/cloud-hosting/main.ts up $(CLOUD_ARGS)
-destroy: ## Confirm and delete cloud platform stacks and default-owned data | 確認して開催基盤と既定の所有データを削除
-	bun run --no-env-file scripts/cloud-hosting/main.ts down $(CLOUD_ARGS)
-
-destroy-all: ## Purge exact stack-owned retained data, then delete platform stacks | stack所有の保持データを完全削除して基盤を撤収
-	bun run --no-env-file scripts/cloud-hosting/main.ts down --purge-retained-data $(CLOUD_ARGS)
-turso-clear: ## Clear Turso competition data; preserve settings and schema | Tursoの大会データを消去し設定とスキーマを保持
-	bun run --no-env-file scripts/cloud-hosting/main.ts turso-clear $(CLOUD_ARGS)
-turso-reset: ## Delete all Turso control data, including account and IdP settings; preserve schema | Tursoの大会・アカウント・IdP設定を含む管理データを消去(スキーマ維持)
-	bun run --no-env-file scripts/cloud-hosting/main.ts turso-reset $(CLOUD_ARGS)
-# Existing first-run and credential commands, backed by the current cloud configuration.
-.PHONY: env-init turso-live turso-live-guide turso-live-preflight turso-deploy-preflight turso-live-verify-cfn turso-token-rotate
-env-init: ## Create the cloud .env interactively without overwriting it | 既存設定を保ちcloud用.envを対話作成
-	bun run --no-env-file scripts/ops/env-init.ts
-turso-live: ## Set up Turso and SSM, then confirm cloud deployment | Turso・SSMを対話設定してcloud配置を確認
-	bun run --no-env-file scripts/tenkacloud.ts turso-live
-turso-live-guide: ## Show the Turso setup and rotation guide offline | Tursoの設定・更新手順をオフライン表示
-	bun run --no-env-file scripts/tenkacloud.ts turso-live guide
-turso-live-preflight: ## Validate selected AWS and Turso credentials read-only | 選択したAWS・Turso認証を読み取り検証
-	bun run --no-env-file scripts/tenkacloud.ts turso-live preflight
-turso-deploy-preflight: ## Check Turso before deployment (skip DynamoDB) | 配置前にTursoを検証 (DynamoDBは対象外)
-	bun run --no-env-file scripts/ops/turso-deploy-preflight.ts
-turso-live-verify-cfn: ## Verify selected stacks and zero DynamoDB tables | 選択したstackとDynamoDB 0件を検証
-	bun run --no-env-file scripts/tenkacloud.ts turso-live verify-cloudformation
-turso-token-rotate: ## Reissue the Turso token into SSM without printing it | Turso tokenを表示せず再発行してSSMへ保存
-	bun run --no-env-file scripts/tenkacloud.ts turso-live rotate-token $(ROTATE_ARGS)
 
 release-check: ## Validate the unpublished host candidate contract | 未公開 host candidate の契約を検証
 	bun run release:check

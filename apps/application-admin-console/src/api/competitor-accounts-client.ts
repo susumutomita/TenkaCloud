@@ -3,8 +3,8 @@ import type { ApiClient } from "./client-contract";
 /**
  * Issue #459: mandatory ExternalId を使う cross-account Competitor Accounts API client。
  *
- * 既存の `/admin/competitor-accounts*` wire contract を使う。
- * 現行クラウドは単独開催の registry を持ち、frontend から tenant selector は送らない。
+ * `/admin/competitor-accounts*` を使う。 アカウントの登録先はサーバーが決めるので、
+ * 画面から組織の指定は送らない。
  */
 
 export interface SimulatorAuthority {

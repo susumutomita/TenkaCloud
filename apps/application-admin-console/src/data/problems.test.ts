@@ -1,9 +1,7 @@
 /**
- * [Problem Packs / Issue #2086] Characterization tests for the application admin
- * console's local build-time catalog projection. Pins the current behavior of the
- * pure transforms that turn a `metadata.json` shape into the catalog's
- * `ProblemDetail` / runtime-gating / provider-label views, before pack support is
- * added. No production behavior is changed.
+ * [Issue #2086] Characterization tests for the application admin console's build-time
+ * catalog projection: the pure transforms that turn a `metadata.json` shape into the
+ * catalog's `ProblemDetail` / runtime-gating / provider-label views.
  *
  * Only the pure functions are exercised (no `import.meta.glob` content is
  * asserted), so the characterization is deterministic and independent of which
@@ -12,20 +10,16 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  buildCoreInputs,
-  buildPackInputs,
+  composeCatalog,
   enabledNonAwsProviders,
-  findPackManifest,
   isExecutableProblemRuntime,
   isLocalOnlyProblemRuntime,
   isProviderSelectable,
   metadataToDetail,
   NON_AWS_SELECTABLE_PROVIDERS,
-  type PackManifestShape,
   PROVIDER_LABEL,
   type ProblemDetail,
   type ProblemMetadata,
-  packProvenanceFields,
 } from "./problems";
 
 function metadata(over: Partial<ProblemMetadata> = {}): ProblemMetadata {
@@ -200,123 +194,35 @@ describe("PROVIDER_LABEL (#2086)", () => {
   });
 });
 
-describe("buildCoreInputs (#2093 core glob projection)", () => {
-  it("should pair each core metadata module with its sibling template body", () => {
-    const inputs = buildCoreInputs(
-      { "../../../../problems/challenges/a/metadata.json": { default: metadata({ id: "a" }) } },
-      { "../../../../problems/challenges/a/template.yaml": "Resources: {}" },
+describe("composeCatalog", () => {
+  const detail = (id: string, provider = "aws", engine = "cloudformation"): ProblemDetail =>
+    metadataToDetail(metadata({ id, runtime: { provider, engine } }));
+
+  it("should sort by id for a stable display order", () => {
+    const catalog = composeCatalog([detail("m"), detail("z"), detail("a")], false);
+    expect(catalog.map((p) => p.id)).toEqual(["a", "m", "z"]);
+  });
+
+  it("should list a problem that only runs on the host's machine only in the host's build", () => {
+    const problems = [detail("cloud-aws"), detail("local-ctf", "docker", "compose")];
+    expect(composeCatalog(problems, false).map((p) => p.id)).toEqual(["cloud-aws"]);
+    expect(composeCatalog(problems, true).map((p) => p.id)).toEqual(["cloud-aws", "local-ctf"]);
+  });
+
+  it("should keep reserved (planned-provider) problems in the catalog (not local-only)", () => {
+    const catalog = composeCatalog(
+      [
+        detail("aws-p"),
+        detail("sakura-p", "sakura", "apprun"),
+        detail("azure-p", "azure", "bicep"),
+        detail("gcp-p", "gcp", "infra-manager"),
+      ],
+      false,
     );
-    expect(inputs).toEqual([{ metadata: metadata({ id: "a" }), templateYaml: "Resources: {}" }]);
+    expect(catalog.map((p) => p.id)).toEqual(["aws-p", "azure-p", "gcp-p", "sakura-p"]);
   });
 
-  it("should resolve a composite problem's root CloudFormation template", () => {
-    const composite = metadata({
-      id: "multi",
-      runtime: {
-        kind: "composite",
-        targets: [
-          { id: "aws", provider: "aws", engine: "cloudformation", entry: "template.yaml" },
-          { id: "gcp", provider: "gcp", engine: "infra-manager", entry: "gcp/main.tf" },
-        ],
-      },
-    });
-    const inputs = buildCoreInputs(
-      { "../../../../problems/challenges/multi/metadata.json": { default: composite } },
-      { "../../../../problems/challenges/multi/template.yaml": "Resources: {}" },
-    );
-
-    expect(inputs[0]?.templateYaml).toBe("Resources: {}");
-  });
-
-  it("should use cfnTemplate when a single runtime omits entry", () => {
-    const withoutEntry = metadata({
-      id: "gcp",
-      runtime: { provider: "gcp", engine: "infra-manager" },
-    });
-    const inputs = buildCoreInputs(
-      { "../../../../problems/challenges/gcp/metadata.json": { default: withoutEntry } },
-      { "../../../../problems/challenges/gcp/template.yaml": "Resources: {}" },
-    );
-
-    expect(inputs[0]?.templateYaml).toBe("Resources: {}");
-  });
-});
-
-describe("findPackManifest (#2093 snapshot provenance lookup)", () => {
-  const manifests = {
-    "../../../../.tenkacloud/pack-store/snapshots/p/r/tenkacloud-pack.json": {
-      default: { id: "com.example.pack", version: "1.2.3", license: "MIT" },
-    },
-  };
-
-  it("should return the manifest whose directory prefixes the metadata path", () => {
-    const found = findPackManifest(
-      manifests,
-      "../../../../.tenkacloud/pack-store/snapshots/p/r/challenges/x/metadata.json",
-    );
-    expect(found).toEqual({ id: "com.example.pack", version: "1.2.3", license: "MIT" });
-  });
-
-  it("should return undefined when no manifest directory prefixes the path", () => {
-    expect(
-      findPackManifest(manifests, "../../../../problems/challenges/core/metadata.json"),
-    ).toBeUndefined();
-  });
-});
-
-describe("buildPackInputs (#2093 pack-snapshot glob projection)", () => {
-  const base = "../../../../.tenkacloud/pack-store/snapshots/com.example.pack/abc";
-  const manifest: PackManifestShape = {
-    id: "com.example.pack",
-    version: "2.0.0",
-    license: "Apache-2.0",
-  };
-
-  it("should attach pack provenance and template to a snapshot that has a manifest", () => {
-    const inputs = buildPackInputs(
-      { [`${base}/challenges/x/metadata.json`]: { default: metadata({ id: "x" }) } },
-      { [`${base}/challenges/x/template.yaml`]: "Resources: {}" },
-      { [`${base}/tenkacloud-pack.json`]: { default: manifest } },
-    );
-    expect(inputs).toEqual([
-      {
-        metadata: metadata({ id: "x" }),
-        templateYaml: "Resources: {}",
-        packId: "com.example.pack",
-        packVersion: "2.0.0",
-        license: "Apache-2.0",
-      },
-    ]);
-  });
-
-  it("should skip a snapshot whose manifest is missing rather than mislabel it as core", () => {
-    const inputs = buildPackInputs(
-      { [`${base}/challenges/x/metadata.json`]: { default: metadata({ id: "x" }) } },
-      {},
-      {},
-    );
-    expect(inputs).toEqual([]);
-  });
-});
-
-describe("packProvenanceFields (#2093 sparse provenance projection)", () => {
-  function detail(over: Partial<ProblemDetail> = {}): ProblemDetail {
-    return { ...metadataToDetail(metadata()), ...over };
-  }
-
-  it("should return the provenance fields for a pack-sourced problem", () => {
-    const fields = packProvenanceFields(
-      detail({ source: "pack", packId: "com.example.pack", packVersion: "1.0.0", license: "MIT" }),
-    );
-    expect(fields).toEqual({
-      source: "pack",
-      packId: "com.example.pack",
-      packVersion: "1.0.0",
-      license: "MIT",
-    });
-  });
-
-  it("should return no fields for a core problem", () => {
-    expect(packProvenanceFields(detail())).toEqual({});
+  it("should refuse two problems with the same id", () => {
+    expect(() => composeCatalog([detail("dup"), detail("dup")], true)).toThrow(/'dup'/u);
   });
 });

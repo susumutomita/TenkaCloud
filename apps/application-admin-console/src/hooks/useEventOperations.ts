@@ -51,8 +51,6 @@ export { validateDeployAtInput, validateEndsAtInput, validateTeardownAtInput };
 export function useEventOperations(args: {
   readonly apiClient: ApiClient | null;
   readonly canMutateTenant: boolean;
-  readonly cloudHost?: boolean;
-  readonly localHost?: boolean;
   /** A shared service keeps the time zone in which times were chosen. */
   readonly organizations?: boolean;
   readonly detail: EventDetail | null;
@@ -237,11 +235,8 @@ export function useEventOperations(args: {
     setEndsAtInFlight(true);
     setError(null);
     try {
-      // Native hosts settle immediate ends with the server clock. Keep the legacy cloud
-      // schedule contract, which closes scoring without transitioning the event status.
-      if (args.cloudHost || args.localHost) await endEvent(apiClient, eventId);
-      else
-        await setEventSchedule(apiClient, eventId, { endsAt: new Date(Date.now()).toISOString() });
+      // The host settles an immediate end with the server clock.
+      await endEvent(apiClient, eventId);
       await refresh();
     } catch (err) {
       setError(toErrorMessage(err));

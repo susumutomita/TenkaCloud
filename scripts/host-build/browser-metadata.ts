@@ -112,11 +112,7 @@ export function narrowCatalog(
     );
     return plugins ? `${roots}, { exhaustive: true }` : roots;
   });
-  const exhaustive = sourced.replace(/\{\s*(eager|query):/gu, "{ exhaustive: true, $1:");
-  return exhaustive.replace(
-    /"(?:\.\.\/)+\.tenkacloud\/pack-store\/snapshots\/[^"\n]+"/gu,
-    '"../../../../problems/challenges/sqli-demo/__local_host_empty__/**/*"',
-  );
+  return sourced.replace(/\{\s*(eager|query):/gu, "{ exhaustive: true, $1:");
 }
 /** Defense in depth against changed globs: inspect the actual bundled module
  * graph as well as transforming the known catalog discovery expressions. */

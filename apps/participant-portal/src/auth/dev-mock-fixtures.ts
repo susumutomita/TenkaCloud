@@ -1,9 +1,4 @@
-import {
-  LITE_DRILL_CHECKPOINTS,
-  LITE_DRILL_PROBLEM_ID,
-  LOCAL_DRILL_LAUNCH_COMMAND,
-  LOCAL_DRILL_PROBLEM_ID,
-} from "@tenkacloud/portal-contracts";
+import { LOCAL_DRILL_LAUNCH_COMMAND, LOCAL_DRILL_PROBLEM_ID } from "@tenkacloud/portal-contracts";
 import type {
   LeaderboardResponse,
   NotificationsResponse,
@@ -12,7 +7,6 @@ import type {
 } from "../api/portal-client";
 import {
   AI_AGENT_LOCAL_DRILL_PROBLEM_ID,
-  LITE_DRILL_JOB_ID,
   LOCAL_DRILL_JOB_ID,
   WHAT_IS_DRILL_PROBLEM_ID,
 } from "../dev-mock/flag-submit";
@@ -23,7 +17,6 @@ import {
   DEV_MOCK_ONBOARDING_INSTRUCTIONS_EN,
   DEV_MOCK_ONBOARDING_INSTRUCTIONS_JA,
 } from "./dev-mock-onboarding-content";
-import { createLiteCleanupDrillFixture } from "./lite-cleanup-drill-fixture";
 import { LOCAL_ONBOARDING_COMMANDS } from "./local-onboarding-contract";
 
 /**
@@ -34,16 +27,14 @@ import { LOCAL_ONBOARDING_COMMANDS } from "./local-onboarding-contract";
  * production (= backend mode) では参照されない (= caller 側で `if (isBackend) return` ガード)。
  *
  * 出題構成 (Issue #2707 → #2711: LP ヒーローから始める自己解説型オンボーディング):
- *   1. 「TenkaCloud とは?」 — 動画の内容と実際の問題操作をつなぐ 6 ステップ。
+ *   1. 「はじめての TenkaCloud」 — 動画の内容と実際の問題操作をつなぐ 6 ステップ。
  *      real cloud、Battle / Challenge、Local / Cloud を確認してから、
  *      問題文を読む → 起動する → 調査・修正する → flag を提出して得点する
- *   2. 「自分の TenkaCloud を立てる」 — 実 AWS デプロイ (#2696、 lite-drill 契約)
- *   3. 「TenkaCloud を片付ける」 — ACTION override と launcher 削除
- *   4. 「ローカルモードで遊ぶ」 — Docker / Codespaces。起動コマンドをそのまま提出
- *   5. 「AIエージェントでMac起動」 — LP のプロンプトからローカル起動確認までの実演
- *   6. 「独自問題を追加する」 — Problem Pack に 2 問目を足し、 解く側から作る側へ (#2781)
- *   (旧来の「クエスト」2 問は削除済み — チュートリアル 6 問で完結させ、 余計な問題で
- *    迷わせない。 完走後の導線はLocal / Cloud の実在ドリルへ直接つなぐ)
+ *   2. 「WordPress問題を自分のパソコンで試す」 — 起動コマンドをそのまま提出
+ *   3. 「AIエージェントでMac起動」 — LP のプロンプトからローカル起動確認までの実演
+ *   4. 「独自問題を追加する」 — Problem Pack に 2 問目を足し、 解く側から作る側へ (#2781)
+ *   (旧来の「クエスト」2 問は削除済み — チュートリアル 4 問で完結させ、 余計な問題で
+ *    迷わせない。 完走後はローカルモードのドリルへ直接つなぐ)
  *
  * オンボーディングドリルは「本文は概要 → 詰まったら提出欄ごとのヒントでステップバイステップ手順」の
  * 同一構造。 ヒント content は fixture に同梱する (公開前提のオンボーディング教材であり、
@@ -60,10 +51,6 @@ const HOUR = 60 * MIN;
 const iso = (offsetMs: number): string => new Date(now + offsetMs).toISOString();
 // 自動削除は常に「まだ先」に置く (= expired 警告を出さない)。
 const DEPLOY_EXPIRES_AT = Math.floor((now + 4 * HOUR) / SEC);
-const CLOUD_PIPELINE_TEMPLATE_URL =
-  "https://github.com/susumutomita/TenkaCloud/blob/main/infrastructure/templates/cloud-pipeline.yaml";
-const LITE_CLOUDFORMATION_CREATE_STACK_URL =
-  "https://console.aws.amazon.com/cloudformation/home?region=ap-northeast-1#/stacks/create/template";
 
 export const DEV_MOCK_TEAM_VIEW: ParticipantTeamView = {
   team: {
@@ -242,223 +229,6 @@ export const DEV_MOCK_TEAM_VIEW: ParticipantTeamView = {
       createdAt: iso(-25 * MIN),
     },
     {
-      jobId: LITE_DRILL_JOB_ID,
-      problemId: LITE_DRILL_PROBLEM_ID,
-      // 実際の AWS 操作を使った短尺動画。 locale ごとに音声を分け、WebVTT 字幕を付ける。
-      videoUrl: "https://www.youtube.com/embed/ItgRfIeQ0ac",
-      name: "自分の TenkaCloud を立てる",
-      // 注: fixture 問題は catalog metadata を持たないため ProblemInfoSection (= instructions
-      // の描画箇所) が skip される。 competitor に見せる本文はすべて description に置く
-      // (ProblemPanel が <Markdown> で描画する唯一の確実な経路)。 instructions は将来
-      // metadata 経路が通ったときのための短い要約に留める。
-      description: [
-        "チュートリアルの仕上げ。デモの外に出て、自分の AWS アカウントに **TenkaCloud のクラウド開催環境** を立ち上げる。launcherの配置元と問題カタログはtemplateのsource pinを確認する。",
-        "各ステップで指定された画面のコードまたは完了ログの1行を、対応する提出欄へ貼って得点する。デモの採点はAWSの状態を直接検証するものではない。",
-        "`cloud-pipeline.yaml` は、CloudFormationに読み込ませる**自動デプロイ環境のひな形**。名前にpipelineとあるが、AWS CodePipelineは使わない。CloudFormationがCodeBuildとIAM Roleを用意するので、`Start build` を押せば、細かいデプロイ手順を知らなくてもクラウド開催環境を自動構築できる。",
-        "",
-        "既存動画は旧版の収録例。デプロイ完了欄には現行CLIの成功ログ `Cloud competition hosting deployed.` を提出する。実配置の正本は現行ドキュメント。",
-        "#### AWSサービスの役割",
-        "",
-        "- **CloudFormation**: YAMLのひな形を読み、必要なAWSリソースをまとめて作る",
-        "- **CodeBuild**: AWS上の一時的なコンピューターで、TenkaCloudの構築処理を自動実行する",
-        "- **IAM Role**: CodeBuildがAWSリソースを作るために使う実行権限",
-        "- **S3 / CloudFront**: Admin ConsoleとParticipant Portalの画面を保存・配信する",
-        "- **Cognito**: 管理者と参加者のログインを扱う",
-        "- **Lambda / API Gateway / DynamoDB**: APIの処理、公開、イベントやスコアなどのデータ保存を担う",
-        "- **Step Functions / EventBridge**: デプロイなど複数段階の処理と、サービス間のイベント連携を進める",
-        "- **CloudWatch / Systems Manager**: 実行ログの確認と、設定値の安全な保管に使う",
-        "",
-        "#### `Start build` のあとに起きること",
-        "",
-        "1. CodeBuildがTenkaCloudと問題カタログを取得する",
-        "2. CodeBuildがビルドとCDKによるデプロイを自動実行する",
-        "3. CloudFormationがTenkaCloud本体のAWSリソースを作成する",
-        "",
-        "**AWS経験者向け:** CloudFormation stack → CodeBuild project → CDK deploy → CloudFormation stacks。CodeBuildのServiceRoleにはIAM Roleを使用する。",
-        "",
-        "#### はじめる前に",
-        "",
-        "- この動画では手順を明確にするため `AdministratorAccess` のユーザーで操作する。実運用ではデプロイに必要な権限へ絞る",
-        "- 受信できるメールアドレスが必要",
-        "- デプロイ中は構成・利用量・リージョンに応じた費用が発生する(遊び終えたら必ず片付ける)",
-        "- 自動デプロイ環境はCodeBuild用に広い権限のIAM Roleを作成する(CloudFormationのIAM acknowledgeで明示同意する)",
-        "",
-        "#### 進め方",
-        "",
-        "チェックポイントは4つ: 自動デプロイ環境を作成 → Cloudデプロイ完了 → Competitorアカウント検証 → 初回イベント作成。",
-        "続けてイベントを Deploy し、Participant Portal に team login key で入り、問題をプレイしてスコア反映まで確認する。動画はこの一連の使い方に集中している。",
-        "各ステップの詳しい手順は、提出欄ごとの **ヒント** を開くと表示される(ペナルティなし)。自力で進める人はネタバレなしで挑戦できる。",
-        "",
-        "4 ステップを終えて遊び終わったら、次の問題 **「TenkaCloud を片付ける」** へ進む。課金を止めるところまでがオンボーディング。",
-      ].join("\n"),
-      instructions:
-        "各ステップの画面のコードまたは完了ログの1行を、下の対応する提出欄に貼って得点する。手順の詳細は提出欄ごとのヒントから。",
-      i18n: {
-        en: {
-          videoUrl: "https://www.youtube.com/embed/7LjkPdf5zM0",
-          name: "Deploy your own TenkaCloud",
-          description: [
-            "The tutorial finale. Step outside the demo and stand up **TenkaCloud cloud hosting** in your own AWS account. Review the template’s platform and problem-catalog source pins.",
-            "Submit the screen code or success log line specified by each step. Demo scoring does not independently verify AWS state.",
-            "`cloud-pipeline.yaml` is an **automatic deployment setup template** that you load into CloudFormation. Despite the filename, it does not use the AWS CodePipeline service. CloudFormation creates a CodeBuild project and IAM Role, so pressing `Start build` deploys the cloud hosting platform automatically without learning every underlying deployment step.",
-            "",
-            "Existing footage is historical. Submit `Cloud competition hosting deployed.` from the current CLI for deployment completion and follow the current docs for actual deployment.",
-            "#### What the AWS services do",
-            "",
-            "- **CloudFormation**: reads the YAML template and creates the required AWS resources together",
-            "- **CodeBuild**: provides a temporary computer in AWS that runs the TenkaCloud deployment automatically",
-            "- **IAM Role**: grants CodeBuild permission to create the AWS resources",
-            "- **S3 / CloudFront**: stores and serves the Admin Console and Participant Portal",
-            "- **Cognito**: handles administrator and participant login",
-            "- **Lambda / API Gateway / DynamoDB**: runs and publishes APIs and stores event, score, and related data",
-            "- **Step Functions / EventBridge**: coordinates multi-step work such as deployment and passes events between services",
-            "- **CloudWatch / Systems Manager**: provides execution logs and secure configuration storage",
-            "",
-            "#### What happens after `Start build`",
-            "",
-            "1. CodeBuild downloads TenkaCloud and the problem catalog",
-            "2. CodeBuild runs the build and CDK deployment automatically",
-            "3. CloudFormation creates the AWS resources for the TenkaCloud platform",
-            "",
-            "**AWS shorthand:** CloudFormation stack → CodeBuild project → CDK deploy → CloudFormation stacks. An IAM Role is attached as the CodeBuild ServiceRole.",
-            "",
-            "#### Before you start",
-            "",
-            "- The video uses an `AdministratorAccess` user for a clear walkthrough. In production, narrow it to the permissions required for deployment",
-            "- You need an email address you can read",
-            "- Costs depend on configuration, usage, and region (tear it down when you are done)",
-            "- The automatic deployment setup creates a broad-permission IAM Role for CodeBuild internally (you acknowledge it in CloudFormation)",
-            "",
-            "#### How to play",
-            "",
-            "There are 4 checkpoints: create the automatic deployment setup → Cloud deploy completes → verify a competitor account → create your first event.",
-            "Then deploy the event, sign in through the Participant Portal with the team key, play the problem, and confirm the score. The video focuses on this end-to-end product workflow.",
-            "Open the **hint** on each submission box for the detailed instructions (penalty-free). Prefer to figure it out yourself? Go in blind.",
-            "",
-            'After all 4 steps and when you are done playing, continue to the separate **"Clean up TenkaCloud"** problem. Onboarding ends only after the charges are stopped.',
-          ].join("\n"),
-          instructions:
-            "Submit each step’s screen code or success log line to its matching box. Detailed steps live in each box's hint.",
-        },
-      },
-      region: "ap-northeast-1",
-      awsAccountId: "999999999999",
-      status: "COMPLETE",
-      stackOutputs: {},
-      expiresAt: DEPLOY_EXPIRES_AT,
-      // 全 sub-flag 未提出で始める (= 実デプロイに進んだ学習者だけが埋められる)。
-      score: 0,
-      scoring: {
-        kind: "multi-flag",
-        flags: [
-          {
-            id: LITE_DRILL_CHECKPOINTS.launcherCreated.flagId,
-            label: "1. デプロイ用パイプライン作成",
-            points: 100,
-            solved: false,
-            i18n: { en: { label: "1. Deployment pipeline created" } },
-            hints: [
-              {
-                id: "lite-h1",
-                penalty: 0,
-                revealed: false,
-                content: [
-                  `[TenkaCloud の cloud-pipeline.yaml](${CLOUD_PIPELINE_TEMPLATE_URL}) をダウンロードする。`,
-                  `[AWS CloudFormation の「スタックの作成」](${LITE_CLOUDFORMATION_CREATE_STACK_URL}) を開き、**テンプレートファイルのアップロード**で先ほどの YAML を選ぶ。`,
-                  "スタック名は `tenkacloud-lite-launcher`。必須入力は `TenantAdminEmail` のみで、IAM acknowledge にチェックする。",
-                  "`tenkacloud-lite-launcher` は自動デプロイ環境のCloudFormation stack名。CloudFormationがCodeBuildとIAM Roleを作り、そのCodeBuildが必要な処理を自動化するため、利用者が `git clone`・`make deploy`・CDKを手動で操作する必要はない。次のステップで `Start build` を押すと、新規は `tenkacloud-cloud` / `tenkacloud-cloud-problem-deploy`、既存は `tenkacloud-lite` / `tenkacloud-lite-problem-deploy` の2スタックが選択layoutで作られる。",
-                  "作成完了後、スタックの「出力 (Outputs)」タブにある `OnboardingDrillCheckpoint` の値を提出する。",
-                ].join("\n\n"),
-                i18n: {
-                  en: {
-                    content: [
-                      `[Download TenkaCloud's cloud-pipeline.yaml](${CLOUD_PIPELINE_TEMPLATE_URL}).`,
-                      `[Open AWS CloudFormation Create stack](${LITE_CLOUDFORMATION_CREATE_STACK_URL}), choose **Upload a template file**, and select the YAML you downloaded.`,
-                      "Use `tenkacloud-lite-launcher` as the stack name. The only required input is `TenantAdminEmail`; check the IAM acknowledgement.",
-                      "`tenkacloud-lite-launcher` is the CloudFormation stack name for the automatic deployment setup. CloudFormation creates the CodeBuild project and IAM Role, and CodeBuild automates the required work, so you do not operate `git clone`, `make deploy`, or CDK manually. In the next step, press `Start build` to create the selected stack pair: new `tenkacloud-cloud` / `tenkacloud-cloud-problem-deploy` or existing `tenkacloud-lite` / `tenkacloud-lite-problem-deploy`.",
-                      "After it completes, submit the `OnboardingDrillCheckpoint` value from the stack's Outputs tab.",
-                    ].join("\n\n"),
-                  },
-                },
-              },
-            ],
-          },
-          {
-            id: LITE_DRILL_CHECKPOINTS.deployComplete.flagId,
-            label: "2. Cloud デプロイ完了",
-            points: 100,
-            solved: false,
-            i18n: { en: { label: "2. Cloud deploy complete" } },
-            hints: [
-              {
-                id: "lite-h2",
-                penalty: 0,
-                revealed: false,
-                content:
-                  "Outputs の `StartBuildConsoleUrl` から CodeBuild プロジェクトを開き「ビルドを開始」。ビルドは数十分かかることがある。ビルド成功と2つのアクセスURLを確認し、ログの `Cloud competition hosting deployed.` の1行を提出する。",
-                i18n: {
-                  en: {
-                    content:
-                      "Open the CodeBuild project from the `StartBuildConsoleUrl` output and press Start build. The build can take tens of minutes; confirm build success and both access URLs, then submit the line `Cloud competition hosting deployed.` from the log.",
-                  },
-                },
-              },
-            ],
-          },
-          {
-            id: LITE_DRILL_CHECKPOINTS.competitorVerified.flagId,
-            label: "3. Competitor アカウント検証",
-            points: 100,
-            solved: false,
-            i18n: { en: { label: "3. Competitor account verified" } },
-            hints: [
-              {
-                id: "lite-h3",
-                penalty: 0,
-                revealed: false,
-                content:
-                  "招待メールの一時パスワードで Application Admin Console にサインインする。**Competitor Accounts** で競技用 AWS アカウントを登録し、表示される bootstrap テンプレートを競技側アカウントに適用してから「検証」を押す。成功表示に出るコードを提出する。",
-                i18n: {
-                  en: {
-                    content:
-                      "Sign in to the Application Admin Console with the temporary password from the invite email. In **Competitor Accounts**, register your competition AWS account, apply the bootstrap template it shows, then press Verify. Submit the code shown on success.",
-                  },
-                },
-              },
-            ],
-          },
-          {
-            id: LITE_DRILL_CHECKPOINTS.firstEventCreated.flagId,
-            label: "4. 初回イベント作成",
-            points: 100,
-            solved: false,
-            i18n: { en: { label: "4. First event created" } },
-            hints: [
-              {
-                id: "lite-h4",
-                penalty: 0,
-                revealed: false,
-                content:
-                  "**Events** タブからイベントを作成する(チームに検証済みアカウントを割り当てる)。作成成功画面に表示されるコードを提出する。",
-                i18n: {
-                  en: {
-                    content:
-                      "Create an event from the **Events** tab (assign the verified account to a team). Submit the code shown on the creation success screen.",
-                  },
-                },
-              },
-            ],
-          },
-        ],
-      },
-      deployLog: { cursor: "", entries: [] },
-      createdAt: iso(-25 * MIN),
-    },
-    createLiteCleanupDrillFixture({
-      expiresAt: DEPLOY_EXPIRES_AT,
-      createdAt: iso(-25 * MIN),
-    }),
-    {
       jobId: LOCAL_DRILL_JOB_ID,
       problemId: LOCAL_DRILL_PROBLEM_ID,
       name: "WordPress問題を自分のパソコンで試す",
@@ -505,7 +275,7 @@ export const DEV_MOCK_TEAM_VIEW: ParticipantTeamView = {
         "1. 起動した Participant Portal のポート番号を答える",
         "2. ローカルモードを起動したコマンドを提出する",
         "",
-        "手順に詰まったら各提出欄の **ヒント** を開こう(ペナルティなし)。クリアしたら、まだの人は「自分の TenkaCloud を立てる」で仕上げよう。",
+        "手順に詰まったら各提出欄の **ヒント** を開こう(ペナルティなし)。クリアしたら「独自問題を追加する」で、作る側へ進もう。",
       ].join("\n"),
       instructions:
         "自分の PC でローカル競技を起動し、2 つのチェックポイントを提出する。ヒントはペナルティなしで開ける。",
@@ -555,7 +325,7 @@ export const DEV_MOCK_TEAM_VIEW: ParticipantTeamView = {
             "1. Answer the Participant Portal port shown when local mode starts",
             "2. Submit the command you used to start local mode",
             "",
-            'Stuck? Open the **hint** on each submission box (no penalty). Then finish with "Deploy your own TenkaCloud" if you have not yet.',
+            'Stuck? Open the **hint** on each submission box (no penalty). Then move to the author side with "Add your own challenge".',
           ].join("\n"),
           instructions:
             "Start local mode on your own computer, then submit the 2 checkpoints. Hints are penalty-free.",
@@ -786,14 +556,14 @@ export const DEV_MOCK_NOTIFICATIONS: NotificationsResponse = {
     {
       notificationId: "notif-003",
       title: "オンボーディングチュートリアルを開放",
-      body: "「TenkaCloud とは?」から始めて「自分の TenkaCloud を立てる」へ進み、「TenkaCloud を片付ける」で課金停止まで完走できます。AWS なしで遊ぶなら「ローカルモードで遊ぶ」、AI に任せるなら「AIエージェントでMac起動」も。仕上げは「独自問題を追加する」で、解く側から作る側へ。詰まったら各提出欄のヒント(ペナルティなし)へ。",
+      body: "「はじめての TenkaCloud」から始めて「WordPress問題を自分のパソコンで試す」へ進めます。AI に任せるなら「AIエージェントでMac起動」も。仕上げは「独自問題を追加する」で、解く側から作る側へ。詰まったら各提出欄のヒント(ペナルティなし)へ。",
       severity: "info",
       occurredAt: iso(-2 * MIN),
     },
     {
       notificationId: "notif-001",
       title: "競技開始",
-      body: "TenkaCloud のデモを開始しました。6 問のオンボーディングチュートリアルが出題されています。解いて flag を提出しよう!",
+      body: "TenkaCloud のデモを開始しました。4 問のオンボーディングチュートリアルが出題されています。解いて flag を提出しよう!",
       severity: "info",
       occurredAt: iso(-25 * MIN),
     },

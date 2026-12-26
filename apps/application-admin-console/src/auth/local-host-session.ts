@@ -1,10 +1,9 @@
-import type { TokenSet } from "@tenkacloud/auth-client";
+import type { TokenSet } from "./AuthProvider";
 
 /**
  * ローカル大会の主催者 session を、reload で失わないための tab 内の控え。
  *
- * Cognito 経路は token を memory だけに置き、reload は Hosted UI の cookie で silent re-auth する。
- * ローカル大会にはその cookie に当たるものが無く、reload のたびに主催者キーの再入力が必要だった。
+ * token は memory だけに置くので、控えが無いと reload のたびに主催者キーの再入力が必要になる。
  * 127.0.0.1 の cookie は port をまたいで問題環境の listener にも送られるため使わず、origin (port
  * 込み) と tab に閉じる `sessionStorage` に置く。tab を閉じる・logout・期限切れで消える。
  * 復元した token はサーバーで確かめてから使う (local-reset や失効済みの session を戻さない)。

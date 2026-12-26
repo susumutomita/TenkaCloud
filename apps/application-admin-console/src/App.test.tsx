@@ -9,13 +9,7 @@ import { I18nProvider } from "./i18n";
 const config: AppConfig = {
   mode: "local-host",
   apiBaseUrl: `${window.location.origin}/api`,
-  cognitoDomain: `${window.location.origin}/api/host`,
-  cognitoClientId: "local-host",
-  redirectUri: `${window.location.origin}/callback`,
-  scope: "",
-  tenantId: "local-host",
   tenantName: "Local competition",
-  samlIdpDirectory: {},
 };
 
 beforeEach(() => {

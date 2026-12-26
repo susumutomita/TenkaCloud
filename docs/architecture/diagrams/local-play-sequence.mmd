@@ -1,6 +1,6 @@
 sequenceDiagram
   actor Organizer
-  actor Participant
+  actor Player as Participant
   participant CLI as make local / make down
   participant Host as Host process
   participant DB as SQLite and original keys
@@ -11,15 +11,15 @@ sequenceDiagram
   Note over Host,Docker: New on-demand jobs remain stopped until participant resume
   Host-->>Organizer: Organizer and participant URLs
   Organizer->>Host: Create teams, prepare dormant jobs, start event
-  Participant->>Host: Start / resume
+  Player->>Host: Start / resume
   Host->>Host: Check team/global/memory admission limits
   Host->>Docker: Create or resume owned project
-  Participant->>Host: Stop (keep data)
-  Host->>Docker: Stop; retain writable layer and volumes, not RAM
+  Player->>Host: Stop (keep data)
+  Host->>Docker: Stop, retain writable layer and volumes, not RAM
   Organizer->>CLI: make down
   CLI->>Host: Authenticate ownership-bound shutdown
-  Host->>Docker: Stop remaining owned running containers; retain data
+  Host->>Docker: Stop remaining owned running containers, retain data
   Host->>DB: Drain and retain competition state
   Host-->>CLI: Shutdown result
-  Note over Organizer,Docker: No automatic eviction or reset; AWS stacks remain; event clock is not reset
+  Note over Organizer,Docker: No automatic eviction or reset, AWS stacks remain, event clock is not reset
   Note over Host,Docker: Existing events retain their legacy lifecycle

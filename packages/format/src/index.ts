@@ -1,11 +1,10 @@
 /**
- * @tenkacloud/format — Issue #1446: TenkaCloud の 3 SPA (participant-portal /
- * admin-console / application-admin-console) で copy-paste されていた pure formatter の
- * 単一の正本。 React 非依存の純関数なので、 既存の `auth-client` / `problem-runtime` と同じ
+ * @tenkacloud/format — Issue #1446: 競技者画面と主催者画面で同じだった表示用の整形関数の
+ * 単一の正本。 React 非依存の純関数なので、 `problem-runtime` と同じ
  * 「ソースを直接 import する workspace package」 形で共有する。
  *
- * 各 SPA は app 固有の label formatter (status / role / tier 等、 別ドメイン) は自前の
- * `lib/format.ts` に残し、 ここからは `formatRelativeTime` を re-export して呼び出し元を不変に保つ。
+ * 画面ごとの label formatter (status / role 等、 別ドメイン) は各画面の `lib/format.ts` に残し、
+ * ここからは `formatRelativeTime` を re-export する。
  */
 
 export type SupportedLang = "ja" | "en";

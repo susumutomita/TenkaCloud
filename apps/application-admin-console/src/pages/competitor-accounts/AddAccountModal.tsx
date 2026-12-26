@@ -16,8 +16,8 @@ import {
 import { FriendlyErrorAlert } from "../../components/FriendlyErrorAlert";
 import type { AppConfig } from "../../config";
 import { useT } from "../../i18n";
+import { COMPETITOR_ROLE_NAME } from "../../lib/competitor-bootstrap";
 import { type FriendlyError, toFriendlyError } from "../../lib/friendly-error";
-import { defaultCompetitorRoleName } from "../../lib/resource-naming";
 import { SimulatorConnectionNotice } from "./SimulatorConnectionNotice";
 
 const ACCOUNT_ID_RE = /^\d{12}$/;
@@ -46,12 +46,7 @@ export function AddAccountModal({
   const apiClient = useApiClient(config);
   const canMutate = canManageConnections(config, apiClient);
   const t = useT();
-  // Issue #1314: Plane (= tenantId) scope を含む unique 名を default で提案する。
-  // 同一競技者 AWS account を複数 Plane に並列接続できる (= 名前衝突しない)。
-  const suggestedRoleName =
-    simulator?.bootstrapRoleName ??
-    config.competitorRoleName ??
-    defaultCompetitorRoleName({ tenantId: config.tenantId });
+  const suggestedRoleName = simulator?.bootstrapRoleName ?? COMPETITOR_ROLE_NAME;
   const [awsAccountId, setAwsAccountId] = useState(simulator?.awsAccountId ?? "");
   const [alias, setAlias] = useState("");
   const [region, setRegion] = useState(
@@ -60,7 +55,7 @@ export function AddAccountModal({
   const [competitorRoleName, setCompetitorRoleName] = useState(suggestedRoleName);
   const [authorityId, setAuthorityId] = useState<string>();
   const authority = authorities?.find((entry) => authorityOptionKey(entry) === authorityId);
-  const connectionRole = selectedRole(config, simulator, authority);
+  const connectionRole = authority?.bootstrapRoleName ?? simulator?.bootstrapRoleName;
   const [inFlight, setInFlight] = useState(false);
   const [error, setError] = useState<FriendlyError | null>(null);
 
@@ -208,16 +203,12 @@ export function AddAccountModal({
         </FormField>
         <FormField
           label={t("competitor_accounts.add_modal_role_label")}
-          description={t(
-            config.competitorRoleName
-              ? "competitor_accounts.configured_role_description"
-              : "competitor_accounts.add_modal_role_description",
-          )}
+          description={t("competitor_accounts.add_modal_role_description")}
         >
           <Input
             value={connectionRole ?? competitorRoleName}
             onChange={(e) => setCompetitorRoleName(e.detail.value)}
-            disabled={inFlight || fixedSimulator || !!config.competitorRoleName}
+            disabled={inFlight || fixedSimulator}
           />
         </FormField>
       </SpaceBetween>
@@ -263,13 +254,6 @@ function simulatorMode(
   authorities?: readonly SimulatorAuthorityInfo[],
 ): boolean {
   return Boolean(simulator ?? authorities);
-}
-function selectedRole(
-  config: AppConfig,
-  simulator?: SimulatorConnectionInfo,
-  authority?: SimulatorAuthorityInfo,
-): string | undefined {
-  return authority?.bootstrapRoleName ?? simulator?.bootstrapRoleName ?? config.competitorRoleName;
 }
 
 function authorityOptionKey(entry: SimulatorAuthorityInfo): string {

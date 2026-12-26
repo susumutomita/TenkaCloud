@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   LOCAL_DRILL_LAUNCH_COMMAND,
   LOCAL_DRILL_PROBLEM_ID,
-  matchesCheckpointCode,
   matchesLocalDrillLaunchCommand,
 } from "../src/index.js";
 
@@ -35,10 +34,5 @@ describe("local-drill checkpoint (#2707)", () => {
     for (const command of ["make local-up", "tenkacloud local", "tenkacloud down"]) {
       expect(matchesLocalDrillLaunchCommand(command)).toBe(false);
     }
-  });
-
-  it("should share one checkpoint matcher with the lite drill", () => {
-    expect(matchesCheckpointCode("TC{X}", " tc{x} ")).toBe(true);
-    expect(matchesCheckpointCode("TC{X}", "tc{y}")).toBe(false);
   });
 });

@@ -5,32 +5,22 @@ import type { AppFeatures } from "../features";
 import { FEATURE_REGISTRY } from "../features";
 
 /**
- * Issue #2231: merges the tenant's runtime feature-flag overrides
- * (`GET /feature-flags`, #2265/#2267 — readable by any tenant role) on top of the
- * deploy-time baseline (`config.features` = registry default + `runtime-config.json`
- * override, resolved once in `loadConfig()`).
- *
- * `loadConfig()` runs at app bootstrap, before Cognito auth completes (`main.tsx`
- * calls it to seed OAuth redirect params), so it cannot itself call an
- * authenticated endpoint. Instead this hook lives inside `<AuthProvider>` and
- * fetches once `useApiClient` returns a token-bearing client, then layers the API
- * response over `config.features` — a key the API does not mention keeps the
- * baseline's value (deploy-time default already applied), matching the intended
- * precedence: API override > runtime-config.json override > registry default.
+ * Issue #2231: layers the feature flags this host keeps (`GET /feature-flags`, #2265/#2267 —
+ * readable by any organizer) on top of `config.features`, which `loadConfig()` resolved from the
+ * registry and what the host said before anybody signed in. A key the API does not mention keeps
+ * its value.
  *
  * Fails OPEN, not closed: flags gate optional UI (a tab, a panel), not a security
  * boundary — the backend independently re-checks anything security-relevant on
- * every mutating call. A network error or a demo-mode 501 (`createDemoApiClient`
- * does not simulate this route) simply leaves `config.features` at its baseline,
- * exactly as it behaved before this hook existed.
+ * every mutating call. A network error simply leaves `config.features` as it was.
  */
 export function useEffectiveFeatures(config: AppConfig): AppFeatures | undefined {
   const apiClient = useApiClient(config);
   const [features, setFeatures] = useState(config.features);
 
   useEffect(() => {
-    // Demo mode has no real per-tenant flag store; keep the static baseline.
-    if (!apiClient || config.mode === "demo" || config.mode === "cloud-host") return;
+    // The demo has no flag store.
+    if (!apiClient || config.mode === "demo") return;
     let cancelled = false;
     apiClient
       .get<{ flags: Readonly<Record<string, unknown>> }>("/feature-flags")
@@ -39,11 +29,11 @@ export function useEffectiveFeatures(config: AppConfig): AppFeatures | undefined
         // `prev` is the current effective features (seeded from config.features at mount,
         // then layered on each successful fetch) — folding on it rather than re-reading
         // config.features keeps that value out of the dependency list without ever losing
-        // the deploy-time baseline for keys the API response doesn't mention.
+        // the value of a key the API response doesn't mention.
         setFeatures((prev) => mergeApiFlags(prev, res.flags));
       })
       .catch(() => {
-        // Fail-open: keep the deploy-time baseline (see docblock above).
+        // Fail-open: keep `config.features` (see docblock above).
       });
     return () => {
       cancelled = true;

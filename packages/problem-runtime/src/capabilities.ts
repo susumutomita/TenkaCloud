@@ -182,7 +182,3 @@ export function validateRuntimeCapabilityEvidence(
   }
   return issues;
 }
-
-export const ADAPTER_WIRED_RUNTIMES = RUNTIME_CAPABILITIES.filter(
-  (capability) => capability.adapterWired,
-);

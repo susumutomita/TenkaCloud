@@ -44,14 +44,8 @@ vi.mock("../../src/i18n", async (importOriginal) => {
 const { EventCreatePage } = await import("../../src/pages/EventCreate");
 
 const config: AppConfig = {
-  cognitoDomain: "http://127.0.0.1:5174/api/host",
-  cognitoClientId: "local-host",
-  redirectUri: "http://127.0.0.1:5174/callback",
-  scope: "",
-  tenantId: "local-host",
   tenantName: "Local competition",
   apiBaseUrl: "http://127.0.0.1:5174/api",
-  samlIdpDirectory: {},
   participantPortalUrl: "http://127.0.0.1:5175",
   mode: "local-host",
 };
@@ -74,7 +68,7 @@ const get = vi.fn();
 beforeEach(() => {
   mocks.locale = "ja";
   get.mockReset().mockResolvedValue({ items: [{ problemId: "sqli-demo" }] });
-  mocks.useApiClient.mockReturnValue({ get, post: vi.fn(), tenantAccess: undefined });
+  mocks.useApiClient.mockReturnValue({ get, post: vi.fn(), mayEdit: undefined });
   mocks.createEvent.mockResolvedValue({
     eventId: "01HZX0K3M3K9ZQHB3MRQHBA1B2",
     teams: [{ teamId: "t1", internalSlug: "team-1", teamLoginKey: "KEY" }],
@@ -92,8 +86,7 @@ const multiselect = (container: HTMLElement) => problemPicker(container);
 describe("EventCreatePage on the local competition host", () => {
   it.each([
     { mode: "local-host" as const, expected: 1 },
-    { mode: "cloud-host" as const, expected: 3 },
-    { mode: undefined, expected: 3 },
+    { mode: "demo" as const, expected: 3 },
   ])(
     "starts $mode with $expected teams and retains an explicit count",
     async ({ mode, expected }) => {
@@ -117,7 +110,7 @@ describe("EventCreatePage on the local competition host", () => {
     },
   );
 
-  it.each(["local-host", "cloud-host"] as const)(
+  it.each(["local-host", "demo"] as const)(
     "updates selected text in %s while retaining filtered selections and regions",
     async (mode) => {
       const translated = {
@@ -128,7 +121,7 @@ describe("EventCreatePage on the local competition host", () => {
       };
       mocks.listProblemSummaries.mockReturnValue([translated]);
       get.mockResolvedValue({ items: [{ problemId: "cloud-only" }] });
-      const pageConfig = { ...config, mode, supportedProblemIds: ["cloud-only"] };
+      const pageConfig = { ...config, mode };
       const { container, rerender } = render(<EventCreatePage config={pageConfig} />);
       if (mode === "local-host")
         await waitFor(() => expect(get).toHaveBeenCalledWith("host/catalog"));
@@ -141,7 +134,7 @@ describe("EventCreatePage on the local competition host", () => {
       const region = createWrapper(container).findSelect(
         '[data-testid="problem-region-cloud-only"]',
       );
-      if (mode === "cloud-host") {
+      if (mode === "demo") {
         region?.openDropdown();
         region?.selectOptionByValue("us-east-1", { expandToViewport: true });
         expect(region?.findTrigger().getElement().textContent).toContain("us-east-1");
@@ -154,7 +147,7 @@ describe("EventCreatePage on the local competition host", () => {
       expect(selection()).toContain("English problem");
       expect(selection()).toContain("English description");
       expect(selection()).not.toContain("日本語の問題");
-      if (mode === "cloud-host") {
+      if (mode === "demo") {
         expect(region?.findTrigger().getElement().textContent).toContain("us-east-1");
         expect(
           createWrapper(container)
@@ -173,7 +166,7 @@ describe("EventCreatePage on the local competition host", () => {
       rerender(<EventCreatePage config={pageConfig} />);
       expect(selection()).toContain("日本語の問題");
       expect(picker?.findTokens()).toHaveLength(1);
-      if (mode === "cloud-host") {
+      if (mode === "demo") {
         expect(region?.findTrigger().getElement().textContent).toContain("us-east-1");
         expect(
           createWrapper(container)
@@ -308,11 +301,6 @@ describe("EventCreatePage on the local competition host", () => {
     const request = mocks.createEvent.mock.calls[0]?.[1];
     expect(request).not.toHaveProperty("divisions");
     expect(request.teams).toEqual([{ internalSlug: "team-1" }]);
-  });
-
-  it("does not offer divisions in a cloud console, which cannot run them (#3591)", () => {
-    render(<EventCreatePage config={{ ...config, mode: "cloud-host" }} />);
-    expect(screen.queryByText("divisions.create_header")).not.toBeInTheDocument();
   });
 
   it("keeps the explicit legacy adapter fixture separate from production local startup", async () => {

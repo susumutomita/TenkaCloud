@@ -11,7 +11,7 @@ import {
 } from "./test-changed";
 
 const workspaces: WorkspaceNode[] = [
-  { dir: "infrastructure", name: "@x/infra", hasTest: true, workspaceDeps: ["@x/contracts"] },
+  { dir: "apps/backend", name: "@x/backend", hasTest: true, workspaceDeps: ["@x/contracts"] },
   { dir: "apps/console", name: "@x/console", hasTest: true, workspaceDeps: ["@x/kit"] },
   { dir: "apps/portal", name: "@x/portal", hasTest: true, workspaceDeps: [] },
   { dir: "packages/contracts", name: "@x/contracts", hasTest: true, workspaceDeps: [] },
@@ -125,7 +125,7 @@ describe("planChangedTests workspace dependencies", () => {
   it("runs a changed package and every workspace that depends on it, directly or not", () => {
     expect(selected(["packages/contracts/src/a.ts"])).toEqual({
       suites: [],
-      workspaces: ["infrastructure", "apps/console", "packages/contracts"],
+      workspaces: ["apps/backend", "apps/console", "packages/contracts"],
     });
   });
 
@@ -157,13 +157,13 @@ describe("planChangedTests references", () => {
       "apps/console/src/other.ts": "export const y = 2;",
       "scripts/release/plan.ts": 'const lib = await import("../lib");',
       "scripts/lib/index.ts": "export {};",
-      "infrastructure/test/launcher.test.ts":
-        'readFileSync(resolve(import.meta.dirname, "../../release/launcher-defaults.json"));',
-      "infrastructure/test/names.test.ts":
-        'const NAMES = resolve(__dirname, "..", "..", "scripts", "lib", "names.sh");',
-      "infrastructure/test/schema.test.ts":
-        'import { schema } from "../../scripts/cloud-hosting/schema";',
-      "scripts/cloud-hosting/schema.ts": "export const schema = {};",
+      "apps/backend/test/launcher.test.ts":
+        'readFileSync(resolve(import.meta.dirname, "../../../release/host-candidate.json"));',
+      "apps/backend/test/names.test.ts":
+        'const COMMON = resolve(__dirname, "..", "..", "..", "scripts", "lib", "battles-common.sh");',
+      "apps/backend/test/schema.test.ts":
+        'import { schema } from "../../../scripts/quality/schema";',
+      "scripts/quality/schema.ts": "export const schema = {};",
       "apps/portal/test/spec.test.ts": 'readFileSync(resolve(ROOT, "docs/api/spec.json"));',
       "apps/portal/test/eval.test.ts":
         'Bun.spawn(["bun", "-e", `import { m } from "./scripts/host-build/model";`]);',
@@ -172,7 +172,7 @@ describe("planChangedTests references", () => {
         'import { Authors } from "../../../packages/unrelated/src/authors";',
       "packages/unrelated/src/authors.tsx": "export const Authors = () => null;",
     },
-    ["release/launcher-defaults.json", "scripts/lib/names.sh", "docs/api/spec.json"],
+    ["release/host-candidate.json", "scripts/lib/battles-common.sh", "docs/api/spec.json"],
   );
 
   it("runs a suite whose files import the changed file", () => {
@@ -210,28 +210,28 @@ describe("planChangedTests references", () => {
   it("runs a suite that imports a changed package by name", () => {
     expect(selected(["packages/contracts/src/a.ts"], references)).toEqual({
       suites: ["authoring"],
-      workspaces: ["infrastructure", "apps/console", "packages/contracts"],
+      workspaces: ["apps/backend", "apps/console", "packages/contracts"],
     });
   });
 
   it("runs a workspace whose tests read a root file by a quoted path", () => {
-    expect(selected(["release/launcher-defaults.json"], references)).toEqual({
+    expect(selected(["release/host-candidate.json"], references)).toEqual({
       suites: ["scripts"],
-      workspaces: ["infrastructure"],
+      workspaces: ["apps/backend"],
     });
   });
 
   it("runs a workspace whose tests build a root path from quoted segments", () => {
-    expect(selected(["scripts/lib/names.sh"], references)).toEqual({
+    expect(selected(["scripts/lib/battles-common.sh"], references)).toEqual({
       suites: ["scripts"],
-      workspaces: ["infrastructure"],
+      workspaces: ["apps/backend"],
     });
   });
 
   it("runs a workspace whose tests import a root-suite module", () => {
-    expect(selected(["scripts/cloud-hosting/schema.ts"], references)).toEqual({
+    expect(selected(["scripts/quality/schema.ts"], references)).toEqual({
       suites: ["scripts"],
-      workspaces: ["infrastructure"],
+      workspaces: ["apps/backend"],
     });
   });
 
@@ -303,12 +303,6 @@ describe("planChangedTests on this repository", () => {
     expect(repoPlan(["packages/coordination-plugin-sdk/src/index.ts"]).suites).toContain("rust");
   });
 
-  it("runs the infrastructure tests that read root files", () => {
-    for (const path of ["release/launcher-defaults.json", "scripts/lib/names.sh"]) {
-      expect(repoPlan([path]).workspaces).toContain("infrastructure");
-    }
-  });
-
   it("still selects the importers of a file whose deletion or rename is staged", () => {
     const deleted = "packages/web-kit/src/ProblemAuthors.tsx";
     const remaining = repoFiles.filter((file) => file !== deleted);
@@ -328,7 +322,6 @@ describe("planChangedTests on this repository", () => {
     expect(plan.suites).toEqual(expect.arrayContaining(["authoring", "host"]));
     expect(plan.workspaces).toEqual(
       expect.arrayContaining([
-        "infrastructure",
         "apps/application-admin-console",
         "apps/developer-portal",
         "apps/participant-portal",

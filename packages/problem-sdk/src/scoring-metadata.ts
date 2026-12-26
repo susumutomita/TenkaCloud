@@ -1,12 +1,9 @@
 /**
  * Issue #2106: pure `metadata.json:scoring`
- * section parsers — the single source of truth shared by the platform (CDK synth
- * `discoverProblemsScoring`, Lambda runtime scoring) and external Pack authoring.
+ * section parsers for Pack authoring in TypeScript. The host reads the same section in
+ * `rust/crates/cloud/src/exercise.rs` and `rust/crates/docker/src/definition.rs`.
  *
- * `infrastructure/lib/utils/scoring-metadata.ts` re-exports every symbol here so
- * the platform keeps one schema. The env-decoding helpers (`parseScoringEnv`)
- * stay in infra because they depend on `node:zlib`; everything here is pure and
- * deterministic (no I/O, no env, no clock).
+ * Everything here is pure and deterministic (no I/O, no env, no clock).
  *
  * 8 builtin kinds (the original five generic kinds + #1796 multi-flag + #2070 composite-probe
  * + #2252 multi-verify for local container problems):
@@ -19,12 +16,8 @@
  *   - `attack-detection`  — counter-delta detection in stack output
  *   - `composite-probe`   — one probe per composite target (#2070)
  *
- * Issue #2225: each kind's types + parser now live in `scoring-metadata/<kind>.ts`
- * (mechanical split, no logic change). This module re-exports every consumed
- * symbol (#2866 dropped the never-imported `MultiVerifyCheck` re-export) and
- * owns only the discriminated union + the `parseScoringMetadata` dispatcher, so
- * every existing import path (`from "./scoring-metadata.js"` /
- * `from "@tenkacloud/problem-sdk"`) is unchanged.
+ * Issue #2225: each kind's types + parser live in `scoring-metadata/<kind>.ts`. This module
+ * owns the discriminated union and the `parseScoringMetadata` dispatcher.
  */
 
 import type { AttackDetectionScoringMetadata } from "./scoring-metadata/attack-detection.js";
@@ -44,34 +37,6 @@ import type {
   UptimeMultiScoringMetadata,
 } from "./scoring-metadata/uptime.js";
 import { parseUptimeFlat, parseUptimeMulti } from "./scoring-metadata/uptime.js";
-
-export type {
-  AttackDetectionCategory,
-  AttackDetectionScoringMetadata,
-} from "./scoring-metadata/attack-detection.js";
-export type {
-  CompositeProbeScoringMetadata,
-  CompositeProbeTarget,
-} from "./scoring-metadata/composite.js";
-export type { FlagScoringMetadata } from "./scoring-metadata/flag.js";
-export type { HintRevealMode, ProgressiveHint } from "./scoring-metadata/hints.js";
-export type { MultiFlagEntry, MultiFlagScoringMetadata } from "./scoring-metadata/multi-flag.js";
-// `MultiVerifyCheck` is deliberately not re-exported: the platform never scores
-// multi-verify (container-judged, scripts/local-play only), so no consumer names
-// the check type — reach it as `MultiVerifyScoringMetadata["checks"][number]` (#2866).
-export type { MultiVerifyScoringMetadata } from "./scoring-metadata/multi-verify.js";
-export type {
-  PhasedPollingBonus,
-  PhasedPollingPlatformRule,
-  PhasedPollingResponsePenalty,
-  PhasedPollingScoringMetadata,
-} from "./scoring-metadata/phased-polling.js";
-export type {
-  UptimeFlatEndpoint,
-  UptimeFlatScoringMetadata,
-  UptimeMultiProbedSlot,
-  UptimeMultiScoringMetadata,
-} from "./scoring-metadata/uptime.js";
 
 /**
  * The validated `metadata.json:scoring` section: a discriminated union over the

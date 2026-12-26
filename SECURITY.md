@@ -33,7 +33,7 @@ on request.
 
 ## Scope
 
-**In scope:** the platform code (`apps/*`, `infrastructure/*`, `scripts/*`,
+**In scope:** the platform code (`rust/*`, `apps/*`, `infrastructure/*`, `scripts/*`,
 `packages/*`) and the deploy / federation / scoring paths.
 
 **Out of scope — intentional by design:** competition problem templates under
@@ -53,8 +53,9 @@ comment attachments unless they have been inspected in a safe environment.
 ## Hardening and posture
 
 - Cross-account `AssumeRole` into competitor accounts always requires `ExternalId`.
-  Auth is Cognito JWT throughout (no bypasses). See [CLAUDE.md](./CLAUDE.md)
-  ("Security") for the full list.
+  Organizers and participants sign in at separate origins, with a key that is stored
+  only as a hash or sealed, or with the identity provider of their organization. See
+  [AGENTS.md](./AGENTS.md) for the rules that a change must keep.
 - **Competitor bootstrap role is a deliberate exception, not least-privilege.**
   The IAM role created by
   [`infrastructure/templates/competitor-bootstrap.yaml`](./infrastructure/templates/competitor-bootstrap.yaml)
@@ -62,8 +63,8 @@ comment attachments unless they have been inspected in a safe environment.
   competitor's own AWS account (Issue #721: granular per-service policies kept
   missing permissions as new problem templates were added, causing repeated
   `CREATE_FAILED` / `ROLLBACK_COMPLETE`). This exception is scoped to that one
-  role — it does not extend to the Control Plane, Application Plane, CI, or
-  operator roles, which stay least-privilege. Compensating controls: the
+  role — it does not extend to the service, its operator user, CI or the
+  participants, which stay least-privilege. Compensating controls: the
   trust policy is locked to the TenkaCloud account ID plus a mandatory
   `ExternalId`, `MaxSessionDuration` is capped at 1 hour, and the competitor
   revokes access in one shot by deleting the stack.

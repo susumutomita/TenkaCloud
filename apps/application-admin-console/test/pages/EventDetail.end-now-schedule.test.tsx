@@ -31,14 +31,9 @@ import type { EventDetail } from "../../src/api/events-client";
 import type { AppConfig } from "../../src/config";
 
 const config: AppConfig = {
-  cognitoDomain: "https://example.auth.ap-northeast-1.amazoncognito.com",
-  cognitoClientId: "abc",
-  redirectUri: "http://localhost:5174/callback",
-  scope: "openid email profile",
-  tenantId: "tenant-test",
+  mode: "demo",
   tenantName: "Test Tenant",
   apiBaseUrl: "https://api.example.com/prod",
-  samlIdpDirectory: {},
 };
 
 const EVENT_ID = "01HZX0K3M3K9ZQHB3MRQHBA1B2";
@@ -61,7 +56,7 @@ const baseDetail: EventDetail = {
 const { EventDetailPage } = await import("../../src/pages/EventDetail");
 const { I18nProvider } = await import("../../src/i18n");
 
-function renderPage(mode?: AppConfig["mode"]) {
+function renderPage(mode: AppConfig["mode"] = "local-host") {
   return render(
     <I18nProvider>
       <MemoryRouter initialEntries={[`/events/${EVENT_ID}`]}>
@@ -95,7 +90,7 @@ describe("EventDetailPage #740 competition schedule end operations", () => {
     fireEvent.click(scheduleTab);
   }
 
-  it.each(["local-host", "cloud-host"] as const)(
+  it.each(["local-host", "demo"] as const)(
     "ends immediately through the server-clock API in %s mode",
     async (mode) => {
       renderPage(mode);
@@ -107,32 +102,6 @@ describe("EventDetailPage #740 competition schedule end operations", () => {
       expect(mocks.setEventSchedule).not.toHaveBeenCalled();
     },
   );
-
-  it("keeps legacy cloud end-now on the schedule API with READY status and editable scheduling", async () => {
-    mocks.setEventSchedule.mockImplementation(async () => {
-      mocks.getEvent.mockResolvedValue({ ...baseDetail, status: "READY", endsAt: NOW_ISO });
-      return { endsAt: NOW_ISO, updatedDeployments: 1 };
-    });
-    renderPage();
-    await openScheduleTab();
-    fireEvent.click(await screen.findByRole("button", { name: "即座に終了" }));
-
-    await waitFor(() => expect(mocks.setEventSchedule).toHaveBeenCalledTimes(1));
-    expect(mocks.setEventSchedule).toHaveBeenCalledWith(expect.anything(), EVENT_ID, {
-      endsAt: NOW_ISO,
-    });
-    expect(mocks.endEvent).not.toHaveBeenCalled();
-    await waitFor(() => expect(mocks.getEvent).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole("button", { name: "日時を指定して終了" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "即座に開始" })).toBeEnabled();
-  });
-
-  it("preserves legacy cloud schedule editing for an ended event", async () => {
-    mocks.getEvent.mockResolvedValue({ ...baseDetail, status: "ENDED", endsAt: NOW_ISO });
-    renderPage();
-    await openScheduleTab();
-    expect(screen.getByRole("button", { name: "日時を指定して終了" })).toBeEnabled();
-  });
 
   it("uses the same end API from the header confirmation", async () => {
     renderPage("local-host");

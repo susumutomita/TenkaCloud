@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./client";
-import { createDemoApiClient, demoRouteKey, resetDemoStore } from "./demo-client";
-import type {
-  BulkResult,
-  CreateEventResponse,
-  EventDetail,
-  EventListResponse,
+import { createDemoApiClient, DEMO_EVENT_IDS, demoRouteKey, resetDemoStore } from "./demo-client";
+import {
+  type BulkResult,
+  type CreateEventResponse,
+  EVENT_ID_RE,
+  type EventDetail,
+  type EventListResponse,
 } from "./events-client";
 
 const client = createDemoApiClient();
@@ -26,24 +27,24 @@ describe("demo client — events list & detail", () => {
   it("should list the four seeded events", async () => {
     const res = await client.get<EventListResponse>("events");
     expect(res.items.map((e) => e.eventId)).toEqual([
-      "demo-event-ready",
-      "demo-event-deploying",
-      "demo-event-ended",
-      "demo-event-draft",
+      DEMO_EVENT_IDS.ready,
+      DEMO_EVENT_IDS.deploying,
+      DEMO_EVENT_IDS.ended,
+      DEMO_EVENT_IDS.draft,
     ]);
   });
 
   it("should synthesize detail per status (COMPLETE / IN_PROGRESS / none)", async () => {
-    const ready = await client.get<EventDetail>("events/demo-event-ready");
+    const ready = await client.get<EventDetail>(`events/${DEMO_EVENT_IDS.ready}`);
     expect(ready.teams).toHaveLength(3);
     expect(ready.problems).toHaveLength(2);
     expect(ready.deploymentsByProblem["demo-problem-1"]).toHaveLength(3);
     expect(ready.deploymentsByProblem["demo-problem-1"]?.[0]?.status).toBe("COMPLETE");
 
-    const deploying = await client.get<EventDetail>("events/demo-event-deploying");
+    const deploying = await client.get<EventDetail>(`events/${DEMO_EVENT_IDS.deploying}`);
     expect(deploying.deploymentsByProblem["demo-problem-1"]?.[0]?.status).toBe("IN_PROGRESS");
 
-    const draft = await client.get<EventDetail>("events/demo-event-draft");
+    const draft = await client.get<EventDetail>(`events/${DEMO_EVENT_IDS.draft}`);
     expect(draft.deploymentsByProblem).toEqual({});
   });
 
@@ -116,12 +117,19 @@ describe("demo client — create + bulk deploy", () => {
     expect(list.items.find((e) => e.eventId === created.eventId)?.status).toBe("READY");
   });
 
+  it("should give every event an ID that the pages open", async () => {
+    await client.post<CreateEventResponse>("events", { name: "New", teams: [], problems: [] });
+    const { items } = await client.get<EventListResponse>("events");
+    expect(items).toHaveLength(5);
+    for (const { eventId } of items) expect(eventId).toMatch(EVENT_ID_RE);
+  });
+
   it("should 404 when rotating an unknown demo team", async () => {
     await expect(
-      client.post("events/demo-event-ready/teams/missing-team/rotate-login-key", {}),
+      client.post(`events/${DEMO_EVENT_IDS.ready}/teams/missing-team/rotate-login-key`, {}),
     ).rejects.toBeInstanceOf(ApiError);
     await expect(
-      client.post("events/demo-event-ready/teams/missing-team/rotate-login-key", {}),
+      client.post(`events/${DEMO_EVENT_IDS.ready}/teams/missing-team/rotate-login-key`, {}),
     ).rejects.toThrow(/team .* not found/i);
   });
 

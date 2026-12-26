@@ -1,5 +1,5 @@
 import createWrapper from "@cloudscape-design/components/test-utils/dom";
-import { LITE_DRILL_CHECKPOINTS, LITE_DRILL_PROBLEM_ID } from "@tenkacloud/portal-contracts";
+import { LOCAL_DRILL_LAUNCH_COMMAND, LOCAL_DRILL_PROBLEM_ID } from "@tenkacloud/portal-contracts";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ComponentProps, type ReactNode, useState } from "react";
@@ -9,7 +9,6 @@ import wpExposedBackup from "../../../../problems/challenges/wp-exposed-backup/m
 import type { MultiFlagEntryView } from "../api/portal-client";
 import { AppConfigProvider } from "../config-context";
 import {
-  LITE_DRILL_JOB_ID,
   LOCAL_DRILL_JOB_ID,
   resetMockScoring,
   WHAT_IS_DRILL_PROBLEM_ID,
@@ -564,10 +563,6 @@ describe("MultiFlagSubmissionPanel", () => {
     ).toHaveAttribute("href", "https://tenkacloud.com/docs/manual/participant/");
     await user.click(screen.getByRole("button", { name: "Try local mode" }));
     expect(screen.getByTestId("router-path")).toHaveTextContent(`/problems/${LOCAL_DRILL_JOB_ID}`);
-    await user.click(
-      screen.getByRole("button", { name: "Go to “Deploy your own TenkaCloud Lite”" }),
-    );
-    expect(screen.getByTestId("router-path")).toHaveTextContent(`/problems/${LITE_DRILL_JOB_ID}`);
     expect(apiMocks.submitFlag).not.toHaveBeenCalled();
   });
 
@@ -654,26 +649,26 @@ describe("onboarding variant assignment", () => {
   });
 });
 
-describe("Lite deploy drill (issue #2696)", () => {
-  const CHECKPOINT = LITE_DRILL_CHECKPOINTS.launcherCreated;
+describe("local launch drill", () => {
+  const CHECKPOINT = LOCAL_DRILL_LAUNCH_COMMAND;
   const DRILL_FLAGS = [
-    { id: CHECKPOINT.flagId, label: "1. Launcher スタック作成", points: 100, solved: false },
+    { id: CHECKPOINT.flagId, label: "2. 起動したコマンド", points: 100, solved: false },
   ];
 
   it("should solve a drill step in dev-mock mode only with its checkpoint code", async () => {
     const user = userEvent.setup();
-    renderPanel({ problemId: LITE_DRILL_PROBLEM_ID, flags: DRILL_FLAGS }, "dev-mock");
+    renderPanel({ problemId: LOCAL_DRILL_PROBLEM_ID, flags: DRILL_FLAGS }, "dev-mock");
     const input = screen.getByRole("textbox");
     await user.click(input);
     await user.paste(CHECKPOINT.code);
     await user.click(screen.getByRole("button", { name: /^Submit/ }));
-    expect(await screen.findByText("🎉 1. Launcher スタック作成 — solved")).toBeInTheDocument();
+    expect(await screen.findByText("🎉 2. 起動したコマンド — solved")).toBeInTheDocument();
     expect(apiMocks.submitFlag).not.toHaveBeenCalled();
   });
 
   it("should reject the generic mock flag on a drill step in dev-mock mode", async () => {
     const user = userEvent.setup();
-    renderPanel({ problemId: LITE_DRILL_PROBLEM_ID, flags: DRILL_FLAGS }, "dev-mock");
+    renderPanel({ problemId: LOCAL_DRILL_PROBLEM_ID, flags: DRILL_FLAGS }, "dev-mock");
     // 累計は 0 pt を下回らない (実採点の floor と同じ)。
     await user.type(screen.getByRole("textbox"), "tenkacloudsample");
     await user.click(screen.getByRole("button", { name: /^Submit/ }));
@@ -687,14 +682,14 @@ describe("Lite deploy drill (issue #2696)", () => {
   });
 
   it("should show honest drill copy instead of the demo Easter-egg helper (#2711 follow-up)", () => {
-    renderPanel({ problemId: LITE_DRILL_PROBLEM_ID, flags: DRILL_FLAGS }, "dev-mock");
+    renderPanel({ problemId: LOCAL_DRILL_PROBLEM_ID, flags: DRILL_FLAGS }, "dev-mock");
     // 誤案内だった 「partial matches / Easter eggs もOK」 の demo helper を出さない。
     expect(screen.queryByText(/Easter eggs like/)).not.toBeInTheDocument();
     expect(
       screen.getByText(/Only the exact value from the text or the steps counts here/),
     ).toBeInTheDocument();
     // クイズ回答欄なので 「(deployment output value)」 接尾辞なしの素 label + 素 placeholder。
-    expect(screen.getByText("1. Launcher スタック作成")).toBeInTheDocument();
+    expect(screen.getByText("2. 起動したコマンド")).toBeInTheDocument();
     expect(screen.queryByText(/deployment output value/)).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText("Type your answer")).toBeInTheDocument();
   });

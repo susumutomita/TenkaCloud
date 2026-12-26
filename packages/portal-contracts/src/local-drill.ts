@@ -1,7 +1,7 @@
 /**
  * Issue #2707: 「ローカルモードで遊ぶ」 オンボーディングドリルのチェックポイント契約。
  *
- * LP デモポータルの 3 部作 (理解 → ローカル → Lite) の 2 問目。 学習者が Codespaces
+ * LP デモポータルの 2 問目。 学習者が Codespaces
  * (または `make local`) でローカルプレイを実際に起動したことの証明として、 起動コマンド
  * そのもの (`make local`) を demo portal へ提出して得点する。
  *
@@ -12,11 +12,8 @@
  * (2026-07-21)。 sqli-demo は普通の local-play 問題として引き続き遊べるが、 この
  * チェックポイントとはもう連動しない。
  *
- * lite-drill と同じく **意図的に公開** のオンボーディング用コード (競技 flag ではない)。
+ * **意図的に公開** のオンボーディング用コード (競技 flag ではない)。
  */
-
-import type { LiteDrillCheckpoint } from "./lite-drill.js";
-import { matchesCheckpointCode } from "./lite-drill.js";
 
 export const LOCAL_DRILL_PROBLEM_ID = "play-local-mode";
 
@@ -24,7 +21,7 @@ export const LOCAL_DRILL_PROBLEM_ID = "play-local-mode";
 export const LOCAL_DRILL_LAUNCH_COMMAND = {
   flagId: "first-score",
   code: "make local",
-} as const satisfies LiteDrillCheckpoint;
+} as const;
 
 /**
  * 実際に checkpoint 1 (Portal port) を満たせる = portal ごと起動する書き方をすべて許容する。
@@ -37,6 +34,15 @@ const ACCEPTED_LAUNCH_COMMANDS = [
   "./tenkacloud",
   "./tenkacloud start",
 ] as const;
+
+/**
+ * 前後の空白・大文字小文字・連続空白は許容する (= 初見者のコピー&ペースト揺れで弾かない。
+ * `make local` のような複数語のコードも二重スペースで弾かない)。
+ */
+function matchesCheckpointCode(code: string, submitted: string): boolean {
+  const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toUpperCase();
+  return normalize(submitted) === normalize(code);
+}
 
 /** 提出値が「ローカルモード起動コマンド」チェックポイントと一致するか (空白・大文字小文字は許容)。 */
 export function matchesLocalDrillLaunchCommand(submitted: string): boolean {

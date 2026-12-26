@@ -1,14 +1,14 @@
 # TenkaCloud
 
-> TenkaCloud is self-hostable, Apache-2.0 software for hosting hands-on cloud training events and competitions, such as GameDay-style team battles and CTF-style flag challenges. It is for organizers of in-house cloud training, study groups and community events. Host it locally on one machine with no AWS account, or deploy it to AWS.
+> TenkaCloud is self-hostable, Apache-2.0 software for hosting hands-on cloud training events and competitions, such as GameDay-style team battles and CTF-style flag challenges. It is for organizers of in-house cloud training, study groups and community events. Host it locally on one machine with no cloud account, or for many organizations on Cloudflare Workers.
 
-日本語: GameDay 型のチーム戦や CTF 型のフラグ問題のような、ハンズオン形式のクラウド研修・競技会を開くためのセルフホスト型 OSS（Apache-2.0）です。ローカルは SQLite と必要に応じて Docker、クラウドは AWS 上の Lambda と Turso または DynamoDB です。AWS 全体が無料になるという意味ではありません。
+日本語: GameDay 型のチーム戦や CTF 型のフラグ問題のような、ハンズオン形式のクラウド研修・競技会を開くためのセルフホスト型 OSS（Apache-2.0）です。ローカルは SQLite と必要に応じて Docker、クラウドは Cloudflare Workers と、Turso などの libSQL データベースです。クラウドの利用がすべて無料になるという意味ではありません。
 
 ## At a glance
 
 - Audience: organizers of in-house cloud training, study groups and community events. Participants join with the portal URL and team key from their organizer.
-- Hosting: local (single process, SQLite, Docker for container exercises, no AWS account) or AWS (Lambda, Cognito, Turso or DynamoDB). The platform itself is hosted only locally or on AWS.
-- Exercise clouds: AWS (CloudFormation), with a separate account per team. Google Cloud, Azure, Sakura Cloud and multi-cloud exercises are in development and have not been confirmed in an event.
+- Hosting: local (single process, SQLite, Docker for container exercises, no AWS account) or a shared service for many organizations (Cloudflare Workers and a libSQL database such as Turso; preview, not yet rehearsed with real accounts).
+- Exercise clouds: AWS (CloudFormation), in accounts of the competitors. Google Cloud, Azure, Sakura Cloud and multi-cloud exercises are in development and have not been confirmed in an event.
 - Problems and scoring: flag, multi-flag and scheduled scoring; CloudFormation-deployed AWS exercises; Docker exercises (local hosting); real-time Battles such as the built-in Cryptography Battle.
 - Content: the [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) catalog or private Problem Packs.
 - Integrations: [MCP server](https://github.com/susumutomita/TenkaCloud/blob/main/docs/mcp.md) for AI agents; [CTFd plugin](https://github.com/susumutomita/TenkaCloud/blob/main/integrations/ctfd/README.md) that starts TenkaCloud Docker exercises from CTFd challenges.
@@ -22,8 +22,8 @@
 - Try one exercise in the browser: [Stop the leak](https://tenkacloud.com/stop-the-leak/en/) · [Detén la fuga](https://tenkacloud.com/stop-the-leak/es/) · [情報漏洩を止める1問](https://tenkacloud.com/stop-the-leak/?lang=ja). No account or install. The server is a program inside the browser tab, not AWS and not the TenkaCloud Simulator; all data is fictional.
 - Plan a cloud resilience drill: [English game day guide](https://tenkacloud.com/gameday/) · [クラウド障害対応訓練（ゲームデイ）の始め方](https://tenkacloud.com/gameday/ja/). Defines recovery checks, isolated team environments, scoring, and cleanup.
 - [Local practice](https://tenkacloud.com/docs/manual/organizer/index.en.html): `make local` / `make down`, Docker requirements, and state-preserving stop/resume.
-- [Host on AWS](https://tenkacloud.com/docs/manual/organizer/index.en.html): reviewed setup, current problem coverage, event/team operations, scoring and teardown.
-- [Cloud status and costs](https://github.com/susumutomita/TenkaCloud/blob/main/infrastructure/README.md): restored CloudFormation and native cloud exercises, local-only Docker scope, retained resources, load measurements and cost limits.
+- [Host in the cloud](https://tenkacloud.com/docs/operate/deploy-paths/index.en.html#shared-service): deployment, AWS exercises, sign-in, backups and removal.
+- [Cloud status and costs](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/rust-migration-ledger.md) (Japanese): what was verified, load measurements and an estimate of the costs.
 - [Join an existing event](https://tenkacloud.com/docs/manual/participant/index.en.html): use the organizer's Portal URL and team key; answer in the format requested by the problem.
 - [Change platform code](https://tenkacloud.com/docs/manual/developer/index.en.html): code ownership, setup, and validation.
 - [Author a problem](https://tenkacloud.com/docs/manual/problem-author/index.en.html): catalog and private Problem Pack workflows.

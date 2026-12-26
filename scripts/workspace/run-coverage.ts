@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Run coverage for the 18 entries in COVERAGE_WORKSPACES.
- * --shard selects infrastructure, portal, app-admin or packages; without it, all entries run sequentially.
+ * Run coverage for the 14 entries in COVERAGE_WORKSPACES.
+ * --shard selects portal, app-admin or packages; without it, all entries run sequentially.
  * Each failure stops the run after writing its timing summary. Successful runs normalize
  * LCOV source paths using the same workspace registry before returning.
  */
@@ -12,14 +12,9 @@ import { resolve } from "node:path";
 
 const REPO_ROOT = resolve(import.meta.dir, "../..");
 
-export type ShardName = "infrastructure" | "portal" | "app-admin" | "packages";
+export type ShardName = "portal" | "app-admin" | "packages";
 
-export const SHARD_NAMES: readonly ShardName[] = [
-  "infrastructure",
-  "portal",
-  "app-admin",
-  "packages",
-];
+export const SHARD_NAMES: readonly ShardName[] = ["portal", "app-admin", "packages"];
 
 export interface CoverageWorkspace {
   readonly dir: string;
@@ -27,7 +22,7 @@ export interface CoverageWorkspace {
   readonly shard: ShardName;
 }
 
-// The root suite and CI shards share this registry. run-coverage.test.ts pins all 18 entries.
+// The root suite and CI shards share this registry. run-coverage.test.ts pins all 14 entries.
 // A shard containing one workspace can split its test files with --part.
 export const COVERAGE_WORKSPACES: readonly CoverageWorkspace[] = [
   {
@@ -36,9 +31,6 @@ export const COVERAGE_WORKSPACES: readonly CoverageWorkspace[] = [
     shard: "app-admin",
   },
   { dir: "apps/participant-portal", filter: "@TenkaCloud/participant-portal", shard: "portal" },
-  { dir: "packages/trust-bridge", filter: "@TenkaCloud/trust-bridge", shard: "packages" },
-  { dir: "packages/auth-client", filter: "@tenkacloud/auth-client", shard: "packages" },
-  { dir: "packages/saml-utils", filter: "@tenkacloud/saml-utils", shard: "packages" },
   { dir: "packages/problem-cost", filter: "@tenkacloud/problem-cost", shard: "packages" },
   { dir: "packages/problem-runtime", filter: "@tenkacloud/problem-runtime", shard: "packages" },
   { dir: "packages/problem-sdk", filter: "@tenkacloud/problem-sdk", shard: "packages" },
@@ -66,7 +58,6 @@ export const COVERAGE_WORKSPACES: readonly CoverageWorkspace[] = [
   // schema, finding/patch verdict engine). Pure and AWS-independent, so it sits on the packages
   // shard with the other dependency-light packages.
   { dir: "packages/security-harness", filter: "@tenkacloud/security-harness", shard: "packages" },
-  { dir: "infrastructure", filter: "@tenkacloud/infrastructure", shard: "infrastructure" },
 ];
 
 function shardDirs(shard: ShardName): readonly string[] {
@@ -78,22 +69,17 @@ function shardDirs(shard: ShardName): readonly string[] {
 // shape the empty object does not have: drop a shard from the reduce and the assertion still
 // says the key is there. Spelled out, `Record<ShardName, …>` makes a new shard a type error here.
 export const SHARDS: Readonly<Record<ShardName, readonly string[]>> = {
-  infrastructure: shardDirs("infrastructure"),
   portal: shardDirs("portal"),
   "app-admin": shardDirs("app-admin"),
   packages: shardDirs("packages"),
 };
 
 /**
- * Keep infrastructure's six-way split from #3167: the restored cloud suite took 3m7.5s
- * inside the serial packages leg (run 37107265986), making it the CI critical path.
- * Twelve coverage legs + gates / lint-ts / typecheck / build + the macOS source check
- * stay within the earlier 17-job concurrency budget.
+ * How many runners share the test files of one shard, so that no leg paces the whole run.
  * run-coverage.test.ts checks the workflow matrix and Codecov build count against this map.
  * A shard split with --part must contain exactly one workspace.
  */
 export const COVERAGE_PARTS: Readonly<Record<ShardName, number>> = {
-  infrastructure: 6,
   "app-admin": 3,
   portal: 2,
   packages: 1,
@@ -167,11 +153,9 @@ export class UsageError extends Error {}
 /**
  * A `--part i/N` split of one shard's test files, forwarded to Vitest as `--shard=i/N`.
  *
- * Rebalancing the shards only helps until the slowest single workspace becomes the floor: the
- * infrastructure suite alone is ~5m44s of wall time on a 4-core runner (538 files), so no
- * arrangement of whole workspaces gets a leg under a minute. Vitest's own `--shard` splits that
- * one workspace's file list across runners, which is the only lever left once a shard holds a
- * single workspace.
+ * Rebalancing the shards only helps until the slowest single workspace becomes the floor.
+ * Vitest's own `--shard` splits that one workspace's file list across runners, which is the only
+ * lever left once a shard holds a single workspace.
  */
 export interface ShardPart {
   readonly index: number;

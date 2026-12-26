@@ -84,13 +84,12 @@ describe("CompetitorAccountDeleteModal", () => {
     ).toBeDisabled();
   });
 
-  it("explains local host deletion without claiming a remote trust role is removed", () => {
+  it("explains deletion without claiming a remote trust role is removed", () => {
     render(
       <CompetitorAccountDeleteModal
         target={target}
         inFlight={false}
         canMutateTenant={true}
-        localHost
         onDismiss={vi.fn()}
         onConfirm={vi.fn()}
       />,

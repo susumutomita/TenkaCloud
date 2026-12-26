@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { collectPackFiles, computeContentDigest } from "../src/content-digest.js";
+import { computeContentDigest } from "../src/content-digest.js";
 
 const directories: string[] = [];
 const temporary = () => {
@@ -29,11 +29,6 @@ describe("canonical catalog content identity", () => {
       for (const name of paths) writeFileSync(join(root, name), name === "b" ? "y" : "x");
     }
     expect(computeContentDigest(left, true)).toBe(computeContentDigest(right, true));
-    expect(
-      collectPackFiles(left)
-        .map((file) => file.relPath)
-        .sort(),
-    ).toEqual(["b", "nested-z", "nested/a"]);
     writeFileSync(join(right, "renamed"), "x");
     rmSync(join(right, "nested/a"));
     expect(computeContentDigest(left, true)).not.toBe(computeContentDigest(right, true));
@@ -53,7 +48,6 @@ describe("canonical catalog content identity", () => {
     writeFileSync(join(root, ".private-input", "shared"), "version2");
     expect(computeContentDigest(root, true)).not.toBe(first);
     expect(computeContentDigest(root)).toBe(legacy);
-    expect(collectPackFiles(root).map((file) => file.relPath)).toEqual(["visible"]);
   });
 
   it.each(["file", "directory", "broken"])(
@@ -64,7 +58,6 @@ describe("canonical catalog content identity", () => {
       if (kind === "file") writeFileSync(target, "outside snapshot");
       if (kind === "directory") mkdirSync(target);
       symlinkSync(target, join(root, "link"));
-      expect(collectPackFiles(root)).toEqual([]);
       expect(computeContentDigest(root)).toBe(createHash("sha256").digest("hex"));
       expect(() => computeContentDigest(root, true)).toThrow("symbolic link");
     },
@@ -77,7 +70,7 @@ describe("canonical catalog content identity", () => {
     // eslint-disable-next-line sonarjs/no-os-command-from-path -- fixed system utility for a local POSIX fixture
     execFileSync("mkfifo", [fifo], { timeout: 1_000 });
     expect(lstatSync(fifo).isFIFO()).toBe(true);
-    expect(collectPackFiles(root)).toEqual([]);
+    expect(computeContentDigest(root)).toBe(createHash("sha256").digest("hex"));
     expect(() => computeContentDigest(root, true)).toThrow("Unsupported catalog file");
   });
 

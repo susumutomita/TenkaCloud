@@ -55,7 +55,7 @@ checkout のない PC では、配られた実行ファイルに同じ設定を�
 tenkacloud start --catalog ./config/my-catalogs.json
 ```
 
-`CATALOG_SOURCES=./config/my-catalogs.json make deploy ENV=development` も同じ snapshot 準備を行い、その後に実際の deploy を行います。実行前に対象・権限・費用を別途確認してください。稼働中の host は自動で切り替わりません。再起動は開催者と調整します。
+共有サービスでは、`tenkacloud cloud deploy` に `--catalog ./config/my-catalogs.json` を付けると、同じ設定の問題を提供します。実行前に、対象と費用を確認してください。稼働中の host は自動で切り替わりません。再起動は開催者と調整します。
 
 起動時と `make catalog-download` は取得開始を表示し、全取得元の検証と選択の保存が終わると、取得元ごとに URL または解決済みローカルパス、snapshot digest、問題数を表示します。Git は指定した `ref` と解決済み commit も表示します。URL の認証情報・query・fragment や通信エラーの生データは出しません。最後に選択中の取得元数と合計問題数を表示します。保持済みの過去版はこの合計に含めません。失敗時は明示的に停止を表示し、途中までの取得を成功として案内しません。これらは起動用カタログの取得結果であり、保存済み大会の問題が移行したことを表しません。
 
@@ -76,7 +76,7 @@ tenkacloud start --catalog ./config/my-catalogs.json
 3. 別の確認用 checkout で、前述の `make catalog-download` と `make catalog-prepare` を実行します。metadata・runtime の対応範囲と取得エラーを確認してから、開催者と反映時刻を決めます。ダウンロード成功だけで新しい問題の起動・採点まで完了したとは判断しません。
 4. Local は同じ非公開データディレクトリを使って `make down` 後に、同じ `CATALOG_SOURCES` と必要な `LOCAL_ARGS` で `make local` を実行します。独自の `--data` を使う場合は、停止側にも `make down LOCAL_ARGS="--data <同じディレクトリ>"` と指定します。変更を取り込む build を省略しません。新しい大会を作り、その問題を選択して起動・解答・採点・撤収を確認します。保存済みの大会は再起動後も元の snapshot と得点を使い、新しい問題へ自動移行しません。
 
-Cloud は選択後の `make deploy` が別途必要です。これは実 AWS の変更なので、対象・権限・費用を確認し、通常の deploy 手順に従います。既存大会の pin を書き換えたり、問題の入れ替えのために全データを初期化したりしません。取得と保持の根拠は [`downloaded-catalog.ts`](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/problem-pack/downloaded-catalog.ts)、旧大会と新大会の分離は [`catalogs.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/catalogs.rs)で確認できます。別端末から参加させる場合は [Tailscale の前提と接続確認](/developers/docs/getting-started/#tailscale-first-connection)、IP が変わった場合は [待受と URL の更新](/developers/docs/getting-started/#changed-host-ip)も確認します。その Tailscale の節では、クライアントと手元の `tailscaled` を 1.104.4 以降にし、開催端末の SSH 転送を無効にします。
+クラウド開催では、選択後に `tenkacloud cloud deploy` をもう一度実行します。実際のサービスが変わるので、対象と費用を先に確認してください。既存大会の pin を書き換えたり、問題の入れ替えのために全データを初期化したりしません。取得と保持の根拠は [`downloaded-catalog.ts`](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/problem-pack/downloaded-catalog.ts)、旧大会と新大会の分離は [`catalogs.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/catalogs.rs)で確認できます。別端末から参加させる場合は [Tailscale の前提と接続確認](/developers/docs/getting-started/#tailscale-first-connection)、IP が変わった場合は [待受と URL の更新](/developers/docs/getting-started/#changed-host-ip)も確認します。その Tailscale の節では、クライアントと手元の `tailscaled` を 1.104.4 以降にし、開催端末の SSH 転送を無効にします。
 
 <h2 id="review-portal-code">開催前に portal のコードをレビューする</h2>
 
@@ -93,7 +93,7 @@ Cloud は選択後の `make deploy` が別途必要です。これは実 AWS の
 
 <h2 id="runtime-boundary">実行制限と Pack の検証</h2>
 
-カタログとして受理されても、すべての runtime を実行できるわけではありません。Local の native 問題は既存のレビュー済み allowlist を維持し、リモート Docker 問題には対応 Linux の隔離機構が必要です。CloudFormation 問題は Cloud 開催専用で、既存のレビュー済み対応範囲を維持します。Cloud は Docker / Compose を除外します。開催前に対応する問題の解答・採点・撤収を確認してください。metadata の発見だけでは、これらの実行結果を証明しません。
+カタログとして受理されても、すべての runtime を実行できるわけではありません。Local の native 問題は既存のレビュー済み allowlist を維持し、リモート Docker 問題には対応 Linux の隔離機構が必要です。CloudFormation 問題は、ローカルでは TenkaCloud Simulator、共有サービスでは実際の AWS アカウントに配置し、既存のレビュー済み対応範囲を維持します。Cloud は Docker / Compose を除外します。開催前に対応する問題の解答・採点・撤収を確認してください。metadata の発見だけでは、これらの実行結果を証明しません。
 
 SDK Pack は `tenkacloud pack validate ./my-pack` で検証し、その元ディレクトリを `sources` で指定します。[最初の Pack チュートリアル](/developers/docs/tutorials/first-pack/)も参照してください。
 
@@ -102,7 +102,7 @@ SDK Pack は `tenkacloud pack validate ./my-pack` で検証し、その元ディ
 repository の指定ツールと依存関係を用意して実行します。
 
 ```sh
-bun test scripts/problem-pack/test/local-catalog.test.ts scripts/problem-pack/test/downloaded-catalog.test.ts scripts/problem-pack/test/discover-problems-catalog.test.ts
+bun test scripts/problem-pack/test/local-catalog.test.ts scripts/problem-pack/test/downloaded-catalog.test.ts
 bun run generate:landing-docs
 bun run scripts/landing/generate-landing-docs.ts --check
 ```

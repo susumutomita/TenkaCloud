@@ -1,16 +1,6 @@
 /**
- * [#2093] Pure `metadata.json` → catalog-detail projection helpers, factored out
- * of `problems.ts` so the EFFECTIVE-catalog composer (`effective-catalog.ts`) can
- * reuse them WITHOUT a runtime import cycle.
- *
- * `problems.ts` eagerly composes its catalog from `effective-catalog.ts`, and the
- * composer needs `metadataToDetail` / `isExecutableProblemRuntime`. Keeping those
- * functions in `problems.ts` made the two modules import each other's VALUES,
- * which crashes under Vite's SSR transform (`Cannot access '__vite_ssr_import__'
- * before initialization`) when the eager top-level compose runs mid-cycle. Living
- * here — with only TYPE-only imports from the leaf `problem-types.ts` module
- * (fully erased at runtime) — this module has no runtime edge to either file,
- * so the cycle is broken. `problems.ts` re-exports these for its existing consumers.
+ * Pure `metadata.json` → catalog-detail projection. The build runs it over every problem
+ * (`catalog-projection.ts`), and the page over what the host says of a problem (`problems.ts`).
  */
 
 import { projectProblemAuthors } from "../../../../packages/portal-contracts/src/problem-authors";

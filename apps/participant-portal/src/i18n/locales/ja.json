@@ -548,7 +548,6 @@
     "tutorial_manual_button": "競技参加者マニュアルを開く",
     "tutorial_manual_aria": "競技参加者マニュアルを新しいタブで開く",
     "tutorial_local_button": "ローカルモードを試す",
-    "tutorial_lite_button": "「自分の TenkaCloud Lite を立てる」へ",
     "editor_source_description": "このチェックポイントには、上のエディタにある現在のソースコードを提出します。"
   },
   "workbench": {
@@ -588,74 +587,7 @@
     "wrong_body": "説明を読み直して、この場面で必要な行動を選んでください。ここでは減点されません。",
     "submission_wrong_header": "flagが一致しませんでした",
     "submission_wrong_body": "TC{ から } までを含む合言葉全体を確認して、もう一度提出してください。",
-    "next_button": "次のステップへ",
-    "step_1": {
-      "title": "TenkaCloudは、本物のクラウドを練習の舞台にする",
-      "scenario": "Webサイトやアプリは公開後も動き続ける必要があります。TenkaCloudでは、説明を暗記するのではなく、実際に動く環境を調べたり直したりします。",
-      "term": "サーバーはサイトを動かすコンピューター、クラウドはそのコンピューターや保存場所を借りる仕組みです。TenkaCloudは、その実環境を安全な問題として扱います。",
-      "question": "TenkaCloudで身につけるのは？",
-      "correct_label": "実際に動く環境を調べて直す",
-      "correct_description": "「ローカルでは動く」を、本番でも運用できる状態へ近づける",
-      "wrong_label": "説明文から単語だけを当てる",
-      "wrong_description": "環境を触らず、知識クイズとして答える",
-      "success": "TenkaCloudは紙のクイズではありません。本物に近い環境で、公開・認証・監査・可用性などを手を動かして学びます。"
-    },
-    "step_2": {
-      "title": "BattleとChallenge、2つの競技形式",
-      "scenario": "動画では、TenkaCloudの問題がリアルタイム対戦と自分のペースで解く演習の2種類に分かれることを説明しました。",
-      "term": "Battleは複数チームが同時にサービスを動かし、稼働状況を競います。Challengeは自分のペースで問題を解き、flagを提出します。",
-      "question": "リアルタイムでサービスを守り続ける形式は？",
-      "correct_label": "Battle",
-      "correct_description": "同じ時間帯に稼働率や復旧を競う",
-      "wrong_label": "Challenge",
-      "wrong_description": "自分のペースで調査・修正し、flagを提出する",
-      "success": "リアルタイム対戦はBattle、自分のペースで進めるのはChallengeです。この最初の問題はChallengeとして進みます。"
-    },
-    "step_3": {
-      "title": "どこで動かすかを選ぶ",
-      "scenario": "動画で見た3つのモードから、次に試すものを選びます。ここではどれを選んでも先へ進めます。",
-      "term": "Dockerはアプリと必要なソフトをまとめ、同じ練習環境を再現しやすくする仕組みです。LocalはDockerまたはCodespaces、Liteは自分のAWS、SaaSは複数組織へテナントを提供する構成です。",
-      "question": "次に試したいモードを1つ選んでください。",
-      "local_label": "Local",
-      "local_description": "AWS不要。DockerまたはCodespacesで対応問題を動かす",
-      "lite_label": "Lite",
-      "lite_description": "自分のAWSにTenkaCloudを用意し、競技を開催する",
-      "saas_label": "SaaS（運営者向け）",
-      "saas_description": "複数組織へテナントを提供する。現在は最近の一連の実環境確認がなく、導入手順としては案内していない",
-      "success": "選ぶモードで動かす場所と必要な準備が変わります。初めてならLocal、競技を開くならLiteを使います。"
-    },
-    "step_4": {
-      "title": "問題文で状況・ゴール・完了条件を読む",
-      "scenario": "実際の問題では、いきなりStartを押す前に、何が起きたか、何を達成するか、最初に何を試すかを確認します。",
-      "term": "ゴールは「何ができれば解決か」、完了条件は「何を確認できれば終わりか」です。問題IDは、開催者へ報告するときに使います。",
-      "question": "Startの前に確認するものは？",
-      "correct_label": "状況・ゴール・最初の行動・完了条件",
-      "correct_description": "何を調べ、どこまでできれば終わりかを確認する",
-      "wrong_label": "題名だけ見て答えを推測する",
-      "wrong_description": "問題文と完了条件を読まずに進める",
-      "success": "問題文は答えを暗記する説明ではなく、実環境を調べるための作業指示です。"
-    },
-    "step_5": {
-      "title": "Startして問題環境を調べる",
-      "scenario": "Startを押すと、この問題のための分離された環境が起動します。Runningになったら、表示された接続先を開き、接続確認コードを探します。",
-      "term": "問題環境は、1つの問題を安全に試すために分離した実行場所です。接続先は、その環境を開くURLやアドレスです。",
-      "question": "Runningになったあとの行動は？",
-      "correct_label": "接続先を開いて調査・修正する",
-      "correct_description": "問題文のゴールに沿って実際の環境を操作する",
-      "wrong_label": "環境を開かずにflagを送る",
-      "wrong_description": "問題を解かず、文字列だけを当てようとする",
-      "success": "TenkaCloudでは、実際に動く問題環境を調べたり直したりすることが中心です。"
-    },
-    "step_6": {
-      "title": "見つけたflagを提出して得点する",
-      "scenario": "ゴールを達成すると、`TC{...}`の形の完了証拠が見つかります。この体験版では、練習環境の接続先に完了証拠が表示されます。",
-      "term": "この完了証拠をflagと呼びます。提出すると問題の確認処理が正解かを判定し、得点へ反映します。",
-      "question": "問題で見つけたflagを提出してください。",
-      "field_label": "問題で見つけたflag",
-      "field_description": "`TC{`から最後の`}`までを含む値全体を提出します。",
-      "submit_button": "提出して +{points} pt を獲得",
-      "success": "問題文を読む、環境を起動する、調べてflagを見つける、提出して得点する。これがTenkaCloudの実際の流れです。"
-    }
+    "next_button": "次のステップへ"
   },
   "score_timeline": {
     "header": "スコア推移",

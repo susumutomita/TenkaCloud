@@ -201,16 +201,9 @@ describe("tab wrappers", () => {
   it("lets a service that keeps the times itself change them one by one", () => {
     const ops = operations({ teardownInFlight: true, handleClearSchedule: vi.fn() });
     const config: AppConfig = {
-      cognitoDomain: "",
-      cognitoClientId: "local-host",
-      redirectUri: "",
-      scope: "",
-      tenantId: "local-host",
       tenantName: "TenkaCloud",
       apiBaseUrl: "/api",
-      samlIdpDirectory: {},
       features: {
-        samlSso: false,
         nonAwsRuntime: false,
         redTeam: false,
         challengePrerequisiteGate: false,
@@ -268,23 +261,6 @@ describe("tab wrappers", () => {
     fireEvent.click(screen.getByTestId("gate-refresh"));
     expect(manualRefresh).toHaveBeenCalled();
   });
-});
-
-it("shows authoritative totals with an explicit unavailable-history notice instead of an empty chart", () => {
-  render(
-    <ScoreboardTab
-      {...props({
-        detail: {
-          teams: [],
-          scoreEventsByTeam: [{ teamId: "t1", teamName: "Alpha", projectedTotal: 75, events: [] }],
-          scoreHistoryAvailable: false,
-        } as unknown as EventDetail,
-      })}
-    />,
-  );
-  expect(screen.getByTestId("ranking-panel")).toBeInTheDocument();
-  expect(screen.queryByTestId("score-events-panel")).not.toBeInTheDocument();
-  expect(screen.getByText("event_detail.score_history_unavailable")).toBeInTheDocument();
 });
 
 it("ranks every division apart, so no team is compared with one operated differently (#3591)", () => {

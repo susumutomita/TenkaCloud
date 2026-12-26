@@ -25,10 +25,7 @@ const REGION_RE = /^[a-z]{2}-[a-z]+-\d+$/;
 const ROLE_NAME_RE = /^[A-Za-z0-9_+=,.@-]{1,64}$/;
 const ALIAS_MAX = 120;
 
-/**
- * backend (`BULK_COMPETITOR_ACCOUNTS_MAX_ENTRIES`) と同じ 1 request の上限。
- * backend 側は handler Lambda の timeout から逆算しているので、 動かすときは両方見る。
- */
+/** 1 request の上限。 サーバーは 1〜100 件を受け付ける。 */
 export const BULK_MAX_ENTRIES = 50;
 
 export interface BulkParseSuccess {

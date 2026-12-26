@@ -27,9 +27,6 @@ const root = join(import.meta.dir, "../..");
 const EXPECTED_DIRS = [
   "apps/application-admin-console",
   "apps/participant-portal",
-  "packages/trust-bridge",
-  "packages/auth-client",
-  "packages/saml-utils",
   "packages/problem-cost",
   "packages/problem-runtime",
   "packages/problem-sdk",
@@ -41,11 +38,10 @@ const EXPECTED_DIRS = [
   "apps/developer-portal",
   "packages/ai-eval",
   "packages/security-harness",
-  "infrastructure",
 ];
 
 describe("COVERAGE_WORKSPACES", () => {
-  it("should match the 18 workspaces currently in the coverage matrix", () => {
+  it("should match the 14 workspaces currently in the coverage matrix", () => {
     expect(COVERAGE_WORKSPACES.map((ws) => ws.dir)).toEqual(EXPECTED_DIRS);
   });
 
@@ -87,16 +83,8 @@ describe("SHARDS", () => {
     expect(SHARDS.portal).toEqual(["apps/participant-portal"]);
   });
 
-  it("should keep cloud infrastructure in its own shard", () => {
-    expect(SHARDS.infrastructure).toEqual(["infrastructure"]);
-    expect(COVERAGE_PARTS.infrastructure).toBe(6);
-  });
-
   it("should assign packages and developer-portal to the packages shard", () => {
     expect(SHARDS.packages).toEqual([
-      "packages/trust-bridge",
-      "packages/auth-client",
-      "packages/saml-utils",
       "packages/problem-cost",
       "packages/problem-runtime",
       "packages/problem-sdk",
@@ -131,7 +119,7 @@ describe("validateWorkspaces", () => {
 
   it("should throw loudly on an unknown shard name", () => {
     const bogus = [
-      { dir: "infrastructure", filter: "@TenkaCloud/infrastructure", shard: "bogus" as never },
+      { dir: "packages/format", filter: "@tenkacloud/format", shard: "bogus" as never },
     ];
     expect(() => validateWorkspaces(bogus)).toThrow();
   });
@@ -172,9 +160,6 @@ describe("resolveLcovPaths", () => {
 
   it("should derive the packages shard upload list instead of relying on a hand-written CI list", () => {
     expect(resolveLcovPaths("packages")).toEqual([
-      "./packages/trust-bridge/coverage/lcov.info",
-      "./packages/auth-client/coverage/lcov.info",
-      "./packages/saml-utils/coverage/lcov.info",
       "./packages/problem-cost/coverage/lcov.info",
       "./packages/problem-runtime/coverage/lcov.info",
       "./packages/problem-sdk/coverage/lcov.info",
@@ -189,8 +174,8 @@ describe("resolveLcovPaths", () => {
     ]);
   });
 
-  it("should upload the infrastructure report from each infrastructure part", () => {
-    expect(resolveLcovPaths("infrastructure")).toEqual(["./infrastructure/coverage/lcov.info"]);
+  it("should upload the report of a split workspace from each of its parts", () => {
+    expect(resolveLcovPaths("portal")).toEqual(["./apps/participant-portal/coverage/lcov.info"]);
   });
 });
 
@@ -207,7 +192,7 @@ describe("resolveWorkspaces", () => {
 
 describe("codecov.yml (Issue #2666)", () => {
   // Codecov must wait for every coverage upload before it evaluates status, otherwise a
-  // partial upload (e.g. the infrastructure shard alone at ~92.11%) leaks out as a false
+  // partial upload (e.g. one shard alone) leaks out as a false
   // `codecov/project` failure. One upload happens per MATRIX LEG, and a shard split into parts
   // is several legs — so `after_n_builds` tracks the leg count, not the shard count. Splitting a
   // shard without bumping codecov.yml would resurrect the false-failure window this pins shut.
@@ -263,7 +248,6 @@ describe("COVERAGE_PARTS / coverageMatrixLegs", () => {
       }));
     });
     const expectedParts: Record<string, number> = {
-      infrastructure: 6,
       "apps/application-admin-console": 3,
       "apps/participant-portal": 2,
     };

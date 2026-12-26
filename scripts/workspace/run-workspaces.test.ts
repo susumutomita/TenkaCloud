@@ -104,21 +104,20 @@ describe("planTask", () => {
   }
 
   it("should throw for an unknown task", () => {
-    expect(() => planTask("lint", [ws("infrastructure")])).toThrow(/unknown task/i);
+    expect(() => planTask("lint", [ws("apps/a")])).toThrow(/unknown task/i);
   });
 
   it("should throw for the retired test:coverage task (owned by run-coverage.ts)", () => {
-    expect(() => planTask("test:coverage", [ws("infrastructure")])).toThrow(/unknown task/i);
+    expect(() => planTask("test:coverage", [ws("apps/a")])).toThrow(/unknown task/i);
   });
 
   it("should throw when a task resolves to zero workspaces", () => {
-    const workspaces = [ws("infrastructure", { test: "x" })];
+    const workspaces = [ws("apps/a", { test: "x" })];
     expect(() => planTask("build", workspaces)).toThrow(/zero workspaces/i);
   });
 
-  it("should restrict build to the infrastructure and apps groups only", () => {
+  it("should restrict build to the apps group only", () => {
     const workspaces = [
-      ws("infrastructure"),
       ws("apps/a"),
       ws("apps/b", { typecheck: "x", test: "x" }), // no build script
       ws("packages/c"), // has build, but packages/* is never built at the root
@@ -126,25 +125,18 @@ describe("planTask", () => {
 
     const plan = planTask("build", workspaces);
 
-    expect(plan.included.map((w) => w.dir)).toEqual(["infrastructure", "apps/a"]);
+    expect(plan.included.map((w) => w.dir)).toEqual(["apps/a"]);
     expect(plan.skipped.map((w) => w.dir)).toEqual(["apps/b"]);
     // packages/c is filtered out by the group rule, not treated as a "skip".
     expect(plan.skipped.some((w) => w.dir === "packages/c")).toBe(false);
   });
 
   it("should order the plan group-then-alphabetical regardless of input order", () => {
-    const workspaces = [
-      ws("packages/z"),
-      ws("apps/b"),
-      ws("infrastructure"),
-      ws("apps/a"),
-      ws("packages/a"),
-    ];
+    const workspaces = [ws("packages/z"), ws("apps/b"), ws("apps/a"), ws("packages/a")];
 
     const plan = planTask("typecheck", workspaces);
 
     expect(plan.included.map((w) => w.dir)).toEqual([
-      "infrastructure",
       "apps/a",
       "apps/b",
       "packages/a",
@@ -168,7 +160,6 @@ describe("repo parity (the reviewable seam)", () => {
 
   const packagesAlphabetical = [
     "packages/ai-eval",
-    "packages/auth-client",
     "packages/coordination-plugin-sdk",
     "packages/format",
     "packages/portal-contracts",
@@ -176,22 +167,20 @@ describe("repo parity (the reviewable seam)", () => {
     "packages/problem-cost",
     "packages/problem-runtime",
     "packages/problem-sdk",
-    "packages/saml-utils",
     "packages/security-harness",
-    "packages/trust-bridge",
     "packages/web-kit",
   ];
 
-  const allWorkspaces = ["infrastructure", ...appsAlphabetical, ...packagesAlphabetical];
+  const allWorkspaces = [...appsAlphabetical, ...packagesAlphabetical];
 
-  it("should discover exactly 17 workspaces from the root package.json", () => {
-    expect(workspaces).toHaveLength(17);
+  it("should discover exactly 13 workspaces from the root package.json", () => {
+    expect(workspaces).toHaveLength(13);
     expect(workspaces.map((w) => w.dir).sort()).toEqual([...allWorkspaces].sort());
   });
 
-  it("should plan build as infrastructure and every apps/* workspace (packages/* excluded)", () => {
+  it("should plan build as every apps/* workspace (packages/* excluded)", () => {
     const plan = planTask("build", workspaces);
-    expect(plan.included.map((w) => w.dir)).toEqual(["infrastructure", ...appsAlphabetical]);
+    expect(plan.included.map((w) => w.dir)).toEqual(appsAlphabetical);
   });
 
   it("should plan typecheck across every workspace", () => {

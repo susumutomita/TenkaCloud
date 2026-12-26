@@ -4,7 +4,9 @@
 
 [`competitor-bootstrap.yaml`](./competitor-bootstrap.yaml) は、TenkaCloud から問題を
 配置する競技者 AWS アカウントで、事前に 1 回実行する CloudFormation テンプレートです。
-正本は従来どおり `infrastructure/templates/competitor-bootstrap.yaml` です。
+公開済みの運営画面がこの場所の URL を案内するため、ファイルの場所は変えません。
+
+運営側に必要な AWS ユーザーは、`tenkacloud cloud aws-operator` が出力する別のテンプレートで作ります。
 
 競技者アカウントの初期設定は、これまでの 2 つの方法を使います。
 
@@ -22,13 +24,17 @@
 
 | パラメータ | 使用する値 |
 | --- | --- |
-| `TenkaCloudAccountId` | TenkaCloud 運営側の AWS アカウント ID（12 桁） |
-| `ExternalId` | 同じ TenkaCloud 環境で共有する secret（16 文字以上） |
+| `TenkaCloudAccountId` | TenkaCloud 運営側の AWS アカウント ID（12 桁）。`tenkacloud cloud deploy` の `--aws-account` に渡した値 |
+| `ExternalId` | 組織ごとに 1 つの secret（16 文字以上） |
 | `RoleName` | 登録画面に表示された正確なロール名 |
 
 画面の `RoleName` をテンプレートのデフォルト値で置き換えないでください。
 ExternalId をリポジトリ、チケット、公開テンプレート、コマンド履歴へ残さないでください。
-表示を閉じた場合は [ExternalId の復旧手順](../README.md#externalid-recovery)を使います。
+
+ExternalId は、サービスの鍵から組織ごとに決まります。表示を閉じた場合は、別のアカウントを
+登録すると同じ値をもう一度表示します。登録したばかりで大会に使っていないアカウントなら、
+登録を削除して登録し直しても同じ値になります。**Verify** が失敗したときは、値を作り直さず、
+競技者アカウントのロールに設定した値と、サービスの鍵を確認してください。
 
 ## Organizations を利用しない場合
 
@@ -75,16 +81,3 @@ IAM ロールはアカウント全体のリソースなので、競技者 bootst
 スタックを削除します。StackSets では対象インスタンスを **スタックを保持せずに削除**し、
 結果を確認します。登録行だけの削除や StackSet の定義だけの削除では、IAM ロールは消えません。
 発行済みの STS 認証情報は期限まで有効な場合があります。
-
-## クラウド基盤のセットアップ
-
-[`cloud-pipeline.yaml`](./cloud-pipeline.yaml) は、運営側のクラウド基盤を配置する入口です。
-競技者アカウントの初期設定とは別に、運営側では標準の `CDKToolkit` を使います。
-[基盤の導入手順](../README.md)と [標準 CDK bootstrap](../BOOTSTRAP-IAM.md)を参照してください。
-
-新規の本体 stack は対応する source 版から `tenkacloud-cloud` 系の名前で作成され、
-既存の `tenkacloud-lite` 系は自動検出して同じ名前で扱います。launcher の実行 source は
-テンプレートの固定 commit または明示指定した ref で決まるため、その版の動作を確認してください。
-launcher 自体の CodeBuild project・IAM role・log group の `lite` を含む物理名と、
-既存の launcher stack 名は、更新時の resource 置換を避けるため維持します。
-本体の互換性は名前だけで判定せず、公開 cloud-v1 の上書き更新を拒否します。

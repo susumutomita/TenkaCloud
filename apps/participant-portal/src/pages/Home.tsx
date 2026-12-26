@@ -25,7 +25,7 @@ import { visibleCourseCatalog } from "../lib/draft-visibility";
 import { TeamScorePanel } from "./TeamScorePanel";
 
 /**
- * Audit table #11: 超長 username (= Cognito sub-derived 名等) が header 全幅を占有して
+ * Audit table #11: 超長のチーム名 が header 全幅を占有して
  * layout を壊す問題への対策。 長すぎる名前は ~24 文字で truncate + "…" を付ける (Cloudscape
  * の Box variant に text overflow control が無いため自前で行う)。 詳細は detail 画面 / プロファイル
  * 画面で fullName を出す経路を別途用意する。

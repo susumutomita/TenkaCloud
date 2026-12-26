@@ -44,10 +44,10 @@ function consoleButtonText(problem: ParticipantProblemView, t: ReturnType<typeof
 
 /**
  * AWS Console ワンクリック login。競技者は自前 AWS ログイン不要で、Portal の button
- * を押すと backend Lambda が STS AssumeRole + signin federation を実行して
+ * を押すと サーバーが STS AssumeRole + signin federation を実行して
  * `signin.aws.amazon.com/federation?Action=login` URL を発行 → 新タブで開く。
  *
- * Lambda が assume するのは `ConsoleViewerRole` (= ReadOnlyAccess managed policy)。
+ * サーバーが assume するのは `ConsoleViewerRole` (= ReadOnlyAccess managed policy)。
  * 競技者は AWS Console で stack 状態を read-only で確認可能。開く処理は `useConsoleAccess`
  * に集約し、TopNavigation の常設 Console 導線 (Issue #1919) と共有する。
  */

@@ -17,10 +17,8 @@ export interface SkillEvidenceInput {
   readonly deploymentsByProblem: Readonly<
     Record<string, readonly { readonly jobId: string; readonly teamId: string }[]>
   >;
-  readonly scoreHistoryAvailable?: boolean;
   readonly scoreEventsByTeam?: readonly {
     readonly teamId: string;
-    readonly historyAvailable?: boolean;
     readonly events: readonly SkillObservation[];
   }[];
 }
@@ -114,10 +112,7 @@ export function buildSkillEvidence(detail: SkillEvidenceInput): readonly SkillEv
           ].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
           const [status, reason] = evidenceState({
             supported: assessableSource(snapshot?.scoringKind ?? "", declaration.rule.source),
-            historyAvailable:
-              detail.scoreHistoryAvailable !== false &&
-              !!history &&
-              history.historyAvailable !== false,
+            historyAvailable: !!history,
             revisionKnown: !!revision,
             observationsValid: events.every(valid),
             success: observations.some((entry) => entry.result === "ok"),

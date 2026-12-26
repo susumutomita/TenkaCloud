@@ -15,7 +15,7 @@
  * を PR body に書く (= trustedDependencies / audit-baseline と同じ運用)。 減らす方向は
  * いつでも歓迎 — gate が「actual < baseline」を検出したら ratchet-down を促す。
  *
- * area = 責務境界の近似 (apps/<name> / packages/<name> / infrastructure / scripts /
+ * area = 責務境界の近似 (apps/<name> / packages/<name> / rust / scripts /
  * .claude)。 クローンは両端の file が属する area にそれぞれ加算されるため、 area を
  * またぐコピペはどちらの area の増分としても現れる。
  */

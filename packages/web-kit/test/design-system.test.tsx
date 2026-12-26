@@ -6,14 +6,12 @@
  *   - ErrorState は title + hint + possibleCauses list を構造化表示し、 dismiss と retry が
  *     props 指定時のみ表れる
  *   - LoadingState は spinner + label を出す
- *   - StatusBadge は tone -> color mapping を持ち、 statusToTone() は未知 status を pending に
- *     落とす (= UI 壊れ防止)
+ *   - StatusBadge は中身を表示する
  */
 
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { EmptyState, ErrorState, LoadingState, StatusBadge } from "../src";
-import { statusToTone } from "../src/StatusBadge";
 
 describe("EmptyState", () => {
   it("should render headline only when body and action are omitted", () => {
@@ -83,28 +81,14 @@ describe("LoadingState", () => {
   });
 
   it("should render the supplied label", () => {
-    render(<LoadingState label="Fetching tenants" />);
-    expect(screen.getByText("Fetching tenants")).toBeInTheDocument();
+    render(<LoadingState label="Fetching events" />);
+    expect(screen.getByText("Fetching events")).toBeInTheDocument();
   });
 });
 
-describe("StatusBadge / statusToTone", () => {
+describe("StatusBadge", () => {
   it("should render the supplied children", () => {
     render(<StatusBadge tone="success">ACTIVE</StatusBadge>);
     expect(screen.getByText("ACTIVE")).toBeInTheDocument();
-  });
-
-  it("should map canonical status values to the expected tone", () => {
-    expect(statusToTone("ACTIVE")).toBe("success");
-    expect(statusToTone("RUNNING")).toBe("success");
-    expect(statusToTone("SUSPENDED")).toBe("warning");
-    expect(statusToTone("FAILED")).toBe("error");
-    expect(statusToTone("DEPLOYING")).toBe("info");
-    expect(statusToTone("DELETED")).toBe("pending");
-  });
-
-  it("should fall back to pending for unknown status (UI must not break)", () => {
-    expect(statusToTone("UNHEARD_OF_STATE")).toBe("pending");
-    expect(statusToTone("")).toBe("pending");
   });
 });

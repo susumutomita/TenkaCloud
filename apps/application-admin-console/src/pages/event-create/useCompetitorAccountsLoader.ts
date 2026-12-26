@@ -49,8 +49,8 @@ export function useCompetitorAccountsLoader(config: AppConfig): CompetitorAccoun
         ),
       );
     } catch (err) {
-      // Issue #815: 401 は friendly な「再ログインしてください」 に flip。 silent 空配列で
-      // operator が次の一手を見失う UX を防ぐ (= 旧 unknown-tenant fallback の置き換え)。
+      // Issue #815: 401 はサインインし直す案内に変える。 黙って空配列にすると、
+      // operator が次の一手を見失う。
       setAccountsLoadError(formatCompetitorAccountsLoadError(err));
     } finally {
       setAccountsLoading(false);

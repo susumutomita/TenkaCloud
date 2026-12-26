@@ -113,19 +113,15 @@ export interface ScoreboardRow {
 export function buildScoreboard(
   teams: readonly TeamSummary[],
   scoreEvents: readonly TeamScoreEvents[] | undefined,
-  historyAvailable = true,
 ): readonly ScoreboardRow[] {
   return groupByDivision(teams, (team) => team.division).flatMap(({ division, rows }) =>
-    rankTeams(rows, scoreEvents, historyAvailable).map((row) =>
-      division ? { division, ...row } : row,
-    ),
+    rankTeams(rows, scoreEvents).map((row) => (division ? { division, ...row } : row)),
   );
 }
 
 function rankTeams(
   teams: readonly TeamSummary[],
   scoreEvents: readonly TeamScoreEvents[] | undefined,
-  historyAvailable: boolean,
 ): readonly ScoreboardRow[] {
   const eventsByTeam = new Map<string, TeamScoreEvents>();
   if (scoreEvents) {
@@ -151,7 +147,7 @@ function rankTeams(
       teamId: team.teamId,
       teamName: team.displayName ?? team.internalSlug,
       totalScore,
-      problemsSolved: historyAvailable ? solvedSet.size : null,
+      problemsSolved: solvedSet.size,
       lastUpdateMs,
     };
   });
@@ -183,9 +179,9 @@ export interface ProblemBreakdownRow {
    */
   readonly defaultRegion: string;
   /** 「この problem を 1 つでも flag 解いた team の数」。 */
-  readonly solvedCount: number | null;
+  readonly solvedCount: number;
   /** この problem に対する全 team の累計得点を team 数で割った平均 (= 0 team 時は 0)。 */
-  readonly avgScore: number | null;
+  readonly avgScore: number;
   /** この problem 配下の deployment 行数 (= 全 team 分の deploy attempt 数)。 */
   readonly deploymentsCount: number;
   /** deploy に成功した deployment 数 (= COMPLETE / AUTO_DELETED / DELETED / DELETING)。 */
@@ -226,11 +222,9 @@ export function buildProblemBreakdown(detail: EventDetail): readonly ProblemBrea
     const average = teamCount === 0 ? 0 : Math.round((totalPoints / teamCount) * 10) / 10;
     return {
       problemId: problem.problemId,
-      defaultRegion: detail.nativeRuns?.some((run) => run.problemId === problem.problemId)
-        ? "—"
-        : problem.defaultRegion,
-      solvedCount: detail.scoreHistoryAvailable === false ? null : solvedCount,
-      avgScore: detail.scoreHistoryAvailable === false ? null : average,
+      defaultRegion: problem.defaultRegion,
+      solvedCount,
+      avgScore: average,
       deploymentsCount: deployments.length,
       successfulCount: countSuccessful(deployments),
     };

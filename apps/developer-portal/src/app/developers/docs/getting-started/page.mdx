@@ -17,7 +17,7 @@ make install
 make local
 ```
 
-Before startup, `make local` acquires the Git sources (URL and `ref`) or local sources (`path`) selected in `catalog-sources.json`. The default is TenkaCloudChallenge's `main`, which requires network access. Acquisition failure stops startup. `make deploy` uses the same selection. Saved events retain their immutable acquisition snapshots. `problems/` is a generated build view, not a Git submodule. To use an authoring branch, change the configured `ref`. See [catalog-sources.json](https://github.com/susumutomita/TenkaCloud/blob/main/catalog-sources.json) and [downloaded-catalog.ts](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/problem-pack/downloaded-catalog.ts).
+Before startup, `make local` acquires the Git sources (URL and `ref`) or local sources (`path`) selected in `catalog-sources.json`. The default is TenkaCloudChallenge's `main`, which requires network access. Acquisition failure stops startup. The executable that `make tenkacloud` builds carries the same selection after `make catalog-download`. Saved events retain their immutable acquisition snapshots. `problems/` is a generated build view, not a Git submodule. To use an authoring branch, change the configured `ref`. See [catalog-sources.json](https://github.com/susumutomita/TenkaCloud/blob/main/catalog-sources.json) and [downloaded-catalog.ts](https://github.com/susumutomita/TenkaCloud/blob/main/scripts/problem-pack/downloaded-catalog.ts).
 
 The default organizer URL is `http://127.0.0.1:5174`; the participant URL is `http://127.0.0.1:5175`. Use the URLs printed by the process. Sign in with the organizer key only; no username or password is needed. Each interactive `make local` start displays a new key once and revokes the previous organizer key and sessions. To rotate it while running, use `make local-reset` in another interactive terminal with the same data directory. Events, scores, participant keys and problem data are preserved. Noninteractive and public/container starts retain existing keys without printing them to logs.
 
@@ -188,13 +188,22 @@ After stopping the host, `make local-clear` confirms removal of competition data
 
 <h2 id="cloud-setup">Set up cloud hosting</h2>
 
-Select your intended AWS CLI profile and check it with `aws sts get-caller-identity`. Run `make env-init ENV=development` to enter the organizer email, hosting account ID and region. The wizard creates the selected `.env` only if it is absent. Existing files must be edited when their settings need changes.
+Cloud hosting is the [shared service](/developers/docs/operate/deploy-paths/#shared-service) that `tenkacloud cloud deploy` puts on Cloudflare Workers, with its data in one libSQL database such as Turso. It runs AWS exercises in the accounts of the competitors and the Cryptography Battle. Docker/Compose exercises are local-only. A deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed.
 
-For Turso, run `make turso-live ENV=development`. It guides CLI installation/login, database creation, SSM token storage and an authenticated check, then asks before deployment. For DynamoDB, run `make deploy ENV=development` after `env-init`. `make turso-live-guide` shows offline instructions; `make turso-token-rotate ENV=development` renews the database token without printing it. Use `ROTATE_ARGS="--expiration 30d"` for a finite lifetime, and rotate before it expires. See the checkout's `infrastructure/README.md` for prerequisites, profile selection and every confirmation.
+1. Run `make catalog-download` and `make tenkacloud` to build an executable that carries the problems.
+2. Set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in your environment. Use a new, empty database. Do not write the tokens into command arguments or the repository.
+3. Deploy the service and add an organization.
 
-<h2 id="cloud-status">Cloud deployment status</h2>
+```sh
+tenkacloud cloud deploy --name my-service
+tenkacloud cloud create --organization alpha
+```
 
-`make deploy` and `make destroy` use the current Lambda + Turso/DynamoDB CLI after reviewed IAM setup. Cloud hosting uses Lambda and Cognito, selectable Turso or DynamoDB, generic CloudFormation deployment, flag/multi-flag and scheduled scoring, participant Console/CLI access, and native coordination including Cryptography Battle. Destroy confirms targets and honors deployed removal policies. Ordinary `make destroy` leaves external Turso rows; `make destroy-all` explicitly resets them. Exercise teardown is separate. The restored cloud backend does not promise a zero-cost deployment. AWS-service problems are cloud-only. Docker/Compose exercises are local-only and are not listed in the cloud catalog. Live AWS and hosted Turso event capacity remain unverified. The cloud pipeline defaults to the current CLI; review its source settings and deployment role before starting a build.
+Back up the key file that the first deployment creates. [Deployment boundaries](/developers/docs/operate/deploy-paths/#shared-service) explains AWS exercises, sign-in with an identity provider, practice without an invitation, other clouds, backups, moves and removal.
+
+<h2 id="cloud-status">Previous AWS hosting</h2>
+
+Hosting on AWS Lambda with `make deploy` of earlier versions was removed from this repository. Existing installations keep running, and nothing is migrated. Finish their events there, then [remove them with the version that you deployed](/developers/docs/operate/deploy-paths/#previous-aws-hosting).
 
 <h2 id="codespaces-native">Try native problems through Codespaces forwarding</h2>
 
@@ -205,7 +214,6 @@ This uses existing native public mode, with both listeners bound to `0.0.0.0` in
 Public mode does not offer Docker / Compose problems. See the [README](https://github.com/susumutomita/TenkaCloud/blob/main/README.md) for Bun initialization. Exact forwarded origins, authentication rejection and URL delivery are covered by local fixtures; live Codespaces proxy/browser behavior, restart and multiplayer events remain unverified. Review codespace stopping and storage limits too. See [official port forwarding](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace) and [lifecycle](https://docs.github.com/en/codespaces/about-codespaces/understanding-the-codespace-lifecycle).
 
 Next: [organizer manual](/developers/docs/manual/organizer/), [participant manual](/developers/docs/manual/participant/) and [deployment boundaries](/developers/docs/operate/deploy-paths/).
-
 
 ### Use local problem directories
 
@@ -223,11 +231,11 @@ Mix Git entries (`{ "url": "https://…", "ref": "main" }`) and local entries (`
 
 Each problem's `metadata.json` is the source of the problem list; there is no separate list to edit. Keep the existing `challenges/<id>/metadata.json` / `battles/<id>/metadata.json` layout, or a standard pack's declared `problemsRoot`. Ordinary files such as READMEs are not listed as problems. Missing required metadata/files, invalid values, ID/directory mismatches and duplicate IDs across sources fail validation. A second repository cannot override an existing problem ID.
 
-Both `make local` and `make deploy` preparation capture uncommitted additions and edits into validated immutable snapshots, then consume those snapshots. The author directory is unchanged. Acquisition or validation failure preserves the previous selection and stops startup/build. Saved events retain their definitions; no running host is automatically updated or restarted. Keep the build enabled on the next start after editing content.
+Both `make local` and `make catalog-download` capture uncommitted additions and edits into validated immutable snapshots, then consume those snapshots. The author directory is unchanged. Acquisition or validation failure preserves the previous selection and stops startup/build. Saved events retain their definitions; no running host is automatically updated or restarted. Keep the build enabled on the next start after editing content.
 
 Select a dedicated problem directory and keep real credentials out of teaching content. Copying excludes dot entries including `.git`, `.dockerignore` and `.htaccess`, `node_modules`, `dist`, `coverage`, conventional `credentials` / `secret` filenames, and common private-key file extensions. This does not detect secrets embedded in arbitrary filenames or file content. If a required teaching asset is excluded, separate it from secrets and use an appropriate name/layout before validation. Source-root and included symlinks, and special files, are refused. Retained local editions are verified from their snapshots without rereading mutable author files. A local revision's `commit` field is an internal ID made from the first 40 hex digits of its content digest, not a Git commit. A local lock alone cannot restore content on another machine without its snapshot store.
 
-Use `CATALOG_SOURCES=./config/my-catalogs.json make local` for another configuration file. `CATALOG_SOURCES=./config/my-catalogs.json make deploy ENV=development` uses the same selection but also performs the normal deployment: review target, cost and permissions first. To check acquisition without starting or deploying, use `make catalog-download CATALOG_SOURCES=./config/my-catalogs.json`, then `make catalog-prepare`. Retained Git revisions in an existing lock may still require network access even when the current selection contains only local paths.
+Use `CATALOG_SOURCES=./config/my-catalogs.json make local` for another configuration file. To check acquisition without starting or deploying, use `make catalog-download CATALOG_SOURCES=./config/my-catalogs.json`, then `make catalog-prepare`. Retained Git revisions in an existing lock may still require network access even when the current selection contains only local paths.
 
 ## Books and compatibility
 
@@ -236,9 +244,5 @@ Use `CATALOG_SOURCES=./config/my-catalogs.json make local` for another configura
 explain the teaching examples and design. The source of truth for current behaviour
 is this documentation and its matching checkout. The book source revision in zenn-article PR #304 was merged on 2026-10-05.
 A source merge does not verify publication or playability.
-
-New installations use `tenkacloud-cloud` stack names; existing `tenkacloud-lite` stacks keep their names. The CLI discovers Lite/cloud installations; if both exist, explicitly choose `TENKACLOUD_STACK_LAYOUT=lite` or `cloud`. Original Lite updates verify ownership and persistent resource IDs. Original unpinned Lite installations require a one-time confirmation that no active competitions remain, after resource/schema checks and before bootstrap, source upload or deployment. Keep active competitions on their installed version until completion. After verifying that condition, confirm interactively or use `CLOUD_ARGS="--confirm-no-active-events"` for a noninteractive upgrade; generic `--yes` cannot bypass this check. A legacy catalog key alone does not prove a safe upgrade, and historical data is not migrated automatically. New and already-restored installations keep ordinary automatic `make deploy` behavior. Published cloud-v1 resource/database layouts cannot be updated in place, and no data is migrated automatically. `--drain-events` is unavailable; finish event Teardown before removing the platform.
-
-Both databases admit 99 teams; SQL coordination retains the original 4 MiB state policy. All eight current catalog templates fit within the 51,200-byte `TemplateBody` limit, and `TemplateURL` is not implemented. This is not an all-AWS-problems deployment claim.
 
 See the [formal source contract, schema, mixed-source example and verification commands](/developers/docs/operate/use-existing-pack/#catalog-source-schema).

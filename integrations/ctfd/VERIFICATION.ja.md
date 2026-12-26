@@ -91,13 +91,15 @@ CTFd 自体の試行制限を直接 evaluate で迂回できる追加 P1 も修�
 813 件と runner 39 件、infrastructure 5,536 件（既存 3 件 skip）、管理 UI
 1,752 件が成功した。host と管理 UI の型チェックも成功した。
 
-## 現行の配線確認
+## 記録時の配線確認
 
-- [API Gateway](../../infrastructure/lib/tenant-template/api-gateway.ts) は
-  `POST /problems/{problemId}/deploy`、deployment の GET / DELETE を現在も配線する。
-- [Participant Lambda](../../infrastructure/lib/problem-deploy/participant-portal-lambda.ts)
+リンク先は記録時の版です。AWS Lambda による開催はその後に削除しました。
+
+- [API Gateway](https://github.com/susumutomita/TenkaCloud/blob/8a2383443c233a0b6ef9366179a10df73021e9f0/infrastructure/lib/tenant-template/api-gateway.ts) は
+  `POST /problems/{problemId}/deploy`、deployment の GET / DELETE を配線していた。
+- [Participant Lambda](https://github.com/susumutomita/TenkaCloud/blob/8a2383443c233a0b6ef9366179a10df73021e9f0/infrastructure/lib/problem-deploy/participant-portal-lambda.ts)
   は participant Function URL を公開し、handler が参加者認証を担当する。
-- [Gateway / handler parity テスト](../../infrastructure/test/tenant-template/api-gateway-route-parity.test.ts)
+- [Gateway / handler parity テスト](https://github.com/susumutomita/TenkaCloud/blob/8a2383443c233a0b6ef9366179a10df73021e9f0/infrastructure/test/tenant-template/api-gateway-route-parity.test.ts)
   と隣接 host テストを確認した。この PR のプラグインが実際に呼ぶ接続先は
   [local host service](../../rust/crates/core/src/participant.rs) の participant API である。
   新しい evaluate route を cloud API に公開したとは主張しない。

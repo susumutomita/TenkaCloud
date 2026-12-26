@@ -18,7 +18,7 @@ import type {
 } from "../../api/events-client";
 import type { OverridePolicyChoice } from "./progression-gate-models";
 import { Field } from "./shared";
-import { useGateEditor, useTenantGateFlag } from "./useProgressionGate";
+import { useGateEditor, useGateFlag } from "./useProgressionGate";
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string;
 
@@ -57,14 +57,12 @@ function StoredGateSummary({
  * Modal パターン踏襲)。
  */
 function GateEditor({
-  localHost,
   apiClient,
   canMutateTenant,
   detail,
   onRefresh,
   t,
 }: {
-  readonly localHost: boolean;
   readonly apiClient: ApiClient | null;
   readonly canMutateTenant: boolean;
   readonly detail: EventDetail;
@@ -265,7 +263,7 @@ function GateEditor({
             </Box>
           }
         >
-          {t(localHost ? "gate.host_modal_remove_body" : "gate.modal_remove_body")}
+          {t("gate.modal_remove_body")}
         </Modal>
       )}
     </SpaceBetween>
@@ -275,30 +273,27 @@ function GateEditor({
 /**
  * Issue #2283: Event Detail の "Progression / Gate (Advanced)" tab の本体 panel。
  *
- * tab 自体は常時表示し、 挙動は per-tenant runtime flag `challengePrerequisiteGate`
- * (既定 OFF) で切り替える。 有効判定・Toggle の詳細は `useTenantGateFlag` を参照。
+ * tab 自体は常時表示し、 挙動はホストの機能フラグ `challengePrerequisiteGate`
+ * (既定 OFF) で切り替える。 有効判定・Toggle の詳細は `useGateFlag` を参照。
  *
  *   - Flag OFF: 無効 Alert + 保存済み設定の read-only 表示。 Toggle で ON 化
- *     (`PUT /admin/feature-flags`, TenantAdmin のみ — 403 は role エラー文言)。
+ *     (`PUT /feature-flags`, Admin のみ — 403 は role エラー文言)。
  *   - Flag ON: Gate 編集 form (`GateEditor`)。 Toggle で OFF 化 (鏡像フロー)。
  */
 export function EventProgressionGatePanel({
-  localHost = false,
   apiClient,
   canMutateTenant,
   detail,
   onRefresh,
   t,
 }: {
-  readonly localHost?: boolean;
   readonly apiClient: ApiClient | null;
   readonly canMutateTenant: boolean;
   readonly detail: EventDetail;
   readonly onRefresh: () => void;
   readonly t: Translate;
 }) {
-  const flag = useTenantGateFlag(apiClient, t, localHost);
-  const copyPrefix = localHost ? "gate.host_" : "gate.";
+  const flag = useGateFlag(apiClient, t);
 
   return (
     <Container
@@ -309,7 +304,7 @@ export function EventProgressionGatePanel({
       }
     >
       <SpaceBetween size="l">
-        {detail.progressionGateError && <Alert type="error">{t("gate.host_invalid_config")}</Alert>}
+        {detail.progressionGateError && <Alert type="error">{t("gate.invalid_config")}</Alert>}
         {flag.flagsError && (
           <Alert type="error" header={t("gate.flags_error_header")}>
             {flag.flagsError}
@@ -326,18 +321,13 @@ export function EventProgressionGatePanel({
           <>
             <Toggle
               checked={flag.enabled}
-              disabled={
-                !apiClient ||
-                flag.toggleInFlight ||
-                (localHost && apiClient?.organizerRole !== "Admin")
-              }
+              disabled={apiClient?.organizerRole !== "Admin" || flag.toggleInFlight}
               onChange={({ detail: d }) => void flag.toggleFlag(d.checked)}
             >
-              {t(`${copyPrefix}feature_toggle_label`)}
+              {t("gate.feature_toggle_label")}
             </Toggle>
             {flag.enabled ? (
               <GateEditor
-                localHost={localHost}
                 // #2283: 保存済み設定が変わったら remount して stale form を防ぐ
                 // (Remove + refresh 後 / 他 session の保存が refresh で届いた後)。
                 key={JSON.stringify(detail.progressionGate ?? null)}
@@ -350,7 +340,7 @@ export function EventProgressionGatePanel({
             ) : (
               <>
                 <Alert type="info" header={t("gate.disabled_alert_header")}>
-                  {t(`${copyPrefix}disabled_alert_body`)}
+                  {t("gate.disabled_alert_body")}
                 </Alert>
                 {detail.progressionGate && (
                   <StoredGateSummary stored={detail.progressionGate} t={t} />

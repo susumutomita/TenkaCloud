@@ -1,12 +1,10 @@
 import createWrapper from "@cloudscape-design/components/test-utils/dom";
-import { LITE_DRILL_CHECKPOINTS } from "@tenkacloud/portal-contracts";
 import { ApiError } from "@tenkacloud/web-kit";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompetitorAccountSummary } from "../../src/api/competitor-accounts-client";
 import type { AppConfig } from "../../src/config";
 import type { ProblemSummary } from "../../src/data/problems";
-import { hasLiteDrillCheckpointBeenShown } from "../../src/lib/lite-drill";
 import { problemPicker } from "../utils/problem-picker";
 
 /**
@@ -100,7 +98,11 @@ const problem = (over: Partial<ProblemSummary> = {}): ProblemSummary =>
     ...over,
   }) as ProblemSummary;
 
-let config: AppConfig = { eventLimits: { maxTeams: 99, maxProblems: 50 } } as AppConfig;
+const config: AppConfig = {
+  mode: "demo",
+  tenantName: "Demo",
+  apiBaseUrl: "https://demo.invalid",
+};
 const renderPage = () => render(<EventCreatePage config={config} />);
 const w = (c: HTMLElement) => createWrapper(c);
 // #1776: 問題チェック一覧の前に filter 用 Multiselect (difficulty / scoring kind / tags)
@@ -121,7 +123,6 @@ function fillValidForm(container: HTMLElement) {
 }
 
 beforeEach(() => {
-  config = { eventLimits: { maxTeams: 99, maxProblems: 50 } } as AppConfig;
   window.localStorage.clear();
   mockApiClient.mockReturnValue({ post: vi.fn() });
   mockNav.mockClear();
@@ -145,146 +146,30 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("EventCreatePage flow", () => {
-  it.each([undefined, "cloud-host"] as const)(
-    "submits two teams in one separate competitor account with independent regions in mode %s",
-    async (mode) => {
-      config = {
-        ...config,
-        mode,
-        hostAwsRegion: "ap-northeast-1",
-        supportedProblemIds: ["p1"],
-      };
-      const { container } = renderPage();
-      w(container).findAllInputs()[1]?.setInputValue("2");
-      w(container).findAllInputs()[0]?.setInputValue("Shared account event");
-      const selector = problemSelect(container);
-
-      selector?.toggleProblem("p1");
-      expect(screen.getByText("event_create.col_team_region")).toBeInTheDocument();
-      for (const [index, region] of ["ap-northeast-1", "us-east-1"].entries()) {
-        const selects = w(container).findAllSelects('[data-testid^="team-"]');
-        selects[index * 2]?.openDropdown();
-        selects[index * 2]?.selectOptionByValue(ACCOUNT_ID, { expandToViewport: true });
-        selects[index * 2 + 1]?.openDropdown();
-        selects[index * 2 + 1]?.selectOptionByValue(region, { expandToViewport: true });
-      }
-      expect(screen.getByRole("button", { name: "event_create.submit" })).toBeEnabled();
-      fireEvent.click(screen.getByRole("button", { name: "event_create.submit" }));
-      await waitFor(() => expect(mockCreate).toHaveBeenCalledOnce());
-      expect(mockCreate.mock.calls[0]?.[1].teams).toEqual([
-        { internalSlug: "team-1", awsAccountId: ACCOUNT_ID, region: "ap-northeast-1" },
-        { internalSlug: "team-2", awsAccountId: ACCOUNT_ID, region: "us-east-1" },
-      ]);
-    },
-    15_000,
-  );
-  it.each([undefined, "cloud-host"] as const)(
-    "shows only problems advertised by the execution catalog in mode %s",
-    (mode) => {
-      config = { ...config, mode, supportedProblemIds: ["p1"] };
-      const { container } = renderPage();
-      const select = problemSelect(container);
-
-      expect(select?.findOptionByValue("p1")).not.toBeNull();
-      expect(select?.findOptionByValue("p2")).toBeNull();
-      select?.toggleProblem("p1");
-      expect(
-        problemSelect(container)
-          ?.findTokens()
-          .some((token) => token.getElement().textContent?.includes("Problem 1")),
-      ).toBe(true);
-    },
-  );
-  it.each([{ supportedProblemIds: undefined }, { supportedProblemIds: [] }])(
-    "offers no cloud problem when its capability list is %s",
-    ({ supportedProblemIds }) => {
-      config = { ...config, mode: "cloud-host", supportedProblemIds };
-      const { container } = renderPage();
-      const select = problemSelect(container);
-
-      expect(select?.findOptionByValue("p1")).toBeNull();
-      expect(select?.findOptionByValue("p2")).toBeNull();
-      expect(screen.getByRole("button", { name: "event_create.submit" })).toBeDisabled();
-      expect(mockCreate).not.toHaveBeenCalled();
-    },
-  );
-  it.each([undefined, "cloud-host"] as const)(
-    "creates and initializes a native-only event without a competitor account in mode %s",
-    async (mode) => {
-      config = {
-        ...config,
-        mode,
-        supportedProblemIds: ["p1", "p2"],
-        nativeProblemIds: ["p1"],
-      };
-      mockLoader.mockReturnValue({
-        competitorAccounts: [],
-        accountsLoadError: null,
-        accountsLoading: false,
-        fetchAccounts,
-      });
-      const { container } = renderPage();
-      w(container).findAllInputs()[1]?.setInputValue("1");
-      w(container).findAllInputs()[0]?.setInputValue("Native event");
-      const selector = problemSelect(container);
-
-      selector?.toggleProblem("p1");
-      expect(screen.getByText("event_create.teams_description_native")).toBeInTheDocument();
-      expect(screen.queryByText("event_create.col_aws_account")).not.toBeInTheDocument();
-      expect(screen.getByText("event_create.native_execution")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "event_create.submit" })).toBeEnabled();
-      fireEvent.click(screen.getByRole("button", { name: "event_create.submit" }));
-      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
-      expect(mockCreate.mock.calls[0]?.[1].teams).toEqual([{ internalSlug: "team-1" }]);
-      fireEvent.click(screen.getByTestId("deploy-prompt-now"));
-      await waitFor(() => expect(mockBulk).toHaveBeenCalled());
-    },
-  );
-  it.each([undefined, "cloud-host"] as const)(
-    "requires a competitor account for mixed native and AWS problems in mode %s",
-    async (mode) => {
-      config = {
-        ...config,
-        mode,
-        supportedProblemIds: ["p1", "p2"],
-        nativeProblemIds: ["p1"],
-      };
-      const { container } = renderPage();
-      w(container).findAllInputs()[1]?.setInputValue("1");
-      w(container).findAllInputs()[0]?.setInputValue("Mixed event");
-      const selector = problemSelect(container);
-
-      selector?.toggleProblem("p1");
-      selector?.toggleProblem("p2");
-      expect(screen.getByText("event_create.col_aws_account")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "event_create.submit" })).toBeDisabled();
-      const accountSelect = w(container).findSelect('[data-testid="team-account-0"]');
-      accountSelect?.openDropdown();
-      accountSelect?.selectOptionByValue(ACCOUNT_ID, { expandToViewport: true });
-      expect(screen.getByRole("button", { name: "event_create.submit" })).toBeEnabled();
-      fireEvent.click(screen.getByRole("button", { name: "event_create.submit" }));
-      await waitFor(() => expect(mockCreate).toHaveBeenCalledOnce());
-      expect(mockCreate.mock.calls[0]?.[1].teams).toEqual([
-        { internalSlug: "team-1", awsAccountId: ACCOUNT_ID },
-      ]);
-    },
-  );
-  it("does not present competitor-account failures as blockers for a native-only event", () => {
-    config = { ...config, supportedProblemIds: ["p1"], nativeProblemIds: ["p1"] };
-    mockLoader.mockReturnValue({
-      competitorAccounts: null,
-      accountsLoadError: "accounts unavailable",
-      accountsLoading: false,
-      fetchAccounts,
-    });
+  it("submits two teams in one separate competitor account with independent regions", async () => {
     const { container } = renderPage();
-    w(container).findAllInputs()[0]?.setInputValue("Native event");
+    w(container).findAllInputs()[1]?.setInputValue("2");
+    w(container).findAllInputs()[0]?.setInputValue("Shared account event");
     const selector = problemSelect(container);
 
     selector?.toggleProblem("p1");
-    expect(screen.queryByText("accounts unavailable")).not.toBeInTheDocument();
+    expect(screen.getByText("event_create.col_team_region")).toBeInTheDocument();
+    for (const [index, region] of ["ap-northeast-1", "us-east-1"].entries()) {
+      const selects = w(container).findAllSelects('[data-testid^="team-"]');
+      selects[index * 2]?.openDropdown();
+      selects[index * 2]?.selectOptionByValue(ACCOUNT_ID, { expandToViewport: true });
+      selects[index * 2 + 1]?.openDropdown();
+      selects[index * 2 + 1]?.selectOptionByValue(region, { expandToViewport: true });
+    }
     expect(screen.getByRole("button", { name: "event_create.submit" })).toBeEnabled();
-  });
+    fireEvent.click(screen.getByRole("button", { name: "event_create.submit" }));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledOnce());
+    expect(mockCreate.mock.calls[0]?.[1].teams).toEqual([
+      { internalSlug: "team-1", awsAccountId: ACCOUNT_ID, region: "ap-northeast-1" },
+      { internalSlug: "team-2", awsAccountId: ACCOUNT_ID, region: "us-east-1" },
+    ]);
+  }, 15_000);
+
   it("should create the event then bulk-deploy and navigate on 'deploy now'", async () => {
     const { container } = renderPage();
     fillValidForm(container);
@@ -297,18 +182,6 @@ describe("EventCreatePage flow", () => {
     );
     expect(mockNav).toHaveBeenCalledWith("/events/e1");
   });
-
-  it("should mark the first-event-created drill checkpoint shown once revealed in Lite mode (#2696)", async () => {
-    config = { tenantId: "local", eventLimits: { maxTeams: 99, maxProblems: 50 } } as AppConfig;
-    const { container } = renderPage();
-    fillValidForm(container);
-    fireEvent.click(screen.getByRole("button", { name: "event_create.submit" }));
-    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
-    expect(
-      await screen.findByText(LITE_DRILL_CHECKPOINTS.firstEventCreated.code),
-    ).toBeInTheDocument();
-    expect(hasLiteDrillCheckpointBeenShown("firstEventCreated")).toBe(true);
-  }, 15_000);
 
   it("should navigate without deploying on 'deploy later'", async () => {
     const { container } = renderPage();
@@ -475,7 +348,7 @@ describe("EventCreatePage flow", () => {
   it("should disable submit for a read-only viewer even when the form is valid", () => {
     mockApiClient.mockReturnValue({
       post: vi.fn(),
-      tenantAccess: { role: "viewer", canMutateTenant: false },
+      mayEdit: false,
     });
     const { container } = renderPage();
     fillValidForm(container);
@@ -616,8 +489,8 @@ describe("EventCreatePage hosting-account confirmation", () => {
     });
     vi.stubGlobal("fetch", fetchHttp);
     try {
-      config = { ...config, apiBaseUrl: "https://synthetic.invalid/api" };
-      mockApiClient.mockReturnValue(createCoreApiClient(config.apiBaseUrl, "synthetic-id-token"));
+      const synthetic = "https://synthetic.invalid/api";
+      mockApiClient.mockReturnValue(createCoreApiClient(synthetic, "synthetic-id-token"));
       mockCreate.mockImplementation(realEvents.createEvent);
       const { container } = renderPage();
       fillValidForm(container);

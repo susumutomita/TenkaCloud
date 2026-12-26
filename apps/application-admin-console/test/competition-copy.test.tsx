@@ -1,6 +1,5 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { applicationConsoleCopy } from "../src/components/ProductLoginShell";
 import { _testInternals, I18nProvider, useT } from "../src/i18n";
 
 function CreationCopy() {
@@ -42,17 +41,4 @@ it.each([
 
 it.each(["en", "ja"] as const)("has no raw login-key field names in %s product copy", (locale) => {
   expect(JSON.stringify(_testInternals.LOCALE_DICTIONARIES[locale])).not.toMatch(/teamLoginKey/u);
-});
-
-it.each([
-  ["en", "Cloud hosting", "TENKACLOUD · CLOUD HOSTING", "Run your competition, "],
-  ["ja", "クラウド開催", "TENKACLOUD · クラウド開催", "あなたの競技を、"],
-] as const)("retains cloud copy in %s", (locale, planeLabel, eyebrow, headlineLead) => {
-  const dict = _testInternals.LOCALE_DICTIONARIES[locale];
-  const t = (key: string) => _testInternals.resolveKey(dict, key) ?? key;
-  expect(applicationConsoleCopy(t, "title", "subtitle")).toMatchObject({
-    planeLabel,
-    eyebrow,
-    headlineLead,
-  });
 });

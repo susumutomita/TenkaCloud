@@ -1,8 +1,7 @@
 /**
- * [Problem SDK / Issue #2106 ← #2088] Standalone, offline pack validator — the
- * single source of truth. The infra copy re-exports `validatePackDirectory` and
- * its result/diagnostic types so existing callers (pack-cli, snapshot) are
- * unchanged.
+ * [Problem SDK / Issue #2106 ← #2088] Standalone, offline pack validator for
+ * authoring tools in TypeScript. `tenkacloud pack validate` runs the same checks in
+ * `rust/crates/catalog/src/pack/mod.rs`.
  *
  * `validatePackDirectory(dir)` is a local author tool: it reads a problem-pack
  * directory and reports author-facing diagnostics with NO CDK synth, no cloud
@@ -38,8 +37,7 @@ import { isExistingDirectory, readDirNames, resolveInside } from "./safe-path.js
 
 // PackDiagnostic is re-exported for direct importers of this module (it is the
 // element type of `PackValidationResult.diagnostics`). `PackDiagnosticCode` is
-// deliberately NOT re-exported here — every consumer takes it from
-// `./diagnostics.js` / `/internal`, so the extra path was knip-flagged dead (#2866).
+// deliberately NOT re-exported here — every consumer takes it from `./diagnostics.js`.
 export type { PackDiagnostic } from "./diagnostics.js";
 
 /** The pack manifest filename — the only entrypoint of a problem pack. */

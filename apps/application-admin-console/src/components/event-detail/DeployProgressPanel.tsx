@@ -2,12 +2,8 @@ import Box from "@cloudscape-design/components/box";
 import Button from "@cloudscape-design/components/button";
 import Container from "@cloudscape-design/components/container";
 import Header from "@cloudscape-design/components/header";
-import Pagination from "@cloudscape-design/components/pagination";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import StatusIndicator from "@cloudscape-design/components/status-indicator";
-import Table from "@cloudscape-design/components/table";
-import { useState } from "react";
-import { DEPLOYMENT_STATUS_INDICATOR } from "../../api/deploy-client";
 import type { EventDetail } from "../../api/events-client";
 import { localDeployProgress } from "./local-deploy-progress";
 
@@ -73,7 +69,6 @@ function computeDeployStatus(
 export function DeployProgressPanel({
   allDoneCount,
   completeCount,
-  cloudDetail,
   ended,
   failedCount,
   inFlightCount,
@@ -85,7 +80,6 @@ export function DeployProgressPanel({
 }: {
   readonly allDoneCount: number;
   readonly completeCount: number;
-  readonly cloudDetail?: EventDetail;
   /** The event has ended: an explicit terminal status, or READY past its reserved end time. */
   readonly ended: boolean;
   readonly failedCount: number;
@@ -96,12 +90,6 @@ export function DeployProgressPanel({
   readonly t: Translate;
   readonly totalDeployCount: number;
 }) {
-  const [pageIndex, setPageIndex] = useState(1);
-  const rows = Object.entries(cloudDetail?.deploymentsByProblem ?? {}).flatMap(
-    ([problemId, deployments]) => deployments.map((deployment) => ({ ...deployment, problemId })),
-  );
-  const pagesCount = Math.max(1, Math.ceil(rows.length / 10));
-  const currentPage = Math.min(pageIndex, pagesCount);
   const localProgress = localDetail ? localDeployProgress(localDetail, ended, t) : undefined;
   if (!localProgress && totalDeployCount <= 0) return null;
   const {
@@ -165,56 +153,6 @@ export function DeployProgressPanel({
                 : "event_detail.deploy_progress_auto_refresh",
             )}
           </Box>
-        )}
-        {cloudDetail && rows.length > 0 && (
-          <Table
-            variant="embedded"
-            ariaLabels={{ tableLabel: t("event_detail.deploy_progress_details") }}
-            items={rows.slice((currentPage - 1) * 10, currentPage * 10)}
-            trackBy="jobId"
-            columnDefinitions={[
-              {
-                id: "team",
-                header: t("event_detail.deploy_progress_team"),
-                cell: (row) => {
-                  const team = cloudDetail.teams.find((team) => team.teamId === row.teamId);
-                  return team?.displayName ?? team?.internalSlug ?? row.teamId;
-                },
-              },
-              {
-                id: "problem",
-                header: t("event_detail.deploy_progress_problem"),
-                cell: (row) => row.problemId,
-              },
-              {
-                id: "status",
-                header: t("event_detail.deploy_progress_status"),
-                cell: (row) => (
-                  <StatusIndicator
-                    type={
-                      row.status === "STOPPED" ? "stopped" : DEPLOYMENT_STATUS_INDICATOR[row.status]
-                    }
-                  >
-                    {t(`event_detail.deploy_progress_status_${row.status.toLowerCase()}`)}
-                  </StatusIndicator>
-                ),
-              },
-            ]}
-            pagination={
-              pagesCount > 1 ? (
-                <Pagination
-                  currentPageIndex={currentPage}
-                  pagesCount={pagesCount}
-                  onChange={({ detail }) => setPageIndex(detail.currentPageIndex)}
-                  ariaLabels={{
-                    nextPageLabel: t("event_detail.deploy_progress_next"),
-                    previousPageLabel: t("event_detail.deploy_progress_previous"),
-                    pageLabel: (page) => String(page),
-                  }}
-                />
-              ) : undefined
-            }
-          />
         )}
       </SpaceBetween>
     </Container>

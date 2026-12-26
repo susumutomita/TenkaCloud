@@ -11,15 +11,15 @@ interface CustomChallengeDrillFixtureOptions {
 }
 
 /**
- * Issue #2781: 自己解説型オンボーディングの 6 問目 (最終問題)。
+ * Issue #2781: 自己解説型オンボーディングの最終問題。
  *
- * 1〜5 問目は「問題を解く」体験だが、この問題だけは **問題を作る側へ移る**。参加者は
+ * ほかの問題は「問題を解く」体験だが、この問題だけは **問題を作る側へ移る**。参加者は
  * `pack init` で Problem Pack を作り、雛形の `hello-world` を残したまま 2 問目として
  * 独自の flag-scored Challenge を追加し、標準 validator とチュートリアル専用 verifier を
  * 通したチェックポイントを提出する。
  *
- * fixture を別 module に切り出しているのは `lite-cleanup-drill-fixture` と同じ理由で、
- * `dev-mock-fixtures.ts` を 1 ファイルの上限内に保つため。
+ * fixture を別 module に切り出しているのは、`dev-mock-fixtures.ts` を 1 ファイルの上限内に
+ * 保つため。
  */
 export function createCustomChallengeDrillFixture({
   createdAt,

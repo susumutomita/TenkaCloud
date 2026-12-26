@@ -142,7 +142,7 @@ export function pickNextProblem(
   const pool = ready.length > 0 ? ready : unsolved;
   // #2711 follow-up: 以前は problemId の辞書順で選んでいたが、 オンボーディング導線では
   // 表示順 (= fixture / deploy が pin する journey order) が正であり、 辞書順だと
-  // deploy-tenkacloud-lite がチュートリアルより先に出てしまう。 /start と同じく表示順の先頭。
+  // add-custom-challenge がチュートリアルより先に出てしまう。 /start と同じく表示順の先頭。
   return pool[0];
 }
 

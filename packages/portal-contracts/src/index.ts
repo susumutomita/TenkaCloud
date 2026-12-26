@@ -1,13 +1,12 @@
 /**
  * Participant portal API の wire contract (Issue #2203)。
  *
- * ここが唯一の定義箇所: backend (`infrastructure/lib/problem-deploy/handlers/participant-handler/`)
- * と SPA (`apps/participant-portal/src/api/portal-client/`) の両方が本パッケージを import する。
- * 旧構成は両側に手写しミラー型があり、 field 追加が片側に伝わらない無音ドリフト (#2198) が
- * 構造的に起きていた。 以後、 shape の変更は本ファイルに 1 回加えれば両側の typecheck が検出する。
+ * 参加者画面 (`apps/participant-portal/src/api/portal-client/`) はこの型を import する。
+ * host (`rust/crates/core/src/participant.rs`) は同じ JSON を返す。shape を変えるときは、
+ * 両側を同じ変更で直す (#2198 は、片側だけの field 追加で起きた)。
  *
  * optionality の規約: 「SPA が受信しうる JSON の和集合」 を表す。
- *   - AWS mode (participant-handler) と local mode (local-play API) で送る field が異なるもの
+ *   - 開催方式によって送る field が異なるもの
  *     (name / description / instructions / i18n 等) は optional
  *   - 旧 backend 応答との rolling 互換を要するもの (provider 等) も optional
  *   - backend 側で「必ず埋める」ことを型で強制したい field は、 backend 側が本契約型との
@@ -22,7 +21,6 @@ import type { TeamDivision, TeamDivisionView } from "./divisions.js";
 export * from "./divisions.js";
 // Issue #2696 / #2707: LP デモポータルのオンボーディングドリル (意図的公開のチェック
 // ポイントコード。 上の回答秘匿の不変条件の例外ではなく、 競技 flag ではない教材用契約)。
-export * from "./lite-drill.js";
 export * from "./local-drill.js";
 export * from "./problem-authors.js";
 // #2925 / #2926: 問題カタログの fairness projection。 participant-portal の build-time glob と
@@ -207,11 +205,9 @@ export interface DeploymentLogEntry {
   readonly id: string;
   readonly timestamp: string;
   /**
-   * `/portal/me` 同梱 log は "deployment" のみ。 "codebuild" は deploy-logs route が (CodeBuild
-   * 経路の deploy build から) 送る。 "lambda" は同 route が Lambda 経路の deploy (#2291) で jobId
-   * 名の CloudWatch stream から送る (= deployViaLambda ON。 CodeBuild build が無いケース)。
+   * host が送る log はどれも、配置の記録である "deployment"。
    */
-  readonly source: "deployment" | "codebuild" | "lambda";
+  readonly source: "deployment";
   readonly level: "info" | "success" | "warning" | "error";
   readonly message: string;
 }
@@ -294,9 +290,8 @@ export interface ParticipantProblemView {
     };
   };
   /**
-   * #1975: 問題文 (metadata.json 由来)。 local mode の Participant API は同梱して返すので、
-   * portal は「何の問題か / 何をすべきか」 を表示できる。 AWS mode の participant-handler は
-   * まだ返さない (= 別 follow-up) ため optional。 不在時は problemId を title に fall back する。
+   * #1975: 問題文 (metadata.json 由来)。 host が同梱して返すので、
+   * portal は「何の問題か / 何をすべきか」 を表示できる。 不在時は problemId を title に fall back する。
    */
   readonly name?: string;
   readonly description?: string;
@@ -364,7 +359,7 @@ export interface ParticipantProblemView {
   readonly awsAccountId?: string;
   /**
    * [#2233] 問題が動く cloud provider。 canonical 値は "aws" | "sakura" | "azure" | "gcp"。
-   * 現行 backend (participant-handler lookup) は常に返すが、 旧 backend 応答との互換のため
+   * 現行 backend は常に返すが、 旧 backend 応答との互換のため
    * wire contract 上は optional (不在 = aws。 = 行契約と同じ legacy 既定、 `problemProvider()`
    * で解決する)。 未知値は raw 表示 fallback (`providerLabel()`)。
    */
@@ -410,7 +405,7 @@ export interface ParticipantProblemView {
 
 /**
  * Issue #1038 P0 #2: 競技開始前 / 終了 / 一時停止 の gate 状態を backend が計算して返す
- * (= participant-handler `/portal/me`)。
+ * (`/portal/me`)。
  *
  * frontend は `kind: "scoring_not_started"` のとき ProblemDetail page を lock screen
  * (= 「競技開始前です」 表示) に切り替える。 backend 側で fail-closed を担保するので

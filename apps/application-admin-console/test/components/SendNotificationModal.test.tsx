@@ -27,14 +27,9 @@ vi.mock("../../src/api/events-client", async (importOriginal) => {
 import type { AppConfig } from "../../src/config";
 
 const config: AppConfig = {
-  cognitoDomain: "https://example.auth.ap-northeast-1.amazoncognito.com",
-  cognitoClientId: "abc",
-  redirectUri: "http://localhost:5174/callback",
-  scope: "openid email profile",
-  tenantId: "tenant-test",
+  mode: "demo",
   tenantName: "Test Tenant",
   apiBaseUrl: "https://api.example.com/prod",
-  samlIdpDirectory: {},
 };
 
 const EVENT_ID = "01HZX0K3M3K9ZQHB3MRQHBA1B2";

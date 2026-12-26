@@ -4,7 +4,7 @@
  * transcript / witness / verification / budget / failure reason を見せる。"
  *
  * This mirrors an existing, already-shipped non-spoiler invariant in this monorepo —
- * `infrastructure/lib/problem-deploy/handlers/shared/attack-probe-status.ts`'s comment: "snapshot
+ * `rust/crates/core/src/participant.rs` for attack probes: "snapshot
  * には probe の slot/path・脆弱性クラスを絶対に含めない。出せるのは問題側 metadata が明示した
  * label/symptom と outcome/penalty のみ" — applied to `PatchEvaluation` instead of
  * `AttackProbeStatus`. Same rule, same reasoning: raw witness content (HTTP method/path/headers/

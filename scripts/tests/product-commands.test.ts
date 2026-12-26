@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,17 +21,6 @@ test("default bilingual help includes hosting, catalog updates and development c
       "down",
       "local-reset",
       "local-clear",
-      "deploy",
-      "destroy",
-      "turso-clear",
-      "turso-reset",
-      "env-init",
-      "turso-live",
-      "turso-live-guide",
-      "turso-live-preflight",
-      "turso-deploy-preflight",
-      "turso-live-verify-cfn",
-      "turso-token-rotate",
       "catalog-download",
       "catalog-prepare",
       "validate-problems",
@@ -49,11 +37,6 @@ test("default bilingual help includes hosting, catalog updates and development c
     expect(result.stdout).not.toContain("SaaS");
     expect(result.stdout).not.toContain("Phase 1");
     expect(result.stdout).not.toContain("test-root");
-    expect(result.stdout).toContain(
-      language === "ja"
-        ? "アカウント・IdP設定を含む管理データ"
-        : "including account and IdP settings",
-    );
     expect(result.stdout).not.toMatch(/legacy|従来|旧方式/iu);
   }
 });
@@ -73,14 +56,13 @@ test("VS Code hosting tasks use supported Make targets", () => {
   expect(local?.label).toContain("ローカル開催");
   expect(local?.detail).toContain("local hosting");
 });
-test("local-reset reaches only key rotation, not shutdown or cloud teardown", () => {
+test("local-reset reaches only key rotation, not shutdown", () => {
   const result = make("-n", "local-reset", "LOCAL_ARGS=--data /tmp/synthetic-host");
   expect(result.status).toBe(0);
   expect(result.stdout).toContain("tenkacloud reset --data /tmp/synthetic-host");
-  expect(result.stdout).not.toContain("cloud-hosting");
   expect(result.stdout).not.toContain("tenkacloud down");
 });
-test("retired demo and test-root targets are removed without dropping root or security tests", () => {
+test("retired targets are removed without dropping root or security tests", () => {
   for (const target of [
     "local-down",
     "test-root",
@@ -88,8 +70,14 @@ test("retired demo and test-root targets are removed without dropping root or se
     "host",
     "saas",
     "deploy-saas",
+    "pack-install",
+    "pack-list",
     "pack-activate",
     "pack-deactivate",
+    "deploy",
+    "destroy",
+    "destroy-all",
+    "turso-reset",
   ])
     expect(make("-n", target).status).not.toBe(0);
   const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
@@ -126,7 +114,6 @@ test("fast script checks preserve every root group while required CI retains all
     "./scripts/quality/*.test.ts",
     "./scripts/ops/*.test.ts",
     "./scripts/tests/*.test.ts",
-    "./scripts/cloud-hosting/*.test.ts",
     "./scripts/security/*.test.ts",
   ]);
   expect(fast).toContain("bun run release:check");
@@ -183,185 +170,4 @@ test("the local host is built from the selected catalog, then started with only 
   const rebuilt = start("--no-build");
   expect(rebuilt).toContain(steps[3]);
   for (const step of steps.slice(0, 3)) expect(rebuilt).not.toContain(step);
-});
-
-// Dry-run only: the CLI's injected subprocess suite verifies AWS and teardown semantics.
-test("cloud product commands reach the existing scoped CLI without replacing local shutdown", () => {
-  for (const [target, command] of [
-    ["deploy", "up"],
-    ["destroy", "down"],
-    ["turso-clear", "turso-clear"],
-    ["turso-reset", "turso-reset"],
-  ]) {
-    const result = make("-n", target ?? "", "CLOUD_ARGS=--help");
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(
-      `bun run --no-env-file scripts/cloud-hosting/main.ts ${command} --help`,
-    );
-    expect(result.stdout).not.toContain("not implemented");
-  }
-  const local = make("-n", "down");
-  expect(local.status).toBe(0);
-  expect(local.stdout).toContain("tenkacloud down");
-  expect(local.stdout).not.toContain("cloud-hosting");
-});
-
-test("Turso clear and all-control-data reset use distinct entrypoints and forward environment and consent", () => {
-  const directory = mkdtempSync(join(tmpdir(), "tenkacloud-turso-entrypoints-"));
-  const capture = join(directory, "capture");
-  const inheritedToken = "synthetic-process-only-turso-token";
-  try {
-    writeFileSync(
-      join(directory, "bun"),
-      '#!/bin/sh\n[ "$TURSO_AUTH_TOKEN" = "synthetic-process-only-turso-token" ] || exit 93\nprintf \'%s\\n\' "$ENV" "$@" >> "$TURSO_COMMAND_CAPTURE"\nexit "$TURSO_COMMAND_EXIT"\n',
-      { mode: 0o755 },
-    );
-    // Existing files with these names must not suppress the phony cleanup targets.
-    for (const target of ["turso-clear", "turso-reset"]) {
-      writeFileSync(join(directory, target), "synthetic file\n");
-      const variants = [[], ["--plan"], ["--yes"], ["-y"], ["--plan", "--yes"], ["--help"]];
-      if (target === "turso-clear")
-        variants.push(
-          ["--credentials", "ssm", "--plan"],
-          ["--credentials", "ssm", "--yes"],
-          ["--credentials", "direct", "--plan"],
-        );
-      for (const args of variants) {
-        for (const exit of [0, 7]) {
-          writeFileSync(capture, "");
-          const result = spawnSync(
-            "/usr/bin/make",
-            [
-              "--no-print-directory",
-              "-f",
-              join(root, "Makefile"),
-              target,
-              "ENV=staging",
-              `CLOUD_ARGS=${args.join(" ")}`,
-            ],
-            {
-              cwd: directory,
-              encoding: "utf8",
-              env: {
-                PATH: `${directory}:/usr/bin:/bin`,
-                TURSO_AUTH_TOKEN: inheritedToken,
-                TURSO_COMMAND_CAPTURE: capture,
-                TURSO_COMMAND_EXIT: String(exit),
-              },
-            },
-          );
-          expect(result.status).toBe(exit === 0 ? 0 : 2);
-          expect(result.stdout + result.stderr).not.toContain(inheritedToken);
-          expect(readFileSync(capture, "utf8").trim().split("\n")).toEqual([
-            "staging",
-            "run",
-            "--no-env-file",
-            "scripts/cloud-hosting/main.ts",
-            target,
-            ...args,
-          ]);
-        }
-      }
-    }
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-test("Turso clear help and the offline guide explain credential selection and preserved settings", () => {
-  const clear = spawnSync(
-    process.execPath,
-    ["run", "--no-env-file", "scripts/cloud-hosting/main.ts", "turso-clear", "--help"],
-    { cwd: root, env: {}, encoding: "utf8" },
-  );
-  expect(clear.status).toBe(0);
-  expect(clear.stdout).toContain("TURSO_AUTH_TOKEN");
-  expect(clear.stdout).toContain("--credentials <direct|ssm>");
-  expect(clear.stdout).not.toContain("TenkaCloud cloud hosting");
-  expect(clear.stdout).not.toContain("cdk bootstrap");
-  const usage = spawnSync(
-    process.execPath,
-    ["run", "--no-env-file", "scripts/tenkacloud.ts", "--help"],
-    { cwd: root, env: {}, encoding: "utf8" },
-  );
-  expect(usage.status).toBe(0);
-  expect(usage.stdout).toContain("--credentials <direct|ssm> overrides");
-  expect(usage.stdout).toContain(
-    "nonblank process-only TURSO_AUTH_TOKEN, otherwise configured SSM",
-  );
-  const guide = spawnSync(
-    process.execPath,
-    ["run", "--no-env-file", "scripts/tenkacloud.ts", "turso-live", "guide"],
-    { cwd: root, env: { ENV: "staging" }, encoding: "utf8" },
-  );
-  expect(guide.status).toBe(0);
-  expect(guide.stdout).toContain('make turso-clear ENV=staging CLOUD_ARGS="--plan"');
-  expect(guide.stdout).toContain("process-only TURSO_AUTH_TOKEN");
-  expect(guide.stdout).toContain("Direct access needs no AWS account, region, profile or calls");
-  expect(guide.stdout).toContain("admin audit logs");
-  expect(guide.stdout).toContain("delete all known control-data rows");
-  expect(guide.stdout).toContain("SSM only retrieves the existing Turso token");
-  for (const output of [clear.stdout, guide.stdout]) {
-    expect(output).toContain("nonblank process-only TURSO_AUTH_TOKEN selects direct");
-    expect(output).toContain("otherwise it reads the configured SSM SecureString");
-    expect(output).toContain("--credentials <direct|ssm> overrides");
-    expect(output).toContain("Tokens in .env are ignored");
-    expect(output).toContain("retry with another source");
-    expect(output).toContain("ssm:GetParameter");
-    expect(output).toMatch(/exact (?:account\/region-qualified )?parameter ARN/u);
-    expect(output).toContain("kms:Decrypt");
-    expect(output).toContain("customer-managed key");
-    expect(output).toContain("IdP, connection, feature-flag and admin-audit data");
-    expect(output).toContain("configuration files remain");
-    expect(output).toContain("SSM parameter and Turso database itself are also preserved");
-    expect(output).not.toMatch(/legacy (?:SSM|all-control-data|data-reset)|alias/iu);
-  }
-});
-
-test("the Turso reset and credential commands expose offline help", () => {
-  const result = spawnSync(
-    process.execPath,
-    ["run", "--no-env-file", "scripts/tenkacloud.ts", "turso-live", "reset", "--help"],
-    { cwd: root, env: process.env, encoding: "utf8" },
-  );
-  expect(result.status).toBe(0);
-  expect(result.stdout).toContain("Standalone make turso-reset");
-  expect(result.stdout).toContain("deletes all known control-data rows");
-  expect(result.stdout).toContain("SSM is used only to retrieve the existing Turso token");
-  expect(result.stdout).toContain("ssm:GetParameter on the exact parameter ARN");
-  expect(result.stdout).toContain("kms:Decrypt");
-  expect(result.stdout).toContain("STS GetCallerIdentity");
-  expect(result.stdout).toContain("no explicit IAM permission grant");
-  expect(result.stdout).toContain(
-    "Configuration files, the SSM parameter and the Turso database itself remain",
-  );
-  expect(result.stdout).not.toMatch(/legacy (?:SSM|all-control-data|data-reset)|alias/iu);
-  expect(result.stdout).toContain("make turso-clear");
-  const rotation = spawnSync(
-    process.execPath,
-    ["run", "--no-env-file", "scripts/tenkacloud.ts", "turso-live", "rotate-token", "--help"],
-    { cwd: root, env: process.env, encoding: "utf8" },
-  );
-  expect(rotation.status).toBe(0);
-  expect(rotation.stdout).toContain("credential rotation");
-});
-
-test("restored Turso Make targets retain their source CLI and argument contract", () => {
-  for (const [target, command] of [
-    ["turso-live", ""],
-    ["turso-live-guide", " guide"],
-    ["turso-live-preflight", " preflight"],
-    ["turso-live-verify-cfn", " verify-cloudformation"],
-    ["turso-token-rotate", " rotate-token --expiration 30d --yes"],
-  ]) {
-    const result = make("-n", target ?? "", "ENV=staging", "ROTATE_ARGS=--expiration 30d --yes");
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(
-      `bun run --no-env-file scripts/tenkacloud.ts turso-live${command}`,
-    );
-  }
-  expect(make("-n", "env-init").stdout).toContain("bun run --no-env-file scripts/ops/env-init.ts");
-  expect(make("-n", "turso-deploy-preflight").stdout).toContain(
-    "bun run --no-env-file scripts/ops/turso-deploy-preflight.ts",
-  );
 });

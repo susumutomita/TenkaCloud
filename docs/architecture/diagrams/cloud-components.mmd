@@ -1,35 +1,35 @@
 flowchart LR
-  AdminUI["Application Admin Console"]
-  PortalUI["Participant Portal"]
+  Operator["Operator: tenkacloud cloud"]
+  AdminUI["Organizer browser"]
+  PortalUI["Participant browser"]
+  subgraph Cloudflare["Cloudflare account of the operator"]
+    AdminWorker["Organizers' Worker"]
+    PortalWorker["Participants' Worker"]
+    Cron["Cron Trigger: every minute"]
+  end
+  Database["One libSQL database such as Turso<br/>rows of each organization, one writer at a time"]
+  Identity["Identity provider of an organization (optional)"]
+  User["AWS user of the operator<br/>may only assume the competitors' roles"]
+  subgraph Accounts["Competitors' AWS accounts"]
+    Role["Deployment role<br/>trusts the user with the organization's ExternalId"]
+    Stack["CloudFormation stack of one team"]
+    Viewer["Viewer role of that stack"]
+  end
+  Clouds["Google Cloud, Azure, Sakura Cloud<br/>only with --other-clouds"]
 
-  EventAPI["開催API<br/>event-handler"]
-  Bus["Amazon EventBridge<br/>Deploy*Requested"]
-  DeployFlow["配置・削除ワークフロー<br/>Step Functions"]
-  Worker["配置担当<br/>CfnDeploy / DescribeStack または CodeBuild"]
-  Artifacts["非公開の実行 snapshot<br/>catalogKey・source ZIP の key / VersionId"]
-  PortalAPI["参加者API<br/>participant-handler"]
-  Dispatcher["独自競技の実行担当<br/>coordination-dispatcher-handler"]
-  Plugin["問題同梱のプラグイン<br/>validateOp / applyOp / projectForTeam"]
-  Scorer["定期採点・状態調整<br/>GenericScoring"]
-  Timer["EventBridgeの定期実行"]
-  Store["保存用Repository<br/>DynamoDB / 対応するTurso構成"]
-  Runtime["開催基盤と別アカウントの競技用AWS環境"]
-
-  AdminUI -->|"管理者JWT・開催API"| EventAPI
-  EventAPI -->|"保存した catalogKey・配置要求"| Bus
-  Bus --> DeployFlow
-  Worker -->|"固定した source を読む"| Artifacts
-  Dispatcher -->|"固定した plugin を読む"| Artifacts
-  DeployFlow --> Worker
-  Worker -->|"対象権限でCloudFormation操作"| Runtime
-  PortalUI -->|"チームキー"| PortalAPI
-  PortalUI -->|"チームキー・独自競技の操作"| Dispatcher
-  Dispatcher --> Plugin
-  Timer --> Scorer
-  Scorer -->|"稼働確認など"| Runtime
-  Scorer -->|"coordinationのtickを委譲"| Dispatcher
-  EventAPI --> Store
-  DeployFlow -->|"直接またはStatusWriter経由"| Store
-  PortalAPI --> Store
-  Dispatcher --> Store
-  Scorer --> Store
+  Operator -->|"deploy, create, export, restore"| Database
+  Operator -->|"code and settings"| Cloudflare
+  AdminUI --> AdminWorker
+  PortalUI --> PortalWorker
+  AdminUI -.->|"sign in"| Identity
+  PortalUI -.->|"sign in"| Identity
+  AdminWorker --> Database
+  PortalWorker --> Database
+  Cron -->|"deployments, scoring, schedules"| AdminWorker
+  AdminWorker --> User
+  PortalWorker --> User
+  User --> Role
+  Role --> Stack
+  Stack --> Viewer
+  PortalWorker -->|"narrowed session until the event ends"| Viewer
+  AdminWorker --> Clouds

@@ -275,7 +275,7 @@ export function TeamViewProvider({ config, children }: { config: AppConfig; chil
     setNotifications(DEV_MOCK_NOTIFICATIONS);
   }, [isMock, sessionToken, view]);
 
-  // status は mount 時に 1 回だけ取得する。30s 継続 polling は DynamoDB 負荷を増やすため
+  // status は mount 時に 1 回だけ取得する。30s 継続 polling は データベースの負荷を増やすため
   // opt-in に分離する。
   useEffect(() => {
     if (isMock || !sessionToken) return;

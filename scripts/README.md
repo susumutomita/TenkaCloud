@@ -3,13 +3,11 @@
 | Directory or command | Purpose |
 | --- | --- |
 | `host-build/` | Builds the organizer and participant interfaces that the [host executable](../rust/README.md) carries |
-| `cloud-hosting/` | Current cloud deployment, standard CDK bootstrap, coordinated teardown and ownership checks |
-| `lib/` | Helpers shared between scripts and the cloud hosting |
-| `problem-pack/` | Catalog acquisition for the builds, and the pack store of the previous AWS hosting |
+| `lib/` | Helpers shared between scripts |
+| `problem-pack/` | Catalog acquisition for the builds |
 | `release/` | Unpublished candidate identity checks; no publication command |
 | `quality/`, `workspace/`, `security/` | Quality gates, workspace checks and dependency audit |
 | `landing/` | Documentation and landing page generation |
-| `deploy-battles.sh`, `delete-battles.sh` | Deploy and delete problem stacks in the CodeBuild project of the previous AWS hosting. Authors use `tenkacloud pack deploy` |
 
 From the repository root, `make local` builds and starts the competition host. The host itself
 is the Rust workspace in [`rust/`](../rust/README.md).
@@ -28,14 +26,12 @@ The synthetic 100-job test checks runtime-port demand below 300 for the selected
 catalog. It provides allocation evidence; Docker capacity needs a separate benchmark.
 Existing events retain their legacy lifecycle.
 
-`make deploy` and `make destroy` use the current cloud CLI. They validate the
-installation and AWS permissions, request standard CDK bootstrap when missing,
-and confirm owned resources before teardown. See [cloud operations](../infrastructure/README.md)
-for supported exercises, retained data and recovery. AWS problem-template authoring
+`tenkacloud cloud` deploys and manages the shared service; see the
+[deployment guide](../DEPLOYMENT_GUIDE.md#cloud-hosting). AWS problem-template authoring
 commands do not deploy the competition platform.
 
 Problem authors use `tenkacloud pack init` and `tenkacloud pack validate`. The generic catalog/workbench exposes 26 current definitions (17 Compose problems) and one terminal
 declarations. Representative real Docker/browser checks on earlier snapshots covered SQL and PostgreSQL
 terminal checkpoints, team separation and preserved work after restart; they do
-not prove complete play-throughs of every problem. AWS-service problems are
-cloud-only and cannot be enabled through the local entrypoint.
+not prove complete play-throughs of every problem. AWS-service problems run on
+the TenkaCloud Simulator locally, and in real AWS accounts only on the shared service.

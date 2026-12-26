@@ -9,14 +9,8 @@ import { LocalHostLoginPage } from "../../src/pages/LocalHostLogin";
 
 const origin = window.location.origin;
 const config: AppConfig = {
-  cognitoDomain: `${origin}/api/host`,
-  cognitoClientId: "local-host",
-  redirectUri: `${origin}/callback`,
-  scope: "",
-  tenantId: "local-host",
   tenantName: "Local host",
   apiBaseUrl: `${origin}/api`,
-  samlIdpDirectory: {},
   mode: "local-host",
 };
 const proofKey = "tenkacloud.saml.browser-proof";
@@ -27,7 +21,7 @@ function showLogin() {
     <StrictMode>
       <I18nProvider>
         <MemoryRouter initialEntries={["/login"]}>
-          <AuthProvider config={config}>
+          <AuthProvider signOut={vi.fn()}>
             <Routes>
               <Route path="/login" element={<LocalHostLoginPage config={config} />} />
               <Route path="/events" element={<p>Authenticated events</p>} />

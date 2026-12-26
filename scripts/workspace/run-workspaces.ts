@@ -89,7 +89,7 @@ function resolveGlobDirs(rootDir: string, glob: string): string[] {
   return dirs;
 }
 
-/** Resolves a literal (non-glob) workspaces entry (e.g. "infrastructure"). */
+/** Resolves a literal (non-glob) workspaces entry (e.g. "examples/keep-it-cold"). */
 function resolveLiteralDir(rootDir: string, entry: string): string {
   if (!existsSync(join(rootDir, entry, "package.json"))) {
     throw new Error(`workspaces entry "${entry}" has no package.json`);
@@ -125,7 +125,7 @@ function readWorkspaceInfo(rootDir: string, dir: string): WorkspaceInfo {
 
 /**
  * Parses the root `package.json` `workspaces` globs and reads each matching
- * workspace's `package.json`. Only literal entries ("infrastructure") and a
+ * workspace's `package.json`. Only literal entries and a
  * trailing "/*" ("apps/*") are supported — nothing fancier, matching what
  * this repo's root `workspaces` array actually uses.
  */
@@ -135,28 +135,24 @@ export function discoverWorkspaces(rootDir: string): WorkspaceInfo[] {
   return dirs.map((dir) => readWorkspaceInfo(rootDir, dir));
 }
 
-const GROUP_ORDER = ["infrastructure", "apps", "packages"] as const;
+const GROUP_ORDER = ["apps", "packages"] as const;
 type Group = (typeof GROUP_ORDER)[number];
 
 function groupOf(dir: string): Group {
-  if (dir === "infrastructure") return "infrastructure";
   if (dir.startsWith("apps/")) return "apps";
   if (dir.startsWith("packages/")) return "packages";
-  throw new Error(
-    `cannot classify workspace directory into infrastructure/apps/packages: "${dir}"`,
-  );
+  throw new Error(`cannot classify workspace directory into apps/packages: "${dir}"`);
 }
 
 /**
- * `build` intentionally runs only in the infrastructure + apps groups, even
- * though four packages/* workspaces (trust-bridge, saml-utils,
- * problem-runtime, problem-sdk) also define a `build`
+ * `build` intentionally runs only in the apps group, even though two
+ * packages/* workspaces (problem-runtime, problem-sdk) also define a `build`
  * script: those packages are consumed as TS source via workspace deps, not
  * built as a standalone artifact, so the root `build` chain never included
  * them. Every other task runs across every group.
  */
 const TASK_GROUPS: Partial<Record<Task, readonly Group[]>> = {
-  build: ["infrastructure", "apps"],
+  build: ["apps"],
 };
 
 export interface TaskPlan {
@@ -175,7 +171,7 @@ function orderWorkspaces(workspaces: WorkspaceInfo[]): WorkspaceInfo[] {
 
 /**
  * Pure planning step: given the discovered workspaces, resolves which ones
- * run `task`, in the order infrastructure -> apps -> packages, alphabetical
+ * run `task`, in the order apps -> packages, alphabetical
  * by directory within each group. Workspaces filtered out by the group rule
  * (e.g. packages/* for `build`) are simply absent from both `included` and
  * `skipped` — that's a structural design choice, not an anomaly. Workspaces

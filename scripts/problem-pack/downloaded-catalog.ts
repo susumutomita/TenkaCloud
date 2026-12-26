@@ -12,6 +12,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { computeContentDigest, validatePackDirectory } from "@tenkacloud/problem-sdk";
+import { satisfiesCoreRange } from "@tenkacloud/problem-sdk/internal";
 import Ajv from "ajv";
 import { z } from "zod";
 import platformPackage from "../../package.json";
@@ -30,10 +32,7 @@ import schema from "./catalog-schema.json";
 import { realGitArchiveFetcher } from "./git-fetcher.js";
 import { type GitArchiveFetcher, parseGitSource } from "./git-source.js";
 import { copyLocalCatalog } from "./local-catalog.js";
-import { satisfiesCoreRange } from "./manifest.js";
-import { computeContentDigest } from "./snapshot.js";
 import { restoreSourcePermissions, sealSourcePermissions } from "./source-permissions.js";
-import { validatePackDirectory } from "./validate-pack.js";
 
 export type CatalogImport = { revision: Revision; problemCount: number }[];
 

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppConfig } from "../config";
 
 const mock = vi.hoisted(() => ({
-  auth: { ready: true, tokens: null as unknown, setTokens: vi.fn() },
+  auth: { tokens: null as unknown, setTokens: vi.fn() },
 }));
 vi.mock("./AuthProvider", () => ({ useAuth: () => mock.auth }));
 
@@ -11,7 +11,7 @@ import { decodeIdToken } from "./claims";
 import { DEMO_ID_TOKEN, DEMO_TOKENS, DemoSessionBootstrap } from "./demo-session";
 
 const demoConfig = { mode: "demo" } as AppConfig;
-const normalConfig = {} as AppConfig;
+const normalConfig = { mode: "local-host" } as AppConfig;
 
 afterEach(() => {
   mock.auth.setTokens.mockReset();
@@ -33,26 +33,20 @@ describe("demo token fixtures", () => {
 });
 
 describe("DemoSessionBootstrap", () => {
-  it("should inject the demo session when demo mode + ready + no existing session", () => {
-    mock.auth = { ready: true, tokens: null, setTokens: mock.auth.setTokens };
+  it("should inject the demo session in the demo without a session", () => {
+    mock.auth = { tokens: null, setTokens: mock.auth.setTokens };
     render(<DemoSessionBootstrap config={demoConfig} />);
     expect(mock.auth.setTokens).toHaveBeenCalledWith(DEMO_TOKENS);
   });
 
   it("should do nothing outside demo mode", () => {
-    mock.auth = { ready: true, tokens: null, setTokens: mock.auth.setTokens };
+    mock.auth = { tokens: null, setTokens: mock.auth.setTokens };
     render(<DemoSessionBootstrap config={normalConfig} />);
     expect(mock.auth.setTokens).not.toHaveBeenCalled();
   });
 
-  it("should do nothing before auth is ready", () => {
-    mock.auth = { ready: false, tokens: null, setTokens: mock.auth.setTokens };
-    render(<DemoSessionBootstrap config={demoConfig} />);
-    expect(mock.auth.setTokens).not.toHaveBeenCalled();
-  });
-
   it("should do nothing when a session already exists", () => {
-    mock.auth = { ready: true, tokens: DEMO_TOKENS, setTokens: mock.auth.setTokens };
+    mock.auth = { tokens: DEMO_TOKENS, setTokens: mock.auth.setTokens };
     render(<DemoSessionBootstrap config={demoConfig} />);
     expect(mock.auth.setTokens).not.toHaveBeenCalled();
   });

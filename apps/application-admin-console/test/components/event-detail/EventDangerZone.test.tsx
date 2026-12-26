@@ -377,14 +377,8 @@ describe("EventDangerZone teardown modal copy (local hosting vs SaaS)", () => {
     problems: [{}],
   } as unknown as EventDetail;
   const localHostConfig: AppConfig = {
-    cognitoDomain: "https://example.auth.ap-northeast-1.amazoncognito.com",
-    cognitoClientId: "abc",
-    redirectUri: "http://localhost:5174/callback",
-    scope: "openid email profile",
-    tenantId: "tenant-test",
     tenantName: "Test Tenant",
     apiBaseUrl: "https://api.example.com/prod",
-    samlIdpDirectory: {},
     mode: "local-host",
   };
 
@@ -413,34 +407,6 @@ describe("EventDangerZone teardown modal copy (local hosting vs SaaS)", () => {
     expect(dialog.queryByText(/competitor account/i)).not.toBeInTheDocument();
     expect(dialog.queryByText(/Phase 3/)).not.toBeInTheDocument();
   });
-
-  it.each([
-    [
-      en,
-      "Private native match data and saved match history will be permanently deleted. Event details, scores, and score history are kept.",
-    ],
-    [
-      ja,
-      "ネイティブ対戦の非公開データと保存された対戦履歴は完全に削除されます。イベント情報、スコア、スコア履歴は保持されます。",
-    ],
-  ] as const)(
-    "explains native cleanup and score retention before confirmation",
-    (dictionary, copy) => {
-      const c = controller({
-        config: { ...localHostConfig, mode: "cloud-host" },
-        detail: {
-          ...twoTeamsOneProblem,
-          nativeRuns: [
-            { runId: "run-1", problemId: "crypto-battle", status: "CLOSED", revision: 3 },
-          ],
-        },
-        teardown: { open: true },
-      });
-      render(<EventDangerZone controller={c} t={realT(dictionary)} />);
-      expect(screen.getByText(copy)).toBeInTheDocument();
-      expect(screen.getByTestId("modal-teardown-confirm")).toBeDisabled();
-    },
-  );
 
   it("should show accurate local-hosting copy in Japanese with no competitor-account wording", () => {
     const c = controller({

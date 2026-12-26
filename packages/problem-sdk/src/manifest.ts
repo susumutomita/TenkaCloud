@@ -1,9 +1,8 @@
 /**
  * [Problem SDK / Issue #2106 ← #2087] `tenkacloud-pack.json` manifest contract.
  *
- * This is the single source of truth for pack-manifest validation. The infra
- * copy (`infrastructure/lib/problem-pack/manifest.ts`) re-exports from here so
- * Core and external Pack authors validate against exactly one schema.
+ * This is the source of truth for pack-manifest validation in TypeScript. The
+ * `tenkacloud pack` commands implement the same contract in `rust/crates/catalog/src/pack/`.
  *
  * The manifest is the ONLY entrypoint of a problem pack. This module owns the
  * schema, a pure deterministic parser, and validation diagnostics. It performs
@@ -37,17 +36,6 @@ export const PACK_PROVIDERS = ["aws", "gcp", "azure", "sakura"] as const;
  * reaches any parsing at all.
  */
 const MAX_VERSION_LENGTH = 256;
-
-/**
- * A `(provider, engine)` capability the platform can satisfy or a pack requires.
- * Mirrors {@link ProviderEngineSchema} so the effective-catalog composer can
- * compare a manifest's `requiredRuntimes` against the platform without
- * re-deriving the shape.
- */
-export interface ProviderEngineCapability {
-  readonly provider: string;
-  readonly engine: string;
-}
 
 /** True when a path string is absolute or escapes its root via `..`. */
 function isUnsafeRelativePath(value: string): boolean {

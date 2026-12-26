@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { validatePackDirectory } from "../validate-pack";
+import { validatePackDirectory } from "@tenkacloud/problem-sdk";
 
 let packRoot: string;
 

@@ -43,12 +43,9 @@
         "scripts/**/*.test.ts",
         "scripts/**/*.test-helpers.ts",
         "scripts/host-build/build-main.ts",
-        "scripts/problem-pack/main.ts",
         "scripts/release/arm64-practice-bridge/stage.ts",
         "scripts/release/host-candidate.ts",
-        "scripts/release/verify-practice-pack.ts",
-        "scripts/cloud-hosting/main.ts",
-        "scripts/cloud-hosting/launcher-check.ts"
+        "scripts/release/verify-practice-pack.ts"
       ],
       "project": ["scripts/**/*.ts"]
     },
@@ -78,17 +75,6 @@
     "packages/*": {
       "entry": ["test/**/*.ts"],
       "project": ["src/**", "test/**"]
-    },
-    "infrastructure": {
-      "entry": [
-        "bin/**/*.ts",
-        "lib/problem-deploy/handlers/*/index.ts",
-        "test/**/*.ts",
-        "lib/problem-deploy/handlers/cloud-runner/lambda.ts",
-        "lib/problem-deploy/handlers/cloud-runner/dispatcher.ts",
-        "verification/**/*.ts"
-      ],
-      "project": ["bin/**/*.ts", "lib/**/*.ts", "test/**/*.ts", "verification/**/*.ts"]
     }
   }
 }

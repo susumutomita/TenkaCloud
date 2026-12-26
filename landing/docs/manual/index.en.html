@@ -73,7 +73,7 @@
 <li><a href="/docs/manual/developer/index.en.html">Developer</a>: change the implementation and its tests</li>
 </ul>
 <h2 id="how-the-roles-fit-together">How the roles fit together</h2><p>One local process serves organizer and participant applications, persists event/team state and controls owned exercise environments. Organizer permissions and team authentication are separate. Authors own catalog content; schema acceptance alone does not establish runtime support.</p>
-<h2 id="if-you-are-unsure">If you are unsure</h2><p>Start with <a href="/docs/getting-started/index.en.html">getting started</a>. The candidate has no SaaS/SBT provisioning path; cloud deploy/destroy use the current CLI after reviewed IAM setup. Cloud hosting uses Lambda and Cognito, selectable Turso or DynamoDB, generic CloudFormation deployment, flag/multi-flag and scheduled scoring, participant Console/CLI access, and native coordination including Cryptography Battle. Docker/Compose exercises are local-only and are not listed in the cloud catalog. Live AWS and hosted Turso event capacity remain unverified.</p>
+<h2 id="if-you-are-unsure">If you are unsure</h2><p>Start with <a href="/docs/getting-started/index.en.html">getting started</a>. You can host locally or in the cloud. Cloud hosting is the <a href="/docs/operate/deploy-paths/index.en.html#shared-service">shared service</a> that <code>tenkacloud cloud deploy</code> puts on Cloudflare Workers, with its data in one libSQL database such as Turso. It runs AWS exercises in the accounts of the competitors and the Cryptography Battle. Docker/Compose exercises are local-only. A deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed.</p>
 
 </article>
 </main>

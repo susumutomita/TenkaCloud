@@ -26,7 +26,7 @@ Este es un resumen. La versión de referencia es el [README en inglés](./README
 Leer el informe de un incidente no es lo mismo que resolverlo. Con TenkaCloud, un equipo lo resuelve: eliges los problemas, cada equipo recibe un entorno de trabajo y las respuestas se convierten en puntos. Sirve para batallas por equipos al estilo GameDay, para retos de banderas al estilo CTF o para una hora de práctica tranquila.
 
 - **Empieza en una sola computadora.** No necesitas cuenta de AWS.
-- **Usa AWS real cuando quieras.** Se aloja en Lambda, en tu propia cuenta, y cada equipo trabaja en una cuenta separada. AWS cobra por el uso.
+- **Usa AWS real cuando quieras.** Se aloja en la nube y cada equipo trabaja en su propia cuenta de AWS. El uso tiene costo.
 - **Lleva tus propios incidentes.** Convierte tu arquitectura en un [paquete privado de problemas](./README.md#add-your-own-problems).
 
 ## Pruébalo en tu computadora

@@ -283,8 +283,8 @@ export function ProblemBreakdownSection({
                   <code>{row.problemId}</code>
                 </td>
                 <td>{row.defaultRegion}</td>
-                <td>{row.solvedCount ?? "—"}</td>
-                <td>{row.avgScore ?? "—"}</td>
+                <td>{row.solvedCount}</td>
+                <td>{row.avgScore}</td>
                 <td>
                   {row.successfulCount} / {row.deploymentsCount}
                 </td>

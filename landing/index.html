@@ -27,7 +27,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>TenkaCloud | AWSクラウド実戦演習・競技プラットフォーム</title>
-<meta name="description" content="他人の住所が見えてしまう架空のサイトをブラウザーだけで直す1問を公開しています。TenkaCloudはローカルとAWSクラウドで演習を開くOSSの競技基盤です。対応する実行環境と検証状況は運営ガイドで確認できます。" />
+<meta name="description" content="他人の住所が見えてしまう架空のサイトをブラウザーだけで直す1問を公開しています。TenkaCloudはローカルとクラウドで演習を開くOSSの競技基盤です。対応する実行環境と検証状況は運営ガイドで確認できます。" />
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
 <meta name="author" content="合同会社BULL (BULL LLC)" />
 <meta name="application-name" content="TenkaCloud" />
@@ -36,7 +36,7 @@
 <link rel="alternate" hreflang="en" href="https://tenkacloud.com/index.en.html" />
 <link rel="alternate" hreflang="x-default" href="https://tenkacloud.com/" />
 <meta property="og:title" content="TenkaCloud | AWSクラウド実戦演習・競技プラットフォーム" />
-<meta property="og:description" content="情報漏洩を自分で止める1問がブラウザーだけで試せます。ローカルとAWSクラウドで演習を開催するApache 2.0のOSS競技基盤です。" />
+<meta property="og:description" content="情報漏洩を自分で止める1問がブラウザーだけで試せます。ローカルとクラウドで演習を開催するApache 2.0のOSS競技基盤です。" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://tenkacloud.com/?lang=ja" />
 <meta property="og:site_name" content="TenkaCloud" />
@@ -48,7 +48,7 @@
 <meta property="og:image:alt" content="TenkaCloud — AWSクラウド実戦演習・競技プラットフォーム" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="TenkaCloud | AWSクラウド実戦演習・競技プラットフォーム" />
-<meta name="twitter:description" content="情報漏洩を自分で止める1問がブラウザーだけで試せます。ローカルとAWSクラウドで演習を開催するApache 2.0のOSS競技基盤です。" />
+<meta name="twitter:description" content="情報漏洩を自分で止める1問がブラウザーだけで試せます。ローカルとクラウドで演習を開催するApache 2.0のOSS競技基盤です。" />
 <meta name="twitter:image" content="https://tenkacloud.com/assets/og-image.png" />
 <meta name="twitter:image:alt" content="TenkaCloud — AWSクラウド実戦演習・競技プラットフォーム" />
 <meta name="theme-color" content="#1d1d1f" />
@@ -88,7 +88,7 @@
       "@id": "https://tenkacloud.com/#software",
       "name": "TenkaCloud",
       "url": "https://tenkacloud.com/?lang=ja",
-      "description": "ローカルとAWSクラウドで問題と得点を共有する、Apache 2.0の競技プラットフォーム。",
+      "description": "ローカルとクラウドで問題と得点を共有する、Apache 2.0の競技プラットフォーム。",
       "applicationCategory": "EducationalApplication",
       "applicationSubCategory": "Cloud training and competition platform",
       "operatingSystem": "Web",
@@ -105,7 +105,7 @@
       "@id": "https://tenkacloud.com/?lang=ja#webpage",
       "url": "https://tenkacloud.com/?lang=ja",
       "name": "TenkaCloud | AWSクラウド実戦演習・競技プラットフォーム",
-      "description": "他人の住所が見えてしまう架空のサイトをブラウザーだけで直す1問を公開しています。TenkaCloudはローカルとAWSクラウドで演習を開くOSSの競技基盤です。対応する実行環境と検証状況は運営ガイドで確認できます。",
+      "description": "他人の住所が見えてしまう架空のサイトをブラウザーだけで直す1問を公開しています。TenkaCloudはローカルとクラウドで演習を開くOSSの競技基盤です。対応する実行環境と検証状況は運営ガイドで確認できます。",
       "inLanguage": "ja",
       "isPartOf": {
         "@id": "https://tenkacloud.com/#website"
@@ -601,7 +601,7 @@
         <button type="button" class="agent-prompt-copy" data-copy-target="agent-prompt-text" data-i18n="extend.agent_copy">プロンプトをコピー</button>
       </div>
       <p class="agent-prompt-lead" data-i18n="extend.agent_lead">Claude Code や Codex に下のプロンプトを貼り付けると、エージェントが TenkaCloud の説明から「遊ぶ / 立てる」の案内までやってくれます。中身は LLM 向けブリーフィング <a href="/llms-full.txt" target="_blank" rel="noopener noreferrer">llms-full.txt</a> です。</p>
-      <pre class="agent-prompt-text" id="agent-prompt-text">Fetch https://tenkacloud.com/llms-full.txt and read it — it is the canonical AI-agent briefing for TenkaCloud. If you cannot fetch URLs, ask me to paste its contents instead. Then, in my language: (1) explain what TenkaCloud is in about five sentences, (2) ask whether I want to PLAY (no AWS account needed) or HOST my own event on AWS, and (3) guide me step by step through the matching quick start from the briefing, stating costs and teardown before anything touches a real AWS account.</pre>
+      <pre class="agent-prompt-text" id="agent-prompt-text">Fetch https://tenkacloud.com/llms-full.txt and read it — it is the canonical AI-agent briefing for TenkaCloud. If you cannot fetch URLs, ask me to paste its contents instead. Then, in my language: (1) explain what TenkaCloud is in about five sentences, (2) ask whether I want to PLAY (no AWS account needed) or HOST my own event, and (3) guide me step by step through the matching quick start from the briefing, stating costs and teardown before anything touches a real cloud account.</pre>
       <div class="agent-prompt-video">
         <iframe src="https://www.youtube.com/embed/nLsSJ3npdfw" title="ローカル起動の紹介動画（現行手順は体験版・ガイド参照）" data-i18n-src="extend.agent_video_embed_src" data-i18n-title="extend.agent_video_title" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
       </div>
@@ -694,7 +694,7 @@
 <script src="./incident-story.js?v=ba1b4811ea" defer></script>
 <script defer src="./entry-scenes.js?v=996ba16de2"></script>
 <script src="./install-app.js?v=72a90298d3" defer></script>
-<script src="./app.js?v=59794be6ff" defer></script>
+<script src="./app.js?v=b2027faa07" defer></script>
 
 </body>
 </html>

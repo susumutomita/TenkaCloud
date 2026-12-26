@@ -11,10 +11,7 @@ import type {
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string;
 
 /**
- * Issue #2283: per-tenant runtime flag key。backend
- * (infrastructure/lib/problem-deploy/handlers/shared/progression-gate.ts の
- * `CHALLENGE_PREREQUISITE_GATE_FLAG`) と同じ文字列。 apps は infrastructure を import
- * できないためここに鏡像を持つ。
+ * Issue #2283: 組織ごとの機能フラグの key。host が返す key と同じ文字列。
  */
 export const GATE_FLAG = "challengePrerequisiteGate";
 
@@ -132,7 +129,7 @@ export function isDemoFlagsUnsupported(err: unknown): boolean {
 
 /**
  * 保存エラーを operator 向け文言に変換する。 backend contract (Issue #2283):
- *   - 409 `{ error: "feature_disabled" }` — tenant flag が途中で OFF になった
+ *   - 409 `{ error: "feature_disabled" }` — 機能フラグが途中で OFF になった
  *   - 400 `{ error: "invalid_progression_gate", reason }` — cross-entity 検証失敗
  * ApiError.message は response body を含む (`API 400: {...}`) ので reason を regex で拾う
  * (useEventOperations の formatEndEventError と同じ手法)。

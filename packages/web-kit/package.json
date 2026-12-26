@@ -17,7 +17,6 @@
     "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text --coverage.reportsDirectory=./coverage --coverage.exclude='dist/**' --coverage.exclude='**/*.test.tsx'"
   },
   "dependencies": {
-    "@tenkacloud/auth-client": "workspace:*",
     "dompurify": "^3.4.17",
     "marked": "^18.1.2",
     "@tenkacloud/portal-contracts": "workspace:*"

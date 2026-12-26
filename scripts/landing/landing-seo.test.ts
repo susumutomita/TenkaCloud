@@ -250,7 +250,8 @@ describe("documentation home by role", () => {
     for (const suffix of ["index.html", "index.en.html"]) {
       const gettingStarted = read(`landing/docs/getting-started/${suffix}`);
       expect(gettingStarted).toContain("make local-reset");
-      expect(gettingStarted).toContain("make destroy");
+      expect(gettingStarted).toContain("tenkacloud cloud deploy");
+      expect(gettingStarted).not.toContain("make destroy");
       expect(gettingStarted).not.toContain("825415fcda5075ad723daf9e4514eac47d7b8bb9");
       expect(read(`landing/docs/${suffix}`)).not.toContain("reference/lite-settings");
       expect(read(`landing/docs/${suffix}`)).not.toContain("reference/lite-messages");
@@ -260,8 +261,9 @@ describe("documentation home by role", () => {
     for (const suffix of ["index.html", "index.en.html"]) {
       for (const page of ["getting-started", "concepts/architecture", "reference/runtime-matrix"]) {
         const document = read(`landing/docs/${page}/${suffix}`);
-        expect(document).toContain("Lambda");
-        expect(document).toContain("DynamoDB");
+        expect(document).toContain("Cloudflare Workers");
+        expect(document).toContain("libSQL");
+        expect(document).not.toContain("DynamoDB");
         expect(document).not.toContain("Cloud Turso");
         expect(document).not.toContain("クラウド用 Turso");
       }
@@ -681,7 +683,9 @@ describe("AI-agent briefing and paste-able prompt", () => {
     expect(full).toContain("Instructions for the agent reading this");
     expect(full).toContain("https://tenkacloud.com/portal-demo/?demo=1&goto=start");
     expect(full).toContain("https://codespaces.new/susumutomita/TenkaCloud");
-    expect(full).toContain("ACTION=destroy");
+    expect(full).toContain("make local");
+    expect(full).toContain("tenkacloud cloud deploy");
+    expect(full).toContain("tenkacloud cloud remove");
     expect(full).toContain("Apache 2.0");
     // ドリルのチェックポイントコード実値はネタバレになるので載せない。
     expect(full).not.toMatch(/TENKA\{[A-Z0-9-]+\}/);

@@ -11,7 +11,6 @@ import Button from "@cloudscape-design/components/button";
 import { toErrorMessage } from "@tenkacloud/web-kit";
 import { useCallback, useEffect, useState } from "react";
 import type { ApiClient } from "../../api/client";
-import type { EventLimits } from "../../config";
 import type { HostProblemMetadata } from "../../data/problem-types";
 import { includeHostProblems, type ProblemDetail } from "../../data/problems";
 import { useT } from "../../i18n";
@@ -200,26 +199,27 @@ function LocalHostEventCreateNotice({
 }
 
 /** One capacity decision feeds the form and its description. */
+/** The demo creates nothing, so these only bound its form. */
+const DEMO_LIMITS = { maxTeams: 49, maxProblems: 50 };
+
 export function eventCapacity(
   local: boolean,
   catalog: HostCatalog,
   teams: number,
   problems: number,
-  cloudLimits: EventLimits | undefined,
 ) {
   const maxTeams = local
     ? Math.min(
         catalog.limits.maxTeams,
         Math.floor(catalog.limits.maxEventJobs / Math.max(1, problems)),
       )
-    : (cloudLimits?.maxTeams ?? 0);
+    : DEMO_LIMITS.maxTeams;
   const maxProblems = local
     ? Math.min(catalog.supported.size, Math.floor(catalog.limits.maxEventJobs / Math.max(1, teams)))
-    : (cloudLimits?.maxProblems ?? 0);
+    : DEMO_LIMITS.maxProblems;
   return {
     maxTeams,
     maxProblems,
-    available: local || cloudLimits !== undefined,
     problemCountInvalid: problems > maxProblems,
     teamCountInvalid: teams < 1 || teams > maxTeams,
     jobCountInvalid: local && teams * problems > catalog.limits.maxEventJobs,
@@ -241,8 +241,7 @@ export function EventCreateCapacityNotice({
       {local && (
         <LocalHostEventCreateNotice catalog={catalog} jobCountInvalid={capacity.jobCountInvalid} />
       )}
-      {!capacity.available && <Alert type="error">{t("event_create.limits_unavailable")}</Alert>}
-      {capacity.available && capacity.problemCountInvalid && (
+      {capacity.problemCountInvalid && (
         <Alert type="error">
           {t("event_create.problem_count_invalid", { max: capacity.maxProblems })}
         </Alert>

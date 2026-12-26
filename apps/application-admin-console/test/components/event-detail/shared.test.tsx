@@ -1,6 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type {
   EventDeploymentSummary,
   EventDetail,
@@ -11,14 +10,13 @@ import {
   eventTeardownBadge,
   Field,
   renderProblemDeployStatus,
-  renderProblemJobLinks,
   scoringBadge,
 } from "../../../src/components/event-detail/shared";
 
 /**
  * event-detail/shared の表示 helper を直接 unit-test する。 eventStatusBadge (effective status) /
- * renderProblemDeployStatus (未デプロイ / 成功比 + failed・in-flight badge) / renderProblemJobLinks
- * (空 / job link + status badge) / scoringBadge (locked / ended系 / 未開始 / 予約 / active) / Field。
+ * renderProblemDeployStatus (未デプロイ / 成功比 + failed・in-flight badge) /
+ * scoringBadge (locked / ended系 / 未開始 / 予約 / active) / Field。
  * computeEffectiveStatus は実物、 t は echo。
  */
 const t = (k: string) => k;
@@ -86,37 +84,6 @@ describe("renderProblemDeployStatus", () => {
     );
     expect(screen.getByText("event_detail.deploy_status_failed_badge")).toBeInTheDocument();
     expect(screen.getByText("event_detail.deploy_status_in_flight")).toBeInTheDocument();
-  });
-});
-
-describe("renderProblemJobLinks", () => {
-  it("should show an em-dash when there are no deployments", () => {
-    render(renderProblemJobLinks([]));
-    expect(screen.getByText("—")).toBeInTheDocument();
-  });
-
-  it("should render a job link + status badge per deployment", () => {
-    render(renderProblemJobLinks([dep("COMPLETE", "j1"), dep("FAILED", "j2")]));
-    expect(screen.getByText("Job #1 ↗")).toBeInTheDocument();
-    expect(screen.getByText("Job #2 ↗")).toBeInTheDocument();
-    expect(screen.getByText("COMPLETE")).toBeInTheDocument();
-    expect(screen.getByText("FAILED")).toBeInTheDocument();
-  });
-
-  it("should use SPA navigation when following a job link so the memory-only token survives", async () => {
-    const navigate = vi.fn();
-    render(renderProblemJobLinks([dep("COMPLETE", "j1")], navigate));
-    await userEvent.click(screen.getByText("Job #1 ↗"));
-    expect(navigate).toHaveBeenCalledWith("/deployments/j1");
-  });
-
-  it("should fall back to the default anchor when no navigate fn is provided", async () => {
-    // navigate 省略時は onFollow が早期 return し (preventDefault せず)、 通常の anchor 遷移に委ねる。
-    render(renderProblemJobLinks([dep("COMPLETE", "j1")]));
-    const link = screen.getByText("Job #1 ↗");
-    await userEvent.click(link);
-    // 早期 return するため例外を投げず、 link は描画されたまま (= SPA navigation を行わない)。
-    expect(link).toBeInTheDocument();
   });
 });
 

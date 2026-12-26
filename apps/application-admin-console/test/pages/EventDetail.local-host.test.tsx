@@ -24,17 +24,10 @@ import type { EventDetail } from "../../src/api/events-client";
 import type { AppConfig } from "../../src/config";
 
 const config: AppConfig = {
-  cognitoDomain: "http://127.0.0.1:5174/api/host",
-  cognitoClientId: "local-host",
-  redirectUri: "http://127.0.0.1:5174/callback",
-  scope: "",
-  tenantId: "local-host",
   tenantName: "Local competition",
   apiBaseUrl: "http://127.0.0.1:5174/api",
-  samlIdpDirectory: {},
   participantPortalUrl: "http://127.0.0.1:5175",
   features: {
-    samlSso: false,
     nonAwsRuntime: false,
     redTeam: false,
     challengePrerequisiteGate: false,

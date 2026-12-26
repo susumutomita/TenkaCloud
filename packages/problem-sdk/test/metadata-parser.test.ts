@@ -9,7 +9,6 @@ import {
   parseDisruptionEffect,
   parseDisruptionEntry,
   parseDisruptionRecurrence,
-  parseDisruptionsCatalogEnv,
   parseDisruptionTriggers,
   parsePhaseEntry,
 } from "../src/metadata-parser.js";
@@ -142,15 +141,5 @@ describe("parseDisruptionEntry", () => {
   it("should reject an entry missing id / name / eventDetailType", () => {
     expect(parseDisruptionEntry({ name: "x", eventDetailType: "y" })).toBeUndefined();
     expect(parseDisruptionEntry(undefined)).toBeUndefined();
-  });
-});
-
-describe("parseDisruptionsCatalogEnv", () => {
-  it("should decode a valid env map and reject broken / non-object input", () => {
-    const json = JSON.stringify({ p1: [{ id: "d", name: "D", eventDetailType: "T" }] });
-    expect(parseDisruptionsCatalogEnv(json)).toHaveProperty("p1");
-    expect(parseDisruptionsCatalogEnv(undefined)).toEqual({});
-    expect(parseDisruptionsCatalogEnv("not json")).toEqual({});
-    expect(parseDisruptionsCatalogEnv("[]")).toEqual({});
   });
 });

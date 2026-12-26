@@ -1,10 +1,44 @@
-/**
- * Issue #1418 web-kit Stage 3: application-admin-console の Cognito AuthProvider。
- *
- * memory-only token + 15min idle-logout (#859) + server-side revoke (#833) の実装は
- * admin-console と byte 一致だったため `@tenkacloud/web-kit` に集約済み。 ここは公開 API
- * (AuthProvider / useAuth) を移行前と互換に保つ再 export shim。 `<AuthProvider config>` に渡す
- * AppConfig は web-kit が要求する CognitoOAuthConfig の superset なので prop はそのまま通る。
- */
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 
-export { AuthProvider, useAuth } from "@tenkacloud/web-kit";
+/** The credentials of a signed-in organizer. */
+export interface TokenSet {
+  idToken: string;
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt: number;
+}
+
+export interface AuthState {
+  tokens: TokenSet | null;
+  logout: () => void;
+  setTokens: (tokens: TokenSet) => void;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+
+/**
+ * Who is signed in to this console. The tokens live in memory only: what survives a reload is
+ * decided by the mode that signed the organizer in (`local-host-session.ts`, `demo-session.tsx`).
+ */
+export function AuthProvider({
+  children,
+  signOut,
+}: {
+  children: ReactNode;
+  /** Ends the session on the server. It runs after this page has forgotten the tokens. */
+  signOut: (tokens: TokenSet | null) => Promise<void>;
+}) {
+  const [tokens, setTokens] = useState<TokenSet | null>(null);
+  const logout = useCallback(() => {
+    setTokens(null);
+    void signOut(tokens);
+  }, [tokens, signOut]);
+  const value = useMemo<AuthState>(() => ({ tokens, logout, setTokens }), [tokens, logout]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthState {
+  const context = useContext(AuthContext);
+  if (!context) throw new Error("useAuth must be used inside <AuthProvider>");
+  return context;
+}

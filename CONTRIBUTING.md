@@ -24,7 +24,7 @@ rustup installs the Rust version that `rust/rust-toolchain.toml` pins when a com
 Read [AGENTS.md](./AGENTS.md) for platform boundaries. Use the
 [developer manual](./apps/developer-portal/src/app/developers/docs/manual/developer/page.mdx)
 for code ownership, or the [LLM task guide](./landing/llms-full.txt) to locate code
-by symptom. An AWS deployment is needed only when your change requires one.
+by symptom. No change needs a cloud account to be developed and tested.
 
 The host is the Rust workspace in [`rust/`](./rust/README.md); its browser interfaces are the
 React applications in `apps/`. `make local` builds both and starts them. With
@@ -32,9 +32,9 @@ React applications in `apps/`. `make local` builds both and starts them. With
 `make down` to keep event and problem data. Docker is required only for Docker problem execution.
 Use `bun run test:rust` for the host's format, lint, HTTP and SQLite tests, `bun run test:host`
 for the interface build and `bun run test:authoring` for the retained pack tools.
-The shared service on Cloudflare Workers runs the same Rust rules. The earlier AWS hosting in
-`infrastructure/` stays until its removal is approved; see the
-[migration ledger](./docs/architecture/rust-migration-ledger.md).
+The shared service on Cloudflare Workers runs the same Rust rules.
+`infrastructure/templates/` holds the CloudFormation template that competitors deploy into
+their own AWS accounts.
 
 The default `make help` separates hosting commands from these development commands:
 
@@ -45,8 +45,7 @@ The default `make help` separates hosting commands from these development comman
 
 The catalog section also lists `make catalog-download` (download explicitly selected sources),
 `make validate-problems` (validate the staged catalog pin) and `make build` (build
-artifacts without publishing). Follow the [cloud catalog update procedure](infrastructure/README.md#update-the-problem-catalog)
-to apply reviewed changes between events.
+artifacts without publishing). Running events keep the edition they started with.
 
 ## Make one reviewable change
 

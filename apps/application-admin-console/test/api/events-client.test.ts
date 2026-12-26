@@ -10,14 +10,14 @@ import {
   EVENT_ID_RE,
   endEvent,
   getEvent,
-  getTenantFeatureFlags,
+  getFeatureFlags,
   listEvents,
   lockEventScoring,
   type ProgressionGateConfig,
   putEventProgressionGate,
-  putTenantFeatureFlags,
   rotateTeamLoginKey,
   setEventSchedule,
+  setFeatureFlag,
   unlockEventScoring,
 } from "../../src/api/events-client";
 
@@ -290,25 +290,25 @@ describe("deleteEventProgressionGate", () => {
   });
 });
 
-describe("getTenantFeatureFlags", () => {
+describe("getFeatureFlags", () => {
   it("should GET feature-flags and unwrap the flags record", async () => {
     const { client, calls } = fakeClient({ flags: { challengePrerequisiteGate: true } });
-    const out = await getTenantFeatureFlags(client);
+    const out = await getFeatureFlags(client);
     expect(calls[0]?.path).toBe("feature-flags");
     expect(calls[0]?.method).toBe("GET");
     expect(out).toEqual({ challengePrerequisiteGate: true });
   });
 });
 
-describe("putTenantFeatureFlags", () => {
-  it("should PUT admin/feature-flags with the full flag record and unwrap flags", async () => {
-    const body = { redTeam: true, challengePrerequisiteGate: true };
-    const { client, calls } = fakeClient({ flags: body });
-    const out = await putTenantFeatureFlags(client, body);
-    expect(calls[0]?.path).toBe("admin/feature-flags");
+describe("setFeatureFlag", () => {
+  it("should PUT the one flag that changes and unwrap the flags of the host", async () => {
+    const flags = { challengePrerequisiteGate: true };
+    const { client, calls } = fakeClient({ flags });
+    const out = await setFeatureFlag(client, "challengePrerequisiteGate", true);
+    expect(calls[0]?.path).toBe("feature-flags");
     expect(calls[0]?.method).toBe("PUT");
-    expect(calls[0]?.body).toEqual(body);
-    expect(out).toEqual(body);
+    expect(calls[0]?.body).toEqual({ key: "challengePrerequisiteGate", enabled: true });
+    expect(out).toEqual(flags);
   });
 });
 

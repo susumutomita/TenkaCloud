@@ -37,7 +37,7 @@ export async function getProblemCatalog(
  */
 
 /**
- * Issue #1120: deploy 中の CodeBuild / CloudWatch Logs を nextToken で増分取得する。
+ * Issue #1120: deploy 中のログを nextToken で増分取得する。
  * `/portal/me` の synthetic deployLog は初期表示用で、本 endpoint は terminal の live
  * tailing 用に使う。limit は backend 側で 1-100 に制限される。
  */

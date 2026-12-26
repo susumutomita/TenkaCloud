@@ -5,11 +5,11 @@ import { type ApiClient, ApiError } from "../../api/client";
 import {
   deleteEventProgressionGate,
   type EventDetail,
-  getTenantFeatureFlags,
+  getFeatureFlags,
   type ProgressionGateConfig,
   type ProgressionGatePolicy,
   putEventProgressionGate,
-  putTenantFeatureFlags,
+  setFeatureFlag,
 } from "../../api/events-client";
 import {
   buildTeamOverrides,
@@ -24,28 +24,22 @@ import {
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string;
 
-export interface TenantGateFlagState {
+export interface GateFlagState {
   readonly flags: Readonly<Record<string, boolean>> | null;
   readonly flagsError: string | null;
   readonly toggleError: string | null;
   readonly toggleInFlight: boolean;
-  /** registry default false: tenant 行に true が無い限り無効 (= backend 判定と同一)。 */
+  /** ホストが true を保存していない限り無効 (= サーバーの判定と同一)。 */
   readonly enabled: boolean;
   readonly toggleFlag: (next: boolean) => Promise<void>;
 }
 
 /**
  * [#2527 Slice 6] Gate tab の feature-flag use case: `GET /feature-flags` の読込みと
- * Toggle (`PUT /admin/feature-flags`) を持つ。 有効判定は **tenant DDB row のみ** —
- * `config.features` は使わない。 backend の enforcement (`tenant-feature-flags.ts`) が
- * 同じ行だけを見るため、 判定源を一致させないと「UI は編集可なのに保存が 409」の
- * ちぐはぐが起きる (Issue #2283)。
+ * Toggle (`PUT /feature-flags`) を持つ。 `config.features` は使わない。 サーバーが同じ値だけを
+ * 見るため、 判定源を一致させないと「UI は編集可なのに保存が 409」が起きる (Issue #2283)。
  */
-export function useTenantGateFlag(
-  apiClient: ApiClient | null,
-  t: Translate,
-  localHost = false,
-): TenantGateFlagState {
+export function useGateFlag(apiClient: ApiClient | null, t: Translate): GateFlagState {
   const [flags, setFlags] = useState<Readonly<Record<string, boolean>> | null>(null);
   const [flagsError, setFlagsError] = useState<string | null>(null);
   const [toggleError, setToggleError] = useState<string | null>(null);
@@ -56,7 +50,7 @@ export function useTenantGateFlag(
     let cancelled = false;
     (async () => {
       try {
-        const fetched = await getTenantFeatureFlags(apiClient);
+        const fetched = await getFeatureFlags(apiClient);
         if (!cancelled) setFlags(fetched);
       } catch (err) {
         if (cancelled) return;
@@ -73,9 +67,6 @@ export function useTenantGateFlag(
     };
   }, [apiClient]);
 
-  const toggleForbiddenKey = localHost
-    ? "gate.host_error_toggle_forbidden"
-    : "gate.error_toggle_forbidden";
   const toggleFlag = async (next: boolean) => {
     // Toggle の disabled が同条件 (!apiClient || toggleInFlight) を mirror するため guard は不到達 (防御的)。
     /* v8 ignore next */
@@ -83,25 +74,11 @@ export function useTenantGateFlag(
     setToggleInFlight(true);
     setToggleError(null);
     try {
-      // #2283: PUT /admin/feature-flags は full-replace。 mount 時 snapshot (state の flags) に
-      // merge すると、 他 admin / 他 tab がその後に変えた flag を黙って巻き戻すため、
-      // 直前に最新 flags を再取得してそちらへ merge する。
-      const updated = localHost
-        ? (
-            await apiClient.put<{ flags: Record<string, boolean> }>("feature-flags", {
-              key: GATE_FLAG,
-              enabled: next,
-            })
-          ).flags
-        : await putTenantFeatureFlags(apiClient, {
-            ...(await getTenantFeatureFlags(apiClient)),
-            [GATE_FLAG]: next,
-          });
-      setFlags(updated);
+      setFlags(await setFeatureFlag(apiClient, GATE_FLAG, next));
     } catch (err) {
       setToggleError(
         err instanceof ApiError && err.status === StatusCodes.FORBIDDEN
-          ? t(toggleForbiddenKey)
+          ? t("gate.error_toggle_forbidden")
           : toErrorMessage(err),
       );
     } finally {
@@ -114,7 +91,6 @@ export function useTenantGateFlag(
     flagsError,
     toggleError,
     toggleInFlight,
-    // registry default false: tenant 行に true が無い限り無効 (= backend 判定と同一)。
     enabled: flags?.[GATE_FLAG] === true,
     toggleFlag,
   };

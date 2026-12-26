@@ -7,7 +7,6 @@ import SpaceBetween from "@cloudscape-design/components/space-between";
 import Table from "@cloudscape-design/components/table";
 import { useState } from "react";
 import type { CoordinationCapacityWarning, CreateEventResponse } from "../../api/events-client";
-import { LiteDrillCheckpointAlert } from "../../components/LiteDrillCheckpointAlert";
 import { OneTimeSecretCopyButton } from "../../components/OneTimeSecretCopyButton";
 import { useT } from "../../i18n";
 import { buildInviteLink } from "../../lib/invite-link";
@@ -38,11 +37,6 @@ export interface EventCreateDeployPromptModalProps {
   readonly participantPortalUrl?: string;
   /** False: people are invited one by one on the event's page, so no team's key is shown. */
   readonly teamKeys?: boolean;
-  /**
-   * Issue #2696: Lite mode のオンボーディングドリル 「初回イベント作成」 チェックポイント
-   * コード。 caller (= EventCreatePage) が Lite 判定込みで解決し、 非 Lite では undefined。
-   */
-  readonly liteDrillCheckpointCode?: string;
   /**
    * [Issue #3169] Advisory notes from creation, today: a coordination problem
    * measured against this event's team count on the selected backend.
@@ -137,7 +131,6 @@ export function EventCreateDeployPromptModal({
   teams,
   participantPortalUrl,
   teamKeys = true,
-  liteDrillCheckpointCode,
   capacityWarnings = [],
   onDeployNow,
   onDeployLater,
@@ -221,7 +214,6 @@ export function EventCreateDeployPromptModal({
             </ul>
           </Alert>
         )}
-        {liteDrillCheckpointCode && <LiteDrillCheckpointAlert code={liteDrillCheckpointCode} />}
       </SpaceBetween>
     </Modal>
   );

@@ -38,7 +38,7 @@ export const OPENAPI_ARTIFACT: OpenApiArtifact = {
     title: "TenkaCloud local lifecycle API",
     version: "1.0.0",
     description:
-      "Minimal lifecycle operations. Start the host and use each listener's /api-docs and /openapi.json. Cloud Try It is not supported.",
+      "Minimal lifecycle operations. Start the host and use each listener's /api-docs and /openapi.json. Try It works only there.",
   },
   servers: [
     { url: LOCAL_API_BASE_URL, description: "Local listener only; public portal is browse-only" },

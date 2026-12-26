@@ -5,10 +5,10 @@
  * platform に hardcode せず、**問題が state machine を同梱して差し替える** plugin 方式にする。
  * 問題を plugin、platform を host とし、問題は
  * `problems/<id>/coordination/<name>.ts` で `CoordinationPlugin` を default export し、 platform の
- * dispatcher Lambda (= 本 SDK の純 reducer を実行) が tenant/event 単位の 1 row state を駆動する。
+ * dispatcher (= 本 SDK の純 reducer を実行) が event 単位の 1 row state を駆動する。
  *
  * 本パッケージは **型 + 純 util だけ** を提供する (React / AWS SDK 非依存。 portal-plugin-sdk と
- * 同形)。実際の DDB 永続化と cross-account 配送は platform 側の infrastructure が所有する。
+ * 同形)。実際の永続化と配送は platform (`rust/`) が所有する。
  * public API の変更時は本 SDK の version も更新する。
  */
 
@@ -169,8 +169,7 @@ export interface CoordinationPlugin<State, Op, Projection = unknown> {
    *
    * これが無い間、coordination problem の得点は**構造的に scoreboard へ届かなかった**。
    * builtin の scoring kind (flag / uptime-* / phased-polling / attack-detection) はどれも
-   * plugin state を読まないし、採点 Lambda は plugin を実行しない (= 資格情報分離、
-   * `coordination-dispatcher-lambda.ts` 参照)。 結果、`scoring` 未宣言の Battle は
+   * plugin state を読まないし、採点は plugin を実行しない (= 資格情報分離)。 結果、`scoring` 未宣言の Battle は
    * 「試合中の得点はすべて plugin が判定する」と説明しながら、portal の点数は 0 のままだった。
    *
    * 差分ではなく**絶対値**を返す。 plugin 側が権威で、platform は「今いくつか」を写すだけ
@@ -197,7 +196,7 @@ export type DispatchResult<State> =
 
 /**
  * dispatcher の純 core: validate → (ok なら) apply。 validateOp が拒否したら state は不変。
- * platform の dispatcher Lambda はこの純関数を「DDB から read → dispatchOp → ok なら
+ * platform の dispatcher はこの純関数を「DB から read → dispatchOp → ok なら
  * optimistic-lock write」 の中で使う (= 副作用は platform 側、 意味論は plugin 側)。
  */
 export function dispatchOp<State, Op>(

@@ -26,7 +26,6 @@ const PARTICIPANT_LINK = /participant|参加者/i;
 function renderShell(
   demoMode: boolean,
   demoParticipantUrl?: string,
-  localHost = false,
   hostAwsEnabled = false,
   organizerRole: "Admin" | "Operator" | "Viewer" = "Admin",
 ) {
@@ -37,7 +36,6 @@ function renderShell(
         <ShellLayout
           demoMode={demoMode}
           demoParticipantUrl={demoParticipantUrl}
-          localHost={localHost}
           hostAwsEnabled={hostAwsEnabled}
         >
           <div>page content</div>
@@ -72,10 +70,10 @@ describe("ShellLayout demo banner (#1954)", () => {
   });
 
   it("shows the competitor account navigation only when the local host has AWS enabled", () => {
-    const withoutAws = renderShell(false, undefined, true, false);
+    const withoutAws = renderShell(false, undefined, false);
     expect(screen.queryByRole("link", { name: /Cloud connections|クラウド連携/u })).toBeNull();
     withoutAws.unmount();
-    renderShell(false, undefined, true, true);
+    renderShell(false, undefined, true);
     expect(screen.getByRole("link", { name: /Cloud connections|クラウド連携/u })).toHaveAttribute(
       "href",
       "/competitor-accounts",
@@ -83,7 +81,7 @@ describe("ShellLayout demo banner (#1954)", () => {
   });
 
   it("offers the local catalog without audit, settings, or organizer accounts", () => {
-    const admin = renderShell(false, undefined, true, false, "Admin");
+    const admin = renderShell(false, undefined, false, "Admin");
     expect(screen.queryByRole("link", { name: /Users|ユーザー/u })).toBeNull();
     expect(screen.queryByRole("link", { name: /Identity providers|ID プロバイダー/u })).toBeNull();
     expect(screen.getByRole("link", { name: /Problems|問題/u })).toHaveAttribute(
@@ -95,7 +93,7 @@ describe("ShellLayout demo banner (#1954)", () => {
     admin.unmount();
 
     for (const role of ["Operator", "Viewer"] as const) {
-      const view = renderShell(false, undefined, true, true, role);
+      const view = renderShell(false, undefined, true, role);
       expect(screen.queryByRole("link", { name: /Users|ユーザー/u })).toBeNull();
       expect(screen.queryByRole("link", { name: /Settings|設定/u })).toBeNull();
       view.unmount();

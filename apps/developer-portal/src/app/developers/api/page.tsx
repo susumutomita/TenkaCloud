@@ -12,8 +12,8 @@ export default function ApiReferencePage() {
         Current local event lifecycle API. Run <code>make local</code>, then open
         <code> http://127.0.0.1:5174/api-docs</code> for host operations or
         <code> http://127.0.0.1:5175/api-docs</code> for participant operations. Each listener
-        serves its own <code>/openapi.json</code>. This page is browse-only. Cloud Try It requires
-        separate Cognito, CORS and API URL configuration and is not supported here.
+        serves its own <code>/openapi.json</code>. This page is browse-only: it calls neither a host
+        nor a shared service.
       </p>
       <ApiOperationTable />
       <ApiReference />

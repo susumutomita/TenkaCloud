@@ -2,7 +2,7 @@
 
 Web portal for TenkaCloud competitors. Competitors sign in with a per-team login key, which is exchanged for an expiring session; the portal provides click-through access to problems deployed for that team. The main views are scoreboard / score events / operator notifications.
 
-Competitors solve problems in the AWS Console, so the portal minimizes hosting cost: **static S3 + CloudFront hosting** + **Lambda backend**.
+The host serves these static files next to the participants' API: the `tenkacloud` executable embeds them, and `tenkacloud cloud deploy` uploads them with its Workers.
 
 ## Features / pages
 

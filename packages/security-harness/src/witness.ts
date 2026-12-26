@@ -5,8 +5,7 @@
  *
  * `validateHttpSequenceWitness` never throws on bad input — untrusted witness bundles are
  * expected data, not a programming error, so a validation failure is a normal return value
- * (`{ ok: false, errors }`), matching how this repo already treats evidence-boundary parsing
- * (see `infrastructure/lib/problem-deploy/handlers/shared/attack-probe-status.ts`).
+ * (`{ ok: false, errors }`), matching how this repo already treats evidence-boundary parsing.
  */
 
 import type { HttpSequenceWitness, HttpWitnessStep } from "./types.js";

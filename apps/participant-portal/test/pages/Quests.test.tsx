@@ -17,6 +17,7 @@ const {
   mockFindMeta,
   mockListCatalog,
   mockSetLocale,
+  mockLocale,
 } = vi.hoisted(() => ({
   mockTeamView: vi.fn(),
   mockNav: vi.fn(),
@@ -25,6 +26,7 @@ const {
   mockFindMeta: vi.fn(),
   mockListCatalog: vi.fn(),
   mockSetLocale: vi.fn(),
+  mockLocale: { current: "ja" },
 }));
 
 vi.mock("react-router", () => ({ useNavigate: () => mockNav }));
@@ -38,7 +40,7 @@ vi.mock("../../src/i18n", () => ({
     params ? `${key}|${JSON.stringify(params)}` : key,
   // [#2928] The hero and the quest guidance resolve a problem's display name, which is
   // locale-aware, so the stub must expose the locale too.
-  useI18n: () => ({ locale: "ja", setLocale: mockSetLocale }),
+  useI18n: () => ({ locale: mockLocale.current, setLocale: mockSetLocale }),
 }));
 // Partial mock: only the catalog lookups are faked (this suite controls their fixtures
 // directly); `resolveLocalizedNarrative` is the real implementation, so the en/ja name
@@ -331,6 +333,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  mockLocale.current = "ja";
   mockIsMock.mockReturnValue(false);
   mockAppConfig.mockReturnValue({ cloudMode: "mock" });
   mockListCatalog.mockReturnValue([]);
@@ -548,6 +551,16 @@ describe("QuestsPage", () => {
     render(<QuestsPage />);
     expect(screen.getByText("スタッフ専用ログイン")).toBeInTheDocument();
     expect(screen.queryByText("ctf-unsolved")).not.toBeInTheDocument();
+  });
+
+  it("should show the English name of a problem that only the event describes", () => {
+    mockFindMeta.mockReturnValue(undefined);
+    const named = { ...flagUnsolved, name: "体験問題", i18n: { en: { name: "Trial problem" } } };
+    mockTeamView.mockReturnValue({ view: { problems: [named] }, error: null });
+    mockLocale.current = "en";
+    render(<QuestsPage />);
+    expect(screen.getByText("Trial problem")).toBeInTheDocument();
+    expect(screen.queryByText("体験問題")).not.toBeInTheDocument();
   });
 
   it("should show a loading spinner while the view is undefined", () => {

@@ -119,7 +119,7 @@ export function withCatalogMutation<T>(root: string, operation: () => T): T {
     if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
     // A killed run (for example Ctrl+C during a Git fetch) skips the finally below.
     throw new CatalogMutationActive(
-      `Another catalog operation is active. If no make local, make deploy or catalog download is running, an interrupted run left ${lock} behind; remove that directory and retry.`,
+      `Another catalog operation is active. If no make local or catalog download is running, an interrupted run left ${lock} behind; remove that directory and retry.`,
     );
   }
   try {

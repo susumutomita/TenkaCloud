@@ -3,29 +3,29 @@
     ja: {
       title: "TenkaCloud | AWSクラウド実戦演習・競技プラットフォーム",
       description:
-        "他人の住所が見えてしまう架空のサイトをブラウザーだけで直す1問を公開しています。TenkaCloudはローカルとAWSクラウドで演習を開くOSSの競技基盤です。対応する実行環境と検証状況は運営ガイドで確認できます。",
+        "他人の住所が見えてしまう架空のサイトをブラウザーだけで直す1問を公開しています。TenkaCloudはローカルとクラウドで演習を開くOSSの競技基盤です。対応する実行環境と検証状況は運営ガイドで確認できます。",
       socialDescription:
-        "情報漏洩を自分で止める1問がブラウザーだけで試せます。ローカルとAWSクラウドで演習を開催するApache 2.0のOSS競技基盤です。",
+        "情報漏洩を自分で止める1問がブラウザーだけで試せます。ローカルとクラウドで演習を開催するApache 2.0のOSS競技基盤です。",
       canonical: "https://tenkacloud.com/?lang=ja",
       locale: "ja_JP",
       alternateLocale: "en_US",
       image: "https://tenkacloud.com/assets/og-image.png",
       imageAlt: "TenkaCloud — AWSクラウド実戦演習・競技プラットフォーム",
       softwareDescription:
-        "ローカルとAWSクラウドで問題と得点を共有する、Apache 2.0の競技プラットフォーム。",
+        "ローカルとクラウドで問題と得点を共有する、Apache 2.0の競技プラットフォーム。",
     },
     en: {
       title: "TenkaCloud | Open-source, self-hosted cloud game days and CTFs",
       description:
-        "Practice the incident before it pages you. Fix a fictional data leak in your browser, then host GameDay-style cloud drills and CTF challenges from a laptop or your own AWS account. Apache 2.0.",
+        "Practice the incident before it pages you. Fix a fictional data leak in your browser, then host GameDay-style cloud drills and CTF challenges from a laptop or in the cloud. Apache 2.0.",
       socialDescription:
-        "Fix a fictional data leak in your browser, no signup. Then host GameDay-style cloud drills and CTFs from a laptop or your own AWS account. Apache 2.0.",
+        "Fix a fictional data leak in your browser, no signup. Then host GameDay-style cloud drills and CTFs from a laptop or in the cloud. Apache 2.0.",
       canonical: "https://tenkacloud.com/index.en.html",
       locale: "en_US",
       alternateLocale: "ja_JP",
       image: "https://tenkacloud.com/assets/og-image.en.png",
       imageAlt: "Practice the incident before it pages you. TenkaCloud, open-source cloud drills",
-      softwareDescription: "An Apache 2.0 competition platform for local and AWS cloud hosting.",
+      softwareDescription: "An Apache 2.0 competition platform for local and cloud hosting.",
     },
   };
 
@@ -819,7 +819,7 @@
         '<span class="motion-line">Practice the </span><span class="motion-line">incident before </span>',
       "platform.h1b": "it pages you.",
       "platform.definition":
-        "TenkaCloud is an open-source platform for GameDay-style cloud drills and CTF-style security challenges. Host one for your team from a laptop or your own AWS account. Start with this one: a fictional site is leaking addresses, and you can fix it in your browser.",
+        "TenkaCloud is an open-source platform for GameDay-style cloud drills and CTF-style security challenges. Host one for your team from a laptop or in the cloud. Start with this one: a fictional site is leaking addresses, and you can fix it in your browser.",
       "platform.primary": "Fix the leak →",
       "platform.primaryNote": "No signup, installation or AWS account. All data is fictional.",
       "platform.choose": "See other games and exercises ↓",

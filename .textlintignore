@@ -17,8 +17,6 @@ tmp/
 tmp/**
 **/cdk.out/**
 **/cdk.out.test/**
-infrastructure/cloudformation/
-infrastructure/cloudformation/**
 references/
 references/**
 

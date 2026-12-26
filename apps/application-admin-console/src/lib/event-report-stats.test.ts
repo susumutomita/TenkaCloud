@@ -161,14 +161,8 @@ describe("event-report-stats", () => {
     expect(breakdown.map((row) => row.avgScore)).toEqual([95, -100]);
     const exportView = buildExportView({
       config: {
-        cognitoDomain: "http://localhost/api/host",
-        cognitoClientId: "local-host",
-        redirectUri: "http://localhost/callback",
-        scope: "",
-        tenantId: "local",
         tenantName: "Local",
         apiBaseUrl: "/api",
-        samlIdpDirectory: {},
         mode: "local-host",
       } satisfies AppConfig,
       coverNote: "Review",

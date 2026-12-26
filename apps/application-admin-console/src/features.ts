@@ -3,14 +3,9 @@ import type { FeatureRegistry, ResolvedFeatures } from "@tenkacloud/web-kit";
 /**
  * The single source of truth for this console's feature flags. Add one entry per
  * experimental feature (default OFF); gate UI on `config.features.<key>`; delete the entry when
- * the feature graduates. Enable per environment via `runtime-config.json` `features: { <key>: true }`.
+ * the feature graduates. `loadConfig` turns on what the host provides.
  */
 export const FEATURE_REGISTRY = {
-  samlSso: {
-    description: "Per-tenant SAML SSO — the Identity providers page + nav.",
-    stability: "experimental",
-    defaultEnabled: false,
-  },
   nonAwsRuntime: {
     description: "Non-AWS (Sakura / Azure / GCP) team cloud-credentials panel.",
     stability: "experimental",
@@ -26,9 +21,9 @@ export const FEATURE_REGISTRY = {
   },
   challengePrerequisiteGate: {
     // Issue #2283: Progression Gate (問題アンロック / チーム別ハンデ)。 EventDetail の
-    // "Progression / Gate (Advanced)" tab が編集 UI。 backend は per-tenant runtime flag
-    // (GET /feature-flags の DDB row) だけを判定するため、 UI 側の有効判定もこの registry
-    // default ではなく同 API を読む (= backend と判定源を一致させる)。
+    // "Progression / Gate (Advanced)" tab が編集 UI。 サーバーは保存済みの機能フラグ
+    // (GET /feature-flags) だけで判定するため、 UI 側の有効判定もこの registry の値ではなく
+    // 同 API を読む (= サーバーと判定源を一致させる)。
     description:
       "Progression Gate — the advanced event rule that locks unlock-target problems until a gate challenge is completed (with per-team overrides / completion bonuses).",
     stability: "experimental",

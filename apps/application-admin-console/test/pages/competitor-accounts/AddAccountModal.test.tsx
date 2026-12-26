@@ -29,7 +29,11 @@ vi.mock("../../../src/i18n", () => {
   return { useT: () => t };
 });
 
-const config = { tenantId: "tenant-1", apiBaseUrl: "https://api.example.com" } as AppConfig;
+const config: AppConfig = {
+  mode: "local-host",
+  tenantName: "Fixture",
+  apiBaseUrl: "https://api.example.com",
+};
 const props = (over = {}) => ({
   config,
   visible: true,
@@ -42,7 +46,7 @@ const submitBtn = () =>
   screen.getByRole("button", { name: "competitor_accounts.add_modal_submit" });
 
 beforeEach(() => {
-  mockUseApiClient.mockReturnValue({ fetch: vi.fn(), cloudOrganizerRole: "Admin" });
+  mockUseApiClient.mockReturnValue({ fetch: vi.fn(), organizerRole: "Admin" });
   mockCreate.mockReset().mockResolvedValue({
     tenkaCloudAccountId: "999988887777",
     externalId: "ext-123",
@@ -53,20 +57,8 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("AddAccountModal", () => {
-  it("uses the installation-provided role in the existing modal and request", async () => {
-    const role = `TenkaCloud-${"a".repeat(24)}-deploy-Role`;
-    render(<AddAccountModal {...props({ config: { ...config, competitorRoleName: role } })} />);
-    expect(screen.getByDisplayValue(role)).toBeDisabled();
-    fireEvent.change(accountInput(), { target: { value: "123456789012" } });
-    fireEvent.click(submitBtn());
-    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-    expect(mockCreate).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ competitorRoleName: role }),
-    );
-  });
-  it.each(["Operator", "Viewer"])("keeps cloud %s connection changes disabled", (role) => {
-    mockUseApiClient.mockReturnValue({ fetch: vi.fn(), cloudOrganizerRole: role });
+  it.each(["Operator", "Viewer"])("keeps connection changes disabled for an %s", (role) => {
+    mockUseApiClient.mockReturnValue({ fetch: vi.fn(), organizerRole: role });
     render(<AddAccountModal {...props()} />);
     fireEvent.change(accountInput(), { target: { value: "123456789012" } });
     expect(submitBtn()).toBeDisabled();
@@ -151,7 +143,7 @@ describe("AddAccountModal", () => {
   it("should keep submit disabled for a read-only viewer", () => {
     mockUseApiClient.mockReturnValue({
       fetch: vi.fn(),
-      tenantAccess: { role: "viewer", canMutateTenant: false },
+      mayEdit: false,
     });
     render(<AddAccountModal {...props()} />);
     fireEvent.change(accountInput(), { target: { value: "123456789012" } });

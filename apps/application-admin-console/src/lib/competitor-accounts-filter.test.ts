@@ -59,16 +59,16 @@ describe("filterVerifiedAccounts (Issue #671)", () => {
 describe("formatCompetitorAccountsLoadError (Issue #815)", () => {
   it("should flip ApiError 401 into a friendly re-login message", () => {
     const msg = formatCompetitorAccountsLoadError(
-      new ApiError(StatusCodes.UNAUTHORIZED, "missing_tenant_claim"),
+      new ApiError(StatusCodes.UNAUTHORIZED, "Session expired."),
     );
-    expect(msg).toMatch(/再ログイン/);
+    expect(msg).toMatch(/もう一度サインイン/);
   });
 
   it("should return raw message for other statuses such as ApiError 500 (= dev debug)", () => {
     const msg = formatCompetitorAccountsLoadError(
-      new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, "DynamoDB throttle"),
+      new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, "database is locked"),
     );
-    expect(msg).toContain("DynamoDB throttle");
+    expect(msg).toContain("database is locked");
   });
 
   it("should safe-stringify non-Error values via String() (= e.g. string / null)", () => {

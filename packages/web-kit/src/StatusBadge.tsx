@@ -8,9 +8,7 @@ import type { ReactNode } from "react";
  * (success / warning / error / info / pending) を Cloudscape `<Badge>` の color に lock する。
  *
  * - 直接 `<Badge color="green">` を書かない。 意味 (= tone) を経由することで、 後から
- *   tenant status / event status / deploy status の色変更を全 SPA 一括で行える。
- * - 3 SPA で同じ実装を copy-paste している (lib/format.ts と同じ理由)。 monorepo に shared
- *   package を切る大きな refactor は今 scope 外。
+ *   event status / deploy status の色変更を全 SPA 一括で行える。
  */
 export type StatusTone = "success" | "warning" | "error" | "info" | "pending";
 
@@ -34,39 +32,4 @@ export interface StatusBadgeProps {
 
 export function StatusBadge({ tone, children }: StatusBadgeProps) {
   return <Badge color={TONE_TO_COLOR[tone]}>{children}</Badge>;
-}
-
-/**
- * 既存 API (= `tenantStatusBadgeColor(status: string) -> "green" | "blue" | "red" | "grey"`)
- * との橋渡し。 status 文字列を直接 tone に翻訳したいときに使う。
- *
- * 未知の status は "pending" にフォールバック (= grey)。 これは「分からない = 表示は出すが
- * 強調しない」ポリシーで、 UI が壊れないことを優先する。
- */
-const STATUS_TO_TONE: Record<string, StatusTone> = {
-  // Tenant status (admin-console / SBT)
-  PROVISIONING: "info",
-  ACTIVE: "success",
-  SUSPENDED: "warning",
-  DELETING: "pending",
-  DELETED: "pending",
-  // Event status (application-admin-console)
-  DRAFT: "pending",
-  DEPLOYING: "info",
-  READY: "info",
-  RUNNING: "success",
-  ENDED: "pending",
-  TEARDOWN: "pending",
-  ARCHIVED: "pending",
-  // Deployment status (problem-deploy)
-  PENDING: "info",
-  IN_PROGRESS: "info",
-  COMPLETE: "success",
-  FAILED: "error",
-  EXPIRED: "error",
-  AUTO_DELETED: "pending",
-};
-
-export function statusToTone(status: string): StatusTone {
-  return STATUS_TO_TONE[status] ?? "pending";
 }

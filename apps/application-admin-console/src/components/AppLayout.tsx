@@ -16,34 +16,23 @@ const LOCALE_NAME: Record<LocaleCode, string> = {
 };
 
 /**
- * application-admin-console の shell。TopNavigation はサインアウトのみ、
- * SideNavigation は ホーム / 問題 (catalog)。今後の PR で「競技イベント」「参加者」等が増える。
- *
- * 開催環境の入口とサインイン中の運営者を表示する。SaaS のテナント情報は表示しない。
+ * application-admin-console の shell。開催環境の入口とサインイン中の運営者を表示する。
  *
  * shell 構造 (TopNav + SideNav + AppLayout) は @tenkacloud/web-kit の ShellLayout に集約し、
- * ここでは admin-console との差分 (= product title + user-menu + per-app nav) だけを props で渡す。
+ * ここではこの画面だけの差分 (= product title + user-menu + per-app nav) だけを props で渡す。
  */
 export function ShellLayout({
   children,
-  samlSsoEnabled = false,
   demoMode = false,
   demoParticipantUrl,
-  localHost = false,
-  cloudHost = false,
   hostAwsEnabled = false,
   organizations = false,
 }: {
   children: ReactNode;
-  /** Feature-flagged: show the Identity providers (SAML SSO) nav item only when enabled. */
-  samlSsoEnabled?: boolean;
-  /** Issue #1954: no-AWS demo mode の常時バナーを出す。 */
+  /** Issue #1954: 見本の nav と常時バナーを出す。 */
   demoMode?: boolean;
   /** Issue #1954: 参加者 demo (participant-portal) への hand-off 先 base URL。 */
   demoParticipantUrl?: string;
-  /** Issue #3226: `bun start` のローカル大会。 cloud 専用の画面を nav に出さない。 */
-  localHost?: boolean;
-  cloudHost?: boolean;
   hostAwsEnabled?: boolean;
   /** A service that several organizations share, where people belong to one of them. */
   organizations?: boolean;
@@ -72,17 +61,16 @@ export function ShellLayout({
       }
     : undefined;
 
-  const cloudNavItems: SideNavigationProps.Item[] = [
+  const demoNavItems: SideNavigationProps.Item[] = [
     { type: "link", href: "/", text: t("nav.home") },
     // Product-design pass: users first choose between the operator's two primary
-    // jobs (run an event / prepare content), then secondary operations. This keeps
-    // the left rail from looking like one undifferentiated list of destinations.
+    // jobs (run an event / prepare content). This keeps the left rail from looking
+    // like one undifferentiated list of destinations.
     {
       type: "section",
       text: t("nav.event_ops_section"),
       items: [
         { type: "link", href: "/events", text: t("nav.events") },
-        { type: "link", href: "/deployments", text: t("nav.deployments") },
         { type: "link", href: "/competitor-accounts", text: t("nav.competitor_accounts") },
       ],
     },
@@ -91,40 +79,8 @@ export function ShellLayout({
       text: t("nav.content_section"),
       items: [{ type: "link", href: "/problems", text: t("nav.problems") }],
     },
-    // 管理系 (ユーザー / IdP) は日常運用メニューと混ざると見つけにくいので、 1 つの
-    // category section にまとめて flat な羅列を解消する。
-    {
-      type: "section",
-      text: t("nav.admin_section"),
-      items: [
-        { type: "link", href: "/users", text: t("nav.tenant_users") },
-        // Issue #2231: per-tenant runtime feature-flag toggle.
-        { type: "link", href: "/settings", text: t("nav.settings") },
-        // Issue #1294: per-tenant SAML SSO. Feature-flagged off until verified
-        // end-to-end (otherwise operators mistake an unproven feature for ready).
-        ...(samlSsoEnabled
-          ? [
-              {
-                type: "link" as const,
-                href: "/identity-providers",
-                text: t("nav.identity_providers"),
-              },
-            ]
-          : []),
-      ],
-    },
   ];
-  const cloudHostNavItems: SideNavigationProps.Item[] = [
-    {
-      type: "section",
-      text: t("nav.event_ops_section"),
-      items: [
-        { type: "link", href: "/events", text: t("nav.events") },
-        { type: "link", href: "/competitor-accounts", text: t("nav.competitor_accounts") },
-      ],
-    },
-  ];
-  const localHostNavItems: SideNavigationProps.Item[] = [
+  const hostNavItems: SideNavigationProps.Item[] = [
     {
       type: "section",
       text: t("nav.event_ops_section"),
@@ -156,7 +112,7 @@ export function ShellLayout({
         ]
       : []),
   ];
-  const localTitle = t(organizations ? "members.app_title" : "local_host.app_title");
+  const hostTitle = t(organizations ? "members.app_title" : "local_host.app_title");
 
   // Public demo guidance is separate from the local competition's normal page content.
   let content: ReactNode = children;
@@ -177,12 +133,11 @@ export function ShellLayout({
       </SpaceBetween>
     );
 
-  const hostedNavItems = cloudHost ? cloudHostNavItems : cloudNavItems;
   return (
     <WebKitShellLayout<LocaleCode>
-      title={localHost ? localTitle : t("app.title")}
+      title={demoMode ? t("app.title") : hostTitle}
       navHeaderText={t("nav.menu")}
-      navItems={localHost ? localHostNavItems : hostedNavItems}
+      navItems={demoMode ? demoNavItems : hostNavItems}
       activeHref={location.pathname}
       onNavigate={(href) => navigate(href)}
       isAuthenticated={Boolean(auth.tokens)}

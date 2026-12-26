@@ -2,7 +2,7 @@
  * @tenkacloud/problem-runtime — single source of truth for problem runtime
  * classification and Composite Runtime dataflow.
  *
- * The functions are pure and dependency-free so Lambda bundles, the SDK, authoring
+ * The functions are pure and dependency-free so the SDK, authoring
  * tools, and local play consume the same contract.
  */
 
@@ -92,7 +92,7 @@ export function isTemplateEntry(entry: unknown): entry is string {
 
 /**
  * [#2747] Platform-injected parameter/variable/env names per provider — the identifiers each
- * runtime adapter (`infrastructure/lib/problem-deploy/handlers/shared/runtime/*-adapter.ts`) sets
+ * runtime adapter (`rust/crates/cloud/src/clouds/`) sets
  * itself on every deploy (name prefix / problem id / team / challenge payload url). A Composite
  * `inputs` binding naming one of these would silently collide with (or be silently shadowed by)
  * the platform's own value depending on merge order — reject it at plan-validation time instead,
@@ -131,8 +131,6 @@ export const RESERVED_RUNTIMES = [
   { provider: "azure", engine: "bicep" },
   { provider: "gcp", engine: "infra-manager" },
 ] as const;
-
-export type ReservedProvider = (typeof RESERVED_RUNTIMES)[number]["provider"];
 
 export const CONTAINER_RUNTIMES: readonly { readonly provider: string; readonly engine: string }[] =
   [{ provider: "docker", engine: "compose" }];

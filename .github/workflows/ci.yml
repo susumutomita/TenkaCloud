@@ -253,7 +253,7 @@ jobs:
       - name: Build
         run: make build WORKSPACE_JOBS=4
 
-  # Split infrastructure and the larger application suites with Vitest --shard.
+  # Split the larger application suites with Vitest --shard.
   # The matrix below must match `coverageMatrixLegs()` in scripts/workspace/run-coverage.ts —
   # scripts/workspace/run-coverage.test.ts fails when the two drift, and codecov.yml's
   # `after_n_builds` counts these legs.
@@ -263,12 +263,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { shard: infrastructure, part: 1, parts: 6 }
-          - { shard: infrastructure, part: 2, parts: 6 }
-          - { shard: infrastructure, part: 3, parts: 6 }
-          - { shard: infrastructure, part: 4, parts: 6 }
-          - { shard: infrastructure, part: 5, parts: 6 }
-          - { shard: infrastructure, part: 6, parts: 6 }
           - { shard: portal, part: 1, parts: 2 }
           - { shard: portal, part: 2, parts: 2 }
           - { shard: app-admin, part: 1, parts: 3 }
@@ -336,29 +330,9 @@ jobs:
           fi
           echo "coverage matrix succeeded"
 
-  # Keep the source-bundle regression tests mandatory on the Linux CI runner.
-  # Native macOS Bash/regex compatibility is no longer checked by CI.
-  source-bundle:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out the code
-        uses: actions/checkout@v7.0.1
-      - uses: $/.github/actions/bun-install
-      - name: Verify source preparation with the system Bash
-        working-directory: infrastructure
-        env:
-          TMPDIR: ${{ runner.temp }}
-        run: |
-          /bin/bash --version
-          bunx --no-install vitest run \
-            test/scripts/prepare-source-bundle.test.ts \
-            test/scripts/package-source-bundle.test.ts \
-            test/scripts/source-bucket-name.test.ts --maxWorkers=1
-
   # Stable required check: fail when any surviving gate fails or is skipped.
   ci:
-    needs: [gates, rust, executable, lint-ts, typecheck, build, coverage, source-bundle, actions-lock]
+    needs: [gates, rust, executable, lint-ts, typecheck, build, coverage, actions-lock]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -373,7 +347,6 @@ jobs:
             "typecheck:${{ needs.typecheck.result }}" \
             "build:${{ needs.build.result }}" \
             "coverage:${{ needs.coverage.result }}" \
-            "source-bundle:${{ needs.source-bundle.result }}" \
             "actions-lock:${{ needs.actions-lock.result }}"; do
             if [ "${entry#*:}" != "success" ]; then
               failed="$failed ${entry%%:*}(${entry#*:})"
