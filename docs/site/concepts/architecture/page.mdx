@@ -1,0 +1,41 @@
+---
+title: "Platform architecture"
+---
+
+# Platform architecture <MaturityBadge level="preview" />
+
+<h2 id="reading-order">Reading order</h2>
+
+Read the responsibilities and trust boundaries before selecting an execution environment. Local and cloud hosting run the same Rust rules.
+
+<h2 id="local-play-and-docker">Local competition and Docker</h2>
+
+`make local` serves organizer and participant applications from one Rust executable. Organizer roles and event/team keys authorize separate HTTP surfaces. The participant portal exchanges the team key for a session token that ends after twelve hours and keeps only that token in the browser; rotating the key ends its sessions at once. SQLite and private key files retain competition state and runtime ownership. `make down` stops owned local runtimes while preserving data; explicit teardown is separate.
+
+New Docker events prepare up to 512 dormant jobs, then participants Start / resume and Stop (keep data). Defaults are team 3 / host 12 active environments and 4096 MiB summed memory caps. The 40 gateway slots are active-only; runtime ports persist while stopped. Writable layers and volumes survive, not RAM. There is no automatic eviction or reset. Existing events keep their legacy lifecycle. The generic catalog and workbench expose the current 26 problem definitions, including 17 Compose problems and one declared terminal. Rehearsals of earlier snapshots covered representative SQL, PostgreSQL terminal and Battle flows; full play-throughs of all definitions remain incomplete. Verifiers must remain separate from public challenge surfaces and other teams.
+
+<h2 id="cloud-components">AWS exercises and the shared service</h2>
+
+Cloud hosting is the [shared service](/docs/operate/deploy-paths/#shared-service) that `tenkacloud cloud deploy` puts on Cloudflare Workers, with its data in one libSQL database such as Turso. It runs AWS exercises in the accounts of the competitors and the Cryptography Battle. Docker/Compose exercises are local-only. A deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed.
+
+There are two Workers, one for organizers and one for participants. No Worker or database is made per organization: each organization has its own rows in the same database and one writer at a time. An answer leaves after its rows are committed. A Cron Trigger continues deployments, scoring and scheduled operations every minute.
+
+AWS exercises require a registered, verified competitor account. The service has one AWS user, which may do nothing but assume the roles of these accounts, and each role requires the ExternalId of the organization that registered it. Use an account of its own for events with third-party participants. Teams may share an account: each one sees and opens only its own stack, but IAM and the quotas of the account are shared, also between regions, and the catalog IAM audit has unresolved findings. This is not proof of complete isolation or least privilege for every problem.
+
+Participant Console and CLI sessions use the problem's separate participant role. A session is narrowed to the team's own stack and ends with the event. Deployment credentials are never participant credentials. Local hosting deploys AWS exercises to the TenkaCloud Simulator on the same computer.
+
+The reviewed native `crypto-battle` profile with `defaultScoreStealEnabled=false` needs no Docker or competitor AWS account. Setting the score-steal parameter to true retains its AWS-backed variant and requires a verified competitor account.
+
+<h2 id="problem-deployment">Problem deployment and scoring</h2>
+
+An authenticated organizer requests an event operation. Ownership is saved before external creation. Status, errors and recovery remain durable. Participant requests recheck team, event, problem and time; verified scores, progression and retry receipts commit together before success is returned. A failed verifier or uncertain cloud operation is not a success.
+
+An event saves the definitions, hints and plugins of its problems as they were when it was created. It keeps them after the list of problems changed. The template and the name of an AWS stack are saved before the stack is created; any process can continue from there, and a stack is deleted only while it still belongs to that deployment.
+
+<h2 id="diagram-sources">Editable diagram sources</h2>
+
+The sources of the diagrams are linked from `docs/architecture/README.md` in the repository. A diagram is not evidence of an event rehearsal in a real cloud.
+
+<h2 id="cloud-design">Cloud design</h2>
+
+The local host and the shared service share the rules of a competition, authentication, scoring and the HTTP contracts. Only storage, transport and the connection to exercise environments differ. The earlier hosting on AWS Lambda was removed; see [how to remove an installation of it](/docs/operate/deploy-paths/#previous-aws-hosting).

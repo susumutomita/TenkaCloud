@@ -1,0 +1,41 @@
+---
+title: "Competition organizer manual"
+---
+
+# Competition organizer manual <MaturityBadge level="preview" />
+
+This documents the unpublished integration candidate. Local event/team operation is implemented; cloud platform deployment and complete catalog playability are not verified release claims.
+
+<h2 id="prepare-local-host">Prepare the local host</h2>
+
+Follow [getting started](/docs/getting-started/) with `make local`. Keep one process per private data directory. Sign in with the organizer key only; no username, password or local SAML account is needed. Each interactive `make local` start displays a new organizer key once. To rotate it while running, use `make local-reset` in another interactive terminal with the same data directory. Both revoke previous organizer keys and sessions while preserving events, scores, progress, participant keys and problem data. Noninteractive and public/container starts retain existing keys without printing them to logs.
+
+<h2 id="run-the-event">Run the event</h2>
+
+Create teams and select problems, prepare dormant Docker jobs, inspect failures, then start the schedule. Participants start each Docker environment when needed; AWS deployment remains a separate operation. Distribute the participant URL and each team's key only to that team. Rehearse correct and incorrect submissions, hints, scores, one team's failure, restart and teardown. End Event stops scoring; it does not prove resources were removed.
+
+**Start now** asks for the competition length: 10, 20, 40 or 90 minutes, a whole number of minutes from 5 to 240, or no end time. An event that includes a coordination Battle, such as Cryptography Battle, opens with 10 minutes selected; any other event opens with no end time. If an end time was reserved before the start, keeping that reserved end is selected instead, and only picking a length replaces it. The server sets the end time from its own clock when the event starts. A scoring lock does not extend the end time; to give the time back, move the end with **Pick end datetime**.
+
+The current catalog contains 26 problems, including 17 Compose problems and one declared terminal. The generic catalog/workbench is implemented. For earlier snapshots, real Docker/browser checks covered SQL access and a PostgreSQL terminal, three checkpoints, team isolation and data-preserving restart. Other problem and terminal variants remain unverified. Use the actual selected problem's evidence, not its presence in a picker, to decide event readiness.
+
+<h2 id="aws-problems">AWS problems</h2>
+
+Local hosting deploys AWS exercises to the TenkaCloud Simulator on the same computer. Exercises in real AWS accounts need cloud hosting. Cloud hosting is the [shared service](/docs/operate/deploy-paths/#shared-service) that `tenkacloud cloud deploy` puts on Cloudflare Workers, with its data in one libSQL database such as Turso. It runs AWS exercises in the accounts of the competitors and the Cryptography Battle. Docker/Compose exercises are local-only. A deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed.
+
+AWS exercises require a registered, verified competitor account. The service has one AWS user, which may do nothing but assume the roles of these accounts, and each role requires the ExternalId of the organization that registered it. Use an account of its own for events with third-party participants. Teams may share an account: each one sees and opens only its own stack, but IAM and the quotas of the account are shared, also between regions, and the catalog IAM audit has unresolved findings. This is not proof of complete isolation or least privilege for every problem.
+
+The reviewed native `crypto-battle` profile with `defaultScoreStealEnabled=false` needs no Docker or competitor AWS account. Setting the score-steal parameter to true retains its AWS-backed variant and requires a verified competitor account.
+
+<h2 id="storage-and-shutdown">Storage and shutdown</h2>
+
+The local database is SQLite. Back up the complete private data directory consistently, including key files. `make down` preserves event data and stopped Docker state; use the same data directory on restart. New on-demand Docker environments stay stopped after `make local` until a participant resumes them. It does not delete AWS resources or reset the event clock. Never delete state that still owns environments.
+
+Cloud hosting keeps its data in the database of the service. `tenkacloud cloud export` backs up one organization. Remove exercise environments with the event's Teardown before you remove the service. `tenkacloud cloud remove` deletes the Workers and leaves the database. A zero-fixed-cost cloud platform has not been established, and AWS exercises are charged separately. Remove what an earlier `make deploy` created [with the version that you deployed](/docs/operate/deploy-paths/#previous-aws-hosting).
+
+After stopping the host, `make local-clear` confirms removal of competition data and owned Docker exercises while retaining organizer access and host settings. `make down` preserves data; `make local-reset` rotates organizer access.
+
+New Docker events prepare dormant team/problem jobs, up to 512 per event. Participants use **Start / resume** and **Stop (keep data)**. Stop retains the existing writable layer and volumes, not RAM; there is no automatic eviction or reset. Existing events retain their legacy lifecycle.
+
+Defaults allow 3 active environments per team, 12 across the host and a 4096 MiB sum of configured container-memory caps. These are admission limits, not measured usage or machine-size guarantees. New Compose plans preserve authored caps and add 512 MiB memory, 1 CPU and 256 PIDs where missing. Override admission limits with `make local LOCAL_ARGS="--max-active-per-team 3 --max-active-environments 12 --container-memory-mib 4096"` after reviewing the workload.
+
+The 40 gateway slots apply only to active environments. Dense runtime-port assignments survive Stop. A synthetic plan of 100 jobs cycling through every local Compose problem in the selected catalog fits in fewer than 300 runtime ports; this proves allocation and lifecycle behavior, not concurrent Docker performance.

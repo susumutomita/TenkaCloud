@@ -1,0 +1,85 @@
+---
+title: "Launch and deployment boundaries"
+---
+
+# Launch and deployment boundaries <MaturityBadge level="preview" />
+
+This documents the draft integration candidate. Local event/team operation is implemented; cloud platform deployment and complete catalog playability are not verified release claims.
+
+<h2 id="local-platform">Local platform</h2>
+
+`make local` builds the Rust host, a single executable that serves two browser applications and persists to SQLite, and starts it. `make down` stops owned local runtimes and preserves event data. `make tenkacloud` builds the same host together with its problems for machines without a checkout. See [getting started](/docs/getting-started/) for bootstrap, event creation and participant login.
+
+<h2 id="shared-service">Shared service: many organizations on Cloudflare Workers</h2>
+
+The host executable that `make tenkacloud` builds can also put the competition on Cloudflare Workers, for any number of organizations, with their data in one libSQL database such as Turso. The rules, the interfaces and the HTTP contracts are those of the local host. Hello World, the other supported AWS exercises and the Cryptography Battle run there; Docker exercises do not. It has been exercised in Cloudflare's local runtime with a local database; a deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed.
+
+Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the account to deploy to, and `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the database.
+
+```sh
+tenkacloud cloud deploy --name my-service
+tenkacloud cloud create --organization alpha
+```
+
+Use a new, empty database with a single primary and no read replica: a replica may answer with rows that another request has already changed. The first deployment creates the service's key in the `cloud` directory of this user's TenkaCloud data. **Back this file up.** It seals the keys of the teams and derives the ExternalIds that competitors' AWS accounts trust, and nothing else can replace it. `tenkacloud cloud deploy` with the same name replaces the code and keeps the data; finish running events first when the new executable carries other Battles.
+
+<h3 id="shared-service-practice">Let anybody practice without an invitation</h3>
+
+With `--practice-seats 20`, `cloud deploy` lets whoever opens the participants' address play the Cryptography Battle alone, without a key or an invitation. The number is how many people can play at a time. One game lasts 30 minutes; `--practice-minutes` changes that.
+
+These seats belong to an organization of their own, `practice`, apart from those of companies and schools, and never use an AWS account. Thirty minutes after its end a seat is deleted with its score. When all seats are taken, the page says so. Name the same options in the next deployment: without them nobody gets a new seat, and only the seats that are left are cleared away.
+
+<h3 id="shared-service-clouds">Host problems in Google Cloud, Azure and Sakura Cloud</h3>
+
+With `--other-clouds`, `cloud deploy` also offers problems whose environments run in a cloud other than AWS, or in several clouds at once. The environments are made in cloud accounts that the teams bring. Name the option again in the next deployment: one without it is refused while such environments remain.
+
+Organizers register a connection for each team on the “Cloud connections” page. When they create an event, they choose the name of the connection that each team uses.
+
+| Cloud | What is registered | What makes the environment |
+| --- | --- | --- |
+| Google Cloud | `wifAudience`, `serviceAccountEmail`, `projectId`, `location`, `artifactBucket`; never a key | Infrastructure Manager runs Terraform |
+| Azure | `azureTenantId`, `clientId`, `clientSecret`, `subscriptionId`, `resourceGroup` | Deployment Stacks. A problem written in Bicep is only offered if the machine that runs `cloud deploy` has the `bicep` command |
+| Sakura Cloud | `accessToken`, `accessTokenSecret` | AppRun |
+
+These values are stored encrypted, and neither the pages nor the API show them again. A connection cannot be deleted while its environments remain.
+
+Google Cloud also needs `--aws-account`: the operator's AWS user vouches for a separate identity per organization, and Google Cloud trusts that identity. Prepare it in this order:
+
+1. Deploy the template that `tenkacloud cloud aws-operator` prints, with its parameter `GoogleCloud` set to `yes`.
+2. The organizer reads the identity of their organization in the form that registers a Google Cloud connection.
+3. The team creates a Workload Identity pool that trusts AWS, and maps `google.subject` to `assertion.arn`.
+4. The team allows only the identity from step 2 as a Workload Identity User of the service account.
+
+Nothing is deployed with a service account that trusts every identity of the operator's AWS account, because another organization of the same service could then use that project. An identity of another organization that the team names itself is not detected, so allow only the one from step 2.
+
+A deployment to the real Google Cloud, Azure or Sakura Cloud has not been confirmed yet. Rehearse one from its creation to its removal before you use it in an event.
+
+<h3 id="shared-service-backup">Back up, restore and move an organization</h3>
+
+```sh
+tenkacloud cloud export --organization alpha --output alpha.export
+tenkacloud cloud restore --input alpha.export
+```
+
+`export` writes everything that one organization stores into a private file while others continue. Test the way back before you rely on it: restore the file into a second, empty database that was deployed with the same service key, sign in and compare the scores. `restore` refuses a database that already has the organization.
+
+To move an organization to another database, exactly one side may serve it at any time:
+
+1. Run `export` with `--close`. From then on nobody can use the organization there, and no schedule fires.
+2. Set the variables of the new database and run `restore`. Check the events, then hand out the new addresses.
+3. To go back before anybody used the new side, run `reopen --organization alpha` against the old database, and `delete --moved` against the new one. After somebody used it, export from the new side with `--close`, delete the old copy as in step 4 and restore the new file there, because the old rows lack what happened since.
+4. Delete the old copy with `delete --organization alpha --moved --yes` when you no longer need the way back.
+
+`tenkacloud cloud remove` takes the Workers out of the account and leaves the database. `tenkacloud cloud history` shows which of these commands were run for which organization.
+
+<h2 id="exercise-deployment">Exercise deployment is separate</h2>
+
+Local events use owned Docker Compose projects, native Battle execution and the TenkaCloud Simulator. AWS exercises on the shared service require reviewed competitor account/region/role configuration with ExternalId. Docker/Compose exercises are local-only. Native Cryptography Battle runs on both hosting options. Exercise resources can incur charges; stopping a local process does not remove resources created by an older AWS-enabled revision.
+
+<h2 id="previous-aws-hosting">Remove the previous AWS hosting</h2>
+
+Earlier versions could build a platform on AWS Lambda with `make deploy`. That hosting was removed from the repository. An existing installation keeps running. Its events, teams and scores stay there; **they are not migrated to the shared service**.
+
+1. Finish every event in the installation, and keep the results that you need.
+2. Run the Teardown of each event, and check that no exercise stack is left in the competitors' accounts.
+3. Remove the platform with `make destroy` of the version that you deployed. If you deployed from the AWS console with the CloudFormation launcher, remove the platform with its CodeBuild project, and delete the launcher stack at the end. The [deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting) has the steps for both, and says which resources stay.

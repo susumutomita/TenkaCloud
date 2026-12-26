@@ -10,10 +10,7 @@
     "**/*.test.tsx",
     "**/test/**",
     "**/__tests__/**",
-    "apps/developer-portal/src/content/reference-data.ts",
-    "apps/developer-portal/src/content/machine-api.generated.ts",
-    "problems/**",
-    "landing/**"
+    "problems/**"
   ],
   "minTokens": 50,
   "minLines": 5,

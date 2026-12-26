@@ -149,8 +149,7 @@ export function isLocalOnlyProblemRuntime(runtime: ConsoleRuntime): boolean {
  * expected to work — `azure/bicep` and `gcp/infra-manager` are adapter-wired
  * previews with `executable: false` (Bicep/Terraform materialization still open),
  * while `sakura/apprun` is `executable: true`. Adapter-wired-but-not-executable
- * rows stay visible in the developer-portal / landing runtime-matrix pages (which
- * read `RUNTIME_CAPABILITIES` directly for their preview surface) but must never
+ * rows are described in the manual (`docs/site/reference/runtime-matrix`) but must never
  * reach this picker's "selectable" set. Derived from `RUNTIME_CAPABILITIES`
  * (deduped by provider) so the set tracks the roadmap as engines graduate from
  * preview to executable — there is no second hand-maintained provider list to drift.
@@ -181,8 +180,7 @@ export const NON_AWS_SELECTABLE_PROVIDERS: readonly string[] = [
  * Requiring `executable` (rather than just `adapterWired`) additionally keeps a
  * deploy-impossible-but-adapter-wired preview runtime (e.g. `azure/bicep`,
  * `gcp/infra-manager`) disabled here even when its provider is otherwise enabled —
- * that preview-only surface belongs to the developer-portal / landing runtime-matrix
- * pages, not the normal event-creation flow.
+ * a preview belongs to the manual, not the normal event-creation flow.
  */
 export function isProviderSelectable(
   runtime: ConsoleRuntime,

@@ -75,10 +75,6 @@ web_modules/
 .cache
 .parcel-cache
 
-# Next.js build output
-.next
-out
-
 # AWS CDK synth output
 cdk.out
 
@@ -88,9 +84,6 @@ cdk.out.test/
 # Nuxt.js build / generate output
 .nuxt
 dist
-
-# Onboarding videos are published on YouTube; never commit rendered media.
-landing/videos/onboarding/
 
 # Gatsby files
 .cache/

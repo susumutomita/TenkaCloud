@@ -31,11 +31,11 @@ TenkaCloud は、GameDay 型のチーム戦や CTF 型のフラグ問題のよ�
 </tr>
 </table>
 
-<a href="./landing/videos/lp/tenkacloud-60s.mp4">
+<a href="https://tenkacloud.com/videos/lp/tenkacloud-60s.mp4">
   <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="1 分でわかる TenkaCloud: 参加者ポータルで解いて得点する → PC 1 台で大会を開く → 同じ問題をローカルの Simulator で解く" width="800">
 </a>
 <br>
-<sub>1 分でわかる TenkaCloud (61 秒・音楽あり・ナレーションなし)。画面はすべてローカルで起動して撮影した実物です。Simulator の場面で動かしているのは Hello World です。<a href="./docs/assets/lp-60s/README.md">収録条件</a>。現在の起動手順は以下を参照してください。以前の 30 秒版 (音声なし): <a href="./landing/videos/lp/tenkacloud-30s.mp4">16:9 MP4</a> · <a href="./landing/videos/lp/tenkacloud-30s-vertical.mp4">9:16 MP4</a></sub>
+<sub>1 分でわかる TenkaCloud (61 秒・音楽あり・ナレーションなし)。画面はすべてローカルで起動して撮影した実物です。Simulator の場面で動かしているのは Hello World です。現在の起動手順は以下を参照してください。</sub>
 
 **[▶ 情報漏洩を止める1問を、ブラウザーで試す](https://tenkacloud.com/stop-the-leak/?lang=ja)** <sub>(登録・インストール・AWS アカウント不要。データは架空です)</sub>
 
@@ -60,7 +60,7 @@ TenkaCloud は、GameDay 型のチーム戦や CTF 型のフラグ問題のよ�
 - **何か:** 自分たちのハンズオン型クラウド研修や競技会を開くための OSS。PC 1 台の勉強会からクラウドで開く大会まで対応する。
 - **誰向けか:** 社内のクラウド研修、勉強会、コミュニティイベントの開催者。参加者は開催者から受け取るポータル URL とチームキーだけで参加できる。
 - **どこで動くか:** PC 1 台のローカル（SQLite、コンテナ演習には Docker、AWS アカウント不要）、または複数の組織で使う共有サービス（Cloudflare Workers と、Turso などの libSQL データベース）。どちらも同じ Rust のコードで動く。
-- **演習が使うクラウド:** AWS（CloudFormation）。チームごとに競技者アカウントを分ける。Google Cloud（Infrastructure Manager）・Azure（Bicep）・さくらのクラウド（AppRun）と、複数クラウドにまたがる問題は開発中で、大会での動作は確認できていない。[runtime の実行状況](./apps/developer-portal/src/app/developers/docs/reference/runtime-matrix/page.ja.mdx)を参照。
+- **演習が使うクラウド:** AWS（CloudFormation）。チームごとに競技者アカウントを分ける。Google Cloud（Infrastructure Manager）・Azure（Bicep）・さくらのクラウド（AppRun）と、複数クラウドにまたがる問題は開発中で、大会での動作は確認できていない。[runtime の実行状況](./docs/site/reference/runtime-matrix/page.ja.mdx)を参照。
 - **採点方法:** フラグ、複数フラグ、定期チェック。組み込みの Cryptography Battle のようなリアルタイムのバトルもある。
 - **問題の入手先:** [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) のカタログ、または自分の非公開 Problem Pack。
 - **連携:** AI エージェント向けの [MCP サーバー](./docs/mcp.md)と、CTFd の問題から TenkaCloud の Docker 演習を起動する [CTFd プラグイン](./integrations/ctfd/README.md)。
@@ -89,7 +89,7 @@ Claude Code があれば、clone したリポジトリで `claude` を起動し�
 3. 各チームへ参加者 URL とそのチームのキーを配る。Docker 問題は参加者が必要なときに **Start / resume** で起動する。
 4. 問題を解いて指定された解答を送信し、得点を確認する。
 
-**自分のアプリを問題にするには:** `make local LOCAL_ARGS="--application /absolute/path/to/application"` で、このマシンのアプリをそのアプリ自身のコマンド（Makefile の `local` ターゲット、または `package.json` の `local` スクリプト）で起動し、大会につなぎます。TenkaCloud はアプリの CDK の出力を読み取り、すべてのスタックの進捗を数の上限なしに表示し、アプリの模擬 AWS アカウントを使って答えを判定します。アプリのファイルは変更しません。最初の起動でデータディレクトリに問題の下書きを作るので、問題文・配点・判定方法を書いてください。アプリは自分の権限で動くため、信頼できるものだけを取り込んでください。同じマシンでの開催だけで使えます。詳しくは[問題作成者マニュアル](apps/developer-portal/src/app/developers/docs/manual/problem-author/page.ja.mdx)を参照してください。
+**自分のアプリを問題にするには:** `make local LOCAL_ARGS="--application /absolute/path/to/application"` で、このマシンのアプリをそのアプリ自身のコマンド（Makefile の `local` ターゲット、または `package.json` の `local` スクリプト）で起動し、大会につなぎます。TenkaCloud はアプリの CDK の出力を読み取り、すべてのスタックの進捗を数の上限なしに表示し、アプリの模擬 AWS アカウントを使って答えを判定します。アプリのファイルは変更しません。最初の起動でデータディレクトリに問題の下書きを作るので、問題文・配点・判定方法を書いてください。アプリは自分の権限で動くため、信頼できるものだけを取り込んでください。同じマシンでの開催だけで使えます。詳しくは[問題作成者マニュアル](docs/site/manual/problem-author/page.ja.mdx)を参照してください。
 
 **起動中に主催者キーを再発行するには:** 別の対話ターミナルで、同じデータディレクトリを指定して `make local-reset` を実行します。対話ターミナルで `make local` を起動するたびにも新しいキーを発行します。どちらも古い主催者キーとログインを失効させますが、大会・得点・参加者キー・問題のデータを保持します。非対話起動と public/container 起動では既存のキーを保持し、ログにキーを出力しません。`make local-clear` は主催者キーを保持し、大会履歴を削除します。
 
@@ -97,7 +97,7 @@ Claude Code があれば、clone したリポジトリで `claude` を起動し�
 
 **いったん停止するには:** 別のターミナルで `make down` を実行します。このコントローラーと所有する Docker 環境を停止し、DB・キー・コンテナーの書き込み領域・ボリュームを保持します。次の `make local` の後、オンデマンドの問題は参加者がポータルから再開します。プロセスのメモリーは保持せず、大会の時計もリセットしません。問題環境を削除するときは、大会の **Teardown** を使います。
 
-[開催者マニュアル](./apps/developer-portal/src/app/developers/docs/manual/organizer/page.ja.mdx)
+[開催者マニュアル](./docs/site/manual/organizer/page.ja.mdx)
 
 ### Tailscale 経由で別の端末から参加する
 
@@ -192,7 +192,7 @@ tenkacloud pack test ./my-pack
 tenkacloud start --catalog ./my-pack
 ```
 
-checkout では、`make local-build` のあとに `ARGS="./my-pack"` を付けた `make pack-init`、`make pack-validate`、`make pack-test` も使えます。ほかの問題と一緒に開催するときは、`catalog-sources.json` に書きます。[pack チュートリアル](./apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.ja.mdx) · [外部 Git pack の手順](./scripts/problem-pack/README-external-git-pack.md)
+checkout では、`make local-build` のあとに `ARGS="./my-pack"` を付けた `make pack-init`、`make pack-validate`、`make pack-test` も使えます。ほかの問題と一緒に開催するときは、`catalog-sources.json` に書きます。[pack チュートリアル](./docs/site/tutorials/first-pack/page.ja.mdx) · [外部 Git pack の手順](./scripts/problem-pack/README-external-git-pack.md)
 
 ## よくある質問
 
@@ -210,17 +210,17 @@ checkout では、`make local-build` のあとに `ARGS="./my-pack"` を付け�
 
 | やりたいこと | 参照先 |
 | --- | --- |
-| 大会を開く | [計画と運用](./apps/developer-portal/src/app/developers/docs/operate/run-an-event/page.ja.mdx) |
+| 大会を開く | [計画と運用](./docs/site/operate/run-an-event/page.ja.mdx) |
 | クラウドでの開催と撤収 | [配置ガイド](./DEPLOYMENT_GUIDE.md) |
 | 主催者用 Terraform CLI を試す | [Terraform 演習の実行基盤（実験段階、host・採点は未接続）](./docs/terraform-exercises.md) |
 | 競技者アカウントの準備 | [アカウント導入手順](./infrastructure/templates/README.md) |
-| LLM に作業を依頼する | [LLM の入口](./landing/llms.txt) · [タスク別ガイドとコードマップ](./landing/llms-full.txt) |
+| LLM に作業を依頼する | [LLM の入口](https://tenkacloud.com/llms.txt) · [タスク別ガイドとコードマップ](https://tenkacloud.com/llms-full.txt) |
 | 設計を理解する | [アーキテクチャ](./docs/architecture/README.md) |
 | 質問する | [GitHub Discussions](https://github.com/susumutomita/TenkaCloud/discussions) (公開) |
 
 ## 開発
 
-[CONTRIBUTING.md](./CONTRIBUTING.md)、[AGENTS.md](./AGENTS.md)、[開発者マニュアル](./apps/developer-portal/src/app/developers/docs/manual/developer/page.ja.mdx)を参照してください。
+[CONTRIBUTING.md](./CONTRIBUTING.md)、[AGENTS.md](./AGENTS.md)、[開発者マニュアル](./docs/site/manual/developer/page.ja.mdx)を参照してください。
 
 ```bash
 make install

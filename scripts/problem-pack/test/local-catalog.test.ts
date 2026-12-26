@@ -254,10 +254,7 @@ test("source selection schema accepts documented variants and rejects ambiguous 
 test("Japanese and English manual JSON examples validate against the canonical selection schema", () => {
   const examples = ["page.mdx", "page.ja.mdx"].map((page) => {
     const manual = readFileSync(
-      resolve(
-        import.meta.dirname,
-        `../../../apps/developer-portal/src/app/developers/docs/operate/use-existing-pack/${page}`,
-      ),
+      resolve(import.meta.dirname, `../../../docs/site/operate/use-existing-pack/${page}`),
       "utf8",
     );
     const example = /```json\n([\s\S]*?)\n```/u.exec(manual);

@@ -7,7 +7,9 @@
 | `problem-pack/` | Catalog acquisition for the builds |
 | `release/` | Unpublished candidate identity checks; no publication command |
 | `quality/`, `workspace/`, `security/` | Quality gates, workspace checks and dependency audit |
-| `landing/` | Documentation and landing page generation |
+| `docs/` | Generates the reference tables of the [manuals](../docs/site) and checks the manuals |
+| `landing/` | Puts the web version of Keep It Cold together for the web site |
+| `ops/` | Builds what the web site takes from here (`bun run build:site <new directory>`) |
 
 From the repository root, `make local` builds and starts the competition host. The host itself
 is the Rust workspace in [`rust/`](../rust/README.md).

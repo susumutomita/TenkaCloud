@@ -53,11 +53,11 @@ Reading a postmortem is not the same as fixing the thing. TenkaCloud lets a team
 
 ## The whole product in 61 seconds
 
-<a href="./landing/videos/lp/tenkacloud-60s.mp4">
+<a href="https://tenkacloud.com/videos/lp/tenkacloud-60s.mp4">
   <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="TenkaCloud: solve and score in the participant portal, host an event from one PC, then solve the same problem on the local Simulator" width="720">
 </a>
 
-Music, no narration, Japanese headlines. Every screen is a real capture from a local run ([how it was recorded](./docs/assets/lp-60s/README.md)). Earlier 30-second silent overview: [16:9](./landing/videos/lp/tenkacloud-30s.mp4) · [9:16](./landing/videos/lp/tenkacloud-30s-vertical.mp4).
+Music, no narration, Japanese headlines. Every screen is a real capture from a local run.
 
 > TenkaCloud is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Amazon Web Services, Inc. AWS and related marks are trademarks of Amazon.com, Inc. or its affiliates.
 
@@ -68,7 +68,7 @@ Music, no narration, Japanese headlines. Every screen is a real capture from a l
 - **What it is:** open-source software for hosting your own hands-on cloud training events and competitions, from a one-PC study group to a cloud-hosted event.
 - **Who it is for:** organizers of in-house cloud training, study groups and community events. Participants only need the portal URL and team key from their organizer.
 - **Where it runs:** locally on one machine (SQLite, Docker for container exercises, no AWS account), or as a shared service for many organizations (Cloudflare Workers and a libSQL database such as Turso). Both run the same Rust code.
-- **Which clouds exercises use:** AWS (CloudFormation), with a separate account per team. Google Cloud (Infrastructure Manager), Azure (Bicep), Sakura Cloud (AppRun) and multi-cloud problems are in development and have not been confirmed in an event; see [runtime status](./apps/developer-portal/src/app/developers/docs/reference/runtime-matrix/page.mdx).
+- **Which clouds exercises use:** AWS (CloudFormation), with a separate account per team. Google Cloud (Infrastructure Manager), Azure (Bicep), Sakura Cloud (AppRun) and multi-cloud problems are in development and have not been confirmed in an event; see [runtime status](./docs/site/reference/runtime-matrix/page.mdx).
 - **How problems are scored:** flags, multiple flags and scheduled checks, plus real-time Battles such as the built-in Cryptography Battle.
 - **Where problems come from:** the [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) catalog, or your own private Problem Packs.
 - **Integrations:** an [MCP server](./docs/mcp.md) for AI agents, and a [CTFd plugin](./integrations/ctfd/README.md) that starts TenkaCloud Docker exercises from CTFd challenges.
@@ -125,7 +125,7 @@ The limited bootstrap covers only the AWS problems reviewed for the Simulator: H
 
 **Hello World Battle on the local Simulator (Linux or macOS, amd64 or arm64; WSL2 on Windows).** The Battle runs one real Amazon Linux guest per team under QEMU, emulated with TCG, so it needs a guest bundle built on the machine that hosts the event. With a TenkaCloudSimulator checkout and QEMU installed (`brew install qemu`, or `apt install qemu-system-x86 qemu-utils genisoimage`), build it once with `python3 test/battle/image/build_bundle.py --out /abs/battle-bundle` (it downloads and verifies the official Amazon Linux image; about 10 minutes and 6 GB). Put the bundle at `<data directory>/battle-bundle` (`.tenkacloud/host/battle-bundle` by default; `make local-clear` does not remove it) and a plain `make local` uses it and prints `Battle VM runtime: <path>`; without one it prints where to put it and starts without Battle. A bundle that is present but invalid stops startup and names its path. `--battle-bundle <directory>` overrides the default and stops with `Battle bundle not found: <path>` if the path is missing. Both apply only to same-machine managed startup. With a bundle in place, every start extracts about 2 GB under `/tmp` even for events that do not use Battle; move the bundle away to skip that. Add `--simulator-binary` to pin a Simulator build that includes the Battle runtime. The managed Simulator gets a private runtime configuration and a short private directory under `/tmp` for its guests; the host removes that directory after the Simulator exits cleanly and otherwise names it for manual removal. A `--simulator-bootstrap` installation also gets `TenkaCloud-SimulatorCommand-Role`, which can run only the catalog's `AWS-RunShellScript` disruption on Battle-tagged guests; the deploy role cannot run commands. Participants register `http://<Ec2HostHint>` and `http://<Ec2HostHint>:8080` as the problem asks; the endpoint form shows each address for the team's own ready server and fills it in, but does not register it. That host name is a reserved `.simulator.invalid` label, so the host scores those URLs through the Simulator's owner-bound probes instead of fetching them, and a Simulator error is retried rather than scored. Participants get into the server through **Open Simulator Console** in SSO Credentials, which signs in with the team's viewer role, and then Session Manager in that console. This needs a Simulator that supports the server console; with an older one, the page says that the problem cannot be opened in the console and offers CLI credentials only. Probe deadlines use this machine's wall clock, which the Simulator reads for the same configured domain; a clock step can cost one probe, which is retried. One guest uses about 1 GB of memory and 2 GB of disk while it runs. The ordinary real-AWS catalog and execution are unchanged. A successful rehearsal of these problems is not proof that every AWS problem works. Deployment logs are read from the team's stack through `DescribeStackEvents` and omit resource properties and secrets.
 
-**Use an application of your own as a problem:** `make local LOCAL_ARGS="--application /absolute/path/to/application"` starts an application of this machine with its own command (the `local` target of its Makefile, or the `local` script of its `package.json`) and connects it to an event. TenkaCloud reads its CDK output, shows the progress of all of its stacks without a limit on their number, and judges answers against its simulated AWS account. The application's files are not changed. The first start writes a draft problem into the data directory; you write the question, the points and the checks. Import only an application that you trust, because it runs with your rights. This is for same-machine hosting. See the [problem author manual](apps/developer-portal/src/app/developers/docs/manual/problem-author/page.mdx).
+**Use an application of your own as a problem:** `make local LOCAL_ARGS="--application /absolute/path/to/application"` starts an application of this machine with its own command (the `local` target of its Makefile, or the `local` script of its `package.json`) and connects it to an event. TenkaCloud reads its CDK output, shows the progress of all of its stacks without a limit on their number, and judges answers against its simulated AWS account. The application's files are not changed. The first start writes a draft problem into the data directory; you write the question, the points and the checks. Import only an application that you trust, because it runs with your rights. This is for same-machine hosting. See the [problem author manual](docs/site/manual/problem-author/page.mdx).
 
 An opt-in rehearsal of whole events against a built executable is described in [the Rust workspace](rust/README.md#acceptance). It takes an explicitly supplied Simulator binary, uses a temporary data directory and does not install or download anything.
 
@@ -135,7 +135,7 @@ An opt-in rehearsal of whole events against a built executable is described in [
 
 **Finished for now?** Run `make down` from another terminal. It stops this controller and its owned Docker environments while retaining the database, keys, container writable layers and volumes. Start again with `make local`; participants resume on-demand exercises from their portal. Stop does not retain process memory or reset the event clock. Use the event's **Teardown** action to remove problem environments.
 
-[Organizer manual](./apps/developer-portal/src/app/developers/docs/manual/organizer/page.mdx)
+[Organizer manual](./docs/site/manual/organizer/page.mdx)
 
 ### Join from another device over Tailscale
 
@@ -230,7 +230,7 @@ tenkacloud pack test ./my-pack
 tenkacloud start --catalog ./my-pack
 ```
 
-In a checkout, `make pack-init`, `make pack-validate` and `make pack-test` with `ARGS="./my-pack"` do the same after `make local-build`. To host a pack with other problems, name it in `catalog-sources.json`. [Pack tutorial](./apps/developer-portal/src/app/developers/docs/tutorials/first-pack/page.mdx) · [External Git pack workflow](./scripts/problem-pack/README-external-git-pack.md)
+In a checkout, `make pack-init`, `make pack-validate` and `make pack-test` with `ARGS="./my-pack"` do the same after `make local-build`. To host a pack with other problems, name it in `catalog-sources.json`. [Pack tutorial](./docs/site/tutorials/first-pack/page.mdx) · [External Git pack workflow](./scripts/problem-pack/README-external-git-pack.md)
 
 ## FAQ
 
@@ -248,17 +248,17 @@ In a checkout, `make pack-init`, `make pack-validate` and `make pack-test` with 
 
 | You want to… | Read |
 | --- | --- |
-| Run an event | [Planning and operations](./apps/developer-portal/src/app/developers/docs/operate/run-an-event/page.mdx) |
+| Run an event | [Planning and operations](./docs/site/operate/run-an-event/page.mdx) |
 | Host in the cloud, or remove it | [Deployment guide](./DEPLOYMENT_GUIDE.md) |
 | Try the experimental organizer Terraform CLI | [Terraform exercises (Japanese; not connected to hosting or scoring)](./docs/terraform-exercises.md) |
 | Prepare competitor accounts | [Account onboarding](./infrastructure/templates/README.md) |
-| Ask an LLM to help | [LLM entry point](./landing/llms.txt) · [Task guide and code map](./landing/llms-full.txt) |
+| Ask an LLM to help | [LLM entry point](https://tenkacloud.com/llms.txt) · [Task guide and code map](https://tenkacloud.com/llms-full.txt) |
 | Understand the architecture | [Architecture guide](./docs/architecture/README.md) |
 | Ask for help | [GitHub Discussions](https://github.com/susumutomita/TenkaCloud/discussions) (public) |
 
 ## Development
 
-Use [CONTRIBUTING.md](./CONTRIBUTING.md), [AGENTS.md](./AGENTS.md) and the [developer manual](./apps/developer-portal/src/app/developers/docs/manual/developer/page.mdx).
+Use [CONTRIBUTING.md](./CONTRIBUTING.md), [AGENTS.md](./AGENTS.md) and the [developer manual](./docs/site/manual/developer/page.mdx).
 
 ```bash
 make install
