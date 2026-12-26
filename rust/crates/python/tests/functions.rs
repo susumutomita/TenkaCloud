@@ -175,6 +175,7 @@ fn time_ends_a_function_that_does_not() {
     for source in [
         "def handler(event, context):\n    while True: pass",
         "import time\ndef handler(event, context):\n    print('waits')\n    time.sleep(60)",
+        "import os\ndef handler(event, context):\n    much = bytes(40_000_000)\n    while True: os.write(1, much)",
     ] {
         let mut program = program(source, &json!({}));
         program.timeout_seconds = 1;
