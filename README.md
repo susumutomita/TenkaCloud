@@ -109,6 +109,8 @@ Checksums from the same publisher detect corruption and release inconsistencies;
 
 A compatible official release must actually be published before first use. Until then startup reports that none is available; it does not invent a version or checksum. Use `make local LOCAL_ARGS="--simulator-binary /absolute/path/to/tenkacloud-simulator"` for an existing compatible executable, or `make local LOCAL_ARGS="--no-simulator"` for Docker/browser exercises without Simulator. LAN, public, proxy and VPN hosting never automatically start Simulator. The managed child uses a private persistent database and token, an automatically assigned loopback port, and stops after host operations drain. Restart retains state and token; an unexpected Simulator exit stops the host.
 
+`make local LOCAL_ARGS="--built-in-simulator"` uses the Simulator that is part of the host's own executable. It downloads and starts nothing. So far it has IAM roles, STS, CloudFormation, the SSM Parameter Store, Python functions on Lambda and web pages on API Gateway, which is what Hello World, the Lambda Settings Viewer and kintone Classics need. Hello World Battle, which needs a server per team, stays hidden with it. `tenkacloud simulator` starts it alone, for the AWS CLI on this machine.
+
 To connect an already running local TenkaCloud Simulator instead, use its existing private operator token file. Relative token-file paths are resolved from the host working directory, not the Simulator checkout. Missing or unsafe files fail before catalog downloads or builds; no token is recreated. Prefer an absolute path:
 
 ```sh

@@ -32,6 +32,7 @@ use crate::options::{Options, SimulatorChoice, assert_listener_ports};
 use crate::output::{say, warn};
 use crate::platform::LocalPlatform;
 use crate::server::{self, HostParts, LocalHost, Runtimes, ServerSettings};
+use crate::simulator;
 
 /// What the executable brings, and where this user's state lives.
 pub struct Installation {
@@ -50,7 +51,9 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
     let connections = match &options.simulator {
         SimulatorChoice::Connections(path) => load_connections(path)?,
         SimulatorChoice::Connection(settings) => vec![settings.clone()],
-        SimulatorChoice::Off | SimulatorChoice::Managed { .. } => Vec::new(),
+        SimulatorChoice::Off | SimulatorChoice::BuiltIn | SimulatorChoice::Managed { .. } => {
+            Vec::new()
+        }
     };
     connections
         .iter()
@@ -81,6 +84,14 @@ struct Application<'a> {
 impl Application<'_> {
     async fn run(&self, connections: &[SimulatorSettings]) -> Result<()> {
         let stop = self.lifecycle.stop();
+        if matches!(self.options.simulator, SimulatorChoice::BuiltIn) {
+            let directory = self.options.data_directory.join("simulator");
+            let served = simulator::serve(&directory, 0, &self.platform).await?;
+            let connections = std::slice::from_ref(served.settings());
+            let hosted = self.host(connections, None, stop.clone()).await;
+            served.close().await;
+            return hosted;
+        }
         let SimulatorChoice::Managed {
             binary,
             update,

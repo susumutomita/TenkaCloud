@@ -42,7 +42,7 @@ const TIMEOUT_MS: i64 = 60 * 60_000;
 /// is that of an S3 bucket: 63 characters, of which `-evidence-` and an account's number take 22.
 const NAME_CHARS: usize = 41;
 /// A catalog value replaced by a fresh secret at every deployment.
-pub(crate) const RANDOM_PASSWORD: &str = "__RANDOM_PASSWORD__";
+pub const RANDOM_PASSWORD: &str = "__RANDOM_PASSWORD__";
 
 /// Reads the team that owns a job from the host's records.
 pub type TeamOf = Rc<dyn Fn(&Job) -> Result<Team>>;
@@ -136,7 +136,7 @@ fn deploy_role(target: &AwsTarget) -> String {
     )
 }
 
-pub(crate) fn password(platform: &dyn Platform) -> String {
+pub fn password(platform: &dyn Platform) -> String {
     const ALPHABET: &[u8; 62] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     (0..32)
         .map(|_| char::from(ALPHABET[random_below(platform, 62) as usize]))

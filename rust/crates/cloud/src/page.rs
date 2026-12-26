@@ -54,7 +54,8 @@ impl Stage {
         })
     }
 
-    async fn ask(
+    /// Asks the page as whoever holds the operator token of the Simulator.
+    pub async fn ask(
         &self,
         simulator: &SimulatorApi,
         operator_token: &str,
@@ -105,7 +106,7 @@ impl Stage {
 
     /// An environment is ready only once its page answers. This also spends the Simulator's slow
     /// first call before a participant arrives.
-    pub async fn open(&self, connection: &Connection, stack: &str) -> Result<()> {
+    pub(crate) async fn open(&self, connection: &Connection, stack: &str) -> Result<()> {
         let Some(simulator) = &connection.simulator else {
             return Ok(());
         };

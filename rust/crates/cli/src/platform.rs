@@ -17,7 +17,7 @@ pub struct LocalPlatform;
     clippy::expect_used,
     reason = "no key or token may be derived without entropy"
 )]
-fn fill(out: &mut [u8]) {
+pub(crate) fn fill(out: &mut [u8]) {
     getrandom::fill(out).expect("The operating system's random source failed.");
 }
 

@@ -11,8 +11,8 @@ use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 
 use crate::event::{
-    DOCKER, Event, PAGE, STACK, Site, application, battle, docker, expect, hello, page, register,
-    rematch, running,
+    DOCKER, Event, PAGE, STACK, Site, VIEWER, application, battle, docker, expect, hello, page,
+    register, rematch, running, viewer,
 };
 use crate::load::{Match, hold, peak_memory, processor_ms};
 use crate::terminal::Terminal;
@@ -59,20 +59,20 @@ fn write_application(directory: &Path) -> std::io::Result<()> {
     fs::write(directory.join("template.json"), template.to_string())
 }
 
-/// Writes a catalog whose only problem has a web page of its own.
+/// Writes a catalog whose problems have functions.
 fn write_catalog(directory: &Path) -> std::io::Result<()> {
     let fixtures = "../../../scripts/problem-pack/test/fixtures/ci-catalog/current/challenges";
-    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join(fixtures)
-        .join(PAGE);
-    let problem = directory.join("challenges").join(PAGE);
-    fs::create_dir_all(&problem)?;
-    for name in ["metadata.json", "simulation.json", "template.yaml"] {
-        fs::copy(source.join(format!("{name}.fixture")), problem.join(name))?;
-    }
-    // Every problem of a catalog has both.
-    for name in ["README.md", "README.ja.md"] {
-        fs::write(problem.join(name), PAGE)?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join(fixtures);
+    for id in [PAGE, VIEWER] {
+        let (source, problem) = (fixtures.join(id), directory.join("challenges").join(id));
+        fs::create_dir_all(&problem)?;
+        for name in ["metadata.json", "simulation.json", "template.yaml"] {
+            fs::copy(source.join(format!("{name}.fixture")), problem.join(name))?;
+        }
+        // Every problem of a catalog has both.
+        for name in ["README.md", "README.ja.md"] {
+            fs::write(problem.join(name), id)?;
+        }
     }
     Ok(())
 }
@@ -88,6 +88,7 @@ impl Host {
         let mut arguments: Vec<&OsStr> = vec!["start".as_ref()];
         match &setup.simulator {
             Simulator::Off => arguments.push("--no-simulator".as_ref()),
+            Simulator::BuiltIn => arguments.push("--built-in-simulator".as_ref()),
             Simulator::Managed => {}
             Simulator::Binary(path) => {
                 arguments.extend(["--simulator-binary".as_ref(), path.as_os_str()]);
@@ -117,7 +118,7 @@ impl Host {
     /// older than that; an executable that the caller chose must not be.
     fn starts_applications(&self, setup: &Setup) -> Result<bool> {
         let binary = match &setup.simulator {
-            Simulator::Off => return Ok(false),
+            Simulator::Off | Simulator::BuiltIn => return Ok(false),
             Simulator::Managed => self.downloaded()?,
             Simulator::Binary(path) => path.clone(),
         };
@@ -256,7 +257,7 @@ pub async fn compete(setup: &Setup) -> Result<()> {
         return host.stop(setup);
     }
     let own = setup.home.path().join("Order Desk");
-    if setup.simulated() {
+    if setup.applications() {
         write_application(&own).map_err(io)?;
     }
     let host = Host::start(setup, None).await?;
@@ -277,6 +278,7 @@ pub async fn compete(setup: &Setup) -> Result<()> {
     let finished = async {
         if setup.simulated() {
             page(&host.site).await?.tear_down(&host.site).await?;
+            viewer(&host.site).await?.tear_down(&host.site).await?;
         }
         played.finish(&host.site).await
     };

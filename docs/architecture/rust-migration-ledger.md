@@ -86,6 +86,7 @@
 | AWS のコンソールと CLI 認証情報 | `a_participants_session_is_narrow_and_ends_with_the_event`、`only_the_viewer_role_of_the_teams_own_stack_is_assumed` | 維持。セッションポリシーで権限をさらに絞る | 未 |
 | 同じアカウントを使うチーム同士の分離 | `teams_sharing_an_account_see_and_open_only_their_own_server` | 維持 | 未 |
 | Simulator | `a_binding_that_does_not_match_fails_before_any_request`、`a_command_goes_to_and_is_found_in_its_own_simulator_only` | 維持。実 AWS へは切り替えない | 未 |
+| 実行ファイルに含まれる Simulator(`--built-in-simulator`、`tenkacloud simulator`) | `a_participant_reads_the_answer_of_their_own_team_only`、`a_role_trusts_its_external_id_and_ends_with_its_stack`、`only_a_whole_and_recent_signature_counts`、`a_browser_gets_one_parameter_of_one_session`、`an_account_outlives_its_server_and_has_one_at_a_time`、`only_this_machine_by_its_own_address_is_answered`、`a_function_has_the_rights_of_its_own_role`、`a_participant_replaces_the_code`、`a_page_answers_whoever_knows_the_token`、`there_is_nothing_of_this_machine`、`functions_run_beside_each_other_and_end_with_the_simulator` | 追加。IAM ロール、STS、CloudFormation、Parameter Store、Lambda(Python 3.12)、API Gateway のルートだけがあり、`hello-world`、`lambda-settings-viewer`、`kintone-aruaru` を解ける。関数のコードは WebAssembly の中で解釈し、この機械のファイル、ネットワーク、プロセスには届かない。`hello-world-battle` には、これまでの Simulator を使う | 未 |
 | AWS の問題が API Gateway で公開する Web ページ | `a_team_opens_its_own_stacks_page_and_nothing_else_of_the_simulator`、`an_environment_is_ready_only_once_its_page_answers`、`aws_itself_needs_no_relay` | 維持。ローカルの Simulator では、そのチームのページだけを演習用のポートで中継する。実 AWS では、参加者が元の URL を直接開く | 未 |
 | 競技者アカウントの登録と一括登録 | `a_list_of_accounts_says_what_became_of_every_entry`、`an_account_stays_as_long_as_an_event_uses_it` | 維持 | 未 |
 | Google Cloud、Azure、さくらのクラウドの問題 | `a_flag_in_azure_is_scored_and_never_shown`、`another_process_goes_on_with_what_was_begun`、`a_deployment_whose_answer_got_lost_is_not_made_twice`、`what_another_connection_leads_to_is_never_removed`、`another_key_of_sakura_cloud_is_believed_only_for_what_it_finds`、`what_appears_only_after_its_creation_failed_is_removed_too`、`what_nobody_can_read_is_removed_all_the_same`、`teams_bring_their_own_clouds_only_where_the_operator_says_so` | 同等の代替。共有サービスを `--other-clouds` 付きで配置したときだけ使う。各社の API を再現した試験だけで確かめ、実際のクラウドは未検証 | 未 |
@@ -296,7 +297,7 @@ make tenkacloud-acceptance ARGS="--load 1800"
 
 ### コマンドと起動
 
-1. コマンドは `tenkacloud start`、`down`、`reset`、`clear`、`mcp`、`cloud`、`pack`、`terraform`、`vpn-seal`。
+1. コマンドは `tenkacloud start`、`down`、`reset`、`clear`、`mcp`、`cloud`、`pack`、`simulator`、`terraform`、`vpn-seal`。
    チェックアウトでは `make local`、`make down`、`make local-reset`、`make local-clear` も使える。
 2. `make local` には Rust(rustup)が要る。配布した実行ファイルには要らない。
 3. カタログは実行ファイルに含まれる。起動のたびには取得しない。

@@ -18,6 +18,8 @@ Usage: tenkacloud [start] [options]
                                                 Create or update the stack tc-<problem>-<team> in the AWS account of
                                                 AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, without an event. AWS bills it
        tenkacloud pack destroy <problem directory>... [--team <name>] [--region <region>] [--wait]  Delete it again
+       tenkacloud simulator [--data <directory>] [--port 4566]  Start the AWS Simulator of this executable alone, for the
+                                                AWS CLI and SDKs of this machine
        tenkacloud terraform <command>           Experimental: digest, prepare, plan, apply and status of an exercise that
                                                 the organizer sets up with Terraform, apart from any event
        tenkacloud vpn-seal --config <root-owned-json>  Close the VPN ingress; the boot service runs it before WireGuard starts
@@ -38,6 +40,7 @@ Options of start:
 
 AWS exercises on a local Simulator (same-machine hosting starts a verified release automatically):
   --no-simulator          Start only Docker/browser exercises, without downloading or starting Simulator
+  --built-in-simulator    Use the Simulator inside this executable, without downloading or starting another one. It has IAM, STS, CloudFormation, SSM, Lambda and API Gateway; problems that need others stay hidden
   --update-simulator      Strict update: stop if the newest compatible stable release cannot be checked or verified. Without it, startup still checks every start and falls back to the locked release only when GitHub is unreachable, times out, or answers 403, 429 or 5xx
   --simulator-binary <executable>  Override the locked native release
   --battle-bundle <directory>  Guest bundle for the Simulator Battle VM runtime (TenkaCloudSimulator test/battle/image/build_bundle.py). Default: <data>/battle-bundle when it exists

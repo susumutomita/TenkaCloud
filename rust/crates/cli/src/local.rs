@@ -421,6 +421,19 @@ fn stop_on_signals(control: &Rc<Control>) -> Result<tokio::task::JoinHandle<()>>
     }))
 }
 
+/// Resolves once this process is asked to end.
+pub async fn stopped_by_signal() -> Result<()> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let fault = |error: std::io::Error| Fault::internal(format!("Cannot observe signals: {error}"));
+    let mut interrupt = signal(SignalKind::interrupt()).map_err(fault)?;
+    let mut terminate = signal(SignalKind::terminate()).map_err(fault)?;
+    tokio::select! {
+        _ = interrupt.recv() => {}
+        _ = terminate.recv() => {}
+    }
+    Ok(())
+}
+
 /// Runs `serve` as the only managed host of `directory`, reachable for the commands above.
 pub async fn manage(
     directory: &Path,

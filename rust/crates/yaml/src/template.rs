@@ -1,50 +1,117 @@
-//! The names in a CloudFormation template, whose intrinsic functions are tags of its own.
+//! CloudFormation templates, whose intrinsic functions are tags of their own.
 
-use saphyr_parser::{Event, Parser};
+use saphyr_parser::{Event, Parser, ScalarStyle, Tag};
+use serde_json::{Map, Value};
 use tenkacloud_core::error::{Fault, Result};
+use tenkacloud_core::fail;
 
-/// The keys of the mapping that `section` names at the top of the template, such as its outputs.
-pub fn section_keys(template: &str, section: &str) -> Result<Vec<String>> {
-    let mut keys = Vec::new();
-    // Of every open collection, whether it is a mapping whose next node is a key.
-    let mut open: Vec<Option<bool>> = Vec::new();
-    let mut inside = false;
+const MAX_DEPTH: usize = 64;
+
+/// A mapping or sequence whose end has not been reached.
+struct Open {
+    function: Option<String>,
+    items: Items,
+}
+
+enum Items {
+    Sequence(Vec<Value>),
+    Mapping(Map<String, Value>, Option<String>),
+}
+
+/// The long name of the function that a tag such as `!GetAtt` stands for.
+fn function(tag: Option<&Tag>) -> Option<String> {
+    let name = tag.filter(|tag| tag.handle == "!")?.suffix.as_str();
+    Some(match name {
+        "" => return None,
+        "Ref" | "Condition" => name.to_owned(),
+        _ => format!("Fn::{name}"),
+    })
+}
+
+fn call(function: Option<String>, value: Value) -> Value {
+    match function {
+        Some(function) => Value::Object(Map::from_iter([(function, value)])),
+        None => value,
+    }
+}
+
+fn scalar(text: &str, style: ScalarStyle, tag: Option<&Tag>) -> Value {
+    let plain = style == ScalarStyle::Plain && tag.is_none();
+    match text {
+        "" | "~" | "null" | "Null" | "NULL" if plain => Value::Null,
+        "true" | "True" | "TRUE" if plain => Value::Bool(true),
+        "false" | "False" | "FALSE" if plain => Value::Bool(false),
+        _ => Value::String(text.to_owned()),
+    }
+}
+
+/// A template with every function under its long name. A number keeps the text it was written as.
+pub fn document(template: &str) -> Result<Value> {
+    let mut root = None;
+    let mut open: Vec<Open> = Vec::new();
     let mut parser = Parser::new_from_str(template);
     while let Some(event) = parser.next_event() {
         let (event, _) =
             event.map_err(|error| Fault::internal(format!("Invalid YAML: {error}")))?;
-        let is_node = matches!(
-            event,
-            Event::Scalar(..)
-                | Event::Alias(..)
-                | Event::SequenceStart(..)
-                | Event::MappingStart(..)
-        );
-        let depth = open.len();
-        if let Some(Some(is_key)) = open.last_mut().filter(|_| is_node) {
-            if *is_key {
-                let name = match &event {
-                    Event::Scalar(name, ..) => Some(name),
-                    _ => None,
+        let value = match event {
+            Event::Alias(..) => fail!("CloudFormation templates have no YAML aliases."),
+            Event::DocumentStart(..) if root.is_some() => {
+                fail!("A CloudFormation template is one YAML document.")
+            }
+            Event::SequenceStart(_, tag) => {
+                let items = Items::Sequence(Vec::new());
+                let function = function(tag.as_deref());
+                open.push(Open { function, items });
+                None
+            }
+            Event::MappingStart(_, tag) => {
+                let items = Items::Mapping(Map::new(), None);
+                let function = function(tag.as_deref());
+                open.push(Open { function, items });
+                None
+            }
+            Event::Scalar(text, style, _, tag) => {
+                let tag = tag.as_deref();
+                Some(call(function(tag), scalar(&text, style, tag)))
+            }
+            Event::SequenceEnd | Event::MappingEnd => open.pop().map(|closed| {
+                let value = match closed.items {
+                    Items::Sequence(items) => Value::Array(items),
+                    Items::Mapping(entries, _) => Value::Object(entries),
                 };
-                match depth {
-                    1 => inside = name.is_some_and(|name| name == section),
-                    2 if inside => keys.extend(name.map(|name| name.to_string())),
-                    _ => {}
-                }
-            }
-            *is_key = !*is_key;
+                call(closed.function, value)
+            }),
+            _ => None,
+        };
+        if open.len() > MAX_DEPTH {
+            fail!("The template is nested more than {MAX_DEPTH} levels deep.");
         }
-        match event {
-            Event::SequenceStart(..) => open.push(None),
-            Event::MappingStart(..) => open.push(Some(true)),
-            Event::SequenceEnd | Event::MappingEnd => {
-                open.pop();
-            }
-            _ => {}
+        let Some(value) = value else { continue };
+        match open.last_mut().map(|open| &mut open.items) {
+            None => root = Some(value),
+            Some(Items::Sequence(items)) => items.push(value),
+            Some(Items::Mapping(entries, key)) => match (key.take(), value) {
+                (Some(key), value) => {
+                    entries.insert(key, value);
+                }
+                (None, Value::String(name)) if entries.contains_key(&name) => {
+                    fail!("The template has the key {name} twice.")
+                }
+                (None, Value::String(name)) => *key = Some(name),
+                (None, _) => fail!("A key of the template is not a name."),
+            },
         }
     }
-    Ok(keys)
+    Ok(root.unwrap_or_default())
+}
+
+/// The keys of the mapping that `section` names at the top of the template, such as its outputs.
+pub fn section_keys(template: &str, section: &str) -> Result<Vec<String>> {
+    let template = document(template)?;
+    let section = template.get(section).and_then(Value::as_object);
+    Ok(section
+        .map(|section| section.keys().cloned().collect())
+        .unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -80,5 +147,38 @@ Conditions:
             assert!(section_keys(none, "Outputs").unwrap().is_empty(), "{none}");
         }
         assert!(section_keys("Outputs: { A: ", "Outputs").is_err());
+    }
+
+    #[test]
+    fn functions_get_their_long_names_and_numbers_stay_as_they_were_written() {
+        let template = r#"
+A: !Ref B
+C: !GetAtt [D, Arn]
+E: !Sub "${F}-é"
+G: !If [H, !Ref AWS::NoValue, 1.50]
+I: [true, "true", null, 012, "", 2010-09-09]
+J: !Equals [!Condition K, "x"]
+"#;
+        assert_eq!(
+            document(template).unwrap(),
+            serde_json::json!({
+                "A": { "Ref": "B" },
+                "C": { "Fn::GetAtt": ["D", "Arn"] },
+                "E": { "Fn::Sub": "${F}-é" },
+                "G": { "Fn::If": ["H", { "Ref": "AWS::NoValue" }, "1.50"] },
+                "I": [true, "true", null, "012", "", "2010-09-09"],
+                "J": { "Fn::Equals": [{ "Condition": "K" }, "x"] },
+            })
+        );
+        let nested = format!("{}{}", "[".repeat(65), "]".repeat(65));
+        for refused in [
+            "A: 1\nA: 2",
+            "A: &x 1\nB: *x",
+            "A: 1\n---\nB: 2",
+            "[1]: 2",
+            &nested,
+        ] {
+            assert!(document(refused).is_err(), "{refused}");
+        }
     }
 }

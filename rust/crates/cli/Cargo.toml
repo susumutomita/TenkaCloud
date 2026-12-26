@@ -39,7 +39,9 @@ tenkacloud-files.workspace = true
 tenkacloud-https.workspace = true
 tenkacloud-network.workspace = true
 tenkacloud-oidc.workspace = true
+tenkacloud-python.workspace = true
 tenkacloud-replica.workspace = true
+tenkacloud-simulator.workspace = true
 tenkacloud-sqlite.workspace = true
 tenkacloud-worker.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "signal", "sync", "time"] }

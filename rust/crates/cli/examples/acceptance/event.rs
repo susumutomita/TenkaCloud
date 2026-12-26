@@ -17,6 +17,8 @@ pub const BATTLE: &str = "crypto-battle";
 const HELLO: &str = "hello-world";
 /// Its stack serves a web page, which the host relays from the Simulator.
 pub const PAGE: &str = "kintone-aruaru";
+/// Its stack has a function with more rights than the team.
+pub const VIEWER: &str = "lambda-settings-viewer";
 pub const DOCKER: &str = "sqli-demo";
 /// The ID that the host makes from the name of the application's directory.
 pub const APPLICATION: &str = "order-desk";
@@ -167,7 +169,7 @@ pub struct Event {
 impl Event {
     async fn draft(host: &Site, problem: &'static str) -> Result<Self> {
         println!("{problem}");
-        let account = if matches!(problem, HELLO | PAGE) {
+        let account = if matches!(problem, HELLO | PAGE | VIEWER) {
             json!(host.account)
         } else {
             Value::Null
@@ -180,7 +182,7 @@ impl Event {
             // There is one account, so one team uses it.
             teams[0]["awsAccountId"] = account;
         }
-        let teams = if matches!(problem, HELLO | PAGE | APPLICATION) {
+        let teams = if matches!(problem, HELLO | PAGE | VIEWER | APPLICATION) {
             &teams[..1]
         } else {
             &teams[..]
@@ -414,12 +416,18 @@ pub async fn practice(participant: &str, seats: usize) -> Result<()> {
     Ok(())
 }
 
-/// Reads one parameter of the exercise with the team's own temporary credentials.
-async fn parameter(host: &Site, event: &Event, name: &str) -> Result<(u16, Value)> {
+/// Sends a request to a service of AWS with the team's own temporary credentials.
+async fn ask(
+    host: &Site,
+    event: &Event,
+    service: &str,
+    path: &str,
+    input: Value,
+) -> Result<(u16, Value)> {
     let (_, jobs) = event.state(host).await?;
     let job = field(&json!(jobs), "/0/jobId")?;
-    let path = format!("/me/cli-credentials?jobId={job}");
-    let issued = event.play(host, 0, &path, Value::Null).await?;
+    let from = format!("/me/cli-credentials?jobId={job}");
+    let issued = event.play(host, 0, &from, Value::Null).await?;
     let issued = &issued["credentials"];
     let credentials = Credentials {
         access_key_id: field(issued, "/accessKeyId")?,
@@ -431,15 +439,23 @@ async fn parameter(host: &Site, event: &Event, name: &str) -> Result<(u16, Value
     // Only a Simulator has an address of its own.
     let endpoint = match issued["endpointUrl"].as_str() {
         Some(endpoint) => endpoint.to_owned(),
-        None => format!("https://ssm.{region}.amazonaws.com"),
+        None => format!("https://{service}.{region}.amazonaws.com"),
     };
     let url = Url::parse(&endpoint).map_err(io)?;
-    let request = Request::post(url, json!({ "Name": name }).to_string())
-        .header("content-type", "application/x-amz-json-1.1")
-        .header("x-amz-target", "AmazonSSM.GetParameter");
+    let request = Request::post(url.join(path).map_err(io)?, input.to_string());
+    let request = match service {
+        "ssm" => request
+            .header("content-type", "application/x-amz-json-1.1")
+            .header("x-amz-target", "AmazonSSM.GetParameter"),
+        _ => request.header("content-type", "application/json"),
+    };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(io)?;
     let now = i64::try_from(now.as_millis()).map_err(io)?;
-    receive(sign(request, &credentials, &region, "ssm", now)?).await
+    receive(sign(request, &credentials, &region, service, now)?).await
+}
+
+async fn parameter(host: &Site, event: &Event, name: &str) -> Result<(u16, Value)> {
+    ask(host, event, "ssm", "/", json!({ "Name": name })).await
 }
 
 const ACCOUNTS: &str = "/api/admin/competitor-accounts";
@@ -486,6 +502,27 @@ pub async fn hello(host: &Site) -> Result<Event> {
         .submit(host, 0, &field(&answer, "/Parameter/Value")?)
         .await?;
     expect("the answer is", &solved["kind"], &json!("ok"))?;
+    Ok(event)
+}
+
+/// Lets the function read what the team may not.
+pub async fn viewer(host: &Site) -> Result<Event> {
+    let event = Event::create(host, VIEWER).await?;
+    let problem = event.problem(host, 0).await?;
+    let output = |name: &str| field(&problem, &format!("/stackOutputs/{name}"));
+    let name = format!("/{}/internal/release-token", output("NamePrefix")?);
+    let (status, _) = parameter(host, &event, &name).await?;
+    if status == 200 {
+        fail!("The team reads the internal value by itself.");
+    }
+    let function = output("FunctionName")?;
+    let path = format!("/2015-03-31/functions/{function}/invocations");
+    let (status, answer) = ask(host, &event, "lambda", &path, json!({ "name": name })).await?;
+    if status != 200 {
+        fail!("The function answers with {status}: {answer}");
+    }
+    let solved = event.submit(host, 0, &field(&answer, "/value")?).await?;
+    expect("the value is", &solved["kind"], &json!("ok"))?;
     Ok(event)
 }
 

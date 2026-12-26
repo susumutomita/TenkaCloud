@@ -19,16 +19,18 @@ mod page;
 mod participant;
 mod reader;
 mod settings;
-mod sigv4;
 mod validate;
 
+pub use aws::{CloudFormation, NewStack, SimulatorApi};
 pub use clouds::{CloudsEngine, CloudsParts, Operator};
 pub use connection::{CloudHosting, ConnectParts};
 pub use definition::Features;
-pub use engine::{CloudFormationEngine, TeamOf};
+pub use engine::{CloudFormationEngine, RANDOM_PASSWORD, TeamOf, password};
+pub use page::Stage;
 pub use reader::{ReadStack, StackReader, stack_timeline};
 pub use settings::{AmazonSettings, OPERATOR_TEMPLATE, SimulatorSettings, SimulatorToken};
-pub use sigv4::{Credentials, sign};
+use tenkacloud_https::sigv4;
+pub use tenkacloud_https::sigv4::{Credentials, sign};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod local;
