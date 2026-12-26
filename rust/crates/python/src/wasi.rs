@@ -461,25 +461,26 @@ impl Host {
         count: u64,
         length: u64,
     ) -> Answer {
-        let mut written = 0_usize;
+        let mut written = 0;
         for (at, part) in guest.parts(parts, count)? {
-            let bytes = guest.take(at, part)?;
             match self.file(file)? {
                 Open::Log => {
-                    self.log.extend_from_slice(&bytes);
+                    // Only the end of it stays, however much a function prints.
+                    let skipped = part.saturating_sub(LOG_BYTES as u64);
+                    self.log.extend(guest.take(at + skipped, part - skipped)?);
                     let excess = self.log.len().saturating_sub(LOG_BYTES);
                     self.log.drain(..excess);
                 }
                 Open::Bridge => {
                     let asked = &mut self.bridge.asked;
-                    if asked.len() + bytes.len() > self.message_bytes {
+                    if asked.len() as u64 + part > self.message_bytes as u64 {
                         return refused(TOO_LARGE);
                     }
-                    asked.extend_from_slice(&bytes);
+                    asked.extend(guest.take(at, part)?);
                 }
                 _ => return refused(BAD_FILE),
             }
-            written += bytes.len();
+            written += part as usize;
         }
         guest.number(length, written)
     }

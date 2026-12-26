@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use leptos::prelude::*;
 use tenkacloud_core::js::parse_date;
 use tenkacloud_ui::parts::{Badge, Tone};
+use tenkacloud_ui::points::Points;
 
 use crate::model::{Event, Team, TeamScores};
 
@@ -16,7 +17,7 @@ pub struct Standing {
     pub rank: usize,
     pub team_id: String,
     pub name: String,
-    pub total: i64,
+    pub total: Points,
     pub solved: usize,
     /// When the last points came.
     pub last: Option<i64>,
@@ -72,7 +73,10 @@ pub fn standings(event: &Event) -> Vec<(Option<&'static str>, Vec<Standing>)> {
     let teams = event.teams.iter().map(of).collect();
     let mut groups = by_division(teams, |standing: &Standing| standing.division.as_deref());
     for (_, teams) in &mut groups {
-        teams.sort_by_key(|team| (-team.total, team.last.unwrap_or(i64::MAX)));
+        teams.sort_by(|a, b| {
+            let last = |team: &Standing| team.last.unwrap_or(i64::MAX);
+            b.total.order(a.total).then(last(a).cmp(&last(b)))
+        });
         for index in 0..teams.len() {
             teams[index].rank = match index.checked_sub(1).map(|before| &teams[before]) {
                 Some(before) if before.total == teams[index].total => before.rank,
@@ -125,7 +129,7 @@ mod tests {
                 { "teamId": "t0", "teamName": "s0", "events": scored(&[(10, "10:00"), (20, "12:00")]) },
                 { "teamId": "t1", "teamName": "s1", "events": scored(&[(30, "11:00")]) },
                 // Its first points are too long ago to be listed.
-                { "teamId": "t2", "teamName": "s2", "events": scored(&[(5, "11:00")]), "projectedTotal": 40 },
+                { "teamId": "t2", "teamName": "s2", "events": scored(&[(5, "11:00")]), "projectedTotal": 40.5 },
             ],
         }))
     }
@@ -138,8 +142,14 @@ mod tests {
         };
         let shown = teams
             .iter()
-            .map(|team| (&*team.name, team.rank, team.total));
-        let expected = [("s2", 1, 40), ("s1", 2, 30), ("s0", 2, 30), ("s3", 4, 0)];
+            .map(|team| (&*team.name, team.rank, team.total.to_string()));
+        let expected = [
+            ("s2", 1, "40.5"),
+            ("s1", 2, "30"),
+            ("s0", 2, "30"),
+            ("s3", 4, "0"),
+        ];
+        let expected = expected.map(|(name, rank, total)| (name, rank, total.to_owned()));
         assert_eq!(shown.collect::<Vec<_>>(), expected);
         // The same problem twice is one problem.
         assert_eq!((teams[2].solved, teams[3].solved), (1, 0));

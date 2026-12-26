@@ -169,7 +169,11 @@ fn assume(
     let role = arn_of_role.strip_prefix(&iam::role_arn(""));
     let role = role.map(|name| iam::role(documents, name)).transpose()?;
     let account = format!("arn:aws:iam::{}:root", call.caller.account);
-    let names = [call.caller.account, &account, &call.caller.arn];
+    // Whoever trusts a role trusts all its sessions.
+    let own_role = call.caller.arn.split_once(":assumed-role/");
+    let own_role = own_role.and_then(|(_, session)| session.split('/').next());
+    let own_role = own_role.map_or_else(|| account.clone(), iam::role_arn);
+    let names = [call.caller.account, &account, &call.caller.arn, &own_role];
     let trusting = |role: &Role| iam::trusts(&role.trust, &names, external_id);
     let trusting = match role.flatten() {
         Some(role) if trusting(&role)? && call.caller.may("sts:AssumeRole", arn_of_role) => role,

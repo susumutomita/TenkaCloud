@@ -6,6 +6,7 @@ use tenkacloud_core::js::{iso, parse_date};
 use tenkacloud_ui::browser::{save, window};
 use tenkacloud_ui::i18n::{Locale, use_t};
 use tenkacloud_ui::parts::{Button, Kind, Notice, Panel, Tone};
+use tenkacloud_ui::points::Points;
 use tenkacloud_ui::time::now;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -25,7 +26,7 @@ struct Card {
     event: String,
     team: String,
     rank: u64,
-    score: i64,
+    score: Points,
     completed: u64,
     total: u64,
     is_final: bool,

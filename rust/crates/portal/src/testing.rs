@@ -31,6 +31,7 @@ pub fn screen(view: Value, test: impl FnOnce(Screen)) {
         });
         portal.session.set(Some(Session {
             token: Token::Key("t".into()),
+            team_id: "a".into(),
             team_name: "Team A".into(),
             named: true,
             event_id: "e1".into(),
@@ -74,7 +75,7 @@ pub fn played(problem: Value, test: impl FnOnce(Screen)) {
 pub fn board(added: Value) -> Leaderboard {
     let rank = |rank: u64, id: &str, mine: bool| {
         json!({
-            "rank": rank, "teamId": id, "teamName": format!("Team {id}"), "score": 100 / rank,
+            "rank": rank, "teamId": id, "teamName": format!("Team {id}"), "score": 99.5 / rank as f64,
             "completedProblems": 1, "totalProblems": 2, "isMyTeam": mine,
         })
     };

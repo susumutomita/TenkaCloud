@@ -13,6 +13,7 @@ use tenkacloud_ui::parts::{
     Badge, Button, Cell, Loading, Nothing, Notice, Pages, Panel, Row, Segments, Table, Title,
     Toggle, Tone,
 };
+use tenkacloud_ui::points::Points;
 use tenkacloud_ui::time::{local, now, since};
 
 use crate::card::ResultCard;
@@ -97,7 +98,7 @@ fn Ranking(#[prop(into)] title: String, entries: Vec<Rank>) -> impl IntoView {
                     <span class:strong=mine>{rank.team_name} {you}</span>
                 </Cell>
                 <Cell>
-                    <span class="strong good">{rank.score} " pt"</span>
+                    <span class="strong good">{rank.score.to_string()} " pt"</span>
                 </Cell>
                 <Cell>{rank.completed_problems} " / " {rank.total_problems}</Cell>
             </Row>
@@ -189,7 +190,7 @@ pub fn Scoreboard() -> impl IntoView {
     }
 }
 
-fn changes(events: &[ScoreEvent]) -> Vec<(i64, i64)> {
+fn changes(events: &[ScoreEvent]) -> Vec<(i64, Points)> {
     let change = |event: &ScoreEvent| Some((parse_date(&event.occurred_at)?, event.points));
     events.iter().filter_map(change).collect()
 }
@@ -241,9 +242,10 @@ fn Events(entries: Vec<ScoreEvent>) -> impl IntoView {
         } else {
             event.reason.clone().unwrap_or_default()
         };
-        let points = match event.points {
-            ..0 => "strong bad",
-            _ => "strong good",
+        let points = if event.points < 0 {
+            "strong bad"
+        } else {
+            "strong good"
         };
         let when = since(Some(&event.occurred_at), now(), t.locale());
         let at = local(&event.occurred_at);
@@ -462,12 +464,12 @@ mod tests {
     use super::*;
     use crate::testing::{board, screen};
 
-    fn event(source: &str, reason: Option<&str>, points: i64) -> ScoreEvent {
+    fn event(source: &str, reason: Option<&str>, points: i32) -> ScoreEvent {
         ScoreEvent {
             problem_id: "p".into(),
             source: source.into(),
             reason: reason.map(Into::into),
-            points,
+            points: points.into(),
             occurred_at: "2026-01-01T00:00:00Z".into(),
         }
     }
@@ -515,6 +517,7 @@ mod tests {
             let html = view! { <Scoreboard /> }.to_html();
             assert_eq!(html.matches("<table").count(), 1);
             assert_eq!(html.matches(r#"class="you""#).count(), 1, "{html}");
+            assert!(html.contains("99.5") && html.contains("49.75"), "{html}");
             let divided = board(json!({
                 "division": "pair", "otherDivisions": [{ "division": "ai", "entries": [] }],
             }));

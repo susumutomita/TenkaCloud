@@ -563,7 +563,7 @@ fn Attacks() -> impl IntoView {
             "blocked" => Tone::Good,
             _ => Tone::Quiet,
         };
-        let delta = if landed { -probe.penalty } else { 0 };
+        let delta = if landed { -probe.penalty } else { 0.into() };
         let outcome = t.fill(
             &format!("problem_panel.attack_probe_{}", probe.outcome),
             [("delta", delta.to_string())],

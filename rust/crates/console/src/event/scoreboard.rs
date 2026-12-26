@@ -5,6 +5,7 @@ use tenkacloud_core::js::parse_date;
 use tenkacloud_ui::chart::{Line, Steps};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{Cell, More, Pairs, Panel, Row, Status, Table, Tone};
+use tenkacloud_ui::points::Points;
 use tenkacloud_ui::time::{local, time_of_day};
 
 use super::use_watched;
@@ -18,7 +19,7 @@ pub fn minute(at: i64) -> String {
 
 /// How the score of a team went. The list may begin later than the event did.
 fn line(scores: &TeamScores, starts: Option<i64>) -> Line {
-    let mut total = 0;
+    let mut total = Points::default();
     let points = scores.events.iter().filter_map(|event| {
         total = event.projected_total.unwrap_or(total + event.points);
         Some((parse_date(&event.occurred_at)?, total))
@@ -27,7 +28,7 @@ fn line(scores: &TeamScores, starts: Option<i64>) -> Line {
     points.sort_by_key(|(at, _)| *at);
     let first = points.first().map(|(at, _)| *at);
     if let Some(starts) = starts.filter(|starts| first.is_none_or(|first| first > *starts)) {
-        points.insert(0, (starts, 0));
+        points.insert(0, (starts, Points::default()));
     }
     let named = Some(&scores.team_name).filter(|name| !name.is_empty());
     Line {
@@ -344,11 +345,12 @@ mod tests {
     fn the_lines_begin_with_the_event() {
         let starts = parse_date("2026-01-01T10:00:00Z").expect("a date");
         let shown = lines(&event(scored(json!({}))));
-        let expected = [(starts, 0), (starts + 60_000, 70), (starts + 120_000, 50)];
+        let expected = [(starts, 0), (starts + 60_000, 70), (starts + 120_000, 50)]
+            .map(|(at, total)| (at, Points::from(total)));
         assert_eq!(shown[0].points, expected);
         assert_eq!(
             (&*shown[1].name, &shown[1].points[..]),
-            ("t2", &[(starts, 0)][..])
+            ("t2", &expected[..1])
         );
         // Points from before the start stay where they are.
         let early = scored(json!({ "startsAt": "2026-01-01T10:01:30Z" }));

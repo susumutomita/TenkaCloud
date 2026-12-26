@@ -4,6 +4,7 @@ use leptos::prelude::*;
 use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::i18n::{T, Texts, use_t};
 use tenkacloud_ui::parts::{Badge, Menu, Tone};
+use tenkacloud_ui::points::Points;
 use tenkacloud_ui::router::{Redirect, Router, use_router};
 use tenkacloud_ui::shell::{LanguageMenu, Place, Section, Shell, Tool};
 use tenkacloud_ui::time;
@@ -168,7 +169,7 @@ fn Tools() -> impl IntoView {
                 view.problems
                     .iter()
                     .map(|problem| problem.score)
-                    .sum::<i64>()
+                    .sum::<Points>()
             };
             view.as_ref()
                 .map_or("…".into(), |view| format!("{} pt", sum(view)))

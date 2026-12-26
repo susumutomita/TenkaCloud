@@ -4,6 +4,7 @@ use leptos::prelude::*;
 use tenkacloud_core::js::parse_date;
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{Button, Empty, Kind, Loading, Pairs, Panel, Title};
+use tenkacloud_ui::points::Points;
 use tenkacloud_ui::router::use_router;
 use tenkacloud_ui::time::{local, now};
 
@@ -95,7 +96,7 @@ fn Score() -> impl IntoView {
             let board = board.as_ref()?;
             Some(format!("{} / {}", board.mine()?.rank, board.entries.len()))
         });
-        let sum: i64 = view.problems.iter().map(|problem| problem.score).sum();
+        let sum: Points = view.problems.iter().map(|problem| problem.score).sum();
         let solved = view.problems.iter().filter(|problem| problem.solved());
         let big = |tone: &str, text: String| {
             view! { <div class=format!("big {tone}")>{text}</div> }.into_any()

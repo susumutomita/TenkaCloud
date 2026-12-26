@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use tenkacloud_ui::i18n::Locale;
+use tenkacloud_ui::points::Points;
 
 /// The English version of texts that are written in Japanese first.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -185,7 +186,7 @@ pub struct Problem {
     pub stack_outputs: BTreeMap<String, String>,
     pub failure_reason: Option<String>,
     pub access_error: Option<String>,
-    pub score: i64,
+    pub score: Points,
     pub last_scored_at: Option<String>,
     pub last_result: Option<String>,
     pub posture: Option<BTreeMap<String, bool>>,
@@ -299,7 +300,7 @@ pub struct Submission {
     pub edition: String,
     /// The data of the problem, as JSON.
     pub artifact: String,
-    pub points: i64,
+    pub points: Points,
     pub solved: bool,
     pub kind: String,
     #[serde(default)]
@@ -338,10 +339,10 @@ pub struct Author {
 #[serde(rename_all = "camelCase")]
 pub struct Scoring {
     pub kind: String,
-    pub points: Option<i64>,
-    pub points_per_success: Option<i64>,
-    pub points_all_ok: Option<i64>,
-    pub points_per_attack: Option<i64>,
+    pub points: Option<Points>,
+    pub points_per_success: Option<Points>,
+    pub points_all_ok: Option<Points>,
+    pub points_per_attack: Option<Points>,
     #[serde(default)]
     pub hints: Vec<Hint>,
     #[serde(default)]
@@ -368,7 +369,7 @@ pub struct Flag {
     pub id: String,
     pub label: String,
     pub input: Option<String>,
-    pub points: i64,
+    pub points: Points,
     pub solved: bool,
     pub writeup: Option<String>,
     #[serde(default)]
@@ -395,7 +396,7 @@ impl Flag {
 #[serde(rename_all = "camelCase")]
 pub struct Hint {
     pub id: String,
-    pub penalty: i64,
+    pub penalty: Points,
     pub revealed: bool,
     pub revealed_at: Option<String>,
     pub content: Option<String>,
@@ -449,7 +450,7 @@ pub struct AttackProbe {
     pub label: Option<String>,
     pub symptom: Option<String>,
     pub outcome: String,
-    pub penalty: i64,
+    pub penalty: Points,
 }
 
 /// What the catalog says about a problem to those who play it.
@@ -572,7 +573,7 @@ pub struct Rank {
     pub rank: u64,
     pub team_id: String,
     pub team_name: String,
-    pub score: i64,
+    pub score: Points,
     pub completed_problems: u64,
     pub total_problems: u64,
     pub is_my_team: bool,
@@ -585,7 +586,7 @@ pub struct ScoreEvent {
     pub problem_id: String,
     pub source: String,
     pub reason: Option<String>,
-    pub points: i64,
+    pub points: Points,
     pub occurred_at: String,
 }
 
