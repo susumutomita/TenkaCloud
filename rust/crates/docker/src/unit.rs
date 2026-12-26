@@ -39,6 +39,10 @@ pub(crate) struct ComposeUnit {
     /// one that cannot be read must not prevent the environment from being stopped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub public_network_routes: Option<Value>,
+    /// Its containers write to copies of its own. An environment of an earlier host shares the
+    /// catalog's directories, and keeps them until it is removed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_mounts: bool,
     /// `down` once the containers are confirmed gone while the guard and files still remain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub teardown: Option<String>,
@@ -80,6 +84,7 @@ impl ComposeUnit {
             egress_request_ids: None,
             published_service_ids: None,
             public_network_routes: None,
+            own_mounts: false,
             teardown: None,
         }
     }

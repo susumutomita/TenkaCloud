@@ -34,7 +34,7 @@ const COMPOSE: &str = "services:
     environment: { FLAG_SEED: '${FLAG_SEED}' }
     ports: ['127.0.0.1:18080:8080']
   api: { image: synthetic }
-  shell: { build: { context: ., target: participant } }
+  shell: { build: { context: ., target: participant }, volumes: ['./state:/state'] }
   verifier:
     image: synthetic
     ports: ['127.0.0.1:18081:8081']

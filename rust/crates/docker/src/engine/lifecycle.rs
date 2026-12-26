@@ -20,6 +20,7 @@ use crate::compose::{ComposeAction, DAEMON_UNAVAILABLE, is_daemon_unavailable, p
 use crate::definition::DockerDefinition;
 use crate::runtime_directory::{master_secret, remove_runtime_files, secret_env};
 use crate::unit::ComposeUnit;
+use crate::writable::write_copies;
 
 fn write_compose(unit: &ComposeUnit, text: &str) -> Result<()> {
     let path = &unit.compose_path;
@@ -123,6 +124,7 @@ impl Engine {
         let started = async {
             let master = master_secret(&planned.directory, &*self.platform)?;
             let secrets = secret_env(&master, &job.problem_id, &unit.secret_env)?;
+            write_copies(&planned.directory, &planned.writable)?;
             if let Some(plan) = guarded {
                 self.guard.install(plan).await?;
             }
