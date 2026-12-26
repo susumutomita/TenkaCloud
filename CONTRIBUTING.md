@@ -3,7 +3,7 @@
 Use the [README](./README.md) to host an event from a local process or container.
 This guide is for changes to the platform. Problem content belongs in
 [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) or a
-[private Problem Pack](./README.md#add-your-own-problems).
+[private Problem Pack](./docs/site/tutorials/first-pack/page.mdx).
 
 ## Prepare for code changes
 
