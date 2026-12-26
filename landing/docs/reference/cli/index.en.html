@@ -109,9 +109,10 @@ tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region ap-nor
 <code>AWS_REGION</code> can name the region, too. The credentials come from the environment
 variables <code>AWS_ACCESS_KEY_ID</code>, <code>AWS_SECRET_ACCESS_KEY</code> and <code>AWS_SESSION_TOKEN</code>. For a profile of the AWS CLI,
 set what <code>aws configure export-credentials --format env</code> prints. The stack gets what an event gives it, so the
-template has to declare <code>NamePrefix</code>, <code>TenkaCloudAccountId</code> and <code>ExternalId</code>. A stack of the same name that
-no trial made stays as it is. The exit code is <code>1</code> if a stack could not be deployed or deleted, and <code>2</code> if
-nothing could be begun.</p>
+template has to declare <code>NamePrefix</code>, <code>TenkaCloudAccountId</code> and <code>ExternalId</code>. An event&#39;s <code>NamePrefix</code> has at
+most 41 characters; keep the names that you make from it within the limits of AWS. A stack of the same name
+that no trial made stays as it is. The exit code is <code>1</code> if a stack could not be deployed or deleted, and <code>2</code>
+if nothing could be begun.</p>
 <h2>Tests of the scoring</h2>
 <p><code>pack test</code> reads <code>tests/*.json</code> of every problem and scores what they describe, without deploying anything.
 A file holds one test, an array of them, or an object with the array <code>cases</code>. A problem that declares

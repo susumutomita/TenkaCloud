@@ -57,9 +57,10 @@ The stack is named `tc-<directory of the problem>-demo-team`; `--team` changes t
 `AWS_REGION` can name the region, too. The credentials come from the environment
 variables `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`. For a profile of the AWS CLI,
 set what `aws configure export-credentials --format env` prints. The stack gets what an event gives it, so the
-template has to declare `NamePrefix`, `TenkaCloudAccountId` and `ExternalId`. A stack of the same name that
-no trial made stays as it is. The exit code is `1` if a stack could not be deployed or deleted, and `2` if
-nothing could be begun.
+template has to declare `NamePrefix`, `TenkaCloudAccountId` and `ExternalId`. An event's `NamePrefix` has at
+most 41 characters; keep the names that you make from it within the limits of AWS. A stack of the same name
+that no trial made stays as it is. The exit code is `1` if a stack could not be deployed or deleted, and `2`
+if nothing could be begun.
 
 ## Tests of the scoring
 

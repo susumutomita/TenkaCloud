@@ -3,6 +3,7 @@
 
 mod support;
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use serde_json::{Value, json};
@@ -392,6 +393,42 @@ fn every_problem_that_can_be_scored_is_offered() {
         let simulated = Stage::battle().await?;
         let offer = stack_offer(&[snapshot()], simulated.hosting.features())?;
         assert_eq!((offer.problems.len(), offer.left_out.len()), (4, 0));
+        Ok(())
+    });
+}
+
+#[test]
+fn every_problem_can_be_deployed_for_a_team_with_the_longest_name() {
+    run(async {
+        let stage = Stage::amazon().await?;
+        let catalog = stage.engine.catalog();
+        let problems: Vec<&str> = catalog.iter().map(|each| &*each.problem_id).collect();
+        let slug = "the-team-with-the-longest-name-of-all-40";
+        assert_eq!(slug.len(), 40);
+        stage.account().await?;
+        // The same team in the same account, at two events.
+        let mut names = BTreeSet::new();
+        for _ in 0..2 {
+            let (event, _) = stage.create(&problems, &[slug]).await?;
+            stage.deploy(&event).await?;
+            for job in stage.jobs(&event) {
+                assert_eq!(job.status.as_str(), "COMPLETE", "{:?}", job.error);
+                let unit: Value = serde_json::from_str(job.unit.as_deref().unwrap())?;
+                names.insert(unit["stackName"].as_str().unwrap().to_owned());
+            }
+        }
+        assert_eq!(names.len(), 2 * problems.len());
+        for name in names {
+            // What the templates demand of a prefix.
+            let word = |word: &str| {
+                let known = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
+                !word.is_empty() && word.bytes().all(known)
+            };
+            assert!(
+                name.starts_with("tc-") && name.split('-').all(word),
+                "{name}"
+            );
+        }
         Ok(())
     });
 }
