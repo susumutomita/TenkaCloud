@@ -509,6 +509,17 @@ fn a_defended_service_loses_points_until_the_attacks_fail() {
         minute(&stage).await?;
         assert!(stage.internet.probed.take().is_empty());
 
+        // Where scoring reaches no addresses, one is refused at once and not found down later.
+        let address = async || {
+            let path = format!("{DEFENCE}/endpoints/frontend");
+            register(&stage, red, &path, "http://198.51.99.7").await
+        };
+        stage.internet.by_name_only.set(true);
+        let refused = (422, "host_name_required".to_owned());
+        assert_eq!(refusal(address().await).0, refused);
+        stage.internet.by_name_only.set(false);
+        address().await?;
+
         let (web, api) = ("https://red.example", "http://api.red.example:8080");
         let slots = register(&stage, red, &format!("{DEFENCE}/endpoints/frontend"), web).await?;
         assert_eq!(slots["endpoints"][0]["effectiveUrl"], web);
