@@ -311,6 +311,7 @@
     "endpoint_error_slot_not_overridable": "この slot は override 不可です。",
     "endpoint_error_unknown_slot": "この slot は metadata に存在しません。",
     "endpoint_error_no_endpoints": "この問題には endpoint が宣言されていません。",
+    "endpoint_error_host_name_required": "この大会の採点は、IP アドレスだけの URL へは接続できません。ホスト名の URL を使ってください。例: http://ec2-203-0-113-10.ap-northeast-1.compute.amazonaws.com",
     "endpoint_error_not_own_server": "部門を分けた大会では、自チームの環境のサーバーだけを登録できます。「デプロイ出力 (詳細)」にあるホスト名を使ってください。",
     "endpoint_error_prerequisite_locked": "この問題を開始するには、先に Gate 問題を完了してください。",
     "endpoint_error_generic": "エラー: {errorCode}",

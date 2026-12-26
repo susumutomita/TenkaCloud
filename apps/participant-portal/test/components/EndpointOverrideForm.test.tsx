@@ -178,8 +178,8 @@ describe("divisions (#3591)", () => {
     expect(view.container).toHaveTextContent("problem_detail.endpoint_description");
   });
 
-  it("should explain that only the team's own server can be registered", async () => {
-    mockPut.mockRejectedValue(new PortalValidationError("not_own_server"));
+  it.each(["not_own_server", "host_name_required"])("should explain %s", async (code) => {
+    mockPut.mockRejectedValue(new PortalValidationError(code));
     render(<EndpointOverrideForm {...props} endpoints={[usersEp]} />);
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "https://elsewhere.example" },
@@ -187,8 +187,6 @@ describe("divisions (#3591)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "problem_detail.endpoint_override_submit" }),
     );
-    expect(
-      await screen.findByText("problem_detail.endpoint_error_not_own_server"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(`problem_detail.endpoint_error_${code}`)).toBeInTheDocument();
   });
 });

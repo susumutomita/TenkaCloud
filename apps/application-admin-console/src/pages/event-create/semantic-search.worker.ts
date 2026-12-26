@@ -13,10 +13,18 @@ env.allowLocalModels = false;
 // Keep module execution on our origin under CSP; the default cache wraps it in blob:.
 env.useWasmCache = false;
 if (!env.backends.onnx.wasm) throw new Error("ONNX Web実行環境がありません。");
-env.backends.onnx.wasm.wasmPaths = { wasm: wasmUrl, mjs: wasmModuleUrl };
-env.backends.onnx.wasm.numThreads = 1;
+const runtime = env.backends.onnx.wasm;
+runtime.wasmPaths = { mjs: wasmModuleUrl };
+runtime.numThreads = 1;
 let model: Awaited<ReturnType<typeof AutoModel.from_pretrained>>;
 let tokenizer: Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>>;
+/** `vite.host.config.ts` packs the program, because Cloudflare takes no file of more than 25 MiB. */
+async function program() {
+  const packed = await fetch(`${wasmUrl}.gz`);
+  if (!packed.ok || !packed.body)
+    throw new Error(`ONNX Web実行環境を取得できません(${String(packed.status)})。`);
+  return new Response(packed.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
 async function embed(text: string) {
   const inputs = await tokenizer(text, { truncation: false });
   if ((inputs.input_ids.dims.at(-1) ?? 0) > 2700)
@@ -38,6 +46,7 @@ self.onmessage = async (
   try {
     if (action === "load") {
       const progress_callback = (progress: unknown) => send("progress", progress);
+      runtime.wasmBinary = await program();
       const config = await AutoConfig.from_pretrained(EMBEDDING_MODEL, {
         revision: EMBEDDING_REVISION,
       });

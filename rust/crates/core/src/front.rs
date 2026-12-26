@@ -413,6 +413,7 @@ fn content_type(path: &str) -> Option<&'static str> {
     Some(match extension {
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "wasm" => "application/wasm",
+        "gz" => "application/gzip",
         "css" => "text/css; charset=utf-8",
         "svg" => "image/svg+xml",
         "png" => "image/png",
