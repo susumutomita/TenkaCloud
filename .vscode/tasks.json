@@ -2,8 +2,8 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "▷ ローカル開催を開始",
-      "detail": "make local — starts local hosting with the organizer console and participant portal.",
+      "label": "▷ Start the local host",
+      "detail": "make local: builds TenkaCloud and opens the organizer and participant screens on this computer.",
       "type": "shell",
       "command": "make local",
       "presentation": {

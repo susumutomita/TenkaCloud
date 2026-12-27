@@ -1,14 +1,14 @@
 flowchart TB
   Organizer["Organizer: key, or identity with a role"]
   Team["Participant: event-owned team key, or identity"]
-  subgraph Host["Shared Rust rules: local executable or Workers"]
+  subgraph Host["The same Rust rules: local host, Workers, AWS Lambda or a server"]
     Auth["Separate organizer and team authorization"]
     Event["Events, teams, schedules and owned operations"]
     Runtime["Hosting-specific runtime adapter"]
     Score["Supported verifier or native Battle scoring"]
     Store["Persistent event/team state, scores and receipts"]
   end
-  Catalog["Pinned catalog / safe participant projection"]
+  Catalog["Catalog, pinned for each event; participants see a safe part of it"]
   Local["Local: on-demand Docker / Compose, Battle, AWS exercises on a Simulator; SQLite"]
   Cloud["Shared service: AWS exercises and Battle, other clouds where allowed; libSQL; no Docker"]
   Organizer --> Auth

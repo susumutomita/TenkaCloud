@@ -1,100 +1,91 @@
-# TenkaCloud — 競技者向け事前セットアップ
+# Set up an AWS account for the competition
 
-## `competitor-bootstrap.yaml`
+[`competitor-bootstrap.yaml`](./competitor-bootstrap.yaml) creates the role with which TenkaCloud puts
+problems into a competitor's AWS account. Its owner deploys it once per account. Screens of released
+versions link to this page and to the template, so neither moves.
 
-[`competitor-bootstrap.yaml`](./competitor-bootstrap.yaml) は、TenkaCloud から問題を
-配置する競技者 AWS アカウントで、事前に 1 回実行する CloudFormation テンプレートです。
-公開済みの運営画面がこの場所の URL を案内するため、ファイルの場所は変えません。
+Who may reach what is described in the [access design](../../docs/architecture/cloud-access.md). The
+problems themselves are in [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge).
 
-運営側に必要な AWS ユーザーやロールは、`tenkacloud cloud aws-operator` が出力する別のテンプレートで作ります。
-[クラウドごとのアクセス設計](../../docs/architecture/cloud-access.md)に、誰が何にアクセスできるかをまとめています。
+## 1. Register the account
 
-競技者アカウントの初期設定は、これまでの 2 つの方法を使います。
+The organizer opens **Cloud connections** and chooses **Add connection**, or **Bulk register AWS
+accounts** for up to 100 accounts at once. Registering creates nothing in AWS. The console then shows
+three values for the owner of the account:
 
-- **AWS Organizations を利用する場合:** 管理者が service-managed StackSets で対象アカウントや OU へ一括配布する
-- **Organizations を利用しない場合、または組織外のアカウント:** 各アカウントの所有者が個別に CloudFormation スタックを作成する
-
-どちらも同じテンプレート、3 つのパラメータ、Competitor Accounts の登録・検証を使います。
-問題本体の CloudFormation テンプレートは [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) にあります。
-
-## セットアップ前に受け取る値
-
-運営者は **Competitor Accounts** の **Add account** または **Bulk import** で
-競技者アカウントを登録し、表示された次の値をアカウント所有者へ共有します。
-登録だけでは IAM ロールは作成されません。
-
-| パラメータ | 使用する値 |
+| Parameter | Value |
 | --- | --- |
-| `TenkaCloudAccountId` | TenkaCloud 運営側の AWS アカウント ID（12 桁）。`tenkacloud cloud deploy` の `--aws-account` に渡した値 |
-| `ExternalId` | 組織ごとに 1 つの secret（16 文字以上） |
-| `RoleName` | 登録画面に表示された正確なロール名 |
+| `TenkaCloudAccountId` | The 12-digit AWS account through which TenkaCloud enters |
+| `ExternalId` | The secret of your organization, 16 characters or more |
+| `RoleName` | The name of the role. Use it as shown, not the default of the template |
 
-画面の `RoleName` をテンプレートのデフォルト値で置き換えないでください。
-ExternalId をリポジトリ、チケット、公開テンプレート、コマンド履歴へ残さないでください。
+Keep the ExternalId out of repositories, tickets and command history. It stays the same for all accounts
+of the organization. Add another account to see it again.
 
-ExternalId は、サービスの鍵から組織ごとに決まります。表示を閉じた場合は、別のアカウントを
-登録すると同じ値をもう一度表示します。登録したばかりで大会に使っていないアカウントなら、
-登録を削除して登録し直しても同じ値になります。**Verify** が失敗したときは、値を作り直さず、
-競技者アカウントのロールに設定した値と、サービスの鍵を確認してください。
+## 2. Create the role
 
-## Organizations を利用しない場合
+### In a single account
 
-1. アカウント所有者が、上記テンプレートをダウンロードし、競技者アカウントの
-   CloudFormation で **Upload a template file** を選ぶ。
-2. 運営者から受け取った 3 つの値を入力し、名前付き IAM リソースの作成を確認する。
-   bootstrap 用のリージョンは、そのアカウントで 1 つだけ選ぶ。
-3. `CREATE_COMPLETE` と Outputs の `RoleArn` を確認し、運営者へ完了を伝える。
-4. 運営者が TenkaCloud の **Verify** で接続を確認する。
+1. Download the template. In CloudFormation of the competitor's account, choose **Upload a template
+   file**.
+2. Enter the three values and accept that a named IAM role is created. Use **one region only**: a role
+   belongs to the whole account, whatever region the problems use.
+3. Wait for `CREATE_COMPLETE` and tell the organizer.
 
-アカウントごとに同じ手順を繰り返します。Organizations、StackSets 用の実行ロール、
-信頼されたアクセスの設定は不要です。
+### In many accounts with AWS Organizations
 
-## Organizations で一括配布する場合
+1. Use the management account or a delegated administrator, with all features and trusted access for
+   CloudFormation StackSets turned on.
 
-1. Organizations の全機能と、CloudFormation StackSets の信頼されたアクセスを確認する。
-   管理アカウント、または登録済みの委任管理者から実行する。
-2. 競技者用の対象アカウントと OU を選ぶ。TenkaCloud 運営側や無関係なアカウントは含めない。
-3. **Service-managed permissions** の StackSet を作成し、同じ
-   `competitor-bootstrap.yaml` と上記 3 つの値を指定する。
-   自動配布は無効にし、選択した対象へ 1 リージョンだけに配布する。
-4. StackSet の操作結果とアカウントごとの成功を確認する。
-5. 未登録のアカウント ID を **Bulk import** で登録し、**Verify all** で接続を確認する。
-   1 回の登録は 50 件まで。登録済みの行は重複として扱われ、他の行は続けて登録できる。
+2. Create a StackSet with **service-managed permissions**, the same template and the same three values.
+   Turn automatic deployment off, and select only accounts for the competition and one region.
 
-既存の個別スタックがあるアカウントへ、同名ロールを作る StackSet を重ねて配布しないでください。
+3. Leave out accounts that already have the role from a stack of their own.
 
-## アカウントとリージョン
+4. List the accounts where it succeeded, and register these with **Bulk register AWS accounts**:
 
-チームには別々の AWS アカウント、または同じアカウントの別リージョンを割り当てられます。
-IAM ロールはアカウント全体のリソースなので、競技者 bootstrap は各アカウントの
-**1 リージョンにだけ作成**します。問題の配置先リージョンを増やしても再作成は不要です。
-同一アカウントでは IAM などの共通リソースも共有するため、問題ごとの権限と分離を確認してください。
+   ```bash
+   aws cloudformation list-stack-instances --stack-set-name <name> \
+     --query "Summaries[?StackInstanceStatus.DetailedStatus=='SUCCEEDED'].Account" --output text
+   ```
 
-## TenkaCloud と同じアカウントで試す場合
+   A delegated administrator adds `--call-as DELEGATED_ADMIN`. Accounts that are registered already are
+   counted as duplicates, and the others go on.
 
-主催者が自分で試すときは、TenkaCloud を置いた AWS アカウントも競技者アカウントとして登録できます。
-登録画面が危険を説明するので、読んで理解したうえで **理解して追加** を押します。そのあとの手順は、
-別のアカウントを使うときと同じです。一括登録では追加できません。
+## 3. Verify
 
-ほかの人が参加する大会には使わないでください。別のリージョンに置いても、権限は分かれません。
+The organizer chooses **Verify**, or **Verify all**. If it fails, compare the role name, the account and
+the ExternalId of the role with what the console shows.
 
-- 問題のサーバーから、TenkaCloud の鍵とデータベースのトークンを読めることがあります。
-  Session Manager を使うサーバーの標準のポリシー `AmazonSSMManagedInstanceCore` は、
-  同じアカウントの Parameter Store をすべて読めるためです。
-- 配置ロールを同じアカウントに作るので、TenkaCloud 自身も、そのロールを通して
-  アカウントの管理者と同じことができるようになります。
+Teams can have an account each, or share one. In a shared account they also share IAM and the quotas,
+even in different regions.
 
-試し終わったら、問題の環境を撤収し、bootstrap スタックを削除します。
+## Try it in the account that runs TenkaCloud
 
-## 付与する権限と撤回
+To try problems alone, you can register the AWS account that runs TenkaCloud. Choose **Add connection**.
+The console explains the risk, and **I understand, add it** accepts it. Bulk registration refuses this
+account. The rest is the same as above.
 
-作成する配置ロールには、問題のリソースを作成・削除するための `AdministratorAccess` を付与します。
-信頼先は運営側のアカウント ID と必須の `sts:ExternalId` に限定し、セッションは最大 1 時間です。
-環境識別用のタグと表示されたロール名も維持します。この例外をアプリの実行ロールや
-参加者ロールへ広げないでください。TenkaCloud 運営側のアカウントへ配置してよいのは、
-上の「TenkaCloud と同じアカウントで試す場合」だけです。
+**Never do this for an event with other people.** Another region does not separate permissions:
 
-撤回する前に、そのロールを使う問題リソースの削除を完了します。個別設定では bootstrap
-スタックを削除します。StackSets では対象インスタンスを **スタックを保持せずに削除**し、
-結果を確認します。登録行だけの削除や StackSet の定義だけの削除では、IAM ロールは消えません。
-発行済みの STS 認証情報は期限まで有効な場合があります。
+- A problem's server may be able to read the key of TenkaCloud and the token of its database. The usual
+  policy for Session Manager, `AmazonSSMManagedInstanceCore`, can read all of Parameter Store in the
+  account.
+- Through the role, TenkaCloud itself can do whatever an administrator of the account can.
+
+Afterwards tear the environments down and delete the stack of this template.
+
+## What the role may do, and how to remove it
+
+The role has `AdministratorAccess`, because each problem creates other resources. So use an account that
+holds nothing else. Only the account of the operator can assume it, only with the ExternalId, and for one
+hour at most. Do not give this policy to any other role of TenkaCloud.
+
+To take the access back:
+
+1. Tear down the environments of the problems first. Without the role TenkaCloud cannot delete them.
+2. Delete the stack. For a StackSet, delete its instances **without retaining the stacks**, and check the
+   result.
+
+Deleting the account in the console or the StackSet alone leaves the role in place. Credentials that were
+already issued stay valid until they end.

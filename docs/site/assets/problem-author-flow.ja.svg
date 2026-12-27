@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" role="img" aria-labelledby="title desc">
   <title id="title">問題パックを作成して公開するまでの判定フロー</title>
-  <desc id="desc">新しいcheckoutで検証し、対応するlocal runtimeでリハーサルし、参加者役で問題文だけからゴールを確認して公開する。未対応runtimeはNot runと記録してもmergeを止めず、理解できない場合は問題文を書き直す。</desc>
+  <desc id="desc">パックを作り、検証する。自分の PC で動くならそこで、動かないならクラウドのアカウントで解く。次に、問題文だけを読んだ人にゴールと最初の操作を説明してもらう。説明できなければ問題文を書き直し、できれば公開する。</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#466582"/>
@@ -10,52 +10,52 @@
     </style>
   </defs>
   <rect class="bg" width="1200" height="600" rx="24"/>
-  <text class="title" x="48" y="48">作成 → 検証 → 実演 → 参加者役で確認 → 公開</text>
+  <text class="title" x="48" y="48">作成 → 検証 → 解く → ほかの人に確認 → 公開</text>
 
   <rect class="box" x="48" y="92" width="210" height="104" rx="16"/>
-  <text class="label" x="72" y="124">1. 新しいcheckout</text>
-  <text class="text" x="72" y="154">依存関係を導入</text>
-  <text class="small" x="72" y="179">作業済み環境に依存しない</text>
+  <text class="label" x="72" y="124">1. パックを作る</text>
+  <text class="small" x="72" y="154">tenkacloud pack init</text>
+  <text class="small" x="72" y="179">ほかの道具は要らない</text>
 
   <rect class="box" x="322" y="92" width="210" height="104" rx="16"/>
-  <text class="label" x="346" y="124">2. packを検証</text>
+  <text class="label" x="346" y="124">2. パックを検証</text>
   <text class="small" x="346" y="154">tenkacloud pack validate</text>
   <text class="small" x="346" y="179">失敗したら修正して再検証</text>
 
   <path class="decision" d="M700 82 L810 144 L700 206 L590 144 Z"/>
-  <text class="label" x="641" y="137">local runtime</text>
-  <text class="label" x="658" y="161">対応済み?</text>
+  <text class="label" x="662" y="137">この PC で</text>
+  <text class="label" x="676" y="161">動く？</text>
 
   <rect class="good" x="894" y="92" width="258" height="104" rx="16"/>
-  <text class="label" x="918" y="124">3A. localで実演</text>
-  <text class="text" x="918" y="154">起動 → 調査 → flag提出</text>
-  <text class="small" x="918" y="179">停止・再起動・誤答も確認</text>
+  <text class="label" x="918" y="124">3A. ここで解く</text>
+  <text class="text" x="918" y="154">起動 → 調査 → 答えを入力</text>
+  <text class="small" x="918" y="179">停止・再起動・誤答も試す</text>
 
   <rect class="warn" x="572" y="278" width="256" height="112" rx="16"/>
-  <text class="label" x="596" y="310">3B. 未対応の場合</text>
-  <text class="text" x="596" y="340">結果を「Not run」と記録</text>
-  <text class="small" x="596" y="366">対応test環境で確認、または</text>
-  <text class="small" x="596" y="385">開催者へ未確認と明示</text>
+  <text class="label" x="596" y="310">3B. 動かない場合</text>
+  <text class="text" x="596" y="340">クラウドのアカウントで試す</text>
+  <text class="small" x="596" y="366">試せないときは、未確認で</text>
+  <text class="small" x="596" y="385">あることを主催者に伝える</text>
 
   <rect class="box" x="894" y="278" width="258" height="112" rx="16"/>
-  <text class="label" x="918" y="310">4. 参加者役で確認</text>
+  <text class="label" x="918" y="310">4. ほかの人に確認</text>
   <text class="text" x="918" y="340">問題文だけを渡す</text>
-  <text class="small" x="918" y="366">実装・verifier・正解flagは</text>
+  <text class="small" x="918" y="366">ファイルと答えは</text>
   <text class="small" x="918" y="385">見せない</text>
 
   <path class="decision" d="M742 446 L852 508 L742 570 L632 508 Z"/>
-  <text class="label" x="685" y="501">ゴールと最初の</text>
-  <text class="label" x="683" y="525">操作を説明できる?</text>
+  <text class="label" x="690" y="501">ゴールと最初の</text>
+  <text class="label" x="676" y="525">操作を説明できる？</text>
 
   <rect class="warn" x="322" y="456" width="238" height="104" rx="16"/>
   <text class="label" x="346" y="488">5A. 問題文を書き直す</text>
-  <text class="small" x="346" y="518">状況・ゴール・最初の操作</text>
-  <text class="small" x="346" y="542">完了条件を明確にする</text>
+  <text class="small" x="346" y="518">何が起きたか、ゴール、</text>
+  <text class="small" x="346" y="542">最初の操作をはっきり書く</text>
 
   <rect class="good" x="914" y="456" width="238" height="104" rx="16"/>
   <text class="label" x="938" y="488">5B. 公開</text>
-  <text class="text" x="938" y="518">versionを上げる</text>
-  <text class="small" x="938" y="542">完全なcommit SHAへ固定</text>
+  <text class="text" x="938" y="518">version を上げる</text>
+  <text class="small" x="938" y="542">コミット ID を渡す</text>
 
   <path class="line" d="M258 144 H322"/>
   <path class="line" d="M532 144 H590"/>

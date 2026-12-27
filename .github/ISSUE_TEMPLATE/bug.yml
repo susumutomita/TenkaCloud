@@ -1,47 +1,47 @@
-name: バグ報告
-description: 仕様と実際の挙動の違いを1件報告します。
+name: Bug
+description: Report one difference between what should happen and what happens.
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: 件名にだれが何をできないか、または何をできるようにするかを書いてください。
+      value: Say in the title who cannot do what, or what should work.
   - type: textarea
     id: summary
     attributes:
-      label: 概要
-      description: だれが何をしようとして、何に困るかを最初の1〜2文で。直し方や質問から始めない。
+      label: Summary
+      description: One or two sentences first. Who wants to do what, and what stops them? Not the solution, and not a question.
     validations:
       required: true
   - type: textarea
     id: problem
     attributes:
-      label: 問題 1
-      description: どの側の話か。普通の操作を順に書き、仕様上の動きと実際の動きを比べる。
+      label: Problem 1
+      description: Who is affected? Write the usual steps in order, and compare what should happen with what happens.
     validations:
       required: true
   - type: textarea
     id: second
     attributes:
-      label: 問題 2
-      description: 問題1を直しても残る、同じ目的に関係する問題だけ。なければ空欄。
+      label: Problem 2
+      description: Only what remains after problem 1 is solved and serves the same purpose. Otherwise leave it empty.
   - type: textarea
     id: outcome
     attributes:
-      label: できるようになること
-      description: 直ったあと、だれが何をでき、どの操作で確かめるか。
+      label: What should work
+      description: Who can then do what, and which steps show it?
     validations:
       required: true
   - type: input
     id: decision
     attributes:
-      label: 決めること
-      description: 判断事項は1つ。なければ「なし」。
+      label: To decide
+      description: One decision, or "None".
     validations:
       required: true
   - type: textarea
     id: detail
     attributes:
-      label: 詳細
-      description: 出典と原文、今の挙動のコード、他機能への影響、環境やログ。未確認はそう書く。
+      label: Details
+      description: Sources in their own words, the code that does it today, effects on other functions, environment and logs. Say what is not verified.
     validations:
       required: true

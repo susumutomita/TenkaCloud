@@ -113,7 +113,23 @@ as many processes as AWS Lambda would. None of them uses AWS, Cloudflare or Turs
 With `ARGS="--load 1800"`, any of them holds an event for 100 people at once instead, for 30
 minutes. On the shared service, two more sizes follow. It fails if a request fails, a submission is lost
 or the answers take too long.
-[What was measured](../docs/architecture/rust-migration-ledger.md#負荷と費用の記録) is recorded.
+
+#### What was measured
+
+In December 2026, on one Linux container with 4 cores that also produced the load, three runs of 30
+minutes each. A person refreshed the screens as the portal does, and all teams answered in the same
+moment. No request failed and no accepted answer was lost. Milliseconds are the median and the 95th
+percentile, the highest of the three runs.
+
+| 100 people | Reading | Answering | Processor time | Memory |
+| --- | --- | --- | --- | --- |
+| Local host | 20 / 317 | 501 / 610 | 802 s | 76 MB |
+| Workers in Cloudflare's local runtime, 20 ms to the database | 39 / 94 | 387 / 680 | 410 s | Not limited there |
+
+In each run the Workers answered about 55,000 requests, read up to 420,000 rows, wrote up to 7,900 and
+exchanged up to 409 MB with the database. A second organization of 50 people did not slow down the first one. Answers to one Battle
+wait for each other, so they take longer the more processes write at once. Real Workers, a hosted database and a
+real bill have not been measured.
 
 #### On a deployed service
 

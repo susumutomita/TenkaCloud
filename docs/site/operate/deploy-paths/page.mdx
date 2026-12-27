@@ -1,114 +1,123 @@
 ---
-title: "Launch and deployment boundaries"
+title: "Run it in your own cloud"
 ---
 
-# Launch and deployment boundaries <MaturityBadge level="preview" />
+# Run it in your own cloud <MaturityBadge level="preview" />
 
-This documents the draft integration candidate. Local event/team operation is implemented; cloud platform deployment and complete catalog playability are not verified release claims.
+TenkaCloud can run as a service in your cloud account, for one or many organizations. Its data is in one database at Turso. AWS problems and Battles like Cryptography Battle run there. Docker problems run only [on your computer](/docs/getting-started/).
 
-<h2 id="local-platform">Local platform</h2>
+This is a **preview**. It has been set up and deleted in a real AWS account with Turso, but no event has been held there yet. Cloudflare and the other clouds have not been tried. Rehearse one event before you invite people. The cloud services charge you for what you use.
 
-`make local` builds the Rust host, a single executable that serves two browser applications and persists to SQLite, and starts it. `make down` stops owned local runtimes and preserves event data. `make tenkacloud` builds the same host together with its problems for machines without a checkout. See [getting started](/docs/getting-started/) for bootstrap, event creation and participant login.
+<h2 id="shared-service">Choose where it runs</h2>
 
-<h2 id="shared-service">Shared service: many organizations in a cloud</h2>
+| Where | How |
+| --- | --- |
+| AWS Lambda | [`make deploy`](#aws-lambda). It costs next to nothing while nobody uses it |
+| Cloudflare Workers | [`make deploy TO=cloudflare`](#cloudflare-workers) |
+| Google Cloud, Azure, Amazon ECS or your own server | [A template](#shared-service-platforms) |
 
-The host executable that `make tenkacloud` builds can also put the competition on AWS Lambda or Cloudflare Workers, for any number of organizations, with their data in one libSQL database such as Turso. The rules, the interfaces and the HTTP contracts are those of the local host. Hello World, the other supported AWS exercises and the Cryptography Battle run there; Docker exercises do not. It also [runs on Google Cloud, Azure, ECS or a machine of your own](#shared-service-platforms). It has been exercised in Cloudflare's local runtime and against a stand-in for AWS, with a local database; a deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed.
+The [deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md) has the details, and the [access design](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/cloud-access.md) says who can reach what.
 
-<h3 id="aws-lambda">Deploy to AWS Lambda</h3>
+<h2 id="aws-lambda">Put it on AWS</h2>
 
-Install the [command of Turso](https://docs.turso.tech/cli/installation), and sign in to the account that hosts the service with the AWS CLI (version 2). On macOS, start Docker.
+1. Install [what `make local` needs](/docs/getting-started/#install), the [command of Turso](https://docs.turso.tech/cli/installation) and the AWS CLI, version 2. On macOS start Docker. On Linux install `musl-tools`.
+2. Sign in with the AWS CLI. Use an account that holds nothing else.
+3. Run this:
 
 ```sh
 make deploy
 ```
 
-The first time you sign in to Turso in the browser. The command shows the account, the region, the database, what it creates and what that costs, and asks once before it changes anything. It creates the database on Turso and keeps its token in the Parameter Store of your AWS account, so the next time there is nothing to enter. If the organization of your account forbids the region of your AWS CLI and allows only one other region, the command says so and uses that one. After a few minutes it prints the addresses for organizers and participants. The first time it also says in which file the service's key is, and shows the organizer key of the organization `main`. Running it again fetches the latest problems, replaces the version and keeps the data and the addresses. An event that is not over keeps the problems that it was made with. `make destroy` deletes all that it created in the account, and leaves the database and the service's key.
+The first time you also sign in to Turso in the browser. The command shows the account, the region, what it creates and what that costs. It creates nothing until you agree. After a few minutes it shows the addresses for organizers and participants, the organizer key, and the file with the key of the service. **Back up this file.** Nothing can replace it.
 
-While nobody uses it, it costs next to nothing. To limit the bill, both addresses close when the last twelve hours cost more than an amount that you choose, by the service's own estimate, and open with the next `make deploy`. Name the amount as in `make deploy ARGS="--dollars 20"` (5 US dollars at first), and the number of people as in `make deploy ARGS="--people 300"` (100 at first). AWS counts with a delay of some minutes, so a large attack can cost more than that. Set a notification in AWS Budgets, too.
+Next, [connect the AWS accounts of the teams](/docs/operate/run-an-event/#connect-a-competitor-account).
 
-<h3 id="cloudflare-workers">Deploy to Cloudflare Workers</h3>
+| You want | Command |
+| --- | --- |
+| The latest problems, or a newer version | `make deploy` again. Data and addresses stay, and events that are not over keep their problems |
+| More than 100 people | `make deploy ARGS="--people 300"` |
+| Another spending limit | `make deploy ARGS="--dollars 20"` |
+| Sign-in with the accounts of your company | [`--require-identity`](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#deploy-to-workers-and-add-an-organization) |
+| To delete it | `make destroy`. The database and the key file stay |
 
-Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the account to deploy to, and `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the database.
+**The spending limit** is 5 US dollars for twelve hours at first. When the service estimates more than that, both addresses close until you run `make deploy` again. AWS reports with some minutes of delay, so an attack can cost more. Set a budget in AWS Budgets, too.
+
+<h2 id="cloudflare-workers">Put it on Cloudflare</h2>
+
+1. Install [what `make local` needs](/docs/getting-started/#install) and, on Linux, `musl-tools`.
+2. Create a new, empty database at Turso, without replicas.
+3. Set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in your terminal.
+4. Deploy, and create an organization. The second command shows its organizer key once.
 
 ```sh
-tenkacloud cloud deploy --name my-service
-tenkacloud cloud create --organization alpha
+make deploy TO=cloudflare
+rust/target/release/tenkacloud cloud create --organization main
 ```
 
-Use a new, empty database with a single primary and no read replica: a replica may answer with rows that another request has already changed. The first deployment creates the service's key in the `cloud` directory of this user's TenkaCloud data. **Back this file up.** It seals the keys of the teams and derives the ExternalIds that competitors' AWS accounts trust, and nothing else can replace it. `tenkacloud cloud deploy` with the same name replaces the code and keeps the data; finish running events first when the executable or the selected problem catalog changes. A running event keeps its rules, but its problem panels only stay if the computer that deploys still has the earlier edition of the catalog.
+Back up the key file here, too. [AWS problems need two more options](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#aws-exercises).
 
-<h3 id="shared-service-platforms">Run it on Google Cloud, Azure, ECS or your own machine</h3>
+<h2 id="shared-service-platforms">Use another cloud or your own server</h2>
 
-The same executable also runs as a process of the shared service, with `tenkacloud cloud serve`. The rules, the interfaces and the data are those of the Workers. `tenkacloud cloud template` prints a template that you apply with the platform's own tool, so TenkaCloud never gets your administrator's credentials.
+`tenkacloud cloud template` prints a template that you apply with the tool of that cloud. TenkaCloud never gets your credentials for it. [All steps](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#run-it-in-another-cloud)
 
-| Where it runs | Template | Tool that applies it |
+| Where | Template | Tool |
 | --- | --- | --- |
-| AWS (ECS with Fargate) | `cloud template --for aws` | CloudFormation |
-| Google Cloud (Cloud Run) | `cloud template --for google` | Terraform |
-| Azure (Container Apps) | `cloud template --for azure` | Bicep |
-| A server of Sakura Cloud or any other | `cloud template --for machine` | systemd, and a proxy that ends TLS |
+| Google Cloud Run | `--for google` | Terraform |
+| Azure Container Apps | `--for azure` | Bicep |
+| Amazon ECS | `--for aws` | CloudFormation |
+| A Linux server | `--for machine` | systemd, and a proxy for HTTPS |
 
-The container image of the first three is built from the Dockerfile that `cloud template --for image` prints and the executable alone. `tenkacloud cloud key --name my-service` creates the service's key, whose content goes into the platform's store of secrets. The steps are in the [deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#run-it-in-another-cloud), and who may reach what is in the [access design](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/cloud-access.md) (Japanese).
+<h2 id="shared-service-practice">Let anybody practice</h2>
 
-An event has been held in a local container with a local database, and each template has passed its platform's own checker. None of them has been applied to a real cloud yet.
+```sh
+make deploy ARGS="--practice-battle crypto-battle --practice-seats 20"
+```
 
-<h3 id="shared-service-practice">Let anybody practice without an invitation</h3>
+Everybody who opens the participants' address can then play this Battle alone, without a key, for 30 minutes. Up to 20 people can play at a time. Choose a Battle that one person can play. `--practice-minutes` changes the time.
 
-With `--practice-battle crypto-battle --practice-seats 20`, `cloud deploy` lets whoever opens the participants' address play that Battle alone, without a key or an invitation. Name the ID of a Battle that a single player can play. The number is how many people can play at a time. One game lasts 30 minutes; `--practice-minutes` changes that.
+Scores are deleted 30 minutes after the end. Name the options again each time you deploy. Without them nobody gets a new seat.
 
-These seats belong to an organization of their own, `practice`, apart from those of companies and schools, and never use an AWS account. Thirty minutes after its end a seat is deleted with its score. When all seats are taken, the page says so. Name the same options in the next deployment: without them nobody gets a new seat, and only the seats that are left are cleared away.
+<h2 id="shared-service-clouds">Offer problems in Google Cloud, Azure and Sakura Cloud</h2>
 
-<h3 id="shared-service-clouds">Host problems in Google Cloud, Azure and Sakura Cloud</h3>
+Add `--other-clouds` each time you deploy. Then connect an account of each team under **Cloud connections**, and choose the connection when you create the event. No problem has been deployed to these clouds with real accounts yet.
 
-With `--other-clouds`, `cloud deploy` also offers problems whose environments run in a cloud other than AWS, or in several clouds at once. The environments are made in cloud accounts that the teams bring. Name the option again in the next deployment: one without it is refused while such environments remain.
-
-Organizers register a connection for each team on the “Cloud connections” page. When they create an event, they choose the name of the connection that each team uses.
-
-| Cloud | What is registered | What makes the environment |
+| Cloud | You register | What creates the environment |
 | --- | --- | --- |
-| Google Cloud | `wifAudience`, `serviceAccountEmail`, `projectId`, `location`, `artifactBucket`; never a key | Infrastructure Manager runs Terraform |
-| Azure | `azureTenantId`, `clientId`, `clientSecret`, `subscriptionId`, `resourceGroup` | Deployment Stacks. A problem written in Bicep is only offered if the machine that runs `cloud deploy` has the `bicep` command |
-| Sakura Cloud | `accessToken`, `accessTokenSecret` | AppRun |
+| Google Cloud | The project, a service account, and how to sign in as it. No key | Infrastructure Manager |
+| Azure | The subscription, a resource group, and an application with its secret | Deployment Stacks |
+| Sakura Cloud | An access token and its secret | AppRun |
 
-These values are stored encrypted, and neither the pages nor the API show them again. A connection cannot be deleted while its environments remain.
+The values are stored encrypted and never shown again. Problems written in Bicep also need the `bicep` command on the computer that deploys.
 
-Google Cloud also needs `--aws-account`: the operator's AWS user vouches for a separate identity per organization, and Google Cloud trusts that identity. Prepare it in this order:
+For Google Cloud, the team allows your organization to use a service account:
 
-1. Deploy the template that `tenkacloud cloud aws-operator` prints, with its parameter `GoogleCloud` set to `yes`.
-2. The organizer reads the identity of their organization in the form that registers a Google Cloud connection.
+1. On Cloudflare only: deploy the template that `tenkacloud cloud aws-operator` prints, with `GoogleCloud` set to `yes`, and deploy the service with `--aws-account`.
+2. Read the identity of your organization in the form for the connection.
 3. The team creates a Workload Identity pool that trusts AWS, and maps `google.subject` to `assertion.arn`.
-4. The team allows only the identity from step 2 as a Workload Identity User of the service account.
+4. The team makes only this identity a Workload Identity User of the service account. Any other identity that it adds could use the project as well.
 
-Nothing is deployed with a service account that trusts every identity of the operator's AWS account, because another organization of the same service could then use that project. An identity of another organization that the team names itself is not detected, so allow only the one from step 2.
-
-A deployment to the real Google Cloud, Azure or Sakura Cloud has not been confirmed yet. Rehearse one from its creation to its removal before you use it in an event.
-
-<h3 id="shared-service-backup">Back up, restore and move an organization</h3>
+<h2 id="shared-service-backup">Back up or move an organization</h2>
 
 ```sh
-tenkacloud cloud export --organization alpha --output alpha.export
-tenkacloud cloud restore --input alpha.export
+tenkacloud cloud export --to aws --name main --organization main --output main.export
 ```
 
-`export` writes everything that one organization stores into a private file while others continue. Test the way back before you rely on it: restore the file into a second, empty database that was deployed with the same service key, sign in and compare the scores. `restore` refuses a database that already has the organization.
+Here `tenkacloud` is `rust/target/local/tenkacloud` on macOS and `rust/target/release/tenkacloud` on Linux. On Cloudflare leave out `--to aws --name main`, and set the two variables of the database. The file contains everything of the organization. Only a service with the same key can use it.
 
-To move an organization to another database, exactly one side may serve it at any time:
+To restore it, set the variables to an empty database of a service with this key:
 
-1. Run `export` with `--close`. From then on nobody can use the organization there, and no schedule fires.
-2. Set the variables of the new database and run `restore`. Check the events, then hand out the new addresses.
-3. To go back before anybody used the new side, run `reopen --organization alpha` against the old database, and `delete --moved` against the new one. After somebody used it, export from the new side with `--close`, delete the old copy as in step 4 and restore the new file there, because the old rows lack what happened since.
-4. Delete the old copy with `delete --organization alpha --moved --yes` when you no longer need the way back.
+```sh
+tenkacloud cloud restore --input main.export
+```
 
-`tenkacloud cloud remove` takes the Workers out of the account, and `make destroy` the service on AWS Lambda. Both leave the database. `tenkacloud cloud history` shows which of these commands were run for which organization.
+Try this once before you rely on it. To move an organization for good, with the same way to name the database as above:
 
-<h2 id="exercise-deployment">Exercise deployment is separate</h2>
+1. Export it with `--close`. From then on nobody can use it at the old place.
+2. Restore it at the new place, check the events, and hand out the new addresses.
+3. When you no longer need the way back, delete the old copy with `tenkacloud cloud delete --organization main --moved --yes`.
 
-Local events use owned Docker Compose projects, native Battle execution and the TenkaCloud Simulator. AWS exercises on the shared service require reviewed competitor account/region/role configuration with ExternalId. Docker/Compose exercises are local-only. Native Cryptography Battle runs on both hosting options. Exercise resources can incur charges; stopping a local process does not remove resources created by an older AWS-enabled revision.
+To go back before anybody has used the new place, run `cloud reopen --organization main` against the old database and `cloud delete --organization main --moved --yes` against the new one.
 
-<h2 id="previous-aws-hosting">Remove the previous AWS hosting</h2>
+<h2 id="previous-aws-hosting">Remove hosting from before December 2026</h2>
 
-Versions before December 2026 could build a platform on AWS with Amazon Cognito, DynamoDB and Step Functions. That hosting was removed from the repository, and today's `make deploy` and `make destroy` do not know it. An existing installation keeps running. Its events, teams and scores stay there; **they are not migrated to the shared service**.
-
-1. Finish every event in the installation, and keep the results that you need.
-2. Run the Teardown of each event, and check that no exercise stack is left in the competitors' accounts.
-3. Remove the platform with `make destroy` of the version that you deployed. If you deployed from the AWS console with the CloudFormation launcher, remove the platform with its CodeBuild project, and delete the launcher stack at the end. The [deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting) has the steps for both, and says which resources stay.
+Earlier versions hosted on AWS with Cognito, DynamoDB and Step Functions. Today's `make destroy` does not remove that. Finish the events there first: nothing is moved to the new service. Then [remove it with the version that you deployed](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting).

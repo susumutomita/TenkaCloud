@@ -1,120 +1,93 @@
 ---
-title: "問題カタログの選択"
+title: "問題を選ぶ"
 ---
 
-# 問題カタログの選択 <MaturityBadge level="preview" />
+# 問題を選ぶ
 
-起動は[開催のクイックスタート](/docs/getting-started/#local-start)、作成は[問題作成マニュアル](/docs/manual/problem-author/)から始めます。このページは、この checkout の取得元設定の仕様です。ローカルパス対応は main に実装済みですが、該当 revision がリリースされるまでは開発版の機能です。公開サイトや古い checkout に同じ機能があるとは限りません。
+TenkaCloud は、`catalog-sources.json` に書かれた問題を出します。初めは、公開されている [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) の問題です。
 
-<h2 id="catalog-source-schema">カタログ取得元の正式 schema</h2>
+<h2 id="runtime-boundary">どの問題がどこで動くか</h2>
 
-機械可読な正本は [`source.rs` の `Selection` と `Source`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/source.rs)です。起動に使う checkout の定義を確認してください。[`acquire.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/acquire.rs) の取得処理で、パス・通信方式・内容も検証します。`rust/crates/catalog/src/metadata-schema.json` は**問題の metadata** の schema であり、取得元設定の schema ではありません。
+| 問題 | 自分の PC | 自分のクラウド |
+| --- | --- | --- |
+| 暗号バトルのように、ルールだけでできた Battle | 使える | 使える |
+| Docker | Docker があれば使える | 使えない |
+| AWS | 内蔵の Simulator に必要な機能があれば使える | つないだ AWS アカウントで動く |
+| Hello World Battle のように、サーバーを使う AWS の問題 | [仮想マシン](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#サーバーを使う問題)を一度準備すれば使える | つないだ AWS アカウントで動く |
+| Google Cloud、Azure、さくらのクラウド、複数のクラウド | 使えない | [`--other-clouds` を付ければ使える](/docs/operate/deploy-paths/#shared-service-clouds) |
+| [自分のアプリケーション](/docs/manual/problem-author/#own-application) | 使える | 使えない |
 
-| フィールド | 契約 |
-| --- | --- |
-| `schemaVersion` | 必須。数値の `1` |
-| `sources` | 必須。1 件以上の配列。各要素は下記どちらか一方の形 |
-| Git 取得元 | 必須の文字列 `url`、空でない文字列 `ref`、任意の文字列 `subdir` |
-| ローカル取得元 | 必須の `path`。前後の空白を除いて空でない文字列 |
-| `code` | どちらの形にも付けられる任意の真偽値。`true` なら、その取得元の問題が持つコードを動かす。省略時は `false`。[付ける前に確認すること](#review-portal-code) |
+選べない問題は、主催者の **Problems** ページに理由と一緒に出ます。
 
-設定全体と各要素は未知のフィールドを拒否します。`type`、`kind`、`branch` はありません。`path` と `url`・`ref`・`subdir` は混在できません。Git 取得は認証なしの HTTPS に限定し、URL 内の認証情報・query・fragment を拒否します。`ref` は branch・tag・`HEAD`・完全な commit を指定し、取得時に不変 commit へ解決します。`subdir` は repository 内の相対パスに限り、絶対パスや `..` は使えません。
+<h2 id="catalog-source-schema">ほかの取得元を指定する</h2>
 
-ローカルの相対パスは、シェルの作業ディレクトリではなく**設定ファイルのあるディレクトリ基準**です。絶対パスも使えます。`path` はカタログまたは Pack のルートを直接指定し、`subdir` は付けません。private repository は利用者が権限のある方法で事前に clone / checkout し、そのディレクトリを選びます。Git の直接認証取得は未対応です。GitHub Actions やカタログ更新 PR は不要です。
-
-<h2 id="mixed-sources">Git とローカルの混在例</h2>
-
-`config/my-catalogs.json` に保存します。2 つのローカルディレクトリには、公開カタログとも互いにも重複しない問題 ID を用意してください。
+`config/my-catalogs.json` のようなファイルを書きます。
 
 ```json
 {
   "schemaVersion": 1,
   "sources": [
     { "url": "https://github.com/susumutomita/TenkaCloudChallenge.git", "ref": "main", "code": true },
-    { "path": "../../private-event-problems" },
-    { "path": "../../uncommitted-workshop-problems" }
+    { "path": "../../our-problems" }
   ]
 }
 ```
 
-TenkaCloud のルートから、まず host 起動・deploy をせずに取得と生成を確認します。
+取得元は、Git リポジトリかディレクトリです。
+
+| 項目 | 意味 |
+| --- | --- |
+| `url` | 公開されている Git リポジトリ。`https://` だけ。ユーザー名やトークンは書けない |
+| `ref` | ブランチ、タグ、または省略しないコミット ID。ブランチはダウンロードのたびに最新を調べる。勝手に変わってほしくないときは、コミット ID を書く |
+| `subdir` | 任意。リポジトリの中のディレクトリ |
+| `path` | この PC のディレクトリ。このファイルからの相対パス。clone した非公開リポジトリや、作っている途中の問題に使う。コミットしていない変更も反映される |
+| `code` | 任意。`true` にすると、この取得元の問題がコードを動かせる。[先にこれを読む](#review-portal-code) |
+
+ディレクトリには、[問題パック、または `challenges/<id>/` と `battles/<id>/`](/docs/manual/problem-author/#choose-the-form) を置きます。同じ ID の問題は 2 つ置けません。2 つ目の取得元で、1 つ目の問題を置き換えることはできません。
+
+隠しファイル、`node_modules`、`dist`、`coverage`、`secret.txt` や `server.pem` のような名前のファイルはコピーされません。そのほかのファイルに秘密の値が入っていても、TenkaCloud は調べません。自分で確かめてください。
+
+<h2 id="use-the-sources">使う</h2>
+
+自分の PC と、自分のクラウドでは、それぞれ次のとおりです。
 
 ```sh
-make catalog-download CATALOG_SOURCES=./config/my-catalogs.json
-make catalog-prepare
+CATALOG_SOURCES=config/my-catalogs.json make local
 ```
-
-開催準備ができたら起動します。
 
 ```sh
-CATALOG_SOURCES=./config/my-catalogs.json make local
+CATALOG_SOURCES=config/my-catalogs.json make deploy
 ```
 
-checkout のない PC では、配られた実行ファイルに同じ設定を渡します。取得元を設定したファイルのほか、1 つのカタログのディレクトリや、既存の `catalog-store` も指定できます。ディレクトリだけを指定した場合、`code` は `false` です。指定しなければ、実行ファイルに入っている問題を使います。起動のたびに指定してください。保存済みの大会は、作成時の版を使い続けます。
+何も起動せずに取得元だけを確かめるときは、`make catalog-download CATALOG_SOURCES=config/my-catalogs.json` を実行します。
+
+[単一の実行ファイル](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#単一の実行ファイル)では、起動のたびに同じファイルか、問題のディレクトリを指定します。
 
 ```sh
-tenkacloud start --catalog ./config/my-catalogs.json
+tenkacloud start --catalog config/my-catalogs.json
 ```
 
-共有サービスでは、`tenkacloud cloud deploy` に `--catalog ./config/my-catalogs.json` を付けると、同じ設定の問題を提供します。実行前に、対象と費用を確認してください。稼働中の host は自動で切り替わりません。再起動は開催者と調整します。
+<h2 id="replace-catalog">問題を変える</h2>
 
-起動時と `make catalog-download` は取得開始を表示し、全取得元の検証と選択の保存が終わると、取得元ごとに URL または解決済みローカルパス、snapshot digest、問題数を表示します。Git は指定した `ref` と解決済み commit も表示します。URL の認証情報・query・fragment や通信エラーの生データは出しません。最後に選択中の取得元数と合計問題数を表示します。保持済みの過去版はこの合計に含めません。失敗時は明示的に停止を表示し、途中までの取得を成功として案内しません。これらは起動用カタログの取得結果であり、保存済み大会の問題が移行したことを表しません。
+取得元か問題を編集し、同じコマンドをもう一度実行します。読み込めない取得元があると、コマンドは理由を出して止まります。
 
-<h2 id="metadata-and-snapshots">metadata と不変 snapshot</h2>
+大会で使う問題は、大会を作ったときのまま変わりません。新しい問題を使うには新しい大会を作り、ほかの人より先に一度解いてください。
 
-既存の `challenges/<id>/metadata.json`、`battles/<id>/metadata.json` の配置、または `tenkacloud-pack.json` に `problemsRoot` を宣言した検証済み SDK Pack を使います。[問題 metadata](/docs/reference/problem-metadata/)と [Pack manifest](/docs/reference/pack-manifest/)の仕様に従ってください。問題リストは既存の探索処理が category/problem ディレクトリの metadata から生成します。`sources` は取得元を選ぶ設定で、問題一覧を手書きするものではありません。生成物の `problems/` に問題を作成しないでください。
+<h2 id="review-portal-code">問題のコードを動かすか決める</h2>
 
-取得時に未 commit の編集・追加問題もコピー・検証し、`.tenkacloud/catalog-store/snapshots/<digest>` に保存します。Local と Cloud は選択済みの不変 snapshot を使い、`problems/` は build 用の生成ビューです。ファイル監視や hot reload はありません。ID 重複、必須 metadata・ファイルの欠落や不正、ディレクトリ以外の指定、コピー対象の symbolic link は以前の選択を置き換える前に拒否します。取得元ルート自身の symbolic link も拒否します。
+問題には、コードの入ったファイルを 2 つ付けられます。
 
-問題専用のディレクトリを使ってください。dot file / directory、`node_modules`・`dist`・`coverage`、credential / secret 名や一般的な秘密鍵ファイルはコピーから除外します。これはファイル名フィルターであり、**内容中の秘密情報を検出する機能ではありません**。必要な hidden asset も除外されるため、名前変更や分離を行って結果を検証します。取得前に全ファイルを確認し、home directory や private repository 全体の無害化には使わないでください。
-
-`selected.json` は digest と解決済み取得元を記録します。ローカル revision の互換用 `commit` は digest の先頭 40 文字で、Git commit ではありません。取得するのは設定した取得元だけで、旧版の自動再取得や別の固定版取得コマンドはありません。既存大会の過去版表示・再開には保存済みの snapshot を使います。環境を移す場合も必要な snapshot store を保持してください。失われた旧版を自動復元する機能はありません。
-
-<h2 id="replace-catalog">問題を追加・入れ替える</h2>
-
-1. 追加なら既存と重複しない問題 ID を使い、取得元の `challenges/<id>/metadata.json` または `battles/<id>/metadata.json` と必要なファイルを用意します。入れ替えなら取得元の URL / `ref` / `path` またはその中の問題定義を変更します。別の取得元を末尾に足しても同じ ID の上書きにはならず、重複として拒否します。
-2. `CATALOG_SOURCES` で選ぶ設定を保存します。Git の版を固定するには `ref` を確認済みの完全な commit にします。ローカル編集は `path` から取得し直すまで反映されません。既存大会に必要な retained snapshot は削除しません。
-3. 別の確認用 checkout で、前述の `make catalog-download` と `make catalog-prepare` を実行します。metadata・runtime の対応範囲と取得エラーを確認してから、開催者と反映時刻を決めます。ダウンロード成功だけで新しい問題の起動・採点まで完了したとは判断しません。
-4. Local は同じ非公開データディレクトリを使って `make down` 後に、同じ `CATALOG_SOURCES` と必要な `LOCAL_ARGS` で `make local` を実行します。独自の `--data` を使う場合は、停止側にも `make down LOCAL_ARGS="--data <同じディレクトリ>"` と指定します。変更を取り込む build を省略しません。新しい大会を作り、その問題を選択して起動・解答・採点・撤収を確認します。保存済みの大会は再起動後も元の snapshot と得点を使い、新しい問題へ自動移行しません。
-
-クラウド開催では、選択後に `tenkacloud cloud deploy` をもう一度実行します。実際のサービスが変わるので、対象と費用を先に確認してください。既存大会の pin を書き換えたり、問題の入れ替えのために全データを初期化したりしません。取得と保持の根拠は [`acquire.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/acquire.rs)、旧大会と新大会の分離は [`catalogs.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/catalogs.rs)で確認できます。別端末から参加させる場合は [Tailscale の前提と接続確認](/docs/getting-started/#tailscale-first-connection)、IP が変わった場合は [待受と URL の更新](/docs/getting-started/#changed-host-ip)も確認します。その Tailscale の節では、クライアントと手元の `tailscaled` を 1.104.4 以降にし、開催端末の SSH 転送を無効にします。
-
-<h2 id="review-portal-code">問題のコードを動かしてよいか決める</h2>
-
-問題は、完成したコードを 2 つまで持てます。TenkaCloud はこれを書き換えずに読み込みます。ビルドはしません。
-
-| ファイル | 動く場所 | できること |
+| ファイル | 動く場所 | 触れられるもの |
 | --- | --- | --- |
-| `coordination/plugin.js` | ホスト | 対戦のルールと得点の計算。使える部品は `node:crypto` だけ。どこまで隔離されるかは、開催方法で違う(下の説明) |
-| `portal/panels.js` | 参加者のブラウザー | 参加者画面の一部の表示。**参加者画面と同じ origin で、sandbox なしで動く** |
+| `coordination/plugin.js`。対戦のルール | TenkaCloud の中 | 自分の PC、AWS、`cloud serve` では、専用の実行エンジンの外には何も届かない。**Cloudflare Workers では、サービスとの間に仕切りがない**。鍵と、すべての組織のデータに届くおそれがある |
+| `portal/panels.js`。参加者のページの一部 | 参加者のブラウザー | ページ全体と、参加者のセッション |
 
-1 つ目のコードは、ローカル開催と `tenkacloud cloud serve` では、隔離した JavaScript 実行環境で動きます。ネットワーク、ファイル、環境変数には触れません。**Cloudflare Workers に配置した共有サービスでは、サービス本体と同じ場所で動きます。** 隔離はされず、サービスの鍵やすべての組織のデータに触れることもできます。そこで動かすのは、TenkaCloud 本体と同じように信頼できるルールだけにしてください。
+動くのは、取得元に `"code": true` と書いたときだけです。書かないと、ルールのコードが要る Battle は選べず、ほかの問題は専用のページ部品なしで動きます。
 
-2 つ目のコードは、参加者のセッショントークンの読み取り、そのチームとしての参加者 API の呼び出し、画面の書き換えができます。ポータルが保存するのはチームのログインキーではなく期限付きのセッショントークンなので被害は限られますが、防げるわけではありません。カタログの取得と Pack の検証は、コードの動作を確認しません。
+自分のものではない取得元に `"code": true` と書く前に、次のことをします。
 
-どちらのコードも、取得元に `"code": true` と書くまで動きません。書かない場合、専用の画面は表示されず、ルールが必要な Battle は理由を付けて一覧から外れます。それ以外の問題はそのまま使えます。読み込めないルールを持つ Battle も、理由を付けて一覧から外れます。
+1. `ref` に、省略しないコミット ID を書く。
+2. `find <ディレクトリ> -path '*/portal/panels.js' -o -path '*/coordination/plugin.js'` でファイルを探して読む。外部への通信、`localStorage` と `sessionStorage` の利用、実行中に組み立てるコードや HTML がないかを見る。
+3. コミットを変えたら、もう一度確かめる。
 
-大会は、作ったときのルールと画面の版を使い続けます。後から `code` を消しても、始まっている大会では動きます。止めるには、その大会を終わらせてください。
-
-`"code": true` を書く前に、次の順で確認してください。
-
-1. Git の取得元は、確認する commit に `ref` を固定する。または、自分で管理するローカルディレクトリを指定する。
-2. `find <catalog> -path '*/portal/panels.js' -o -path '*/coordination/plugin.js'` でファイルを一覧にして読む。通信先、`localStorage` と `sessionStorage` の読み取り、動的に読み込むコード、HTML の埋め込みを確認する。元のソースがある場合は、そこから作り直して同じ内容になることも確かめる。
-3. 誰がどの commit を承認したかを記録する。commit やローカルの内容が変わったら、もう一度確認する。
-4. 確認できる人がいなければ、`code` を付けない。
-
-<h2 id="runtime-boundary">実行制限と Pack の検証</h2>
-
-カタログとして受理されても、すべての runtime を実行できるわけではありません。ルールだけの Battle には、取得元の `"code": true` が必要です。リモート Docker 問題には対応 Linux の隔離機構が必要です。CloudFormation 問題は、ローカルでは TenkaCloud Simulator、共有サービスでは実際の AWS アカウントに配置します。Simulator が作れないリソースを使う問題は、ローカルの一覧に出ません。Cloud は Docker / Compose を除外します。使えない問題とその理由は、主催者画面の「Problems」に表示します。開催前に対応する問題の解答・採点・撤収を確認してください。metadata の発見だけでは、これらの実行結果を証明しません。
-
-SDK Pack は `tenkacloud pack validate ./my-pack` で検証し、その元ディレクトリを `sources` で指定します。[最初の Pack チュートリアル](/docs/tutorials/first-pack/)も参照してください。
-
-<h2 id="verify-contract">仕様の検証コマンド</h2>
-
-repository の指定ツールと依存関係を用意して実行します。
-
-```sh
-cargo test --manifest-path rust/Cargo.toml -p tenkacloud-catalog --test acquire
-```
-
-取得テストは Git / local の混在、設定ファイル基準のパス、metadata 探索、不変 revision の保持、不正入力時の選択保持を検証します。AWS deploy や全チームでの大会完遂を実証するものではありません。
+コードを確かめられる人がいなければ、`code` を書かないでください。始まった大会のコードは変わりません。止めるには、大会を終わらせます。

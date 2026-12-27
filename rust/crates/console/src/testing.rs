@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 use serde_json::{Value, json};
-use tenkacloud_ui::i18n::T;
+use tenkacloud_ui::i18n::{Locale, T};
 use tenkacloud_ui::router::Router;
 
 use crate::app::TEXTS;
@@ -29,6 +29,7 @@ pub fn screen_of(change: impl FnOnce(&mut Config), test: impl FnOnce(Screen)) {
     change(&mut config);
     Owner::new().with(|| {
         let t = T::provide(&TEXTS);
+        t.speak(Locale::Ja);
         Router::at("/events");
         let console = Console::provide(config);
         console.ready.set(true);

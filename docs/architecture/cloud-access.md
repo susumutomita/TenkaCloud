@@ -1,232 +1,180 @@
-# クラウドごとの配備とアクセス設計
+# Cloud access design
 
-共有サービスをどのクラウドで動かすか、誰が何にアクセスできるかをまとめます。
-手順は[配置ガイド](../../DEPLOYMENT_GUIDE.md#cloud-hosting)にあります。
+Who deploys the shared service in each cloud, as whom it runs, and who can reach what. The steps are
+in the [deployment guide](../../DEPLOYMENT_GUIDE.md#cloud-hosting). What was tried with real accounts
+is [at the end](#what-has-been-tested).
 
-**どの設計も、実際のクラウドではまだ試していません。** 確認した範囲は[最後の節](#確認した範囲)に書きます。
+Two kinds of cloud accounts take part, and each can be a different cloud:
 
-## 2 つの場所を分けて考える
+- **The operator's cloud** runs the organizers' and the participants' applications. Its data is in one
+  libSQL database, such as Turso.
+- **The competitors' clouds** hold the environments of the problems.
 
-クラウドは、次の 2 つの役割で登場します。アカウントは必ず分けます。
+Keep them in separate accounts for every event with other people.
 
-| 役割 | 持ち主 | 動くもの |
-| --- | --- | --- |
-| 運用者のクラウド | TenkaCloud を運用する人 | 主催者用と参加者用の画面と API |
-| 競技者のクラウド | 参加する会社やチーム | 問題の環境 |
+## The operator's cloud
 
-運用者のクラウドは 1 つ選びます。競技者のクラウドは、運用者のクラウドとは関係なく選べます。
-例えば、Cloudflare で動かして、AWS と Azure の問題を同時に開催できます。
-データは、どこで動かしても Turso などの libSQL データベース 1 つに置きます。
-
-## 運用者のクラウド
-
-| 動かす場所 | 配備の方法 | サービスが AWS へ入る身分 | 秘密の置き場所 |
+| Where it runs | Deployed with | How it enters AWS | Where its secrets are |
 | --- | --- | --- | --- |
-| Cloudflare Workers | `tenkacloud cloud deploy` | IAM ユーザーのアクセスキー | Workers の secret |
-| AWS(Lambda) | `make deploy`(`cloud deploy --to aws`) | 関数のロール。鍵はない | Parameter Store の SecureString |
-| AWS(ECS Fargate) | `cloud template --for aws`(CloudFormation) | タスクロール。鍵はない | Secrets Manager |
-| Google Cloud(Cloud Run) | `cloud template --for google`(Terraform) | サービスアカウントから AWS のロールになる。鍵はない | Secret Manager |
-| Azure(Container Apps) | `cloud template --for azure`(Bicep) | IAM ユーザーのアクセスキー | Key Vault |
-| さくらのクラウドなどのサーバー | `cloud template --for machine`(systemd) | IAM ユーザーのアクセスキー | root だけが読めるファイル |
-| さくらの AppRun 共用型 | コントロールパネルでコンテナを登録する | IAM ユーザーのアクセスキー | シークレットの環境変数 |
+| Cloudflare Workers | `make deploy TO=cloudflare` | Access key of an IAM user | Secrets of Workers |
+| AWS Lambda | `make deploy` | Role of the function, no key | Parameter Store, `SecureString` |
+| AWS (ECS Fargate) | `cloud template --for aws`, CloudFormation | Task role, no key | Secrets Manager |
+| Google Cloud (Cloud Run) | `cloud template --for google`, Terraform | Service account that becomes an AWS role, no key | Secret Manager |
+| Azure (Container Apps) | `cloud template --for azure`, Bicep | Access key of an IAM user | Key Vault |
+| A server, for example of Sakura Cloud | `cloud template --for machine`, systemd | Access key of an IAM user | A file that only root can read |
+| Sakura Cloud AppRun | A container that you register in its control panel | Access key of an IAM user | Secret environment variables |
 
-Workers 以外は、同じ実行ファイルが動きます。Lambda では関数として、それ以外では `tenkacloud cloud serve` として起動します。
-規則、画面、API、データは Workers と同じです。状態を端末に残さないので、同じデータベースに対して何台でも動かせます。
+The developers of TenkaCloud get no access to any of these accounts. To AWS Lambda and Cloudflare the
+executable deploys from the operator's own machine. For the others it only prints a template, which the
+operator reads and applies with their own rights.
 
-### 誰が配備するか
+- **AWS Lambda** uses the sign-in of the AWS CLI. It needs CloudFormation, S3, Lambda, API Gateway, IAM
+  roles, EventBridge Scheduler, CloudWatch, SNS and Parameter Store. It creates one stack and two
+  secrets. The database is created with the operator's Turso command. TenkaCloud reads no Turso sign-in
+  and keeps only the token of that one database.
+- **Cloudflare** needs an API token that may only
+  [edit Workers Scripts](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) of
+  that account. Give it an expiry date. The service never gets it.
 
-TenkaCloud の開発元は、クラウドの権限を受け取りません。AWS Lambda と Cloudflare には、運用者の端末で動く実行ファイルが配備します。それ以外では、テンプレートを出力するだけです。
-運用者が内容を読み、そのクラウドの道具(CloudFormation、Terraform、`az`)と自分の権限で適用します。
+### What the running service may do
 
-AWS Lambda への配備は、運用者の端末の AWS CLI のサインインを使います。アカウント番号と作るものを表示し、確認してから進みます。
-作るのは CloudFormation のスタック 1 つと、Parameter Store の秘密 2 つです。別の持ち主のスタックは変えません。
-データベースは、運用者の端末にある Turso のコマンドで、運用者の Turso のアカウントに作ります。TenkaCloud は Turso のサインインの情報を読まず、作ったデータベース 1 つのトークンだけを受け取って Parameter Store に入れます。
-2 回目からは、スタックのパラメーターにあるデータベースの場所と、Parameter Store のトークンを使います。端末には、サービスの鍵のファイルのほかに設定を残しません。
-配備する人に必要な権限は、CloudFormation、S3、Lambda、API Gateway、IAM のロール、EventBridge Scheduler、CloudWatch、SNS、Parameter Store です。
-
-Cloudflare にも `cloud deploy` が直接配備します。渡すトークンは次のように絞ります。
-
-- 権限は、対象のアカウントの [Workers Scripts の編集](https://developers.cloudflare.com/fundamentals/api/reference/permissions/)だけにする。独自ドメインの割り当ても[この権限でできる](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/update/)。
-- 期限を付ける。配備するときだけ使い、サービスには渡さない。
-
-### 動いているサービスの権限
-
-サービスの身分には、環境を作る権限も、運用者のアカウントを変える権限も付けません。
-運用者が自分のアカウントに競技者用のロールを作ったときだけは、サービスもそのロールを通して、アカウントを変えられます。
-
-| 場所 | 許すこと | 許さないこと |
+| Where | It may | It may not, for example |
 | --- | --- | --- |
-| AWS(Lambda) | `sts:AssumeRole` を、`TenkaCloud-*` と `tc-*` のロールに、ExternalId 付きで呼ぶ。自分の秘密 2 つを読む。自分の 2 つの入口を閉じる。自分のログを書く | それ以外のすべて |
-| AWS(ECS) | `sts:AssumeRole` を、`TenkaCloud-*` と `tc-*` のロールに、ExternalId 付きで呼ぶ | それ以外のすべて。秘密を読むのは起動用の別のロールで、動き始めたサービスには渡らない |
-| Google Cloud | 自分の 2 つの秘密を読む | プロジェクトのそれ以外のリソース。サービスアカウントの鍵は作らない |
-| Azure | 自分の Key Vault の秘密を読む。自分のレジストリからイメージを取る | サブスクリプションのそれ以外のリソース |
-| サーバー | 専用の利用者で動き、自分のディレクトリだけに書く | 他の利用者のファイル、機器、カーネルの設定 |
+| AWS Lambda | Assume roles named `TenkaCloud-*` and `tc-*` with an ExternalId, read its own secrets, close its own two addresses, write its log | Create or change resources of the account |
+| AWS (ECS) | Assume the same roles in the same way | Read secrets. Another role does that when the task starts |
+| Google Cloud | Read its two secrets | Other resources of the project. No key of the service account exists |
+| Azure | Read the secrets of its Key Vault, pull its image | Other resources of the subscription |
+| A server | Write into its own directory, as a user of its own | Files of other users, devices, kernel settings |
 
-AWS へ入る身分の名前は `TenkaCloud-Operator` で始まります。
-サービスは起動するときに自分の身分を確かめ、別の名前(管理者など)なら起動しません。
+- Its AWS identity has a name that begins with `TenkaCloud-Operator`. With any other identity, such as
+  an administrator, the service refuses to start.
+- The container image runs without root and holds no secret and no shell.
+- If the operator's own account is also a competitor account, the service can change that account
+  through the competitor's role. See [the risks](../../infrastructure/templates/README.md#try-it-in-the-account-that-runs-tenkacloud).
 
-コンテナは、root ではない利用者、読み取り専用のファイルシステム(AWS のテンプレート)、権限なしで動きます。
-イメージに秘密は入れません。shell もありません。
+### Who reaches the organizer console
 
-### 画面への入口
+A load balancer or proxy in front ends TLS. Never open the ports of the service to the internet:
+`X-Forwarded-For` could then be forged, and the limit on wrong attempts would mean nothing.
 
-どの場所でも、TLS は手前のロードバランサーかプロキシが終わらせます。サービスのポートをインターネットへ直接開かないでください。
-
-| 場所 | 主催者の入口を絞る方法 |
+| Where | How to limit the organizers' address |
 | --- | --- |
-| Cloudflare | Cloudflare Access。`--access-team`、`--access-admin`、`--access-participant` を付けると、Access を通らない要求をサービス自身も拒否する |
-| AWS(Lambda) | IP アドレスで絞る方法はない。`--require-identity` を使う |
-| AWS(ECS) | テンプレートの `OrganizersFrom` に会社の IP アドレスを書く。それ以外のアドレスには 404 を返す |
-| Azure | テンプレートの `organizersFrom` に会社の IP アドレスを書く |
-| Google Cloud | Cloud Run だけでは、IP アドレスで絞る方法を[文書](https://docs.cloud.google.com/run/docs/securing/ingress)で確認できなかった。`--require-identity` を使うか、手前にロードバランサーと Cloud Armor を置く |
-| サーバー | プロキシの設定。テンプレートに Caddy の例がある |
-| さくらの AppRun 共用型 | [パケットフィルター](https://manual.sakura.ad.jp/cloud/apprun/about.html) |
+| Cloudflare | Cloudflare Access with `--access-team`, `--access-admin` and `--access-participant`. The service itself also refuses what did not come through Access |
+| AWS Lambda | Not by IP address. Use `--require-identity` |
+| AWS (ECS) | `OrganizersFrom` in the template. Other addresses get 404 |
+| Azure | `organizersFrom` in the template |
+| Google Cloud | Use `--require-identity`, or put a load balancer with Cloud Armor in front |
+| A server | The proxy. The template has an example for Caddy |
+| Sakura Cloud AppRun | Its [packet filter](https://manual.sakura.ad.jp/cloud/apprun/about.html) |
 
-企業で使うときは、`--require-identity` を付けてください。鍵では誰も入れなくなり、組織ごとの IdP(OIDC)だけで入ります。
+For a company, use `--require-identity`: keys let nobody in, and each organization signs in with its own
+OpenID Connect provider.
 
-### 費用の上限(AWS Lambda)
+### Database token and service key
 
-Lambda と API Gateway は、使った分だけ課金されます。誰かが大量の要求を送り続けると、費用も増えます。
-そこで、直近 12 時間の費用の見積りを、CloudWatch のアラームが毎分見張ります。要求の数、データの量、関数の実行時間に定価を掛けた金額で、無料枠は引きません。
-見積りが `--dollars` の金額(初めは 5 ドル。`--people` を指定すると人数の 20 分の 1)を超えると、関数が自分の 2 つの入口を閉じます。もう一度 `make deploy` を実行するまで開きません。
+- **The database token** can read and write the rows of all organizations. The service separates them by
+  organization ID, the database does not. The token that `make deploy` creates has no end date, because
+  an event would stop when it ends. To replace it, run `make deploy` with the new one in
+  `TURSO_AUTH_TOKEN`, then
+  [invalidate the old one](https://docs.turso.tech/cli/db/tokens/invalidate).
+- **The service key** seals the teams' keys and cloud connections in the database, signs sessions, and
+  decides the ExternalId of each organization. A leaked database does not reveal the sealed values.
+  - Back it up outside the cloud. Nothing can replace it.
+  - Only the service and those who deploy it may read it.
+  - No command changes it. If it leaks, start again with a new key and a new database, and have the
+    competitors set their new ExternalId.
 
-決まった金額ちょうどで止めるものではありません。AWS の集計は数分遅れるので、大きな攻撃では、止まるまでにさらに 20 ドルほどかかることがあります。
-閉じた後に断った要求が課金されるかは、AWS の文書で確認できませんでした。AWS Budgets の通知も設定してください。
-CloudFront は置きません。要求の数を止める手段がなく、API Gateway のアドレスにも直接届くためです。
+## The competitors' clouds
 
-### データベース
-
-- トークンは、対象のデータベース 1 つだけに使えるものを作り、[期限を付ける](https://docs.turso.tech/cli/db/tokens/create)。読み書きの両方が要る。何も指定しないと、期限のないトークンになる。`make deploy` が作るトークンにも期限がない。大会の途中で切れると、競技が止まるためである。交換するときは、新しいトークンを `TURSO_AUTH_TOKEN` に設定して `make deploy` を実行し、その後で古いものを無効にする。
-- サービスのコードは、すべての行を組織 ID で分けて読み書きする。データベース自体は組織を区別しないので、トークンを持つ人はすべての行を読める。
-- チームのキー、エージェントの鍵、クラウドの接続は、サービスの鍵で暗号化して保存する。データベースが漏れても、これらの値はサービスの鍵がないと読めない。
-
-### サービスの鍵
-
-サービスの鍵は、`tenkacloud cloud key --name <サービス>` か最初の `cloud deploy` が作ります。
-チームのキーと接続の暗号化、組織ごとの ExternalId、セッションの署名が、すべてこの鍵から決まります。
-
-- クラウドの秘密の保管場所に入れ、別の場所にもバックアップする。失うと作り直せない。
-- 読めるのはサービスと、配備する人だけにする。
-- 交換するコマンドはない。漏れたときは、新しい鍵で別のデータベースに作り直し、競技者に ExternalId を設定し直してもらう。
-
-## 競技者のクラウド
-
-| クラウド | 競技者が用意するもの | 運用者が持つもの | 強さと弱さ |
-| --- | --- | --- | --- |
-| AWS | 運用者のアカウントと ExternalId だけを信頼するロール | なし。ロールになって 15 分の認証情報を得る | 鍵を渡さない。ロールを消せばすぐに取り消せる |
-| Google Cloud | 組織の identity 1 つだけを信頼する Workload Identity 連携とサービスアカウント | なし。1 時間のトークンを得る | 鍵を渡さない。連携を消せば取り消せる |
-| Azure | リソースグループ 1 つに限ったサービスプリンシパル | クライアントシークレット | 長く使える秘密を預かる。期限を大会の終わりに合わせる |
-| さくらのクラウド | AppRun だけに使える API キー | API キー | 長く使える秘密を預かる。作った環境に持ち主の印を付けられない |
-
-Azure とさくらのクラウドの秘密は、暗号化して保存します。登録した後は、画面にも API にも表示しません。
-鍵を預からない AWS か Google Cloud を、できるだけ選んでください。
-
-### AWS
-
-[競技者アカウントのテンプレート](../../infrastructure/templates/README.md)が、配置用のロールを作ります。
-
-- ロールの権限は `AdministratorAccess`。問題によって作る資源が違うためで、競技専用のアカウントを使うことが前提。会社の本番や検証のアカウントには作らない。
-- 信頼するのは、運用者のアカウントと、組織ごとの ExternalId の両方がそろったときだけ。ほかの組織の主催者は、アカウント ID を知っていても入れない。
-- 大会が終わったら、スタックを削除してロールを消す。
-
-参加者には、自分のスタックの閲覧用ロールだけを渡します。セッションポリシーでさらに絞り、期限は大会の終わりまでです。
-配置用のロールの認証情報は、参加者にも主催者にも見せません。
-
-### Google Cloud
-
-サービスは、組織ごとに別の AWS の identity を名乗ります。チームのサービスアカウントは、主催者の画面に表示された identity 1 つだけを信頼します。
-運用者のどの identity も信頼しているサービスアカウントには、配置しません。
-
-identity の名前は、サービスが AWS へ入る方法で変わります。
-
-| 入る方法 | identity |
-| --- | --- |
-| IAM ユーザーのアクセスキー | `arn:aws:sts::<運用者>:federated-user/<組織の名前>` |
-| ロール(AWS と Google Cloud で動かすとき) | `arn:aws:sts::<運用者>:assumed-role/TenkaCloud-Identity/<組織の名前>` |
-
-`TenkaCloud-Identity` は、何の権限も持たないロールです。
-動かす場所を変えて入る方法が変わったら、チームに信頼の設定を直してもらってください。
-
-### Azure とさくらのクラウド
-
-- Azure のサービスプリンシパルには、競技専用のリソースグループの共同作成者だけを割り当てる。サブスクリプション全体には割り当てない。
-- さくらのクラウドの API キーは、競技専用のアカウントで作る。
-- どちらも、大会が終わったら競技者の側でキーを無効にする。TenkaCloud から接続を削除しても、キー自体は残る。
-
-## 参加者と主催者のサインイン
-
-| 組織の種類 | 主催者 | 参加者 |
+| Cloud | What the competitor creates | What the operator holds |
 | --- | --- | --- |
-| 鍵の組織 | 組織の開催者キー | チームのログインキー |
-| IdP の組織 | 招待された人だけが、IdP でサインインする | 同じ。`--participants-with-keys` を付けたときだけ、チームのキーも使える |
+| AWS | A role that trusts only the operator's account together with the ExternalId | Nothing. The service gets credentials for 15 minutes |
+| Google Cloud | A Workload Identity pool and a service account that trust one identity | Nothing. The service gets a token for 1 hour |
+| Azure | A service principal for one resource group | Its client secret |
+| Sakura Cloud | An API key for AppRun only | The API key |
 
-ログインキーは 32 バイトの乱数です。総当たりでは当たりません。
-同じアドレスからの間違った試行は、1 分に 10 回までです。
+Prefer AWS or Google Cloud: no key is handed over, and the competitor ends the access by deleting the
+role or the pool. Secrets of Azure and Sakura Cloud are stored encrypted and never shown again.
 
-**残る危険は、キーが漏れることです。** キーを持つ人は、誰でもそのチームの参加者になれます。
-AI のツールにキーを貼り付けた場合や、画面を共有した場合が当てはまります。今できる対策は次のとおりです。
+- **AWS.** The [competitor template](../../infrastructure/templates/README.md) creates the role with
+  `AdministratorAccess`, because each problem needs other resources. So use an account that is only for
+  the competition. An organizer of another organization cannot use the role, because their ExternalId
+  differs. Participants get only the viewer role of their own stack, narrowed by a session policy, until
+  the event ends. Nobody is shown credentials of the deployment role.
+- **Google Cloud.** The service presents another AWS identity for each organization. The team's service
+  account trusts exactly the identity that the console shows. If it also trusts others, nothing is
+  deployed. With an access key the identity is
+  `arn:aws:sts::<operator>:federated-user/<organization>`. With a role it is
+  `arn:aws:sts::<operator>:assumed-role/TenkaCloud-Identity/<organization>`, and that role has no
+  permission. If you move the service and this changes, the teams have to change what they trust.
+- **Azure.** Make the service principal a contributor of one resource group that is only for the
+  competition, never of the subscription. Let the secret expire when the event ends.
+- **Sakura Cloud.** Create the key in an account that is only for the competition. Resources there
+  cannot be marked with their owner.
 
-- 漏れたら、主催者がチームのキーを再発行する。それまでのセッションも同時に終わる。
-- AI と組む部門の大会では、AI エージェントに、チームのキーではなく専用の鍵を渡す。この鍵では、人としてサインインできない。キーを再発行すると、専用の鍵も変わる。
-- 企業の大会では、IdP の組織を使う。1 人ずつ招待でき、1 人だけを退出させられる。
+Deleting a connection in TenkaCloud does not end a key of Azure or Sakura Cloud. The competitor has to.
 
-### 鍵の組織で足りないもの
+## Sign-in
 
-次の対策は**まだありません**。上にあるものほど、先に作る価値があります。
-
-1. サインインしている人の一覧と、1 人ずつの退出。今は、キーを再発行してチーム全員を退出させるしかない。
-2. チームの人数の上限。上限を超えたサインインは、主催者が許可するまで待たせる。漏れたキーを使った人が、主催者の画面に現れる。
-3. 1 人に 1 つ、1 回だけ使える招待のリンク。チームで 1 つのキーを共有しなくて済む。
-4. キーをコピーするときに、AI のツールには専用の鍵を渡すように案内する。
-
-1 はセッションの表を新しく持つことになります。今のセッションは封をしたキーそのもので、表がありません。
-
-## 取り消しと記録
-
-| 起きたこと | 行うこと | すぐには止まらないもの |
+| Organization | Organizers | Participants |
 | --- | --- | --- |
-| チームのキーが漏れた | 主催者がキーを再発行する | 発行済みの AWS の認証情報(期限まで) |
-| 開催者キーが漏れた | `cloud reset --organization <名前>` | なし |
-| AWS のアクセスキーが漏れた | IAM で無効にし、新しいキーで配備し直す | 発行済みの 15 分のセッション |
-| データベースのトークンが漏れた | [すべてのトークンを無効にする](https://docs.turso.tech/cli/db/tokens/invalidate)。新しいトークンで配備し直す | グループのトークンは別に無効にする |
-| 競技者が参加をやめる | 大会を撤収してから、スタックや連携を消してもらう | 撤収しないまま消すと、問題の環境が残る |
+| With keys | Organizer key | Login key of the team |
+| With an identity provider | Only invited people | Only invited people. With `--participants-with-keys`, the team's key instead |
 
-記録は次の場所に残ります。
+A key holds 32 random bytes, and each address may try 10 wrong ones per minute. **The remaining risk is a
+leaked key**, for example one that was pasted into an AI tool: whoever has it is a member of the team.
 
-- 主催者の操作は、組織の履歴に残る。最新の 10,000 件で、秘密と個人の情報は含まない。
-- 運用者のコマンドは、`tenkacloud cloud history` に残る。
-- AWS での操作は、競技者のアカウントの CloudTrail に残る。セッションの名前は `tc-` で始まる。
-- サービスのログは、動かしている場所のログに出る。テンプレートは 90 日残す(AWS と Azure)。
+- Regenerate the team's key. All its sessions end at once.
+- Give AI agents the team's agent key where the event has divisions. Nobody signs in as a person with it.
+- Use an identity provider for companies. Then one person can be removed alone.
 
-## してはいけないこと
+With keys, organizers cannot see who is signed in, remove one person or limit how many people use a key.
 
-- ほかの人が参加する大会で、運用者のアカウントを競技者のアカウントとして使う。自分で試すときだけは、登録画面で危険を確かめてから使える。[理由と手順](../../infrastructure/templates/README.md#tenkacloud-と同じアカウントで試す場合)。
-- サービスの身分に、テンプレートにない権限を足す。
-- 本番のアカウントを、競技者のアカウントとして登録する。
-- 鍵やトークンを、コマンドの引数、リポジトリ、チャットに書く。
-- サービスのポートを、ロードバランサーを通さずにインターネットへ開く。`X-Forwarded-For` を偽れるので、試行回数の制限が効かなくなる。
+## When something leaks or ends
 
-## 知っておく制限
-
-1. 間違った試行の回数は、Workers では Cloudflare の仕組みが数える。それ以外ではプロセスごとに数えるので、3 台で動かすと最大で 3 倍まで試せる。
-2. `cloud serve` は、前の設定を覚えていない。`--require-identity` を外して起動しても、`cloud deploy` のようには拒否しない。
-3. AWS の環境が残ったまま `--aws-account` を別のアカウントに変えても、`cloud serve` は気付かない。撤収してから変える。
-4. クライアントのアドレスは、`X-Forwarded-For` の最後のものを使う。ロードバランサーの前に別の CDN を置くと、全員が CDN のアドレスに見える。
-5. Azure の Bicep で書いた問題は、`bicep` コマンドがある場所でだけ選べる。コンテナのイメージには入っていない。
-6. Docker の問題は、どのクラウドでも開催できない。ローカルのホストを使う。
-7. Cloud Run は、[`z` で終わる一部のパスを予約している](https://docs.cloud.google.com/run/docs/known-issues)。外からの死活監視に `/healthz` を使えない可能性がある。起動の確認には影響しない。
-
-## 確認した範囲
-
-| 対象 | 確認したこと | 確認していないこと |
+| What happened | What to do | What goes on for a while |
 | --- | --- | --- |
-| Workers | Cloudflare の実行環境 `workerd` を手元で動かし、大会を作成から撤収まで進めた | 実際の Cloudflare と Turso |
-| `cloud serve` | 同じ大会と、100 人の同時利用。コンテナでの起動、応答、停止 | 実際のロードバランサーの後ろでの動作 |
-| AWS Lambda | 実行ファイルが AWS の代わりの試験用サーバーへ自分を配備し、大会を作成から撤収まで進め、入口を閉じ、開き、削除した。テンプレートは `cfn-lint` で検査した | 実際の AWS での配備、料金、アラームの遅れ |
-| AWS(ECS)のテンプレート | `cfn-lint` | 作成と削除、タスクロールでの AWS の問題 |
-| Google Cloud のテンプレート | `terraform validate` | 適用、サービスアカウントから AWS のロールになること |
-| Azure のテンプレート | `bicep build` | 適用 |
-| サーバーの設定 | `systemd-analyze verify` | 実際のサーバーでの起動 |
-| さくらの AppRun | 公式の文書だけ | 登録と起動 |
+| A team's key leaked | Regenerate it in the event | AWS credentials that were already issued, until they end |
+| The organizer key leaked | `cloud reset --organization <name>` | Nothing |
+| The AWS access key leaked | Disable it in IAM, deploy with a new one | Sessions of 15 minutes that were already issued |
+| The database token leaked | Invalidate all tokens, deploy with a new one | Tokens of a Turso group, which are invalidated separately |
+| A competitor leaves | Tear the event down first, then delete the role or the pool | Without the teardown the environments stay |
 
-大会で使う前に、作成から撤収までのリハーサルを必ず行ってください。
+Records:
+
+- What organizers did: the history of the organization, its latest 10,000 entries. A person
+  is named by an ID there.
+- What the operator did: `tenkacloud cloud history`.
+- What happened in AWS: CloudTrail of the competitor's account. Session names begin with
+  `tenkacloud-host-` for deployments, and with `tc-` for participants and disruptions.
+- The log of the service: 30 days on AWS Lambda, 90 days with the templates for ECS and Azure.
+
+## Never
+
+- Use the operator's account as a competitor account in an event with other people.
+- Register an account with production or company data as a competitor account.
+- Give the service's identity a permission that its template does not have.
+- Put a key or token into command arguments, a repository or a chat.
+
+## Known limits
+
+1. Except on Workers, each process counts wrong attempts by itself. Three of them allow three times as many.
+2. `cloud serve` does not know how it was started before. It does not notice that `--require-identity`
+   is missing now, or that `--aws-account` changed while environments still exist. Tear them down first.
+3. The client's address is the last entry of `X-Forwarded-For`. Behind a second proxy or CDN everybody
+   has the address of that one.
+4. Problems written in Bicep need the `bicep` command where the service runs or is deployed from. The
+   container image does not have it.
+5. Problems that use Docker cannot be played on any shared service. Use a local host.
+
+## What has been tested
+
+| Where | Tested | Not tested |
+| --- | --- | --- |
+| AWS Lambda | `make deploy`, sign-in as an organizer and `make destroy` in a real account with Turso. A whole event against an imitation of AWS | An event, the bill and the delay of the alarm in a real account |
+| Workers | A whole event in Cloudflare's local runtime | Real Cloudflare |
+| `cloud serve` | A whole event, 100 people at once, start and stop in a container | Behind a real load balancer |
+| Templates for ECS, Google Cloud, Azure and a server | Their syntax: `cfn-lint`, `terraform validate`, `bicep build`, `systemd-analyze verify` | Applying them |
+| Sakura Cloud AppRun | Nothing. Only its documentation was read | Everything |
+
+Rehearse one event from its creation to its teardown before you invite participants.

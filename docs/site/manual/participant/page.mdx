@@ -1,37 +1,44 @@
 ---
-title: "Competition participant manual"
+title: "Take part in an event"
 ---
 
-# Competition participant manual <MaturityBadge level="preview" />
+# Take part in an event
 
-<h2 id="your-goal">Your goal</h2>
+<h2 id="your-goal">What you need</h2>
 
-Use the participant URL and team key supplied by the organizer. Keep the key private. You do not create a cloud platform or sign in as an organizer to join a prepared event.
+You need the address and the team key from your organizer, and a browser. You need no cloud account. Keep the key within your team.
 
-<h2 id="solve-a-problem-in-five-steps">Solve a problem in five steps</h2>
+<h2 id="solve-a-problem-in-five-steps">Solve a problem</h2>
 
-1. Sign in with your team's key. A sign-in lasts up to twelve hours. If the portal asks you to sign in again, enter your key again, or ask the organizer if it no longer works.
-2. Wait for the organizer to prepare the jobs and start the event.
-3. Open an assigned problem and read its situation, first action and goal. For a new Docker event, choose **Start / resume** and wait until it is running.
-4. Use its exercise URL, workbench, answer fields or AWS access as directed. Submit the complete flag or answer to the indicated checkpoint.
-5. Read the verdict and score. Hints and wrong answers may change the score. Ask the organizer about an unavailable environment rather than repeatedly starting it.
+1. Open the address and sign in with your team's key. After twelve hours you may have to enter it again.
+2. Wait until the organizer starts the event. Until then the problems are locked.
+3. Open a problem. Read what happened, what to achieve and where to begin.
+4. Work where the problem tells you to: on a page, in a terminal, in the editor or in AWS. If it has a **Start / resume** button, press it first and wait until it says **Running**.
+5. Enter your answer. You see at once whether it is right, and your score.
 
-Use **Stop (keep data)** to free active capacity. Resuming the same environment retains its writable layer and volumes, but not RAM. The host does not automatically evict or reset it. Defaults allow 3 active environments per team and 12 across the host, subject to the configured memory-cap budget. If a limit is reached, stop an environment you no longer need or contact the organizer. After `make down` / `make local`, new Docker jobs remain stopped until you resume them. Existing events keep their legacy lifecycle.
+Hints and wrong answers can cost points. The page shows what a hint costs before you open it.
 
-A real Docker/browser rehearsal on an earlier snapshot verified PostgreSQL terminal access, three scored checkpoints, team isolation, and seven saved rows after stop/resume. This does not verify the current declared terminal or every current problem. A listed problem does not guarantee every interaction is ready.
+<h2 id="environments">Start and stop an environment</h2>
 
-<h2 id="practice-without-a-cloud-account">Try the local event flow</h2>
+Some problems run in an environment of your team. **Stop (keep data)** frees its place, and **Start / resume** continues with your files. Programs that were running have to be started again.
 
-If you are also organizing your own test, follow [getting started](/docs/getting-started/): `make local` starts the same event/team system and `make down` stops it while preserving data. There is no separate individual-practice login or automatic progress reset.
+Only some environments can run at the same time, usually three for each team. If you reach the limit, stop one that you do not need.
 
 <h2 id="words-you-will-see">Words you will see</h2>
 
-- Docker: A way to package an application and its dependencies so a matching practice environment can be recreated
-- Problem environment: the isolated application or cloud resources assigned to your team
-- Endpoint: the address of a service you open or register
-- Flag: the complete evidence string the problem asks you to submit
-- Hint: extra guidance; check its displayed cost before opening it
+| Word | Meaning |
+| --- | --- |
+| Environment | The program or the cloud resources that belong to your team |
+| Endpoint | The address of your team's service. In some problems you register it, and it is then checked for points |
+| Flag | The text that proves that you solved the problem. Enter all of it |
+| Hint | Help that you can open. It can cost points |
+
+<h2 id="use-an-ai-agent">Work with an AI agent</h2>
+
+If your organizer allows it, an AI agent can take part [through MCP](https://github.com/susumutomita/TenkaCloud/blob/main/docs/mcp.md).
 
 <h2 id="when-something-goes-wrong">When something goes wrong</h2>
 
-Give the organizer the problem name, visible error and time, without posting keys, flags or AWS credentials. Ending the event blocks new submissions and access issuance, but already issued AWS sessions may remain valid until they expire.
+Tell the organizer the name of the problem, the message that you see, and the time. Never send keys, flags or AWS credentials. Do not start an environment again and again.
+
+After the event you can no longer answer. AWS credentials that you already have may work until they expire.

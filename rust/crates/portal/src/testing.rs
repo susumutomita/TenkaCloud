@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 use serde_json::{Value, json};
-use tenkacloud_ui::i18n::T;
+use tenkacloud_ui::i18n::{Locale, T};
 use tenkacloud_ui::router::Router;
 use tenkacloud_ui::session::Token;
 
@@ -21,6 +21,7 @@ pub struct Screen {
 pub fn screen(view: Value, test: impl FnOnce(Screen)) {
     Owner::new().with(|| {
         let t = T::provide(&TEXTS);
+        t.speak(Locale::Ja);
         Router::at("/");
         let portal = Portal::provide(Config {
             base: "http://127.0.0.1:4320/api".into(),

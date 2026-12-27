@@ -1,7 +1,6 @@
 # Security Policy
 
-TenkaCloud is a self-hostable, Apache-2.0 platform. It is deployed from source
-(there are no published version artifacts), so security fixes land on `main`.
+TenkaCloud is a self-hostable, Apache-2.0 platform. Security fixes land on `main`.
 
 ## Supported versions
 
@@ -10,9 +9,9 @@ TenkaCloud is a self-hostable, Apache-2.0 platform. It is deployed from source
 | `main` (latest) | ✅ |
 | Older commits / forks | Update to the latest `main` |
 
-Self-hosters should track `main` and redeploy to pick up fixes. Dependencies are
-kept current by Dependabot (`.github/dependabot.yml`), and CI scans for malicious
-packages (Aikido Safe Chain) on every install.
+If you host TenkaCloud, follow `main` and deploy again to get fixes. The versions of all
+dependencies are pinned: Rust crates in `rust/Cargo.lock`, downloaded tools by digest in
+`rust/crates/build/parts.json`, and GitHub Actions in `.github/workflows/actions.lock`.
 
 ## Reporting a vulnerability
 
@@ -35,8 +34,9 @@ on request.
 
 **In scope:** the platform code (`rust/*`, `infrastructure/*`, `scripts/*`) and the deploy / federation / scoring paths.
 
-**Out of scope — intentional by design:** competition problem templates under
-`problems/` (for example `security-battle-royale`) deliberately ship vulnerable
+**Out of scope — intentional by design:** the competition problems of
+[TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) (for example
+`security-battle-royale`) deliberately ship vulnerable
 applications so competitors can attack and defend them. A vulnerability *inside a
 problem's training scenario is a feature, not a bug*. Please report only issues
 that let a problem escape its isolated competitor account or that affect the

@@ -52,7 +52,7 @@ has left, for as long as the same call may last. Several run at once and share t
 Workers do. An alarm on the estimated cost of the last twelve hours has it close its own addresses.
 
 `tenkacloud cloud serve` is the same service as a process, for a container platform or a machine.
-It keeps nothing on its machine either, so any number of them share the database. The [access design](cloud-access.md) (Japanese) says for each cloud who deploys it, as whom
+It keeps nothing on its machine either, so any number of them share the database. The [access design](cloud-access.md) says for each cloud who deploys it, as whom
 it runs, where its secrets are and who can enter.
 
 AWS exercises run in accounts of the competitors. The service has one AWS user or role, which may
@@ -69,10 +69,9 @@ Exercises in Google Cloud, Azure and Sakura Cloud exist only where the operator 
 `--other-clouds`. Docker exercises stay on the local host. The [cloud
 commands](../../rust/README.md) also export, restore, move and delete one organization.
 
-The shared service has been exercised in Cloudflare's local runtime and as a local process, with a
-local database.
-What that does and does not show, together with the measured load and an estimate of the
-costs, is in the [migration ledger](rust-migration-ledger.md) (Japanese).
+Every change is tested on Cloudflare's local runtime, as a local process and as a function in a stand-in
+for AWS, each with a local database. [What was measured](../../rust/README.md#what-was-measured) there
+says nothing about real networks.
 
 The earlier hosting on AWS with Cognito, DynamoDB and Step Functions was removed with this structure.
 The [deployment guide](../../DEPLOYMENT_GUIDE.md#previous-aws-hosting) says how to remove an
@@ -92,7 +91,7 @@ machine capacity.
 
 ## Diagram sources
 
-The Mermaid sources below describe the current boundaries:
+GitHub draws these files when you open them:
 
 - [Logical responsibilities](diagrams/logical.mmd)
 - [Local components](diagrams/local-components.mmd)
@@ -100,6 +99,3 @@ The Mermaid sources below describe the current boundaries:
 - [Problem deployment](diagrams/problem-deployment.mmd)
 - [Participant scoring](diagrams/participant-scoring.mmd)
 - [State-preserving local lifecycle](diagrams/local-play-sequence.mmd)
-
-Mermaid sources can be rendered with `diagrams/render.sh` when its documented
-Mermaid CLI is available.

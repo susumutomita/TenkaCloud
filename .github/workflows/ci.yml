@@ -11,16 +11,14 @@ permissions:
   actions: read
 
 on:
-  # main への push (= PR merge 後) でも CI を回し、 merge 後の commit の結果を残す。
+  # Also after a merge, for a result of the commit on main.
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
 
-# force-push や立て続けの follow-up commit が、置き換えられた前の matrix を完走まで
-# 走らせ続けていた分の runner 時間を止める。 push (main) は cancel しない -- 各 merge
-# commit の run がその commit の記録なので、 近接した複数の merge がどちらも完走する
-# 必要がある。
+# A newer commit of a pull request replaces the run of the one before. Runs on main are never
+# cancelled: each is the record of its commit.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

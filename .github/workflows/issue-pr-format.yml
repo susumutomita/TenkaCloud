@@ -26,8 +26,21 @@ jobs:
               "tenkacloudpassport", "tenkacloudchallenge",
               "tenkacloudorchestrator", "tenkacloudinterviewcatalog",
           }
-          PR_FIELDS = ("問題", "マージすると変わること", "直し方と理由", "ほかへの影響", "確かめたこと")
-          ISSUE_FIELDS = ("概要", "問題 1", "できるようになること", "決めること", "詳細")
+          # Each heading in English, and in Japanese as in older texts.
+          PR_FIELDS = (
+              ("Problem", "問題"),
+              ("What changes after the merge", "マージすると変わること"),
+              ("How and why", "直し方と理由"),
+              ("Effects on the rest", "ほかへの影響"),
+              ("What was checked", "確かめたこと"),
+          )
+          ISSUE_FIELDS = (
+              ("Summary", "概要"),
+              ("Problem 1", "問題 1"),
+              ("What should work", "できるようになること"),
+              ("To decide", "決めること"),
+              ("Details", "詳細"),
+          )
           ISSUE_URL = re.compile(
               r"https://github\.com/(susumutomita)/([A-Za-z0-9_-]+)/issues/([1-9][0-9]{0,9})(?![0-9A-Za-z_])",
               re.IGNORECASE,
@@ -57,23 +70,26 @@ jobs:
                   if not line or line.startswith("#"):
                       continue
                   line = re.sub(r"!?\[[^\]]*\]\([^)]+\)|https?://\S+", "", line).strip()
-                  if line and line not in {"_No response_", "なし", "未確認"}:
+                  if line and line not in {"_No response_", "None", "Not verified", "なし", "未確認"}:
                       return line
               return ""
           
-          def errors_for(title, body, required, problem_field):
+          def under(result, names):
+              return [value for name in names for value in result.get(name, [])]
+          
+          def errors_for(title, body, required):
               errs = []
               if not re.search(r"[\w\u3000-\u9fff]", (title or "").strip("#[] :-")) or re.fullmatch(r"[\W_]*\d+[\W_]*", title or ""):
-                  errs.append("件名に機能と利用者から見た変化を書いてください。")
+                  errs.append("Say in the title what works, or what changes for people.")
               result = fields(body)
-              for key in required:
-                  values = result.get(key, [])
+              for names in required:
+                  values = under(result, names)
                   if len(values) != 1 or values[0] in {"", "_No response_"}:
-                      errs.append(f"「{key}」を1回だけ、空欄にせず書いてください。")
-              if not first_content(next(iter(result.get(problem_field, [""])))) or not first_content(body):
-                  errs.append("冒頭の問題欄に、だれが何に困るかを文章で書いてください。")
+                      errs.append(f"Write the section \"{names[0]}\" once, and not empty.")
+              if not first_content(next(iter(under(result, required[0])), "")) or not first_content(body):
+                  errs.append(f"Begin \"{required[0][0]}\" with a sentence: who wants to do what, and what stops them.")
               if AI_URL.search(clean(body)):
-                  errs.append("AI セッションへのリンクを削除し、必要な情報を本文に書いてください。")
+                  errs.append("Remove the link to a conversation with an AI, and write what matters into the text.")
               return errs, result
           
           def issue_links(section):
@@ -84,19 +100,19 @@ jobs:
               }
           
           def check_pr(pr, fetch_issue):
-              errs, result = errors_for(pr.get("title"), pr.get("body"), PR_FIELDS, "問題")
-              links = issue_links(next(iter(result.get("問題", [""]))))
+              errs, result = errors_for(pr.get("title"), pr.get("body"), PR_FIELDS)
+              links = issue_links(next(iter(under(result, PR_FIELDS[0])), ""))
               if len(links) != 1:
-                  return errs + ["「問題」欄に、対象の TenkaCloud Issue の完全な GitHub URL を1件だけ書いてください。"]
+                  return errs + ["Name one TenkaCloud Issue in \"Problem\", by its full GitHub URL."]
               owner, repo, number = next(iter(links))
               try:
                   issue = fetch_issue(owner, repo, number)
               except (OSError, ValueError):
-                  return errs + ["元の Issue を読み取れません。リンクと読み取り権限を確認してください。"]
+                  return errs + ["The Issue cannot be read. Check its URL, and that it is not in a private repository."]
               if not isinstance(issue, dict) or "pull_request" in issue or issue.get("number") != number:
-                  return errs + ["元のリンクは実在する Issue を指す必要があります。"]
-              issue_errors, _ = errors_for(issue.get("title"), issue.get("body"), ISSUE_FIELDS, "概要")
-              return errs + ["元の Issue: " + e for e in issue_errors]
+                  return errs + ["The URL has to name an existing Issue."]
+              issue_errors, _ = errors_for(issue.get("title"), issue.get("body"), ISSUE_FIELDS)
+              return errs + ["The Issue: " + e for e in issue_errors]
           
           def main():
               with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
@@ -116,7 +132,7 @@ jobs:
               for failure in failures:
                   print("::error::" + failure)
               if not failures:
-                  print("書式チェック通過。問題の正しさと人の承認は別途確認してください。")
+                  print("The format is right. Whether the text is true, and whether a person approves, is not checked here.")
               return bool(failures)
           
           if __name__ == "__main__":
