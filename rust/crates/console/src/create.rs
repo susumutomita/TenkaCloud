@@ -15,7 +15,7 @@ use tenkacloud_ui::parts::{
 };
 use tenkacloud_ui::router::{Link, use_router};
 
-use crate::accounts::{Account, Accounts};
+use crate::accounts::{Account, Accounts, HostingAccount};
 use crate::catalog::{Catalog, Problem, Search, use_offers};
 use crate::keys::{AgentKeys, LoginKeys};
 use crate::model::{Event, Team};
@@ -189,6 +189,18 @@ impl Draft {
             && placed
             && !self.has_twins()
             && self.is_divided_well(plan)
+    }
+
+    /// Whether a team would play in the account that TenkaCloud itself runs in.
+    fn is_beside_the_host(self, accounts: &[Account]) -> bool {
+        let is_chosen = |key: &str| {
+            self.rows.with(|rows| {
+                rows.iter()
+                    .any(|row| row.account.with(|chosen| chosen == key))
+            })
+        };
+        let mut hosting = accounts.iter().filter(|account| account.hosting_account);
+        hosting.any(|account| is_chosen(&account.key()))
     }
 
     fn body(self, plan: &Plan, accounts: &[Account]) -> Value {
@@ -765,6 +777,10 @@ fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
         accounts.iter().map(option).collect::<Vec<_>>()
     });
     let none = Memo::new(move |_| options.with(Vec::is_empty));
+    let hosting = Memo::new(move |_| {
+        let accounts = choices.accounts.get().unwrap_or_default();
+        amazon.get() && draft.is_beside_the_host(&accounts)
+    });
     let account = move |row: Row, number: String| {
         let empty = Signal::derive(move || {
             t.text(if none.get() {
@@ -889,6 +905,7 @@ fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
     view! {
         <Panel title=Signal::derive(title) about=Signal::derive(about)>
             {move || amazon.get().then(|| view! { <AccountNews choices=choices /> })}
+            {move || hosting.get().then(|| view! { <HostingAccount /> })}
             {move || {
                 twins
                     .get()
@@ -1192,6 +1209,10 @@ mod tests {
             let account: Account = serde_json::from_value(account).expect("an account");
             draft.rows.with(|rows| rows[0].account.set(account.key()));
             assert!(draft.is_ready(&made));
+            let mut accounts = [account.clone()];
+            assert!(!draft.is_beside_the_host(&accounts));
+            accounts[0].hosting_account = true;
+            assert!(draft.is_beside_the_host(&accounts));
             draft.ctfd.set(true);
             assert_eq!(
                 draft.body(&made, &[account]),

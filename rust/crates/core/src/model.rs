@@ -388,6 +388,9 @@ pub struct CompetitorAccount {
     pub aws_account_id: String,
     pub region: String,
     pub competitor_role_name: String,
+    /// TenkaCloud itself runs in this account too, and the organizer accepted what that means.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hosting_account: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alias: Option<String>,
     pub verified: bool,

@@ -57,6 +57,17 @@ struct Added {
     trust: Trust,
 }
 
+/// What it means to play in the account that TenkaCloud itself runs in.
+#[component]
+pub fn HostingAccount() -> impl IntoView {
+    let t = use_t();
+    view! {
+        <Notice tone=Tone::Warning title=t.at("competitor_accounts.hosting_header")>
+            {t.at("competitor_accounts.hosting_risk")}
+        </Notice>
+    }
+}
+
 /// What everybody has to know about a Simulator that this server started.
 #[component]
 pub fn AboutSimulator(simulator: Prepared) -> impl IntoView {
@@ -95,6 +106,11 @@ fn AwsForm(
     let text = |text: &str| RwSignal::new(text.to_owned());
     let (chosen, account, role, alias) = (text(""), text(""), text(ROLE), text(""));
     let failed = RwSignal::new(None::<String>);
+    // The account that TenkaCloud itself runs in, once the server said that it is this one.
+    let hosting = RwSignal::new(None::<String>);
+    let is_hosting = Memo::new(move |_| {
+        account.with(|account| hosting.with(|hosting| hosting.as_deref() == Some(account.trim())))
+    });
     let kept = StoredValue::new(cloud.clone());
     let body = Memo::new(move |_| {
         let (chosen, account, role, alias) = (chosen.get(), account.get(), role.get(), alias.get());
@@ -102,9 +118,13 @@ fn AwsForm(
     });
     let off = move || body.with(Option::is_none) || !console.is_owner();
     let send = move |()| {
-        let Some(body) = body.get_untracked() else {
+        let Some(mut body) = body.get_untracked() else {
             return;
         };
+        if is_hosting.get_untracked() {
+            body["hostingAccount"] = json!(true);
+        }
+        let asked = account.with_untracked(|account| account.trim().to_owned());
         busy.set(true);
         failed.set(None);
         spawn_local(async move {
@@ -113,6 +133,9 @@ fn AwsForm(
             busy.try_set(false);
             match made {
                 Ok(made) => added.run(Handout::new(made.trust, made.competitor_role_name)),
+                Err(failure) if failure.reason() == Some("hosting_account") => {
+                    drop(hosting.try_set(Some(asked)));
+                }
                 Err(failure) => drop(failed.try_set(Some(failure.to_string()))),
             }
         });
@@ -166,6 +189,7 @@ fn AwsForm(
     };
     view! {
         {move || failed.get().map(|why| view! { <Notice tone=Tone::Bad>{why}</Notice> })}
+        {move || is_hosting.get().then(|| view! { <HostingAccount /> })}
         {fields}
         <Field
             label=t.at("competitor_accounts.add_modal_alias_label")
@@ -191,7 +215,15 @@ fn AwsForm(
                 {t.at("competitor_accounts.add_modal_cancel")}
             </Button>
             <Button kind=Kind::Primary off=Signal::derive(off) busy=busy press=send>
-                {t.at("competitor_accounts.add_modal_submit")}
+                {move || {
+                    t.text(
+                        if is_hosting.get() {
+                            "competitor_accounts.hosting_submit"
+                        } else {
+                            "competitor_accounts.add_modal_submit"
+                        },
+                    )
+                }}
             </Button>
         </Foot>
     }

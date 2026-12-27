@@ -150,6 +150,8 @@ pub struct Simulator {
     pub creation: Cell<Creation>,
     /// The operator deploys, into an account of their own.
     pub own_account: Cell<bool>,
+    /// The account of whoever asks without a role: the one that the host runs in.
+    pub operator: Cell<&'static str>,
     pub flag: Cell<Flag>,
     pub probe_status: Cell<u16>,
     /// How the pages of the stacks answer.
@@ -261,6 +263,7 @@ impl Simulator {
             battle: Cell::default(),
             creation: Cell::default(),
             own_account: Cell::default(),
+            operator: Cell::new(OPERATOR),
             flag: Cell::default(),
             probe_status: Cell::new(200),
             page_status: Cell::new(200),
@@ -847,8 +850,9 @@ impl Simulator {
             "_simulator/v1/console-handoffs" => self.handoff(call),
             operation if operation.ends_with(" page") => self.page(call),
             "GetCallerIdentity" => {
-                let user = format!("arn:aws:iam::{OPERATOR}:user/TenkaCloud-Operator");
-                let identity = [element("Account", OPERATOR), element("Arn", &user)];
+                let operator = self.operator.get();
+                let user = format!("arn:aws:iam::{operator}:user/TenkaCloud-Operator");
+                let identity = [element("Account", operator), element("Arn", &user)];
                 answer("GetCallerIdentity", &identity.concat())
             }
             "DescribeStackResource" => deploys(self.resource(call)),

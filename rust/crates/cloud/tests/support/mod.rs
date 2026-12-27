@@ -236,7 +236,11 @@ pub fn settings() -> SimulatorSettings {
 }
 
 pub fn amazon() -> AmazonSettings {
-    AmazonSettings::new(OPERATOR, REGION, ACCESS_KEY, "operator-secret").unwrap()
+    amazon_of(OPERATOR)
+}
+
+fn amazon_of(operator: &str) -> AmazonSettings {
+    AmazonSettings::new(operator, REGION, ACCESS_KEY, "operator-secret").unwrap()
 }
 
 pub fn authority(id: &str, generation: i64) -> SimulatorAuthority {
@@ -324,8 +328,15 @@ impl Stage {
 
     /// A host of competitors' accounts in AWS. Their owners created the role with the ExternalId.
     pub async fn amazon() -> Result<Self> {
+        Self::amazon_of(OPERATOR).await
+    }
+
+    /// Such a host in this account.
+    pub async fn amazon_of(operator: &'static str) -> Result<Self> {
         let platform = platform();
-        let stage = Self::start(Simulator::amazon(platform.clone()), platform).await?;
+        let simulator = Simulator::amazon(platform.clone());
+        simulator.operator.set(operator);
+        let stage = Self::start(simulator, platform).await?;
         let external_id = stage.hosting.account_connection().external_id().to_owned();
         let role = simulator::COMPETITOR_ROLE.to_owned();
         stage.simulator.roles.borrow_mut().insert(role, external_id);
@@ -371,7 +382,7 @@ impl Stage {
             guests: simulator.guests(),
         };
         let hosting = if simulator.amazon {
-            CloudHosting::amazon(&amazon(), &parts)?
+            CloudHosting::amazon(&amazon_of(simulator.operator.get()), &parts)?
         } else {
             CloudHosting::connect(&settings(), &parts).await?
         };
@@ -503,8 +514,9 @@ impl Stage {
     pub async fn account(&self) -> Result<()> {
         let accounts = "/admin/competitor-accounts";
         let account = self.simulator.account();
-        self.admin("POST", accounts, json!({ "awsAccountId": account }))
-            .await?;
+        let is_own = account == self.simulator.operator.get();
+        let body = json!({ "awsAccountId": account, "hostingAccount": is_own });
+        self.admin("POST", accounts, body).await?;
         let verify = format!("{accounts}/{account}/verify");
         self.admin("POST", &verify, Value::Null).await?;
         Ok(())
