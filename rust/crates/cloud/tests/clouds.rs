@@ -534,8 +534,8 @@ fn problems_that_cannot_run_are_left_out_with_a_reason() {
     let (offered, left_out) = offer(true, true);
     assert_eq!(offered, ["hello-azure", "hub", "relay", SAMPLE]);
     let reason = |id: &str| {
-        let mut found = left_out.iter().filter(|(problem, _)| problem == id);
-        found.next().unwrap().1.clone()
+        let mut found = left_out.iter().filter(|it| it.problem_id == id);
+        found.next().unwrap().reason.clone()
     };
     assert!(reason("relay-flag").contains("names no target of a composite problem"));
     // No machine compiles it: one lacks the compiler, and the other is told to fetch nothing.
@@ -544,8 +544,8 @@ fn problems_that_cannot_run_are_left_out_with_a_reason() {
     // Google Cloud and AWS both need the operator's own account.
     let (offered, left_out) = offer(true, false);
     assert_eq!(offered, ["hello-azure", "relay"]);
-    let needs = left_out.iter().find(|(problem, _)| problem == SAMPLE);
-    assert!(needs.unwrap().1.contains("the operator's AWS account"));
+    let needs = left_out.iter().find(|it| it.problem_id == SAMPLE).unwrap();
+    assert!(needs.lacks == "amazon" && needs.reason.contains("the operator's AWS account"));
     let (offered, _) = offer(false, true);
     assert!(offered.is_empty());
 }

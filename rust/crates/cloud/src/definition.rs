@@ -2,6 +2,7 @@
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use tenkacloud_core::bail;
 use tenkacloud_core::error::Result;
 
 use crate::exercise::Exercise;
@@ -57,34 +58,30 @@ impl StackDefinition {
     pub fn is_about_a_machine(&self) -> bool {
         self.host_hint_output_key.is_some()
     }
-    /// Why this host cannot run the problem, if so.
-    pub fn lacks(&self, features: &Features) -> Option<String> {
+    /// Fails with what a host with these `features` lacks for the problem.
+    pub fn runs_on(&self, features: &Features) -> Result<()> {
         if features.amazon {
-            return None;
+            return Ok(());
         }
         let absent = |kind: &&String| !features.resources.contains(kind);
         let has_machine = self.resource_types.iter().any(|kind| kind == MACHINE);
         if features.resources.is_empty() && !self.resource_types.is_empty() {
-            let reason = "this host has neither AWS nor a Simulator that says what it can create";
-            return Some(reason.into());
+            bail!(409, "amazon" => "this host has neither AWS nor a Simulator that says what it can create");
         }
         if let Some(kind) = self.resource_types.iter().find(absent) {
-            return Some(format!("the Simulator cannot create {kind}"));
+            bail!(409, "amazon" => "the Simulator cannot create {kind}");
         }
         if self.exercise.answer_keys().is_empty() && !self.is_about_a_machine() {
-            return Some(format!(
-                "only AWS can answer for its scoring ({})",
-                self.exercise.kind()
-            ));
+            let kind = self.exercise.kind();
+            bail!(409, "amazon" => "only AWS can answer for its scoring ({kind})");
         }
         if (has_machine || self.is_about_a_machine()) && !features.guests {
-            let reason = "it needs a virtual machine, which the Simulator only has after tenkacloud simulator prepare";
-            return Some(reason.into());
+            bail!(409, "machine" => "it needs a virtual machine, which the Simulator only has after tenkacloud simulator prepare");
         }
         if self.web_output_key.is_some() && !features.pages {
-            return Some("the page of its stack cannot be opened here".into());
+            bail!(409, "amazon" => "the page of its stack cannot be opened here");
         }
-        None
+        Ok(())
     }
     /// The outputs without which nobody could play. Other Battles leave their addresses empty
     /// until the team has a service to register.

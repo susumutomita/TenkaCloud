@@ -60,6 +60,12 @@
     "archive_conflict_unknown": "Event \"{name}\" cannot be archived"
   },
   "problems": {
+    "left_out_title": "Problems that cannot be chosen here ({count})",
+    "left_out_amazon": "They need real AWS.",
+    "left_out_clouds": "They need clouds other than AWS.",
+    "left_out_docker": "They need Docker. Host them with TenkaCloud on your own machine.",
+    "left_out_machine": "They need a virtual machine. Run \"tenkacloud simulator prepare\" on the host to offer them.",
+    "left_out_other": "TenkaCloud cannot offer them: {reason}",
     "difficulty_label": "Difficulty",
     "theme_label": "Themes and tags",
     "search_label": "Keyword",

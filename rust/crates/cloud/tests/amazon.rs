@@ -16,7 +16,7 @@ use tenkacloud_cloud::{AmazonSettings, Features, StackOffer, stack_offer};
 use tenkacloud_core::engine::RuntimeEngine;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::iso;
-use tenkacloud_core::model::{Job, JobStatus};
+use tenkacloud_core::model::{Job, JobStatus, LeftOut};
 use tenkacloud_https::message::Transport;
 
 const ID: &str = "sample-parameter";
@@ -385,10 +385,15 @@ fn every_problem_that_can_be_scored_is_offered() {
         );
         // What stays out is said, with its reason.
         let offer = stack_offer(&[snapshot()], stage.hosting.features())?;
+        let left_out = |id: &str, lacks: &str, reason: &str| LeftOut {
+            problem_id: id.into(),
+            lacks: lacks.into(),
+            reason: reason.into(),
+        };
         let reason =
             "it also deploys to clouds that this host does not operate: gcp, azure, sakura";
-        let left_out = [("sample-clouds".to_owned(), reason.to_owned())];
-        assert_eq!(offer.left_out, left_out);
+        let expected = [left_out("sample-clouds", "clouds", reason)];
+        assert_eq!(offer.left_out, expected);
         // A Simulator says what it can create, and AWS answers for the rest.
         let simulated = Stage::battle().await?;
         let offer = stack_offer(&[snapshot()], simulated.hosting.features())?;
@@ -404,45 +409,54 @@ fn every_problem_that_can_be_scored_is_offered() {
             "sample-server",
         ];
         assert_eq!(offered, expected);
-        let notices: Vec<String> = offer.notices().collect();
-        for (id, reason) in [
+        for (id, lacks, reason) in [
             (
                 "sample-questions",
+                "amazon",
                 "the Simulator cannot create AWS::WAFv2::WebACL",
             ),
             (
                 "sample-attacks",
+                "amazon",
                 "only AWS can answer for its scoring (uptime-multi)",
             ),
             (
                 "intrusion-watch",
+                "amazon",
                 "only AWS can answer for its scoring (attack-detection)",
             ),
             (
                 "sample-clouds",
+                "clouds",
                 "it needs other clouds, which a shared service can use (tenkacloud cloud)",
             ),
         ] {
-            let notice = format!("Not offered: {id}, because {reason}.");
-            assert!(notices.contains(&notice), "{notices:#?}");
+            let expected = left_out(id, lacks, reason);
+            assert!(offer.left_out.contains(&expected), "{:#?}", offer.left_out);
         }
         // Without virtual machines, its Battle about a server stays out as well.
         let reason = |offer: &StackOffer, id: &str| {
-            let found = offer.left_out.iter().find(|(left_out, _)| left_out == id);
-            found.map(|(_, reason)| reason.clone()).unwrap()
+            let found = offer
+                .left_out
+                .iter()
+                .find(|it| it.problem_id == id)
+                .unwrap();
+            (found.lacks.clone(), found.reason.clone())
         };
         let features = Features {
             guests: false,
             ..simulated.hosting.features().clone()
         };
         let without = stack_offer(&[snapshot()], &features)?;
-        assert!(reason(&without, "sample-server").contains("tenkacloud simulator prepare"));
+        let (lacks, says) = reason(&without, "sample-server");
+        assert!(lacks == "machine" && says.contains("tenkacloud simulator prepare"));
         // A host without any Simulator names the same problems, and says what it lacks.
         let none = stack_offer(&[snapshot()], &Features::default())?;
         let known = offer.problems.len() + offer.left_out.len();
         assert_eq!((none.problems.len(), none.left_out.len()), (0, known));
         for id in expected {
-            assert!(reason(&none, id).contains("neither AWS nor a Simulator"));
+            let (lacks, says) = reason(&none, id);
+            assert!(lacks == "amazon" && says.contains("neither AWS nor a Simulator"));
         }
         // The organizer's list shows them, without what only their author may read.
         for problem in &offer.problems {

@@ -17,7 +17,7 @@ use tenkacloud_core::db::{SqlDatabase as _, integer, text};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::front::Head;
 use tenkacloud_core::js::{parse_date, sha256_hex};
-use tenkacloud_core::model::Problem;
+use tenkacloud_core::model::{LeftOut, Problem};
 use tenkacloud_core::platform::Platform as _;
 use tenkacloud_core::practice::PRACTICE;
 use tenkacloud_https::message::Transport;
@@ -89,7 +89,11 @@ fn open(
     settings.extend(more.as_object().expect("more").clone());
     let mut catalog = Catalog {
         battles: vec![duel()],
-        notices: vec!["Not offered: escape, because it needs Docker.".into()],
+        left_out: vec![LeftOut {
+            problem_id: "escape".into(),
+            lacks: "docker".into(),
+            reason: "it needs Docker".into(),
+        }],
         ..Catalog::default()
     };
     if !stacks.is_empty() {
@@ -709,8 +713,8 @@ fn an_organizer_reads_why_a_problem_cannot_be_chosen() {
             .await;
         let catalog = told(&catalog);
         assert_eq!(
-            catalog["warnings"],
-            json!(["Not offered: escape, because it needs Docker."])
+            catalog["leftOut"],
+            json!([{ "problemId": "escape", "lacks": "docker", "reason": "it needs Docker" }])
         );
         assert_eq!(catalog["items"].as_array().map(Vec::len), Some(1));
         Ok(())

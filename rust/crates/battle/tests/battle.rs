@@ -13,12 +13,12 @@ use tenkacloud_core::battle::HostPlugin;
 use tenkacloud_core::competition::PluginLoader;
 use tenkacloud_core::coordination::{LocalMatch, MatchClock, transition};
 use tenkacloud_core::js::sha256_hex;
-use tenkacloud_core::model::Problem;
+use tenkacloud_core::model::{LeftOut, Problem};
 
 const DUEL: &str = "battles/sample-duel";
 
 /// The sample Battle, changed by `edit`. Its source may run code here if `code`.
-fn catalog(code: bool, edit: impl Fn(&Path)) -> (TempDir, Vec<Problem>, Vec<String>) {
+fn catalog(code: bool, edit: impl Fn(&Path)) -> (TempDir, Vec<Problem>, Vec<LeftOut>) {
     let directory = tempfile::tempdir().expect("directory");
     let problem = directory.path().join(DUEL);
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/samples");
@@ -46,7 +46,7 @@ fn catalog(code: bool, edit: impl Fn(&Path)) -> (TempDir, Vec<Problem>, Vec<Stri
 fn left_out(code: bool, edit: impl Fn(&Path)) -> String {
     let (_directory, problems, left_out) = catalog(code, edit);
     assert!(problems.is_empty());
-    left_out.concat()
+    left_out.iter().map(ToString::to_string).collect()
 }
 
 /// A plugin whose operation `run` evaluates `body` and shows what it returns.

@@ -12,10 +12,10 @@ use tenkacloud_catalog::{
 };
 use tenkacloud_core::competition::PluginLoader;
 use tenkacloud_core::coordination::coordinates;
-use tenkacloud_core::error::Result;
+use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::js::sha256_hex;
-use tenkacloud_core::model::{Problem, Runtime, organizer_problem_content};
+use tenkacloud_core::model::{LeftOut, Problem, Runtime, organizer_problem_content};
 use tenkacloud_files::io_fault;
 
 use crate::plugin::BundleLoader;
@@ -31,7 +31,7 @@ struct CoordinationDefinition<'a> {
 }
 
 /// The Battles that are nothing but their rules, and why others of them cannot be played here.
-pub fn coordination_catalog(snapshots: &[Snapshot]) -> Result<(Vec<Problem>, Vec<String>)> {
+pub fn coordination_catalog(snapshots: &[Snapshot]) -> Result<(Vec<Problem>, Vec<LeftOut>)> {
     let (mut problems, mut left_out) = (Vec::new(), Vec::new());
     for snapshot in snapshots {
         for directory in problem_directories(&snapshot.problem_root)? {
@@ -45,9 +45,7 @@ pub fn coordination_catalog(snapshots: &[Snapshot]) -> Result<(Vec<Problem>, Vec
             let problem_id = directory.file_name().unwrap_or_default().to_string_lossy();
             match coordination_problem(&directory, &problem_id, &metadata, snapshot) {
                 Ok(problem) => problems.push(problem),
-                Err(reason) => {
-                    left_out.push(format!("Not offered: {problem_id}, because {reason}."));
-                }
+                Err(reason) => left_out.push(LeftOut::new(&problem_id, &reason)),
             }
         }
     }
@@ -57,17 +55,15 @@ pub fn coordination_catalog(snapshots: &[Snapshot]) -> Result<(Vec<Problem>, Vec
 
 /// Leaves out the problems whose rules do not load, with the reason. One of them would otherwise
 /// fail in the middle of an event, or keep a whole service from being deployed.
-pub fn keep_playable(problems: &mut Vec<Problem>, left_out: &mut Vec<String>) {
+pub fn keep_playable(problems: &mut Vec<Problem>, left_out: &mut Vec<LeftOut>) {
     problems.retain(|problem| {
         if !coordinates(problem) {
             return true;
         }
         let broken = BundleLoader::new().load(&problem.definition).err();
         if let Some(error) = &broken {
-            let id = &problem.problem_id;
-            left_out.push(format!(
-                "Not offered: {id}, because its rules do not load: {error}"
-            ));
+            let reason = Fault::internal(format!("its rules do not load: {error}"));
+            left_out.push(LeftOut::new(&problem.problem_id, &reason));
         }
         broken.is_none()
     });

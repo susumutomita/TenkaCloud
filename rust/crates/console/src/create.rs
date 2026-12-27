@@ -19,7 +19,7 @@ use crate::accounts::{Account, Accounts};
 use crate::catalog::{Catalog, Problem, Search, use_offers};
 use crate::keys::{AgentKeys, LoginKeys};
 use crate::model::{Event, Team};
-use crate::problems::{Difficulties, MoreFilters, Themes, WithCatalog};
+use crate::problems::{Difficulties, LeftOut, MoreFilters, Themes, WithCatalog};
 use crate::purpose::PurposeSearch;
 use crate::state::use_console;
 
@@ -505,10 +505,10 @@ fn ProblemSet(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
             </div>
         }
     };
-    let count = move || format!("({})", draft.problems.with(Vec::len));
     view! {
-        <Panel title=t.at("event_create.problemset_header") count=Signal::derive(count)>
+        <Panel title=t.at("event_create.problemset_header")>
             <WithCatalog show=show />
+            <LeftOut />
         </Panel>
     }
 }

@@ -18,7 +18,7 @@ use crate::engine::{
 use crate::error::{Fault, Result, refuse};
 use crate::js::{Num, insert_some};
 use crate::model::{
-    Context, DefinitionKind, EngineResult, HostedEvent, Job, Problem, RuntimePorts,
+    Context, DefinitionKind, EngineResult, HostedEvent, Job, LeftOut, Problem, RuntimePorts,
     definition_kind, project_problem_authors,
 };
 use crate::pinned::Definition;
@@ -46,6 +46,7 @@ pub struct CompetitionParts {
     pub plugins: Rc<dyn PluginLoader>,
     pub submissions: Vec<Problem>,
     pub warnings: Vec<String>,
+    pub left_out: Vec<LeftOut>,
 }
 
 pub struct CompetitionEngine {
@@ -258,6 +259,9 @@ impl RuntimeEngine for CompetitionEngine {
     }
     fn catalog_warnings(&self) -> Vec<String> {
         self.parts.warnings.clone()
+    }
+    fn left_out(&self) -> Vec<LeftOut> {
+        self.parts.left_out.clone()
     }
     fn supports_on_demand(&self) -> bool {
         self.docker().supports_on_demand()
