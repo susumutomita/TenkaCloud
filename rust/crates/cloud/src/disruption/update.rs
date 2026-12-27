@@ -55,12 +55,12 @@ pub(super) async fn submit(
     let Ok(Some(stack)) = client.describe(&target.stack_id).await else {
         return rejected("The team's stack could not be read, so it was not updated.");
     };
-    let known = |key: &String| stack.parameters.contains(key);
+    let known = |key: &String| stack.parameters.iter().any(|(name, _)| name == key);
     if let Some(key) = dispatch.params.keys().find(|key| !known(key)) {
         return rejected(&format!("The team's stack has no parameter {key}."));
     }
     // A parameter that is not named would fall back to the default value of the template.
-    let value = |key: String| {
+    let value = |(key, _): (String, String)| {
         let changed = dispatch.params.get(&key).map(to_text);
         (key, changed)
     };

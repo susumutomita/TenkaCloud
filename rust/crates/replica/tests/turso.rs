@@ -1,7 +1,7 @@
 //! The HTTP protocol of a libSQL server, against a double of one and, on demand, a real one:
 //! `TENKACLOUD_SQLD=/path/to/sqld cargo test -p tenkacloud-replica --test turso -- --ignored`
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
@@ -28,6 +28,9 @@ struct Server {
     database: LocalDatabase,
     /// What the next request gets instead of an answer.
     instead: RefCell<Option<Instead>>,
+    /// How many requests it has no room for.
+    crowded: Cell<usize>,
+    asked: Cell<usize>,
 }
 
 enum Instead {
@@ -45,6 +48,8 @@ impl Server {
         Ok(Rc::new(Self {
             database: LocalDatabase::memory()?,
             instead: RefCell::default(),
+            crowded: Cell::default(),
+            asked: Cell::default(),
         }))
     }
 
@@ -115,6 +120,16 @@ impl Transport for Server {
             Some(Instead::Lost) => fail!("connection reset"),
             _ => {}
         }
+        self.asked.set(self.asked.get() + 1);
+        if let Some(left) = self.crowded.get().checked_sub(1) {
+            self.crowded.set(left);
+            let error = json!({ "message": "Response is too large", "code": "RESPONSE_TOO_LARGE" });
+            let batch = json!({ "type": "error", "error": error });
+            return Ok(Response::new(
+                200,
+                json!({ "results": [batch] }).to_string(),
+            ));
+        }
         let body: Value = serde_json::from_slice(&request.body)?;
         assert_eq!(body["requests"][1]["type"], "close");
         let (mut results, mut errors) = (Vec::new(), Vec::new());
@@ -179,6 +194,8 @@ impl Sqld {
             .arg(format!("127.0.0.1:{port}"))
             .arg("--db-path")
             .arg(files.path().join("data"))
+            // Less than what the test asks for at once, so that some of it has to wait.
+            .env("SQLD_MAX_TOTAL_RESPONSE_SIZE", "20MB")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -417,6 +434,28 @@ async fn only_a_refused_statement_is_final() -> Result<()> {
         assert_eq!(found, refused, "case {index}: {answer:?}");
         assert!(!format!("{answer:?}").contains("secret"), "{answer:?}");
     }
+    Ok(())
+}
+
+/// A server sends only so much to everybody at once, and says no to the others.
+#[tokio::test(start_paused = true)]
+async fn a_read_waits_until_the_server_has_room() -> Result<()> {
+    let server = Server::new()?;
+    let remote = double(&server)?;
+    let ask = async |crowded, sql: &str| {
+        server.crowded.set(crowded);
+        server.asked.set(0);
+        let answer = remote.batch(vec![Statement::new(sql, &[])]).await;
+        let unknown = matches!(answer, Err(RemoteFault::Unknown(_)));
+        assert_eq!(answer.is_ok(), !unknown, "{answer:?}");
+        (answer.is_ok(), server.asked.get())
+    };
+    assert_eq!(ask(3, "SELECT 1").await, (true, 4));
+    assert_eq!(ask(100, "SELECT 1").await, (false, 7));
+    // What became of a write has to be found out before it is repeated.
+    let write = "CREATE TABLE IF NOT EXISTS once(id TEXT) STRICT";
+    assert_eq!(ask(1, write).await, (false, 1));
+    assert_eq!(ask(0, write).await, (true, 1));
     Ok(())
 }
 

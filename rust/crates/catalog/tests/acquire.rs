@@ -40,6 +40,17 @@ fn a_branch_is_resolved_again_and_older_editions_stay_available() {
     );
     let old = fs::read_to_string(first.directory.join("shared.txt")).unwrap();
     assert_eq!(old, support::COMMIT);
+    // Whoever takes a selection elsewhere leaves behind what no event uses.
+    let of = |used: &[String]| {
+        let lock = f.store.selection().unwrap().keeping(used);
+        let all = lock.all().into_iter();
+        all.map(|edition| edition.digest().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let digests = [&first, &second].map(|edition| edition.revision.digest().to_owned());
+    assert_eq!(of(&[]), digests[1..]);
+    let both = of(&[digests[0].clone(), "unknown".to_owned()]);
+    assert_eq!(both, [&*digests[1], &*digests[0]]);
     let commits: Vec<String> = remote
         .fetched
         .borrow()

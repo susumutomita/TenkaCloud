@@ -22,7 +22,7 @@ mod reader;
 mod settings;
 mod validate;
 
-pub use aws::{AwsApi, CloudFormation, CredentialsProvider, NewStack, SimulatorApi};
+pub use aws::{AwsApi, CloudFormation, CredentialsProvider, Identity, NewStack, SimulatorApi};
 pub use clouds::{CloudsEngine, CloudsParts, Operator};
 pub use connection::{CloudHosting, ConnectParts};
 pub use definition::Features;

@@ -154,9 +154,15 @@ fn a_function_gets_an_executable_for_linux_whatever_the_operator_works_on() {
     );
     assert!(linux.contains("--target x86_64-unknown-linux-musl") && !linux.contains("docker"));
     let other = deploy("STATIC_TARGET=");
-    assert!(other.contains("docker build --file docker/host/Dockerfile --target file"));
-    let with = format!("local/{command} --executable .cache/linux/tenkacloud --people 200");
+    // The long build waits for the operator's answer, and Docker is missed before the question.
+    let with = format!(
+        r#"local/{command} --executable ".cache/linux/tenkacloud" --build "make linux-executable" --people 200"#
+    );
     assert!(other.contains(&with), "{other}");
+    assert!(other.starts_with("docker info") && !other.contains("docker build"));
+    let build = plan(&["linux-executable", "STATIC_TARGET="]);
+    let file = "docker build --file docker/host/Dockerfile --target file --output .cache/linux/ .";
+    assert!(build.contains(file), "{build}");
     let workers = plan(&["deploy", "STATIC_TARGET=", "TO=cloudflare"]);
     assert!(workers.contains(r#"release/tenkacloud cloud deploy --name "main" --to "cloudflare""#));
     assert!(!workers.contains("docker"));

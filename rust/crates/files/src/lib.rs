@@ -247,6 +247,14 @@ pub fn persistent_key(path: &Path, platform: &dyn Platform, allow_create: bool) 
     kept(path, platform, allow_create, 43..=43)
 }
 
+/// Keeps a key at `path` that was kept somewhere else, where there is none.
+pub fn restore_key(path: &Path, key: &str) -> Result<()> {
+    let mut options = OpenOptions::new();
+    let file = open_private(path, options.write(true).create_new(true))?;
+    file.and_then(|mut file| writeln!(file, "{key}").and_then(|()| file.sync_all()))
+        .map_err(|error| io_fault(path, &error))
+}
+
 /// The token of the Simulator kept at `path`, created if there is none. The Simulator before this
 /// one wrote 64 characters, so every length that the host accepts for a token is kept.
 pub fn persistent_token(path: &Path, platform: &dyn Platform) -> Result<String> {
@@ -359,6 +367,11 @@ mod tests {
         let key = persistent_key(&path, &Entropy, true)?;
         assert_eq!(persistent_key(&path, &Entropy, true)?, key);
         assert_eq!(persistent_key(&path, &Entropy, false)?, key);
+        // What is kept somewhere else replaces nothing.
+        assert!(restore_key(&path, &key).is_err());
+        let elsewhere = path.with_extension("restored");
+        restore_key(&elsewhere, &key)?;
+        assert_eq!(persistent_key(&elsewhere, &Entropy, false)?, key);
         std::fs::write(&path, "short\n").map_err(|error| io_fault(&path, &error))?;
         assert!(refusal(persistent_key(&path, &Entropy, true)).starts_with("Invalid"));
         let earlier = "0a".repeat(32);

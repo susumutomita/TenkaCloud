@@ -145,9 +145,11 @@ fn busy(status: u16, body: &[u8]) -> bool {
 
 impl AwsApi {
     pub fn url(&self, client: &Client<'_>) -> Result<Url> {
-        let Client {
-            service, region, ..
-        } = client;
+        self.address(client.service, client.region)
+    }
+
+    /// Where a service of AWS answers in a region.
+    pub fn address(&self, service: &str, region: &str) -> Result<Url> {
         let address = match &self.simulator {
             Some(origin) => format!("{origin}/"),
             None if validate::region(region) => {
@@ -557,8 +559,8 @@ pub struct Stack {
     pub reason: Option<String>,
     pub outputs: Vec<(String, String)>,
     pub tags: Vec<(String, String)>,
-    /// The names of its parameters; a secret one hides its value.
-    pub parameters: Vec<String>,
+    /// A secret one hides its value.
+    pub parameters: Vec<(String, String)>,
     /// When the creation or, once it was requested, the deletion began.
     pub since: Option<i64>,
 }
@@ -815,10 +817,7 @@ impl CloudFormation {
                 reason: scalar(stack, "StackStatusReason")?,
                 outputs: pairs("Outputs", "OutputKey", "OutputValue")?,
                 tags: pairs("Tags", "Key", "Value")?,
-                parameters: {
-                    let named = pairs("Parameters", "ParameterKey", "ParameterValue")?;
-                    named.into_iter().map(|(name, _)| name).collect()
-                },
+                parameters: pairs("Parameters", "ParameterKey", "ParameterValue")?,
                 since: match scalar(stack, "DeletionTime")? {
                     Some(at) => parse_date(&at),
                     None => scalar(stack, "CreationTime")?

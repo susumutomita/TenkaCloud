@@ -6,6 +6,7 @@ mod lambda;
 mod moving;
 mod serving;
 mod terms;
+mod turso;
 mod zip;
 
 use std::path::{Path, PathBuf};
@@ -47,7 +48,7 @@ use crate::platform::LocalPlatform;
 pub use lambda::{RUNTIME, run as serve_function};
 use terms::{Aws, Terms, Wanted};
 
-const VALUES: [&str; 25] = [
+const VALUES: [&str; 26] = [
     "catalog",
     "input",
     "organization",
@@ -73,6 +74,7 @@ const VALUES: [&str; 25] = [
     "memory",
     "mail",
     "executable",
+    "build",
 ];
 const FLAGS: [&str; 9] = [
     "close",
@@ -466,7 +468,9 @@ impl Database {
     ) -> Result<Self> {
         let set = |name| set(&environment, name);
         let Some(address) = set("TURSO_DATABASE_URL") else {
-            fail!("Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to the service's database.");
+            fail!(
+                "Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to the service's database, or name a service on AWS Lambda with --to aws and --name."
+            );
         };
         let transport = transport(&address)?;
         let token = set("TURSO_AUTH_TOKEN");
@@ -477,6 +481,25 @@ impl Database {
             remote: Rc::new(remote),
             transport,
         })
+    }
+
+    fn at(address: &str, token: &str) -> Result<Self> {
+        Self::connect(|name| match name {
+            "TURSO_DATABASE_URL" => Some(address.to_owned()),
+            "TURSO_AUTH_TOKEN" => Some(token.to_owned()),
+            _ => None,
+        })
+    }
+
+    /// The one that the environment names, or that the service uses which `--to aws` means.
+    async fn of(options: &Arguments, environment: impl Fn(&str) -> Option<String>) -> Result<Self> {
+        if !to_aws(options)? || set(&environment, "TURSO_DATABASE_URL").is_some() {
+            return Self::connect(environment);
+        }
+        let Some(service) = terms::given(options, "name") else {
+            fail!("Name the service with --name.");
+        };
+        hosting::database(service, options, environment).await
     }
 
     /// Everything the service signs and seals depends on this key. It is written down here before
@@ -656,14 +679,22 @@ async fn add_organization(
     Ok(())
 }
 
-/// What issues the next key, or the next invitation where a service's organization needs one.
-fn again(service: Option<&str>, organization: &str) -> String {
-    match service {
-        Some(service) => {
-            format!("tenkacloud cloud invite-owner --name {service} --organization {organization}")
-        }
-        None => format!("tenkacloud cloud reset --organization {organization}"),
+/// What issues the next key, or the next invitation where a service's organization needs one, for
+/// whoever gave these options.
+fn again(options: &Arguments, service: Option<&str>, organization: &str) -> String {
+    let (command, mut named) = match service {
+        Some(_) => ("invite-owner", vec!["name"]),
+        None => ("reset", Vec::new()),
+    };
+    if options.value("to") == Some("aws") {
+        named = vec!["to", "name", "region"];
     }
+    let named = named.iter().filter_map(|name| {
+        let value = terms::given(options, name)?;
+        Some(format!(" --{name} {value}"))
+    });
+    let named: String = named.collect();
+    format!("tenkacloud cloud {command}{named} --organization {organization}")
 }
 
 pub async fn run(
@@ -706,7 +737,7 @@ pub async fn run(
         }
         "key" => {
             let service = required("name")?;
-            let database = Database::connect(&environment)?;
+            let database = Database::of(&options, &environment).await?;
             database.claim(home, service).await?;
             // Its content is for the platform's own store of secrets, and for nobody's screen.
             say(format_args!(
@@ -742,8 +773,8 @@ pub async fn run(
             let identity = provider(&options, &environment).await?;
             let service = identity.as_ref().map(|_| required("name")).transpose()?;
             // Obtained before any change: redirected output must not lose the new key.
-            let display = KeyDisplay::open(again(service, name))?;
-            let database = Database::connect(environment)?;
+            let display = KeyDisplay::open(again(&options, service, name))?;
+            let database = Database::of(&options, environment).await?;
             let key = match service {
                 Some(service) => Some(database.service_key(home, service).await?),
                 None => None,
@@ -752,8 +783,8 @@ pub async fn run(
         }
         "reset" => {
             let name = required("organization")?;
-            let display = KeyDisplay::open(again(None, name))?;
-            let database = Database::connect(environment)?;
+            let display = KeyDisplay::open(again(&options, None, name))?;
+            let database = Database::of(&options, environment).await?;
             database.reset(name, display).await?;
             note(&*database.remote, name, "organizer key replaced").await?;
             say(format_args!(
@@ -764,8 +795,8 @@ pub async fn run(
             let (service, name) = (required("name")?, required("organization")?);
             required("issuer")?;
             let identity = provider(&options, &environment).await?;
-            let display = KeyDisplay::open(again(Some(service), name))?;
-            let database = Database::connect(environment)?;
+            let display = KeyDisplay::open(again(&options, Some(service), name))?;
+            let database = Database::of(&options, environment).await?;
             let key = database.service_key(home, service).await?;
             database.invite(name, &key, identity, display).await?;
             note(&*database.remote, name, "identity provider replaced").await?;
@@ -776,15 +807,15 @@ pub async fn run(
         }
         "invite-owner" => {
             let (service, name) = (required("name")?, required("organization")?);
-            let display = KeyDisplay::open(again(Some(service), name))?;
-            let database = Database::connect(environment)?;
+            let display = KeyDisplay::open(again(&options, Some(service), name))?;
+            let database = Database::of(&options, environment).await?;
             let key = database.service_key(home, service).await?;
             database.invite(name, &key, None, display).await?;
             note(&*database.remote, name, "owner invited").await?;
             say(format_args!("Invited an owner of {name}."));
         }
         "list" => {
-            let database = Database::connect(environment)?;
+            let database = Database::of(&options, environment).await?;
             for (name, state) in organizations(&*database.remote).await? {
                 match state {
                     State::Open => say(name),
@@ -798,26 +829,29 @@ pub async fn run(
             }
         }
         "history" => {
-            let database = Database::connect(environment)?;
+            let database = Database::of(&options, environment).await?;
             for (at, name, operation) in operations(&*database.remote).await? {
                 say(format_args!("{} {name}: {operation}", iso(at * 1000)));
             }
         }
         "export" => {
             let (name, output) = (required("organization")?, required("output")?);
-            let database = Database::connect(environment)?;
+            let database = Database::of(&options, environment).await?;
             let output = Path::new(output);
             database.export(name, output, options.flag("close")).await?;
         }
         "restore" => {
             let input = required("input")?;
-            let database = Database::connect(environment)?;
+            let database = Database::of(&options, environment).await?;
             let take_over = options.flag("take-over");
             database.restore(Path::new(input), take_over).await?;
         }
         "reopen" => {
             let name = required("organization")?;
-            Database::connect(environment)?.reopen(name).await?;
+            Database::of(&options, environment)
+                .await?
+                .reopen(name)
+                .await?;
         }
         "delete" => {
             let name = required("organization")?;
@@ -831,7 +865,7 @@ pub async fn run(
                     "This deletes {name} with all of its events, results and members, and nothing brings them back but an export. Confirm with: tenkacloud cloud delete --organization {name} --yes"
                 );
             }
-            let database = Database::connect(environment)?;
+            let database = Database::of(&options, environment).await?;
             database.delete(name, options.flag("moved")).await?;
         }
         _ => fail!("Unknown command cloud {command:?}. Run tenkacloud help."),

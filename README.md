@@ -37,13 +37,13 @@ No AWS account is needed. [What to install first, and how to run the first event
 
 ## Host in the cloud
 
-Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in your environment, sign in with the AWS CLI, and then:
+Sign in with the AWS CLI, install the [command of Turso](https://docs.turso.tech/cli/installation), and then:
 
 ```bash
 make deploy
 ```
 
-It shows the AWS account and what it creates there, asks, and prints the two addresses and the organizer key. `make destroy` deletes it again. With `make deploy TO=cloudflare` the same service runs on Cloudflare Workers.
+The first time you sign in to Turso in the browser. It shows the AWS account and what it creates, asks once, and prints the two addresses and the organizer key. After you change problems or this checkout, `make deploy` again brings them there. `make destroy` deletes the service. With `make deploy TO=cloudflare` the same service runs on Cloudflare Workers.
 
 - **Back up the key file** that the first deployment names.
 - This is a **preview**. It has not been tried with real Cloudflare, Turso or AWS accounts yet.

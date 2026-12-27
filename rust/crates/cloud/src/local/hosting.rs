@@ -9,6 +9,7 @@ use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::{Request, Transport};
+use tenkacloud_https::sigv4::Credentials;
 use url::Url;
 
 use super::stacks::{Stacks, Wanted, failed};
@@ -16,7 +17,6 @@ use crate::aws::{
     Answer, AwsApi, Client, CloudFormation, Identity, OperatorSts, Stack, elements, json_error,
     members, result, scalar,
 };
-use crate::sigv4::Credentials;
 use crate::validate;
 
 const TIMEOUT_MS: u64 = 20_000;
@@ -28,6 +28,7 @@ const SERVICE_TAG: &str = "TenkaCloud:Service";
 /// What a stack says of the service in it.
 pub struct HostedStack {
     pub outputs: Vec<(String, String)>,
+    pub parameters: Vec<(String, String)>,
     /// Its creation or its deletion failed. Bringing it up to date deletes it first.
     pub failed: bool,
 }
@@ -37,15 +38,16 @@ impl From<Stack> for HostedStack {
         Self {
             failed: failed(&stack),
             outputs: stack.outputs,
+            parameters: stack.parameters,
         }
     }
 }
 
-/// The account with one session's credentials.
+/// The account, as `identity` enters it.
 pub struct OwnAccount {
     api: AwsApi,
     pub region: String,
-    credentials: Credentials,
+    identity: Identity,
 }
 
 /// The answer, if its status says that it is one. `refusal` reads why it is none.
@@ -79,7 +81,7 @@ impl OwnAccount {
         platform: Rc<dyn Platform>,
         endpoint: Option<String>,
         region: &str,
-        credentials: Credentials,
+        identity: Identity,
     ) -> Self {
         let api = AwsApi {
             simulator: endpoint,
@@ -89,37 +91,45 @@ impl OwnAccount {
         Self {
             api,
             region: region.to_owned(),
+            identity,
+        }
+    }
+
+    fn client<'a>(&'a self, service: &'static str, credentials: &'a Credentials) -> Client<'a> {
+        Client {
+            service,
+            region: &self.region,
             credentials,
         }
     }
 
-    fn client(&self, service: &'static str) -> Client<'_> {
-        Client {
-            service,
-            region: &self.region,
-            credentials: &self.credentials,
-        }
+    async fn credentials(&self) -> Result<Credentials> {
+        self.identity.credentials(&*self.api.platform).await
     }
 
     fn url(&self, service: &'static str, path: &str) -> Result<Url> {
-        let base = self.api.url(&self.client(service))?;
+        let base = self.api.address(service, &self.region)?;
         base.join(path)
             .map_err(|_| Fault::internal("The AWS request address is invalid."))
     }
 
     async fn send(&self, service: &'static str, request: Request, limit: u64) -> Result<Answer> {
-        let client = self.client(service);
+        let credentials = self.credentials().await?;
+        let client = self.client(service, &credentials);
         self.api.repeated(&client, request, limit).await
     }
 
-    /// The ID of the account, and as whom these credentials enter it.
-    pub async fn caller(&self) -> Result<(String, String)> {
-        let sts = OperatorSts {
+    fn operator(&self) -> OperatorSts {
+        OperatorSts {
             api: self.api.clone(),
             region: self.region.clone(),
-            operator: Identity::Fixed(self.credentials.clone()),
-        };
-        let caller = sts.caller().await?;
+            operator: self.identity.clone(),
+        }
+    }
+
+    /// The ID of the account, and as whom this enters it.
+    pub async fn caller(&self) -> Result<(String, String)> {
+        let caller = self.operator().caller().await?;
         if !validate::account(&caller.account) {
             fail!("AWS did not say whose credentials these are.");
         }
@@ -190,11 +200,33 @@ impl OwnAccount {
         })
     }
 
+    /// The same account in another region.
+    pub fn elsewhere(&self, region: &str) -> Self {
+        Self {
+            api: self.api.clone(),
+            region: region.to_owned(),
+            identity: self.identity.clone(),
+        }
+    }
+
+    async fn settings(&self) -> Result<Answer> {
+        let request = Request::get(self.url("lambda", "2016-08-19/account-settings/")?);
+        self.send("lambda", request, TIMEOUT_MS).await
+    }
+
+    /// Whether the organization that the account belongs to lets it use this region. AWS itself can
+    /// set one up around a new account.
+    pub async fn allowed(&self) -> Result<bool> {
+        let Answer { status, body, .. } = self.settings().await?;
+        // What else is missing is said by whatever needs it.
+        let why = String::from_utf8_lossy(&body);
+        Ok(status != 403 || !why.contains("service control policy"))
+    }
+
     /// How many functions of the account may run at once that no other one keeps for itself.
     pub async fn unreserved(&self) -> Result<u64> {
         let operation = "GetAccountSettings";
-        let request = Request::get(self.url("lambda", "2016-08-19/account-settings/")?);
-        let answer = self.send("lambda", request, TIMEOUT_MS).await?;
+        let answer = self.settings().await?;
         let body: Value = serde_json::from_slice(&self.told(operation, answer)?)?;
         let free = &body["AccountLimit"]["UnreservedConcurrentExecutions"];
         let invalid = || Fault::internal(format!("{operation} returned an invalid answer."));
@@ -207,7 +239,9 @@ impl OwnAccount {
             ("StateValue".to_owned(), "ALARM".to_owned()),
             ("AlarmNames.member.1".to_owned(), alarm.to_owned()),
         ];
-        let (action, client) = ("DescribeAlarms", self.client("monitoring"));
+        let credentials = self.credentials().await?;
+        let client = self.client("monitoring", &credentials);
+        let action = "DescribeAlarms";
         let answer = self
             .api
             .query(&client, "2010-08-01", action, &fields, TIMEOUT_MS);
@@ -246,8 +280,7 @@ impl OwnAccount {
     }
 
     fn stacks(&self) -> Stacks {
-        let (api, region) = (self.api.clone(), self.region.clone());
-        Stacks(CloudFormation::fixed(api, region, self.credentials.clone()))
+        Stacks(CloudFormation::operator(&self.operator()))
     }
 
     /// The stack `name` of the service, unless there is none. This changes nothing.
@@ -270,7 +303,8 @@ impl OwnAccount {
         let known = earlier.as_ref().map(|earlier| &*earlier.parameters);
         let known = known.unwrap_or_default();
         // One that is new has the template's own value.
-        parameters.retain(|(name, value)| value.is_some() || known.contains(name));
+        let known = |name: &String| known.iter().any(|(known, _)| known == name);
+        parameters.retain(|(name, value)| value.is_some() || known(name));
         let wanted = Wanted {
             name,
             template,

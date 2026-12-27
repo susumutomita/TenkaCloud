@@ -4,36 +4,35 @@ use std::collections::HashMap;
 use std::process::Command;
 use std::rc::Rc;
 
-use tenkacloud_cloud::{Credentials, OwnAccount};
+use tenkacloud_cloud::{Credentials, Identity, OwnAccount};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
+use tenkacloud_core::js::parse_date;
 
 use crate::cloud::transport_to;
+use crate::output::say;
 use crate::platform::LocalPlatform;
 
-/// `environment`, and what the AWS CLI of this machine is signed in with if that names no key. For
-/// commands only that show the account and ask before they change it.
-pub fn or_signed_in(
-    environment: impl Fn(&str) -> Option<String>,
-) -> Result<impl Fn(&str) -> Option<String>> {
-    let set = move |name: &str| environment(name).filter(|value| !value.is_empty());
-    let mut found = HashMap::new();
-    if set("AWS_ACCESS_KEY_ID").is_none() && set("AWS_SECRET_ACCESS_KEY").is_none() {
-        let key = ["export-credentials", "--format", "env-no-export"];
-        for line in told_by_cli(&key)?.lines() {
-            if let Some((name, value)) = line.split_once('=') {
-                found.insert(name.to_owned(), value.to_owned());
-            }
-        }
-        if set("AWS_REGION").is_none() && set("AWS_DEFAULT_REGION").is_none() {
-            // It fails without a word where the profile has none. `own_key` says what to do then.
-            if let Ok(region) = told_by_cli(&["get", "region"]) {
-                found.insert("AWS_REGION".to_owned(), region.trim().to_owned());
-            }
-        }
-    }
-    Ok(move |name: &str| set(name).or_else(|| found.get(name).cloned()))
-}
+/// Where AWS Lambda runs in every account, unless its organization forbids it.
+const REGIONS: [&str; 17] = [
+    "ap-northeast-1",
+    "ap-northeast-3",
+    "ap-southeast-2",
+    "ap-southeast-1",
+    "ap-northeast-2",
+    "ap-south-1",
+    "us-west-2",
+    "us-east-1",
+    "us-east-2",
+    "us-west-1",
+    "ca-central-1",
+    "eu-west-1",
+    "eu-central-1",
+    "eu-west-2",
+    "eu-west-3",
+    "eu-north-1",
+    "sa-east-1",
+];
 
 /// What `aws configure` prints. Nothing if there is no AWS CLI.
 fn told_by_cli(arguments: &[&str]) -> Result<String> {
@@ -48,11 +47,62 @@ fn told_by_cli(arguments: &[&str]) -> Result<String> {
         let why = String::from_utf8_lossy(&told.stderr);
         let why = why.lines().rfind(|line| !line.trim().is_empty());
         fail!(
-            "The AWS CLI has no key for this: {}. Sign in with it (version 2), for example with `aws sso login` or `aws configure`, or set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.",
+            "The AWS CLI has no key for this: {}. Sign in with it (version 2), for example with `aws login`, `aws sso login` or `aws configure`, or set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.",
             why.unwrap_or("it does not say why").trim()
         );
     }
     Ok(String::from_utf8_lossy(&told.stdout).into_owned())
+}
+
+/// The present key of the AWS CLI's session. The CLI renews it in `region`.
+fn session_in(region: &str) -> Result<Credentials> {
+    let arguments = [
+        "export-credentials",
+        "--format",
+        "env-no-export",
+        "--region",
+    ];
+    let told = told_by_cli(&[&arguments[..], &[region]].concat())?;
+    let told: HashMap<&str, &str> = told
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .collect();
+    key(|name| told.get(name).map(|value| (*value).to_owned()))
+}
+
+/// The present key of the AWS CLI's session. A session of `aws login` can only be renewed in a
+/// region that the account may use.
+fn session(region: &str) -> Result<Credentials> {
+    match session_in(region) {
+        Err(refused) if refused.to_string().contains("signin:") => {
+            let mut elsewhere = REGIONS.iter().map(|region| session_in(region));
+            elsewhere.find_map(Result::ok).ok_or(refused)
+        }
+        told => told,
+    }
+}
+
+fn key(environment: impl Fn(&str) -> Option<String>) -> Result<Credentials> {
+    let set = |name| environment(name).filter(|value| !value.is_empty());
+    let (Some(access_key_id), Some(secret_access_key)) =
+        (set("AWS_ACCESS_KEY_ID"), set("AWS_SECRET_ACCESS_KEY"))
+    else {
+        fail!(
+            "Sign in with the AWS CLI (version 2), or set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, and AWS_SESSION_TOKEN for a temporary key. The AWS CLI prints those of a profile: aws configure export-credentials --format env"
+        );
+    };
+    Ok(Credentials {
+        access_key_id,
+        secret_access_key,
+        session_token: set("AWS_SESSION_TOKEN"),
+        expiration: set("AWS_CREDENTIAL_EXPIRATION").and_then(|at| parse_date(&at)),
+    })
+}
+
+fn region_of(named: Option<&str>, environment: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let set = |name| environment(name).filter(|value| !value.is_empty());
+    let named = named.map(str::to_owned);
+    named.or_else(|| set("AWS_REGION").or_else(|| set("AWS_DEFAULT_REGION")))
 }
 
 /// The key and the region that the names lead to which every tool for AWS reads.
@@ -60,26 +110,29 @@ pub fn own_key(
     region: Option<&str>,
     environment: impl Fn(&str) -> Option<String>,
 ) -> Result<(Credentials, String)> {
-    let set = |name| environment(name).filter(|value| !value.is_empty());
-    let (Some(access_key_id), Some(secret_access_key)) =
-        (set("AWS_ACCESS_KEY_ID"), set("AWS_SECRET_ACCESS_KEY"))
-    else {
-        fail!(
-            "Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, and AWS_SESSION_TOKEN for a temporary key. The AWS CLI prints those of a profile: aws configure export-credentials --format env"
-        );
-    };
-    let region = region.map(str::to_owned);
-    let region = region.or_else(|| set("AWS_REGION").or_else(|| set("AWS_DEFAULT_REGION")));
-    let Some(region) = region else {
+    let credentials = key(&environment)?;
+    let Some(region) = region_of(region, environment) else {
         fail!("Name the region with --region or AWS_REGION.");
     };
-    let credentials = Credentials {
-        access_key_id,
-        secret_access_key,
-        session_token: set("AWS_SESSION_TOKEN"),
-        expiration: None,
-    };
     Ok((credentials, region))
+}
+
+fn account(
+    region: &str,
+    identity: Identity,
+    environment: impl Fn(&str) -> Option<String>,
+) -> OwnAccount {
+    // As for every tool of AWS, something else can stand in for it.
+    let endpoint = environment("AWS_ENDPOINT_URL").filter(|value| !value.is_empty());
+    let endpoint = endpoint.map(|endpoint| endpoint.trim_end_matches('/').to_owned());
+    let transport = transport_to(endpoint.as_deref().unwrap_or_default());
+    OwnAccount::new(
+        transport,
+        Rc::new(LocalPlatform),
+        endpoint,
+        region,
+        identity,
+    )
 }
 
 /// The operator's own account, for what a command does there on their behalf.
@@ -88,11 +141,115 @@ pub fn own_account(
     environment: impl Fn(&str) -> Option<String>,
 ) -> Result<OwnAccount> {
     let (credentials, region) = own_key(region, &environment)?;
-    // As for every tool of AWS, something else can stand in for it.
-    let endpoint = environment("AWS_ENDPOINT_URL").filter(|value| !value.is_empty());
-    let endpoint = endpoint.map(|endpoint| endpoint.trim_end_matches('/').to_owned());
-    let transport = transport_to(endpoint.as_deref().unwrap_or_default());
-    let platform = Rc::new(LocalPlatform);
-    let own = OwnAccount::new(transport, platform, endpoint, &region, credentials);
-    Ok(own)
+    Ok(account(&region, Identity::Fixed(credentials), environment))
+}
+
+/// The same with what the AWS CLI of this machine is signed in with, if the environment names no
+/// key. For commands only that show the account and ask before they change it.
+fn signed_in(
+    named: Option<&str>,
+    environment: impl Fn(&str) -> Option<String>,
+) -> Result<OwnAccount> {
+    let set = |name| environment(name).filter(|value| !value.is_empty());
+    if set("AWS_ACCESS_KEY_ID").is_some() || set("AWS_SECRET_ACCESS_KEY").is_some() {
+        return own_account(named, environment);
+    }
+    let region = match region_of(named, &environment) {
+        Some(region) => region,
+        // It fails without a word where the profile has none.
+        None => told_by_cli(&["get", "region"])
+            .unwrap_or_default()
+            .trim()
+            .to_owned(),
+    };
+    if region.is_empty() {
+        fail!(
+            "Sign in with the AWS CLI (version 2), for example with `aws login`, and name the region with --region or in its settings."
+        );
+    }
+    // A session can end in a quarter of an hour, which is less than all of this takes.
+    let renewed_in = region.clone();
+    let identity = Identity::session(Rc::new(move || {
+        Box::pin(std::future::ready(session(&renewed_in)))
+    }));
+    Ok(account(&region, identity, environment))
+}
+
+/// The operator's own account in the region `named`, or else in the one that the environment or the
+/// AWS CLI names. If the account may not use that one, but a single other one, it is there.
+pub async fn enter(
+    named: Option<&str>,
+    environment: impl Fn(&str) -> Option<String>,
+) -> Result<OwnAccount> {
+    let own = signed_in(named, environment)?;
+    if own.allowed().await? {
+        return Ok(own);
+    }
+    say(format_args!(
+        "This account may not use {}: its organization on AWS forbids it. Looking for a region that it may use.",
+        own.region
+    ));
+    let mut others = Vec::new();
+    for region in REGIONS.into_iter().filter(|region| *region != own.region) {
+        if own.elsewhere(region).allowed().await? {
+            others.push(region);
+        }
+    }
+    let region = instead(named, &others)?;
+    say(format_args!("It may use {region}, so this goes on there."));
+    Ok(own.elsewhere(region))
+}
+
+/// Which of the regions that the account may use takes the place of the one that it may not.
+/// Nothing goes where nobody expects it.
+fn instead(named: Option<&str>, allowed: &[&'static str]) -> Result<&'static str> {
+    match allowed {
+        [] => fail!("This account may use AWS Lambda in no region. Use another account."),
+        [only] if named.is_none() => Ok(only),
+        _ => fail!(
+            "This account may use other regions. Name one with --region: {}",
+            allowed.join(", ")
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_service_only_goes_to_another_region_if_there_is_no_choice() -> Result<()> {
+        assert_eq!(instead(None, &["ap-southeast-2"])?, "ap-southeast-2");
+        let refused = |named, allowed: &[&'static str]| match instead(named, allowed) {
+            Ok(region) => region.to_owned(),
+            Err(error) => error.to_string(),
+        };
+        assert!(refused(None, &[]).contains("in no region"));
+        let several = refused(None, &["eu-west-1", "us-east-1"]);
+        assert!(
+            several.contains("--region: eu-west-1, us-east-1"),
+            "{several}"
+        );
+        // Whoever names a region does not get another one.
+        let other = refused(Some("ap-northeast-1"), &["ap-southeast-2"]);
+        assert!(other.contains("--region: ap-southeast-2"), "{other}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_key_says_until_when_it_is_good() -> Result<()> {
+        let told = |ends: &'static str| {
+            key(move |name| match name {
+                "AWS_CREDENTIAL_EXPIRATION" => Some(ends.to_owned()),
+                "AWS_ACCESS_KEY_ID" | "AWS_SECRET_ACCESS_KEY" => Some("a".to_owned()),
+                _ => None,
+            })
+        };
+        // As the AWS CLI writes it.
+        let ends = told("2026-12-27T10:38:50+00:00")?.expiration;
+        assert_eq!(ends, parse_date("2026-12-27T10:38:50Z"));
+        assert!(ends.is_some());
+        assert_eq!(told("")?.expiration, None);
+        Ok(())
+    }
 }

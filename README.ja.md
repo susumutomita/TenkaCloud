@@ -37,13 +37,13 @@ make local
 
 ## クラウドで開催する
 
-環境変数 `TURSO_DATABASE_URL`・`TURSO_AUTH_TOKEN` を設定し、AWS CLI でサインインしてから、次を実行します。
+AWS CLI でサインインし、[Turso のコマンド](https://docs.turso.tech/cli/installation)を入れてから、次を実行します。
 
 ```bash
 make deploy
 ```
 
-配置先の AWS アカウントと作るものを表示し、確認してから配置します。最後に 2 つの URL と主催者キーが出ます。`make destroy` で削除できます。`make deploy TO=cloudflare` なら、同じサービスが Cloudflare Workers で動きます。
+初回だけ、ブラウザーで Turso にサインインします。配置先の AWS アカウントと作るものを表示し、1 回だけ確認してから配置します。最後に 2 つの URL と主催者キーが出ます。問題や TenkaCloud を更新したら、もう一度 `make deploy` で反映します。`make destroy` で削除できます。`make deploy TO=cloudflare` なら、同じサービスが Cloudflare Workers で動きます。
 
 - 最初の配置で表示される**鍵ファイルは、必ずバックアップする**。
 - **プレビュー**であり、実際の Cloudflare・Turso・AWS では未検証である。

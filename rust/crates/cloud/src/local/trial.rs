@@ -154,7 +154,7 @@ impl TrialAccount {
         // A secret stays the same as long as the stack does.
         let known = |key: &str| {
             let stack = earlier.as_ref();
-            stack.is_some_and(|stack| stack.parameters.iter().any(|name| name == key))
+            stack.is_some_and(|stack| stack.parameters.iter().any(|(name, _)| name == key))
         };
         let secret = |key: &str| (!known(key)).then(|| password(platform));
         let external_id = match external_id {
