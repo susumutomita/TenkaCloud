@@ -37,10 +37,10 @@ pub(super) struct Reader<'a> {
     pub arn: &'a str,
 }
 
-/// Whether the browser prefers Japanese.
+/// Whether the browser prefers Japanese. Everybody else reads English.
 pub(super) fn japanese(request: &Request) -> bool {
     let languages = request.header_value("accept-language");
-    languages.is_none_or(|languages| languages.starts_with("ja"))
+    languages.is_some_and(|languages| languages.starts_with("ja"))
 }
 
 fn document(japanese: bool, bar: &str, body: &str) -> String {
@@ -70,11 +70,11 @@ pub(super) fn login(japanese: bool) -> String {
 pub(super) fn refused(code: &str, message: &str) -> String {
     let body = format!(
         "<main><div class=\"alert\" role=\"alert\">{}{}</div>\
-         <p><a href=\"{HOME}\">コンソールのホーム / Console Home</a></p></main>",
+         <p><a href=\"{HOME}\">Console Home / コンソールのホーム</a></p></main>",
         element("h1", code),
         element("p", message)
     );
-    document(true, "", &body)
+    document(false, "", &body)
 }
 
 fn cell(name: &str, value: &str) -> String {

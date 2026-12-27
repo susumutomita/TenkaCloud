@@ -377,11 +377,14 @@ fn a_browser_gets_one_parameter_of_one_session() {
     // The steps of the console of AWS: home, the service, the list, the parameter.
     let home = get("/_simulator/console");
     let to_the_store = "<a class=\"service\" href=\"/_simulator/console/parameters\">";
-    assert!(home.text.contains(to_the_store) && home.text.contains("コンソールのホーム"));
+    assert!(home.text.contains(to_the_store) && home.text.contains("<h1>Console Home</h1>"));
     assert!(
         home.header("content-security-policy")
             .starts_with("default-src 'none'")
     );
+    let japanese = Request::get(url("/_simulator/console")).header("cookie", cookie);
+    let japanese = account.send(&japanese.header("accept-language", "ja,en;q=0.9"));
+    assert!(japanese.text.contains("<h1>コンソールのホーム</h1>"));
     for (search, found) in [("Parameter+Store", true), ("ssm", true), ("ec2", false)] {
         let page = get(&format!("/_simulator/console?service={search}"));
         assert_eq!(page.text.contains(to_the_store), found, "{search}");

@@ -226,7 +226,7 @@ fn signed_out() -> Refusal {
     Refusal::new(
         401,
         "SignedOut",
-        "この画面の期限が切れました。参加者画面から開き直してください。 / This page has expired. Open it again from the participant portal.",
+        "This page has expired. Open it again from the participant portal. / この画面の期限が切れました。参加者画面から開き直してください。",
     )
 }
 
