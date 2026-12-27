@@ -103,7 +103,6 @@ repository の指定ツールと依存関係を用意して実行します。
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p tenkacloud-catalog --test acquire
-bun test ./scripts/docs
 ```
 
 取得テストは Git / local の混在、設定ファイル基準のパス、metadata 探索、不変 revision の保持、不正入力時の選択保持を検証します。AWS deploy や全チームでの大会完遂を実証するものではありません。

@@ -29,7 +29,7 @@ use tenkacloud_files::io_fault;
 
 const CRYPTO: &str = "node:crypto";
 const SDK: &str = "@tenkacloud/coordination-plugin-sdk";
-const SDK_SOURCE: &str = include_str!("../sdk/coordination-plugin-sdk.ts");
+const SDK_SOURCE: &str = include_str!("../sdk/coordination-plugin-sdk.js");
 
 /// The plugin of `entry` with everything it imports, all of it from below `root`.
 pub fn bundle(root: &Path, entry: &Path) -> Result<String> {
@@ -156,7 +156,7 @@ impl Graph {
                 label: CRYPTO.into(),
                 ..Module::default()
             },
-            Location::Sdk => scan(SDK, SDK_SOURCE, SourceType::ts())?,
+            Location::Sdk => scan(SDK, SDK_SOURCE, SourceType::mjs())?,
             Location::File(path) => {
                 let source = fs::read_to_string(path).map_err(|error| io_fault(path, &error))?;
                 let label = path.strip_prefix(&self.root).unwrap_or(path);

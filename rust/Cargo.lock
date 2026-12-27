@@ -3981,6 +3981,7 @@ dependencies = [
  "tempfile",
  "tenkacloud-catalog",
  "tenkacloud-core",
+ "tenkacloud-yaml",
  "wasm-bindgen-cli-support",
 ]
 

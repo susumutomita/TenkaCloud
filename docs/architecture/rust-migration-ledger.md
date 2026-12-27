@@ -389,7 +389,7 @@ WebAssembly にして実行ファイルに含めます。URL、呼び出す API�
 #### 両方の画面
 
 1. 見た目は Cloudscape(AWS コンソールのデザインシステム)のまま。部品は Rust で書き直した。
-    - Cloudscape の npm パッケージから、画面が使うクラスの CSS とアイコンだけを `scripts/cloudscape/extract.ts` で取り出す
+    - Cloudscape の npm パッケージから、画面が使うクラスの CSS とアイコンだけを `tenkacloud-build -- cloudscape` で取り出す
     - サインインとチーム設定の画面は、旧画面の CSS をそのまま使う
     - イベントの詳細などで、旧画面では隙間なく並んでいた枠の間を 20px あける
     - 旧画面で途中まで表示していた長い大会名は、入るだけ表示する
@@ -526,11 +526,9 @@ WebAssembly にして実行ファイルに含めます。URL、呼び出す API�
 `bun run pack` と `turso-live` の 2 つと、CodeBuild のための `scripts/deploy-battles.sh`、`delete-battles.sh` は、旧 AWS 開催と一緒に削除しました。
 
 カタログの取得、画面のビルド、実行ファイルの梱包も Rust に移しました(`rust/crates/build/`)。
-`packages/`、`scripts/host-build/`、`scripts/problem-pack/` は削除しました。
-次は、実行ファイルと Workers に入らないので TypeScript のまま残します。
-
-- Cloudscape のスタイルとアイコンの取り出し、依存関係の監査、リポジトリの検査
-- 問題の作者が使う型(`rust/crates/battle/sdk/`、`rust/crates/portal/js/`)
+Cloudscape のスタイルとアイコンの取り出し、依存関係の監査、リポジトリの検査も同じです。
+`packages/`、`scripts/host-build/`、`scripts/problem-pack/` などは削除し、このリポジトリの TypeScript はなくなりました。
+問題の作者が使う型は、問題のリポジトリにあります。
 
 演習 Keep It Cold は、Web サイトの一部なので [TenkaCloudSite](https://github.com/susumutomita/TenkaCloudSite) へ移しました。
 
