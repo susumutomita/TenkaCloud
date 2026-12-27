@@ -124,16 +124,18 @@ impl Turso {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, reason = "a failed expectation is a failed test")]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
-
     use super::*;
 
     /// A command that does `script`, whatever it is asked.
     fn command(directory: &Path, script: &str) -> Turso {
         let program = directory.join("turso");
-        std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
-        let executable = std::fs::Permissions::from_mode(0o700);
-        std::fs::set_permissions(&program, executable).unwrap();
+        // Linux runs no file that is still open for writing, and what another test starts at this
+        // moment inherits all that is open here. So another process writes it.
+        let draft = program.with_extension("new");
+        std::fs::write(&draft, format!("#!/bin/sh\n{script}\n")).unwrap();
+        let mut install = Command::new("install");
+        install.args(["-m", "700"]).args([&draft, &program]);
+        assert!(install.status().unwrap().success());
         Turso {
             program,
             owner: "organizer".to_owned(),
