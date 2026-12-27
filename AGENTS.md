@@ -1,32 +1,25 @@
-# TenkaCloud の作業ルール
+# TenkaCloud
 
-本体はこのリポジトリ、問題は主催者が明示選択して取得した不変 snapshot が正本です。`problems/` は生成された build 用ビューです。
-カタログ変更時は[取得元の仕様・正式 schema・例・検証コマンド](./docs/site/operate/use-existing-pack/page.ja.mdx#catalog-source-schema)を先に確認してください。
-構成と担当コードは[開発者マニュアル](./docs/site/manual/developer/page.ja.mdx)を、必要な範囲だけ参照してください。
+One Rust executable (`rust/`) hosts events locally (SQLite), on Cloudflare Workers + Turso, and as one AWS Lambda function + Turso. All of them share the same rules. Do not bring back CDK, Cognito, DynamoDB, Step Functions, SaaS/SBT, Node or Bun.
 
-## 進め方
+`problems/` is generated. Problems belong to the repositories named in `catalog-sources.json`; change them there.
 
-- 依頼・Issue と既存コード・テストから、何ができれば完了かを確認する。履歴で分かることは調べる。
-- 新しい処理・テーブル・権限・設定を足す前に、使える既存実装を探す。
-- 手順は作業に合わせる。専用計画書、固定の役割分担・人数、TDD の順序は必須ではない。複雑な境界や移行だけ、独立した検証を検討する。
-- 1 つの動作に必要な画面・API・基盤の変更をまとめ、利用者が結果を確認できる状態にする。
+English is the default for docs, UI and code. `*.ja.*` files and `ja.json` are translations: change both in one PR.
 
-## 守ること
+## Keep
 
-- host の大会・チーム分離、開催者と参加者の認証、必須の `ExternalId`、必要最小限の IAM 権限を保つ。例外は 1 つだけ。主催者が `--lan --unsafe-lan --unsafe-docker-lan` を明示したときは、新しい大会の Docker 演習でチーム間のネットワーク分離を外してよい。認証とデータの分離は外さない。
-- アプリの実行ロールへ `AdministratorAccess` を付けない。`competitor-bootstrap.yaml` の競技者アカウント初期設定だけが例外。
-- HTTP API、SQLite / Turso の保存形式、`runtime-config.json` の契約を変えるときは、保存側・配信側と利用側を同じ PR で確認する。
-- 開催の処理は `rust/` を正本とし、ローカル開催(単一の実行ファイルと永続 SQLite)と共有サービス(Cloudflare Workers、AWS Lambda、サーバーのプロセスと Turso)で同じ処理を使う。AWS Lambda でも同じ実行ファイルを 1 つの関数として動かし、CDK・Cognito・DynamoDB・Step Functions による旧方式と SaaS / SBT は戻さない。クラウドの正本をプロセス内の状態に置かず、未結線の機能を対応済みと案内しない。
-- 配置先と所有するリソースを確認する。データが自動移行されると考えない。
-- 破壊的操作、リリース、共有環境の変更、秘密情報へのアクセスは明示的な承認の範囲内で行う。
-- テスト・型・lint・coverage・設定を、通すためだけに弱めない。規則自体が原因なら、根拠と回帰確認を伴って直す。
-- エラーを空値・mock・黙った代替処理・偽の成功で隠さない。
+- Isolation between events and teams, organizer and participant authentication, mandatory `ExternalId`, least-privilege IAM. One exception: `--lan --unsafe-lan --unsafe-docker-lan` together drop network isolation between teams' Docker exercises in new events. Never authentication or data isolation.
+- No `AdministratorAccess` for the app. Only `competitor-bootstrap.yaml` grants it, in a competitor's account.
+- Cloud state lives in the database, never in the process.
+- HTTP API, SQLite/Turso schema and `runtime-config.json` are contracts: change every producer and consumer in one PR.
+- Data does not migrate by itself. Check the target and who owns a resource first.
+- Destructive operations, releases, shared environments and secrets need explicit approval.
+- Do not weaken tests, types, lint or config to pass. Do not hide errors behind empty values, mocks, fallbacks or fake success.
+- Reuse before adding a process, table, permission or setting. One PR holds every part of one behavior.
+- Never present unfinished or unverified work as working.
 
-## 完了の確認
+## Check
 
-- commit 前に `make before-commit` を通す。lint と、変更したファイルに関係するテストだけを流す。全テストは CI の必須チェック `ci` が流す。手元で全テストを流すときは `make test` を使う。
-- 変更点、実行した検証、未確認事項を報告する。実 AWS・実機・外部サービスでしかできない確認は merge の必須条件にせず、任意のイベントリハーサルとして記録する。未実施だけで開発 Issue を残さない。
-
-## Issue と PR
-
-[Issue と PR の書き方](docs/review/issue-pr.md)に従う。Issue は人が問題と範囲を確認してから実装に進め、PR は本文を書式チェックと人の承認に出す。AI のチェックを人の承認として扱わない。既存の検証手順は維持する。
+- `make before-commit` before each commit: lint, plus all tests if an uncommitted change can affect them. After the commit it tests nothing; use `make test`.
+- Real AWS, devices and external services never block a merge. Report them as not verified.
+- Issues and PRs follow `docs/review/issue-pr.md`. A person confirms the Issue before work starts and approves the PR. An AI review is neither.
