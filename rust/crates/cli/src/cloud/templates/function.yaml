@@ -19,6 +19,11 @@ Parameters:
   DatabaseUrl:
     Description: The address of the Turso database, which begins with libsql:// or https://.
     Type: String
+  Secrets:
+    Description: >-
+      The versions of both secrets in the Parameter Store. A process reads them only when it starts,
+      so another version has to replace all processes.
+    Type: String
   Memory:
     Description: Megabytes of the function. It gets more of a processor with more of them.
     Type: Number
@@ -191,6 +196,7 @@ Resources:
           TENKACLOUD_PARTICIPANT_ORIGIN: !GetAtt Participants.ApiEndpoint
           TENKACLOUD_CATALOG: /var/task/catalog-store
           TENKACLOUD_SECRETS: !Sub /tenkacloud/${Service}
+          TENKACLOUD_SECRETS_VERSION: !Ref Secrets
           TENKACLOUD_APIS: !Sub ${Admin},${Participants}
           TENKACLOUD_AWS_ACCOUNT: !Ref AWS::AccountId
           TENKACLOUD_AWS_REGION: !Ref AWS::Region

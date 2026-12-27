@@ -2,7 +2,7 @@
 //! the template as CloudFormation does, and runs the function with exactly what that gives it.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -41,6 +41,10 @@ struct State {
     stack: Option<Stack>,
     objects: BTreeMap<String, Vec<u8>>,
     secrets: BTreeMap<String, String>,
+    /// How often a secret was written.
+    versions: u64,
+    /// The secrets that a process has read.
+    read: BTreeSet<String>,
     /// Whether the service costs too much. A higher limit ends that.
     alarmed: bool,
 }
@@ -332,7 +336,7 @@ impl Account {
                     environment.push((name.clone(), value));
                 }
             }
-            self.pool.deploy(place.join("bootstrap"), environment);
+            self.pool.deploy(place.join("bootstrap"), environment)?;
         }
         state.stack = Some(stack);
         Ok(None)
@@ -396,13 +400,19 @@ impl Account {
     fn parameters(&self, operation: &str, body: &[u8]) -> Result<Reply> {
         let asked: Value = serde_json::from_slice(body)?;
         let name = asked["Name"].as_str().unwrap_or_default().to_owned();
-        let secrets = &mut self.state.borrow_mut().secrets;
+        let state = &mut *self.state.borrow_mut();
+        let secrets = &mut state.secrets;
         let found = match operation {
-            "GetParameter" if asked["WithDecryption"] == true => secrets.get(&name).cloned(),
+            "GetParameter" if asked["WithDecryption"] == true => {
+                let found = secrets.get(&name).cloned();
+                state.read.extend(found.clone());
+                found
+            }
             "PutParameter" if asked["Type"] == "SecureString" => {
                 let value = asked["Value"].as_str().unwrap_or_default();
                 secrets.insert(name, value.to_owned());
-                return Ok(json_reply(200, &json!({ "Version": 1 })));
+                state.versions += 1;
+                return Ok(json_reply(200, &json!({ "Version": state.versions })));
             }
             "DeleteParameter" => secrets.remove(&name),
             _ => fail!("Unknown request {operation}: {asked}."),
@@ -511,20 +521,29 @@ impl Amazon {
     }
 
     /// What an operator sets to enter this account.
-    pub fn environment<'a>(&'a self, database: &'a str) -> [(&'static str, &'a str); 6] {
+    pub fn environment<'a>(
+        &'a self,
+        database: &'a str,
+        token: &'a str,
+    ) -> [(&'static str, &'a str); 6] {
         [
             ("AWS_ENDPOINT_URL", &*self.endpoint),
             ("AWS_ACCESS_KEY_ID", OPERATOR),
             ("AWS_SECRET_ACCESS_KEY", "secret"),
             ("AWS_REGION", REGION),
             ("TURSO_DATABASE_URL", database),
-            ("TURSO_AUTH_TOKEN", "database-token"),
+            ("TURSO_AUTH_TOKEN", token),
         ]
     }
 
     /// From now on the service costs too much.
     pub fn alarm(&self) {
         self.state.borrow_mut().alarmed = true;
+    }
+
+    /// Whether a process of the function has read this secret.
+    pub fn told(&self, secret: &str) -> bool {
+        self.state.borrow().read.contains(secret)
     }
 
     /// Fails if anything of a service is left in the account.

@@ -695,8 +695,9 @@ mod tests {
                     "HOME",
                     "AWS_ACCESS_KEY_ID",
                     "AWS_SECRET_ACCESS_KEY",
-                    // What only a function reads.
+                    // What only a function has.
                     "SECRETS",
+                    "SECRETS_VERSION",
                     "APIS",
                 ];
                 let known = VALUES.contains(&&*option) || FLAGS.contains(&&*option);

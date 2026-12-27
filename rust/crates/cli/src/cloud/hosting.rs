@@ -195,6 +195,8 @@ pub async fn deploy(
         own.region
     ));
     let found = own.hosted(&stack).await?;
+    let failed = found.as_ref().is_some_and(|found| found.failed);
+    let found = found.filter(|found| !found.failed);
     // The bucket alone is what an attempt left that did not get further.
     let running = found
         .as_ref()
@@ -212,6 +214,11 @@ pub async fn deploy(
         );
     }
     say(plan(&stack, &own, executable.len(), dollars));
+    if failed {
+        say(format_args!(
+            "The creation or the deletion of {stack} failed before. What is left of it is deleted first."
+        ));
+    }
     if !agreed(options, "Go on? [y/N] ")? {
         say("Nothing was changed.");
         return Ok(());
@@ -225,9 +232,12 @@ pub async fn deploy(
     let package = package(&executable, &selected.store)?;
     let name = format!("{}.zip", &sha256_hex(&package)[..16]);
 
-    for (name, secret) in secret_names(service).into_iter().zip([&key, token]) {
-        own.keep(&name, secret).await?;
-    }
+    let [key_name, token_name] = secret_names(service);
+    let secrets = format!(
+        "{}.{}",
+        own.keep(&key_name, &key).await?,
+        own.keep(&token_name, token).await?
+    );
     let bucket = match &found {
         Some(found) => output(found, "Bucket").to_owned(),
         None => {
@@ -248,6 +258,7 @@ pub async fn deploy(
         ("Package", Some(name.clone())),
         ("Architecture", Some(architecture.to_owned())),
         ("DatabaseUrl", Some(database.address.clone())),
+        ("Secrets", Some(secrets)),
         ("Memory", given(options, "memory").map(str::to_owned)),
         ("Mail", given(options, "mail").map(str::to_owned)),
         ("RequireIdentity", yes(terms.protection.identity_required)),
@@ -404,7 +415,10 @@ pub async fn remove(
         say("Nothing was changed.");
         return Ok(());
     }
-    own.clean(output(&found, "Bucket"), None).await?;
+    let bucket = output(&found, "Bucket");
+    if !bucket.is_empty() {
+        own.clean(bucket, None).await?;
+    }
     say("Deleting the stack. This takes a few minutes.");
     own.remove(&stack).await?;
     for name in secret_names(service) {

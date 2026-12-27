@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -80,8 +81,23 @@ pub struct Pool {
     count: Cell<usize>,
     most: Cell<usize>,
     billed: Cell<Billed>,
+    /// The files of the function, and when each of them last changed in any way.
+    files: RefCell<BTreeMap<PathBuf, (i64, i64)>>,
     /// Why something here would not have worked on the platform.
     refused: RefCell<Option<String>>,
+}
+
+/// `directory` with everything below it.
+fn states(directory: &Path) -> Result<BTreeMap<PathBuf, (i64, i64)>> {
+    let state = std::fs::symlink_metadata(directory).map_err(io)?;
+    let mut states = BTreeMap::new();
+    states.insert(directory.to_owned(), (state.ctime(), state.ctime_nsec()));
+    if state.is_dir() {
+        for entry in std::fs::read_dir(directory).map_err(io)? {
+            states.extend(self::states(&entry.map_err(io)?.path())?);
+        }
+    }
+    Ok(states)
 }
 
 fn now() -> u128 {
@@ -106,6 +122,7 @@ impl Pool {
             count: Cell::default(),
             most: Cell::default(),
             billed: Cell::default(),
+            files: RefCell::default(),
             refused: RefCell::default(),
         });
         for (id, port) in APIS.into_iter().zip(ports) {
@@ -117,9 +134,13 @@ impl Pool {
     }
 
     /// Replaces the function by `executable` with these variables.
-    pub fn deploy(&self, executable: PathBuf, variables: Vec<(String, String)>) {
+    pub fn deploy(&self, executable: PathBuf, variables: Vec<(String, String)>) -> Result<()> {
         self.end();
+        if let Some(directory) = executable.parent() {
+            *self.files.borrow_mut() = states(directory)?;
+        }
         *self.code.borrow_mut() = (executable, variables);
+        Ok(())
     }
 
     /// Changes the variables of the function.
@@ -141,6 +162,15 @@ impl Pool {
 
     /// Fails if anything happened that the platform would not have allowed.
     pub fn check(&self) -> Result<()> {
+        if let Some(directory) = self.code.borrow().0.parent() {
+            // The platform mounts them where nobody can write, not even another mode.
+            let files = self.files.borrow();
+            for (file, state) in states(directory)? {
+                if files.get(&file) != Some(&state) {
+                    fail!("The function changed {}.", file.display());
+                }
+            }
+        }
         match self.refused.borrow_mut().take() {
             Some(reason) => fail!("{reason}"),
             None => Ok(()),

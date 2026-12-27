@@ -27,9 +27,10 @@ impl Catalogs {
     /// `named` is a `catalog-sources.json`, a catalog's own directory, or a catalog-store.
     /// Editions that were selected before stay in the store for the events that use them.
     pub fn select(home: &Path, own: Catalog, named: Option<&Path>) -> Result<Self> {
-        let store = CatalogStore::at(&match named {
-            Some(directory) if directory.ends_with("catalog-store") => directory.to_owned(),
-            _ => home.join("catalog-store"),
+        let provided = named.filter(|directory| directory.ends_with("catalog-store"));
+        let store = CatalogStore::at(&match provided {
+            Some(directory) => directory.to_owned(),
+            None => home.join("catalog-store"),
         })?;
         let log = &mut |line: &str| say(line);
         match named {
@@ -37,7 +38,7 @@ impl Catalogs {
             None => {
                 import_catalog(|| store.install_archive(own.archive), log)?;
             }
-            Some(directory) if directory.ends_with("catalog-store") => {}
+            Some(_) if provided.is_some() => {}
             Some(path) => {
                 let selection = if path.is_dir() {
                     Selection::directory(path)?
@@ -47,7 +48,10 @@ impl Catalogs {
                 import_catalog(|| store.download(&selection), log)?;
             }
         }
-        let retained = store.retained()?;
+        let retained = match provided {
+            Some(_) => store.provided()?,
+            None => store.retained()?,
+        };
         let sources = store.selection()?.sources.into_iter();
         let editions = sources.zip(&retained).map(|(revision, kept)| Snapshot {
             revision,

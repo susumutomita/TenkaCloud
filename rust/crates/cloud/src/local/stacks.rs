@@ -26,14 +26,17 @@ pub struct Wanted<'a> {
     pub tags: &'a [(&'a str, &'a str)],
 }
 
+/// Whether nothing but its deletion is left to do with this stack.
+pub fn failed(stack: &Stack) -> bool {
+    NEVER_CREATED.contains(&stack.status.as_str())
+}
+
 pub struct Stacks(pub CloudFormation);
 
 impl Stacks {
     /// The stack, unless its creation failed: then it is deleted.
     pub async fn usable(&self, earlier: Option<Stack>) -> Result<Option<Stack>> {
-        if let Some(stack) = &earlier
-            && NEVER_CREATED.contains(&stack.status.as_str())
-        {
+        if let Some(stack) = earlier.as_ref().filter(|stack| failed(stack)) {
             self.delete(&stack.name).await?;
             return Ok(None);
         }

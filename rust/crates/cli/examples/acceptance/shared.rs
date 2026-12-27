@@ -280,13 +280,17 @@ impl<'a> Service<'a> {
 
     /// Runs a command on the function as its operator.
     async fn in_its_account(&self, command: &[&str]) -> Result<String> {
+        self.with_token("database-token", command).await
+    }
+
+    async fn with_token(&self, token: &str, command: &[&str]) -> Result<String> {
         let Host::Function(amazon) = &self.host else {
             fail!("The service is no function.");
         };
         let service = ["--name", SERVICE, "--to", "aws", "--yes"];
         let arguments = [&["cloud"], &command[..1], &service[..], &command[1..]].concat();
         let arguments: Vec<&OsStr> = arguments.iter().map(OsStr::new).collect();
-        let environment = amazon.environment(&self.database);
+        let environment = amazon.environment(&self.database, token);
         self.setup.run_aside(&arguments, &environment).await
     }
 
@@ -880,6 +884,13 @@ async fn close(service: &Service<'_>, options: &[&str]) -> Result<()> {
     let dearer = [options, &["--dollars", "20"]].concat();
     service.deploy_function(&dearer).await?;
     answers(200).await?;
+    // Nothing else is different this time, and yet no process keeps the former token.
+    let same = [&["deploy", "--catalog", SAMPLES], &*dearer].concat();
+    service.with_token("another-token", &same).await?;
+    answers(200).await?;
+    if !amazon.told("another-token") {
+        fail!("The function goes on with a token that the operator has replaced.");
+    }
     let less = service.in_its_account(&["deploy", "--catalog", "nowhere"]);
     if less.await.is_ok() {
         fail!("A catalog that is nowhere was deployed.");

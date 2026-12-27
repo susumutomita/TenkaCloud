@@ -11,7 +11,7 @@ use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::{Request, Transport};
 use url::Url;
 
-use super::stacks::{Stacks, Wanted};
+use super::stacks::{Stacks, Wanted, failed};
 use crate::aws::{
     Answer, AwsApi, Client, CloudFormation, Identity, OperatorSts, Stack, elements, json_error,
     members, result, scalar,
@@ -28,6 +28,17 @@ const SERVICE_TAG: &str = "TenkaCloud:Service";
 /// What a stack says of the service in it.
 pub struct HostedStack {
     pub outputs: Vec<(String, String)>,
+    /// Its creation or its deletion failed. Bringing it up to date deletes it first.
+    pub failed: bool,
+}
+
+impl From<Stack> for HostedStack {
+    fn from(stack: Stack) -> Self {
+        Self {
+            failed: failed(&stack),
+            outputs: stack.outputs,
+        }
+    }
 }
 
 /// The account with one session's credentials.
@@ -140,12 +151,15 @@ impl OwnAccount {
         Ok(value.and_then(Value::as_str).map(str::to_owned))
     }
 
-    /// Keeps a secret there, encrypted with the key that AWS manages for the account.
-    pub async fn keep(&self, name: &str, secret: &str) -> Result<()> {
+    /// Keeps a secret there, encrypted with the key that AWS manages for the account, and returns
+    /// the number of its version.
+    pub async fn keep(&self, name: &str, secret: &str) -> Result<u64> {
         let parameter = json!({
             "Name": name, "Value": secret, "Type": "SecureString", "Overwrite": true,
         });
-        self.parameters("PutParameter", parameter).await.map(drop)
+        let kept = self.parameters("PutParameter", parameter).await?;
+        let version = kept.as_ref().and_then(|kept| kept["Version"].as_u64());
+        version.ok_or_else(|| Fault::internal("PutParameter returned an invalid answer."))
     }
 
     pub async fn forget(&self, name: &str) -> Result<()> {
@@ -236,18 +250,14 @@ impl OwnAccount {
         Stacks(CloudFormation::fixed(api, region, self.credentials.clone()))
     }
 
-    /// The outputs of the stack `name` of the service, unless there is none. Another stack of that
-    /// name is never touched.
+    /// The stack `name` of the service, unless there is none. This changes nothing.
     pub async fn hosted(&self, name: &str) -> Result<Option<HostedStack>> {
-        let stacks = self.stacks();
-        let found = own(name, stacks.at_rest(name).await?)?;
-        let found = stacks.usable(found).await?;
-        Ok(found.map(|stack| HostedStack {
-            outputs: stack.outputs,
-        }))
+        let found = own(name, self.stacks().at_rest(name).await?)?;
+        Ok(found.map(HostedStack::from))
     }
 
     /// Creates the stack, or brings it up to date. A parameter without a value keeps the one it has.
+    /// Another stack of that name is never touched.
     pub async fn host(
         &self,
         name: &str,
@@ -256,6 +266,7 @@ impl OwnAccount {
     ) -> Result<HostedStack> {
         let stacks = self.stacks();
         let earlier = own(name, stacks.at_rest(name).await?)?;
+        let earlier = stacks.usable(earlier).await?;
         let known = earlier.as_ref().map(|earlier| &*earlier.parameters);
         let known = known.unwrap_or_default();
         // One that is new has the template's own value.
@@ -266,10 +277,7 @@ impl OwnAccount {
             parameters,
             tags: &[(SERVICE_TAG, name)],
         };
-        let stack = stacks.put(wanted, earlier).await?;
-        Ok(HostedStack {
-            outputs: stack.outputs,
-        })
+        stacks.put(wanted, earlier).await.map(HostedStack::from)
     }
 
     pub async fn remove(&self, name: &str) -> Result<()> {

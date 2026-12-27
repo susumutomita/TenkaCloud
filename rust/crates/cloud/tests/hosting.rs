@@ -86,6 +86,32 @@ async fn what_a_service_of_aws_refuses_is_said() {
 }
 
 #[tokio::test]
+async fn looking_for_a_service_never_deletes_what_is_left_of_it() -> Result<()> {
+    const FAILED: &str = "<DescribeStacksResponse><DescribeStacksResult><Stacks><member>\
+        <StackName>tenkacloud-play</StackName><StackStatus>DELETE_FAILED</StackStatus>\
+        <Tags><member><Key>TenkaCloud:Service</Key><Value>tenkacloud-play</Value></member></Tags>\
+        <Outputs><member><OutputKey>Bucket</OutputKey><OutputValue>code</OutputValue></member></Outputs>\
+        </member></Stacks></DescribeStacksResult></DescribeStacksResponse>";
+    let (asked, own) = account(200, FAILED);
+    let deleted = || {
+        let asked = asked.2.borrow();
+        let mut bodies = asked
+            .iter()
+            .map(|asked| String::from_utf8_lossy(&asked.body));
+        bodies.any(|body| body.contains("Action=DeleteStack"))
+    };
+    let found = own.hosted("tenkacloud-play").await?.unwrap();
+    assert!(found.failed && !deleted());
+    // Removing it still finds what has to be emptied first.
+    assert_eq!(found.outputs, [("Bucket".to_owned(), "code".to_owned())]);
+    let again = own.host("tenkacloud-play", "", Vec::new()).await.err();
+    let again = again.map(|error| error.to_string()).unwrap_or_default();
+    assert!(again.contains("is not deleted"), "{again}");
+    assert!(deleted());
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_stack_of_somebody_else_stays_as_it_is() -> Result<()> {
     const FOREIGN: &str = "<DescribeStacksResponse><DescribeStacksResult><Stacks><member>\
         <StackName>tenkacloud-play</StackName><StackStatus>ROLLBACK_COMPLETE</StackStatus>\
