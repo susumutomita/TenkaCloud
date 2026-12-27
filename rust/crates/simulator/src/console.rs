@@ -15,13 +15,15 @@ use crate::refusal::{Answer, Refusal, refuse};
 use crate::ssm::{self, Parameter, valid_name};
 use crate::store::Documents;
 use crate::sts::Sessions;
-use crate::xml::{Form, element, escape};
+use crate::xml::Form;
+
+mod pages;
+
+use self::pages::{HOME, PARAMETER, Reader, japanese};
 
 const HANDOFF_MS: i64 = 60 * 1000;
 const VISIT_MS: i64 = 15 * 60 * 1000;
 const MAX_OPEN: usize = 10_000;
-const HOME: &str = "/_simulator/console";
-const PARAMETER: &str = "/_simulator/console/parameter";
 
 /// A role session's way to one parameter.
 #[derive(Clone)]
@@ -86,41 +88,68 @@ impl Console {
             ("POST", "v1/console-handoffs") => self.issue(visit, documents),
             ("GET", "console.css") => Ok(file("text/css", include_str!("console.css"))),
             ("GET", "login.js") => Ok(file("text/javascript", include_str!("login.js"))),
-            ("GET", "login") => Ok(page(visit, None, &login(visit))),
+            ("GET", "login") => Ok(page(&pages::login(japanese(visit.request)))),
             ("POST", "login") => self.redeem(visit, form()?.text("handoff"), documents),
-            (method @ ("GET" | "POST"), "console" | "console/parameter") => {
-                let pass = self.pass(visit)?.clone();
-                let caller = visit.sessions.caller(&pass.session, documents, visit.now)?;
-                let call = Call {
-                    caller: &caller,
-                    region: &pass.region,
-                    now: visit.now,
-                    platform: visit.platform,
-                    machines: None,
-                };
-                match (method, visit.path) {
-                    (_, "console") => Ok(page(visit, Some(&call), &home(visit, &pass))),
-                    ("GET", _) => {
-                        let body = detail(visit, &call, &pass, documents)?;
-                        Ok(page(visit, Some(&call), &body))
-                    }
-                    _ => {
-                        let value = form()?.text("value").to_owned();
-                        let parameter = Parameter {
-                            name: pass.parameter,
-                            kind: String::new(),
-                            value,
-                            description: String::new(),
-                            version: 0,
-                            modified: visit.now,
-                        };
-                        ssm::put(&call, documents, parameter, true)?;
-                        Ok(redirect(PARAMETER))
-                    }
-                }
+            ("GET" | "POST", path) if path.starts_with("console") => {
+                self.show(visit, form, documents)
             }
             _ => refuse!(404, "NotFound", "There is nothing here."),
         }
+    }
+
+    fn show(
+        &self,
+        visit: &Visit<'_>,
+        form: impl FnOnce() -> Answer<Form>,
+        documents: &mut Documents<'_>,
+    ) -> Answer<Response> {
+        let pass = self.pass(visit)?.clone();
+        let caller = visit.sessions.caller(&pass.session, documents, visit.now)?;
+        let call = Call {
+            caller: &caller,
+            region: &pass.region,
+            now: visit.now,
+            platform: visit.platform,
+            machines: None,
+        };
+        let reader = Reader {
+            japanese: japanese(visit.request),
+            region: &pass.region,
+            arn: &caller.arn,
+        };
+        let find = |documents: &Documents<'_>| {
+            ssm::find(&call, documents, "ssm:GetParameter", &pass.parameter)
+        };
+        let existing = |documents: &Documents<'_>| {
+            let Some(found) = find(documents)? else {
+                let name = &pass.parameter;
+                refuse!(404, "ParameterNotFound", "There is no parameter {name}.");
+            };
+            Ok(found)
+        };
+        Ok(match (visit.request.method, visit.path) {
+            ("GET", "console") => {
+                let mut asked = visit.request.url.query_pairs();
+                let search = asked.find(|(name, _)| name == "service");
+                page(&reader.home(&search.map(|(_, value)| value).unwrap_or_default()))
+            }
+            ("GET", "console/parameters") => page(&reader.list(find(documents)?.as_ref())),
+            ("GET", "console/parameter") => page(&reader.detail(&existing(documents)?)),
+            ("GET", "console/parameter/edit") => page(&reader.edit(&existing(documents)?)),
+            ("POST", "console/parameter/edit") => {
+                let parameter = Parameter {
+                    name: pass.parameter.clone(),
+                    kind: String::new(),
+                    value: form()?.text("value").to_owned(),
+                    description: String::new(),
+                    version: 0,
+                    modified: visit.now,
+                };
+                ssm::put(&call, documents, parameter, true)?;
+                redirect(PARAMETER)
+            }
+            _ => refuse!(404, "NotFound", "There is nothing here."),
+        })
     }
 
     fn issue(&mut self, visit: &Visit<'_>, documents: &Documents<'_>) -> Answer<Response> {
@@ -197,7 +226,7 @@ fn signed_out() -> Refusal {
     Refusal::new(
         401,
         "SignedOut",
-        "この画面の期限が切れました。参加者画面から開き直してください。 / This page has expired. Open it again from the participant portal.",
+        "This page has expired. Open it again from the participant portal. / この画面の期限が切れました。参加者画面から開き直してください。",
     )
 }
 
@@ -234,107 +263,12 @@ fn redirect(to: &str) -> Response {
     guarded(Response::new(303, "").header("location", to))
 }
 
-/// The text in the language that the browser prefers.
-fn told<'a>(visit: &Visit<'_>, japanese: &'a str, english: &'a str) -> &'a str {
-    let languages = visit
-        .request
-        .header_value("accept-language")
-        .unwrap_or("ja");
-    if languages.starts_with("ja") {
-        japanese
-    } else {
-        english
-    }
-}
-
-fn html(language: &str, bar: &str, body: &str) -> String {
-    format!(
-        "<!doctype html><html lang=\"{language}\"><meta charset=\"utf-8\">\
-         <meta name=\"viewport\" content=\"width=device-width\">\
-         <title>TenkaCloud Simulator</title><link rel=\"stylesheet\" href=\"/_simulator/console.css\">\
-         <header><strong>TenkaCloud Simulator</strong>{bar}</header><main>{body}</main></html>"
-    )
-}
-
-fn page(visit: &Visit<'_>, call: Option<&Call<'_>>, body: &str) -> Response {
-    let bar = |call: &Call<'_>| element("span", call.region) + &element("span", &call.caller.arn);
-    let bar = call.map(bar).unwrap_or_default();
-    let html = html(told(visit, "ja", "en"), &bar, body);
+fn page(html: &str) -> Response {
     guarded(Response::new(200, html).header("content-type", "text/html; charset=utf-8"))
 }
 
 pub(crate) fn refused(refusal: &Refusal) -> Response {
-    let body = format!(
-        "<h1>{}</h1>{}<p><a href=\"{HOME}\">TenkaCloud Simulator</a></p>",
-        escape(refusal.code),
-        element("p", &refusal.message)
-    );
-    let response = Response::new(refusal.status, html("ja", "", &body));
+    let html = pages::refused(refusal.code, &refusal.message);
+    let response = Response::new(refusal.status, html);
     guarded(response.header("content-type", "text/html; charset=utf-8"))
-}
-
-/// The code comes after `#`, so that no server or log ever sees it in an address.
-fn login(visit: &Visit<'_>) -> String {
-    format!(
-        "<h1>{}</h1><p>{}</p><script src=\"/_simulator/login.js\"></script>",
-        told(visit, "サインイン", "Sign in"),
-        told(
-            visit,
-            "コンソールを開いています。",
-            "The console is opening."
-        )
-    )
-}
-
-fn home(visit: &Visit<'_>, pass: &Pass) -> String {
-    format!(
-        "<nav>Systems Manager</nav><h1>{}</h1><table><tr><th>{}</th></tr>\
-         <tr><td><a href=\"{PARAMETER}\">{}</a></td></tr></table>",
-        told(visit, "パラメータストア", "Parameter Store"),
-        told(visit, "名前", "Name"),
-        escape(&pass.parameter)
-    )
-}
-
-fn detail(
-    visit: &Visit<'_>,
-    call: &Call<'_>,
-    pass: &Pass,
-    documents: &Documents<'_>,
-) -> Answer<String> {
-    let found = ssm::find(call, documents, "ssm:GetParameter", &pass.parameter)?;
-    let Some(found) = found else {
-        refuse!(
-            404,
-            "ParameterNotFound",
-            "There is no parameter {}.",
-            pass.parameter
-        );
-    };
-    let row = |name: &str, text: &str| format!("<tr><th>{name}</th><td>{}</td></tr>", escape(text));
-    let rows = [
-        row(told(visit, "名前", "Name"), &found.name),
-        row(told(visit, "説明", "Description"), &found.description),
-        row(told(visit, "タイプ", "Type"), &found.kind),
-        row(
-            told(visit, "バージョン", "Version"),
-            &found.version.to_string(),
-        ),
-        row(
-            told(visit, "最終更新", "Last modified"),
-            &iso(found.modified),
-        ),
-    ];
-    Ok(format!(
-        "<nav>Systems Manager › <a href=\"{HOME}\">{}</a></nav><h1>{}</h1><table>{}</table>\
-         <form method=\"post\"><label for=\"value\">{}</label>\
-         <textarea id=\"value\" name=\"value\" rows=\"4\" spellcheck=\"false\">\n{}</textarea>\
-         <button>{}</button></form>",
-        told(visit, "パラメータストア", "Parameter Store"),
-        escape(&found.name),
-        rows.concat(),
-        told(visit, "値", "Value"),
-        escape(&found.value),
-        told(visit, "変更を保存", "Save changes"),
-    ))
 }

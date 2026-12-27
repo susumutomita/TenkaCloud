@@ -374,21 +374,41 @@ fn a_browser_gets_one_parameter_of_one_session() {
         let request = Request::get(url(path)).header("cookie", format!("other=1; {cookie}"));
         account.send(&request)
     };
+    // The steps of the console of AWS: home, the service, the list, the parameter.
     let home = get("/_simulator/console");
-    assert!(home.text.contains("/tc-hello-red/hello") && !home.text.contains("TC{red}"));
+    let to_the_store = "<a class=\"service\" href=\"/_simulator/console/parameters\">";
+    assert!(home.text.contains(to_the_store) && home.text.contains("<h1>Console Home</h1>"));
     assert!(
         home.header("content-security-policy")
             .starts_with("default-src 'none'")
     );
+    let japanese = Request::get(url("/_simulator/console")).header("cookie", cookie);
+    let japanese = account.send(&japanese.header("accept-language", "ja,en;q=0.9"));
+    assert!(japanese.text.contains("<h1>コンソールのホーム</h1>"));
+    for (search, found) in [("Parameter+Store", true), ("ssm", true), ("ec2", false)] {
+        let page = get(&format!("/_simulator/console?service={search}"));
+        assert_eq!(page.text.contains(to_the_store), found, "{search}");
+    }
+    let hostile = get("/_simulator/console?service=%22%3E%3Cscript%3E");
+    assert!(hostile.text.contains("value=\"&quot;&gt;&lt;script&gt;\""));
+    let list = get("/_simulator/console/parameters");
+    assert!(list.text.contains("/tc-hello-red/hello") && !list.text.contains("TC{red}"));
     let parameter = get("/_simulator/console/parameter");
     assert!(
-        parameter.text.contains(">\nTC{red}</textarea>"),
+        parameter.text.contains(" readonly>\nTC{red}</textarea>"),
         "{}",
         parameter.text
     );
-    let change = Request::post(url("/_simulator/console/parameter"), "value=x");
-    let change = account.send(&change.header("cookie", cookie));
+    let edit = "/_simulator/console/parameter/edit";
+    assert!(
+        get(edit)
+            .text
+            .contains(" name=\"value\">\nTC{red}</textarea>")
+    );
+    let change = Request::post(url(edit), "value=x").header("cookie", cookie);
+    let change = account.send(&change);
     assert_eq!(change.status, 403, "the role may only read");
+    assert_eq!(get("/_simulator/console/other").status, 404);
     let anonymous = account.send(&Request::get(url("/_simulator/console/parameter")));
     assert!(anonymous.status == 401 && !anonymous.text.contains("TC{"));
     account.machine.now.set(account.machine.now() + 900_000);
