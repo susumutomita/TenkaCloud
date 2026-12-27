@@ -129,6 +129,24 @@ fn an_account_outlives_its_server_and_has_one_at_a_time() {
 }
 
 #[test]
+fn the_token_of_the_simulator_before_this_one_is_kept() {
+    run(async {
+        let machine = Machine::new();
+        machine.serve().await.unwrap().close().await;
+        let token = format!("{}\n", "0a".repeat(32));
+        let path = machine.data.join("simulator-token");
+        fs::write(&path, &token).unwrap();
+
+        let served = machine.serve().await.unwrap();
+        let named = json!({ "Name": "/kept", "Value": "one", "Type": "String" });
+        assert_eq!(machine.ssm(&served, "PutParameter", named).await.0, 200);
+        served.settings().unwrap().preflight().unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), token);
+        served.close().await;
+    });
+}
+
+#[test]
 fn only_this_machine_by_its_own_address_is_answered() {
     run(async {
         let served = Machine::new().serve().await.unwrap();

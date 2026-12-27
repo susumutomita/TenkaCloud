@@ -17,7 +17,9 @@ use tenkacloud_core::engine::{TerminalHandlers, TerminalProcess};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::platform::{Platform, random_token};
 use tenkacloud_core::{bail, fail, params};
-use tenkacloud_files::{create_new, io_fault, persistent_key, prepare_database, private_directory};
+use tenkacloud_files::{
+    create_new, io_fault, persistent_token, prepare_database, private_directory,
+};
 use tenkacloud_guest::{Guests, make_disk};
 use tenkacloud_https::http::ProxiedTransport;
 use tenkacloud_https::message;
@@ -230,7 +232,7 @@ pub async fn serve(serving: &Serving<'_>, platform: &Rc<dyn Platform>) -> Result
     let directory = serving.directory.map(private_directory).transpose()?;
     let token = directory.as_ref().map(|path| path.join("simulator-token"));
     let secret = match &token {
-        Some(path) => persistent_key(path, &**platform, true)?,
+        Some(path) => persistent_token(path, &**platform)?,
         None => random_token(&**platform),
     };
     let store = match &directory {
