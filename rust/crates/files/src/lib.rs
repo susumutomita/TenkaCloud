@@ -3,6 +3,7 @@
 
 use std::fs::{self, DirBuilder, File, Metadata, OpenOptions, Permissions};
 use std::io::{ErrorKind, Read, Write};
+use std::ops::RangeInclusive;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
@@ -243,6 +244,21 @@ pub fn has_database_state(path: &Path) -> Result<bool> {
 
 /// The 43-character key kept at `path`, created only when the caller allows it.
 pub fn persistent_key(path: &Path, platform: &dyn Platform, allow_create: bool) -> Result<String> {
+    kept(path, platform, allow_create, 43..=43)
+}
+
+/// The token of the Simulator kept at `path`, created if there is none. The Simulator before this
+/// one wrote 64 characters, so every length that the host accepts for a token is kept.
+pub fn persistent_token(path: &Path, platform: &dyn Platform) -> Result<String> {
+    kept(path, platform, true, 32..=256)
+}
+
+fn kept(
+    path: &Path,
+    platform: &dyn Platform,
+    allow_create: bool,
+    length: RangeInclusive<usize>,
+) -> Result<String> {
     let name = path.file_name().unwrap_or_default().display();
     let mut options = OpenOptions::new();
     options.read(true);
@@ -275,7 +291,7 @@ pub fn persistent_key(path: &Path, platform: &dyn Platform, allow_create: bool) 
         .map_err(|error| io_fault(path, &error))?;
     let value = value.trim();
     let valid = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
-    if value.len() != 43 || !value.bytes().all(valid) {
+    if !length.contains(&value.len()) || !value.bytes().all(valid) {
         fail!("Invalid {name} file; refusing to replace it.");
     }
     Ok(value.to_owned())
@@ -345,6 +361,12 @@ mod tests {
         assert_eq!(persistent_key(&path, &Entropy, false)?, key);
         std::fs::write(&path, "short\n").map_err(|error| io_fault(&path, &error))?;
         assert!(refusal(persistent_key(&path, &Entropy, true)).starts_with("Invalid"));
+        let earlier = "0a".repeat(32);
+        std::fs::write(&path, format!("{earlier}\n")).map_err(|error| io_fault(&path, &error))?;
+        assert!(refusal(persistent_key(&path, &Entropy, true)).starts_with("Invalid"));
+        assert_eq!(persistent_token(&path, &Entropy)?, earlier);
+        std::fs::write(&path, "short\n").map_err(|error| io_fault(&path, &error))?;
+        assert!(refusal(persistent_token(&path, &Entropy)).starts_with("Invalid"));
         let hard = root.path().join("copy");
         std::fs::hard_link(&path, &hard).map_err(|error| io_fault(&hard, &error))?;
         assert!(refusal(has_database_state(&path)).contains("not a link"));
