@@ -34,9 +34,13 @@ fn only_an_account_the_host_can_use_is_registered() {
             let refused = refusal(stage.admin("POST", ACCOUNTS, body.clone()).await);
             assert_eq!(refused.0.0, status, "{body}");
         }
-        let body = json!({ "awsAccountId": COMPETITOR, "region": REGION, "alias": "Red" });
+        // A competitor's account stays one, whatever was said about it.
+        let body = json!({
+            "awsAccountId": COMPETITOR, "region": REGION, "alias": "Red", "hostingAccount": true,
+        });
         let added = stage.admin("POST", ACCOUNTS, body.clone()).await?;
         assert_eq!(added.status, 201);
+        assert!(added.body.get("hostingAccount").is_none());
         assert_eq!(added.body["verified"], false);
         assert_eq!(added.body["tenkaCloudAccountId"], OPERATOR);
         assert_eq!(refusal(stage.admin("POST", ACCOUNTS, body).await).0.0, 409);

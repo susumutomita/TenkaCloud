@@ -106,6 +106,41 @@ fn a_team_plays_in_its_own_account() {
 }
 
 #[test]
+fn an_organizer_who_knows_the_risk_plays_in_the_hosts_own_account() {
+    run(async {
+        let stage = Stage::amazon_of(COMPETITOR).await?;
+        let accounts = "/admin/competitor-accounts";
+        for unaware in [
+            json!({ "awsAccountId": COMPETITOR }),
+            json!({ "awsAccountId": COMPETITOR, "hostingAccount": false }),
+            json!({ "awsAccountId": COMPETITOR, "hostingAccount": "yes" }),
+        ] {
+            let refused = refusal(stage.admin("POST", accounts, unaware).await);
+            assert_eq!(refused.0, (422, "hosting_account".to_owned()));
+        }
+        stage.account().await?;
+        let listed = stage.admin("GET", accounts, Value::Null).await?.body;
+        assert_eq!(listed["items"][0]["hostingAccount"], true);
+
+        let (event, teams) = stage.create(&[ID], &["red"]).await?;
+        stage.deploy(&event).await?;
+        stage.begin(&event).await?;
+        // The service itself deploys nothing: it goes through the role there as anywhere else.
+        let created = stage.simulator.made("CreateStack");
+        assert_eq!(created[0].caller, COMPETITOR_ROLE);
+        assert_eq!(parameters(&created[0])["TenkaCloudAccountId"], COMPETITOR);
+        let job = stage.job(&teams[0], ID);
+        let issued = stage
+            .get(&teams[0], &access("cli-credentials", &job))
+            .await?;
+        assert_eq!(issued["credentials"]["awsAccountId"], COMPETITOR);
+        stage.remove(&event).await?;
+        assert_eq!(stage.simulator.statuses(), ["DELETE_COMPLETE"]);
+        Ok(())
+    });
+}
+
+#[test]
 fn a_participants_session_is_narrow_and_ends_with_the_event() {
     run(async {
         let stage = Stage::amazon().await?;

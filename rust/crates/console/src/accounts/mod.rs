@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tenkacloud_ui::http::{Call, Failure};
 
+pub use self::connect::HostingAccount;
 pub use self::page::AccountsPage;
 use crate::state::Console;
 
@@ -43,6 +44,9 @@ pub struct Account {
     pub competitor_role_name: String,
     pub alias: Option<String>,
     pub verified: bool,
+    /// TenkaCloud itself runs in it too.
+    #[serde(default)]
+    pub hosting_account: bool,
 }
 
 impl Account {

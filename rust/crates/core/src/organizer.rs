@@ -371,8 +371,10 @@ impl HostingDomain {
                 "This simulator connection supports only its local competitor account."
             );
         }
-        if account_id == connection.operator_account_id() {
-            bail!(422, "The operator account cannot be a competitor account.");
+        // What a problem runs there reaches the keys and the data of this service.
+        let hosting_account = account_id == connection.operator_account_id();
+        if hosting_account && body.get("hostingAccount") != Some(&Value::Bool(true)) {
+            bail!(422, "hosting_account" => "TenkaCloud itself runs in this AWS account. Whoever enters a problem's environment there may read its keys and data. Add this account on its own and accept that, or use a separate account.");
         }
         let region = match body.get("region") {
             None => connection.region().to_owned(),
@@ -414,6 +416,7 @@ impl HostingDomain {
             aws_account_id: account_id,
             region,
             competitor_role_name,
+            hosting_account,
             alias,
             verified: false,
             verified_at: None,

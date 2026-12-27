@@ -76,10 +76,14 @@ fn Entry(account: Account, trying: Trying, ask: Callback<Account>) -> impl IntoV
         Err(unset) => view! { <span class="faint">{t.text(unset)}</span> }.into_any(),
     };
     let id = format!("{}{}", account.aws_account_id, account.start());
+    let hosting = account.hosting_account.then(|| {
+        view! { <div class="faint small">{t.text("competitor_accounts.hosting_label")}</div> }
+    });
     view! {
         <Row>
             <Cell>
                 <code>{id}</code>
+                {hosting}
             </Cell>
             <Cell>{alias}</Cell>
             <Cell>
@@ -357,13 +361,15 @@ mod tests {
             let empty = page();
             assert!(empty.contains("AWSアカウントは未登録です") && empty.contains("Organizations"));
             assert!(!empty.contains("まとめて Verify"));
+            let own = json!({ "hostingAccount": true });
             let items = [
-                account("111111111111", true),
+                crate::testing::with(account("111111111111", true), own),
                 account("222222222222", false),
             ];
             source.value.set(answer(json!({ "items": items })));
             let some = page();
             assert!(some.contains("未検証 1 件") && some.contains("再 Verify"));
+            assert_eq!(some.matches("TenkaCloud と同じアカウント").count(), 1);
             let simulator = json!({
                 "endpoint": "http://127.0.0.1:4566", "awsAccountId": "000000000000",
                 "bootstrapRoleName": "R", "region": "ap-northeast-1",
