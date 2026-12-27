@@ -10,11 +10,12 @@ use tenkacloud_catalog::{
     Finding, RUNTIMES, create_example, create_pack, inspect_pack, published_digest, test_pack,
     verify_tutorial,
 };
-use tenkacloud_cloud::{Credentials, Trial, TrialAccount};
+use tenkacloud_cloud::{Trial, TrialAccount};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_https::http::ProxiedTransport;
 
+use crate::amazon::own_key;
 use crate::command::host_locally;
 use crate::options::Arguments;
 use crate::output::{say, warn};
@@ -178,30 +179,12 @@ fn tutorial(directory: &Path, options: &[String]) -> Result<ExitCode> {
     })
 }
 
-/// The author's own account, which the names that every tool for AWS reads lead to.
+/// The author's own account.
 async fn account(
     region: Option<&str>,
     environment: impl Fn(&str) -> Option<String>,
 ) -> Result<TrialAccount> {
-    let set = |name| environment(name).filter(|value| !value.is_empty());
-    let (Some(access_key_id), Some(secret_access_key)) =
-        (set("AWS_ACCESS_KEY_ID"), set("AWS_SECRET_ACCESS_KEY"))
-    else {
-        fail!(
-            "Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, and AWS_SESSION_TOKEN for a temporary key. The AWS CLI prints those of a profile: aws configure export-credentials --format env"
-        );
-    };
-    let region = region.map(str::to_owned);
-    let region = region.or_else(|| set("AWS_REGION").or_else(|| set("AWS_DEFAULT_REGION")));
-    let Some(region) = region else {
-        fail!("Name the region with --region or AWS_REGION.");
-    };
-    let credentials = Credentials {
-        access_key_id,
-        secret_access_key,
-        session_token: set("AWS_SESSION_TOKEN"),
-        expiration: None,
-    };
+    let (credentials, region) = own_key(region, environment)?;
     let (transport, platform) = (Rc::new(ProxiedTransport), Rc::new(LocalPlatform));
     let account = TrialAccount::open(transport, platform, &region, credentials).await?;
     say(format_args!(

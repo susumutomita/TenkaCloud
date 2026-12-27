@@ -161,6 +161,17 @@ impl CatalogStore {
         all.into_iter().map(|item| self.verify(item)).collect()
     }
 
+    /// The same editions of a store that is not this process's own, whose files stay as they are:
+    /// it may lie where nobody can change them. Whoever runs one of them restores its mode.
+    pub fn provided(&self) -> Result<Vec<Snapshot>> {
+        let provided = self.selection()?.all().into_iter().map(|revision| {
+            let directory = self.snapshot_directory(revision.digest());
+            verify_content(&directory, revision.digest())?;
+            self.locate(revision)
+        });
+        provided.collect()
+    }
+
     fn verify(&self, revision: Revision) -> Result<Snapshot> {
         verify_directory(
             &self.snapshot_directory(revision.digest()),
@@ -218,6 +229,11 @@ impl Drop for MutationLock {
 }
 
 pub(crate) fn verify_directory(directory: &Path, digest: &str) -> Result<()> {
+    verify_content(directory, digest)?;
+    restore_source_permissions(directory)
+}
+
+fn verify_content(directory: &Path, digest: &str) -> Result<()> {
     let metadata = fs::symlink_metadata(directory).map_err(io_fault("inspect", directory))?;
     if !metadata.is_dir() {
         fail!("Catalog snapshot must be an unlinked directory");
@@ -225,7 +241,7 @@ pub(crate) fn verify_directory(directory: &Path, digest: &str) -> Result<()> {
     if compute_content_digest(directory)? != digest {
         fail!("Catalog snapshot digest mismatch");
     }
-    restore_source_permissions(directory)
+    Ok(())
 }
 
 /// An absolute path without `.` or `..`, resolved without touching links.

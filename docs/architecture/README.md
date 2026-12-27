@@ -46,6 +46,11 @@ No Worker, database or queue exists per organization, and memory of a Worker is 
 only copy of a decision: an answer leaves after its rows are committed. A lease admits one
 writer per organization, and a Cron Trigger continues deployments, scoring and schedules.
 
+`make deploy` puts the executable itself on AWS Lambda, as one function that answers both applications
+and that a clock wakes each minute. The function goes on with deployments and scoring after an answer
+has left, for as long as the same call may last. Several run at once and share the database as the
+Workers do. An alarm on the estimated cost of the last twelve hours has it close its own addresses.
+
 `tenkacloud cloud serve` is the same service as a process, for a container platform or a machine.
 It keeps nothing on its machine either, so any number of them share the database. The [access design](cloud-access.md) (Japanese) says for each cloud who deploys it, as whom
 it runs, where its secrets are and who can enter.
@@ -69,7 +74,7 @@ local database.
 What that does and does not show, together with the measured load and an estimate of the
 costs, is in the [migration ledger](rust-migration-ledger.md) (Japanese).
 
-Hosting on AWS Lambda, API Gateway, Cognito and DynamoDB was removed with this structure.
+The earlier hosting on AWS with Cognito, DynamoDB and Step Functions was removed with this structure.
 The [deployment guide](../../DEPLOYMENT_GUIDE.md#previous-aws-hosting) says how to remove an
 installation of it.
 

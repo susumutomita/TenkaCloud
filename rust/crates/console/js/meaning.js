@@ -18,10 +18,16 @@ wasm.numThreads = 1;
 let tokenizer;
 let model;
 
+/** It comes in as many parts as the build made of it. */
 async function program() {
-  const packed = await fetch(new URL("onnxruntime.wasm.gz", import.meta.url));
-  if (!packed.ok) throw new Error(`onnxruntime.wasm.gz: ${packed.status}`);
-  return new Response(packed.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  const parts = Array.from({ length: PARTS }, async (_, number) => {
+    const name = `onnxruntime.${number}.wasm.gz`;
+    const part = await fetch(new URL(name, import.meta.url));
+    if (!part.ok) throw new Error(`${name}: ${part.status}`);
+    return part.blob();
+  });
+  const packed = new Blob(await Promise.all(parts)).stream();
+  return new Response(packed.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
 
 async function load({ model: name, revision }) {

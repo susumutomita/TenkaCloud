@@ -303,6 +303,29 @@ fn a_local_copy_leaves_credentials_and_dependency_trees_behind() {
 }
 
 #[test]
+fn a_provided_store_is_read_and_stays_as_it_is() {
+    let f = Fixture::new();
+    let author = f.root.path().join("author");
+    problem(&author, "draft");
+    let source = json!({ "schemaVersion": 1, "sources": [{ "path": "author" }] });
+    f.select(&source, &Remote::named()).unwrap();
+    let edition = f.store.selected().unwrap().remove(0);
+    let file = edition.directory.join("challenges/draft/README.md");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap();
+    let provided = f.store.provided().unwrap();
+    assert_eq!(provided[0].directory, edition.directory);
+    assert_eq!(mode(file.clone()), 0o444);
+    f.store.retained().unwrap();
+    assert_eq!(mode(file.clone()), 0o644);
+    write(&file, "changed");
+    let changed = f.store.provided().map(drop);
+    refused(
+        changed.map_err(|error| error.to_string()),
+        "digest mismatch",
+    );
+}
+
+#[test]
 fn local_paths_follow_the_settings_file_and_never_a_link_or_the_store_itself() {
     let f = Fixture::new();
     let author = f.root.path().join("author");

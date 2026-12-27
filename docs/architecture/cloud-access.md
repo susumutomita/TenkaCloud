@@ -23,21 +23,26 @@
 | 動かす場所 | 配備の方法 | サービスが AWS へ入る身分 | 秘密の置き場所 |
 | --- | --- | --- | --- |
 | Cloudflare Workers | `tenkacloud cloud deploy` | IAM ユーザーのアクセスキー | Workers の secret |
+| AWS(Lambda) | `make deploy`(`cloud deploy --to aws`) | 関数のロール。鍵はない | Parameter Store の SecureString |
 | AWS(ECS Fargate) | `cloud template --for aws`(CloudFormation) | タスクロール。鍵はない | Secrets Manager |
 | Google Cloud(Cloud Run) | `cloud template --for google`(Terraform) | サービスアカウントから AWS のロールになる。鍵はない | Secret Manager |
 | Azure(Container Apps) | `cloud template --for azure`(Bicep) | IAM ユーザーのアクセスキー | Key Vault |
 | さくらのクラウドなどのサーバー | `cloud template --for machine`(systemd) | IAM ユーザーのアクセスキー | root だけが読めるファイル |
 | さくらの AppRun 共用型 | コントロールパネルでコンテナを登録する | IAM ユーザーのアクセスキー | シークレットの環境変数 |
 
-Workers 以外は、同じ実行ファイルが `tenkacloud cloud serve` として動きます。
+Workers 以外は、同じ実行ファイルが動きます。Lambda では関数として、それ以外では `tenkacloud cloud serve` として起動します。
 規則、画面、API、データは Workers と同じです。状態を端末に残さないので、同じデータベースに対して何台でも動かせます。
 
 ### 誰が配備するか
 
-TenkaCloud は、クラウドの管理者の権限を受け取りません。Cloudflare 以外では、テンプレートを出力するだけです。
+TenkaCloud の開発元は、クラウドの権限を受け取りません。AWS Lambda と Cloudflare には、運用者の端末で動く実行ファイルが配備します。それ以外では、テンプレートを出力するだけです。
 運用者が内容を読み、そのクラウドの道具(CloudFormation、Terraform、`az`)と自分の権限で適用します。
 
-Cloudflare には `cloud deploy` が直接配備します。渡すトークンは次のように絞ります。
+AWS Lambda への配備は、運用者の端末の AWS CLI のサインインを使います。アカウント番号と作るものを表示し、確認してから進みます。
+作るのは CloudFormation のスタック 1 つと、Parameter Store の秘密 2 つです。別の持ち主のスタックは変えません。
+配備する人に必要な権限は、CloudFormation、S3、Lambda、API Gateway、IAM のロール、EventBridge Scheduler、CloudWatch、SNS、Parameter Store です。
+
+Cloudflare にも `cloud deploy` が直接配備します。渡すトークンは次のように絞ります。
 
 - 権限は、対象のアカウントの [Workers Scripts の編集](https://developers.cloudflare.com/fundamentals/api/reference/permissions/)だけにする。独自ドメインの割り当ても[この権限でできる](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/update/)。
 - 期限を付ける。配備するときだけ使い、サービスには渡さない。
@@ -48,7 +53,8 @@ Cloudflare には `cloud deploy` が直接配備します。渡すトークン�
 
 | 場所 | 許すこと | 許さないこと |
 | --- | --- | --- |
-| AWS | `sts:AssumeRole` を、`TenkaCloud-*` と `tc-*` のロールに、ExternalId 付きで呼ぶ | それ以外のすべて。秘密を読むのは起動用の別のロールで、動き始めたサービスには渡らない |
+| AWS(Lambda) | `sts:AssumeRole` を、`TenkaCloud-*` と `tc-*` のロールに、ExternalId 付きで呼ぶ。自分の秘密 2 つを読む。自分の 2 つの入口を閉じる。自分のログを書く | それ以外のすべて |
+| AWS(ECS) | `sts:AssumeRole` を、`TenkaCloud-*` と `tc-*` のロールに、ExternalId 付きで呼ぶ | それ以外のすべて。秘密を読むのは起動用の別のロールで、動き始めたサービスには渡らない |
 | Google Cloud | 自分の 2 つの秘密を読む | プロジェクトのそれ以外のリソース。サービスアカウントの鍵は作らない |
 | Azure | 自分の Key Vault の秘密を読む。自分のレジストリからイメージを取る | サブスクリプションのそれ以外のリソース |
 | サーバー | 専用の利用者で動き、自分のディレクトリだけに書く | 他の利用者のファイル、機器、カーネルの設定 |
@@ -66,13 +72,24 @@ AWS へ入る身分の名前は `TenkaCloud-Operator` で始まります。
 | 場所 | 主催者の入口を絞る方法 |
 | --- | --- |
 | Cloudflare | Cloudflare Access。`--access-team`、`--access-admin`、`--access-participant` を付けると、Access を通らない要求をサービス自身も拒否する |
-| AWS | テンプレートの `OrganizersFrom` に会社の IP アドレスを書く。それ以外のアドレスには 404 を返す |
+| AWS(Lambda) | IP アドレスで絞る方法はない。`--require-identity` を使う |
+| AWS(ECS) | テンプレートの `OrganizersFrom` に会社の IP アドレスを書く。それ以外のアドレスには 404 を返す |
 | Azure | テンプレートの `organizersFrom` に会社の IP アドレスを書く |
 | Google Cloud | Cloud Run だけでは、IP アドレスで絞る方法を[文書](https://docs.cloud.google.com/run/docs/securing/ingress)で確認できなかった。`--require-identity` を使うか、手前にロードバランサーと Cloud Armor を置く |
 | サーバー | プロキシの設定。テンプレートに Caddy の例がある |
 | さくらの AppRun 共用型 | [パケットフィルター](https://manual.sakura.ad.jp/cloud/apprun/about.html) |
 
 企業で使うときは、`--require-identity` を付けてください。鍵では誰も入れなくなり、組織ごとの IdP(OIDC)だけで入ります。
+
+### 費用の上限(AWS Lambda)
+
+Lambda と API Gateway は、使った分だけ課金されます。誰かが大量の要求を送り続けると、費用も増えます。
+そこで、直近 12 時間の費用の見積りを、CloudWatch のアラームが毎分見張ります。要求の数、データの量、関数の実行時間に定価を掛けた金額で、無料枠は引きません。
+見積りが `--dollars` の金額(初めは 5 ドル。`--people` を指定すると人数の 20 分の 1)を超えると、関数が自分の 2 つの入口を閉じます。もう一度 `make deploy` を実行するまで開きません。
+
+決まった金額ちょうどで止めるものではありません。AWS の集計は数分遅れるので、大きな攻撃では、止まるまでにさらに 20 ドルほどかかることがあります。
+閉じた後に断った要求が課金されるかは、AWS の文書で確認できませんでした。AWS Budgets の通知も設定してください。
+CloudFront は置きません。要求の数を止める手段がなく、API Gateway のアドレスにも直接届くためです。
 
 ### データベース
 
@@ -202,7 +219,8 @@ AI のツールにキーを貼り付けた場合や、画面を共有した場�
 | --- | --- | --- |
 | Workers | Cloudflare の実行環境 `workerd` を手元で動かし、大会を作成から撤収まで進めた | 実際の Cloudflare と Turso |
 | `cloud serve` | 同じ大会と、100 人の同時利用。コンテナでの起動、応答、停止 | 実際のロードバランサーの後ろでの動作 |
-| AWS のテンプレート | `cfn-lint` | 作成と削除、タスクロールでの AWS の問題 |
+| AWS Lambda | 実行ファイルが AWS の代わりの試験用サーバーへ自分を配備し、大会を作成から撤収まで進め、入口を閉じ、開き、削除した。テンプレートは `cfn-lint` で検査した | 実際の AWS での配備、料金、アラームの遅れ |
+| AWS(ECS)のテンプレート | `cfn-lint` | 作成と削除、タスクロールでの AWS の問題 |
 | Google Cloud のテンプレート | `terraform validate` | 適用、サービスアカウントから AWS のロールになること |
 | Azure のテンプレート | `bicep build` | 適用 |
 | サーバーの設定 | `systemd-analyze verify` | 実際のサーバーでの起動 |

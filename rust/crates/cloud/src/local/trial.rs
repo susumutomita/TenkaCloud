@@ -14,28 +14,18 @@ use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::Transport;
 
 use super::offer::{USUAL_TEMPLATE, declared_parameters, read};
-use crate::aws::{AwsApi, CloudFormation, Identity, NewStack, OperatorSts, Stack, StackUpdate};
+use super::stacks::{Stacks, Wanted};
+use crate::aws::{AwsApi, CloudFormation, Identity, OperatorSts, Stack};
 use crate::engine::{RANDOM_PASSWORD, password};
 use crate::sigv4::Credentials;
 use crate::validate;
 
-const POLL_MS: u64 = 5_000;
-const TIMEOUT_MS: i64 = 60 * 60_000;
 /// A stack has its own name in this tag, that of an event of the previous AWS hosting too.
 const NAME_TAG: &str = "TenkaCloud:NamePrefix";
 const MAKER_TAG: &str = "TenkaCloud:DeployedBy";
 const MAKER: &str = "tenkacloud pack deploy";
 /// The script that made trials before, and that this hosting still runs for its events.
 const EARLIER_MAKER: &str = "deploy-battles.sh";
-/// The creation of such a stack failed, so nothing can update it.
-const NEVER_CREATED: [&str; 5] = [
-    "ROLLBACK_COMPLETE",
-    "ROLLBACK_FAILED",
-    "CREATE_FAILED",
-    "DELETE_FAILED",
-    "REVIEW_IN_PROGRESS",
-];
-
 /// What a problem deploys.
 pub struct Trial {
     /// The name of its directory, as an event has it.
@@ -113,7 +103,7 @@ fn shown(mut stack: Stack) -> Vec<(String, String)> {
 
 /// The account of a problem author, as the credentials that they work with allow.
 pub struct TrialAccount {
-    client: CloudFormation,
+    stacks: Stacks,
     pub account: String,
     pub caller: String,
 }
@@ -140,7 +130,7 @@ impl TrialAccount {
             fail!("AWS did not say whose credentials these are.");
         }
         Ok(Self {
-            client: CloudFormation::operator(&sts),
+            stacks: Stacks(CloudFormation::operator(&sts)),
             account: caller.account,
             caller: caller.arn,
         })
@@ -158,15 +148,9 @@ impl TrialAccount {
         if external_id.is_some_and(|id| id.len() < 16) {
             fail!("The ExternalId must have at least 16 characters.");
         }
-        let mut earlier = own(&name, self.at_rest(&name).await?)?;
-        if let Some(stack) = &earlier
-            && NEVER_CREATED.contains(&stack.status.as_str())
-        {
-            self.delete(&name).await?;
-            earlier = None;
-        }
-
-        let platform = self.client.platform();
+        let earlier = own(&name, self.stacks.at_rest(&name).await?)?;
+        let earlier = self.stacks.usable(earlier).await?;
+        let platform = self.stacks.0.platform();
         // A secret stays the same as long as the stack does.
         let known = |key: &str| {
             let stack = earlier.as_ref();
@@ -191,117 +175,33 @@ impl TrialAccount {
         }
         parameters.retain(|(key, _)| trial.declared.contains(key));
 
-        let token = password(platform);
-        if let Some(earlier) = earlier {
-            let update = StackUpdate {
-                stack: &name,
-                template: Some(&trial.template),
-                parameters,
-                token: &token,
-            };
-            match self.client.update(update).await {
-                Err(error) if error.nothing_to_update() => return Ok(shown(earlier)),
-                updated => updated?,
-            }
-        } else {
-            let value = |(key, value): (String, Option<String>)| Some((key, value?));
-            let created = NewStack {
-                name: &name,
-                template: &trial.template,
-                parameters: parameters.into_iter().filter_map(value).collect(),
-                tags: &[
-                    (NAME_TAG, &name),
-                    ("TenkaCloud:Problem", &trial.problem_id),
-                    ("TenkaCloud:ProblemId", &trial.problem_id),
-                    ("TenkaCloud:TeamSlug", team),
-                    (MAKER_TAG, MAKER),
-                ],
-                token: &token,
-            };
-            self.client.create(created).await?;
-        }
-        match self.at_rest(&name).await? {
-            Some(stack) if ["CREATE_COMPLETE", "UPDATE_COMPLETE"].contains(&&*stack.status) => {
-                Ok(shown(stack))
-            }
-            Some(stack) => {
-                let causes = self.causes(&name, &token).await?;
-                fail!("Stack {name} ended {}.{causes}", stack.status)
-            }
-            None => fail!("Stack {name} disappeared."),
-        }
+        let wanted = Wanted {
+            name: &name,
+            template: &trial.template,
+            parameters,
+            tags: &[
+                (NAME_TAG, &name),
+                ("TenkaCloud:Problem", &trial.problem_id),
+                ("TenkaCloud:ProblemId", &trial.problem_id),
+                ("TenkaCloud:TeamSlug", team),
+                (MAKER_TAG, MAKER),
+            ],
+        };
+        self.stacks.put(wanted, earlier).await.map(shown)
     }
 
     /// Whether there was such a stack to delete.
     pub async fn destroy(&self, trial: &Trial, team: &str, wait: bool) -> Result<bool> {
         let name = trial.stack_name(team)?;
         // It need not wait for a creation that is still under way.
-        if own(&name, self.find(&name).await?)?.is_none() {
+        if own(&name, self.stacks.find(&name).await?)?.is_none() {
             return Ok(false);
         }
         if wait {
-            self.delete(&name).await?;
+            self.stacks.delete(&name).await?;
         } else {
-            self.client.delete(&name).await?;
+            self.stacks.0.delete(&name).await?;
         }
         Ok(true)
-    }
-
-    async fn delete(&self, name: &str) -> Result<()> {
-        self.client.delete(name).await?;
-        match self.at_rest(name).await? {
-            Some(stack) => {
-                let reason = stack.reason.unwrap_or_default();
-                fail!("Stack {name} is not deleted: {} {reason}", stack.status)
-            }
-            None => Ok(()),
-        }
-    }
-
-    async fn find(&self, name: &str) -> Result<Option<Stack>> {
-        match self.client.describe(name).await {
-            Err(error) if error.does_not_exist() => Ok(None),
-            stack => Ok(stack?.filter(|stack| stack.status != "DELETE_COMPLETE")),
-        }
-    }
-
-    /// The stack once nothing changes it any more.
-    async fn at_rest(&self, name: &str) -> Result<Option<Stack>> {
-        let platform = self.client.platform();
-        let started = platform.now();
-        loop {
-            let stack = self.find(name).await?;
-            let changes = |stack: &&Stack| {
-                // Nobody works on a change set that waits for its review.
-                stack.status.ends_with("_IN_PROGRESS") && stack.status != "REVIEW_IN_PROGRESS"
-            };
-            let Some(busy) = stack.as_ref().filter(changes) else {
-                return Ok(stack);
-            };
-            if platform.now() >= started + TIMEOUT_MS {
-                fail!("Stack {name} is still {} after an hour.", busy.status);
-            }
-            platform.sleep(POLL_MS).await;
-        }
-    }
-
-    /// Which resources failed in the request with this token, and why.
-    async fn causes(&self, name: &str, token: &str) -> Result<String> {
-        let (mut causes, mut page) = (Vec::new(), None);
-        loop {
-            let (mut events, next) = self.client.events(name, page.as_deref()).await?;
-            events.retain(|event| event.token.as_deref() == Some(token));
-            for event in events.iter().filter(|it| it.status.ends_with("_FAILED")) {
-                let (id, kind) = (&event.logical_id, &event.resource_type);
-                let reason = event.reason.as_deref().unwrap_or("no reason given");
-                causes.push(format!("\n  {id} ({kind}): {reason}"));
-            }
-            page = next;
-            if page.is_none() || events.is_empty() {
-                // The first failure is the one that explains the others.
-                causes.reverse();
-                return Ok(causes.concat());
-            }
-        }
     }
 }

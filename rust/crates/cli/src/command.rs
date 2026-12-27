@@ -119,12 +119,20 @@ fn seal_vpn(arguments: &[String]) -> Result<()> {
 /// Runs the command this process was started with.
 pub fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    // Nobody types a command there.
+    if let Some(server) = environment(cloud::RUNTIME) {
+        return ended(host_locally(cloud::serve_function(server, environment)));
+    }
     if let [command, rest @ ..] = arguments.as_slice()
         && command == "pack"
     {
         return pack::run(rest, environment);
     }
-    match run(&arguments) {
+    ended(run(&arguments))
+}
+
+fn ended(done: Result<()>) -> ExitCode {
+    match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             warn(error);

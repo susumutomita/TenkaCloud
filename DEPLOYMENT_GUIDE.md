@@ -1,7 +1,7 @@
 # TenkaCloud deployment guide
 
 Use `make local` to host on your computer. To host for one or many organizations, run the shared
-service on Cloudflare Workers with `tenkacloud cloud deploy`, or on AWS, Google Cloud, Azure or a
+service on AWS Lambda or Cloudflare Workers with `make deploy`, or on Google Cloud, Azure, ECS or a
 machine of your own with `tenkacloud cloud serve`.
 The [README quickstart](./README.md#quickstart) covers installation and a first event.
 
@@ -29,22 +29,71 @@ Cryptography Battle run there. Docker/Compose exercises need local hosting.
 
 | Where it runs | How | Section |
 | --- | --- | --- |
+| AWS Lambda | `make deploy` puts it there. Costs next to nothing while nobody uses it | [Deploy to AWS Lambda](#deploy-to-aws-lambda) |
 | Cloudflare Workers | `cloud deploy` puts it there | [Deploy to Workers](#deploy-to-workers-and-add-an-organization) |
-| AWS, Google Cloud, Azure | A template that you apply with the platform's own tool | [Run it in another cloud](#run-it-in-another-cloud) |
+| AWS (ECS), Google Cloud, Azure | A template that you apply with the platform's own tool | [Run it in another cloud](#run-it-in-another-cloud) |
 | Sakura Cloud, or any Linux machine | `cloud serve` behind a proxy that ends TLS | [Run it on a machine](#run-it-on-a-machine) |
 
 Who may reach what in each of them is described in the [access
 design](./docs/architecture/cloud-access.md) (Japanese). Read it before you choose.
 
-This is a **preview**. It has been exercised with a local database, in Cloudflare's local runtime
-and in a local container, not with a real cloud account, a hosted database or real AWS accounts.
+This is a **preview**. It has been exercised with a local database, in Cloudflare's local runtime,
+in a local container and against a stand-in for AWS, not with a real cloud account, a hosted database or real AWS accounts.
 Rehearse one event from its creation to its removal before you invite participants.
 
-Cloudflare Workers, the database and the resources of the problems are charged to you. The
+The cloud that runs the service, the database and the resources of the problems are charged to you. The
 [measured use and an estimate](./docs/architecture/rust-migration-ledger.md#費用の見積り) (Japanese)
 help to plan a budget.
 
-### Before the first deployment
+### Deploy to AWS Lambda
+
+You need Rust, a [Turso](https://turso.tech) database, and the AWS CLI (version 2) signed in to the
+account that hosts the service. On macOS you also need Docker, which builds the executable for Linux. Use an account of your own that
+is not one of the competitors' accounts.
+
+```bash
+export TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=…
+```
+
+```bash
+make deploy
+```
+
+The command shows the account, what it creates and what that costs, and asks before it changes
+anything. After a few minutes it prints the two addresses and, the first time, the key of the
+service and the organizer key of the organization `main`. **Back up the key file.** It seals the keys
+of the teams, and nothing else can replace it.
+
+| You want | Command |
+| --- | --- |
+| More people than 100 | `make deploy ARGS="--people 300"` |
+| Another limit of what it may cost | `make deploy ARGS="--dollars 20"` |
+| Mail when the service closes itself | `make deploy ARGS="--mail you@example.com"` |
+| A second service in the account | `make deploy SERVICE=second` with another database |
+| A newer version | `make deploy` again. Data and addresses stay |
+| Everything deleted | `make destroy`. The database and the key file stay |
+
+What runs there is one function with this executable, two HTTP APIs of Amazon API Gateway in front of
+it, and a clock that wakes it each minute for deployments, scoring and schedules. There is no
+CloudFront, no domain, no server and no database in the account.
+
+**What it costs.** AWS bills what is used. In a rehearsal on one machine, 100 people played a Battle
+for a minute and used 134 seconds of function time in 2,244 requests. By the list prices of 2026, two
+hours of that cost about one US dollar at most, and most of it falls under the monthly free amount of
+AWS Lambda. While nobody plays, the clock and about 60 MB of storage remain. The database is billed by
+Turso, and what problems create in the competitors' accounts is billed there.
+
+**What limits the bill.** An alarm estimates each minute what the last twelve hours cost: requests,
+data and function time, by list prices and without the free amounts. When that is more than
+`--dollars` (5 at first, or a twentieth of `--people`), both addresses refuse nearly everything until
+you deploy again. This limits an attack and does not stop it at an exact amount: AWS counts with a
+delay of some minutes, in which a large attack can cost some 20 dollars more. AWS does not say whether
+it bills the requests that a closed address refuses. Set a budget in AWS Budgets, too.
+
+Exercises in AWS accounts of the competitors need no further option. The function has a role that may
+only assume the roles which those accounts created for it, see [AWS exercises](#aws-exercises).
+
+### Before the first deployment to Workers or a container
 
 Build the executable with the problems that you want to offer:
 
@@ -171,7 +220,7 @@ of Sakura Cloud does, start with any two `https` addresses and set the real ones
 
 ### AWS exercises
 
-On AWS and Google Cloud the service enters AWS as a role, see [above](#run-it-in-another-cloud).
+On AWS and Google Cloud the service enters AWS as a role, see above, and step 3 is all that is left.
 Everywhere else it acts through one AWS user of yours, which may do nothing but assume the roles of
 the competitors' accounts:
 
@@ -203,15 +252,17 @@ after it is gone.
 rust/target/release/tenkacloud cloud remove --name my-service --yes
 ```
 
-This takes the Workers out of the account. In another cloud, delete what the template created with
+This takes the Workers out of the account. `make destroy` deletes the service on AWS Lambda, and
+refuses while environments of its exercises are left. In another cloud, delete what the template created with
 the same tool. The database and the key file stay until you delete
 them. The bootstrap roles in the competitors' accounts belong to their owners, who delete them.
 Retained data and resources can continue to incur charges.
 
 ## Previous AWS hosting
 
-Earlier versions could host on AWS Lambda with `make deploy`. This repository no longer contains
-that hosting. An existing installation keeps running, and **nothing is migrated**: its events,
+Versions before December 2026 hosted on AWS with Amazon Cognito, DynamoDB and Step Functions. This
+repository no longer contains that hosting, and today's `make deploy` and `make destroy` do not know
+it. An existing installation keeps running, and **nothing is migrated**: its events,
 teams and scores stay there.
 
 1. Finish every event in the installation, and keep the results that you need.

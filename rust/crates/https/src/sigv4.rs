@@ -72,7 +72,8 @@ impl Signable<'_> {
 }
 
 /// Adds `x-amz-date`, `x-amz-content-sha256`, the session token and `authorization`, covering every
-/// header already on the request. The URL must have an unreserved path and no query.
+/// header already on the request. The URL must have a path in which everything but unreserved
+/// characters is escaped, and no query.
 pub fn sign(
     request: Request,
     credentials: &Credentials,
@@ -109,9 +110,14 @@ pub fn authorize(
     let lower = |(name, value): &(String, String)| (name.to_ascii_lowercase(), value.clone());
     let mut headers: Vec<(String, String)> = request.headers.iter().map(lower).collect();
     headers.sort();
+    // What is escaped in the path is signed escaped once more, by every service but Amazon S3.
+    let path = match service {
+        "s3" => request.url.path().to_owned(),
+        _ => request.url.path().replace('%', "%25"),
+    };
     let signable = Signable {
         method: request.method,
-        path: request.url.path(),
+        path: &path,
         query: request.url.query().unwrap_or(""),
         headers: &headers,
         digest: &sha256_hex(&request.body),
@@ -154,6 +160,41 @@ mod tests {
                 "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, \
                  SignedHeaders=host;x-amz-date, Signature={signature}"
             ))
+        );
+    }
+
+    /// Both as the `botocore` library of AWS signs them.
+    #[test]
+    fn what_is_escaped_in_a_path_is_signed_as_its_service_reads_it() {
+        let credentials = Credentials {
+            access_key_id: "AKID".into(),
+            secret_access_key: "secret".into(),
+            session_token: None,
+            expiration: None,
+        };
+        let signature = |service: &str, path: &str, mut request: Request| {
+            let host = format!("https://{service}.ap-northeast-1.amazonaws.com/{path}");
+            request.url = Url::parse(&host).unwrap();
+            let now = 1_790_726_400_123;
+            let signed = sign(request, &credentials, "ap-northeast-1", service, now).unwrap();
+            let signed = signed.header_value("authorization").unwrap();
+            signed.split_once("Signature=").unwrap().1.to_owned()
+        };
+        let request = |method, body: &str| {
+            let url = Url::parse("https://example.com/").unwrap();
+            Request {
+                method,
+                ..Request::post(url, body)
+            }
+        };
+        let patch = request("PATCH", "{}").header("content-type", "application/json");
+        assert_eq!(
+            signature("apigateway", "v2/apis/a1/stages/%24default", patch),
+            "d9555d3744f27c9f7928f85289e9bad8e66a4ce5f757e75903e6f47eea8a1c7a"
+        );
+        assert_eq!(
+            signature("s3", "bucket/a%24b.zip", request("PUT", "zip")),
+            "e0c25e15aafeec57001f9f1c4bdc5ad5b0c7bce3d7b5727f4bfd1d57bc4e28d6"
         );
     }
 

@@ -130,6 +130,8 @@ tenkacloud-service-acceptance: ## Hold it on the executable as the shared servic
 LOCAL_HOST := TENKACLOUD_HOME="$(CURDIR)/.tenkacloud" $(LOCAL_EXECUTABLE)
 $(LOCAL_EXECUTABLE):
 	@echo "The executable is not built yet. Run make local-build first." >&2; exit 1
+rust/target/release/tenkacloud:
+	@echo "The executable is not built yet. Run make tenkacloud first." >&2; exit 1
 .PHONY: local-build rust-installed
 rust-installed:
 	@command -v cargo > /dev/null || { echo "TenkaCloud is built with Rust. Install it as https://rustup.rs says, then run this again." >&2; exit 1; }
@@ -145,6 +147,27 @@ local-reset: $(LOCAL_EXECUTABLE) ## Rotate the organizer key; preserve event and
 	@$(LOCAL_HOST) reset $(LOCAL_ARGS)
 local-clear: $(LOCAL_EXECUTABLE) ## Confirm and clear local event history and owned Docker data | 確認してローカル大会履歴と所有Dockerデータを消去
 	@$(LOCAL_HOST) clear $(LOCAL_ARGS)
+
+# ===== Host in the cloud | クラウドで開催 =====
+.PHONY: deploy destroy
+# One executable in the operator's own account: on AWS Lambda (TO=aws) or on Cloudflare Workers
+# (TO=cloudflare). It shows the account and what it creates there, and asks before it does so.
+SERVICE ?= main
+TO ?= aws
+# AWS Lambda runs an executable for Linux. Elsewhere Docker builds that one.
+ifeq ($(TO)$(STATIC_TARGET),aws)
+OPERATOR := $(LOCAL_EXECUTABLE)
+FUNCTION := .cache/linux/tenkacloud
+else
+OPERATOR := rust/target/release/tenkacloud
+endif
+.PHONY: linux-executable
+linux-executable: local-build
+	docker build --file docker/host/Dockerfile --target file --output $(dir $(FUNCTION)) .
+deploy: $(if $(FUNCTION),linux-executable,catalog-download tenkacloud) ## Host in your own cloud account (TO=aws or cloudflare, SERVICE=main) | 自分のクラウドアカウントへ配備して開催 (TO=aws か cloudflare、SERVICE=main)
+	@$(OPERATOR) cloud deploy --name "$(SERVICE)" --to "$(TO)" $(if $(FUNCTION),--executable $(FUNCTION)) $(ARGS)
+destroy: $(OPERATOR) ## Delete that service from the account; its database stays | 配備したサービスをアカウントから削除 (データベースは残る)
+	@$(OPERATOR) cloud remove --name "$(SERVICE)" --to "$(TO)" $(ARGS)
 
 # ===== Problem deploy smoke test | 問題デプロイのスモークテスト =====
 .PHONY: deploy-battles destroy-battles

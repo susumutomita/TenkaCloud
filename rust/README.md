@@ -2,7 +2,7 @@
 
 The competition host is one executable. It carries the organizer and participant
 interfaces and a problem catalog, and hosts on this machine with SQLite or, through
-`tenkacloud cloud`, on Cloudflare Workers or as a process in any other cloud, with a libSQL database
+`tenkacloud cloud`, on Cloudflare Workers, on AWS Lambda or as a process in any other cloud, with a libSQL database
 such as Turso.
 The same rules decide in both.
 
@@ -106,7 +106,9 @@ make tenkacloud-acceptance ARGS="--simulator --docker"
 AWS Simulator inside the executable, and `--docker` starts real exercise containers on this machine.
 `make tenkacloud-workers-acceptance` holds the event on the Workers instead, in Cloudflare's
 local runtime (Linux x64), and `make tenkacloud-service-acceptance` on `tenkacloud cloud serve`, as a
-container platform runs it. None of them uses AWS, Cloudflare or Turso accounts.
+container platform runs it. With `ARGS=--lambda` the latter has the executable deploy itself as a
+function, into a stand-in for an AWS account that unpacks what it gets, reads the template and starts
+as many processes as AWS Lambda would. None of them uses AWS, Cloudflare or Turso accounts.
 
 With `ARGS="--load 1800"`, any of them holds an event for 100 people at once instead, for 30
 minutes. On the shared service, two more sizes follow. It fails if a request fails, a submission is lost

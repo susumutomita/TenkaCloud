@@ -12,7 +12,21 @@ title: "起動と配置の境界"
 
 <h2 id="shared-service">共有サービス：クラウドで複数の組織が開催する</h2>
 
-`make tenkacloud` で作る実行ファイルは、大会を Cloudflare Workers に配置することもできます。組織の数に上限はなく、データは Turso などの libSQL データベース 1 つに保存します。規則、画面、HTTP の契約はローカルの host と同じです。Hello World などの対応する AWS 問題と Cryptography Battle を開催できます。Docker 問題は対象外です。Workers のほかに、AWS、Google Cloud、Azure、自分のサーバーでも[動かせます](#shared-service-platforms)。確認したのは Cloudflare のローカル実行環境とローカルのデータベースまでです。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでのリハーサルは未実施です。
+`make tenkacloud` で作る実行ファイルは、AWS Lambda と Cloudflare Workers に大会を配置することもできます。組織の数に上限はなく、データは Turso などの libSQL データベース 1 つに保存します。規則、画面、HTTP の契約はローカルの host と同じです。Hello World などの対応する AWS 問題と Cryptography Battle を開催できます。Docker 問題は対象外です。ほかに、Google Cloud、Azure、AWS の ECS、自分のサーバーでも[動かせます](#shared-service-platforms)。確認したのは Cloudflare のローカル実行環境、AWS の代わりをする試験用サーバー、ローカルのデータベースまでです。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでのリハーサルは未実施です。
+
+<h3 id="aws-lambda">AWS Lambda に配置する</h3>
+
+環境変数 `TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` にデータベースを設定し、AWS CLI（バージョン 2）で配置先のアカウントにサインインしてから実行します。
+
+```sh
+make deploy
+```
+
+アカウント番号、作るもの、費用の目安を表示し、確認してから配置します。数分後に、主催者と参加者の URL が出ます。初回は、サービスの鍵のファイルの場所と、組織 `main` の主催者キーも表示します。もう一度実行すると、データと URL を保ったまま新しい版に入れ替わります。`make destroy` は、データベースとサービスの鍵を残して、アカウントに作ったものをすべて削除します。
+
+誰も使わない間は、ほとんど費用がかかりません。使いすぎを止めるために、直近 12 時間の費用の見積りが決めた金額を超えると、2 つの URL を閉じます。金額は `make deploy ARGS="--dollars 20"` のように指定します（初めは 5 ドル）。もう一度 `make deploy` を実行すると開きます。人数は `make deploy ARGS="--people 300"` のように指定します（初めは 100 人）。AWS の集計は数分遅れるので、大きな攻撃では金額を超えることがあります。AWS Budgets の通知も設定してください。
+
+<h3 id="cloudflare-workers">Cloudflare Workers に配置する</h3>
 
 環境変数 `CLOUDFLARE_ACCOUNT_ID` と `CLOUDFLARE_API_TOKEN` に配置先のアカウント、`TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` にデータベースを設定してから実行します。
 
@@ -23,7 +37,7 @@ tenkacloud cloud create --organization alpha
 
 データベースは、新しい空のものを使います。primary が 1 つで、read replica を持たない構成にしてください。replica は、別のリクエストがすでに変えた行を返すことがあるためです。最初の配置で、サービスの鍵をこの利用者の TenkaCloud データの `cloud` ディレクトリに作ります。**このファイルを必ずバックアップしてください。** チームのキーを暗号化し、競技者の AWS アカウントが信頼する ExternalId の元になる鍵で、失うと作り直せません。同じ名前で `tenkacloud cloud deploy` を実行すると、コードだけを入れ替えてデータを保ちます。実行ファイルや、選んだ問題カタログが変わるときは、開催中の大会を先に終えてください。開催中の大会のルールは残りますが、問題の専用画面が残るのは、配置する PC が前の版のカタログを持っているときだけです。
 
-<h3 id="shared-service-platforms">AWS・Google Cloud・Azure・自分のサーバーで動かす</h3>
+<h3 id="shared-service-platforms">Google Cloud・Azure・ECS・自分のサーバーで動かす</h3>
 
 同じ実行ファイルは、`tenkacloud cloud serve` で共有サービスのプロセスとしても動きます。規則、画面、データは Workers と同じです。`tenkacloud cloud template` が、各クラウドの道具で適用するテンプレートを出力します。TenkaCloud に、そのクラウドの管理者の権限を渡す必要はありません。
 
@@ -85,7 +99,7 @@ tenkacloud cloud restore --input alpha.export
 3. 移動先を誰も使っていなければ、移動元で `reopen --organization alpha` を実行し、移動先で `delete --moved` を実行すると元に戻せます。誰かが使った後は、移動先から `--close` 付きで書き出し、手順 4 で移動元の古いデータを消してから、そのファイルを移動元へ復元します。移動元の行には、その間の記録がないためです。
 4. 戻す必要がなくなったら、移動元で `delete --organization alpha --moved --yes` を実行します。
 
-`tenkacloud cloud remove` はアカウントから Workers を取り除き、データベースは残します。どの組織にどのコマンドを実行したかは、`tenkacloud cloud history` で確認できます。
+`tenkacloud cloud remove` はアカウントから Workers を、`make destroy` は AWS Lambda のサービスを取り除き、データベースは残します。どの組織にどのコマンドを実行したかは、`tenkacloud cloud history` で確認できます。
 
 <h2 id="exercise-deployment">問題環境の配置は別の操作</h2>
 
@@ -93,7 +107,7 @@ tenkacloud cloud restore --input alpha.export
 
 <h2 id="previous-aws-hosting">以前の AWS 開催を撤収する</h2>
 
-以前の版は、`make deploy` で AWS Lambda の上に開催基盤を作れました。この開催方法はリポジトリから削除しました。配置済みの環境は動き続けます。大会、チーム、得点はそこに残り、**共有サービスには移行しません**。
+2026 年 12 月より前の版は、Cognito、DynamoDB、Step Functions を使う開催基盤を AWS に作れました。この開催方法はリポジトリから削除しました。今の `make deploy` と `make destroy` は、その環境を扱いません。配置済みの環境は動き続けます。大会、チーム、得点はそこに残り、**共有サービスには移行しません**。
 
 1. その環境ですべての大会を終え、必要な結果を保存します。
 2. 各大会の Teardown を実行し、競技者アカウントに問題の stack が残っていないことを確認します。

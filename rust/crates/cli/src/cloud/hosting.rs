@@ -1,0 +1,524 @@
+//! `tenkacloud cloud deploy --to aws`: the service as one function in the operator's own account.
+//! The operator needs nothing but this executable, a key of the account, and a Turso database.
+
+use std::path::Path;
+use std::time::Duration;
+
+use tenkacloud_cloud::{HostedStack, OwnAccount};
+use tenkacloud_core::error::Result;
+use tenkacloud_core::fail;
+use tenkacloud_core::js::sha256_hex;
+use tenkacloud_core::practice::PRACTICE;
+use tenkacloud_https::message::Request;
+use tenkacloud_replica::{clouds_in_use, organizations, stacks_in_use};
+use tenkacloud_worker::CALLBACK;
+
+use super::lambda::{CLOSED, secret_names};
+use super::terms::{Terms, given};
+use super::zip::Zip;
+use super::{
+    Database, add_organization, again, catalog, checked_name, organization_name, transport_to,
+};
+use crate::amazon::{or_signed_in, own_account};
+use crate::assets::Assets;
+use crate::catalogs::Catalogs;
+use crate::clear::confirm;
+use crate::local::KeyDisplay;
+use crate::options::Arguments;
+use crate::output::say;
+
+pub const TEMPLATE: &str = include_str!("templates/function.yaml");
+/// The bucket of that template alone. The executable has to be in it before the function can be.
+const BUCKET: &str = "AWSTemplateFormatVersion: \"2010-09-09\"
+Description: The bucket of a TenkaCloud service that is being created.
+Resources:
+  Code:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+Outputs:
+  Bucket:
+    Value: !Ref Code
+";
+/// How many people a service is meant for, unless the operator says it.
+const PEOPLE: u32 = 100;
+/// How many more requests an address takes at once before it refuses them.
+const BURST: u32 = 1_000;
+/// AWS keeps this many processes of an account for the functions that set none aside.
+const FOR_OTHERS: u64 = 100;
+/// The first organization of a service, unless the operator names it.
+const FIRST: &str = "main";
+
+fn stack_name(service: &str) -> Result<String> {
+    checked_name(service)?;
+    Ok(format!("tenkacloud-{service}"))
+}
+
+fn output<'a>(stack: &'a HostedStack, name: &str) -> &'a str {
+    let mut outputs = stack.outputs.iter();
+    let found = outputs.find(|(known, _)| known == name);
+    found.map_or("", |(_, value)| value)
+}
+
+/// What AWS Lambda calls the processor that the executable is for.
+fn architecture(executable: &[u8]) -> Result<&'static str> {
+    let field = |at: usize| {
+        Some(u16::from_le_bytes(
+            executable.get(at..at + 2)?.try_into().ok()?,
+        ))
+    };
+    let elf = executable.starts_with(b"\x7fELF\x02\x01");
+    let architecture = match field(18).filter(|_| elf) {
+        Some(62) => "x86_64",
+        Some(183) => "arm64",
+        _ => fail!(
+            "AWS Lambda runs an executable for Linux. Name one of the same version with --executable. `make deploy` builds it in Docker on other systems."
+        ),
+    };
+    // One that needs a loader needs that machine's C library too.
+    let loaded = || {
+        let start = u64::from_le_bytes(executable.get(32..40)?.try_into().ok()?);
+        let start = usize::try_from(start).ok()?;
+        let (size, count) = (field(54)?, field(56)?);
+        let mut parts = (0..usize::from(count)).map(|part| start + part * usize::from(size));
+        Some(parts.any(|part| field(part) == Some(3)))
+    };
+    if loaded() != Some(false) {
+        fail!(
+            "This executable needs the C library of the machine that built it. `make tenkacloud` builds one that has it inside."
+        );
+    }
+    Ok(architecture)
+}
+
+/// The function's code: the executable, and the problems as this machine selected them.
+fn package(executable: &[u8], store: &Path) -> Result<Vec<u8>> {
+    let mut zip = Zip::default();
+    // The name that the platform starts.
+    zip.add("bootstrap", true, executable)?;
+    zip.add_directory("catalog-store", store)?;
+    zip.finish()
+}
+
+/// What so many people may cost in half a day, in US dollars, unless the operator says it. That is
+/// what they would cost if they played the busiest Battle all the time.
+fn dollars_for(people: u32) -> u32 {
+    (people / 20).max(1)
+}
+
+/// What the operator should know before anything is created.
+fn plan(stack: &str, account: &OwnAccount, executable: usize, dollars: u32) -> String {
+    format!(
+        "This creates or updates the stack {stack} in {}: one function on AWS Lambda, two HTTP APIs of Amazon API Gateway, a clock, an alarm, the roles for them, and a private bucket with this executable. The service's two secrets go into the Parameter Store.
+AWS bills what is used. While nobody uses it, that is {} MB in the bucket and one short call each minute. A Battle of two hours with 100 people costs about one US dollar, by the list prices of 2026 and without the free amounts. What problems create in the competitors' accounts is billed there.
+Both addresses close when twelve hours cost more than {dollars} US dollars by the service's own estimate, until you deploy again. Name another amount with --dollars. AWS counts with a delay of some minutes, so an attack can cost more than that.",
+        account.region,
+        executable / 1_000_000,
+    )
+}
+
+/// How many people `--people` names.
+fn people(options: &Arguments) -> Result<Option<u32>> {
+    let Some(people) = given(options, "people") else {
+        return Ok(None);
+    };
+    match people.parse() {
+        Ok(people) if (10..=1_000).contains(&people) => Ok(Some(people)),
+        _ => fail!("--people is a whole number from 10 to 1000."),
+    }
+}
+
+/// What half a day may cost, as `--dollars` says it.
+fn allowed(options: &Arguments) -> Result<Option<u32>> {
+    let Some(dollars) = given(options, "dollars") else {
+        return Ok(None);
+    };
+    match dollars.parse() {
+        Ok(dollars) if (1..=10_000).contains(&dollars) => Ok(Some(dollars)),
+        _ => fail!("--dollars is a whole number from 1 to 10000."),
+    }
+}
+
+/// Asks before anything changes in the account.
+fn agreed(options: &Arguments, question: &str) -> Result<bool> {
+    Ok(options.flag("yes") || confirm(question)?)
+}
+
+pub async fn deploy(
+    service: &str,
+    options: &Arguments,
+    home: &Path,
+    environment: impl Fn(&str) -> Option<String>,
+) -> Result<()> {
+    let stack = stack_name(service)?;
+    for name in [
+        "admin-domain",
+        "participant-domain",
+        "access-team",
+        "aws-account",
+        "aws-region",
+    ] {
+        if given(options, name).is_some() {
+            fail!("--{name} is for a service on Cloudflare Workers.");
+        }
+    }
+    let terms = Terms::new(options, |_, _| {
+        fail!("--aws-account is for Cloudflare Workers.")
+    })?;
+    let (people, allowed) = (people(options)?, allowed(options)?);
+    let first = given(options, "organization").unwrap_or(FIRST);
+    organization_name(first)?;
+    let database = Database::connect(&environment)?;
+    let Some(token) = &database.token else {
+        fail!("Set TURSO_AUTH_TOKEN to a token of the database.");
+    };
+    let Some(assets) = Assets::embedded() else {
+        fail!("This executable was compiled without the web interfaces and the service.");
+    };
+    let executable = match given(options, "executable") {
+        Some(path) => Path::new(path).to_owned(),
+        None => std::env::current_exe()
+            .map_err(|_| tenkacloud_core::error::Fault::internal("This executable is gone."))?,
+    };
+    let executable = std::fs::read(&executable)
+        .map_err(|error| tenkacloud_files::io_fault(&executable, &error))?;
+    let architecture = architecture(&executable)?;
+
+    let own = own_account(given(options, "region"), or_signed_in(&environment)?)?;
+    let (account, caller) = own.caller().await?;
+    say(format_args!(
+        "Account {account} in {}, as {caller}",
+        own.region
+    ));
+    let found = own.hosted(&stack).await?;
+    let (failed, found) = match found {
+        Some(found) if found.failed => (Some(found), None),
+        found => (None, found),
+    };
+    // The bucket alone is what an attempt left that did not get further.
+    let running = found
+        .as_ref()
+        .filter(|found| !output(found, "Organizers").is_empty());
+    let people = people.or(running.is_none().then_some(PEOPLE));
+    let before = running.and_then(|running| output(running, "Dollars").parse().ok());
+    let dollars = allowed.or(people.map(dollars_for)).or(before);
+    let dollars = dollars.unwrap_or_else(|| dollars_for(PEOPLE));
+    if running.is_some_and(|running| output(running, "RequireIdentity") == "yes")
+        && !terms.protection.identity_required
+        && !options.flag("drop-protection")
+    {
+        fail!(
+            "{service} is deployed with --require-identity, and this deployment is not. Name it again, or confirm with --drop-protection."
+        );
+    }
+    say(plan(&stack, &own, executable.len(), dollars));
+    if failed.is_some() {
+        say(format_args!(
+            "The creation or the deletion of {stack} failed before. What is left of it is deleted first."
+        ));
+    }
+    if !agreed(options, "Go on? [y/N] ")? {
+        say("Nothing was changed.");
+        return Ok(());
+    }
+
+    let key = database.claim(home, service).await?;
+    terms.fit(&*database.remote, true).await?;
+    let selected = Catalogs::select(home, assets.catalog, terms.catalog)?;
+    terms.practiced(&catalog(&selected, terms.other_clouds)?)?;
+    terms.open_practice(&*database.remote).await?;
+    let package = package(&executable, &selected.store)?;
+    let name = format!("{}.zip", &sha256_hex(&package)[..16]);
+
+    let [key_name, token_name] = secret_names(service);
+    let secrets = format!(
+        "{}.{}",
+        own.keep(&key_name, &key).await?,
+        own.keep(&token_name, token).await?
+    );
+    if let Some(failed) = &failed {
+        empty(&own, failed).await?;
+    }
+    let bucket = match &found {
+        Some(found) => output(found, "Bucket").to_owned(),
+        None => {
+            let made = own.host(&stack, BUCKET, Vec::new()).await?;
+            output(&made, "Bucket").to_owned()
+        }
+    };
+    say(format_args!(
+        "Uploading {} MB.",
+        package.len().div_ceil(1_000_000)
+    ));
+    own.upload(&bucket, &name, package).await?;
+
+    let yes = |chosen: bool| Some(if chosen { "yes" } else { "no" }.to_owned());
+    let practice = terms.practice.as_ref();
+    let mut parameters = vec![
+        ("Service", Some(service.to_owned())),
+        ("Package", Some(name.clone())),
+        ("Architecture", Some(architecture.to_owned())),
+        ("DatabaseUrl", Some(database.address.clone())),
+        ("Secrets", Some(secrets)),
+        ("Memory", given(options, "memory").map(str::to_owned)),
+        ("Mail", given(options, "mail").map(str::to_owned)),
+        ("RequireIdentity", yes(terms.protection.identity_required)),
+        ("OtherClouds", yes(terms.other_clouds)),
+        (
+            "PracticeBattle",
+            Some(practice.map_or_else(String::new, |it| it.battle.clone())),
+        ),
+        (
+            "PracticeSeats",
+            Some(practice.map_or_else(String::new, |it| it.seats.to_string())),
+        ),
+        ("PracticeMinutes", practice.map(|it| it.minutes.to_string())),
+        ("Dollars", Some(dollars.to_string())),
+    ];
+    if let Some(people) = people {
+        let aside = u64::from(people / 2).max(10);
+        let already = running.map_or("0", |running| output(running, "AtOnce"));
+        let free = own.unreserved().await? + already.parse::<u64>().unwrap_or(0);
+        let aside = if free >= FOR_OTHERS + aside {
+            aside.to_string()
+        } else {
+            say(format_args!(
+                "This account runs {free} processes of functions at once, too few to set {aside} aside for this service. A new account gets more as it is used. Ask AWS for more before a large event."
+            ));
+            String::new()
+        };
+        parameters.push(("AtOnce", Some(aside)));
+        parameters.push(("RequestsPerSecond", Some(people.to_string())));
+    }
+    say("Creating or updating the stack. This takes a few minutes.");
+    let parameters = parameters.into_iter();
+    let parameters = parameters.map(|(name, value)| (name.to_owned(), value));
+    let made = own.host(&stack, TEMPLATE, parameters.collect()).await?;
+    own.clean(&bucket, Some(&name)).await?;
+
+    let addresses = ["Organizers", "Participants"].map(|name| output(&made, name));
+    // A higher limit takes effect with the alarm's next look. Nothing else ends it soon.
+    let wait = before.is_some_and(|before| dollars > before);
+    let open = open(&own, &made, wait).await?;
+    if open {
+        for address in addresses {
+            answers(address).await?;
+        }
+    }
+    say(format_args!("Organizers: {}", addresses[0]));
+    say(format_args!("Participants: {}", addresses[1]));
+    say(format_args!(
+        "Identity providers of organizations send people back to: {}{CALLBACK} and {}{CALLBACK}",
+        addresses[0], addresses[1]
+    ));
+    if !open {
+        fail!(
+            "Both addresses stay closed: the last twelve hours cost more than {dollars} US dollars by the service's own estimate. Deploy again with a larger --dollars, or later."
+        );
+    }
+    let mut known = organizations(&*database.remote).await?.into_iter();
+    if known.any(|(name, _)| name != PRACTICE) {
+        return Ok(());
+    }
+    let named = terms.protection.identity_required;
+    match KeyDisplay::open(again(None, first)) {
+        Ok(display) if !named => {
+            add_organization(&database, first, None, None, display).await?;
+        }
+        _ => say(format_args!(
+            "Add an organization with: tenkacloud cloud create --organization <name>{}",
+            if named {
+                format!(" --name {service} --issuer <https address> --client-id <id>")
+            } else {
+                String::new()
+            }
+        )),
+    }
+    Ok(())
+}
+
+/// Empties the bucket of the stack, if it has one. AWS deletes no other.
+async fn empty(own: &OwnAccount, stack: &HostedStack) -> Result<()> {
+    match output(stack, "Bucket") {
+        "" => Ok(()),
+        bucket => own.clean(bucket, None).await,
+    }
+}
+
+/// Lets requests through again, unless the alarm still says that they cost too much.
+async fn open(own: &OwnAccount, stack: &HostedStack, wait: bool) -> Result<bool> {
+    let alarm = output(stack, "Alarm");
+    let mut looks = if wait { 18 } else { 0 };
+    let mut calm = !own.alarmed(alarm).await?;
+    while !calm && looks > 0 {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        looks -= 1;
+        calm = !own.alarmed(alarm).await?;
+    }
+    let (rate, burst) = if calm {
+        let rate = output(stack, "RequestsPerSecond").parse();
+        let Ok(rate) = rate else {
+            fail!("The stack does not say how many requests its addresses take.");
+        };
+        (rate, BURST)
+    } else {
+        // An update of the stack can have opened them.
+        CLOSED
+    };
+    for api in ["AdminApi", "ParticipantsApi"] {
+        own.limit(output(stack, api), rate, burst).await?;
+    }
+    Ok(calm)
+}
+
+/// Waits until the function answers at `address`.
+async fn answers(address: &str) -> Result<()> {
+    let transport = transport_to(address);
+    let url = url::Url::parse(address).and_then(|url| url.join("/healthz"));
+    let Ok(url) = url else {
+        fail!("{address} is not an address.");
+    };
+    let mut last = String::new();
+    for _ in 0..20 {
+        match transport.send(Request::get(url.clone())).await {
+            Ok(answer) if answer.status == 200 => return Ok(()),
+            Ok(answer) => last = format!("HTTP {}", answer.status),
+            Err(error) => last = error.to_string(),
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+    fail!(
+        "{address} does not answer: {last}. The log of the function in Amazon CloudWatch says why."
+    )
+}
+
+/// Deletes all of the service in the account. What it stored stays in the database.
+pub async fn remove(
+    service: &str,
+    options: &Arguments,
+    environment: impl Fn(&str) -> Option<String>,
+) -> Result<()> {
+    let stack = stack_name(service)?;
+    let database = Database::connect(&environment)?;
+    if stacks_in_use(&*database.remote).await? || clouds_in_use(&*database.remote).await? {
+        fail!(
+            "Exercises of this service still run in accounts of competitors, and only the service can tear them down. End those events and tear their environments down first."
+        );
+    }
+    let own = own_account(given(options, "region"), or_signed_in(&environment)?)?;
+    let (account, caller) = own.caller().await?;
+    say(format_args!(
+        "Account {account} in {}, as {caller}",
+        own.region
+    ));
+    let Some(found) = own.hosted(&stack).await? else {
+        fail!(
+            "There is no service {service} in {} of this account.",
+            own.region
+        );
+    };
+    say(format_args!(
+        "This deletes the stack {stack} with both of its addresses, its log and its secrets. Events, results and members stay in the database, and the service's key on this machine."
+    ));
+    if !agreed(options, "Delete it? [y/N] ")? {
+        say("Nothing was changed.");
+        return Ok(());
+    }
+    empty(&own, &found).await?;
+    say("Deleting the stack. This takes a few minutes.");
+    own.remove(&stack).await?;
+    for name in secret_names(service) {
+        own.forget(&name).await?;
+    }
+    say(format_args!(
+        "Deleted {service}. Nothing of it is left in the account. Deploying again continues with its database, and gets other addresses."
+    ));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+    use tenkacloud_yaml::document;
+
+    use super::*;
+
+    #[test]
+    fn the_first_template_is_the_beginning_of_the_whole_one() -> Result<()> {
+        let (first, whole) = (document(BUCKET)?, document(TEMPLATE)?);
+        assert_eq!(first["Resources"]["Code"], whole["Resources"]["Code"]);
+        assert_eq!(
+            first["Outputs"]["Bucket"]["Value"],
+            whole["Outputs"]["Bucket"]["Value"]
+        );
+        let needed = [
+            "Organizers",
+            "Participants",
+            "AdminApi",
+            "ParticipantsApi",
+            "Alarm",
+            "Dollars",
+            "RequestsPerSecond",
+            "RequireIdentity",
+            "AtOnce",
+        ];
+        for name in needed {
+            assert!(!whole["Outputs"][name].is_null(), "{name}");
+        }
+        // Whoever applies the template without the command has the same limits.
+        let usual = [
+            ("RequestsPerSecond", PEOPLE),
+            ("Dollars", dollars_for(PEOPLE)),
+        ];
+        for (name, limit) in usual {
+            let default = &whole["Parameters"][name]["Default"];
+            assert_eq!(*default, Value::from(limit.to_string()), "{name}");
+        }
+        Ok(())
+    }
+
+    /// The head of an executable for `machine`, with one part of this kind.
+    fn executable(machine: u16, part: u32) -> Vec<u8> {
+        let mut head = vec![0; 64 + 56];
+        head[..6].copy_from_slice(b"\x7fELF\x02\x01");
+        head[18..20].copy_from_slice(&machine.to_le_bytes());
+        head[32] = 64;
+        (head[54], head[56]) = (56, 1);
+        head[64..68].copy_from_slice(&part.to_le_bytes());
+        head
+    }
+
+    #[test]
+    fn only_an_executable_that_the_function_can_start_is_sent() -> Result<()> {
+        assert_eq!(architecture(&executable(62, 1))?, "x86_64");
+        assert_eq!(architecture(&executable(183, 1))?, "arm64");
+        let refused = |executable: &[u8]| match architecture(executable) {
+            Err(error) => error.to_string(),
+            Ok(known) => known.to_owned(),
+        };
+        assert!(refused(&executable(62, 3)).contains("C library"));
+        assert!(refused(&executable(8, 1)).contains("for Linux"));
+        assert!(refused(b"\xcf\xfa\xed\xfe").contains("for Linux"));
+        assert!(refused(b"\x7fELF\x02\x01").contains("for Linux"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_service_is_for_a_number_of_people() -> Result<()> {
+        let named = |value: &str| {
+            let arguments = [format!("--people={value}")];
+            people(&Arguments::parse(&arguments, &["people"], &[])?)
+        };
+        assert_eq!(named("90")?, Some(90));
+        assert_eq!(people(&Arguments::default())?, None);
+        for wrong in ["5", "2000", "many", "-10"] {
+            assert!(named(wrong).is_err(), "{wrong}");
+        }
+        assert_eq!([10, 100, 1_000].map(dollars_for), [1, 5, 50]);
+        Ok(())
+    }
+}
