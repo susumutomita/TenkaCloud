@@ -12,11 +12,7 @@
     "cpus": 8,
     "memory": "32gb"
   },
-  "remoteEnv": {
-    "BUN_INSTALL": "/home/codespace/.bun",
-    "PATH": "/home/codespace/.bun/bin:${containerEnv:PATH}"
-  },
-  "postCreateCommand": ["bash", ".devcontainer/post-create.sh"],
+  "postCreateCommand": ["make", "install"],
   "forwardPorts": [5174, 5175],
   "portsAttributes": {
     "5174": {

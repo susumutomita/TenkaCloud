@@ -23,7 +23,6 @@ El producto y la documentación están en inglés y japonés. Hay [un ejercicio 
 ```bash
 git clone https://github.com/susumutomita/TenkaCloud.git
 cd TenkaCloud
-make install
 make local
 ```
 

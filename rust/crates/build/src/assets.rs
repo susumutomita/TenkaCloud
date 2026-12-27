@@ -12,8 +12,11 @@ use tenkacloud_catalog::{CatalogStore, Snapshot, problem_directories, read_metad
 use tenkacloud_core::coordination::is_reviewed_battle;
 use tenkacloud_core::js;
 
-use crate::Built;
 use crate::javascript::{self, Metafile};
+use crate::{Built, parts};
+
+/// What panels are written with.
+const REACT: [&str; 3] = ["react", "react-dom", "scheduler"];
 
 /// What `/problem-assets.json` says. `rust/crates/portal/src/assets.rs` reads it.
 #[derive(Debug, PartialEq, Serialize)]
@@ -102,7 +105,7 @@ fn build_panels(
     let entries = output.join("panel-entries");
     fs::create_dir_all(&entries)?;
     let host = root.join("rust/crates/portal/js/panel.js");
-    let modules = root.join("node_modules");
+    let modules = parts::modules(root, &REACT)?;
     let mut arguments = vec![
         format!("--outdir={}", output.join("assets/panels").display()),
         "--entry-names=[name]-[hash]".to_owned(),
@@ -127,7 +130,7 @@ fn build_panels(
         arguments.push(format!("{name}={}", entry.display()));
     }
     if !sources.is_empty() {
-        metafile = javascript::bundle(root, &arguments)?;
+        metafile = javascript::bundle(root, &REACT, &arguments)?;
     }
     fs::remove_dir_all(&entries)?;
     for input in metafile.inputs.keys().map(Path::new) {
@@ -304,7 +307,6 @@ export default function StatusPanel() {{
         (directory, snapshot)
     }
 
-    /// Uses the packages that `make install` got from npm, as the build does.
     fn build(output: &Path, editions: &[&Snapshot]) -> Built<BTreeMap<String, Panel>> {
         let editions: Vec<Snapshot> = editions.iter().copied().cloned().collect();
         build_panels(&crate::root()?, output, &panel_sources(&editions)?)

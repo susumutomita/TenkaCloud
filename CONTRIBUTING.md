@@ -7,19 +7,17 @@ This guide is for changes to the platform. Problem content belongs in
 
 ## Prepare for code changes
 
-Install Git, [mise](https://mise.jdx.dev/) and [rustup](https://rustup.rs) with a C compiler,
-then use the repository's pinned tools:
+Install Git and [rustup](https://rustup.rs) with a C compiler:
 
 ```bash
 git clone https://github.com/<your-username>/TenkaCloud.git
 cd TenkaCloud
-mise trust
-mise install
-mise exec -- make install
+make install
 ```
 
-Review `mise.toml` before trusting it; this allows mise to load the checkout's configuration.
-rustup installs the Rust version that `rust/rust-toolchain.toml` pins when a command first needs it.
+`make install` sets the Git hook that checks each commit. rustup installs the Rust version that
+`rust/rust-toolchain.toml` pins when a command first needs it. What else a build or a check needs is
+downloaded then, pinned by digest in `rust/crates/build/parts.json`.
 
 Read [AGENTS.md](./AGENTS.md) for platform boundaries. Use the
 [developer manual](./docs/site/manual/developer/page.mdx)
@@ -38,9 +36,9 @@ their own AWS accounts.
 
 The default `make help` separates hosting commands from these development commands:
 
-- `make install`: install dependencies without lifecycle scripts
+- `make install`: set the Git hook that runs `make before-commit`
 - `make test`: check the format and run every test
-- `make lint`: check Markdown, prose and JavaScript
+- `make lint`: check Markdown and JavaScript
 - `make before-commit`: run lint and the tests for the changed files
 
 The catalog section also lists `make catalog-download` (download explicitly selected sources),

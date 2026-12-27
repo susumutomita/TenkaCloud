@@ -30,7 +30,6 @@ TenkaCloud is an open-source platform for hands-on cloud competitions, from Game
 ```bash
 git clone https://github.com/susumutomita/TenkaCloud.git
 cd TenkaCloud
-make install
 make local
 ```
 

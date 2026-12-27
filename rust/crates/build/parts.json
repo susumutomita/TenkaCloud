@@ -1,0 +1,86 @@
+{
+  "@biomejs/cli-darwin-arm64": {
+    "version": "2.6.12",
+    "sha512": "vr6zQkC+ZFPbKWaoO4PKNPy/mW/zRT+OoEj4GiZhWuRQqZKECen+VY9RVeWYl6gTkiuOIQFsrjOA1M9jtimF9A=="
+  },
+  "@biomejs/cli-darwin-x64": {
+    "version": "2.6.12",
+    "sha512": "+BJVm/dCeYKnWnlsnM1NKt1Gaix31R3NN9BP9T9gTIxJe81nLmeqmtRoaD2EVdcUzmf24y5HltNxStKZA+KUGQ=="
+  },
+  "@biomejs/cli-linux-arm64": {
+    "version": "2.6.12",
+    "sha512": "svID4XcOK/+/UHp6g0zdxoomMs2lNKFBVq3/92w95FGUV3AWfcA6Oi/Rl8pqT6h0kUPFqlZTtd/oSlyXQIuIBQ=="
+  },
+  "@biomejs/cli-linux-x64": {
+    "version": "2.6.12",
+    "sha512": "EcrU1ZkYOeGu6lzA5SGqtb2VwJlU3oYg9s5e5X8stKwcPO6KnOT4pZnMAxq6T9iTUbOgT1v5TG2jLjKkM3dTAg=="
+  },
+  "@cloudscape-design/components": {
+    "version": "3.0.1407",
+    "sha512": "nzTvmYDh6zAtpYUrePV82bD4K7nl/YACYOF8IIvxOUixvsBUkrXAYyaMtM8H8I3bLGps63OhH40IT++WuIQ9iw=="
+  },
+  "@cloudscape-design/global-styles": {
+    "version": "1.0.73",
+    "sha512": "UD41vZa1ZED1cey26BVQNL3lKPh+AomN17GrRxfRu2wWlERAsMeO+4qj5yI24mR0XL5iUK77GW1+eGvnJvI7vQ=="
+  },
+  "@esbuild/darwin-arm64": {
+    "version": "0.28.2",
+    "sha512": "n4KqkOQrraxHJcgjM1RvwbigfQKIKJVpM7xp+KsxiyUSrRdIXnt73VhrPAx0fV44hgfmIVKjxMN9J1t5jySVkw=="
+  },
+  "@esbuild/darwin-x64": {
+    "version": "0.28.2",
+    "sha512": "uq6suIWYP37qzGddBKPw5QEQPi6HiLGsO7UmkpfyaYNQ3D+rN6w6WfwH+nuqcGXWvawGwxOEroO4YGnFh95azw=="
+  },
+  "@esbuild/linux-arm64": {
+    "version": "0.28.2",
+    "sha512": "pW4AC0P3it8c7do9MVM4p51FzHzdM/TZrerurgRcHJ2WTa1VQ1CIq18xncfpBJw4ojkiZZrKW2yIBWBP92j6Ug=="
+  },
+  "@esbuild/linux-x64": {
+    "version": "0.28.2",
+    "sha512": "4xTZr1FUmSoQW4XIWmit3tzQrUTZM+N3P0XV8xROKYF50XfI7xeO90+1bZvNwxIufQ9hDQVRJH5YhgPVF8A/HQ=="
+  },
+  "@huggingface/transformers": {
+    "version": "4.3.2",
+    "sha512": "V3+dqf3iWlRYJ9I9GreM3zGQd0lAXnnoPeddmkOQYWAEE4l/+Fi6p7tx/qVUJlKQgLXGim2W76rTOzz+eC0i7g=="
+  },
+  "@rumdl/cli-darwin-arm64": {
+    "version": "0.4.1",
+    "sha512": "eIMrigf6/39erxKHWwHF32vL3N9ixieBdGUpUKwHZXZDu564OSP7hfS1xRkX0gi13tX2LC/WPCfx5QoVFupuNg=="
+  },
+  "@rumdl/cli-darwin-x64": {
+    "version": "0.4.1",
+    "sha512": "ww0Z2hxyZIHTF6s0i1RDrMhJSCR7DvGCwunKYHeECDjn1/XgR7MWM8p4fJIT1D7L3DmFSz4rbXqj/6pXOia69w=="
+  },
+  "@rumdl/cli-linux-arm64": {
+    "version": "0.4.1",
+    "sha512": "X/zprhbWV/0DKOJ72YHUyEhReSiyKSZ+SRWCMWTEZjI21nFvXGLRdm5RRr5T4uTxP1L9NfkPilK1RcSxTlpy3g=="
+  },
+  "@rumdl/cli-linux-x64": {
+    "version": "0.4.1",
+    "sha512": "x7C4rKf4o3RQKIl8VKedMRPhGGlKlhzjNfbCeDvN0MR/wUN2TlNHkbK0sp89ymhhgLcSNMgwTIYBuvpi24+PVA=="
+  },
+  "onnxruntime-common": {
+    "version": "1.30.0",
+    "sha512": "7fdVWjAID1dVhH/G8qK3APARunV4VkBFoCQAP7qp4Wkab0mrorvmc+sqiT+mKXOzDqdjN5j+/Z9nb4gzNPWcyA=="
+  },
+  "onnxruntime-web": {
+    "version": "1.31.0-dev.20260914-8d85527a0",
+    "sha512": "Iy7rtadoBgxS/LLvDr3QW38DB1PNXRnr0GJMcL0TAt7c9qjgVQl83UlGCVyeAnK2InpmW8Uc3PL8XIuqtDeF6g=="
+  },
+  "react": {
+    "version": "19.3.1",
+    "sha512": "QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw=="
+  },
+  "react-dom": {
+    "version": "19.3.1",
+    "sha512": "Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ=="
+  },
+  "scheduler": {
+    "version": "0.28.0",
+    "sha512": "juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw=="
+  },
+  "swagger-ui-dist": {
+    "version": "5.34.1",
+    "sha512": "VSr8fXfI93obYaQicLJbLUKGRxDojj/SfRJDDLCioGTUBj4BK/Nj4eE9jCeCAnJxVLi7iS+08PbiZLyrQKBkJQ=="
+  }
+}

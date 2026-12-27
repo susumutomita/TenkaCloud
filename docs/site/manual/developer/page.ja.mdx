@@ -10,11 +10,10 @@ title: "開発者マニュアル"
 ## 準備と起動
 
 ```sh
-make install
 make local
 ```
 
-画面とスクリプトは Bun 1.4.4、host は Rust（版は `rust/rust-toolchain.toml` で固定）でビルドします。
+画面も host も Rust（版は `rust/rust-toolchain.toml` で固定）でビルドします。
 `make local` は問題の取得、画面のビルド、host のビルド、起動を順に行います。`LOCAL_ARGS="--no-build"` は最後にビルドした host を起動します。
 host は開催者・参加者アプリを配信し、競技状態を SQLite に保存します。
 専用の非公開データディレクトリを用意してください。

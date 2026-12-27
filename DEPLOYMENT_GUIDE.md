@@ -8,7 +8,6 @@ The [README quickstart](./README.md#quickstart) covers installation and a first 
 ## Local hosting
 
 ```bash
-make install
 make local
 ```
 
@@ -50,7 +49,6 @@ help to plan a budget.
 Build the executable with the problems that you want to offer:
 
 ```bash
-make install
 make catalog-download
 make tenkacloud
 ```
@@ -128,7 +126,9 @@ comments describe each of them. They do not set the options for Cloudflare Acces
 
 3. Put the content of the key file and the token of the database into the platform's store of
    secrets, as the table below says.
+
 4. Print the template, read it and apply it.
+
 5. Add an organization with `tenkacloud cloud create`, as on Workers.
 
 | | AWS | Google Cloud | Azure |
@@ -215,8 +215,10 @@ that hosting. An existing installation keeps running, and **nothing is migrated*
 teams and scores stay there.
 
 1. Finish every event in the installation, and keep the results that you need.
+
 2. Run the Teardown of each event. Check that no exercise stack is left in the competitors'
    accounts.
+
 3. Remove the platform with the version that you deployed. If you do not know it, use the last
    version that contained the hosting. Work in a separate clone, so that your checkout and its
    local events stay as they are:

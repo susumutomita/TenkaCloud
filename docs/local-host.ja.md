@@ -9,7 +9,7 @@
 `make tenkacloud` は、画面と問題を含む実行ファイル `rust/target/release/tenkacloud` を作ります。
 
 - **ビルドに要るもの:** Linux では `musl-gcc`（Debian と Ubuntu では `sudo apt install musl-tools`）、macOS では LLVM（`brew install llvm`）。
-- **動かす PC:** OS と CPU が同じなら、Linux のディストリビューションは問わない。Git・Bun・Node・Rust は要らない。Docker は Docker 問題を使うときだけ要る。
+- **動かす PC:** OS と CPU が同じなら、Linux のディストリビューションは問わない。Git・Rust は要らない。Docker は Docker 問題を使うときだけ要る。
 - **データの場所:** `~/.local/share/tenkacloud`。macOS では `~/Library/Application Support/TenkaCloud`。
 - **操作:** `make down`・`make local-reset`・`make local-clear` に当たるのは、`tenkacloud down`・`tenkacloud reset`・`tenkacloud clear`。
 
@@ -78,7 +78,7 @@ make local LOCAL_ARGS="--application /absolute/path/to/application"
 
 ## Claude Code で準備する
 
-clone したリポジトリで `claude` を起動し、`/tenkacloud-setup` と入力します。環境とポートを確かめ、開催の目的を聞いて `make install` を実行し、自分の端末で実行する `make local` のコマンドを組み立てます。
+clone したリポジトリで `claude` を起動し、`/tenkacloud-setup` と入力します。環境とポートを確かめ、開催の目的を聞いてホストをビルドし、自分の端末で実行する `make local` のコマンドを組み立てます。
 
 ## Terraform の演習
 

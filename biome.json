@@ -8,18 +8,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": [
-      "**/*.js",
-      "**/*.json",
-      "!**/node_modules",
-      "!**/dist",
-      "!**/.next",
-      "!**/cdk.out",
-      "!**/coverage",
-      "!**/build",
-      "!references",
-      "!problems"
-    ]
+    "includes": ["**/*.js", "**/*.json"]
   },
   "formatter": {
     "enabled": true,

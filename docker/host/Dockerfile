@@ -16,23 +16,16 @@
 # Generate/recover the key in a private exec terminal; it never enters container logs:
 # docker exec -it <container> tenkacloud reset --data /data
 
-FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS bun
-
 FROM rust:1.97.0-slim-bookworm@sha256:6d220bf85c74e842a79da63997af8d2e74455c0b8847d8bb3a5888572334991d AS executable
 WORKDIR /app
 # The image's own toolchain is the pinned one; it needs no other components here.
 ENV RUSTUP_TOOLCHAIN=1.97.0
 # The interfaces are Rust as well and run in the browser as WebAssembly.
 RUN rustup target add wasm32-unknown-unknown
-COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
-# First, so the install layer is keyed on what it installs.
-COPY package.json bun.lock ./
-# --ignore-scripts for the same supply-chain reason as `make install`.
-RUN --mount=type=cache,target=/root/.bun/install/cache \
-      bun install --frozen-lockfile --ignore-scripts
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/rust/target \
+    --mount=type=cache,target=/app/.tenkacloud/parts \
       cd rust \
       && cargo run --locked --package tenkacloud-build -- interfaces \
       && TENKACLOUD_ASSETS=/app/.tenkacloud cargo build --release --locked --package tenkacloud \

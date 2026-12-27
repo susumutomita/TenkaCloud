@@ -9,7 +9,7 @@ The [README](../README.md#quickstart) starts a first event. [Getting started](./
 `make tenkacloud` writes `rust/target/release/tenkacloud`, with the screens and the problems inside.
 
 - **To build it:** on Linux `musl-gcc` (Debian and Ubuntu: `sudo apt install musl-tools`), on macOS LLVM (`brew install llvm`).
-- **To run it:** any Linux distribution, or macOS, with the same processor as the computer that built it. Git, Bun, Node and Rust are not needed, and Docker only for Docker exercises.
+- **To run it:** any Linux distribution, or macOS, with the same processor as the computer that built it. Git and Rust are not needed, and Docker only for Docker exercises.
 - **Its data:** `~/.local/share/tenkacloud`, on macOS `~/Library/Application Support/TenkaCloud`.
 - **Its commands:** `tenkacloud down`, `reset` and `clear` do what `make down`, `make local-reset` and `make local-clear` do.
 
@@ -63,7 +63,7 @@ A team invitation copied from the organizer console has the form `<participant-U
 
 ## Set up with Claude Code
 
-Run `claude` in the cloned repository and type `/tenkacloud-setup`. It checks your tools and ports, asks how you will host, runs `make install` and builds the `make local` command for you to run in your own terminal.
+Run `claude` in the cloned repository and type `/tenkacloud-setup`. It checks your tools and ports, asks how you will host, builds the host and puts together the `make local` command for you to run in your own terminal.
 
 ## Terraform exercises
 

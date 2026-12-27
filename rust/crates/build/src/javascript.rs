@@ -1,16 +1,15 @@
-//! Joins JavaScript and TypeScript with the packages that it imports. esbuild does that; like
-//! those packages, `make install` puts it into `node_modules`.
+//! Joins JavaScript and TypeScript with the packages that it imports. esbuild does that.
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use serde::Deserialize;
 use tenkacloud_core::js;
 
-use crate::Built;
 use crate::notices::{self, Bundled};
+use crate::{Built, parts};
 
 /// What esbuild says about its result, with absolute paths.
 #[derive(Debug, Default, Deserialize)]
@@ -26,28 +25,13 @@ pub struct Output {
     pub css_bundle: Option<String>,
 }
 
-fn program(modules: &Path) -> Built<PathBuf> {
-    let system = match std::env::consts::OS {
-        "macos" => "darwin",
-        system => system,
-    };
-    let processor = match std::env::consts::ARCH {
-        "x86_64" => "x64",
-        "aarch64" => "arm64",
-        processor => processor,
-    };
-    let program = modules.join(format!("@esbuild/{system}-{processor}/bin/esbuild"));
-    if !program.is_file() {
-        return Err(format!("Run `make install` first: no {}.", program.display()).into());
-    }
-    Ok(program)
-}
-
-/// Runs esbuild in the root of the repository with what all scripts have in common.
-pub fn bundle(root: &Path, arguments: &[String]) -> Built<Metafile> {
+/// Runs esbuild in the root of the repository with what all scripts have in common. It finds the
+/// `packages` that they import.
+pub fn bundle(root: &Path, packages: &[&str], arguments: &[String]) -> Built<Metafile> {
     let work = tempfile::tempdir()?;
     let metafile = work.path().join("metafile.json");
-    let status = Command::new(program(&root.join("node_modules"))?)
+    let status = Command::new(parts::program(root, "esbuild")?)
+        .env("NODE_PATH", parts::modules(root, packages)?)
         .args(["--bundle", "--format=esm", "--minify", "--target=es2023"])
         .args(["--legal-comments=none", "--log-level=warning"])
         .arg("--abs-paths=metafile")

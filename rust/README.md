@@ -88,7 +88,7 @@ this is for trying a problem, not for a competition.
 
 ## Checks
 
-`make test` runs formatting, Clippy and every test, after `make install`. The tests use temporary
+`make test` runs formatting, Clippy and every test. The tests use temporary
 directories, loopback servers and stand-ins for Docker, `iptables`, WireGuard and AWS.
 
 ### Acceptance
