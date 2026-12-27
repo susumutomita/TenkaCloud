@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use tenkacloud_catalog::CatalogStore;
+use tenkacloud_catalog::{CatalogLock, CatalogStore, Revision};
 use tenkacloud_cloud::{HostedStack, OwnAccount};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
@@ -64,8 +64,11 @@ fn stack_name(service: &str) -> Result<String> {
 }
 
 fn output<'a>(stack: &'a HostedStack, name: &str) -> &'a str {
-    let mut outputs = stack.outputs.iter();
-    let found = outputs.find(|(known, _)| known == name);
+    value(&stack.outputs, name)
+}
+
+fn value<'a>(of: &'a [(String, String)], name: &str) -> &'a str {
+    let found = of.iter().find(|(known, _)| known == name);
     found.map_or("", |(_, value)| value)
 }
 
@@ -100,19 +103,36 @@ fn architecture(executable: &[u8]) -> Result<&'static str> {
     Ok(architecture)
 }
 
-/// The function's code: the executable, and the problems as this machine selected them. Of the
-/// earlier editions it has the ones `in_use` only. They would add up to more than AWS Lambda takes.
-fn package(executable: &[u8], store: &CatalogStore, in_use: &[String]) -> Result<Vec<u8>> {
+fn digests(editions: &[Revision]) -> Vec<String> {
+    let digests = editions.iter().map(|edition| edition.digest().to_owned());
+    digests.collect()
+}
+
+/// The editions that events can still be created with until `running` is replaced, of those that are
+/// `here`.
+fn offered(running: Option<&HostedStack>, here: &[Revision]) -> Vec<String> {
+    let Some(running) = running else {
+        return Vec::new();
+    };
+    match output(running, "Editions") {
+        // It was deployed before services said so.
+        "" => digests(here),
+        said => said.split(',').map(str::to_owned).collect(),
+    }
+}
+
+/// The function's code: the executable, and these editions of the problems. All that this machine
+/// ever selected would add up to more than AWS Lambda takes.
+fn package(executable: &[u8], store: &CatalogStore, editions: &CatalogLock) -> Result<Vec<u8>> {
     let mut zip = Zip::default();
     // The name that the platform starts.
     zip.add("bootstrap", true, executable)?;
-    let editions = store.selection()?.keeping(in_use);
     let place = Path::new("catalog-store");
     let selection = place.join("selected.json");
     zip.add(
         &selection.to_string_lossy(),
         false,
-        &serde_json::to_vec(&editions)?,
+        &serde_json::to_vec(editions)?,
     )?;
     for edition in editions.all() {
         let directory = store.snapshot_directory(edition.digest());
@@ -232,7 +252,7 @@ async fn known(
         }
         return Ok(Some(database));
     }
-    let address = stack.map(|stack| output(stack, "Database"));
+    let address = stack.map(|stack| value(&stack.parameters, "DatabaseUrl"));
     let Some(address) = address.filter(|address| !address.is_empty()) else {
         return Ok(None);
     };
@@ -412,8 +432,10 @@ pub async fn deploy(
     let problems = CatalogStore::at(&selected.store)?;
     let in_use = editions_in_use(&*database.remote).await?;
     let here = problems.selection()?.all();
-    let here = |digest: &String| here.iter().any(|edition| edition.digest() == digest);
-    if !in_use.iter().all(here) {
+    let needed = [offered(running, &here), in_use.clone()].concat();
+    let editions = problems.selection()?.keeping(&needed);
+    let packed = digests(&editions.all());
+    if !in_use.iter().all(|digest| packed.contains(digest)) {
         say(
             "Events that are not over use an earlier edition of the problems, which only the machine has that deployed it. Deployed from here, their diagrams and controls go missing. Deploy from that machine, or end those events first.",
         );
@@ -430,7 +452,7 @@ pub async fn deploy(
         Some(ready) => ready,
         None => self::executable(options)?,
     };
-    let package = package(&executable, &problems, &in_use)?;
+    let package = package(&executable, &problems, &editions)?;
     let name = format!("{}.zip", &sha256_hex(&package)[..16]);
 
     let [key_name, token_name] = secret_names(service);
@@ -462,6 +484,7 @@ pub async fn deploy(
         ("Package", Some(name.clone())),
         ("Architecture", Some(architecture.to_owned())),
         ("DatabaseUrl", Some(database.address.clone())),
+        ("Editions", Some(digests(&editions.sources).join(","))),
         ("Secrets", Some(secrets)),
         ("Memory", given(options, "memory").map(str::to_owned)),
         ("Mail", given(options, "mail").map(str::to_owned)),
@@ -498,6 +521,14 @@ pub async fn deploy(
     let parameters = parameters.map(|(name, value)| (name.to_owned(), value));
     let made = own.host(&stack, TEMPLATE, parameters.collect()).await?;
     own.clean(&bucket, Some(&name)).await?;
+    // Events were created all the while, and another machine may have deployed what they got.
+    let used = editions_in_use(&*database.remote).await?;
+    let lost = |digest: &String| !packed.contains(digest) && !in_use.contains(digest);
+    if used.iter().any(lost) {
+        say(
+            "An event that was created during this deployment uses an edition of the problems that this machine does not have. Its diagrams and controls are missing. Create it again.",
+        );
+    }
 
     let addresses = ["Organizers", "Participants"].map(|name| output(&made, name));
     // A higher limit takes effect with the alarm's next look. Nothing else ends it soon.
@@ -643,7 +674,7 @@ pub async fn remove(
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
+    use serde_json::{Value, json};
     use tenkacloud_yaml::document;
 
     use super::*;
@@ -666,11 +697,12 @@ mod tests {
             "RequestsPerSecond",
             "RequireIdentity",
             "AtOnce",
-            "Database",
+            "Editions",
         ];
         for name in needed {
             assert!(!whole["Outputs"][name].is_null(), "{name}");
         }
+        assert!(!whole["Parameters"]["DatabaseUrl"].is_null());
         // Whoever applies the template without the command has the same limits.
         let usual = [
             ("RequestsPerSecond", PEOPLE),
@@ -680,6 +712,28 @@ mod tests {
             let default = &whole["Parameters"][name]["Default"];
             assert_eq!(*default, Value::from(limit.to_string()), "{name}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn what_events_can_still_get_stays_until_the_service_is_replaced() -> Result<()> {
+        let [a, b, c] = ["a", "b", "c"].map(|digit| digit.repeat(64));
+        let edition = |digest: &str| {
+            json!({
+                "path": "/problems", "commit": digest[..40], "digest": digest, "problemsRoot": ".",
+            })
+        };
+        let here: Vec<Revision> = serde_json::from_value(json!([edition(&a), edition(&b)]))?;
+        let running = |editions: &str| HostedStack {
+            outputs: vec![("Editions".to_owned(), editions.to_owned())],
+            parameters: Vec::new(),
+            failed: false,
+        };
+        assert!(offered(None, &here).is_empty());
+        let said = format!("{b},{c}");
+        assert_eq!(offered(Some(&running(&said)), &here), [&*b, &*c]);
+        // One that does not say what it offers may offer anything.
+        assert_eq!(offered(Some(&running("")), &here), [&*a, &*b]);
         Ok(())
     }
 

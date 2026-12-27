@@ -892,8 +892,8 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Has the authors change a problem, twice, and the operator deploy each time, while `event` goes on
-/// with the problem that it was made with.
+/// Has the authors change a problem again and again, and the operator deploy each time, while
+/// `event` goes on with the problem that it was made with.
 async fn improve(
     service: &Service<'_>,
     amazon: &Amazon,
@@ -922,7 +922,11 @@ async fn improve(
         .join(BATTLE)
         .join("metadata.json");
     let sources = sources.to_string_lossy();
-    for name in ["first improvement", "second improvement"] {
+    for (name, editions) in [
+        ("first change", 2),
+        ("second change", 3),
+        ("third change", 3),
+    ] {
         let text = std::fs::read_to_string(&metadata).map_err(io)?;
         let mut problem: Value = serde_json::from_str(&text)?;
         problem["name"] = json!(name);
@@ -942,8 +946,9 @@ async fn improve(
         expect("  the event still plays", &kept["name"], &shown["name"])?;
         let (status, _) = exchange(&site.participant, "", "GET", &panel, Value::Null).await?;
         expect("  and shows its panel", &json!(status), &json!(200))?;
-        // The one in between is in no event.
-        expect("  editions", &json!(amazon.editions()?), &json!(2))?;
+        // The new one, the one before it, which events could still get while the new one was on its
+        // way, and that of this event.
+        expect("  editions", &json!(amazon.editions()?), &json!(editions))?;
     }
     Ok(())
 }

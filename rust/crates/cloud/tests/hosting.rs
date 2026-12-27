@@ -153,6 +153,7 @@ async fn looking_for_a_service_never_deletes_what_is_left_of_it() -> Result<()> 
         <StackName>tenkacloud-play</StackName><StackStatus>DELETE_FAILED</StackStatus>\
         <Tags><member><Key>TenkaCloud:Service</Key><Value>tenkacloud-play</Value></member></Tags>\
         <Outputs><member><OutputKey>Bucket</OutputKey><OutputValue>code</OutputValue></member></Outputs>\
+        <Parameters><member><ParameterKey>DatabaseUrl</ParameterKey><ParameterValue>https://a</ParameterValue></member></Parameters>\
         </member></Stacks></DescribeStacksResult></DescribeStacksResponse>";
     let (asked, own) = account(200, FAILED);
     let deleted = || {
@@ -166,6 +167,8 @@ async fn looking_for_a_service_never_deletes_what_is_left_of_it() -> Result<()> 
     assert!(found.failed && !deleted());
     // Removing it still finds what has to be emptied first.
     assert_eq!(found.outputs, [("Bucket".to_owned(), "code".to_owned())]);
+    let parameter = ("DatabaseUrl".to_owned(), "https://a".to_owned());
+    assert_eq!(found.parameters, [parameter]);
     let again = own.host("tenkacloud-play", "", Vec::new()).await.err();
     let again = again.map(|error| error.to_string()).unwrap_or_default();
     assert!(again.contains("is not deleted"), "{again}");

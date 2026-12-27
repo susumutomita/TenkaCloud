@@ -28,6 +28,7 @@ const SERVICE_TAG: &str = "TenkaCloud:Service";
 /// What a stack says of the service in it.
 pub struct HostedStack {
     pub outputs: Vec<(String, String)>,
+    pub parameters: Vec<(String, String)>,
     /// Its creation or its deletion failed. Bringing it up to date deletes it first.
     pub failed: bool,
 }
@@ -37,6 +38,7 @@ impl From<Stack> for HostedStack {
         Self {
             failed: failed(&stack),
             outputs: stack.outputs,
+            parameters: stack.parameters,
         }
     }
 }
@@ -301,7 +303,8 @@ impl OwnAccount {
         let known = earlier.as_ref().map(|earlier| &*earlier.parameters);
         let known = known.unwrap_or_default();
         // One that is new has the template's own value.
-        parameters.retain(|(name, value)| value.is_some() || known.contains(name));
+        let known = |name: &String| known.iter().any(|(known, _)| known == name);
+        parameters.retain(|(name, value)| value.is_some() || known(name));
         let wanted = Wanted {
             name,
             template,

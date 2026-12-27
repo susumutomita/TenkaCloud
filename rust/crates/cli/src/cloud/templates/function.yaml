@@ -19,6 +19,10 @@ Parameters:
   DatabaseUrl:
     Description: The address of the Turso database, which begins with libsql:// or https://.
     Type: String
+  Editions:
+    Description: The digests of the problems that new events get, with commas in between.
+    Type: String
+    Default: ""
   Secrets:
     Description: >-
       The versions of both secrets in the Parameter Store. A process reads them only when it starts,
@@ -430,9 +434,9 @@ Outputs:
   AtOnce:
     Description: How many processes are set aside for this service.
     Value: !If [SetsProcessesAside, !Ref AtOnce, "0"]
-  Database:
-    Description: Where the service keeps what it stores. Its token is in the Parameter Store.
-    Value: !Ref DatabaseUrl
+  Editions:
+    Description: Which problems new events get.
+    Value: !Ref Editions
   RequireIdentity:
     Description: Whether keys open nothing here.
     Value: !Ref RequireIdentity

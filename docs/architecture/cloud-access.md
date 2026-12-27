@@ -41,7 +41,7 @@ TenkaCloud の開発元は、クラウドの権限を受け取りません。AWS
 AWS Lambda への配備は、運用者の端末の AWS CLI のサインインを使います。アカウント番号と作るものを表示し、確認してから進みます。
 作るのは CloudFormation のスタック 1 つと、Parameter Store の秘密 2 つです。別の持ち主のスタックは変えません。
 データベースは、運用者の端末にある Turso のコマンドで、運用者の Turso のアカウントに作ります。TenkaCloud は Turso のサインインの情報を読まず、作ったデータベース 1 つのトークンだけを受け取って Parameter Store に入れます。
-2 回目からは、スタックの出力にあるデータベースの場所と、Parameter Store のトークンを使います。端末には、サービスの鍵のファイルのほかに設定を残しません。
+2 回目からは、スタックのパラメーターにあるデータベースの場所と、Parameter Store のトークンを使います。端末には、サービスの鍵のファイルのほかに設定を残しません。
 配備する人に必要な権限は、CloudFormation、S3、Lambda、API Gateway、IAM のロール、EventBridge Scheduler、CloudWatch、SNS、Parameter Store です。
 
 Cloudflare にも `cloud deploy` が直接配備します。渡すトークンは次のように絞ります。
