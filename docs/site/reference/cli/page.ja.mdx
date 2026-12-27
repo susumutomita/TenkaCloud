@@ -1,83 +1,136 @@
 ---
-title: "CLI リファレンス"
+title: "コマンドと設定"
 ---
 
-# CLI リファレンス <MaturityBadge level="stable" />
+# コマンドと設定
 
-開催用の実行ファイル `tenkacloud` は、作問用のコマンドも持ちます。`pack deploy` と
-`pack destroy` だけが AWS に接続し、ほかはディレクトリの中だけを扱います。以下のコマンド表は
-コマンド自身の使い方の表示から取り出した**規範的リファレンス**であり、ドキュメントに
-記載されたコマンド名とオプションは常にコードと一致します。
+<h2 id="make">リポジトリで使うコマンド</h2>
 
-現在の起動は `make local`、データを保持する停止は `make down` です。クラウド開催の配置と管理は `tenkacloud cloud` の各コマンドで行います。クラウド開催は、`make deploy`（内部では `tenkacloud cloud deploy`）で AWS Lambda か Cloudflare Workers に配置する[共有サービス](/docs/operate/deploy-paths/#shared-service)です。データは Turso などの libSQL データベース 1 つに保存します。競技者のアカウントに環境を作る AWS 問題と、Cryptography Battle を開催できます。Docker / Compose 問題はローカル開催専用です。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでのリハーサルは行っていません。取得元は [カタログ設定の仕様](/docs/operate/use-existing-pack/#catalog-source-schema)に従って選択します。`tenkacloud` のほかのコマンドと指定は、`tenkacloud help` ですべて確認できます。
+| コマンド | 動作 |
+| --- | --- |
+| `make local` | TenkaCloud をビルドし、この PC で起動する。`LOCAL_ARGS="…"` で指定を渡す |
+| `make down` | 止める。すべて残る |
+| `make local-reset` | 新しい主催者キーを表示する |
+| `make local-clear` | すべての大会と環境を、確認してから消す |
+| `make deploy`、`make destroy` | [自分のクラウドに置く、そこから消す](/docs/operate/deploy-paths/)。`ARGS="…"` で指定を渡す |
+| `make catalog-download` | [問題](/docs/operate/use-existing-pack/)を読み込んで確かめる。起動はしない |
+| `make tenkacloud` | [単一の実行ファイル](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#単一の実行ファイル)を作る |
+| `make help` | すべてのコマンドを表示する。`HELP_LANG=ja` で日本語になる |
 
-## コマンド
+`make local LOCAL_ARGS="--no-build"` は、最後にビルドしたものを起動します。
+
+<h2 id="tenkacloud">実行ファイル</h2>
+
+`tenkacloud help` は、すべてのコマンドと指定を表示します（英語）。
+
+| コマンド | 動作 |
+| --- | --- |
+| `tenkacloud start` | TenkaCloud をこの PC で起動する |
+| `tenkacloud down`、`reset`、`clear` | `make down`、`make local-reset`、`make local-clear` と同じ |
+| `tenkacloud cloud …` | [自分のクラウド](/docs/operate/deploy-paths/)のサービスを作り、管理する |
+| `tenkacloud pack …` | [問題を作り、確かめる](#pack-commands) |
+| `tenkacloud mcp` | [AI エージェントが参加](https://github.com/susumutomita/TenkaCloud/blob/main/docs/mcp.md)（英語）できるようにする |
+| `tenkacloud simulator` | [AWS Simulator](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#内蔵の-simulator-で動かす-aws-の問題) だけを起動する。`simulator prepare` は仮想マシンのディスクを作る |
+| `tenkacloud terraform …` | 実験的な機能。[Terraform を使う演習](https://github.com/susumutomita/TenkaCloud/blob/main/docs/terraform-exercises.md)（英語） |
+
+<h2 id="pack-commands">問題のためのコマンド</h2>
 
 <CliCommandTable />
 
-## 終了コード
+`pack verify-tutorial` は、`pack init` と `pack example` で作ったパックを確かめます。自分の問題が入っている必要があります。
 
-どのコマンドも同じ終了コードを使います。CI では 1 と 2 を分けて扱えます。
+AWS を使うのは `pack deploy` と `pack destroy` だけです。ほかのコマンドは、次の終了コードを返します。
 
-- `0`: 成功（作成した、パックが有効、またはすべての試験に通った）
-- `1`: パックが無効か、試験に通らない。見つかった問題をすべて表示します
-- `2`: 判定できない（ディレクトリやマニフェストがない、使い方の誤り、作成先が空でない、
-  未対応のランタイム、採点する問題に試験がない）
-
-## 例
-
-以下の例は説明用であり、規範的なものではありません。
-
-```bash
-tenkacloud pack init ./my-pack --runtime aws/cloudformation
-tenkacloud pack validate ./my-pack --json
-tenkacloud pack example ./my-pack/problems/challenges/my-problem
-tenkacloud pack test ./my-pack
-```
-
-`pack validate --json` の出力には、パックの ID、版、公開するファイルの指紋（`contentDigest`）も
-入ります。CI で検証した内容と、取り込む内容が同じかどうかを比べられます。
-
-checkout では、`make local-build` のあとに `make pack-init ARGS="./my-pack"` と
-`make pack-validate ARGS="./my-pack"` も使えます。ほかのコマンドも `make pack-<コマンド>` で動きます。
-
-## AWS での試し配置
-
-`pack deploy` は、大会を作らずに、AWS CloudFormation の問題を自分の AWS アカウントへ配置します。
-AWS の料金がかかります。確かめたら `pack destroy --wait` で削除してください。
-
-```bash
-tenkacloud pack deploy ./my-pack/problems/challenges/my-problem --region ap-northeast-1
-tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region ap-northeast-1 --wait
-```
-
-スタックの名前は `tc-<問題のフォルダ名>-demo-team` で、最後の部分は `--team` で変えられます。
-リージョンは環境変数 `AWS_REGION` でも指定できます。認証情報は環境変数 `AWS_ACCESS_KEY_ID`、
-`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN` から読みます。AWS CLI のプロファイルを使う場合は、
-`aws configure export-credentials --format env` の出力を設定してください。大会と同じ値を渡すので、
-テンプレートは `NamePrefix`、`TenkaCloudAccountId`、`ExternalId` を宣言する必要があります。
-大会で渡す `NamePrefix` は 41 文字までです。リソースの名前を続けるときは、AWS の上限に収めてください。
-同じ名前でも、試し配置で作ったものではないスタックには触れません。
-終了コードは、1 つでも配置や削除に失敗すると `1`、始められないと `2` です。
-
-## 採点の試験
-
-`pack test` は、各問題の `tests/*.json` を読み、配置をせずに採点を試します。1 つの試験は、次の項目を持ちます。
-ファイルには、試験を 1 つ、配列、または `cases` の配列で書きます。採点を宣言した問題には、
-試験が 1 つ以上必要です。`pack example` が作る問題には、例が入っています。
-
-| 項目 | 内容 |
+| コード | 意味 |
 | --- | --- |
-| `name` | 試験の名前 |
-| `metadata` | 試す `metadata.json` の内容 |
-| `runtime` | 複合問題の `runtime`。`composite-probe` の行き先を確かめます |
-| `outputs` | 配置の出力の名前と値 |
-| `deployment` | `failed` と書くと、配置に失敗したものとして扱います |
-| `probeResults` | URL ごとの応答。`status` と、届かないときの `"reachable": false` |
-| `expected.valid` | `metadata` が有効なら `true` |
-| `expected.score` | `success`、`failure`、`not-runnable` のいずれか |
+| `0` | すべて正しい |
+| `1` | パックが正しくないか、テストに失敗した。見つかったことをすべて表示する |
+| `2` | 確かめられなかった。ディレクトリがない、コマンドが間違っているなど |
+
+`pack validate` に `--json` を付けると、パックの ID と版、すべてのファイルのダイジェスト `contentDigest` も出ます。リポジトリでは、`make pack-validate ARGS="./my-pack"` が `tenkacloud pack validate ./my-pack` と同じです。ほかのコマンドも同じように使えます。
+
+<h3 id="pack-deploy">自分の AWS アカウントで問題を試す</h3>
+
+```sh
+tenkacloud pack deploy ./my-pack/problems/challenges/my-problem --region us-east-1
+tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region us-east-1 --wait
+```
+
+大会を開かずに、CloudFormation のスタック `tc-<ディレクトリ名>-demo-team` を作ります。消すまで AWS の料金がかかります。名前の最後は `--team` で変えられます。
+
+- `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN` を読む。AWS CLI のプロファイルを使うときは、`aws configure export-credentials --format env` が出す値を設定する。
+- テンプレートは、パラメーター `NamePrefix`、`TenkaCloudAccountId`、`ExternalId` を宣言する必要がある。大会での `NamePrefix` は最大 41 文字になる。これを使って付ける名前は、AWS の上限に収まるようにする。
+- 同じ名前で、ほかのものが作ったスタックは変更しない。
+
+<h3 id="scoring-tests">得点をテストする</h3>
+
+`pack test` は、すべての問題の `tests/*.json` を読みます。`scoring` のある問題には、テストが 1 つ以上必要です。ファイルには、テストを 1 つ、テストの配列、または `cases` を持つオブジェクトを書きます。
+
+| メンバー | 内容 |
+| --- | --- |
+| `name` | テストの名前 |
+| `metadata` | テストする `metadata.json` の内容 |
+| `runtime` | 複数のクラウドを使う問題の `runtime` |
+| `outputs` | 配備の出力。名前と値 |
+| `deployment` | 配備に失敗したことにするときは `failed` |
+| `probeResults` | URL ごとの `status`、または `"reachable": false` |
+| `expected.valid` | 必須。`metadata` が正しければ `true` |
+| `expected.score` | `success`、`failure`、`not-runnable` のどれか |
 | `expected.diagnostics` | 見つかるはずのコード |
 
-参加者の操作で得点が決まる採点（`phased-polling` など）は、有効かどうかだけを確かめます。
+`phased-polling` のように参加者の行動で得点が決まるものは、設定が正しいかだけを確かめます。
 
-関連: [検証エラーリファレンス](/docs/reference/validation-errors/)。
+<h2 id="manifest">tenkacloud-pack.json</h2>
+
+<ManifestFieldTable />
+
+ほかの項目は書けません。ここでは Docker を provider にできません。
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "com.example.starter",
+  "version": "1.0.0",
+  "core": ">=1.0.0",
+  "title": "Starter pack",
+  "description": "A minimal pack.",
+  "license": "Apache-2.0",
+  "problemsRoot": "problems",
+  "requiredRuntimes": [{ "provider": "aws", "engine": "cloudformation" }]
+}
+```
+
+<h2 id="metadata">metadata.json</h2>
+
+`pack validate` が確かめる項目です。ほかの項目は、そこでは無視されます。
+
+<MetadataFieldTable />
+
+```json
+{
+  "id": "my-problem",
+  "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
+  "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
+}
+```
+
+`provider` と `engine` の組み合わせは、`aws` と `cloudformation`、`gcp` と `infra-manager`、`azure` と `bicep`、`sakura` と `apprun` の 4 つです。
+
+複数の場所で動く問題の `runtime` は、`{ "kind": "composite", "targets": [ … ] }` の形で、2 つ以上のターゲットを書きます。それぞれのターゲットに `id` を付けます。AWS のターゲットには、それぞれ別のテンプレートが要ります。
+
+<h2 id="errors">見つかったことのコード</h2>
+
+それぞれに、`code`、`file`、値の場所を示す `path`、`message` があります。`message` は変わることがあるので、`code` で判断してください。
+
+<ValidationErrorTable />
+
+`pack test` には、次のコードもあります。
+
+| コード | 意味 |
+| --- | --- |
+| `SCORING_DEPLOY_FAILED` | 配備に失敗したので、採点するものがない |
+| `SCORING_MISSING_OUTPUT_KEY` | `scoring` が使う名前の出力がない |
+| `SCORING_PROBE_FAILED` | URL が期待どおりのステータスで応答しなかった |
+| `SCORING_UNDECLARED_TARGET` | `scoring` に、`runtime` にないターゲットが書かれている |
+
+`pack verify-tutorial` は、足りないものごとに `TUTORIAL_INCOMPLETE` を出します。

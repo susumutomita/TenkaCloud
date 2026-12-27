@@ -1,102 +1,98 @@
 ---
-title: "Problem author manual"
+title: "Write a problem"
 ---
 
-# Problem author manual <MaturityBadge level="preview" />
+# Write a problem
 
-Use this manual when you create or maintain the content participants solve:
-the scenario, deployable environment, verifier, scoring metadata, and hints.
-You do not need to operate a TenkaCloud event or change platform code.
+A problem is a directory: a description, an environment in which people work, and rules for the points. You need no code of TenkaCloud itself.
 
-Hosting uses immutable snapshots selected by `sources`. `problems/` is a generated view. See the [source contract, local-path example and formal schema](/docs/operate/use-existing-pack/#catalog-source-schema).
+![From a new directory to a published problem](/docs/assets/problem-author-flow.en.svg)
 
-## Your goal
+<h2 id="choose-the-form">Choose the form</h2>
 
-A pack is ready to publish when these three outcomes are reproducible:
+| Your problem uses | Write | Check it with |
+| --- | --- | --- |
+| AWS, Google Cloud, Azure or Sakura Cloud | [A pack](#scaffold) | `tenkacloud pack validate` |
+| Docker | [A directory in a catalog](#docker-problem). A pack cannot use Docker | `make catalog-download` |
+| An application that you already have | [The application itself](#own-application) | A start on your computer |
 
-1. `tenkacloud pack validate` succeeds from a fresh checkout.
-2. For a supported local runtime, the author rehearses the complete path from
-   start through flag submission.
-3. A participant-role check can explain the goal and first action from the
-   participant-facing statement alone.
+`tenkacloud` is `rust/target/local/tenkacloud` after `make local-build`, or the [single executable](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#the-single-executable).
 
-![Decision flow from authoring a problem pack to publication](/docs/assets/problem-author-flow.en.svg)
+<h2 id="scaffold">Create a pack</h2>
 
-When local execution is unsupported, record `Not run` instead of inferring a
-result. This does not block merge. A real-cloud rehearsal is optional before a
-specific event. The participant-role check may be performed by the author or
-reviewer, or recorded as a deterministic browser assertion; it does not require
-an independent tester. If the statement is unclear, rewrite its situation,
-goal, first action, and completion condition before changing the environment.
-
-## Create and validate a pack
-
-```bash
-tenkacloud pack init ./my-first-pack
-tenkacloud pack validate ./my-first-pack
+```sh
+tenkacloud pack init ./my-pack
+tenkacloud pack example ./my-pack/problems/challenges/my-problem
 ```
 
-The [first pack tutorial](/docs/tutorials/first-pack/) follows one
-minimal pack from scaffold to validation, hosting with it, using it with other
-problems, and taking it away again.
+The first command creates a pack with an empty AWS problem. The second adds a problem that is solved with a flag, and tests of its points. Give it an `id`, and its directory the same name.
 
-## Author the participant experience
-
-Every problem should answer these questions before introducing technical
-detail:
-
-1. What happened in the scenario?
-2. What observable result must the participant produce?
-3. What is the first safe action?
-4. Where will the participant work: a URL, shell, cloud console, or local app?
-5. What exact evidence becomes the `TC{...}` flag?
-6. How can the participant reset or stop the environment?
-
-Explain a term at first use if a participant needs it to act. Avoid testing
-whether they memorized words such as cloud, container, Docker, region, or
-database unless that concept is the learning objective.
-
-## The problem contract
-
-| Part | Responsibility |
+| File | Content |
 | --- | --- |
-| `tenkacloud-pack.json` | Pack identity, version, license, problem root, runtimes, dependencies |
-| `metadata.json` | Problem ID, runtime, template, scoring, endpoints, phases, disruptions |
-| Runtime entry | Creates the isolated environment the participant actually uses |
-| Verifier or scoring rule | Decides whether the submitted evidence is correct |
-| README / statement | Scenario, goal, first action, success condition, cleanup |
-| Hints | Progressive help without revealing the final answer too early |
+| `tenkacloud-pack.json` | Name, version and license of the pack, and the clouds that it uses. [Fields](/docs/reference/cli/#manifest) |
+| `problems/challenges/<id>/metadata.json` | Text, points and hints. [Fields](/docs/reference/cli/#metadata) |
+| `template.yaml` | The CloudFormation template of the environment, at most 51,200 bytes |
+| `tests/*.json` | [Tests of the points](/docs/reference/cli/#scoring-tests) |
 
-Use the generated [pack manifest](/docs/reference/pack-manifest/) and
-[problem metadata](/docs/reference/problem-metadata/) references
-instead of guessing field names.
+Battles go into `problems/battles/<id>`. Check the pack after every change:
 
-## Use an application of your own
+```sh
+tenkacloud pack validate ./my-pack
+tenkacloud pack test ./my-pack
+```
 
-An application that already starts on your machine with one command can be a
-problem as it is. Name its directory when you start same-machine hosting:
+The first command checks the files, the second the points. Neither creates an environment.
 
-```bash
+<h2 id="docker-problem">Create a Docker problem</h2>
+
+Make a directory `challenges/<id>/` with these files. [sqli-demo](https://github.com/susumutomita/TenkaCloudChallenge/tree/main/challenges/sqli-demo) is a small one to copy.
+
+| File | Content |
+| --- | --- |
+| `metadata.json` | Text, points and hints, and the `runtime` with the Compose file. [All fields](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/metadata-schema.json) |
+| `local/docker-compose.yml` | The environment |
+| `README.md` and `README.ja.md` | A description in English and in Japanese. Both have to exist |
+
+The `verifyUrl` of the `runtime` is a page of your environment that decides whether an answer is right. Name the directory above `challenges` as a [source](/docs/operate/use-existing-pack/#catalog-source-schema), and `make catalog-download` checks it.
+
+<h2 id="write-the-text">Write the text</h2>
+
+Somebody who reads only the text has to know these things, before any technical detail:
+
+1. What happened?
+2. What should be true at the end?
+3. What is the first step?
+4. Where do I work: on a page, in a terminal, in the AWS console?
+5. What do I enter as the answer?
+
+Explain a word where people need it. Do not ask for words that are not the subject of the problem. Hints help step by step, and the last one may come close to the answer.
+
+<h2 id="rehearse">Solve it yourself</h2>
+
+```sh
+tenkacloud start --catalog ./my-pack
+```
+
+This offers only your problems, and says why one cannot run on this computer. The Simulator does not have all of AWS. To try a template in your own AWS account, use [`pack deploy`](/docs/reference/cli/#pack-deploy).
+
+1. Create an event with one team, sign in as this team, and follow only the text.
+2. Enter a wrong answer, and then the right one. Look at the points.
+3. Stop the environment, start it again, and remove it at the end.
+4. Ask somebody who does not know the problem to say what the goal and the first step are. If they cannot, change the text first.
+
+The next start takes what you changed. An event keeps the problem with which it was created, so create a new one.
+
+<h2 id="own-application">Use an application that you have</h2>
+
+An application that starts on your computer with one command can be a problem as it is:
+
+```sh
 make local LOCAL_ARGS="--application /absolute/path/to/order-desk"
 ```
 
-TenkaCloud reads what the application's own files say and changes none of them:
+TenkaCloud finds the start command in the target `local` of its Makefile or in the script `local` of its `package.json`. It reads the CDK projects and the stacks that they create in the simulated AWS account. It changes no file of the application.
 
-- the start command, from the `local` target of its Makefile or the `local`
-  script of its `package.json`;
-- the CDK projects, and after each start every stack that they produced. The
-  number of stacks has no limit;
-- the simulated AWS account, stack outputs and stack events of the running
-  application.
-
-The application starts the command that `TENKA_SIMULATOR` names, with
-`--aws-sdk-dir`. This is the Simulator inside TenkaCloud's executable. Name
-another one with `--simulator-binary`.
-
-The first start writes a draft problem to `applications/<name>` in the data
-directory (`.tenkacloud/host` by default). You write the question, the points
-and how answers are judged: `metadata.json` holds the text and the scoring, and
-`application.json` holds the rest.
+The first start writes a draft to `.tenkacloud/host/applications/<name>`. Write the text and the points in `metadata.json`, and the rest in `application.json`:
 
 ```json
 {
@@ -114,67 +110,24 @@ and how answers are judged: `metadata.json` holds the text and the scoring, and
 
 | Key | Meaning |
 | --- | --- |
-| `directory` | The application, absolute or relative to this file. |
-| `command` | The start command, when the application's files do not name one. It must keep running. |
-| `ready` | Text of the output line that says the application is ready. Default: every stack of its CDK projects is deployed and the command only waits. |
-| `share`, `outputs` | Output lines and stack outputs that participants see. |
-| `checks` | One judge for each scored check: a stack output, or your own program. A program reads the answer on standard input and exits with 0 for correct or 1 for wrong. |
-| `environment` | Extra variables. `{name}` becomes the environment's own name and `{port}` a free port. |
-| `instances` | How many environments can run at once. The default is 1. |
-| `startTimeoutMinutes` | How long a start may take. The default is 60. |
+| `directory` | The application, absolute or relative to this file |
+| `command` | The start command, if TenkaCloud does not find it. It has to keep running |
+| `ready` | Text of the output that says that the application is ready. Without it, TenkaCloud waits until all CDK stacks are deployed |
+| `share`, `outputs` | Lines of the output, and stack outputs, that participants see |
+| `checks` | How each answer is judged: by a stack output, or by a program of yours. The program reads the answer from standard input and ends with 0 if it is right and with 1 if it is wrong |
+| `environment` | More variables. `{name}` becomes the name of the environment, `{port}` a free port |
+| `instances` | How many can run at once. Default: 1 |
+| `startTimeoutMinutes` | How long the start may take. Default: 60 |
 
-The program of a check runs with AWS access to that team's simulated account,
-so `aws` and the AWS SDKs need no settings. `$TENKACLOUD_STACKS` names a JSON
-file with the stacks and their outputs.
+In a program of `checks`, `aws` and the AWS SDKs reach the simulated account of the team. `$TENKACLOUD_STACKS` names a JSON file with the stacks and their outputs. The application finds the Simulator in the variable `TENKA_SIMULATOR`.
 
-The application runs with your rights on your machine, so import only one that
-you trust. Its state is lost when the environment stops. LAN, public and VPN
-hosting cannot use this option.
+The application runs with your rights, so use only one that you trust. What it stored is lost when the environment stops. This works only while other devices cannot join.
 
-## Rehearse the real interaction
+<h2 id="publish">Publish it</h2>
 
-Validation checks the contract and referenced files, but it does not prove that
-the problem is understandable or solvable.
+- Increase `version` in `tenkacloud-pack.json`, and run `pack validate` and `pack test`.
+- Leave out passwords, keys and answers that participants could read.
+- Tell organizers which accounts and region the problem needs, how long the start takes, and what it costs.
+- Push it to a Git repository, and give organizers the full commit. They [name it as a source](/docs/operate/use-existing-pack/#catalog-source-schema).
 
-1. Start from a clean local or test environment.
-2. Follow only the participant-facing statement.
-3. Start the deployed or local problem environment.
-4. Perform the intended investigation or repair.
-5. Submit the exact flag through the Participant Portal.
-6. Test one wrong flag, reset, stop, and a second start.
-7. Repeat the participant-role path without using implementation, verifier, or
-   answer data.
-
-The author, a reviewer, or a deterministic browser harness may record this
-evidence. Publish when the participant-visible route explains what happened,
-what must be fixed, where to start, and what proves completion. Independent
-third-party and real-cloud runs are optional event rehearsals, not merge gates.
-
-Local mode is for problems that declare a supported local runtime. It is not a
-WordPress tutorial or a substitute for the participant onboarding. A WordPress
-problem, if desired, belongs here as its own local problem with its own
-learning objective and verifier.
-
-## Publish safely
-
-- Increment the pack version for a new immutable release.
-- Validate before committing.
-- Pin installation to the full 40-character Git commit SHA.
-- Do not put secrets, mutable remote assets, or install-time scripts in a pack.
-- Put your own panels and match rules into the pack as finished files, `portal/panels.js` and
-  `coordination/plugin.js`. TenkaCloud builds no TypeScript or React. They only run if the host
-  [writes `"code": true` for your catalog](/docs/operate/use-existing-pack/#review-portal-code),
-  so keep them small enough to read, and never touch the participant's session or browser storage.
-- Keep author-only answers out of participant-visible metadata and endpoints.
-- Give organizers a separate rehearsal note for required accounts, region,
-  expected start time, teardown, and costs.
-
-The [security and provenance model](/docs/reference/security-provenance/)
-defines what a pack may contain. Validator messages are listed in
-[validation errors](/docs/reference/validation-errors/).
-
-If the pack requires a new platform capability rather than problem content,
-open a platform Issue and switch to the
-[developer manual](/docs/manual/developer/).
-
-The catalog/workbench for the current 26 problems (17 Compose problems and one declared terminal) are connected to Challenge competitions. Rehearsals of earlier snapshots covered the SQL and PostgreSQL terminal representative paths. This is not a completed walkthrough of every problem or terminal variant; record each unverified participant path as Not run.
+A problem can bring its own part of the participants' page and its own match rules, as the finished files `portal/panels.js` and `coordination/plugin.js`. Organizers [read them before they allow them](/docs/operate/use-existing-pack/#review-portal-code), so keep them short.

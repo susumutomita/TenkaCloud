@@ -1,18 +1,16 @@
-<!-- 最初の表示される1〜2文に、だれが何をしようとして何に困るかを書く。件名にはマージ後にできることを。 -->
+<!-- The title says what works after the merge. CONTRIBUTING.md has the rules for Issues and pull requests. -->
 
-### 問題
-<!-- 利用者の困り事と元の Issue の完全なリンクを1つ。実装の説明は次へ。 -->
+### Problem
+<!-- One or two sentences: who wants to do what, and what stops them. Then the full URL of one Issue. -->
 
-### マージすると変わること
-<!-- 利用者が見て分かる変化。画面変更: 変更前と変更後の画像。 -->
+### What changes after the merge
+<!-- What people notice. For a change of a screen: pictures from before and after. -->
 
-### 直し方と理由
-<!-- 選んだ変更と理由。 -->
+### How and why
+<!-- What you changed, and why this way. -->
 
-### ほかへの影響
-<!-- 変わる側・変わらない側、マージ/デプロイ前に必要なこと、復旧方法。関係なければ「なし」と理由。 -->
+### Effects on the rest
+<!-- What else changes and what does not, what to do before the merge or a deployment, how to go back. Or "None" and why. -->
 
-### 確かめたこと
-<!-- 試した操作と結果。未確認のことも分けて書く。既存のテスト・品質ゲートは省略しない。 -->
-
-<!-- リポジトリ固有の確認は docs/review/legacy-pr-checklist.md と AGENTS.md を参照。 -->
+### What was checked
+<!-- What you tried, with which result. Say separately what was not verified. -->

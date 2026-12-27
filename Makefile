@@ -36,21 +36,17 @@ test: ## Check the format and the rules of the Rust workspace, then run every te
 # What the tests also read outside of rust/.
 TESTED := rust/% docs/site/reference.json .claude/skills/tenkacloud-setup/% .github/workflows/% .vscode/% Makefile
 CHANGED = $(shell git diff --name-only --no-renames HEAD; git ls-files --others --exclude-standard)
-test-changed: ## Run only the tests affected by uncommitted changes | 未commitの変更に関係するテストだけを実行
+test-changed: ## Run every test if an uncommitted change can affect one | 未commitの変更がテストに関わるときだけ全テストを実行
 	$(if $(filter $(TESTED),$(CHANGED)),$(MAKE) test)
 
 # ===== Quality gates | 品質ゲート =====
 .PHONY: before-commit ci-local
 
-# Pre-PR gate for the product BODY, run by the pre-commit hook. Tests cover only the changed
-# files (#3367); the required CI check `ci` runs every test.
-before-commit: lint test-changed ## Run lint and the tests for changed files | commit前のlint・変更範囲のテストを実行
+# The Git hook runs this before each commit. The required check `ci` runs every test in any case.
+before-commit: lint test-changed ## Run lint, and every test if an uncommitted change can affect one | commit前にlintを実行し、テストに関わる変更があれば全テストも実行
 
-# `before-commit` は lint と、変更したファイルに関係するテストを実行する。全テストは
-# `make test`、CI 全体の再現には ci-local を使う。
-# (CI は catalog validation / build も走らせる)。`ci-local` は CI が走らせるものを
-# CI と同じ順で全部走らせる。
-ci-local: ## Run the full GitHub Actions gate locally | GitHub Actions相当の全gateをローカル実行
+# CI also builds the executable and holds events on it: see the tenkacloud-*-acceptance targets.
+ci-local: ## Validate the problems, run lint and every test, and build the interfaces | 問題の検証、lint、全テスト、画面のbuildを実行
 	git fetch --no-tags origin main:refs/remotes/origin/main
 	$(MAKE) validate-problems
 	$(MAKE) lint
@@ -176,10 +172,9 @@ destroy: $(OPERATOR) ## Delete that service from the account; its database stays
 # ===== Problem deploy smoke test | 問題デプロイのスモークテスト =====
 .PHONY: deploy-battles destroy-battles
 
-# 引数に問題フォルダを取り、順次 CFn deploy する開発者向け smoke test ツール。大会を作らずに、
-# CFn template と AWS 権限の正しさだけを確認する。`BATTLES` は必須 (= default を持たない):
-# 引数なしで叩いたときに silently deploy が始まる事故を防ぐため。認証情報は AWS_ACCESS_KEY_ID など、
-# region は AWS_REGION から取る。
+# Deploys the templates of problems without an event, to try them and the permissions they need.
+# BATTLES has no default, so that nothing is deployed by accident. Credentials come from
+# AWS_ACCESS_KEY_ID and the like, the region from AWS_REGION.
 #   make deploy-battles BATTLES="problems/battles/security-battle-royale" TEAM_SLUG=alpha
 TEAM_SLUG ?= demo-team
 

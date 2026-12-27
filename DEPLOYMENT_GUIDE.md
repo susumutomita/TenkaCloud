@@ -30,27 +30,30 @@ Cryptography Battle run there. Docker/Compose exercises need local hosting.
 | Where it runs | How | Section |
 | --- | --- | --- |
 | AWS Lambda | `make deploy` puts it there. Costs next to nothing while nobody uses it | [Deploy to AWS Lambda](#deploy-to-aws-lambda) |
-| Cloudflare Workers | `cloud deploy` puts it there | [Deploy to Workers](#deploy-to-workers-and-add-an-organization) |
+| Cloudflare Workers | `make deploy TO=cloudflare` puts it there | [Deploy to Workers](#deploy-to-workers-and-add-an-organization) |
 | AWS (ECS), Google Cloud, Azure | A template that you apply with the platform's own tool | [Run it in another cloud](#run-it-in-another-cloud) |
 | Sakura Cloud, or any Linux machine | `cloud serve` behind a proxy that ends TLS | [Run it on a machine](#run-it-on-a-machine) |
 
 Who may reach what in each of them is described in the [access
-design](./docs/architecture/cloud-access.md) (Japanese). Read it before you choose.
+design](./docs/architecture/cloud-access.md). Read it before you choose.
 
-This is a **preview**. It has been exercised with a local database, in Cloudflare's local runtime,
-in a local container and against a stand-in for AWS, not with a real cloud account, a hosted database or real AWS accounts.
+This is a **preview**. In a real AWS account with a database on Turso, `make deploy` and `make destroy`
+have been tried, but no event. Everything else has been exercised with local stand-ins only: a local
+database, Cloudflare's local runtime, a local container and an imitation of AWS.
 Rehearse one event from its creation to its removal before you invite participants.
 
-The cloud that runs the service, the database and the resources of the problems are charged to you. The
-[measured use and an estimate](./docs/architecture/rust-migration-ledger.md#費用の見積り) (Japanese)
-help to plan a budget.
+The cloud that runs the service, the database and the resources of the problems are charged to you.
 
 ### Deploy to AWS Lambda
 
-You need Rust, the [command of Turso](https://docs.turso.tech/cli/installation), and the AWS CLI
-(version 2) signed in to the account that hosts the service. On macOS you also need Docker, which
-builds the executable for Linux. Use an account of your own that is not one of the competitors'
-accounts.
+You need what [`make local` needs](./docs/local-host.md), the [command of
+Turso](https://docs.turso.tech/cli/installation), and the AWS CLI (version 2) signed in to the account
+that hosts the service. On macOS you also need Docker, which builds the executable for Linux. On Linux
+you also need `musl-gcc` (Debian and Ubuntu: `sudo apt install musl-tools`).
+
+Use an account that holds nothing else. To try problems with a single account, you can also add it as a
+competitor account: the console says what a problem could then read, and asks. Never do that for an
+event with others.
 
 ```bash
 make deploy
@@ -113,7 +116,8 @@ only assume the roles which those accounts created for it, see [AWS exercises](#
 
 ### Before the first deployment to Workers or a container
 
-Build the executable with the problems that you want to offer:
+Install what [`make local` needs](./docs/local-host.md) and, on Linux, `musl-gcc`. Build the
+executable with the problems that you want to offer:
 
 ```bash
 make catalog-download
@@ -137,6 +141,9 @@ rust/target/release/tenkacloud cloud deploy --name my-service
 rust/target/release/tenkacloud cloud create --organization alpha
 ```
 
+`make deploy TO=cloudflare SERVICE=my-service` builds the executable and runs the first of these
+commands.
+
 The first deployment creates the key of the service and says where. **Back this file up.** It
 seals the keys of the teams and derives the ExternalIds that competitors' AWS accounts trust,
 and nothing else can replace it. The second command shows the organizer key of the organization
@@ -152,8 +159,12 @@ earlier deployment again.
 | AWS exercises | `--aws-account`, `--aws-region`, see below |
 | Sign-in only with an identity provider | `--require-identity`; `cloud create --issuer … --client-id …` connects one to an organization |
 | Cloudflare Access in front of the service | `--access-team`, `--access-admin`, `--access-participant` |
-| Practice without an invitation | `--practice-seats`, `--practice-minutes` |
+| Practice without an invitation | `--practice-battle` and `--practice-seats`, and `--practice-minutes` if not 30 |
 | Exercises in Google Cloud, Azure and Sakura Cloud | `--other-clouds` |
+
+**What it costs.** By the list prices of December 2026 and without free amounts, 100 people who play for
+30 minutes cost about 0.03 US dollars beyond the 5 dollars a month of the Workers plan. That is
+calculated from [what was measured](./rust/README.md#what-was-measured), not a bill.
 
 `tenkacloud help` describes every option. The [deployment
 manual](./docs/site/operate/deploy-paths/page.mdx)

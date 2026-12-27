@@ -1,58 +1,23 @@
 [
   {
     "title": {
-      "en": "Role manuals",
-      "ja": "役割別マニュアル"
-    },
-    "pages": [
-      "manual",
-      "manual/developer",
-      "manual/organizer",
-      "manual/participant",
-      "manual/problem-author"
-    ]
-  },
-  {
-    "title": {
-      "en": "Getting started",
+      "en": "Start",
       "ja": "はじめに"
     },
-    "pages": ["getting-started"]
+    "pages": ["getting-started", "manual/participant"]
   },
   {
     "title": {
-      "en": "Concepts",
-      "ja": "コンセプト"
+      "en": "Run an event",
+      "ja": "大会を開く"
     },
-    "pages": ["concepts/problem-packs", "concepts/architecture"]
+    "pages": ["operate/run-an-event", "operate/deploy-paths", "operate/use-existing-pack"]
   },
   {
     "title": {
-      "en": "Tutorials",
-      "ja": "チュートリアル"
+      "en": "Write problems",
+      "ja": "問題を作る"
     },
-    "pages": ["tutorials/first-pack"]
-  },
-  {
-    "title": {
-      "en": "Operate",
-      "ja": "運用"
-    },
-    "pages": ["operate/deploy-paths", "operate/run-an-event", "operate/use-existing-pack"]
-  },
-  {
-    "title": {
-      "en": "Reference",
-      "ja": "リファレンス"
-    },
-    "pages": [
-      "reference/pack-manifest",
-      "reference/problem-metadata",
-      "reference/runtime-matrix",
-      "reference/cli",
-      "reference/onboarding-analytics",
-      "reference/security-provenance",
-      "reference/validation-errors"
-    ]
+    "pages": ["manual/problem-author", "reference/cli"]
   }
 ]

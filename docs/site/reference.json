@@ -66,43 +66,49 @@
       "name": "id",
       "type": "string",
       "required": true,
-      "description": "Stable, non-empty problem identifier."
+      "description": "The problem's ID. It stays the same in every version."
     },
     {
       "name": "runtime",
       "type": "object | composite",
       "required": false,
-      "description": "Runtime descriptor ({ provider, engine, entry }) or a composite { kind: 'composite', targets }. Defaults to aws/cloudformation when absent."
+      "description": "{ provider, engine, entry }, or { kind: 'composite', targets } for several places. Default: aws/cloudformation."
     },
     {
       "name": "cfnTemplate",
       "type": "string",
       "required": false,
-      "description": "Legacy single deploy-body filename. Defaults to 'template.yaml' when neither runtime.entry nor cfnTemplate is set."
+      "description": "Older way to name the template, instead of runtime.entry. Without both it is template.yaml."
     },
     {
       "name": "scoring",
-      "type": "ProblemScoringMetadata",
+      "type": "object",
       "required": false,
-      "description": "One of the six built-in scoring kinds (flag, multi-flag, uptime-flat, uptime-multi, phased-polling, attack-detection) plus composite-probe."
+      "description": "How points are given. The kinds are flag, multi-flag, multi-verify, uptime-flat (also written uptime), uptime-multi, phased-polling, attack-detection and composite-probe."
     },
     {
       "name": "endpoints",
-      "type": "unknown",
+      "type": "object[]",
       "required": false,
-      "description": "Optional endpoint declarations validated by the metadata-section validators."
+      "description": "URLs of the team's service that are checked for points."
     },
     {
       "name": "phases",
-      "type": "unknown",
+      "type": "object[]",
       "required": false,
-      "description": "Optional phase declarations for phased-polling problems."
+      "description": "Phases of a phased-polling problem. Each has a name and afterMinutes."
     },
     {
       "name": "disruptions",
-      "type": "unknown",
+      "type": "object[]",
       "required": false,
-      "description": "Optional disruption declarations for resilience problems."
+      "description": "Failures that the organizer can cause. Each has an id, a name and an eventDetailType."
+    },
+    {
+      "name": "authors",
+      "type": "object[]",
+      "required": false,
+      "description": "Public names of the authors. Each has a name and optionally a profileUrl."
     }
   ],
   "cliCommands": [
@@ -179,28 +185,6 @@
     {
       "code": "RUNTIME_MISMATCH",
       "explanation": "A problem uses a runtime (provider/engine) that the manifest's requiredRuntimes does not list."
-    }
-  ],
-  "provenanceFacts": [
-    {
-      "title": "Inert manifest (no executable hooks)",
-      "detail": "v1 manifests carry no author credentials, remote URLs, scripts, or executable hooks. Every unknown top-level field is rejected.",
-      "maturity": "stable"
-    },
-    {
-      "title": "Immutable content-addressed snapshots",
-      "detail": "Installing a pack hashes a canonical, sorted file list and the bytes of each file into a SHA-256 content digest. Re-installing the same id+version with a different digest fails closed.",
-      "maturity": "stable"
-    },
-    {
-      "title": "Pinned Git provenance",
-      "detail": "A git-sourced pack records the HTTPS repository URL (credentials stripped), the resolved immutable 40-hex commit, and the subdir. Fetch is shallow, hooks-disabled, and resolves only the pinned commit — never a floating ref.",
-      "maturity": "stable"
-    },
-    {
-      "title": "No remote / mutable sources",
-      "detail": "The only source kinds are 'local' (a directory) and 'git' (a pinned commit). There is no mutable / floating reference path and no runtime code execution during install.",
-      "maturity": "stable"
     }
   ]
 }

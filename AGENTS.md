@@ -22,4 +22,4 @@ English is the default for docs, UI and code. `*.ja.*` files and `ja.json` are t
 
 - `make before-commit` before each commit: lint, plus all tests if an uncommitted change can affect them. After the commit it tests nothing; use `make test`.
 - Real AWS, devices and external services never block a merge. Report them as not verified.
-- Issues and PRs follow `docs/review/issue-pr.md`. A person confirms the Issue before work starts and approves the PR. An AI review is neither.
+- Issues and PRs follow "Issues and pull requests" in `CONTRIBUTING.md`. A person confirms the Issue before work starts and approves the PR. An AI review is neither.

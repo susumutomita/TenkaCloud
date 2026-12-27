@@ -1,7 +1,7 @@
 <!-- markdownlint-disable MD033 -->
 <div align="center">
 
-**English** | [日本語](./README.ja.md) | [Español](./README.es.md)
+**English** | [日本語](./README.ja.md)
 
 # TenkaCloud
 
@@ -12,7 +12,7 @@ People learn by doing, and the results show up as scores.
   <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="61-second TenkaCloud introduction: solve and score in the participant portal, host an event from one PC, then solve the same problem on the local Simulator" width="800">
 </a>
 
-[Website](https://tenkacloud.com/index.en.html) · [Demo](https://tenkacloud.com/portal-demo/?demo=1) · [Manuals](https://tenkacloud.com/docs/manual/index.en.html)
+[Website](https://tenkacloud.com/index.en.html) · [Demo](https://tenkacloud.com/portal-demo/?demo=1) · [Manuals](https://tenkacloud.com/docs/index.en.html)
 
 [![CI](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml/badge.svg)](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
@@ -37,7 +37,7 @@ No AWS account is needed. [What to install first, and how to run the first event
 
 ## Host in the cloud
 
-Sign in with the AWS CLI, install the [command of Turso](https://docs.turso.tech/cli/installation), and then:
+Install what `make local` needs and the [command of Turso](https://docs.turso.tech/cli/installation), and sign in with the AWS CLI. On macOS start Docker too; on Linux install `musl-tools`. Then:
 
 ```bash
 make deploy
@@ -46,14 +46,14 @@ make deploy
 The first time you sign in to Turso in the browser. It shows the AWS account and what it creates, asks once, and prints the two addresses and the organizer key. After you change problems or this checkout, `make deploy` again brings them there. `make destroy` deletes the service. With `make deploy TO=cloudflare` the same service runs on Cloudflare Workers.
 
 - **Back up the key file** that the first deployment names.
-- This is a **preview**. It has not been tried with real Cloudflare, Turso or AWS accounts yet.
+- This is a **preview**. It has been set up and deleted in a real AWS account with Turso, but no event has been held there yet. Cloudflare has not been tried.
 - The cloud services charge you for what you use.
 
 [Deployment guide](./DEPLOYMENT_GUIDE.md): AWS problems, sign-in, other clouds, backups and removal
 
 ## More
 
-- [Run an event](./docs/site/operate/run-an-event/page.mdx) · [Make your own problems](./docs/site/tutorials/first-pack/page.mdx) · [Which problems run where](./docs/site/reference/runtime-matrix/page.mdx)
+- [Run an event](./docs/site/operate/run-an-event/page.mdx) · [Choose the problems](./docs/site/operate/use-existing-pack/page.mdx) · [Make your own](./docs/site/manual/problem-author/page.mdx)
 - [The single executable and the AWS Simulator](./docs/local-host.md) · [MCP server for AI agents](./docs/mcp.md) · [CTFd plugin](./integrations/ctfd/README.md)
 - [Architecture](./docs/architecture/README.md) · [Contributing](./CONTRIBUTING.md) · [Discussions](https://github.com/susumutomita/TenkaCloud/discussions)
 

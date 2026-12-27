@@ -1,13 +1,12 @@
 # Contributing
 
-Use the [README](./README.md) to host an event from a local process or container.
-This guide is for changes to the platform. Problem content belongs in
-[TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) or a
-[private Problem Pack](./docs/site/tutorials/first-pack/page.mdx).
+This guide is for changes to the platform. Problems belong to
+[TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) or to a
+[catalog of your own](./docs/site/manual/problem-author/page.mdx).
 
-## Prepare for code changes
+## Prepare
 
-Install Git and [rustup](https://rustup.rs) with a C compiler:
+Install Git, [rustup](https://rustup.rs) and a C compiler:
 
 ```bash
 git clone https://github.com/<your-username>/TenkaCloud.git
@@ -16,60 +15,60 @@ make install
 ```
 
 `make install` sets the Git hook that checks each commit. rustup installs the Rust version that
-`rust/rust-toolchain.toml` pins when a command first needs it. What else a build or a check needs is
-downloaded then, pinned by digest in `rust/crates/build/parts.json`.
+`rust/rust-toolchain.toml` names. Everything else is downloaded when a build or a check needs it,
+pinned by digest in `rust/crates/build/parts.json`.
 
-Read [AGENTS.md](./AGENTS.md) for platform boundaries. Use the
-[developer manual](./docs/site/manual/developer/page.mdx)
-for code ownership, or the [LLM task guide](https://tenkacloud.com/llms-full.txt) to locate code
-by symptom. No change needs a cloud account to be developed and tested.
+No change needs a cloud account to be developed and tested. Only problems that run containers need Docker.
 
-The host is the Rust workspace in [`rust/`](./rust/README.md); its browser interfaces are
-crates of the same workspace, compiled to WebAssembly. `make local` builds and starts everything. With
-`make local LOCAL_ARGS="--no-build"` the last built executable starts again. Stop with
-`make down` to keep event and problem data. Docker is required only for Docker problem execution.
-Use `make test` for the format, lint and tests of the host, its interfaces, its build and the
-repository itself.
-The shared service on Cloudflare Workers runs the same Rust rules.
-`infrastructure/templates/` holds the CloudFormation template that competitors deploy into
-their own AWS accounts.
+| Command | What it does |
+| --- | --- |
+| `make local` | Builds everything and starts the host. `make down` stops it and keeps its data |
+| `make lint` | Checks Markdown, JavaScript and JSON |
+| `make test` | Checks the format and the rules of the Rust code, and runs every test |
+| `make before-commit` | What the hook runs: `make lint`, and `make test` if an uncommitted change can affect it |
+| `make help HELP_SCOPE=developer` | Lists every command |
 
-The default `make help` separates hosting commands from these development commands:
+## Where things are
 
-- `make install`: set the Git hook that runs `make before-commit`
-- `make test`: check the format and run every test
-- `make lint`: check Markdown and JavaScript
-- `make before-commit`: run lint and the tests for the changed files
+| You change | Look at |
+| --- | --- |
+| Rules, the host, its interfaces, the shared service | [`rust/`](./rust/README.md), with a table of its crates |
+| Who is responsible for what, and trust boundaries | [Architecture](./docs/architecture/README.md) |
+| Who may reach what in each cloud | [Access design](./docs/architecture/cloud-access.md) |
+| What a competitor deploys into their AWS account | [`infrastructure/templates/`](./infrastructure/templates/README.md) |
+| Which problems the host offers | `catalog-sources.json`. `make catalog-download` gets them, `problems/` is only a view of them |
+| The manual on the web site | [`docs/site/`](./docs/site/) |
 
-The catalog section also lists `make catalog-download` (download explicitly selected sources),
-`make validate-problems` (validate the staged catalog pin) and `make build` (build
-the interfaces that the executable carries). Running events keep the edition they started with.
+[AGENTS.md](./AGENTS.md) has the rules that every change must keep, for people and for agents.
 
-## Make one reviewable change
+## Make a change
 
-1. Start from a request or [open issue](https://github.com/susumutomita/TenkaCloud/issues).
-   Define what a user should be able to do after the change.
-2. Create a branch, inspect the owning code and nearby tests, and implement the change.
-3. Run relevant tests, type checks, and builds. Update English and Japanese docs together.
-4. Inspect the diff and stage only intended files. A normal commit runs
-   `make before-commit`: lint and the tests that cover the changed files.
-   The required CI check runs every test. Run `make test` for every test locally, or
-   `make ci-local` for the full local CI sequence, including coverage and dependency audit.
-5. Open a PR describing the problem, resulting behavior, verification, and material risks.
-   Use a [Conventional Commit](https://www.conventionalcommits.org/) title under 70 characters.
+1. Start from an [open Issue](https://github.com/susumutomita/TenkaCloud/issues), or open one.
+2. Create a branch, read the code and its tests, and make the change with everything that it needs:
+   screens, API, tests and documents. English is the default; change a Japanese translation with it.
+3. Commit. The hook runs the checks.
+4. Open a pull request with a title that says what works after the merge. The check `ci` runs every test, and builds
+   the executable and holds an event on it.
 
-The hook checks that `problems/` matches its staged commit and never switches its
-checkout. Initialize a fresh clone with `make catalog-download catalog-prepare`.
-Preserve catalog work before aligning a checkout or staging a deliberate pin update.
-Report any live AWS or browser checks that were not run.
+## Issues and pull requests
 
-## Share work and ask for help
+- Begin with one or two sentences: who wants to do what, and what stops them. Not with the solution.
+- Name a function before its abbreviation or number. Link the Issue, the specification and the code.
+- One Issue, one topic. What can be fixed on its own gets its own Issue.
+- Say what changes and how. Write "not verified" for what you did not check, and "no record found" if
+  you looked for a real report and found none.
+- Put what matters into the text. A link to a conversation with an AI fails the format check.
+- Do not attach archives, binaries, installers, scripts or patches to comments.
+- Contribute original or compatibly licensed work, without code of an employer, confidential documents,
+  customer data, credentials or private competition content.
+- Report a vulnerability [in private](./SECURITY.md).
 
-- File reproduction steps and expected/actual behavior in an Issue; propose code in a PR.
-  Do not attach archives, binaries, installers, scripts, or patches to comments.
-- Contribute original or compatibly licensed work. Do not include employer code,
-  confidential documents, customer data, credentials, or private competition content.
-- Keep decisions and bug reports on GitHub so contributors can follow them asynchronously.
-  Ask questions in [Discussions](https://github.com/susumutomita/TenkaCloud/discussions).
+A person confirms twice, and no check or AI review replaces that:
 
-Contributions are released under the [Apache License 2.0](./LICENSE).
+1. **The Issue**, before work starts: whoever is affected, or a maintainer, confirms the problem, its
+   scope and what should work afterwards. Write that down in the Issue.
+2. **The pull request**, before the merge: a maintainer reads the beginning, what was tried with which result, and what was not
+   verified. For a change of the screen, they compare before and after.
+
+Ask questions in [Discussions](https://github.com/susumutomita/TenkaCloud/discussions). Contributions
+are released under the [Apache License 2.0](./LICENSE).

@@ -14,7 +14,7 @@ pub enum Locale {
 }
 
 impl Locale {
-    pub const ALL: [Self; 2] = [Self::Ja, Self::En];
+    pub const ALL: [Self; 2] = [Self::En, Self::Ja];
 
     pub fn code(self) -> &'static str {
         match self {
@@ -35,6 +35,12 @@ impl Locale {
         Self::ALL
             .into_iter()
             .find(|locale| code.starts_with(locale.code()))
+    }
+
+    /// What someone chose here before, or else what their browser speaks. English for everybody else.
+    fn first(kept: Option<String>, speaks: Option<String>) -> Self {
+        let known = |code: Option<String>| Self::known(&code?);
+        known(kept).or_else(|| known(speaks)).unwrap_or(Self::En)
     }
 }
 
@@ -93,13 +99,10 @@ impl T {
             ja: [parse(texts.ja), parse(SHARED.ja)],
             en: [parse(texts.en), parse(SHARED.en)],
         });
-        let kept = Kept::Always.get(texts.kept_as);
-        let speaks = || window()?.navigator().language();
-        let locale = kept
-            .and_then(|code| Locale::known(&code))
-            .or_else(|| Locale::known(&speaks()?));
+        let speaks = window().and_then(|window| window.navigator().language());
+        let locale = Locale::first(Kept::Always.get(texts.kept_as), speaks);
         let t = Self {
-            locale: RwSignal::new(locale.unwrap_or(Locale::Ja)),
+            locale: RwSignal::new(locale),
             kept_as: texts.kept_as,
         };
         Effect::new(move || {
@@ -282,5 +285,12 @@ mod tests {
         assert_eq!(Locale::known("en-GB"), Some(Locale::En));
         assert_eq!(Locale::known("JA"), Some(Locale::Ja));
         assert_eq!(Locale::known("fr"), None);
+        let first = |kept: Option<&str>, speaks: Option<&str>| {
+            Locale::first(kept.map(Into::into), speaks.map(Into::into))
+        };
+        assert_eq!(first(None, Some("ja-JP")), Locale::Ja);
+        assert_eq!(first(Some("en"), Some("ja-JP")), Locale::En);
+        assert_eq!(first(None, Some("fr-CA")), Locale::En);
+        assert_eq!(first(None, None), Locale::En);
     }
 }

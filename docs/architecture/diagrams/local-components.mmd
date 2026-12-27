@@ -5,7 +5,8 @@ flowchart TB
   subgraph Machine["Organizer-controlled computer"]
     Host["Single Rust executable: HTTP and authorization"]
     SQLite["Private SQLite + original key files"]
-    Native["Native Cryptography Battle: in-process + SQLite; no Docker required"]
+    Native["Battles of rules alone: in this process; no Docker"]
+    Simulator["AWS Simulator in this process"]
     Runner["On-demand Compose: team 3 / host 12 / 4096 MiB defaults"]
     Gateway["40 active-only slots; authorized per-team access"]
     Docker["Docker daemon"]
@@ -23,5 +24,4 @@ flowchart TB
   Host --> Gateway
   Gateway --> Problem
   Host -->|"private verifier requests"| Problem
-  Note["106 entries are not full playability proof; SQL access and PostgreSQL terminal verified with real Docker/browser"]
-  Runner -.-> Note
+  Host -->|"stacks of AWS exercises"| Simulator

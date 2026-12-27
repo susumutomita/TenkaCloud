@@ -1,82 +1,136 @@
 ---
-title: "CLI reference"
+title: "Commands and settings"
 ---
 
-# CLI reference <MaturityBadge level="stable" />
+# Commands and settings
 
-The hosting executable `tenkacloud` also has the commands for problem authors. Only `pack deploy` and `pack destroy` connect to AWS; the others work on directories only. The command table below is **normative reference** parsed
-from the usage that the command itself prints, so the documented command names and options
-always match the code.
+<h2 id="make">In a checkout</h2>
 
-Current launch commands are `make local` and state-preserving `make down`. The commands of `tenkacloud cloud` deploy and manage cloud hosting. Cloud hosting is the [shared service](/docs/operate/deploy-paths/#shared-service) that `make deploy` puts on AWS Lambda or Cloudflare Workers with `tenkacloud cloud deploy`, with its data in one libSQL database such as Turso. It runs AWS exercises in the accounts of the competitors and the Cryptography Battle. Docker/Compose exercises are local-only. A deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed. Select hosting sources using the [catalog source contract](/docs/operate/use-existing-pack/#catalog-source-schema). `tenkacloud help` lists every other command and option of `tenkacloud`.
+| Command | What it does |
+| --- | --- |
+| `make local` | Builds and starts TenkaCloud on this computer. `LOCAL_ARGS="…"` passes options |
+| `make down` | Stops it and keeps everything |
+| `make local-reset` | Shows a new organizer key |
+| `make local-clear` | Deletes all events and their environments, after a question |
+| `make deploy`, `make destroy` | [Puts it into your cloud, and deletes it there](/docs/operate/deploy-paths/). `ARGS="…"` passes options |
+| `make catalog-download` | Loads and checks the [problems](/docs/operate/use-existing-pack/) without a start |
+| `make tenkacloud` | Builds the [single executable](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#the-single-executable) |
+| `make help` | Lists all of them |
 
-## Commands
+`make local LOCAL_ARGS="--no-build"` starts what was built last.
+
+<h2 id="tenkacloud">The executable</h2>
+
+`tenkacloud help` prints every command with every option.
+
+| Command | What it does |
+| --- | --- |
+| `tenkacloud start` | Starts TenkaCloud on this computer |
+| `tenkacloud down`, `reset`, `clear` | The same as `make down`, `make local-reset` and `make local-clear` |
+| `tenkacloud cloud …` | Creates and manages the service [in your cloud](/docs/operate/deploy-paths/) |
+| `tenkacloud pack …` | [Creates and checks problems](#pack-commands) |
+| `tenkacloud mcp` | Lets an [AI agent take part](https://github.com/susumutomita/TenkaCloud/blob/main/docs/mcp.md) |
+| `tenkacloud simulator` | Starts the [AWS Simulator](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#aws-exercises-on-the-built-in-simulator) alone. `simulator prepare` makes the disk for virtual machines |
+| `tenkacloud terraform …` | Experimental: [exercises with Terraform](https://github.com/susumutomita/TenkaCloud/blob/main/docs/terraform-exercises.md) |
+
+<h2 id="pack-commands">Commands for problems</h2>
 
 <CliCommandTable />
 
-## Exit codes
+`pack verify-tutorial` checks a pack that you made from `pack init` and `pack example`: it has to have a problem of your own.
 
-All of them use the same exit codes, so a CI job can tell 1 from 2:
+Only `pack deploy` and `pack destroy` use AWS. The others end with one of these codes:
 
-- `0`: success (created, valid, or every test passed)
-- `1`: the pack is invalid or fails a test; everything that was found is printed
-- `2`: nothing could be judged (no directory or manifest, wrong usage, a target that is not
-  empty, an unsupported runtime, or a problem with scoring that has no test)
+| Code | Meaning |
+| --- | --- |
+| `0` | Everything is right |
+| `1` | The pack is not valid, or a test failed. All findings are printed |
+| `2` | Nothing could be checked, for example because the directory is missing or the command is wrong |
 
-## Example
+With `--json`, `pack validate` also prints the ID and the version of the pack, and `contentDigest`, a digest of all its files. In a checkout `make pack-validate ARGS="./my-pack"` does the same as `tenkacloud pack validate ./my-pack`, and so on.
 
-The example below is illustrative, not normative.
+<h3 id="pack-deploy">Try a problem in your AWS account</h3>
 
-```bash
-tenkacloud pack init ./my-pack --runtime aws/cloudformation
-tenkacloud pack validate ./my-pack --json
-tenkacloud pack example ./my-pack/problems/challenges/my-problem
-tenkacloud pack test ./my-pack
+```sh
+tenkacloud pack deploy ./my-pack/problems/challenges/my-problem --region us-east-1
+tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region us-east-1 --wait
 ```
 
-`pack validate --json` also reports the ID and the version of the pack, and the digest of the files that
-are published (`contentDigest`), so a CI job can tell whether what it checked is what gets installed.
+This creates the CloudFormation stack `tc-<directory>-demo-team`, without an event. AWS bills it until you delete it. `--team` changes the end of the name.
 
-In a checkout, `make pack-init ARGS="./my-pack"` and `make pack-validate ARGS="./my-pack"`
-do the same after `make local-build`. The other commands are there as `make pack-<command>`.
+- It reads `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`. For a profile of the AWS CLI, set what `aws configure export-credentials --format env` prints.
+- The template has to declare the parameters `NamePrefix`, `TenkaCloudAccountId` and `ExternalId`. In an event `NamePrefix` has up to 41 characters, so keep the names that you build from it within the limits of AWS.
+- A stack of the same name that something else created stays as it is.
 
-## Try a problem in AWS
+<h3 id="scoring-tests">Test the points</h3>
 
-`pack deploy` deploys an AWS CloudFormation problem into an AWS account of your own, without an event.
-AWS bills what it creates. Delete it with `pack destroy --wait` when you are done.
-
-```bash
-tenkacloud pack deploy ./my-pack/problems/challenges/my-problem --region ap-northeast-1
-tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region ap-northeast-1 --wait
-```
-
-The stack is named `tc-<directory of the problem>-demo-team`; `--team` changes the last part. The variable
-`AWS_REGION` can name the region, too. The credentials come from the environment
-variables `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`. For a profile of the AWS CLI,
-set what `aws configure export-credentials --format env` prints. The stack gets what an event gives it, so the
-template has to declare `NamePrefix`, `TenkaCloudAccountId` and `ExternalId`. An event's `NamePrefix` has at
-most 41 characters; keep the names that you make from it within the limits of AWS. A stack of the same name
-that no trial made stays as it is. The exit code is `1` if a stack could not be deployed or deleted, and `2`
-if nothing could be begun.
-
-## Tests of the scoring
-
-`pack test` reads `tests/*.json` of every problem and scores what they describe, without deploying anything.
-A file holds one test, an array of them, or an object with the array `cases`. A problem that declares
-scoring needs at least one. `pack example` creates a problem that has some.
+`pack test` reads `tests/*.json` of every problem. A problem with `scoring` needs at least one test. A file holds one test, an array of tests, or an object with `cases`.
 
 | Member | Content |
 | --- | --- |
 | `name` | The name of the test |
-| `metadata` | The content of the `metadata.json` to try |
-| `runtime` | The `runtime` of a composite problem, for the targets of `composite-probe` |
-| `outputs` | The names and values of the outputs of the deployment |
-| `deployment` | `failed` for a deployment that did not succeed |
-| `probeResults` | What each URL answers: `status`, and `"reachable": false` if nothing does |
-| `expected.valid` | `true` if the `metadata` is valid |
+| `metadata` | The `metadata.json` to test |
+| `runtime` | The `runtime` of a problem in several clouds |
+| `outputs` | The outputs of the deployment, by name |
+| `deployment` | `failed` if the deployment should count as failed |
+| `probeResults` | For each URL the `status`, or `"reachable": false` |
+| `expected.valid` | Required. `true` if the metadata is valid |
 | `expected.score` | `success`, `failure` or `not-runnable` |
-| `expected.diagnostics` | The codes that must be found |
+| `expected.diagnostics` | The codes that have to be found |
 
-If the score depends on what a participant does (such as `phased-polling`), only the validity is checked.
+Points that depend on what a participant does, as with `phased-polling`, are checked only for valid settings.
 
-Related: [validation error reference](/docs/reference/validation-errors/).
+<h2 id="manifest">tenkacloud-pack.json</h2>
+
+<ManifestFieldTable />
+
+No other field is allowed, and Docker is not a provider here.
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "com.example.starter",
+  "version": "1.0.0",
+  "core": ">=1.0.0",
+  "title": "Starter pack",
+  "description": "A minimal pack.",
+  "license": "Apache-2.0",
+  "problemsRoot": "problems",
+  "requiredRuntimes": [{ "provider": "aws", "engine": "cloudformation" }]
+}
+```
+
+<h2 id="metadata">metadata.json</h2>
+
+These are the fields that `pack validate` checks. Others are ignored there.
+
+<MetadataFieldTable />
+
+```json
+{
+  "id": "my-problem",
+  "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
+  "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
+}
+```
+
+The pairs of `provider` and `engine` are `aws` and `cloudformation`, `gcp` and `infra-manager`, `azure` and `bicep`, `sakura` and `apprun`.
+
+A problem in several places has a `runtime` of the form `{ "kind": "composite", "targets": [ … ] }` with at least two targets. Each target has an `id`, and each AWS target a template of its own.
+
+<h2 id="errors">Codes of findings</h2>
+
+Each finding has a `code`, the `file`, the `path` of the value and a `message`. Rely on the code, because the message can change.
+
+<ValidationErrorTable />
+
+`pack test` adds these:
+
+| Code | Meaning |
+| --- | --- |
+| `SCORING_DEPLOY_FAILED` | The deployment failed, so there is nothing to score |
+| `SCORING_MISSING_OUTPUT_KEY` | The deployment has no output of the name that `scoring` uses |
+| `SCORING_PROBE_FAILED` | A URL did not answer with an expected status |
+| `SCORING_UNDECLARED_TARGET` | `scoring` names a target that the `runtime` does not have |
+
+`pack verify-tutorial` reports `TUTORIAL_INCOMPLETE` for each thing that is still missing.

@@ -1,93 +1,98 @@
 ---
-title: "問題作成者マニュアル"
+title: "問題を作る"
 ---
 
-# 問題作成者マニュアル <MaturityBadge level="preview" />
+# 問題を作る
 
-参加者が解く内容、つまり状況、実際に動く問題環境、verifier、採点metadata、hintを
-作成・保守する人のためのマニュアルです。TenkaCloud 大会の運用やplatform codeの
-変更は必要ありません。
+問題は 1 つのディレクトリです。中に入れるのは、問題文、参加者が作業する環境、得点の決め方です。TenkaCloud 本体のコードは要りません。
 
-開催カタログは `sources` で選択した不変 snapshot を使います。`problems/` は生成ビューです。[取得元の仕様・ローカル指定例・正式 schema](/docs/operate/use-existing-pack/#catalog-source-schema)を参照してください。
+![新しいディレクトリから問題の公開まで](/docs/assets/problem-author-flow.ja.svg)
 
-## あなたのゴール
+<h2 id="choose-the-form">形を選ぶ</h2>
 
-公開できる状態とは、次の3点を再現できることです。
+| 問題で使うもの | 作るもの | 確かめる方法 |
+| --- | --- | --- |
+| AWS、Google Cloud、Azure、さくらのクラウド | [問題パック](#scaffold) | `tenkacloud pack validate` |
+| Docker | [カタログの中のディレクトリ](#docker-problem)。問題パックでは Docker を使えない | `make catalog-download` |
+| すでにあるアプリケーション | [アプリケーションをそのまま使う](#own-application) | 自分の PC で起動する |
 
-1. 新しいcheckoutで`tenkacloud pack validate`が成功する。
-2. 対応するlocal runtimeがある問題は、作成者が起動からflag提出までリハーサルできる。
-3. 参加者役の確認で、参加者向け問題文だけからゴールと最初の操作を説明できる。
+`tenkacloud` は、`make local-build` の後にできる `rust/target/local/tenkacloud` か、[単一の実行ファイル](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#単一の実行ファイル)です。
 
-![問題パックを作成して公開するまでの判定フロー](/docs/assets/problem-author-flow.ja.svg)
+<h2 id="scaffold">問題パックを作る</h2>
 
-local runtimeが未対応なら、実行結果を推測せず`Not run`と記録します。これはmergeを
-止めません。特定イベント前の実クラウドリハーサルは任意です。参加者役の確認は作成者・
-reviewer・deterministicなブラウザassertionのいずれでも記録でき、独立した第三者を
-必須にしません。問題文が理解できなければ、環境を作り直す前に
-「状況・ゴール・最初の操作・完了条件」を書き直します。
-
-## packを作成して検証する
-
-```bash
-tenkacloud pack init ./my-first-pack
-tenkacloud pack validate ./my-first-pack
+```sh
+tenkacloud pack init ./my-pack
+tenkacloud pack example ./my-pack/problems/challenges/my-problem
 ```
 
-[最初のpackチュートリアル](/docs/tutorials/first-pack/)では、最小構成の
-packを雛形作成、検証、packを指定した開催、ほかの問題との併用、使用をやめるまで
-通して扱います。
+1 つ目のコマンドは、空の AWS の問題が 1 つ入ったパックを作ります。2 つ目は、flag で解く問題と、その得点のテストを加えます。問題に `id` を付け、ディレクトリも同じ名前にしてください。
 
-## 参加者の体験を書く
-
-技術詳細より前に、各問題が次の質問へ答えるようにします。
-
-1. 状況の中で何が起きたか。
-2. 参加者が作る、目で確認できる結果は何か。
-3. 最初に行う安全な操作は何か。
-4. URL、shell、cloud console、local appのどこで操作するか。
-5. どの証拠が`TC{...}`形式のflagになるか。
-6. 問題環境をどうリセット・停止するか。
-
-行動に必要な用語は初出時に説明します。cloud、container、Docker、region、database
-などの概念自体が学習目標でない限り、単語の暗記を採点しません。
-
-## 問題を構成する契約
-
-| 部分 | 担当 |
+| ファイル | 内容 |
 | --- | --- |
-| `tenkacloud-pack.json` | packのID、version、license、problem root、runtime、dependency |
-| `metadata.json` | 問題ID、runtime、template、scoring、endpoint、phase、disruption |
-| runtime entry | 参加者が実際に使う分離された環境を作る |
-| verifierまたは採点rule | 提出された証拠が正しいか判定する |
-| README / 問題文 | 状況、ゴール、最初の操作、成功条件、後片付け |
-| hint | 最終解答を早く見せすぎない段階的な助け |
+| `tenkacloud-pack.json` | パックの名前、版、ライセンス、使うクラウド。[項目](/docs/reference/cli/#manifest) |
+| `problems/challenges/<id>/metadata.json` | 問題文、得点、ヒント。[項目](/docs/reference/cli/#metadata) |
+| `template.yaml` | 環境を作る CloudFormation テンプレート。51,200 バイトまで |
+| `tests/*.json` | [得点のテスト](/docs/reference/cli/#scoring-tests) |
 
-field名を推測せず、生成済みの
-[pack manifest](/docs/reference/pack-manifest/)と
-[problem metadata](/docs/reference/problem-metadata/)を参照してください。
+Battle は `problems/battles/<id>` に置きます。変えるたびに確かめてください。
 
-## 自分のアプリを問題にする
+```sh
+tenkacloud pack validate ./my-pack
+tenkacloud pack test ./my-pack
+```
 
-コマンド1つで自分のマシンに起動するアプリは、そのまま問題にできます。同じマシンでの
-開催を始めるときに、アプリのディレクトリを指定します。
+1 つ目はファイルを、2 つ目は得点を確かめます。どちらも環境は作りません。
 
-```bash
+<h2 id="docker-problem">Docker の問題を作る</h2>
+
+ディレクトリ `challenges/<id>/` を作り、次のファイルを入れます。[sqli-demo](https://github.com/susumutomita/TenkaCloudChallenge/tree/main/challenges/sqli-demo) は、まねをしやすい小さな問題です。
+
+| ファイル | 内容 |
+| --- | --- |
+| `metadata.json` | 問題文、得点、ヒントと、Compose ファイルを指す `runtime`。[すべての項目](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/metadata-schema.json) |
+| `local/docker-compose.yml` | 環境 |
+| `README.md` と `README.ja.md` | 英語と日本語の説明。両方が必要 |
+
+`runtime` の `verifyUrl` は、答えが正しいかを決める、環境の中のページです。`challenges` の上のディレクトリを[取得元](/docs/operate/use-existing-pack/#catalog-source-schema)に書くと、`make catalog-download` で確かめられます。
+
+<h2 id="write-the-text">問題文を書く</h2>
+
+問題文だけを読んだ人が、技術の細かい話より先に、次のことが分かるようにします。
+
+1. 何が起きたか。
+2. 最後にどうなっていればよいか。
+3. 最初に何をするか。
+4. どこで作業するか。ページ、ターミナル、AWS のコンソールのどれか。
+5. 答えとして何を入力するか。
+
+言葉の説明は、それが必要になる場所に書きます。問題の主題ではない知識を問わないでください。ヒントは少しずつ助けになるようにし、最後のヒントは答えの近くまで書いてかまいません。
+
+<h2 id="rehearse">自分で解く</h2>
+
+```sh
+tenkacloud start --catalog ./my-pack
+```
+
+自分の問題だけが出ます。この PC で動かせない問題には、理由が表示されます。Simulator には AWS のすべての機能があるわけではありません。テンプレートを自分の AWS アカウントで試すときは、[`pack deploy`](/docs/reference/cli/#pack-deploy) を使います。
+
+1. 1 チームの大会を作り、そのチームとしてサインインし、問題文だけを頼りに進める。
+2. 誤った答えを入力し、次に正しい答えを入力する。得点を見る。
+3. 環境を止め、もう一度起動し、最後に撤去する。
+4. その問題を知らない人に、ゴールと最初の操作を説明してもらう。説明できなければ、先に問題文を直す。
+
+変更は、次に起動したときに反映されます。大会で使う問題は、大会を作ったときのまま変わりません。新しい大会を作ってください。
+
+<h2 id="own-application">すでにあるアプリケーションを使う</h2>
+
+自分の PC で、1 つのコマンドで起動するアプリケーションは、そのまま問題にできます。
+
+```sh
 make local LOCAL_ARGS="--application /absolute/path/to/order-desk"
 ```
 
-TenkaCloudはアプリ自身のファイルを読み取り、アプリのファイルは変更しません。
+TenkaCloud は、Makefile の `local` ターゲットか、`package.json` の `local` スクリプトから起動コマンドを見つけます。CDK のプロジェクトと、模擬 AWS アカウントにできたスタックを読み取ります。アプリケーションのファイルは変更しません。
 
-- 起動コマンド。Makefileの`local`ターゲット、または`package.json`の`local`スクリプトを使う。
-- CDKのプロジェクトと、起動のたびにそこから作られたすべてのスタック。スタック数に上限はない。
-- 起動したアプリの模擬AWSアカウント、スタックの出力とイベント。
-
-アプリは、環境変数`TENKA_SIMULATOR`のコマンドを`--aws-sdk-dir`付きで起動します。これは
-TenkaCloudの実行ファイルに含まれるSimulatorです。別のSimulatorを使うときは、
-`--simulator-binary`で指定してください。
-
-最初の起動で、データディレクトリ（既定は`.tenkacloud/host`）の`applications/<name>`に
-問題の下書きを作ります。作成者が書くのは、問題文、配点、答えの判定方法です。問題文と
-配点は`metadata.json`、それ以外は`application.json`に書きます。
+最初の起動で、下書きが `.tenkacloud/host/applications/<名前>` にできます。問題文と得点は `metadata.json` に、残りは `application.json` に書きます。
 
 ```json
 {
@@ -105,63 +110,24 @@ TenkaCloudの実行ファイルに含まれるSimulatorです。別のSimulator�
 
 | キー | 意味 |
 | --- | --- |
-| `directory` | アプリの場所。絶対パス、またはこのファイルからの相対パス。 |
-| `command` | アプリのファイルから分からないときの起動コマンド。起動したまま終了しないものを指定する。 |
-| `ready` | 準備ができたことを示す出力行の文字列。既定では、CDKのすべてのスタックがデプロイされ、コマンドが待つだけになった時点を完了とする。 |
-| `share`、`outputs` | 参加者に見せる出力行とスタックの出力。 |
-| `checks` | 採点項目ごとの判定方法。スタックの出力、または自作のプログラム。プログラムは標準入力で答えを受け取り、正解なら0、不正解なら1で終了する。 |
-| `environment` | 追加の環境変数。`{name}`は環境ごとの名前、`{port}`は空いているポートに置き換わる。 |
-| `instances` | 同時に動かせる環境の数。既定は1。 |
-| `startTimeoutMinutes` | 起動を待つ時間（分）。既定は60。 |
+| `directory` | アプリケーションの場所。絶対パスか、このファイルからの相対パス |
+| `command` | 起動コマンド。TenkaCloud が見つけられないときに書く。動き続けるコマンドにする |
+| `ready` | 準備ができたことを示す出力の文字列。書かなければ、すべての CDK スタックが配備されるまで待つ |
+| `share`、`outputs` | 参加者に見せる、出力の行とスタックの出力 |
+| `checks` | それぞれの答えの判定方法。スタックの出力か、自分で用意したプログラム。プログラムは標準入力から答えを読み、正しければ 0、間違っていれば 1 で終わる |
+| `environment` | 追加の環境変数。`{name}` は環境の名前に、`{port}` は空いているポートに変わる |
+| `instances` | 同時に動かせる数。初めは 1 |
+| `startTimeoutMinutes` | 起動を待つ時間（分）。初めは 60 |
 
-判定プログラムは、そのチームの模擬AWSアカウントにアクセスできる状態で動きます。`aws`や
-AWS SDKの設定は不要です。`$TENKACLOUD_STACKS`は、スタックとその出力を書いたJSON
-ファイルを指します。
+`checks` のプログラムでは、`aws` と AWS SDK が、そのチームの模擬アカウントにつながります。`$TENKACLOUD_STACKS` は、スタックとその出力が入った JSON ファイルの場所です。アプリケーションには、変数 `TENKA_SIMULATOR` で Simulator の場所を渡します。
 
-アプリは自分のマシンで自分の権限で動くため、信頼できるものだけを取り込んでください。環境を
-停止するとアプリの状態は失われます。LAN、公開、VPNでの開催では使えません。
+アプリケーションはあなたの権限で動くので、信頼できるものだけを使ってください。環境を止めると、アプリケーションが保存したものは消えます。ほかの端末から参加できるときは使えません。
 
-## 実際の操作をリハーサルする
+<h2 id="publish">公開する</h2>
 
-validationは契約と参照fileを検査しますが、問題が理解でき、解けることまでは証明
-しません。
+- `tenkacloud-pack.json` の `version` を上げ、`pack validate` と `pack test` を実行する。
+- パスワード、鍵、参加者に読める場所にある答えを取り除く。
+- 必要なアカウントとリージョン、起動にかかる時間、料金を主催者に伝える。
+- Git リポジトリに push し、省略しないコミット ID を主催者に渡す。主催者はそれを[取得元に書く](/docs/operate/use-existing-pack/#catalog-source-schema)。
 
-1. 初期状態のlocal環境またはtest環境を使う。
-2. 参加者に見える問題文だけを読む。
-3. deployされた問題環境またはlocal問題環境を起動する。
-4. 意図した調査または修正を行う。
-5. 正確なflagをParticipant Portalから提出する。
-6. 誤ったflag、リセット、停止、2回目の起動も試す。
-7. 実装、verifier、正解dataを使わずに参加者役の流れをもう一度確認する。
-
-この証拠は作成者・reviewer・deterministicなブラウザハーネスのいずれでも記録できます。
-参加者向け導線だけから「何が起きているか」「何を直すか」「最初に何を開くか」
-「何をもって完了とするか」が分かり、flag提出まで再現できれば公開へ進みます。
-独立した第三者と実クラウドでの実行は任意のイベントリハーサルであり、merge gateではありません。
-
-local modeは対応するlocal runtimeを宣言した問題のためのものです。WordPressの
-チュートリアルでも、参加者オンボーディングの代替でもありません。WordPress問題を
-作る場合は、独立した学習目標とverifierを持つlocal問題としてここで扱います。
-
-## 安全に公開する
-
-- 不変releaseごとにpack versionを上げる。
-- commit前にvalidateする。
-- install時は完全な40文字のGit commit SHAへ固定する。
-- secret、変更可能なremote asset、install時に動くscriptをpackへ入れない。
-- 専用の画面と対戦のルールは、完成した`portal/panels.js`と`coordination/plugin.js`として
-  packに入れる。TenkaCloudはTypeScriptやReactをビルドしない。開催者が
-  [取得元に`"code": true`と書いた](/docs/operate/use-existing-pack/#review-portal-code)
-  ときだけ動く。開催者が読めるように小さく保ち、参加者のセッションやブラウザーのstorageに触れない。
-- 作成者だけが知る答えを参加者向けmetadataやendpointへ出さない。
-- 必要account、region、想定起動時間、停止方法、費用は開催者向けメモへ分ける。
-
-packに含められるものは
-[securityとprovenance](/docs/reference/security-provenance/)、
-validator messageは[validation error](/docs/reference/validation-errors/)
-を参照してください。
-
-問題内容ではなく新しいplatform機能が必要なら、platform Issueを作り、
-[開発者マニュアル](/docs/manual/developer/)へ切り替えます。
-
-現行 26 問のカタログ（Compose は 17 問）・workbench と 1 件の terminal 宣言は Challenge 競技へ接続済みです。以前の snapshot では実 Docker・ブラウザで SQL と PostgreSQL terminal の代表経路を確認しています。全問題・全 terminal 種類の完走確認ではないため、参加者の経路を確認していない問題は Not run と記録してください。
+問題には、参加者のページの部品と対戦のルールも付けられます。完成したファイル `portal/panels.js` と `coordination/plugin.js` として置きます。主催者は、[使う前に中を読みます](/docs/operate/use-existing-pack/#review-portal-code)。短く書いてください。

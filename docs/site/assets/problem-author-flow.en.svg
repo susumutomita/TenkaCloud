@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" role="img" aria-labelledby="title desc">
   <title id="title">Decision flow from authoring a problem pack to publication</title>
-  <desc id="desc">Validate from a fresh checkout, rehearse with a supported local runtime, and check the goal from the problem statement in the participant role. Record unsupported local runtimes as Not run without blocking merge.</desc>
+  <desc id="desc">Create the pack, validate it, and solve it on your computer if it can run there, or in a cloud account. Somebody who reads only the statement then explains the goal and the first step. If they cannot, rewrite the statement. If they can, publish.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#466582"/>
@@ -10,12 +10,12 @@
     </style>
   </defs>
   <rect class="bg" width="1200" height="600" rx="24"/>
-  <text class="title" x="48" y="48">Author → validate → rehearse → participant-role check → publish</text>
+  <text class="title" x="48" y="48">Author → validate → rehearse → ask somebody → publish</text>
 
   <rect class="box" x="48" y="92" width="210" height="104" rx="16"/>
-  <text class="label" x="72" y="124">1. Fresh checkout</text>
-  <text class="text" x="72" y="154">Install dependencies</text>
-  <text class="small" x="72" y="179">No hidden workspace state</text>
+  <text class="label" x="72" y="124">1. Create the pack</text>
+  <text class="small" x="72" y="154">tenkacloud pack init</text>
+  <text class="small" x="72" y="179">No other tool is needed</text>
 
   <rect class="box" x="322" y="92" width="210" height="104" rx="16"/>
   <text class="label" x="346" y="124">2. Validate the pack</text>
@@ -23,39 +23,39 @@
   <text class="small" x="346" y="179">Fix failures, then rerun</text>
 
   <path class="decision" d="M700 82 L810 144 L700 206 L590 144 Z"/>
-  <text class="label" x="643" y="137">Local runtime</text>
-  <text class="label" x="661" y="161">supported?</text>
+  <text class="label" x="653" y="137">Runs on this</text>
+  <text class="label" x="661" y="161">computer?</text>
 
   <rect class="good" x="894" y="92" width="258" height="104" rx="16"/>
-  <text class="label" x="918" y="124">3A. Local rehearsal</text>
+  <text class="label" x="918" y="124">3A. Solve it here</text>
   <text class="text" x="918" y="154">Start → investigate → submit</text>
-  <text class="small" x="918" y="179">Also stop, restart, and miss</text>
+  <text class="small" x="918" y="179">Also stop, restart, answer wrong</text>
 
   <rect class="warn" x="572" y="278" width="256" height="112" rx="16"/>
-  <text class="label" x="596" y="310">3B. If unsupported</text>
-  <text class="text" x="596" y="340">Record “Not run”</text>
-  <text class="small" x="596" y="366">Use a supported test environment,</text>
-  <text class="small" x="596" y="385">or tell the organizer it is unverified</text>
+  <text class="label" x="596" y="310">3B. If it does not</text>
+  <text class="text" x="596" y="340">Try it in a cloud account,</text>
+  <text class="small" x="596" y="366">or tell the organizer that</text>
+  <text class="small" x="596" y="385">nobody has tried it</text>
 
   <rect class="box" x="894" y="278" width="258" height="112" rx="16"/>
-  <text class="label" x="918" y="310">4. Participant-role test</text>
+  <text class="label" x="918" y="310">4. Ask somebody else</text>
   <text class="text" x="918" y="340">Give only the statement</text>
-  <text class="small" x="918" y="366">Hide implementation, verifier,</text>
-  <text class="small" x="918" y="385">and the correct flag</text>
+  <text class="small" x="918" y="366">Do not show the files</text>
+  <text class="small" x="918" y="385">or the answer</text>
 
   <path class="decision" d="M742 446 L852 508 L742 570 L632 508 Z"/>
-  <text class="label" x="681" y="501">Can they explain the</text>
-  <text class="label" x="688" y="525">goal and first action?</text>
+  <text class="label" x="667" y="501">Can they explain the</text>
+  <text class="label" x="672" y="525">goal and first step?</text>
 
   <rect class="warn" x="322" y="456" width="238" height="104" rx="16"/>
   <text class="label" x="346" y="488">5A. Rewrite the statement</text>
-  <text class="small" x="346" y="518">Clarify situation, goal, first</text>
-  <text class="small" x="346" y="542">action, and completion proof</text>
+  <text class="small" x="346" y="518">Say what happened, the goal,</text>
+  <text class="small" x="346" y="542">and the first step</text>
 
   <rect class="good" x="914" y="456" width="238" height="104" rx="16"/>
   <text class="label" x="938" y="488">5B. Publish</text>
   <text class="text" x="938" y="518">Increment the version</text>
-  <text class="small" x="938" y="542">Pin the full commit SHA</text>
+  <text class="small" x="938" y="542">Give out the full commit</text>
 
   <path class="line" d="M258 144 H322"/>
   <path class="line" d="M532 144 H590"/>
