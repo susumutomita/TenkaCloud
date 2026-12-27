@@ -15,8 +15,9 @@ use crate::http::web::WebFiles;
 use crate::output::say;
 
 pub struct Catalogs {
+    /// What new events are made of.
     pub editions: Vec<Snapshot>,
-    /// These, and the earlier ones that events may still use.
+    /// These, and the earlier ones, as events may still use them.
     retained: Vec<Snapshot>,
 }
 
@@ -45,7 +46,12 @@ impl Catalogs {
             }
         }
         let retained = store.retained()?;
-        let editions = retained[..store.selection()?.sources.len()].to_vec();
+        let sources = store.selection()?.sources.into_iter();
+        let editions = sources.zip(&retained).map(|(revision, kept)| Snapshot {
+            revision,
+            ..kept.clone()
+        });
+        let editions = editions.collect();
         Ok(Self { editions, retained })
     }
 

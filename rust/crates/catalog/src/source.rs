@@ -155,9 +155,18 @@ impl Revision {
     fn same_content(&self, other: &Self) -> bool {
         self.commit() == other.commit() && self.digest() == other.digest()
     }
+    /// Lets the scripts run that `other`, the same edition, may run.
+    fn or(mut self, other: &Self) -> Self {
+        match &mut self {
+            Self::Git(revision) => revision.code |= other.code(),
+            Self::Local(revision) => revision.code |= other.code(),
+        }
+        self
+    }
 }
 
-/// `selected.json`: the selected editions, and every edition saved events may still name.
+/// `selected.json`: the selected editions, and every edition saved events may still name. An
+/// edition that could run scripts once is retained with that permission: events may have it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CatalogLock {
@@ -200,7 +209,7 @@ impl CatalogLock {
     }
 }
 
-/// Keeps the first position and the last value of each edition.
+/// Keeps the first position and the last value of each edition, and every permission it had.
 fn distinct(revisions: Vec<Revision>) -> Vec<Revision> {
     let mut result: Vec<Revision> = Vec::new();
     for revision in revisions {
@@ -208,7 +217,7 @@ fn distinct(revisions: Vec<Revision>) -> Vec<Revision> {
             .iter_mut()
             .find(|entry| entry.same_content(&revision))
         {
-            Some(entry) => *entry = revision,
+            Some(entry) => *entry = revision.or(entry),
             None => result.push(revision),
         }
     }

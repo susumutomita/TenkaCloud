@@ -251,6 +251,14 @@ fn browsers_get_the_finished_files_of_every_edition_that_an_event_may_use() -> R
     let page = web.read("participant-portal/host.html");
     assert_eq!(page.expect("page"), &b"page"[..]);
 
+    // Taking the permission back keeps the code from new events, not from those that have it.
+    for _ in 0..2 {
+        let catalogs = choose(false)?;
+        assert!(!catalogs.editions[0].revision.code());
+        assert_eq!(address(&catalogs, ".js"), second);
+        assert!(catalogs.web(&pages)?.read(&second).is_some());
+    }
+
     // Nobody said that browsers may run the code of this one. A picture is no code.
     write_battle("// third")?;
     let catalogs = choose(false)?;

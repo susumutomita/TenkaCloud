@@ -154,7 +154,8 @@ impl CatalogStore {
         let sources = self.selection()?.sources;
         sources.into_iter().map(|item| self.verify(item)).collect()
     }
-    /// Selected editions, then the ones kept for events created from earlier selections.
+    /// Selected editions, then the ones kept for events created from earlier selections. Each may
+    /// run what it could run in any of them, so new events need [`CatalogLock::sources`].
     pub fn retained(&self) -> Result<Vec<Snapshot>> {
         let all = self.selection()?.all();
         all.into_iter().map(|item| self.verify(item)).collect()
