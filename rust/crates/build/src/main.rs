@@ -9,10 +9,12 @@ mod interfaces;
 mod javascript;
 mod notices;
 mod package;
+mod parts;
 mod wasm;
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use tenkacloud_catalog::{CatalogStore, Selection, import_catalog};
 
@@ -29,7 +31,8 @@ Usage: cargo run -p tenkacloud-build -- <command>, within rust/
   cloudscape                         take the styles and icons that the pages name from Cloudscape
   service <directory>                build what the executable deploys to Cloudflare Workers
   exercise <directory>               build one problem that runs inside of a web page
-  package <executable> <directory>   pack the executable with its licenses and a checksum";
+  package <executable> <directory>   pack the executable with its licenses and a checksum
+  tool <biome | rumdl> [<arguments>] run a program that checks this repository";
 
 fn root() -> Built<PathBuf> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -64,6 +67,12 @@ fn main() -> Built<()> {
         ["package", executable, output] => {
             let archive = package::pack(&root, &root.join(executable), &root.join(output))?;
             println!("{}", archive.display());
+        }
+        ["tool", name, ref arguments @ ..] => {
+            let program = parts::program(&root, name)?;
+            let mut command = Command::new(program);
+            let status = command.args(arguments).current_dir(&root).status()?;
+            std::process::exit(status.code().unwrap_or(1));
         }
         _ => {
             eprintln!("{USAGE}");

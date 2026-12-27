@@ -2,8 +2,7 @@ name: ci
 
 # Supply Chain Security:
 # - Direct and transitive actions pinned in actions.lock; verify is a required gate
-# - Safe Chain runs before dependency installation
-# - Lifecycle scripts disabled during install
+# - What the build downloads is pinned by digest, and nothing in it runs to install it
 # - Minimal permissions following principle of least privilege
 
 permissions:
@@ -53,8 +52,6 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      # The build of the interfaces joins scripts with packages from npm, and is tested with them.
-      - uses: $/.github/actions/bun-install
       - name: Format, lint and test the Rust workspace
         working-directory: rust
         run: |
@@ -67,7 +64,7 @@ jobs:
         run: cargo clippy --target wasm32-unknown-unknown --package tenkacloud-cloud --package tenkacloud-replica --package tenkacloud-worker --locked
 
   # The single executable that operators run, with its interfaces and the offline fixture catalog.
-  # The acceptance command holds a competition on it: no Git, Node, Bun or Rust is used by the host.
+  # The acceptance command holds a competition on it: no Git or Rust is used by the host.
   # macOS is not checked here. "Release the executable" holds a Battle there before a release.
   executable:
     strategy:
@@ -81,7 +78,6 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/bun-install
       - name: Select the problems of the tests
         working-directory: rust
         run: cargo run --locked --package tenkacloud-build -- catalog fixtures
@@ -116,12 +112,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the code
-        # actions/checkout v4.3.1
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-
-      - uses: $/.github/actions/bun-install
 
       - name: Lint
         run: make lint

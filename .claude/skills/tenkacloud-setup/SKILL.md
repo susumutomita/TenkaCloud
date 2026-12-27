@@ -1,6 +1,6 @@
 ---
 name: tenkacloud-setup
-description: TenkaCloud の make local を、利用者と対話しながらセットアップする。環境を調べ、開催の目的を聞き、make install を実行し、起動コマンドを組み立て、起動や演習の失敗を出力から診断する。「セットアップして」「make local が起動しない」「ローカルで大会を開きたい」や、"set up TenkaCloud" "make local fails" と頼まれたときに使う。
+description: TenkaCloud の make local を、利用者と対話しながらセットアップする。環境を調べ、開催の目的を聞き、make local-build でビルドし、起動コマンドを組み立て、起動や演習の失敗を出力から診断する。「セットアップして」「make local が起動しない」「ローカルで大会を開きたい」や、"set up TenkaCloud" "make local fails" と頼まれたときに使う。
 ---
 
 # TenkaCloud のセットアップ
@@ -16,9 +16,8 @@ description: TenkaCloud の make local を、利用者と対話しながらセ�
 - 次の操作は、何が消えるかを示し、利用者が明示的に了承したときだけ行う。`make local-clear`、大会データの削除、Docker 環境の削除 (主催者コンソールの Teardown を含む)、`docker system prune`、`docker network prune`。`make local-clear` は確認を求めるので、利用者が自分の端末で実行する。確認を省くフラグは付けない。
 - 利用者が `--data <dir>` を付けて起動している、または付けたい場合は、1 で `<data-dir>` として記録する。`make down`、`make local-reset`、`make local-clear` には、起動と同じ `--data` を必ず付ける (`make down LOCAL_ARGS="--data <data-dir>"`)。このスキルが示す `make local` の起動コマンドと再起動コマンドにも、すべて `--data <data-dir>` を足す。付けないと、既定のデータディレクトリを操作して、動いているホストに届かない。
 - `.env` と秘密情報を読まない。`.claude/settings.json` も読み取りを禁止している。
-- `npx` と `bunx` を使わない。
 - firewall と、Tailscale の ACL や共有の設定を変更しない。手順を示すだけにする。
-- ツール (mise、Bun、Rust、Docker、Tailscale) の導入や起動は、コマンドを示し、利用者の了承を得てから行う。
+- ツール (Rust、Docker、Tailscale) の導入や起動は、コマンドを示し、利用者の了承を得てから行う。
 
 ## 1. 環境を調べる
 
@@ -26,7 +25,6 @@ description: TenkaCloud の make local を、利用者と対話しながらセ�
 
 - OS。macOS、Linux、WSL2 のどれか。
 - `git` と `make` があるか。
-- Bun の版。`mise.toml` の `bun` と同じ版が要る。mise があれば、利用者に `mise.toml` を確かめてもらってから、`mise trust`、`mise install` の順に進める (`CONTRIBUTING.md`)。
 - Rust。`cargo` があるか。`make local` はホストを Rust でビルドする。なければ https://rustup.rs の手順を示す。版は `rust/rust-toolchain.toml` の指定を rustup が入れる。Linux では C コンパイラ (`cc`) も要る。
 - Docker。Docker 演習を使うときだけ要る。暗号バトルのように Docker を使わない問題は、Docker なしで動く。種類 (colima、Docker Desktop、Linux の Docker Engine)、`docker info --format '{{.ServerVersion}}'` の版、`docker compose version --short` の版を調べる。
 - ポート。5174 (主催者コンソール)、5175 (参加者ポータル)、5200-5239 (演習の gateway) を待ち受けているプロセスがないか。macOS では `lsof -nP -iTCP:5174-5175 -sTCP:LISTEN` と `lsof -nP -iTCP:5200-5239 -sTCP:LISTEN` を使う。
@@ -44,11 +42,9 @@ AskUserQuestion で、次の 4 つから選んでもらう。1 で Codespaces �
 | チーム間の分離ありで開催する (native Linux) | 3 の後、4 の 1 だけで待受 IP を決め、5 へ進む。4 の 2 から 7 は使わない |
 | クラウドで開催する | このスキルの対象外。README の「Host in the cloud」(日本語版は「クラウドで開催する」) の節を案内して終える |
 
-## 3. 依存を入れる
+## 3. ビルドする
 
-リポジトリのルートで、Bash ツールから `make install` を実行する。mise で Bun を入れた場合は `mise exec -- make install` を使う。失敗したら、出力から原因を伝える。
-
-続けて `make local-build` を実行してもよい。問題の取得、画面とホストのビルドだけを行い、ホストは起動しない。初回は数分かかるので、先に済ませると利用者の待ち時間が減る。
+リポジトリのルートで、Bash ツールから `make local-build` を実行する。問題の取得、画面とホストのビルドだけを行い、ホストは起動しない。初回は数分かかる。失敗したら、出力から原因を伝える。
 
 ## 4. LAN か Tailscale で開催する
 

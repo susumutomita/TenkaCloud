@@ -12,20 +12,13 @@ help: ## Show command help (HELP_LANG=ja for Japanese) | コマンド一覧を�
 	@awk -v lang="$(HELP_LANG)" -v scope="$(HELP_SCOPE)" -f $(HELP_RENDERER) Makefile
 
 # ===== Setup / Build | セットアップ / ビルド =====
-.PHONY: install install_ci build
+.PHONY: install build
 # Builds what the executable carries. Within rust/, because that is where rustup finds the pinned
 # toolchain.
 BUILD := cd rust && cargo run --locked --package tenkacloud-build --
 
-install: ## Install development dependencies safely | 開発依存関係を安全設定でインストール
-	# --ignore-scripts: defuse mini-shai-hulud 2nd wave (Flatt Tech, 2026-05-12).
-	# bun does not honour npm_config_ignore_scripts or .npmrc's ignore-scripts,
-	# so the flag is required on every invocation. Husky's `prepare` is skipped
-	# along with everything else, so we re-bootstrap it explicitly afterwards.
-	bun install --ignore-scripts
-	bun x husky
-install_ci: ## Install locked CI dependencies without lifecycle scripts | lockfile固定・script無効でCI依存関係をインストール
-	bun install --frozen-lockfile --ignore-scripts
+install: ## Check every commit in this checkout before it is made | このcheckoutでcommit前の検査を有効にする
+	git config core.hooksPath .githooks
 CATALOG_SOURCES ?= catalog-sources.json
 .PHONY: catalog-download catalog-prepare
 catalog-download: ## Download selected catalog repositories without executing them | 選択した問題repoをコード実行なしで取得
@@ -41,7 +34,7 @@ build: ## Build the interfaces that the executable carries | 実行ファイル�
 test: ## Check the format and the rules of the Rust workspace, then run every test | Rustの書式と規則を検査し、すべてのテストを実行
 	cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked && cargo test --workspace --locked
 # What the tests also read outside of rust/.
-TESTED := rust/% docs/site/reference.json .claude/skills/tenkacloud-setup/% .github/workflows/% .vscode/% Makefile package.json bun.lock
+TESTED := rust/% docs/site/reference.json .claude/skills/tenkacloud-setup/% .github/workflows/% .vscode/% Makefile
 CHANGED = $(shell git diff --name-only --no-renames HEAD; git ls-files --others --exclude-standard)
 test-changed: ## Run only the tests affected by uncommitted changes | 未commitの変更に関係するテストだけを実行
 	$(if $(filter $(TESTED),$(CHANGED)),$(MAKE) test)
@@ -60,29 +53,27 @@ before-commit: lint test-changed ## Run lint and the tests for changed files | c
 ci-local: ## Run the full GitHub Actions gate locally | GitHub Actions相当の全gateをローカル実行
 	git fetch --no-tags origin main:refs/remotes/origin/main
 	$(MAKE) validate-problems
-	$(MAKE) lint-text
-	$(MAKE) lint-format
+	$(MAKE) lint
 	$(MAKE) test
 	$(MAKE) build
 
 # ===== Lint / Fix | Lint / 修正 =====
-.PHONY: lint lint-md lint-text lint-format fix fix-md fix-text fix-format
+.PHONY: lint lint-md lint-format fix fix-md fix-format
+# Both are single programs for this machine. The build tool fetches them once, pinned by digest.
+MARKDOWN := $(BUILD) tool rumdl check --no-cache --include '**/*.md'
+SCRIPTS := $(BUILD) tool biome check
 
-lint: lint-md lint-text lint-format ## Check Markdown, prose and scripts | Markdown・文章・scriptを検査
-fix: fix-md fix-text fix-format ## Fix all automatically repairable lint issues | lint可能な問題を一括修正
+lint: lint-md lint-format ## Check Markdown and scripts | Markdownとscriptを検査
+fix: fix-md fix-format ## Fix all automatically repairable lint issues | lint可能な問題を一括修正
 
 lint-md: ## Check Markdown conventions | Markdown規約を検査
-	bun run lint:md
-lint-text: ## Check Japanese and technical-writing conventions | 日本語・技術文章規約を検査
-	bun run lint:text
+	$(MARKDOWN)
 lint-format: ## Check the format and rules of scripts with Biome | Biomeでscriptの書式と規則を検査
-	bun run lint:format
+	$(SCRIPTS) --error-on-warnings
 fix-md: ## Automatically fix Markdown violations | Markdown規約違反を自動修正
-	bun run fix:md
-fix-text: ## Automatically fix prose violations | 文章規約違反を自動修正
-	bun run fix:text
+	$(MARKDOWN) --fix
 fix-format: ## Automatically format code with Biome | Biomeでcode formatを自動修正
-	bun run fix:format
+	$(SCRIPTS) --write
 
 # ===== Problem catalog validation | 問題カタログ検証 =====
 .PHONY: validate-problems

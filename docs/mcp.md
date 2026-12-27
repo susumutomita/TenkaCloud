@@ -82,7 +82,7 @@ Host は、AI エージェント用キーを人が使ったかどうか、実際
 ## ローカル設定の準備
 
 MCP サーバーは TenkaCloud の実行ファイルに入っています。主催者から配られた `tenkacloud` を置くか、
-リポジトリで `make tenkacloud` を実行して作ります。Bun や Node は要りません。
+リポジトリで `make tenkacloud` を実行して作ります。
 以下の `/absolute/...` は自分の絶対パスに置き換えます。
 
 リポジトリ外の自分だけが読めるファイル（例：`/absolute/private/tenkacloud-mcp.env`）を作成します。

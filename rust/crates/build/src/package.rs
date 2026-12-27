@@ -9,8 +9,8 @@ use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use tenkacloud_core::js;
 
-use crate::Built;
 use crate::notices::{Component, bundled, copied, crates, notices};
+use crate::{Built, parts};
 
 const MUSL: &str = "Copyright © 2005-2020 Rich Felker, et al.";
 
@@ -154,7 +154,7 @@ fn components(root: &Path, shared: &Path) -> Built<Vec<Component>> {
         "@cloudscape-design/global-styles",
         "swagger-ui-dist",
     ] {
-        components.push(copied(&root.join("node_modules"), package)?);
+        components.push(copied(&parts::modules(root, &[package])?, package)?);
     }
     if cfg!(target_os = "linux") {
         let permission = fs::read_to_string(shared.join("licenses/MIT.txt"))?;

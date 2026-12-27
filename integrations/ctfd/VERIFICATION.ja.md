@@ -62,7 +62,6 @@ flag-wrong 記録の維持を確認した。
 ```sh
 SECRET_KEY=ephemeral-test-key PYTHONPATH="$PWD/.cache/ctfd/run" \
   .cache/ctfd/venv/bin/python -m unittest discover -s integrations/ctfd/tests -v
-bun run typecheck:host
 make before-commit
 ```
 

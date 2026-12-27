@@ -30,7 +30,6 @@ TenkaCloud は、GameDay 型のチーム戦や CTF 型の問題で、ハンズ�
 ```bash
 git clone https://github.com/susumutomita/TenkaCloud.git
 cd TenkaCloud
-make install
 make local
 ```
 

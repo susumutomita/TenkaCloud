@@ -1,5 +1,5 @@
 //! Takes what the screens use of Cloudscape, the design system of the AWS console: its styles, its
-//! class names and its icons, as its npm package has them.
+//! class names and its icons, as it publishes them.
 //!
 //! The screens name a class as `cs::button::VARIANT_PRIMARY` and an icon as `svg::REFRESH`. This
 //! writes those constants, and the rules of exactly those classes. A name that Cloudscape does not
@@ -18,7 +18,7 @@ use regex::Regex;
 use serde::Deserialize;
 use tenkacloud_core::js;
 
-use crate::Built;
+use crate::{Built, parts};
 use css::Node;
 
 const WRITTEN: &str = "Written by `tenkacloud-build -- cloudscape`. Do not edit.";
@@ -344,11 +344,12 @@ fn extracted(root: &Path) -> Built<Vec<(PathBuf, String)>> {
         version: String,
     }
     let crates = root.join("rust/crates");
-    let packages = root.join("node_modules/@cloudscape-design");
+    let packages = [
+        "@cloudscape-design/components",
+        "@cloudscape-design/global-styles",
+    ];
+    let packages = parts::modules(root, &packages)?.join("@cloudscape-design");
     let components = packages.join("components");
-    if !components.is_dir() {
-        return Err("Run `make install` first: Cloudscape is not there.".into());
-    }
     let known = class_names(&components)?;
     let wanted = wanted(&crates)?;
     let drawings = icons::read(&components.join("icon/generated/icons.js"))?;

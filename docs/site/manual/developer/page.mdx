@@ -10,12 +10,10 @@ a shared service and an installation of an earlier version.
 ## Prepare and run
 
 ```sh
-make install
 make local
 ```
 
-Bun 1.4.4 builds the interfaces and runs the scripts; Rust, pinned in `rust/rust-toolchain.toml`,
-builds the host. `make local` acquires the problems, builds the interfaces and the host, and
+Rust, pinned in `rust/rust-toolchain.toml`, builds the interfaces and the host. `make local` acquires the problems, builds the interfaces and the host, and
 starts it. `LOCAL_ARGS="--no-build"` starts the host that was built last. The host serves the
 organizer and participant applications and persists competition state in SQLite. Use a private dedicated data directory.
 Docker problem execution requires Docker. The built-in Battle runs in a JavaScript engine inside

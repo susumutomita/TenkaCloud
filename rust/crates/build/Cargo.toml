@@ -10,6 +10,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
 flate2.workspace = true
 regex.workspace = true
 serde.workspace = true
@@ -19,6 +20,7 @@ tar = { version = "0.4", default-features = false }
 tempfile.workspace = true
 tenkacloud-catalog.workspace = true
 tenkacloud-core.workspace = true
+tenkacloud-https.workspace = true
 # The same version as the `wasm-bindgen` that the service is compiled with.
 wasm-bindgen-cli-support = "=0.2.130"
 

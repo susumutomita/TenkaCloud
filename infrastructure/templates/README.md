@@ -15,7 +15,7 @@
 - **Organizations を利用しない場合、または組織外のアカウント:** 各アカウントの所有者が個別に CloudFormation スタックを作成する
 
 どちらも同じテンプレート、3 つのパラメータ、Competitor Accounts の登録・検証を使います。
-問題本体の CloudFormation テンプレートは [`problems/`](../../problems/) にあります。
+問題本体の CloudFormation テンプレートは [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge) にあります。
 
 ## セットアップ前に受け取る値
 

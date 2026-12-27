@@ -3972,6 +3972,7 @@ dependencies = [
 name = "tenkacloud-build"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "flate2",
  "regex",
  "serde",
@@ -3981,6 +3982,7 @@ dependencies = [
  "tempfile",
  "tenkacloud-catalog",
  "tenkacloud-core",
+ "tenkacloud-https",
  "tenkacloud-yaml",
  "wasm-bindgen-cli-support",
 ]

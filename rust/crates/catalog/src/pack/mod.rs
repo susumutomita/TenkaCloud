@@ -26,7 +26,7 @@ pub use tutorial::verify_tutorial;
 
 pub(crate) const MANIFEST_NAME: &str = "tenkacloud-pack.json";
 /// The platform version packs declare compatibility with.
-pub const PLATFORM_VERSION: &str = env!("TENKACLOUD_VERSION");
+pub const PLATFORM_VERSION: &str = "1.11.0";
 
 pub(crate) struct Pack {
     /// Relative path holding `<category>/<id>/metadata.json`.

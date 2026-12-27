@@ -2,17 +2,25 @@
 
 use std::fs::{self, File};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Instant;
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use tenkacloud_catalog::CatalogStore;
 
-use crate::{Built, assets, javascript, wasm};
+use crate::{Built, assets, javascript, parts, wasm};
 
 /// Where `rust/crates/console/src/purpose/meaning.rs` looks for the worker.
 const MEANING: &str = "assets/meaning";
+/// What turns texts into numbers there.
+const LANGUAGE_MODEL: [&str; 3] = [
+    "@huggingface/transformers",
+    "onnxruntime-common",
+    "onnxruntime-web",
+];
+/// The viewer for the description of the API.
+const API_REFERENCE: [&str; 2] = ["swagger-ui-bundle.js", "swagger-ui.css"];
 
 /// Builds both into `.tenkacloud/host-build`, for the problems that are selected. In a `summary`,
 /// the compiler's report is shown only if it fails.
@@ -34,6 +42,12 @@ pub fn build(root: &Path, store: &CatalogStore, summary: bool) -> Built<()> {
     step(2, "participant portal", summary, || {
         portal(&directory.join("participant-portal"))
     })?;
+    let reference = directory.join("api-docs");
+    fs::create_dir_all(&reference)?;
+    for file in API_REFERENCE {
+        let viewer = parts::modules(root, &["swagger-ui-dist"])?.join("swagger-ui-dist");
+        fs::copy(viewer.join(file), reference.join(file))?;
+    }
     if store.selection_text()? != selection {
         return Err("Catalog selection changed during the build; build again.".into());
     }
@@ -63,6 +77,7 @@ fn build_meaning(root: &Path, output: &Path) -> Built<()> {
     let place = output.join(MEANING);
     let metafile = javascript::bundle(
         root,
+        &LANGUAGE_MODEL,
         &[
             "rust/crates/console/js/meaning.js".to_owned(),
             format!("--outfile={}", place.join("worker.js").display()),
@@ -74,17 +89,10 @@ fn build_meaning(root: &Path, output: &Path) -> Built<()> {
         File::create(place.join("onnxruntime.wasm.gz"))?,
         Compression::best(),
     );
-    packed.write_all(&fs::read(model_program(&root.join("node_modules"))?)?)?;
+    // The library is built for exactly the version that it names.
+    let program = "onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm";
+    let program = parts::modules(root, &LANGUAGE_MODEL)?.join(program);
+    packed.write_all(&fs::read(program)?)?;
     packed.finish()?;
     Ok(())
-}
-
-/// The program that runs the model. The library is built for exactly the version that it names.
-fn model_program(modules: &Path) -> Built<PathBuf> {
-    let own = modules.join("@huggingface/transformers/node_modules");
-    let places = [own.as_path(), modules].into_iter();
-    let found = places
-        .map(|place| place.join("onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm"))
-        .find(|program| program.is_file());
-    Ok(found.ok_or("Run `make install` first: no onnxruntime-web.")?)
 }

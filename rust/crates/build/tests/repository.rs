@@ -1,7 +1,7 @@
-//! What a repository promises outside of its programs: the targets of the Makefile, the workflows,
-//! the instructions for setting up a host, and the packages that may run code when installed.
+//! What a repository promises outside of its programs: the targets of the Makefile, the workflows
+//! and the instructions for setting up a host.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -147,11 +147,47 @@ fn a_new_key_does_not_stop_the_host() {
     assert!(!reset.contains("tenkacloud down"));
 }
 
+/// Everything is built and checked with Rust alone.
 #[test]
-fn packages_are_installed_without_running_their_scripts() {
-    for target in ["install", "install_ci"] {
-        assert!(plan(&[target]).contains("--ignore-scripts"), "{target}");
+fn no_workflow_container_or_target_asks_for_node_or_bun() {
+    fn texts(path: &Path, all: &mut Vec<PathBuf>) {
+        if path.is_dir() {
+            for entry in fs::read_dir(path).unwrap() {
+                texts(&entry.unwrap().path(), all);
+            }
+        } else {
+            all.push(path.to_owned());
+        }
     }
+    let mut files = Vec::new();
+    for place in [
+        ".github",
+        ".devcontainer",
+        ".githooks",
+        "docker",
+        "Makefile",
+    ] {
+        texts(&root().join(place), &mut files);
+    }
+    let runtime = Regex::new(r"(?i)\b(?:setup-)?(?:node|npm|npx|bun|bunx|yarn|pnpm)\b").unwrap();
+    for file in files {
+        let text = fs::read_to_string(&file).unwrap();
+        let found = runtime.find(&text).map(|found| found.as_str());
+        assert_eq!(found, None, "{}", file.display());
+    }
+    assert!(!root().join("package.json").exists());
+}
+
+#[test]
+fn a_commit_is_checked_before_it_is_made() {
+    assert!(plan(&["install"]).contains("git config core.hooksPath .githooks"));
+    let hook = root().join(".githooks/pre-commit");
+    assert_ne!(hook.metadata().unwrap().permissions().mode() & 0o100, 0);
+    assert!(
+        fs::read_to_string(hook)
+            .unwrap()
+            .contains("make before-commit")
+    );
 }
 
 #[test]
@@ -165,11 +201,10 @@ fn the_tests_before_a_commit_follow_what_changed() {
         ("docs/site/reference.json", true),
         (".claude/skills/tenkacloud-setup/SKILL.md", true),
         (".github/workflows/ci.yml", true),
-        ("package.json", true),
         ("Makefile", true),
     ] {
         let plan = plan(&["before-commit", &format!("CHANGED={changed}")]);
-        for lint in ["lint:md", "lint:text", "lint:format"] {
+        for lint in ["tool rumdl check", "tool biome check"] {
             assert!(plan.contains(lint));
         }
         assert_eq!(plan.contains(tests), tested, "{changed}");
@@ -335,130 +370,4 @@ fn a_comment_that_offers_a_program_is_reported_without_its_text() {
     ] {
         assert!(!check(body), "{body}");
     }
-}
-
-/// `.devcontainer/post-create.sh` with stand-ins for what it downloads. `curl` and Bun's installer
-/// note what they are asked for.
-#[test]
-fn a_codespace_gets_the_pinned_bun_before_the_packages() {
-    const CURL: &str = r#"#!/bin/sh
-echo "download $*" >> "$TRACE"
-[ "$FAULT" = download ] && exit 22
-cat <<'INSTALLER'
-[ "$FAULT" = nothing ] && exit 0
-version="${1#bun-v}"
-[ "$FAULT" = version ] && version=0.0.0
-mkdir -p "$BUN_INSTALL/bin"
-cat > "$BUN_INSTALL/bin/bun" <<BUN
-#!/bin/sh
-if [ "\$1" = --version ]; then echo $version; else echo "bun \$*" >> "$TRACE"; fi
-BUN
-chmod +x "$BUN_INSTALL/bin/bun"
-INSTALLER
-"#;
-    let pinned = captures(r#"(?m)^bun = "([\d.]+)"$"#, &read("mise.toml")).remove(0);
-    let script = ".devcontainer/post-create.sh";
-    let fresh = || {
-        let home = tempfile::tempdir().unwrap();
-        fs::create_dir_all(home.path().join(".devcontainer")).unwrap();
-        fs::create_dir(home.path().join("commands")).unwrap();
-        for file in ["mise.toml", "Makefile", script] {
-            fs::write(home.path().join(file), read(file)).unwrap();
-        }
-        let curl = home.path().join("commands/curl");
-        fs::write(&curl, CURL).unwrap();
-        fs::set_permissions(curl, fs::Permissions::from_mode(0o755)).unwrap();
-        home
-    };
-    let create = |home: &Path, fault: &str| {
-        let at = |name: &str| home.join(name).to_str().unwrap().to_owned();
-        let output = Command::new("/bin/bash")
-            .arg(home.join(script))
-            .env("PATH", format!("{}:/usr/bin:/bin", at("commands")))
-            .env("BUN_INSTALL", at("bun"))
-            .env("TRACE", at("trace"))
-            .env("FAULT", fault)
-            .env_remove("MAKEFLAGS")
-            .output()
-            .unwrap();
-        let trace = fs::read_to_string(home.join("trace")).unwrap();
-        (output.status.success(), trace)
-    };
-
-    let configuration = json(".devcontainer/devcontainer.json");
-    assert_eq!(
-        configuration["postCreateCommand"],
-        serde_json::json!(["bash", script])
-    );
-    let home = fresh();
-    let (created, trace) = create(home.path(), "");
-    assert!(created, "{trace}");
-    let installed = trace.find("bun install --ignore-scripts").unwrap();
-    assert!(trace.find("https://bun.com/install").unwrap() < installed);
-    let bun = home.path().join("bun/bin/bun");
-    assert!(
-        fs::read_to_string(&bun)
-            .unwrap()
-            .contains(&format!("echo {pinned};"))
-    );
-    // The right one is kept, and another version is replaced.
-    for (version, downloads) in [(&*pinned, 1), ("0.0.0", 2)] {
-        let kept = fs::read_to_string(&bun).unwrap().replace(&pinned, version);
-        fs::write(&bun, kept).unwrap();
-        let (created, trace) = create(home.path(), "");
-        assert!(created, "{trace}");
-        assert_eq!(trace.matches("download ").count(), downloads);
-    }
-    for fault in ["download", "nothing", "version"] {
-        let (created, trace) = create(fresh().path(), fault);
-        assert!(
-            !created && !trace.contains("bun install"),
-            "{fault}: {trace}"
-        );
-    }
-}
-
-/// Nothing runs these scripts here. A package that gains one is a sign of a compromised release,
-/// so a person looks at it first and then adds it to the list.
-#[test]
-fn no_package_gained_a_script_that_runs_when_it_is_installed() {
-    let known = json("rust/crates/build/tests/lifecycle-scripts.json");
-    let known: BTreeMap<String, BTreeSet<String>> = serde_json::from_value(known).unwrap();
-    let modules = root().join("node_modules");
-    let mut packages = Vec::new();
-    for entry in fs::read_dir(modules).expect("Run `make install` first.") {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap().to_string_lossy();
-        if name.starts_with('@') {
-            let scoped = fs::read_dir(&path).unwrap();
-            packages.extend(scoped.map(|entry| entry.unwrap().path()));
-        } else if !name.starts_with('.') {
-            packages.push(path);
-        }
-    }
-    assert!(!packages.is_empty());
-    let mut gained = Vec::new();
-    for package in packages {
-        let Ok(text) = fs::read_to_string(package.join("package.json")) else {
-            continue;
-        };
-        let text: Value = serde_json::from_str(&text).unwrap();
-        let name = text["name"].as_str().unwrap();
-        for hook in [
-            "preinstall",
-            "install",
-            "postinstall",
-            "preprepare",
-            "prepare",
-            "postprepare",
-        ] {
-            let runs = text["scripts"][hook]
-                .as_str()
-                .is_some_and(|script| !script.is_empty());
-            if runs && !known.get(name).is_some_and(|hooks| hooks.contains(hook)) {
-                gained.push(format!("{name}: {hook}"));
-            }
-        }
-    }
-    assert!(gained.is_empty(), "{gained:#?}");
 }

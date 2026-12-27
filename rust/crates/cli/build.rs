@@ -18,7 +18,6 @@ use tenkacloud_catalog::CatalogStore;
 type Built<T> = Result<T, Box<dyn Error>>;
 
 const APPLICATIONS: [&str; 2] = ["application-admin-console", "participant-portal"];
-const API_REFERENCE: [&str; 2] = ["swagger-ui-bundle.js", "swagger-ui.css"];
 
 struct Output {
     directory: PathBuf,
@@ -78,10 +77,7 @@ fn embed(assets: &Path, output: &mut Output) -> Built<Option<(PathBuf, PathBuf)>
     if let Some(worker) = directory("TENKACLOUD_WORKER")? {
         output.add_directory("worker", &worker)?;
     }
-    let reference = assets.join("../node_modules/swagger-ui-dist");
-    for file in API_REFERENCE {
-        output.add(format!("api-docs/{file}"), &reference.join(file))?;
-    }
+    output.add_directory("api-docs", &interfaces.join("api-docs"))?;
     let (selected, archive) = (
         output.directory.join("catalog.json"),
         output.directory.join("catalog.tar.gz"),

@@ -1,0 +1,5 @@
+# The rules of markdownlint, checked by rumdl (`make lint-md`).
+[global]
+# Long lines, compact tables, and what a fence or a heading begins with are left to the author.
+disable = ["MD003", "MD013", "MD040", "MD041", "MD060"]
+exclude = [".claude", ".cache", "tmp"]

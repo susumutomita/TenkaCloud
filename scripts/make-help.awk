@@ -1,4 +1,4 @@
-# Render bilingual Makefile metadata without requiring Bun dependencies.
+# Render bilingual Makefile metadata.
 #
 # Sections use: # ===== English | Japanese =====
 # Targets use:  target: prerequisites ## English | Japanese
