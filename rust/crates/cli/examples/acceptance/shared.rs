@@ -255,6 +255,7 @@ impl<'a> Service<'a> {
             "Account 999999999999 in ap-southeast-2",
             "This account may not use ap-northeast-1",
             &format!("The database {stack} is created in the account organizer on Turso."),
+            "This one gets a second group in aws-ap-southeast-2, near the service.",
         ] {
             if !said.contains(expected) {
                 fail!("The deployment does not say {expected}: {said}");

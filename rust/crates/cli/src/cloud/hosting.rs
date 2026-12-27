@@ -18,7 +18,7 @@ use tenkacloud_worker::CALLBACK;
 
 use super::lambda::{CLOSED, secret_names};
 use super::terms::{Terms, given};
-use super::turso::Turso;
+use super::turso::{Place, Turso};
 use super::zip::Zip;
 use super::{
     Database, add_organization, again, catalog, checked_name, key_file, organization_name, set,
@@ -170,13 +170,15 @@ fn build(command: &str) -> Result<()> {
 enum Store {
     /// Where the environment says, or where the deployed service does.
     Known(Database),
-    /// In a database of this name in the operator's account of Turso, which is there if it has an
-    /// address.
-    Own {
-        turso: Turso,
-        name: String,
-        address: Option<String>,
-    },
+    /// In a database of this name in the operator's account of Turso.
+    Own { turso: Turso, name: String, at: At },
+}
+
+enum At {
+    /// This is its address already.
+    Address(String),
+    /// It is created there.
+    Place(Place),
 }
 
 impl Store {
@@ -191,46 +193,50 @@ impl Store {
             return Ok(Self::Known(database));
         }
         let (turso, name) = (Turso::enter(environment)?, stack_name(service)?);
-        let address = turso.address(&name)?;
-        Ok(Self::Own {
-            turso,
-            name,
-            address,
-        })
+        let at = match turso.address(&name)? {
+            Some(address) => At::Address(address),
+            None => At::Place(turso.place(&own.region)?),
+        };
+        Ok(Self::Own { turso, name, at })
     }
 
     fn plan(&self) -> String {
-        match self {
-            Self::Known(database) => format!("The database is {}.", database.address),
-            Self::Own {
-                turso,
-                name,
-                address: None,
-            } => format!(
-                "The database {name} is created in the account {} on Turso. The free plan of Turso is enough to begin with.",
-                turso.owner
+        let (turso, name, at) = match self {
+            Self::Known(database) => return format!("The database is {}.", database.address),
+            Self::Own { turso, name, at } => (turso, name, at),
+        };
+        let account = format!("in the account {} on Turso", turso.owner);
+        let place = match at {
+            At::Address(address) => {
+                return format!(
+                    "The database is {name} {account}, at {address}, and the service goes on with what is in it."
+                );
+            }
+            At::Place(Place::In(group) | Place::New(group, None)) => {
+                format!("It is in {}.", group.location)
+            }
+            At::Place(Place::New(group, Some(other))) => format!(
+                "Your other databases are in {}. This one gets a second group in {}, near the service. If Turso does not allow that, it goes to {} too, and each page takes longer.",
+                other.location, group.location, other.location
             ),
-            Self::Own { turso, name, .. } => format!(
-                "The database is {name} in the account {} on Turso, and the service goes on with what is in it.",
-                turso.owner
-            ),
-        }
+        };
+        format!(
+            "The database {name} is created {account}. {place} It cannot be moved later. The free plan of Turso is enough to begin with."
+        )
     }
 
     fn open(self) -> Result<Database> {
-        let (turso, name, address) = match self {
+        let (turso, name, at) = match self {
             Self::Known(database) => return Ok(database),
-            Self::Own {
-                turso,
-                name,
-                address,
-            } => (turso, name, address),
+            Self::Own { turso, name, at } => (turso, name, at),
         };
-        let address = match address {
-            Some(address) => address,
-            None => {
-                let address = turso.create(&name)?;
-                say(format_args!("Created the database {name} on Turso."));
+        let address = match at {
+            At::Address(address) => address,
+            At::Place(place) => {
+                let address = turso.create(&name, place)?;
+                say(format_args!(
+                    "Created the database {name} on Turso: {address}"
+                ));
                 address
             }
         };

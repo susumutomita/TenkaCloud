@@ -243,7 +243,8 @@ esac
     )
 }
 
-/// The command of Turso, whose account gets the database at `address`.
+/// The command of Turso. Its account has a group far away from the service, and gets the database at
+/// `address` in a second one that is near.
 fn turso(name: &str, address: &str) -> String {
     format!(
         "#!/bin/sh
@@ -253,7 +254,12 @@ case \"$*\" in
 'db show {name} --url')
   test -f \"$0.created\" || {{ echo 'Error: database {name} not found.' >&2; exit 1; }}
   echo '{address}' ;;
-'db create {name} --wait') touch \"$0.created\"; echo 'Created database {name}.' ;;
+'db locations') echo 'ID↓  LOCATION'; echo 'aws-{REGION}  Near'; echo 'aws-us-west-2  Far  [default]' ;;
+'group list') echo 'NAME  LOCATIONS  VERSION  STATUS'; echo 'default  aws-us-west-2 (primary)  Healthy' ;;
+'group create aws-{REGION} --location aws-{REGION} --wait') touch \"$0.group\" ;;
+'db create {name} --group aws-{REGION} --wait')
+  test -f \"$0.group\" || {{ echo 'Error: group does not exist.' >&2; exit 1; }}
+  touch \"$0.created\"; echo 'Created database {name}.' ;;
 'db tokens create {name}') echo database-token ;;
 *) echo \"unknown: $*\" >&2; exit 1 ;;
 esac
