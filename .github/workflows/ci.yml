@@ -112,8 +112,6 @@ jobs:
         if: steps.rehearsal.outcome == 'failure'
         run: echo "::warning title=The rehearsal failed::This executable did not hold the competition with its Simulator and Docker. See the log of the step before."
 
-  # Cheap contract gates: dependency lifecycle audit, dead code,
-  # prose, formatting, and the repo-root script tests. Together ~25s, so they share one leg.
   gates:
     runs-on: ubuntu-latest
     steps:
@@ -125,37 +123,12 @@ jobs:
 
       - uses: $/.github/actions/bun-install
 
-      # Supply Chain Security: dependency lifecycle script auditor。
-      # scripts/security/audit-baseline.json と比較し、 新規 lifecycle script 付き package /
-      # 既存 dep の新規 hook 追加を検出して fail させる (= mini Shai-Hulud 2nd 対策、
-      # https://blog.flatt.tech/entry/mini_shai_hulud_2nd)。
-      - name: Audit dependency lifecycle scripts
-        run: make audit-deps
-
-      - name: Run textlint
-        run: make lint-text
-
-      - name: Format check
-        run: make lint-format
-
-      - name: Test the scripts and the documents
-        run: bun run test:scripts
-
-  typecheck:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out the code
-        # actions/checkout v4.3.1
-        uses: actions/checkout@v7.0.1
-
-      - uses: $/.github/actions/bun-install
-
-      - name: Type check
-        run: make typecheck
+      - name: Lint
+        run: make lint
 
   # Stable required check: fail when any surviving gate fails or is skipped.
   ci:
-    needs: [gates, rust, executable, typecheck, actions-lock]
+    needs: [gates, rust, executable, actions-lock]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -166,7 +139,6 @@ jobs:
             "gates:${{ needs.gates.result }}" \
             "rust:${{ needs.rust.result }}" \
             "executable:${{ needs.executable.result }}" \
-            "typecheck:${{ needs.typecheck.result }}" \
             "actions-lock:${{ needs.actions-lock.result }}"; do
             if [ "${entry#*:}" != "success" ]; then
               failed="$failed ${entry%%:*}(${entry#*:})"

@@ -57,9 +57,9 @@ file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud
 
 They look as Cloudscape, the design system of the AWS console, has its parts. The screens name
 its classes and icons as Rust constants, such as `cs::button::VARIANT_PRIMARY` and
-`svg::REFRESH`. `bun run cloudscape` takes exactly those from the npm package and writes
-`ui/src/cloudscape.rs` and the two style sheets in `ui/web`; run it after naming another one. A
-test compares what is committed. `ui/web/base.css` and the sheets of `console` and `portal` only
+`svg::REFRESH`. `cargo run -p tenkacloud-build -- cloudscape` takes exactly those from the npm
+package and writes `ui/src/cloudscape.rs` and the two style sheets in `ui/web`; run it after naming
+another one. A test compares what is committed. `ui/web/base.css` and the sheets of `console` and `portal` only
 say how the parts stand to each other.
 
 ### A problem inside a web page
@@ -88,7 +88,7 @@ this is for trying a problem, not for a competition.
 
 ## Checks
 
-`bun run test:rust` runs formatting, Clippy and every test, after `make install`. The tests use temporary
+`make test` runs formatting, Clippy and every test, after `make install`. The tests use temporary
 directories, loopback servers and stand-ins for Docker, `iptables`, WireGuard and AWS.
 
 ### Acceptance

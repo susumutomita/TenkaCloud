@@ -5,33 +5,34 @@ on:
     types: [created, edited]
 
 permissions:
-  contents: read
   issues: write
   pull-requests: write
 
 jobs:
   detect:
+    # Bots and maintainers are trusted: their comments do not start a machine.
+    if: >-
+      github.event.comment.user.type != 'Bot' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the code
-        # actions/checkout v4.3.1
-        uses: actions/checkout@v7.0.1
-
-      - name: Setup Bun
-        # oven-sh/setup-bun v2.0.2
-        uses: oven-sh/setup-bun@v2.2.0
-        with:
-          bun-version: "1.4.4"
-
       - name: Detect suspicious comment
         id: detect
         env:
           COMMENT_BODY: ${{ github.event.comment.body }}
-          COMMENT_AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
-          COMMENT_AUTHOR_LOGIN: ${{ github.event.comment.user.login }}
-          COMMENT_AUTHOR_TYPE: ${{ github.event.comment.user.type }}
           COMMENT_URL: ${{ github.event.comment.html_url }}
-        run: bun run scripts/security/detect-suspicious-comment.ts
+        run: |
+          comment="$(tr '[:upper:]' '[:lower:]' <<< "$COMMENT_BODY")"
+          mentions() { grep --quiet --extended-regexp "$1" <<< "$comment"; }
+          attachment='private-user-images\.githubusercontent\.com|github\.com/user-attachments/assets/'
+          program='\.(zip|tar|tgz|7z|rar|exe|dmg|pkg|msi|sh|ps1)'
+          patch='\.(patch|diff)|repository_patch|patch_v2'
+          lure='download|extract|apply this patch|works smoother|(^|[^a-z0-9_])run([^a-z0-9_]|$)'
+          # An archive or a program is only suspicious as an attachment or with words that lure.
+          if mentions "$patch" || { mentions "$program" && mentions "$attachment|$lure"; }; then
+            echo "suspicious=true" >> "$GITHUB_OUTPUT"
+            echo "A comment offers an archive, a program or a patch: $COMMENT_URL" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Ensure maintainer-review label
         if: steps.detect.outputs.suspicious == 'true'

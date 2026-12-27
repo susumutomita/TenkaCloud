@@ -101,7 +101,6 @@ With the repository's pinned tools and installed dependencies, run:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p tenkacloud-catalog --test acquire
-bun test ./scripts/docs
 ```
 
 The source tests cover mixed Git/local acquisition, configuration-relative paths, metadata discovery, immutable retention and invalid-input rollback. They do not perform an AWS deployment or prove a complete multi-team event.

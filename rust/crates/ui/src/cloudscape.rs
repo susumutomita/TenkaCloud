@@ -1,4 +1,4 @@
-//! Class names and icons of Cloudscape. Written by scripts/cloudscape/extract.ts. Do not edit.
+//! Class names and icons of Cloudscape. Written by `tenkacloud-build -- cloudscape`. Do not edit.
 
 pub mod abstract_switch {
     pub const CONTENT: &str = "awsui_content_1wepg_tfdmp_9";

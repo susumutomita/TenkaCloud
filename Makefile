@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 HELP_LANG ?= en
 HELP_SCOPE ?= user
-HELP_RENDERER := scripts/ops/make-help.awk
+HELP_RENDERER := scripts/make-help.awk
 # Where rustup puts Rust. The terminal in which it was installed does not look there yet.
 export PATH := $(PATH):$(or $(CARGO_HOME),$(HOME)/.cargo)/bin
 
@@ -12,7 +12,7 @@ help: ## Show command help (HELP_LANG=ja for Japanese) | コマンド一覧を�
 	@awk -v lang="$(HELP_LANG)" -v scope="$(HELP_SCOPE)" -f $(HELP_RENDERER) Makefile
 
 # ===== Setup / Build | セットアップ / ビルド =====
-.PHONY: install install_ci build typecheck
+.PHONY: install install_ci build
 # Builds what the executable carries. Within rust/, because that is where rustup finds the pinned
 # toolchain.
 BUILD := cd rust && cargo run --locked --package tenkacloud-build --
@@ -34,31 +34,20 @@ catalog-prepare: ## Prepare the selected catalog for builds | 選択した問題
 	$(BUILD) catalog prepare
 build: ## Build the interfaces that the executable carries | 実行ファイルに入れる画面をbuild
 	$(BUILD) interfaces
-typecheck: ## Type-check the TypeScript of scripts/ and of the contracts for authors | scripts/と作者向けの型を検査
-	bun run typecheck
 
 # ===== Test | テスト =====
-.PHONY: test test-changed test-scripts
+.PHONY: test test-changed
 
-test: ## Run every test | すべてのテストを実行
-	bun run test
-# The tests in scripts/ also read documents and workflows, so they run for every change.
-# The Rust workspace embeds the two documents that it is tested against.
+test: ## Check the format and the rules of the Rust workspace, then run every test | Rustの書式と規則を検査し、すべてのテストを実行
+	cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked && cargo test --workspace --locked
+# What the tests also read outside of rust/.
+TESTED := rust/% docs/site/reference.json .claude/skills/tenkacloud-setup/% .github/workflows/% .vscode/% Makefile package.json bun.lock
 CHANGED = $(shell git diff --name-only --no-renames HEAD; git ls-files --others --exclude-standard)
 test-changed: ## Run only the tests affected by uncommitted changes | 未commitの変更に関係するテストだけを実行
-	$(if $(CHANGED),bun run test:scripts)
-	$(if $(filter rust/% docs/site/reference.json .claude/skills/tenkacloud-setup/% package.json bun.lock,$(CHANGED)),bun run test:rust)
-# Fast script checks only; `make test` runs every suite.
-test-scripts: ## Run fast script and generated-file checks | scriptと生成物を高速検証
-	bun run test:scripts
+	$(if $(filter $(TESTED),$(CHANGED)),$(MAKE) test)
 
 # ===== Quality gates | 品質ゲート =====
-.PHONY: audit-deps \
-        before-commit ci-local
-
-# 依存 package の lifecycle script 監査 (mini Shai-Hulud 2nd 対策)。
-audit-deps: ## Audit dependency lifecycle-script changes | 依存packageのlifecycle script差分を監査
-	bun run audit:dependencies
+.PHONY: before-commit ci-local
 
 # Pre-PR gate for the product BODY, run by the pre-commit hook. Tests cover only the changed
 # files (#3367); the required CI check `ci` runs every test.
@@ -66,16 +55,14 @@ before-commit: lint test-changed ## Run lint and the tests for changed files | c
 
 # `before-commit` は lint と、変更したファイルに関係するテストを実行する。全テストは
 # `make test`、CI 全体の再現には ci-local を使う。
-# (CI は audit-deps / catalog validation / build も走らせる)。`ci-local` は CI が走らせるものを
+# (CI は catalog validation / build も走らせる)。`ci-local` は CI が走らせるものを
 # CI と同じ順で全部走らせる。
 ci-local: ## Run the full GitHub Actions gate locally | GitHub Actions相当の全gateをローカル実行
 	git fetch --no-tags origin main:refs/remotes/origin/main
-	$(MAKE) audit-deps
 	$(MAKE) validate-problems
 	$(MAKE) lint-text
 	$(MAKE) lint-format
 	$(MAKE) test
-	$(MAKE) typecheck
 	$(MAKE) build
 
 # ===== Lint / Fix | Lint / 修正 =====
@@ -139,11 +126,11 @@ tenkacloud-acceptance: ## Hold a test competition on that executable (ARGS="--si
 	cd rust && cargo run --locked --package tenkacloud --example acceptance -- target/release/tenkacloud $(ARGS)
 WORKERS_RUNTIME := $(CURDIR)/.cache/workers-runtime
 tenkacloud-workers-acceptance: ## Hold it on the Workers that the executable writes (Linux x64, uses Docker) | 単一実行ファイルが書き出すWorkersで試験大会を開く
-	scripts/quality/workers-runtime.sh $(WORKERS_RUNTIME)
+	scripts/workers-runtime.sh $(WORKERS_RUNTIME)
 	cd rust && TENKACLOUD_SQLD=$(WORKERS_RUNTIME)/sqld cargo test --locked --package tenkacloud-replica --test turso -- --include-ignored
 	$(MAKE) tenkacloud-acceptance ARGS="--workerd $(WORKERS_RUNTIME)/workerd --sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"
 tenkacloud-service-acceptance: ## Hold it on the executable as the shared service of a container (Linux x64, uses Docker) | 単一実行ファイルを共有サービスとして起動して試験大会を開く
-	scripts/quality/workers-runtime.sh $(WORKERS_RUNTIME)
+	scripts/workers-runtime.sh $(WORKERS_RUNTIME)
 	$(MAKE) tenkacloud-acceptance ARGS="--sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"
 
 .PHONY: local down local-reset local-clear

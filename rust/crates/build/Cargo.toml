@@ -21,3 +21,6 @@ tenkacloud-catalog.workspace = true
 tenkacloud-core.workspace = true
 # The same version as the `wasm-bindgen` that the service is compiled with.
 wasm-bindgen-cli-support = "=0.2.130"
+
+[dev-dependencies]
+tenkacloud-yaml.workspace = true

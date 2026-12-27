@@ -31,7 +31,7 @@ Terraform 1.14.8 の **実バイナリの絶対パス**を指定します。mise
 
 ```sh
 TF=/absolute/path/to/terraform
-BUNDLE="$PWD/scripts/tests/fixtures/terraform-builtin"
+BUNDLE="$PWD/docs/assets/terraform-builtin"
 # ファイルとbinaryを先にレビューする。SHA取得はレビューの代わりではない。
 BUNDLE_SHA=$(tenkacloud terraform digest --bundle "$BUNDLE")
 TF_SHA=$(shasum -a 256 "$TF" | cut -d ' ' -f 1)
@@ -61,6 +61,6 @@ kintone bundle は prepare に `--endpoint https://your-tenant.cybozu.com` を�
 
 ## 検証
 
-`cd rust && cargo test --package tenkacloud --test terraform` は、外部サービスなしで bundle 制限、隔離、環境変数、承認、失敗時の state 保持、改ざん、並行操作を確認します。`scripts/tests/fixtures/terraform-builtin` は Terraform 実バイナリで init/validate/plan/apply を試せる fixture です。
+`cd rust && cargo test --package tenkacloud --test terraform` は、外部サービスなしで bundle 制限、隔離、環境変数、承認、失敗時の state 保持、改ざん、並行操作を確認します。`docs/assets/terraform-builtin` は Terraform 実バイナリで init/validate/plan/apply を試せる fixture です。
 
 参考: [saved plan](https://developer.hashicorp.com/terraform/cli/commands/plan)、[dependency lock file](https://developer.hashicorp.com/terraform/language/files/dependency-lock)、[CLI configuration](https://developer.hashicorp.com/terraform/cli/config/config-file)。saved plan は機密を平文で含むことがあるため private 保持が必要です。
