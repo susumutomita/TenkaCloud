@@ -196,6 +196,19 @@ impl CatalogLock {
             retained: Some(distinct(retained)),
         }
     }
+    /// The same selection with only those earlier editions whose digest `used` has.
+    pub fn keeping(self, used: &[String]) -> Self {
+        let selected = |digest: &str| self.sources.iter().any(|one| one.digest() == digest);
+        let mut retained = self.all();
+        retained.retain(|edition| {
+            let digest = edition.digest();
+            selected(digest) || used.iter().any(|one| one == digest)
+        });
+        Self {
+            retained: Some(retained),
+            ..self
+        }
+    }
     /// Retained editions first, then selected ones, without duplicates.
     fn accepted(self) -> Vec<Revision> {
         let mut accepted = self.retained.unwrap_or_default();

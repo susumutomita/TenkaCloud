@@ -247,7 +247,7 @@ impl Event {
         }
     }
 
-    async fn play(&self, host: &Site, team: usize, path: &str, body: Value) -> Result<Value> {
+    pub async fn play(&self, host: &Site, team: usize, path: &str, body: Value) -> Result<Value> {
         let method = if body.is_null() { "GET" } else { "POST" };
         let path = format!("/api/portal{path}");
         send(&host.participant, &self.teams[team], method, &path, body).await

@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use tenkacloud_catalog::CatalogStore;
 use tenkacloud_cloud::{HostedStack, OwnAccount};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
@@ -12,7 +13,7 @@ use tenkacloud_core::js::sha256_hex;
 use tenkacloud_core::practice::PRACTICE;
 use tenkacloud_files::{io_fault, restore_key};
 use tenkacloud_https::message::Request;
-use tenkacloud_replica::{clouds_in_use, organizations, stacks_in_use};
+use tenkacloud_replica::{clouds_in_use, editions_in_use, organizations, stacks_in_use};
 use tenkacloud_worker::CALLBACK;
 
 use super::lambda::{CLOSED, secret_names};
@@ -99,12 +100,25 @@ fn architecture(executable: &[u8]) -> Result<&'static str> {
     Ok(architecture)
 }
 
-/// The function's code: the executable, and the problems as this machine selected them.
-fn package(executable: &[u8], store: &Path) -> Result<Vec<u8>> {
+/// The function's code: the executable, and the problems as this machine selected them. Of the
+/// earlier editions it has the ones `in_use` only. They would add up to more than AWS Lambda takes.
+fn package(executable: &[u8], store: &CatalogStore, in_use: &[String]) -> Result<Vec<u8>> {
     let mut zip = Zip::default();
     // The name that the platform starts.
     zip.add("bootstrap", true, executable)?;
-    zip.add_directory("catalog-store", store)?;
+    let editions = store.selection()?.keeping(in_use);
+    let place = Path::new("catalog-store");
+    let selection = place.join("selected.json");
+    zip.add(
+        &selection.to_string_lossy(),
+        false,
+        &serde_json::to_vec(&editions)?,
+    )?;
+    for edition in editions.all() {
+        let directory = store.snapshot_directory(edition.digest());
+        let name = place.join("snapshots").join(edition.digest());
+        zip.add_directory(&name.to_string_lossy(), &directory)?;
+    }
     zip.finish()
 }
 
@@ -393,6 +407,22 @@ pub async fn deploy(
     }
     let key = database.claim(home, service).await?;
     terms.fit(&*database.remote, true).await?;
+    let selected = Catalogs::select(home, assets.catalog, terms.catalog)?;
+    terms.practiced(&catalog(&selected, terms.other_clouds)?)?;
+    let problems = CatalogStore::at(&selected.store)?;
+    let in_use = editions_in_use(&*database.remote).await?;
+    let here = problems.selection()?.all();
+    let here = |digest: &String| here.iter().any(|edition| edition.digest() == digest);
+    if !in_use.iter().all(here) {
+        say(
+            "Events that are not over use an earlier edition of the problems, which only the machine has that deployed it. Deployed from here, their diagrams and controls go missing. Deploy from that machine, or end those events first.",
+        );
+        if !agreed(options, "Go on without them? [y/N] ")? {
+            say("The service was not changed.");
+            return Ok(());
+        }
+    }
+    terms.open_practice(&*database.remote).await?;
     if let Some(command) = made {
         build(command)?;
     }
@@ -400,10 +430,7 @@ pub async fn deploy(
         Some(ready) => ready,
         None => self::executable(options)?,
     };
-    let selected = Catalogs::select(home, assets.catalog, terms.catalog)?;
-    terms.practiced(&catalog(&selected, terms.other_clouds)?)?;
-    terms.open_practice(&*database.remote).await?;
-    let package = package(&executable, &selected.store)?;
+    let package = package(&executable, &problems, &in_use)?;
     let name = format!("{}.zip", &sha256_hex(&package)[..16]);
 
     let [key_name, token_name] = secret_names(service);

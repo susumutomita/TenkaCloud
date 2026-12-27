@@ -1,22 +1,12 @@
 # Build context for docker/host/Dockerfile (BuildKit reads this file instead of the
 # root .dockerignore). The executable in the image carries the catalog.
-.git
-.gitmodules
-problems
-
-node_modules
+# Nothing enters it that is not named here. Whatever else lies in a checkout, such as results of
+# earlier builds, would make each build keep another copy of it.
+*
+!rust/
+rust/target/
 **/node_modules
-rust/target
-**/dist
 **/coverage
-**/cdk.out
-**/cdk.out.test
-**/.turbo
-.tenkacloud/
-tmp/
-.claude/
-sampleimages/
-docs/
 
 # Mirror the root .dockerignore's secret exclusions: this file replaces it.
 .env

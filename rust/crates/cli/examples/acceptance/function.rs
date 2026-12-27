@@ -72,6 +72,8 @@ pub struct Billed {
 pub struct Pool {
     home: PathBuf,
     code: RefCell<(PathBuf, Vec<(String, String)>)>,
+    /// What the function is told here beside what its template says.
+    more: RefCell<Vec<(String, String)>>,
     rates: RefCell<BTreeMap<String, u64>>,
     /// They answer for as long as this lives. Each keeps this alive, too: a test ends with them.
     apis: RefCell<Vec<Server>>,
@@ -115,6 +117,7 @@ impl Pool {
         let pool = Rc::new(Self {
             home: home.to_owned(),
             code: RefCell::default(),
+            more: RefCell::default(),
             rates: RefCell::default(),
             apis: RefCell::default(),
             instances: RefCell::default(),
@@ -134,8 +137,9 @@ impl Pool {
     }
 
     /// Replaces the function by `executable` with these variables.
-    pub fn deploy(&self, executable: PathBuf, variables: Vec<(String, String)>) -> Result<()> {
+    pub fn deploy(&self, executable: PathBuf, mut variables: Vec<(String, String)>) -> Result<()> {
         self.end();
+        variables.extend(self.more.borrow().iter().cloned());
         if let Some(directory) = executable.parent() {
             *self.files.borrow_mut() = states(directory)?;
         }
@@ -143,10 +147,11 @@ impl Pool {
         Ok(())
     }
 
-    /// Changes the variables of the function.
-    pub fn set(&self, change: impl FnOnce(&mut Vec<(String, String)>)) {
+    /// Tells the function these variables too, from now on and with every later deployment.
+    pub fn tell(&self, variables: Vec<(String, String)>) {
         self.end();
-        change(&mut self.code.borrow_mut().1);
+        self.code.borrow_mut().1.extend(variables.iter().cloned());
+        self.more.borrow_mut().extend(variables);
     }
 
     /// How many requests an API takes each second.

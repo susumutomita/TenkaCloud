@@ -150,6 +150,21 @@ pub async fn create_organization(remote: &dyn Remote, id: &str) -> Result<bool> 
     Ok(answer.last().is_some_and(|rows| !rows.is_empty()))
 }
 
+/// The digests of the catalogs whose files the problems of unfinished events show. Those files have
+/// to stay deployed.
+pub async fn editions_in_use(remote: &dyn Remote) -> Result<Vec<String>> {
+    let used = Statement::new(
+        "SELECT DISTINCT substr(problem.value,instr(problem.value,?1)+length(?1),64) AS digest
+         FROM tenkacloud_rows AS event, json_each(event.body,'$[1].problems') AS problem
+         WHERE event.name='host_events' AND json_extract(event.body,'$[1].status')<>'ARCHIVED'
+           AND instr(problem.value,?1) ORDER BY digest",
+        params!["/assets/problems/"],
+    );
+    let answer = remote.batch(vec![used]).await?;
+    let digests = answer.iter().flatten();
+    digests.map(|row| text(row, 0).map(str::to_owned)).collect()
+}
+
 /// The definitions of the Battles that unfinished events of any organization were made with, each
 /// once. Their code has to stay deployed.
 pub async fn battles_in_use(remote: &dyn Remote) -> Result<Vec<String>> {

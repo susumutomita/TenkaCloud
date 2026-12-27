@@ -80,8 +80,12 @@ with `make deploy ARGS="--region ap-southeast-2"`. Say the same to `make destroy
 | A second service in the account | `make deploy SERVICE=second`. It gets a database of its own |
 | A database that you have | Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, then `make deploy` |
 | Another token of the database | Set `TURSO_AUTH_TOKEN` only, then `make deploy` |
-| A newer version | `make deploy` again. Data and addresses stay |
+| The latest problems | `make deploy` again. It fetches the catalog each time, as `catalog-sources.json` names it |
+| A newer version | Update this checkout, then `make deploy` again. Data and addresses stay |
 | Everything deleted | `make destroy`. The database and the key file stay |
+
+New events play the latest problems. An event that is not over keeps the problems that it was made
+with.
 
 What runs there is one function with this executable, two HTTP APIs of Amazon API Gateway in front of
 it, and a clock that wakes it each minute for deployments, scoring and schedules. There is no

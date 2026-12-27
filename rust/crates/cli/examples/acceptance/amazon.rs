@@ -54,6 +54,7 @@ struct State {
 
 pub struct Amazon {
     endpoint: String,
+    home: PathBuf,
     /// Where the operator's programs are.
     path: String,
     turso: PathBuf,
@@ -147,6 +148,9 @@ impl Evaluated<'_> {
     }
 }
 
+/// What the platform takes, unpacked.
+const LARGEST: usize = 250 * 1024 * 1024;
+
 /// Unpacks an archive as its own directory at the end describes it.
 fn unpack(archive: &[u8], directory: &Path) -> Result<()> {
     let number = |at: usize, size: usize| {
@@ -158,6 +162,7 @@ fn unpack(archive: &[u8], directory: &Path) -> Result<()> {
     let end = archive.windows(4).rposition(|at| at == b"PK\x05\x06");
     let end = end.ok_or_else(|| Fault::internal("The package is no archive."))?;
     let mut at = number(end + 16, 4);
+    let mut whole = 0;
     for _ in 0..number(end + 10, 2) {
         let (crc, packed, size) = (number(at + 16, 4), number(at + 20, 4), number(at + 24, 4));
         let (length, mode, start) = (number(at + 28, 2), number(at + 40, 2), number(at + 42, 4));
@@ -170,6 +175,10 @@ fn unpack(archive: &[u8], directory: &Path) -> Result<()> {
         sum.update(&unpacked);
         if unpacked.len() != size || sum.sum() as usize != crc {
             fail!("{name} is damaged in the package.");
+        }
+        whole += size;
+        if whole > LARGEST {
+            fail!("Unzipped size must be smaller than {LARGEST} bytes.");
         }
         let path = directory.join(name);
         std::fs::create_dir_all(path.parent().unwrap_or(directory)).map_err(io)?;
@@ -574,6 +583,7 @@ impl Amazon {
         let path = std::env::var("PATH").unwrap_or_default();
         Ok(Self {
             endpoint,
+            home: home.to_owned(),
             path: format!("{}:{path}", programs.display()),
             turso: programs.join("turso"),
             state,
@@ -604,6 +614,12 @@ impl Amazon {
             stack.status = "DELETE_FAILED";
         }
         self.pool.end();
+    }
+
+    /// How many editions of the problems the function has.
+    pub fn editions(&self) -> Result<usize> {
+        let snapshots = self.home.join("var-task/catalog-store/snapshots");
+        Ok(std::fs::read_dir(snapshots).map_err(io)?.count())
     }
 
     /// Whether a process of the function has read this secret.

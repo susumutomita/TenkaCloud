@@ -18,8 +18,8 @@ use tenkacloud_worker::COMPATIBILITY_DATE;
 
 use crate::amazon::Amazon;
 use crate::event::{
-    BATTLE, Site, battle, exchange, expect, hello, hidden, practice, refused, register, rematch,
-    send, unattended,
+    BATTLE, Event, Site, battle, exchange, expect, hello, hidden, practice, refused, register,
+    rematch, send, unattended,
 };
 use crate::function::{Billed, Pool};
 use crate::members::Company;
@@ -268,18 +268,16 @@ impl<'a> Service<'a> {
         };
         // The account itself knows the database from now on.
         amazon.without_turso()?;
-        amazon.pool.set(|variables| {
-            if let Some(settings) = simulator {
-                let token = match &settings.token {
-                    SimulatorToken::File(path) => ("TOKEN_FILE", path.to_string_lossy().into()),
-                    SimulatorToken::Direct(token) => ("TOKEN", token.clone()),
-                };
-                let region = ("REGION", settings.region.clone());
-                for (name, value) in [("ENDPOINT", settings.endpoint.clone()), region, token] {
-                    variables.push((format!("TENKACLOUD_SIMULATOR_{name}"), value));
-                }
-            }
-        });
+        if let Some(settings) = simulator {
+            let token = match &settings.token {
+                SimulatorToken::File(path) => ("TOKEN_FILE", path.to_string_lossy().into()),
+                SimulatorToken::Direct(token) => ("TOKEN", token.clone()),
+            };
+            let region = ("REGION", settings.region.clone());
+            let told = [("ENDPOINT", settings.endpoint.clone()), region, token];
+            let told = told.map(|(name, value)| (format!("TENKACLOUD_SIMULATOR_{name}"), value));
+            amazon.pool.tell(told.into());
+        }
         Ok(service)
     }
 
@@ -797,7 +795,7 @@ async fn hold(
         "service",
     )?;
     tokio::select! {
-        done = play(&service, &company, simulator.is_some()) => done?,
+        done = play(&service, &company, simulator.is_some(), &[]) => done?,
         failed = service.fire() => failed?,
     }
     decide_alike(setup, servers, workerd, &platform.files).await?;
@@ -878,6 +876,78 @@ async fn keep_key(setup: &Setup, service: &str, database: &str) -> Result<String
     Ok(key)
 }
 
+/// Copies a directory with all that is in it.
+fn copy(from: &Path, to: &Path) -> Result<()> {
+    std::fs::create_dir_all(to).map_err(io)?;
+    for entry in std::fs::read_dir(from).map_err(io)? {
+        let (from, to) = entry
+            .map(|it| (it.path(), to.join(it.file_name())))
+            .map_err(io)?;
+        if from.is_dir() {
+            copy(&from, &to)?;
+        } else {
+            std::fs::copy(&from, &to).map_err(io)?;
+        }
+    }
+    Ok(())
+}
+
+/// Has the authors change a problem, twice, and the operator deploy each time, while `event` goes on
+/// with the problem that it was made with.
+async fn improve(
+    service: &Service<'_>,
+    amazon: &Amazon,
+    options: &[&str],
+    site: &Site,
+    event: &Event,
+) -> Result<()> {
+    println!("changed problems are deployed while an event goes on");
+    let shown = event.problem(site, 0).await?;
+    let panel = event.play(site, 0, "/me", Value::Null).await?;
+    let panel = panel["problemCatalog"].to_string();
+    let panel = panel.find("/assets/problems/").and_then(|at| {
+        let end = at + panel[at..].find('"')?;
+        Some(panel[at..end].to_owned())
+    });
+    let Some(panel) = panel else {
+        fail!("{} shows no panel.", event.problem);
+    };
+    let catalog = service.setup.home.path().join("improved");
+    let samples = Path::new(SAMPLES);
+    copy(&samples.with_extension(""), &catalog.join("samples"))?;
+    let sources = catalog.join("samples.json");
+    std::fs::copy(samples, &sources).map_err(io)?;
+    let metadata = catalog
+        .join("samples/battles")
+        .join(BATTLE)
+        .join("metadata.json");
+    let sources = sources.to_string_lossy();
+    for name in ["first improvement", "second improvement"] {
+        let text = std::fs::read_to_string(&metadata).map_err(io)?;
+        let mut problem: Value = serde_json::from_str(&text)?;
+        problem["name"] = json!(name);
+        std::fs::write(&metadata, problem.to_string()).map_err(io)?;
+        let deploy = ["deploy", "--catalog", &*sources];
+        service
+            .in_its_account(&[&deploy[..], options].concat())
+            .await?;
+        let offered = site
+            .organize("GET", "/api/host/catalog", Value::Null)
+            .await?;
+        let mut offered = offered["items"].as_array().into_iter().flatten();
+        let offered = offered.find(|problem| problem["problemId"] == BATTLE);
+        let offered = offered.map(|problem| &problem["name"]);
+        expect("  new events play", &json!(offered), &json!(name))?;
+        let kept = event.problem(site, 0).await?;
+        expect("  the event still plays", &kept["name"], &shown["name"])?;
+        let (status, _) = exchange(&site.participant, "", "GET", &panel, Value::Null).await?;
+        expect("  and shows its panel", &json!(status), &json!(200))?;
+        // The one in between is in no event.
+        expect("  editions", &json!(amazon.editions()?), &json!(2))?;
+    }
+    Ok(())
+}
+
 /// Has an alarm close the function's addresses, and the operator open and delete them.
 async fn close(service: &Service<'_>, options: &[&str]) -> Result<()> {
     println!("closed by an alarm, deployed again, and removed");
@@ -945,14 +1015,14 @@ async fn hold_process(
     if servers.function {
         let service = Service::function(setup, address.clone(), simulator, options).await?;
         tokio::select! {
-            done = play(&service, company, simulator.is_some()) => done?,
+            done = play(&service, company, simulator.is_some(), options) => done?,
             failed = service.fire() => failed?,
         }
         return close(&service, options).await;
     }
     let key = keep_key(setup, SERVICE, address).await?;
     let service = Service::process(setup, address.clone(), simulator, options)?;
-    play(&service, company, simulator.is_some()).await?;
+    play(&service, company, simulator.is_some(), options).await?;
     println!("with a key from a store of secrets, and with another one");
     let ports = [free_port()?.to_string(), free_port()?.to_string()];
     for (number, stored) in [&*key, &"another".repeat(7)].into_iter().enumerate() {
@@ -980,7 +1050,12 @@ async fn hold_process(
     }
 }
 
-async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Result<()> {
+async fn play(
+    service: &Service<'_>,
+    company: &Company,
+    simulated: bool,
+    options: &[&str],
+) -> Result<()> {
     let key = service.create(ORGANIZATION).await?;
     let neighbor = service.create(NEIGHBOR).await?;
     let owner = company.create(service.setup, SERVICE, &service.database);
@@ -1030,6 +1105,9 @@ async fn play(service: &Service<'_>, company: &Company, simulated: bool) -> Resu
         &json!(true),
     )?;
     site.organize("DELETE", CONNECTION, Value::Null).await?;
+    if let Host::Function(amazon) = &service.host {
+        improve(service, amazon, options, &site, &events[0]).await?;
+    }
     println!("by its schedule alone");
     unattended(&site, SCHEDULE).await?;
     let mut last = running;
