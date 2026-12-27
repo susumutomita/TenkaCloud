@@ -207,9 +207,48 @@ pub struct Catalog {
     pub limits: Limits,
     #[serde(default)]
     pub warnings: Vec<String>,
+    #[serde(default, rename = "leftOut")]
+    pub left_out: Vec<LeftOut>,
+}
+
+/// A problem that cannot be chosen here.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftOut {
+    pub problem_id: String,
+    pub lacks: String,
+    pub reason: String,
+}
+
+impl LeftOut {
+    fn says(&self, t: T) -> String {
+        t.text(match &*self.lacks {
+            "amazon" => "problems.left_out_amazon",
+            "clouds" => "problems.left_out_clouds",
+            "docker" => "problems.left_out_docker",
+            "machine" => "problems.left_out_machine",
+            _ => {
+                let reason = [("reason", self.reason.clone())];
+                return t.fill("problems.left_out_other", reason);
+            }
+        })
+    }
 }
 
 impl Catalog {
+    /// The problems that cannot be chosen here, by what they need.
+    pub fn left_out(&self, t: T) -> Vec<(String, Vec<String>)> {
+        let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+        for left_out in &self.left_out {
+            let (says, id) = (left_out.says(t), left_out.problem_id.clone());
+            match groups.iter_mut().find(|(known, _)| *known == says) {
+                Some((_, ids)) => ids.push(id),
+                None => groups.push((says, vec![id])),
+            }
+        }
+        groups
+    }
+
     pub fn find(&self, id: &str) -> Option<&Problem> {
         self.items.iter().find(|problem| problem.id == id)
     }

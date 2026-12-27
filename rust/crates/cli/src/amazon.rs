@@ -181,12 +181,18 @@ pub async fn enter(
     named: Option<&str>,
     environment: impl Fn(&str) -> Option<String>,
 ) -> Result<OwnAccount> {
-    let own = signed_in(named, environment)?;
+    let own = signed_in(named, &environment)?;
     if own.allowed().await? {
         return Ok(own);
     }
+    let set = |name: &&str| environment(name).is_some_and(|value| !value.is_empty());
+    let variable = ["AWS_REGION", "AWS_DEFAULT_REGION"].into_iter().find(set);
+    let origin = match named {
+        Some(_) => "--region",
+        None => variable.unwrap_or("the settings of your AWS CLI"),
+    };
     say(format_args!(
-        "This account may not use {}: its organization on AWS forbids it. Looking for a region that it may use.",
+        "This account may not use {}, which comes from {origin}: its organization on AWS forbids it. Looking for a region that it may use.",
         own.region
     ));
     let mut others = Vec::new();
@@ -196,7 +202,13 @@ pub async fn enter(
         }
     }
     let region = instead(named, &others)?;
-    say(format_args!("It may use {region}, so this goes on there."));
+    let set_it = match variable {
+        Some(variable) => format!("export {variable}={region}"),
+        None => format!("aws configure set region {region}"),
+    };
+    say(format_args!(
+        "It may use {region}, so this goes on there. To start there next time: {set_it}"
+    ));
     Ok(own.elsewhere(region))
 }
 

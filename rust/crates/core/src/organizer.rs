@@ -262,6 +262,7 @@ impl HostingDomain {
         let demand = self.engine.supports_on_demand();
         Ok(json!({
             "warnings": self.engine.catalog_warnings(),
+            "leftOut": self.engine.left_out(),
             "limits": {
                 "maxTeams": MAX_JOBS,
                 "maxEventJobs": if demand { MAX_EVENT_JOBS } else { MAX_JOBS },

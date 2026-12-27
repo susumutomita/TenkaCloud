@@ -436,6 +436,7 @@ impl Stage {
                 plugins: Rc::new(NoPlugins),
                 submissions: Vec::new(),
                 warnings: Vec::new(),
+                left_out: Vec::new(),
             })?),
             None => Rc::clone(&engine) as Rc<dyn RuntimeEngine>,
         };

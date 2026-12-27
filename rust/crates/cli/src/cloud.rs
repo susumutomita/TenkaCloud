@@ -23,6 +23,7 @@ use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
 use tenkacloud_core::identity::Identity;
 use tenkacloud_core::js::{iso, sha256_hex};
+use tenkacloud_core::model::LeftOut;
 use tenkacloud_core::practice::{PRACTICE, Practice};
 use tenkacloud_docker::docker_catalog;
 use tenkacloud_files::{io_fault, persistent_key, private_directory};
@@ -169,24 +170,28 @@ fn catalog(catalogs: &Catalogs, other_clouds: bool) -> Result<Catalog> {
         ..Features::default()
     };
     let offer = stack_offer(editions, &everything)?;
-    let mut notices: Vec<String> = offer.notices().collect();
-    let mut stacks = offer.problems;
-    keep_playable(&mut stacks, &mut notices);
+    let (mut stacks, mut left_out) = (offer.problems, offer.left_out);
+    keep_playable(&mut stacks, &mut left_out);
     let (battles, not_offered) = coordination_catalog(editions)?;
-    notices.extend(not_offered);
+    left_out.extend(not_offered);
+    left_out.iter().for_each(say);
     let exercises = docker_catalog(editions)?;
     if !exercises.is_empty() {
         let names: Vec<&str> = exercises.iter().map(|each| &*each.problem_id).collect();
-        notices.push(format!(
+        say(format_args!(
             "Not offered: {}, because they need Docker, which this service does not run. Host them with tenkacloud on a machine of your own.",
             names.join(", ")
         ));
+        left_out.extend(names.into_iter().map(|id| LeftOut {
+            problem_id: id.into(),
+            lacks: "docker".into(),
+            reason: "it needs Docker, which this service does not run".into(),
+        }));
     }
-    notices.iter().for_each(say);
     Ok(Catalog {
         battles,
         stacks,
-        notices,
+        left_out,
     })
 }
 
@@ -545,6 +550,7 @@ impl Database {
                 plugins: Rc::new(BundleLoader::new()),
                 submissions: Vec::new(),
                 warnings: Vec::new(),
+                left_out: Vec::new(),
             })?;
             Ok(Runtimes {
                 engine: Rc::new(engine),

@@ -1,5 +1,7 @@
 //! Local hosting's durable records. Private runtime descriptors never enter browser responses.
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -48,6 +50,36 @@ impl Runtime {
             Self::Submission => "native",
             Self::Cloud => "composite",
         }
+    }
+}
+
+/// A problem of the catalog that cannot be chosen here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftOut {
+    pub problem_id: String,
+    /// What is missing here: `amazon`, `clouds`, `docker` or `machine`. For anything else, only the
+    /// reason tells.
+    pub lacks: String,
+    pub reason: String,
+}
+
+impl LeftOut {
+    pub fn new(problem_id: &str, reason: &Fault) -> Self {
+        Self {
+            problem_id: problem_id.into(),
+            lacks: reason.kind().into(),
+            reason: reason.to_string(),
+        }
+    }
+}
+
+impl fmt::Display for LeftOut {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            problem_id, reason, ..
+        } = self;
+        write!(to, "Not offered: {problem_id}, because {reason}.")
     }
 }
 

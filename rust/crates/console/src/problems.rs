@@ -246,6 +246,38 @@ pub fn WithCatalog<V: IntoView + 'static>(
     }
 }
 
+/// Which problems of the catalog are missing from the list, for whoever looks for one of them.
+#[component]
+pub fn LeftOut() -> impl IntoView {
+    let t = use_t();
+    let offers = use_offers();
+    let left_out = Memo::new(move |_| {
+        let left_out = |catalog: &Catalog| catalog.left_out(t);
+        offers
+            .catalog
+            .with(|catalog| catalog.as_ref().map(left_out).unwrap_or_default())
+    });
+    let groups = move || {
+        let group = |(says, ids): (String, Vec<String>)| {
+            view! {
+                <div>
+                    <div class="strong">{says}</div>
+                    <div>{ids.join(", ")}</div>
+                </div>
+            }
+        };
+        left_out.get().into_iter().map(group).collect_view()
+    };
+    let title = move || {
+        let count = left_out.with(|groups| groups.iter().map(|(_, ids)| ids.len()).sum::<usize>());
+        t.fill("problems.left_out_title", [("count", count.to_string())])
+    };
+    move || {
+        let any = left_out.with(|groups| !groups.is_empty());
+        any.then(|| view! { <More title=Signal::derive(title)>{groups}</More> })
+    }
+}
+
 #[component]
 pub fn Problems() -> impl IntoView {
     let t = use_t();
@@ -352,6 +384,7 @@ pub fn Problems() -> impl IntoView {
         </Title>
         <Filters search=search />
         <WithCatalog show=cards />
+        <LeftOut />
     }
 }
 
@@ -451,11 +484,20 @@ mod tests {
             let offers = Offers::provide(shown.console);
             let mut known = catalog(vec![problem("p1", json!({})), problem("p2", json!({}))]);
             known.warnings.push("No Docker.".into());
+            for (id, lacks) in [("p3", "docker"), ("p4", "internal_error"), ("p5", "docker")] {
+                known.left_out.push(crate::catalog::LeftOut {
+                    problem_id: id.into(),
+                    lacks: lacks.into(),
+                    reason: "it has no name".into(),
+                });
+            }
             offers.catalog.set(Some(known));
             let page = view! { <Problems /> }.to_html();
             assert!(
                 page.contains("(2)") && page.contains("Problem p2") && page.contains("No Docker.")
             );
+            assert!(page.contains("(3)") && page.contains("p3, p5"));
+            assert!(page.contains("it has no name"));
             let page = view! { <ProblemPage id="p1".into() /> }.to_html();
             assert!(page.contains("A goal.") && page.contains("Long."));
             let page = view! { <ProblemPage id="p9".into() /> }.to_html();

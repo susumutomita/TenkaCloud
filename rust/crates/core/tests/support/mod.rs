@@ -435,6 +435,7 @@ impl Host {
             plugins: Rc::new(OnePlugin(plugin)),
             submissions: Vec::new(),
             warnings: Vec::new(),
+            left_out: Vec::new(),
         })?;
         let database = Rc::clone(database) as Rc<dyn SqlDatabase>;
         Self::serve(Rc::new(engine), docker, database, Rc::clone(platform)).await

@@ -295,7 +295,7 @@ impl CloudHosting {
     pub fn engine(&self, mut problems: Vec<Problem>, team: TeamOf) -> CloudFormationEngine {
         let runs = |problem: &Problem| {
             let definition = StackDefinition::parse(&problem.definition);
-            definition.is_ok_and(|definition| definition.lacks(self.features()).is_none())
+            definition.is_ok_and(|definition| definition.runs_on(self.features()).is_ok())
         };
         problems.retain(runs);
         let connections = self.connections.clone();
@@ -311,7 +311,7 @@ impl CloudFormationEngine {
     fn supported(connection: &Connection, job: &Job) -> Result<StackDefinition> {
         let definition = StackDefinition::parse(&job.definition)?;
         let own = job.problem_id == definition.exercise.problem_id;
-        if !own || definition.lacks(&connection.features).is_some() {
+        if !own || definition.runs_on(&connection.features).is_err() {
             bail!(409, "simulator_problem_unsupported" => "This AWS problem is unavailable in simulator mode: the connected Simulator cannot run everything in its stack.");
         }
         Ok(definition)
@@ -399,7 +399,7 @@ fn access_capabilities(
         Some(_) => output("ParameterName"),
         None => connection.simulator.is_none() && output("ParticipantViewerRoleArn"),
     };
-    match (definition.lacks(&connection.features).is_none(), console) {
+    match (definition.runs_on(&connection.features).is_ok(), console) {
         (false, _) => &[],
         (true, true) => &["console", "cli-credentials"],
         (true, false) => &["cli-credentials"],

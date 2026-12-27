@@ -27,7 +27,7 @@ use tenkacloud_core::front::{
     guessed_credential,
 };
 use tenkacloud_core::js::hex;
-use tenkacloud_core::model::{Job, Problem, Runtime};
+use tenkacloud_core::model::{Job, LeftOut, Problem, Runtime};
 use tenkacloud_core::practice::{PRACTICE, Practice, TAKE_SEAT};
 use tenkacloud_oidc::Client;
 use tenkacloud_replica::waiting;
@@ -134,9 +134,8 @@ pub struct Simulated {
 pub struct Catalog {
     pub battles: Vec<Problem>,
     pub stacks: Vec<Problem>,
-    /// What an organizer is told about the problems that cannot be chosen here.
     #[serde(default)]
-    pub notices: Vec<String>,
+    pub left_out: Vec<LeftOut>,
 }
 
 /// What a request is answered with.
@@ -560,7 +559,8 @@ impl Service {
             battles: self.catalog.battles.clone(),
             plugins: Rc::clone(&self.plugins),
             submissions: Vec::new(),
-            warnings: self.catalog.notices.clone(),
+            warnings: Vec::new(),
+            left_out: self.catalog.left_out.clone(),
         })?;
         Ok(Runtimes {
             engine: Rc::new(engine),

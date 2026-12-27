@@ -11,7 +11,7 @@ use crate::battle::HostPlugin;
 use crate::error::{Fault, Result, refuse};
 use crate::js::Num;
 use crate::model::{
-    Context, EngineResult, Job, JobStatus, Problem, RuntimePorts, SimulatorAuthority,
+    Context, EngineResult, Job, JobStatus, LeftOut, Problem, RuntimePorts, SimulatorAuthority,
 };
 use crate::pinned::Definition;
 
@@ -370,6 +370,10 @@ pub trait VpnAuthorizer {
 pub trait RuntimeEngine {
     fn catalog(&self) -> Rc<Vec<Problem>>;
     fn catalog_warnings(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// The problems of its catalog that cannot be chosen here.
+    fn left_out(&self) -> Vec<LeftOut> {
         Vec::new()
     }
     fn supports_on_demand(&self) -> bool {

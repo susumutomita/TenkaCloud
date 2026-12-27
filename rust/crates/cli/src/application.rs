@@ -237,8 +237,8 @@ impl Application<'_> {
         let without = Features::default();
         let features = simulators.map_or(&without, CloudHosting::features);
         let mut offer = stack_offer(editions, features)?;
-        warnings.extend(offer.notices());
-        keep_playable(&mut offer.problems, &mut warnings);
+        let mut left_out = offer.left_out;
+        keep_playable(&mut offer.problems, &mut left_out);
         let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
         let cloud = simulators.map(|simulators| simulators.engine(offer.problems, team));
         let submissions = match &self.options.submission_catalog {
@@ -248,7 +248,7 @@ impl Application<'_> {
             None => Vec::new(),
         };
         let (battles, not_offered) = coordination_catalog(editions)?;
-        warnings.extend(not_offered);
+        left_out.extend(not_offered);
         let offers_docker = docker.offered(self.options);
         let problems = if offers_docker {
             docker_catalog(editions)?
@@ -267,6 +267,7 @@ impl Application<'_> {
             plugins: Rc::new(BundleLoader::new()),
             submissions,
             warnings,
+            left_out,
         })?;
         Ok(Rc::new(engine))
     }

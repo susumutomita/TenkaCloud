@@ -99,6 +99,7 @@ async fn host(applications: Option<&Rc<Desk>>, database: Rc<dyn SqlDatabase>) ->
         plugins: Rc::new(NoPlugins),
         submissions: Vec::new(),
         warnings: Vec::new(),
+        left_out: Vec::new(),
     })?;
     Host::serve(Rc::new(engine), docker, database, TestPlatform::start()).await
 }

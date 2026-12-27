@@ -13,15 +13,15 @@ use tenkacloud_core::cloud::EndpointSlot;
 use tenkacloud_core::clouds::{AMAZON, Target};
 use tenkacloud_core::disruption_catalog::declared_disruptions;
 use tenkacloud_core::error::{Fault, Result};
-use tenkacloud_core::fail;
 use tenkacloud_core::js::{Num, insert_some, sha256_hex};
 use tenkacloud_core::model::{
-    Problem, Runtime, organizer_problem_content, project_problem_authors,
+    LeftOut, Problem, Runtime, organizer_problem_content, project_problem_authors,
 };
 use tenkacloud_core::presentation::{
     english, hint_reveal, hint_translations, hints, non_negative, required, text,
 };
 use tenkacloud_core::scoring::{UPTIME_KINDS, UptimeScoring, uptime_definition};
+use tenkacloud_core::{bail, fail};
 use tenkacloud_files::io_fault;
 use tenkacloud_yaml::{document, section_keys};
 
@@ -301,9 +301,7 @@ fn stack_problem(
     }
     add_plugin(&mut definition, &metadata, directory, source)?;
     let stack = StackDefinition::parse(&Value::Object(definition.clone()).to_string())?;
-    if let Some(reason) = stack.lacks(features) {
-        fail!("{reason}");
-    }
+    stack.runs_on(features)?;
     let runtime = Runtime::Cloudformation;
     problem(
         problem_id, directory, source, &metadata, runtime, definition,
@@ -456,7 +454,7 @@ fn problem(
 pub struct StackOffer {
     pub problems: Vec<Problem>,
     /// Problems for a cloud that it cannot run, and why.
-    pub left_out: Vec<(String, String)>,
+    pub left_out: Vec<LeftOut>,
 }
 
 /// Where a problem of a catalog runs that needs a cloud.
@@ -492,15 +490,13 @@ fn place(
         let mut others: Vec<&str> = targets.iter().map(|each| &*each.provider).collect();
         others.retain(|provider| *provider != AMAZON);
         if !features.other_clouds && !others.is_empty() {
-            fail!(
-                "it also deploys to clouds that this host does not operate: {}",
-                others.join(", ")
-            );
+            let others = others.join(", ");
+            bail!(409, "clouds" => "it also deploys to clouds that this host does not operate: {others}");
         }
         // Google Cloud, too, trusts the operator's AWS identity.
         let needs_amazon = |each: &RuntimeTarget| matches!(&*each.provider, AMAZON | "gcp");
         if !features.amazon && targets.iter().any(needs_amazon) {
-            fail!("it needs the operator's AWS account");
+            bail!(409, "amazon" => "it needs the operator's AWS account");
         }
         let mut disruptions = ["disruptions", "interTeamCoordination"].iter();
         let declared = |name: &&&str| match metadata.get(**name) {
@@ -514,14 +510,6 @@ fn place(
         Ok(Place::Clouds(targets))
     };
     Some(checked())
-}
-
-impl StackOffer {
-    /// What organizers read about the problems they do not find.
-    pub fn notices(&self) -> impl Iterator<Item = String> {
-        let left_out = self.left_out.iter();
-        left_out.map(|(problem_id, reason)| format!("Not offered: {problem_id}, because {reason}."))
-    }
 }
 
 /// The problems of the selected catalogs that need a cloud: on AWS all of them, on a Simulator
@@ -549,14 +537,14 @@ pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackO
             let problem = place.and_then(|place| match place {
                 Place::Stack => stack_problem(problem_id, &directory, source, features),
                 // The tools that check their files are only needed where they are deployed.
-                Place::Clouds(_) if simulated => fail!(
-                    "it needs other clouds, which a shared service can use (tenkacloud cloud)"
-                ),
+                Place::Clouds(_) if simulated => {
+                    bail!(409, "clouds" => "it needs other clouds, which a shared service can use (tenkacloud cloud)")
+                }
                 Place::Clouds(targets) => clouds_problem(problem_id, &directory, source, &targets),
             });
             match problem {
                 Ok(problem) => offer.problems.push(problem),
-                Err(reason) => offer.left_out.push((problem_id.into(), reason.to_string())),
+                Err(reason) => offer.left_out.push(LeftOut::new(problem_id, &reason)),
             }
         }
     }

@@ -48,6 +48,7 @@ async fn begun() -> Result<(Host, String, Vec<Entrant>)> {
         plugins: Rc::new(NoPlugins),
         submissions: submission_catalog(&rows().to_string())?,
         warnings: Vec::new(),
+        left_out: Vec::new(),
     })?;
     let database = Rc::new(LocalDatabase::memory()?);
     let f = Host::serve(Rc::new(engine), docker, database, TestPlatform::start()).await?;

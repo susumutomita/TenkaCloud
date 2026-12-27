@@ -92,6 +92,7 @@ impl Service {
                 plugins: Rc::new(Plugins),
                 submissions: Vec::new(),
                 warnings: Vec::new(),
+                left_out: Vec::new(),
             })?;
             Ok(Runtimes {
                 engine: Rc::new(engine),
