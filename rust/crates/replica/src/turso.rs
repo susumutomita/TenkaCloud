@@ -15,6 +15,8 @@ use crate::remote::{Answer, Remote, RemoteFault, Statement};
 /// A batch that did not answer until then is asked about again.
 const DEADLINE_MS: u64 = 10_000;
 const MAX_ANSWER: usize = 64 * 1024 * 1024;
+/// How long a read waits that the server has no room for at the moment, each time twice as long.
+const PAUSES_MS: std::ops::RangeInclusive<u64> = 100..=3_200;
 
 pub struct Turso {
     transport: Rc<dyn Transport>,
@@ -101,13 +103,18 @@ fn step(sql: &str, values: &[SqlValue], condition: Option<Value>) -> Value {
     }
 }
 
+fn only_reads(statements: &[Statement]) -> bool {
+    statements.iter().all(|each| each.sql.starts_with("SELECT"))
+}
+
 /// `BEGIN`, every statement as long as the one before it succeeded, `COMMIT`, and `ROLLBACK`
 /// unless that happened. All of it only if the step `cause` succeeded.
 fn transaction(steps: &mut Vec<Value>, statements: &[Statement], cause: Option<usize>) {
-    let writes = statements
-        .iter()
-        .any(|each| !each.sql.starts_with("SELECT"));
-    let begin = if writes { "BEGIN IMMEDIATE" } else { "BEGIN" };
+    let begin = if only_reads(statements) {
+        "BEGIN"
+    } else {
+        "BEGIN IMMEDIATE"
+    };
     let after = |step: usize| json!({ "type": "ok", "step": step });
     steps.push(step(begin, &[], cause.map(after)));
     for each in statements {
@@ -204,17 +211,30 @@ impl Remote for Turso {
         otherwise: Vec<Statement>,
     ) -> Result<Answer, RemoteFault> {
         let refused = |reason: String| Err(RemoteFault::Refused(reason, Answer::new()));
-        let asked = self.ask(pipeline(&statements, &otherwise)).await;
-        let (status, body) =
-            asked.map_err(|fault: Fault| RemoteFault::Unknown(fault.to_string()))?;
-        let Some(body) = body else {
-            return refused("The answer is too large.".into());
-        };
-        match status {
-            200 => outcome(&body, statements.len(), otherwise.len()),
-            // The token or the address is wrong; trying again does not help.
-            400..=407 | 409..=428 => refused(format!("HTTP {status}")),
-            _ => Err(RemoteFault::Unknown(format!("HTTP {status}"))),
+        let mut pause = *PAUSES_MS.start();
+        loop {
+            let asked = self.ask(pipeline(&statements, &otherwise)).await;
+            let (status, body) =
+                asked.map_err(|fault: Fault| RemoteFault::Unknown(fault.to_string()))?;
+            let Some(body) = body else {
+                return refused("The answer is too large.".into());
+            };
+            let answered = match status {
+                200 => outcome(&body, statements.len(), otherwise.len()),
+                // The token or the address is wrong; trying again does not help.
+                400..=407 | 409..=428 => return refused(format!("HTTP {status}")),
+                _ => return Err(RemoteFault::Unknown(format!("HTTP {status}"))),
+            };
+            // It answers so when others lock it, or when it sends too much to all of them at once.
+            // Whoever writes has to find out first what became of that.
+            let later = matches!(answered, Err(RemoteFault::Unknown(_)))
+                && only_reads(&statements)
+                && PAUSES_MS.contains(&pause);
+            if !later {
+                return answered;
+            }
+            self.transport.elapsed(pause).await;
+            pause *= 2;
         }
     }
 }
