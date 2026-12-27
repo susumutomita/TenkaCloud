@@ -16,7 +16,7 @@ use tenkacloud_ui::parts::{
 use tenkacloud_ui::router::{Link, use_router};
 
 use crate::accounts::{Account, Accounts};
-use crate::catalog::{Catalog, Problem, Search, theme_name, use_offers};
+use crate::catalog::{Catalog, Problem, Search, use_offers};
 use crate::keys::{AgentKeys, LoginKeys};
 use crate::model::{Event, Team};
 use crate::problems::{Difficulties, MoreFilters, Themes, WithCatalog};
@@ -329,11 +329,8 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
             </div>
         }
     });
-    let theme = move |theme: String| {
-        let name = theme_name(t, &theme);
-        view! { <Badge tone=Tone::Quiet>{name}</Badge> }
-    };
-    let themes = problem.themes().into_iter().map(theme).collect_view();
+    let theme = |theme: String| view! { <Badge tone=Tone::Quiet>{theme}</Badge> };
+    let themes = problem.tags().into_iter().map(theme).collect_view();
     let environment = problem.environment();
     let category = problem.category().to_owned();
     let difficulty = t.difficulty(problem.difficulty());

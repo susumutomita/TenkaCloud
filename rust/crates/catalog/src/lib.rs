@@ -28,11 +28,13 @@ pub use pack::{
     create_pack, inspect_pack, problem_file, runtime_targets, test_pack, verify_tutorial,
 };
 pub use permissions::restore_source_permissions;
-pub use problems::{catalog_metadata, problem_directories, read_metadata};
+pub use problems::{
+    catalog_metadata, plays_without_a_stack, plugin, problem_directories, read_metadata,
+};
 pub use projection::{public_catalog_entry, public_metadata, skill_catalog};
 pub use report::import_catalog;
 pub use source::{CatalogLock, GitRevision, LocalRevision, Revision, Selection, Source};
-pub use store::{CatalogStore, Snapshot};
+pub use store::{Asset, CatalogStore, Shown, Snapshot};
 
 use std::fmt::Display;
 use std::path::Path;

@@ -1,0 +1,113 @@
+{
+  "$schema": "../../SCHEMA.json",
+  "id": "sample-server",
+  "name": "見本のサーバー",
+  "category": "Battle",
+  "status": "ready",
+  "visibility": "public",
+  "difficulty": 1,
+  "estimatedDuration": "10 分",
+  "shortDescription": "本体のテストが使う見本の問題です。",
+  "instructions": "本体のテストが使う見本の手順です。",
+  "description": "本体のテストが使う見本の説明です。",
+  "tags": ["sample"],
+  "exposedPorts": [
+    {
+      "port": 80,
+      "name": "frontend"
+    },
+    {
+      "port": 8080,
+      "name": "api"
+    }
+  ],
+  "learningGoals": ["見本の問題が端から端まで動く"],
+  "i18n": {
+    "en": {
+      "name": "Sample server",
+      "shortDescription": "A sample problem for the platform's own tests.",
+      "instructions": "Sample instructions for the platform's own tests.",
+      "description": "A sample description for the platform's own tests.",
+      "learningGoals": ["The sample problem works from end to end"]
+    }
+  },
+  "cfnTemplate": "template.yaml",
+  "endpoints": [
+    {
+      "slot": "frontend",
+      "default": {
+        "from": "cfn-output",
+        "key": "FrontendUrl"
+      },
+      "overridable": true,
+      "label": "Frontend"
+    },
+    {
+      "slot": "api",
+      "default": {
+        "from": "cfn-output",
+        "key": "ApiUrl"
+      },
+      "overridable": true,
+      "label": "API"
+    }
+  ],
+  "scoring": {
+    "kind": "uptime-flat",
+    "endpoints": [
+      {
+        "slot": "frontend",
+        "path": "/",
+        "expectStatus": [200]
+      },
+      {
+        "slot": "api",
+        "path": "/healthz",
+        "expectStatus": [200]
+      }
+    ],
+    "pointsPerSuccess": 100,
+    "failurePenalty": -100
+  },
+  "disruptions": [
+    {
+      "id": "frontend-down",
+      "name": "frontend-down",
+      "eventDetailType": "OutageDisruptionFired",
+      "defaultAfterMinutes": 10,
+      "operatorEditable": ["afterMinutes"],
+      "publicHint": true,
+      "description": "見本の障害です。",
+      "action": {
+        "kind": "ssm-run-command",
+        "targetRef": "InstanceId",
+        "documentName": "AWS-RunShellScript",
+        "paramTemplate": {
+          "commands": ["systemctl stop nginx || true"]
+        },
+        "revert": {
+          "afterSeconds": 600,
+          "documentName": "AWS-RunShellScript",
+          "paramTemplate": {
+            "commands": ["systemctl start nginx || true"]
+          }
+        }
+      }
+    }
+  ],
+  "skillEvidence": [
+    {
+      "skillId": "sample.endpoint.probe",
+      "label": "見本のサービスの応答",
+      "i18n": {
+        "en": {
+          "label": "The sample service answers"
+        }
+      },
+      "rule": {
+        "source": "uptime",
+        "result": "ok"
+      }
+    }
+  ]
+}

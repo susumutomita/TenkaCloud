@@ -1,0 +1,83 @@
+{
+  "$schema": "../../SCHEMA.json",
+  "id": "sample-questions",
+  "name": "見本の複数質問",
+  "category": "Challenge",
+  "status": "ready",
+  "visibility": "public",
+  "difficulty": 1,
+  "estimatedDuration": "10 分",
+  "shortDescription": "本体のテストが使う見本の問題です。",
+  "instructions": "本体のテストが使う見本の手順です。",
+  "description": "本体のテストが使う見本の説明です。",
+  "tags": ["sample"],
+  "exposedPorts": [
+    {
+      "port": 1,
+      "name": "unused"
+    }
+  ],
+  "learningGoals": ["見本の問題が端から端まで動く"],
+  "i18n": {
+    "en": {
+      "name": "Sample questions",
+      "shortDescription": "A sample problem for the platform's own tests.",
+      "instructions": "Sample instructions for the platform's own tests.",
+      "description": "A sample description for the platform's own tests.",
+      "learningGoals": ["The sample problem works from end to end"],
+      "writeup": "Sample writeup for the platform's own tests."
+    }
+  },
+  "writeup": "本体のテストが使う見本の解説です。",
+  "cfnTemplate": "template.yaml",
+  "cfnParameters": {
+    "FlagSeed": "__RANDOM_PASSWORD__"
+  },
+  "scoring": {
+    "kind": "multi-flag",
+    "flags": [
+      {
+        "id": "question-1",
+        "label": "質問1",
+        "flagOutputKey": "Answer1",
+        "points": 100,
+        "wrongAnswerPenalty": 3,
+        "hints": [
+          {
+            "id": "question-1-1",
+            "content": "質問1のヒントです。",
+            "penalty": 4
+          }
+        ]
+      },
+      {
+        "id": "question-2",
+        "label": "質問2",
+        "flagOutputKey": "Answer2",
+        "points": 100,
+        "wrongAnswerPenalty": 3,
+        "hints": [
+          {
+            "id": "question-2-1",
+            "content": "質問2のヒントです。",
+            "penalty": 4
+          }
+        ]
+      },
+      {
+        "id": "question-3",
+        "label": "質問3",
+        "flagOutputKey": "Answer3",
+        "points": 100,
+        "wrongAnswerPenalty": 3,
+        "hints": [
+          {
+            "id": "question-3-1",
+            "content": "質問3のヒントです。",
+            "penalty": 4
+          }
+        ]
+      }
+    ]
+  }
+}

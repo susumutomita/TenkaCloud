@@ -17,7 +17,7 @@ use tokio::time::Instant;
 
 use crate::stage::START;
 
-pub const DUEL: &str = "crypto-battle";
+pub const DUEL: &str = "sample-duel";
 
 /// Time stands still unless every task waits for it.
 pub struct Clock {

@@ -1,24 +1,24 @@
 //! The problems of one run: the catalog this executable was built with, or one that the
 //! organizer names.
 
-use std::collections::HashSet;
-use std::path::Path;
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use serde_json::Value;
-use tenkacloud_catalog::{
-    CatalogLock, CatalogStore, Selection, Snapshot, import_catalog, problem_directories,
-    public_metadata, read_metadata,
-};
+use tenkacloud_catalog::{CatalogStore, Selection, Snapshot, import_catalog, problem_directories};
 use tenkacloud_core::error::Result;
-use tenkacloud_core::model::Problem;
+use tenkacloud_core::front::Role;
 
 use crate::assets::Catalog;
+use crate::http::web::WebFiles;
 use crate::output::say;
 
 pub struct Catalogs {
+    /// What new events are made of.
     pub editions: Vec<Snapshot>,
-    /// Problems with a panel for participants that this executable was built without.
-    without_panel: HashSet<String>,
+    /// These, and the earlier ones, as events may still use them.
+    retained: Vec<Snapshot>,
 }
 
 impl Catalogs {
@@ -45,42 +45,52 @@ impl Catalogs {
                 import_catalog(|| store.download(&selection), log)?;
             }
         }
-        Self::of(store.selected()?, own)
+        let retained = store.retained()?;
+        let sources = store.selection()?.sources.into_iter();
+        let editions = sources.zip(&retained).map(|(revision, kept)| Snapshot {
+            revision,
+            ..kept.clone()
+        });
+        let editions = editions.collect();
+        Ok(Self { editions, retained })
     }
 
-    fn of(editions: Vec<Snapshot>, own: Catalog) -> Result<Self> {
-        let own = CatalogLock::parse(own.selection)?.sources;
-        let own: HashSet<&str> = own.iter().map(|edition| edition.digest()).collect();
-        let mut without_panel = HashSet::new();
-        for edition in &editions {
-            if own.contains(edition.revision.digest()) {
-                continue;
-            }
-            for directory in problem_directories(&edition.problem_root)? {
-                let shown = public_metadata(&read_metadata(&directory)?, &directory)?;
-                let id = shown.get("id").and_then(Value::as_str);
-                if let Some(id) = id.filter(|_| shown.contains_key("dashboard")) {
-                    without_panel.insert(id.to_owned());
-                }
+    /// The pages of this executable, and what the problems bring along for browsers. Events that use
+    /// an earlier edition find its files too.
+    pub fn web(&self, pages: &Rc<dyn WebFiles>) -> Result<Rc<dyn WebFiles>> {
+        let mut files = BTreeMap::new();
+        for edition in &self.retained {
+            for problem in problem_directories(&edition.problem_root)? {
+                let assets = edition.shown(&problem).assets();
+                files.extend(assets.map(|asset| {
+                    let page = Role::Participant.application();
+                    (format!("{page}{}", asset.address), asset.file)
+                }));
             }
         }
-        Ok(Self {
-            editions,
-            without_panel,
-        })
+        let pages = Rc::clone(pages);
+        Ok(Rc::new(WithProblems { pages, files }))
     }
+}
 
-    /// The Battles that can be played here, and why others cannot. The panel of a Battle is code,
-    /// and participants' browsers only run what is part of this executable.
-    pub fn battles(&self, battles: Vec<Problem>) -> (Vec<Problem>, Vec<String>) {
-        let is_absent = |battle: &Problem| self.without_panel.contains(&battle.problem_id);
-        let (absent, offered): (Vec<_>, Vec<_>) = battles.into_iter().partition(is_absent);
-        let reasons = absent.iter().map(|battle| {
-            format!(
-                "{} is not offered: this edition of it has a panel for participants that is not part of this executable. Use an executable that was built with its catalog.",
-                battle.problem_id
-            )
-        });
-        (offered, reasons.collect())
+struct WithProblems {
+    pages: Rc<dyn WebFiles>,
+    files: BTreeMap<String, PathBuf>,
+}
+
+impl WebFiles for WithProblems {
+    fn names(&self) -> Vec<String> {
+        let mut names = self.pages.names();
+        names.extend(self.files.keys().cloned());
+        names
+    }
+    fn read(&self, path: &str) -> Option<Cow<'static, [u8]>> {
+        match self.files.get(path) {
+            Some(file) => std::fs::read(file).ok().map(Cow::Owned),
+            None => self.pages.read(path),
+        }
+    }
+    fn packed(&self, path: &str) -> Option<&'static [u8]> {
+        self.pages.packed(path)
     }
 }

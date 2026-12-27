@@ -11,7 +11,6 @@ use std::rc::Rc;
 
 use http::{HeaderMap, HeaderValue, Method};
 use serde_json::{Value, json};
-use tenkacloud_battle::pin_shared_plugins;
 use tenkacloud_catalog::Snapshot;
 use tenkacloud_cloud::{Features, stack_offer};
 use tenkacloud_core::db::{SqlDatabase as _, integer, text};
@@ -103,7 +102,6 @@ fn open(
             ..Features::default()
         };
         catalog.stacks = stack_offer(stacks, &everything)?.problems;
-        pin_shared_plugins(&mut catalog.stacks, stacks)?;
     }
     let machine = Machine {
         remote: Rc::clone(shared) as _,
@@ -307,7 +305,7 @@ fn each_organization_deploys_with_an_external_id_of_its_own() {
 
         let organizer = &trusted[0].0;
         let event = json!({
-            "name": "Match", "problems": [{ "problemId": "hello-world" }],
+            "name": "Match", "problems": [{ "problemId": "sample-parameter" }],
             "teams": [{ "internalSlug": "red", "awsAccountId": COMPETITOR }],
         });
         let created = stage
@@ -509,7 +507,7 @@ fn teams_bring_their_own_clouds_only_where_the_operator_says_so() {
 #[test]
 fn teams_of_a_battle_on_aws_meet_in_its_plugin() {
     serving(async |mut stage| {
-        const MIGRATION: &str = "microservice-migration-battle";
+        const BOARD: &str = "sample-board";
         let aws = Simulator::amazon(Rc::clone(&stage.clock) as _);
         let open = |role: &str| service(&stage.shared, &stage.clock, role, Some(&aws));
         (stage.admin, stage.portal) = (open("admin")?, open("participant")?);
@@ -538,12 +536,12 @@ fn teams_of_a_battle_on_aws_meet_in_its_plugin() {
             })
         };
         // The teams of an event meet in one place at most.
-        let both = match_of(&[MIGRATION, DUEL]);
+        let both = match_of(&[BOARD, DUEL]);
         let refused = stage
             .organize(&organizer, "POST", "/api/events", both)
             .await;
         assert_eq!(refused.status, 422);
-        let created = organize("POST", "/api/events", match_of(&[MIGRATION])).await;
+        let created = organize("POST", "/api/events", match_of(&[BOARD])).await;
         let event = format!("/api/events/{}", created["eventId"].as_str().expect("id"));
         organize("POST", &format!("{event}/deploy"), Value::Null).await;
         let later = stage.clock.now() + 600_000;
@@ -578,7 +576,7 @@ fn teams_of_a_battle_on_aws_meet_in_its_plugin() {
         assert_eq!(register("https://users.red.example").await.status, 200);
         let target = "/api/portal/me/coordination/projection";
         let shown = told(&ask(&stage.portal, other, "GET", target, Value::Null).await);
-        let routes = &shown["projection"]["directory"][red.as_str().expect("team")];
+        let routes = &shown["projection"]["board"][red.as_str().expect("team")];
         assert_eq!(*routes, json!({ "users": "https://users.red.example" }));
         // What teams tell each other is no part of the score.
         let board = "/api/portal/leaderboard";
@@ -721,7 +719,7 @@ fn an_organizer_reads_why_a_problem_cannot_be_chosen() {
 
 #[test]
 fn only_a_bundle_that_events_can_pin_is_deployed() {
-    let bundle = "\"use strict\";\nexports.rules = 1;";
+    let bundle = "// Rules.\nexports.rules = 1;";
     let battle = |bundle: &str, digest: String| Catalog {
         battles: vec![Problem {
             definition: json!({ "bundle": bundle, "digest": digest })
@@ -742,8 +740,6 @@ fn only_a_bundle_that_events_can_pin_is_deployed() {
         )
     );
     assert!(module(&battle(bundle, sha256_hex("another"))).is_err());
-    let sloppy = "exports.rules = 1;";
-    assert!(module(&battle(sloppy, sha256_hex(sloppy))).is_err());
 }
 
 #[test]
@@ -840,7 +836,7 @@ fn anybody_plays_alone_for_a_while_and_leaves_nothing_behind() {
         let clock = Clock::start();
         let shared = Shared::with(&["acme", PRACTICE]).await?;
         let offer = json!({
-            "practice": { "seats": 2, "minutes": 30 }, "identityRequired": true,
+            "practice": { "battle": DUEL, "seats": 2, "minutes": 30 }, "identityRequired": true,
         });
         let amazon = Simulator::new(Rc::clone(&clock) as _);
         let of = |role| set_up(&shared, &clock, role, Some(&amazon), offer.clone());

@@ -36,8 +36,8 @@ impl Platform for Machine {
 }
 
 fn file(name: &str) -> String {
-    let problem = "../../fixtures/ci-catalog/current/challenges/kintone-aruaru";
-    let path = format!("{}/{problem}/{name}.fixture", env!("CARGO_MANIFEST_DIR"));
+    let problem = "../../fixtures/samples/challenges/sample-page";
+    let path = format!("{}/{problem}/{name}", env!("CARGO_MANIFEST_DIR"));
     fs::read_to_string(path).unwrap()
 }
 
@@ -56,18 +56,13 @@ async fn a_visitor_solves_a_problem_of_the_catalog() {
         (200, "text/html; charset=utf-8")
     );
     let mut answer = Value::Null;
-    for mut next in [
-        json!({ "do": "start" }),
-        json!({ "do": "set", "key": "recordDeletable", "value": false }),
-        json!({ "do": "set", "key": "お名前", "value": "READ" }),
-        json!({ "do": "update" }),
-    ] {
+    for mut next in [json!({ "do": "start" }), json!({ "do": "finish" })] {
         next["ticket"] = answer["ticket"].take();
         let kind = Some("application/json".to_owned());
         let asked = exercise.ask("POST", None, kind, next.to_string().into_bytes());
         answer = serde_json::from_slice(&asked.await.unwrap().body).unwrap();
-        assert_eq!(answer["code"].is_string(), next["do"] == "update");
+        assert_eq!(answer["code"].is_string(), next["do"] == "finish");
     }
-    assert!(!exercise.solved_by("TC{smile_}"));
+    assert!(!exercise.solved_by("TC{page_}"));
     assert!(exercise.solved_by(&format!(" {} ", answer["code"].as_str().unwrap())));
 }

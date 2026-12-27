@@ -1,4 +1,4 @@
-//! Practice: whoever opens the page takes a seat of their own, in one reviewed Battle, alone and
+//! Practice: whoever opens the page takes a seat of their own, in one Battle, alone and
 //! for a limited time. There is no organizer, no invitation and no cloud, and nothing of it is
 //! kept for long.
 
@@ -16,9 +16,6 @@ use crate::reconcile::Next;
 /// The organization of a shared service that only holds practice. Nobody else can have its name.
 pub const PRACTICE: &str = "practice";
 
-/// The Battle that one player can play without an opponent.
-pub const PRACTICE_BATTLE: &str = "crypto-battle";
-
 /// The one request that needs no credential.
 pub const TAKE_SEAT: (&str, &str) = ("POST", "/portal/practice");
 
@@ -27,9 +24,11 @@ const RESULT_MS: i64 = 30 * 60_000;
 
 const MINUTE_MS: i64 = 60_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Practice {
+    /// The Battle of the catalog that everybody plays. One player has to be able to play it alone.
+    pub battle: String,
     /// How many can play at the same time.
     pub seats: usize,
     /// How long each of them can.
@@ -37,7 +36,7 @@ pub struct Practice {
 }
 
 impl Practice {
-    pub fn checked(self) -> Result<Self> {
+    pub fn check(&self) -> Result<()> {
         if !(1..=200).contains(&self.seats) {
             bail!(400, "Choose 1–200 seats for practice.");
         }
@@ -45,7 +44,7 @@ impl Practice {
         if !(5..=240).contains(&self.minutes) {
             bail!(400, "Choose 5–240 minutes for practice.");
         }
-        Ok(self)
+        Ok(())
     }
 }
 
@@ -56,7 +55,7 @@ fn since(time: Option<&String>, now: i64) -> Option<i64> {
 
 impl HostingDomain {
     /// A seat of one's own, and the key to it. It opens once its Battle is prepared.
-    pub(crate) async fn take_seat(&self, practice: Practice) -> Result<ApiResponse> {
+    pub(crate) async fn take_seat(&self, practice: &Practice) -> Result<ApiResponse> {
         let now = self.now();
         let events = self.store.events()?;
         let taken = events.iter().filter(|event| {
@@ -68,7 +67,7 @@ impl HostingDomain {
         }
         let seat = json!({
             "name": "Practice",
-            "problems": [{ "problemId": PRACTICE_BATTLE }],
+            "problems": [{ "problemId": practice.battle }],
             "teams": [{ "internalSlug": "player" }],
         });
         let created = self.create_event(object(Some(&seat))?)?;
@@ -82,7 +81,7 @@ impl HostingDomain {
     }
 
     /// Opens the seats that are ready, and clears away those whose time is over.
-    pub(crate) fn keep_seats(&self, practice: Practice, next: &mut Next) -> Result<()> {
+    pub(crate) fn keep_seats(&self, practice: &Practice, next: &mut Next) -> Result<()> {
         for event in self.store.events()? {
             self.store
                 .transaction(|| self.keep_seat(practice, event, next))?;
@@ -90,7 +89,7 @@ impl HostingDomain {
         Ok(())
     }
 
-    fn keep_seat(&self, practice: Practice, event: HostedEvent, next: &mut Next) -> Result<()> {
+    fn keep_seat(&self, practice: &Practice, event: HostedEvent, next: &mut Next) -> Result<()> {
         let now = self.now();
         let mut event = self.current_event(&event.event_id)?;
         match event.status {

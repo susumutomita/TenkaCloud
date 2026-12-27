@@ -136,6 +136,8 @@ pub struct Simulator {
     pub stacks: RefCell<Vec<Stack>>,
     /// Role ARN to the ExternalId its trust policy requires.
     pub roles: RefCell<HashMap<String, String>>,
+    /// Whether its roles let the operator in with any ExternalId.
+    pub trusting: Cell<bool>,
     pub commands: RefCell<Vec<Value>>,
     /// What the function was invoked with, and how long it may run.
     pub invocations: RefCell<Vec<Value>>,
@@ -198,14 +200,29 @@ fn json_answer(status: u16, body: &Value) -> Response {
     Response::new(status, body.to_string())
 }
 
-pub const WP2SHELL_FLAGS: [&str; 7] = [
-    "TimelineIocsFlag",
-    "WafContainmentFlag",
-    "PatchedWorkloadFlag",
-    "PersistenceRemovalFlag",
-    "CredentialRotationFlag",
-    "EvidencePreservationFlag",
-    "UptimeLegitTrafficFlag",
+/// The outputs of the problem with several questions.
+pub const ANSWERS: [&str; 3] = ["Answer1", "Answer2", "Answer3"];
+
+/// What it can create.
+const RESOURCES: [&str; 18] = [
+    "AWS::ApiGateway::Deployment",
+    "AWS::ApiGateway::Method",
+    "AWS::ApiGateway::RestApi",
+    "AWS::ApiGateway::Stage",
+    "AWS::EC2::Instance",
+    "AWS::EC2::InternetGateway",
+    "AWS::EC2::Route",
+    "AWS::EC2::RouteTable",
+    "AWS::EC2::SecurityGroup",
+    "AWS::EC2::Subnet",
+    "AWS::EC2::SubnetRouteTableAssociation",
+    "AWS::EC2::VPC",
+    "AWS::EC2::VPCGatewayAttachment",
+    "AWS::IAM::InstanceProfile",
+    "AWS::IAM::Role",
+    "AWS::Lambda::Function",
+    "AWS::Lambda::Permission",
+    "AWS::SSM::Parameter",
 ];
 
 impl Simulator {
@@ -238,11 +255,9 @@ impl Simulator {
             parameters: RefCell::default(),
             capabilities: RefCell::new(json!({
                 "consoleHandoff": { "version": 1, "services": ["ssm-parameter"] },
-                "nativeSdk": {
-                    "version": 1,
-                    "services": ["sts", "iam", "cloudformation", "ssm", "lambda"],
-                },
+                "cloudFormation": { "version": 1, "resourceTypes": RESOURCES },
             })),
+            trusting: Cell::default(),
             battle: Cell::default(),
             creation: Cell::default(),
             own_account: Cell::default(),
@@ -349,7 +364,7 @@ impl Simulator {
             return outputs;
         }
         output("ParticipantViewerRoleArn", role(&format!("{name}-viewer")));
-        if name.starts_with("tc-hello-world-battle") {
+        if name.starts_with("tc-sample-server") {
             output("FrontendUrl", String::new());
             output("ApiUrl", String::new());
             output("Ec2HostHint", host_hint(index));
@@ -359,8 +374,8 @@ impl Simulator {
             return outputs;
         }
         // The outputs that the templates of these problems have.
-        if name.starts_with("tc-security-battle-royale") || name.starts_with("tc-stackstack") {
-            for empty in ["FrontendUrl", "ApiUrl", "RegisteredUrl"] {
+        if name.starts_with("tc-sample-attacks") || name.starts_with("tc-sample-phases") {
+            for empty in ["FrontendUrl", "ApiUrl", "AppUrl"] {
                 output(empty, String::new());
             }
             output("Ec2HostHint", host_hint(index));
@@ -371,29 +386,29 @@ impl Simulator {
             output("AttackStats", format!("/{name}/attacks"));
             return outputs;
         }
-        if name.starts_with("tc-hello-multicloud") {
+        if name.starts_with("tc-sample-clouds") {
             output("AwsHelloUrl", "https://hello.aws.example/".to_owned());
             return outputs;
         }
-        if name.starts_with("tc-microservice") {
+        if name.starts_with("tc-sample-board") {
             output("BaseUrl", String::new());
             return outputs;
         }
-        if name.starts_with("tc-wp2shell") {
-            for key in WP2SHELL_FLAGS {
+        if name.starts_with("tc-sample-questions") {
+            for key in ANSWERS {
                 output(key, format!("TC{{{key}-{name}}}"));
             }
             output("BriefingParameterName", format!("/{name}/briefing"));
             return outputs;
         }
-        if name.starts_with("tc-kintone-aruaru") {
-            output("PlayUrl", play_url(index));
-            output("SmileCode", flag_of(name));
+        if name.starts_with("tc-sample-page") {
+            output("PageUrl", play_url(index));
+            output("PageCode", flag_of(name));
             return outputs;
         }
-        let lambda = name.contains("lambda-settings-viewer");
+        let lambda = name.contains("sample-function");
         let key = if lambda {
-            "ReleaseTokenValue"
+            "HiddenValue"
         } else {
             "ParameterValue"
         };
@@ -481,7 +496,9 @@ impl Simulator {
             return failure(400, "ValidationError", "The session has no valid name.");
         }
         let trusted = self.roles.borrow().get(role).cloned();
-        if call.caller != "operator" || trusted.as_deref() != Some(call.field("ExternalId")) {
+        let trusted =
+            trusted.is_some_and(|id| self.trusting.get() || id == call.field("ExternalId"));
+        if call.caller != "operator" || !trusted {
             return failure(403, "AccessDenied", "The role does not trust this caller.");
         }
         let seconds: i64 = call.field("DurationSeconds").parse().unwrap_or(0);

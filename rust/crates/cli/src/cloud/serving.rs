@@ -41,7 +41,7 @@ use crate::options::{Arguments, simulator_connection};
 use crate::output::{say, warn};
 use crate::platform::LocalPlatform;
 
-const VALUES: [&str; 20] = [
+const VALUES: [&str; 21] = [
     "name",
     "role",
     "bind",
@@ -56,6 +56,7 @@ const VALUES: [&str; 20] = [
     "access-team",
     "access-admin",
     "access-participant",
+    "practice-battle",
     "practice-seats",
     "practice-minutes",
     "simulator-endpoint",
@@ -466,6 +467,7 @@ pub async fn run(
     terms.open_practice(&*database.remote).await?;
     let selected = Catalogs::select(home, assets.catalog, terms.catalog)?;
     let catalog = catalog(&selected, terms.other_clouds)?;
+    let web = selected.web(&assets.web)?;
 
     let mut servers = Vec::new();
     let mut looking = None;
@@ -486,7 +488,7 @@ pub async fn run(
             catalog: catalog.clone(),
             role: terms.aws.as_ref().and_then(Aws::role),
         };
-        let served = Served::new(Box::new(move || setup.service()), Rc::clone(&assets.web))?;
+        let served = Served::new(Box::new(move || setup.service()), Rc::clone(&web))?;
         servers.push(served.start(listener));
         let (whom, origin) = match role {
             Role::Admin => ("Organizers", &admin),
@@ -559,6 +561,7 @@ mod tests {
         let choices = [
             "REQUIRE_IDENTITY",
             "OTHER_CLOUDS",
+            "PRACTICE_BATTLE",
             "PRACTICE_SEATS",
             "PRACTICE_MINUTES",
         ];

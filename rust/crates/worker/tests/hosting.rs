@@ -27,8 +27,8 @@ use stage::simulator::{ACCOUNT, Simulator, failure};
 use stage::{Internet, refusal, request, settings, snapshot};
 use support::{Clock, DUEL, Plugins, duel};
 
-const HELLO: &str = "hello-world";
-const UPTIME: &str = "hello-world-battle";
+const HELLO: &str = "sample-parameter";
+const UPTIME: &str = "sample-server";
 const MASTER_KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 /// The shared database, the outside world, and the clock that every process sees.

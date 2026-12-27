@@ -9,18 +9,17 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use serde_json::{Value, json};
-use tenkacloud_battle::{BundleLoader, coordination_catalog, pin_shared_plugins};
+use tenkacloud_battle::{BundleLoader, coordination_catalog, keep_playable};
 use tenkacloud_cloud::{Features, OPERATOR_TEMPLATE, PublicProbe, stack_offer};
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
-use tenkacloud_core::coordination::shares_a_plugin;
+use tenkacloud_core::coordination::carries_a_plugin;
 use tenkacloud_core::domain::HostSettings;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
 use tenkacloud_core::identity::Identity;
 use tenkacloud_core::js::{iso, sha256_hex};
-use tenkacloud_core::model::Problem;
-use tenkacloud_core::practice::{PRACTICE, PRACTICE_BATTLE, Practice};
+use tenkacloud_core::practice::{PRACTICE, Practice};
 use tenkacloud_docker::docker_catalog;
 use tenkacloud_files::{io_fault, persistent_key, private_directory};
 use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
@@ -37,14 +36,14 @@ use tenkacloud_worker::{
 use crate::assets::Assets;
 use crate::catalogs::Catalogs;
 use crate::cloudflare::Cloudflare;
-use crate::http::web::read;
+use crate::http::web::{WebFiles, read};
 use crate::local::KeyDisplay;
 use crate::options::Arguments;
 use crate::output::say;
 use crate::platform::LocalPlatform;
 use terms::{Aws, Terms, Wanted};
 
-const VALUES: [&str; 17] = [
+const VALUES: [&str; 18] = [
     "catalog",
     "input",
     "organization",
@@ -59,6 +58,7 @@ const VALUES: [&str; 17] = [
     "access-participant",
     "issuer",
     "client-id",
+    "practice-battle",
     "practice-seats",
     "practice-minutes",
     "for",
@@ -97,10 +97,10 @@ pub struct Bundle {
 }
 
 impl Bundle {
-    fn new(assets: &Assets, role: Role, catalog: &Catalog, battles: &str) -> Result<Self> {
+    fn new(web: &dyn WebFiles, role: Role, catalog: &Catalog, battles: &str) -> Result<Self> {
         let mut modules = Vec::new();
         for name in COMPILED {
-            let Some(content) = assets.web.read(&format!("worker/{name}")) else {
+            let Some(content) = web.read(&format!("worker/{name}")) else {
                 fail!(
                     "This executable hosts only on this machine: it was built without the \
                      Workers. `make tenkacloud` builds one that has them."
@@ -112,7 +112,7 @@ impl Bundle {
         let catalog = serde_json::to_string(catalog)?;
         modules.push(("catalog.txt".to_owned(), catalog.into()));
         let application = format!("{}/", role.application());
-        let names = assets.web.names().into_iter();
+        let names = web.names().into_iter();
         let mut names: Vec<String> = names
             .filter(|name| name.starts_with(&application) || name.starts_with("api-docs/"))
             .collect();
@@ -120,7 +120,7 @@ impl Bundle {
         names.push(format!("openapi-{}.json", role.as_str()));
         let mut files = Vec::new();
         for name in names {
-            let Some(content) = read(&*assets.web, &name) else {
+            let Some(content) = read(web, &name) else {
                 fail!("This executable was compiled without {name}.");
             };
             if content.len() > LARGEST_ASSET {
@@ -158,8 +158,8 @@ fn catalog(catalogs: &Catalogs, other_clouds: bool) -> Result<Catalog> {
     let offer = stack_offer(editions, &everything)?;
     let mut notices: Vec<String> = offer.notices().collect();
     let mut stacks = offer.problems;
-    pin_shared_plugins(&mut stacks, editions)?;
-    let (battles, not_offered) = catalogs.battles(coordination_catalog(editions)?);
+    keep_playable(&mut stacks, &mut notices);
+    let (battles, not_offered) = coordination_catalog(editions)?;
     notices.extend(not_offered);
     let exercises = docker_catalog(editions)?;
     if !exercises.is_empty() {
@@ -183,26 +183,29 @@ fn bundles(
     home: &Path,
     named: Option<&Path>,
     in_use: &[String],
-    practice: bool,
+    practice: Option<&Practice>,
     other_clouds: bool,
 ) -> Result<[(Role, Bundle); 2]> {
-    let Some(assets) = &Assets::embedded() else {
+    let Some(assets) = Assets::embedded() else {
         fail!("This executable was compiled without the web interfaces and the service.");
     };
-    let catalog = catalog(
-        &Catalogs::select(home, assets.catalog, named)?,
-        other_clouds,
-    )?;
-    let played = |battle: &Problem| battle.problem_id == PRACTICE_BATTLE;
-    if practice && !catalog.battles.iter().any(played) {
-        fail!("--practice-seats needs {PRACTICE_BATTLE} in the catalog.");
+    let catalogs = Catalogs::select(home, assets.catalog, named)?;
+    let web = &*catalogs.web(&assets.web)?;
+    let catalog = catalog(&catalogs, other_clouds)?;
+    if let Some(Practice { battle, .. }) = practice
+        && !catalog
+            .battles
+            .iter()
+            .any(|known| known.problem_id == *battle)
+    {
+        fail!("The catalog has no Battle {battle}, which --practice-battle names.");
     }
     let stacks = catalog.stacks.iter();
-    let sharing = stacks.filter(|stack| shares_a_plugin(&stack.problem_id));
+    let sharing = stacks.filter(|stack| carries_a_plugin(stack));
     let offered = catalog.battles.iter().chain(sharing);
     let offered = offered.map(|battle| &*battle.definition);
     let battles = battle_module(offered.chain(in_use.iter().map(String::as_str)))?;
-    let bundle = |role| Bundle::new(assets, role, &catalog, &battles);
+    let bundle = |role| Bundle::new(web, role, &catalog, &battles);
     Ok([
         (Role::Admin, bundle(Role::Admin)?),
         (Role::Participant, bundle(Role::Participant)?),
@@ -213,7 +216,7 @@ fn build(home: &Path, named: Option<&Path>, output: &Path, other_clouds: bool) -
     if output.exists() {
         fail!("{} already exists. Name a new directory.", output.display());
     }
-    for (role, bundle) in bundles(home, named, &[], false, other_clouds)? {
+    for (role, bundle) in bundles(home, named, &[], None, other_clouds)? {
         bundle.write(&output.join(role.as_str()))?;
     }
     say(format_args!("Wrote the service to {}.", output.display()));
@@ -295,7 +298,7 @@ impl Deployed {
             home,
             terms.catalog,
             &in_use,
-            terms.practice.is_some(),
+            terms.practice.as_ref(),
             terms.other_clouds,
         )?;
         terms.open_practice(&*database.remote).await?;
@@ -351,9 +354,14 @@ impl Deployed {
             origin(&admin),
             origin(&participant)
         ));
-        if let Some(Practice { seats, minutes }) = terms.practice {
+        if let Some(practice) = &terms.practice {
+            let Practice {
+                battle,
+                seats,
+                minutes,
+            } = practice;
             say(format_args!(
-                "Practice: whoever opens the participants' address can play alone for {minutes} minutes, {seats} at a time."
+                "Practice: whoever opens the participants' address can play {battle} alone for {minutes} minutes, {seats} at a time."
             ));
         }
         if protection.access.is_some() {

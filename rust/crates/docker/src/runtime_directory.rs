@@ -273,13 +273,13 @@ mod tests {
         assert_eq!(master_secret(&directory, &Fixed).unwrap(), "0".repeat(64));
         fs::write(&path, "truncated").unwrap();
         assert_eq!(master_secret(&directory, &Fixed).unwrap(), master);
-        // Expected values printed by `deriveSecretEnv("0".repeat(64), "sqli-demo", …)`.
+        // The HMAC-SHA-256 of the problem and the name, worked out with another program.
         let names = ["FLAG_SEED".to_owned(), "OTHER".to_owned()];
-        let env = secret_env(&"0".repeat(64), "sqli-demo", &names).unwrap();
+        let env = secret_env(&"0".repeat(64), "sample-container", &names).unwrap();
         assert_eq!(env.keys().collect::<Vec<_>>(), ["FLAG_SEED", "OTHER"]);
         assert_eq!(
             env["FLAG_SEED"],
-            "c24d84550b62db47481fa1d8e40158388ed094d9d5a9482e292ff7faf760ec30"
+            "5104ca3942b3fa9c7207c20f6109e1c9f5b4973cbce41d8ed44023bb885f6984"
         );
     }
 }

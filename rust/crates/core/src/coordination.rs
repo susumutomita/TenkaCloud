@@ -32,39 +32,16 @@ const FIRST_RUN: &str = "default";
 /// What a move is told that was meant for a match that ended.
 const RUN_CHANGED: &str = "coordination_run_changed";
 
-/// Explicit review boundary: adding metadata alone never makes a problem's code executable.
-/// The number is how many teams the Battle requires.
-pub const REVIEWED_BATTLES: [(&str, Option<usize>); 6] = [
-    ("crypto-battle", None),
-    // Retained editions of events created before the catalog renamed this battle.
-    ("ac26-crypto-battle", None),
-    ("forensic-casebook", None),
-    ("pi-siege", Some(2)),
-    ("session-defense", Some(2)),
-    ("tenant-boundary-duel", Some(2)),
-];
-
-pub fn is_reviewed_battle(problem_id: &str) -> bool {
-    REVIEWED_BATTLES.iter().any(|(id, _)| *id == problem_id)
+/// Whether the teams of an event meet in this problem's plugin: it is the whole Battle, or it is
+/// pinned beside the stack of each team.
+pub fn coordinates(problem: &Problem) -> bool {
+    problem.runtime == Some(Runtime::Coordination) || carries_a_plugin(problem)
 }
 
-/// Reviewed plugins that the teams of a CloudFormation Battle share beside their own stacks.
-const SHARED_PLUGINS: [&str; 1] = ["microservice-migration-battle"];
-
-pub fn shares_a_plugin(problem_id: &str) -> bool {
-    SHARED_PLUGINS.contains(&problem_id)
-}
-
-/// Whether the teams of an event meet in this problem's plugin.
-pub(crate) fn coordinates(problem: &Problem) -> bool {
-    let pinned = || {
-        problem
-            .definition
-            .member("digest")
-            .is_ok_and(Value::is_string)
-    };
-    problem.runtime == Some(Runtime::Coordination)
-        || (shares_a_plugin(&problem.problem_id) && pinned())
+/// Whether the definition of a problem with stacks also pins a plugin.
+pub fn carries_a_plugin(problem: &Problem) -> bool {
+    let digest = problem.definition.member("digest");
+    digest.is_ok_and(Value::is_string)
 }
 
 /// Rejects an incompatible roster before issuing keys or preparing a match.
@@ -91,14 +68,6 @@ pub fn assert_roster(problems: &[Problem], teams: usize) -> Result<()> {
                     problem.name
                 );
             }
-        }
-        let required = REVIEWED_BATTLES
-            .iter()
-            .find(|(id, _)| *id == problem.problem_id);
-        if let Some((_, Some(required))) = required
-            && teams != *required
-        {
-            bail!(422, "{} requires exactly {required} teams.", problem.name);
         }
     }
     Ok(())

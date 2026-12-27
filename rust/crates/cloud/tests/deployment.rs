@@ -24,7 +24,7 @@ fn each_team_gets_its_own_stack_which_is_removed_again() {
         stage.account().await?;
         let verified = stage.simulator.take();
         assert_eq!(verified.last().unwrap().field("RoleArn"), DEPLOY_ROLE);
-        let (event, teams) = stage.create(&["hello-world"], &TEAMS).await?;
+        let (event, teams) = stage.create(&["sample-parameter"], &TEAMS).await?;
         stage.deploy(&event).await?;
         assert_eq!(stage.job_states(&event), ["COMPLETE", "COMPLETE"]);
 
@@ -38,16 +38,19 @@ fn each_team_gets_its_own_stack_which_is_removed_again() {
         let created = stage.simulator.made("CreateStack");
         assert_eq!(created.len(), 2);
         for team in &teams {
-            let job = stage.job(team, "hello-world");
+            let job = stage.job(team, "sample-parameter");
             let slug = stage.team(team).internal_slug;
-            let name = format!("tc-hello-world-{slug}-{}", job.job_id[14..].to_lowercase());
+            let name = format!(
+                "tc-sample-parameter-{slug}-{}",
+                job.job_id[14..].to_lowercase()
+            );
             let stack = created.iter().find(|call| call.field("StackName") == name);
             let stack = stack.unwrap();
             assert_eq!(stack.field("Tags.member.1.Key"), JOB_TAG);
             assert_eq!(stack.field("Tags.member.1.Value"), job.job_id);
             assert_eq!(
                 stack.field("TemplateBody"),
-                template("challenges/hello-world")
+                template("challenges/sample-parameter")
             );
             assert_eq!(stack.field("Capabilities.member.1"), "CAPABILITY_NAMED_IAM");
             let given = parameters(stack);
@@ -91,7 +94,7 @@ fn no_team_waits_for_the_stack_of_another() {
     run(async {
         let stage = Stage::plain().await?;
         stage.account().await?;
-        let (event, _) = stage.create(&["hello-world"], &TEAMS).await?;
+        let (event, _) = stage.create(&["sample-parameter"], &TEAMS).await?;
         // Neither creation is answered before both have begun.
         let both = Rc::new(tokio::sync::Barrier::new(2));
         *stage.simulator.hook.borrow_mut() = Some(Rc::new(move |call| {
@@ -115,7 +118,7 @@ fn no_team_waits_for_the_stack_of_another() {
 fn a_restarted_host_keeps_its_external_id_and_its_running_stacks() {
     run(async {
         let stage = Stage::plain().await?;
-        let (event, _) = stage.play(&["hello-world"], &TEAMS[..1]).await?;
+        let (event, _) = stage.play(&["sample-parameter"], &TEAMS[..1]).await?;
         let external_id = stage.hosting.account_connection().external_id().to_owned();
         let before = stage.jobs(&event);
         // An older revision could persist a stop that a cloud environment never supported.
@@ -153,7 +156,7 @@ fn a_failed_creation_is_reported_and_its_stack_is_still_removed() {
             let stage = Stage::plain().await?;
             stage.account().await?;
             stage.simulator.creation.set(creation);
-            let (event, _) = stage.create(&["hello-world"], &TEAMS).await?;
+            let (event, _) = stage.create(&["sample-parameter"], &TEAMS).await?;
             stage.deploy(&event).await?;
             assert_eq!(stage.job_states(&event), ["FAILED", "FAILED"]);
             if creation == Creation::RollsBack {
@@ -184,7 +187,7 @@ fn a_stack_without_its_flag_fails_and_a_retry_replaces_it() {
             let stage = Stage::plain().await?;
             stage.account().await?;
             stage.simulator.flag.set(flag);
-            let (event, _) = stage.create(&["hello-world"], &TEAMS[..1]).await?;
+            let (event, _) = stage.create(&["sample-parameter"], &TEAMS[..1]).await?;
             stage.deploy(&event).await?;
             assert_eq!(stage.job_states(&event), ["FAILED"]);
             let error = stage.jobs(&event)[0].error.clone().unwrap();
@@ -210,8 +213,8 @@ fn events_with_the_same_team_names_do_not_share_stacks() {
     run(async {
         let stage = Stage::plain().await?;
         stage.account().await?;
-        let (first, _) = stage.create(&["hello-world"], &TEAMS).await?;
-        let (second, _) = stage.create(&["hello-world"], &TEAMS).await?;
+        let (first, _) = stage.create(&["sample-parameter"], &TEAMS).await?;
+        let (second, _) = stage.create(&["sample-parameter"], &TEAMS).await?;
         stage.deploy(&first).await?;
         stage.deploy(&second).await?;
         stage.remove(&first).await?;
@@ -243,10 +246,10 @@ fn a_stack_of_someone_else_is_neither_scored_nor_deleted() {
                 }
                 async { None }
             });
-            let (event, teams) = stage.create(&["hello-world"], &TEAMS[..1]).await?;
+            let (event, teams) = stage.create(&["sample-parameter"], &TEAMS[..1]).await?;
             stage.deploy(&event).await?;
             assert_eq!(stage.job_states(&event), ["FAILED"]);
-            let guess = json!({ "problemId": "hello-world", "flag": "TC{guess}" });
+            let guess = json!({ "problemId": "sample-parameter", "flag": "TC{guess}" });
             let context = stage.context(&teams[0]);
             let refused = stage
                 .engine
@@ -265,7 +268,7 @@ fn a_stack_of_someone_else_is_neither_scored_nor_deleted() {
 fn recovery_refuses_a_stack_that_changed_owner_or_disappeared() {
     run(async {
         let stage = Stage::plain().await?;
-        let (event, _) = stage.play(&["hello-world"], &TEAMS[..1]).await?;
+        let (event, _) = stage.play(&["sample-parameter"], &TEAMS[..1]).await?;
         stage
             .simulator
             .edit(|stack| stack.tags = vec![(JOB_TAG.into(), "another-job".into())]);
@@ -279,7 +282,7 @@ fn recovery_refuses_a_stack_that_changed_owner_or_disappeared() {
         assert_eq!(kept[0].status, "CREATE_COMPLETE");
 
         let stage = Stage::plain().await?;
-        let (event, _) = stage.play(&["hello-world"], &TEAMS[..1]).await?;
+        let (event, _) = stage.play(&["sample-parameter"], &TEAMS[..1]).await?;
         stage.simulator.edit(|stack| {
             if stack.name != "tc-simulator-bootstrap" {
                 stack.status = "DELETE_COMPLETE".into();
@@ -303,9 +306,9 @@ fn a_stack_that_finished_while_the_host_was_down_is_retried() {
     run(async {
         let stage = Stage::plain().await?;
         stage.account().await?;
-        let (event, teams) = stage.create(&["hello-world"], &TEAMS[..1]).await?;
+        let (event, teams) = stage.create(&["sample-parameter"], &TEAMS[..1]).await?;
         stage.deploy(&event).await?;
-        let job = stage.job(&teams[0], "hello-world");
+        let job = stage.job(&teams[0], "sample-parameter");
         let interrupted = stage.edit_unit(&job, |unit| {
             unit.as_object_mut().unwrap().remove("outputs");
         });
@@ -334,8 +337,8 @@ fn a_stack_that_finished_while_the_host_was_down_is_retried() {
 fn a_real_aws_stack_of_an_older_revision_is_never_touched() {
     run(async {
         let stage = Stage::plain().await?;
-        let (event, teams) = stage.play(&["hello-world"], &TEAMS[..1]).await?;
-        let job = stage.job(&teams[0], "hello-world");
+        let (event, teams) = stage.play(&["sample-parameter"], &TEAMS[..1]).await?;
+        let job = stage.job(&teams[0], "sample-parameter");
         let job = stage.edit_unit(&job, |unit| unit["accountId"] = "111122223333".into());
         let engine = &stage.engine;
         let refused = [
@@ -362,10 +365,10 @@ fn a_real_aws_stack_of_an_older_revision_is_never_touched() {
 fn deployment_logs_come_only_from_the_teams_own_stack() {
     run(async {
         let stage = Stage::plain().await?;
-        let (_, teams) = stage.play(&["hello-world"], &TEAMS).await?;
+        let (_, teams) = stage.play(&["sample-parameter"], &TEAMS).await?;
         let path = |job: &Job| format!("/portal/me/deploy-logs?jobId={}", job.job_id);
-        let own = stage.job(&teams[0], "hello-world");
-        let other = stage.job(&teams[1], "hello-world");
+        let own = stage.job(&teams[0], "sample-parameter");
+        let other = stage.job(&teams[1], "sample-parameter");
         let body = stage.get(&teams[0], &path(&own)).await?;
         assert_eq!(body["jobId"], own.job_id);
         assert_eq!(body["complete"], true);
@@ -397,8 +400,8 @@ fn deployment_logs_come_only_from_the_teams_own_stack() {
 fn a_page_of_logs_never_skips_an_event_before_the_next_provider_page() {
     run(async {
         let stage = Stage::plain().await?;
-        let (_, teams) = stage.play(&["hello-world"], &TEAMS[..1]).await?;
-        let job = stage.job(&teams[0], "hello-world");
+        let (_, teams) = stage.play(&["sample-parameter"], &TEAMS[..1]).await?;
+        let job = stage.job(&teams[0], "sample-parameter");
         stage.simulator.on(|call| {
             let later = call.field("NextToken") == "provider-next";
             let stack = call.field("StackName").to_owned();

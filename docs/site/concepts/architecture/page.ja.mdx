@@ -24,7 +24,7 @@ AWS 問題には、登録と検証を済ませた競技者アカウントが必�
 
 参加者の Console / CLI セッションには、問題専用の参加者 role を使います。セッションの権限は自分の stack に絞り、大会の終了で切れます。配置 role の認証情報を参加者へ渡してはいけません。ローカル開催の AWS 問題は、同じ PC の TenkaCloud Simulator に配置します。
 
-確認した `crypto-battle` の native profile は `defaultScoreStealEnabled=false` で、Docker や競技者 AWS アカウントを必要としません。得点を奪う機能のパラメーターを true にすると AWS を使う版を維持し、別の競技者アカウントが必要です。
+ルールだけで成り立つ Battle は、Docker も競技者 AWS アカウントも使いません。ルールと専用の画面は問題カタログのファイルで、TenkaCloud には含まれません。
 
 <h2 id="problem-deployment">問題の配置と採点</h2>
 

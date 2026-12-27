@@ -59,7 +59,7 @@ impl HostingDomain {
             bail!(404, "Unknown participant endpoint.");
         }
         if (&*request.method, &*request.path) == TAKE_SEAT
-            && let Some(practice) = self.settings.practice
+            && let Some(practice) = &self.settings.practice
         {
             return self.take_seat(practice).await;
         }

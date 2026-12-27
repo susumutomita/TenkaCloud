@@ -17,11 +17,11 @@
 
 同じ PC だけで開催するときは、AWS の問題を内蔵の AWS Simulator で動かします。Simulator は実行ファイルに含まれているので、追加のダウンロードや起動は要りません。AWS には接続しません。
 
-使える問題は、Hello World、Lambda Settings Viewer（`lambda-settings-viewer`）、kintone の受付アプリ（`kintone-aruaru`）、Hello World Battle（`hello-world-battle`）の 4 つです。ほかの AWS の問題は表示しません。この 4 問に必要な範囲で、IAM ロール、STS、CloudFormation、SSM の Parameter Store と Run Command、Lambda の Python 関数、API Gateway の Web ページ、VPC 内の EC2 を備えています。
+Simulator には、IAM ロール、STS、CloudFormation、SSM の Parameter Store と Run Command、Lambda の Python 関数、API Gateway の Web ページ、VPC 内の EC2 があります。カタログの AWS の問題のうち、これだけで動くもの（たとえば Hello World）を使えます。使えない問題は、足りないものと一緒に、主催者画面の「Problems」に表示します。
 
 模擬アカウントとその秘密鍵は、データディレクトリの `simulator` に保存し、再起動後も使います。LAN・公開・プロキシー・VPN での開催には Simulator がありません。使わないときは `make local LOCAL_ARGS="--no-simulator"` で起動します。
 
-ホストは、4 問に必要な最小の権限を持つデプロイ用ロールを作り、自分の ExternalId だけを信頼させます。開催者の画面でアカウント `000000000000` とロール `TenkaCloud-SimulatorDeploy-Role` を登録し、検証してください。大会の作成から撤収までの操作は AWS と同じです。
+ホストは、これらの問題に必要な最小の権限を持つデプロイ用ロールを作り、自分の ExternalId だけを信頼させます。開催者の画面でアカウント `000000000000` とロール `TenkaCloud-SimulatorDeploy-Role` を登録し、検証してください。大会の作成から撤収までの操作は AWS と同じです。
 
 参加者が使えるものは、問題によって違います。
 

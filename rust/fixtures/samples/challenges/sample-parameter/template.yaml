@@ -1,0 +1,66 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: One parameter that holds the answer.
+Parameters:
+  NamePrefix:
+    Type: String
+    MinLength: 5
+    MaxLength: 80
+    AllowedPattern: "^tc-[a-z0-9]+(-[a-z0-9]+)+$"
+  TenkaCloudAccountId:
+    Type: String
+    AllowedPattern: "^[0-9]{12}$"
+  ExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+  FlagSeed:
+    Type: String
+    NoEcho: true
+    MinLength: 8
+    MaxLength: 64
+    AllowedPattern: "^[A-Za-z0-9]+$"
+Resources:
+  ParticipantViewerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Tags:
+        - { Key: "TenkaCloud:Purpose", Value: participant-viewer }
+        - { Key: "TenkaCloud:ProblemId", Value: sample-parameter }
+        - { Key: "TenkaCloud:JobId", Value: !Ref ExternalId }
+        - { Key: "TenkaCloud:OperatorAccount", Value: !Ref TenkaCloudAccountId }
+        - { Key: "TenkaCloud:StackId", Value: !Ref "AWS::StackId" }
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !Sub "arn:aws:iam::${TenkaCloudAccountId}:root" }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { "sts:ExternalId": !Ref ExternalId } }
+      MaxSessionDuration: 3600
+      ManagedPolicyArns: ["arn:aws:iam::aws:policy/SignInLocalDevelopmentAccess"]
+      Policies:
+        - PolicyName: Own
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [ssm:GetParameter, ssm:GetParameters, ssm:GetParametersByPath]
+                Resource: !Sub "arn:aws:ssm:*:*:parameter/${NamePrefix}/*"
+              - Effect: Allow
+                Action: ssm:DescribeParameters
+                Resource: "*"
+  Answer:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${NamePrefix}/hello"
+      Type: String
+      Value: !Sub "TC{${FlagSeed}}"
+Outputs:
+  ParameterName:
+    Value: !Ref Answer
+  ParameterValue:
+    Value: !GetAtt Answer.Value
+  ParameterConsoleUrl:
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/systems-manager/parameters/${NamePrefix}/hello/description?region=${AWS::Region}"
+  ParticipantViewerRoleArn:
+    Value: !GetAtt ParticipantViewerRole.Arn

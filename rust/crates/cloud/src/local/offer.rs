@@ -1,21 +1,20 @@
-//! Turns the reviewed problems of the selected catalogs into the definitions events pin.
+//! Turns the problems of the selected catalogs that need a cloud into the definitions events pin.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use tenkacloud_catalog::{
-    RuntimeTarget, Snapshot, problem_directories, public_catalog_entry, public_metadata,
-    read_metadata, runtime_targets, skill_catalog,
+    RuntimeTarget, Snapshot, plays_without_a_stack, plugin, problem_directories,
+    public_catalog_entry, public_metadata, read_metadata, runtime_targets, skill_catalog,
 };
 use tenkacloud_core::cloud::EndpointSlot;
 use tenkacloud_core::clouds::{AMAZON, Target};
-use tenkacloud_core::coordination::{is_reviewed_battle, shares_a_plugin};
 use tenkacloud_core::disruption_catalog::declared_disruptions;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
-use tenkacloud_core::js::{Num, insert_some, number};
+use tenkacloud_core::js::{Num, insert_some, sha256_hex};
 use tenkacloud_core::model::{
     Problem, Runtime, organizer_problem_content, project_problem_authors,
 };
@@ -24,9 +23,9 @@ use tenkacloud_core::presentation::{
 };
 use tenkacloud_core::scoring::{UPTIME_KINDS, UptimeScoring, uptime_definition};
 use tenkacloud_files::io_fault;
-use tenkacloud_yaml::section_keys;
+use tenkacloud_yaml::{document, section_keys};
 
-use crate::definition::{Features, REVIEWED, Reviewed};
+use crate::definition::{Features, StackDefinition};
 use crate::exercise::Flag;
 use crate::local::targets;
 
@@ -47,16 +46,10 @@ fn stakes(scoring: &Value, field: &str) -> Result<(Num, Num)> {
 
 fn add_flag_scoring(
     definition: &mut Map<String, Value>,
-    problem_id: &str,
     metadata: &Map<String, Value>,
 ) -> Result<()> {
     let scoring = metadata.get("scoring").unwrap_or(&Value::Null);
-    let (Some("flag"), Some(output)) = (
-        scoring.get("kind").and_then(Value::as_str),
-        scoring.get("flagOutputKey").and_then(Value::as_str),
-    ) else {
-        fail!("{problem_id}'s scoring contract changed; review cloud hosting support.")
-    };
+    let output = required(scoring.get("flagOutputKey"), "scoring.flagOutputKey")?;
     let (points, penalty) = stakes(scoring, "scoring")?;
     let translations = english(metadata).and_then(|english| english.get("hints"));
     let translations = hint_translations(translations);
@@ -112,8 +105,6 @@ fn add_multi_flag_scoring(definition: &mut Map<String, Value>, scoring: &Value) 
     let mut result = tenkacloud_core::object!({ "kind": "multi-flag", "flags": flags });
     insert_some(&mut result, "hintReveal", hint_reveal(scoring));
     definition.insert("scoring".into(), Value::Object(result));
-    // Wrong answers never take away what another problem earned.
-    definition.insert("scoreFloor".into(), 0.into());
     Ok(())
 }
 
@@ -135,78 +126,6 @@ fn endpoint_slot(value: &Value) -> Option<EndpointSlot> {
         label: string(value.get("label")),
         description: string(value.get("description")),
     })
-}
-
-fn flat_endpoint(value: &Value) -> Option<Map<String, Value>> {
-    let path = value.get("path")?.as_str()?;
-    let statuses: Vec<Value> = value
-        .get("expectStatus")?
-        .as_array()?
-        .iter()
-        .filter(|status| status.is_number())
-        .cloned()
-        .collect();
-    let slot = nonempty(value.get("slot"));
-    let output = nonempty(value.get("outputKey"));
-    if statuses.is_empty() || (slot.is_none() && output.is_none()) {
-        return None;
-    }
-    let mut result = Map::new();
-    insert_some(&mut result, "slot", slot);
-    insert_some(&mut result, "outputKey", output);
-    result.insert("path".into(), path.into());
-    result.insert("expectStatus".into(), Value::Array(statuses));
-    let points = value.get("pointsPerSuccess").and_then(Value::as_f64);
-    let points = points.filter(|points| *points > 0.0).map(number);
-    insert_some(&mut result, "pointsPerSuccess", points);
-    Some(result)
-}
-
-/// `hint-N` strings and `{ id, content, penalty }` objects; malformed entries are dropped.
-fn progressive_hints(value: Option<&Value>) -> Option<Value> {
-    let hints: Vec<Value> = value?
-        .as_array()?
-        .iter()
-        .enumerate()
-        .filter_map(|(index, hint)| {
-            if let Some(content) = hint.as_str() {
-                let id = format!("hint-{}", index + 1);
-                return Some(serde_json::json!({ "id": id, "content": content, "penalty": 0 }));
-            }
-            let id = nonempty(hint.get("id"))?;
-            let content = nonempty(hint.get("content"))?;
-            let penalty = hint.get("penalty").and_then(Value::as_f64);
-            let penalty = penalty.filter(|value| *value >= 0.0).unwrap_or(0.0).floor();
-            Some(serde_json::json!({ "id": id, "content": content, "penalty": number(penalty) }))
-        })
-        .collect();
-    (!hints.is_empty()).then_some(Value::Array(hints))
-}
-
-fn uptime_scoring(value: &Value) -> Option<Map<String, Value>> {
-    if value.get("kind").and_then(Value::as_str) != Some("uptime-flat") {
-        return None;
-    }
-    let endpoints: Vec<Value> = value
-        .get("endpoints")?
-        .as_array()?
-        .iter()
-        .filter_map(flat_endpoint)
-        .map(Value::Object)
-        .collect();
-    let points = value.get("pointsPerSuccess")?.as_f64()?;
-    if endpoints.is_empty() || points <= 0.0 {
-        return None;
-    }
-    let mut result = tenkacloud_core::object!({
-        "kind": "uptime-flat",
-        "endpoints": endpoints,
-        "pointsPerSuccess": number(points),
-    });
-    let penalty = value.get("failurePenalty").and_then(Value::as_f64);
-    insert_some(&mut result, "failurePenalty", penalty.map(number));
-    insert_some(&mut result, "hints", progressive_hints(value.get("hints")));
-    Some(result)
 }
 
 /// The rules of a Battle that scores whatever the teams register, as the scorer reads them.
@@ -242,70 +161,23 @@ fn add_battle_scoring(
     Ok(())
 }
 
-fn add_uptime_scoring(
-    definition: &mut Map<String, Value>,
-    problem_id: &str,
-    metadata: &Map<String, Value>,
-) -> Result<()> {
-    let scoring = metadata.get("scoring").and_then(uptime_scoring);
-    let declared = metadata.get("endpoints").and_then(Value::as_array);
-    let (Some(scoring), Some(declared)) = (scoring, declared) else {
-        fail!("{problem_id}'s uptime contract changed; review cloud hosting support.")
-    };
-    let slots: Option<Vec<EndpointSlot>> = declared.iter().map(endpoint_slot).collect();
-    let names = |names: Vec<Option<&str>>| names == [Some("frontend"), Some("api")];
-    let scored = scoring
-        .get("endpoints")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|endpoint| endpoint.get("slot").and_then(Value::as_str))
-        .collect();
-    let slots = slots.filter(|slots| {
-        names(slots.iter().map(|slot| Some(slot.slot.as_str())).collect()) && names(scored)
-    });
-    let Some(slots) = slots else {
-        fail!("{problem_id}'s required endpoint slots changed; review cloud hosting support.")
-    };
-    definition.insert("endpoints".into(), serde_json::to_value(slots)?);
-    definition.insert("scoring".into(), Value::Object(scoring));
-    definition.insert("hostHintOutputKey".into(), "Ec2HostHint".into());
-    Ok(())
-}
-
 /// How CloudFormation takes a template that is part of the request.
 const TEMPLATE_BYTES: usize = 51_200;
 
-/// The scoring that the reviews of the problems were about, or that of any problem of a catalog.
-fn add_scoring(
-    definition: &mut Map<String, Value>,
-    problem_id: &str,
-    metadata: &Map<String, Value>,
-) -> Result<()> {
-    if let Some(entry) = REVIEWED.iter().find(|entry| entry.problem_id == problem_id) {
-        return if entry.battle {
-            add_uptime_scoring(definition, problem_id, metadata)
-        } else {
-            add_flag_scoring(definition, problem_id, metadata)
-        };
-    }
+fn add_scoring(definition: &mut Map<String, Value>, metadata: &Map<String, Value>) -> Result<()> {
     let scoring = metadata.get("scoring").unwrap_or(&Value::Null);
     match scoring["kind"].as_str() {
-        Some("flag") => add_flag_scoring(definition, problem_id, metadata),
-        Some("multi-flag") => add_multi_flag_scoring(definition, scoring),
-        Some(kind) if UPTIME_KINDS.contains(&kind) => add_battle_scoring(definition, metadata),
+        Some("flag") => add_flag_scoring(definition, metadata)?,
+        Some("multi-flag") => add_multi_flag_scoring(definition, scoring)?,
+        Some(kind) if UPTIME_KINDS.contains(&kind) => {
+            return add_battle_scoring(definition, metadata);
+        }
         Some(kind) => fail!("its scoring ({kind}) is not supported"),
         None => fail!("it declares no scoring"),
     }
-}
-
-fn directory(entry: &Reviewed, source: &Snapshot) -> PathBuf {
-    let folder = if entry.battle {
-        "battles"
-    } else {
-        "challenges"
-    };
-    source.problem_root.join(folder).join(entry.problem_id)
+    // Wrong answers never take away what another problem earned.
+    definition.insert("scoreFloor".into(), 0.into());
+    Ok(())
 }
 
 pub(super) fn read(path: &Path) -> Result<String> {
@@ -331,10 +203,9 @@ pub(super) fn declared_parameters(template: &Path) -> Result<Vec<String>> {
 /// The part of a definition that says what CloudFormation gets.
 fn stack_body(
     problem_id: String,
-    template: &Path,
+    template: &str,
     metadata: &Map<String, Value>,
 ) -> Result<Map<String, Value>> {
-    let template = read(template)?;
     if template.len() > TEMPLATE_BYTES {
         fail!("its template is larger than {TEMPLATE_BYTES} bytes");
     }
@@ -349,6 +220,57 @@ fn stack_body(
     }))
 }
 
+/// The output with the address of the team's own machine.
+const HOST: &str = "Ec2HostHint";
+
+/// Whether the points of a Battle depend on two services on the machine of its stack, at the ports
+/// that `core/src/uptime.rs` looks at. Such a Battle also knows whose machine is whose.
+fn is_about_a_machine(metadata: &Map<String, Value>, outputs: &Map<String, Value>) -> bool {
+    let named = |value: Option<&Value>, name: &str| -> Vec<(String, String)> {
+        let entries = value.and_then(Value::as_array).into_iter().flatten();
+        let text = |entry: &Value, name: &str| entry[name].as_str().unwrap_or_default().to_owned();
+        entries
+            .map(|entry| (text(entry, "slot"), text(entry, name)))
+            .collect()
+    };
+    let scoring = metadata.get("scoring").unwrap_or(&Value::Null);
+    let both = |[frontend, api]: [&str; 2]| {
+        [("frontend", frontend), ("api", api)].map(|(slot, text)| (slot.into(), text.into()))
+    };
+    let slots: Vec<String> = named(metadata.get("endpoints"), "slot")
+        .into_iter()
+        .map(|(slot, _)| slot)
+        .collect();
+    outputs.contains_key(HOST)
+        && outputs.contains_key("InstanceId")
+        && scoring["kind"] == "uptime-flat"
+        && slots == ["frontend", "api"]
+        && named(scoring.get("endpoints"), "path") == both(["/", "/healthz"])
+}
+
+/// The output with the address of a page that the stack serves through API Gateway.
+fn page(outputs: &Map<String, Value>) -> Option<&str> {
+    let served = |output: &Value| output["Value"].to_string().contains(".execute-api.");
+    let found = outputs.iter().find(|(_, output)| served(output));
+    found.map(|(name, _)| name.as_str())
+}
+
+/// The rules that teams share beside their stacks, with the problem itself.
+fn add_plugin(
+    definition: &mut Map<String, Value>,
+    metadata: &Map<String, Value>,
+    directory: &Path,
+    source: &Snapshot,
+) -> Result<()> {
+    if plugin(metadata).is_none() {
+        return Ok(());
+    }
+    let script = read(&source.rules(directory)?)?;
+    definition.insert("digest".into(), sha256_hex(&script).into());
+    definition.insert("bundle".into(), script.into());
+    Ok(())
+}
+
 fn stack_problem(
     problem_id: &str,
     directory: &Path,
@@ -356,25 +278,35 @@ fn stack_problem(
     features: &Features,
 ) -> Result<Problem> {
     let metadata = read_metadata(directory)?;
-    let template = directory.join(field(&metadata, "cfnTemplate")?);
+    let template = read(&directory.join(field(&metadata, "cfnTemplate")?))?;
     let mut definition = stack_body(problem_id.to_owned(), &template, &metadata)?;
+    let stack = document(&template)?;
+    let nothing = Map::new();
+    let section = |name: &str| stack[name].as_object().unwrap_or(&nothing);
+    let mut kinds: Vec<&str> = section("Resources")
+        .values()
+        .filter_map(|resource| resource["Type"].as_str())
+        .collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    definition.insert("resourceTypes".into(), kinds.into());
+    let outputs = section("Outputs");
     // On AWS itself participants open the page at its own address.
-    let reviewed = REVIEWED.iter().filter(|_| !features.amazon);
-    let page = reviewed
-        .filter(|entry| entry.problem_id == problem_id)
-        .find_map(|entry| entry.page);
+    let page = page(outputs).filter(|_| !features.amazon);
     insert_some(&mut definition, "webOutputKey", page);
-    if problem_id == "hello-world" {
-        definition.insert("scoreFloor".into(), 0.into());
-    }
     describe(&mut definition, &metadata, source)?;
-    add_scoring(&mut definition, problem_id, &metadata)?;
+    add_scoring(&mut definition, &metadata)?;
+    if is_about_a_machine(&metadata, outputs) {
+        definition.insert("hostHintOutputKey".into(), HOST.into());
+    }
+    add_plugin(&mut definition, &metadata, directory, source)?;
+    let stack = StackDefinition::parse(&Value::Object(definition.clone()).to_string())?;
+    if let Some(reason) = stack.lacks(features) {
+        fail!("{reason}");
+    }
+    let runtime = Runtime::Cloudformation;
     problem(
-        problem_id,
-        directory,
-        &metadata,
-        Runtime::Cloudformation,
-        definition,
+        problem_id, directory, source, &metadata, runtime, definition,
     )
 }
 
@@ -392,7 +324,7 @@ fn clouds_problem(
         "name": field(&metadata, "name")?,
     });
     describe(&mut definition, &metadata, source)?;
-    add_scoring(&mut definition, problem_id, &metadata)?;
+    add_scoring(&mut definition, &metadata)?;
     let scoring = definition.get("scoring").cloned().unwrap_or_default();
     let composite = places.len() > 1;
     match scoring["kind"].as_str() {
@@ -425,7 +357,7 @@ fn clouds_problem(
         let body = if place.provider == AMAZON {
             let template = directory.join(&place.entry);
             let own = format!("{problem_id}-{id}");
-            let mut stack = stack_body(own, &template, &metadata)?;
+            let mut stack = stack_body(own, &read(&template)?, &metadata)?;
             if place.entry != USUAL_TEMPLATE {
                 let declared = declared_parameters(&template)?;
                 stack.insert("declaredParameters".into(), declared.into());
@@ -453,7 +385,10 @@ fn clouds_problem(
     });
     let targets = targets.collect::<Result<Vec<Target>>>()?;
     definition.insert("targets".into(), serde_json::to_value(targets)?);
-    problem(problem_id, directory, &metadata, Runtime::Cloud, definition)
+    let runtime = Runtime::Cloud;
+    problem(
+        problem_id, directory, source, &metadata, runtime, definition,
+    )
 }
 
 /// What participants and organizers read of a problem, wherever it runs.
@@ -493,18 +428,20 @@ fn describe(
 fn problem(
     problem_id: &str,
     directory: &Path,
+    source: &Snapshot,
     metadata: &Map<String, Value>,
     runtime: Runtime,
     definition: Map<String, Value>,
 ) -> Result<Problem> {
     let definition = Value::Object(definition).to_string();
+    let shown = source.shown(directory);
     let problem = Problem {
         problem_id: problem_id.to_owned(),
         name: field(metadata, "name")?.to_owned(),
-        public_catalog: Some(public_catalog_entry(metadata, directory)?),
+        public_catalog: Some(public_catalog_entry(metadata, &shown)),
         skill_catalog: skill_catalog(metadata, &definition)?,
         organizer_content: organizer_problem_content(metadata),
-        organizer_metadata: Some(public_metadata(metadata, directory)?.into()),
+        organizer_metadata: Some(public_metadata(metadata, &shown).into()),
         runtime: Some(runtime),
         definition: definition.into(),
         extra: Map::new(),
@@ -541,8 +478,7 @@ fn place(
     let stack = metadata.get("cfnTemplate").is_some_and(Value::is_string);
     let amazon = !composite && matches!(provider, None | Some(AMAZON));
     let other = composite || matches!(provider, Some("gcp" | "azure" | "sakura"));
-    // A coordination Battle keeps no stack of its own.
-    if !(other || (amazon && stack && features.amazon)) || is_reviewed_battle(problem_id) {
+    if !(other || (amazon && stack)) || plays_without_a_stack(metadata) {
         return None;
     }
     let checked = || {
@@ -550,9 +486,6 @@ fn place(
             fail!("its id is not the name of its directory");
         }
         if amazon {
-            if metadata.contains_key("interTeamCoordination") && !shares_a_plugin(problem_id) {
-                fail!("the part that its teams share runs code of its own, which nobody reviewed");
-            }
             return Ok(Place::Stack);
         }
         let targets = runtime_targets(metadata).map_err(Fault::internal)?;
@@ -583,27 +516,7 @@ fn place(
     Some(checked())
 }
 
-/// Why a host with nothing but a Simulator does not have a problem.
-fn needs(place: &str) -> String {
-    format!("it needs {place}, which a shared service can use (tenkacloud cloud)")
-}
-
 impl StackOffer {
-    /// What a host without a Simulator has: nothing, but its organizers read why.
-    pub fn without_simulator(snapshots: &[Snapshot]) -> Result<Self> {
-        const REASON: &str = "it needs the Simulator, which this host runs without";
-        let mut offer = stack_offer(snapshots, &Features::default())?;
-        let ready = std::mem::take(&mut offer.problems).into_iter();
-        offer
-            .left_out
-            .extend(ready.map(|problem| (problem.problem_id, String::new())));
-        for (problem_id, reason) in &mut offer.left_out {
-            if REVIEWED.iter().any(|entry| entry.problem_id == problem_id) {
-                *reason = REASON.into();
-            }
-        }
-        Ok(offer)
-    }
     /// What organizers read about the problems they do not find.
     pub fn notices(&self) -> impl Iterator<Item = String> {
         let left_out = self.left_out.iter();
@@ -612,9 +525,10 @@ impl StackOffer {
 }
 
 /// The problems of the selected catalogs that need a cloud: on AWS all of them, on a Simulator
-/// those that were rehearsed on it, and in other clouds those of a host that operates them.
+/// those whose stack it can create, and in other clouds those of a host that operates them.
 pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackOffer> {
     let mut offer = StackOffer::default();
+    // What is wrong with a problem is said before what this host lacks for it.
     let simulated = !features.amazon && !features.other_clouds;
     let everything = Features {
         amazon: true,
@@ -623,39 +537,24 @@ pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackO
     };
     let asked = if simulated { &everything } else { features };
     for source in snapshots {
-        let mut reviewed = HashSet::new();
-        for entry in REVIEWED.iter().filter(|entry| entry.supported(features)) {
-            let directory = directory(entry, source);
-            if directory.join("metadata.json").exists() {
-                let problem = stack_problem(entry.problem_id, &directory, source, features)?;
-                offer.problems.push(problem);
-                reviewed.insert(entry.problem_id);
-            }
-        }
         for directory in problem_directories(&source.problem_root)? {
-            let name = directory.file_name().and_then(|name| name.to_str());
-            let Some(problem_id) = name.filter(|name| !reviewed.contains(name)) else {
-                continue;
-            };
             if !directory.join("metadata.json").exists() {
                 continue;
             }
+            let name = directory.file_name().and_then(|name| name.to_str());
+            let problem_id = name.unwrap_or_default();
             let Some(place) = place(problem_id, &read_metadata(&directory)?, asked) else {
                 continue;
             };
             let problem = place.and_then(|place| match place {
-                Place::Stack => stack_problem(problem_id, &directory, source, asked),
+                Place::Stack => stack_problem(problem_id, &directory, source, features),
                 // The tools that check their files are only needed where they are deployed.
-                Place::Clouds(_) if simulated => Err(Fault::internal(needs("other clouds"))),
+                Place::Clouds(_) if simulated => fail!(
+                    "it needs other clouds, which a shared service can use (tenkacloud cloud)"
+                ),
                 Place::Clouds(targets) => clouds_problem(problem_id, &directory, source, &targets),
             });
             match problem {
-                Ok(_) if simulated => {
-                    let reviewed = REVIEWED.iter().find(|entry| entry.problem_id == problem_id);
-                    let reason = reviewed.and_then(|entry| entry.lacks(features));
-                    let reason = reason.unwrap_or_else(|| needs("AWS"));
-                    offer.left_out.push((problem_id.into(), reason));
-                }
                 Ok(problem) => offer.problems.push(problem),
                 Err(reason) => offer.left_out.push((problem_id.into(), reason.to_string())),
             }

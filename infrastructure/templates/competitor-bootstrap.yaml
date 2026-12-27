@@ -46,9 +46,8 @@ Resources:
   # AssumeRole target with AdministratorAccess in the competitor account.
   #
   # Issue #721 / #(scheduler gap): granular least-privilege policies kept missing
-  # services as new problem templates were added (ssm:PutParameter for
-  # hello-world Challenge, scheduler:* for microservice-migration-battle, etc.),
-  # causing CREATE_FAILED + ROLLBACK_COMPLETE on every new problem. The competitor
+  # services as new problem templates were added (ssm:PutParameter, scheduler:*,
+  # etc.), causing CREATE_FAILED + ROLLBACK_COMPLETE on every new problem. The competitor
   # consents to TenkaCloud operating in their account when they deploy this
   # bootstrap, and trust is already gated by the 2-factor (account + ExternalId)
   # AssumeRole condition. AdministratorAccess removes the IAM whack-a-mole and
@@ -65,7 +64,7 @@ Resources:
       RoleName: !Ref RoleName
       Description: >-
         AssumeRole target used by TenkaCloud to deploy problem CFn stacks
-        (security-battle-royale, etc.) into this account. Trust = TenkaCloud
+        into this account. Trust = TenkaCloud
         account + ExternalId.
       AssumeRolePolicyDocument:
         Version: "2012-10-17"

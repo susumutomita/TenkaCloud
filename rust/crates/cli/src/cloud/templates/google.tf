@@ -74,8 +74,14 @@ variable "require_identity" {
   default     = false
 }
 
+variable "practice_battle" {
+  description = "The problem ID of the Battle that people can play alone without an invitation."
+  type        = string
+  default     = ""
+}
+
 variable "practice_seats" {
-  description = "How many people can play alone at a time without an invitation."
+  description = "How many of them can play at a time."
   type        = number
   default     = 0
 }
@@ -110,6 +116,7 @@ locals {
     TENKACLOUD_PARTICIPANT_ORIGIN = local.origins.participant
     TENKACLOUD_OTHER_CLOUDS       = tostring(var.other_clouds)
     TENKACLOUD_REQUIRE_IDENTITY   = tostring(var.require_identity)
+    TENKACLOUD_PRACTICE_BATTLE    = var.practice_seats == 0 ? "" : var.practice_battle
     TENKACLOUD_PRACTICE_SEATS     = var.practice_seats == 0 ? "" : tostring(var.practice_seats)
     TENKACLOUD_PRACTICE_MINUTES   = var.practice_seats == 0 ? "" : tostring(var.practice_minutes)
     TURSO_DATABASE_URL            = var.database_url

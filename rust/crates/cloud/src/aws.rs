@@ -565,9 +565,12 @@ pub struct Stack {
 
 impl Stack {
     pub fn tagged(&self, key: &str, value: &str) -> bool {
-        self.tags
-            .iter()
-            .any(|(name, tag)| name == key && tag == value)
+        self.tag(key) == Some(value)
+    }
+    pub fn tag(&self, key: &str) -> Option<&str> {
+        let mut tags = self.tags.iter();
+        let found = tags.find(|(name, _)| name == key);
+        found.map(|(_, value)| value.as_str())
     }
 }
 

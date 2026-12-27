@@ -1,0 +1,92 @@
+{
+  "$schema": "../../SCHEMA.json",
+  "id": "sample-clouds",
+  "name": "見本のマルチクラウド",
+  "category": "Challenge",
+  "status": "ready",
+  "visibility": "public",
+  "difficulty": 1,
+  "estimatedDuration": "10 分",
+  "shortDescription": "本体のテストが使う見本の問題です。",
+  "instructions": "本体のテストが使う見本の手順です。",
+  "description": "本体のテストが使う見本の説明です。",
+  "tags": ["sample"],
+  "exposedPorts": [
+    {
+      "port": 1,
+      "name": "unused"
+    }
+  ],
+  "learningGoals": ["見本の問題が端から端まで動く"],
+  "i18n": {
+    "en": {
+      "name": "Sample clouds",
+      "shortDescription": "A sample problem for the platform's own tests.",
+      "instructions": "Sample instructions for the platform's own tests.",
+      "description": "A sample description for the platform's own tests.",
+      "learningGoals": ["The sample problem works from end to end"]
+    }
+  },
+  "runtime": {
+    "kind": "composite",
+    "targets": [
+      {
+        "id": "aws-hello",
+        "provider": "aws",
+        "engine": "cloudformation",
+        "entry": "template.yaml"
+      },
+      {
+        "id": "gcp-hello",
+        "provider": "gcp",
+        "engine": "infra-manager",
+        "entry": "gcp/terraform"
+      },
+      {
+        "id": "azure-hello",
+        "provider": "azure",
+        "engine": "bicep",
+        "entry": "azure/main.json"
+      },
+      {
+        "id": "sakura-hello",
+        "provider": "sakura",
+        "engine": "apprun",
+        "entry": "sakura/application.json"
+      }
+    ]
+  },
+  "scoring": {
+    "kind": "composite-probe",
+    "success": "all",
+    "pointsAllOk": 100,
+    "targets": [
+      {
+        "targetId": "aws-hello",
+        "probe": "https",
+        "outputKey": "AwsHelloUrl",
+        "expectStatus": [200]
+      },
+      {
+        "targetId": "gcp-hello",
+        "probe": "https",
+        "outputKey": "GcpHelloUrl",
+        "expectStatus": [200]
+      },
+      {
+        "targetId": "azure-hello",
+        "probe": "https",
+        "outputKey": "AzureHelloUrl",
+        "path": "/healthz",
+        "expectStatus": [200]
+      },
+      {
+        "targetId": "sakura-hello",
+        "probe": "https",
+        "outputKey": "BaseUrl",
+        "path": "/healthz",
+        "expectStatus": [200]
+      }
+    ]
+  }
+}

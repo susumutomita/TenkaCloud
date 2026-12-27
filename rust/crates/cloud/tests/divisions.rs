@@ -13,7 +13,7 @@ use tenkacloud_core::error::Result;
 use tenkacloud_core::js::iso;
 use tenkacloud_core::model::Job;
 
-const ID: &str = "hello-world-battle";
+const ID: &str = "sample-server";
 const INSTRUCTION: &str = "/portal/me/division/instruction";
 const MINUTE: i64 = 60_000;
 
@@ -157,7 +157,7 @@ fn an_event_fixes_its_divisions_and_refuses_what_it_cannot_compare() {
         };
         let mut without = event(&json!([team("one", "ai")]));
         without.as_object_mut().unwrap().remove("divisions");
-        let both = json!([{ "problemId": ID }, { "problemId": "hello-world" }]);
+        let both = json!([{ "problemId": ID }, { "problemId": "sample-parameter" }]);
         for (body, status, kind) in [
             (event(&json!([team("one", "robot")])), 400, "request_failed"),
             (without, 400, "request_failed"),

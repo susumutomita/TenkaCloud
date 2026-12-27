@@ -105,7 +105,7 @@ pub(crate) struct Resource {
     pub retained: bool,
 }
 
-pub(crate) trait Kind {
+pub(crate) trait Kind: Sync {
     /// Checks the properties and names the resource, without creating anything.
     fn plan(&self, declared: &Declared<'_>) -> Answer<Planned>;
     /// The permissions that creating or deleting it takes: an action and what it is done to.
@@ -127,23 +127,37 @@ pub(crate) trait Kind {
     ) -> Answer<()>;
 }
 
+static KINDS: [(&str, &dyn Kind); 10] = [
+    (ec2::INSTANCE, &ec2::Instances),
+    ("AWS::ApiGateway::Deployment", &gateway::Deployments),
+    ("AWS::ApiGateway::Method", &gateway::ApiMethods),
+    ("AWS::ApiGateway::RestApi", &gateway::Apis),
+    ("AWS::ApiGateway::Stage", &gateway::Stages),
+    ("AWS::IAM::InstanceProfile", &iam::Profiles),
+    ("AWS::IAM::Role", &iam::Roles),
+    ("AWS::Lambda::Function", &lambda::Functions),
+    ("AWS::Lambda::Permission", &lambda::Permissions),
+    ("AWS::SSM::Parameter", &ssm::Parameters),
+];
+
+/// Everything that a stack can contain here.
+pub(crate) fn types() -> Vec<&'static str> {
+    let parts = ec2::PARTS.iter().map(|part| part.kind);
+    let mut types: Vec<_> = KINDS.iter().map(|(name, _)| *name).chain(parts).collect();
+    types.sort_unstable();
+    types
+}
+
 pub(crate) fn kind(name: &str) -> Answer<&'static dyn Kind> {
-    Ok(match name {
-        ec2::INSTANCE => &ec2::Instances,
-        name if let Some(part) = ec2::part(name) => part,
-        "AWS::ApiGateway::Deployment" => &gateway::Deployments,
-        "AWS::ApiGateway::Method" => &gateway::ApiMethods,
-        "AWS::ApiGateway::RestApi" => &gateway::Apis,
-        "AWS::ApiGateway::Stage" => &gateway::Stages,
-        "AWS::IAM::InstanceProfile" => &iam::Profiles,
-        "AWS::IAM::Role" => &iam::Roles,
-        "AWS::Lambda::Function" => &lambda::Functions,
-        "AWS::Lambda::Permission" => &lambda::Permissions,
-        "AWS::SSM::Parameter" => &ssm::Parameters,
-        _ => refuse!(
+    if let Some(part) = ec2::PARTS.iter().find(|part| part.kind == name) {
+        return Ok(part);
+    }
+    let Some((_, kind)) = KINDS.iter().find(|(known, _)| *known == name) else {
+        refuse!(
             400,
             "ValidationError",
             "This Simulator does not support {name}."
-        ),
-    })
+        )
+    };
+    Ok(*kind)
 }

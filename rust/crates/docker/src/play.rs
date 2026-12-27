@@ -9,7 +9,6 @@ use tenkacloud_core::model::{Context, EngineResult, ScoreEvent, Verdict as Outco
 use tenkacloud_core::presentation::Hint;
 use tenkacloud_core::{fail, object};
 
-use crate::definition::INTRO_DRILL;
 use crate::problem::{Check, ContainerProblem, Scoring};
 use crate::verify::{Submission, Verdict, verify};
 
@@ -230,9 +229,6 @@ impl Exercise {
         insert_some(&mut view, "authors", problem.authors.clone());
         view.insert("name".into(), problem.name.clone().into());
         view.insert("instructions".into(), problem.instructions.clone().into());
-        if problem.problem_id == INTRO_DRILL {
-            view.insert("recommended".into(), true.into());
-        }
         insert_some(&mut view, "writeup", writeup(&problem.writeup));
         // The description may describe the whole solution, in any language.
         let mut english = match problem.i18n.as_ref().and_then(|i18n| i18n.get("en")) {
@@ -592,7 +588,7 @@ mod tests {
         let scoring = json!({
             "kind": "verify", "points": 100, "wrongAnswerPenalty": 10, "hints": [hint],
         });
-        problem("sqli-demo", scoring)
+        problem("sample-container", scoring)
     }
     fn multi() -> ContainerProblem {
         let check = |id: &str| {
@@ -666,7 +662,7 @@ mod tests {
         let mut own = play(vec![(single(), true)]);
         let shown = Value::Object(own.view(NOW)).to_string();
         assert!(SECRETS.iter().all(|secret| !shown.contains(secret)));
-        let answer = |flag: &str| json!({ "problemId": "sqli-demo", "flag": flag });
+        let answer = |flag: &str| json!({ "problemId": "sample-container", "flag": flag });
         assert_eq!(
             submit(&mut own, answer("close")).1,
             json!({
@@ -680,13 +676,13 @@ mod tests {
             (unjudged.0, &unjudged.1["error"]),
             (502, &json!("verify_unavailable"))
         );
-        let revealed = hint(&mut own, "sqli-demo", "paid").1;
+        let revealed = hint(&mut own, "sample-container", "paid").1;
         assert_eq!(revealed["content"], "private hint");
         assert_eq!(
             (&revealed["penaltyApplied"], &revealed["totalScore"]),
             (&json!(5), &json!(-15))
         );
-        let again = hint(&mut own, "sqli-demo", "paid").1;
+        let again = hint(&mut own, "sample-container", "paid").1;
         assert_eq!(
             (&again["kind"], &again["totalScore"]),
             (&json!("already_revealed"), &json!(-15))
@@ -704,14 +700,14 @@ mod tests {
 
         // Byte for byte what the earlier host wrote.
         let expected = concat!(
-            r#"{"version":1,"teamName":"Team","runtimes":{"sqli-demo":{"solved":["sqli-demo"],"#,
+            r#"{"version":1,"teamName":"Team","runtimes":{"sample-container":{"solved":["sample-container"],"#,
             r#""revealedHints":[["paid","2026-09-30T00:00:00.000Z"]],"#,
-            r#""wrongCounts":[["sqli-demo",1]],"score":85}},"simulatedRuntimes":{},"#,
-            r#""scoreEvents":[{"jobId":"local-sqli-demo","problemId":"sqli-demo","source":"flag","#,
+            r#""wrongCounts":[["sample-container",1]],"score":85}},"simulatedRuntimes":{},"#,
+            r#""scoreEvents":[{"jobId":"local-sample-container","problemId":"sample-container","source":"flag","#,
             r#""points":100,"result":"ok","occurredAt":"2026-09-30T00:00:00.000Z"},"#,
-            r#"{"jobId":"local-sqli-demo","problemId":"sqli-demo","source":"hint","points":-5,"#,
+            r#"{"jobId":"local-sample-container","problemId":"sample-container","source":"hint","points":-5,"#,
             r#""result":"ok","occurredAt":"2026-09-30T00:00:00.000Z"},"#,
-            r#"{"jobId":"local-sqli-demo","problemId":"sqli-demo","source":"flag-wrong","#,
+            r#"{"jobId":"local-sample-container","problemId":"sample-container","source":"flag-wrong","#,
             r#""points":-10,"result":"wrong","occurredAt":"2026-09-30T00:00:00.000Z"}]}"#,
         );
         let saved = snapshot(own);
@@ -754,14 +750,14 @@ mod tests {
         let mut own = play(vec![(single(), false)]);
         let stopped = submit(
             &mut own,
-            json!({ "problemId": "sqli-demo", "flag": "correct" }),
+            json!({ "problemId": "sample-container", "flag": "correct" }),
         );
         assert_eq!(stopped, (409, json!({ "error": "not_running" })));
-        assert_eq!(hint(&mut own, "sqli-demo", "paid").0, 409);
+        assert_eq!(hint(&mut own, "sample-container", "paid").0, 409);
         assert_eq!(own.view(NOW)["problems"][0]["stackOutputs"], json!({}));
         for body in [
             json!({ "problemId": "other", "flag": "correct" }),
-            json!({ "problemId": "sqli-demo" }),
+            json!({ "problemId": "sample-container" }),
             json!({ "flag": "correct" }),
         ] {
             assert_eq!(submit(&mut own, body).0, 400);

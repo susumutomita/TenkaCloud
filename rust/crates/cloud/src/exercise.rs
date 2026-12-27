@@ -46,6 +46,20 @@ pub enum Scoring {
     CompositeProbe(CompositeScoring),
 }
 
+impl Scoring {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Flag { .. } => "flag",
+            Self::MultiFlag { .. } => "multi-flag",
+            Self::UptimeFlat(_) => "uptime-flat",
+            Self::UptimeMulti(_) => "uptime-multi",
+            Self::PhasedPolling(_) => "phased-polling",
+            Self::AttackDetection(_) => "attack-detection",
+            Self::CompositeProbe(_) => "composite-probe",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Flag {
@@ -95,6 +109,10 @@ impl Exercise {
             );
         }
         Ok(())
+    }
+    /// How it is scored, as its author calls it.
+    pub fn kind(&self) -> &str {
+        self.scoring.kind()
     }
     /// The outputs which hold answers. A Battle has none.
     pub fn answer_keys(&self) -> Vec<&str> {

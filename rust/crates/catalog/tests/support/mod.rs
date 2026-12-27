@@ -51,33 +51,6 @@ pub fn problem(root: &Path, id: &str) -> PathBuf {
     problem_in(root, "challenges", id)
 }
 
-/// The catalog `tenkacloud-build catalog fixtures` selects from the committed fixtures.
-pub fn ci_catalog(destination: &Path) {
-    unpack(&fixtures().join("ci-catalog/current"), destination);
-    for category in ["challenges", "battles"] {
-        for entry in fs::read_dir(destination.join(category)).unwrap() {
-            let entry = entry.unwrap();
-            let id = entry.file_name().into_string().unwrap();
-            for name in ["README.md", "README.ja.md"] {
-                let text = format!("# {id}\n\nPlatform test fixture.\n");
-                write(entry.path().join(name), text);
-            }
-        }
-    }
-}
-
-fn unpack(source: &Path, destination: &Path) {
-    for entry in fs::read_dir(source).unwrap() {
-        let entry = entry.unwrap();
-        let name = entry.file_name().into_string().unwrap();
-        if entry.file_type().unwrap().is_dir() {
-            unpack(&entry.path(), &destination.join(name));
-        } else if let Some(name) = name.strip_suffix(".fixture") {
-            write(destination.join(name), fs::read(entry.path()).unwrap());
-        }
-    }
-}
-
 pub fn copy(source: &Path, destination: &Path) {
     for entry in fs::read_dir(source).unwrap() {
         let entry = entry.unwrap();

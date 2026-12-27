@@ -1,0 +1,97 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: A function that reads the parameter which its caller may not read.
+Parameters:
+  NamePrefix:
+    Type: String
+    MinLength: 5
+    MaxLength: 80
+    AllowedPattern: "^tc-[a-z0-9]+(-[a-z0-9]+)+$"
+  TenkaCloudAccountId:
+    Type: String
+    AllowedPattern: "^[0-9]{12}$"
+  ExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+  FlagSeed:
+    Type: String
+    NoEcho: true
+    MinLength: 8
+    MaxLength: 64
+    AllowedPattern: "^[A-Za-z0-9]+$"
+Resources:
+  ParticipantViewerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Tags:
+        - { Key: "TenkaCloud:Purpose", Value: participant-viewer }
+        - { Key: "TenkaCloud:ProblemId", Value: sample-function }
+        - { Key: "TenkaCloud:JobId", Value: !Ref ExternalId }
+        - { Key: "TenkaCloud:OperatorAccount", Value: !Ref TenkaCloudAccountId }
+        - { Key: "TenkaCloud:StackId", Value: !Ref "AWS::StackId" }
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !Sub "arn:aws:iam::${TenkaCloudAccountId}:root" }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { "sts:ExternalId": !Ref ExternalId } }
+      MaxSessionDuration: 3600
+      ManagedPolicyArns: ["arn:aws:iam::aws:policy/SignInLocalDevelopmentAccess"]
+      Policies:
+        - PolicyName: Own
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [lambda:InvokeFunction, lambda:GetFunction]
+                Resource: !GetAtt Reader.Arn
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: Read
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${NamePrefix}/*"
+  Hidden:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${NamePrefix}/hidden"
+      Type: String
+      Value: !Sub "TC{${FlagSeed}}"
+  Reader:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt FunctionRole.Arn
+      Code:
+        ZipFile: |
+          import boto3
+
+          ssm = boto3.client("ssm")
+
+
+          def handler(event, context):
+              return {"value": ssm.get_parameter(Name=event["name"])["Parameter"]["Value"]}
+Outputs:
+  FunctionName:
+    Value: !Ref Reader
+  NamePrefix:
+    Value: !Ref NamePrefix
+  HiddenValue:
+    Value: !GetAtt Hidden.Value
+  FunctionConsoleUrl:
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/lambda/home?region=${AWS::Region}#/functions/${Reader}"
+  ParticipantViewerRoleArn:
+    Value: !GetAtt ParticipantViewerRole.Arn

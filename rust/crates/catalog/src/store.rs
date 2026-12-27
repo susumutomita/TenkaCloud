@@ -13,6 +13,12 @@ use crate::io_fault;
 use crate::permissions::restore_source_permissions;
 use crate::source::{CatalogLock, Revision};
 
+/// The script with everything that a problem shows participants beside the pages of the platform.
+/// It exports one function for each slot of its dashboard.
+const PANELS: &str = "portal/panels.js";
+/// The script with the rules that the teams of a problem play together by.
+const PLUGIN: &str = "coordination/plugin.js";
+
 /// A verified edition. Paths are absolute because event definitions keep them.
 #[derive(Debug, Clone)]
 pub struct Snapshot {
@@ -20,6 +26,62 @@ pub struct Snapshot {
     pub directory: PathBuf,
     /// Where `challenges/` and `battles/` are.
     pub problem_root: PathBuf,
+}
+
+impl Snapshot {
+    /// The rules that the teams of a problem play together by, or why they cannot be used.
+    pub fn rules(&self, problem: &Path) -> Result<PathBuf> {
+        if !self.revision.code() {
+            fail!(
+                "its catalog may not run code here: whoever trusts it adds \"code\": true to its entry in catalog-sources.json"
+            );
+        }
+        let script = problem.join(PLUGIN);
+        if !script.is_file() {
+            fail!("it has no finished {PLUGIN}; the tools of its catalog write that file");
+        }
+        Ok(script)
+    }
+
+    /// What a problem shows participants beside its texts.
+    pub fn shown(&self, problem: &Path) -> Shown {
+        let id = problem.file_name().unwrap_or_default().to_string_lossy();
+        let edition = self.revision.digest();
+        let shown = |name: &str, ending: &str| {
+            let file = problem.join(name);
+            let address = format!("/assets/problems/{edition}/{id}{ending}");
+            file.is_file().then_some(Asset { address, file })
+        };
+        Shown {
+            panels: shown(PANELS, ".js").filter(|_| self.revision.code()),
+            diagram: shown("diagram.svg", ".svg"),
+            english_diagram: shown("diagram.en.svg", ".en.svg"),
+        }
+    }
+}
+
+/// A file of a problem that browsers get as it is. The address names the edition, so a pinned
+/// event keeps its own version.
+#[derive(Debug, Clone)]
+pub struct Asset {
+    pub address: String,
+    pub file: PathBuf,
+}
+
+/// The files of one problem that browsers get.
+#[derive(Debug, Clone, Default)]
+pub struct Shown {
+    /// Only of catalogs that may run code.
+    pub panels: Option<Asset>,
+    pub diagram: Option<Asset>,
+    pub english_diagram: Option<Asset>,
+}
+
+impl Shown {
+    pub fn assets(self) -> impl Iterator<Item = Asset> {
+        let all = [self.panels, self.diagram, self.english_diagram];
+        all.into_iter().flatten()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -76,13 +138,15 @@ impl CatalogStore {
         CatalogLock::parse(&self.selection_text()?)
     }
 
-    /// Whether exactly the editions of `selection` are selected, in the same order.
+    /// Whether exactly the editions of `selection` are selected, in the same order and with the
+    /// same permission to run code.
     pub fn selects(&self, selection: &str) -> Result<bool> {
-        let digests = |lock: CatalogLock| -> Vec<String> {
+        let editions = |lock: CatalogLock| -> Vec<(String, bool)> {
             let sources = lock.sources.iter();
-            sources.map(|item| item.digest().to_owned()).collect()
+            let edition = |item: &Revision| (item.digest().to_owned(), item.code());
+            sources.map(edition).collect()
         };
-        Ok(digests(self.selection()?) == digests(CatalogLock::parse(selection)?))
+        Ok(editions(self.selection()?) == editions(CatalogLock::parse(selection)?))
     }
 
     /// Verifies every selected edition against its digest and restores its file modes.
@@ -90,7 +154,8 @@ impl CatalogStore {
         let sources = self.selection()?.sources;
         sources.into_iter().map(|item| self.verify(item)).collect()
     }
-    /// Selected editions, then the ones kept for events created from earlier selections.
+    /// Selected editions, then the ones kept for events created from earlier selections. Each may
+    /// run what it could run in any of them, so new events need [`CatalogLock::sources`].
     pub fn retained(&self) -> Result<Vec<Snapshot>> {
         let all = self.selection()?.all();
         all.into_iter().map(|item| self.verify(item)).collect()

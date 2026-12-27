@@ -14,11 +14,10 @@ use tempfile::TempDir;
 use tenkacloud_catalog::{CatalogStore, Selection, problem_directories};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
-use tenkacloud_core::model::Problem;
 use tenkacloud_host::application::{Installation, start};
 use tenkacloud_host::assets::{Assets, Catalog};
 use tenkacloud_host::catalogs::Catalogs;
-use tenkacloud_host::http::web::WebDirectory;
+use tenkacloud_host::http::web::{WebDirectory, WebFiles};
 use tenkacloud_host::local::stop;
 use tenkacloud_host::options::Options;
 
@@ -188,11 +187,6 @@ fn an_executable_brings_its_own_interfaces_and_catalog() {
     });
 }
 
-fn problem(id: &str) -> Problem {
-    let problem = json!({ "problemId": id, "name": id, "definition": "{}" });
-    serde_json::from_value(problem).expect("problem")
-}
-
 fn private() -> Result<TempDir> {
     let mut directory = tempfile::Builder::new();
     let directory = directory.permissions(fs::Permissions::from_mode(0o700));
@@ -219,32 +213,57 @@ fn another_catalog_is_named_in_three_ways() -> Result<()> {
 }
 
 #[test]
-fn a_battle_with_a_panel_of_another_edition_is_not_offered() -> Result<()> {
+fn browsers_get_the_finished_files_of_every_edition_that_an_event_may_use() -> Result<()> {
     let directory = private()?;
     let root = directory.path().canonicalize().map_err(io)?;
-    let battle = root.join("source/battles/battles/crypto-battle");
-    write_problem(&battle, "crypto-battle")?;
-    let path = battle.join("metadata.json");
-    let text = fs::read_to_string(&path).map_err(io)?;
-    let mut metadata: serde_json::Value = serde_json::from_str(&text)?;
-    metadata["category"] = json!("Battle");
-    metadata["dashboard"] = json!({ "slots": { "StatusPanel": "portal/Board.tsx" } });
-    write(&path, &metadata.to_string())?;
-    write(
-        &battle.join("portal/Board.tsx"),
-        "export default () => null;\n",
-    )?;
-    let (store, with_panel) = select(&root, "battles")?;
-    let (_, without) = catalog(&root, "first-problem")?;
-
-    let offered = |own| -> Result<_> {
-        let catalogs = Catalogs::select(&root.join("home"), own, Some(&store))?;
-        Ok(catalogs.battles(vec![problem("crypto-battle")]))
+    let write_battle = |panel: &str| {
+        let battle = root.join("source/battles/battles/sample-duel");
+        write_problem(&battle, "sample-duel")?;
+        write(&battle.join("portal/panels.js"), panel)?;
+        write(&battle.join("diagram.svg"), "<svg/>")
     };
-    let (battles, reasons) = offered(with_panel)?;
-    assert_eq!((battles.len(), reasons.len()), (1, 0));
-    let (battles, reasons) = offered(without)?;
-    assert!(battles.is_empty());
-    assert!(reasons[0].starts_with("crypto-battle is not offered"));
+    let choose = |code: bool| -> Result<Catalogs> {
+        let sources = json!([{ "path": root.join("source/battles"), "code": code }]);
+        let settings = root.join("source/battles.json");
+        let selection = json!({ "schemaVersion": 1, "sources": sources });
+        write(&settings, &selection.to_string())?;
+        let (_, own) = catalog(&root, "first-problem")?;
+        Catalogs::select(&root.join("home"), own, Some(&settings))
+    };
+    let pages = root.join("web");
+    write(&pages.join("participant-portal/host.html"), "page")?;
+    let pages: Rc<dyn WebFiles> = Rc::new(WebDirectory::open(&pages).map_err(io)?);
+    let address = |catalogs: &Catalogs, name: &str| {
+        let edition = catalogs.editions[0].revision.digest();
+        format!("participant-portal/assets/problems/{edition}/sample-duel{name}")
+    };
+
+    write_battle("// first")?;
+    let catalogs = choose(true)?;
+    let first = address(&catalogs, ".js");
+    write_battle("// second")?;
+    let catalogs = choose(true)?;
+    let second = address(&catalogs, ".js");
+    let web = catalogs.web(&pages)?;
+    assert_ne!(first, second);
+    assert_eq!(web.read(&first).expect("first"), &b"// first"[..]);
+    assert_eq!(web.read(&second).expect("second"), &b"// second"[..]);
+    let page = web.read("participant-portal/host.html");
+    assert_eq!(page.expect("page"), &b"page"[..]);
+
+    // Taking the permission back keeps the code from new events, not from those that have it.
+    for _ in 0..2 {
+        let catalogs = choose(false)?;
+        assert!(!catalogs.editions[0].revision.code());
+        assert_eq!(address(&catalogs, ".js"), second);
+        assert!(catalogs.web(&pages)?.read(&second).is_some());
+    }
+
+    // Nobody said that browsers may run the code of this one. A picture is no code.
+    write_battle("// third")?;
+    let catalogs = choose(false)?;
+    let web = catalogs.web(&pages)?;
+    assert!(web.read(&address(&catalogs, ".js")).is_none());
+    assert!(web.read(&address(&catalogs, ".svg")).is_some());
     Ok(())
 }

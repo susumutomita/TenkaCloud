@@ -153,6 +153,9 @@ impl Account {
         self.send(&self.signed(who, "ssm", request))
     }
     pub fn deploy(&self, team: &str, template: &str) -> Reply {
+        self.deploy_as(&operator(), team, template)
+    }
+    pub fn deploy_as(&self, who: &Credentials, team: &str, template: &str) -> Reply {
         let name = format!("tc-hello-{team}");
         let external_id = format!("external-id-of-{team}");
         let fields = [
@@ -171,7 +174,7 @@ impl Account {
             ("Tags.member.1.Key", "tenkacloud:job"),
             ("Tags.member.1.Value", team),
         ];
-        self.query(&operator(), "cloudformation", &fields)
+        self.query(who, "cloudformation", &fields)
     }
     pub fn assume(&self, role: &str, external_id: &str) -> Reply {
         let fields = [

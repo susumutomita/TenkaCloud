@@ -91,7 +91,7 @@ impl Stage {
             fail!("The page exceeded its size limit.")
         };
         // The Simulator calls every answer a download, to keep applications off its own origin.
-        // The exercise gateway is another origin, and a reviewed problem returns only these two.
+        // The exercise gateway is another origin, and the page of a problem returns only these two.
         let json = serde_json::from_slice::<serde::de::IgnoredAny>(&body).is_ok();
         Ok(SurfaceAnswer {
             status,

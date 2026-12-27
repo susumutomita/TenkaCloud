@@ -15,7 +15,7 @@ use tenkacloud_core::model::{Job, JobStatus};
 use tenkacloud_core::uptime::uptime_generation;
 use tenkacloud_https::message::Response;
 
-const ID: &str = "hello-world-battle";
+const ID: &str = "sample-server";
 const TEAMS: [&str; 2] = ["alpha", "beta"];
 
 fn output(job: &Job, key: &str) -> String {
@@ -197,10 +197,10 @@ impl TerminalHandlers for Screen {
 fn a_terminal_has_the_rights_of_its_own_team_only() {
     run(async {
         let stage = Stage::battle().await?;
-        let (_, teams) = stage.play(&[ID, "hello-world"], &TEAMS).await?;
+        let (_, teams) = stage.play(&[ID, "sample-parameter"], &TEAMS).await?;
         let ticket = |id: &str| format!("/portal/me/problems/{id}/terminal-handoff");
         let refused = stage
-            .post(&teams[0], &ticket("hello-world"), json!({}))
+            .post(&teams[0], &ticket("sample-parameter"), json!({}))
             .await;
         assert_eq!(refusal(refused).0, (404, "terminal_not_supported".into()));
         let issued = stage.post(&teams[0], &ticket(ID), json!({})).await?;
@@ -234,7 +234,7 @@ fn a_terminal_has_the_rights_of_its_own_team_only() {
         });
         let refused = engine.open_terminal(&job, Rc::clone(&screen) as _, ends);
         assert!(refused.await.is_err());
-        let study = stage.job(&teams[0], "hello-world");
+        let study = stage.job(&teams[0], "sample-parameter");
         assert!(!engine.terminal_supported(&study)?);
         assert!(
             engine

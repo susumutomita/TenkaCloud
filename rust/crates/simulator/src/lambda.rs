@@ -493,6 +493,7 @@ fn list(
         invalid!("MaxItems is from 1 to 10000.");
     };
     let mut functions: Vec<Function> = documents.list(&key(call.region, ""))?;
+    functions.retain(|function| call.caller.reaches(&function.arn()));
     if let Some(marker) = query.get("Marker") {
         functions.retain(|function| function.name > *marker);
     }

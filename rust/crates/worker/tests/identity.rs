@@ -797,7 +797,7 @@ fn whoever_is_shown_out_gets_no_more_access_to_the_cloud() {
         let verify = format!("{accounts}/{COMPETITOR}/verify");
         world.organize(&owner, "POST", &verify, Value::Null).await;
         let event = json!({
-            "name": "Match", "problems": [{ "problemId": "hello-world" }],
+            "name": "Match", "problems": [{ "problemId": "sample-parameter" }],
             "teams": [{ "internalSlug": "red", "awsAccountId": COMPETITOR }],
         });
         let event = world.organize(&owner, "POST", "/events", event).await;

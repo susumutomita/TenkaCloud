@@ -23,6 +23,7 @@ const MAX_RESOURCES: usize = 500;
 const MAX_HISTORIES: usize = 100;
 const EVENTS_IN_A_PAGE: usize = 100;
 const STACK: &str = "AWS::CloudFormation::Stack";
+const ROLE: &str = "AWS::IAM::Role";
 const COMPLETE: &str = "CREATE_COMPLETE";
 const IN_PROGRESS: &str = "CREATE_IN_PROGRESS";
 /// The names of the stacks whose machines still start, by their region.
@@ -43,6 +44,10 @@ struct Stack {
     tags: BTreeMap<String, String>,
     /// In the order in which they were created.
     resources: Vec<Resource>,
+    /// Whether a role created it, as TenkaCloud does for each team. The stacks that the operator
+    /// creates belong together.
+    #[serde(default)]
+    apart: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -457,7 +462,24 @@ fn compile(
         outputs,
         tags,
         resources,
+        apart: call.caller.policy.is_some(),
     })
+}
+
+/// What all other stacks consist of, if the stack of this role stands apart from them.
+pub(crate) fn beside(documents: &Documents<'_>, role: &str) -> Answer<Vec<String>> {
+    let mut stacks: Vec<Stack> = documents.list("stack/")?;
+    let own = |stack: &Stack| {
+        let mut resources = stack.resources.iter();
+        resources.any(|one| one.kind == ROLE && one.physical == role)
+    };
+    if !stacks.iter().any(|stack| stack.apart && own(stack)) {
+        return Ok(Vec::new());
+    }
+    stacks.retain(|stack| !own(stack));
+    let resources = stacks.into_iter().flat_map(|stack| stack.resources);
+    let names = resources.map(|resource| resource.physical);
+    Ok(names.filter(|name| !name.is_empty()).collect())
 }
 
 fn create(call: &Call<'_>, form: &Form, documents: &mut Documents<'_>) -> Answer<String> {

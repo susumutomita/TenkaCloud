@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "path": "samples",
+      "code": true
+    }
+  ]
+}

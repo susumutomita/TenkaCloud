@@ -19,8 +19,8 @@ use tenkacloud_core::js::iso;
 use tenkacloud_core::model::{Job, JobStatus};
 use tenkacloud_https::message::Transport;
 
-const ID: &str = "hello-world";
-const BATTLE: &str = "hello-world-battle";
+const ID: &str = "sample-parameter";
+const BATTLE: &str = "sample-server";
 const HOUR: i64 = 3_600_000;
 
 fn access(kind: &str, job: &Job) -> String {
@@ -372,59 +372,78 @@ fn every_problem_that_can_be_scored_is_offered() {
         assert_eq!(
             offered,
             [
-                "hello-world",
-                "hello-world-battle",
                 "intrusion-watch",
-                "kintone-aruaru",
-                "lambda-settings-viewer",
-                "microservice-migration-battle",
-                "security-battle-royale",
-                "stackstack",
-                "wp2shell-friday-night-patch",
+                "sample-attacks",
+                "sample-board",
+                "sample-function",
+                "sample-page",
+                "sample-parameter",
+                "sample-phases",
+                "sample-questions",
+                "sample-server",
             ]
         );
         // What stays out is said, with its reason.
         let offer = stack_offer(&[snapshot()], stage.hosting.features())?;
         let reason =
             "it also deploys to clouds that this host does not operate: gcp, azure, sakura";
-        let left_out = [("hello-multicloud".to_owned(), reason.to_owned())];
+        let left_out = [("sample-clouds".to_owned(), reason.to_owned())];
         assert_eq!(offer.left_out, left_out);
-        // Only the reviewed ones were rehearsed on a Simulator.
+        // A Simulator says what it can create, and AWS answers for the rest.
         let simulated = Stage::battle().await?;
         let offer = stack_offer(&[snapshot()], simulated.hosting.features())?;
-        assert_eq!(offer.problems.len(), 4);
+        let offered: Vec<&str> = offer
+            .problems
+            .iter()
+            .map(|each| &*each.problem_id)
+            .collect();
+        let expected = [
+            "sample-function",
+            "sample-page",
+            "sample-parameter",
+            "sample-server",
+        ];
+        assert_eq!(offered, expected);
         let notices: Vec<String> = offer.notices().collect();
-        let needs = |id: &str, place: &str| {
-            let reason =
-                format!("it needs {place}, which a shared service can use (tenkacloud cloud)");
-            notices.contains(&format!("Not offered: {id}, because {reason}."))
-        };
-        assert!(needs("stackstack", "AWS") && !needs("hello-world-battle", "AWS"));
-        assert!(needs("hello-multicloud", "other clouds"));
+        for (id, reason) in [
+            (
+                "sample-questions",
+                "the Simulator cannot create AWS::WAFv2::WebACL",
+            ),
+            (
+                "sample-attacks",
+                "only AWS can answer for its scoring (uptime-multi)",
+            ),
+            (
+                "intrusion-watch",
+                "only AWS can answer for its scoring (attack-detection)",
+            ),
+            (
+                "sample-clouds",
+                "it needs other clouds, which a shared service can use (tenkacloud cloud)",
+            ),
+        ] {
+            let notice = format!("Not offered: {id}, because {reason}.");
+            assert!(notices.contains(&notice), "{notices:#?}");
+        }
         // Without virtual machines, its Battle about a server stays out as well.
+        let reason = |offer: &StackOffer, id: &str| {
+            let found = offer.left_out.iter().find(|(left_out, _)| left_out == id);
+            found.map(|(_, reason)| reason.clone()).unwrap()
+        };
         let features = Features {
             guests: false,
             ..simulated.hosting.features().clone()
         };
-        let offer_without = stack_offer(&[snapshot()], &features)?;
-        let (_, reason) = offer_without
-            .left_out
-            .iter()
-            .find(|(id, _)| id == "hello-world-battle")
-            .unwrap();
-        assert!(reason.contains("tenkacloud simulator prepare"));
+        let without = stack_offer(&[snapshot()], &features)?;
+        assert!(reason(&without, "sample-server").contains("tenkacloud simulator prepare"));
         // A host without any Simulator names the same problems, and says what it lacks.
-        let none = StackOffer::without_simulator(&[snapshot()])?;
-        let reason = |id: &str| {
-            let found = none.left_out.iter().find(|(left_out, _)| left_out == id);
-            found.map(|(_, reason)| reason.as_str())
-        };
+        let none = stack_offer(&[snapshot()], &Features::default())?;
         let known = offer.problems.len() + offer.left_out.len();
         assert_eq!((none.problems.len(), none.left_out.len()), (0, known));
-        for reviewed in ["hello-world", "hello-world-battle", "kintone-aruaru"] {
-            assert!(reason(reviewed).unwrap().contains("needs the Simulator"));
+        for id in expected {
+            assert!(reason(&none, id).contains("neither AWS nor a Simulator"));
         }
-        assert!(reason("stackstack").unwrap().contains("needs AWS"));
         // The organizer's list shows them, without what only their author may read.
         for problem in &offer.problems {
             let shown = problem.organizer_metadata.as_ref().unwrap();
@@ -538,7 +557,7 @@ fn a_stack_that_counts_attacks_earns_points_for_each_of_them() {
 #[test]
 fn a_defended_service_loses_points_until_the_attacks_fail() {
     run(async {
-        const DEFENCE: &str = "security-battle-royale";
+        const DEFENCE: &str = "sample-attacks";
         let stage = Stage::amazon().await?;
         let (_, teams) = stage.play(&[DEFENCE], &["red", "blue"]).await?;
         let red = &teams[0];
@@ -564,8 +583,8 @@ fn a_defended_service_loses_points_until_the_attacks_fail() {
         assert!(slots["endpoints"][0].get("scoringTarget").is_none());
         register(&stage, red, &format!("{DEFENCE}/endpoints/api"), api).await?;
         stage.internet.answer("https://red.example/", 200, "");
-        let status = "http://api.red.example:8080/api/v1/apistatus";
-        let login = "http://api.red.example:8080/api/v1/auth";
+        let status = "http://api.red.example:8080/status";
+        let login = "http://api.red.example:8080/login";
         stage.internet.answer(status, 200, "{}");
         stage.internet.answer(login, 200, "{}");
         minute(&stage).await?;
@@ -581,7 +600,7 @@ fn a_defended_service_loses_points_until_the_attacks_fail() {
         assert_eq!(problem["lastResult"], "ok");
         let probes = &problem["attackProbeStatus"]["probes"];
         assert_eq!(probes[1], json!({ "penalty": 20, "outcome": "landed" }));
-        assert!(!view.to_string().contains("api/v1/auth"));
+        assert!(!view.to_string().contains("/login"));
 
         stage.internet.answer(login, 401, "{}");
         minute(&stage).await?;
@@ -611,7 +630,7 @@ fn a_defended_service_loses_points_until_the_attacks_fail() {
 #[test]
 fn a_production_ready_service_earns_its_bonus_once() {
     run(async {
-        const APP: &str = "stackstack";
+        const APP: &str = "sample-phases";
         let stage = Stage::amazon().await?;
         let (event, teams) = stage.play(&[APP], &["red"]).await?;
         let red = &teams[0];
@@ -623,7 +642,7 @@ fn a_production_ready_service_earns_its_bonus_once() {
                 stage.internet.answer(&format!("{base}/{path}"), 200, &body);
             }
         };
-        describe("posture-1");
+        describe("start");
         stage.internet.answer(&format!("{base}/score"), 200, "");
         minute(&stage).await?;
         assert_eq!(stage.team(red).score.0, 100.0);
@@ -632,7 +651,7 @@ fn a_production_ready_service_earns_its_bonus_once() {
         let scoring = json!({ "kind": "phased-polling", "pointsPerSuccess": 800 });
         assert_eq!(problem["scoring"], scoring);
         assert_eq!(problem["posture"], json!({ "waf": true }));
-        assert_eq!(problem["platform"], "posture-1");
+        assert_eq!(problem["platform"], "start");
 
         describe("production");
         minute(&stage).await?;
@@ -661,7 +680,7 @@ fn a_production_ready_service_earns_its_bonus_once() {
 #[test]
 fn each_answer_of_a_problem_is_found_and_scored_by_itself() {
     run(async {
-        const RESPONSE: &str = "wp2shell-friday-night-patch";
+        const RESPONSE: &str = "sample-questions";
         let stage = Stage::amazon().await?;
         let (_, teams) = stage.play(&[RESPONSE], &["red", "blue"]).await?;
         let red = &teams[0];

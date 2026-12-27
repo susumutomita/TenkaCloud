@@ -15,7 +15,8 @@ The machine-readable source of truth is [`Selection` and `Source` in source.rs](
 | `schemaVersion` | Required number `1` |
 | `sources` | Required nonempty array; each entry is exactly one of the two shapes below |
 | Git source | Required string `url`, nonempty string `ref`; optional string `subdir` |
-| Local source | Only `path`: a nonempty string after trimming whitespace |
+| Local source | Required `path`: a nonempty string after trimming whitespace |
+| `code` | Optional boolean for either shape. `true` runs the code that the problems of this source bring along; the default is `false`. [Check this first](#review-portal-code) |
 
 Unknown fields are rejected at both the configuration and entry level. There is no `type`, `kind` or `branch` field. Do not combine `path` with `url`, `ref` or `subdir`. Git acquisition accepts unauthenticated HTTPS without embedded credentials, query or fragment; `ref` selects a branch, tag, `HEAD` or full commit and is resolved to an immutable commit. `subdir` must stay inside the repository without an absolute path or `..`.
 
@@ -29,7 +30,7 @@ Save this as `config/my-catalogs.json`. The two local directories must contain d
 {
   "schemaVersion": 1,
   "sources": [
-    { "url": "https://github.com/susumutomita/TenkaCloudChallenge.git", "ref": "main" },
+    { "url": "https://github.com/susumutomita/TenkaCloudChallenge.git", "ref": "main", "code": true },
     { "path": "../../private-event-problems" },
     { "path": "../../uncommitted-workshop-problems" }
   ]
@@ -49,7 +50,7 @@ Then start a host when ready:
 CATALOG_SOURCES=./config/my-catalogs.json make local
 ```
 
-On a machine without a checkout, give the same configuration to the executable. It also takes the directory of one catalog, or an existing `catalog-store`. Without `--catalog` the host offers the problems that the executable carries. Name it at every start; saved events keep the edition they were created with.
+On a machine without a checkout, give the same configuration to the executable. It also takes the directory of one catalog, or an existing `catalog-store`. A directory that is named alone has `code` set to `false`. Without `--catalog` the host offers the problems that the executable carries. Name it at every start; saved events keep the edition they were created with.
 
 ```sh
 tenkacloud start --catalog ./config/my-catalogs.json
@@ -76,22 +77,33 @@ Use a dedicated problem directory. Copying excludes dot files/directories, `node
 
 For cloud hosting, run `tenkacloud cloud deploy` again after the selection. It changes the real service: review the target and the costs first. Do not rewrite existing event pins or reset all data to replace a problem. See [`acquire.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/catalog/src/acquire.rs) for acquisition/retention and [`catalogs.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/cli/src/catalogs.rs) for old/new event separation. For remote participation, also check [Tailscale prerequisites and connectivity](/docs/getting-started/#tailscale-first-connection) and [binding/URL updates after an IP change](/docs/getting-started/#changed-host-ip). That Tailscale section requires client and local `tailscaled` 1.104.4 or newer, with SSH forwarding disabled on the event host.
 
-<h2 id="review-portal-code">Review portal code before hosting</h2>
+<h2 id="review-portal-code">Decide whether a problem's code may run</h2>
 
-A problem can ship its own screens in `portal/*.tsx`. The build bundles these files into the participant portal, where they run as **trusted code on the portal's own origin, without a sandbox**. They can read the participant's session token, call the participant API as that team and change any part of the page. The portal keeps an expiring session token instead of the team login key, which limits the damage but does not prevent it. Catalog acquisition and Pack validation check paths and declarations, not what this code does.
+A problem can bring up to two finished files with code. TenkaCloud loads them as they are and builds nothing.
 
-The host must review and explicitly accept this code before using the catalog:
+| File | Where it runs | What it can do |
+| --- | --- | --- |
+| `coordination/plugin.js` | In the host | The rules of a match and its scores. It can only import `node:crypto`. How far it is isolated depends on how you host (see below) |
+| `portal/panels.js` | In the participants' browsers | Shows a part of the participant page, **on the portal's own origin, without a sandbox** |
 
-1. Pin the Git source to a reviewed full commit, or select a local directory that you control.
-2. List the files with `find <catalog> -path '*/portal/*.tsx'` and read each one, together with everything it imports. Check network requests, reads of `localStorage` and `sessionStorage`, dynamically loaded code and injected HTML.
-3. Record who accepted which commit. Review again whenever the commit or the local content changes.
-4. If nobody can review the code, leave that problem out of the catalog.
+The first one runs in an isolated JavaScript engine when you host locally or with `tenkacloud cloud serve`. It reaches no network, files or environment variables there. **On a shared service on Cloudflare Workers it runs in the same place as the service itself.** Nothing isolates it, and it could reach the service's keys and the data of every organization. Only let rules run there that you trust as much as TenkaCloud.
 
-The two build paths differ. Local hosting bundles portal code only for the Battles listed in [`coordination.rs`](https://github.com/susumutomita/TenkaCloud/blob/main/rust/crates/core/src/coordination.rs). A cloud build bundles every `portal/*.tsx` in the selected catalog, so this review is the only check before participants run the code.
+The second one can read the participant's session token, call the participant API as that team and change any part of the page. The portal keeps an expiring session token instead of the team login key, which limits the damage but does not prevent it. Catalog acquisition and Pack validation do not check what the code does.
+
+Neither runs until its source says `"code": true`. Without that, panels are not shown, and a Battle that needs its rules is left out with a reason. All other problems work as usual. A Battle whose rules do not load is left out with a reason as well.
+
+An event keeps the edition of the rules and panels that it was created with. Removing `code` later does not stop them in an event that has begun. To stop them, end that event.
+
+Check these points before you write `"code": true`:
+
+1. Pin `ref` of a Git source to the commit that you check, or select a local directory that you control.
+2. List the files with `find <catalog> -path '*/portal/panels.js' -o -path '*/coordination/plugin.js'` and read them. Check network requests, reads of `localStorage` and `sessionStorage`, dynamically loaded code and injected HTML. If the catalog has their sources, also build them again and compare.
+3. Record who accepted which commit. Check again whenever the commit or the local content changes.
+4. If nobody can check the code, leave `code` out.
 
 <h2 id="runtime-boundary">Execution boundaries and pack validation</h2>
 
-Catalog acceptance does not enable every runtime. Local native execution retains its reviewed problem allowlist; remote Docker exercises require supported Linux isolation. CloudFormation problems run on the TenkaCloud Simulator locally and in real AWS accounts on the shared service; both retain their existing reviewed support boundary. Cloud excludes Docker/Compose. Validate participant solving, scoring and teardown for each supported problem before an event; metadata discovery alone proves none of those runtime outcomes.
+Catalog acceptance does not enable every runtime. A Battle that consists of rules alone needs `"code": true` at its source; remote Docker exercises require supported Linux isolation. CloudFormation problems run on the TenkaCloud Simulator locally and in real AWS accounts on the shared service. A problem with a resource that the Simulator cannot create is not offered locally. Cloud excludes Docker/Compose. The organizer's Problems page names each problem that is left out, with the reason. Validate participant solving, scoring and teardown for each supported problem before an event; metadata discovery alone proves none of those runtime outcomes.
 
 `tenkacloud pack validate ./my-pack` validates an SDK pack. Then select that directory through `sources`. See the [first pack tutorial](/docs/tutorials/first-pack/).
 

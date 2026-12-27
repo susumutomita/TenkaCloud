@@ -2,7 +2,6 @@
 //!
 //! Every path that is not absolute counts from the root of the repository.
 
-mod assets;
 mod cloudscape;
 mod fixtures;
 mod interfaces;
@@ -52,13 +51,14 @@ fn main() -> Built<()> {
             import_catalog(|| store.download(&selection), &mut |line| {
                 println!("{line}")
             })?;
+            store.materialize(&root)?;
         }
         ["catalog", "prepare"] => store.materialize(&root)?,
         ["catalog", "validate"] => drop(store.selected()?),
         ["catalog", "fixtures"] => fixtures::select(&root, &store)?,
         ["cloudscape"] => cloudscape::write(&root)?,
-        ["interfaces"] => interfaces::build(&root, &store, false)?,
-        ["interfaces", "--summary"] => interfaces::build(&root, &store, true)?,
+        ["interfaces"] => interfaces::build(&root, false)?,
+        ["interfaces", "--summary"] => interfaces::build(&root, true)?,
         [name @ ("service" | "exercise"), output] => {
             let output = root.join(output);
             wasm::build(name, &output, false)?;

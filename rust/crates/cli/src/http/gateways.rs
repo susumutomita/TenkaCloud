@@ -30,8 +30,8 @@ use tenkacloud_core::front::{MAX_BODY, authority};
 const SESSION_LIMIT: usize = 256;
 const TICKET_MS: i64 = 60_000;
 const SESSION_MS: i64 = 60 * 60_000;
-/// The only requests a gateway forwards without an application policy: sqli-demo's three reviewed
-/// routes. The proxied path always comes from this table, never from the request.
+/// The only requests a gateway forwards without an application policy: a page, its state and a
+/// login. The proxied path always comes from this table, never from the request.
 const ROUTES: [(Method, &str); 3] = [
     (Method::GET, "/"),
     (Method::GET, "/healthz"),

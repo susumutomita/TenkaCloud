@@ -239,7 +239,11 @@ impl<'a> Terms<'a> {
             other_clouds: options.flag("other-clouds"),
             catalog: given("catalog").map(Path::new),
             protection: Protection::new(options)?,
-            practice: practice(given("practice-seats"), given("practice-minutes"))?,
+            practice: practice(
+                given("practice-battle"),
+                given("practice-seats"),
+                given("practice-minutes"),
+            )?,
         })
     }
 
@@ -321,17 +325,28 @@ impl<'a> Wanted<'a> {
     }
 }
 
-fn practice(seats: Option<&str>, minutes: Option<&str>) -> Result<Option<Practice>> {
-    let Some(seats) = seats else {
-        if minutes.is_some() {
-            fail!("Say with --practice-seats how many people can practice at a time.");
-        }
-        return Ok(None);
+fn practice(
+    battle: Option<&str>,
+    seats: Option<&str>,
+    minutes: Option<&str>,
+) -> Result<Option<Practice>> {
+    let (battle, seats) = match (battle, seats, minutes) {
+        (Some(battle), Some(seats), _) => (battle.to_owned(), seats),
+        (None, None, None) => return Ok(None),
+        _ => fail!(
+            "Say with --practice-battle which Battle people practice, and with --practice-seats how many at a time."
+        ),
     };
     let (Ok(seats), Ok(minutes)) = (seats.parse(), minutes.unwrap_or("30").parse()) else {
         fail!("--practice-seats and --practice-minutes are whole numbers.");
     };
-    Practice { seats, minutes }.checked().map(Some)
+    let practice = Practice {
+        battle,
+        seats,
+        minutes,
+    };
+    practice.check()?;
+    Ok(Some(practice))
 }
 
 #[cfg(test)]
@@ -369,15 +384,21 @@ mod tests {
 
     #[test]
     fn practice_is_offered_only_as_the_operator_says() -> Result<()> {
-        assert_eq!(practice(None, None)?, None);
+        assert_eq!(practice(None, None, None)?, None);
         let half_an_hour = Practice {
+            battle: "duel".into(),
             seats: 20,
             minutes: 30,
         };
-        assert_eq!(practice(Some("20"), None)?, Some(half_an_hour));
-        assert!(practice(None, Some("30")).is_err());
+        assert_eq!(
+            practice(Some("duel"), Some("20"), None)?,
+            Some(half_an_hour)
+        );
+        for (battle, seats) in [(None, None), (Some("duel"), None), (None, Some("20"))] {
+            assert!(practice(battle, seats, Some("30")).is_err());
+        }
         for (seats, minutes) in [("0", "30"), ("many", "30"), ("20", "1"), ("20", "-5")] {
-            assert!(practice(Some(seats), Some(minutes)).is_err());
+            assert!(practice(Some("duel"), Some(seats), Some(minutes)).is_err());
         }
         Ok(())
     }

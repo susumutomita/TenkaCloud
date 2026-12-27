@@ -7,9 +7,8 @@ use std::time::Instant;
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
-use tenkacloud_catalog::CatalogStore;
 
-use crate::{Built, assets, javascript, parts, wasm};
+use crate::{Built, javascript, parts, wasm};
 
 /// Where `rust/crates/console/src/purpose/meaning.rs` looks for the worker.
 const MEANING: &str = "assets/meaning";
@@ -22,25 +21,19 @@ const LANGUAGE_MODEL: [&str; 3] = [
 /// The viewer for the description of the API.
 const API_REFERENCE: [&str; 2] = ["swagger-ui-bundle.js", "swagger-ui.css"];
 
-/// Builds both into `.tenkacloud/host-build`, for the problems that are selected. In a `summary`,
-/// the compiler's report is shown only if it fails.
-pub fn build(root: &Path, store: &CatalogStore, summary: bool) -> Built<()> {
-    store.materialize(root)?;
-    let selection = store.selection_text()?;
+/// Builds both into `.tenkacloud/host-build`. In a `summary`, the compiler's report is shown only if
+/// it fails.
+pub fn build(root: &Path, summary: bool) -> Built<()> {
     let directory = root.join(".tenkacloud/host-build");
     let console = |output: &Path| {
         wasm::build("console", output, summary)?;
         build_meaning(root, output)
     };
-    let portal = |output: &Path| {
-        wasm::build("portal", output, summary)?;
-        assets::build(root, store, output)
-    };
     step(1, "host console", summary, || {
         console(&directory.join("application-admin-console"))
     })?;
     step(2, "participant portal", summary, || {
-        portal(&directory.join("participant-portal"))
+        wasm::build("portal", &directory.join("participant-portal"), summary)
     })?;
     let reference = directory.join("api-docs");
     fs::create_dir_all(&reference)?;
@@ -48,13 +41,7 @@ pub fn build(root: &Path, store: &CatalogStore, summary: bool) -> Built<()> {
         let viewer = parts::modules(root, &["swagger-ui-dist"])?.join("swagger-ui-dist");
         fs::copy(viewer.join(file), reference.join(file))?;
     }
-    if store.selection_text()? != selection {
-        return Err("Catalog selection changed during the build; build again.".into());
-    }
-    Ok(fs::write(
-        directory.join("catalog-selection.json"),
-        selection,
-    )?)
+    Ok(())
 }
 
 fn step(number: usize, title: &str, summary: bool, build: impl FnOnce() -> Built<()>) -> Built<()> {

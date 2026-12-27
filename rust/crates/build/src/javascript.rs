@@ -1,4 +1,4 @@
-//! Joins JavaScript and TypeScript with the packages that it imports. esbuild does that.
+//! Joins a script with the packages that it imports. esbuild does that.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -12,17 +12,9 @@ use crate::notices::{self, Bundled};
 use crate::{Built, parts};
 
 /// What esbuild says about its result, with absolute paths.
-#[derive(Debug, Default, Deserialize)]
-pub struct Metafile {
-    pub inputs: BTreeMap<String, serde::de::IgnoredAny>,
-    pub outputs: BTreeMap<String, Output>,
-}
-
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Output {
-    pub entry_point: Option<String>,
-    pub css_bundle: Option<String>,
+pub struct Metafile {
+    inputs: BTreeMap<String, serde::de::IgnoredAny>,
 }
 
 /// Runs esbuild in the root of the repository with what all scripts have in common. It finds the
@@ -95,13 +87,13 @@ mod tests {
     #[test]
     fn a_file_belongs_to_the_innermost_package_around_it() {
         for (input, package) in [
-            ("node_modules/react/index.js", Some("node_modules/react")),
+            ("node_modules/a/index.js", Some("node_modules/a")),
             ("node_modules/@a/b/c/d.js", Some("node_modules/@a/b")),
             (
                 "node_modules/@a/b/node_modules/c/d.js",
                 Some("node_modules/@a/b/node_modules/c"),
             ),
-            ("rust/crates/portal/js/panel.js", None),
+            ("rust/crates/console/js/meaning.js", None),
             ("my_node_modules/a/b.js", None),
         ] {
             assert_eq!(package_of(input), package, "{input}");

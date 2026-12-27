@@ -191,40 +191,6 @@ impl Problem {
     pub fn tags(&self) -> Vec<String> {
         self.metadata.tags.clone()
     }
-
-    /// Tags, with those for one subject under one name.
-    pub fn themes(&self) -> Vec<String> {
-        let mut themes: Vec<String> = Vec::new();
-        for tag in &self.metadata.tags {
-            let theme = theme_of(tag);
-            if !themes.iter().any(|known| known == theme) {
-                themes.push(theme.to_owned());
-            }
-        }
-        themes
-    }
-}
-
-const CRYPTOGRAPHY: &str = "cryptography";
-
-fn theme_of(tag: &str) -> &str {
-    let dated = tag.strip_prefix("advanced-cryptography").map(|rest| {
-        let year = rest.strip_prefix('-').unwrap_or_default();
-        rest.is_empty() || (year.len() == 4 && year.bytes().all(|byte| byte.is_ascii_digit()))
-    });
-    if tag == "ac26" || dated == Some(true) {
-        CRYPTOGRAPHY
-    } else {
-        tag
-    }
-}
-
-pub fn theme_name(t: T, theme: &str) -> String {
-    if theme == CRYPTOGRAPHY {
-        t.text("problems.theme_cryptography")
-    } else {
-        theme.to_owned()
-    }
 }
 
 /// How much one event can hold here.
@@ -260,7 +226,7 @@ impl Catalog {
     }
 
     pub fn themes(&self) -> Vec<(String, usize)> {
-        Self::count(self.items.iter().flat_map(Problem::themes))
+        Self::count(self.items.iter().flat_map(Problem::tags))
     }
 
     pub fn scorings(&self) -> Vec<(String, usize)> {
@@ -313,7 +279,7 @@ impl Search {
         let one_of = |chosen: RwSignal<Vec<String>>, value: &str| {
             chosen.with(|chosen| chosen.is_empty() || chosen.iter().any(|one| one == value))
         };
-        let themes = problem.themes();
+        let themes = problem.tags();
         let has_themes = self.themes.with(|wanted| {
             let mut found = wanted.iter().map(|theme| themes.contains(theme));
             if self.every_theme.get() {
@@ -334,19 +300,12 @@ impl Search {
 
     fn finds_text(self, t: T, problem: &Problem, themes: &[String]) -> bool {
         let wanted = self.text.with(|text| text.trim().to_lowercase());
-        let secret = themes.iter().any(|theme| theme == CRYPTOGRAPHY);
         let mut read = vec![
             problem.id.clone(),
             problem.name(t),
             problem.summary(t).to_owned(),
-            if secret {
-                "暗号".into()
-            } else {
-                String::new()
-            },
         ];
         read.extend(themes.iter().cloned());
-        read.extend(problem.metadata.tags.iter().cloned());
         read.join(" ").to_lowercase().contains(&wanted)
     }
 }
@@ -439,7 +398,7 @@ mod tests {
         screen(|shown| {
             let t = shown.t;
             let secret = json!({ "metadata": { "name": "Lattice", "category": "Battle", "difficulty": 4,
-                "tags": ["ac26", "advanced-cryptography-2026"], "scoring": { "kind": "verify" } } });
+                "tags": ["secrets"], "scoring": { "kind": "verify" } } });
             let known = catalog(vec![problem("web", json!({})), problem("lattice", secret)]);
             let search = Search::new();
             let found = || -> Vec<&str> {
@@ -448,12 +407,12 @@ mod tests {
             };
             search.text.set("  ".into());
             assert!(!search.is_active() && found().len() == 2);
-            search.text.set("暗号".into());
+            search.text.set("Secret".into());
             assert_eq!(found(), ["lattice"]);
             search.text.set("PROBLEM WEB".into());
             assert_eq!(found(), ["web"]);
             search.clear();
-            search.themes.set(vec![CRYPTOGRAPHY.into(), "web".into()]);
+            search.themes.set(vec!["secrets".into(), "web".into()]);
             assert!(search.is_active() && found().len() == 2);
             search.every_theme.set(true);
             assert!(found().is_empty());
@@ -462,15 +421,8 @@ mod tests {
             search.scorings.set(vec!["verify".into()]);
             search.category.set("Battle".into());
             assert_eq!(found(), ["lattice"]);
-            assert_eq!(
-                known.themes(),
-                [(CRYPTOGRAPHY.into(), 1), ("web".into(), 1)]
-            );
+            assert_eq!(known.themes(), [("secrets".into(), 1), ("web".into(), 1)]);
             assert_eq!(known.scorings(), [("verify".into(), 1)]);
-            assert_eq!(
-                theme_of("advanced-cryptography-x"),
-                "advanced-cryptography-x"
-            );
         });
     }
 

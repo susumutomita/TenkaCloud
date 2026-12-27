@@ -12,7 +12,7 @@ use support::{Entrant, Stage, refusal, run};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::model::JobStatus;
 
-const BATTLE: &str = "hello-world-battle";
+const BATTLE: &str = "sample-server";
 const REVERTED: &str = "revert_command_completed";
 
 struct Drill {

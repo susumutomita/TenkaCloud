@@ -28,7 +28,7 @@ use tenkacloud_core::error::Result;
 use tenkacloud_core::model::{AwsTarget, Job, Problem, SimulatorAuthority, Team};
 use tenkacloud_https::message::{Request, Response, Transport};
 
-const ID: &str = "hello-world-battle";
+const ID: &str = "sample-server";
 const NAMES: [&str; 2] = ["alpha", "beta"];
 
 /// Two Simulators with the same account, roles and token behind different loopback ports.
@@ -138,7 +138,7 @@ impl Lanes {
             ..team
         };
         self.teams.borrow_mut().insert(name.to_owned(), team);
-        let stack = self.simulators[lane].seed("tc-hello-world-battle-same", &[(JOB_TAG, &id)]);
+        let stack = self.simulators[lane].seed("tc-sample-server-same", &[(JOB_TAG, &id)]);
         let viewer = format!("arn:aws:iam::{ACCOUNT}:role/{}-viewer", stack.name);
         self.simulators[lane]
             .roles

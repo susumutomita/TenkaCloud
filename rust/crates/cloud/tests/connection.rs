@@ -97,7 +97,7 @@ fn the_external_id_is_one_private_file_and_every_role_requires_it() {
 fn a_restored_database_without_its_external_id_is_refused() {
     run(async {
         let stage = Stage::plain().await?;
-        stage.play(&["hello-world"], &["alpha"]).await?;
+        stage.play(&["sample-parameter"], &["alpha"]).await?;
         fs::remove_file(stage.directory.join("competitor-external-id")).unwrap();
         stage.simulator.take();
         let refused = fault(stage.restart().await);
@@ -206,6 +206,22 @@ fn an_installation_replaces_only_its_own_earlier_bootstrap() {
 }
 
 #[test]
+fn a_role_that_lets_everyone_in_is_nobodys_to_replace() {
+    run(async {
+        let installation = Installation::plain();
+        installation.connect().await?;
+        let other = Installation::new(
+            Rc::clone(&installation.simulator),
+            Rc::clone(&installation.platform),
+        );
+        installation.simulator.trusting.set(true);
+        assert_eq!(fault(other.connect().await), CONFLICT);
+        assert_eq!(installation.bootstraps(), ["CREATE_COMPLETE"]);
+        Ok(())
+    });
+}
+
+#[test]
 fn an_unexpected_operator_is_refused_before_any_stack() {
     run(async {
         let installation = Installation::plain();
@@ -230,7 +246,7 @@ fn a_session_is_reused_until_it_nears_its_expiry() {
         for (creation_ms, sessions) in [(9 * 60_000, 1), (11 * 60_000, 2)] {
             let stage = Stage::plain().await?;
             stage.account().await?;
-            let (event, _) = stage.create(&["hello-world"], &["alpha"]).await?;
+            let (event, _) = stage.create(&["sample-parameter"], &["alpha"]).await?;
             stage.simulator.take();
             let platform = Rc::clone(&stage.platform);
             stage.simulator.on(move |call| {

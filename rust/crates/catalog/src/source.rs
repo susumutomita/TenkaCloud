@@ -1,5 +1,7 @@
 //! What an organizer may select, and what an accepted selection records.
 
+use std::ops::Not;
+
 use regex::Regex;
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -37,6 +39,10 @@ pub struct GitSource {
         skip_serializing_if = "Option::is_none"
     )]
     pub subdir: Option<String>,
+    /// Whether the scripts of its problems may run: their rules on the host, and their panels in
+    /// the browsers of participants. An organizer who trusts the catalog says so.
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub code: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +50,8 @@ pub struct GitSource {
 pub struct LocalSource {
     #[serde(deserialize_with = "not_blank")]
     pub path: String,
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub code: bool,
 }
 
 /// One accepted, immutable edition. Its JSON is also pinned inside event definitions.
@@ -72,6 +80,8 @@ pub struct GitRevision {
     pub digest: String,
     #[serde(deserialize_with = "root")]
     pub problems_root: String,
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub code: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +96,8 @@ pub struct LocalRevision {
     pub digest: String,
     #[serde(deserialize_with = "root")]
     pub problems_root: String,
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub code: bool,
 }
 
 impl Revision {
@@ -104,12 +116,14 @@ impl Revision {
                 commit,
                 digest,
                 problems_root,
+                code: source.code,
             }),
             Source::Local(source) => Self::Local(LocalRevision {
                 path: source.path,
                 commit,
                 digest,
                 problems_root,
+                code: source.code,
             }),
         })
     }
@@ -131,12 +145,28 @@ impl Revision {
             Self::Local(revision) => &revision.problems_root,
         }
     }
+    /// Whether the scripts of its problems may run.
+    pub fn code(&self) -> bool {
+        match self {
+            Self::Git(revision) => revision.code,
+            Self::Local(revision) => revision.code,
+        }
+    }
     fn same_content(&self, other: &Self) -> bool {
         self.commit() == other.commit() && self.digest() == other.digest()
     }
+    /// Lets the scripts run that `other`, the same edition, may run.
+    fn or(mut self, other: &Self) -> Self {
+        match &mut self {
+            Self::Git(revision) => revision.code |= other.code(),
+            Self::Local(revision) => revision.code |= other.code(),
+        }
+        self
+    }
 }
 
-/// `selected.json`: the selected editions, and every edition saved events may still name.
+/// `selected.json`: the selected editions, and every edition saved events may still name. An
+/// edition that could run scripts once is retained with that permission: events may have it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CatalogLock {
@@ -179,7 +209,7 @@ impl CatalogLock {
     }
 }
 
-/// Keeps the first position and the last value of each edition.
+/// Keeps the first position and the last value of each edition, and every permission it had.
 fn distinct(revisions: Vec<Revision>) -> Vec<Revision> {
     let mut result: Vec<Revision> = Vec::new();
     for revision in revisions {
@@ -187,7 +217,7 @@ fn distinct(revisions: Vec<Revision>) -> Vec<Revision> {
             .iter_mut()
             .find(|entry| entry.same_content(&revision))
         {
-            Some(entry) => *entry = revision,
+            Some(entry) => *entry = revision.or(entry),
             None => result.push(revision),
         }
     }

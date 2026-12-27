@@ -1,0 +1,131 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: A page that shows the answer after two requests.
+Parameters:
+  NamePrefix:
+    Type: String
+    MinLength: 5
+    MaxLength: 80
+    AllowedPattern: "^tc-[a-z0-9]+(-[a-z0-9]+)+$"
+  TenkaCloudAccountId:
+    Type: String
+    AllowedPattern: "^[0-9]{12}$"
+  ExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+  FlagSeed:
+    Type: String
+    NoEcho: true
+    MinLength: 8
+    MaxLength: 64
+    AllowedPattern: "^[A-Za-z0-9]+$"
+Resources:
+  ParticipantViewerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Tags:
+        - { Key: "TenkaCloud:Purpose", Value: participant-viewer }
+        - { Key: "TenkaCloud:ProblemId", Value: sample-page }
+        - { Key: "TenkaCloud:JobId", Value: !Ref ExternalId }
+        - { Key: "TenkaCloud:OperatorAccount", Value: !Ref TenkaCloudAccountId }
+        - { Key: "TenkaCloud:StackId", Value: !Ref "AWS::StackId" }
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !Sub "arn:aws:iam::${TenkaCloudAccountId}:root" }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { "sts:ExternalId": !Ref ExternalId } }
+      MaxSessionDuration: 3600
+      ManagedPolicyArns: ["arn:aws:iam::aws:policy/SignInLocalDevelopmentAccess"]
+      Policies:
+        - PolicyName: Own
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sts:GetCallerIdentity
+                Resource: "*"
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+  Page:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt FunctionRole.Arn
+      Environment:
+        Variables:
+          FLAG_SEED: !Ref FlagSeed
+      Code:
+        ZipFile: |
+          import hashlib
+          import json
+          import os
+
+          SEED = os.environ["FLAG_SEED"]
+          TICKET = hashlib.sha256(f"ticket {SEED}".encode()).hexdigest()
+
+
+          def reply(status, body, kind="application/json"):
+              headers = {"Content-Type": f"{kind}; charset=utf-8", "Cache-Control": "no-store"}
+              return {"statusCode": status, "headers": headers, "body": body}
+
+
+          def handler(event, context):
+              if event["httpMethod"] == "GET":
+                  return reply(200, "<!doctype html><title>Sample page</title>", "text/html")
+              asked = json.loads(event["body"])
+              if asked["do"] == "start":
+                  return reply(200, json.dumps({"ticket": TICKET}))
+              if asked["do"] == "finish" and asked["ticket"] == TICKET:
+                  return reply(200, json.dumps({"code": f"TC{{page_{SEED}}}"}))
+              return reply(400, json.dumps({"error": "bad request"}))
+  Api:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Ref NamePrefix
+      EndpointConfiguration: { Types: [REGIONAL] }
+  AnyMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !GetAtt Api.RootResourceId
+      HttpMethod: ANY
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Page.Arn}/invocations"
+  Deployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: AnyMethod
+    Properties:
+      RestApiId: !Ref Api
+  Stage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref Api
+      DeploymentId: !Ref Deployment
+      StageName: play
+  ApiMayInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Page
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/play/*/"
+Outputs:
+  PageUrl:
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com/${Stage}/"
+  PageCode:
+    Value: !Sub "TC{page_${FlagSeed}}"
+  ParticipantViewerRoleArn:
+    Value: !GetAtt ParticipantViewerRole.Arn

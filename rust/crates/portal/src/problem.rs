@@ -13,7 +13,6 @@ use url::Url;
 
 use crate::access::provider_name;
 use crate::answer::{Answers, OneAnswer, Study};
-use crate::assets::Assets;
 use crate::container::Container;
 use crate::division::ReadOnly;
 use crate::endpoints::{EndpointForm, Endpoints};
@@ -227,7 +226,7 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
         {known.is_some().then(|| view! { <Info entry=entry /> })}
         <Play />
         {endpoints.map(|endpoints| view! { <EndpointForm endpoints=endpoints /> })}
-        {panels.map(|entry| view! { <Panels entry=entry /> })}
+        {panels.map(|entry| view! { <Panels entry=entry endpoints=endpoints /> })}
     }
 }
 
@@ -268,10 +267,9 @@ fn Info(entry: Memo<Option<Entry>>) -> impl IntoView {
             </div>
         })
     };
-    let assets = expect_context::<Assets>();
     let broken = RwSignal::new(false);
     let diagram = move || {
-        let source = assets.diagram(&played.id.read_value(), t.locale())?;
+        let source = entry.read().as_ref()?.diagram(t.locale())?.to_owned();
         let picture = if broken.get() {
             view! {
                 <Notice tone=Tone::Warning>
@@ -776,7 +774,6 @@ mod tests {
         let added = view_added.as_object().expect("an object").clone();
         view.as_object_mut().expect("an object").extend(added);
         screen(view, |shown| {
-            Assets::provide();
             let html = view! { <ProblemPage job="job-p".to_owned() /> }.to_html();
             test(&html, shown.t);
         });

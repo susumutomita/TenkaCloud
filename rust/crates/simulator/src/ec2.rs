@@ -247,7 +247,7 @@ type Step = (&'static str, Option<&'static str>, &'static [&'static str]);
 
 /// One kind of part of a network.
 pub(crate) struct Part {
-    kind: &'static str,
+    pub kind: &'static str,
     /// As ARNs name it, and the beginning of its IDs; nothing for a bond between other parts.
     named: Option<(&'static str, &'static str)>,
     /// The attribute with its ID.
@@ -260,7 +260,7 @@ pub(crate) struct Part {
 
 const TAGS: Step = ("CreateTags", Some("Tags"), &[]);
 
-static PARTS: [Part; 8] = [
+pub(crate) static PARTS: [Part; 8] = [
     Part {
         kind: VPC,
         named: Some(("vpc", "vpc")),
@@ -380,10 +380,6 @@ static PARTS: [Part; 8] = [
         delete: &[("DeleteSecurityGroup", None, &[])],
     },
 ];
-
-pub(crate) fn part(kind: &str) -> Option<&'static Part> {
-    PARTS.iter().find(|part| part.kind == kind)
-}
 
 impl Kind for Part {
     fn plan(&self, declared: &Declared<'_>) -> Answer<Planned> {

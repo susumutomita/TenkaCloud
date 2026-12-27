@@ -161,10 +161,10 @@ learning objective and verifier.
 - Validate before committing.
 - Pin installation to the full 40-character Git commit SHA.
 - Do not put secrets, mutable remote assets, or install-time scripts in a pack.
-- Expect hosts to read every `portal/*.tsx` and its imports before they accept the pack.
-  This code runs in the participant portal as
-  [trusted same-origin code](/docs/operate/use-existing-pack/#review-portal-code),
-  so keep it small and never touch the participant's session or browser storage.
+- Put your own panels and match rules into the pack as finished files, `portal/panels.js` and
+  `coordination/plugin.js`. TenkaCloud builds no TypeScript or React. They only run if the host
+  [writes `"code": true` for your catalog](/docs/operate/use-existing-pack/#review-portal-code),
+  so keep them small enough to read, and never touch the participant's session or browser storage.
 - Keep author-only answers out of participant-visible metadata and endpoints.
 - Give organizers a separate rehearsal note for required accounts, region,
   expected start time, teardown, and costs.

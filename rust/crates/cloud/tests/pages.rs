@@ -11,7 +11,7 @@ use tenkacloud_core::engine::{RuntimeEngine, SurfaceRequest};
 use tenkacloud_core::error::Result;
 use tenkacloud_https::message::Response;
 
-const ID: &str = "kintone-aruaru";
+const ID: &str = "sample-page";
 
 fn asks(method: &'static str, path: &str) -> SurfaceRequest {
     SurfaceRequest {
@@ -102,7 +102,7 @@ fn the_address_that_only_aws_answers_and_the_flag_stay_hidden() {
         assert!(!shown.to_string().contains(&flag));
         // The host's own gateway takes the place of the output under the same name.
         let links = stage.engine.surfaces(&job)?.unwrap();
-        assert_eq!(links, [("PlayUrl".to_owned(), format!("{ENDPOINT}/play/"))]);
+        assert_eq!(links, [("PageUrl".to_owned(), format!("{ENDPOINT}/play/"))]);
         let body = serde_json::json!({ "problemId": ID, "flag": flag });
         let scored = stage.post(&teams[0], "/portal/me/submit-flag", body);
         assert_eq!(scored.await?["kind"], "ok");
@@ -156,8 +156,8 @@ fn an_answer_that_is_no_page_is_an_error() {
 fn a_stack_without_a_page_needs_no_gateway() {
     run(async {
         let stage = Stage::plain().await?;
-        let (_, teams) = stage.play(&["hello-world"], &["alpha"]).await?;
-        let job = stage.job(&teams[0], "hello-world");
+        let (_, teams) = stage.play(&["sample-parameter"], &["alpha"]).await?;
+        let job = stage.job(&teams[0], "sample-parameter");
         assert!(!stage.engine.requires_gateway(&job.definition)?);
         assert_eq!(job.offset, 0);
         assert!(stage.engine.surfaces(&job)?.is_none());
@@ -181,7 +181,7 @@ fn aws_itself_needs_no_relay() {
         assert!(!stage.engine.requires_gateway(&job.definition)?);
         assert!(stage.engine.surface_relay(&job)?.is_none());
         let shown = problem(&stage, &teams[0]).await?;
-        assert_eq!(shown["stackOutputs"]["PlayUrl"], play_url(0));
+        assert_eq!(shown["stackOutputs"]["PageUrl"], play_url(0));
         assert!(stage.simulator.made("GET page").is_empty());
         Ok(())
     });

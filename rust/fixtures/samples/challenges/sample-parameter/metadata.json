@@ -1,0 +1,77 @@
+{
+  "$schema": "../../SCHEMA.json",
+  "id": "sample-parameter",
+  "name": "見本のパラメータ",
+  "category": "Challenge",
+  "status": "ready",
+  "visibility": "public",
+  "difficulty": 1,
+  "estimatedDuration": "10 分",
+  "shortDescription": "本体のテストが使う見本の問題です。",
+  "instructions": "本体のテストが使う見本の手順です。",
+  "description": "本体のテストが使う見本の説明です。",
+  "tags": ["sample"],
+  "exposedPorts": [
+    {
+      "port": 1,
+      "name": "unused"
+    }
+  ],
+  "learningGoals": ["見本の問題が端から端まで動く"],
+  "i18n": {
+    "en": {
+      "name": "Sample parameter",
+      "shortDescription": "A sample problem for the platform's own tests.",
+      "instructions": "Sample instructions for the platform's own tests.",
+      "description": "A sample description for the platform's own tests.",
+      "learningGoals": ["The sample problem works from end to end"],
+      "hints": [
+        {
+          "id": "hint-1",
+          "content": "The name of the parameter is an output."
+        },
+        {
+          "id": "hint-2",
+          "content": "Submit the value as it is."
+        }
+      ]
+    }
+  },
+  "cfnTemplate": "template.yaml",
+  "cfnParameters": {
+    "FlagSeed": "__RANDOM_PASSWORD__"
+  },
+  "scoring": {
+    "kind": "flag",
+    "flagOutputKey": "ParameterValue",
+    "points": 100,
+    "wrongAnswerPenalty": 5,
+    "hints": [
+      {
+        "id": "hint-1",
+        "content": "パラメータの名前は出力にあります。",
+        "penalty": 20
+      },
+      {
+        "id": "hint-2",
+        "content": "値をそのまま提出します。",
+        "penalty": 30
+      }
+    ]
+  },
+  "skillEvidence": [
+    {
+      "skillId": "sample.parameter.read",
+      "label": "見本の値の取得",
+      "i18n": {
+        "en": {
+          "label": "Read the sample value"
+        }
+      },
+      "rule": {
+        "source": "flag",
+        "result": "ok"
+      }
+    }
+  ]
+}

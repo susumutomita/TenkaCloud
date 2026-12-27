@@ -82,35 +82,31 @@ pub fn platform() -> Rc<TestPlatform> {
     })
 }
 
-/// The reviewed problems of the catalog the repository's own CI builds.
-static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
-    let fixtures = "../../fixtures/ci-catalog/current";
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(fixtures);
-    let owned = tempfile::tempdir().unwrap();
-    let root = owned.path().join("catalog-store/snapshots").join(DIGEST);
-    let problems = [
-        "challenges/hello-world",
-        "challenges/lambda-settings-viewer",
-        "challenges/kintone-aruaru",
-        "battles/hello-world-battle",
-        // Only a host on AWS offers the problems below.
-        "challenges/hello-multicloud",
-        "challenges/wp2shell-friday-night-patch",
-        "battles/crypto-battle",
-        "battles/microservice-migration-battle",
-        "battles/security-battle-royale",
-        "battles/stackstack",
-    ];
-    for problem in problems {
-        let directory = root.join(problem);
-        fs::create_dir_all(&directory).unwrap();
-        for name in ["metadata.json", "template.yaml"] {
-            let from = source.join(problem).join(format!("{name}.fixture"));
-            fs::copy(from, directory.join(name)).unwrap();
+/// Copies a catalog's files, so that a test may change them.
+pub fn copy(source: &Path, destination: &Path) {
+    fs::create_dir_all(destination).unwrap();
+    for entry in fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        let target = destination.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
         }
     }
+}
+
+pub fn samples() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/samples")
+}
+
+/// The sample problems.
+static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
+    let owned = tempfile::tempdir().unwrap();
+    let root = owned.path().join("catalog-store/snapshots").join(DIGEST);
+    copy(&samples(), &root);
     // The Battle also declares disruptions that take points.
-    let battle = root.join("battles/hello-world-battle/metadata.json");
+    let battle = root.join("battles/sample-server/metadata.json");
     let mut declared: Value = serde_json::from_slice(&fs::read(&battle).unwrap()).unwrap();
     let disruptions = declared["disruptions"].as_array_mut().unwrap();
     let penalty = |points| json!({ "kind": "penalty", "points": points, "durationSeconds": 150 });
@@ -160,11 +156,8 @@ static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
     let members = declared.as_object_mut().unwrap();
     members.retain(|key, _| !["endpoints", "disruptions", "phases"].contains(&key.as_str()));
     fs::write(directory.join("metadata.json"), declared.to_string()).unwrap();
-    let template = root.join("battles/hello-world-battle/template.yaml");
+    let template = root.join("battles/sample-server/template.yaml");
     fs::copy(template, directory.join("template.yaml")).unwrap();
-    let router = "battles/microservice-migration-battle/coordination/router.ts";
-    fs::create_dir_all(root.join(router).parent().unwrap()).unwrap();
-    fs::copy(source.join(format!("{router}.fixture")), root.join(router)).unwrap();
     (owned, root)
 });
 
@@ -178,6 +171,7 @@ pub fn snapshot() -> Snapshot {
             commit: "a".repeat(40),
             digest: DIGEST.into(),
             problems_root: ".".into(),
+            code: true,
         }),
         problem_root: directory.clone(),
         directory,

@@ -1,5 +1,5 @@
-//! The parts of the screen that a problem brings along. They are written with React, so each
-//! lives in an element of its own.
+//! The parts of the screen that a problem brings along. Its catalog has them as one finished
+//! script, and each lives in an element of its own.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -8,15 +8,15 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde_json::{Value, json};
-use tenkacloud_ui::browser::{every, random_hex, window};
+use tenkacloud_ui::browser::{random_hex, window};
 use tenkacloud_ui::http::{Call, Failure, Pending};
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{Button, Loading, Notice, Tone};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::future_to_promise;
 
-use crate::assets::{Assets, Index, Panel, latest};
-use crate::model::{Entry, Problem, TeamView};
+use crate::endpoints::Endpoints;
+use crate::model::{Endpoint, Entry, Problem, TeamView};
 use crate::played::{Played, use_played};
 use crate::state::Portal;
 
@@ -29,17 +29,7 @@ extern "C" {
     #[wasm_bindgen(catch)]
     async fn load(address: &str) -> Result<JsValue, JsValue>;
 
-    /// What a built panel exports.
-    type Module;
-
-    #[wasm_bindgen(method, catch, js_name = default)]
-    fn mount(
-        this: &Module,
-        element: &web_sys::HtmlElement,
-        operations: &JsValue,
-        failed: &JsValue,
-    ) -> Result<Shown, JsValue>;
-
+    /// What a part answers once it is on the screen.
     type Shown;
 
     #[wasm_bindgen(method)]
@@ -47,6 +37,20 @@ extern "C" {
 
     #[wasm_bindgen(method)]
     fn unmount(this: &Shown);
+}
+
+/// Puts a part on the screen. The script of a problem exports each under its own name.
+fn mount(
+    script: &JsValue,
+    name: &str,
+    [element, operations, failed]: [&JsValue; 3],
+) -> Result<Shown, JsValue> {
+    let part = js_sys::Reflect::get(script, &name.into())?;
+    let Some(part) = part.dyn_ref::<js_sys::Function>() else {
+        return Err(js_sys::Error::new(&format!("The script exports no {name}.")).into());
+    };
+    let shown = part.call3(&JsValue::UNDEFINED, element, operations, failed)?;
+    Ok(shown.unchecked_into())
 }
 
 /// The answer to an operation, in the words of the panels.
@@ -207,7 +211,13 @@ impl Drop for Mounted {
 }
 
 /// What a panel is told about the team and its problem.
-fn props(view: &TeamView, entry: &Entry, problem: &Problem, ends_at: Option<&str>) -> Value {
+fn props(
+    view: &TeamView,
+    entry: &Entry,
+    problem: &Problem,
+    endpoints: &[Endpoint],
+    ends_at: Option<&str>,
+) -> Value {
     let team = &view.team;
     let mut props = json!({
         "team": {
@@ -215,8 +225,8 @@ fn props(view: &TeamView, entry: &Entry, problem: &Problem, ends_at: Option<&str
         },
         "problemId": problem.problem_id, "jobId": problem.job_id, "score": problem.score,
         "posture": problem.posture, "platform": problem.platform,
-        // Problems with a panel have none of these in the public catalog.
-        "endpoints": [], "phases": [], "disruptions": [],
+        // What comes later in the event is not told beforehand.
+        "endpoints": endpoints, "phases": [], "disruptions": [],
         "coordination": entry.inter_team_coordination, "eventEndsAt": ends_at,
     });
     // A panel expects what is not there to be absent.
@@ -230,21 +240,6 @@ fn props(view: &TeamView, entry: &Entry, problem: &Problem, ends_at: Option<&str
     props
 }
 
-fn style(address: &str) {
-    let add = || {
-        let document = window()?.document()?;
-        let known = format!("link[href='{address}']");
-        if document.query_selector(&known).ok()?.is_none() {
-            let link = document.create_element("link").ok()?;
-            link.set_attribute("rel", "stylesheet").ok()?;
-            link.set_attribute("href", address).ok()?;
-            document.head()?.append_child(&link).ok()?;
-        }
-        Some(())
-    };
-    add();
-}
-
 fn told(error: &JsValue) -> String {
     let message = js_sys::Reflect::get(error, &"message".into()).ok();
     let message = message.and_then(|message| message.as_string());
@@ -254,7 +249,7 @@ fn told(error: &JsValue) -> String {
 #[component]
 fn Island(
     name: &'static str,
-    panel: Panel,
+    script: String,
     operations: Operations,
     #[prop(into)] props: Signal<String>,
 ) -> impl IntoView {
@@ -263,11 +258,8 @@ fn Island(
     let mounted = StoredValue::new_local(None::<Mounted>);
     let error = RwSignal::new(None::<String>);
     let loading = RwSignal::new(true);
-    if let Some(address) = &panel.style {
-        style(address);
-    }
     Effect::new(move || {
-        let script = panel.script.clone();
+        let script = script.clone();
         spawn_local(async move {
             let loaded = load(&script).await;
             // Whoever left in the meantime sees nothing of it.
@@ -276,9 +268,9 @@ fn Island(
             };
             let failed = move |why| drop(error.try_set(Some(why)));
             let bridge = Bridge::new(operations, failed);
-            let shown = loaded.and_then(|module| {
-                let module: Module = module.unchecked_into();
-                module.mount(&element, &bridge.operations(), bridge.failed.as_ref())
+            let shown = loaded.and_then(|script| {
+                let given = [&element, &bridge.operations(), bridge.failed.as_ref()];
+                mount(&script, name, given)
             });
             match shown {
                 Ok(shown) => {
@@ -299,7 +291,7 @@ fn Island(
             }
         });
     });
-    // React has to leave before its element does.
+    // A part has to leave before its element does.
     on_cleanup(move || drop(mounted.try_update_value(Option::take)));
     let trouble = move || {
         error.get().map(|why| {
@@ -337,126 +329,64 @@ fn Reload() -> impl IntoView {
     }
 }
 
-/// Says when the server has other panels by now, because the open ones may not fit any more.
-#[component]
-fn Outdated(paths: Vec<String>) -> impl IntoView {
-    let t = use_t();
-    let (played, assets) = (use_played(), expect_context::<Assets>());
-    let outdated = RwSignal::new(false);
-    let panels = move |index: &Index| {
-        let id = played.id.get_value();
-        let panels = paths.iter().map(|path| index.panel(&id, path));
-        panels.collect::<Vec<_>>()
-    };
-    let check = move || {
-        let panels = panels.clone();
-        spawn_local(async move {
-            // Without an answer nothing is known, and the next one comes soon.
-            let Some(latest) = latest().await else {
-                return;
-            };
-            let loaded = assets.0.try_get_untracked().flatten();
-            if loaded.is_some_and(|loaded| panels(&loaded) != panels(&latest)) {
-                let _ = outdated.try_set(true);
-            }
-        });
-    };
-    Effect::new(move || every(60_000, check.clone()));
-    view! {
-        <Show when=move || outdated.get()>
-            <Notice tone=Tone::Warning title=t.at("problem_panels.outdated_header")>
-                <p>{t.at("problem_panels.outdated_body")}</p>
-                <Reload />
-            </Notice>
-        </Show>
-    }
-}
-
 /// All panels of the problem whose screen is open.
 #[component]
-pub fn Panels(entry: Entry) -> impl IntoView {
-    let t = use_t();
-    let (played, assets) = (use_played(), expect_context::<Assets>());
-    let slots: Vec<(&'static str, String)> = NAMES
-        .into_iter()
-        .filter_map(|name| Some((name, entry.dashboard_slots.get(name)?.clone())))
-        .collect();
-    let paths: Vec<String> = slots.iter().map(|(_, path)| path.clone()).collect();
+pub fn Panels(entry: Entry, endpoints: Option<Endpoints>) -> impl IntoView {
+    let played = use_played();
     let run = played.part(|problem| {
         let run = problem.coordination_run_id.as_ref();
         run.unwrap_or(&problem.job_id).clone()
     });
-    let round = move || {
+    move || {
         let run = run.get();
-        assets.0.with(Option::is_some).then(|| {
-            view! { <Round played=played entry=entry.clone() slots=slots.clone() run=run /> }
-        })
-    };
-    let missing = move || {
-        let waits = assets.0.with(Option::is_none);
-        waits.then(|| view! { <Loading text=t.at("app.loading") /> })
-    };
-    view! {
-        <Outdated paths=paths />
-        {missing}
-        {round}
+        view! { <Round played=played entry=entry.clone() endpoints=endpoints run=run /> }
     }
 }
 
 /// The panels of one round. A new round starts with new ones.
 #[component]
-fn Round(
-    played: Played,
-    entry: Entry,
-    slots: Vec<(&'static str, String)>,
-    run: String,
-) -> impl IntoView {
+fn Round(played: Played, entry: Entry, endpoints: Option<Endpoints>, run: String) -> impl IntoView {
     let t = use_t();
-    let assets = expect_context::<Assets>();
     let portal = played.portal;
     let operations = Operations::new(portal, run);
     // A panel measures from here, so this stays while everything else is renewed.
     let started = tenkacloud_core::js::iso(tenkacloud_ui::time::now());
     let known = played.part(Problem::clone);
+    let slots = entry.dashboard_slots.clone();
     let props = Memo::new(move |_| {
         let ends_at = portal
             .board
             .with(|board| board.as_ref().and_then(|board| board.ends_at.clone()));
+        let addresses = endpoints.and_then(|endpoints| endpoints.known.get());
+        let addresses = addresses.unwrap_or_default();
         portal.view.with(|view| {
             let Some(view) = view else {
                 return String::new();
             };
-            let mut props = known.with(|problem| props(view, &entry, problem, ends_at.as_deref()));
+            let mut props =
+                known.with(|problem| props(view, &entry, problem, &addresses, ends_at.as_deref()));
             props["locale"] = t.locale().code().into();
             props["nowIso"] = started.clone().into();
             props.to_string()
         })
     });
-    let island = move |(name, path): (&'static str, String)| {
-        let panel = assets.0.with_untracked(|index| {
-            let id = played.id.get_value();
-            index.as_ref()?.panel(&id, &path)
-        });
-        match panel {
-            Some(panel) => view! {
-                <Island name=name panel=panel operations=operations props=props />
-            }
-            .into_any(),
-            None => {
-                let title = t.fill("problem_panels.failed", [("name", name.to_owned())]);
-                view! {
-                    <Notice tone=Tone::Warning title=title>
-                        <p>
-                            <code>{path}</code>
-                        </p>
-                        <Reload />
-                    </Notice>
-                }
-                .into_any()
-            }
+    // An event keeps the addresses that it was created with. Earlier versions of TenkaCloud wrote
+    // names there that only they could load.
+    if slots.values().any(|script| !script.starts_with('/')) {
+        return view! {
+            <Notice tone=Tone::Warning>{t.at("problem_panels.earlier")}</Notice>
         }
+        .into_any();
+    }
+    let island = |name: &'static str| {
+        let script = slots.get(name)?.clone();
+        Some(view! { <Island name=name script=script operations=operations props=props /> })
     };
-    slots.into_iter().map(island).collect_view()
+    NAMES
+        .into_iter()
+        .filter_map(island)
+        .collect_view()
+        .into_any()
 }
 
 #[cfg(test)]
@@ -501,18 +431,42 @@ mod tests {
     }
 
     #[test]
+    fn says_why_an_event_of_an_earlier_version_has_no_panels() {
+        let html = |script: &str| {
+            let entry = json!({
+                "id": "p", "name": "P", "category": "Battle", "difficulty": 1,
+                "dashboardSlots": { "StatusPanel": script },
+            });
+            let entry: Entry = serde_json::from_value(entry).expect("an entry");
+            let mut html = String::new();
+            crate::testing::played(problem("p", json!({})), |_| {
+                html = view! { <Panels entry=entry endpoints=None /> }.to_html();
+            });
+            html
+        };
+        let earlier = html("portal/0a1b/StatusPanel.tsx");
+        assert!(earlier.contains("前の版"), "{earlier}");
+        assert!(!earlier.contains("island"), "{earlier}");
+        let now = html("/assets/problems/1/p.js");
+        assert!(now.contains("island") && !now.contains("前の版"), "{now}");
+    }
+
+    #[test]
     fn tells_only_what_there_is() {
         let entry = json!({
             "id": "p", "name": "P", "category": "Battle", "difficulty": 1,
-            "dashboardSlots": { "StatusPanel": "portal/StatusPanel.tsx" },
+            "dashboardSlots": { "StatusPanel": "/assets/problems/1/p.js" },
         });
         let entry: Entry = serde_json::from_value(entry).expect("an entry");
         let view = json!({ "problems": [problem("p", json!({ "posture": { "tls": true } }))] });
         screen(view, |shown| {
             let view = shown.portal.view.get_untracked().expect("a view");
-            let props = props(&view, &entry, &view.problems[0], None);
+            let endpoint =
+                json!({ "slot": "app", "overridable": true, "effectiveUrl": "http://a/" });
+            let endpoint = serde_json::from_value(endpoint).expect("an endpoint");
+            let props = props(&view, &entry, &view.problems[0], &[endpoint], None);
             assert_eq!(props["posture"]["tls"], true);
-            assert_eq!(props["endpoints"], json!([]));
+            assert_eq!(props["endpoints"][0]["effectiveUrl"], "http://a/");
             let names = |value: &Value| {
                 value
                     .as_object()
