@@ -284,8 +284,10 @@ pub(crate) fn answer(
             let recursive = input.flag("Recursive")?;
             let below = format!("{}/", path.trim_end_matches('/'));
             let mut parameters: Vec<Parameter> = documents.list(&key(region, &below))?;
-            parameters
-                .retain(|parameter| recursive || !parameter.name[below.len()..].contains('/'));
+            parameters.retain(|parameter| {
+                (recursive || !parameter.name[below.len()..].contains('/'))
+                    && call.caller.reaches(&parameter_arn(region, &parameter.name))
+            });
             let (page, next) = input.page(parameters, 10)?;
             let page: Vec<Value> = page.iter().map(|one| shown(region, one)).collect();
             json!({ "Parameters": page, "NextToken": next })
@@ -293,8 +295,7 @@ pub(crate) fn answer(
         "DescribeParameters" => {
             input.only(&["MaxResults", "NextToken"])?;
             call.caller.check("ssm:DescribeParameters", "*")?;
-            // A problem gives each team an account of its own. Here the teams share one, so a
-            // role sees only what it may also read.
+            // The teams share this account, so a role sees only what it may also read.
             let mut parameters: Vec<Parameter> = documents.list(&key(region, ""))?;
             parameters.retain(|parameter| {
                 let arn = parameter_arn(region, &parameter.name);

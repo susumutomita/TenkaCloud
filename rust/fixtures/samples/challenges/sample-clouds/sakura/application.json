@@ -1,0 +1,19 @@
+{
+  "name": "hello",
+  "port": 8080,
+  "components": [
+    {
+      "name": "hello",
+      "env": [
+        {
+          "key": "GREETING",
+          "value": "hi"
+        },
+        {
+          "key": "TENKACLOUD_TEAM",
+          "value": "none"
+        }
+      ]
+    }
+  ]
+}

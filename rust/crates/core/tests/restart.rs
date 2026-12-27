@@ -13,7 +13,7 @@ use tenkacloud_core::fail;
 use tenkacloud_core::params;
 use tenkacloud_sqlite::LocalDatabase;
 
-const DUEL: &str = "crypto-battle";
+const DUEL: &str = "sample-duel";
 
 /// Every move adds its points to the team that made it. Its state shows when it was ticked, and as
 /// in a real game its clock never runs backwards. No points at all break it.
@@ -162,7 +162,7 @@ fn a_battle_starts_over_and_keeps_the_match_that_ended() {
         earn(&host, &teams[0], 7, Some(&run)).await?;
         let rows = kept(&database, &event)?;
         let names: Vec<&str> = rows.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, [DUEL, "crypto-battle#default"]);
+        assert_eq!(names, [DUEL, "sample-duel#default"]);
         assert_eq!(rows[1].1["state"]["scores"][&teams[0].team_id], 40);
         assert_eq!(rows[1].1["matchSecret"], first["secret"]);
 

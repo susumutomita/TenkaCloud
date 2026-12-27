@@ -7,6 +7,7 @@ use tenkacloud_https::message::Response;
 use tenkacloud_https::sigv4::Credentials;
 
 use crate::access::{ACCOUNT, Call, Caller};
+use crate::cloudformation::beside;
 use crate::iam::{self, Role};
 use crate::policy::Policy;
 use crate::refusal::{Answer, refuse};
@@ -80,13 +81,13 @@ impl Session {
         };
         Ok(Caller {
             session: Some((key.to_owned(), self.expires)),
-            ..acting(&role, &self.name)?
+            ..acting(documents, &role, &self.name)?
         })
     }
 }
 
 /// Someone with the rights of the role.
-fn acting(role: &Role, name: &str) -> Answer<Caller> {
+fn acting(documents: &Documents<'_>, role: &Role, name: &str) -> Answer<Caller> {
     let mut policy = Policy::default();
     for document in &role.policies {
         policy.add(document)?;
@@ -96,6 +97,7 @@ fn acting(role: &Role, name: &str) -> Answer<Caller> {
         arn: arn(&role.name, name),
         user_id: format!("{}:{name}", role.id),
         policy: Some(policy),
+        others: beside(documents, &role.name)?,
         session: None,
     })
 }
@@ -110,7 +112,9 @@ pub(crate) fn service(
     let role = role.strip_prefix(&iam::role_arn(""));
     let role = role.map(|role| iam::role(documents, role)).transpose()?;
     match role.flatten() {
-        Some(role) if iam::trusts(&role.trust, &[service], None)? => Ok(Some(acting(&role, name)?)),
+        Some(role) if iam::trusts(&role.trust, &[service], None)? => {
+            Ok(Some(acting(documents, &role, name)?))
+        }
         _ => Ok(None),
     }
 }

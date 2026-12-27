@@ -47,7 +47,7 @@ AWS exercises on the Simulator inside this executable (same-machine hosting offe
   --simulator-endpoint http://127.0.0.1:PORT --simulator-token-file <private-file> --simulator-region ap-northeast-1
                           Another AWS Simulator on this machine, never real AWS. Its virtual machines cannot be reached
   --simulator-token <token>  Alternative to --simulator-token-file; process arguments and shell history may expose it
-  --simulator-bootstrap   Create/reuse this installation's limited local deployment role for the reviewed Simulator problems
+  --simulator-bootstrap   Create/reuse this installation's limited local deployment role
   --simulator-connections <private-json>  Several such Simulators, each for the environments that it owns
 
 Docker exercises:
@@ -85,9 +85,10 @@ Workers (deploy), or as this executable in a container or on a machine of AWS, G
                                   not come through these applications of Cloudflare Access; organizers, participants or
                                   both. A later deployment names them again, or says --drop-protection
                                   --catalog <path> offers other problems, as for start; a later deployment names it again
-                                  --practice-seats <n> lets anybody who opens the participants' address play the crypto
-                                  battle alone, without a key, <n> people at a time. --practice-minutes <m> is how long one
-                                  of them lasts (30). A later deployment names them again; without them practice ends
+                                  --practice-battle <problem id> with --practice-seats <n> lets anybody who opens the
+                                  participants' address play that Battle alone, without a key, <n> people at a time.
+                                  Choose one that a single player can play. --practice-minutes <m> is how long one of them
+                                  lasts (30). A later deployment names them again; without them practice ends
   serve --admin-origin <https address> --participant-origin <https address>
                                   Run the service here, behind a proxy or load balancer that ends TLS and keeps the Host
                                   header. It keeps nothing on this machine, so several can run at once.

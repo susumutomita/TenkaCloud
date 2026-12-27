@@ -17,7 +17,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use url::Url;
 
-const ID: &str = "kintone-aruaru";
+const ID: &str = "sample-page";
 
 async fn stage() -> Result<Stage> {
     let stage = Stage::plain().await?;
@@ -61,7 +61,7 @@ fn a_team_opens_its_own_stacks_page_and_nothing_else_of_the_simulator() {
         stage.begin(&event).await?;
 
         let shown = outputs(&stage, &teams[0]).await?;
-        let link = Url::parse(shown["PlayUrl"].as_str().unwrap_or_default())
+        let link = Url::parse(shown["PageUrl"].as_str().unwrap_or_default())
             .map_err(|error| Fault::internal(error.to_string()))?;
         assert_eq!(link.host_str(), Some("127.0.0.1"));
         assert!(shown["ParticipantViewerRoleArn"].is_string());

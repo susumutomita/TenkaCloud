@@ -14,7 +14,7 @@ use tenkacloud_core::engine::RuntimeEngine;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::model::{Job, JobStatus};
 
-const SAMPLE: &str = "hello-multicloud";
+const SAMPLE: &str = "sample-clouds";
 const ALL: [&str; 3] = ["gcp", "azure", "sakura"];
 
 async fn connect(stage: &Stage, slug: &str, providers: &[&str]) -> Result<()> {
@@ -94,7 +94,7 @@ fn one_problem_runs_in_four_clouds_at_once() {
         assert_eq!(input["tenkacloud_team"]["inputValue"], "red");
         let (object, module) = clouds.bucket.borrow().clone().pop_first().unwrap();
         assert!(module.starts_with(b"PK"));
-        assert!(object.starts_with("tenkacloud/acme/red/hello-multicloud/"));
+        assert!(object.starts_with("tenkacloud/acme/red/sample-clouds/"));
         let source = format!("gs://red-bucket/{object}#77");
         assert_eq!(blueprint["gcsSource"], source);
         let azure = clouds.deployment("azure");
@@ -532,7 +532,7 @@ fn problems_that_cannot_run_are_left_out_with_a_reason() {
         (names, offer.left_out)
     };
     let (offered, left_out) = offer(true, true);
-    assert_eq!(offered, ["hello-azure", SAMPLE, "hub", "relay"]);
+    assert_eq!(offered, ["hello-azure", "hub", "relay", SAMPLE]);
     let reason = |id: &str| {
         let mut found = left_out.iter().filter(|(problem, _)| problem == id);
         found.next().unwrap().1.clone()

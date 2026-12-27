@@ -1,0 +1,40 @@
+{
+  "$schema": "../../SCHEMA.json",
+  "id": "sample-function",
+  "name": "見本の関数",
+  "category": "Challenge",
+  "status": "ready",
+  "visibility": "public",
+  "difficulty": 1,
+  "estimatedDuration": "10 分",
+  "shortDescription": "本体のテストが使う見本の問題です。",
+  "instructions": "本体のテストが使う見本の手順です。",
+  "description": "本体のテストが使う見本の説明です。",
+  "tags": ["sample"],
+  "exposedPorts": [
+    {
+      "port": 1,
+      "name": "unused"
+    }
+  ],
+  "learningGoals": ["見本の問題が端から端まで動く"],
+  "i18n": {
+    "en": {
+      "name": "Sample function",
+      "shortDescription": "A sample problem for the platform's own tests.",
+      "instructions": "Sample instructions for the platform's own tests.",
+      "description": "A sample description for the platform's own tests.",
+      "learningGoals": ["The sample problem works from end to end"]
+    }
+  },
+  "cfnTemplate": "template.yaml",
+  "cfnParameters": {
+    "FlagSeed": "__RANDOM_PASSWORD__"
+  },
+  "scoring": {
+    "kind": "flag",
+    "flagOutputKey": "HiddenValue",
+    "points": 100,
+    "wrongAnswerPenalty": 5
+  }
+}

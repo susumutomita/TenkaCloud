@@ -135,6 +135,7 @@ impl CatalogStore {
         let (digest, root) = self.accept(staging, executables)?;
         let source = Source::Local(LocalSource {
             path: path_text(&path)?,
+            code: source.code,
         });
         Revision::new(&source, digest[..40].to_owned(), digest, &root)
     }

@@ -13,7 +13,7 @@ Metadata:
       - Label: { default: Service }
         Parameters: [Image, DatabaseUrl, DatabaseToken, ServiceKey, Processes]
       - Label: { default: Sign-in }
-        Parameters: [RequireIdentity, PracticeSeats, PracticeMinutes]
+        Parameters: [RequireIdentity, PracticeBattle, PracticeSeats, PracticeMinutes]
       - Label: { default: Exercises }
         Parameters: [CompetitorAccounts, OtherClouds]
 
@@ -73,8 +73,12 @@ Parameters:
     Type: String
     AllowedValues: ["no", "yes"]
     Default: "no"
+  PracticeBattle:
+    Description: The problem ID of the Battle that people can play alone without an invitation.
+    Type: String
+    Default: ""
   PracticeSeats:
-    Description: How many people can play alone at a time without an invitation. Nobody if empty.
+    Description: How many of them can play at a time. Nobody if empty.
     Type: String
     Default: ""
   PracticeMinutes:
@@ -240,6 +244,10 @@ Resources:
             - !If
               - Practices
               - { Name: TENKACLOUD_PRACTICE_SEATS, Value: !Ref PracticeSeats }
+              - !Ref AWS::NoValue
+            - !If
+              - Practices
+              - { Name: TENKACLOUD_PRACTICE_BATTLE, Value: !Ref PracticeBattle }
               - !Ref AWS::NoValue
             - !If
               - Practices

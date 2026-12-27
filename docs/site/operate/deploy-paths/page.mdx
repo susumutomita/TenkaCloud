@@ -21,7 +21,7 @@ tenkacloud cloud deploy --name my-service
 tenkacloud cloud create --organization alpha
 ```
 
-Use a new, empty database with a single primary and no read replica: a replica may answer with rows that another request has already changed. The first deployment creates the service's key in the `cloud` directory of this user's TenkaCloud data. **Back this file up.** It seals the keys of the teams and derives the ExternalIds that competitors' AWS accounts trust, and nothing else can replace it. `tenkacloud cloud deploy` with the same name replaces the code and keeps the data; finish running events first when the new executable carries other Battles.
+Use a new, empty database with a single primary and no read replica: a replica may answer with rows that another request has already changed. The first deployment creates the service's key in the `cloud` directory of this user's TenkaCloud data. **Back this file up.** It seals the keys of the teams and derives the ExternalIds that competitors' AWS accounts trust, and nothing else can replace it. `tenkacloud cloud deploy` with the same name replaces the code and keeps the data; finish running events first when the executable or the selected problem catalog changes. A running event keeps its rules, but its problem panels only stay if the computer that deploys still has the earlier edition of the catalog.
 
 <h3 id="shared-service-platforms">Run it on AWS, Google Cloud, Azure or your own machine</h3>
 
@@ -40,7 +40,7 @@ An event has been held in a local container with a local database, and each temp
 
 <h3 id="shared-service-practice">Let anybody practice without an invitation</h3>
 
-With `--practice-seats 20`, `cloud deploy` lets whoever opens the participants' address play the Cryptography Battle alone, without a key or an invitation. The number is how many people can play at a time. One game lasts 30 minutes; `--practice-minutes` changes that.
+With `--practice-battle crypto-battle --practice-seats 20`, `cloud deploy` lets whoever opens the participants' address play that Battle alone, without a key or an invitation. Name the ID of a Battle that a single player can play. The number is how many people can play at a time. One game lasts 30 minutes; `--practice-minutes` changes that.
 
 These seats belong to an organization of their own, `practice`, apart from those of companies and schools, and never use an AWS account. Thirty minutes after its end a seat is deleted with its score. When all seats are taken, the page says so. Name the same options in the next deployment: without them nobody gets a new seat, and only the seats that are left are cleared away.
 

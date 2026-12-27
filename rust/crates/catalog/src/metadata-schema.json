@@ -327,7 +327,7 @@
       "description": "同一ディレクトリからの相対パスで指す CFn テンプレートファイル (ペライチ)。デプロイ時にこのテンプレートが competitor account の CFn にアップロードされる。 [ADR-023] 新規問題は `runtime.entry` の宣言を推奨。 両方宣言する場合は `runtime.entry === cfnTemplate` でなければ validator が reject する (= 互換期間の整合性制約)。"
     },
     "runtime": {
-      "description": "[ADR-023 / Composite Runtime (TenkaCloud#2058)] 問題が deploy される対象 cloud と engine を宣言する optional field。 単一 provider 形式 (`{provider, engine, entry}`) と複合形式 (`{kind:'composite', targets:[...]}`) の oneOf。 単一形式で現在 executable な組み合わせは `provider=aws` + `engine=cloudformation` と `provider=docker` + `engine=compose` (local play)。 schema は将来の provider / engine 値を reject せず受理する (= reservation)。 実行可否は platform validator と deploy worker で enforce する。 未宣言の問題は legacy `cfnTemplate` から `{provider:'aws', engine:'cloudformation', entry:cfnTemplate}` に正規化される (= 後方互換)。 本体local hostのレビュー済みcoordination Battleはprovider=local / engine=bun / entry=coordination/<name>.tsを使う。Docker verifierやAWS templateを持たず、採点は既存coordination hookが行う。ホスト側の明示allowlist登録も必要。",
+      "description": "[ADR-023 / Composite Runtime (TenkaCloud#2058)] 問題が deploy される対象 cloud と engine を宣言する optional field。 単一 provider 形式 (`{provider, engine, entry}`) と複合形式 (`{kind:'composite', targets:[...]}`) の oneOf。 単一形式で現在 executable な組み合わせは `provider=aws` + `engine=cloudformation` と `provider=docker` + `engine=compose` (local play)。 schema は将来の provider / engine 値を reject せず受理する (= reservation)。 実行可否は platform validator と deploy worker で enforce する。 未宣言の問題は legacy `cfnTemplate` から `{provider:'aws', engine:'cloudformation', entry:cfnTemplate}` に正規化される (= 後方互換)。 ルールだけの coordination Battle は provider=local / engine=coordination (旧名 bun) / entry=coordination/<name>.ts を使う。 Docker の検証器も AWS の template も持たず、 点数は plugin の `teamScores` が答える。 host は、 主催者が catalog-sources.json で `\"code\": true` と認めた取得元の plugin だけを動かす。",
       "oneOf": [
         {
           "type": "object",
@@ -1542,12 +1542,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["plugin"],
-      "description": "[ADR-028 / Issue #1420] opt-in の参加者間 coordination 宣言。 platform の dispatcher Lambda が `plugin` の CoordinationPlugin (= @tenkacloud/coordination-plugin-sdk の contract) を実行し、 tenant/event 単位の 1 row state を validate→apply→project で駆動する。 同盟 / ルーティング / 共有資源 queue 等の意味論は問題側 plugin に閉じ、 platform は host のみ (= 問題ごとに差し替え可能、 platform に hardcode しない)。 省略した問題は coordination 無効 (= safe fallback で portal は通常表示)。 aiContext: Battle で「他チームと干渉する遊び」を足す時に使う。",
+      "description": "[ADR-028 / Issue #1420] opt-in の参加者間 coordination 宣言。 host が `plugin` の CoordinationPlugin を隔離した JavaScript engine で実行し、 event 単位の 1 row state を validate→apply→project で駆動する。 同盟 / ルーティング / 共有資源 queue 等の意味論は問題側 plugin に閉じ、 platform は host のみ (= 問題ごとに差し替え可能、 platform に hardcode しない)。 省略した問題は coordination 無効 (= safe fallback で portal は通常表示)。 aiContext: Battle で「他チームと干渉する遊び」を足す時に使う。",
       "properties": {
         "plugin": {
           "type": "string",
-          "pattern": "^coordination/[A-Za-z0-9._-]+\\.ts$",
-          "description": "問題 dir からの相対 path で CoordinationPlugin module (.ts) を指す。 dashboard.slots の `portal/*.tsx` 規約と同形で、 `coordination/` サブディレクトリに置く。 default export が `CoordinationPlugin<State, Op, Projection>` (SDK の contract)。 dispatcher が S3 から動的 load する想定。"
+          "pattern": "^coordination/[A-Za-z0-9._-]+\\.(js|ts)$",
+          "description": "問題 dir からの相対 path で、 作者が書く CoordinationPlugin の module を指す。 default export が `CoordinationPlugin<State, Op, Projection>`。 host が動かすのは、 作者がそこから作って同じ問題に置く完成品 `coordination/plugin.js` (`require` できるのは node:crypto だけの CommonJS)。"
         },
         "name": {
           "type": "string",
@@ -1584,19 +1584,19 @@
     "dashboard": {
       "type": "object",
       "additionalProperties": false,
-      "description": "[ADR-012 Phase 5 future-facing] Battle 固有の portal UI plugin slot 宣言。 participant-portal の plugin loader が dashboard.slots の path を S3 から React.lazy で動的 load する予定。 Challenge 系は通常省略 (= generic flag form 流用)。 aiContext: Battle 問題で「自チームの状態を可視化する panel」を作る時に使う。 ファイル path は同一 problem dir 内 (portal/ サブディレクトリ規約)。",
+      "description": "Battle 固有の画面部品の宣言。 参加者の画面が、 選んだ問題 catalog にある完成品 `portal/panels.js` を読み込んで表示する。 Challenge 系は通常省略 (= generic flag form 流用)。 aiContext: Battle 問題で「自チームの状態を可視化する panel」を作る時に使う。 ファイル path は同一 problem dir 内 (portal/ サブディレクトリ規約)。",
       "properties": {
         "slots": {
           "type": "object",
           "additionalProperties": {
             "type": "string",
-            "pattern": "^portal/[A-Za-z0-9._-]+\\.tsx$",
-            "description": "問題 dir からの相対 path で portal component (.tsx) を指す。 plugin loader (= apps/participant-portal/src/plugins/loader.ts) の glob が `problems/<category>/<id>/portal/*.tsx` のみ discover するため、 `portal/<file>.tsx` 形式に限定する。"
+            "pattern": "^portal/[A-Za-z0-9._-]+\\.(js|tsx)$",
+            "description": "問題 dir からの相対 path で、 作者が書く画面部品を指す。 参加者の画面が読むのは、 作者がそこから作って同じ問題に置く完成品 `portal/panels.js` (import のない ES module。 slot と同じ名前の関数を export する)。"
           },
           "propertyNames": {
             "enum": ["StatusPanel", "RegistrationPanel", "HelpDrawer"]
           },
-          "description": "slot 名 → component path の map。 slot 名は portal が予約した literal (= StatusPanel / RegistrationPanel / HelpDrawer) のみ valid。 unknown slot 名は plugin loader が iterate しない (= 黙って drop) ので SCHEMA で reject する。 SDK の `PORTAL_SLOT_NAMES` literal と同期。"
+          "description": "slot 名 → component path の map。 slot 名は portal が予約した literal (= StatusPanel / RegistrationPanel / HelpDrawer) のみ valid。 unknown slot 名は表示する場所がないので SCHEMA で reject する。"
         }
       }
     },
@@ -1704,10 +1704,10 @@
           "runtime": {
             "properties": {
               "engine": {
-                "const": "bun"
+                "enum": ["coordination", "bun"]
               },
               "entry": {
-                "pattern": "^coordination/[A-Za-z0-9._-]+\\.ts$"
+                "pattern": "^coordination/[A-Za-z0-9._-]+\\.(js|ts)$"
               }
             }
           },

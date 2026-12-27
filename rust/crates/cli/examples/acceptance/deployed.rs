@@ -19,7 +19,7 @@ const SECRET: usize = 43;
 pub struct Deployed {
     pub admin: String,
     pub participant: String,
-    /// A registered AWS account for Hello World.
+    /// A registered AWS account for the problem with a parameter.
     pub account: Option<String>,
 }
 

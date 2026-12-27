@@ -13,8 +13,9 @@ contract tests; runtime verification records describe what was actually exercise
   token is the key sealed by a server-held secret, so sessions need no table and
   rotating the key ends its sessions. The secret is derived from the host key, or on
   the shared service from the service's key
-- A problem's `portal/*.tsx` runs as trusted code on the portal origin and needs an
-  explicit [host review](../../docs/site/operate/use-existing-pack/page.mdx)
+- Problems live in catalogs, not here. This repository only has made-up samples for its tests.
+  A problem brings its rules and panels as finished files, which run once the organizer
+  [allows its source to run code](../../docs/site/operate/use-existing-pack/page.mdx)
 - Event/team state, operation ownership, scores, receipts and authentication live
   in local SQLite with private original key files
 - [On-demand jobs](../../rust/crates/core/src/environments.rs) retain owned
@@ -75,7 +76,7 @@ installation of it.
 ## Runtime responsibility and evidence
 
 The [Compose catalog adapter](../../rust/crates/docker/src/definition.rs) and
-[reviewed native catalog](../../rust/crates/core/src/coordination.rs) connect
+[rules of Battles](../../rust/crates/battle/src/definition.rs) connect
 problem definitions to execution. The [cloud adapter](../../rust/crates/cloud/src/lib.rs)
 decides which AWS and other cloud problems can be offered, and says why one cannot. Preserve capability failures, per-team verifier separation,
 safe endpoint routing and native hardware requirements. Catalog visibility alone

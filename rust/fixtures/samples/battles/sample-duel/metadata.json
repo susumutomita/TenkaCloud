@@ -1,0 +1,44 @@
+{
+  "$schema": "../../SCHEMA.json",
+  "id": "sample-duel",
+  "name": "見本の対戦",
+  "category": "Battle",
+  "status": "ready",
+  "visibility": "public",
+  "difficulty": 1,
+  "estimatedDuration": "10 分",
+  "shortDescription": "本体のテストが使う見本の問題です。",
+  "instructions": "本体のテストが使う見本の手順です。",
+  "description": "本体のテストが使う見本の説明です。",
+  "tags": ["sample"],
+  "exposedPorts": [],
+  "learningGoals": ["見本の問題が端から端まで動く"],
+  "i18n": {
+    "en": {
+      "name": "Sample duel",
+      "shortDescription": "A sample problem for the platform's own tests.",
+      "instructions": "Sample instructions for the platform's own tests.",
+      "description": "A sample description for the platform's own tests.",
+      "learningGoals": ["The sample problem works from end to end"]
+    }
+  },
+  "runtime": {
+    "provider": "local",
+    "engine": "coordination",
+    "entry": "coordination/plugin.js"
+  },
+  "dashboard": {
+    "slots": {
+      "StatusPanel": "portal/panels.js"
+    }
+  },
+  "interTeamCoordination": {
+    "plugin": "coordination/plugin.js",
+    "name": "見本の対戦",
+    "publicHint": true,
+    "stateBudget": {
+      "bytesPerTeam": 8192,
+      "baseBytes": 1024
+    }
+  }
+}

@@ -34,7 +34,7 @@ use tenkacloud_host::server::{HostParts, LocalHost, Runtimes, ServerSettings};
 use tokio::sync::Notify;
 use url::Url;
 
-pub const PROBLEM: &str = "sqli-demo";
+pub const PROBLEM: &str = "sample-container";
 /// Well-formed but never issued, so sign-in reaches the key check and fails there.
 pub const UNKNOWN_KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 

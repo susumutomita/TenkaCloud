@@ -443,12 +443,6 @@ fn resolve(path: &str) -> Result<(String, &'static str)> {
             None => Err(refuse(404, "Asset type is not served.")),
         };
     }
-    if path == "/problem-assets.json" {
-        return Ok((
-            "problem-assets.json".into(),
-            "application/json; charset=utf-8",
-        ));
-    }
     if looks_like_file(path) {
         bail!(404, "File not served.");
     }

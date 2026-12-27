@@ -10,7 +10,7 @@ use tenkacloud_ui::parts::{
 };
 use tenkacloud_ui::router::{Link, use_router};
 
-use crate::catalog::{Catalog, Offers, Problem, Search, theme_name, use_offers};
+use crate::catalog::{Catalog, Offers, Problem, Search, use_offers};
 
 pub fn problem_page(id: &str) -> String {
     format!("/{}", path(["problems", id]))
@@ -74,10 +74,7 @@ pub fn Themes(search: Search, #[prop(into)] empty: Signal<String>) -> impl IntoV
     let t = use_t();
     let offers = use_offers();
     let options = move || {
-        let option = |(theme, count): (String, usize)| {
-            let name = theme_name(t, &theme);
-            (theme, name, times(t, count))
-        };
+        let option = |(theme, count): (String, usize)| (theme.clone(), theme, times(t, count));
         counted(offers, Catalog::themes)
             .into_iter()
             .map(option)
@@ -277,8 +274,7 @@ pub fn Problems() -> impl IntoView {
         })
     };
     let theme = move |theme: String| {
-        let name = theme_name(t, &theme);
-        let mine = theme.clone();
+        let (name, mine) = (theme.clone(), theme.clone());
         let on = Memo::new(move |_| search.themes.with(|themes| themes.contains(&mine)));
         let says = [("tag", name.clone())];
         let label = move || {
@@ -313,7 +309,7 @@ pub fn Problems() -> impl IntoView {
     let card = move |problem: Problem| {
         let name = problem.name(t);
         let summary = problem.summary(t).to_owned();
-        let themes = problem.themes().into_iter().map(theme).collect_view();
+        let themes = problem.tags().into_iter().map(theme).collect_view();
         view! {
             <article class="card">
                 <div class="stack xs">
@@ -396,11 +392,8 @@ fn Known(problem: Problem) -> impl IntoView {
             </Panel>
         }
     });
-    let theme = move |theme: String| {
-        let name = theme_name(t, &theme);
-        view! { <Badge tone=Tone::Quiet>{name}</Badge> }
-    };
-    let themes = problem.themes().into_iter().map(theme).collect_view();
+    let theme = |theme: String| view! { <Badge tone=Tone::Quiet>{theme}</Badge> };
+    let themes = problem.tags().into_iter().map(theme).collect_view();
     view! {
         <Title text=problem.name(t) about=Signal::stored(problem.summary(t).to_owned())>
             <Button press=move |()| {

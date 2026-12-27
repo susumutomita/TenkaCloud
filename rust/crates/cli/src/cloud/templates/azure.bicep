@@ -36,7 +36,10 @@ param otherClouds bool = false
 @description('Lets nobody in with a key: every organization signs in with an identity provider of its own.')
 param requireIdentity bool = false
 
-@description('How many people can play alone at a time without an invitation.')
+@description('The problem ID of the Battle that people can play alone without an invitation.')
+param practiceBattle string = ''
+
+@description('How many of them can play at a time.')
 param practiceSeats int = 0
 
 @description('How long each of them can play.')
@@ -124,6 +127,7 @@ var settings = concat(
     { name: 'TENKACLOUD_PARTICIPANT_ORIGIN', value: origins.participant }
     { name: 'TENKACLOUD_OTHER_CLOUDS', value: otherClouds ? 'true' : 'false' }
     { name: 'TENKACLOUD_REQUIRE_IDENTITY', value: requireIdentity ? 'true' : 'false' }
+    { name: 'TENKACLOUD_PRACTICE_BATTLE', value: practiceSeats == 0 ? '' : practiceBattle }
     { name: 'TENKACLOUD_PRACTICE_SEATS', value: practiceSeats == 0 ? '' : string(practiceSeats) }
     { name: 'TENKACLOUD_PRACTICE_MINUTES', value: practiceSeats == 0 ? '' : string(practiceMinutes) }
     { name: 'TURSO_DATABASE_URL', value: databaseUrl }

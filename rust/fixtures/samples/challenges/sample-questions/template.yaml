@@ -1,0 +1,72 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Three answers, and a kind of resource that the Simulator does not have.
+Parameters:
+  NamePrefix:
+    Type: String
+    MinLength: 5
+    MaxLength: 80
+    AllowedPattern: "^tc-[a-z0-9]+(-[a-z0-9]+)+$"
+  TenkaCloudAccountId:
+    Type: String
+    AllowedPattern: "^[0-9]{12}$"
+  ExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+  FlagSeed:
+    Type: String
+    NoEcho: true
+    MinLength: 8
+    MaxLength: 64
+    AllowedPattern: "^[A-Za-z0-9]+$"
+Resources:
+  ParticipantViewerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Tags:
+        - { Key: "TenkaCloud:Purpose", Value: participant-viewer }
+        - { Key: "TenkaCloud:ProblemId", Value: sample-questions }
+        - { Key: "TenkaCloud:JobId", Value: !Ref ExternalId }
+        - { Key: "TenkaCloud:OperatorAccount", Value: !Ref TenkaCloudAccountId }
+        - { Key: "TenkaCloud:StackId", Value: !Ref "AWS::StackId" }
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !Sub "arn:aws:iam::${TenkaCloudAccountId}:root" }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { "sts:ExternalId": !Ref ExternalId } }
+      MaxSessionDuration: 3600
+      ManagedPolicyArns: ["arn:aws:iam::aws:policy/SignInLocalDevelopmentAccess"]
+      Policies:
+        - PolicyName: Own
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:aws:ssm:*:*:parameter/${NamePrefix}/*"
+  Briefing:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${NamePrefix}/briefing"
+      Type: String
+      Value: Answer three questions.
+  Filter:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: !Sub "${NamePrefix}-filter"
+      Scope: REGIONAL
+      DefaultAction: { Allow: {} }
+      VisibilityConfig: { CloudWatchMetricsEnabled: false, SampledRequestsEnabled: false, MetricName: sample }
+Outputs:
+  BriefingParameterName:
+    Value: !Ref Briefing
+  Answer1:
+    Value: !Sub "TC{1-${FlagSeed}}"
+  Answer2:
+    Value: !Sub "TC{2-${FlagSeed}}"
+  Answer3:
+    Value: !Sub "TC{3-${FlagSeed}}"
+  ParticipantViewerRoleArn:
+    Value: !GetAtt ParticipantViewerRole.Arn

@@ -10,7 +10,6 @@ use tenkacloud_ui::shell::{LanguageMenu, Place, Section, Shell, Tool};
 use tenkacloud_ui::time;
 
 use crate::access::{AccessPage, Console};
-use crate::assets::Assets;
 use crate::config::Config;
 use crate::home::Home;
 use crate::login::Login;
@@ -339,7 +338,6 @@ fn Inside() -> impl IntoView {
     let router = use_router();
     let console = Console::new(portal);
     provide_context(console);
-    Assets::provide();
     portal.follow();
     let shown = Memo::new(move |_| screen(&router.parts()));
     view! {

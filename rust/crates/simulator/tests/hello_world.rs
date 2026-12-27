@@ -116,6 +116,47 @@ fn a_participant_reads_the_answer_of_their_own_team_only() {
 }
 
 #[test]
+fn a_careless_policy_does_not_reach_other_teams() {
+    let own = r#"Resource: !Sub "arn:aws:ssm:*:*:parameter/${NamePrefix}/*""#;
+    let careless = TEMPLATE.replace(own, "Resource: '*'");
+    let read = "Action: [ssm:GetParameter, ssm:GetParameters, ssm:GetParametersByPath]";
+    let deployer = careless.replace(read, "Action: ['cloudformation:*', 'iam:*', 'ssm:*']");
+    assert!(careless != TEMPLATE && deployer != careless);
+    let account = Account::forgetful();
+    account.deploy("deployer", &deployer);
+    let deployer = account.participant("deployer");
+    for team in ["red", "blue"] {
+        let deployed = account.deploy_as(&deployer, team, &careless);
+        assert_eq!(deployed.status, 200, "{}", deployed.text);
+    }
+    let red = account.participant("red");
+    let read = |who, team: &str| {
+        let name = json!({ "Name": format!("/tc-hello-{team}/hello") });
+        account.ssm(who, "GetParameter", &name)
+    };
+    assert_eq!(read(&red, "red").json()["Parameter"]["Value"], "TC{red}");
+    let refused = read(&red, "blue");
+    assert_eq!(refused.status, 403);
+    let reason = "because no resource-based policy allows the ssm:GetParameter action";
+    assert!(refused.text.contains(reason), "{}", refused.text);
+    assert_eq!(read(&red, "deployer").status, 403);
+    for (operation, input) in [
+        (
+            "GetParametersByPath",
+            json!({ "Path": "/", "Recursive": true }),
+        ),
+        ("DescribeParameters", json!({})),
+    ] {
+        let listed = account.ssm(&red, operation, &input).json();
+        let names = listed["Parameters"].as_array().unwrap().iter();
+        let names: Vec<_> = names.map(|parameter| &parameter["Name"]).collect();
+        assert_eq!(names, ["/tc-hello-red/hello"], "{operation}");
+    }
+    // Whoever deploys for all teams still reaches what they have.
+    assert_eq!(read(&deployer, "blue").status, 200);
+}
+
+#[test]
 fn a_role_trusts_its_external_id_and_ends_with_its_stack() {
     let account = Account::forgetful();
     account.deploy("red", TEMPLATE);
@@ -362,8 +403,9 @@ fn only_the_operator_sees_the_capabilities() {
         account.send(&request.header("x-simulator-token", token))
     };
     assert_eq!(ask("").status, 401);
-    let services = &ask(TOKEN).json()["nativeSdk"]["services"];
-    assert_eq!(services, &json!(["sts", "cloudformation", "ssm", "lambda"]));
+    let types = &ask(TOKEN).json()["cloudFormation"]["resourceTypes"];
+    let types = types.as_array().unwrap();
+    assert!(types.contains(&json!("AWS::SSM::Parameter")));
 }
 
 #[test]

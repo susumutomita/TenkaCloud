@@ -1,0 +1,49 @@
+{
+  "$schema": "../../SCHEMA.json",
+  "id": "sample-container",
+  "name": "見本のコンテナ",
+  "category": "Challenge",
+  "status": "ready",
+  "visibility": "public",
+  "difficulty": 1,
+  "estimatedDuration": "10 分",
+  "shortDescription": "本体のテストが使う見本の問題です。",
+  "instructions": "本体のテストが使う見本の手順です。",
+  "description": "本体のテストが使う見本の説明です。",
+  "tags": ["sample"],
+  "exposedPorts": [
+    {
+      "port": 18080,
+      "name": "Web"
+    },
+    {
+      "port": 18081,
+      "name": "/verify"
+    }
+  ],
+  "learningGoals": ["見本の問題が端から端まで動く"],
+  "i18n": {
+    "en": {
+      "name": "Sample container",
+      "shortDescription": "A sample problem for the platform's own tests.",
+      "instructions": "Sample instructions for the platform's own tests.",
+      "description": "A sample description for the platform's own tests.",
+      "learningGoals": ["The sample problem works from end to end"]
+    }
+  },
+  "runtime": {
+    "provider": "docker",
+    "engine": "compose",
+    "entry": "local/docker-compose.yml",
+    "challengeEndpoints": {
+      "Web": "http://127.0.0.1:18080"
+    },
+    "verifyUrl": "http://127.0.0.1:18081/verify",
+    "secretEnv": ["FLAG_SEED"]
+  },
+  "scoring": {
+    "kind": "verify",
+    "points": 100,
+    "wrongAnswerPenalty": 5
+  }
+}

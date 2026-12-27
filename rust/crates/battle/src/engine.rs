@@ -1,12 +1,11 @@
 //! One plugin in one QuickJS runtime. The engine has no file, network, process or timer access;
-//! `engine.js` adds the few globals the reviewed plugins use.
+//! `engine.js` adds the few globals that plugins get.
 
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use hmac::{Hmac, Mac};
-use rquickjs::context::EvalOptions;
 use rquickjs::function::{Args, IntoArg};
 use rquickjs::{
     CatchResultExt, CaughtError, Context, Ctx, Exception, Function, IntoJs, Module, Object,
@@ -98,11 +97,11 @@ impl Instance {
             evaluated.finish::<()>()?;
             let install: Function = surroundings.get("default")?;
             let load: Function = install.call((natives(ctx)?,))?;
+            // Complete by itself, so that nothing of it ends up outside of the function.
+            Module::declare(ctx.clone(), "rules", bundle)?;
             let module = format!("(function (exports, require, module) {{{bundle}\n}})");
-            // Decided by the bundle's own directive, as under Node.
-            let mut sloppy = EvalOptions::default();
-            sloppy.strict = false;
-            let factory: Function = ctx.eval_with_options(module, sloppy)?;
+            // In strict mode, as in the module that a Worker has of it.
+            let factory: Function = ctx.eval(module)?;
             let hooks: Object = load.call((factory,))?;
             let version: f64 = hooks.get("version")?;
             let contract = Contract {

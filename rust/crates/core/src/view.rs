@@ -69,7 +69,6 @@ fn participant_problem(
     let mut problem = raw.clone();
     // Competition environments are host-owned, never participant-resettable.
     problem.remove("lifecycle");
-    problem.remove("recommended");
     // The notice points at the Docker exercise's Web link; other runtimes have none.
     if runtime == Runtime::Docker {
         prepend(

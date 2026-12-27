@@ -17,7 +17,7 @@ use tenkacloud_cloud::{Credentials, Trial, TrialAccount};
 use tenkacloud_core::error::Result;
 use tenkacloud_https::message::{Response, Transport};
 
-const NAME: &str = "tc-hello-world-alpha";
+const NAME: &str = "tc-sample-parameter-alpha";
 const TEMPLATE: &str = "Parameters:
   NamePrefix: { Type: String }
   TenkaCloudAccountId: { Type: String }
@@ -63,7 +63,7 @@ impl Author {
         Ok(author)
     }
     fn directory(&self) -> PathBuf {
-        self.home.path().join("hello-world")
+        self.home.path().join("sample-parameter")
     }
     fn write(&self, name: &str, text: &str) {
         let path = self.directory().join(name);
@@ -72,7 +72,7 @@ impl Author {
     }
     fn metadata(&self, runtime: Value) {
         let metadata = json!({
-            "id": "hello-world", "title": "Hello", "category": "challenges", "runtime": runtime,
+            "id": "sample-parameter", "title": "Hello", "category": "challenges", "runtime": runtime,
             "cfnParameters": { "Seed": "__RANDOM_PASSWORD__", "Size": 2 },
         });
         self.write("metadata.json", &metadata.to_string());
@@ -121,7 +121,7 @@ fn an_author_deploys_updates_and_removes_a_problem() {
         let stack = author.amazon.exercises().remove(0);
         for (key, value) in [
             ("NamePrefix", NAME),
-            ("ProblemId", "hello-world"),
+            ("ProblemId", "sample-parameter"),
             ("TeamSlug", "alpha"),
             ("DeployedBy", "tenkacloud pack deploy"),
         ] {
@@ -298,7 +298,7 @@ fn a_name_that_templates_refuse_is_refused_first() {
     run(async {
         let author = Author::new().await?;
         let trial = Trial::read(&author.directory())?;
-        assert_eq!(trial.stack_name("team-1")?, "tc-hello-world-team-1");
+        assert_eq!(trial.stack_name("team-1")?, "tc-sample-parameter-team-1");
         for team in ["", "Team", "a--b", "a_b", "-a", &"a".repeat(120)] {
             assert!(trial.stack_name(team).is_err(), "{team}");
         }

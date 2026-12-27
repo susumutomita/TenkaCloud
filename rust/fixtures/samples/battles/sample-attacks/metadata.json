@@ -1,0 +1,90 @@
+{
+  "$schema": "../../SCHEMA.json",
+  "id": "sample-attacks",
+  "name": "見本の攻撃",
+  "category": "Battle",
+  "status": "ready",
+  "visibility": "public",
+  "difficulty": 1,
+  "estimatedDuration": "10 分",
+  "shortDescription": "本体のテストが使う見本の問題です。",
+  "instructions": "本体のテストが使う見本の手順です。",
+  "description": "本体のテストが使う見本の説明です。",
+  "tags": ["sample"],
+  "exposedPorts": [
+    {
+      "port": 80,
+      "name": "frontend"
+    },
+    {
+      "port": 8080,
+      "name": "api"
+    }
+  ],
+  "learningGoals": ["見本の問題が端から端まで動く"],
+  "i18n": {
+    "en": {
+      "name": "Sample attacks",
+      "shortDescription": "A sample problem for the platform's own tests.",
+      "instructions": "Sample instructions for the platform's own tests.",
+      "description": "A sample description for the platform's own tests.",
+      "learningGoals": ["The sample problem works from end to end"]
+    }
+  },
+  "cfnTemplate": "template.yaml",
+  "endpoints": [
+    {
+      "slot": "frontend",
+      "default": {
+        "from": "cfn-output",
+        "key": "FrontendUrl"
+      },
+      "overridable": true,
+      "label": "Frontend"
+    },
+    {
+      "slot": "api",
+      "default": {
+        "from": "cfn-output",
+        "key": "ApiUrl"
+      },
+      "overridable": true,
+      "label": "API"
+    }
+  ],
+  "scoring": {
+    "kind": "uptime-multi",
+    "probedSlots": [
+      {
+        "slot": "frontend",
+        "path": "/",
+        "expectStatus": [200]
+      },
+      {
+        "slot": "api",
+        "path": "/status",
+        "expectStatus": [200]
+      }
+    ],
+    "pointsAllOk": 100,
+    "failurePenalty": 0,
+    "attackProbes": [
+      {
+        "slot": "api",
+        "path": "/login",
+        "method": "POST",
+        "body": "{\"attack\": 1}",
+        "vulnerableStatus": [200],
+        "penalty": 20
+      },
+      {
+        "slot": "api",
+        "path": "/login",
+        "method": "POST",
+        "body": "{\"attack\": 2}",
+        "vulnerableStatus": [200],
+        "penalty": 20
+      }
+    ]
+  }
+}

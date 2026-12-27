@@ -20,10 +20,7 @@ pub fn battle_module<'a>(definitions: impl IntoIterator<Item = &'a str>) -> Resu
     let mut bundles = BTreeMap::new();
     for definition in definitions {
         let pinned: Pinned = serde_json::from_str(definition)?;
-        // A module is always strict, and the embedded engine of the local host decides by this.
-        if sha256_hex(&pinned.bundle) != pinned.digest
-            || !pinned.bundle.starts_with("\"use strict\";")
-        {
+        if sha256_hex(&pinned.bundle) != pinned.digest {
             fail!("Invalid pinned coordination bundle.");
         }
         bundles.insert(pinned.digest, pinned.bundle);

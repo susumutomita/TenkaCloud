@@ -15,7 +15,7 @@ use tenkacloud_core::js::iso;
 use tenkacloud_core::model::{EventStatus, Job, JobOperation, JobStatus};
 use tenkacloud_https::message::Response;
 
-const ID: &str = "hello-world";
+const ID: &str = "sample-parameter";
 const TEAMS: [&str; 2] = ["alpha", "beta"];
 
 async fn submit(stage: &Stage, team: &Entrant, flag: &str) -> Result<Value> {
@@ -45,7 +45,7 @@ fn a_team_sees_its_stack_without_the_flag() {
         let stage = Stage::plain().await?;
         let (event, teams) = stage.play(&[ID], &TEAMS).await?;
         let name = stack(&stage, &teams[0]);
-        let source = metadata("challenges/hello-world");
+        let source = metadata("challenges/sample-parameter");
         let hint = |index: usize| {
             let hint = &source["scoring"]["hints"][index];
             json!({ "id": hint["id"], "penalty": hint["penalty"], "revealed": false })
@@ -154,7 +154,7 @@ fn a_hint_is_charged_once_and_reveals_only_itself() {
         let stage = Stage::plain().await?;
         let (_, teams) = stage.play(&[ID], &TEAMS[..1]).await?;
         let alpha = &teams[0];
-        let source = metadata("challenges/hello-world");
+        let source = metadata("challenges/sample-parameter");
         let content = &source["scoring"]["hints"][0]["content"];
         let english = json!({ "en": { "content": source["i18n"]["en"]["hints"][0]["content"] } });
         let at = iso(stage.platform.now.get());
@@ -455,8 +455,7 @@ fn a_simulator_offers_only_what_it_advertises() {
     run(async {
         let platform = platform();
         let simulator = Simulator::new(platform.clone());
-        *simulator.capabilities.borrow_mut() =
-            json!({ "nativeSdk": { "version": 1, "services": ["ssm"] } });
+        *simulator.capabilities.borrow_mut() = json!({ "cloudFormation": { "version": 1, "resourceTypes": ["AWS::IAM::Role", "AWS::SSM::Parameter"] } });
         let stage = Stage::start(simulator, platform).await?;
         let offered: Vec<String> = stage
             .engine
@@ -464,7 +463,7 @@ fn a_simulator_offers_only_what_it_advertises() {
             .iter()
             .map(|problem| problem.problem_id.clone())
             .collect();
-        assert_eq!(offered, ["hello-world", "kintone-aruaru"]);
+        assert_eq!(offered, ["sample-parameter"]);
         let (_, teams) = stage.play(&[ID], &TEAMS[..1]).await?;
         let view = problem(&stage, &teams[0]).await;
         assert_eq!(view["accessCapabilities"], json!(["cli-credentials"]));
@@ -480,9 +479,9 @@ fn a_simulator_offers_only_what_it_advertises() {
         let lambda = full.engine.catalog();
         let lambda = lambda
             .iter()
-            .find(|problem| problem.problem_id == "lambda-settings-viewer");
+            .find(|problem| problem.problem_id == "sample-function");
         let saved = Job {
-            problem_id: "lambda-settings-viewer".into(),
+            problem_id: "sample-function".into(),
             definition: lambda.unwrap().definition.clone(),
             ..job.clone()
         };
@@ -518,7 +517,7 @@ fn the_lambda_problem_scores_its_own_output() {
     run(async {
         let stage = Stage::plain().await?;
         stage.simulator.flag.set(Flag::Present);
-        let id = "lambda-settings-viewer";
+        let id = "sample-function";
         let (_, teams) = stage.play(&[id], &TEAMS[..1]).await?;
         let view = problem(&stage, &teams[0]).await;
         let outputs = view["stackOutputs"].as_object().unwrap();

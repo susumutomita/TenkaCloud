@@ -1,4 +1,4 @@
-//! Deploys, scores and removes the reviewed CloudFormation problems.
+//! Deploys, scores and removes the problems with CloudFormation stacks.
 
 use std::rc::Rc;
 
@@ -26,7 +26,7 @@ use tenkacloud_core::platform::{Platform, random_below};
 use crate::aws::{CloudFormation, CredentialsProvider, Guard, NewStack, Ssm, Stack};
 use crate::bootstrap::SIMULATOR_ACCOUNT;
 use crate::connection::{CloudHosting, Connection, select};
-use crate::definition::{Features, StackDefinition, is_battle, supported};
+use crate::definition::{Features, StackDefinition};
 use crate::disruption::{AwsDisruptions, RoutedDisruptions};
 use crate::exercise::{hint, submit};
 use crate::guests::{GuestProbe, Guests};
@@ -291,9 +291,13 @@ impl CloudHosting {
         &self.connections[0].features
     }
 
-    /// Offers those of the reviewed `problems` that the first connection can run.
+    /// Offers those of `problems` that the first connection can run.
     pub fn engine(&self, mut problems: Vec<Problem>, team: TeamOf) -> CloudFormationEngine {
-        problems.retain(|problem| supported(&problem.problem_id, self.features()));
+        let runs = |problem: &Problem| {
+            let definition = StackDefinition::parse(&problem.definition);
+            definition.is_ok_and(|definition| definition.lacks(self.features()).is_none())
+        };
+        problems.retain(runs);
         let connections = self.connections.clone();
         CloudFormationEngine {
             problems: Rc::new(problems),
@@ -306,10 +310,9 @@ impl CloudFormationEngine {
     /// Saved jobs bypass the current catalog, including the cleanup before a retry.
     fn supported(connection: &Connection, job: &Job) -> Result<StackDefinition> {
         let definition = StackDefinition::parse(&job.definition)?;
-        if job.problem_id != definition.exercise.problem_id
-            || !supported(&definition.exercise.problem_id, &connection.features)
-        {
-            bail!(409, "simulator_problem_unsupported" => "This AWS problem is unavailable in simulator mode. Only problems reviewed for the Simulator can be deployed there.");
+        let own = job.problem_id == definition.exercise.problem_id;
+        if !own || definition.lacks(&connection.features).is_some() {
+            bail!(409, "simulator_problem_unsupported" => "This AWS problem is unavailable in simulator mode: the connected Simulator cannot run everything in its stack.");
         }
         Ok(definition)
     }
@@ -348,8 +351,7 @@ impl CloudFormationEngine {
             return Ok(None);
         };
         let definition = StackDefinition::parse(&job.definition)?;
-        let probed = definition.exercise.answer_keys().is_empty()
-            && is_battle(&definition.exercise.problem_id);
+        let probed = definition.is_about_a_machine();
         Ok(probed.then(|| Rc::clone(guests)))
     }
 
@@ -373,8 +375,7 @@ impl CloudFormationEngine {
         if connection.simulator.is_some() {
             view.insert("consoleKind".into(), "simulator".into());
         }
-        let access =
-            access_capabilities(&connection, &definition.exercise.problem_id, unit.as_ref());
+        let access = access_capabilities(&connection, &definition, unit.as_ref());
         view.insert("accessCapabilities".into(), json!(access));
         let outputs = visible_outputs(&definition, unit, connection.simulator.is_some());
         view.insert("stackOutputs".into(), Value::Object(outputs));
@@ -387,7 +388,7 @@ impl CloudFormationEngine {
 /// server is still starting, so its entry does not wait for scoring.
 fn access_capabilities(
     connection: &Connection,
-    problem_id: &str,
+    definition: &StackDefinition,
     unit: Option<&StackUnit>,
 ) -> &'static [&'static str] {
     let output = |key: &str| {
@@ -398,7 +399,7 @@ fn access_capabilities(
         Some(_) => output("ParameterName"),
         None => connection.simulator.is_none() && output("ParticipantViewerRoleArn"),
     };
-    match (supported(problem_id, &connection.features), console) {
+    match (definition.lacks(&connection.features).is_none(), console) {
         (false, _) => &[],
         (true, true) => &["console", "cli-credentials"],
         (true, false) => &["cli-credentials"],

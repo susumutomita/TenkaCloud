@@ -81,7 +81,7 @@ await played.solvedBy("TC{…}");
 
 The frame takes the height of the problem's page.
 
-It takes problems whose stack serves a web page and that ask for one flag, such as kintone Classics.
+It takes problems whose stack serves a web page and that ask for one flag, such as the sample `sample-page`.
 A Content Security Policy of the page also holds for the frame. It has to allow `wasm-unsafe-eval`
 and the inline scripts and styles of the problem. The answer is in the visitor's browser as well, so
 this is for trying a problem, not for a competition.
@@ -95,14 +95,15 @@ directories, loopback servers and stand-ins for Docker, `iptables`, WireGuard an
 
 `make tenkacloud-acceptance` holds a whole event on the built executable: it creates teams,
 prepares environments, solves, scores, restarts, tears down and clears, in a temporary
-directory. Without arguments it plays the Cryptography Battle and changes nothing else.
+directory. It plays the made-up problems of [`fixtures/samples`](./fixtures/samples), whichever ones the
+executable was built with. Without arguments it plays their Battle and changes nothing else.
 
 ```bash
 make tenkacloud-acceptance ARGS="--simulator --docker"
 ```
 
-`--simulator` adds Hello World, an application and two problems with functions on the AWS Simulator
-inside the executable, and `--docker` starts real exercise containers on this machine.
+`--simulator` adds a problem with a parameter, an application and two problems with functions on the
+AWS Simulator inside the executable, and `--docker` starts real exercise containers on this machine.
 `make tenkacloud-workers-acceptance` holds the event on the Workers instead, in Cloudflare's
 local runtime (Linux x64), and `make tenkacloud-service-acceptance` on `tenkacloud cloud serve`, as a
 container platform runs it. None of them uses AWS, Cloudflare or Turso accounts.
@@ -118,7 +119,7 @@ The same event can be held on a service that `tenkacloud cloud deploy` put into 
 test gets the two addresses and the organizer keys of two organizations, and no cloud credentials.
 It tears down every event that it began, also when it fails.
 
-1. Deploy the service without `--require-identity`, and create two organizations for the test, for example `rehearsal` and
+1. Deploy the service with `--catalog rust/fixtures/samples.json` and without `--require-identity`, and create two organizations for the test, for example `rehearsal` and
    `neighbor`, with `tenkacloud cloud create`. Cloudflare may need some minutes until it fires the
    schedule of a new service.
 2. Put their organizer keys into `TENKACLOUD_ORGANIZER_KEY` and `TENKACLOUD_NEIGHBOR_KEY`.
@@ -128,7 +129,7 @@ It tears down every event that it began, also when it fails.
 make tenkacloud-acceptance ARGS="--service https://my-service-admin.example.workers.dev https://my-service-participant.example.workers.dev"
 ```
 
-`--aws-account 123456789012` adds Hello World in that AWS account, which the console of the first
+`--aws-account 123456789012` adds the problem with a parameter in that AWS account, which the console of the first
 organization must list already. It creates a stack there and removes it. `--load 300` measures 100
 people for five minutes instead; the answers then include the way from this machine to the service,
 and the requests count toward the bill. Remove the two organizations with

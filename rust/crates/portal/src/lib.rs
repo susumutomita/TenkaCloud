@@ -6,7 +6,6 @@
 mod access;
 mod answer;
 pub mod app;
-mod assets;
 mod card;
 mod cli;
 pub mod config;

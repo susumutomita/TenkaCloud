@@ -4,7 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -506,49 +506,25 @@ impl Transport for Clouds {
     }
 }
 
-/// Problems for these clouds: the sample of the real catalog, and some that only these tests have.
+/// Problems for these clouds: the sample of all of them, and some that only these tests have.
 static CATALOG: LazyLock<(TempDir, PathBuf)> = LazyLock::new(|| {
     let owned = tempfile::tempdir().unwrap();
     let digest = "c".repeat(64);
     let root = owned.path().join("catalog-store/snapshots").join(digest);
-    let fixtures =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ci-catalog/current/challenges");
-    let fixture = |name: &str| fs::read(fixtures.join(name)).unwrap();
+    let sample = |name: &str| super::samples().join("challenges").join(name);
     let write = |name: &str, content: &[u8]| {
         let path = root.join("challenges").join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
     };
-    let template = json!({
-        "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-        "contentVersion": "1.0.0.0", "resources": [],
-    });
-    let template = template.to_string();
-    let application = json!({
-        "name": "hello", "port": 8080,
-        "components": [{
-            "name": "hello", "env": [
-                { "key": "GREETING", "value": "hi" }, { "key": "TENKACLOUD_TEAM", "value": "none" },
-            ],
-        }],
-    });
-    let application = application.to_string();
-
-    let sample = String::from_utf8(fixture("hello-multicloud/metadata.json.fixture")).unwrap();
-    // Nobody here has the compiler of Azure's own language.
-    let sample = sample.replace("azure/main.bicep", "azure/main.json");
-    write("hello-multicloud/metadata.json", sample.as_bytes());
-    let stack = fixture("hello-multicloud/template.yaml.fixture");
-    write("hello-multicloud/template.yaml", &stack);
-    write("hello-multicloud/gcp/terraform/main.tf", b"# hello\n");
-    write("hello-multicloud/azure/main.json", template.as_bytes());
-    write(
-        "hello-multicloud/sakura/application.json",
-        application.as_bytes(),
+    super::copy(
+        &sample("sample-clouds"),
+        &root.join("challenges/sample-clouds"),
     );
-
-    let plain: Value =
-        serde_json::from_slice(&fixture("hello-world/metadata.json.fixture")).unwrap();
+    let template = fs::read_to_string(sample("sample-clouds/azure/main.json")).unwrap();
+    let application = fs::read_to_string(sample("sample-clouds/sakura/application.json")).unwrap();
+    let plain = fs::read(sample("sample-parameter/metadata.json")).unwrap();
+    let plain: Value = serde_json::from_slice(&plain).unwrap();
     let problem = |id: &str, runtime: Value, scoring: Option<Value>| {
         let mut metadata = plain.clone();
         metadata["id"] = id.into();

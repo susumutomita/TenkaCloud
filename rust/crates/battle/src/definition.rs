@@ -1,19 +1,24 @@
-//! The reviewed Battles of the selected catalogs, and the definition each event pins.
+//! The Battles of the selected catalogs that need no environment, and the definition each event
+//! pins.
 
+use std::fs;
 use std::path::Path;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tenkacloud_catalog::{
-    Revision, Snapshot, public_catalog_entry, public_metadata, read_metadata,
+    Revision, Snapshot, plays_without_a_stack, problem_directories, public_catalog_entry,
+    public_metadata, read_metadata,
 };
-use tenkacloud_core::coordination::{REVIEWED_BATTLES, shares_a_plugin};
+use tenkacloud_core::competition::PluginLoader;
+use tenkacloud_core::coordination::coordinates;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::js::sha256_hex;
 use tenkacloud_core::model::{Problem, Runtime, organizer_problem_content};
+use tenkacloud_files::io_fault;
 
-use crate::bundle::bundle;
+use crate::plugin::BundleLoader;
 
 /// An event keeps the rules it was created with: the plugin itself, not where it came from.
 #[derive(Serialize)]
@@ -25,78 +30,78 @@ struct CoordinationDefinition<'a> {
     digest: String,
 }
 
-/// The reviewed Battles that the catalogs contain. Every other Battle stays data: its code is
-/// never executed.
-pub fn coordination_catalog(snapshots: &[Snapshot]) -> Result<Vec<Problem>> {
-    let mut problems = Vec::new();
+/// The Battles that are nothing but their rules, and why others of them cannot be played here.
+pub fn coordination_catalog(snapshots: &[Snapshot]) -> Result<(Vec<Problem>, Vec<String>)> {
+    let (mut problems, mut left_out) = (Vec::new(), Vec::new());
     for snapshot in snapshots {
-        for (problem_id, _) in REVIEWED_BATTLES {
-            let directory = snapshot.problem_root.join("battles").join(problem_id);
-            if directory.join("metadata.json").exists() {
-                problems.push(coordination_problem(&directory, problem_id, snapshot)?);
+        for directory in problem_directories(&snapshot.problem_root)? {
+            if !directory.join("metadata.json").exists() {
+                continue;
+            }
+            let metadata = read_metadata(&directory)?;
+            if !plays_without_a_stack(&metadata) {
+                continue;
+            }
+            let problem_id = directory.file_name().unwrap_or_default().to_string_lossy();
+            match coordination_problem(&directory, &problem_id, &metadata, snapshot) {
+                Ok(problem) => problems.push(problem),
+                Err(reason) => {
+                    left_out.push(format!("Not offered: {problem_id}, because {reason}."));
+                }
             }
         }
     }
-    Ok(problems)
+    keep_playable(&mut problems, &mut left_out);
+    Ok((problems, left_out))
 }
 
-/// Adds the plugins that teams share beside their stacks to the definitions of `stacks`.
-pub fn pin_shared_plugins(stacks: &mut [Problem], snapshots: &[Snapshot]) -> Result<()> {
-    for problem in stacks {
-        if !shares_a_plugin(&problem.problem_id) {
-            continue;
+/// Leaves out the problems whose rules do not load, with the reason. One of them would otherwise
+/// fail in the middle of an event, or keep a whole service from being deployed.
+pub fn keep_playable(problems: &mut Vec<Problem>, left_out: &mut Vec<String>) {
+    problems.retain(|problem| {
+        if !coordinates(problem) {
+            return true;
         }
-        let relative = Path::new("battles").join(&problem.problem_id);
-        let mut directories = snapshots
-            .iter()
-            .map(|each| (each, each.problem_root.join(&relative)));
-        let found = directories.find(|(_, directory)| directory.join("metadata.json").exists());
-        let Some((snapshot, directory)) = found else {
-            fail!("No catalog contains {}.", problem.problem_id);
-        };
-        let metadata = read_metadata(&directory)?;
-        let coordination = metadata.get("interTeamCoordination");
-        let Some(plugin) = coordination.and_then(|each| each["plugin"].as_str()) else {
-            fail!("{} names no plugin.", problem.problem_id);
-        };
-        let bundle = bundle(&snapshot.problem_root, &directory.join(plugin))?;
-        let mut definition: Map<String, Value> = serde_json::from_str(&problem.definition)?;
-        definition.insert("digest".into(), sha256_hex(&bundle).into());
-        definition.insert("bundle".into(), bundle.into());
-        problem.definition = Value::Object(definition).to_string().into();
-    }
-    Ok(())
+        let broken = BundleLoader::new().load(&problem.definition).err();
+        if let Some(error) = &broken {
+            let id = &problem.problem_id;
+            left_out.push(format!(
+                "Not offered: {id}, because its rules do not load: {error}"
+            ));
+        }
+        broken.is_none()
+    });
 }
 
 fn coordination_problem(
     directory: &Path,
     problem_id: &str,
+    metadata: &Map<String, Value>,
     snapshot: &Snapshot,
 ) -> Result<Problem> {
-    let metadata = read_metadata(directory)?;
     let field = |name: &str| metadata.get(name).and_then(Value::as_str);
-    if field("id") != Some(problem_id) || field("category") != Some("Battle") {
-        fail!("Invalid reviewed coordination identity: {problem_id}");
+    if field("id") != Some(problem_id) {
+        fail!("its id is not the name of its directory");
     }
-    let coordination = metadata.get("interTeamCoordination");
-    let plugin = coordination.and_then(|coordination| coordination.get("plugin")?.as_str());
-    let (Some(name), Some(plugin)) = (field("name"), plugin) else {
-        fail!("Invalid reviewed coordination metadata: {problem_id}")
+    let Some(name) = field("name") else {
+        fail!("its metadata has no name");
     };
-    let bundle = bundle(&snapshot.problem_root, &directory.join(plugin))?;
+    let script = snapshot.rules(directory)?;
+    let bundle = fs::read_to_string(&script).map_err(|error| io_fault(&script, &error))?;
     let definition = serde_json::to_string(&CoordinationDefinition {
         kind: "coordination",
         source: &snapshot.revision,
-        metadata: &metadata,
+        metadata,
         digest: sha256_hex(&bundle),
         bundle: &bundle,
     })?;
+    let shown = snapshot.shown(directory);
     Ok(Problem {
         problem_id: problem_id.to_owned(),
         name: name.to_owned(),
-        public_catalog: Some(public_catalog_entry(&metadata, directory)?),
-        organizer_content: organizer_problem_content(&metadata),
-        organizer_metadata: Some(public_metadata(&metadata, directory)?.into()),
+        public_catalog: Some(public_catalog_entry(metadata, &shown)),
+        organizer_content: organizer_problem_content(metadata),
+        organizer_metadata: Some(public_metadata(metadata, &shown).into()),
         runtime: Some(Runtime::Coordination),
         skill_catalog: None,
         definition: definition.into(),

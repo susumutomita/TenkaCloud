@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use async_trait::async_trait;
+use futures_util::future::LocalBoxFuture;
 use tenkacloud_core::engine::{AccountConnection, AuthorityDescriptor, SimulatorDescriptor};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
@@ -87,7 +88,7 @@ impl Connection {
             operator_account_id,
             console: capabilities.console.map(Rc::new),
             features: Features {
-                services: capabilities.native_services,
+                resources: capabilities.resources,
                 guests: guests.is_some(),
                 pages: parts.relays_pages,
                 amazon: false,
@@ -140,7 +141,17 @@ impl Connection {
             region: &self.sts.region,
         };
         let client = CloudFormation::operator(&self.sts);
-        bootstrap_roles(&client, &trust, self.features.guests).await?;
+        let admits = || -> LocalBoxFuture<'_, bool> {
+            Box::pin(async {
+                let role = role_arn(SIMULATOR_DEPLOY_ROLE);
+                let name = "tenkacloud-host-verify".to_owned();
+                // A role that lets everyone in says nothing about whose it is.
+                let stranger = format!("{}-of-another", self.external_id);
+                self.session(&role, name.clone(), &stranger).await.is_err()
+                    && self.session(&role, name, &self.external_id).await.is_ok()
+            })
+        };
+        bootstrap_roles(&client, &trust, self.features.guests, &admits).await?;
         self.verify(SIMULATOR_ACCOUNT, SIMULATOR_DEPLOY_ROLE)
             .await?;
         if self.features.guests {
@@ -153,10 +164,15 @@ impl Connection {
     /// One role session; `prefix` and the first 24 characters of `subject` name it.
     pub async fn assume(&self, role: &str, prefix: &str, subject: &str) -> Result<Credentials> {
         let subject: String = subject.chars().take(24).collect();
+        let name = format!("{prefix}{subject}");
+        self.session(role, name, &self.external_id).await
+    }
+
+    async fn session(&self, role: &str, name: String, external_id: &str) -> Result<Credentials> {
         let request = AssumeRole {
             role_arn: role,
-            session_name: format!("{prefix}{subject}"),
-            external_id: &self.external_id,
+            session_name: name,
+            external_id,
             duration_seconds: SESSION_SECONDS,
             policy: None,
         };

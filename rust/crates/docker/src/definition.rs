@@ -20,9 +20,6 @@ use crate::loopback::{loopback_url, origin};
 use crate::policy::assert_compose_policy;
 use crate::problem::{ContainerProblem, container_problem};
 
-/// The one drill the platform fixes: the portal pins it first and recommends it.
-pub(crate) const INTRO_DRILL: &str = "sqli-demo";
-
 /// Never part of a problem's identity: tools and authors leave these behind.
 const EXCLUDED: [&str; 4] = [".git", "node_modules", ".tenkacloud", "coverage"];
 
@@ -103,7 +100,7 @@ fn eligible(metadata: &Map<String, Value>) -> bool {
         && matches!(field("scoring", "kind"), Some("verify" | "multi-verify"))
 }
 
-fn catalog_problem(directory: &Path, snapshot: Option<CatalogSnapshot>) -> Result<Option<Problem>> {
+fn catalog_problem(directory: &Path, source: Option<&Snapshot>) -> Result<Option<Problem>> {
     if !directory.join("metadata.json").exists() {
         return Ok(None);
     }
@@ -126,18 +123,27 @@ fn catalog_problem(directory: &Path, snapshot: Option<CatalogSnapshot>) -> Resul
         );
     }
     let (problem_id, name) = (problem.problem_id.clone(), problem.name.clone());
+    let pinned = |source: &Snapshot| -> Result<CatalogSnapshot> {
+        Ok(CatalogSnapshot {
+            root: source.directory.clone(),
+            digest: source.revision.digest().to_owned(),
+            source: Some(serde_json::to_value(&source.revision)?),
+        })
+    };
     let definition = serde_json::to_string(&DockerDefinition {
         problem,
         compose_text,
         hashes: source_hashes(directory)?,
-        catalog_snapshot: snapshot,
+        catalog_snapshot: source.map(pinned).transpose()?,
     })?;
+    let shown = source.map(|source| source.shown(directory));
+    let shown = shown.unwrap_or_default();
     Ok(Some(Problem {
         problem_id,
         name,
-        public_catalog: Some(public_catalog_entry(&metadata, directory)?),
+        public_catalog: Some(public_catalog_entry(&metadata, &shown)),
         organizer_content: organizer_problem_content(&metadata),
-        organizer_metadata: Some(public_metadata(&metadata, directory)?.into()),
+        organizer_metadata: Some(public_metadata(&metadata, &shown).into()),
         runtime: Some(Runtime::Docker),
         skill_catalog: skill_catalog(&metadata, &definition)?,
         definition: definition.into(),
@@ -145,13 +151,13 @@ fn catalog_problem(directory: &Path, snapshot: Option<CatalogSnapshot>) -> Resul
     }))
 }
 
-/// Every container exercise below `roots`, the intro drill first.
-fn catalog(roots: Vec<(PathBuf, Option<CatalogSnapshot>)>) -> Result<Vec<Problem>> {
+/// Every container exercise below `roots`.
+fn catalog(roots: &[(&Path, Option<&Snapshot>)]) -> Result<Vec<Problem>> {
     let mut problems: Vec<Problem> = Vec::new();
     let mut ids = HashSet::new();
-    for (root, snapshot) in roots {
-        for directory in problem_directories(&root)? {
-            let Some(problem) = catalog_problem(&directory, snapshot.clone())? else {
+    for (root, source) in roots {
+        for directory in problem_directories(root)? {
+            let Some(problem) = catalog_problem(&directory, *source)? else {
                 continue;
             };
             if !ids.insert(problem.problem_id.clone()) {
@@ -160,32 +166,21 @@ fn catalog(roots: Vec<(PathBuf, Option<CatalogSnapshot>)>) -> Result<Vec<Problem
             problems.push(problem);
         }
     }
-    problems.sort_by(|left, right| {
-        let later = |problem: &Problem| problem.problem_id != INTRO_DRILL;
-        let (left_id, right_id) = (&left.problem_id, &right.problem_id);
-        let named = || js::locale_compare(left_id, right_id);
-        later(left).cmp(&later(right)).then_with(named)
-    });
+    problems.sort_by(|left, right| js::locale_compare(&left.problem_id, &right.problem_id));
     Ok(problems)
 }
 
 /// The container exercises of the selected catalogs.
 pub fn docker_catalog(snapshots: &[Snapshot]) -> Result<Vec<Problem>> {
-    let root = |snapshot: &Snapshot| {
-        let pinned = CatalogSnapshot {
-            root: snapshot.directory.clone(),
-            digest: snapshot.revision.digest().to_owned(),
-            source: Some(serde_json::to_value(&snapshot.revision)?),
-        };
-        Ok((snapshot.problem_root.clone(), Some(pinned)))
-    };
-    catalog(snapshots.iter().map(root).collect::<Result<_>>()?)
+    let snapshots = snapshots.iter();
+    let roots = snapshots.map(|source| (&*source.problem_root, Some(source)));
+    catalog(&roots.collect::<Vec<_>>())
 }
 
 /// The exercises of plain catalog directories, which no digest pins.
 #[cfg(test)]
 pub(crate) fn docker_catalog_at(roots: &[PathBuf]) -> Result<Vec<Problem>> {
-    catalog(roots.iter().map(|root| (root.clone(), None)).collect())
+    catalog(&roots.iter().map(|root| (&**root, None)).collect::<Vec<_>>())
 }
 
 impl DockerDefinition {
@@ -249,9 +244,9 @@ mod tests {
     }
 
     #[test]
-    fn the_intro_drill_comes_first_and_other_runtimes_are_left_out() {
+    fn exercises_are_in_order_and_other_runtimes_are_left_out() {
         let (_directory, root) = catalog_root();
-        for id in ["zeta", "sqli-demo", "alpha"] {
+        for id in ["zeta", "middle", "alpha"] {
             write(&root, id, COMPOSE, web());
         }
         let cloud = root.join("battles/cloud");
@@ -266,7 +261,7 @@ mod tests {
             .iter()
             .map(|problem| problem.problem_id.as_str())
             .collect();
-        assert_eq!(ids, ["sqli-demo", "alpha", "zeta"]);
+        assert_eq!(ids, ["alpha", "middle", "zeta"]);
         let twice = [root.clone(), root.clone()];
         let refused = docker_catalog_at(&twice).unwrap_err().to_string();
         assert!(refused.contains("Duplicate local problem ID"), "{refused}");

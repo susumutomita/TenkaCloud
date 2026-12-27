@@ -13,7 +13,7 @@ use tenkacloud_core::fail;
 use tenkacloud_core::js::iso;
 use tenkacloud_sqlite::LocalDatabase;
 
-const DUEL: &str = "crypto-battle";
+const DUEL: &str = "sample-duel";
 const MINUTE: i64 = 60_000;
 
 /// Shows what it was told at its creation and at its last tick. Every move earns one point.

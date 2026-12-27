@@ -23,8 +23,8 @@ pub struct ConsoleIssuer {
 
 pub struct Capabilities {
     pub console: Option<ConsoleIssuer>,
-    /// Empty on Simulators that do not say.
-    pub native_services: Vec<String>,
+    /// The types of resources that it can create. Empty on Simulators that do not say.
+    pub resources: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -34,17 +34,17 @@ struct Handoff {
 }
 
 /// An unknown or malformed advertisement counts as none: problems that need it stay hidden.
-fn native_services(value: Option<&Value>) -> Vec<String> {
-    value
-        .and_then(|value| Handoff::deserialize(value).ok())
-        .filter(|sdk| {
-            sdk.version == 1
-                && sdk.services.len() <= 32
-                && sdk.services.iter().all(|name| {
-                    made_of(name, 1..=32, "-") && !name.bytes().any(|b| b.is_ascii_uppercase())
-                })
-        })
-        .map(|sdk| sdk.services)
+fn resources(value: Option<&Value>) -> Vec<String> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Creates {
+        version: i64,
+        resource_types: Vec<String>,
+    }
+    let creates = value.and_then(|value| Creates::deserialize(value).ok());
+    let creates = creates.filter(|creates| creates.version == 1);
+    creates
+        .map(|creates| creates.resource_types)
         .unwrap_or_default()
 }
 
@@ -69,9 +69,9 @@ impl Capabilities {
                 fail!("Simulator Console handoff has another version.");
             }
             let services = handoff.map(|handoff| handoff.services).unwrap_or_default();
-            Ok((services, native_services(document.get("nativeSdk"))))
+            Ok((services, resources(document.get("cloudFormation"))))
         };
-        let (handoff, native_services) = document.await.and_then(parse).map_err(|_| {
+        let (handoff, resources) = document.await.and_then(parse).map_err(|_| {
             Fault::internal(
                 "Could not verify Simulator Console capabilities. Check the local Simulator connection.",
             )
@@ -80,7 +80,7 @@ impl Capabilities {
         let offered = handoff.iter().any(|service| service == "ssm-parameter");
         Ok(Self {
             console: offered.then(|| ConsoleIssuer { api: api.clone() }),
-            native_services,
+            resources,
         })
     }
 }

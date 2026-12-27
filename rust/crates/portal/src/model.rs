@@ -467,9 +467,10 @@ pub struct Entry {
     pub tags: Vec<String>,
     #[serde(default)]
     pub endpoints: Vec<serde_json::Value>,
-    /// The parts of the screen that the problem brings along.
+    /// The parts of the screen that the problem brings along, with the address of their script.
     #[serde(default)]
     pub dashboard_slots: BTreeMap<String, String>,
+    diagram: Option<Diagram>,
     /// What is told about a battle between teams.
     pub inter_team_coordination: Option<serde_json::Value>,
     pub authors: Option<Vec<Author>>,
@@ -484,7 +485,20 @@ pub struct EntryTexts {
     pub short_description: Option<String>,
 }
 
+/// The addresses of a picture of the problem.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+struct Diagram {
+    ja: String,
+    en: Option<String>,
+}
+
 impl Entry {
+    pub fn diagram(&self, locale: Locale) -> Option<&str> {
+        let diagram = self.diagram.as_ref()?;
+        let english = diagram.en.as_ref().filter(|_| locale == Locale::En);
+        Some(english.unwrap_or(&diagram.ja))
+    }
+
     pub fn name(&self, locale: Locale) -> &str {
         let english = english(&self.i18n, locale).and_then(|texts| texts.name.as_ref());
         written(english).unwrap_or(&self.name)

@@ -24,7 +24,7 @@ Local hosting deploys AWS exercises to the TenkaCloud Simulator on the same comp
 
 AWS exercises require a registered, verified competitor account. The service has one AWS user, which may do nothing but assume the roles of these accounts, and each role requires the ExternalId of the organization that registered it. Use an account of its own for events with third-party participants. Teams may share an account: each one sees and opens only its own stack, but IAM and the quotas of the account are shared, also between regions, and the catalog IAM audit has unresolved findings. This is not proof of complete isolation or least privilege for every problem.
 
-The reviewed native `crypto-battle` profile with `defaultScoreStealEnabled=false` needs no Docker or competitor AWS account. Setting the score-steal parameter to true retains its AWS-backed variant and requires a verified competitor account.
+A Battle that consists of rules alone needs neither Docker nor a competitor AWS account. Its rules and its panels are files of the problem catalog, not parts of TenkaCloud.
 
 <h2 id="storage-and-shutdown">Storage and shutdown</h2>
 

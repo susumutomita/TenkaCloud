@@ -67,6 +67,23 @@ pub(crate) fn read_raw_metadata(directory: &Path) -> Result<Map<String, Value>> 
     }
 }
 
+/// The source of the rules that the teams of a problem play together by, if it has any.
+pub fn plugin(metadata: &Map<String, Value>) -> Option<&str> {
+    metadata
+        .get("interTeamCoordination")?
+        .get("plugin")?
+        .as_str()
+}
+
+/// Whether a problem is nothing but those rules: a Battle that nobody needs an environment for,
+/// because the rules also count the points.
+pub fn plays_without_a_stack(metadata: &Map<String, Value>) -> bool {
+    let scoring = metadata.get("scoring").filter(|scoring| !scoring.is_null());
+    metadata.get("category").and_then(Value::as_str) == Some("Battle")
+        && plugin(metadata).is_some()
+        && scoring.is_none()
+}
+
 /// Adapts the SDK's title/category vocabulary to the catalog's.
 pub fn catalog_metadata(raw: Map<String, Value>) -> Map<String, Value> {
     if raw.get("name").is_some_and(Value::is_string) {

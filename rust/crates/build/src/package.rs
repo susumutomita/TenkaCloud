@@ -143,12 +143,9 @@ fn components(root: &Path, shared: &Path) -> Built<Vec<Component>> {
         "tenkacloud-worker",
     ];
     let mut components = crates(&serde_json::from_str(&metadata)?, &own)?;
-    for page in ["application-admin-console", "participant-portal"] {
-        let list = root.join(format!(
-            ".tenkacloud/host-build/{page}/third-party-licenses.json"
-        ));
-        components.extend(bundled(serde_json::from_slice(&fs::read(list)?)?)?);
-    }
+    let console = root.join(".tenkacloud/host-build/application-admin-console");
+    let list = fs::read(console.join("third-party-licenses.json"))?;
+    components.extend(bundled(serde_json::from_slice(&list)?)?);
     for package in [
         "@cloudscape-design/components",
         "@cloudscape-design/global-styles",

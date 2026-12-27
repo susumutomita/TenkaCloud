@@ -406,7 +406,7 @@ impl Simulator {
         }
         let body = json!({
             "consoleHandoff": { "version": 1, "services": ["ssm-parameter"] },
-            "nativeSdk": { "version": 1, "services": ["sts", "cloudformation", "ssm", "lambda"] },
+            "cloudFormation": { "version": 1, "resourceTypes": resources::types() },
         });
         Ok(json_response(200, "application/json", &body))
     }

@@ -1,34 +1,28 @@
 //! Allowlists of what a participant's browser and an event may keep from problem metadata.
 //! Organizer-only text, answers, hints and scoring parameters never pass through here.
 
-use std::path::Path;
-
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use tenkacloud_core::coordination::is_reviewed_battle;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::model::project_problem_authors;
-use tenkacloud_core::{fail, js, object};
+use tenkacloud_core::{js, object};
 
-use crate::problems::{CATEGORIES, catalog_metadata};
-use crate::source::is_hex;
+use crate::problems::{catalog_metadata, plays_without_a_stack};
+use crate::store::Shown;
 
 type Record = Map<String, Value>;
 
-/// The projection an event stores for one problem, byte-identical to the browser build's.
-pub fn public_catalog_entry(metadata: &Record, directory: &Path) -> Result<Value> {
-    let public = public_metadata(metadata, directory)?;
-    Ok(Value::Object(catalog_entry(&public)))
+/// The projection an event stores for one problem.
+pub fn public_catalog_entry(metadata: &Record, shown: &Shown) -> Value {
+    Value::Object(catalog_entry(&public_metadata(metadata, shown)))
 }
 
-/// Metadata reduced to what a browser build may embed.
-pub fn public_metadata(metadata: &Record, directory: &Path) -> Result<Record> {
-    let edition = catalog_edition(directory)?;
+/// Metadata reduced to what a browser may get.
+pub fn public_metadata(metadata: &Record, shown: &Shown) -> Record {
     let raw = catalog_metadata(metadata.clone());
     let runtime = raw.get("runtime").and_then(Value::as_object);
     let scoring = raw.get("scoring").and_then(|scoring| text(scoring, "kind"));
-    let id = raw.get("id").and_then(Value::as_str);
-    let native = id.is_some_and(is_reviewed_battle);
+    let native = plays_without_a_stack(&raw);
 
     let mut public = Record::new();
     let authors = project_problem_authors(raw.get("authors"));
@@ -40,14 +34,14 @@ pub fn public_metadata(metadata: &Record, directory: &Path) -> Result<Record> {
     } else {
         copy(&raw, &mut public, &["category"]);
     }
-    let shown = [
+    let about = [
         "status",
         "visibility",
         "difficulty",
         "estimatedDuration",
         "shortDescription",
     ];
-    copy(&raw, &mut public, &shown);
+    copy(&raw, &mut public, &about);
     public.insert("learningGoals".into(), json!([]));
     js::insert_some(
         &mut public,
@@ -61,34 +55,46 @@ pub fn public_metadata(metadata: &Record, directory: &Path) -> Result<Record> {
     if let Some(kind) = scoring {
         public.insert("scoring".into(), json!({ "kind": kind }));
     }
-    if native {
-        let runtime = json!({ "provider": "local", "engine": "bun" });
-        public.insert("runtime".into(), runtime);
-        let slots = raw
-            .get("dashboard")
-            .and_then(|dashboard| dashboard.get("slots"));
-        let slots = slots.filter(|slots| !slots.is_null());
-        let dashboard = slots.map(|slots| json!({ "slots": edition_slots(slots, edition) }));
-        js::insert_some(&mut public, "dashboard", dashboard);
-        let hint = raw.get("interTeamCoordination").and_then(public_hint);
-        let coordination = hint.map(|hint| {
-            let mut result = object!({ "publicHint": true });
-            copy(hint, &mut result, &["name", "description"]);
-            result
-        });
-        js::insert_some(&mut public, "interTeamCoordination", coordination);
-    } else {
-        let runtime = runtime.map(|runtime| picked(runtime, &["provider", "engine"]));
-        public.insert("runtime".into(), runtime.unwrap_or_default().into());
-    }
-    if id == Some("hello-world-battle") {
-        let endpoints = reviewed_endpoints(raw.get("endpoints"))?;
-        public.insert("endpoints".into(), endpoints);
-    }
+    let runtime = match runtime {
+        // The host itself plays it.
+        _ if native => object!({ "provider": "local", "engine": "coordination" }),
+        Some(runtime) => picked(runtime, &["provider", "engine"]),
+        None => Record::new(),
+    };
+    public.insert("runtime".into(), runtime.into());
+    let slots = raw.get("dashboard").and_then(|value| value.get("slots"));
+    let slots = slots.and_then(Value::as_object).zip(shown.panels.as_ref());
+    let slots = slots.map(|(slots, panels)| {
+        let slots = slots
+            .keys()
+            .map(|slot| (slot.clone(), panels.address.clone().into()));
+        json!({ "slots": slots.collect::<Record>() })
+    });
+    js::insert_some(&mut public, "dashboard", slots);
+    let diagram = shown.diagram.as_ref().map(|diagram| {
+        let mut diagrams = object!({ "ja": diagram.address });
+        let english = shown.english_diagram.as_ref();
+        js::insert_some(
+            &mut diagrams,
+            "en",
+            english.map(|english| &*english.address),
+        );
+        diagrams
+    });
+    js::insert_some(&mut public, "diagram", diagram);
+    let hint = raw.get("interTeamCoordination").and_then(public_hint);
+    let coordination = hint.map(|hint| {
+        let mut result = object!({ "publicHint": true });
+        copy(hint, &mut result, &["name", "description"]);
+        result
+    });
+    js::insert_some(&mut public, "interTeamCoordination", coordination);
+    let endpoints = raw.get("endpoints").and_then(public_endpoints);
+    js::insert_some(&mut public, "endpoints", endpoints);
     let english = raw.get("i18n").and_then(|i18n| i18n.get("en")?.as_object());
     let english = english.map(|english| picked(english, &["name", "shortDescription"]));
     public.insert("i18n".into(), json!({ "en": english.unwrap_or_default() }));
-    Ok(public)
+    public
 }
 
 /// The browser's catalog entry for metadata already reduced by [`public_metadata`].
@@ -113,6 +119,7 @@ fn catalog_entry(public: &Record) -> Record {
     let slots = public.get("dashboard").and_then(|value| value.get("slots"));
     let slots = slots.filter(|slots| slots.as_object().is_some_and(|slots| !slots.is_empty()));
     js::insert_some(&mut entry, "dashboardSlots", slots.cloned());
+    copy(public, &mut entry, &["diagram"]);
     let hint = public.get("interTeamCoordination").and_then(public_hint);
     let hint = hint.map(|hint| picked(hint, &["name", "description"]));
     js::insert_some(&mut entry, "interTeamCoordination", hint);
@@ -135,31 +142,6 @@ fn catalog_entry(public: &Record) -> Record {
     entry
 }
 
-/// The snapshot digest a problem directory belongs to, or `None` in the generated view.
-fn catalog_edition(directory: &Path) -> Result<Option<String>> {
-    let names: Vec<&str> = directory
-        .iter()
-        .map(|name| name.to_str().unwrap_or_default())
-        .collect();
-    let snapshot = names.windows(3).find_map(|window| match window {
-        ["catalog-store", "snapshots", digest]
-            if is_hex(digest, 64) && *digest == digest.to_ascii_lowercase() =>
-        {
-            Some((*digest).to_owned())
-        }
-        _ => None,
-    });
-    let known = match names[..] {
-        [.., category, _] if snapshot.is_some() => CATEGORIES.contains(&category),
-        [.., "problems", _, _] => true,
-        _ => false,
-    };
-    if !known {
-        fail!("Problem metadata cannot be projected into the hosting catalog");
-    }
-    Ok(snapshot)
-}
-
 fn is_verified_container(runtime: Option<&Record>, scoring: Option<&str>) -> bool {
     let runtime = |key: &str| runtime.and_then(|runtime| runtime.get(key)?.as_str());
     runtime("provider") == Some("docker")
@@ -167,33 +149,16 @@ fn is_verified_container(runtime: Option<&Record>, scoring: Option<&str>) -> boo
         && matches!(scoring, Some("verify" | "multi-verify"))
 }
 
-/// Dashboard code is served per edition, so a pinned event keeps its own version.
-fn edition_slots(slots: &Value, edition: Option<String>) -> Value {
-    let (Value::Object(entries), Some(edition)) = (slots, edition) else {
-        return slots.clone();
-    };
-    let pinned = entries.iter().map(|(slot, path)| {
-        let relative = path.as_str().and_then(|path| path.strip_prefix("portal/"));
-        let pinned = relative.map(|relative| format!("portal/{edition}/{relative}").into());
-        (slot.clone(), pinned.unwrap_or_else(|| path.clone()))
-    });
-    Value::Object(pinned.collect())
-}
-
 fn public_hint(value: &Value) -> Option<&Record> {
     let hint = value.as_object()?;
     (hint.get("publicHint") == Some(&Value::Bool(true))).then_some(hint)
 }
 
-fn reviewed_endpoints(value: Option<&Value>) -> Result<Value> {
-    let Some(Value::Array(entries)) = value else {
-        fail!("Reviewed Battle endpoints are missing.");
-    };
-    let endpoints: Option<Vec<Value>> = entries.iter().map(endpoint_slot).collect();
-    match endpoints {
-        Some(endpoints) => Ok(Value::Array(endpoints)),
-        None => fail!("Reviewed Battle endpoint is invalid."),
-    }
+/// The addresses that teams register, unless one is incomplete.
+fn public_endpoints(value: &Value) -> Option<Value> {
+    let endpoints = value.as_array().filter(|entries| !entries.is_empty())?;
+    let endpoints: Option<Vec<Value>> = endpoints.iter().map(endpoint_slot).collect();
+    endpoints.map(Value::Array)
 }
 
 /// One `endpoints[]` declaration without its author-facing label and description.
@@ -344,7 +309,12 @@ fn copy(from: &Record, to: &mut Record, keys: &[&str]) {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    use tenkacloud_core::fail;
+
     use super::*;
+    use crate::store::Asset;
 
     #[test]
     fn keeps_attack_scoring_apart_from_health_probes() {
@@ -373,13 +343,18 @@ mod tests {
         assert_eq!(scoring_kind(None), "unknown");
     }
 
-    fn projected(metadata: Value, directory: &str) -> Result<(Value, String)> {
+    fn asset(address: &str) -> Option<Asset> {
+        let file = Path::new("/private/file").to_owned();
+        let address = address.to_owned();
+        Some(Asset { address, file })
+    }
+
+    fn projected(metadata: Value, shown: &Shown) -> Result<(Value, String)> {
         let Value::Object(metadata) = metadata else {
             fail!("metadata is an object");
         };
-        let directory = Path::new(directory);
-        let public = Value::Object(public_metadata(&metadata, directory)?);
-        let entry = public_catalog_entry(&metadata, directory)?;
+        let public = Value::Object(public_metadata(&metadata, shown));
+        let entry = public_catalog_entry(&metadata, shown);
         let text = format!("{public}{entry}");
         Ok((public, text))
     }
@@ -416,8 +391,8 @@ mod tests {
             },
             "i18n": { "en": { "name": "Sample", "instructions": "private-english" } },
         });
-        let directory = "/repo/problems/battles/sample";
-        let (public, text) = projected(metadata.clone(), directory)?;
+        let nothing = Shown::default();
+        let (public, text) = projected(metadata.clone(), &nothing)?;
         assert!(!text.contains("private"), "{text}");
         assert_eq!(public["category"], "Challenge", "each team plays by itself");
         assert_eq!(public["scoring"], json!({ "kind": "verify" }));
@@ -428,17 +403,17 @@ mod tests {
 
         metadata["courseAlignment"]["spoilerPolicy"] = "embargoed".into();
         metadata["scoring"] = json!({ "kind": { "answer": "private-flag" } });
-        let (public, text) = projected(metadata, directory)?;
+        let (public, text) = projected(metadata, &nothing)?;
         assert!(!text.contains("private"), "{text}");
         assert!(public.get("courseAlignment").is_none() && public.get("scoring").is_none());
         Ok(())
     }
 
     #[test]
-    fn a_reviewed_battle_shows_its_panels_and_no_more() -> Result<()> {
-        let metadata = json!({
-            "id": "crypto-battle",
-            "name": "暗号バトル",
+    fn a_problem_shows_its_panels_its_diagram_and_the_addresses_of_teams() -> Result<()> {
+        let mut metadata = json!({
+            "id": "duel",
+            "name": "対戦",
             "category": "Battle",
             "dashboard": {
                 "slots": { "StatusPanel": "portal/StatusPanel.tsx" }, "other": "private-dashboard",
@@ -446,33 +421,36 @@ mod tests {
             "interTeamCoordination": {
                 "publicHint": false, "description": "private-hint", "plugin": "private.ts",
             },
+            "endpoints": [{
+                "slot": "frontend", "default": { "from": "cfn-output", "key": "FrontendUrl" },
+                "overridable": true, "label": "private-label", "secret": "private-endpoint",
+            }],
         });
-        let (public, text) = projected(metadata, "/repo/problems/battles/crypto-battle")?;
-        assert!(!text.contains("private"), "{text}");
-        assert_eq!(public["category"], "Battle");
-        assert_eq!(
-            public["runtime"],
-            json!({ "provider": "local", "engine": "bun" })
-        );
-        let slots = json!({ "slots": { "StatusPanel": "portal/StatusPanel.tsx" } });
-        assert_eq!(public["dashboard"], slots);
-
-        let mut endpoint = json!({
-            "slot": "frontend", "default": { "from": "cfn-output", "key": "FrontendUrl" },
-            "overridable": true, "label": "private-label", "secret": "private-endpoint",
-        });
-        let hello = |endpoint: &Value| {
-            let metadata = json!({ "id": "hello-world-battle", "endpoints": [endpoint] });
-            projected(metadata, "/repo/problems/battles/hello-world-battle")
+        let shown = Shown {
+            panels: asset("/assets/problems/1/duel.js"),
+            diagram: asset("/assets/problems/1/duel.svg"),
+            english_diagram: None,
         };
-        let (public, text) = hello(&endpoint)?;
+        let (public, text) = projected(metadata.clone(), &shown)?;
         assert!(!text.contains("private"), "{text}");
-        assert_eq!(public["endpoints"][0]["default"]["key"], "FrontendUrl");
-        endpoint["default"] = json!({});
-        assert!(
-            hello(&endpoint).is_err(),
-            "an incomplete endpoint is refused"
+        let played = json!({ "provider": "local", "engine": "coordination" });
+        assert_eq!(public["runtime"], played);
+        let slots = json!({ "slots": { "StatusPanel": "/assets/problems/1/duel.js" } });
+        assert_eq!(public["dashboard"], slots);
+        assert_eq!(
+            public["diagram"],
+            json!({ "ja": "/assets/problems/1/duel.svg" })
         );
+        assert_eq!(public["endpoints"][0]["default"]["key"], "FrontendUrl");
+
+        // A form for half of the addresses would mislead.
+        metadata["endpoints"][0]["default"] = json!({});
+        metadata["scoring"] = json!({ "kind": "uptime-flat" });
+        let (public, _) = projected(metadata, &Shown::default())?;
+        assert_eq!(public["runtime"], json!({}));
+        for absent in ["endpoints", "dashboard", "diagram"] {
+            assert!(public.get(absent).is_none(), "{absent}");
+        }
         Ok(())
     }
 }

@@ -585,10 +585,9 @@
     "share_unavailable": "This browser cannot share image files. PNG download remains available."
   },
   "problem_panels": {
+    "earlier": "This event was created with an earlier version of TenkaCloud, so the panels of this problem cannot be shown. Ask your organizer to create the event again.",
     "failed": "The panel \"{name}\" of this problem failed",
     "reload_note": "Submitted answers are saved. Copy any unfinished input before reloading; unsent input will be lost.",
-    "reload": "Discard input and reload",
-    "outdated_header": "An updated problem screen is available",
-    "outdated_body": "This open screen may be incompatible with the current problem data."
+    "reload": "Discard input and reload"
   }
 }

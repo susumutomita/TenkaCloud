@@ -15,7 +15,7 @@ use crate::event::{
 };
 use crate::load::{Match, hold, peak_memory, processor_ms};
 use crate::terminal::Terminal;
-use crate::{Setup, io};
+use crate::{SAMPLES, Setup, io};
 
 /// An application's own start script: it starts a Simulator, deploys into it, and then waits.
 const START: &str = r#"#!/bin/sh
@@ -55,19 +55,16 @@ fn write_application(directory: &Path) -> std::io::Result<()> {
     fs::write(directory.join("template.json"), template.to_string())
 }
 
-/// Writes a catalog whose problems have functions.
+/// Writes a catalog of the problems whose stacks have functions.
 fn write_catalog(directory: &Path) -> std::io::Result<()> {
-    let fixtures = "../../fixtures/ci-catalog/current/challenges";
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join(fixtures);
+    let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/samples");
     for id in [PAGE, VIEWER] {
-        let (source, problem) = (fixtures.join(id), directory.join("challenges").join(id));
-        fs::create_dir_all(&problem)?;
-        for name in ["metadata.json", "simulation.json", "template.yaml"] {
-            fs::copy(source.join(format!("{name}.fixture")), problem.join(name))?;
-        }
-        // Every problem of a catalog has both.
-        for name in ["README.md", "README.ja.md"] {
-            fs::write(problem.join(name), id)?;
+        let problem = Path::new("challenges").join(id);
+        let (source, target) = (samples.join(&problem), directory.join(&problem));
+        fs::create_dir_all(&target)?;
+        for file in fs::read_dir(source)? {
+            let file = file?;
+            fs::copy(file.path(), target.join(file.file_name()))?;
         }
     }
     Ok(())
@@ -89,9 +86,8 @@ impl Host {
         if own.exists() {
             arguments.extend(["--application".as_ref(), own.as_os_str()]);
         }
-        if let Some(catalog) = catalog {
-            arguments.extend(["--catalog".as_ref(), catalog.as_os_str()]);
-        }
+        let catalog = catalog.unwrap_or(Path::new(SAMPLES));
+        arguments.extend(["--catalog".as_ref(), catalog.as_os_str()]);
         let began = Instant::now();
         let mut terminal = Terminal::open(setup, &arguments, &[])?;
         terminal.wait_for("Ctrl+C or tenkacloud down").await?;

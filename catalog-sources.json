@@ -3,7 +3,8 @@
   "sources": [
     {
       "url": "https://github.com/susumutomita/TenkaCloudChallenge.git",
-      "ref": "main"
+      "ref": "main",
+      "code": true
     }
   ]
 }

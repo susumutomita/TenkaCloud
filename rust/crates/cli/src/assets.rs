@@ -1,5 +1,4 @@
-//! What a release executable carries: both web interfaces, the API reference and the problem
-//! catalog the interfaces were built from.
+//! What a release executable carries: both web interfaces, the API reference and a problem catalog.
 
 use std::borrow::Cow;
 use std::io::Read;
@@ -9,7 +8,7 @@ use flate2::read::GzDecoder;
 
 use crate::http::web::WebFiles;
 
-/// The selection the interfaces show, and the editions it names.
+/// A selection, and the editions it names.
 #[derive(Clone, Copy)]
 pub struct Catalog {
     pub selection: &'static str,

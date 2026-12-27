@@ -13,13 +13,13 @@ use url::Url;
 
 use crate::{PATIENCE, io};
 
-pub const BATTLE: &str = "crypto-battle";
-const HELLO: &str = "hello-world";
+pub const BATTLE: &str = "sample-duel";
+const HELLO: &str = "sample-parameter";
 /// Its stack serves a web page, which the host relays from the Simulator.
-pub const PAGE: &str = "kintone-aruaru";
+pub const PAGE: &str = "sample-page";
 /// Its stack has a function with more rights than the team.
-pub const VIEWER: &str = "lambda-settings-viewer";
-pub const DOCKER: &str = "sqli-demo";
+pub const VIEWER: &str = "sample-function";
+pub const DOCKER: &str = "sample-container";
 /// The ID that the host makes from the name of the application's directory.
 pub const APPLICATION: &str = "order-desk";
 /// What that application deploys to the Simulator that it starts.
@@ -310,22 +310,12 @@ async fn duel(host: &Site, event: &Event) -> Result<()> {
     let view = event
         .play(host, 0, "/me/coordination/projection", Value::Null)
         .await?;
-    let orders = view
-        .pointer("/projection/myContracts")
-        .and_then(Value::as_array);
-    let leak = orders.into_iter().flatten().find(|order| {
-        let methods = order["allowedMethods"].as_array();
-        methods.is_some_and(|methods| methods.iter().any(|method| method == "leak"))
-    });
-    let Some(order) = leak else {
-        fail!("No order can be leaked: {view}")
-    };
-    let leak = json!({ "op": { "kind": "leak", "contractId": order["id"] } });
+    let take = json!({ "op": { "kind": "take", "coin": field(&view, "/projection/coins/0/id")? } });
     event
-        .play(host, 0, "/me/coordination/op", leak.clone())
+        .play(host, 0, "/me/coordination/op", take.clone())
         .await?;
     let path = "/api/portal/me/coordination/op";
-    let (status, _) = exchange(&host.participant, &event.teams[0], "POST", path, leak).await?;
+    let (status, _) = exchange(&host.participant, &event.teams[0], "POST", path, take).await?;
     expect(
         "a repeated move is refused with",
         &json!(status),
@@ -510,10 +500,10 @@ pub async fn viewer(host: &Site) -> Result<Event> {
     let event = Event::create(host, VIEWER).await?;
     let problem = event.problem(host, 0).await?;
     let output = |name: &str| field(&problem, &format!("/stackOutputs/{name}"));
-    let name = format!("/{}/internal/release-token", output("NamePrefix")?);
+    let name = format!("/{}/hidden", output("NamePrefix")?);
     let (status, _) = parameter(host, &event, &name).await?;
     if status == 200 {
-        fail!("The team reads the internal value by itself.");
+        fail!("The team reads the hidden value by itself.");
     }
     let function = output("FunctionName")?;
     let path = format!("/2015-03-31/functions/{function}/invocations");
@@ -559,11 +549,11 @@ impl Entered {
     }
 }
 
-/// Makes the three people of the reception app smile, as its page does it.
+/// Plays the page to its end, as its own buttons do it.
 pub async fn page(host: &Site) -> Result<Event> {
     let event = Event::create(host, PAGE).await?;
     let problem = event.problem(host, 0).await?;
-    let entered = Entered::by(&field(&problem, "/stackOutputs/PlayUrl")?).await?;
+    let entered = Entered::by(&field(&problem, "/stackOutputs/PageUrl")?).await?;
     let request = Request::get(entered.page.clone()).header("cookie", entered.cookie.clone());
     let shown = Entered::ask(request).await?;
     let kind = shown.header_value("content-type").unwrap_or_default();
@@ -573,12 +563,7 @@ pub async fn page(host: &Site) -> Result<Event> {
         &kind,
         &json!([200, "text/html; charset=utf-8"]),
     )?;
-    let moves = [
-        json!({ "do": "start" }),
-        json!({ "do": "set", "key": "recordDeletable", "value": false }),
-        json!({ "do": "set", "key": "お名前", "value": "READ" }),
-        json!({ "do": "update" }),
-    ];
+    let moves = [json!({ "do": "start" }), json!({ "do": "finish" })];
     let mut answer = Value::Null;
     for mut next in moves {
         next["ticket"] = answer["ticket"].take();
@@ -594,12 +579,11 @@ pub async fn page(host: &Site) -> Result<Event> {
     Ok(event)
 }
 
-/// Follows the access link and logs in the way the exercise teaches.
-async fn injected_flag(link: &str) -> Result<String> {
-    let form = "application/x-www-form-urlencoded";
-    let login = Entered::by(link).await?;
-    let login = login.post("/login", form, "username=admin%27+--&password=x")?;
-    let (status, answer) = receive(login).await?;
+/// Follows the access link and knocks at the door, which is all that the exercise asks for.
+async fn behind_the_door(link: &str) -> Result<String> {
+    let knock = Entered::by(link).await?;
+    let knock = knock.post("/door", "application/json", r#"{"knock":true}"#)?;
+    let (status, answer) = receive(knock).await?;
     if status != 200 {
         fail!("The exercise answered {status}: {answer}");
     }
@@ -655,7 +639,7 @@ pub async fn running(host: &Site, event: &Event, team: usize) -> Result<String> 
                 "  team {team} plays after {:.1} s",
                 began.elapsed().as_secs_f64()
             );
-            return injected_flag(link).await;
+            return behind_the_door(link).await;
         }
         if began.elapsed() > PATIENCE {
             fail!("The containers did not start: {problem}");

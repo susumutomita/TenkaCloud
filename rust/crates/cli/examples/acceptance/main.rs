@@ -3,16 +3,17 @@
 //!
 //!     cargo run --example acceptance -- <tenkacloud> [options]
 //!
-//! The Battle is always played.
+//! It plays the samples of `rust/fixtures`, and always their Battle.
 //!
-//! - `--simulator` adds Hello World, an application and two problems with functions on the AWS
-//!   Simulator inside the executable, and Hello World to a shared service.
+//! - `--simulator` adds a problem with a parameter, an application and two problems with functions
+//!   on the AWS Simulator inside the executable, and the first of them to a shared service.
 //! - `--docker` adds an exercise on this machine's Docker.
 //! - `--workerd <executable> --sqld <executable>` holds it on the Workers that the executable
 //!   writes, instead of on the executable's own host. `--sqld <executable>` alone holds it on
 //!   the executable as the shared service.
-//! - `--service <console> <portal>` holds it on a service that somebody deployed, at these two
-//!   addresses, instead of on the executable. `--aws-account <ID>` adds Hello World there.
+//! - `--service <console> <portal>` holds it on a service that somebody deployed with the samples,
+//!   at these two addresses, instead of on the executable. `--aws-account <ID>` adds the problem
+//!   with a parameter there.
 //! - `--load <seconds>` only lets 100 people play at once, on a shared service first in one
 //!   organization and then in two, and counts what that uses (Linux).
 
@@ -43,6 +44,8 @@ use crate::deployed::Deployed;
 use crate::shared::Servers;
 
 const PATIENCE: Duration = Duration::from_secs(300);
+/// The problems that are played, whichever ones the executable was built with.
+const SAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/samples.json");
 
 fn io(error: impl std::fmt::Display) -> Fault {
     Fault::internal(error.to_string())

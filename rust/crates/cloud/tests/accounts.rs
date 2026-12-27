@@ -124,7 +124,7 @@ fn an_account_stays_as_long_as_an_event_uses_it() {
         stage.admin("POST", ACCOUNTS, own).await?;
         let team = |account: Value| {
             json!({
-                "name": "Match", "problems": [{ "problemId": "hello-world" }],
+                "name": "Match", "problems": [{ "problemId": "sample-parameter" }],
                 "teams": [{ "internalSlug": "red", "awsAccountId": account }],
             })
         };
@@ -136,7 +136,7 @@ fn an_account_stays_as_long_as_an_event_uses_it() {
         let removed = stage.admin("DELETE", &path, Value::Null).await?.body;
         assert_eq!(removed, json!({ "deleted": true }));
 
-        let (event, _) = stage.play(&["hello-world"], &["red"]).await?;
+        let (event, _) = stage.play(&["sample-parameter"], &["red"]).await?;
         assert_eq!(
             refusal(stage.admin("DELETE", &path, Value::Null).await).0.0,
             409

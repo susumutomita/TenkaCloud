@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use tenkacloud_application::{ApplicationEngine, Hosting, Timing};
-use tenkacloud_battle::{BundleLoader, coordination_catalog};
+use tenkacloud_battle::{BundleLoader, coordination_catalog, keep_playable};
 use tenkacloud_cloud::{
-    CloudHosting, ConnectParts, Guests, PublicProbe, SimulatorSettings, SimulatorToken, StackOffer,
+    CloudHosting, ConnectParts, Features, Guests, PublicProbe, SimulatorSettings, SimulatorToken,
     Stop, TeamOf, external_id, load_connections, stack_offer,
 };
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
@@ -172,7 +172,7 @@ impl Application<'_> {
             vpn: docker.vpn.clone().map(|vpn| Rc::new(vpn) as _),
         };
         let parts = HostParts {
-            files: Rc::clone(&self.assets.web),
+            files: self.catalogs.web(&self.assets.web)?,
             platform: Rc::clone(&self.platform),
         };
         let host = LocalHost::start(settings, parts, |directory, store| {
@@ -234,11 +234,11 @@ impl Application<'_> {
         if self.options.public.is_some() {
             warnings.push(NO_PUBLIC_DOCKER.into());
         }
-        let offer = match simulators {
-            Some(simulators) => stack_offer(editions, simulators.features())?,
-            None => StackOffer::without_simulator(editions)?,
-        };
+        let without = Features::default();
+        let features = simulators.map_or(&without, CloudHosting::features);
+        let mut offer = stack_offer(editions, features)?;
         warnings.extend(offer.notices());
+        keep_playable(&mut offer.problems, &mut warnings);
         let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
         let cloud = simulators.map(|simulators| simulators.engine(offer.problems, team));
         let submissions = match &self.options.submission_catalog {
@@ -247,7 +247,7 @@ impl Application<'_> {
             )?,
             None => Vec::new(),
         };
-        let (battles, not_offered) = catalogs.battles(coordination_catalog(editions)?);
+        let (battles, not_offered) = coordination_catalog(editions)?;
         warnings.extend(not_offered);
         let offers_docker = docker.offered(self.options);
         let problems = if offers_docker {

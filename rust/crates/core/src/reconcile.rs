@@ -107,7 +107,7 @@ impl HostingDomain {
                 self.score_event(&event)?;
             }
         }
-        if let Some(practice) = self.settings.practice {
+        if let Some(practice) = &self.settings.practice {
             self.keep_seats(practice, &mut next)?;
         }
         let served = if triggers {

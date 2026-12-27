@@ -22,7 +22,7 @@ use crate::event::{
 use crate::members::Company;
 use crate::platform::Cloudflare;
 use crate::terminal::Terminal;
-use crate::{PATIENCE, Setup, io, load, members, parity, platform};
+use crate::{PATIENCE, SAMPLES, Setup, io, load, members, parity, platform};
 
 /// The platform's schedule fires each minute. Nothing here depends on how often it does.
 const SCHEDULE: Duration = Duration::from_secs(15);
@@ -156,7 +156,7 @@ impl<'a> Service<'a> {
             .each_ref()
             .map(|port| format!("http://127.0.0.1:{port}"));
         let mut arguments = [
-            &["cloud", "serve", "--name", SERVICE][..],
+            &["cloud", "serve", "--name", SERVICE, "--catalog", SAMPLES][..],
             &["--admin-origin", &admin, "--admin-port", &ports[0]],
             &["--participant-origin", &participant],
             &["--participant-port", &ports[1]],
@@ -398,7 +398,7 @@ async fn deploy(
     database: &str,
     options: &[&str],
 ) -> Result<()> {
-    let arguments = ["cloud", "deploy", "--name", SERVICE];
+    let arguments = ["cloud", "deploy", "--name", SERVICE, "--catalog", SAMPLES];
     let arguments: Vec<&OsStr> = arguments.iter().chain(options).map(OsStr::new).collect();
     let environment = [
         ("CLOUDFLARE_API_BASE_URL", &*platform.address),
@@ -609,6 +609,8 @@ async fn hold(
     let database = Database::start(setup, servers, "rows").await?;
     let seats = PRACTICE_SEATS.to_string();
     let options = [
+        "--practice-battle",
+        BATTLE,
         "--practice-seats",
         &seats,
         "--practice-minutes",

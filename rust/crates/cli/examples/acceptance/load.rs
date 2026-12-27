@@ -207,15 +207,9 @@ impl Match {
     }
 }
 
-fn orders(view: &Value) -> impl Iterator<Item = &Value> {
-    let orders = view.pointer("/projection/myContracts");
-    orders.and_then(Value::as_array).into_iter().flatten()
-}
-
-fn can_leak(order: &Value) -> bool {
-    let methods = order["allowedMethods"].as_array();
-    order["status"] == "open"
-        && methods.is_some_and(|methods| methods.iter().any(|method| method == "leak"))
+fn coins(view: &Value) -> impl Iterator<Item = &Value> {
+    let coins = view.pointer("/projection/coins");
+    coins.and_then(Value::as_array).into_iter().flatten()
 }
 
 /// `people` in each team of all `matches`, spread over `origins`, for `time`.
@@ -258,14 +252,14 @@ pub async fn hold(
             while timeout_at(end, ticks.tick()).await.is_ok() {
                 let what = "me/coordination/projection";
                 let (_, view) = measured.ask(&origin, &token, what, Value::Null).await?;
-                let Some(order) = orders(&view).find(|order| can_leak(order)) else {
+                let Some(coin) = coins(&view).find(|coin| coin["mine"] == false) else {
                     continue;
                 };
-                let order = field(order, "/id")?;
-                let op = json!({ "op": { "kind": "leak", "contractId": order } });
+                let coin = field(coin, "/id")?;
+                let op = json!({ "op": { "kind": "take", "coin": coin } });
                 let what = "me/coordination/op";
                 if measured.ask(&origin, &token, what, op).await?.0 == 200 {
-                    done.borrow_mut().insert(order);
+                    done.borrow_mut().insert(coin);
                 }
             }
             Ok(())
@@ -285,12 +279,11 @@ pub async fn hold(
     for team in matches.iter().flat_map(|each| &each.teams) {
         let target = "/api/portal/me/coordination/projection";
         let view = send(&origins[0], &team.token, "GET", target, Value::Null).await?;
-        for order in team.done.borrow().iter() {
+        for coin in team.done.borrow().iter() {
             moves += 1;
-            // The rules forget old orders, but they never open one again.
-            let kept = orders(&view).find(|each| each["id"] == **order);
-            if kept.is_some_and(|kept| kept["status"] != "completed") {
-                fail!("The move of {} on {order} was lost: {kept:?}", team.id);
+            let kept = coins(&view).find(|each| each["id"] == **coin);
+            if kept.is_none_or(|kept| kept["mine"] != true) {
+                fail!("The move of {} on {coin} was lost: {kept:?}", team.id);
             }
         }
     }

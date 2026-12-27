@@ -25,6 +25,8 @@ pub(crate) struct Caller {
     pub user_id: String,
     /// `None` for the operator, who may do everything.
     pub policy: Option<Policy>,
+    /// The names of what belongs to other teams.
+    pub others: Vec<String>,
     /// For a role session, its access key and its end.
     pub session: Option<(String, i64)>,
 }
@@ -36,8 +38,17 @@ impl Caller {
             arn: format!("arn:aws:iam::{OPERATOR_ACCOUNT}:root"),
             user_id: OPERATOR_ACCOUNT.to_owned(),
             policy: None,
+            others: Vec::new(),
             session: None,
         }
+    }
+    /// A problem gives each team an account of its own. Here the teams share one, so their roles do
+    /// not reach each other, however much a policy allows.
+    pub fn reaches(&self, resource: &str) -> bool {
+        !self.others.iter().any(|other| {
+            let before = resource.strip_suffix(&**other);
+            before.is_some_and(|before| other.starts_with('/') || before.ends_with([':', '/']))
+        })
     }
     pub fn may(&self, action: &str, resource: &str) -> bool {
         self.check(action, resource).is_ok()
@@ -52,7 +63,11 @@ impl Caller {
         };
         facts.insert("aws:userid".to_owned(), self.user_id.clone());
         let reason = match policy.decide(action, resource, &facts) {
-            Decision::Allowed => return Ok(()),
+            Decision::Allowed if self.reaches(resource) => return Ok(()),
+            // What AWS says about another account.
+            Decision::Allowed => {
+                format!("because no resource-based policy allows the {action} action")
+            }
             Decision::Implicit => {
                 format!("because no identity-based policy allows the {action} action")
             }

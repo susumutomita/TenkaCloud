@@ -28,7 +28,7 @@ use tenkacloud_core::front::{
 };
 use tenkacloud_core::js::hex;
 use tenkacloud_core::model::{Job, Problem, Runtime};
-use tenkacloud_core::practice::{PRACTICE, PRACTICE_BATTLE, Practice, TAKE_SEAT};
+use tenkacloud_core::practice::{PRACTICE, Practice, TAKE_SEAT};
 use tenkacloud_oidc::Client;
 use tenkacloud_replica::waiting;
 
@@ -128,7 +128,7 @@ pub struct Simulated {
     region: String,
 }
 
-/// The reviewed problems of the catalogs this service was set up with.
+/// The problems of the catalogs this service was set up with.
 #[derive(Clone, Deserialize, Serialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Catalog {
@@ -211,11 +211,12 @@ impl Service {
             // Never served without the protection that was asked for.
             fail!("The Access team or audience is invalid.");
         }
-        if let Some(practice) = deployment.practice {
-            practice.checked()?;
-            let played = |battle: &Problem| battle.problem_id == PRACTICE_BATTLE;
+        if let Some(practice) = &deployment.practice {
+            practice.check()?;
+            let played = |battle: &Problem| battle.problem_id == practice.battle;
             if !catalog.battles.iter().any(played) {
-                fail!("The catalog of this service has no {PRACTICE_BATTLE} to practice with.");
+                let battle = &practice.battle;
+                fail!("The catalog of this service has no Battle {battle} to practice with.");
             }
         }
         let portal = deployment.participant_origin.clone();
@@ -295,7 +296,7 @@ impl Service {
                 configuration["organizations"] = true.into();
                 configuration["otherClouds"] = self.deployment.other_clouds.into();
                 configuration["keys"] = (!self.deployment.identity_required).into();
-                let practice = self.deployment.practice.filter(|_| {
+                let practice = self.deployment.practice.as_ref().filter(|_| {
                     // The page of the organizers has nothing to do with it.
                     self.deployment.role == Role::Participant
                 });
@@ -419,15 +420,17 @@ impl Service {
         let runtimes = async |parts: &Parts| self.runtimes(name, parts).await;
         // Seats that were taken before a deployment without any are still cleared away.
         let closed = Practice {
+            battle: String::new(),
             seats: 0,
             minutes: 0,
         };
-        let practice = (name == PRACTICE).then(|| self.deployment.practice.unwrap_or(closed));
+        let offered = self.deployment.practice.clone();
+        let practice = (name == PRACTICE).then(|| offered.unwrap_or(closed));
         let settings = HostSettings {
             tenant: Some(name.into()),
             // Who practices has nothing but the key to their own seat.
             identity_required: self.deployment.identity_required && practice.is_none(),
-            other_clouds: match practice {
+            other_clouds: match &practice {
                 None if self.deployment.other_clouds => Some(OtherClouds {
                     google_identity: self.google(name)?.map(|identity| identity.arn()),
                 }),

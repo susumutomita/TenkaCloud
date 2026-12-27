@@ -399,7 +399,7 @@ WebAssembly にして実行ファイルに含めます。URL、呼び出す API�
     - デモの問題だけにあった説明の動画と段階式の案内
 4. JavaScript は、次の 3 つだけが残る。
     - WebAssembly を読み込む、自動生成のファイル
-    - Battle の問題が持つ画面(`portal/*.tsx`)。問題の作者が React で書くもの
+    - 問題が持つ画面(`portal/panels.js`)。問題の作者が完成させて、問題カタログに置くもの
     - 任意で使う意味検索の、モデルを動かす部分(`rust/crates/console/js/meaning.js`)
 
 公開サイトのデモは、React 版が残る TenkaCloud のコミットから作ります(サイトは別のリポジトリです)。

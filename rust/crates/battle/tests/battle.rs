@@ -1,4 +1,4 @@
-//! A small Battle from its catalog directory to a played match.
+//! The sample Battle, from its catalog to a played match, and the engine that runs its rules.
 
 use std::fs;
 use std::path::Path;
@@ -12,108 +12,41 @@ use tenkacloud_catalog::{LocalRevision, Revision, Snapshot};
 use tenkacloud_core::battle::HostPlugin;
 use tenkacloud_core::competition::PluginLoader;
 use tenkacloud_core::coordination::{LocalMatch, MatchClock, transition};
-use tenkacloud_core::error::Result;
 use tenkacloud_core::js::sha256_hex;
 use tenkacloud_core::model::Problem;
 
-const PLUGIN: &str = r#"
-import { defineCoordinationPlugin } from "@tenkacloud/coordination-plugin-sdk";
-import * as rules from "../game";
-import start, { type State } from "../game/state.ts";
-import type { Unused } from "../game/missing.ts";
+const DUEL: &str = "battles/sample-duel";
 
-const { validateOp } = rules;
-export default defineCoordinationPlugin<State, { kind: string }, unknown>({
-  initialState: (context: { teamIds: string[]; matchSecret: string }) => start(context),
-  validateOp,
-  applyOp: rules.applyOp,
-  projectForTeam: (state: State, me: string) => ({ me, ...rules.view(state) }),
-  teamScores: ({ scores }: State) => scores,
-});
-"#;
-
-/// `index.ts` and `state.ts` import each other, and both use the name `limit` for something else.
-const INDEX: &str = r#"
-import { createHmac, createHash as hash } from "node:crypto";
-import start, { limit as most, phase, rename as again } from "./state.ts";
-export * from "./view.ts";
-export { most };
-export { limit as stateLimit } from "./state.ts";
-
-enum Kind { Point = "point", Rename = "rename" }
-class Counter { static made = 0; readonly value: number; constructor(value: number) { this.value = value; Counter.made++; } }
-export let limit = 1;
-export const raise = () => { limit += 1; };
-export function validateOp(state: ReturnType<typeof start>, team: string, op: { kind: Kind }) {
-  if (state.scores[team]! >= most) return { ok: false, error: `limit ${most}` } as const;
-  return op.kind === Kind.Point || op.kind === Kind.Rename ? { ok: true } : { ok: false, error: "unknown" };
-}
-export function applyOp(state: ReturnType<typeof start>, team: string, op: { kind: Kind }) {
-  if (op.kind === Kind.Rename) { again(); return { ...state, phase }; }
-  raise();
-  const { [team]: score = 0 } = state.scores;
-  const next = { ...state, limit, scores: { ...state.scores, [team]: new Counter(score + 1).value } };
-  ({ limit } = { limit: 1 });
-  return next;
-}
-export const proof = (secret: string) => createHmac("sha256", secret).update("a").update(hash("sha256").update("b").digest("hex")).digest("hex");
-"#;
-
-const STATE: &str = r#"
-import { proof } from "./index.ts";
-export const limit = 3;
-export let phase: "first" | "second" = "first";
-export function rename() { phase = "second"; }
-export interface State { limit: number; proof: string; phase: string; scores: Record<string, number> }
-export default function (context: { teamIds: string[]; matchSecret: string }): State {
-  return { limit, phase, proof: proof(context.matchSecret), scores: Object.fromEntries(context.teamIds.map((id) => [id, 0])) };
-}
-"#;
-
-const VIEW: &str = r#"
-import { limit, stateLimit } from "./index.ts";
-export const view = (state: { phase: string; scores: object }) => ({ limit, stateLimit, phase: state.phase, scores: state.scores });
-"#;
-
-fn write(root: &Path, file: &str, text: &str) {
-    let path = root.join("problems/battles/crypto-battle").join(file);
-    fs::create_dir_all(path.parent().expect("parent")).expect("directory");
-    fs::write(path, text).expect("source");
-}
-
-/// The Battle above, with `replaced` in place of the files it names.
-fn catalog(replaced: &[(&str, &str)]) -> (TempDir, Result<Vec<Problem>>) {
+/// The sample Battle, changed by `edit`. Its source may run code here if `code`.
+fn catalog(code: bool, edit: impl Fn(&Path)) -> (TempDir, Vec<Problem>, Vec<String>) {
     let directory = tempfile::tempdir().expect("directory");
-    let metadata = json!({
-        "id": "crypto-battle", "name": "Small Battle", "category": "Battle", "status": "ready",
-        "interTeamCoordination": { "plugin": "coordination/plugin.ts" },
-    });
-    write(directory.path(), "metadata.json", &metadata.to_string());
-    let files = [
-        ("coordination/plugin.ts", PLUGIN),
-        ("game/index.ts", INDEX),
-        ("game/state.ts", STATE),
-        ("game/view.ts", VIEW),
-    ];
-    for (file, text) in files.iter().chain(replaced) {
-        write(directory.path(), file, text);
+    let problem = directory.path().join(DUEL);
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/samples");
+    for file in ["metadata.json", "coordination/plugin.js"] {
+        let target = problem.join(file);
+        fs::create_dir_all(target.parent().expect("parent")).expect("directory");
+        fs::copy(sample.join(DUEL).join(file), target).expect("sample");
     }
+    edit(&problem);
     let snapshot = Snapshot {
         revision: Revision::Local(LocalRevision {
             path: "catalog".into(),
             commit: "0".repeat(40),
             digest: "0".repeat(64),
             problems_root: ".".into(),
+            code,
         }),
         directory: directory.path().into(),
-        problem_root: directory.path().join("problems"),
+        problem_root: directory.path().into(),
     };
-    let problems = coordination_catalog(&[snapshot]);
-    (directory, problems)
+    let (problems, left_out) = coordination_catalog(&[snapshot]).expect("catalog");
+    (directory, problems, left_out)
 }
 
-fn refusal(replaced: &[(&str, &str)]) -> String {
-    catalog(replaced).1.expect_err("refused").to_string()
+fn left_out(code: bool, edit: impl Fn(&Path)) -> String {
+    let (_directory, problems, left_out) = catalog(code, edit);
+    assert!(problems.is_empty());
+    left_out.concat()
 }
 
 /// A plugin whose operation `run` evaluates `body` and shows what it returns.
@@ -137,13 +70,12 @@ fn answer(body: &str) -> std::result::Result<Value, String> {
 }
 
 #[test]
-fn a_reviewed_battle_is_bundled_and_played() {
-    let (_directory, problems) = catalog(&[]);
-    let problems = problems.expect("catalog");
+fn a_battle_is_played_from_its_catalog() {
+    let (_directory, problems, _) = catalog(true, |_| ());
     let [problem] = problems.as_slice() else {
         panic!("one Battle")
     };
-    assert_eq!(problem.name, "Small Battle");
+    assert_eq!(problem.name, "見本の対戦");
     let definition: Value = serde_json::from_str(&problem.definition).expect("definition");
     let bundle = definition["bundle"].as_str().expect("bundle");
     assert_eq!(definition["digest"], sha256_hex(bundle));
@@ -160,120 +92,68 @@ fn a_reviewed_battle_is_bundled_and_played() {
         scores: teams.iter().map(|team| (team.clone(), 0.into())).collect(),
         ticked_at: None,
     };
-    // HMAC-SHA-256 under "secret" of "a" and the hexadecimal SHA-256 of "b".
-    assert_eq!(
-        game.state["proof"],
-        "f7d42a0ea2c081a7d9e7eef0e30b6d16a6c4bdbd2554b631f5db88b9193929ce"
-    );
-    let clock = MatchClock {
-        elapsed_ms: 0,
-        duration_ms: None,
-    };
-    let mut play = |team: &str, kind: &str| {
-        let operation = json!({ "kind": kind });
+    let mut play = |elapsed_ms: i64, team: &str, operation: Value| {
+        let clock = MatchClock {
+            elapsed_ms,
+            duration_ms: None,
+        };
         let result = transition(&*plugin, &game, &teams, &clock, Some((team, &operation)));
         let result = result.expect("transition");
         game = result.next;
         let scored = result.deltas.into_iter().filter(|(_, delta)| *delta != 0.0);
-        (scored.collect(), result.rejection)
+        (scored.collect::<Vec<_>>(), result.rejection)
     };
-    let point = |team: &str| (vec![(team.to_owned(), 1.0)], None);
-    assert_eq!(play("a", "point"), point("a"));
-    assert_eq!(play("b", "point"), point("b"));
-    assert_eq!(play("a", "point"), point("a"));
-    assert_eq!(play("a", "cheat"), (vec![], Some("unknown".into())));
-    assert_eq!(play("a", "point"), point("a"));
-    assert_eq!(play("a", "point"), (vec![], Some("limit 3".into())));
-    assert_eq!(play("b", "rename"), (vec![], None));
+    let refused = |reason: &str| (vec![], Some(reason.to_owned()));
+    // The first characters of the SHA-256 of "secret 0" and "secret 1".
+    let coins = ["6b85ef3dff7b", "5485cb5d0398"];
+    let take = |index: usize| json!({ "kind": "take", "coin": coins[index] });
+    assert_eq!(play(0, "a", json!({ "kind": "ready" })), (vec![], None));
+    assert_eq!(play(500, "a", take(0)), refused("no_such_coin"));
+    assert_eq!(play(1_000, "b", json!({ "kind": "ready" })), (vec![], None));
+    let points = |team: &str| (vec![(team.to_owned(), 10.0)], None);
+    assert_eq!(play(1_500, "a", take(0)), points("a"));
+    assert_eq!(play(1_500, "a", take(0)), refused("already_taken"));
+    assert_eq!(play(1_500, "b", take(1)), refused("no_such_coin"));
+    // The clock of the match brings the next one.
+    assert_eq!(play(2_000, "b", take(1)), points("b"));
     let view = plugin.project_for_team(&game.state, "b").expect("view");
-    let scores = json!({ "a": 3, "b": 1 });
-    assert_eq!(
-        view,
-        json!({ "me": "b", "limit": 1, "stateLimit": 3, "phase": "second", "scores": scores })
-    );
-}
-
-/// Authors also test their plugins with these, outside the host.
-#[test]
-fn a_plugin_uses_the_functions_of_its_contract() {
-    let plugin = r#"
-import { defineCoordinationPlugin, dispatchOp, isPrivateCoordinationOutputKey, runTick, safeProjectForTeam } from "@tenkacloud/coordination-plugin-sdk";
-const still = {
-  initialState: () => ({ sum: 0 }),
-  validateOp: (_: unknown, team: string) => team === "a" ? { ok: true } : { ok: false, error: "not a" },
-  applyOp: (state: { sum: number }, _: string, op: number) => ({ sum: state.sum + op }),
-  projectForTeam: (state: { sum: number }) => { if (state.sum > 1) throw new Error("broken"); return state; },
-};
-const moving = { ...still, tick: (state: { sum: number }, now: number, timing?: { matchDurationMs?: number }) => ({ sum: state.sum + now, timing }) };
-const state = { sum: 1 };
-export default defineCoordinationPlugin({ ...still, initialState: () => ({
-  accepted: dispatchOp(still, state, "a", 2),
-  refused: dispatchOp(still, state, "b", 2),
-  unmoved: runTick(still, state, 5) === state,
-  moved: runTick(moving, state, 5, { matchDurationMs: 9 }),
-  shown: safeProjectForTeam(still, state, "a", "nothing"),
-  hidden: safeProjectForTeam(still, { sum: 2 }, "a", "nothing"),
-  secret: ["CoordinationPrivateKey", "target.CoordinationPrivateKey", "CoordinationUrl"].map(isPrivateCoordinationOutputKey),
-}) });
-"#;
-    let (_directory, problems) = catalog(&[("coordination/plugin.ts", plugin)]);
-    let definition = &problems.expect("catalog")[0].definition;
-    let plugin = BundleLoader::new().load(definition).expect("plugin");
-    let state = plugin.initial_state(&json!({})).expect("initial state");
-    let expected = json!({
-        "accepted": { "ok": true, "state": { "sum": 3 } },
-        "refused": { "ok": false, "error": "not a" },
-        "unmoved": true,
-        "moved": { "sum": 6, "timing": { "matchDurationMs": 9 } },
-        "shown": { "sum": 1 },
-        "hidden": "nothing",
-        "secret": [true, true, false],
-    });
-    assert_eq!(state, expected);
+    let coins = json!([{ "id": coins[0], "mine": false }, { "id": coins[1], "mine": true }]);
+    let expected = json!({ "phase": "playing", "points": 10, "coins": coins });
+    assert_eq!(view, expected);
 }
 
 #[test]
-fn a_plugin_reaches_only_reviewed_modules_of_its_catalog() {
-    let importing = |request: &str| {
-        let plugin = format!("import x from \"{request}\";\nexport default {{ x }};");
-        refusal(&[("coordination/plugin.ts", &plugin)])
-    };
-    for request in ["node:fs", "crypto", "react", "/etc/passwd"] {
-        let expected = format!("Unsupported local coordination import: {request}");
-        assert_eq!(importing(request), expected);
-    }
-    assert!(importing("./missing.ts").starts_with("Coordination module was not found: "));
-    let refused = importing("../../../../../../../../../../etc/hostname");
+fn a_battle_that_cannot_be_played_is_left_out_with_a_reason() {
+    let reason = left_out(false, |_| ());
     assert!(
-        refused.starts_with("Coordination module leaves its catalog: "),
-        "{refused}"
+        reason.starts_with("Not offered: sample-duel, because "),
+        "{reason}"
     );
-    let plugin = |text: &str| refusal(&[("coordination/plugin.ts", text)]);
-    assert_eq!(
-        plugin("export default { load: () => import('./x.ts') };"),
-        "Unsupported local coordination import: import() in battles/crypto-battle/coordination/plugin.ts"
-    );
-    assert_eq!(
-        plugin("export default { fs: require('node:fs') };"),
-        "Coordination module battles/crypto-battle/coordination/plugin.ts uses require, which only CommonJS modules have."
-    );
-    assert_eq!(
-        plugin("import { nothing } from '../game';\nexport default { nothing };"),
-        "Coordination module battles/crypto-battle/coordination/plugin.ts imports nothing, which battles/crypto-battle/game/index.ts does not export."
-    );
-    assert_eq!(
-        plugin("export const x = 1;"),
-        "Invalid coordination plugin."
-    );
-    assert!(plugin("export default {").contains("coordination/plugin.ts is invalid: "));
-}
-
-#[test]
-fn metadata_must_name_the_reviewed_battle() {
-    let metadata = r#"{"id":"other","name":"Other","category":"Battle"}"#;
-    assert_eq!(
-        refusal(&[("metadata.json", metadata)]),
-        "Invalid reviewed coordination identity: crypto-battle"
+    assert!(reason.contains("\"code\": true"), "{reason}");
+    let reason = left_out(true, |problem| {
+        fs::remove_file(problem.join("coordination/plugin.js")).expect("removed");
+    });
+    assert!(reason.contains("coordination/plugin.js"), "{reason}");
+    // It would load in the function that a Worker puts around it, and run outside of the match.
+    for broken in [
+        "}); (function () {",
+        "export default {};",
+        "module.exports = {};",
+    ] {
+        let reason = left_out(true, |problem| {
+            fs::write(problem.join("coordination/plugin.js"), broken).expect("written");
+        });
+        assert!(reason.contains("its rules do not load: "), "{reason}");
+    }
+    let reason = left_out(true, |problem| {
+        let path = problem.join("metadata.json");
+        let metadata = fs::read_to_string(&path).expect("metadata");
+        let other = metadata.replace("\"id\": \"sample-duel\"", "\"id\": \"other\"");
+        fs::write(path, other).expect("metadata");
+    });
+    assert!(
+        reason.contains("its id is not the name of its directory"),
+        "{reason}"
     );
 }
 
@@ -290,6 +170,11 @@ fn the_engine_answers_like_node_or_not_at_all() {
     assert_eq!(
         answer("return typeof process + typeof fetch + typeof setTimeout").as_ref(),
         Ok(&json!("undefinedundefinedundefined"))
+    );
+    // A Worker runs the rules in strict mode, whether they ask for it or not.
+    assert_eq!(
+        answer("return typeof (function () { return this; })()"),
+        Ok(json!("undefined"))
     );
     assert_eq!(
         answer("return ['b', 'a', 'B', 'é', '-', '1'].sort((x, y) => x.localeCompare(y))"),

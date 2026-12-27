@@ -1,5 +1,7 @@
 //! What an organizer may select, and what an accepted selection records.
 
+use std::ops::Not;
+
 use regex::Regex;
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -37,6 +39,10 @@ pub struct GitSource {
         skip_serializing_if = "Option::is_none"
     )]
     pub subdir: Option<String>,
+    /// Whether the scripts of its problems may run: their rules on the host, and their panels in
+    /// the browsers of participants. An organizer who trusts the catalog says so.
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub code: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +50,8 @@ pub struct GitSource {
 pub struct LocalSource {
     #[serde(deserialize_with = "not_blank")]
     pub path: String,
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub code: bool,
 }
 
 /// One accepted, immutable edition. Its JSON is also pinned inside event definitions.
@@ -72,6 +80,8 @@ pub struct GitRevision {
     pub digest: String,
     #[serde(deserialize_with = "root")]
     pub problems_root: String,
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub code: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +96,8 @@ pub struct LocalRevision {
     pub digest: String,
     #[serde(deserialize_with = "root")]
     pub problems_root: String,
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub code: bool,
 }
 
 impl Revision {
@@ -104,12 +116,14 @@ impl Revision {
                 commit,
                 digest,
                 problems_root,
+                code: source.code,
             }),
             Source::Local(source) => Self::Local(LocalRevision {
                 path: source.path,
                 commit,
                 digest,
                 problems_root,
+                code: source.code,
             }),
         })
     }
@@ -129,6 +143,13 @@ impl Revision {
         match self {
             Self::Git(revision) => &revision.problems_root,
             Self::Local(revision) => &revision.problems_root,
+        }
+    }
+    /// Whether the scripts of its problems may run.
+    pub fn code(&self) -> bool {
+        match self {
+            Self::Git(revision) => revision.code,
+            Self::Local(revision) => revision.code,
         }
     }
     fn same_content(&self, other: &Self) -> bool {

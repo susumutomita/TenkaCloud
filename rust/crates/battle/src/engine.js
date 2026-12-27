@@ -1,4 +1,4 @@
-// The only surroundings a Battle plugin gets. Whatever a reviewed plugin does not use throws,
+// The only surroundings a Battle plugin gets. Whatever plugins have no use for throws,
 // because a silently different answer would change a match.
 export default (native) => {
   const unsupported = (name) => () => {

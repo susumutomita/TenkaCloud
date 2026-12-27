@@ -1,4 +1,4 @@
-//! Embeds the built web interfaces and the catalog they were built from.
+//! Embeds the built web interfaces and the selected problem catalog.
 //!
 //! `TENKACLOUD_ASSETS` names the generated `.tenkacloud` directory of a checkout whose interfaces
 //! are built. Without it the executable has no interfaces and says so instead of starting.
@@ -62,15 +62,11 @@ fn directory(variable: &str) -> Built<Option<PathBuf>> {
 fn embed(assets: &Path, output: &mut Output) -> Built<Option<(PathBuf, PathBuf)>> {
     let interfaces = assets.join("host-build");
     let store = CatalogStore::at(&assets.join("catalog-store"))?;
+    println!(
+        "cargo:rerun-if-changed={}",
+        store.selection_path().display()
+    );
     let selection = store.selection_text()?;
-    let built = interfaces.join("catalog-selection.json");
-    println!("cargo:rerun-if-changed={}", built.display());
-    if fs::read_to_string(&built)? != selection {
-        return Err(
-            "The selected catalog differs from the built interfaces; run `make build` first."
-                .into(),
-        );
-    }
     for application in APPLICATIONS {
         output.add_directory(application, &interfaces.join(application))?;
     }

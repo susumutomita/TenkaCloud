@@ -8,7 +8,7 @@ use indexmap::IndexMap;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tenkacloud_catalog::{public_catalog_entry, public_metadata, read_metadata};
+use tenkacloud_catalog::{Shown, public_catalog_entry, public_metadata, read_metadata};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::model::{Problem, Runtime, organizer_problem_content};
 use tenkacloud_core::{fail, js};
@@ -289,14 +289,12 @@ pub fn load_application_problem(path: &Path) -> Result<Problem> {
     let ContainerProblem {
         problem_id, name, ..
     } = &application.problem;
-    let shown_at = Path::new("/problems/challenges").join(problem_id);
-    let catalog = metadata.clone();
     Ok(Problem {
         problem_id: problem_id.clone(),
         name: name.clone(),
         runtime: Some(Runtime::Application),
-        public_catalog: Some(public_catalog_entry(&catalog, &shown_at)?),
-        organizer_metadata: Some(public_metadata(&catalog, &shown_at)?.into()),
+        public_catalog: Some(public_catalog_entry(&metadata, &Shown::default())),
+        organizer_metadata: Some(public_metadata(&metadata, &Shown::default()).into()),
         organizer_content: organizer_problem_content(&metadata),
         skill_catalog: None,
         definition: serde_json::to_string(&application)?.into(),
