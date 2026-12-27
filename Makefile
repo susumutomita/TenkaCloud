@@ -154,18 +154,22 @@ local-clear: $(LOCAL_EXECUTABLE) ## Confirm and clear local event history and ow
 # (TO=cloudflare). It shows the account and what it creates there, and asks before it does so.
 SERVICE ?= main
 TO ?= aws
-# AWS Lambda runs an executable for Linux. Elsewhere Docker builds that one.
+# AWS Lambda runs an executable for Linux. Elsewhere Docker builds that one, once the command knows
+# where everything goes and has asked.
 ifeq ($(TO)$(STATIC_TARGET),aws)
 OPERATOR := $(LOCAL_EXECUTABLE)
 FUNCTION := .cache/linux/tenkacloud
+BUILD_FUNCTION := $(MAKE) linux-executable
 else
 OPERATOR := rust/target/release/tenkacloud
 endif
-.PHONY: linux-executable
+.PHONY: linux-executable docker-running
+docker-running:
+	@docker info > /dev/null 2>&1 || { echo "AWS Lambda runs an executable for Linux, which Docker builds on this machine. Install or start Docker, then run this again." >&2; exit 1; }
 linux-executable: local-build
 	docker build --file docker/host/Dockerfile --target file --output $(dir $(FUNCTION)) .
-deploy: $(if $(FUNCTION),linux-executable,catalog-download tenkacloud) ## Host in your own cloud account (TO=aws or cloudflare, SERVICE=main) | 自分のクラウドアカウントへ配備して開催 (TO=aws か cloudflare、SERVICE=main)
-	@$(OPERATOR) cloud deploy --name "$(SERVICE)" --to "$(TO)" $(if $(FUNCTION),--executable $(FUNCTION)) $(ARGS)
+deploy: $(if $(FUNCTION),docker-running local-build,catalog-download tenkacloud) ## Host in your own cloud account (TO=aws or cloudflare, SERVICE=main) | 自分のクラウドアカウントへ配備して開催 (TO=aws か cloudflare、SERVICE=main)
+	@$(OPERATOR) cloud deploy --name "$(SERVICE)" --to "$(TO)" $(if $(FUNCTION),--executable "$(FUNCTION)" --build "$(BUILD_FUNCTION)") $(ARGS)
 destroy: $(OPERATOR) ## Delete that service from the account; its database stays | 配備したサービスをアカウントから削除 (データベースは残る)
 	@$(OPERATOR) cloud remove --name "$(SERVICE)" --to "$(TO)" $(ARGS)
 

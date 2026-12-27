@@ -145,9 +145,11 @@ fn busy(status: u16, body: &[u8]) -> bool {
 
 impl AwsApi {
     pub fn url(&self, client: &Client<'_>) -> Result<Url> {
-        let Client {
-            service, region, ..
-        } = client;
+        self.address(client.service, client.region)
+    }
+
+    /// Where a service of AWS answers in a region.
+    pub fn address(&self, service: &str, region: &str) -> Result<Url> {
         let address = match &self.simulator {
             Some(origin) => format!("{origin}/"),
             None if validate::region(region) => {

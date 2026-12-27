@@ -67,9 +67,10 @@ Other machines:
                           Native console-only appliance behind an operator-managed TLS proxy
   --web-port 5176 --web-services web  Loopback Web broker and declared HTTP service IDs
 
-Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database. The service runs on Cloudflare
-Workers (deploy), as this executable on AWS Lambda (deploy --to aws), or in a container or on a machine of AWS, Google
-Cloud, Azure or any other (serve):
+Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database. For a service on AWS Lambda they
+are not needed: --to aws --name <service> finds its database with every command. The service runs on Cloudflare Workers
+(deploy), as this executable on AWS Lambda (deploy --to aws), or in a container or on a machine of AWS, Google Cloud,
+Azure or any other (serve):
   deploy --name <service>         Create or update the service on Workers, in the account that CLOUDFLARE_ACCOUNT_ID
                                   and CLOUDFLARE_API_TOKEN name. --admin-domain <host> --participant-domain <host>
                                   give it domains of the account instead of workers.dev.
@@ -94,16 +95,18 @@ Cloud, Azure or any other (serve):
                                   Create or update the service as one function of AWS Lambda, in the account that
                                   AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY name or that the AWS CLI is signed in to.
                                   It shows the account, what it creates and what that costs, and asks first; --yes
-                                  answers for you. Of the options above --other-clouds, --require-identity, --catalog and
+                                  answers for you. Its database is the one that the variables name, or that the service
+                                  has already, or a new one that it creates with the command of Turso. Of the options above --other-clouds, --require-identity, --catalog and
                                   --practice-battle apply. Exercises in AWS accounts of the competitors need no option.
                                   --people <n> is how many people it is for (100). --dollars <n> is what twelve hours may
                                   cost, in US dollars and by the service's own estimate (a twentieth of the people). More
                                   closes both addresses until you deploy again, so that nobody can run up your bill.
                                   --mail <address> is told when that happens
-                                  --region <region> is where it runs, --memory <MB> what each process has (1024), and
-                                  --organization <name> which one it creates if there is none (main)
+                                  --region <region> is where it runs. Without it that is the region of the AWS CLI, or the
+                                  only one that the organization of the account allows. --memory <MB> is what each process
+                                  has (1024), and --organization <name> which one it creates if there is none (main)
                                   --executable <file> is what runs there: this version of TenkaCloud for Linux. On Linux
-                                  it is this executable itself
+                                  it is this executable itself. --build <command> makes that file once you have agreed
   serve --admin-origin <https address> --participant-origin <https address>
                                   Run the service here, behind a proxy or load balancer that ends TLS and keeps the Host
                                   header. It keeps nothing on this machine, so several can run at once.

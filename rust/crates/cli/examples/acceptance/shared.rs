@@ -234,7 +234,8 @@ impl<'a> Service<'a> {
     ) -> Result<Self> {
         let ports = [free_port()?, free_port()?];
         let [admin, participant] = ports.map(|port| format!("http://127.0.0.1:{port}"));
-        let amazon = Amazon::start(setup.home.path(), ports).await?;
+        let stack = format!("tenkacloud-{SERVICE}");
+        let amazon = Amazon::start(setup.home.path(), ports, &stack, &database).await?;
         let service = Self {
             setup,
             host: Host::Function(amazon),
@@ -242,11 +243,18 @@ impl<'a> Service<'a> {
             admin,
             participant,
         };
-        let said = service.deploy_function(options).await?;
+        // The first time it finds the region, creates the database and builds what it deploys.
+        let built = setup.home.path().join("built");
+        let build = format!("cp '{}' '{}'", setup.binary.display(), built.display());
+        let built = built.to_string_lossy();
+        let first = [options, &["--executable", &built, "--build", &build]].concat();
+        let said = service.deploy_function(&first).await?;
         for expected in [
             &*service.admin,
             &*service.participant,
-            "Account 999999999999",
+            "Account 999999999999 in ap-southeast-2",
+            "This account may not use ap-northeast-1",
+            &format!("The database {stack} is created in the account organizer on Turso."),
         ] {
             if !said.contains(expected) {
                 fail!("The deployment does not say {expected}: {said}");
@@ -258,6 +266,8 @@ impl<'a> Service<'a> {
         let Host::Function(amazon) = &service.host else {
             fail!("The service is no function.");
         };
+        // The account itself knows the database from now on.
+        amazon.without_turso()?;
         amazon.pool.set(|variables| {
             if let Some(settings) = simulator {
                 let token = match &settings.token {
@@ -280,17 +290,18 @@ impl<'a> Service<'a> {
 
     /// Runs a command on the function as its operator.
     async fn in_its_account(&self, command: &[&str]) -> Result<String> {
-        self.with_token("database-token", command).await
+        self.with_token(None, command).await
     }
 
-    async fn with_token(&self, token: &str, command: &[&str]) -> Result<String> {
+    async fn with_token(&self, token: Option<&str>, command: &[&str]) -> Result<String> {
         let Host::Function(amazon) = &self.host else {
             fail!("The service is no function.");
         };
         let service = ["--name", SERVICE, "--to", "aws", "--yes"];
         let arguments = [&["cloud"], &command[..1], &service[..], &command[1..]].concat();
         let arguments: Vec<&OsStr> = arguments.iter().map(OsStr::new).collect();
-        let environment = amazon.environment(&self.database, token);
+        let mut environment = amazon.environment();
+        environment.extend(token.map(|token| ("TURSO_AUTH_TOKEN", token)));
         self.setup.run_aside(&arguments, &environment).await
     }
 
@@ -429,8 +440,15 @@ const config :Workerd.Config = (
 
     /// The organizer key of a new organization, as its operator sees it.
     async fn create(&self, organization: &str) -> Result<String> {
-        let arguments = ["cloud", "create", "--organization", organization].map(OsStr::new);
-        let environment = [("TURSO_DATABASE_URL", self.database.as_str())];
+        let mut arguments = vec!["cloud", "create", "--organization", organization];
+        let environment = match &self.host {
+            Host::Function(amazon) => {
+                arguments.extend(["--to", "aws", "--name", SERVICE]);
+                amazon.environment()
+            }
+            _ => vec![("TURSO_DATABASE_URL", self.database.as_str())],
+        };
+        let arguments: Vec<&OsStr> = arguments.into_iter().map(OsStr::new).collect();
         let mut terminal = Terminal::open(self.setup, &arguments, &environment)?;
         terminal.wait_for("Created the organization").await?;
         terminal.after("Organizer key (shown once): ")
@@ -841,14 +859,18 @@ async fn hold(
     Ok(())
 }
 
-/// Writes the key that the service needs, as its operator does first of all.
+/// Where the executable keeps the key of a service.
+fn key_file(setup: &Setup, service: &str) -> PathBuf {
+    let directory = setup.home.path().join(".local/share/tenkacloud/cloud");
+    directory.join(format!("{service}.key"))
+}
+
 /// Has the executable create or find the key of a service, and reads it from its file.
 async fn keep_key(setup: &Setup, service: &str, database: &str) -> Result<String> {
     let arguments = ["cloud", "key", "--name", service].map(OsStr::new);
     let environment = [("TURSO_DATABASE_URL", database)];
     let said = setup.run_aside(&arguments, &environment).await?;
-    let file = setup.home.path().join(".local/share/tenkacloud/cloud");
-    let file = file.join(format!("{service}.key"));
+    let file = key_file(setup, service);
     let key = std::fs::read_to_string(&file).map_err(io)?;
     if said.contains(key.trim()) || !said.contains(&*file.to_string_lossy()) {
         fail!("The key is shown, or its place is not: {said}");
@@ -881,12 +903,19 @@ async fn close(service: &Service<'_>, options: &[&str]) -> Result<()> {
         Err(told) if told.to_string().contains("stay closed") => answers(429).await?,
         other => fail!("The deployment does not say that it stays closed: {other:?}"),
     }
+    // Another machine of the operator has not got the key.
+    let key = key_file(service.setup, SERVICE);
+    let kept = std::fs::read(&key).map_err(io)?;
+    std::fs::remove_file(&key).map_err(io)?;
     let dearer = [options, &["--dollars", "20"]].concat();
     service.deploy_function(&dearer).await?;
     answers(200).await?;
+    if std::fs::read(&key).map_err(io)? != kept {
+        fail!("The service has another key on another machine.");
+    }
     // Nothing else is different this time, and yet no process keeps the former token.
     let same = [&["deploy", "--catalog", SAMPLES], &*dearer].concat();
-    service.with_token("another-token", &same).await?;
+    service.with_token(Some("another-token"), &same).await?;
     answers(200).await?;
     if !amazon.told("another-token") {
         fail!("The function goes on with a token that the operator has replaced.");

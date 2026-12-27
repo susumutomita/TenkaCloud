@@ -430,6 +430,9 @@ Outputs:
   AtOnce:
     Description: How many processes are set aside for this service.
     Value: !If [SetsProcessesAside, !Ref AtOnce, "0"]
+  Database:
+    Description: Where the service keeps what it stores. Its token is in the Parameter Store.
+    Value: !Ref DatabaseUrl
   RequireIdentity:
     Description: Whether keys open nothing here.
     Value: !Ref RequireIdentity

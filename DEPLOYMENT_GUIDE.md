@@ -47,29 +47,39 @@ help to plan a budget.
 
 ### Deploy to AWS Lambda
 
-You need Rust, a [Turso](https://turso.tech) database, and the AWS CLI (version 2) signed in to the
-account that hosts the service. On macOS you also need Docker, which builds the executable for Linux. Use an account of your own that
-is not one of the competitors' accounts.
-
-```bash
-export TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=…
-```
+You need Rust, the [command of Turso](https://docs.turso.tech/cli/installation), and the AWS CLI
+(version 2) signed in to the account that hosts the service. On macOS you also need Docker, which
+builds the executable for Linux. Use an account of your own that is not one of the competitors'
+accounts.
 
 ```bash
 make deploy
 ```
 
-The command shows the account, what it creates and what that costs, and asks before it changes
-anything. After a few minutes it prints the two addresses and, the first time, the key of the
-service and the organizer key of the organization `main`. **Back up the key file.** It seals the keys
-of the teams, and nothing else can replace it.
+The first time, a browser opens in which you sign in to Turso or sign up there. The free plan is
+enough to begin with. Then the command shows the account, the region, the database, what it creates
+and what that costs, and asks once. Nothing is created before you agree, and the long build for Linux
+also waits for that. After a few minutes it prints the two addresses and, the first time, where the
+key of the service is and the organizer key of the organization `main`. **Back up the key file.** It
+seals the keys of the teams, and nothing else can replace it.
+
+It creates the database `tenkacloud-main` on Turso and keeps its token in the Parameter Store of your
+AWS account, next to the key of the service. The next `make deploy` and `make destroy` find all of it
+there, on any machine that is signed in to the account, and ask for nothing but your agreement.
+
+**The region** is the one of your AWS CLI. The organization of an AWS account can forbid regions, and a
+new account can belong to one that AWS set up. If yours is forbidden and only one other region is
+allowed, the command says so and goes on there. If there are several, it lists them, and you name one
+with `make deploy ARGS="--region ap-southeast-2"`. Say the same to `make destroy` then.
 
 | You want | Command |
 | --- | --- |
 | More people than 100 | `make deploy ARGS="--people 300"` |
 | Another limit of what it may cost | `make deploy ARGS="--dollars 20"` |
 | Mail when the service closes itself | `make deploy ARGS="--mail you@example.com"` |
-| A second service in the account | `make deploy SERVICE=second` with another database |
+| A second service in the account | `make deploy SERVICE=second`. It gets a database of its own |
+| A database that you have | Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, then `make deploy` |
+| Another token of the database | Set `TURSO_AUTH_TOKEN` only, then `make deploy` |
 | A newer version | `make deploy` again. Data and addresses stay |
 | Everything deleted | `make destroy`. The database and the key file stay |
 
@@ -89,6 +99,10 @@ data and function time, by list prices and without the free amounts. When that i
 you deploy again. This limits an attack and does not stop it at an exact amount: AWS counts with a
 delay of some minutes, in which a large attack can cost some 20 dollars more. AWS does not say whether
 it bills the requests that a closed address refuses. Set a budget in AWS Budgets, too.
+
+**Other commands** find the database of this service with `--to aws --name main`, for example to
+replace the organizer key: `rust/target/local/tenkacloud cloud reset --to aws --name main --organization main`.
+On Linux the executable is `rust/target/release/tenkacloud`.
 
 Exercises in AWS accounts of the competitors need no further option. The function has a role that may
 only assume the roles which those accounts created for it, see [AWS exercises](#aws-exercises).

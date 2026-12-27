@@ -19,7 +19,10 @@ use crate::function::Pool;
 use crate::io;
 
 const ACCOUNT: &str = "999999999999";
-const REGION: &str = "ap-northeast-1";
+/// The only region that its organization lets the account use, and the one that the operator's
+/// settings name.
+const REGION: &str = "ap-southeast-2";
+const USUAL: &str = "ap-northeast-1";
 /// The operator's own key, and the one that the platform gives to the function.
 const OPERATOR: &str = "AKIAOPERATOR";
 const FUNCTION: &str = "ASIAFUNCTION";
@@ -51,6 +54,9 @@ struct State {
 
 pub struct Amazon {
     endpoint: String,
+    /// Where the operator's programs are.
+    path: String,
+    turso: PathBuf,
     state: Rc<RefCell<State>>,
     pub pool: Rc<Pool>,
     _server: Server,
@@ -202,6 +208,48 @@ fn listed(form: &BTreeMap<String, String>, list: &str, key: &str) -> Vec<(String
     let numbers = (1..).map(|number| format!("{list}.member.{number}."));
     let of = |prefix: String| Some((form.get(&format!("{prefix}{key}"))?.clone(), prefix));
     numbers.map_while(of).collect()
+}
+
+fn forbidden(caller: &str) -> Reply {
+    let message = format!(
+        "User: arn:aws:iam::{ACCOUNT}:{caller} is not authorized to perform this with an explicit deny in a service control policy"
+    );
+    json_reply(403, &json!({ "Message": message }))
+}
+
+/// The AWS CLI after `aws login`: it can only renew its session where the account may be used.
+fn aws() -> String {
+    format!(
+        "#!/bin/sh
+case \"$*\" in
+'configure get region') echo {USUAL} ;;
+'configure export-credentials --format env-no-export --region {REGION}')
+  echo AWS_ACCESS_KEY_ID={OPERATOR}
+  echo AWS_SECRET_ACCESS_KEY=secret
+  echo AWS_SESSION_TOKEN=token
+  echo AWS_CREDENTIAL_EXPIRATION=2099-01-01T00:00:00+00:00 ;;
+*) echo 'insufficient permissions for signin:CreateOAuth2Token' >&2; exit 255 ;;
+esac
+"
+    )
+}
+
+/// The command of Turso, whose account gets the database at `address`.
+fn turso(name: &str, address: &str) -> String {
+    format!(
+        "#!/bin/sh
+case \"$*\" in
+--version) echo turso ;;
+'auth whoami') echo organizer ;;
+'db show {name} --url')
+  test -f created || {{ echo 'Error: database {name} not found.' >&2; exit 1; }}
+  echo '{address}' ;;
+'db create {name} --wait') touch created; echo 'Created database {name}.' ;;
+'db tokens create {name}') echo database-token ;;
+*) echo \"unknown: $*\" >&2; exit 1 ;;
+esac
+"
+    )
 }
 
 struct Account {
@@ -460,6 +508,9 @@ impl Account {
             by if by.contains(&format!("Credential={FUNCTION}/")) => "role/function",
             _ => fail!("A request is signed by nobody: {signed}"),
         };
+        if !signed.contains(&format!("/{REGION}/")) {
+            return Ok(forbidden(caller));
+        }
         let method = request.method.as_str();
         let target = request.target.trim_start_matches('/');
         if let Some(operation) = header("x-amz-target").strip_prefix("AmazonSSM.") {
@@ -490,7 +541,8 @@ impl Account {
 
 impl Amazon {
     /// `ports` are where the organizers' and the participants' API answer.
-    pub async fn start(home: &Path, ports: [u16; 2]) -> Result<Self> {
+    /// Its operator has a command of Turso that knows how to create the one `database` as `name`.
+    pub async fn start(home: &Path, ports: [u16; 2], name: &str, database: &str) -> Result<Self> {
         let pool = Pool::start(home, ports).await?;
         let state = Rc::<RefCell<State>>::default();
         let (listener, address) = bind("127.0.0.1", 0).await.map_err(io)?;
@@ -512,28 +564,33 @@ impl Amazon {
                 }))
             }
         });
+        let programs = home.join("programs");
+        std::fs::create_dir(&programs).map_err(io)?;
+        for (program, script) in [("aws", aws()), ("turso", turso(name, database))] {
+            let path = programs.join(program);
+            std::fs::write(&path, script).map_err(io)?;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).map_err(io)?;
+        }
+        let path = std::env::var("PATH").unwrap_or_default();
         Ok(Self {
             endpoint,
+            path: format!("{}:{path}", programs.display()),
+            turso: programs.join("turso"),
             state,
             pool,
             _server: Server::start(listener, answer),
         })
     }
 
-    /// What an operator sets to enter this account.
-    pub fn environment<'a>(
-        &'a self,
-        database: &'a str,
-        token: &'a str,
-    ) -> [(&'static str, &'a str); 6] {
-        [
-            ("AWS_ENDPOINT_URL", &*self.endpoint),
-            ("AWS_ACCESS_KEY_ID", OPERATOR),
-            ("AWS_SECRET_ACCESS_KEY", "secret"),
-            ("AWS_REGION", REGION),
-            ("TURSO_DATABASE_URL", database),
-            ("TURSO_AUTH_TOKEN", token),
-        ]
+    /// What leads an operator to this account who is signed in with the AWS CLI. That one keeps its
+    /// own settings, so nothing else has to be set.
+    pub fn environment(&self) -> Vec<(&'static str, &str)> {
+        vec![("AWS_ENDPOINT_URL", &*self.endpoint), ("PATH", &*self.path)]
+    }
+
+    /// From now on this machine has no command of Turso.
+    pub fn without_turso(&self) -> Result<()> {
+        std::fs::remove_file(&self.turso).map_err(io)
     }
 
     /// From now on the service costs too much.

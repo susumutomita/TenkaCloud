@@ -2,24 +2,28 @@
 //! The operator needs nothing but this executable, a key of the account, and a Turso database.
 
 use std::path::Path;
+use std::process::Command;
 use std::time::Duration;
 
 use tenkacloud_cloud::{HostedStack, OwnAccount};
-use tenkacloud_core::error::Result;
+use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::js::sha256_hex;
 use tenkacloud_core::practice::PRACTICE;
+use tenkacloud_files::{io_fault, restore_key};
 use tenkacloud_https::message::Request;
 use tenkacloud_replica::{clouds_in_use, organizations, stacks_in_use};
 use tenkacloud_worker::CALLBACK;
 
 use super::lambda::{CLOSED, secret_names};
 use super::terms::{Terms, given};
+use super::turso::Turso;
 use super::zip::Zip;
 use super::{
-    Database, add_organization, again, catalog, checked_name, organization_name, transport_to,
+    Database, add_organization, again, catalog, checked_name, key_file, organization_name, set,
+    transport_to,
 };
-use crate::amazon::{or_signed_in, own_account};
+use crate::amazon::enter;
 use crate::assets::Assets;
 use crate::catalogs::Catalogs;
 use crate::clear::confirm;
@@ -104,6 +108,152 @@ fn package(executable: &[u8], store: &Path) -> Result<Vec<u8>> {
     zip.finish()
 }
 
+/// The executable that becomes the function, and what it was built for.
+fn executable(options: &Arguments) -> Result<(Vec<u8>, &'static str)> {
+    let path = match given(options, "executable") {
+        Some(path) => Path::new(path).to_owned(),
+        None => std::env::current_exe().map_err(|_| Fault::internal("This executable is gone."))?,
+    };
+    let executable = std::fs::read(&path).map_err(|error| io_fault(&path, &error))?;
+    let architecture = architecture(&executable)?;
+    Ok((executable, architecture))
+}
+
+/// Has the operator's own command make that executable.
+fn build(command: &str) -> Result<()> {
+    say("Building the executable for Linux. The first time this can take ten minutes.");
+    let built = Command::new("sh").args(["-c", command]).status();
+    let built = built.map_err(|error| io_fault(Path::new("sh"), &error))?;
+    if !built.success() {
+        fail!(
+            "The executable was not built, so nothing was created in the account. Run this again once that is solved."
+        );
+    }
+    Ok(())
+}
+
+/// Where the service keeps what it stores.
+enum Store {
+    /// Where the environment says, or where the deployed service does.
+    Known(Database),
+    /// In a database of this name in the operator's account of Turso, which is there if it has an
+    /// address.
+    Own {
+        turso: Turso,
+        name: String,
+        address: Option<String>,
+    },
+}
+
+impl Store {
+    /// This changes nothing.
+    async fn find(
+        service: &str,
+        own: &OwnAccount,
+        stack: Option<&HostedStack>,
+        environment: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self> {
+        if let Some(database) = known(service, own, stack, &environment).await? {
+            return Ok(Self::Known(database));
+        }
+        let (turso, name) = (Turso::enter(environment)?, stack_name(service)?);
+        let address = turso.address(&name)?;
+        Ok(Self::Own {
+            turso,
+            name,
+            address,
+        })
+    }
+
+    fn plan(&self) -> String {
+        match self {
+            Self::Known(database) => format!("The database is {}.", database.address),
+            Self::Own {
+                turso,
+                name,
+                address: None,
+            } => format!(
+                "The database {name} is created in the account {} on Turso. The free plan of Turso is enough to begin with.",
+                turso.owner
+            ),
+            Self::Own { turso, name, .. } => format!(
+                "The database is {name} in the account {} on Turso, and the service goes on with what is in it.",
+                turso.owner
+            ),
+        }
+    }
+
+    fn open(self) -> Result<Database> {
+        let (turso, name, address) = match self {
+            Self::Known(database) => return Ok(database),
+            Self::Own {
+                turso,
+                name,
+                address,
+            } => (turso, name, address),
+        };
+        let address = match address {
+            Some(address) => address,
+            None => {
+                let address = turso.create(&name)?;
+                say(format_args!("Created the database {name} on Turso."));
+                address
+            }
+        };
+        Database::at(&address, &turso.token(&name)?)
+    }
+}
+
+/// The database that the environment names, or else the one that the service in `stack` uses.
+async fn known(
+    service: &str,
+    own: &OwnAccount,
+    stack: Option<&HostedStack>,
+    environment: impl Fn(&str) -> Option<String>,
+) -> Result<Option<Database>> {
+    if set(&environment, "TURSO_DATABASE_URL").is_some() {
+        let database = Database::connect(&environment)?;
+        if database.token.is_none() {
+            fail!("Set TURSO_AUTH_TOKEN to a token of the database.");
+        }
+        return Ok(Some(database));
+    }
+    let address = stack.map(|stack| output(stack, "Database"));
+    let Some(address) = address.filter(|address| !address.is_empty()) else {
+        return Ok(None);
+    };
+    // Whoever replaces the token names the next one only.
+    let token = match set(&environment, "TURSO_AUTH_TOKEN") {
+        Some(token) => Some(token),
+        None => own.secret(&secret_names(service)[1]).await?,
+    };
+    match token {
+        Some(token) => Database::at(address, &token).map(Some),
+        None => fail!(
+            "The Parameter Store has no token of {address} any more. Set TURSO_AUTH_TOKEN to a new one."
+        ),
+    }
+}
+
+/// The database of the service that `--to aws` and `--name` mean, for a command that needs nothing
+/// else of it.
+pub async fn database(
+    service: &str,
+    options: &Arguments,
+    environment: impl Fn(&str) -> Option<String>,
+) -> Result<Database> {
+    let stack = stack_name(service)?;
+    let own = enter(given(options, "region"), &environment).await?;
+    let found = own.hosted(&stack).await?;
+    match known(service, &own, found.as_ref(), &environment).await? {
+        Some(database) => Ok(database),
+        None => fail!(
+            "There is no service {service} in {} of this account.",
+            own.region
+        ),
+    }
+}
+
 /// What so many people may cost in half a day, in US dollars, unless the operator says it. That is
 /// what they would cost if they played the busiest Battle all the time.
 fn dollars_for(people: u32) -> u32 {
@@ -111,13 +261,14 @@ fn dollars_for(people: u32) -> u32 {
 }
 
 /// What the operator should know before anything is created.
-fn plan(stack: &str, account: &OwnAccount, executable: usize, dollars: u32) -> String {
+fn plan(stack: &str, account: &OwnAccount, store: &Store, dollars: u32) -> String {
     format!(
         "This creates or updates the stack {stack} in {}: one function on AWS Lambda, two HTTP APIs of Amazon API Gateway, a clock, an alarm, the roles for them, and a private bucket with this executable. The service's two secrets go into the Parameter Store.
-AWS bills what is used. While nobody uses it, that is {} MB in the bucket and one short call each minute. A Battle of two hours with 100 people costs about one US dollar, by the list prices of 2026 and without the free amounts. What problems create in the competitors' accounts is billed there.
+{}
+AWS bills what is used. While nobody uses it, that is about 60 MB in the bucket and one short call each minute. A Battle of two hours with 100 people costs about one US dollar, by the list prices of 2026 and without the free amounts. What problems create in the competitors' accounts is billed there.
 Both addresses close when twelve hours cost more than {dollars} US dollars by the service's own estimate, until you deploy again. Name another amount with --dollars. AWS counts with a delay of some minutes, so an attack can cost more than that.",
         account.region,
-        executable / 1_000_000,
+        store.plan(),
     )
 }
 
@@ -172,23 +323,17 @@ pub async fn deploy(
     let (people, allowed) = (people(options)?, allowed(options)?);
     let first = given(options, "organization").unwrap_or(FIRST);
     organization_name(first)?;
-    let database = Database::connect(&environment)?;
-    let Some(token) = &database.token else {
-        fail!("Set TURSO_AUTH_TOKEN to a token of the database.");
-    };
     let Some(assets) = Assets::embedded() else {
         fail!("This executable was compiled without the web interfaces and the service.");
     };
-    let executable = match given(options, "executable") {
-        Some(path) => Path::new(path).to_owned(),
-        None => std::env::current_exe()
-            .map_err(|_| tenkacloud_core::error::Fault::internal("This executable is gone."))?,
+    // A long build only begins when nothing else is left to ask.
+    let made = given(options, "build");
+    let ready = match made {
+        Some(_) => None,
+        None => Some(executable(options)?),
     };
-    let executable = std::fs::read(&executable)
-        .map_err(|error| tenkacloud_files::io_fault(&executable, &error))?;
-    let architecture = architecture(&executable)?;
 
-    let own = own_account(given(options, "region"), or_signed_in(&environment)?)?;
+    let own = enter(given(options, "region"), &environment).await?;
     let (account, caller) = own.caller().await?;
     say(format_args!(
         "Account {account} in {}, as {caller}",
@@ -215,7 +360,14 @@ pub async fn deploy(
             "{service} is deployed with --require-identity, and this deployment is not. Name it again, or confirm with --drop-protection."
         );
     }
-    say(plan(&stack, &own, executable.len(), dollars));
+    let store = Store::find(
+        service,
+        &own,
+        failed.as_ref().or(found.as_ref()),
+        &environment,
+    );
+    let store = store.await?;
+    say(plan(&stack, &own, &store, dollars));
     if failed.is_some() {
         say(format_args!(
             "The creation or the deletion of {stack} failed before. What is left of it is deleted first."
@@ -226,8 +378,28 @@ pub async fn deploy(
         return Ok(());
     }
 
+    let database = store.open()?;
+    let token = database.token.as_deref().unwrap_or_default();
+    let path = key_file(home, service)?;
+    // Another machine may have deployed it.
+    if !path.exists()
+        && let Some(kept) = own.secret(&secret_names(service)[0]).await?
+    {
+        restore_key(&path, &kept)?;
+        say(format_args!(
+            "Brought the service's key from the Parameter Store to {}.",
+            path.display()
+        ));
+    }
     let key = database.claim(home, service).await?;
     terms.fit(&*database.remote, true).await?;
+    if let Some(command) = made {
+        build(command)?;
+    }
+    let (executable, architecture) = match ready {
+        Some(ready) => ready,
+        None => self::executable(options)?,
+    };
     let selected = Catalogs::select(home, assets.catalog, terms.catalog)?;
     terms.practiced(&catalog(&selected, terms.other_clouds)?)?;
     terms.open_practice(&*database.remote).await?;
@@ -325,16 +497,16 @@ pub async fn deploy(
         return Ok(());
     }
     let named = terms.protection.identity_required;
-    match KeyDisplay::open(again(None, first)) {
+    match KeyDisplay::open(again(options, None, first)) {
         Ok(display) if !named => {
             add_organization(&database, first, None, None, display).await?;
         }
         _ => say(format_args!(
-            "Add an organization with: tenkacloud cloud create --organization <name>{}",
+            "Add an organization with: tenkacloud cloud create --to aws --name {service} --organization <name>{}",
             if named {
-                format!(" --name {service} --issuer <https address> --client-id <id>")
+                " --issuer <https address> --client-id <id>"
             } else {
-                String::new()
+                ""
             }
         )),
     }
@@ -403,13 +575,7 @@ pub async fn remove(
     environment: impl Fn(&str) -> Option<String>,
 ) -> Result<()> {
     let stack = stack_name(service)?;
-    let database = Database::connect(&environment)?;
-    if stacks_in_use(&*database.remote).await? || clouds_in_use(&*database.remote).await? {
-        fail!(
-            "Exercises of this service still run in accounts of competitors, and only the service can tear them down. End those events and tear their environments down first."
-        );
-    }
-    let own = own_account(given(options, "region"), or_signed_in(&environment)?)?;
+    let own = enter(given(options, "region"), &environment).await?;
     let (account, caller) = own.caller().await?;
     say(format_args!(
         "Account {account} in {}, as {caller}",
@@ -421,6 +587,14 @@ pub async fn remove(
             own.region
         );
     };
+    // One that never got as far as a database has no exercises.
+    if let Some(database) = known(service, &own, Some(&found), &environment).await?
+        && (stacks_in_use(&*database.remote).await? || clouds_in_use(&*database.remote).await?)
+    {
+        fail!(
+            "Exercises of this service still run in accounts of competitors, and only the service can tear them down. End those events and tear their environments down first."
+        );
+    }
     say(format_args!(
         "This deletes the stack {stack} with both of its addresses, its log and its secrets. Events, results and members stay in the database, and the service's key on this machine."
     ));
@@ -465,6 +639,7 @@ mod tests {
             "RequestsPerSecond",
             "RequireIdentity",
             "AtOnce",
+            "Database",
         ];
         for name in needed {
             assert!(!whole["Outputs"][name].is_null(), "{name}");
