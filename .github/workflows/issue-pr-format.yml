@@ -1,0 +1,124 @@
+name: Issue and PR format
+'on':
+  pull_request:
+    types: [opened, reopened, edited, synchronize, ready_for_review]
+permissions:
+  issues: read
+jobs:
+  format:
+    name: Issue / PR format
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check issue and pull request text
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          import urllib.request
+          
+          REPOS = {
+              "tenkacloud", "tenkacloudsimulator", "tenkacloudsite",
+              "tenkacloudpassport", "tenkacloudchallenge",
+              "tenkacloudorchestrator", "tenkacloudinterviewcatalog",
+          }
+          PR_FIELDS = ("問題", "マージすると変わること", "直し方と理由", "ほかへの影響", "確かめたこと")
+          ISSUE_FIELDS = ("概要", "問題 1", "できるようになること", "決めること", "詳細")
+          ISSUE_URL = re.compile(
+              r"https://github\.com/(susumutomita)/([A-Za-z0-9_-]+)/issues/([1-9][0-9]{0,9})(?![0-9A-Za-z_])",
+              re.IGNORECASE,
+          )
+          AI_URL = re.compile(
+              r"https?://(?:claude\.ai/(?:code/(?:session[_/]|chat/)|(?:chat|session|share)/)|(?:chatgpt\.com|chat\.openai\.com)/(?:c|share|s|codex/(?:tasks|threads))/|platform\.openai\.com/(?:chat|playground)/)",
+              re.IGNORECASE,
+          )
+          COMMENT = re.compile(r"<!--[\s\S]*?(?:-->|$)")
+          HEADING = re.compile(r"(?m)^#{2,3}[ \t]+([^\n]+?)[ \t]*#*[ \t]*$")
+          
+          def clean(text):
+              return COMMENT.sub("", text or "").replace("\r\n", "\n")
+          
+          def fields(text):
+              text = clean(text)
+              marks = list(HEADING.finditer(text))
+              values = {}
+              for i, m in enumerate(marks):
+                  key = m.group(1).strip()
+                  values.setdefault(key, []).append(text[m.end():marks[i+1].start() if i+1 < len(marks) else len(text)].strip())
+              return values
+          
+          def first_content(text):
+              for line in clean(text).splitlines():
+                  line = re.sub(r"^[-*]\s+", "", line.strip())
+                  if not line or line.startswith("#"):
+                      continue
+                  line = re.sub(r"!?\[[^\]]*\]\([^)]+\)|https?://\S+", "", line).strip()
+                  if line and line not in {"_No response_", "なし", "未確認"}:
+                      return line
+              return ""
+          
+          def errors_for(title, body, required, problem_field):
+              errs = []
+              if not re.search(r"[\w\u3000-\u9fff]", (title or "").strip("#[] :-")) or re.fullmatch(r"[\W_]*\d+[\W_]*", title or ""):
+                  errs.append("件名に機能と利用者から見た変化を書いてください。")
+              result = fields(body)
+              for key in required:
+                  values = result.get(key, [])
+                  if len(values) != 1 or values[0] in {"", "_No response_"}:
+                      errs.append(f"「{key}」を1回だけ、空欄にせず書いてください。")
+              if not first_content(next(iter(result.get(problem_field, [""])))) or not first_content(body):
+                  errs.append("冒頭の問題欄に、だれが何に困るかを文章で書いてください。")
+              if AI_URL.search(clean(body)):
+                  errs.append("AI セッションへのリンクを削除し、必要な情報を本文に書いてください。")
+              return errs, result
+          
+          def issue_links(section):
+              return {
+                  (owner.lower(), repo.lower(), int(number))
+                  for owner, repo, number in ISSUE_URL.findall(section)
+                  if repo.lower() in REPOS
+              }
+          
+          def check_pr(pr, fetch_issue):
+              errs, result = errors_for(pr.get("title"), pr.get("body"), PR_FIELDS, "問題")
+              links = issue_links(next(iter(result.get("問題", [""]))))
+              if len(links) != 1:
+                  return errs + ["「問題」欄に、対象の TenkaCloud Issue の完全な GitHub URL を1件だけ書いてください。"]
+              owner, repo, number = next(iter(links))
+              try:
+                  issue = fetch_issue(owner, repo, number)
+              except (OSError, ValueError):
+                  return errs + ["元の Issue を読み取れません。リンクと読み取り権限を確認してください。"]
+              if not isinstance(issue, dict) or "pull_request" in issue or issue.get("number") != number:
+                  return errs + ["元のリンクは実在する Issue を指す必要があります。"]
+              issue_errors, _ = errors_for(issue.get("title"), issue.get("body"), ISSUE_FIELDS, "概要")
+              return errs + ["元の Issue: " + e for e in issue_errors]
+          
+          def main():
+              with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
+                  pr = json.load(source)["pull_request"]
+          
+              def fetch(owner, repo, number):
+                  url = f"https://api.github.com/repos/{owner}/{repo}/issues/{number}"
+                  headers = {"Accept": "application/vnd.github+json", "User-Agent": "TenkaCloud-review-policy"}
+                  api_token = os.environ.get("GH_TOKEN")
+                  if api_token and repo == os.environ.get("GITHUB_REPOSITORY", "").split("/")[-1].lower():
+                      headers["Authorization"] = "Bearer " + api_token
+                  # Only the fixed GitHub API URL is requested. PR text is never shell code.
+                  with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=15) as response:
+                      return json.load(response)
+          
+              failures = check_pr(pr, fetch)
+              for failure in failures:
+                  print("::error::" + failure)
+              if not failures:
+                  print("書式チェック通過。問題の正しさと人の承認は別途確認してください。")
+              return bool(failures)
+          
+          if __name__ == "__main__":
+              sys.exit(main())
+          PY
