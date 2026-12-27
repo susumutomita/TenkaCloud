@@ -541,6 +541,14 @@ impl Amazon {
         self.state.borrow_mut().alarmed = true;
     }
 
+    /// Somebody deletes the stack without its command, which leaves the bucket that is not empty.
+    pub fn break_off(&self) {
+        if let Some(stack) = &mut self.state.borrow_mut().stack {
+            stack.status = "DELETE_FAILED";
+        }
+        self.pool.end();
+    }
+
     /// Whether a process of the function has read this secret.
     pub fn told(&self, secret: &str) -> bool {
         self.state.borrow().read.contains(secret)

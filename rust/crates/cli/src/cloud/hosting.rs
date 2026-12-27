@@ -195,8 +195,10 @@ pub async fn deploy(
         own.region
     ));
     let found = own.hosted(&stack).await?;
-    let failed = found.as_ref().is_some_and(|found| found.failed);
-    let found = found.filter(|found| !found.failed);
+    let (failed, found) = match found {
+        Some(found) if found.failed => (Some(found), None),
+        found => (None, found),
+    };
     // The bucket alone is what an attempt left that did not get further.
     let running = found
         .as_ref()
@@ -214,7 +216,7 @@ pub async fn deploy(
         );
     }
     say(plan(&stack, &own, executable.len(), dollars));
-    if failed {
+    if failed.is_some() {
         say(format_args!(
             "The creation or the deletion of {stack} failed before. What is left of it is deleted first."
         ));
@@ -238,6 +240,9 @@ pub async fn deploy(
         own.keep(&key_name, &key).await?,
         own.keep(&token_name, token).await?
     );
+    if let Some(failed) = &failed {
+        empty(&own, failed).await?;
+    }
     let bucket = match &found {
         Some(found) => output(found, "Bucket").to_owned(),
         None => {
@@ -336,6 +341,14 @@ pub async fn deploy(
     Ok(())
 }
 
+/// Empties the bucket of the stack, if it has one. AWS deletes no other.
+async fn empty(own: &OwnAccount, stack: &HostedStack) -> Result<()> {
+    match output(stack, "Bucket") {
+        "" => Ok(()),
+        bucket => own.clean(bucket, None).await,
+    }
+}
+
 /// Lets requests through again, unless the alarm still says that they cost too much.
 async fn open(own: &OwnAccount, stack: &HostedStack, wait: bool) -> Result<bool> {
     let alarm = output(stack, "Alarm");
@@ -415,10 +428,7 @@ pub async fn remove(
         say("Nothing was changed.");
         return Ok(());
     }
-    let bucket = output(&found, "Bucket");
-    if !bucket.is_empty() {
-        own.clean(bucket, None).await?;
-    }
+    empty(&own, &found).await?;
     say("Deleting the stack. This takes a few minutes.");
     own.remove(&stack).await?;
     for name in secret_names(service) {

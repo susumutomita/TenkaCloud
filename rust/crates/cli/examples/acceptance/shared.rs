@@ -896,6 +896,9 @@ async fn close(service: &Service<'_>, options: &[&str]) -> Result<()> {
         fail!("A catalog that is nowhere was deployed.");
     }
     answers(200).await?;
+    amazon.break_off();
+    service.deploy_function(&dearer).await?;
+    answers(200).await?;
     service.in_its_account(&["remove"]).await?;
     amazon.pool.check()?;
     amazon.is_empty()
