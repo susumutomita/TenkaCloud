@@ -20,6 +20,6 @@ English is the default for docs, UI and code. `*.ja.*` files and `ja.json` are t
 
 ## Check
 
-- `make before-commit`: lint, and tests for uncommitted changes only. After a commit use `make test` (everything).
+- `make before-commit` before each commit: lint, plus all tests if an uncommitted change can affect them. After the commit it tests nothing; use `make test`.
 - Real AWS, devices and external services never block a merge. Report them as not verified.
 - Issues and PRs follow `docs/review/issue-pr.md`. A person confirms the Issue before work starts and approves the PR. An AI review is neither.
