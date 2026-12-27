@@ -1,9 +1,12 @@
 //! Hosting for many organizations, on Cloudflare Workers or as a process of its own:
 //! `tenkacloud cloud …`.
 
+mod hosting;
+mod lambda;
 mod moving;
 mod serving;
 mod terms;
+mod zip;
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -41,9 +44,10 @@ use crate::local::KeyDisplay;
 use crate::options::Arguments;
 use crate::output::say;
 use crate::platform::LocalPlatform;
+pub use lambda::{RUNTIME, run as serve_function};
 use terms::{Aws, Terms, Wanted};
 
-const VALUES: [&str; 18] = [
+const VALUES: [&str; 25] = [
     "catalog",
     "input",
     "organization",
@@ -62,6 +66,13 @@ const VALUES: [&str; 18] = [
     "practice-seats",
     "practice-minutes",
     "for",
+    "to",
+    "region",
+    "people",
+    "dollars",
+    "memory",
+    "mail",
+    "executable",
 ];
 const FLAGS: [&str; 9] = [
     "close",
@@ -183,7 +194,7 @@ fn bundles(
     home: &Path,
     named: Option<&Path>,
     in_use: &[String],
-    practice: Option<&Practice>,
+    terms: Option<&Terms<'_>>,
     other_clouds: bool,
 ) -> Result<[(Role, Bundle); 2]> {
     let Some(assets) = Assets::embedded() else {
@@ -192,13 +203,8 @@ fn bundles(
     let catalogs = Catalogs::select(home, assets.catalog, named)?;
     let web = &*catalogs.web(&assets.web)?;
     let catalog = catalog(&catalogs, other_clouds)?;
-    if let Some(Practice { battle, .. }) = practice
-        && !catalog
-            .battles
-            .iter()
-            .any(|known| known.problem_id == *battle)
-    {
-        fail!("The catalog has no Battle {battle}, which --practice-battle names.");
+    if let Some(terms) = terms {
+        terms.practiced(&catalog)?;
     }
     let stacks = catalog.stacks.iter();
     let sharing = stacks.filter(|stack| carries_a_plugin(stack));
@@ -224,7 +230,7 @@ fn build(home: &Path, named: Option<&Path>, output: &Path, other_clouds: bool) -
 }
 
 /// Only a server on this machine is spoken to without encryption, and never by a proxy.
-fn transport_to(address: &str) -> Rc<dyn Transport> {
+pub fn transport_to(address: &str) -> Rc<dyn Transport> {
     if address.starts_with("http://") {
         Rc::new(DirectTransport::new())
     } else {
@@ -298,7 +304,7 @@ impl Deployed {
             home,
             terms.catalog,
             &in_use,
-            terms.practice.as_ref(),
+            Some(terms),
             terms.other_clouds,
         )?;
         terms.open_practice(&*database.remote).await?;
@@ -605,6 +611,51 @@ async fn provider(
     }))
 }
 
+/// Whether the operator wants the service in an AWS account of their own, and not on Workers.
+fn to_aws(options: &Arguments) -> Result<bool> {
+    match options.value("to") {
+        Some("aws") => Ok(true),
+        None | Some("cloudflare") => Ok(false),
+        _ => fail!("--to is aws or cloudflare."),
+    }
+}
+
+fn organization_name(name: &str) -> Result<()> {
+    if !tenkacloud_core::auth::valid_tenant(name) {
+        fail!("An organization's name has 1 to 20 lowercase letters and digits.");
+    }
+    if name == PRACTICE {
+        fail!("The organization {PRACTICE} belongs to the service. Choose another name.");
+    }
+    Ok(())
+}
+
+/// Creates an organization, and shows its organizer key or, with the service's `key`, the
+/// invitation of its first owner.
+async fn add_organization(
+    database: &Database,
+    name: &str,
+    key: Option<&str>,
+    identity: Option<Identity>,
+    display: KeyDisplay,
+) -> Result<()> {
+    if !create_organization(&*database.remote, name).await? {
+        if state(&*database.remote, name).await?.is_none() {
+            fail!(
+                "There was an organization {name}, and AWS accounts can still trust it. Choose another name, or restore it from its export."
+            );
+        }
+        fail!("The organization {name} already exists.");
+    }
+    note(&*database.remote, name, "created").await?;
+    match key {
+        Some(key) => database.invite(name, key, identity, display).await?,
+        None => database.reset(name, display).await?,
+    }
+    say(format_args!("Created the organization {name}."));
+    Ok(())
+}
+
 /// What issues the next key, or the next invitation where a service's organization needs one.
 fn again(service: Option<&str>, organization: &str) -> String {
     match service {
@@ -641,6 +692,12 @@ pub async fn run(
             let output = PathBuf::from(required("output")?);
             build(home, named, &output, options.flag("other-clouds"))?;
         }
+        "deploy" if to_aws(&options)? => {
+            hosting::deploy(required("name")?, &options, home, &environment).await?;
+        }
+        "remove" if to_aws(&options)? => {
+            hosting::remove(required("name")?, &options, &environment).await?;
+        }
         "deploy" => {
             let wanted = Wanted::new(&options, &environment)?;
             let deployed = Deployed::new(required("name")?, &environment)?;
@@ -659,13 +716,14 @@ pub async fn run(
         }
         "aws-operator" => say(OPERATOR_TEMPLATE.trim_end()),
         "template" => match required("for")? {
+            "aws-lambda" => say(hosting::TEMPLATE.trim_end()),
             "aws" => say(include_str!("cloud/templates/aws.yaml").trim_end()),
             "google" => say(include_str!("cloud/templates/google.tf").trim_end()),
             "azure" => say(include_str!("cloud/templates/azure.bicep").trim_end()),
             "machine" => say(include_str!("cloud/templates/tenkacloud.service").trim_end()),
             "image" => say(include_str!("cloud/templates/Dockerfile").trim_end()),
             _ => fail!(
-                "--for is aws, google, azure or machine, or image for the container image that the first three run."
+                "--for is aws-lambda, aws, google, azure or machine, or image for the container image that aws, google and azure run."
             ),
         },
         "remove" => {
@@ -680,14 +738,9 @@ pub async fn run(
         }
         "create" => {
             let name = required("organization")?;
-            if !tenkacloud_core::auth::valid_tenant(name) {
-                fail!("An organization's name has 1 to 20 lowercase letters and digits.");
-            }
+            organization_name(name)?;
             let identity = provider(&options, &environment).await?;
             let service = identity.as_ref().map(|_| required("name")).transpose()?;
-            if name == PRACTICE {
-                fail!("The organization {PRACTICE} belongs to the service. Choose another name.");
-            }
             // Obtained before any change: redirected output must not lose the new key.
             let display = KeyDisplay::open(again(service, name))?;
             let database = Database::connect(environment)?;
@@ -695,20 +748,7 @@ pub async fn run(
                 Some(service) => Some(database.service_key(home, service).await?),
                 None => None,
             };
-            if !create_organization(&*database.remote, name).await? {
-                if state(&*database.remote, name).await?.is_none() {
-                    fail!(
-                        "There was an organization {name}, and AWS accounts can still trust it. Choose another name, or restore it from its export."
-                    );
-                }
-                fail!("The organization {name} already exists.");
-            }
-            note(&*database.remote, name, "created").await?;
-            match key {
-                Some(key) => database.invite(name, &key, identity, display).await?,
-                None => database.reset(name, display).await?,
-            }
-            say(format_args!("Created the organization {name}."));
+            add_organization(&database, name, key.as_deref(), identity, display).await?;
         }
         "reset" => {
             let name = required("organization")?;

@@ -10,15 +10,17 @@
 //! - `--docker` adds an exercise on this machine's Docker.
 //! - `--workerd <executable> --sqld <executable>` holds it on the Workers that the executable
 //!   writes, instead of on the executable's own host. `--sqld <executable>` alone holds it on
-//!   the executable as the shared service.
+//!   the executable as the shared service, and with `--lambda` as a function on AWS Lambda.
 //! - `--service <console> <portal>` holds it on a service that somebody deployed with the samples,
 //!   at these two addresses, instead of on the executable. `--aws-account <ID>` adds the problem
 //!   with a parameter there.
 //! - `--load <seconds>` only lets 100 people play at once, on a shared service first in one
 //!   organization and then in two, and counts what that uses (Linux).
 
+mod amazon;
 mod deployed;
 mod event;
+mod function;
 mod load;
 mod local;
 mod members;
@@ -32,7 +34,7 @@ mod terminal;
 use std::ffi::OsStr;
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Duration;
 
@@ -51,6 +53,24 @@ fn io(error: impl std::fmt::Display) -> Fault {
     Fault::internal(error.to_string())
 }
 
+/// Nothing of the caller's environment but how to find programs and leave the network.
+fn command(home: &Path, program: &OsStr) -> Command {
+    let mut command = Command::new(program);
+    command.env_clear().current_dir(home).env("HOME", home);
+    for name in [
+        "PATH",
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "NO_PROXY",
+        "SSL_CERT_FILE",
+    ] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    command
+}
+
 /// What to run, and where its state goes.
 struct Setup {
     binary: PathBuf,
@@ -67,7 +87,7 @@ impl Setup {
         let Some(binary) = arguments.next() else {
             fail!("Name the tenkacloud executable to test.")
         };
-        let (mut simulator, mut docker) = (false, false);
+        let (mut simulator, mut docker, mut function) = (false, false, false);
         let (mut workerd, mut sqld, mut load) = (None, None, None);
         let (mut service, mut account) = (None, None);
         while let Some(argument) = arguments.next() {
@@ -100,13 +120,20 @@ impl Setup {
             match argument.as_str() {
                 "--simulator" => simulator = true,
                 "--docker" => docker = true,
+                "--lambda" => function = true,
                 "--workerd" => workerd = Some(executable()?),
                 "--sqld" => sqld = Some(executable()?),
                 _ => fail!("Unknown option {argument}."),
             }
         }
         let servers = match (workerd, sqld) {
-            (workerd, Some(sqld)) => Some(Servers { workerd, sqld }),
+            (Some(_), Some(_)) if function => fail!("Name either --workerd or --lambda."),
+            (None, None) if function => fail!("--lambda needs --sqld."),
+            (workerd, Some(sqld)) => Some(Servers {
+                workerd,
+                function,
+                sqld,
+            }),
             (None, None) => None,
             (Some(_), None) => fail!("--workerd needs --sqld."),
         };
@@ -137,23 +164,8 @@ impl Setup {
         })
     }
 
-    /// Nothing of the caller's environment but how to find programs and leave the network.
     fn command(&self, program: &OsStr) -> Command {
-        let mut command = Command::new(program);
-        command.env_clear().current_dir(self.home.path());
-        command.env("HOME", self.home.path());
-        for name in [
-            "PATH",
-            "HTTPS_PROXY",
-            "HTTP_PROXY",
-            "NO_PROXY",
-            "SSL_CERT_FILE",
-        ] {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
-        }
-        command
+        command(self.home.path(), program)
     }
 
     fn run(&self, arguments: &[&OsStr]) -> Result<String> {

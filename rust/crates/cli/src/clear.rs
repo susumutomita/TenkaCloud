@@ -62,6 +62,8 @@ const RETAINED: [&str; 12] = [
     "sqlite_sequence",
 ];
 
+const QUESTION: &str = "Clear this local history and owned Docker data? [y/N] ";
+
 #[derive(Debug)]
 pub struct ClearOptions {
     pub directory: PathBuf,
@@ -95,7 +97,7 @@ pub fn confirm(question: &str) -> Result<bool> {
     let mut input = std::io::stdin().lock();
     if automated || !input.is_terminal() {
         fail!(
-            "History clearing requires an interactive terminal, or explicit --yes after reviewing --plan."
+            "This asks first, in an interactive terminal. Anywhere else, say --yes once you know what it does."
         );
     }
     crate::output::ask(question);
@@ -292,7 +294,7 @@ pub async fn clear_history(
     if options.plan {
         return Ok(());
     }
-    if !options.yes && !confirm("Clear this local history and owned Docker data? [y/N] ")? {
+    if !options.yes && !confirm(QUESTION)? {
         write("Cancelled; local history and Docker data are unchanged.".to_owned());
         return Ok(());
     }

@@ -12,7 +12,21 @@ This documents the draft integration candidate. Local event/team operation is im
 
 <h2 id="shared-service">Shared service: many organizations in a cloud</h2>
 
-The host executable that `make tenkacloud` builds can also put the competition on Cloudflare Workers, for any number of organizations, with their data in one libSQL database such as Turso. The rules, the interfaces and the HTTP contracts are those of the local host. Hello World, the other supported AWS exercises and the Cryptography Battle run there; Docker exercises do not. It also [runs on AWS, Google Cloud, Azure or a machine of your own](#shared-service-platforms) instead of Workers. It has been exercised in Cloudflare's local runtime with a local database; a deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed.
+The host executable that `make tenkacloud` builds can also put the competition on AWS Lambda or Cloudflare Workers, for any number of organizations, with their data in one libSQL database such as Turso. The rules, the interfaces and the HTTP contracts are those of the local host. Hello World, the other supported AWS exercises and the Cryptography Battle run there; Docker exercises do not. It also [runs on Google Cloud, Azure, ECS or a machine of your own](#shared-service-platforms). It has been exercised in Cloudflare's local runtime and against a stand-in for AWS, with a local database; a deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed.
+
+<h3 id="aws-lambda">Deploy to AWS Lambda</h3>
+
+Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the database, and sign in to the account that hosts the service with the AWS CLI (version 2).
+
+```sh
+make deploy
+```
+
+The command shows the account, what it creates and what that costs, and asks before it changes anything. After a few minutes it prints the addresses for organizers and participants. The first time it also says in which file the service's key is, and shows the organizer key of the organization `main`. Running it again replaces the version and keeps the data and the addresses. `make destroy` deletes all that it created in the account, and leaves the database and the service's key.
+
+While nobody uses it, it costs next to nothing. To limit the bill, both addresses close when the last twelve hours cost more than an amount that you choose, by the service's own estimate, and open with the next `make deploy`. Name the amount as in `make deploy ARGS="--dollars 20"` (5 US dollars at first), and the number of people as in `make deploy ARGS="--people 300"` (100 at first). AWS counts with a delay of some minutes, so a large attack can cost more than that. Set a notification in AWS Budgets, too.
+
+<h3 id="cloudflare-workers">Deploy to Cloudflare Workers</h3>
 
 Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the account to deploy to, and `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the database.
 
@@ -23,7 +37,7 @@ tenkacloud cloud create --organization alpha
 
 Use a new, empty database with a single primary and no read replica: a replica may answer with rows that another request has already changed. The first deployment creates the service's key in the `cloud` directory of this user's TenkaCloud data. **Back this file up.** It seals the keys of the teams and derives the ExternalIds that competitors' AWS accounts trust, and nothing else can replace it. `tenkacloud cloud deploy` with the same name replaces the code and keeps the data; finish running events first when the executable or the selected problem catalog changes. A running event keeps its rules, but its problem panels only stay if the computer that deploys still has the earlier edition of the catalog.
 
-<h3 id="shared-service-platforms">Run it on AWS, Google Cloud, Azure or your own machine</h3>
+<h3 id="shared-service-platforms">Run it on Google Cloud, Azure, ECS or your own machine</h3>
 
 The same executable also runs as a process of the shared service, with `tenkacloud cloud serve`. The rules, the interfaces and the data are those of the Workers. `tenkacloud cloud template` prints a template that you apply with the platform's own tool, so TenkaCloud never gets your administrator's credentials.
 
@@ -85,7 +99,7 @@ To move an organization to another database, exactly one side may serve it at an
 3. To go back before anybody used the new side, run `reopen --organization alpha` against the old database, and `delete --moved` against the new one. After somebody used it, export from the new side with `--close`, delete the old copy as in step 4 and restore the new file there, because the old rows lack what happened since.
 4. Delete the old copy with `delete --organization alpha --moved --yes` when you no longer need the way back.
 
-`tenkacloud cloud remove` takes the Workers out of the account and leaves the database. `tenkacloud cloud history` shows which of these commands were run for which organization.
+`tenkacloud cloud remove` takes the Workers out of the account, and `make destroy` the service on AWS Lambda. Both leave the database. `tenkacloud cloud history` shows which of these commands were run for which organization.
 
 <h2 id="exercise-deployment">Exercise deployment is separate</h2>
 
@@ -93,7 +107,7 @@ Local events use owned Docker Compose projects, native Battle execution and the 
 
 <h2 id="previous-aws-hosting">Remove the previous AWS hosting</h2>
 
-Earlier versions could build a platform on AWS Lambda with `make deploy`. That hosting was removed from the repository. An existing installation keeps running. Its events, teams and scores stay there; **they are not migrated to the shared service**.
+Versions before December 2026 could build a platform on AWS with Amazon Cognito, DynamoDB and Step Functions. That hosting was removed from the repository, and today's `make deploy` and `make destroy` do not know it. An existing installation keeps running. Its events, teams and scores stay there; **they are not migrated to the shared service**.
 
 1. Finish every event in the installation, and keep the results that you need.
 2. Run the Teardown of each event, and check that no exercise stack is left in the competitors' accounts.

@@ -1,6 +1,6 @@
 //! The pages that the executable serves: the one of organizers and the one of participants.
 
-use std::fs::{self, File};
+use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::time::Instant;
@@ -18,6 +18,8 @@ const LANGUAGE_MODEL: [&str; 3] = [
     "onnxruntime-common",
     "onnxruntime-web",
 ];
+/// AWS Lambda sends no file of more than 6 MB, in an encoding that takes a third more.
+const LARGEST_PART: usize = 4_000_000;
 /// The viewer for the description of the API.
 const API_REFERENCE: [&str; 2] = ["swagger-ui-bundle.js", "swagger-ui.css"];
 
@@ -62,24 +64,26 @@ fn step(number: usize, title: &str, summary: bool, build: impl FnOnce() -> Built
 /// Adds to the organizers' page what finds problems by their meaning, in the browser.
 fn build_meaning(root: &Path, output: &Path) -> Built<()> {
     let place = output.join(MEANING);
+    // The library is built for exactly the version that it names.
+    let program = "onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm";
+    let program = parts::modules(root, &LANGUAGE_MODEL)?.join(program);
+    // Cloudflare serves no file of more than 25 MiB, and this one shrinks to a quarter.
+    let mut packed = GzEncoder::new(Vec::new(), Compression::best());
+    packed.write_all(&fs::read(program)?)?;
+    let packed = packed.finish()?;
+    let parts = packed.chunks(LARGEST_PART);
     let metafile = javascript::bundle(
         root,
         &LANGUAGE_MODEL,
         &[
             "rust/crates/console/js/meaning.js".to_owned(),
+            format!("--define:PARTS={}", parts.len()),
             format!("--outfile={}", place.join("worker.js").display()),
         ],
     )?;
     javascript::write_licenses(output, &metafile)?;
-    // Cloudflare serves no file of more than 25 MiB, and this one shrinks to a quarter.
-    let mut packed = GzEncoder::new(
-        File::create(place.join("onnxruntime.wasm.gz"))?,
-        Compression::best(),
-    );
-    // The library is built for exactly the version that it names.
-    let program = "onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm";
-    let program = parts::modules(root, &LANGUAGE_MODEL)?.join(program);
-    packed.write_all(&fs::read(program)?)?;
-    packed.finish()?;
+    for (number, part) in parts.enumerate() {
+        fs::write(place.join(format!("onnxruntime.{number}.wasm.gz")), part)?;
+    }
     Ok(())
 }

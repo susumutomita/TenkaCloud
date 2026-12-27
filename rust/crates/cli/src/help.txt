@@ -68,7 +68,8 @@ Other machines:
   --web-port 5176 --web-services web  Loopback Web broker and declared HTTP service IDs
 
 Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database. The service runs on Cloudflare
-Workers (deploy), or as this executable in a container or on a machine of AWS, Google Cloud, Azure or any other (serve):
+Workers (deploy), as this executable on AWS Lambda (deploy --to aws), or in a container or on a machine of AWS, Google
+Cloud, Azure or any other (serve):
   deploy --name <service>         Create or update the service on Workers, in the account that CLOUDFLARE_ACCOUNT_ID
                                   and CLOUDFLARE_API_TOKEN name. --admin-domain <host> --participant-domain <host>
                                   give it domains of the account instead of workers.dev.
@@ -89,6 +90,20 @@ Workers (deploy), or as this executable in a container or on a machine of AWS, G
                                   participants' address play that Battle alone, without a key, <n> people at a time.
                                   Choose one that a single player can play. --practice-minutes <m> is how long one of them
                                   lasts (30). A later deployment names them again; without them practice ends
+  deploy --name <service> --to aws
+                                  Create or update the service as one function of AWS Lambda, in the account that
+                                  AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY name or that the AWS CLI is signed in to.
+                                  It shows the account, what it creates and what that costs, and asks first; --yes
+                                  answers for you. Of the options above --other-clouds, --require-identity, --catalog and
+                                  --practice-battle apply. Exercises in AWS accounts of the competitors need no option.
+                                  --people <n> is how many people it is for (100). --dollars <n> is what twelve hours may
+                                  cost, in US dollars and by the service's own estimate (a twentieth of the people). More
+                                  closes both addresses until you deploy again, so that nobody can run up your bill.
+                                  --mail <address> is told when that happens
+                                  --region <region> is where it runs, --memory <MB> what each process has (1024), and
+                                  --organization <name> which one it creates if there is none (main)
+                                  --executable <file> is what runs there: this version of TenkaCloud for Linux. On Linux
+                                  it is this executable itself
   serve --admin-origin <https address> --participant-origin <https address>
                                   Run the service here, behind a proxy or load balancer that ends TLS and keeps the Host
                                   header. It keeps nothing on this machine, so several can run at once.
@@ -102,12 +117,14 @@ Workers (deploy), or as this executable in a container or on a machine of AWS, G
   key --name <service>            Create the key of a service on this machine, or find it, and say in which file it is
   template --for <platform>       Print what an operator applies with the platform's own tool to have the service there:
                                   aws (CloudFormation), google (Terraform), azure (Bicep), machine (systemd), or image
-                                  (the Dockerfile of the container that the first three run)
+                                  (the Dockerfile of the container that the first three run). aws-lambda is what
+                                  deploy --to aws applies by itself
   aws-operator                    Print the CloudFormation template that creates this user, which may do nothing
                                   but assume the competitors' roles. With its parameter GoogleCloud=yes the user may also
                                   vouch for one identity per organization, which Google Cloud then trusts. With
                                   GoogleServiceAccountId it creates a role for a service on Google Cloud instead
-  remove --name <service> --yes   Take the service out of the account; its database stays
+  remove --name <service> --yes   Take the service out of the account; its database stays. With --to aws it deletes the
+                                  function and all that belongs to it, and asks first unless --yes is given
   build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
                                   --catalog and --other-clouds choose the problems, as for deploy
   create --organization <name>    Add an organization, and issue its organizer key in this terminal

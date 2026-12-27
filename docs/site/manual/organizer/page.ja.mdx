@@ -30,7 +30,7 @@ AWS 問題には、登録と検証を済ませた競技者アカウントが必�
 
 ローカルのデータベースは SQLite です。キーを含む非公開ディレクトリ全体を整合した状態でバックアップします。`make down` は大会データと停止した Docker の状態を保持します。再開には同じディレクトリを使います。新しいオンデマンドの Docker 環境は `make local` 後も停止したままで、参加者が再開します。AWS リソースの削除や大会時刻のリセットは行いません。環境を所有している保存領域を先に消さないでください。
 
-クラウド開催のデータは、サービスのデータベースに保存します。`tenkacloud cloud export` で、組織ごとにバックアップできます。問題環境は、サービスを撤去する前に大会の Teardown で撤収します。`tenkacloud cloud remove` は Workers を削除し、データベースを残します。クラウド開催の費用がゼロになるとは限りません。AWS 問題の費用は別に発生します。以前の `make deploy` で作った環境は、[配置したときの版で撤収](/docs/operate/deploy-paths/#previous-aws-hosting)してください。
+クラウド開催のデータは、サービスのデータベースに保存します。`tenkacloud cloud export` で、組織ごとにバックアップできます。問題環境は、サービスを撤去する前に大会の Teardown で撤収します。`make destroy` は AWS Lambda のサービスを、`tenkacloud cloud remove` は Workers を削除します。どちらもデータベースを残します。クラウド開催の費用がゼロになるとは限りません。AWS 問題の費用は別に発生します。2026 年 12 月より前の版が AWS に作った開催基盤は、[配置したときの版で撤収](/docs/operate/deploy-paths/#previous-aws-hosting)してください。
 
 `make local-clear` は host を停止してから、確認後に競技データと所有する Docker 問題データを消去します。主催者キーと host 設定は保持します。`make down` はデータを保持して停止し、`make local-reset` は主催者アクセスを再発行します。
 

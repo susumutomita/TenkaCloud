@@ -19,6 +19,8 @@ pub struct Catalogs {
     pub editions: Vec<Snapshot>,
     /// These, and the earlier ones, as events may still use them.
     retained: Vec<Snapshot>,
+    /// The catalog-store with all of them.
+    pub store: PathBuf,
 }
 
 impl Catalogs {
@@ -52,7 +54,11 @@ impl Catalogs {
             ..kept.clone()
         });
         let editions = editions.collect();
-        Ok(Self { editions, retained })
+        Ok(Self {
+            editions,
+            retained,
+            store: store.directory().to_owned(),
+        })
     }
 
     /// The pages of this executable, and what the problems bring along for browsers. Events that use

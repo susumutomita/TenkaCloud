@@ -8,7 +8,7 @@ The hosting executable `tenkacloud` also has the commands for problem authors. O
 from the usage that the command itself prints, so the documented command names and options
 always match the code.
 
-Current launch commands are `make local` and state-preserving `make down`. The commands of `tenkacloud cloud` deploy and manage cloud hosting. Cloud hosting is the [shared service](/docs/operate/deploy-paths/#shared-service) that `tenkacloud cloud deploy` puts on Cloudflare Workers, with its data in one libSQL database such as Turso. It runs AWS exercises in the accounts of the competitors and the Cryptography Battle. Docker/Compose exercises are local-only. A deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed. Select hosting sources using the [catalog source contract](/docs/operate/use-existing-pack/#catalog-source-schema). `tenkacloud help` lists every other command and option of `tenkacloud`.
+Current launch commands are `make local` and state-preserving `make down`. The commands of `tenkacloud cloud` deploy and manage cloud hosting. Cloud hosting is the [shared service](/docs/operate/deploy-paths/#shared-service) that `make deploy` puts on AWS Lambda or Cloudflare Workers with `tenkacloud cloud deploy`, with its data in one libSQL database such as Turso. It runs AWS exercises in the accounts of the competitors and the Cryptography Battle. Docker/Compose exercises are local-only. A deployment to a real Cloudflare account, a hosted database and real AWS accounts has not been rehearsed. Select hosting sources using the [catalog source contract](/docs/operate/use-existing-pack/#catalog-source-schema). `tenkacloud help` lists every other command and option of `tenkacloud`.
 
 ## Commands
 

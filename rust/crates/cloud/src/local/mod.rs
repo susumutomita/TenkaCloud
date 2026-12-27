@@ -1,14 +1,17 @@
 //! What needs this machine's files, processes and sockets.
 
+mod hosting;
 mod installation;
 mod offer;
 pub(crate) mod private_input;
 mod probe;
 mod role;
+mod stacks;
 mod stop;
 mod targets;
 mod trial;
 
+pub use hosting::{HostedStack, OwnAccount};
 pub use installation::external_id;
 pub use offer::{StackOffer, stack_offer};
 pub use private_input::load_connections;

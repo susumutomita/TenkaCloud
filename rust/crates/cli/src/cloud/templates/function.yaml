@@ -1,0 +1,432 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A TenkaCloud service as one function on AWS Lambda, behind Amazon API Gateway. Nothing of it costs
+  anything while nobody uses it, except what it stores. "tenkacloud cloud deploy --to aws" creates it
+  in the operator's own account, never in one of a competitor.
+
+Parameters:
+  Service:
+    Description: The name of the service. Its role and its secrets carry it.
+    Type: String
+    AllowedPattern: "[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?"
+  Package:
+    Description: The object in the bucket of this stack that holds the executable.
+    Type: String
+  Architecture:
+    Description: What the executable was built for.
+    Type: String
+    AllowedValues: [x86_64, arm64]
+  DatabaseUrl:
+    Description: The address of the Turso database, which begins with libsql:// or https://.
+    Type: String
+  Memory:
+    Description: Megabytes of the function. It gets more of a processor with more of them.
+    Type: Number
+    MinValue: 512
+    MaxValue: 3008
+    Default: 1024
+  AtOnce:
+    Description: >-
+      How many processes of the function may run at once. Leave it empty in an account that allows
+      too few in all to set any aside. Then only the account's own limit holds.
+    Type: String
+    AllowedPattern: "[0-9]*"
+    Default: ""
+  RequestsPerSecond:
+    Description: How many requests each of both addresses takes. More are refused.
+    Type: Number
+    MinValue: 1
+    Default: 100
+  Dollars:
+    Description: >-
+      What half a day may cost here, in US dollars. More of it closes both addresses until the service
+      is deployed again. A busy Battle with 100 people costs about 0.4 in an hour.
+    Type: Number
+    MinValue: 1
+    Default: 5
+  Mail:
+    Description: Who is told by e-mail that the addresses were closed. Nobody if empty.
+    Type: String
+    Default: ""
+  RequireIdentity:
+    Description: >-
+      "yes" lets nobody in with a key: every organization signs in with an identity provider of its
+      own.
+    Type: String
+    AllowedValues: ["no", "yes"]
+    Default: "no"
+  PracticeBattle:
+    Description: The problem ID of the Battle that people can play alone without an invitation.
+    Type: String
+    Default: ""
+  PracticeSeats:
+    Description: How many of them can play at a time. Nobody if empty.
+    Type: String
+    Default: ""
+  PracticeMinutes:
+    Description: How long each of them can play.
+    Type: Number
+    MinValue: 1
+    Default: 30
+  OtherClouds:
+    Description: >-
+      "yes" if teams may also bring Google Cloud, Azure or Sakura Cloud. Only one service of an
+      account can.
+    Type: String
+    AllowedValues: ["no", "yes"]
+    Default: "no"
+
+Conditions:
+  SetsProcessesAside: !Not [!Equals [!Ref AtOnce, ""]]
+  Tells: !Not [!Equals [!Ref Mail, ""]]
+  EntersOtherClouds: !Equals [!Ref OtherClouds, "yes"]
+  NeedsIdentity: !Equals [!Ref RequireIdentity, "yes"]
+  Practices: !Not [!Equals [!Ref PracticeSeats, ""]]
+
+Resources:
+  # The command creates it first, alone, and puts the executable into it.
+  Code:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  # All that the function may do: assume the competitors' roles, each of which also asks for the
+  # organization's own ExternalId, read its two secrets, and close its own two addresses.
+  Operator:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub TenkaCloud-Operator-${Service}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AssumeCompetitorRoles
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: OnlyWithExternalId
+                Effect: Allow
+                Action: sts:AssumeRole
+                Resource:
+                  - arn:aws:iam::*:role/TenkaCloud-*
+                  - arn:aws:iam::*:role/tc-*
+                Condition:
+                  "Null":
+                    sts:ExternalId: "false"
+        - PolicyName: ReadItsSecrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/tenkacloud/${Service}/*
+              - Effect: Allow
+                Action: kms:Decrypt
+                Resource: !Sub arn:aws:kms:${AWS::Region}:${AWS::AccountId}:key/*
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
+                  ArnLike:
+                    kms:EncryptionContext:PARAMETER_ARN: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/tenkacloud/${Service}/*
+        - PolicyName: CloseItsAddresses
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: apigateway:PATCH
+                Resource:
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/apis/${Admin}/stages/*
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/apis/${Participants}/stages/*
+        - PolicyName: WriteItsLog
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Log.Arn
+  # Without any permission. Its session names tell Google Cloud which organization asks.
+  Identity:
+    Type: AWS::IAM::Role
+    Condition: EntersOtherClouds
+    Properties:
+      RoleName: TenkaCloud-Identity
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !GetAtt Operator.Arn }
+            Action: sts:AssumeRole
+            Condition:
+              StringLike:
+                sts:RoleSessionName: tc-*
+
+  Log:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 30
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: TenkaCloud
+      Code: { S3Bucket: !Ref Code, S3Key: !Ref Package }
+      Runtime: provided.al2023
+      Handler: bootstrap
+      Architectures: [!Ref Architecture]
+      MemorySize: !Ref Memory
+      # The executable answers at once and then goes on with what was asked for, up to here.
+      Timeout: 60
+      Role: !GetAtt Operator.Arn
+      ReservedConcurrentExecutions: !If [SetsProcessesAside, !Ref AtOnce, !Ref AWS::NoValue]
+      LoggingConfig: { LogGroup: !Ref Log }
+      Environment:
+        Variables:
+          TENKACLOUD_ADMIN_ORIGIN: !GetAtt Admin.ApiEndpoint
+          TENKACLOUD_PARTICIPANT_ORIGIN: !GetAtt Participants.ApiEndpoint
+          TENKACLOUD_CATALOG: /var/task/catalog-store
+          TENKACLOUD_SECRETS: !Sub /tenkacloud/${Service}
+          TENKACLOUD_APIS: !Sub ${Admin},${Participants}
+          TENKACLOUD_AWS_ACCOUNT: !Ref AWS::AccountId
+          TENKACLOUD_AWS_REGION: !Ref AWS::Region
+          TURSO_DATABASE_URL: !Ref DatabaseUrl
+          TENKACLOUD_OTHER_CLOUDS: !If [EntersOtherClouds, "true", !Ref AWS::NoValue]
+          TENKACLOUD_REQUIRE_IDENTITY: !If [NeedsIdentity, "true", !Ref AWS::NoValue]
+          TENKACLOUD_PRACTICE_SEATS: !If [Practices, !Ref PracticeSeats, !Ref AWS::NoValue]
+          TENKACLOUD_PRACTICE_BATTLE: !If [Practices, !Ref PracticeBattle, !Ref AWS::NoValue]
+          TENKACLOUD_PRACTICE_MINUTES: !If [Practices, !Ref PracticeMinutes, !Ref AWS::NoValue]
+  # An alarm calls only once. Where all processes are busy just then, the call waits its turn.
+  Unattended:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref Function
+      Qualifier: $LATEST
+      MaximumEventAgeInSeconds: 3600
+      MaximumRetryAttempts: 2
+
+  Admin:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub ${AWS::StackName}-admin
+      ProtocolType: HTTP
+  AdminCall:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Admin
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Function.Arn}/invocations
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 30000
+  AdminRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Admin
+      RouteKey: $default
+      Target: !Sub integrations/${AdminCall}
+  AdminStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Admin
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: !Ref RequestsPerSecond
+        ThrottlingBurstLimit: 1000
+  AdminMayCall:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Admin}/*
+
+  Participants:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub ${AWS::StackName}-participants
+      ProtocolType: HTTP
+  ParticipantsCall:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Participants
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Function.Arn}/invocations
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 30000
+  ParticipantsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Participants
+      RouteKey: $default
+      Target: !Sub integrations/${ParticipantsCall}
+  ParticipantsStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Participants
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: !Ref RequestsPerSecond
+        ThrottlingBurstLimit: 1000
+  ParticipantsMayCall:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Participants}/*
+
+  # Deploys, starts, ends and tears down what is due, also when nobody has a page open.
+  Clock:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      ScheduleExpression: rate(1 minute)
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target:
+        Arn: !GetAtt Function.Arn
+        RoleArn: !GetAtt ClockMayCall.Arn
+        Input: '{"tenkacloud":"look"}'
+        RetryPolicy: { MaximumRetryAttempts: 0, MaximumEventAgeInSeconds: 60 }
+  ClockMayCall:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: CallTheFunction
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt Function.Arn
+
+  # It looks at the last twelve hours each minute, and calls the function when they cost too much. That
+  # closes both addresses. What the clock tears down still is torn down. The prices are those of
+  # requests, data and memory in the United States, rounded up by a third for dearer regions, and
+  # without the free amounts. In such a sum CloudWatch takes a missing value for zero.
+  Costs:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: >-
+        Half a day costs more than the operator allows for this service. Both addresses are closed.
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: !Ref Dollars
+      EvaluationPeriods: 1
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !GetAtt Function.Arn
+        - !If [Tells, !Ref News, !Ref AWS::NoValue]
+      Metrics:
+        - Id: dollars
+          Expression: !Sub >-
+            (organizers + participants) * 1.3 / 1000000
+            + (organizersData + participantsData) * 0.12 / 1000000000
+            + took / 1000 * ${Memory} / 1024 * 0.000022
+        - Id: organizers
+          ReturnData: false
+          MetricStat:
+            Stat: Sum
+            Period: 43200
+            Metric:
+              Namespace: AWS/ApiGateway
+              MetricName: Count
+              Dimensions: [{ Name: ApiId, Value: !Ref Admin }]
+        - Id: participants
+          ReturnData: false
+          MetricStat:
+            Stat: Sum
+            Period: 43200
+            Metric:
+              Namespace: AWS/ApiGateway
+              MetricName: Count
+              Dimensions: [{ Name: ApiId, Value: !Ref Participants }]
+        - Id: organizersData
+          ReturnData: false
+          MetricStat:
+            Stat: Sum
+            Period: 43200
+            Metric:
+              Namespace: AWS/ApiGateway
+              MetricName: DataProcessed
+              Dimensions: [{ Name: ApiId, Value: !Ref Admin }]
+        - Id: participantsData
+          ReturnData: false
+          MetricStat:
+            Stat: Sum
+            Period: 43200
+            Metric:
+              Namespace: AWS/ApiGateway
+              MetricName: DataProcessed
+              Dimensions: [{ Name: ApiId, Value: !Ref Participants }]
+        - Id: took
+          ReturnData: false
+          MetricStat:
+            Stat: Sum
+            Period: 43200
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Duration
+              Dimensions: [{ Name: FunctionName, Value: !Ref Function }]
+  AlarmMayCall:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: lambda.alarms.cloudwatch.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+  News:
+    Type: AWS::SNS::Topic
+    Condition: Tells
+    Properties:
+      Subscription: [{ Protocol: email, Endpoint: !Ref Mail }]
+
+# What the command that deploys the service again asks for.
+Outputs:
+  Organizers:
+    Description: Where organizers sign in.
+    Value: !GetAtt Admin.ApiEndpoint
+  Participants:
+    Description: Where participants sign in.
+    Value: !GetAtt Participants.ApiEndpoint
+  Bucket:
+    Description: Where the command puts the executable.
+    Value: !Ref Code
+  AdminApi:
+    Description: Takes what organizers ask.
+    Value: !Ref Admin
+  ParticipantsApi:
+    Description: Takes what participants ask.
+    Value: !Ref Participants
+  Alarm:
+    Description: While this alarm lasts, both addresses stay closed.
+    Value: !Ref Costs
+  Dollars:
+    Description: What half a day may cost.
+    Value: !Ref Dollars
+  RequestsPerSecond:
+    Description: What each address takes when it is open.
+    Value: !Ref RequestsPerSecond
+  AtOnce:
+    Description: How many processes are set aside for this service.
+    Value: !If [SetsProcessesAside, !Ref AtOnce, "0"]
+  RequireIdentity:
+    Description: Whether keys open nothing here.
+    Value: !Ref RequireIdentity
+  AccountId:
+    Description: The account that the competitors' accounts let in, and nobody else.
+    Value: !Ref AWS::AccountId

@@ -9,7 +9,7 @@ title: "CLI リファレンス"
 コマンド自身の使い方の表示から取り出した**規範的リファレンス**であり、ドキュメントに
 記載されたコマンド名とオプションは常にコードと一致します。
 
-現在の起動は `make local`、データを保持する停止は `make down` です。クラウド開催の配置と管理は `tenkacloud cloud` の各コマンドで行います。クラウド開催は、`tenkacloud cloud deploy` で Cloudflare Workers に配置する[共有サービス](/docs/operate/deploy-paths/#shared-service)です。データは Turso などの libSQL データベース 1 つに保存します。競技者のアカウントに環境を作る AWS 問題と、Cryptography Battle を開催できます。Docker / Compose 問題はローカル開催専用です。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでのリハーサルは行っていません。取得元は [カタログ設定の仕様](/docs/operate/use-existing-pack/#catalog-source-schema)に従って選択します。`tenkacloud` のほかのコマンドと指定は、`tenkacloud help` ですべて確認できます。
+現在の起動は `make local`、データを保持する停止は `make down` です。クラウド開催の配置と管理は `tenkacloud cloud` の各コマンドで行います。クラウド開催は、`make deploy`（内部では `tenkacloud cloud deploy`）で AWS Lambda か Cloudflare Workers に配置する[共有サービス](/docs/operate/deploy-paths/#shared-service)です。データは Turso などの libSQL データベース 1 つに保存します。競技者のアカウントに環境を作る AWS 問題と、Cryptography Battle を開催できます。Docker / Compose 問題はローカル開催専用です。実際の Cloudflare アカウント、ホスト型データベース、実 AWS アカウントでのリハーサルは行っていません。取得元は [カタログ設定の仕様](/docs/operate/use-existing-pack/#catalog-source-schema)に従って選択します。`tenkacloud` のほかのコマンドと指定は、`tenkacloud help` ですべて確認できます。
 
 ## コマンド
 

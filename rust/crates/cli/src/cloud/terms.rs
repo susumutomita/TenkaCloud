@@ -1,16 +1,18 @@
 //! What the operator chose for a shared service, wherever it runs.
 
+use std::future::ready;
 use std::path::Path;
 use std::rc::Rc;
 
 use serde_json::{Value, json};
-use tenkacloud_cloud::{AmazonSettings, CredentialsProvider, PlatformRole};
+use tenkacloud_cloud::{AmazonSettings, Credentials, CredentialsProvider, PlatformRole};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
 use tenkacloud_core::practice::{PRACTICE, Practice};
 use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_replica::{Remote, clouds_in_use, create_organization, note, stacks_in_use};
+use tenkacloud_worker::Catalog;
 
 use super::set;
 use crate::options::Arguments;
@@ -30,6 +32,8 @@ enum Operator {
     },
     /// A role that the platform gives to the running service.
     Role(PlatformRole),
+    /// The role of this function on AWS Lambda.
+    Function(Credentials),
 }
 
 /// The operator's AWS account, and as whom the service hosts exercises.
@@ -65,6 +69,15 @@ impl Aws {
         role: Option<&str>,
         environment: impl Fn(&str) -> Option<String>,
     ) -> Result<Self> {
+        if let (None, None, Some(function)) =
+            (key(&environment), role, of_the_function(&environment))
+        {
+            return Ok(Self {
+                account: account.to_owned(),
+                region: region.to_owned(),
+                operator: Operator::Function(function),
+            });
+        }
         // Set by Amazon ECS in the containers of a task that has a role.
         let task = environment("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI");
         let task = task.filter(|path| path.starts_with('/'));
@@ -98,7 +111,7 @@ impl Aws {
             Operator::User {
                 secret_access_key, ..
             } => Some(secret_access_key),
-            Operator::Role(_) => None,
+            Operator::Role(_) | Operator::Function(_) => None,
         }
     }
 
@@ -109,6 +122,10 @@ impl Aws {
             Operator::Role(role) => {
                 let direct = Rc::new(DirectTransport::new());
                 Some(role.clone().provider(direct, Rc::new(ProxiedTransport)))
+            }
+            Operator::Function(credentials) => {
+                let credentials = credentials.clone();
+                Some(Rc::new(move || Box::pin(ready(Ok(credentials.clone())))))
             }
         }
     }
@@ -140,12 +157,26 @@ impl Aws {
                 },
                 _,
             ) => AmazonSettings::new(account, region, access_key_id, secret_access_key)?,
-            (Operator::Role(_), Some(role)) => AmazonSettings::with_role(account, region, role)?,
-            (Operator::Role(_), None) => fail!("The role has no credentials."),
+            (_, Some(role)) => AmazonSettings::with_role(account, region, role)?,
+            (_, None) => fail!("The role has no credentials."),
         };
         let (transport, platform) = (Rc::new(ProxiedTransport), Rc::new(LocalPlatform));
         settings.check(transport, platform).await
     }
+}
+
+/// What AWS Lambda gives to a function for its role. The platform stops a process before that
+/// expires.
+pub fn of_the_function(environment: impl Fn(&str) -> Option<String>) -> Option<Credentials> {
+    let set = |name| set(&environment, name);
+    // Everywhere else these variables hold a key of whoever started this, which may do far more.
+    set(super::lambda::RUNTIME)?;
+    Some(Credentials {
+        access_key_id: set("AWS_ACCESS_KEY_ID")?,
+        secret_access_key: set("AWS_SECRET_ACCESS_KEY")?,
+        session_token: Some(set("AWS_SESSION_TOKEN")?),
+        expiration: None,
+    })
 }
 
 fn key(environment: impl Fn(&str) -> Option<String>) -> Option<Operator> {
@@ -259,6 +290,17 @@ impl<'a> Terms<'a> {
             fail!(
                 "Exercises of this service still run in other clouds than AWS. Name --other-clouds again, or tear them down first."
             );
+        }
+        Ok(())
+    }
+
+    /// Fails if people are to practice a Battle that the catalog does not have.
+    pub fn practiced(&self, catalog: &Catalog) -> Result<()> {
+        if let Some(Practice { battle, .. }) = &self.practice {
+            let mut battles = catalog.battles.iter();
+            if !battles.any(|known| known.problem_id == *battle) {
+                fail!("The catalog has no Battle {battle}, which --practice-battle names.");
+            }
         }
         Ok(())
     }
@@ -426,6 +468,17 @@ mod tests {
         assert!(matches!(&task.operator, Operator::Role(role) if *role == expected));
         assert!(task.role().is_some() && task.secret().is_none());
         assert_eq!(task.deployment()["accessKeyId"], Value::Null);
+        const FUNCTION: [(&str, &str); 4] = [
+            ("AWS_LAMBDA_RUNTIME_API", "127.0.0.1:9001"),
+            ("AWS_ACCESS_KEY_ID", "ASIAIOSFODNN7EXAMPLE"),
+            ("AWS_SECRET_ACCESS_KEY", "kept apart"),
+            ("AWS_SESSION_TOKEN", "token"),
+        ];
+        let function = aws(None, &FUNCTION)?;
+        assert!(matches!(&function.operator, Operator::Function(_)));
+        assert!(function.role().is_some() && function.secret().is_none());
+        // Outside of a function these are the key of whoever is at this machine.
+        assert!(aws(None, FUNCTION.split_at(1).1).is_err());
         // The operator's own choice comes before what the platform offers.
         let google = aws(Some(role), &[TASK])?;
         assert!(matches!(

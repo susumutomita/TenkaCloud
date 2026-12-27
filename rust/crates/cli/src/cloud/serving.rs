@@ -19,7 +19,7 @@ use tenkacloud_battle::BundleLoader;
 use tenkacloud_cloud::{PublicTransport, SimulatorSettings};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
-use tenkacloud_core::front::{Role, error_body};
+use tenkacloud_core::front::{Head, Role, error_body};
 use tenkacloud_core::platform::Platform;
 use tenkacloud_https::http::{DirectTransport, KeptTransport};
 use tenkacloud_https::message::{Request, Response, Transport};
@@ -166,17 +166,24 @@ impl Listening {
 
 /// To everything the service reaches itself. Only a Simulator on this machine is spoken to without
 /// encryption, and never by a proxy.
-struct Outbound {
-    kept: KeptTransport,
+pub struct Outbound {
+    kept: RefCell<Rc<KeptTransport>>,
     direct: DirectTransport,
 }
 
 impl Outbound {
     fn new() -> Result<Self> {
         Ok(Self {
-            kept: KeptTransport::new()?,
+            kept: RefCell::new(Rc::new(KeptTransport::new()?)),
             direct: DirectTransport::new(),
         })
+    }
+
+    /// Opens every connection anew from now on: whoever stood still does not know which of them the
+    /// other side has closed.
+    pub fn reconnect(&self) -> Result<()> {
+        *self.kept.borrow_mut() = Rc::new(KeptTransport::new()?);
+        Ok(())
     }
 }
 
@@ -191,21 +198,22 @@ fn on_this_machine(url: &Url) -> bool {
 #[async_trait(?Send)]
 impl Transport for Outbound {
     async fn send(&self, request: Request) -> Result<Response> {
+        let kept = Rc::clone(&self.kept.borrow());
         match request.url.scheme() {
-            "https" => self.kept.send(request).await,
+            "https" => kept.send(request).await,
             _ if on_this_machine(&request.url) => self.direct.send(request).await,
             _ => fail!("Only a server of this machine is reached without encryption."),
         }
     }
     fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
-        self.kept.elapsed(milliseconds)
+        self.direct.elapsed(milliseconds)
     }
 }
 
 type Make = Box<dyn Fn() -> Result<Service>>;
 
 /// One of the applications, and what goes on after its answers.
-struct Served {
+pub struct Served {
     make: Make,
     current: RefCell<Rc<Service>>,
     /// The organizations whose unfinished work this process does now.
@@ -223,7 +231,7 @@ impl Served {
         }))
     }
 
-    fn service(&self) -> Rc<Service> {
+    pub fn service(&self) -> Rc<Service> {
         Rc::clone(&self.current.borrow())
     }
 
@@ -243,34 +251,43 @@ impl Served {
             // A shared service has no protocol to change to.
             return Ok(reply(404, &[(header::CONNECTION, "close")], ""));
         }
-        let service = self.service();
         // The platform asks at the container's own address.
         if request.target == "/healthz" && request.method == Method::GET {
-            return self.sent(service.health(), &request);
+            return self.sent(self.service().health(), &request);
         }
-        let asked = Rc::clone(&service);
+        let (head, remote) = (request.head.clone(), client_address(&request, true));
+        let body = async move |limit| request.text(limit).await;
+        let (reply, waiting) = self.asked(head, remote, body).await?;
+        if let Some(name) = &waiting {
+            self.attend(name);
+        }
+        Ok(reply)
+    }
+
+    /// Answers one request from the address `remote`, and says which organization has work left.
+    pub async fn asked(
+        &self,
+        head: Head,
+        remote: String,
+        body: impl AsyncFnOnce(usize) -> Result<String> + 'static,
+    ) -> Result<(Reply, Option<String>)> {
+        let service = self.service();
+        let rules = Rc::clone(&service);
         let answered = tokio::task::spawn_local(async move {
-            let (head, remote) = (request.head.clone(), client_address(&request, true));
-            let body = async |limit| request.text(limit).await;
-            (asked.answer(&head, &remote, body).await, request)
+            let answer = rules.answer(&head, &remote, body).await;
+            (answer, head)
         });
-        let Ok((answer, request)) = answered.await else {
+        let Ok((mut answer, head)) = answered.await else {
             self.replace(&service);
             fail!("The rules stopped.");
         };
-        if let Some(name) = &answer.waiting {
-            self.attend(name);
-        }
-        self.sent(answer, &request)
+        let waiting = answer.waiting.take();
+        Ok((self.sent(answer, &head)?, waiting))
     }
 
-    fn sent(
-        &self,
-        answer: tenkacloud_worker::Reply,
-        request: &transport::Request,
-    ) -> Result<Reply> {
+    fn sent(&self, answer: tenkacloud_worker::Reply, head: &Head) -> Result<Reply> {
         let text = match answer.body {
-            Body::File(path) => return content(&*self.files, &path, answer.headers, request),
+            Body::File(path) => return content(&*self.files, &path, answer.headers, head),
             Body::Text(text) => text,
         };
         let mut sent = reply(answer.status, &[], text);
@@ -293,17 +310,27 @@ impl Served {
         }
         let (served, name) = (Rc::clone(self), name.to_owned());
         tokio::task::spawn_local(async move {
-            let service = served.service();
-            let (at, whose) = (Rc::clone(&service), name.clone());
-            let until = LocalPlatform.now() + ATTEND_MS;
-            let work = tokio::task::spawn_local(async move { at.attend(&whose, until).await });
-            match work.await {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => warn(format_args!("{name}: {error}")),
-                Err(_) => served.replace(&service),
-            }
+            served
+                .go_on(&name, LocalPlatform.now() + ATTEND_MS)
+                .await
+                .unwrap_or_else(warn);
             served.attended.borrow_mut().remove(&name);
         });
+    }
+
+    /// Does the unfinished work of an organization until `until`.
+    pub async fn go_on(&self, name: &str, until: i64) -> Result<()> {
+        let service = self.service();
+        let (at, whose) = (Rc::clone(&service), name.to_owned());
+        let work = tokio::task::spawn_local(async move { at.attend(&whose, until).await });
+        match work.await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(error)) => fail!("{name}: {error}"),
+            Err(_) => {
+                self.replace(&service);
+                fail!("{name}: the rules stopped.")
+            }
+        }
     }
 
     /// Finds what other processes accepted or left, and what is due by the clock.
@@ -324,17 +351,23 @@ impl Served {
             handler(move |request| {
                 let served = Rc::clone(&served);
                 async move {
-                    Ok(served.answer(request).await.unwrap_or_else(|error| {
-                        if error.host_error().is_none() {
-                            warn(&error);
-                        }
-                        let (status, body) = error_body(&error, INTERNAL);
-                        json_reply(status, &body)
-                    }))
+                    Ok(served
+                        .answer(request)
+                        .await
+                        .unwrap_or_else(|error| failed(&error)))
                 }
             }),
         )
     }
+}
+
+/// The answer to a request that the service could not even refuse.
+pub fn failed(error: &Fault) -> Reply {
+    if error.host_error().is_none() {
+        warn(error);
+    }
+    let (status, body) = error_body(error, INTERNAL);
+    json_reply(status, &body)
 }
 
 /// The key that everything of the service depends on: from the platform's store of secrets, or on
@@ -416,6 +449,131 @@ impl Setup {
     }
 }
 
+/// Everything that the operator chose for a service, before anything is asked or changed.
+pub struct Wished<'a> {
+    options: &'a Arguments,
+    pub terms: Terms<'a>,
+    simulator: Option<SimulatorSettings>,
+    pub admin: String,
+    pub participant: String,
+}
+
+impl<'a> Wished<'a> {
+    pub fn new(
+        options: &'a Arguments,
+        environment: &impl Fn(&str) -> Option<String>,
+    ) -> Result<Self> {
+        let role = given(options, "aws-role");
+        let terms = Terms::new(options, |account, region| {
+            Aws::of_this_process(account, region, role, environment)
+        })?;
+        if role.is_some() && terms.aws.is_none() {
+            fail!("Name both --aws-account and --aws-region with --aws-role.");
+        }
+        let simulator = simulator_connection(options)?;
+        if simulator.is_some() && terms.aws.is_some() {
+            fail!("The service hosts exercises in AWS or on a Simulator, not on both.");
+        }
+        let (admin, participant) = (
+            origin(options, "admin-origin")?,
+            origin(options, "participant-origin")?,
+        );
+        if admin == participant {
+            fail!("The organizers and the participants have different addresses.");
+        }
+        Ok(Self {
+            options,
+            terms,
+            simulator,
+            admin,
+            participant,
+        })
+    }
+
+    /// Connects to the database and prepares the applications.
+    pub async fn open(
+        self,
+        home: &Path,
+        environment: &impl Fn(&str) -> Option<String>,
+    ) -> Result<Opened<'a>> {
+        let Some(assets) = Assets::embedded() else {
+            fail!("This executable was compiled without the web interfaces.");
+        };
+        let outbound = Rc::new(Outbound::new()?);
+        let database = Database::connect_with(environment, |_| Ok(Rc::clone(&outbound) as _))?;
+        if let Some(aws) = &self.terms.aws {
+            aws.check().await?;
+        }
+        let key = key(self.options, home, &database, environment).await?;
+        let simulated = self.simulator.is_some();
+        self.terms.fit(&*database.remote, simulated).await?;
+        self.terms.open_practice(&*database.remote).await?;
+        let selected = Catalogs::select(home, assets.catalog, self.terms.catalog)?;
+        Ok(Opened {
+            catalog: catalog(&selected, self.terms.other_clouds)?,
+            web: selected.web(&assets.web)?,
+            wished: self,
+            outbound,
+            database,
+            key,
+        })
+    }
+}
+
+/// A service that can answer.
+pub struct Opened<'a> {
+    pub wished: Wished<'a>,
+    pub outbound: Rc<Outbound>,
+    database: Database,
+    key: String,
+    catalog: Catalog,
+    web: Rc<dyn WebFiles>,
+}
+
+impl Opened<'_> {
+    pub fn served(&self, role: Role) -> Result<Rc<Served>> {
+        let Wished {
+            terms,
+            simulator,
+            admin,
+            participant,
+            ..
+        } = &self.wished;
+        let setup = Setup {
+            machine: Machine {
+                remote: Rc::clone(&self.database.remote),
+                platform: Rc::new(LocalPlatform),
+                transport: Rc::clone(&self.outbound) as _,
+            },
+            deployment: deployment(
+                terms,
+                simulator.as_ref(),
+                role,
+                [admin, participant],
+                &self.key,
+            )?,
+            catalog: self.catalog.clone(),
+            role: terms.aws.as_ref().and_then(Aws::role),
+        };
+        Served::new(Box::new(move || setup.service()), Rc::clone(&self.web))
+    }
+
+    /// Where whoever sets up an identity provider has it send people.
+    pub fn callbacks(&self) -> String {
+        let Wished {
+            admin, participant, ..
+        } = &self.wished;
+        format!(
+            "Identity providers of organizations send people back to: {admin}{CALLBACK} and {participant}{CALLBACK}"
+        )
+    }
+}
+
+/// What the variables of a platform say that starts this executable without arguments.
+pub fn told(environment: &impl Fn(&str) -> Option<String>) -> Result<Arguments> {
+    Arguments::parse(&completed(&[], environment)?, &VALUES, &FLAGS)
+}
+
 pub async fn run(
     arguments: &[String],
     home: &Path,
@@ -425,28 +583,8 @@ pub async fn run(
     if options.flag("help") {
         return Ok(false);
     }
-    let role = given(&options, "aws-role");
-    let terms = Terms::new(&options, |account, region| {
-        Aws::of_this_process(account, region, role, environment)
-    })?;
-    if role.is_some() && terms.aws.is_none() {
-        fail!("Name both --aws-account and --aws-region with --aws-role.");
-    }
-    let simulator = simulator_connection(&options)?;
-    if simulator.is_some() && terms.aws.is_some() {
-        fail!("The service hosts exercises in AWS or on a Simulator, not on both.");
-    }
-    let (admin, participant) = (
-        origin(&options, "admin-origin")?,
-        origin(&options, "participant-origin")?,
-    );
-    if admin == participant {
-        fail!("The organizers and the participants have different addresses.");
-    }
+    let wished = Wished::new(&options, environment)?;
     let Listening { bind: host, ports } = Listening::new(&options, environment)?;
-    let Some(assets) = Assets::embedded() else {
-        fail!("This executable was compiled without the web interfaces.");
-    };
     // Before anything is changed: a port that is taken stays a small mistake.
     let mut listeners = Vec::new();
     for (role, port) in ports {
@@ -455,44 +593,15 @@ pub async fn run(
             .map_err(|error| Fault::internal(format!("Cannot listen at {host}:{port}: {error}")))?;
         listeners.push((role, listener, address));
     }
-
-    let outbound = Rc::new(Outbound::new()?);
-    let database = Database::connect_with(environment, |_| Ok(Rc::clone(&outbound) as _))?;
-    if let Some(aws) = &terms.aws {
-        aws.check().await?;
-    }
-    let key = key(&options, home, &database, environment).await?;
-    let simulated = simulator.is_some();
-    terms.fit(&*database.remote, simulated).await?;
-    terms.open_practice(&*database.remote).await?;
-    let selected = Catalogs::select(home, assets.catalog, terms.catalog)?;
-    let catalog = catalog(&selected, terms.other_clouds)?;
-    let web = selected.web(&assets.web)?;
-
+    let opened = wished.open(home, environment).await?;
     let mut servers = Vec::new();
     let mut looking = None;
     for (role, listener, address) in listeners {
-        let setup = Setup {
-            machine: Machine {
-                remote: Rc::clone(&database.remote),
-                platform: Rc::new(LocalPlatform),
-                transport: Rc::clone(&outbound) as _,
-            },
-            deployment: deployment(
-                &terms,
-                simulator.as_ref(),
-                role,
-                [&admin, &participant],
-                &key,
-            )?,
-            catalog: catalog.clone(),
-            role: terms.aws.as_ref().and_then(Aws::role),
-        };
-        let served = Served::new(Box::new(move || setup.service()), Rc::clone(&web))?;
+        let served = opened.served(role)?;
         servers.push(served.start(listener));
         let (whom, origin) = match role {
-            Role::Admin => ("Organizers", &admin),
-            Role::Participant => ("Participants", &participant),
+            Role::Admin => ("Organizers", &opened.wished.admin),
+            Role::Participant => ("Participants", &opened.wished.participant),
         };
         say(format_args!("{whom}: {origin}, served at {address}"));
         if role == Role::Admin {
@@ -500,9 +609,7 @@ pub async fn run(
             looking = Some(tokio::task::spawn_local(served.look()));
         }
     }
-    say(format_args!(
-        "Identity providers of organizations send people back to: {admin}{CALLBACK} and {participant}{CALLBACK}"
-    ));
+    say(opened.callbacks());
     stopped_by_signal().await?;
     say(
         "Stopping once the requests at hand are answered. What is unfinished is stored, and the next process goes on with it.",
@@ -566,7 +673,8 @@ mod tests {
             "PRACTICE_MINUTES",
         ];
         for (template, needed) in [
-            (include_str!("templates/aws.yaml"), &choices[..]),
+            (super::super::hosting::TEMPLATE, &choices[..]),
+            (include_str!("templates/aws.yaml"), &choices),
             (include_str!("templates/google.tf"), &choices),
             (include_str!("templates/azure.bicep"), &choices),
             (
@@ -587,6 +695,9 @@ mod tests {
                     "HOME",
                     "AWS_ACCESS_KEY_ID",
                     "AWS_SECRET_ACCESS_KEY",
+                    // What only a function reads.
+                    "SECRETS",
+                    "APIS",
                 ];
                 let known = VALUES.contains(&&*option) || FLAGS.contains(&&*option);
                 assert!(known || secret.contains(name), "TENKACLOUD_{name}");

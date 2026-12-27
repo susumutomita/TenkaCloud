@@ -1,6 +1,7 @@
 //! The local competition host: listeners, exercise gateways and process lifecycle around the
 //! portable rules of `tenkacloud-core`.
 
+mod amazon;
 pub mod application;
 pub mod assets;
 pub mod catalogs;

@@ -92,6 +92,8 @@ fn help_lists_hosting_and_development_in_both_languages() {
                 "down",
                 "local-reset",
                 "local-clear",
+                "deploy",
+                "destroy",
                 "catalog-download",
                 "catalog-prepare",
                 "validate-problems",
@@ -138,6 +140,26 @@ fn the_host_is_built_from_the_chosen_catalog_and_started_with_only_its_own_optio
     let again = start("--no-build ");
     let kept = steps.map(|step| again.contains(step));
     assert_eq!(kept, [false, false, false, true]);
+}
+
+#[test]
+fn a_function_gets_an_executable_for_linux_whatever_the_operator_works_on() {
+    let choices = ["SERVICE=play", "ARGS=--people 200"];
+    let deploy = |system: &str| plan(&[&["deploy", system], &choices[..]].concat());
+    let linux = deploy("STATIC_TARGET=x86_64-unknown-linux-musl");
+    let command = r#"tenkacloud cloud deploy --name "play" --to "aws""#;
+    assert!(
+        linux.contains(&format!("release/{command}  --people 200")),
+        "{linux}"
+    );
+    assert!(linux.contains("--target x86_64-unknown-linux-musl") && !linux.contains("docker"));
+    let other = deploy("STATIC_TARGET=");
+    assert!(other.contains("docker build --file docker/host/Dockerfile --target file"));
+    let with = format!("local/{command} --executable .cache/linux/tenkacloud --people 200");
+    assert!(other.contains(&with), "{other}");
+    let workers = plan(&["deploy", "STATIC_TARGET=", "TO=cloudflare"]);
+    assert!(workers.contains(r#"release/tenkacloud cloud deploy --name "main" --to "cloudflare""#));
+    assert!(!workers.contains("docker"));
 }
 
 #[test]

@@ -65,7 +65,7 @@ impl From<AwsError> for Fault {
     }
 }
 
-type AwsResult<T> = std::result::Result<T, AwsError>;
+pub type AwsResult<T> = std::result::Result<T, AwsError>;
 
 /// What a Simulator offers beyond AWS.
 #[derive(Clone)]
@@ -115,9 +115,9 @@ pub struct AwsApi {
     pub platform: Rc<dyn Platform>,
 }
 
-struct Answer {
-    status: u16,
-    body: Vec<u8>,
+pub struct Answer {
+    pub status: u16,
+    pub body: Vec<u8>,
     /// An earlier attempt whose outcome nobody knows may have been taken.
     doubtful: bool,
 }
@@ -144,7 +144,7 @@ fn busy(status: u16, body: &[u8]) -> bool {
 }
 
 impl AwsApi {
-    fn url(&self, client: &Client<'_>) -> Result<Url> {
+    pub fn url(&self, client: &Client<'_>) -> Result<Url> {
         let Client {
             service, region, ..
         } = client;
@@ -158,7 +158,7 @@ impl AwsApi {
         Url::parse(&address).map_err(|_| Fault::internal("The AWS request address is invalid."))
     }
 
-    async fn query(
+    pub async fn query(
         &self,
         client: &Client<'_>,
         version: &str,
@@ -189,7 +189,7 @@ impl AwsApi {
 
     /// Asks again while AWS is busy or its answer gets lost. Only for a request that does the same
     /// when it arrives twice.
-    async fn repeated(
+    pub async fn repeated(
         &self,
         client: &Client<'_>,
         request: Request,
@@ -245,7 +245,7 @@ impl AwsApi {
 }
 
 /// The error in a JSON answer.
-fn json_error(operation: &str, status: u16, body: &Map<String, Value>) -> AwsError {
+pub fn json_error(operation: &str, status: u16, body: &Map<String, Value>) -> AwsError {
     let text = |names: [&str; 3]| {
         names
             .iter()
@@ -262,19 +262,19 @@ fn json_error(operation: &str, status: u16, body: &Map<String, Value>) -> AwsErr
     }
 }
 
-struct Client<'a> {
-    service: &'static str,
-    region: &'a str,
-    credentials: &'a Credentials,
+pub struct Client<'a> {
+    pub service: &'static str,
+    pub region: &'a str,
+    pub credentials: &'a Credentials,
 }
 
-fn elements<'a, 'd>(node: Node<'a, 'd>, name: &'a str) -> impl Iterator<Item = Node<'a, 'd>> {
+pub fn elements<'a, 'd>(node: Node<'a, 'd>, name: &'a str) -> impl Iterator<Item = Node<'a, 'd>> {
     node.children()
         .filter(move |child| child.is_element() && child.tag_name().name() == name)
 }
 
 /// The text of a scalar member. A repeated or nested one is not an answer to interpret.
-fn scalar(node: Node<'_, '_>, name: &str) -> Result<Option<String>> {
+pub fn scalar(node: Node<'_, '_>, name: &str) -> Result<Option<String>> {
     let mut found = elements(node, name);
     let Some(element) = found.next() else {
         return Ok(None);
@@ -290,7 +290,7 @@ fn scalar(node: Node<'_, '_>, name: &str) -> Result<Option<String>> {
     ))
 }
 
-fn members<'a, 'd>(node: Node<'a, 'd>, list: &'a str) -> Vec<Node<'a, 'd>> {
+pub fn members<'a, 'd>(node: Node<'a, 'd>, list: &'a str) -> Vec<Node<'a, 'd>> {
     elements(node, list)
         .flat_map(|list| elements(list, "member"))
         .collect()
@@ -315,7 +315,7 @@ fn xml_error(action: &str, status: u16, body: &str) -> AwsError {
 }
 
 /// Reads `<{action}Result>` of a successful Query response.
-fn result<T>(
+pub fn result<T>(
     action: &str,
     body: &str,
     read: impl FnOnce(Node<'_, '_>) -> Result<T>,

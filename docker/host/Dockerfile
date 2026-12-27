@@ -20,8 +20,12 @@ FROM rust:1.97.0-slim-bookworm@sha256:6d220bf85c74e842a79da63997af8d2e74455c0b88
 WORKDIR /app
 # The image's own toolchain is the pinned one; it needs no other components here.
 ENV RUSTUP_TOOLCHAIN=1.97.0
-# The interfaces are Rust as well and run in the browser as WebAssembly.
-RUN rustup target add wasm32-unknown-unknown
+# The C library is linked in, as in a release: AWS Lambda has another one than this image. The
+# interfaces are Rust as well and run in the browser as WebAssembly.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends musl-tools \
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup target add wasm32-unknown-unknown "$(uname -m)-unknown-linux-musl"
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/rust/target \
@@ -29,7 +33,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
       cd rust \
       && cargo run --locked --package tenkacloud-build -- interfaces \
       && TENKACLOUD_ASSETS=/app/.tenkacloud cargo build --release --locked --package tenkacloud \
-      && cp target/release/tenkacloud /usr/local/bin/tenkacloud
+        --target "$(uname -m)-unknown-linux-musl" \
+      && cp "target/$(uname -m)-unknown-linux-musl/release/tenkacloud" /usr/local/bin/tenkacloud
+
+# Only the executable, for `make deploy` on a machine that runs no Linux:
+#   docker build -f docker/host/Dockerfile --target file --output .cache/linux .
+FROM scratch AS file
+COPY --from=executable /usr/local/bin/tenkacloud /tenkacloud
 
 # The executable carries the interfaces and the catalog. The host reads the system's certificate
 # authorities, and the health check needs a client.

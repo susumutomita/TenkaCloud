@@ -97,6 +97,10 @@ jobs:
       - name: Hold a Battle on the shared service
         if: matrix.os == 'ubuntu-latest'
         run: make tenkacloud-service-acceptance
+      # And as the function that `make deploy` makes of it, in a stand-in for an AWS account.
+      - name: Hold a Battle on the function
+        if: matrix.os == 'ubuntu-latest'
+        run: make tenkacloud-service-acceptance ARGS="--lambda"
       # Needs Docker Hub, so an outage there must not block a merge.
       - name: Rehearse with the Simulator and Docker
         id: rehearsal

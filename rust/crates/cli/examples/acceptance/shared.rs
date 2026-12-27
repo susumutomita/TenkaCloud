@@ -7,6 +7,7 @@ use std::ffi::OsStr;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -15,14 +16,16 @@ use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_worker::COMPATIBILITY_DATE;
 
+use crate::amazon::Amazon;
 use crate::event::{
     BATTLE, Site, battle, exchange, expect, hello, hidden, practice, refused, register, rematch,
     send, unattended,
 };
+use crate::function::{Billed, Pool};
 use crate::members::Company;
 use crate::platform::Cloudflare;
 use crate::terminal::Terminal;
-use crate::{PATIENCE, SAMPLES, Setup, io, load, members, parity, platform};
+use crate::{PATIENCE, SAMPLES, Setup, command, io, load, members, parity, platform};
 
 /// The platform's schedule fires each minute. Nothing here depends on how often it does.
 const SCHEDULE: Duration = Duration::from_secs(15);
@@ -39,11 +42,13 @@ const CONNECTION: &str = "/api/admin/team-cloud-credentials/azure/alpha";
 pub struct Servers {
     /// Runs the Workers, if they are what is tested.
     pub workerd: Option<PathBuf>,
+    /// Whether the executable runs as a function on AWS Lambda.
+    pub function: bool,
     pub sqld: PathBuf,
 }
 
 /// A process that does not outlive the test. It ends without a warning, as an isolate does.
-struct Running(Child);
+pub struct Running(pub Child);
 
 impl Running {
     fn start(setup: &Setup, program: &Path, arguments: &[&OsStr]) -> Result<Self> {
@@ -55,9 +60,18 @@ impl Running {
         arguments: &[&OsStr],
         environment: &[(&str, &str)],
     ) -> Result<Self> {
-        let mut command = setup.command(program.as_os_str());
+        Self::spawn(setup.home.path(), program, arguments, environment)
+    }
+    /// With its log in the directory `home`.
+    pub fn spawn(
+        home: &Path,
+        program: &Path,
+        arguments: &[&OsStr],
+        environment: &[(&str, &str)],
+    ) -> Result<Self> {
+        let mut command = command(home, program.as_os_str());
         // What it says is of interest only if the test fails, and then all of it.
-        let log = setup.home.path().join(format!(
+        let log = home.join(format!(
             "{}.log",
             program.file_name().unwrap_or_default().display()
         ));
@@ -70,6 +84,30 @@ impl Running {
         command.stdin(Stdio::null());
         command.stdout(log.try_clone().map_err(io)?).stderr(log);
         command.spawn().map(Self).map_err(io)
+    }
+}
+
+/// What answers for a service until it is dropped.
+enum Alive {
+    Process(Running),
+    /// The APIs stay. Only the processes behind them end.
+    Function(Rc<Pool>),
+}
+
+impl Alive {
+    fn processes(&self) -> Vec<u32> {
+        match self {
+            Self::Process(running) => vec![running.0.id()],
+            Self::Function(pool) => pool.processes().1,
+        }
+    }
+}
+
+impl Drop for Alive {
+    fn drop(&mut self) {
+        if let Self::Function(pool) = self {
+            pool.end();
+        }
     }
 }
 
@@ -128,6 +166,8 @@ enum Host<'a> {
     },
     /// The executable itself, with these arguments.
     Process(Vec<String>),
+    /// The executable as a function in an AWS account, to which it deployed itself.
+    Function(Amazon),
 }
 
 struct Service<'a> {
@@ -183,6 +223,71 @@ impl<'a> Service<'a> {
             admin,
             participant,
         })
+    }
+
+    /// Has the executable deploy itself as a function.
+    async fn function(
+        setup: &'a Setup,
+        database: String,
+        simulator: Option<&SimulatorSettings>,
+        options: &[&str],
+    ) -> Result<Self> {
+        let ports = [free_port()?, free_port()?];
+        let [admin, participant] = ports.map(|port| format!("http://127.0.0.1:{port}"));
+        let amazon = Amazon::start(setup.home.path(), ports).await?;
+        let service = Self {
+            setup,
+            host: Host::Function(amazon),
+            database,
+            admin,
+            participant,
+        };
+        let said = service.deploy_function(options).await?;
+        for expected in [
+            &*service.admin,
+            &*service.participant,
+            "Account 999999999999",
+        ] {
+            if !said.contains(expected) {
+                fail!("The deployment does not say {expected}: {said}");
+            }
+        }
+        if said.contains("database-token") {
+            fail!("The deployment shows a secret: {said}");
+        }
+        let Host::Function(amazon) = &service.host else {
+            fail!("The service is no function.");
+        };
+        amazon.pool.set(|variables| {
+            if let Some(settings) = simulator {
+                let token = match &settings.token {
+                    SimulatorToken::File(path) => ("TOKEN_FILE", path.to_string_lossy().into()),
+                    SimulatorToken::Direct(token) => ("TOKEN", token.clone()),
+                };
+                let region = ("REGION", settings.region.clone());
+                for (name, value) in [("ENDPOINT", settings.endpoint.clone()), region, token] {
+                    variables.push((format!("TENKACLOUD_SIMULATOR_{name}"), value));
+                }
+            }
+        });
+        Ok(service)
+    }
+
+    async fn deploy_function(&self, options: &[&str]) -> Result<String> {
+        let deploy = ["deploy", "--catalog", SAMPLES];
+        self.in_its_account(&[&deploy[..], options].concat()).await
+    }
+
+    /// Runs a command on the function as its operator.
+    async fn in_its_account(&self, command: &[&str]) -> Result<String> {
+        let Host::Function(amazon) = &self.host else {
+            fail!("The service is no function.");
+        };
+        let service = ["--name", SERVICE, "--to", "aws", "--yes"];
+        let arguments = [&["cloud"], &command[..1], &service[..], &command[1..]].concat();
+        let arguments: Vec<&OsStr> = arguments.iter().map(OsStr::new).collect();
+        let environment = amazon.environment(&self.database);
+        self.setup.run_aside(&arguments, &environment).await
     }
 
     fn workers(
@@ -287,8 +392,16 @@ const config :Workerd.Config = (
         })
     }
 
-    async fn start(&self) -> Result<Running> {
+    async fn start(&self) -> Result<Alive> {
         let mut running = match &self.host {
+            Host::Function(Amazon { pool, .. }) => {
+                for origin in [&self.admin, &self.participant] {
+                    let answer = exchange(origin, "", "GET", "/healthz", Value::Null).await?;
+                    pool.check()?;
+                    expect("the function is well", &json!(answer.0), &json!(200))?;
+                }
+                return Ok(Alive::Function(Rc::clone(pool)));
+            }
             Host::Workers {
                 workerd,
                 configuration,
@@ -307,7 +420,7 @@ const config :Workerd.Config = (
         for origin in [&self.admin, &self.participant] {
             answers(&mut running, origin, "/healthz").await?;
         }
-        Ok(running)
+        Ok(Alive::Process(running))
     }
 
     /// The organizer key of a new organization, as its operator sees it.
@@ -325,9 +438,16 @@ const config :Workerd.Config = (
 
     /// What the platform of the Workers does all the time.
     async fn fire(&self) -> Result<()> {
-        let Host::Workers { schedule, .. } = &self.host else {
+        let schedule = match &self.host {
             // A process looks by itself.
-            return std::future::pending().await;
+            Host::Process(_) => return std::future::pending().await,
+            Host::Workers { schedule, .. } => schedule,
+            Host::Function(Amazon { pool, .. }) => loop {
+                tokio::time::sleep(SCHEDULE).await;
+                // It goes on when the test ends the function.
+                let _ = pool.invoke(json!({ "tenkacloud": "look" })).await;
+                pool.check()?;
+            },
         };
         loop {
             tokio::time::sleep(SCHEDULE).await;
@@ -353,17 +473,20 @@ struct Usage {
     written: f64,
     transferred: u64,
     stored: f64,
+    /// What AWS Lambda would have on its bill.
+    billed: Billed,
 }
 
 impl Usage {
     async fn of(
-        services: &[(Running, Service<'_>)],
+        services: &[(Alive, Service<'_>)],
         database: &Database,
         way: &load::Way,
     ) -> Result<Self> {
         let used = services
             .iter()
-            .map(|(running, _)| load::processor_ms(running.0.id()));
+            .flat_map(|(alive, _)| alive.processes())
+            .map(load::processor_ms);
         let path = "/v1/namespaces/default/stats";
         let rows = send(&database.statistics, "", "GET", path, Value::Null).await?;
         let rows = |name: &str| rows[name].as_f64().unwrap_or(f64::NAN);
@@ -373,6 +496,17 @@ impl Usage {
             written: rows("rows_written_count"),
             transferred: way.transferred.get(),
             stored: rows("storage_bytes_used"),
+            billed: services.iter().fold(Billed::default(), |sum, (alive, _)| {
+                let Alive::Function(pool) = alive else {
+                    return sum;
+                };
+                let more = pool.billed();
+                Billed {
+                    invocations: sum.invocations + more.invocations,
+                    milliseconds: sum.milliseconds + more.milliseconds,
+                    sent: sum.sent + more.sent,
+                }
+            }),
         })
     }
     fn print_since(self, before: Self) {
@@ -384,6 +518,14 @@ impl Usage {
             (self.transferred - before.transferred) as f64 / 1e6,
             self.stored / 1e6,
         );
+        let events = self.billed.invocations - before.billed.invocations;
+        if events > 0 {
+            println!(
+                "  {events} events of a function, which took {:.0} s and sent {:.2} MB",
+                (self.billed.milliseconds - before.billed.milliseconds) / 1_000.0,
+                (self.billed.sent - before.billed.sent) as f64 / 1e6,
+            );
+        }
     }
 }
 
@@ -619,7 +761,7 @@ async fn hold(
     ];
     let company = Company::start().await?;
     let Some(workerd) = &servers.workerd else {
-        return hold_process(setup, &database, &company, simulator, &options).await;
+        return hold_process(setup, servers, &database, &company, simulator, &options).await;
     };
     let platform = Cloudflare::start(setup.home.path().join("service")).await?;
     deploy(setup, &platform, &database.address, &options).await?;
@@ -696,27 +838,76 @@ async fn hold(
 }
 
 /// Writes the key that the service needs, as its operator does first of all.
+/// Has the executable create or find the key of a service, and reads it from its file.
 async fn keep_key(setup: &Setup, service: &str, database: &str) -> Result<String> {
     let arguments = ["cloud", "key", "--name", service].map(OsStr::new);
     let environment = [("TURSO_DATABASE_URL", database)];
-    setup.run_aside(&arguments, &environment).await
+    let said = setup.run_aside(&arguments, &environment).await?;
+    let file = setup.home.path().join(".local/share/tenkacloud/cloud");
+    let file = file.join(format!("{service}.key"));
+    let key = std::fs::read_to_string(&file).map_err(io)?;
+    if said.contains(key.trim()) || !said.contains(&*file.to_string_lossy()) {
+        fail!("The key is shown, or its place is not: {said}");
+    }
+    Ok(key)
+}
+
+/// Has an alarm close the function's addresses, and the operator open and delete them.
+async fn close(service: &Service<'_>, options: &[&str]) -> Result<()> {
+    println!("closed by an alarm, deployed again, and removed");
+    let Host::Function(amazon) = &service.host else {
+        fail!("The service is no function.");
+    };
+    let answers = async |status: u16| {
+        for origin in [&service.admin, &service.participant] {
+            let (answer, _) = exchange(origin, "", "GET", "/healthz", Value::Null).await?;
+            expect("  it answers", &json!(answer), &json!(status))?;
+        }
+        Ok::<_, Fault>(())
+    };
+    let alarm = |state: &str| json!({ "source": "aws.cloudwatch", "alarmData": { "state": { "value": state } } });
+    amazon.pool.invoke(alarm("OK")).await?;
+    answers(200).await?;
+    amazon.alarm();
+    amazon.pool.invoke(alarm("ALARM")).await?;
+    answers(429).await?;
+    // Another number of people alone does not open what costs too much.
+    let fewer = [options, &["--people", "50"]].concat();
+    match service.deploy_function(&fewer).await {
+        Err(told) if told.to_string().contains("stay closed") => answers(429).await?,
+        other => fail!("The deployment does not say that it stays closed: {other:?}"),
+    }
+    let dearer = [options, &["--dollars", "20"]].concat();
+    service.deploy_function(&dearer).await?;
+    answers(200).await?;
+    let less = service.in_its_account(&["deploy", "--catalog", "nowhere"]);
+    if less.await.is_ok() {
+        fail!("A catalog that is nowhere was deployed.");
+    }
+    answers(200).await?;
+    service.in_its_account(&["remove"]).await?;
+    amazon.pool.check()?;
+    amazon.is_empty()
 }
 
 async fn hold_process(
     setup: &Setup,
+    servers: &Servers,
     database: &Database,
     company: &Company,
     simulator: Option<&SimulatorSettings>,
     options: &[&str],
 ) -> Result<()> {
     let address = &database.address;
-    let said = keep_key(setup, SERVICE, address).await?;
-    let file = setup.home.path().join(".local/share/tenkacloud/cloud");
-    let file = file.join(format!("{SERVICE}.key"));
-    let key = std::fs::read_to_string(&file).map_err(io)?;
-    if said.contains(key.trim()) || !said.contains(&*file.to_string_lossy()) {
-        fail!("The key is shown, or its place is not: {said}");
+    if servers.function {
+        let service = Service::function(setup, address.clone(), simulator, options).await?;
+        tokio::select! {
+            done = play(&service, company, simulator.is_some()) => done?,
+            failed = service.fire() => failed?,
+        }
+        return close(&service, options).await;
     }
+    let key = keep_key(setup, SERVICE, address).await?;
     let service = Service::process(setup, address.clone(), simulator, options)?;
     play(&service, company, simulator.is_some()).await?;
     println!("with a key from a store of secrets, and with another one");
@@ -873,11 +1064,16 @@ async fn relocate(service: &Service<'_>, site: &Site, key: &str) -> Result<Site>
 /// people in between tell whether the two organizations slowed each other down.
 async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
     let platform = Cloudflare::start(setup.home.path().join("service")).await?;
-    let serve = |address: &str, name: &str| match &servers.workerd {
-        Some(workerd) => {
-            Service::workers(setup, workerd, &platform, address.to_owned(), None, name)
+    let serve = async |address: &str, name: &str| {
+        let address = address.to_owned();
+        if let Some(workerd) = &servers.workerd {
+            return Service::workers(setup, workerd, &platform, address, None, name);
         }
-        None => Service::process(setup, address.to_owned(), None, &[]),
+        if servers.function {
+            return Service::function(setup, address, None, &[]).await;
+        }
+        keep_key(setup, SERVICE, &address).await?;
+        Service::process(setup, address, None, &[])
     };
     let sizes: [(&[&str], usize); 3] = [(&["one"], 20), (&["alone"], 10), (&["left", "right"], 10)];
     for (organizations, teams) in sizes {
@@ -886,15 +1082,14 @@ async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
         let near = url::Url::parse(&database.address).map_err(io)?;
         let way = load::distant(near.port().unwrap_or_default()).await?;
         let address = format!("http://127.0.0.1:{}", way.port);
-        if servers.workerd.is_none() {
-            keep_key(setup, SERVICE, &address).await?;
-        } else if platform.scripts().is_empty() {
+        if servers.workerd.is_some() && platform.scripts().is_empty() {
             deploy(setup, &platform, &address, &[]).await?;
         }
-        // The platform runs a service in as many processes as it likes.
+        // The platform runs a service in as many processes as it likes. A function has them behind
+        // one address.
         let mut services = Vec::new();
-        for index in 0..PROCESSES {
-            let service = serve(&address, &format!("{}-{index}", organizations[0]))?;
+        for index in 0..if servers.function { 1 } else { PROCESSES } {
+            let service = serve(&address, &format!("{}-{index}", organizations[0])).await?;
             services.push((service.start().await?, service));
         }
         let (_, first) = &services[0];
@@ -925,11 +1120,14 @@ async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
             }
             let after = Usage::of(&services, &database, &way).await?;
             after.print_since(before);
-            for (running, _) in &services {
-                println!(
-                    "  {:.0} MB of memory at most",
-                    load::peak_memory(running.0.id())?
-                );
+            for process in services.iter().flat_map(|(alive, _)| alive.processes()) {
+                println!("  {:.0} MB of memory at most", load::peak_memory(process)?);
+            }
+            for (alive, _) in &services {
+                if let Alive::Function(pool) = alive {
+                    pool.check()?;
+                    println!("  {} processes at most", pool.processes().0);
+                }
             }
             Ok::<_, Fault>(())
         };
@@ -942,10 +1140,7 @@ async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
     let near = url::Url::parse(&database.address).map_err(io)?;
     let way = load::distant(near.port().unwrap_or_default()).await?;
     let address = format!("http://127.0.0.1:{}", way.port);
-    if servers.workerd.is_none() {
-        keep_key(setup, SERVICE, &address).await?;
-    }
-    rest(serve(&address, "rest")?, &database, &way).await
+    rest(serve(&address, "rest").await?, &database, &way).await
 }
 
 /// What organizations cost in which nothing happens.
