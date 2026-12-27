@@ -251,9 +251,9 @@ case \"$*\" in
 --version) echo turso ;;
 'auth whoami') echo organizer ;;
 'db show {name} --url')
-  test -f created || {{ echo 'Error: database {name} not found.' >&2; exit 1; }}
+  test -f \"$0.created\" || {{ echo 'Error: database {name} not found.' >&2; exit 1; }}
   echo '{address}' ;;
-'db create {name} --wait') touch created; echo 'Created database {name}.' ;;
+'db create {name} --wait') touch \"$0.created\"; echo 'Created database {name}.' ;;
 'db tokens create {name}') echo database-token ;;
 *) echo \"unknown: $*\" >&2; exit 1 ;;
 esac
@@ -573,7 +573,8 @@ impl Amazon {
                 }))
             }
         });
-        let programs = home.join("programs");
+        // Of its own, because the command of Turso remembers there what it created.
+        let programs = home.join(format!("programs-{}", ports[0]));
         std::fs::create_dir(&programs).map_err(io)?;
         for (program, script) in [("aws", aws()), ("turso", turso(name, database))] {
             let path = programs.join(program);
