@@ -463,6 +463,12 @@ impl LocalHost {
         Ok(())
     }
 
+    pub(crate) fn check_update(&self, release: &'static str) {
+        if let Some(admin) = &self.running.borrow().admin {
+            admin.check_update(release);
+        }
+    }
+
     /// Revokes organizer sessions without stopping participant environments or changing their
     /// keys.
     pub fn rotate_organizer_key(&self) -> Result<String> {

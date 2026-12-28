@@ -1,4 +1,9 @@
 {
+  "update": {
+    "available": "TenkaCloud {available} が利用できます。現在のバージョンは {installed} です。",
+    "after_event": "大会が終わってから更新してください。自動では再起動しません。",
+    "release": "リリースのダウンロードを開く"
+  },
   "nav": {
     "refresh_latest": "最新の状態に更新",
     "events": "イベント",

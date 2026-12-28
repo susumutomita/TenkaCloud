@@ -1,4 +1,9 @@
 {
+  "update": {
+    "available": "TenkaCloud {available} is available. You are running {installed}.",
+    "after_event": "Update after the event. TenkaCloud will not restart itself.",
+    "release": "Open the release downloads"
+  },
   "nav": {
     "refresh_latest": "Refresh latest state",
     "events": "Events",

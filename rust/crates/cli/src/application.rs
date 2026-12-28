@@ -234,6 +234,12 @@ impl Application<'_> {
             })
         });
         let host = Rc::new(host.await?);
+        if options.public.is_none()
+            && options.console_appliance.is_none()
+            && std::env::var_os("TENKACLOUD_NO_UPDATE_CHECK").is_none()
+        {
+            host.check_update(crate::command::RELEASE);
+        }
         let served = self.serve(&host, connections, stop).await;
         let stopped = host.stop(true).await;
         served.and(stopped)

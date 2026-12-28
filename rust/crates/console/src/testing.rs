@@ -25,6 +25,7 @@ pub fn screen_of(change: impl FnOnce(&mut Config), test: impl FnOnce(Screen)) {
         organizations: false,
         keys: true,
         other_clouds: false,
+        update_check: false,
     };
     change(&mut config);
     Owner::new().with(|| {
