@@ -96,7 +96,7 @@ mod tests {
             shown.portal.news.set(from_value(news).expect("news"));
             let html = view! { <NewsPage /> }.to_html();
             assert!(html.contains("a\n&lt;b&gt;b&lt;/b&gt;"), "{html}");
-            assert!(html.contains(">Warning<"), "{html}");
+            assert!(html.contains(">注意<"), "{html}");
         });
     }
 }

@@ -184,7 +184,7 @@ fn Inside() -> impl IntoView {
     let shown = Memo::new(move |_| screen(&router.parts(), &config));
     view! {
         <Shell
-            title=t.text(title)
+            title=t.at(title)
             places=Signal::stored(sections)
             tools=move || {
                 view! {
@@ -267,6 +267,8 @@ mod tests {
             "members.invitation_",
             "members.role_",
             "members.tab_",
+            "problems.status_",
+            "problems.warning_",
             "next_step.",
             "first_steps.",
         ];

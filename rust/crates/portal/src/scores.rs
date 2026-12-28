@@ -167,12 +167,12 @@ pub fn Scoreboard() -> impl IntoView {
             view! { <Notice tone=Tone::Bad title=t.text("app.fetch_status_failed")>{error}</Notice> }
         })
     };
-    let title = portal.config().title();
+    let title = t.at(portal.config().title());
     view! {
         <Title
             text=t.at("scoreboard.title")
             about=Signal::derive(move || {
-                t.fill("scoreboard.description", [("eventTitle", title.to_owned())])
+                t.fill("scoreboard.description", [("eventTitle", title.get())])
             })
         />
         {error}

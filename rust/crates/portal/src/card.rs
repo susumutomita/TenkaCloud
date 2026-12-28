@@ -243,12 +243,12 @@ enum Work {
 
 #[component]
 pub fn ResultCard() -> impl IntoView {
-    let portal = use_portal();
-    let event = portal.config().title();
+    let (portal, t) = (use_portal(), use_t());
+    let event = t.at(portal.config().title());
     let card = Memo::new(move |_| {
         portal
             .board
-            .with(|board| Card::of(board.as_ref()?, event, now()))
+            .with(|board| Card::of(board.as_ref()?, &event.read(), now()))
     });
     let is_there = Memo::new(move |_| card.with(Option::is_some));
     view! {

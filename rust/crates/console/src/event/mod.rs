@@ -25,6 +25,7 @@ use tenkacloud_ui::parts::{
 };
 use tenkacloud_ui::router::{Redirect, use_router};
 
+use crate::events::status_name;
 use crate::model::{Event, Phase, Status, Teardown};
 use crate::state::{Console, use_console};
 
@@ -269,7 +270,7 @@ fn why_not_ended(t: T, failure: &Failure) -> String {
     match failure.detail("currentStatus").and_then(Value::as_str) {
         Some(current) => t.fill(
             "event_detail.error_end_status_with_current",
-            [("current", current.to_owned())],
+            [("current", status_name(t, current))],
         ),
         None => t.text("event_detail.error_end_status"),
     }
@@ -301,13 +302,13 @@ fn phase_badge(t: T, phase: Phase, teardown: Option<Teardown>) -> impl IntoView 
             let key = format!("event_list.teardown_status.{}", state.name());
             (tone, t.text(&key))
         }
-        (Phase::Teardown, None) => (Tone::Quiet, t.text("event_list.status_label.TEARDOWN")),
-        (Phase::Draft, _) => (Tone::Info, "DRAFT".into()),
-        (Phase::Deploying, _) => (Tone::Info, "DEPLOYING".into()),
-        (Phase::Ready, _) => (Tone::Info, "READY".into()),
-        (Phase::Running, _) => (Tone::Good, "RUNNING".into()),
-        (Phase::Ended, _) => (Tone::Quiet, "ENDED".into()),
-        (Phase::Archived, _) => (Tone::Quiet, "ARCHIVED".into()),
+        (Phase::Teardown, None) => (Tone::Quiet, status_name(t, "TEARDOWN")),
+        (Phase::Draft, _) => (Tone::Info, status_name(t, "DRAFT")),
+        (Phase::Deploying, _) => (Tone::Info, status_name(t, "DEPLOYING")),
+        (Phase::Ready, _) => (Tone::Info, status_name(t, "READY")),
+        (Phase::Running, _) => (Tone::Good, status_name(t, "RUNNING")),
+        (Phase::Ended, _) => (Tone::Quiet, status_name(t, "ENDED")),
+        (Phase::Archived, _) => (Tone::Quiet, status_name(t, "ARCHIVED")),
     };
     view! { <Badge tone=tone>{text}</Badge> }
 }
@@ -507,7 +508,8 @@ fn Detail(event: Event) -> impl IntoView {
     Environments::provide(watched);
     Effect::new(move || watched.keep_up());
     let name = watched.of(|event| event.name.clone());
-    let about = Signal::stored(format!("Event ID: {}", watched.id()));
+    let id = ("id", watched.id().to_string());
+    let about = Signal::stored(t.fill("event_detail.event_id", [id]));
     let failed = move || {
         watched.failed.get().map(|failed| {
             view! {
@@ -547,7 +549,7 @@ pub fn EventPage(id: String) -> impl IntoView {
         return view! { <Redirect to="/events" /> }.into_any();
     }
     let event = RwSignal::new(None::<Result<Event, String>>);
-    let about = Signal::stored(format!("Event ID: {id}"));
+    let about = Signal::stored(t.fill("event_detail.event_id", [("id", id.to_string())]));
     let ask = move || {
         let id = id.clone();
         event.set(None);
@@ -610,7 +612,7 @@ mod tests {
     fn offers_what_fits_the_status() {
         detail(json!({}), |_| {
             let page = view! { <Actions /> }.to_html();
-            assert!(page.contains("採点を lock") && !page.contains("レポートを印刷"));
+            assert!(page.contains("採点を一時停止") && !page.contains("レポートを印刷"));
             assert!(!page.contains("失敗分を再実行"));
         });
         let failed = json!([{ "jobId": "j", "teamId": "t1", "status": "FAILED" }]);
@@ -619,11 +621,11 @@ mod tests {
         });
         detail(ended, |_| {
             let page = view! { <Actions /> }.to_html();
-            assert!(page.contains("採点 lock を解除") && page.contains("レポートを印刷"));
+            assert!(page.contains("採点を再開") && page.contains("レポートを印刷"));
             assert!(page.contains("失敗分を再実行 (1 件)"));
         });
         detail(json!({ "status": "DRAFT" }), |_| {
-            assert!(!view! { <Actions /> }.to_html().contains("採点を lock"));
+            assert!(!view! { <Actions /> }.to_html().contains("採点を一時停止"));
         });
     }
 
@@ -651,8 +653,8 @@ mod tests {
                 text: "no".into(),
             };
             let known = refused(409, json!({ "currentStatus": "DRAFT" }));
-            assert!(why_not_ended(shown.t, &known).ends_with("(現在: DRAFT)"));
-            assert!(why_not_ended(shown.t, &refused(409, json!({}))).ends_with("終了できます"));
+            assert!(why_not_ended(shown.t, &known).ends_with("「下書き」です。"));
+            assert!(why_not_ended(shown.t, &refused(409, json!({}))).ends_with("だけです。"));
             assert!(why_not_ended(shown.t, &refused(500, json!({}))).contains("500"));
         });
     }

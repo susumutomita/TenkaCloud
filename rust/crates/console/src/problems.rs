@@ -29,26 +29,18 @@ pub fn category_badge(problem: &Problem) -> impl IntoView + use<> {
 /// What kind of problem it is, in a few words each.
 pub fn badges(t: T, problem: &Problem) -> impl IntoView + use<> {
     let difficulty = ("label", t.difficulty(problem.difficulty()));
-    let duration = Some(problem.duration().to_owned()).filter(|duration| !duration.is_empty());
+    let duration = Some(problem.duration(t)).filter(|duration| !duration.is_empty());
     let duration = duration.map(|duration| {
         let says = t.fill("problems.badge_duration", [("duration", duration)]);
         view! { <Badge tone=Tone::Quiet>{says}</Badge> }
     });
-    let places = problem.places();
     // Other places than usual can be told at once.
-    let tone = if places == ["aws"] {
+    let tone = if problem.places() == ["aws"] {
         Tone::Quiet
     } else {
         Tone::Good
     };
-    let name = |place: &String| match &**place {
-        "aws" => "AWS".to_owned(),
-        "gcp" => "Google Cloud".to_owned(),
-        "azure" => "Azure".to_owned(),
-        "sakura" => t.text("cloud_connections.sakura"),
-        place => place.to_owned(),
-    };
-    let places = places.iter().map(name).collect::<Vec<_>>().join(" / ");
+    let places = problem.environment(t);
     view! {
         <div class="row">
             {category_badge(problem)} <Badge tone=tone>{places}</Badge>
@@ -226,9 +218,10 @@ pub fn WithCatalog<V: IntoView + 'static>(
             let warnings = catalog.as_ref().map(|catalog| catalog.warnings.clone());
             warnings.filter(|warnings| !warnings.is_empty())
         })?;
-        let warnings = warnings
-            .into_iter()
-            .map(|warning| view! { <div>{warning}</div> });
+        let warnings = warnings.into_iter().map(move |warning| {
+            let text = t.text(&format!("problems.warning_{warning}"));
+            view! { <div>{text}</div> }
+        });
         Some(view! { <Notice tone=Tone::Warning>{warnings.collect_view()}</Notice> })
     };
     view! {
@@ -397,7 +390,7 @@ fn Known(problem: Problem) -> impl IntoView {
     } else {
         Tone::Info
     };
-    let status = problem.status().to_owned();
+    let status = t.text(&format!("problems.status_{}", problem.status()));
     let status = view! { <Badge tone=ready>{status}</Badge> };
     let facts = vec![
         (
@@ -410,7 +403,7 @@ fn Known(problem: Problem) -> impl IntoView {
         ),
         (
             t.text("problem_detail.label_estimated_duration"),
-            problem.duration().to_owned().into_any(),
+            problem.duration(t).into_any(),
         ),
         (t.text("problem_detail.label_status"), status.into_any()),
     ];
@@ -483,7 +476,7 @@ mod tests {
         screen(|shown| {
             let offers = Offers::provide(shown.console);
             let mut known = catalog(vec![problem("p1", json!({})), problem("p2", json!({}))]);
-            known.warnings.push("No Docker.".into());
+            known.warnings.push("docker_unreachable".into());
             for (id, lacks) in [("p3", "docker"), ("p4", "internal_error"), ("p5", "docker")] {
                 known.left_out.push(crate::catalog::LeftOut {
                     problem_id: id.into(),
@@ -494,7 +487,9 @@ mod tests {
             offers.catalog.set(Some(known));
             let page = view! { <Problems /> }.to_html();
             assert!(
-                page.contains("(2)") && page.contains("Problem p2") && page.contains("No Docker.")
+                page.contains("(2)")
+                    && page.contains("Problem p2")
+                    && page.contains("Docker に接続できない")
             );
             assert!(page.contains("(3)") && page.contains("p3, p5"));
             assert!(page.contains("it has no name"));

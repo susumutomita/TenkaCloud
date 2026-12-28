@@ -400,9 +400,7 @@ mod tests {
             { "jobId": "b", "teamId": "t2", "status": "PENDING" },
         ]);
         let page = shown("docker", json!({ "deploymentsByProblem": { "p1": jobs } }));
-        assert!(
-            page.contains("0 / 2 件") && page.contains("FAILED 1") && page.contains("進行中 1")
-        );
+        assert!(page.contains("0 / 2 件") && page.contains("失敗 1") && page.contains("進行中 1"));
         assert!(page.contains("Problem p1"));
         let page = shown("docker", json!({ "deploymentsByProblem": {} }));
         assert!(page.contains("未デプロイ") && !page.contains("対戦のやり直し"));

@@ -385,10 +385,10 @@ mod tests {
         screen(|_| {
             // Where there is only AWS, the first question is the account.
             let page = page(Cloud::Aws);
-            assert!(!page.contains("Azure") && page.contains("AWS Account ID"));
+            assert!(!page.contains("Azure") && page.contains("AWS アカウント ID"));
             // The rest is there for whoever looks for it.
             let more = page.find("詳細設定").expect("more settings");
-            assert!(page.find("IAM Role 名").is_some_and(|role| role > more));
+            assert!(page.find("IAM ロール名").is_some_and(|role| role > more));
         });
         screen_of(
             |config| config.other_clouds = true,

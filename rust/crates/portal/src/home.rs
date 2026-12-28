@@ -139,8 +139,8 @@ pub fn Home() -> impl IntoView {
         let more = if short == name { "" } else { "…" };
         t.fill("home.welcome", [("teamName", short + more)])
     };
-    let event = portal.config().title();
-    let about = move || t.fill("home.welcome_description", [("eventTitle", event.into())]);
+    let event = t.at(portal.config().title());
+    let about = move || t.fill("home.welcome_description", [("eventTitle", event.get())]);
     let count = Memo::new(move |_| {
         let count = |view: &TeamView| view.problems.len();
         portal.view.with(|view| view.as_ref().map(count))

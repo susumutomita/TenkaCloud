@@ -649,7 +649,7 @@ mod tests {
     fn shows_where_the_event_is() {
         detail(json!({ "startsAt": "2026-01-01T00:00:00Z" }), |watched| {
             let page = view! { <Overview /> }.to_html();
-            assert!(page.contains("競技中 (Live)") && page.contains("RUNNING"));
+            assert!(page.contains("採点しています") && page.contains("競技中"));
             assert!(page.contains("準備済み 2 / 2 件"));
             assert!(!page.contains("CTFd"));
             let badge = scoring_badge(watched.t, watched).into_view();
@@ -662,7 +662,7 @@ mod tests {
             assert!(
                 view! { <Operations /> }
                     .to_html()
-                    .contains("operator rescue")
+                    .contains("環境の削除が進まない場合")
             );
         });
     }

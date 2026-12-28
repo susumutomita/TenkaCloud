@@ -42,6 +42,16 @@ pub fn status_badge(t: T, event: &Event) -> impl IntoView + use<> {
     view! { <Badge tone=tone>{t.text(&key)}</Badge> }
 }
 
+/// The name of a status that the server answered with.
+pub fn status_name(t: T, status: &str) -> String {
+    let key = format!("event_list.status_label.{status}");
+    if t.has(&key) {
+        t.text(&key)
+    } else {
+        status.to_owned()
+    }
+}
+
 /// Whether the event can be put away: nothing of it may still be there.
 fn can_archive(event: &Event) -> bool {
     match event.status {
@@ -68,7 +78,7 @@ pub fn why_not_archived(t: T, name: &str, failure: &Failure) -> String {
     }
     match failure.detail("currentStatus").and_then(Value::as_str) {
         Some(current) => {
-            let current = ("current", current.to_owned());
+            let current = ("current", status_name(t, current));
             t.fill("event_list.archive_conflict_known", [name, current])
         }
         None => t.fill("event_list.archive_conflict_unknown", [name]),
@@ -373,7 +383,7 @@ mod tests {
                 why_not_archived(shown.t, "Cup", &Failure::Refused { status, body, text })
             };
             assert!(say(409, json!({ "error": "environments_remain" })).starts_with("Cup"));
-            assert!(say(409, json!({ "currentStatus": "READY" })).contains("READY"));
+            assert!(say(409, json!({ "currentStatus": "READY" })).contains("「準備完了」"));
             assert_eq!(say(500, json!({ "message": "no" })), "API 500: no");
         });
     }
@@ -399,7 +409,7 @@ mod tests {
         screen(|_| {
             let page = view! { <Events /> }.to_html();
             assert!(
-                page.contains("Event 一覧")
+                page.contains("イベント一覧")
                     && page.contains(tenkacloud_ui::cloudscape::spinner::ROOT)
             );
         });

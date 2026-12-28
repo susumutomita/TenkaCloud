@@ -183,7 +183,7 @@ pub fn Setup() -> impl IntoView {
                     <BrandMark size=20 />
                     <span>"TenkaCloud"</span>
                     <span class="sep">"—"</span>
-                    <span class="event">{portal.config().title()}</span>
+                    <span class="event">{t.at(portal.config().title())}</span>
                 </div>
                 <Languages />
             </header>

@@ -404,7 +404,7 @@ mod tests {
         });
         detail(json!({}), |_| {
             let page = view! { <Scoreboard /> }.to_html();
-            assert!(page.contains("まだスコア変動の履歴がありません"));
+            assert!(page.contains("得点の動きはまだありません"));
         });
     }
 

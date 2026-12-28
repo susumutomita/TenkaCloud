@@ -177,13 +177,13 @@ mod tests {
     fn nobody_is_told_before_there_is_something_to_take_part_in() {
         detail(json!({ "status": "DRAFT" }), |_| {
             let page = view! { <Notices /> }.to_html();
-            assert!(page.contains("disabled") && page.contains("Deploy 後に有効化"));
+            assert!(page.contains("disabled") && page.contains("デプロイすると送れる"));
         });
         detail(json!({}), |watched| {
             assert!(
                 !view! { <Notices /> }
                     .to_html()
-                    .contains("Deploy 後に有効化")
+                    .contains("デプロイすると送れる")
             );
             watched.console.session.update(|session| {
                 session.as_mut().expect("a session").may_change = false;
