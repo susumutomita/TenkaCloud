@@ -924,7 +924,7 @@ mod tests {
             assert_eq!(
                 texts,
                 [
-                    "deploy 5 分後",
+                    "開始の 5 分後",
                     "チームスコア > 200",
                     "phase「second」進入時"
                 ]
