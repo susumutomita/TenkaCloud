@@ -640,6 +640,32 @@ fn a_stack_that_counts_attacks_earns_points_for_each_of_them() {
 }
 
 #[test]
+fn a_problem_may_offer_the_address_of_the_own_server() {
+    run(async {
+        const BOARD: &str = "sample-board";
+        let stage = Stage::amazon().await?;
+        let (_, teams) = stage.play(&[BOARD], &["red", "blue"]).await?;
+        let red = &teams[0];
+        let path = format!("/portal/me/problems/{BOARD}/endpoints");
+        let job = stage.job(red, BOARD);
+        let unit: Value = serde_json::from_str(job.unit.as_deref().unwrap())?;
+        let host = unit["outputs"]["BaseUrlHint"].as_str().unwrap();
+        let slots = stage.get(red, &path).await?["endpoints"].clone();
+        for (index, slot) in ["first", "second"].into_iter().enumerate() {
+            assert_eq!(slots[index]["scoringTarget"], format!("{host}/{slot}"));
+            // An offer scores nothing before the team takes it.
+            assert!(slots[index].get("effectiveUrl").is_none());
+        }
+        minute(&stage).await?;
+        assert!(stage.internet.probed.take().is_empty());
+        let offered = slots[0]["scoringTarget"].as_str().unwrap();
+        let taken = register(&stage, red, &format!("{BOARD}/endpoints/first"), offered).await?;
+        assert_eq!(taken["endpoints"][0]["effectiveUrl"], offered);
+        Ok(())
+    });
+}
+
+#[test]
 fn a_defended_service_loses_points_until_the_attacks_fail() {
     run(async {
         const DEFENCE: &str = "sample-attacks";

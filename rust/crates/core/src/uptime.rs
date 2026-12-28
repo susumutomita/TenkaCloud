@@ -92,6 +92,17 @@ fn scoring_target(outputs: &Outputs, slot: &str) -> Option<String> {
     }
 }
 
+/// The address of the team's own service that a problem offers for a slot whose output is empty: the
+/// output of the same name with `Hint` behind it. It scores nothing before the team registers it.
+fn hinted_target(outputs: &Outputs, slot: &EndpointSlot) -> Option<String> {
+    let key = format!("{}Hint", slot.default.key);
+    let hint = outputs
+        .output(&key)
+        .filter(|hint| !hint.is_empty() && !private_output_key(&key))?;
+    let url = resolve_default_url(hint, slot.default.append_path.as_deref())?;
+    public_endpoint_url(&url).is_some().then_some(url)
+}
+
 fn own_server(outputs: &Outputs, slot: &str, value: &str) -> bool {
     scoring_target(outputs, slot).is_some_and(|target| {
         public_endpoint_url(value)
@@ -191,9 +202,14 @@ impl HostingDomain {
             .uptime_overrides(&team.event_id, &team.team_id, problem_id)?;
         let endpoints: Vec<Value> = resolve(&definition.endpoints, &outputs, &overrides)
             .into_iter()
-            .map(|mut endpoint| {
-                if endpoint.overridable && definition.own_server {
-                    let target = scoring_target(&outputs, &endpoint.slot);
+            .zip(&definition.endpoints)
+            .map(|(mut endpoint, slot)| {
+                if endpoint.overridable {
+                    let target = if definition.own_server {
+                        scoring_target(&outputs, &endpoint.slot)
+                    } else {
+                        hinted_target(&outputs, slot)
+                    };
                     insert_some(&mut endpoint.view, "scoringTarget", target);
                 }
                 Value::Object(endpoint.view)

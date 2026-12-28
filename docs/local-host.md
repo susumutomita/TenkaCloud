@@ -54,7 +54,7 @@ Some problems, such as Hello World Battle, give each team a virtual machine. It 
 
 A machine needs three to four minutes to start, and 1 to 1.5 GB of memory. It reaches neither this computer nor other devices nor the Internet. That does not protect against an attack on QEMU itself: without hardware virtualization, which is not used here, [its developers promise no safety](https://www.qemu.org/docs/master/system/security.html). **Hold such an event only with people whom you would let use this computer.**
 
-Participants register `http://<Ec2HostHint>` and `http://<Ec2HostHint>:8080` as the problem says. This name exists only in the Simulator.
+Participants press **Start scoring** on the page of the problem. This registers `http://<Ec2HostHint>` and `http://<Ec2HostHint>:8080`. The name exists only in the Simulator.
 
 #### With TenkaCloudSimulator
 

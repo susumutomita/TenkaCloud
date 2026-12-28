@@ -15,7 +15,7 @@ use crate::access::provider_name;
 use crate::answer::{Answers, OneAnswer, Study};
 use crate::container::Container;
 use crate::division::ReadOnly;
-use crate::endpoints::{EndpointForm, Endpoints};
+use crate::endpoints::{EndpointForm, Endpoints, Start};
 use crate::links::{Access, CompetitionNetwork};
 use crate::model::{AttackProbe, Deployment, Entry, Gate, Problem};
 use crate::panels::Panels;
@@ -223,6 +223,7 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
         .clone()
         .filter(|entry| writes && !entry.dashboard_slots.is_empty());
     view! {
+        {endpoints.map(|endpoints| view! { <Start endpoints=endpoints /> })}
         {known.is_some().then(|| view! { <Info entry=entry /> })}
         <Play />
         {endpoints.map(|endpoints| view! { <EndpointForm endpoints=endpoints /> })}

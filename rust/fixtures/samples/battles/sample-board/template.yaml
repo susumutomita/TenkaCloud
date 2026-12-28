@@ -51,5 +51,7 @@ Resources:
 Outputs:
   BaseUrl:
     Value: ""
+  BaseUrlHint:
+    Value: http://board.example
   ParticipantViewerRoleArn:
     Value: !GetAtt ParticipantViewerRole.Arn
