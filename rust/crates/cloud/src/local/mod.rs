@@ -2,6 +2,7 @@
 
 mod hosting;
 mod installation;
+mod managed;
 mod offer;
 pub(crate) mod private_input;
 mod probe;
@@ -13,6 +14,7 @@ mod trial;
 
 pub use hosting::{HostedStack, OwnAccount};
 pub use installation::external_id;
+pub use managed::{Exit, Launch, ManagedSimulator};
 pub use offer::{StackOffer, stack_offer};
 pub use private_input::load_connections;
 pub use probe::{PublicProbe, PublicTransport};

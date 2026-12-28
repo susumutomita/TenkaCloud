@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use tenkacloud_core::bail;
-use tenkacloud_core::error::Result;
+use tenkacloud_core::error::{Fault, Result, refuse_as};
 
 use crate::exercise::Exercise;
 
@@ -14,6 +14,8 @@ const MACHINE: &str = "AWS::EC2::Instance";
 pub struct Features {
     /// The types of resources that it can create.
     pub resources: Vec<String>,
+    /// The services that answer to a participant's own keys. Empty when it does not say.
+    pub services: Vec<String>,
     /// It runs virtual machines, in the process of this host.
     pub guests: bool,
     /// This host relays the pages that stacks on it serve.
@@ -46,6 +48,18 @@ pub struct StackDefinition {
     /// What the template creates. Definitions of earlier versions do not say it.
     #[serde(default)]
     resource_types: Vec<String>,
+    /// The services that participants may use with their own keys. Definitions of earlier versions
+    /// do not say it.
+    #[serde(default)]
+    participant_services: Vec<String>,
+}
+
+fn without_machines() -> Fault {
+    refuse_as(
+        409,
+        "it needs a virtual machine, which the Simulator only has with --machine-disk (tenkacloud simulator prepare makes the file)",
+        "machine",
+    )
 }
 
 impl StackDefinition {
@@ -64,19 +78,29 @@ impl StackDefinition {
             return Ok(());
         }
         let absent = |kind: &&String| !features.resources.contains(kind);
+        let mute = |service: &&String| {
+            !features.services.is_empty() && !features.services.contains(service)
+        };
         let has_machine = self.resource_types.iter().any(|kind| kind == MACHINE);
         if features.resources.is_empty() && !self.resource_types.is_empty() {
             bail!(409, "amazon" => "this host has neither AWS nor a Simulator that says what it can create");
         }
+        // Not only the machine is missing then, but also its network. It brings that along.
+        if self.is_about_a_machine() && !features.guests {
+            return Err(without_machines());
+        }
         if let Some(kind) = self.resource_types.iter().find(absent) {
             bail!(409, "amazon" => "the Simulator cannot create {kind}");
+        }
+        if let Some(service) = self.participant_services.iter().find(mute) {
+            bail!(409, "amazon" => "participants need {service}, which the Simulator does not offer them");
         }
         if self.exercise.answer_keys().is_empty() && !self.is_about_a_machine() {
             let kind = self.exercise.kind();
             bail!(409, "amazon" => "only AWS can answer for its scoring ({kind})");
         }
-        if (has_machine || self.is_about_a_machine()) && !features.guests {
-            bail!(409, "machine" => "it needs a virtual machine, which the Simulator only has after tenkacloud simulator prepare");
+        if has_machine && !features.guests {
+            return Err(without_machines());
         }
         if self.web_output_key.is_some() && !features.pages {
             bail!(409, "amazon" => "the page of its stack cannot be opened here");

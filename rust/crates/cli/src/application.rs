@@ -6,12 +6,12 @@ use std::rc::Rc;
 use tenkacloud_application::{ApplicationEngine, Hosting, Timing};
 use tenkacloud_battle::{BundleLoader, coordination_catalog, keep_playable};
 use tenkacloud_cloud::{
-    CloudHosting, ConnectParts, Features, Guests, PublicProbe, SimulatorSettings, SimulatorToken,
-    Stop, TeamOf, external_id, load_connections, stack_offer,
+    CloudHosting, ConnectParts, Features, Guests, Launch, ManagedSimulator, PublicProbe,
+    SimulatorSettings, SimulatorToken, Stop, TeamOf, external_id, load_connections, stack_offer,
 };
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::engine::RuntimeEngine;
-use tenkacloud_core::error::{Fault, Result};
+use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_core::model::{Job, Problem};
 use tenkacloud_core::platform::Platform;
@@ -25,7 +25,8 @@ use tenkacloud_files::io_fault;
 use tenkacloud_https::http::DirectTransport;
 use tenkacloud_network::{NetworkGuard, VpnIngress, load_vpn_plan};
 
-use crate::assets::Assets;
+use crate::assets::{self, Assets};
+use crate::bundled::{self, Simulator};
 use crate::catalogs::Catalogs;
 use crate::local::{KeyDisplay, Lifecycle, manage};
 use crate::options::{Options, SimulatorChoice, assert_listener_ports};
@@ -53,7 +54,9 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
     let connections = match &options.simulator {
         SimulatorChoice::Connections(path) => load_connections(path)?,
         SimulatorChoice::Connection(settings) => vec![settings.clone()],
-        SimulatorChoice::Off | SimulatorChoice::BuiltIn { .. } => Vec::new(),
+        SimulatorChoice::Off
+        | SimulatorChoice::Managed { .. }
+        | SimulatorChoice::WithMachines { .. } => Vec::new(),
     };
     connections
         .iter()
@@ -84,21 +87,43 @@ struct Application<'a> {
 impl Application<'_> {
     async fn run(&self, connections: &[SimulatorSettings]) -> Result<()> {
         let stop = self.lifecycle.stop();
-        let SimulatorChoice::BuiltIn { disk } = &self.options.simulator else {
-            return self.host(connections, None, stop).await;
-        };
-        let data = &self.options.data_directory;
-        let usual = || Some(data.join(simulator::MACHINE_DISK)).filter(|path| path.is_file());
-        let disk = disk.clone().or_else(usual);
-        if let Some(disk) = &disk {
-            say(format_args!(
-                "Virtual machines begin with {}.",
-                disk.display()
-            ));
+        match &self.options.simulator {
+            SimulatorChoice::Managed { binary } => self.managed(binary.as_deref(), stop).await,
+            SimulatorChoice::WithMachines { disk } => self.with_machines(disk, stop).await,
+            _ => self.host(connections, None, stop).await,
         }
+    }
+
+    /// Where every Simulator of this host keeps its state.
+    fn simulator_directory(&self) -> PathBuf {
+        self.lifecycle.directory().join("simulator")
+    }
+
+    async fn managed(&self, binary: Option<&Path>, stop: &Stop) -> Result<()> {
+        let binary = match binary {
+            Some(binary) => binary.to_owned(),
+            None => Simulator::embedded(&self.simulator_directory())?,
+        };
+        let launch = Launch {
+            binary: &binary,
+            data_directory: self.lifecycle.directory(),
+            startup: None,
+        };
+        let simulator = ManagedSimulator::start(launch, stop).await?;
+        let connections = std::slice::from_ref(simulator.settings());
+        simulator
+            .host(stop, async |stop| self.host(connections, None, &stop).await)
+            .await
+    }
+
+    async fn with_machines(&self, disk: &Path, stop: &Stop) -> Result<()> {
+        say(format_args!(
+            "Virtual machines begin with {}. The Simulator that runs them has only what their exercises need of AWS.",
+            disk.display()
+        ));
         let serving = simulator::Serving {
-            directory: Some(&data.join("simulator")),
-            disk: disk.as_deref(),
+            directory: Some(&self.simulator_directory()),
+            disk: Some(disk),
             ..simulator::Serving::default()
         };
         let served = simulator::serve(&serving, &self.platform).await?;
@@ -198,21 +223,20 @@ impl Application<'_> {
         if self.options.applications.is_empty() {
             return Ok(None);
         }
-        let named = self.options.application_simulator.as_ref();
-        let built_in = matches!(self.options.simulator, SimulatorChoice::BuiltIn { .. });
-        let simulator = match named {
-            Some(binary) => Some(vec![binary.clone().into_os_string()]),
-            None if built_in => {
-                let own = std::env::current_exe();
-                let own = own.map_err(|error| Fault::internal(error.to_string()))?;
-                Some(vec![own.into_os_string(), "simulator".into()])
+        let own = || match self.options.simulator {
+            SimulatorChoice::Managed { .. } | SimulatorChoice::WithMachines { .. } => {
+                Simulator::embedded(&self.simulator_directory()).map(Some)
             }
-            None => None,
+            _ => Ok(None),
+        };
+        let simulator = match &self.options.application_simulator {
+            Some(binary) => Some(binary.clone()),
+            None => own()?,
         };
         let hosting = Hosting {
             data_directory: directory.to_owned(),
             paths: self.options.applications.clone(),
-            simulator,
+            simulator: simulator.map(|binary| vec![binary.into_os_string()]),
             timing: Timing::default(),
         };
         ApplicationEngine::new(hosting, Rc::clone(&self.platform)).map(Some)
@@ -301,6 +325,25 @@ impl Application<'_> {
                 "AWS Simulator: {} ({}), which never reaches AWS. Register the account 000000000000 with the role TenkaCloud-SimulatorDeploy-Role.",
                 simulator.endpoint, simulator.region
             ));
+        }
+        if let SimulatorChoice::Managed { binary } = &options.simulator {
+            let directory = self.simulator_directory();
+            let token = directory.join(bundled::TOKEN);
+            let version = match (binary, assets::simulator()) {
+                (Some(binary), _) => format!("of {}", binary.display()),
+                (None, release) => release.map_or("", |release| release.version).to_owned(),
+            };
+            say(format_args!(
+                "It is TenkaCloudSimulator {version}. You see all of it at /_simulator/console/ there, with the token in {}. Give that token to nobody else.",
+                token.display()
+            ));
+            let disk = options.data_directory.join(simulator::MACHINE_DISK);
+            if disk.is_file() {
+                say(format_args!(
+                    "It has no virtual machines yet. For exercises with a server, such as Hello World Battle, start with --machine-disk {}. The Simulator that runs then has an account of its own.",
+                    disk.display()
+                ));
+            }
         }
         if let Some(web) = &host.web_upstream {
             say(format_args!(

@@ -23,20 +23,30 @@ Docker with Compose is needed only for Docker problems, and QEMU only for [probl
 
 ## AWS exercises on the built-in Simulator
 
-When only this computer takes part, AWS problems run on a Simulator of AWS inside the executable. It never reaches AWS. With `--lan`, a VPN, a proxy or a public address there is no Simulator. `--no-simulator` leaves it out.
+When only this computer takes part, AWS problems run on [TenkaCloudSimulator](https://github.com/susumutomita/TenkaCloudSimulator). The executable carries one release of it, so there is nothing to install or download. It never reaches AWS. With `--lan`, a VPN, a proxy or a public address there is no Simulator. `--no-simulator` leaves it out.
 
-It has IAM roles, STS, CloudFormation, the Parameter Store and Run Command of SSM, Lambda functions in Python, web pages on API Gateway, and EC2 instances in a VPC. A problem that needs nothing else can be chosen, such as Hello World. The organizer's **Problems** page lists the others with what is missing.
+A problem can be chosen when TenkaCloudSimulator creates every resource of its template and gives participants every service that they need, such as Hello World. The organizer's **Problems** page lists the others with what is missing.
 
-To use it, connect the account `000000000000` with the role `TenkaCloud-SimulatorDeploy-Role` and choose **Verify**. TenkaCloud creates this role with only the rights that these problems need. The simulated account is kept in the directory `simulator` of the data directory.
+To use it, connect the account `000000000000` with the role `TenkaCloud-SimulatorDeploy-Role` and choose **Verify**. TenkaCloud creates this role with only the rights that these problems need.
+
+To see everything in the simulated account, open `/_simulator/console/` at the address that the terminal shows as **AWS Simulator**, and sign in with the token of the file `simulator-token`. This token may do everything, so give it to nobody else.
+
+TenkaCloudSimulator runs in a process of its own, which TenkaCloud starts and stops. For another version of it, start with `--simulator-binary <its executable>`. The directory `simulator` of the data directory has
+
+- `practice.db`, the simulated account. It stays when you stop TenkaCloud. Before another release of TenkaCloudSimulator opens it for the first time, TenkaCloud copies it to `practice.db.<release>.bak`.
+- `simulator-token`, the token.
+- `bin`, the unpacked TenkaCloudSimulator (about 115 MB). It is checked at every start and unpacked again if it was changed.
+
+**From TenkaCloud 3.0.0:** that release had another, smaller Simulator, which kept its account in `account.db`. Environments that you prepared with it are not in `practice.db`, so they show as failed after the update. Tear that event down and prepare it again. If it had already started, tear it down and create a new event.
 
 What participants get depends on the problem:
 
 - **Credentials for the AWS CLI.** They have the rights of the problem's viewer role. The copied setup defines an `aws` function that adds `--endpoint-url`. It was tested with AWS CLI v1 1.46.3, boto3 1.43.62 and AWS SDK for JavaScript 3.1161.0. Older SDKs may ignore `AWS_ENDPOINT_URL`. The commands have to run on this computer.
-- **Open Simulator Console.** It shows the team's own SSM parameter in the browser. It is not the AWS console.
+- **Open Simulator Console.** It opens the console of TenkaCloudSimulator at the team's own SSM parameter, with the rights of the viewer role. It is not the AWS console.
 - **A web page.** It shows the page on the team's own API Gateway.
-- **A terminal** in the portal, for problems with a server. It opens a shell on the team's own instance, with the rights of the viewer role.
+- **A terminal** in the portal, for [problems with a server](#problems-with-a-server). It opens a shell on the team's own instance, with the rights of the viewer role.
 
-`tenkacloud simulator` starts the same Simulator alone, for the AWS CLI and SDKs of this computer. A problem that works on the Simulator can still fail on AWS.
+`tenkacloud simulator` starts TenkaCloudSimulator alone, for the AWS CLI and SDKs of this computer, and takes all of its options. A problem that works on the Simulator can still fail on AWS.
 
 ### Problems with a server
 
@@ -47,7 +57,13 @@ sudo apt install qemu-system-x86   # macOS: brew install qemu
 TENKACLOUD_HOME=.tenkacloud rust/target/local/tenkacloud simulator prepare   # the single executable: tenkacloud simulator prepare
 ```
 
-The second command downloads the image that Amazon publishes (1.8 GB), checks it, and writes `machine-disk.qcow2` into the data directory. That takes 15 minutes or longer. After the next start these problems can be chosen. If the disk is somewhere else, name it with `--machine-disk <file>`.
+The second command downloads the image that Amazon publishes (1.8 GB), checks it, and writes `machine-disk.qcow2` into the data directory. That takes 15 minutes or longer. Then start TenkaCloud with this file, and these problems can be chosen:
+
+```sh
+make local LOCAL_ARGS="--machine-disk $PWD/.tenkacloud/host/machine-disk.qcow2"
+```
+
+TenkaCloudSimulator does not get virtual machines from TenkaCloud yet. With `--machine-disk` a smaller Simulator inside the executable runs instead, with an account of its own in `account.db`. It has IAM roles, STS, CloudFormation, the Parameter Store and Run Command of SSM, Lambda functions in Python, web pages on API Gateway, and EC2 instances in a VPC.
 
 A machine needs about three minutes to start, and about 1 GB of memory (up to 1.4 GB). What it changes on its disk stays until the environment is torn down.
 
@@ -68,7 +84,7 @@ make local LOCAL_ARGS="--simulator-endpoint http://127.0.0.1:4566 --simulator-to
 - Only the user who starts TenkaCloud may read the token file (mode `0600`).
 - `HTTPS_PROXY`, `AWS_REGION` and `AWS_ENDPOINT_URL` change nothing here.
 - `--simulator-bootstrap` creates the deployment role. It never overwrites a stack or role that something else created.
-- Problems with a server cannot be chosen there.
+- The same problems can be chosen as on the one that TenkaCloud starts. Problems with a server cannot be chosen there.
 
 ## An application of your own as a problem
 

@@ -64,7 +64,7 @@
     "left_out_amazon": "本物の AWS が必要です。",
     "left_out_clouds": "AWS 以外のクラウドが必要です。",
     "left_out_docker": "Docker が必要です。手元のコンピューターで TenkaCloud を動かすと選べます。",
-    "left_out_machine": "仮想マシンが必要です。TenkaCloud を動かしているコンピューターで tenkacloud simulator prepare を実行すると選べます。",
+    "left_out_machine": "仮想マシンが必要です。TenkaCloud を動かしているコンピューターで tenkacloud simulator prepare を一度実行し、--machine-disk を付けて起動すると選べます。",
     "left_out_other": "TenkaCloud がまだ出題できない問題です: {reason}",
     "difficulty_label": "難易度",
     "theme_label": "テーマ・タグ",

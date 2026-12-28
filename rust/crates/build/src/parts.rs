@@ -71,18 +71,24 @@ fn existing(directory: &Path) -> io::Result<&Path> {
 
 fn download(name: &str, version: &str) -> Built<Vec<u8>> {
     eprintln!("Downloading {name} {version}...");
+    let file = name.rsplit('/').next().unwrap_or(name);
+    fetch(&format!(
+        "https://registry.npmjs.org/{name}/-/{file}-{version}.tgz"
+    ))
+}
+
+/// What is published at `address`. Whoever calls this compares it with a digest.
+pub fn fetch(address: &str) -> Built<Vec<u8>> {
     let config = tenkacloud_https::config()?.timeout_global(Some(LONGEST));
     let agent = config.build().new_agent();
-    let file = name.rsplit('/').next().unwrap_or(name);
-    let address = format!("https://registry.npmjs.org/{name}/-/{file}-{version}.tgz");
     let mut attempt = 1;
     loop {
-        let archive = agent.get(&address).call().and_then(|mut response| {
+        let content = agent.get(address).call().and_then(|mut response| {
             let body = response.body_mut().with_config();
             body.limit(LARGEST).read_to_vec()
         });
-        match archive {
-            Ok(archive) => return Ok(archive),
+        match content {
+            Ok(content) => return Ok(content),
             Err(error) if attempt == ATTEMPTS => {
                 return Err(format!("{address} could not be downloaded: {error}").into());
             }
