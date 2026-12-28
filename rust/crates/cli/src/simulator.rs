@@ -1,11 +1,17 @@
-//! The Simulator that is part of this executable, on the loopback interface of this machine.
+//! `tenkacloud simulator`: TenkaCloudSimulator alone, or the small Simulator in this process.
+//!
+//! The small one stays only for what it has and TenkaCloudSimulator does not get from this host yet:
+//! virtual machines that begin with a disk of `tenkacloud simulator prepare`.
 
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::fs::DirBuilder;
 use std::io::Write as _;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::os::unix::fs::DirBuilderExt as _;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -31,6 +37,8 @@ use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::rustls::pki_types::PrivatePkcs8KeyDer;
 use url::Url;
 
+use crate::assets;
+use crate::bundled::{STATE, Simulator as Bundled, TOKEN};
 use crate::functions::Threads;
 use crate::http::transport::{Reply, Request, Server, bind, handler, reply};
 use crate::options::{Arguments, absolute, data_directory};
@@ -41,20 +49,23 @@ const REGION: &str = "ap-northeast-1";
 const HELP: &str = "\
 Usage: tenkacloud simulator [options]
 
-Starts the AWS Simulator of this executable alone, for tools on this machine. It never reaches AWS.
+Starts TenkaCloudSimulator alone, as this executable carries it, for tools on this machine. It never reaches AWS.
 
-  --data <directory>  Where the account is kept. Default: simulator in the TenkaCloud home
+  --data <directory>  Where it keeps its state and its token. Default: simulator in the TenkaCloud home
   --port <number>     Default: 4566
-  --aws-sdk-dir <new directory>  Serve over TLS, and write there what leads an AWS SDK to it. Without --data
-                      the account then ends with the Simulator. An application that a host starts asks for this
-  --machine-disk <file>  What virtual machines begin with. Without it stacks have none
+
+Every other option is one of TenkaCloudSimulator itself, listed above. With --aws-sdk-dir and without --data the state
+ends with the Simulator.
+
+  --machine-disk <file>  Start the small Simulator of this executable instead, which has virtual machines that begin
+                      with this file, and only what their exercises need of AWS. It takes --data, --port and --aws-sdk-dir
 
        tenkacloud simulator prepare [--data <directory>] [--image <file>]
 
 Makes this file on this computer: it downloads Amazon Linux 2023 from Amazon (1.8 GB) and starts it once in QEMU, which
 takes a quarter of an hour or longer. It goes into the data directory of the host, which --data names as for start.
 --image names the published image if you have it already; without a valid file the command says which one it needs";
-/// Where a host looks for the disk of virtual machines, in its data directory.
+/// The disk of virtual machines that `prepare` writes into the data directory of a host.
 pub const MACHINE_DISK: &str = "machine-disk.qcow2";
 const VALUES: [&str; 5] = ["data", "port", "listen", "aws-sdk-dir", "machine-disk"];
 /// The access key of whoever may do everything.
@@ -372,28 +383,101 @@ async fn prepare(arguments: &[String], home: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The name of an option and its value if it is given with it. TenkaCloudSimulator takes one dash
+/// as well as two.
+fn option(argument: &str) -> Option<(&str, Option<&str>)> {
+    let option = argument.strip_prefix('-')?;
+    let option = option.strip_prefix('-').unwrap_or(option);
+    match option.split_once('=') {
+        Some((name, value)) => Some((name, Some(value))),
+        None => Some((option, None)),
+    }
+}
+
+/// Where TenkaCloudSimulator gets its files, and its own arguments: those of this command are
+/// translated, and all others stay as they are.
+fn translate(arguments: &[String], home: &Path) -> Result<(PathBuf, Vec<OsString>)> {
+    let (mut data, mut port) = (None, None);
+    let mut own: Vec<OsString> = Vec::new();
+    let mut given: Vec<&str> = Vec::new();
+    let mut rest = arguments.iter();
+    while let Some(argument) = rest.next() {
+        let (name, inline) = option(argument).unwrap_or_default();
+        let kept = match name {
+            "data" => &mut data,
+            "port" => &mut port,
+            _ => {
+                given.push(name);
+                own.push(argument.into());
+                continue;
+            }
+        };
+        let value = inline.or_else(|| rest.next().map(String::as_str));
+        let Some(value) = value.filter(|value| !value.is_empty()) else {
+            bail!(400, "--{name} needs a value.");
+        };
+        *kept = Some(value);
+    }
+    let directory = data.map_or_else(|| Ok(home.join("simulator")), absolute)?;
+    let mut add = |name: &str, value: &OsStr| {
+        let mut argument = OsString::from(format!("--{name}="));
+        argument.push(value);
+        own.push(argument);
+    };
+    if let Some(port) = port {
+        if port.parse::<u16>().is_err() || given.contains(&"listen") {
+            bail!(
+                400,
+                "--port is a number up to 65535, and excludes --listen."
+            );
+        }
+        add("listen", format!("127.0.0.1:{port}").as_ref());
+    }
+    // What an application starts for itself is over when the application is.
+    if (data.is_some() || !given.contains(&"aws-sdk-dir")) && !given.contains(&"state") {
+        add("state", directory.join(STATE).as_os_str());
+    }
+    if !given.contains(&"token-file") {
+        add("token-file", directory.join(TOKEN).as_os_str());
+    }
+    Ok((directory, own))
+}
+
 /// `tenkacloud simulator`.
 pub async fn run(arguments: &[String], home: &Path) -> Result<()> {
+    let given = |named: &str| {
+        let mut names = arguments.iter().filter_map(|argument| option(argument));
+        names.any(|(name, _)| name == named)
+    };
     if let Some(("prepare", rest)) = arguments
         .split_first()
         .map(|(first, rest)| (&**first, rest))
     {
         return prepare(rest, home).await;
     }
-    // Its predecessor also took `-listen`.
-    let spelled = arguments.iter().map(|argument| {
-        let short = argument.strip_prefix('-');
-        match short.filter(|name| name.starts_with(|first: char| first.is_ascii_lowercase())) {
-            Some(name) => format!("--{name}"),
-            None => argument.clone(),
+    if given("machine-disk") {
+        return with_machines(arguments, home).await;
+    }
+    let failed = |error: std::io::Error| {
+        Fault::internal(format!("TenkaCloudSimulator could not start: {error}"))
+    };
+    if given("help") || given("h") {
+        if assets::simulator().is_some() {
+            let simulator = Bundled::embedded(&home.join("simulator"))?;
+            let listed = Command::new(simulator).arg("--help").status();
+            listed.map_err(failed)?;
         }
-    });
-    let spelled: Vec<String> = spelled.collect();
-    let arguments = Arguments::parse(&spelled, &VALUES, &["help"])?;
-    if arguments.flag("help") {
-        say(HELP);
+        say(format_args!("\n{HELP}"));
         return Ok(());
     }
+    let (directory, own) = translate(arguments, home)?;
+    let simulator = Bundled::embedded(&directory)?;
+    // It takes the place of this process, so signals and its end are its own.
+    Err(failed(Command::new(simulator).args(own).exec()))
+}
+
+async fn with_machines(arguments: &[String], home: &Path) -> Result<()> {
+    let arguments = Arguments::parse(arguments, &VALUES, &[])?;
     let path = |name: &str| arguments.value(name).map(PathBuf::from);
     let (sdk, disk) = (path("aws-sdk-dir"), path("machine-disk"));
     // What an application starts for itself is over when the application is.
@@ -422,4 +506,64 @@ pub async fn run(arguments: &[String], home: &Path) -> Result<()> {
     crate::local::stopped_by_signal().await?;
     served.close().await;
     Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::path::Path;
+
+    use super::translate;
+
+    fn translated(line: &str) -> Result<(String, String), String> {
+        let arguments: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+        let (directory, own) =
+            translate(&arguments, Path::new("/home")).map_err(|error| error.to_string())?;
+        let own: Vec<String> = own
+            .into_iter()
+            .map(|argument| argument.into_string().unwrap())
+            .collect();
+        Ok((directory.display().to_string(), own.join(" ")))
+    }
+
+    #[test]
+    fn its_own_options_are_translated_and_all_others_are_passed_on() {
+        const KEPT: &str = "--state=/d/practice.db --token-file=/d/simulator-token";
+        let home = KEPT.replace("/d/", "/home/simulator/");
+        for (line, directory, own) in [
+            ("", "/home/simulator", home.clone()),
+            ("--data /d", "/d", KEPT.to_owned()),
+            (
+                "--port=0 -data=/d",
+                "/d",
+                format!("--listen=127.0.0.1:0 {KEPT}"),
+            ),
+            (
+                "-listen 127.0.0.1:0 --aws-sdk-dir /sdk",
+                "/home/simulator",
+                "-listen 127.0.0.1:0 --aws-sdk-dir /sdk --token-file=/home/simulator/simulator-token"
+                    .to_owned(),
+            ),
+            (
+                "--aws-sdk-dir /sdk --data /d",
+                "/d",
+                format!("--aws-sdk-dir /sdk {KEPT}"),
+            ),
+            (
+                "--state=/s --token-file /t --gcp-project desk",
+                "/home/simulator",
+                "--state=/s --token-file /t --gcp-project desk".to_owned(),
+            ),
+        ] {
+            assert_eq!(translated(line), Ok((directory.to_owned(), own)), "{line}");
+        }
+        for line in [
+            "--port 65536",
+            "--port 1 --listen 127.0.0.1:2",
+            "--data",
+            "--port=",
+        ] {
+            assert!(translated(line).is_err(), "{line}");
+        }
+    }
 }

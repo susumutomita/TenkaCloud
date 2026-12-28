@@ -25,27 +25,36 @@ pub struct Capabilities {
     pub console: Option<ConsoleIssuer>,
     /// The types of resources that it can create. Empty on Simulators that do not say.
     pub resources: Vec<String>,
+    /// The services that answer to a participant's own keys. Empty on Simulators that do not say.
+    pub services: Vec<String>,
 }
 
+/// Services of the Simulator that it offers in one way or another.
 #[derive(Deserialize)]
-struct Handoff {
+struct Offered {
     version: i64,
     services: Vec<String>,
 }
 
 /// An unknown or malformed advertisement counts as none: problems that need it stay hidden.
-fn resources(value: Option<&Value>) -> Vec<String> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Creates {
-        version: i64,
-        resource_types: Vec<String>,
+fn names(value: &Value) -> Vec<String> {
+    Vec::deserialize(value).unwrap_or_default()
+}
+
+/// What CloudFormation creates there. TenkaCloudSimulator says it with what it says about each of
+/// its services.
+fn resources(document: &Value) -> Vec<String> {
+    let own = &document["cloudFormation"];
+    if own["version"] == 1 {
+        return names(&own["resourceTypes"]);
     }
-    let creates = value.and_then(|value| Creates::deserialize(value).ok());
-    let creates = creates.filter(|creates| creates.version == 1);
-    creates
-        .map(|creates| creates.resource_types)
-        .unwrap_or_default()
+    names(&document["services"]["cloudformation"]["resourceTypes"])
+}
+
+fn services(document: &Value) -> Vec<String> {
+    let native = Offered::deserialize(&document["nativeSdk"]).ok();
+    let native = native.filter(|native| native.version == 1);
+    native.map(|native| native.services).unwrap_or_default()
 }
 
 impl Capabilities {
@@ -59,19 +68,19 @@ impl Capabilities {
             }
             response.json(256 * 1024).await
         });
-        let parse = |document: Value| -> Result<(Vec<String>, Vec<String>)> {
-            let Value::Object(document) = document else {
+        let parse = |document: Value| -> Result<(Vec<String>, Value)> {
+            if !document.is_object() {
                 fail!("Simulator capabilities are not an object.")
-            };
+            }
             let handoff = document.get("consoleHandoff");
-            let handoff = handoff.map(Handoff::deserialize).transpose()?;
+            let handoff = handoff.map(Offered::deserialize).transpose()?;
             if handoff.as_ref().is_some_and(|handoff| handoff.version != 1) {
                 fail!("Simulator Console handoff has another version.");
             }
             let services = handoff.map(|handoff| handoff.services).unwrap_or_default();
-            Ok((services, resources(document.get("cloudFormation"))))
+            Ok((services, document))
         };
-        let (handoff, resources) = document.await.and_then(parse).map_err(|_| {
+        let (handoff, document) = document.await.and_then(parse).map_err(|_| {
             Fault::internal(
                 "Could not verify Simulator Console capabilities. Check the local Simulator connection.",
             )
@@ -80,7 +89,8 @@ impl Capabilities {
         let offered = handoff.iter().any(|service| service == "ssm-parameter");
         Ok(Self {
             console: offered.then(|| ConsoleIssuer { api: api.clone() }),
-            resources,
+            resources: resources(&document),
+            services: services(&document),
         })
     }
 }

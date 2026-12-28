@@ -484,7 +484,7 @@ fn every_problem_that_can_be_scored_is_offered() {
         };
         let without = stack_offer(&[snapshot()], &features)?;
         let (lacks, says) = reason(&without, "sample-server");
-        assert!(lacks == "machine" && says.contains("tenkacloud simulator prepare"));
+        assert!(lacks == "machine" && says.contains("--machine-disk"));
         // A host without any Simulator names the same problems, and says what it lacks.
         let none = stack_offer(&[snapshot()], &Features::default())?;
         let known = offer.problems.len() + offer.left_out.len();

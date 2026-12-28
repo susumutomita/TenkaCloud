@@ -89,6 +89,7 @@ impl Connection {
             console: capabilities.console.map(Rc::new),
             features: Features {
                 resources: capabilities.resources,
+                services: capabilities.services,
                 guests: guests.is_some(),
                 pages: parts.relays_pages,
                 amazon: false,

@@ -8,6 +8,7 @@ mod javascript;
 mod notices;
 mod package;
 mod parts;
+mod simulator;
 mod wasm;
 
 use std::error::Error;
@@ -28,6 +29,8 @@ Usage: cargo run -p tenkacloud-build -- <command>, within rust/
   cloudscape                         take the styles and icons that the pages name from Cloudscape
   service <directory>                build what the executable deploys to Cloudflare Workers
   page <directory>                   build the host that runs inside of a web page
+  simulator <directory>              get the TenkaCloudSimulator that simulator.json names
+  simulator-update                   name its newest release in simulator.json
   package <executable> <directory>   pack the executable with its licenses and a checksum
   tool <biome | rumdl> [<arguments>] run a program that checks this repository";
 
@@ -61,6 +64,11 @@ fn main() -> Built<()> {
             wasm::build(name, &output, false)?;
             println!("{}", output.display());
         }
+        ["simulator", output] => {
+            let output = simulator::provide(&root, &root.join(output))?;
+            println!("{}", output.display());
+        }
+        ["simulator-update"] => println!("{}", simulator::update(&root)?),
         ["package", executable, output] => {
             let archive = package::pack(&root, &root.join(executable), &root.join(output))?;
             println!("{}", archive.display());

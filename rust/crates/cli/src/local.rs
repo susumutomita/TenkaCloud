@@ -389,6 +389,11 @@ impl Lifecycle {
     pub fn stop(&self) -> &Stop {
         &self.control.stop
     }
+    /// The data directory, without links on the way to it. TenkaCloudSimulator refuses those, and
+    /// on macOS everything below `/tmp` and `/var` has one.
+    pub fn directory(&self) -> &Path {
+        Path::new(&self.control.directory)
+    }
     /// Lets other terminals rotate the organizer key of this host.
     pub fn ready(&self, host: &Rc<LocalHost>) {
         *self.control.host.borrow_mut() = Some(Rc::clone(host));

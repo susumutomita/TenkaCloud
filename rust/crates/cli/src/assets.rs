@@ -1,4 +1,5 @@
-//! What a release executable carries: both web interfaces, the API reference and a problem catalog.
+//! What a release executable carries: both web interfaces, the API reference, a problem catalog and
+//! TenkaCloudSimulator.
 
 use std::borrow::Cow;
 use std::io::Read;
@@ -6,6 +7,7 @@ use std::rc::Rc;
 
 use flate2::read::GzDecoder;
 
+use crate::bundled::Simulator;
 use crate::http::web::WebFiles;
 
 /// A selection, and the editions it names.
@@ -31,6 +33,11 @@ impl Assets {
             catalog,
         })
     }
+}
+
+/// `None` when this executable was compiled without it.
+pub fn simulator() -> Option<&'static Simulator> {
+    SIMULATOR.as_ref()
 }
 
 struct Embedded;

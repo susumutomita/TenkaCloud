@@ -6,7 +6,7 @@ flowchart TB
     Host["Single Rust executable: HTTP and authorization"]
     SQLite["Private SQLite + original key files"]
     Native["Battles of rules alone: in this process; no Docker"]
-    Simulator["AWS Simulator in this process"]
+    Simulator["TenkaCloudSimulator: a process of its own, on a loopback port"]
     Runner["On-demand Compose: team 3 / host 12 / 4096 MiB defaults"]
     Gateway["40 active-only slots; authorized per-team access"]
     Docker["Docker daemon"]

@@ -108,6 +108,10 @@ jobs:
       - name: Rehearse with the Simulator and Docker
         if: runner.os == 'Linux'
         run: make tenkacloud-acceptance ARGS="--simulator --docker"
+      # There is no Docker on these runners.
+      - name: Rehearse with the Simulator
+        if: runner.os == 'macOS'
+        run: make tenkacloud-acceptance ARGS="--simulator"
       # Refuses an executable that needs shared libraries.
       - name: Pack the executable
         run: make tenkacloud-package OUTPUT="$RUNNER_TEMP/release"

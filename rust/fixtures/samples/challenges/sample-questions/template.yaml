@@ -46,6 +46,9 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub "arn:aws:ssm:*:*:parameter/${NamePrefix}/*"
+              - Effect: Allow
+                Action: wafv2:GetWebACL
+                Resource: !GetAtt Filter.Arn
   Briefing:
     Type: AWS::SSM::Parameter
     Properties:
