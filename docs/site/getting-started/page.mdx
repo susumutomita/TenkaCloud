@@ -4,18 +4,37 @@ title: "Start on your computer"
 
 # Start on your computer
 
-<h2 id="install">Install the tools</h2>
+TenkaCloud runs on macOS, on Linux and on Windows with WSL2. No AWS account is needed. Some problems need more: Docker with Compose, or [a virtual machine](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#problems-with-a-server).
 
-TenkaCloud runs on macOS, on Linux and on Windows with WSL2. No AWS account is needed.
+<h2 id="homebrew">Install it with Homebrew</h2>
+
+```sh
+brew install susumutomita/tap/tenkacloud
+tenkacloud
+```
+
+The first command installs the newest release with [Homebrew](https://brew.sh), the second starts it. `brew upgrade tenkacloud` brings a newer release. Go on with [the addresses and the organizer key](#addresses).
+
+This page names the commands of a checkout. After an installation with Homebrew, use these instead:
+
+| In a checkout | With Homebrew |
+| --- | --- |
+| `make local` | `tenkacloud` |
+| `make local LOCAL_ARGS="…"` | `tenkacloud start …` |
+| `make down` | `tenkacloud down` |
+| `make local-reset` | `tenkacloud reset` |
+| `make local-clear` | `tenkacloud clear` |
+
+Events, scores, keys and problems are then in `~/.local/share/tenkacloud`, on macOS in `~/Library/Application Support/TenkaCloud`. `brew uninstall tenkacloud` leaves them there.
+
+<h2 id="install">Or build it from the source</h2>
 
 | Computer | Install |
 | --- | --- |
 | macOS | Git and Make (`xcode-select --install`), LLVM (`brew install llvm`), [Rust](https://rustup.rs) |
 | Linux or WSL2 | Git, Make and a C compiler (Debian and Ubuntu: `sudo apt install git build-essential`), [Rust](https://rustup.rs) |
 
-Some problems need more: Docker with Compose, or [a virtual machine](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#problems-with-a-server).
-
-<h2 id="local-start">Start TenkaCloud</h2>
+<h3 id="local-start">Build and start it</h3>
 
 ```sh
 git clone https://github.com/susumutomita/TenkaCloud.git
@@ -23,7 +42,11 @@ cd TenkaCloud
 make local
 ```
 
-This downloads the problems, builds the program and starts it. The first time takes several minutes. Then the terminal shows two addresses and the organizer key.
+This downloads the problems, builds the program and starts it. The first time takes several minutes.
+
+<h2 id="addresses">The addresses and the organizer key</h2>
+
+After the start the terminal shows two addresses and the organizer key.
 
 | Who | Address | Signs in with |
 | --- | --- | --- |

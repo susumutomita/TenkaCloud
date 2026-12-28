@@ -15,7 +15,7 @@ Docker with Compose is needed only for Docker problems, and QEMU only for [probl
 
 ## The single executable
 
-`make tenkacloud` writes `rust/target/release/tenkacloud`, with the screens and the problems inside.
+`brew install susumutomita/tap/tenkacloud` installs the one of the newest [release](https://github.com/susumutomita/TenkaCloud/releases). `make tenkacloud` writes `rust/target/release/tenkacloud`, with the screens and the problems inside.
 
 - **Where it runs:** on any Linux distribution, or on macOS, with the same processor as the computer that built it. Git and Rust are not needed there.
 - **Its data:** `~/.local/share/tenkacloud`, on macOS `~/Library/Application Support/TenkaCloud`.

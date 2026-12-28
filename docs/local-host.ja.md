@@ -15,7 +15,7 @@ Docker と Compose は Docker の問題にだけ、QEMU は[サーバーを使�
 
 ## 単一の実行ファイル
 
-`make tenkacloud` は、画面と問題が入った実行ファイル `rust/target/release/tenkacloud` を作ります。
+`brew install susumutomita/tap/tenkacloud` で、最新の[リリース](https://github.com/susumutomita/TenkaCloud/releases)の実行ファイルが入ります。`make tenkacloud` は、画面と問題が入った実行ファイル `rust/target/release/tenkacloud` を作ります。
 
 - **動く場所:** ビルドした PC と同じ種類の CPU を使う、Linux（ディストリビューションは問わない）か macOS。そこには Git も Rust も要らない。
 - **データの場所:** `~/.local/share/tenkacloud`。macOS では `~/Library/Application Support/TenkaCloud`。

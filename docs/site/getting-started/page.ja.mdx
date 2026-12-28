@@ -4,18 +4,37 @@ title: "自分の PC で始める"
 
 # 自分の PC で始める
 
-<h2 id="install">必要なものを入れる</h2>
+TenkaCloud は macOS、Linux、Windows の WSL2 で動きます。AWS アカウントは要りません。問題によっては、Docker と Compose、または[仮想マシン](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#サーバーを使う問題)も要ります。
 
-TenkaCloud は macOS、Linux、Windows の WSL2 で動きます。AWS アカウントは要りません。
+<h2 id="homebrew">Homebrew で入れる</h2>
+
+```sh
+brew install susumutomita/tap/tenkacloud
+tenkacloud
+```
+
+1 行目で最新のリリースを [Homebrew](https://brew.sh/ja/) から入れ、2 行目で起動します。新しい版にするときは `brew upgrade tenkacloud` を実行します。続きは [URL と主催者キー](#addresses)にあります。
+
+このページのコマンドは、ソースからビルドしたときのものです。Homebrew で入れたときは、次のように読み替えてください。
+
+| ソースから | Homebrew から |
+| --- | --- |
+| `make local` | `tenkacloud` |
+| `make local LOCAL_ARGS="…"` | `tenkacloud start …` |
+| `make down` | `tenkacloud down` |
+| `make local-reset` | `tenkacloud reset` |
+| `make local-clear` | `tenkacloud clear` |
+
+大会、得点、キー、問題は `~/.local/share/tenkacloud` に、macOS では `~/Library/Application Support/TenkaCloud` に入ります。`brew uninstall tenkacloud` を実行しても残ります。
+
+<h2 id="install">ソースからビルドする</h2>
 
 | PC | 入れるもの |
 | --- | --- |
 | macOS | Git と Make（`xcode-select --install`）、LLVM（`brew install llvm`）、[Rust](https://rustup.rs) |
 | Linux、WSL2 | Git、Make、C コンパイラ（Debian と Ubuntu では `sudo apt install git build-essential`）、[Rust](https://rustup.rs) |
 
-問題によっては、Docker と Compose、または[仮想マシン](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#サーバーを使う問題)も要ります。
-
-<h2 id="local-start">起動する</h2>
+<h3 id="local-start">ビルドして起動する</h3>
 
 ```sh
 git clone https://github.com/susumutomita/TenkaCloud.git
@@ -23,7 +42,11 @@ cd TenkaCloud
 make local
 ```
 
-問題をダウンロードし、ビルドして起動します。初回は数分かかります。終わると、2 つの URL と主催者キーがターミナルに出ます。
+問題をダウンロードし、ビルドして起動します。初回は数分かかります。
+
+<h2 id="addresses">URL と主催者キー</h2>
+
+起動すると、2 つの URL と主催者キーがターミナルに出ます。
 
 | 使う人 | URL | サインインに使うもの |
 | --- | --- | --- |

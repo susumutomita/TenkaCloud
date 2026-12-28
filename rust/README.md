@@ -27,10 +27,11 @@ on `main` with the version, such as `v3.0.0`. Nothing else has to be done by han
 1. runs every check of a pull request on it,
 2. builds the executable for Linux and macOS, on x64 and arm64, with the problems at one commit for all,
 3. holds a Battle on each, and on Linux every other [acceptance](#acceptance) run as well,
-4. tags the commit and publishes the release with the executables and their checksums.
+4. tags the commit and publishes the release with the executables and their checksums,
+5. names the release in the [formula of Homebrew](https://github.com/susumutomita/homebrew-tap/blob/main/Formula/tenkacloud.rb), so that `brew upgrade` finds it.
 
-If something fails before the last step, there is no tag and no release. When GitHub has no Mac free,
-it cancels that job after 15 minutes. Then, or if the last step itself fails, run the failed jobs of that
+If something fails before the fourth step, there is no tag and no release. When GitHub has no Mac free,
+it cancels that job after 15 minutes. Then, or if one of the last two steps fails, run the failed jobs of that
 run again: it goes on with what is built, and keeps a tag that it made.
 
 Pull requests do not build the executable. When a change may break what only this workflow
@@ -39,6 +40,10 @@ with *publish* turned off. Then it stops after the third step.
 
 The macOS executables are not signed by an Apple developer account. macOS refuses to open such a
 file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud` clears that.
+Homebrew does not mark what a formula installs, so it starts at once.
+
+The fifth step writes to the other repository with a deploy key that is valid only there. Its private half is
+the secret `HOMEBREW_TAP_KEY` of this repository.
 
 ## Crates
 
