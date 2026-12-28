@@ -34,7 +34,7 @@ on `main` with the version, such as `v3.0.0`. It takes the newest commit of `mai
 2. builds the executable for Linux and macOS, on x64 and arm64, with the problems at one commit for all,
 3. holds a Battle on each, and on Linux every other [acceptance](#acceptance) run as well,
    and writes [the page that holds an event](#an-event-inside-a-web-page) with the same problems,
-4. waits until the owner of the repository [approves the release](#who-can-release),
+4. waits until the owner of the repository [approves the release](#the-approval),
 5. tags the commit and publishes the release with the executables, the page and their checksums.
 
 Then [bring the release to Homebrew](#homebrew).
@@ -51,24 +51,19 @@ The macOS executables are not signed by an Apple developer account. macOS refuse
 file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud` clears that.
 Homebrew does not mark what a formula installs, so it starts at once.
 
-### Who can release
+### The approval
 
-Only the owner of the repository. Anyone who may write to it, a program included, can start the
-workflow, but it publishes nothing until the owner opens the run, compares version and commit, and presses
-*Review deployments*, *release*, *Approve and deploy*. GitHub waits 30 days for that. *Reject* ends the run without
-a tag.
+Anyone who may write to the repository, a program included, can start the workflow. It publishes only after the
+owner has opened the run, compared version and commit, and pressed *Review deployments*, *release*,
+*Approve and deploy*. GitHub waits 30 days for that. *Reject* ends the run without a tag.
 
-These settings of the repository do that. The workflow refuses to publish if the first one is missing.
+This needs one setting: in *Settings*, *Environments*, the environment `release` has the owner as its only
+*required reviewer*. *Prevent self-review* stays off, because the owner starts the run as well. Without that
+setting, the workflow refuses to publish.
 
-| Where | What |
-| --- | --- |
-| *Settings*, *Environments*, `release` | The owner is the only required reviewer. *Prevent self-review* is off, because the owner starts the run as well. *Allow administrators to bypass* is off. Only the branch `main` may use it |
-| *Settings*, *Rules*, a ruleset for all tags | Nobody creates, moves or deletes a tag. Only *Deploy keys* may bypass it |
-| *Settings*, *Deploy keys* | One key with write access. Its private half is the secret `RELEASE_TAG_KEY` of the environment `release`, and nowhere else. A second key with write access could make tags too |
-| *Settings*, *General*, *Releases* | Published releases are immutable |
-
-They do not stop a program that is signed in as the owner with full access, such as `gh` on the owner's own computer: it
-can approve a run or change these settings.
+The approval guards this workflow and nothing else. Whoever may write to the repository can still make a tag and a
+release directly, past it. And a program that is signed in as the owner with full access, such as `gh` on the
+owner's own computer, can approve a run.
 
 ### Homebrew
 

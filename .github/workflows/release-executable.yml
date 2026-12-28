@@ -53,12 +53,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/environments/release" | jq --exit-status '
-            .can_admins_bypass == false and
             [.protection_rules[] | select(.type == "required_reviewers")
               | .prevent_self_review, .reviewers[].reviewer.login] == [false, env.GITHUB_REPOSITORY_OWNER]
           ' > /dev/null || {
             echo "The environment release does not ask $GITHUB_REPOSITORY_OWNER, and nobody else, before a release." >&2
-            echo "Set it up as rust/README.md says under \"Who can release\"." >&2
+            echo "Set it up as rust/README.md says under \"The approval\"." >&2
             exit 1
           }
       - name: Check out the code
@@ -171,7 +170,7 @@ jobs:
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
 
-  # Waits until the owner approves it on GitHub. Only then can it read the key that makes a tag.
+  # Waits until the owner approves it on GitHub.
   publish:
     needs: [checks, build, page]
     if: inputs.publish
@@ -196,18 +195,12 @@ jobs:
           rm -- *.sha256
           sha256sum --check SHA256SUMS
           [ "$(wc -l < SHA256SUMS)" -eq 5 ]
-      - name: Check out the commit with the key for tags
-        uses: actions/checkout@v7.0.1
-        with:
-          path: commit
-          ssh-key: ${{ secrets.RELEASE_TAG_KEY }}
       # When this job is run again, the tag may be there. It is used only if it names this commit.
       - name: Tag the commit
-        working-directory: commit
         run: |
-          tagged="$(git ls-remote origin "refs/tags/$VERSION")"
+          tagged="$(git ls-remote "$GITHUB_SERVER_URL/$GH_REPO" "refs/tags/$VERSION")"
           if [ -z "$tagged" ]; then
-            git push origin "$GITHUB_SHA:refs/tags/$VERSION"
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA"
           elif [ "${tagged%%[[:space:]]*}" != "$GITHUB_SHA" ]; then
             echo "The tag $VERSION names another commit than $GITHUB_SHA: $tagged" >&2
             exit 1
