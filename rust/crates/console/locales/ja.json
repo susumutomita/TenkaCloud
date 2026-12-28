@@ -634,7 +634,7 @@
     "col_description": "説明",
     "col_auto_fire": "自動発火条件",
     "trigger_manual_only": "手動のみ",
-    "trigger_after_deploy": "デプロイの {minutes} 分後",
+    "trigger_after_deploy": "開始の {minutes} 分後",
     "trigger_score_above": "チームスコア > {threshold}",
     "trigger_phase_entered": "段階「{phase}」に入ったとき",
     "col_scope": "対象範囲",

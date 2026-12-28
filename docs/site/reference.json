@@ -96,7 +96,7 @@
       "name": "phases",
       "type": "object[]",
       "required": false,
-      "description": "Phases of a phased-polling problem. Each has a name and afterMinutes."
+      "description": "Phases of a phased-polling problem. Each has a name and afterMinutes, counted from the start of the event."
     },
     {
       "name": "disruptions",

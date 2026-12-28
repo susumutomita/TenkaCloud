@@ -789,6 +789,35 @@ fn a_production_ready_service_earns_its_bonus_once() {
 }
 
 #[test]
+fn a_battle_counts_its_time_from_the_start_of_the_event() {
+    run(async {
+        const APP: &str = "sample-phases";
+        let stage = Stage::amazon().await?;
+        stage.account().await?;
+        let (event, teams) = stage.create(&[APP], &["red"]).await?;
+        // The environments were ready hours before.
+        stage.deploy(&event).await?;
+        stage.advance(5 * 60 * 60_000);
+        stage.begin(&event).await?;
+        let base = "http://app.red.example";
+        register(&stage, &teams[0], &format!("{APP}/endpoints/app"), base).await?;
+        let asked = async |path: &str| -> Result<bool> {
+            stage.internet.probed.take();
+            minute(&stage).await?;
+            Ok(stage
+                .internet
+                .probed
+                .take()
+                .contains(&format!("{base}/{path}")))
+        };
+        assert!(asked("score").await?);
+        stage.advance(80 * 60_000);
+        assert!(asked("score?incident=true").await?);
+        Ok(())
+    });
+}
+
+#[test]
 fn each_answer_of_a_problem_is_found_and_scored_by_itself() {
     run(async {
         const RESPONSE: &str = "sample-questions";
