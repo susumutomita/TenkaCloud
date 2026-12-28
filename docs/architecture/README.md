@@ -41,10 +41,16 @@ stacks. Explicit event teardown and ordinary shutdown are separate operations.
 
 Local hosting uses SQLite. `tenkacloud cloud deploy` puts the same rules on Cloudflare
 Workers, one script for organizers and one for participants, for any number of
-organizations. Each organization has its own rows in one libSQL database such as Turso.
+organizations. Each organization has its own rows in one database: a libSQL server such as Turso, or
+Cloudflare's D1.
 No Worker, database or queue exists per organization, and memory of a Worker is never the
 only copy of a decision: an answer leaves after its rows are committed. A lease admits one
 writer per organization, and a Cron Trigger continues deployments, scoring and schedules.
+
+With Turso every process of a Worker runs the rules. With D1 only one does for each script: a Durable
+Object that stays in memory, to which the Worker passes each request. Starting the rules and reading an
+organization takes more processor time than Cloudflare's free plan allows a request, and this way it
+happens once and not in every new process. The object keeps nothing that the database does not have.
 
 `make deploy` puts the executable itself on AWS Lambda, as one function that answers both applications
 and that a clock wakes each minute. The function goes on with deployments and scoring after an answer
