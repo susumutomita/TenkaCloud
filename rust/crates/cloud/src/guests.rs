@@ -1,4 +1,5 @@
-//! The virtual machines of a Simulator that runs in the process of this host.
+//! The virtual machines of a Simulator: how the host asks them, opens a shell in them, and what a
+//! Simulator in the process of this host does for that.
 //!
 //! Their public names end in `.simulator.invalid`, which no resolver knows. A registered address is
 //! asked through the Simulator, and only when it names the machine of the deployment itself.
@@ -35,7 +36,52 @@ pub trait Guests {
     ) -> Result<Rc<dyn TerminalProcess>>;
 }
 
-pub(crate) struct GuestProbe {
+/// The virtual machines of the connected Simulator, wherever it runs.
+#[async_trait(?Send)]
+pub(crate) trait Machines {
+    /// `None` when the job has no machine that could be asked.
+    fn probe(self: Rc<Self>, job: &Job, assert_current: AssertCurrent) -> Option<Rc<dyn Probe>>;
+    /// A shell in a machine, with what the holder of these credentials may do.
+    async fn terminal(
+        &self,
+        credentials: &Credentials,
+        region: &str,
+        instance: &str,
+        handlers: Rc<dyn TerminalHandlers>,
+    ) -> Result<Rc<dyn TerminalProcess>>;
+    /// The stack of the job is about to be deleted.
+    async fn seal(&self, job: &Job) -> Result<()>;
+}
+
+/// Those of the Simulator in this process.
+pub(crate) struct InProcess {
+    pub guests: Rc<dyn Guests>,
+    pub platform: Rc<dyn Platform>,
+}
+
+#[async_trait(?Send)]
+impl Machines for InProcess {
+    fn probe(self: Rc<Self>, job: &Job, assert_current: AssertCurrent) -> Option<Rc<dyn Probe>> {
+        GuestProbe::of(job, &self.guests, &self.platform, assert_current)
+    }
+    async fn terminal(
+        &self,
+        credentials: &Credentials,
+        region: &str,
+        instance: &str,
+        handlers: Rc<dyn TerminalHandlers>,
+    ) -> Result<Rc<dyn TerminalProcess>> {
+        let shell = self
+            .guests
+            .terminal(credentials, region, instance, handlers);
+        shell.await
+    }
+    async fn seal(&self, _job: &Job) -> Result<()> {
+        Ok(())
+    }
+}
+
+struct GuestProbe {
     guests: Rc<dyn Guests>,
     platform: Rc<dyn Platform>,
     region: String,
@@ -45,7 +91,7 @@ pub(crate) struct GuestProbe {
 
 impl GuestProbe {
     /// `None` when the job has no machine that could be asked.
-    pub fn of(
+    fn of(
         job: &Job,
         guests: &Rc<dyn Guests>,
         platform: &Rc<dyn Platform>,

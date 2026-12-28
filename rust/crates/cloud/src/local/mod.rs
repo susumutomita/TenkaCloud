@@ -1,5 +1,7 @@
 //! What needs this machine's files, processes and sockets.
 
+pub(crate) mod battle;
+mod battle_runtime;
 mod hosting;
 mod installation;
 mod managed;
@@ -7,6 +9,7 @@ mod offer;
 pub(crate) mod private_input;
 mod probe;
 mod role;
+mod shell;
 mod stacks;
 mod stop;
 mod targets;

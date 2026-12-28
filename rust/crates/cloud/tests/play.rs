@@ -7,7 +7,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use serde_json::{Value, json};
-use support::simulator::{ACCOUNT, DEPLOY_ROLE, Flag, REGION, Simulator, flag_of};
+use support::simulator::{
+    ACCOUNT, DEPLOY_ROLE, Flag, REGION, Simulator, TENKACLOUD_SIMULATOR, flag_of,
+};
 use support::{
     ENDPOINT, Entrant, START, Stage, metadata, platform, refusal, request, run, snapshot,
 };
@@ -453,9 +455,6 @@ fn a_refused_role_names_its_stage_and_never_the_cause() {
     });
 }
 
-/// What TenkaCloudSimulator v0.3.7 answers, as far as this host reads it.
-const TENKACLOUD_SIMULATOR: &str = include_str!("support/tenkacloud-simulator-v0.3.7.json");
-
 #[test]
 fn what_tenkacloud_simulator_advertises_is_offered() {
     run(async {
@@ -479,7 +478,7 @@ fn what_tenkacloud_simulator_advertises_is_offered() {
             (&*found.lacks, &*found.reason)
         };
         let (lacks, says) = reason("sample-server");
-        assert!(lacks == "machine" && says.contains("--machine-disk"));
+        assert!(lacks == "machine" && says.contains("--battle-bundle"));
         // It creates the web ACL, but participants could not change it with their own keys.
         let expected = "participants need wafv2, which the Simulator does not offer them";
         assert_eq!(reason("sample-questions"), ("amazon", expected));
