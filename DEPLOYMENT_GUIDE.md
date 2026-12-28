@@ -164,7 +164,7 @@ earlier deployment again.
 | --- | --- |
 | Domains of your own | `--admin-domain`, `--participant-domain` |
 | AWS exercises | `--aws-account`, `--aws-region`, see below |
-| Sign-in only with an identity provider | `--require-identity`; `cloud create --issuer … --client-id …` connects one to an organization |
+| Sign-in only with an identity provider | `--require-identity`; `cloud create --issuer … --client-id …` connects one to an organization. [What each provider needs](./docs/site/operate/company-sign-in/page.mdx) |
 | Cloudflare Access in front of the service | `--access-team`, `--access-admin`, `--access-participant` |
 | Practice without an invitation | `--practice-battle` and `--practice-seats`, and `--practice-minutes` if not 30 |
 | Exercises in Google Cloud, Azure and Sakura Cloud | `--other-clouds` |

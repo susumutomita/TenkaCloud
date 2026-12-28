@@ -1,0 +1,108 @@
+---
+title: "Sign in with company accounts"
+---
+
+# Sign in with company accounts <MaturityBadge level="preview" />
+
+At first, organizers sign in with one shared key, and each team with a key of its own. A company can use the accounts that its people already have: Google Workspace, Microsoft Entra ID, Okta, or SAML through Amazon Cognito. Passwords and multi-factor authentication then stay with that provider, and you can remove one person without changing anything for the others.
+
+This works on [a service in your own cloud](/docs/operate/deploy-paths/), not on a local host.
+
+This is a **preview**. It was tested with a provider made for tests. Nobody has signed in through these four with real accounts yet. Try it with two people before the event.
+
+<h2 id="stored">What TenkaCloud stores</h2>
+
+It stores an ID that it calculates from the provider's address and the provider's ID of the person. Without the key of the service nobody can tell from it who the person is. Names and email addresses are not stored. The results of each person's events stay under this ID.
+
+An invitation can have a label, so that you can tell people apart. Do not write a name or an email address there.
+
+<h2 id="connect">Connect the provider</h2>
+
+You need the organizer key, and somebody who may register applications with your provider.
+
+1. In the organizer's console, open **Members** → **Sign-in**. Copy the two addresses under **Redirect addresses**. One is for organizers, the other for participants.
+2. Register TenkaCloud with your provider, as below. You get an issuer, a client ID and a client secret.
+3. Enter them under **Sign-in**. Choose whether participants sign in this way, too. Press **Save**. The organizer key still works.
+4. Open **Invitations**, choose the role **Owner** and create an invitation for yourself. Open its link and sign in with your company account.
+
+From this moment **the organizer key opens nothing any more**. If participants sign in this way too, neither do the keys of the teams. If your sign-in fails, all keys still work, and you can correct what you entered.
+
+5. Invite a second owner, so that somebody can still manage the members when you are away. Then invite the other organizers.
+6. For each event, create the invitations of the participants on its **Teams** tab. Each link lets one person into one team, once, and is valid for 3 days.
+
+Only invited people get in. An account of your company alone is not enough.
+
+<h2 id="google">Google Workspace</h2>
+
+1. In the Google Cloud console, open **Google Auth Platform**. Under **Audience** choose **Internal**, so that only accounts of your organization can sign in.
+2. Under **Clients**, choose **Create client** and the type **Web application**. Add both addresses under **Authorized redirect URIs**.
+3. Copy the client ID and the secret. Google shows the secret only now.
+
+The issuer is `https://accounts.google.com`.
+
+<h2 id="entra">Microsoft Entra ID</h2>
+
+1. Under **Entra ID** → **App registrations**, choose **New registration**, for accounts of your own tenant only.
+2. Under **Authentication**, add the platform **Web** with both addresses.
+3. Under **Certificates & secrets**, create a client secret. Copy its **value**, which is shown only once. A secret lasts at most 24 months. [Replace it](#replace) before it ends.
+4. The client ID is the **Application (client) ID** on the overview.
+
+The issuer is `https://login.microsoftonline.com/<tenant ID>/v2.0`. Use the ID of your tenant. `common` does not work.
+
+<h2 id="okta">Okta</h2>
+
+1. Under **Applications**, choose **Create App Integration**, then **OIDC** and **Web Application**.
+2. Add both addresses under **Sign-in redirect URIs**.
+3. Under **Assignments**, choose who may use it.
+4. Copy the client ID and the secret.
+
+The issuer is the address of your organization, such as `https://example.okta.com`.
+
+<h2 id="saml">SAML, through Amazon Cognito</h2>
+
+TenkaCloud speaks OpenID Connect, not SAML. If your provider offers only SAML, put a user pool of Amazon Cognito between them:
+
+1. In Amazon Cognito, create a user pool with a domain.
+2. Under **Social and external providers**, add your provider as **SAML**, with the address of its metadata.
+3. In your provider, enter these two values:
+
+| Value | Enter |
+| --- | --- |
+| Assertion consumer service (ACS) | `https://<user pool domain>/saml2/idpresponse` |
+| Entity ID | `urn:amazon:cognito:sp:<user pool ID>` |
+
+4. In the user pool, create an app client with a secret. Add both redirect addresses, choose your provider, the authorization code grant and the scope `openid`.
+
+The issuer is `https://cognito-idp.<region>.amazonaws.com/<user pool ID>`. AWS charges for people who sign in through SAML: [the first 50 a month are free](https://aws.amazon.com/cognito/pricing/).
+
+<h2 id="remove">When somebody leaves</h2>
+
+Press **Withdraw access**: for an organizer under **Members**, for a participant on the **Teams** tab of the event. The next request of this person is refused. Credentials that AWS has already given to them work until they expire, and the console shows until when.
+
+Closing the account at your provider is not enough by itself: whoever is signed in stays signed in for up to 8 hours as an organizer and 12 hours as a participant.
+
+<h2 id="replace">When the secret changes, or nobody can sign in</h2>
+
+While an owner is signed in, enter the new secret under **Members** → **Sign-in**.
+
+If no owner can sign in any more, the person who runs the service does it. This command ends the organizer key at once and shows a new invitation for an owner. It also moves an organization to another provider. Then everybody is signed out and needs a new invitation, and gets a new ID:
+
+```sh
+read -rs TENKACLOUD_OIDC_CLIENT_SECRET && export TENKACLOUD_OIDC_CLIENT_SECRET
+tenkacloud cloud identity --to aws --name main --organization main \
+  --issuer <issuer> --client-id <client ID>
+```
+
+Here `tenkacloud` is `rust/target/local/tenkacloud` on macOS and `rust/target/release/tenkacloud` on Linux. The first line waits for the secret and does not show it.
+
+If only the last owner is gone, `tenkacloud cloud invite-owner --to aws --name main --organization main` is enough.
+
+<h2 id="require">Let nobody in with a key</h2>
+
+Once every organization of the service uses a provider, deploy it so that keys open nothing at all:
+
+```sh
+make deploy ARGS="--require-identity"
+```
+
+Name this option again each time you deploy. A deployment without it stops and says so.

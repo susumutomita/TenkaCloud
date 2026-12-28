@@ -37,7 +37,7 @@ Next, [connect the AWS accounts of the teams](/docs/operate/run-an-event/#connec
 | The latest problems, or a newer version | `make deploy` again. Data and addresses stay, and events that are not over keep their problems |
 | More than 100 people | `make deploy ARGS="--people 300"` |
 | Another spending limit | `make deploy ARGS="--dollars 20"` |
-| Sign-in with the accounts of your company | [`--require-identity`](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#deploy-to-workers-and-add-an-organization) |
+| Sign-in with the accounts of your company | [Connect Google, Microsoft Entra ID, Okta or SAML](/docs/operate/company-sign-in/) |
 | To delete it | `make destroy`. The database and the key file stay |
 
 **The spending limit** is 5 US dollars for twelve hours at first. When the service estimates more than that, both addresses close until you run `make deploy` again. AWS reports with some minutes of delay, so an attack can cost more. Set a budget in AWS Budgets, too.
