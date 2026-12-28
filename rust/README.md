@@ -34,7 +34,8 @@ on `main` with the version, such as `v3.0.0`. It takes the newest commit of `mai
 2. builds the executable for Linux and macOS, on x64 and arm64, with the problems at one commit for all,
 3. holds a Battle on each, and on Linux every other [acceptance](#acceptance) run as well,
    and writes [the page that holds an event](#an-event-inside-a-web-page) with the same problems,
-4. tags the commit and publishes the release with the executables, the page and their checksums.
+4. waits until the owner of the repository [approves the release](#the-approval),
+5. tags the commit and publishes the release with the executables, the page and their checksums.
 
 Then [bring the release to Homebrew](#homebrew).
 
@@ -49,6 +50,20 @@ with *publish* turned off. Then it stops after the third step.
 The macOS executables are not signed by an Apple developer account. macOS refuses to open such a
 file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud` clears that.
 Homebrew does not mark what a formula installs, so it starts at once.
+
+### The approval
+
+Anyone who may write to the repository, a program included, can start the workflow. It publishes only after the
+owner has opened the run, compared version and commit, and pressed *Review deployments*, *release*,
+*Approve and deploy*. GitHub waits 30 days for that. *Reject* ends the run without a tag.
+
+This needs one setting: in *Settings*, *Environments*, the environment `release` has the owner as its only
+*required reviewer*. *Prevent self-review* stays off, because the owner starts the run as well. Without that
+setting, the workflow refuses to publish.
+
+The approval guards this workflow and nothing else. Whoever may write to the repository can still make a tag and a
+release directly, past it. And a program that is signed in as the owner with full access, such as `gh` on the
+owner's own computer, can approve a run.
 
 ### Homebrew
 

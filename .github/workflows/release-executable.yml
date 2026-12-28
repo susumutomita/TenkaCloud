@@ -2,7 +2,8 @@ name: Release the executable
 run-name: ${{ inputs.publish && 'Release' || 'Try' }} ${{ inputs.version }}
 
 # Started by hand with a version. The tag and the release are made last, once the commit has passed
-# every check and events were held on its executables. A run that fails before that leaves nothing.
+# every check, events were held on its executables, and the owner of the repository has approved the
+# run on GitHub. A run that fails or is rejected before that leaves nothing.
 on:
   workflow_dispatch:
     inputs:
@@ -26,6 +27,9 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
     outputs:
       catalog: ${{ steps.catalog.outputs.sources }}
     env:
@@ -40,6 +44,20 @@ jobs:
           }
           [[ "$PUBLISH" != true || "$GITHUB_REF" == refs/heads/main ]] || {
             echo "Only a commit of main is published. On $GITHUB_REF, start this without publishing." >&2
+            exit 1
+          }
+      # For a job that names a missing environment, GitHub makes one that asks nobody.
+      - name: Require the approval of the owner
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/release" | jq --exit-status '
+            [.protection_rules[] | select(.type == "required_reviewers")
+              | .prevent_self_review, .reviewers[].reviewer.login] == [false, env.GITHUB_REPOSITORY_OWNER]
+          ' > /dev/null || {
+            echo "The environment release does not ask $GITHUB_REPOSITORY_OWNER, and nobody else, before a release." >&2
+            echo "Set it up as rust/README.md says under \"The approval\"." >&2
             exit 1
           }
       - name: Check out the code
@@ -152,9 +170,11 @@ jobs:
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
 
+  # Waits until the owner approves it on GitHub.
   publish:
     needs: [checks, build, page]
     if: inputs.publish
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

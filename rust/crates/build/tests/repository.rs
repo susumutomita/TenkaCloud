@@ -376,6 +376,60 @@ fn a_release_is_tagged_and_published_last() {
     }
 }
 
+/// Only a job in the environment `release` waits for its reviewer. A run that would publish without
+/// that question ends at its start.
+#[test]
+fn a_release_waits_for_the_owner() {
+    let release = workflow("release-executable.yml");
+    for (name, job) in release["jobs"].as_object().unwrap() {
+        let asks = job["environment"] == "release";
+        assert_eq!(asks, name == "publish", "{name}");
+    }
+
+    let (_, check) = step(&release["jobs"]["plan"], "name", "Require the approval").unwrap();
+    assert_eq!(check["if"], "inputs.publish");
+    let script = check["run"].as_str().unwrap();
+    let gh = r#"gh() {
+        [ "$*" = "api repos/owner/repository/environments/release" ] && printf '%s' "$ENVIRONMENT"
+    }"#;
+    let script = format!("{gh}\n{script}");
+    let environment = |prevented: bool, reviewers: &[&str]| {
+        let reviewers = reviewers.iter();
+        let reviewers =
+            reviewers.map(|login| serde_json::json!({ "reviewer": { "login": login } }));
+        serde_json::json!({
+            "protection_rules": [
+                { "type": "branch_policy" },
+                {
+                    "type": "required_reviewers",
+                    "prevent_self_review": prevented,
+                    "reviewers": reviewers.collect::<Vec<_>>(),
+                },
+            ],
+        })
+    };
+    let missing = serde_json::json!({ "message": "Not Found", "status": "404" });
+    let open = serde_json::json!({ "protection_rules": [] });
+    for (answer, accepted) in [
+        (environment(false, &["owner"]), true),
+        // The owner starts the run as well, so nobody could approve it.
+        (environment(true, &["owner"]), false),
+        (environment(false, &["owner", "other"]), false),
+        (environment(false, &["other"]), false),
+        (missing, false),
+        (open, false),
+    ] {
+        let answer = answer.to_string();
+        let environment = [
+            ("ENVIRONMENT", answer.as_str()),
+            ("GITHUB_REPOSITORY", "owner/repository"),
+            ("GITHUB_REPOSITORY_OWNER", "owner"),
+        ];
+        let accepts = bash(&script, &environment).status.success();
+        assert_eq!(accepts, accepted, "{answer}");
+    }
+}
+
 /// The definition of a shared step and the code that it installs belong to one revision.
 #[test]
 fn shared_steps_come_from_the_revision_that_is_checked_out() {
