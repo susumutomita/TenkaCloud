@@ -390,6 +390,9 @@
       border: 1px solid var(--edge);
     }
   }
+  .hint > .markdown > p {
+    margin-block: 4px;
+  }
 
   /* The browser has its own idea of where a dialog is and how large. */
   .dialog {

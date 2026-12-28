@@ -354,6 +354,7 @@
     "celebrate_header": "🏆 クリア済み +{points} pt",
     "celebrate_body": "この問題は正解済みです。 引き続き他の問題に挑戦してください！",
     "submit_button": "Flag 提出 (+{points} pt)",
+    "answer_field_label": "Flag",
     "flag_field_label": "Flag (デプロイ出力値)",
     "flag_placeholder": "値を入力",
     "ok_alert_header": "🎉 正解！  +{delta} pt",
