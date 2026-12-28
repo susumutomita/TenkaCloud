@@ -45,7 +45,7 @@ test-changed: ## Run every test if an uncommitted change can affect one | 未com
 # The Git hook runs this before each commit. The required check `ci` runs every test in any case.
 before-commit: lint test-changed ## Run lint, and every test if an uncommitted change can affect one | commit前にlintを実行し、テストに関わる変更があれば全テストも実行
 
-# CI also builds the executable and holds events on it: see the tenkacloud-*-acceptance targets.
+# The executable is built, and events are held on it, for a release: see the tenkacloud-*-acceptance targets.
 ci-local: ## Validate the problems, run lint and every test, and build the interfaces | 問題の検証、lint、全テスト、画面のbuildを実行
 	git fetch --no-tags origin main:refs/remotes/origin/main
 	$(MAKE) validate-problems

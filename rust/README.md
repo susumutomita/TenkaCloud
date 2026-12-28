@@ -21,12 +21,20 @@ it contains, and with a checksum.
 
 ## Releases
 
-The workflow *Release the executable* builds it for Linux and macOS, on x64 and arm64, holds a
-Battle on each and prepares a draft of the release with their checksums:
+Start the workflow [*Release the executable*](https://github.com/susumutomita/TenkaCloud/actions/workflows/release-executable.yml)
+on `main` with the version, such as `v3.0.0`. Nothing else has to be done by hand. It takes the newest commit of `main` and
 
-1. Push the tag of the release, such as `v3.0.0`.
-2. Start the workflow on that tag, not on a branch. It takes the problems at one commit for all.
-3. Read the draft, try an executable, and publish the draft. Until then nothing is public.
+1. runs every check of a pull request on it,
+2. builds the executable for Linux and macOS, on x64 and arm64, with the problems at one commit for all,
+3. holds a Battle on each, and on Linux every other [acceptance](#acceptance) run as well,
+4. tags the commit and publishes the release with the executables and their checksums.
+
+If something fails before the last step, there is no tag and no release. If the last step itself fails,
+run the failed jobs of that run again: it keeps the tag that it made.
+
+Pull requests do not build the executable. When a change may break what only this workflow
+tries, such as the built pages, the static linking or an event on Workers or AWS Lambda, start it on the branch
+with *publish* turned off. Then it stops after the third step.
 
 The macOS executables are not signed by an Apple developer account. macOS refuses to open such a
 file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud` clears that.

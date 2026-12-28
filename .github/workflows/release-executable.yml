@@ -1,30 +1,59 @@
 name: Release the executable
+run-name: ${{ inputs.publish && 'Release' || 'Try' }} ${{ inputs.version }}
 
-# Started by hand on the tag of a release. It ends with a draft, so nothing is public until a person
-# has looked at it and publishes it.
+# Started by hand with a version. The tag and the release are made last, once the commit has passed
+# every check and events were held on its executables. A run that fails before that leaves nothing.
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version, such as v3.0.0
+        required: true
+        type: string
+      publish:
+        description: Tag the commit and publish. Otherwise the executables are only built and tried.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
+  # What a pull request has to pass, on the commit that is released.
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       catalog: ${{ steps.catalog.outputs.sources }}
+    env:
+      VERSION: ${{ inputs.version }}
+      PUBLISH: ${{ inputs.publish }}
     steps:
-      - name: Require the tag of a release
+      - name: Check the version and the branch
         run: |
-          [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-            echo "Start this workflow on a tag such as v3.0.0, not on $GITHUB_REF." >&2
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Name a version such as v3.0.0, not $VERSION." >&2
+            exit 1
+          }
+          [[ "$PUBLISH" != true || "$GITHUB_REF" == refs/heads/main ]] || {
+            echo "Only a commit of main is published. On $GITHUB_REF, start this without publishing." >&2
             exit 1
           }
       - name: Check out the code
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - name: Require a version without a tag
+        if: inputs.publish
+        run: |
+          tagged="$(git ls-remote origin "refs/tags/$VERSION")"
+          [ -z "$tagged" ] || {
+            echo "There is a tag $VERSION already: $tagged" >&2
+            exit 1
+          }
       # Otherwise a problem that changes meanwhile would differ between the operating systems.
       - name: Pin the problems for all executables
         id: catalog
@@ -36,6 +65,7 @@ jobs:
           echo "$sources" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "sources=$sources" >> "$GITHUB_OUTPUT"
 
+  # The acceptance command holds a competition on the executable: the host uses no Git or Rust.
   build:
     needs: plan
     strategy:
@@ -44,7 +74,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
-      TENKACLOUD_RELEASE: ${{ github.ref_name }}
+      TENKACLOUD_RELEASE: ${{ inputs.version }}
     steps:
       - name: Check out the code
         uses: actions/checkout@v7.0.1
@@ -61,6 +91,23 @@ jobs:
         run: make tenkacloud
       - name: Hold a Battle on the executable
         run: make tenkacloud-acceptance
+      # The same rules on the runtime that Cloudflare uses and the database server that Turso uses.
+      - name: Hold a Battle on Workers
+        if: matrix.os == 'ubuntu-latest'
+        run: make tenkacloud-workers-acceptance
+      # And as the process that a container platform runs, with the same database server.
+      - name: Hold a Battle on the shared service
+        if: matrix.os == 'ubuntu-latest'
+        run: make tenkacloud-service-acceptance
+      # And as the function that `make deploy` makes of it, in a stand-in for an AWS account.
+      - name: Hold a Battle on the function
+        if: matrix.os == 'ubuntu-latest'
+        run: make tenkacloud-service-acceptance ARGS="--lambda"
+      # Needs Docker Hub. After an outage there, run the failed jobs again.
+      - name: Rehearse with the Simulator and Docker
+        if: runner.os == 'Linux'
+        run: make tenkacloud-acceptance ARGS="--simulator --docker"
+      # Refuses an executable that needs shared libraries.
       - name: Pack the executable
         run: make tenkacloud-package OUTPUT="$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -69,8 +116,9 @@ jobs:
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
 
-  draft:
-    needs: build
+  publish:
+    needs: [checks, build]
+    if: inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -79,6 +127,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
     steps:
       - name: Collect the executables
         run: |
@@ -90,7 +139,19 @@ jobs:
           rm -- *.sha256
           sha256sum --check SHA256SUMS
           [ "$(wc -l < SHA256SUMS)" -eq 4 ]
-      - name: Prepare a draft of the release
+      # When this job is run again, the tag may be there. It is used only if it names this commit.
+      - name: Tag the commit
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
-            --title "$GITHUB_REF_NAME" release/*
+          tagged="$(git ls-remote "$GITHUB_SERVER_URL/$GH_REPO" "refs/tags/$VERSION")"
+          if [ -z "$tagged" ]; then
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA"
+          elif [ "${tagged%%[[:space:]]*}" != "$GITHUB_SHA" ]; then
+            echo "The tag $VERSION names another commit than $GITHUB_SHA: $tagged" >&2
+            exit 1
+          fi
+      # It becomes public only when every file is uploaded.
+      - name: Publish the release
+        run: |
+          previous="$(gh release view --json tagName --jq .tagName)"
+          gh release create "$VERSION" --verify-tag --title "$VERSION" \
+            --generate-notes --notes-start-tag "$previous" release/*
