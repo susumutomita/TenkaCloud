@@ -389,7 +389,10 @@ fn a_release_waits_for_the_owner() {
     let (_, check) = step(&release["jobs"]["plan"], "name", "Require the approval").unwrap();
     assert_eq!(check["if"], "inputs.publish");
     let script = check["run"].as_str().unwrap();
-    let script = format!("gh() {{ printf '%s' \"$ENVIRONMENT\"; }}\n{script}");
+    let gh = r#"gh() {
+        [ "$*" = "api repos/owner/repository/environments/release" ] && printf '%s' "$ENVIRONMENT"
+    }"#;
+    let script = format!("{gh}\n{script}");
     let environment = |prevented: bool, reviewers: &[&str]| {
         let reviewers = reviewers.iter();
         let reviewers =
