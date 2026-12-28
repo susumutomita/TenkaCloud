@@ -30,7 +30,7 @@ members = [
 version = "0.1.0"
 edition = "2024"
 publish = false
-rust-version = "1.97"
+rust-version = "1.100"
 
 [workspace.dependencies]
 tenkacloud-core = { path = "crates/core" }

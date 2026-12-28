@@ -104,7 +104,12 @@ fn words(wish: &str) -> Vec<String> {
         words.push(run.iter().collect());
         // Most longer words are made of words of two letters.
         if kind == Script::Kanji && run.len() > 3 {
-            words.extend(run.chunks_exact(2).map(|pair| pair.iter().collect()));
+            words.extend(
+                run.as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| pair.iter().collect()),
+            );
         }
     }
     words.retain(|word| !NOISE.contains(&&**word));

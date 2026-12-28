@@ -160,7 +160,7 @@ impl Transport for FetchTransport {
         let answer: Incoming = answer.unchecked_into();
         let headers = answer.headers();
         let response = Response::live(answer.status(), Live(answer));
-        let pairs = headers.chunks_exact(2);
+        let pairs = headers.as_chunks::<2>().0.iter();
         Ok(pairs.fold(response, |response, pair| {
             response.header(&pair[0], &pair[1])
         }))
@@ -407,7 +407,7 @@ pub struct Answer {
 
 fn head(exchange: &Exchange) -> Result<Head> {
     let mut headers = HeaderMap::new();
-    for pair in exchange.headers().chunks_exact(2) {
+    for pair in exchange.headers().as_chunks::<2>().0 {
         let name = HeaderName::from_bytes(pair[0].as_bytes());
         let value = HeaderValue::from_str(&pair[1]);
         let (Ok(name), Ok(value)) = (name, value) else {

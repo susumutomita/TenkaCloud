@@ -1,0 +1,4 @@
+# A new version of a package is used once it has been public for two days. Bad ones are mostly found
+# and withdrawn before that. What is in Cargo.lock already stays.
+[registry]
+global-min-publish-age = "2 days"

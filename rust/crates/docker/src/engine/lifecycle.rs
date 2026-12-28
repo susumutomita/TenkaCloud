@@ -72,9 +72,12 @@ impl Engine {
             .await;
         match started {
             Ok(()) => Ok(()),
-            Err((unit, fault)) => Err(self
-                .clean_failed_start(&job, &unit, guarded, retain, fault)
-                .await),
+            Err(failure) => {
+                let (unit, fault) = *failure;
+                Err(self
+                    .clean_failed_start(&job, &unit, guarded, retain, fault)
+                    .await)
+            }
         }
     }
 
@@ -121,7 +124,7 @@ impl Engine {
         guarded: Option<&NetworkPlan>,
         admission: &mut Option<Latch>,
         retain: Retain<'_>,
-    ) -> Result<(), (ComposeUnit, Fault)> {
+    ) -> Result<(), Box<(ComposeUnit, Fault)>> {
         let unit = planned.started.unit.clone();
         let started = async {
             let master = master_secret(&planned.directory, &*self.platform)?;
@@ -147,7 +150,7 @@ impl Engine {
             Ok(())
         };
         let started: Result<()> = started.await;
-        started.map_err(|fault| (unit, fault))
+        started.map_err(|fault| Box::new((unit, fault)))
     }
 
     /// Opens what a running environment needs and admits it once it answers.

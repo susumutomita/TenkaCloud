@@ -1,0 +1,15 @@
+# What `cargo deny check` refuses among the packages of Cargo.lock.
+
+[advisories]
+# Known malicious, vulnerable and withdrawn packages. That nobody maintains one is no danger by
+# itself, so only the packages that this repository names are asked about it.
+unmaintained = "workspace"
+yanked = "deny"
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+# Nothing but crates.io.
+unknown-registry = "deny"
+unknown-git = "deny"

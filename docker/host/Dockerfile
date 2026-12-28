@@ -16,10 +16,10 @@
 # Generate/recover the key in a private exec terminal; it never enters container logs:
 # docker exec -it <container> tenkacloud reset --data /data
 
-FROM rust:1.97.0-slim-bookworm@sha256:6d220bf85c74e842a79da63997af8d2e74455c0b8847d8bb3a5888572334991d AS executable
+FROM rust:1.100.1-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS executable
 WORKDIR /app
 # The image's own toolchain is the pinned one; it needs no other components here.
-ENV RUSTUP_TOOLCHAIN=1.97.0
+ENV RUSTUP_TOOLCHAIN=1.100.1
 # The C library is linked in, as in a release: AWS Lambda has another one than this image. The
 # interfaces are Rust as well and run in the browser as WebAssembly.
 RUN apt-get update \
