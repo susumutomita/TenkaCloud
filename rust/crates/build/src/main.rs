@@ -62,6 +62,10 @@ fn main() -> Built<()> {
         [name @ ("service" | "page"), output] => {
             let output = root.join(output);
             wasm::build(name, &output, false)?;
+            // A website hands the page to its visitors.
+            if name == "page" {
+                package::licenses(&root, &output)?;
+            }
             println!("{}", output.display());
         }
         ["simulator", output] => {
