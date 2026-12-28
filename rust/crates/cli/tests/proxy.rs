@@ -304,6 +304,7 @@ fn a_range_request_is_answered_whole_and_only_challenge_headers_are_forwarded() 
         .await?;
         let headers = [
             ("range", "bytes=0-3"),
+            ("accept-language", "ja,en;q=0.5"),
             ("x-ops-key", "SSOPS-synthetic"),
             ("cookie", "organizer_session=must-not-leak"),
             ("x-tenkacloud-capability", "must-not-leak"),
@@ -318,6 +319,7 @@ fn a_range_request_is_answered_whole_and_only_challenge_headers_are_forwarded() 
         {
             let seen = gateway.seen.borrow();
             assert_eq!(sent(&seen[0], "x-ops-key"), "SSOPS-synthetic");
+            assert_eq!(sent(&seen[0], "accept-language"), "ja,en;q=0.5");
             let host = gateway.origin.trim_start_matches("http://");
             assert_eq!(sent(&seen[0], "x-forwarded-host"), host);
             for kept in [

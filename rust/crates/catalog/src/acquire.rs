@@ -12,7 +12,7 @@ use tenkacloud_core::fail;
 use crate::digest::compute_content_digest;
 use crate::git::{GitRemote, HttpsGit};
 use crate::io_fault;
-use crate::local::copy_local_catalog;
+use crate::local::{Copied, copy_local_catalog};
 use crate::permissions::{restore_source_permissions, seal_source_permissions};
 use crate::problems::{directory_name, problem_directories};
 use crate::schema::validated_problems_root;
@@ -24,6 +24,8 @@ use crate::store::{CatalogStore, Snapshot, resolve, verify_directory};
 pub struct Imported {
     pub revision: Revision,
     pub problem_count: usize,
+    /// What a directory of this machine kept to itself because of a name like a credential's.
+    pub withheld: Vec<String>,
 }
 
 /// Why an acquisition stopped. `Display` may contain addresses and file contents: use
@@ -101,18 +103,27 @@ impl CatalogStore {
     pub fn download_with(&self, selection: &Selection, git: &dyn GitRemote) -> Acquired {
         self.mutate(|| {
             let mut revisions = Vec::new();
+            let mut withheld = Vec::new();
             for (index, source) in selection.sources.iter().enumerate() {
                 let acquired = match source {
-                    Source::Git(_) => self.git_revision(source, git),
+                    Source::Git(_) => self
+                        .git_revision(source, git)
+                        .map(|revision| (revision, Vec::new())),
                     Source::Local(local) => self.local_revision(local),
                 };
-                revisions.push(acquired.map_err(|cause| AcquisitionError::Source {
+                let (revision, names) = acquired.map_err(|cause| AcquisitionError::Source {
                     source: Box::new(source.clone()),
                     number: index + 1,
                     cause,
-                })?);
+                })?;
+                revisions.push(revision);
+                withheld.push(names);
             }
-            Ok(self.select(revisions)?)
+            let mut imported = self.select(revisions)?;
+            for (item, names) in imported.iter_mut().zip(withheld) {
+                item.withheld = names;
+            }
+            Ok(imported)
         })
     }
 
@@ -128,16 +139,20 @@ impl CatalogStore {
         Revision::new(source, request.commit, digest, &root)
     }
 
-    fn local_revision(&self, source: &LocalSource) -> Result<Revision> {
+    fn local_revision(&self, source: &LocalSource) -> Result<(Revision, Vec<String>)> {
         let path = resolve(Path::new("."), Path::new(&source.path))?;
         let staging = self.staging()?;
-        let executables = copy_local_catalog(&path, staging.path(), self.directory())?;
+        let Copied {
+            executables,
+            withheld,
+        } = copy_local_catalog(&path, staging.path(), self.directory())?;
         let (digest, root) = self.accept(staging, executables)?;
         let source = Source::Local(LocalSource {
             path: path_text(&path)?,
             code: source.code,
         });
-        Revision::new(&source, digest[..40].to_owned(), digest, &root)
+        let revision = Revision::new(&source, digest[..40].to_owned(), digest, &root)?;
+        Ok((revision, withheld))
     }
 
     /// A private directory on the store's own file system, so accepting it is one rename.
@@ -185,6 +200,7 @@ impl CatalogStore {
             imported.push(Imported {
                 revision: revision.clone(),
                 problem_count: directories.len(),
+                withheld: Vec::new(),
             });
         }
         let previous = match self.is_selected() {

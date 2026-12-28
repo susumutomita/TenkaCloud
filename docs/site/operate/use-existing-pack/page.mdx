@@ -45,7 +45,7 @@ Each source is a Git repository or a directory.
 
 The directory holds [a pack, or `challenges/<id>/` and `battles/<id>/`](/docs/manual/problem-author/#choose-the-form). No two problems may have the same ID, so a second source cannot replace a problem of the first.
 
-Hidden files, `node_modules`, `dist`, `coverage` and files with names like `secret.txt` or `server.pem` are not copied. TenkaCloud does not look for secrets inside the other files. Check them yourself.
+Hidden files, `node_modules`, `dist`, `coverage` and files with names like `secret.txt` or `server.pem` are not copied. The import lists the files that it left out because of such a name: if a problem needs one, give it another name. TenkaCloud does not look for secrets inside the other files. Check them yourself.
 
 <h2 id="use-the-sources">Use them</h2>
 
