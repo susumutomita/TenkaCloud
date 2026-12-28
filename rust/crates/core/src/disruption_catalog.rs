@@ -271,7 +271,7 @@ pub fn declared_disruptions(problem: &Problem) -> Result<(Vec<Disruption>, Vec<P
     Ok((disruptions, declared_phases(definition)?))
 }
 
-/// The phase a deployment is in after `elapsed_min` minutes.
+/// The phase a team is in `elapsed_min` minutes after it could begin to play.
 pub fn current_phase(phases: &[Phase], elapsed_min: f64) -> Option<&Phase> {
     let mut ordered: Vec<&Phase> = phases.iter().collect();
     ordered.sort_by(|a, b| a.after_minutes.0.total_cmp(&b.after_minutes.0));

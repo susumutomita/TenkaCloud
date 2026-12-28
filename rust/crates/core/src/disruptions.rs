@@ -874,7 +874,8 @@ impl HostingDomain {
     ) -> Result<()> {
         let (disruptions, phases) = declared_disruptions(problem)?;
         let score = self.store.team(&job.team_id)?.score.0;
-        let elapsed_min = (self.now() - deployed_at) as f64 / MINUTE_MS as f64;
+        let since = job.playable_since(event).unwrap_or(deployed_at);
+        let elapsed_min = (self.now() - since) as f64 / MINUTE_MS as f64;
         let phase = current_phase(&phases, elapsed_min);
         for declaration in &disruptions {
             let matched = declaration
@@ -897,7 +898,7 @@ impl HostingDomain {
             {
                 continue;
             }
-            let at = |minutes: js::Num| deployed_at + (minutes.0 * MINUTE_MS as f64) as i64;
+            let at = |minutes: js::Num| since + (minutes.0 * MINUTE_MS as f64) as i64;
             let due_at = match (trigger, phase) {
                 (Trigger::AfterDeploy { after_minutes }, _) => at(*after_minutes),
                 (Trigger::PhaseEntered { .. }, Some(phase)) => at(phase.after_minutes),

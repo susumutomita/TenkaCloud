@@ -35,6 +35,7 @@ struct Endpoint {
 struct Snapshot {
     job: Job,
     minute: i64,
+    playable_since: i64,
     generation: String,
     definition: UptimeDefinition,
     outputs: Outputs,
@@ -332,6 +333,7 @@ impl HostingDomain {
             .unwrap_or_else(|| Rc::clone(&self.public_probe));
         let generation = uptime_generation(&job);
         Ok(Some(Snapshot {
+            playable_since: job.playable_since(&event).unwrap_or_default(),
             job,
             minute,
             generation,
@@ -415,7 +417,7 @@ impl HostingDomain {
             }
             _ => None,
         };
-        let elapsed = self.now() - job.deployed_at.unwrap_or_default();
+        let elapsed = self.now() - snapshot.playable_since;
         let field = Field {
             definition: &snapshot.definition,
             outputs: &snapshot.outputs,
