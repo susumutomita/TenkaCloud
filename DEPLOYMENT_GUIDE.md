@@ -75,6 +75,13 @@ new account can belong to one that AWS set up. If yours is forbidden and only on
 allowed, the command says so and goes on there. If there are several, it lists them, and you name one
 with `make deploy ARGS="--region ap-southeast-2"`. Say the same to `make destroy` then.
 
+**The database** goes to the same region, or to the nearest one that Turso offers. Turso keeps the
+databases of a group in one place, so if your databases are somewhere else, the command makes a second
+group there. If Turso does not allow that, the new database goes where the others are, and the command
+says so. Once there are two groups, `turso db create` needs `--group` for your other projects. A
+database cannot be moved, and one that is there already stays where it is. To begin again near the
+service, without the data: `make destroy`, `turso db destroy tenkacloud-main`, `make deploy`.
+
 | You want | Command |
 | --- | --- |
 | More people than 100 | `make deploy ARGS="--people 300"` |

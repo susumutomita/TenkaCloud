@@ -12,7 +12,7 @@
   <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="1 分でわかる TenkaCloud: 参加者ポータルで解いて得点する → PC 1 台で大会を開く → 同じ問題をローカルの Simulator で解く" width="800">
 </a>
 
-[Web サイト](https://tenkacloud.com) · [デモ](https://tenkacloud.com/portal-demo/?demo=1) · [マニュアル](https://tenkacloud.com/docs/)
+[Web サイト](https://tenkacloud.com) · [デモ](https://tenkacloud.com/portal-demo/?demo=1) · [マニュアル](https://tenkacloud.com/docs/index.ja.html)
 
 [![CI](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml/badge.svg)](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
