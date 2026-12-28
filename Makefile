@@ -105,7 +105,8 @@ tenkacloud: rust-installed ## Build the single-executable host with its interfac
 	$(if $(STATIC_TARGET),cd rust && rustup target add $(STATIC_TARGET))
 	$(BUILD) interfaces
 	$(BUILD) service .tenkacloud/worker
-	cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" TENKACLOUD_WORKER="$(CURDIR)/.tenkacloud/worker" cargo build --release --locked --package tenkacloud $(if $(STATIC_TARGET),--target $(STATIC_TARGET))
+	$(BUILD) simulator .tenkacloud/simulator
+	cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" TENKACLOUD_WORKER="$(CURDIR)/.tenkacloud/worker" TENKACLOUD_SIMULATOR="$(CURDIR)/.tenkacloud/simulator" cargo build --release --locked --package tenkacloud $(if $(STATIC_TARGET),--target $(STATIC_TARGET))
 	$(if $(STATIC_TARGET),install -D rust/target/$(STATIC_TARGET)/release/tenkacloud rust/target/release/tenkacloud)
 tenkacloud-package: ## Pack that executable with its licenses and a checksum (OUTPUT=.cache/release) | 単一実行ファイルをライセンス表記とchecksum付きで梱包
 	$(BUILD) package rust/target/release/tenkacloud "$(or $(OUTPUT),.cache/release)"
@@ -121,6 +122,10 @@ tenkacloud-service-acceptance: ## Hold it on the executable as the shared servic
 	scripts/workers-runtime.sh $(WORKERS_RUNTIME)
 	$(MAKE) tenkacloud-acceptance ARGS="--sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"
 
+.PHONY: simulator-update
+simulator-update: ## Name the newest release of TenkaCloudSimulator in simulator.json | 同梱するTenkaCloudSimulatorを最新の正式版に変更
+	$(BUILD) simulator-update
+
 .PHONY: local down local-reset local-clear
 # The same host as in a released executable, with the interfaces and the problems of this checkout,
 # and with its state in .tenkacloud. LOCAL_ARGS=--no-build starts what was built last.
@@ -135,7 +140,8 @@ rust-installed:
 local-build: rust-installed
 	@$(BUILD) catalog download "$(CATALOG_SOURCES)"
 	@$(BUILD) interfaces --summary
-	@cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" cargo build --profile local --locked --package tenkacloud
+	@$(BUILD) simulator .tenkacloud/simulator
+	@cd rust && TENKACLOUD_ASSETS="$(CURDIR)/.tenkacloud" TENKACLOUD_SIMULATOR="$(CURDIR)/.tenkacloud/simulator" cargo build --profile local --locked --package tenkacloud
 local: $(if $(filter --no-build,$(LOCAL_ARGS)),$(LOCAL_EXECUTABLE),local-build) ## Start the unified local competition console | ローカル競技コンソールを起動
 	@$(LOCAL_HOST) start $(filter-out --no-build,$(LOCAL_ARGS))
 down: $(LOCAL_EXECUTABLE) ## Stop owned local runtimes and preserve event data | 所有するローカル環境を停止し大会データを保持

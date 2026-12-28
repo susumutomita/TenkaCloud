@@ -14,6 +14,12 @@ rust/target/release/tenkacloud help
 `make local` builds the same host faster, without the Workers and with less optimization,
 and keeps its state in `.tenkacloud` of the checkout.
 
+Both put a release of [TenkaCloudSimulator](https://github.com/susumutomita/TenkaCloudSimulator) into the
+executable, for AWS problems. [`simulator.json`](../simulator.json) names it with the digest of its
+executable for each platform; the build downloads the one for this machine once and compares it. To
+move to its newest release, run `make simulator-update`, then `make tenkacloud` and
+`make tenkacloud-acceptance ARGS="--simulator"`, and put the changed file into a pull request.
+
 On Linux `make tenkacloud` links the C library in, for which it needs `musl-gcc` (Debian and
 Ubuntu: `sudo apt install musl-tools`). The result starts on any distribution of the same
 processor. `make tenkacloud-package` packs it for others: with the licenses of everything that
@@ -61,8 +67,8 @@ the secret `HOMEBREW_TAP_KEY` of this repository.
 | `catalog`, `yaml`, `files` | Problem acquisition and validation, the reviewed Compose subset, private files |
 | `docker`, `network` | Compose exercises, team networks, the Linux firewall guard and WireGuard ingress |
 | `cloud`, `https` | CloudFormation exercises on the Simulator and AWS; outbound requests |
-| `simulator` | The AWS services that problems use, simulated without network, file or clock of its own, so that it also runs in a browser |
-| `guest` | The virtual machines of that Simulator: QEMU, a network that ends in this process, commands and terminals |
+| `simulator` | A smaller Simulator than TenkaCloudSimulator, without network, file or clock of its own. The host uses it only with `--machine-disk`, and `browser` in a web page |
+| `guest` | The virtual machines of that smaller Simulator: QEMU, a network that ends in this process, commands and terminals |
 | `python` | CPython for the simulated functions, interpreted without file, network or process access |
 | `battle` | Coordination Battles in an embedded JavaScript engine without file, network or process access |
 | `application` | Applications of the same machine as problems |
@@ -116,8 +122,8 @@ executable was built with. Without arguments it plays their Battle and changes n
 make tenkacloud-acceptance ARGS="--simulator --docker"
 ```
 
-`--simulator` adds a problem with a parameter, an application and two problems with functions on the
-AWS Simulator inside the executable, and `--docker` starts real exercise containers on this machine.
+`--simulator` adds a problem with a parameter, an application and two problems with functions on
+the TenkaCloudSimulator that the executable carries, and `--docker` starts real exercise containers on this machine.
 `make tenkacloud-workers-acceptance` holds the event on the Workers instead, in Cloudflare's
 local runtime (Linux x64), first with a libSQL server and then with the D1 of that runtime, and `make tenkacloud-service-acceptance` on `tenkacloud cloud serve`, as a
 container platform runs it. With `ARGS=--lambda` the latter has the executable deploy itself as a

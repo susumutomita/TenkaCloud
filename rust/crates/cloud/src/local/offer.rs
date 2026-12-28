@@ -28,6 +28,7 @@ use tenkacloud_yaml::{document, section_keys};
 use crate::definition::{Features, StackDefinition};
 use crate::exercise::Flag;
 use crate::local::targets;
+use crate::participant::VIEWER_ROLE;
 
 fn nonempty(value: Option<&Value>) -> Option<&str> {
     value?.as_str().filter(|text| !text.is_empty())
@@ -271,6 +272,31 @@ fn add_plugin(
     Ok(())
 }
 
+/// The services that participants of a stack may use with their own keys, from the actions that
+/// its role for them names.
+fn participant_services(role: &Value) -> Vec<&str> {
+    /// A shell in the browser that only the console of AWS itself has, beside every service.
+    const SHELL: &str = "cloudshell";
+    fn actions<'a>(value: &'a Value, named: bool, found: &mut Vec<&'a str>) {
+        match value {
+            Value::String(action) if named => found.extend(action.split_once(':').map(|it| it.0)),
+            Value::Array(list) => list.iter().for_each(|each| actions(each, named, found)),
+            Value::Object(fields) => {
+                for (name, value) in fields {
+                    actions(value, name == "Action", found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut services = Vec::new();
+    actions(role, false, &mut services);
+    services.retain(|service| *service != SHELL);
+    services.sort_unstable();
+    services.dedup();
+    services
+}
+
 fn stack_problem(
     problem_id: &str,
     directory: &Path,
@@ -290,6 +316,9 @@ fn stack_problem(
     kinds.sort_unstable();
     kinds.dedup();
     definition.insert("resourceTypes".into(), kinds.into());
+    let role = section("Resources").get(VIEWER_ROLE);
+    let services = participant_services(role.unwrap_or(&Value::Null));
+    definition.insert("participantServices".into(), services.into());
     let outputs = section("Outputs");
     // On AWS itself participants open the page at its own address.
     let page = page(outputs).filter(|_| !features.amazon);

@@ -4,6 +4,8 @@
 //! are built. Without it the executable has no interfaces and says so instead of starting.
 //! `TENKACLOUD_WORKER` names what `tenkacloud-build` wrote. Only an executable that carries
 //! it can host on Cloudflare Workers.
+//! `TENKACLOUD_SIMULATOR` names where `tenkacloud-build simulator` put a release of
+//! TenkaCloudSimulator. An executable without it needs `--simulator-binary` for AWS exercises.
 
 use std::error::Error;
 use std::fmt::Write as _;
@@ -83,6 +85,24 @@ fn embed(assets: &Path, output: &mut Output) -> Built<Option<(PathBuf, PathBuf)>
     Ok(Some((selected, archive)))
 }
 
+/// The release of the Simulator, as `Option<Simulator>`.
+fn simulator() -> Built<String> {
+    let Some(directory) = directory("TENKACLOUD_SIMULATOR")? else {
+        return Ok("None".into());
+    };
+    let (release, packed) = (
+        directory.join("release.json"),
+        directory.join("simulator.gz"),
+    );
+    println!("cargo:rerun-if-changed={}", release.display());
+    let release: serde_json::Value = serde_json::from_slice(&fs::read(release)?)?;
+    let named = |name: &str| release[name].as_str().ok_or("The release has no name.");
+    let (version, sha256) = (named("version")?, named("sha256")?);
+    Ok(format!(
+        "Some(Simulator {{ version: {version:?}, sha256: {sha256:?}, packed: include_bytes!({packed:?}) }})"
+    ))
+}
+
 fn main() -> Built<()> {
     let mut output = Output {
         directory: std::env::var_os("OUT_DIR").ok_or("No OUT_DIR")?.into(),
@@ -105,6 +125,11 @@ fn main() -> Built<()> {
         )?,
         None => source.push_str("None;\n"),
     }
+    writeln!(
+        source,
+        "static SIMULATOR: Option<Simulator> = {};",
+        simulator()?
+    )?;
     fs::write(output.directory.join("embedded.rs"), source)?;
     Ok(())
 }
