@@ -144,15 +144,16 @@ async fn a_visitor_holds_an_event() {
     let key = json!({ "key": host.organizer_key().await.unwrap() });
     let session = organizer.ask("POST", "host/login", key).await;
     organizer.token = session["idToken"].as_str().unwrap().into();
-    let accounts = "admin/competitor-accounts";
     let account = json!({
         "awsAccountId": "000000000000",
         "competitorRoleName": "TenkaCloud-SimulatorDeploy-Role",
         "region": "ap-northeast-1",
     });
-    organizer.ask("POST", accounts, account).await;
-    let path = format!("{accounts}/000000000000/verify");
-    organizer.ask("POST", &path, json!({})).await;
+    organizer
+        .ask("POST", "admin/competitor-accounts", account)
+        .await;
+    let path = "admin/competitor-accounts/000000000000/verify";
+    organizer.ask("POST", path, json!({})).await;
     let event = json!({
         "name": "Cup",
         "problems": [{ "problemId": "sample-parameter" }],
