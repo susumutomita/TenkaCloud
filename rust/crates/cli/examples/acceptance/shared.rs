@@ -1,6 +1,6 @@
-//! The competition on the shared service, on the database server that Turso runs: the executable as
-//! a process of its own, or the Workers that it writes, run by the platform's own open source
-//! runtime.
+//! The competition on the shared service: the executable as a process of its own, or the Workers
+//! that it writes, run by the platform's own open source runtime. Its rows are on the database server
+//! that Turso runs, or in D1, which that runtime brings.
 
 use std::borrow::Cow;
 use std::ffi::OsStr;
@@ -44,7 +44,32 @@ pub struct Servers {
     pub workerd: Option<PathBuf>,
     /// Whether the executable runs as a function on AWS Lambda.
     pub function: bool,
-    pub sqld: PathBuf,
+    /// Without it the Workers use D1.
+    pub sqld: Option<PathBuf>,
+}
+
+/// How the operator's commands find the rows of the service.
+#[derive(Clone)]
+pub enum Operator {
+    /// By the address of the server that has them.
+    Server(String),
+    /// By the name of the service, in the account with this API.
+    Account(String),
+}
+
+impl Operator {
+    pub fn environment(&self) -> Vec<(&str, &str)> {
+        match self {
+            Self::Server(address) => vec![("TURSO_DATABASE_URL", address)],
+            Self::Account(api) => platform::environment(api),
+        }
+    }
+    fn options(&self) -> &'static [&'static str] {
+        match self {
+            Self::Server(_) => &[],
+            Self::Account(_) => &["--name", SERVICE],
+        }
+    }
 }
 
 /// A process that does not outlive the test. It ends without a warning, as an isolate does.
@@ -122,13 +147,16 @@ impl Drop for Running {
 /// A database server without rows.
 struct Database {
     address: String,
-    /// Where it tells how much it read and wrote.
-    statistics: String,
+    /// Where it tells how much it read and wrote, and by what names.
+    statistics: (String, &'static str, [&'static str; 3]),
     _running: Running,
 }
 
 impl Database {
     async fn start(setup: &Setup, servers: &Servers, name: &str) -> Result<Self> {
+        let Some(sqld) = &servers.sqld else {
+            return Self::start_d1(setup, servers, name).await;
+        };
         let listener = format!("127.0.0.1:{}", free_port()?);
         let directory = setup.home.path().join(name);
         let statistics = format!("127.0.0.1:{}", free_port()?);
@@ -141,12 +169,69 @@ impl Database {
             "--admin-listen-addr".as_ref(),
             statistics.as_ref(),
         ];
-        let mut running = Running::start(setup, &servers.sqld, &arguments)?;
+        let mut running = Running::start(setup, sqld, &arguments)?;
         let address = format!("http://{listener}");
         answers(&mut running, &address, "/health").await?;
+        let counted = [
+            "rows_read_count",
+            "rows_written_count",
+            "storage_bytes_used",
+        ];
         Ok(Self {
             address,
-            statistics: format!("http://{statistics}"),
+            statistics: (
+                format!("http://{statistics}"),
+                "/v1/namespaces/default/stats",
+                counted,
+            ),
+            _running: running,
+        })
+    }
+
+    /// In a process of its own, because the rows outlive that of the Workers.
+    async fn start_d1(setup: &Setup, servers: &Servers, name: &str) -> Result<Self> {
+        let Some(workerd) = &servers.workerd else {
+            fail!("Only the Workers use D1.");
+        };
+        let directory = setup.home.path().join(name);
+        std::fs::create_dir_all(directory.join("rows")).map_err(io)?;
+        std::fs::write(directory.join("d1.js"), include_str!("d1.js")).map_err(io)?;
+        let listener = format!("127.0.0.1:{}", free_port()?);
+        let text = format!(
+            r#"using Workerd = import "/workerd/workerd.capnp";
+const d1 :Workerd.Worker = (
+  modules = [(name = "d1.js", bundled = "/workerd/d1.js")],
+  compatibilityDate = "{COMPATIBILITY_DATE}",
+  durableObjectNamespaces = [(className = "D1Database", uniqueKey = "d1", enableSql = true)],
+  durableObjectStorage = (localDisk = "rows"),
+  bindings = [(name = "DATABASE", durableObjectNamespace = "D1Database")],
+);
+const limited :Workerd.Worker = (
+  modules = [(name = "limited.js", esModule = embed "d1.js")],
+  compatibilityDate = "{COMPATIBILITY_DATE}",
+  bindings = [(name = "D1", service = (name = "d1", props = (json = "{{\"database\":\"rows\"}}")))],
+);
+const config :Workerd.Config = (
+  services = [
+    (name = "d1", worker = .d1),
+    (name = "limited", worker = .limited),
+    (name = "rows", disk = (path = {}, writable = true)),
+  ],
+  sockets = [(name = "d1", address = "{listener}", http = (), service = "limited")],
+);
+"#,
+            quoted(directory.join("rows").to_string_lossy()),
+        );
+        let configuration = directory.join("d1.capnp");
+        std::fs::write(&configuration, text).map_err(io)?;
+        let arguments = ["serve".as_ref(), "--experimental".as_ref()];
+        let arguments = [&arguments[..], &[configuration.as_os_str()]].concat();
+        let mut running = Running::start(setup, workerd, &arguments)?;
+        let address = format!("http://{listener}");
+        answers(&mut running, &address, "/usage").await?;
+        Ok(Self {
+            statistics: (address.clone(), "/usage", ["read", "written", "stored"]),
+            address,
             _running: running,
         })
     }
@@ -173,7 +258,9 @@ enum Host<'a> {
 struct Service<'a> {
     setup: &'a Setup,
     host: Host<'a>,
+    /// The address of the database.
     database: String,
+    operator: Operator,
     admin: String,
     participant: String,
 }
@@ -219,6 +306,7 @@ impl<'a> Service<'a> {
         Ok(Self {
             setup,
             host: Host::Process(arguments.collect()),
+            operator: Operator::Server(database.clone()),
             database,
             admin,
             participant,
@@ -239,6 +327,7 @@ impl<'a> Service<'a> {
         let service = Self {
             setup,
             host: Host::Function(amazon),
+            operator: Operator::Server(database.clone()),
             database,
             admin,
             participant,
@@ -325,6 +414,7 @@ impl<'a> Service<'a> {
             });
         }
         let mut text = String::from("using Workerd = import \"/workerd/workerd.capnp\";\n");
+        let mut operator = Operator::Server(database.clone());
         for role in ROLES {
             let mut metadata = platform.script(&script(role))?.metadata;
             for binding in metadata["bindings"].as_array_mut().into_iter().flatten() {
@@ -353,6 +443,7 @@ impl<'a> Service<'a> {
                         }
                     }
                     Some("DATABASE_URL") => binding["text"] = json!(database),
+                    Some("DB") => operator = Operator::Account(platform.address.clone()),
                     _ => {}
                 }
             }
@@ -377,6 +468,7 @@ const config :Workerd.Config = (
     (name = "participant-assets", disk = {participant_assets}),
     (name = "schedule", worker = .schedule),
     (name = "internet", network = (allow = ["public", "private"])),
+    (name = "d1", external = (address = "{d1}", http = ())),
   ],
   sockets = [
     (name = "admin", address = "127.0.0.1:{}", http = (), service = "admin"),
@@ -388,6 +480,7 @@ const config :Workerd.Config = (
             ports[0],
             ports[1],
             ports[2],
+            d1 = database.trim_start_matches("http://"),
             admin_assets = assets("admin"),
             participant_assets = assets("participant"),
         ));
@@ -401,6 +494,7 @@ const config :Workerd.Config = (
                 schedule,
             },
             database,
+            operator,
             admin,
             participant,
         })
@@ -445,7 +539,10 @@ const config :Workerd.Config = (
                 arguments.extend(["--to", "aws", "--name", SERVICE]);
                 amazon.environment()
             }
-            _ => vec![("TURSO_DATABASE_URL", self.database.as_str())],
+            _ => {
+                arguments.extend(self.operator.options());
+                self.operator.environment()
+            }
         };
         let arguments: Vec<&OsStr> = arguments.into_iter().map(OsStr::new).collect();
         let mut terminal = Terminal::open(self.setup, &arguments, &environment)?;
@@ -508,15 +605,15 @@ impl Usage {
             .iter()
             .flat_map(|(alive, _)| alive.processes())
             .map(load::processor_ms);
-        let path = "/v1/namespaces/default/stats";
-        let rows = send(&database.statistics, "", "GET", path, Value::Null).await?;
+        let (statistics, path, [read, written, stored]) = &database.statistics;
+        let rows = send(statistics, "", "GET", path, Value::Null).await?;
         let rows = |name: &str| rows[name].as_f64().unwrap_or(f64::NAN);
         Ok(Self {
             processor_ms: used.sum::<Result<f64>>()?,
-            read: rows("rows_read_count"),
-            written: rows("rows_written_count"),
+            read: rows(read),
+            written: rows(written),
             transferred: way.transferred.get(),
-            stored: rows("storage_bytes_used"),
+            stored: rows(stored),
             billed: services.iter().fold(Billed::default(), |sum, (alive, _)| {
                 let Alive::Function(pool) = alive else {
                     return sum;
@@ -558,17 +655,13 @@ fn script(role: &str) -> String {
 async fn deploy(
     setup: &Setup,
     platform: &Cloudflare,
-    database: &str,
+    database: Option<&str>,
     options: &[&str],
 ) -> Result<()> {
     let arguments = ["cloud", "deploy", "--name", SERVICE, "--catalog", SAMPLES];
     let arguments: Vec<&OsStr> = arguments.iter().chain(options).map(OsStr::new).collect();
-    let environment = [
-        ("CLOUDFLARE_API_BASE_URL", &*platform.address),
-        ("CLOUDFLARE_ACCOUNT_ID", platform::ACCOUNT),
-        ("CLOUDFLARE_API_TOKEN", platform::TOKEN),
-        ("TURSO_DATABASE_URL", database),
-    ];
+    let mut environment = platform::environment(&platform.address);
+    environment.extend(database.map(|address| ("TURSO_DATABASE_URL", address)));
     let said = setup.run_aside(&arguments, &environment).await?;
     if said.contains(platform::TOKEN) {
         fail!("The deployment shows its token: {said}");
@@ -620,13 +713,25 @@ fn modules(output: &Path, role: &str, main: &str) -> Result<String> {
 
 /// The configuration of the runtime for what was deployed.
 fn worker(files: &Path, role: &str, metadata: &Value) -> Result<String> {
-    let mut bindings = Vec::new();
+    let (mut bindings, mut objects) = (Vec::new(), Vec::new());
     for binding in metadata["bindings"].as_array().into_iter().flatten() {
         let name = quoted(binding["name"].as_str().unwrap_or_default());
         let value = match binding["type"].as_str() {
             Some("json") => format!("json = {}", quoted(binding["json"].to_string())),
             Some("plain_text" | "secret_text") => format!("text = {}", binding["text"]),
             Some("assets") => format!("service = \"{role}-assets\""),
+            Some("d1") if binding["database_id"] == platform::DATABASE => {
+                // The same code that Cloudflare gives a Worker, in front of the server of this test.
+                let inner = r#"innerBindings = [(name = "fetcher", service = "d1")]"#;
+                format!(r#"wrapped = (moduleName = "cloudflare-internal:d1-api", {inner})"#)
+            }
+            Some("durable_object_namespace") => {
+                let class = &binding["class_name"];
+                objects.push(format!(
+                    r#"(className = {class}, uniqueKey = "{role}", enableSql = true)"#
+                ));
+                format!("durableObjectNamespace = {class}")
+            }
             // This runtime cannot count; the service counts by itself too.
             Some("ratelimit") if binding["simple"]["period"] == 60 => continue,
             _ => fail!("Unknown binding {binding}."),
@@ -638,6 +743,8 @@ fn worker(files: &Path, role: &str, metadata: &Value) -> Result<String> {
   modules = [{}],
   compatibilityDate = {},
   bindings = [{}],
+  durableObjectNamespaces = [{}],
+  durableObjectStorage = (inMemory = void),
 );
 ",
         modules(
@@ -647,6 +754,7 @@ fn worker(files: &Path, role: &str, metadata: &Value) -> Result<String> {
         )?,
         metadata["compatibility_date"],
         bindings.join(", "),
+        objects.join(", "),
     ))
 }
 
@@ -751,7 +859,7 @@ pub async fn compete(setup: &Setup, servers: &Servers) -> Result<()> {
     let done = hold(setup, servers, settings).await;
     if done.is_err() {
         let workerd = servers.workerd.as_ref().unwrap_or(&setup.binary);
-        for server in [&servers.sqld, workerd] {
+        for server in servers.sqld.iter().chain([workerd]) {
             let name = server.file_name().unwrap_or_default().display();
             let log = setup.home.path().join(format!("{name}.log"));
             let log = std::fs::read_to_string(log).unwrap_or_default();
@@ -785,7 +893,10 @@ async fn hold(
         return hold_process(setup, servers, &database, &company, simulator, &options).await;
     };
     let platform = Cloudflare::start(setup.home.path().join("service")).await?;
-    deploy(setup, &platform, &database.address, &options).await?;
+    platform.keep_rows_at(&database.address);
+    // What the operator names, if it is not D1.
+    let named = servers.sqld.as_ref().map(|_| &*database.address);
+    deploy(setup, &platform, named, &options).await?;
     let first = platform.script(&script("admin"))?.metadata;
     let service = Service::workers(
         setup,
@@ -799,7 +910,9 @@ async fn hold(
         done = play(&service, &company, simulator.is_some(), &[]) => done?,
         failed = service.fire() => failed?,
     }
-    decide_alike(setup, servers, workerd, &platform.files).await?;
+    if servers.sqld.is_some() {
+        decide_alike(setup, servers, workerd, &platform.files).await?;
+    }
     println!("deployed again, and removed");
     let guarded = [
         "--require-identity",
@@ -808,7 +921,7 @@ async fn hold(
         "--access-admin",
         "tag",
     ];
-    deploy(setup, &platform, &database.address, &guarded).await?;
+    deploy(setup, &platform, named, &guarded).await?;
     for (role, access) in [
         ("admin", json!({ "team": "company", "audience": "tag" })),
         ("participant", Value::Null),
@@ -822,11 +935,11 @@ async fn hold(
             fail!("{role} is not protected: {told}");
         }
     }
-    match deploy(setup, &platform, &database.address, &[]).await {
+    match deploy(setup, &platform, named, &[]).await {
         Err(error) if error.to_string().contains("--drop-protection") => {}
         other => fail!("The protection was dropped without a word: {other:?}"),
     }
-    deploy(setup, &platform, &database.address, &["--drop-protection"]).await?;
+    deploy(setup, &platform, named, &["--drop-protection"]).await?;
     for role in ROLES {
         let again = platform.script(&script(role))?.metadata;
         let key = |metadata: &Value| {
@@ -838,17 +951,23 @@ async fn hold(
             fail!("The service lost its key.");
         }
     }
-    let arguments = ["cloud", "deploy", "--name", "another"].map(OsStr::new);
-    let environment = [
-        ("CLOUDFLARE_API_BASE_URL", &*platform.address),
-        ("CLOUDFLARE_ACCOUNT_ID", platform::ACCOUNT),
-        ("CLOUDFLARE_API_TOKEN", platform::TOKEN),
-        ("TURSO_DATABASE_URL", &*database.address),
-    ];
-    let refused = setup.run_aside(&arguments, &environment).await;
-    match refused {
-        Err(error) if error.to_string().contains("a service with another key") => {}
-        other => fail!("Another service took the database: {other:?}"),
+    // A deployment that means the other kind of database would leave everything behind.
+    let (other, expected) = match named {
+        Some(address) => (None, format!("keeps its data at {address}")),
+        None => (Some(&*database.address), "keeps its data in D1".to_owned()),
+    };
+    match deploy(setup, &platform, other, &[]).await {
+        Err(error) if error.to_string().contains(&expected) => {}
+        other => fail!("The service would have lost its rows: {other:?}"),
+    }
+    let mut environment = platform::environment(&platform.address);
+    if let Some(address) = named {
+        environment.push(("TURSO_DATABASE_URL", address));
+        let arguments = ["cloud", "deploy", "--name", "another"].map(OsStr::new);
+        match setup.run_aside(&arguments, &environment).await {
+            Err(error) if error.to_string().contains("a service with another key") => {}
+            other => fail!("Another service took the database: {other:?}"),
+        }
     }
     let arguments = ["cloud", "remove", "--name", SERVICE, "--yes"].map(OsStr::new);
     setup.run_aside(&arguments, &environment).await?;
@@ -1064,7 +1183,7 @@ async fn play(
 ) -> Result<()> {
     let key = service.create(ORGANIZATION).await?;
     let neighbor = service.create(NEIGHBOR).await?;
-    let owner = company.create(service.setup, SERVICE, &service.database);
+    let owner = company.create(service.setup, SERVICE, &service.operator);
     let owner = owner.await?;
     let running = service.start().await?;
     println!("service ready");
@@ -1149,8 +1268,9 @@ async fn relocate(service: &Service<'_>, site: &Site, key: &str) -> Result<Site>
     let file = service.setup.home.path().join("organization");
     let file = file.to_str().unwrap_or_default();
     let run = async |arguments: &[&str]| {
-        let arguments = arguments.iter().map(OsStr::new).collect::<Vec<_>>();
-        let environment = [("TURSO_DATABASE_URL", &*service.database)];
+        let arguments = arguments.iter().chain(service.operator.options());
+        let arguments = arguments.map(OsStr::new).collect::<Vec<_>>();
+        let environment = service.operator.environment();
         service.setup.run_aside(&arguments, &environment).await
     };
     let delete = ["cloud", "delete", "--organization", ORGANIZATION, "--yes"];
@@ -1209,13 +1329,19 @@ async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
         let near = url::Url::parse(&database.address).map_err(io)?;
         let way = load::distant(near.port().unwrap_or_default()).await?;
         let address = format!("http://127.0.0.1:{}", way.port);
+        platform.keep_rows_at(&database.address);
         if servers.workerd.is_some() && platform.scripts().is_empty() {
-            deploy(setup, &platform, &address, &[]).await?;
+            let named = servers.sqld.as_ref().map(|_| &*address);
+            deploy(setup, &platform, named, &[]).await?;
         }
         // The platform runs a service in as many processes as it likes. A function has them behind
-        // one address.
+        // one address, and with D1 all of the work is done by one.
+        let processes = match servers.function || servers.sqld.is_none() {
+            true => 1,
+            false => PROCESSES,
+        };
         let mut services = Vec::new();
-        for index in 0..if servers.function { 1 } else { PROCESSES } {
+        for index in 0..processes {
             let service = serve(&address, &format!("{}-{index}", organizations[0])).await?;
             services.push((service.start().await?, service));
         }
@@ -1267,6 +1393,7 @@ async fn carry(setup: &Setup, servers: &Servers, time: Duration) -> Result<()> {
     let near = url::Url::parse(&database.address).map_err(io)?;
     let way = load::distant(near.port().unwrap_or_default()).await?;
     let address = format!("http://127.0.0.1:{}", way.port);
+    platform.keep_rows_at(&database.address);
     rest(serve(&address, "rest").await?, &database, &way).await
 }
 

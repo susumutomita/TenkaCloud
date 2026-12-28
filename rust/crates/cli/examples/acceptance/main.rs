@@ -9,8 +9,9 @@
 //!   on the AWS Simulator inside the executable, and the first of them to a shared service.
 //! - `--docker` adds an exercise on this machine's Docker.
 //! - `--workerd <executable> --sqld <executable>` holds it on the Workers that the executable
-//!   writes, instead of on the executable's own host. `--sqld <executable>` alone holds it on
-//!   the executable as the shared service, and with `--lambda` as a function on AWS Lambda.
+//!   writes, instead of on the executable's own host. Without `--sqld` they keep everything in D1,
+//!   as the runtime brings it. `--sqld <executable>` alone holds it on the executable as the shared
+//!   service, and with `--lambda` as a function on AWS Lambda.
 //! - `--service <console> <portal>` holds it on a service that somebody deployed with the samples,
 //!   at these two addresses, instead of on the executable. `--aws-account <ID>` adds the problem
 //!   with a parameter there.
@@ -127,15 +128,14 @@ impl Setup {
             }
         }
         let servers = match (workerd, sqld) {
-            (Some(_), Some(_)) if function => fail!("Name either --workerd or --lambda."),
+            (Some(_), _) if function => fail!("Name either --workerd or --lambda."),
             (None, None) if function => fail!("--lambda needs --sqld."),
-            (workerd, Some(sqld)) => Some(Servers {
+            (None, None) => None,
+            (workerd, sqld) => Some(Servers {
                 workerd,
                 function,
                 sqld,
             }),
-            (None, None) => None,
-            (Some(_), None) => fail!("--workerd needs --sqld."),
         };
         if servers.is_some() && docker {
             fail!("A shared service runs no Docker exercises.");

@@ -14,15 +14,15 @@ use tenkacloud_core::{fail, params};
 use tenkacloud_sqlite::{LocalDatabase, Touched};
 
 use crate::lease::Lease;
-use crate::remote::{Answer, CLOSED, HOST_SCHEMA, INCOMPLETE, Remote, RemoteFault, Statement};
+use crate::remote::{
+    Answer, CLOSED, HOST_SCHEMA, INCOMPLETE, Remote, RemoteFault, Statement, VALUES,
+};
 
 /// How much is asked for at once. A server refuses to answer with more than 10 MB, and one row
 /// can be several MB of a Battle's state.
 const PART: i64 = 2 * 1024 * 1024;
-/// Nor does it keep a longer value.
-const MAX_BODY: usize = 5_000_000;
-/// How many rows one statement writes.
-pub(crate) const ROWS: usize = 500;
+/// How many rows one statement writes, with three values for each and two for all of them.
+const ROWS: usize = (VALUES - 2) / 3;
 const COMMIT_ATTEMPTS: usize = 3;
 /// How many commits an organization remembers by name, the latest first. Whoever lost an answer
 /// finds its own among them, unless it waited for so long that it cannot tell any more.
@@ -656,7 +656,7 @@ impl Replica {
         if self.generation() != generation {
             return Err(Rejected::Outdated);
         }
-        fits(changes)?;
+        self.fits(changes)?;
         let writer = &self.draw_name();
         self.write_all(changes, generation, writer, lease, false)
             .await
@@ -781,6 +781,21 @@ impl Replica {
         self.remote.batch_or(statements, latest).await.map(drop)
     }
 
+    /// Whether the shared database can keep every row.
+    pub(crate) fn fits(&self, changes: &[Change]) -> Result<()> {
+        let largest = self.remote.largest();
+        let bodies = changes.iter().filter_map(|change| change.after.as_ref());
+        if bodies.into_iter().any(|body| body.len() > largest) {
+            // The request is fine; what it would lead to is more than the database can keep.
+            return Err(refuse_as(
+                507,
+                "The result is larger than this service can store. Nothing was changed.",
+                "state_over_budget",
+            ));
+        }
+        Ok(())
+    }
+
     /// Moves changes computed on older rows onto the current ones, unless others changed the same
     /// rows, or something the changed rows depend on is gone.
     pub(crate) fn rebase(&self, changes: Vec<Change>) -> Result<Option<Vec<Change>>> {
@@ -836,25 +851,6 @@ impl Replica {
         self.replace(&undo)?;
         Ok(broken?.is_empty().then_some(moved))
     }
-}
-
-/// Whether the shared database can keep every row.
-pub(crate) fn fits(changes: &[Change]) -> Result<()> {
-    let full = |change: &Change| {
-        change
-            .after
-            .as_ref()
-            .is_some_and(|body| body.len() > MAX_BODY)
-    };
-    if changes.iter().any(full) {
-        // The request is fine; what it would lead to is more than the database can keep.
-        return Err(refuse_as(
-            507,
-            "The result is larger than this service can store. Nothing was changed.",
-            "state_over_budget",
-        ));
-    }
-    Ok(())
 }
 
 fn tables(database: &LocalDatabase) -> Result<Vec<Table>> {

@@ -7,7 +7,7 @@ is [at the end](#what-has-been-tested).
 Two kinds of cloud accounts take part, and each can be a different cloud:
 
 - **The operator's cloud** runs the organizers' and the participants' applications. Its data is in one
-  libSQL database, such as Turso.
+  database: a libSQL server such as Turso, or on Cloudflare also its D1.
 - **The competitors' clouds** hold the environments of the problems.
 
 Keep them in separate accounts for every event with other people.
@@ -33,8 +33,10 @@ operator reads and applies with their own rights.
   secrets. The database is created with the operator's Turso command. TenkaCloud reads no Turso sign-in
   and keeps only the token of that one database.
 - **Cloudflare** needs an API token that may only
-  [edit Workers Scripts](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) of
-  that account. Give it an expiry date. The service never gets it.
+  [edit Workers Scripts](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) and,
+  for a database there, D1 of that account. Give it an expiry date. The service never gets it. With this
+  token `tenkacloud cloud` also reads and writes the database, so it is worth as much as a database
+  token.
 
 ### What the running service may do
 
@@ -72,7 +74,8 @@ OpenID Connect provider.
 
 ### Database token and service key
 
-- **The database token** can read and write the rows of all organizations. The service separates them by
+- **The database token** can read and write the rows of all organizations. With D1 there is none: only the
+  service's own scripts are connected to the database, and Cloudflare's API token opens it from outside. The service separates them by
   organization ID, the database does not. The token that `make deploy` creates has no end date, because
   an event would stop when it ends. To replace it, run `make deploy` with the new one in
   `TURSO_AUTH_TOKEN`, then
@@ -172,7 +175,7 @@ Records:
 | Where | Tested | Not tested |
 | --- | --- | --- |
 | AWS Lambda | `make deploy`, sign-in as an organizer and `make destroy` in a real account with Turso. A whole event against an imitation of AWS | An event, the bill and the delay of the alarm in a real account |
-| Workers | A whole event in Cloudflare's local runtime | Real Cloudflare |
+| Workers | A whole event in Cloudflare's local runtime, with its D1 and with a libSQL server | Real Cloudflare, with either database, and its free plan |
 | `cloud serve` | A whole event, 100 people at once, start and stop in a container | Behind a real load balancer |
 | Templates for ECS, Google Cloud, Azure and a server | Their syntax: `cfn-lint`, `terraform validate`, `bicep build`, `systemd-analyze verify` | Applying them |
 | Sakura Cloud AppRun | Nothing. Only its documentation was read | Everything |

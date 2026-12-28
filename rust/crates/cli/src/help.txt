@@ -67,13 +67,16 @@ Other machines:
                           Native console-only appliance behind an operator-managed TLS proxy
   --web-port 5176 --web-services web  Loopback Web broker and declared HTTP service IDs
 
-Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database. For a service on AWS Lambda they
-are not needed: --to aws --name <service> finds its database with every command. The service runs on Cloudflare Workers
-(deploy), as this executable on AWS Lambda (deploy --to aws), or in a container or on a machine of AWS, Google Cloud,
-Azure or any other (serve):
+Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database. Two kinds of service do not need
+them: --to aws --name <service> finds the database of one on AWS Lambda with every command, and --name <service> with
+CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN that of one on Workers that uses Cloudflare's D1. The service runs on
+Cloudflare Workers (deploy), as this executable on AWS Lambda (deploy --to aws), or in a container or on a machine of
+AWS, Google Cloud, Azure or any other (serve):
   deploy --name <service>         Create or update the service on Workers, in the account that CLOUDFLARE_ACCOUNT_ID
-                                  and CLOUDFLARE_API_TOKEN name. --admin-domain <host> --participant-domain <host>
-                                  give it domains of the account instead of workers.dev.
+                                  and CLOUDFLARE_API_TOKEN name. Without TURSO_DATABASE_URL its database is one in D1
+                                  that it creates, for which the token needs the permission to edit D1 too.
+                                  --admin-domain <host> --participant-domain <host> give it domains of the account
+                                  instead of workers.dev.
                                   --aws-account <id> --aws-region <region> also offer exercises in AWS accounts of
                                   the competitors, who trust that account. TENKACLOUD_AWS_ACCESS_KEY_ID and
                                   TENKACLOUD_AWS_SECRET_ACCESS_KEY are the key of its user TenkaCloud-Operator
@@ -126,8 +129,9 @@ Azure or any other (serve):
                                   but assume the competitors' roles. With its parameter GoogleCloud=yes the user may also
                                   vouch for one identity per organization, which Google Cloud then trusts. With
                                   GoogleServiceAccountId it creates a role for a service on Google Cloud instead
-  remove --name <service> --yes   Take the service out of the account; its database stays. With --to aws it deletes the
-                                  function and all that belongs to it, and asks first unless --yes is given
+  remove --name <service> --yes   Take the service out of the account; its database stays, also one in D1. With
+                                  --to aws it deletes the function and all that belongs to it, and asks first unless
+                                  --yes is given
   build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
                                   --catalog and --other-clouds choose the problems, as for deploy
   create --organization <name>    Add an organization, and issue its organizer key in this terminal
