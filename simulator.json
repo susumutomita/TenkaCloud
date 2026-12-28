@@ -1,0 +1,10 @@
+{
+  "version": "v0.3.7",
+  "commit": "8d9296c7a534341af0720f4d560d50e835705d87",
+  "sha256": {
+    "darwin_amd64": "b355041adeb70804905b8840a6947667be87d7fa4dec7f886b768c895d4f2de5",
+    "darwin_arm64": "a3127406ca1fb68af76a7a4a9ed5bd9306fdaf64507d8a07b6c54d0cfd3e2f60",
+    "linux_amd64": "8765c0ce6b6f57c8ac5e725a36fa8d85fba40d5bde26b56acb8884dd16f4e49d",
+    "linux_arm64": "0fb08aeeb5504a5d64d8ceb8b48e2e4e8269a27086b1ba9648bc3ba64f034235"
+  }
+}

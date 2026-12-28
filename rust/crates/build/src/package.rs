@@ -10,7 +10,7 @@ use flate2::write::GzEncoder;
 use tenkacloud_core::js;
 
 use crate::notices::{Component, bundled, copied, crates, notices};
-use crate::{Built, parts};
+use crate::{Built, parts, simulator};
 
 const MUSL: &str = "Copyright © 2005-2020 Rich Felker, et al.";
 
@@ -153,8 +153,9 @@ fn components(root: &Path, shared: &Path) -> Built<Vec<Component>> {
     ] {
         components.push(copied(&parts::modules(root, &[package])?, package)?);
     }
+    let permission = fs::read_to_string(shared.join("licenses/MIT.txt"))?;
+    components.push(simulator::component(root, &permission)?);
     if cfg!(target_os = "linux") {
-        let permission = fs::read_to_string(shared.join("licenses/MIT.txt"))?;
         components.push(Component {
             name: "musl".to_owned(),
             license: "MIT".to_owned(),

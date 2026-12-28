@@ -8,7 +8,10 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 use support::simulator::{ACCOUNT, DEPLOY_ROLE, Flag, REGION, Simulator, flag_of};
-use support::{ENDPOINT, Entrant, START, Stage, metadata, platform, refusal, request, run};
+use support::{
+    ENDPOINT, Entrant, START, Stage, metadata, platform, refusal, request, run, snapshot,
+};
+use tenkacloud_cloud::stack_offer;
 use tenkacloud_core::engine::RuntimeEngine;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::js::iso;
@@ -446,6 +449,44 @@ fn a_refused_role_names_its_stage_and_never_the_cause() {
                 assert!(!answer.body.to_string().contains("LEAKED"));
             }
         }
+        Ok(())
+    });
+}
+
+/// What TenkaCloudSimulator v0.3.7 answers, as far as this host reads it.
+const TENKACLOUD_SIMULATOR: &str = include_str!("support/tenkacloud-simulator-v0.3.7.json");
+
+#[test]
+fn what_tenkacloud_simulator_advertises_is_offered() {
+    run(async {
+        let platform = platform();
+        let simulator = Simulator::new(platform.clone());
+        *simulator.capabilities.borrow_mut() = serde_json::from_str(TENKACLOUD_SIMULATOR)?;
+        let stage = Stage::start(simulator, platform).await?;
+        let offered = stack_offer(&[snapshot()], stage.hosting.features())?;
+        let problems: Vec<&str> = offered
+            .problems
+            .iter()
+            .map(|problem| &*problem.problem_id)
+            .collect();
+        assert_eq!(
+            problems,
+            ["sample-function", "sample-page", "sample-parameter"]
+        );
+        let reason = |id: &str| {
+            let mut left_out = offered.left_out.iter();
+            let found = left_out.find(|it| it.problem_id == id).unwrap();
+            (&*found.lacks, &*found.reason)
+        };
+        let (lacks, says) = reason("sample-server");
+        assert!(lacks == "machine" && says.contains("--machine-disk"));
+        // It creates the web ACL, but participants could not change it with their own keys.
+        let expected = "participants need wafv2, which the Simulator does not offer them";
+        assert_eq!(reason("sample-questions"), ("amazon", expected));
+        let (_, teams) = stage.play(&[ID], &TEAMS[..1]).await?;
+        let view = problem(&stage, &teams[0]).await;
+        let access = json!(["console", "cli-credentials"]);
+        assert_eq!(view["accessCapabilities"], access);
         Ok(())
     });
 }

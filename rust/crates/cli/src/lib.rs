@@ -4,6 +4,7 @@
 mod amazon;
 pub mod application;
 pub mod assets;
+pub mod bundled;
 pub mod catalogs;
 pub mod clear;
 pub mod cloud;

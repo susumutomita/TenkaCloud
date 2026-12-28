@@ -297,7 +297,7 @@
       "simulator_step_export": "Open a fresh Bash or Zsh terminal. Click “Copy export snippet” below, paste the entire snippet into that terminal, and run it.",
       "simulator_step_verify": "In the same terminal, check your connection by running:",
       "simulator_step_problem": "After the identity check succeeds, follow the commands in this problem’s instructions in the same terminal.",
-      "simulator_s3_note": "Do not use aws s3 ls to check the connection. These Simulator STS credentials currently support STS, IAM, CloudFormation, and SSM, but not S3. S3 can return InvalidClientTokenId even when the credentials work.",
+      "simulator_s3_note": "Do not use aws s3 ls to check the connection. These credentials have only the rights that the problem needs, so S3 can refuse them even when they work.",
       "simulator_endpoint_note": "AWS_ENDPOINT_URL is the local Simulator API endpoint, not a browser Console URL. Do not paste these access keys or the session token into a Console login form.",
       "simulator_shell_note": "The snippet defines an aws shell function that forces this local endpoint and refuses endpoint overrides. To return to real AWS, open another fresh terminal instead of changing the endpoint.",
       "ttl_remaining": "Expires in {remaining}",

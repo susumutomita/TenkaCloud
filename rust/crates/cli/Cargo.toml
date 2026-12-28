@@ -30,6 +30,7 @@ regex.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tenkacloud-application.workspace = true
 tenkacloud-battle.workspace = true
 tenkacloud-catalog.workspace = true
@@ -61,10 +62,10 @@ http.workspace = true
 p256.workspace = true
 percent-encoding.workspace = true
 rustix = { workspace = true, features = ["param"] }
-sha2.workspace = true
 tempfile.workspace = true
 tenkacloud-yaml.workspace = true
 
 [build-dependencies]
 flate2.workspace = true
+serde_json.workspace = true
 tenkacloud-catalog.workspace = true
