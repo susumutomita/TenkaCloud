@@ -13,7 +13,7 @@ use tenkacloud_ui::sign_in::{Door, sign_out};
 use tenkacloud_ui::time::now;
 
 use crate::config::Config;
-use crate::model::{Entry, Leaderboard, News, NewsItem, Problem, TeamView};
+use crate::model::{Entry, Gate, Leaderboard, News, NewsItem, Problem, TeamView};
 
 const SESSION: &str = "TenkaCloud.participant.portalSession";
 /// Until 2026 the key of the team itself was kept here.
@@ -23,6 +23,8 @@ const MARGIN: i64 = 5_000;
 const IDLE: i64 = 6 * 60 * 60 * 1000;
 const REFRESH: u64 = 30_000;
 const NEWS: u64 = 60_000;
+/// The same while everybody waits for the start, which the organizers can give at any time.
+const NEWS_BEFORE: u64 = 20_000;
 
 /// Somebody who plays for a team.
 #[derive(Clone, Debug, PartialEq)]
@@ -412,6 +414,13 @@ impl Portal {
             }
             match self.check(news) {
                 Ok(news) => {
+                    let is_other = self.news.with_untracked(|before| {
+                        let before = before.as_ref();
+                        before.is_some_and(|before| news.is_other_than(before))
+                    });
+                    if is_other {
+                        self.refresh();
+                    }
                     renew(self.news, Some(news));
                     renew(self.news_error, None);
                     // Another tab may have shown them already.
@@ -457,7 +466,15 @@ impl Portal {
         Effect::new(move || {
             self.refresh();
             self.read_news();
-            browser::every(NEWS, move || self.read_news());
+        });
+        let waits = Memo::new(move |_| {
+            let gate = |view: &TeamView| view.event_gate.clone();
+            let gate = self.view.with(|view| view.as_ref().and_then(gate));
+            matches!(gate, Some(Gate::ScoringNotStarted { .. }))
+        });
+        Effect::new(move || {
+            let every = if waits.get() { NEWS_BEFORE } else { NEWS };
+            browser::every(every, move || self.read_news());
         });
         Effect::new(move || {
             if self.follows.get() {
@@ -479,6 +496,12 @@ impl Portal {
             view.as_ref()
                 .is_some_and(|view| view.problems.iter().all(over))
         })
+    }
+
+    /// Why nobody gets into the environments at the moment.
+    pub fn closed(self) -> Option<&'static str> {
+        self.view
+            .with(|view| view.as_ref()?.event_gate.as_ref()?.closed())
     }
 
     /// What the catalog says about a problem.

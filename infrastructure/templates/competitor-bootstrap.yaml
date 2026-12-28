@@ -8,7 +8,8 @@ Description: >
 # After deploying this stack, share the RoleArn output with the TenkaCloud
 # operator. The operator can then deploy problem CFn templates into this account.
 # Deleting the stack removes the role and revokes TenkaCloud access in one shot.
-# Organizations: use this same template with service-managed StackSets.
+# Organizations: a TenkaCloud service in AWS wraps this template in a stack set
+# for all accounts at once. Elsewhere use it with service-managed StackSets.
 # Deploy in only one region per account: the named IAM role is global, even when
 # teams deploy their problem stacks into different regions of the same account.
 
@@ -25,15 +26,16 @@ Parameters:
       AWS account ID of the TenkaCloud control plane that is allowed to
       AssumeRole into this account. Shared by the operator in advance.
   ExternalId:
+    # Not hidden with NoEcho: CloudFormation leaves a hidden value out of a page that is filled in for
+    # somebody. Whoever may read the role in this account sees it in its trust policy anyway.
     Type: String
-    NoEcho: true
     MinLength: 16
     MaxLength: 128
     AllowedPattern: "^[A-Za-z0-9_=,.@:/-]+$"
     Description: >-
       ExternalId secret passed by TenkaCloud when assuming the role.
-      Installation-specific secret used to defend against Confused Deputy attacks.
-      Shared by the operator in advance and must be kept secret.
+      It belongs to one organization of a TenkaCloud service and defends against
+      Confused Deputy attacks. Do not post it in public.
   RoleName:
     Type: String
     Default: TenkaCloud-CompetitorDeploy-Role

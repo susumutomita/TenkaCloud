@@ -258,9 +258,9 @@ impl OwnAccount {
         taken("PutObject", answer, storage_refusal).map(drop)
     }
 
-    /// Deletes every object of the bucket but the one called `kept`.
-    pub async fn clean(&self, bucket: &str, kept: Option<&str>) -> Result<()> {
-        // More than 1,000 objects come in parts, but one command leaves two of them at most.
+    /// Deletes every object of the bucket but those whose names begin with one of `kept`.
+    pub async fn clean(&self, bucket: &str, kept: &[&str]) -> Result<()> {
+        // More than 1,000 objects come in parts, but one command leaves a few of them at most.
         let request = Request::get(self.url("s3", &format!("{bucket}?list-type=2"))?);
         let answer = self.send("s3", request, TIMEOUT_MS).await?;
         let body = taken("ListObjectsV2", answer, storage_refusal)?;
@@ -268,7 +268,9 @@ impl OwnAccount {
         let listed = Document::parse(&body)
             .map_err(|_| Fault::internal("ListObjectsV2 returned an invalid answer."))?;
         for object in elements(listed.root_element(), "Contents") {
-            let Some(name) = scalar(object, "Key")?.filter(|name| Some(&**name) != kept) else {
+            let Some(name) = scalar(object, "Key")?
+                .filter(|name| !kept.iter().any(|kept| name.starts_with(kept)))
+            else {
                 continue;
             };
             let mut request = Request::get(self.url("s3", &format!("{bucket}/{name}"))?);

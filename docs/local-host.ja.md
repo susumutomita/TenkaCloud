@@ -27,7 +27,7 @@ Docker と Compose は Docker の問題にだけ、QEMU は[サーバーを使�
 
 選べるのは、テンプレートのリソースをすべて TenkaCloudSimulator が作れて、参加者が使うサービスもすべてそこにある問題です（Hello World など）。ほかの問題は、足りないものと一緒に、主催者の **Problems** ページに出ます。
 
-使うには、アカウント `000000000000` とロール `TenkaCloud-SimulatorDeploy-Role` で連携を追加し、**Verify** を押します。TenkaCloud は、これらの問題に必要な権限だけを付けて、このロールを作ります。
+使うには、**クラウド連携**で**連携を追加**、**追加**の順に選び、**接続を確認**を押します。模擬アカウント `000000000000` に、ロール `TenkaCloud-SimulatorDeploy-Role` でつながります。TenkaCloud は、これらの問題に必要な権限だけを付けて、このロールを作ります。
 
 模擬アカウントの全体を見るときは、端末に **AWS Simulator** として出るアドレスの `/_simulator/console/` を開き、ファイル `simulator-token` のトークンでサインインします。このトークンがあれば何でもできるので、ほかの人には渡さないでください。
 

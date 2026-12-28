@@ -41,6 +41,8 @@ pub struct Aws {
     account: String,
     region: String,
     operator: Operator,
+    /// Where the service's deployment put the templates for the competitors' accounts.
+    templates: Option<String>,
 }
 
 impl Aws {
@@ -59,7 +61,14 @@ impl Aws {
             account: account.to_owned(),
             region: region.to_owned(),
             operator,
+            templates: None,
         })
+    }
+
+    /// The owners of accounts create their role with a click, from the templates at this address.
+    pub fn with_templates(self, templates: Option<&str>) -> Self {
+        let templates = templates.map(str::to_owned);
+        Self { templates, ..self }
     }
 
     /// With the key, or else as the role that the platform gives to this process.
@@ -76,6 +85,7 @@ impl Aws {
                 account: account.to_owned(),
                 region: region.to_owned(),
                 operator: Operator::Function(function),
+                templates: None,
             });
         }
         // Set by Amazon ECS in the containers of a task that has a role.
@@ -103,6 +113,7 @@ impl Aws {
             account: account.to_owned(),
             region: region.to_owned(),
             operator,
+            templates: None,
         })
     }
 
@@ -135,6 +146,9 @@ impl Aws {
         let mut told = json!({ "accountId": self.account, "region": self.region });
         if let Operator::User { access_key_id, .. } = &self.operator {
             told["accessKeyId"] = json!(access_key_id);
+        }
+        if let Some(templates) = &self.templates {
+            told["templates"] = json!(templates);
         }
         told
     }

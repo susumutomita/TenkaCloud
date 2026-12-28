@@ -484,10 +484,9 @@ pub fn Radios(
         .into_any()
     };
     let (class, inside) = if tiles {
-        let columns = classes([cs::tiles::COLUMNS, "beside"]);
-        (cs::tiles::ROOT, columns)
+        (cs::tiles::ROOT, "fields")
     } else {
-        (cs::radio_group::RADIO_GROUP, "plain".into())
+        (cs::radio_group::RADIO_GROUP, "plain")
     };
     view! {
         <div class=class role="radiogroup">

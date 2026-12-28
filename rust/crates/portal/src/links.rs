@@ -4,12 +4,14 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::Deserialize;
 use serde_json::json;
+use tenkacloud_core::cloud::is_console_page;
 use tenkacloud_ui::browser::{Tab, window};
 use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{Button, External, Notice, Panel, Tone};
 use url::Url;
 
+use crate::access::{Console, ConsolePage};
 use crate::model::TeamView;
 use crate::played::use_played;
 use crate::state::about;
@@ -36,6 +38,15 @@ pub fn Access(name: String, address: String) -> impl IntoView {
     let played = use_played();
     let opening = RwSignal::new(false);
     let failed = RwSignal::new(false);
+    let job = played.job.get_value();
+    let problem = played.portal.problem(&job);
+    let signs_in = problem.is_some_and(|it| it.allows("console") && !it.in_simulator());
+    if signs_in
+        && is_console_page(&address)
+        && let Some(console) = use_context::<Console>()
+    {
+        return view! { <ConsolePage console=console job=job output=name /> }.into_any();
+    }
     if !lets_in_once(&address) {
         return view! {
             <External to=address.clone()>

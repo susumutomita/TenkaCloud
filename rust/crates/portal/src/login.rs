@@ -350,7 +350,7 @@ pub fn Login() -> impl IntoView {
             <h2>{t.at("login.submit")}</h2>
             <p class="event">
                 <span class="pin"></span>
-                {config.title()}
+                {t.at(config.title())}
             </p>
             {ended}
             {choice

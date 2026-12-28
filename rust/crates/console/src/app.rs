@@ -184,7 +184,7 @@ fn Inside() -> impl IntoView {
     let shown = Memo::new(move |_| screen(&router.parts(), &config));
     view! {
         <Shell
-            title=t.text(title)
+            title=t.at(title)
             places=Signal::stored(sections)
             tools=move || {
                 view! {
@@ -245,6 +245,7 @@ mod tests {
         let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let composed = [
             "competitor_accounts.bulk_outcome_",
+            "competitor_accounts.setup_way_",
             "disruptions.scope_",
             "disruptions.status_",
             "disruptions.unavailable_",
@@ -266,6 +267,10 @@ mod tests {
             "members.invitation_",
             "members.role_",
             "members.tab_",
+            "problems.status_",
+            "problems.warning_",
+            "next_step.",
+            "first_steps.",
         ];
         let wrong = check::problems(TEXTS.ja, TEXTS.en, &source, &composed);
         assert_eq!(wrong, Vec::<String>::new());

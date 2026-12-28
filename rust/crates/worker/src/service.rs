@@ -29,6 +29,7 @@ use tenkacloud_core::front::{
 use tenkacloud_core::js::hex;
 use tenkacloud_core::model::{Job, LeftOut, Problem, Runtime};
 use tenkacloud_core::practice::{PRACTICE, Practice, TAKE_SEAT};
+use tenkacloud_core::setup::SETUP;
 use tenkacloud_oidc::Client;
 use tenkacloud_replica::waiting;
 
@@ -102,6 +103,8 @@ pub struct Amazon {
     region: String,
     access_key_id: Option<String>,
     secret_access_key: Option<String>,
+    /// Where the templates for the competitors' accounts are, if AWS can read them there.
+    templates: Option<String>,
 }
 
 impl Amazon {
@@ -109,12 +112,16 @@ impl Amazon {
         let Self {
             account_id, region, ..
         } = self;
-        match (&self.access_key_id, &self.secret_access_key, role) {
+        let settings = match (&self.access_key_id, &self.secret_access_key, role) {
             (Some(id), Some(secret), None) => AmazonSettings::new(account_id, region, id, secret),
             (None, None, Some(role)) => {
                 AmazonSettings::with_role(account_id, region, Rc::clone(role))
             }
             _ => fail!("The operator's AWS account needs either a key or a role."),
+        }?;
+        match &self.templates {
+            Some(templates) => settings.with_templates(templates),
+            None => Ok(settings),
         }
     }
 }
@@ -284,6 +291,11 @@ impl Service {
             }
             return Ok(reply);
         }
+        if let Some(token) = url.path().strip_prefix(SETUP)
+            && self.deployment.role == Role::Admin
+        {
+            return self.open_setup(token, remote).await;
+        }
         let path = match route {
             Route::Health => return Ok(json(200, &self.site.health())),
             Route::Configuration => {
@@ -358,6 +370,38 @@ impl Service {
             },
             Answered::Rules(Answer::Redirect(location)) => redirect(location)?,
         })
+    }
+
+    /// The owner of an account goes on to the page of AWS that creates the role. Whoever has a link
+    /// that is over reads so where the organizers sign in.
+    async fn open_setup(&self, token: &str, remote: &str) -> Result<Reply> {
+        let now = self.machine.platform.now();
+        if self.limiter.assert_allowed(remote, now).is_err() {
+            return redirect("/login?sign-in=too_many");
+        }
+        let opened = async {
+            let name = claimed_tenant(token).ok_or_else(|| refuse(410, "This is no link."))?;
+            let organization = self.organization(&name).await?;
+            organization
+                .run(async |host| host.open_setup(token).await)
+                .await
+        };
+        let error = match opened.await {
+            Ok(address) => return redirect(&address),
+            Err(error) => error,
+        };
+        let kind = match error.host_error() {
+            Some(refusal) if refusal.kind == "setup_done" => "setup_done",
+            Some(_) => {
+                self.limiter.record(remote.to_owned(), now);
+                "setup_expired"
+            }
+            None => {
+                self.machine.platform.log(&error.to_string());
+                "internal_error"
+            }
+        };
+        redirect(&format!("/login?sign-in={kind}"))
     }
 
     /// Applies the rules of the organization that the credential names, and says which one has

@@ -267,7 +267,12 @@ mod tests {
     #[test]
     fn the_shared_texts_are_complete() {
         let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let composed = ["organization_sign_in.", "difficulty."];
+        let composed = [
+            "organization_sign_in.",
+            "difficulty.",
+            "score_changes.reason_",
+            "score_changes.coordination_",
+        ];
         assert_eq!(
             check::problems(SHARED.ja, SHARED.en, &source, &composed),
             Vec::<String>::new()

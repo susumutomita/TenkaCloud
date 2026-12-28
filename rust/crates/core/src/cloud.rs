@@ -65,6 +65,15 @@ impl StackUnit {
     pub fn output(&self, key: &str) -> Option<&str> {
         self.outputs.as_ref()?.get(key)?.as_str()
     }
+    /// The page of AWS that shows everything the stack does, for whoever is signed in to its
+    /// account. A stack that was only just asked for has none yet.
+    pub fn console(&self) -> Option<String> {
+        let (region, id) = (&self.region, self.stack_id.as_ref()?);
+        let id = js::encode_uri_component(id);
+        Some(format!(
+            "https://{region}.console.aws.amazon.com/cloudformation/home?region={region}#/stacks/events?stackId={id}"
+        ))
+    }
 }
 
 /// The refusal for stacks an older revision deployed into a real AWS account.
@@ -174,4 +183,16 @@ pub fn join_url(base: &str, relative: &str) -> String {
         base.strip_suffix('/').unwrap_or(base),
         relative.strip_prefix('/').unwrap_or(relative)
     )
+}
+/// Whether an address is a page of the AWS Console, so that a sign-in may lead there.
+pub fn is_console_page(address: &str) -> bool {
+    let is_console =
+        |host: &str| host == "console.aws.amazon.com" || host.ends_with(".console.aws.amazon.com");
+    Url::parse(address).is_ok_and(|address| {
+        address.scheme() == "https"
+            && address.host_str().is_some_and(is_console)
+            && address.port().is_none()
+            && address.username().is_empty()
+            && address.password().is_none()
+    })
 }

@@ -162,6 +162,7 @@ pub fn public_entry(entry: &ScoreEvent) -> Map<String, Value> {
         "result": entry.result,
         "occurredAt": entry.occurred_at,
     });
+    crate::js::insert_some(&mut result, "reason", entry.extra.get("reason").cloned());
     crate::js::insert_some(&mut result, "assurance", entry.assurance.clone());
     crate::js::insert_some(&mut result, "edition", entry.edition.clone());
     result

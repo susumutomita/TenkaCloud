@@ -262,6 +262,19 @@ fn a_notice_reaches_every_team_of_its_event_and_no_other() {
         }
         let other = f.play(&others[0], "GET", "/portal/me/notifications", None);
         assert_eq!(other.await?.body["items"], json!([]));
+        // The same answer tells a page that waits that the event has changed.
+        let stands = async || {
+            let page = f.play(&teams[0], "GET", "/portal/me/notifications", None);
+            Ok::<_, tenkacloud_core::error::Fault>(page.await?.body["event"].clone())
+        };
+        let playing = stands().await?;
+        assert_eq!(playing["status"], "READY");
+        assert!(playing["startsAt"].is_string());
+        f.admin("POST", &format!("/events/{event}/end"), None)
+            .await?;
+        let over = stands().await?;
+        assert_eq!(over["status"], "ENDED");
+        assert_ne!(over, playing);
         Ok(())
     });
 }
@@ -393,6 +406,13 @@ fn ctfd_scores_its_own_events_through_a_trusted_connection_only() {
         engine.on_demand.set(true);
         engine.extras.set(true);
         let f = Host::start(engine).await?;
+        let listed = f.admin("GET", "/host/catalog", None).await?.body;
+        assert_eq!(listed["items"][0]["supportsCtfd"], true);
+        // A host without Docker, as one on a cloud is, never offers it.
+        f.engine.extras.set(false);
+        let listed = f.admin("GET", "/host/catalog", None).await?.body;
+        assert_eq!(listed["items"][0]["supportsCtfd"], Value::Null);
+        f.engine.extras.set(true);
         let body = json!({
             "name": "Match", "teams": [{ "internalSlug": "red" }],
             "problems": [{ "problemId": "alpha" }], "scoringAuthority": "ctfd",

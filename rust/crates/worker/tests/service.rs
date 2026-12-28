@@ -7,6 +7,7 @@ mod stage;
 mod support;
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use http::{HeaderMap, HeaderValue, Method};
@@ -97,8 +98,10 @@ fn open(
         ..Catalog::default()
     };
     if !stacks.is_empty() {
+        let templates = deployment["aws"]["templates"].take();
         deployment["aws"] = json!({
             "accountId": OPERATOR, "region": REGION, "accessKeyId": ACCESS_KEY, "secretAccessKey": "s",
+            "templates": templates,
         });
         let everything = Features {
             amazon: true,
@@ -340,6 +343,119 @@ fn each_organization_deploys_with_an_external_id_of_its_own() {
         stage.portal.attend("acme", later).await?;
         assert_eq!(aws.statuses(), ["DELETE_COMPLETE"]);
         assert!(!stacks_in_use(&*stage.shared).await?);
+        Ok(())
+    });
+}
+
+/// The values that are filled in on the page of AWS at `address`.
+fn filled_in(address: &str) -> HashMap<String, String> {
+    let (page, values) = address
+        .split_once("#/stacks/create/review?")
+        .expect("a page");
+    let page_of_aws =
+        format!("https://{REGION}.console.aws.amazon.com/cloudformation/home?region={REGION}");
+    assert_eq!(page, page_of_aws);
+    let values = url::form_urlencoded::parse(values.as_bytes());
+    values.into_owned().collect()
+}
+
+#[test]
+fn the_owner_of_an_account_creates_its_role_with_a_link() {
+    serving(async |mut stage| {
+        let aws = Simulator::amazon(Rc::clone(&stage.clock) as _);
+        let place = format!("https://code.s3.{REGION}.amazonaws.com/templates/");
+        let more = json!({ "aws": { "templates": place } });
+        let open = |role| set_up(&stage.shared, &stage.clock, role, Some(&aws), more.clone());
+        (stage.admin, stage.portal) = (open("admin")?, open("participant")?);
+        let organizer = stage.sign_in("acme").await?;
+        let accounts = "/api/admin/competitor-accounts";
+        let another = "210987654321";
+        let mut handout = Value::Null;
+        for (account, role) in [(COMPETITOR, "TenkaCloud-R"), (another, "TenkaCloud-R")] {
+            let body = json!({ "awsAccountId": account, "competitorRoleName": role });
+            handout = told(&stage.organize(&organizer, "POST", accounts, body).await);
+        }
+        let read = format!("{accounts}/setup?role=TenkaCloud-R");
+        let again = told(&stage.organize(&organizer, "GET", &read, Value::Null).await);
+        for name in ["externalId", "tenkaCloudAccountId", "competitorRoleName"] {
+            assert_eq!(again[name], handout[name], "{name}");
+        }
+        let without = format!("{accounts}/setup");
+        let refused = stage.organize(&organizer, "GET", &without, Value::Null);
+        assert_eq!(refused.await.status, 400);
+
+        // The owner has no session here.
+        let follow = async |service: &Service, link: &str| {
+            let reply = ask(service, "", "GET", link, Value::Null).await;
+            let to = reply
+                .headers
+                .get("location")
+                .map(|to| to.to_str().expect("text"));
+            (reply.status, to.unwrap_or_default().to_owned())
+        };
+        let link = |whose: &str| again["setup"][whose].as_str().expect("a link").to_owned();
+        let (status, page) = follow(&stage.admin, &link("account")).await;
+        assert_eq!(status, 303);
+        let values = filled_in(&page);
+        assert_eq!(values["stackName"], "tenkacloud-competitor");
+        assert_eq!(values["param_TenkaCloudAccountId"], OPERATOR);
+        assert_eq!(values["param_RoleName"], "TenkaCloud-R");
+        assert_eq!(json!(values["param_ExternalId"]), handout["externalId"]);
+        let template = format!("{place}competitor-bootstrap.yaml?X-Amz-Algorithm=");
+        assert!(values["templateURL"].starts_with(&template));
+        // It says nothing that the secret of the operator could be learned from.
+        assert!(!page.contains("secretAccessKey") && values["templateURL"].contains(ACCESS_KEY));
+
+        // All accounts that are not connected yet get the role at once.
+        let role = COMPETITOR_ROLE.replace("TenkaCloud-CompetitorDeploy-Role", "TenkaCloud-R");
+        let external_id = handout["externalId"].as_str().expect("id").to_owned();
+        let all = link("organization");
+        let (_, page) = follow(&stage.admin, &all).await;
+        let mut asked: Vec<_> = filled_in(&page)["param_Accounts"]
+            .split(',')
+            .map(str::to_owned)
+            .collect();
+        asked.sort();
+        assert_eq!(asked, [COMPETITOR, another]);
+        aws.roles
+            .borrow_mut()
+            .insert(role.clone(), external_id.clone());
+        let verify = format!("{accounts}/{COMPETITOR}/verify");
+        let verified = stage.organize(&organizer, "POST", &verify, Value::Null);
+        assert_eq!(verified.await.status, 200);
+        let (_, page) = follow(&stage.admin, &all).await;
+        assert_eq!(filled_in(&page)["param_Accounts"], another);
+        let removed = format!("{accounts}/{another}");
+        stage
+            .organize(&organizer, "DELETE", &removed, Value::Null)
+            .await;
+        let done = (303, "/login?sign-in=setup_done".to_owned());
+        assert_eq!(follow(&stage.admin, &all).await, done);
+
+        // Nobody makes up a link, and none lasts for ever.
+        let over = (303, "/login?sign-in=setup_expired".to_owned());
+        let foreign = link("account").replace("acme-", "other-");
+        let nobody = link("account").replace("acme-", "nobody-");
+        for link in ["/setup/", "/setup/acme-AAAA", &foreign, &nobody] {
+            assert_eq!(follow(&stage.admin, link).await, over, "{link}");
+        }
+        // The participants' address has none of this.
+        assert_eq!(follow(&stage.portal, &link("account")).await.0, 403);
+        stage.clock.sleep(30 * 24 * 60 * 60_000).await;
+        assert_eq!(follow(&stage.admin, &link("account")).await, over);
+        Ok(())
+    });
+}
+
+#[test]
+fn a_service_without_templates_offers_no_link() {
+    serving(async |mut stage| {
+        let aws = Simulator::amazon(Rc::clone(&stage.clock) as _);
+        stage.admin = service(&stage.shared, &stage.clock, "admin", Some(&aws))?;
+        let organizer = stage.sign_in("acme").await?;
+        let read = "/api/admin/competitor-accounts/setup?role=R";
+        let handout = told(&stage.organize(&organizer, "GET", read, Value::Null).await);
+        assert!(handout["externalId"].is_string() && handout["setup"].is_null());
         Ok(())
     });
 }

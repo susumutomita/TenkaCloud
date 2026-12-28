@@ -174,7 +174,7 @@ fn languages(t: T) -> AnyView {
 /// `tools` stand in the bar at the top, `places` in the menu at the side.
 #[component]
 pub fn Shell(
-    #[prop(into)] title: String,
+    #[prop(into)] title: Signal<String>,
     #[prop(into)] places: Signal<Vec<Section>>,
     #[prop(optional, into)] tools: ViewFn,
     /// The languages are also at the end of the menu.

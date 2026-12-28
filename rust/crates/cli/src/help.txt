@@ -119,6 +119,9 @@ AWS, Google Cloud, Azure or any other (serve):
                                   --name <service> names the key that is kept on this machine; TENKACLOUD_SERVICE_KEY
                                   holds the key itself. --aws-role <arn> is the role that the service becomes on Google
                                   Cloud, without any AWS key; on Amazon ECS it uses the role of its task.
+                                  --aws-templates <https address> is a private folder of Amazon S3 that has the templates
+                                  for the competitors' accounts. The console then opens AWS with everything filled in;
+                                  deploy --to aws arranges that by itself.
                                   The options of deploy apply too, except the domains. Every option can be a variable,
                                   such as TENKACLOUD_ADMIN_ORIGIN for --admin-origin
   key --name <service>            Create the key of a service on this machine, or find it, and say in which file it is

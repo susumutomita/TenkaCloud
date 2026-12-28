@@ -39,6 +39,7 @@ pub mod recovery;
 pub mod schedule;
 pub mod score;
 pub mod scoring;
+pub mod setup;
 pub mod store;
 pub mod submission;
 pub mod terminals;

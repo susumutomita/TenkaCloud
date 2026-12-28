@@ -27,7 +27,7 @@ When only this computer takes part, AWS problems run on [TenkaCloudSimulator](ht
 
 A problem can be chosen when TenkaCloudSimulator creates every resource of its template and gives participants every service that they need, such as Hello World. The organizer's **Problems** page lists the others with what is missing.
 
-To use it, connect the account `000000000000` with the role `TenkaCloud-SimulatorDeploy-Role` and choose **Verify**. TenkaCloud creates this role with only the rights that these problems need.
+To use it, open **Cloud connections**, choose **Add connection** and **Add**, and then **Check**. This connects the simulated account `000000000000` with the role `TenkaCloud-SimulatorDeploy-Role`. TenkaCloud creates this role with only the rights that these problems need.
 
 To see everything in the simulated account, open `/_simulator/console/` at the address that the terminal shows as **AWS Simulator**, and sign in with the token of the file `simulator-token`. This token may do everything, so give it to nobody else.
 
