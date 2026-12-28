@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use tenkacloud_core::engine::{TerminalHandlers, TerminalProcess};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
+use tenkacloud_core::terminals::decoded;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 use tokio::sync::{Semaphore, mpsc, watch};
@@ -110,25 +111,6 @@ impl TerminalProcess for Terminal {
     }
 }
 
-/// The text at the start of `bytes`, which keep a character that is not whole yet.
-fn text(bytes: &mut Vec<u8>) -> String {
-    let mut text = String::new();
-    let mut rest = 0;
-    for chunk in bytes.utf8_chunks() {
-        text.push_str(chunk.valid());
-        rest += chunk.valid().len() + chunk.invalid().len();
-        let cut = rest == bytes.len()
-            && std::str::from_utf8(chunk.invalid()).is_err_and(|error| error.error_len().is_none());
-        if cut {
-            rest -= chunk.invalid().len();
-        } else if !chunk.invalid().is_empty() {
-            text.push(char::REPLACEMENT_CHARACTER);
-        }
-    }
-    bytes.drain(..rest);
-    text
-}
-
 /// A console that no one else uses, for as long as this exists.
 struct Claim {
     guest: Rc<Guest>,
@@ -206,7 +188,7 @@ async fn serve(
     loop {
         tokio::select! {
             read = from.read_buf(&mut bytes) => match read {
-                Ok(1..) => handlers.on_data(&text(&mut bytes)),
+                Ok(1..) => handlers.on_data(&decoded(&mut bytes)),
                 _ => return None,
             },
             written = to.write(&input), if !input.is_empty() => match written {
@@ -226,7 +208,7 @@ async fn serve(
                 Ok(Some(ran)) => {
                     rest(&mut from, |last| {
                         bytes.extend(last);
-                        handlers.on_data(&text(&mut bytes));
+                        handlers.on_data(&decoded(&mut bytes));
                     })
                     .await;
                     return ran.code;
@@ -421,18 +403,5 @@ mod tests {
                 assert_eq!(screen.ended.get(), Some(None));
             }
         });
-    }
-
-    #[test]
-    fn a_character_waits_until_it_is_whole() {
-        let mut bytes = "あい".as_bytes()[..4].to_vec();
-        assert_eq!(text(&mut bytes), "あ");
-        bytes.extend(&"い".as_bytes()[1..]);
-        bytes.extend(b"\xff!\xe3");
-        assert_eq!(text(&mut bytes), "い\u{fffd}!");
-        assert_eq!(bytes, b"\xe3");
-        bytes.extend(b"!");
-        assert_eq!(text(&mut bytes), "\u{fffd}!");
-        assert_eq!(bytes, b"");
     }
 }

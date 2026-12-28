@@ -31,6 +31,10 @@ pub const COMPETITOR: &str = "123456789012";
 pub const COMPETITOR_ROLE: &str = "arn:aws:iam::123456789012:role/TenkaCloud-CompetitorDeploy-Role";
 pub const ACCESS_KEY: &str = "AKIAIOSFODNN7EXAMPLE";
 pub const JOB_TAG: &str = "tenkacloud:job";
+/// What TenkaCloudSimulator v0.3.7 says about itself, as far as this host reads it. With machines it
+/// says the same.
+pub const TENKACLOUD_SIMULATOR: &str = include_str!("tenkacloud-simulator-v0.3.7.json");
+const RUNTIME: &str = "/_simulator/v1/battle-capabilities";
 /// What the Simulator answers for an API Gateway address.
 const PAGES: &str = "/_simulator/providers/aws/_execute-api/";
 pub const PAGE: &str = "<!doctype html><title>Reception</title>";
@@ -145,8 +149,10 @@ pub struct Simulator {
     /// The parameters of SSM.
     pub parameters: RefCell<BTreeMap<String, String>>,
     pub capabilities: RefCell<Value>,
-    /// Whether it runs machines.
+    /// Whether it runs machines in the process of the host.
     pub battle: Cell<bool>,
+    /// What it says about its own runtime for machines. Without one it does not know the question.
+    pub runtime: RefCell<Option<Value>>,
     pub creation: Cell<Creation>,
     /// The operator deploys, into an account of their own.
     pub own_account: Cell<bool>,
@@ -261,6 +267,7 @@ impl Simulator {
             })),
             trusting: Cell::default(),
             battle: Cell::default(),
+            runtime: RefCell::default(),
             creation: Cell::default(),
             own_account: Cell::default(),
             operator: Cell::new(OPERATOR),
@@ -285,6 +292,15 @@ impl Simulator {
     pub fn with_battle(platform: Rc<dyn Platform>) -> Rc<Self> {
         let simulator = Self::new(platform);
         simulator.battle.set(true);
+        simulator
+    }
+    /// TenkaCloudSimulator with a bundle, in a process of its own.
+    pub fn with_runtime(platform: Rc<dyn Platform>) -> Rc<Self> {
+        let simulator = Self::new(platform);
+        let availability =
+            json!({ "configured": true, "protocolVersion": 1, "clockDomain": "fixture-clock" });
+        *simulator.runtime.borrow_mut() = Some(availability);
+        *simulator.capabilities.borrow_mut() = serde_json::from_str(TENKACLOUD_SIMULATOR).unwrap();
         simulator
     }
     /// What a host of this process gets.
@@ -457,7 +473,9 @@ impl Simulator {
             fields.insert("text".to_owned(), text.clone());
             format!("{} page", request.method)
         } else {
-            path.trim_start_matches('/').to_owned()
+            path.trim_start_matches(RUNTIME)
+                .trim_start_matches('/')
+                .to_owned()
         };
         let members = body.as_object().into_iter().flatten();
         for (key, value) in members {
@@ -796,6 +814,32 @@ impl Simulator {
         }
     }
 
+    fn receipt() -> Response {
+        let slot = |name: &str, port: u16, path: &str| json!({ "service": { "name": name, "port": port, "path": path } });
+        json_answer(
+            200,
+            &json!({
+                "version": 1, "handle": "handle", "clockDomain": "fixture-clock",
+                "binding": { "endpoints": { "frontend": "/probes/frontend", "api": "/probes/api" } },
+                "slots": { "frontend": slot("frontend", 80, "/"), "api": slot("api", 8080, "/healthz") },
+            }),
+        )
+    }
+
+    fn observe(&self, call: &Call) -> Response {
+        let path = if call.operation.contains("frontend") {
+            "/"
+        } else {
+            "/healthz"
+        };
+        let seen = json!({ "status": self.probe_status.get(), "path": path });
+        let result = json!({ "observation": seen });
+        json_answer(
+            200,
+            &json!({ "resultReady": true, "settled": true, "result": result }),
+        )
+    }
+
     fn handoff(&self, call: &Call) -> Response {
         if !call.caller.ends_with("-viewer") {
             return json_answer(403, &json!({ "error": "viewer sessions only" }));
@@ -848,6 +892,13 @@ impl Simulator {
         Ok(match call.operation.as_str() {
             "_simulator/v1/capabilities" => json_answer(200, &self.capabilities.borrow()),
             "_simulator/v1/console-handoffs" => self.handoff(call),
+            "availability" => match &*self.runtime.borrow() {
+                Some(availability) => json_answer(200, availability),
+                None => Response::new(404, "not found"),
+            },
+            "resolve" => Self::receipt(),
+            "seal" => json_answer(200, &json!({})),
+            operation if operation.starts_with("probes/") => self.observe(call),
             operation if operation.ends_with(" page") => self.page(call),
             "GetCallerIdentity" => {
                 let operator = self.operator.get();

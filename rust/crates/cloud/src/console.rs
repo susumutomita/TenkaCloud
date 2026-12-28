@@ -16,9 +16,20 @@ use tenkacloud_https::message::{Request, within};
 const TIMEOUT_MS: u64 = 4000;
 const HANDOFF_LIFETIME_MS: i64 = 120_000;
 
+/// What the Console opens with.
+#[derive(Debug, Clone, Copy)]
+pub enum ConsoleTarget<'a> {
+    Parameter(&'a str),
+    Instance(&'a str),
+}
+
 /// Signs a participant's own viewer session in to the Simulator Console.
 pub struct ConsoleIssuer {
     api: SimulatorApi,
+    /// It opens a parameter of Systems Manager.
+    parameter: bool,
+    /// It opens a server for Session Manager.
+    pub instance: bool,
 }
 
 pub struct Capabilities {
@@ -85,10 +96,14 @@ impl Capabilities {
                 "Could not verify Simulator Console capabilities. Check the local Simulator connection.",
             )
         })?;
-        // Its Console opens a parameter of Systems Manager.
-        let offered = handoff.iter().any(|service| service == "ssm-parameter");
+        let offers = |name: &str| handoff.iter().any(|service| service == name);
+        let (parameter, instance) = (offers("ssm-parameter"), offers("ec2-instance"));
         Ok(Self {
-            console: offered.then(|| ConsoleIssuer { api: api.clone() }),
+            console: (parameter || instance).then(|| ConsoleIssuer {
+                api: api.clone(),
+                parameter,
+                instance,
+            }),
             resources: resources(&document),
             services: services(&document),
         })
@@ -96,22 +111,35 @@ impl Capabilities {
 }
 
 impl ConsoleIssuer {
+    /// The one retained target a handoff may name, when the Simulator offers it.
+    fn body(&self, target: &ConsoleTarget<'_>, region: &str) -> Option<String> {
+        let body = match target {
+            ConsoleTarget::Instance(id) => {
+                let valid = self.instance && validate::instance(id);
+                valid.then(|| json!({ "InstanceId": id, "Region": region }))?
+            }
+            ConsoleTarget::Parameter(name) => {
+                let valid = made_of(name.strip_prefix('/')?, 1..=1010, "_.-/");
+                (self.parameter && valid)
+                    .then(|| json!({ "ParameterName": name, "Region": region }))?
+            }
+        };
+        validate::region(region).then(|| body.to_string())
+    }
+
     pub(crate) async fn issue(
         &self,
         credentials: &Credentials,
-        parameter: &str,
+        target: &ConsoleTarget<'_>,
         region: &str,
         assert_current: &AssertCurrent,
     ) -> Result<String> {
         assert_current()?;
         let now = self.api.platform.now();
         let live = credentials.expiration.is_some_and(|at| at > now);
-        let below = parameter.strip_prefix('/');
-        let named = below.is_some_and(|name| made_of(name, 1..=1010, "_.-/"));
-        if !live || !named || !validate::region(region) {
+        let Some(body) = self.body(target, region).filter(|_| live) else {
             bail!(409, "not_ready" => "This Simulator Console target is not ready.");
-        }
-        let body = json!({ "ParameterName": parameter, "Region": region }).to_string();
+        };
         self.exchange(credentials, body, region, assert_current)
             .await
             .map_err(|fault| match fault {

@@ -3454,6 +3454,7 @@ dependencies = [
  "tenkacloud-sqlite",
  "tenkacloud-yaml",
  "tokio",
+ "tokio-tungstenite",
  "url",
 ]
 
