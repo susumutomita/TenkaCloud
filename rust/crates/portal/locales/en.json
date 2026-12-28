@@ -325,6 +325,7 @@
     "celebrate_header": "🏆 Cleared +{points} pt",
     "celebrate_body": "You've already solved this problem. Move on to the next!",
     "submit_button": "Submit flag (+{points} pt)",
+    "answer_field_label": "Flag",
     "flag_field_label": "Flag (deployment output value)",
     "flag_placeholder": "Enter value",
     "ok_alert_header": "🎉 Correct!  +{delta} pt",

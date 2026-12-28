@@ -275,7 +275,7 @@ pub fn Hints(
     };
     let shown = move |index: usize, hint: &Hint, solved: bool, locked: bool| {
         if hint.revealed {
-            let content = hint.content(t.locale()).cloned();
+            let content = hint.content(t.locale()).cloned().unwrap_or_default();
             let when = hint.revealed_at.as_deref().map(|at| {
                 let ago = since(Some(at), now(), t.locale());
                 let text = t.fill("problem_panel.hint_revealed_ago", [("ago", ago)]);
@@ -283,10 +283,9 @@ pub fn Hints(
             });
             let label = hint_number(t, "problem_panel.hint_label_colon", index);
             return view! {
-                <div>
+                <div class="hint">
                     <strong>{label}</strong>
-                    " "
-                    {content}
+                    <Markdown source=content />
                     {when}
                 </div>
             }
@@ -475,6 +474,15 @@ pub fn OneAnswer() -> impl IntoView {
     let sender = Sender::new(None);
     let answer = RwSignal::new(String::new());
     let solved = Memo::new(move |_| submitted.get() || sender.is_right());
+    let in_container = played.part(|problem| problem.container_session.is_some());
+    // Only a deployed environment has outputs.
+    let field = Signal::derive(move || {
+        t.text(if in_container.get() {
+            "problem_panel.answer_field_label"
+        } else {
+            "problem_panel.flag_field_label"
+        })
+    });
     let submit = move |event: SubmitEvent| {
         event.prevent_default();
         let answer = answer.get_untracked();
@@ -512,7 +520,7 @@ pub fn OneAnswer() -> impl IntoView {
     let form = move || {
         view! {
             <form class="stack" on:submit=submit>
-                <Field label=t.at("problem_panel.flag_field_label")>
+                <Field label=field>
                     <Line
                         text=answer
                         example=t.at("problem_panel.flag_placeholder")
@@ -615,14 +623,15 @@ fn SolvedFlag(flag: Memo<Flag>) -> impl IntoView {
             } else {
                 t.text("multi_flag.review_hint_no_penalty")
             };
+            let content = hint.content(t.locale()).cloned().unwrap_or_default();
             view! {
-                <div>
+                <div class="hint">
                     <strong>{hint_number(t, "problem_panel.hint_label_colon", index)}</strong>
                     " "
                     <span class="price" class:costs=costs>
                         {price}
                     </span>
-                    <p>{hint.content(t.locale()).cloned()}</p>
+                    <Markdown source=content />
                 </div>
             }
         };
@@ -944,7 +953,7 @@ mod tests {
     fn hint(id: &str, revealed: bool) -> Value {
         let mut hint = json!({ "id": id, "penalty": 10, "revealed": revealed });
         if revealed {
-            hint["content"] = format!("content of {id}").into();
+            hint["content"] = format!("content of `{id}`").into();
         }
         hint
     }
@@ -957,7 +966,7 @@ mod tests {
         });
         played(problem("p", json!({ "scoring": scoring })), |shown| {
             let html = view! { <OneAnswer /> }.to_html();
-            assert!(html.contains("content of a"), "{html}");
+            assert!(html.contains("content of <code>a</code>"), "{html}");
             let button = format!(">{}<", shown.t.text("problem_panel.hint_reveal_button"));
             let buttons: Vec<_> = html
                 .match_indices(&button)
@@ -970,6 +979,19 @@ mod tests {
             assert!(!html[start(second)..second].contains(" disabled"), "{html}");
             assert!(html[start(third)..third].contains(" disabled"), "{html}");
         });
+    }
+
+    #[test]
+    fn asks_for_an_output_only_where_there_are_some() {
+        let scoring = json!({ "kind": "flag", "points": 100 });
+        for (session, output) in [(json!(null), true), (json!({ "status": "running" }), false)] {
+            let facts = json!({ "scoring": scoring, "containerSession": session });
+            played(problem("p", facts), |shown| {
+                let html = view! { <OneAnswer /> }.to_html();
+                let label = shown.t.text("problem_panel.flag_field_label");
+                assert_eq!(html.contains(&label), output, "{html}");
+            });
+        }
     }
 
     #[test]
