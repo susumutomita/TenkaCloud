@@ -1,7 +1,7 @@
 // The thread of the host, so that the page around it never waits.
 
 import { port, report } from "./platform.js";
-import { enter, prepare } from "./players.js";
+import { prepare } from "./players.js";
 import load, { openHost } from "./service.js";
 
 const ORIGINS = {
@@ -23,11 +23,11 @@ const attend = () => {
 };
 
 const encoder = new TextEncoder();
-// Each visitor of the simulated AWS has a session of their own.
+// Keep the organizer, participant and cloud sessions separate.
 const jars = {};
-async function ask({ screen, visitor = screen, method = "GET", target, headers = [], body = "" }) {
-  jars[visitor] ??= new Map();
-  const jar = jars[visitor];
+async function ask({ screen, method = "GET", target, headers = [], body = "" }) {
+  jars[screen] ??= new Map();
+  const jar = jars[screen];
   const origin = ORIGINS[screen];
   const own = new Map();
   for (let at = 0; at < headers.length; at += 2)
@@ -91,7 +91,7 @@ async function download() {
 }
 
 const acts = {
-  async open({ choice, language }) {
+  async open({ problemId, language }) {
     const [module, catalog] = await Promise.all([
       download(),
       fetch(new URL("./catalog.txt", import.meta.url)).then((answer) => answer.text()),
@@ -99,12 +99,10 @@ const acts = {
     await load({ module_or_path: module });
     host = await openHost(port, catalog);
     key = await host.organizerKey();
-    const world = { ask, attend, call, language };
     const organizer = await signIn();
-    const opened = await prepare(world, organizer, choice);
+    const participant = await prepare({ attend, call, language }, organizer, problemId);
     setInterval(attend, PAUSE_MS);
-    enter(world, opened.others).catch(report);
-    return { organizer, participant: opened.participant };
+    return { organizer, participant };
   },
   enter: signIn,
   ask,
