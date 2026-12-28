@@ -9,7 +9,9 @@ use std::fmt::Write;
 use leptos::ev::PointerEvent;
 use leptos::html;
 use leptos::prelude::*;
+use tenkacloud_core::js::parse_date;
 
+use crate::changes::Change;
 use crate::parts::classes;
 use crate::points::Points;
 use crate::time;
@@ -24,19 +26,21 @@ pub struct Line {
 }
 
 impl Line {
-    /// Adds up what came and went.
-    pub fn of_changes(name: String, own: bool, mut changes: Vec<(i64, Points)>) -> Self {
-        changes.sort_by_key(|(at, _)| *at);
-        let mut sum = Points::default();
-        let points = changes.into_iter().map(|(at, change)| {
-            sum += change;
-            (at, sum)
+    /// The score after each change, the oldest first. What the server says about it counts,
+    /// because the changes alone know nothing of the lowest score of a problem.
+    pub fn of_changes<'a>(
+        name: String,
+        own: bool,
+        changes: impl Iterator<Item = &'a Change>,
+    ) -> Self {
+        let mut total = Points::default();
+        let points = changes.filter_map(|change| {
+            total = change.projected_total.unwrap_or(total + change.points);
+            Some((parse_date(&change.occurred_at)?, total))
         });
-        Self {
-            name,
-            own,
-            points: points.collect(),
-        }
+        let mut points: Vec<_> = points.collect();
+        points.sort_by_key(|(at, _)| *at);
+        Self { name, own, points }
     }
 
     /// Everybody begins with nothing.
@@ -287,14 +291,35 @@ mod tests {
     use super::*;
 
     fn line(name: &str, own: bool, changes: &[(i64, i32)]) -> Line {
-        let change = |(at, change): &(i64, i32)| (*at, Points::from(*change));
-        Line::of_changes(name.into(), own, changes.iter().map(change).collect())
+        let mut total = 0;
+        let mut point = |(at, change): &(i64, i32)| {
+            total += change;
+            (*at, Points::from(total))
+        };
+        Line {
+            name: name.into(),
+            own,
+            points: changes.iter().map(&mut point).collect(),
+        }
     }
 
     #[test]
     fn adds_up_in_the_order_of_time() {
-        let line = line("a", true, &[(200, -5), (100, 20)]);
-        assert_eq!(line.points, [(100, 20.into()), (200, 15.into())]);
+        let change = |second: u8, points: i32, total: Option<i32>| Change {
+            problem_id: "p".into(),
+            source: "hint".into(),
+            reason: None,
+            points: points.into(),
+            occurred_at: format!("1970-01-01T00:00:0{second}Z"),
+            projected_total: total.map(Points::from),
+        };
+        let line = |changes: &[Change]| Line::of_changes("a".into(), true, changes.iter()).points;
+        let points = line(&[change(1, 20, None), change(2, -5, None)]);
+        assert_eq!(points, [(1000, 20.into()), (2000, 15.into())]);
+        // A hint costs nothing that the team does not have.
+        let points = line(&[change(1, -20, Some(0)), change(2, -30, Some(0))]);
+        assert_eq!(points, [(1000, 0.into()), (2000, 0.into())]);
+        let line = self::line("a", true, &[(100, 20), (200, -5)]);
         assert_eq!(
             [99, 150, 900].map(|at| line.at(at)),
             [0, 20, 15].map(Points::from)

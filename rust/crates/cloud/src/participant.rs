@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 use tenkacloud_core::bail;
+use tenkacloud_core::cloud::is_console_page;
 use tenkacloud_core::engine::{
     AWS_SESSION_SECONDS, AssertCurrent, AwsAccessKind, ParticipantAwsAccess, TerminalHandlers,
     TerminalProcess,
@@ -222,6 +223,7 @@ impl Access<'_> {
         if !target.stack_id.starts_with(&stack) || !target.viewer_role.starts_with(&viewer) {
             return Err(not_ready());
         }
+        let page = self.page(region)?;
         // Removing the competitor role still revokes issuance.
         let deployer = Session {
             role: &target.deploy_role,
@@ -240,8 +242,8 @@ impl Access<'_> {
             policy: Some(deadline_policy(self.until)),
         };
         let viewer = self.assume(target, viewer).await?;
-        if self.kind == AwsAccessKind::Console {
-            let login_url = self.sign_in(&viewer, region).await?;
+        if let Some(page) = page {
+            let login_url = self.sign_in(&viewer, &page).await?;
             (self.assert_current)()?;
             return Ok(ParticipantAwsAccess::Console { login_url });
         }
@@ -258,7 +260,27 @@ impl Access<'_> {
         })
     }
 
-    async fn sign_in(&self, viewer: &Credentials, region: &str) -> Result<String> {
+    /// The page of the Console where the participant begins, if the Console was asked for. A
+    /// request names only an output of the environment, never an address.
+    fn page(&self, region: &str) -> Result<Option<String>> {
+        let AwsAccessKind::Console { output } = &self.kind else {
+            return Ok(None);
+        };
+        let Some(output) = output else {
+            return Ok(Some(format!(
+                "https://{region}.console.aws.amazon.com/console/home?region={region}"
+            )));
+        };
+        let unit = self.job.unit.as_deref().unwrap_or("null");
+        let unit: Value = serde_json::from_str(unit).unwrap_or_default();
+        let page = unit["outputs"][output].as_str();
+        let Some(page) = page.filter(|page| is_console_page(page)) else {
+            bail!(400, "invalid_output" => "This output is not a page of the AWS Console.");
+        };
+        Ok(Some(page.to_owned()))
+    }
+
+    async fn sign_in(&self, viewer: &Credentials, page: &str) -> Result<String> {
         let session = json!({
             "sessionId": viewer.access_key_id,
             "sessionKey": viewer.secret_access_key,
@@ -287,12 +309,10 @@ impl Access<'_> {
         if token.is_empty() {
             return Err(failed());
         }
-        let console =
-            format!("https://{region}.console.aws.amazon.com/console/home?region={region}");
         let login = federation(&[
             ("Action", "login"),
             ("Issuer", "https://tenkacloud.example/portal"),
-            ("Destination", &console),
+            ("Destination", page),
             ("SigninToken", token),
         ])?;
         Ok(login.into())
@@ -334,8 +354,7 @@ impl Access<'_> {
     }
 
     pub(crate) async fn issue(&self) -> Result<ParticipantAwsAccess> {
-        if self.simulator.is_some() && self.kind == AwsAccessKind::Console && self.console.is_none()
-        {
+        if self.simulator.is_some() && self.kind != AwsAccessKind::Cli && self.console.is_none() {
             bail!(409, "console_unavailable" => "This Simulator version does not support participant Console access. Ask the organizer to update Simulator; CLI access remains available.");
         }
         let target = access_target(self.job, self.team)?;

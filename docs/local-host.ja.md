@@ -27,7 +27,7 @@ Docker と Compose は Docker の問題にだけ、QEMU は[サーバーを使�
 
 Simulator には、IAM ロール、STS、CloudFormation、SSM の Parameter Store と Run Command、Python の Lambda 関数、API Gateway の Web ページ、VPC の中の EC2 インスタンスがあります。これだけで動く問題（Hello World など）を選べます。ほかの問題は、足りないものと一緒に、主催者の **Problems** ページに出ます。
 
-使うには、アカウント `000000000000` とロール `TenkaCloud-SimulatorDeploy-Role` で連携を追加し、**Verify** を押します。TenkaCloud は、これらの問題に必要な権限だけを付けて、このロールを作ります。模擬アカウントは、データのディレクトリの `simulator` に残ります。
+使うには、**クラウド連携**で**連携を追加**、**追加**の順に選び、**接続を確認**を押します。模擬アカウント `000000000000` に、ロール `TenkaCloud-SimulatorDeploy-Role` でつながります。TenkaCloud は、これらの問題に必要な権限だけを付けて、このロールを作ります。模擬アカウントは、データのディレクトリの `simulator` に残ります。
 
 参加者が使えるものは、問題によって違います。
 

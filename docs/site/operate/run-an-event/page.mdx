@@ -18,13 +18,15 @@ An event has 1 to 40 teams. A problem that is on the list can still need more th
 
 Only AWS problems need this. Problems like Cryptography Battle and Docker problems do not.
 
-**On your computer** AWS problems run on a built-in Simulator and never reach AWS. Open **Cloud connections**, choose **Add connection** and AWS, enter the account ID `000000000000` and the role `TenkaCloud-SimulatorDeploy-Role`, and choose **Verify**.
+**On your computer** AWS problems run on a built-in Simulator and never reach AWS. Open **Cloud connections**, choose **Add connection** and **Add**, and then **Check**. The account `000000000000` is a part of the Simulator.
 
 **In your cloud** they run in real AWS accounts, which their owners pay for:
 
-1. Open **Cloud connections**, choose **Add connection** and AWS, and enter the account ID.
-2. Send the values that you see, and the link to the template, to the owner of the account. They create a CloudFormation stack from it. [All steps, also for many accounts at once](https://github.com/susumutomita/TenkaCloud/blob/main/infrastructure/templates/README.md)
-3. Choose **Verify**.
+1. Open **Cloud connections**, choose **Add connection**, and enter the 12 digits of the AWS account.
+2. Sign in to that account in the same browser, and choose **Open AWS**. Everything is filled in. Tick the box about IAM and choose **Create stack**.
+3. Go back to TenkaCloud. It notices by itself when the account is connected.
+
+For many accounts choose **Bulk register AWS accounts** and paste all numbers. Then create the roles in one step with AWS Organizations, or send one link to all owners. [All ways, and what to do when it fails](https://github.com/susumutomita/TenkaCloud/blob/main/infrastructure/templates/README.md)
 
 Use accounts that hold nothing else, one for each team if you can. Teams that share an account see only their own environment, but they share its limits and its IAM.
 
@@ -32,10 +34,12 @@ To try things yourself, you can also register the AWS account that TenkaCloud it
 
 <h2 id="deploy-a-problem">Create and start the event</h2>
 
-1. Choose **Create event**. Enter a name, the teams and the problems. For AWS problems, choose a verified account for each team.
-2. Choose **Deploy now**, and wait until every team is ready. Docker environments stay stopped until a participant starts them. If one fails, prepare it again.
+1. Choose **Create event**. Enter a name, the teams and the problems. For AWS problems, choose a connected account for each team.
+2. Choose **Deploy now**, and wait until every team is ready. Docker environments stay stopped until a participant starts them. While AWS works on an environment, **Overview** names the team and the problem and links to the stack in CloudFormation. If one fails, prepare it again.
 3. Open **Teams**, copy each team's key, and send every team its own key and the participants' address. An invitation link contains the key, so treat it like one.
 4. Open **Schedule** and choose **Start now**, or pick a start time.
+
+The page of a participant refreshes itself at the start and at the end. It announces the start, the last 10 minutes and the end at the bottom right.
 
 **Start now** asks how long the event runs: 10, 20, 40 or 90 minutes, any other length from 5 to 240 minutes, or no end. In your cloud you can also schedule when environments are created and removed.
 
@@ -46,6 +50,7 @@ To try things yourself, you can also register the AWS account that TenkaCloud it
 | Give more time | **Schedule** → **Pick end datetime** |
 | Pause the points, for example before the ceremony | **Lock scoring**. The clock goes on |
 | Replace a key that leaked | **Teams** → **Regenerate key**. The old key stops at once |
+| See who won or lost points, when and for what | **Scoreboard** → **Score history** |
 | Break something on purpose in an AWS Battle | **Disruptions** |
 | Begin a match again after practice, for example Cryptography Battle | **Problems** → **Start the match over**. Its points are taken back |
 

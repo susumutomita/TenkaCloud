@@ -7,55 +7,79 @@ versions link to this page and to the template, so neither moves.
 Who may reach what is described in the [access design](../../docs/architecture/cloud-access.md). The
 problems themselves are in [TenkaCloudChallenge](https://github.com/susumutomita/TenkaCloudChallenge).
 
-## 1. Register the account
+## On a service in AWS
 
-The organizer opens **Cloud connections** and chooses **Add connection**, or **Bulk register AWS
-accounts** for up to 100 accounts at once. Registering creates nothing in AWS. The console then shows
-three values for the owner of the account:
+A service that `make deploy` created fills everything in for you.
 
-| Parameter | Value |
-| --- | --- |
-| `TenkaCloudAccountId` | The 12-digit AWS account through which TenkaCloud enters |
-| `ExternalId` | The secret of your organization, 16 characters or more |
-| `RoleName` | The name of the role. Use it as shown, not the default of the template |
+### One account
 
-Keep the ExternalId out of repositories, tickets and command history. It stays the same for all accounts
-of the organization. Add another account to see it again.
+1. Open **Cloud connections**, choose **Add connection**, enter the 12 digits of the account and choose
+   **Next**.
+2. Sign in to that account in the same browser, and choose **Open AWS**. CloudFormation opens with the
+   template and all values. Tick the box about IAM and choose **Create stack**.
+3. Go back to TenkaCloud. It asks AWS every 10 seconds and shows when the account is connected.
 
-## 2. Create the role
+If somebody else owns the account, open **Somebody else owns this account**, copy the message and send it.
 
-### In a single account
+### Many accounts
 
-1. Download the template. In CloudFormation of the competitor's account, choose **Upload a template
-   file**.
-2. Enter the three values and accept that a named IAM role is created. Use **one region only**: a role
-   belongs to the whole account, whatever region the problems use.
-3. Wait for `CREATE_COMPLETE` and tell the organizer.
+Choose **Bulk register AWS accounts**, paste up to 100 account numbers, choose **Register** and then
+**Next: create the roles**. There are two ways:
 
-### In many accounts with AWS Organizations
+- **All at once with AWS Organizations.** Sign in to the management account of the organization, or to a
+  delegated administrator, and choose **Open AWS**. All accounts are filled in. Enter the ID of the
+  organization's root (`r-...`) or of the unit that holds the accounts (`ou-...`) in
+  `OrganizationalUnit`. A delegated administrator also sets `SignedInTo` to `DELEGATED_ADMIN`. Only the
+  accounts in the list get the role.
 
-1. Use the management account or a delegated administrator, with all features and trusted access for
-   CloudFormation StackSets turned on.
+  - CloudFormation needs
+    [trusted access](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-activate-trusted-access.html)
+    to the organization, which an administrator of the management account activates once.
+  - The management account itself gets nothing this way. Connect it on its own, if you need it.
 
-2. Create a StackSet with **service-managed permissions**, the same template and the same three values.
-   Turn automatic deployment off, and select only accounts for the competition and one region.
+- **With one link for everybody.** Send the same link to the owner of each account. Each opens it,
+  signed in to their own account, and chooses **Create stack**.
 
-3. Leave out accounts that already have the role from a stack of their own.
+To go on later, choose **Continue setup** in the list.
 
-4. List the accounts where it succeeded, and register these with **Bulk register AWS accounts**:
+A link works for 30 days. It contains no password, but whoever opens it sees the ExternalId. Send it only
+to the owners of the accounts.
 
-   ```bash
-   aws cloudformation list-stack-instances --stack-set-name <name> \
-     --query "Summaries[?StackInstanceStatus.DetailedStatus=='SUCCEEDED'].Account" --output text
-   ```
+## On any other server
 
-   A delegated administrator adds `--call-as DELEGATED_ADMIN`. Accounts that are registered already are
-   counted as duplicates, and the others go on.
+Where TenkaCloud does not run in AWS, CloudFormation cannot read the template from it. The console shows
+the same steps, with the template to save and the values to copy:
 
-## 3. Verify
+1. Save the template. In CloudFormation of the competitor's account choose **Upload a template file**.
 
-The organizer chooses **Verify**, or **Verify all**. If it fails, compare the role name, the account and
-the ExternalId of the role with what the console shows.
+2. Enter the values as the console shows them:
+
+   | Field | Value |
+   | --- | --- |
+   | Stack name | `tenkacloud-competitor`, or any other |
+   | `TenkaCloudAccountId` | The 12-digit AWS account through which TenkaCloud enters |
+   | `ExternalId` | The secret of your organization, 16 characters or more |
+   | `RoleName` | The name of the role |
+
+3. Accept that a named IAM role is created. Use **one region only**: a role belongs to the whole account,
+   whatever region the problems use.
+
+For many accounts create a StackSet with **service-managed permissions**, the same template and the same
+values, in the management account. Turn automatic deployment off, and select only the accounts for the
+competition and one region.
+
+Keep the ExternalId out of repositories, tickets and command history. It is the same for all accounts of
+the organization.
+
+## If an account does not connect
+
+- The stack `tenkacloud-competitor` has to be in the state `CREATE_COMPLETE`, in the account that you
+  added. The number is at the top right of the AWS console.
+- If AWS says that the role exists already, delete the older stack that made it, and create the new one.
+- A new role can take a minute until AWS accepts it. TenkaCloud keeps asking while the page with the
+  steps is open. **Continue setup** opens it again.
+- If the role has another name, delete the account in the console and add it again. The name is under
+  **Advanced settings**.
 
 Teams can have an account each, or share one. In a shared account they also share IAM and the quotas,
 even in different regions.
@@ -64,7 +88,7 @@ even in different regions.
 
 To try problems alone, you can register the AWS account that runs TenkaCloud. Choose **Add connection**.
 The console explains the risk, and **I understand, add it** accepts it. Bulk registration refuses this
-account. The rest is the same as above.
+account. The rest is the same as for any other account.
 
 **Never do this for an event with other people.** Another region does not separate permissions:
 

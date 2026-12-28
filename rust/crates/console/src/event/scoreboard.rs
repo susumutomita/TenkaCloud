@@ -2,6 +2,7 @@
 
 use leptos::prelude::*;
 use tenkacloud_core::js::parse_date;
+use tenkacloud_ui::changes::{Change, Changes};
 use tenkacloud_ui::chart::{Line, Steps};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{Cell, More, Pairs, Panel, Row, Status, Table, Tone};
@@ -19,23 +20,13 @@ pub fn minute(at: i64) -> String {
 
 /// How the score of a team went. The list may begin later than the event did.
 fn line(scores: &TeamScores, starts: Option<i64>) -> Line {
-    let mut total = Points::default();
-    let points = scores.events.iter().filter_map(|event| {
-        total = event.projected_total.unwrap_or(total + event.points);
-        Some((parse_date(&event.occurred_at)?, total))
-    });
-    let mut points: Vec<_> = points.collect();
-    points.sort_by_key(|(at, _)| *at);
-    let first = points.first().map(|(at, _)| *at);
+    let changes: Vec<_> = scores.events.iter().map(Change::from).collect();
+    let mut line = Line::of_changes(scores.name().to_owned(), false, changes.iter());
+    let first = line.points.first().map(|(at, _)| *at);
     if let Some(starts) = starts.filter(|starts| first.is_none_or(|first| first > *starts)) {
-        points.insert(0, (starts, Points::default()));
+        line.points.insert(0, (starts, Points::default()));
     }
-    let named = Some(&scores.team_name).filter(|name| !name.is_empty());
-    Line {
-        name: named.unwrap_or(&scores.team_id).clone(),
-        own: false,
-        points,
-    }
+    line
 }
 
 fn lines(event: &Event) -> Vec<Line> {
@@ -112,6 +103,44 @@ fn Ranking(division: Option<&'static str>, teams: Vec<Standing>) -> impl IntoVie
     view! {
         <Panel title=title about=t.at("team_ranking_panel.description")>
             <Table heads=heads.map(|key| t.text(key)).to_vec() rows=rows />
+        </Panel>
+    }
+}
+
+/// What gave and cost points in all teams, the last first, each with the name of its team.
+fn history(event: &Event) -> (Vec<Change>, Vec<String>) {
+    let teams = event.score_events_by_team.iter().flatten();
+    let of = |team: &TeamScores| {
+        let name = team.name().to_owned();
+        let changes = team.events.iter().map(Change::from);
+        // What happened at the same moment keeps its order within a team.
+        changes
+            .rev()
+            .map(move |change| (change, name.clone()))
+            .collect::<Vec<_>>()
+    };
+    let mut all: Vec<_> = teams.flat_map(of).collect();
+    all.sort_by_key(|(change, _)| std::cmp::Reverse(parse_date(&change.occurred_at)));
+    all.into_iter().unzip()
+}
+
+#[component]
+fn History() -> impl IntoView {
+    let t = use_t();
+    let watched = use_watched();
+    let history = watched.of(history);
+    let count = move || history.with(|(changes, _)| changes.len()).to_string();
+    let title = move || t.fill("team_score_events_panel.history", [("count", count())]);
+    let list = move || {
+        let (changes, teams) = history.get();
+        view! { <Changes changes=changes teams=teams /> }
+    };
+    view! {
+        <Panel
+            title=Signal::derive(title)
+            about=t.at("team_score_events_panel.history_about")
+        >
+            {list}
         </Panel>
     }
 }
@@ -303,6 +332,7 @@ pub fn Scoreboard() -> impl IntoView {
     view! {
         <Course />
         {move || groups.get().into_iter().map(ranking).collect_view()}
+        <History />
         <Verdicts />
     }
 }
@@ -365,6 +395,11 @@ mod tests {
         detail(scored(json!({})), |_| {
             let page = view! { <Scoreboard /> }.to_html();
             assert!(page.contains("全 2 チーム") && page.contains("-10 pt"));
+            // The last change comes first, with the name of its team and the score after it.
+            let (changes, teams) = history(&event(scored(json!({}))));
+            assert_eq!(changes[0].points, Points::from(-20));
+            assert_eq!(teams, ["red", "red"]);
+            assert!(page.contains("得点の履歴 (2)") && page.contains("70 pt"));
             assert!(!page.contains("復旧の判定"));
         });
         detail(json!({}), |_| {

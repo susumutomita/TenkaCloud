@@ -3,9 +3,13 @@
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use tenkacloud_core::error::{Fault, Result};
-use tenkacloud_core::js::{hex, iso, sha256_hex};
+use tenkacloud_core::js::{encode_uri_component, hex, iso, sha256_hex};
+use url::Url;
 
 use crate::message::{Request, host_header};
+
+/// What Amazon S3 takes in place of a digest where nobody knows the body.
+const UNSIGNED: &str = "UNSIGNED-PAYLOAD";
 
 /// Explicit credentials only; nothing looks for them in a profile, the environment or a metadata service.
 #[derive(Clone, PartialEq, Eq)]
@@ -71,6 +75,49 @@ impl Signable<'_> {
     }
 }
 
+fn stamp(now: i64) -> String {
+    let stamp: String = iso(now)
+        .chars()
+        .filter(|character| !matches!(character, '-' | ':'))
+        .collect();
+    format!("{}Z", stamp.split('.').next().unwrap_or(""))
+}
+
+/// The address with which anybody reads the object at `url` in Amazon S3 for so many seconds, as
+/// whoever `credentials` belong to. It ends with them if they end sooner. The URL has no query.
+pub fn presign(
+    url: &Url,
+    credentials: &Credentials,
+    region: &str,
+    now: i64,
+    seconds: u32,
+) -> Result<String> {
+    let stamp = stamp(now);
+    let headers = [("host".to_owned(), host_header(url))];
+    let signable = |query| Signable {
+        method: "GET",
+        path: url.path(),
+        query,
+        headers: &headers,
+        digest: UNSIGNED,
+        stamp: &stamp,
+        region,
+        service: "s3",
+    };
+    let named = format!("{}/{}", credentials.access_key_id, signable("").scope());
+    // In the order in which they are signed.
+    let mut query = format!(
+        "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential={}&X-Amz-Date={stamp}&X-Amz-Expires={seconds}",
+        encode_uri_component(&named)
+    );
+    if let Some(token) = &credentials.session_token {
+        query += &format!("&X-Amz-Security-Token={}", encode_uri_component(token));
+    }
+    query += "&X-Amz-SignedHeaders=host";
+    let signature = signable(&query).signature(&credentials.secret_access_key)?;
+    Ok(format!("{url}?{query}&X-Amz-Signature={signature}"))
+}
+
 /// Adds `x-amz-date`, `x-amz-content-sha256`, the session token and `authorization`, covering every
 /// header already on the request. The URL must have a path in which everything but unreserved
 /// characters is escaped, and no query.
@@ -95,11 +142,7 @@ pub fn authorize(
     service: &str,
     now: i64,
 ) -> Result<Request> {
-    let stamp: String = iso(now)
-        .chars()
-        .filter(|character| !matches!(character, '-' | ':'))
-        .collect();
-    let stamp = format!("{}Z", stamp.split('.').next().unwrap_or(""));
+    let stamp = stamp(now);
     let host = host_header(&request.url);
     let mut request = request
         .header("host", host)
@@ -137,8 +180,6 @@ pub fn authorize(
 
 #[cfg(test)]
 mod tests {
-    use url::Url;
-
     use super::*;
 
     /// The vector `get-vanilla-query-order-key-case` that AWS publishes.
@@ -161,6 +202,31 @@ mod tests {
                  SignedHeaders=host;x-amz-date, Signature={signature}"
             ))
         );
+    }
+
+    /// The example in the documentation of Amazon S3.
+    #[test]
+    fn an_address_is_signed_as_aws_says() {
+        let credentials = |token: Option<&str>| Credentials {
+            access_key_id: "AKIAIOSFODNN7EXAMPLE".into(),
+            secret_access_key: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into(),
+            session_token: token.map(str::to_owned),
+            expiration: None,
+        };
+        let url = Url::parse("https://examplebucket.s3.amazonaws.com/test.txt").unwrap();
+        let signed = |token| {
+            let now = 1_369_353_600_000;
+            presign(&url, &credentials(token), "us-east-1", now, 86_400).unwrap()
+        };
+        assert_eq!(
+            signed(None),
+            "https://examplebucket.s3.amazonaws.com/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256\
+             &X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request\
+             &X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host\
+             &X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404"
+        );
+        // A role's credentials are nothing without their token.
+        assert!(signed(Some("a+b/c=")).contains("&X-Amz-Security-Token=a%2Bb%2Fc%3D&"));
     }
 
     /// Both as the `botocore` library of AWS signs them.

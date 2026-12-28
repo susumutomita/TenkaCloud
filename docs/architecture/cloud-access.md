@@ -40,7 +40,7 @@ operator reads and applies with their own rights.
 
 | Where | It may | It may not, for example |
 | --- | --- | --- |
-| AWS Lambda | Assume roles named `TenkaCloud-*` and `tc-*` with an ExternalId, read its own secrets, close its own two addresses, write its log | Create or change resources of the account |
+| AWS Lambda | Assume roles named `TenkaCloud-*` and `tc-*` with an ExternalId, read its own secrets and the templates for the competitors' accounts, close its own two addresses, write its log | Create or change resources of the account |
 | AWS (ECS) | Assume the same roles in the same way | Read secrets. Another role does that when the task starts |
 | Google Cloud | Read its two secrets | Other resources of the project. No key of the service account exists |
 | Azure | Read the secrets of its Key Vault, pull its image | Other resources of the subscription |
@@ -101,6 +101,12 @@ role or the pool. Secrets of Azure and Sakura Cloud are stored encrypted and nev
   the competition. An organizer of another organization cannot use the role, because their ExternalId
   differs. Participants get only the viewer role of their own stack, narrowed by a session policy, until
   the event ends. Nobody is shown credentials of the deployment role.
+- **The link that creates this role.** On AWS Lambda the console offers a link to TenkaCloud, which leads on
+  to CloudFormation with everything filled in. TenkaCloud signs it, and it ends after 30 days. The
+  template stays in the private bucket: AWS reads it through an address that is signed for one hour.
+  Whoever has the link sees the ExternalId and the role's name, but gets into no account with them: only
+  the operator's account can assume the role. The template shows the ExternalId in the stack, because
+  CloudFormation leaves hidden values out of a page that is filled in.
 - **Google Cloud.** The service presents another AWS identity for each organization. The team's service
   account trusts exactly the identity that the console shows. If it also trusts others, nothing is
   deployed. With an access key the identity is
@@ -171,7 +177,7 @@ Records:
 
 | Where | Tested | Not tested |
 | --- | --- | --- |
-| AWS Lambda | `make deploy`, sign-in as an organizer and `make destroy` in a real account with Turso. A whole event against an imitation of AWS | An event, the bill and the delay of the alarm in a real account |
+| AWS Lambda | `make deploy`, sign-in as an organizer and `make destroy` in a real account with Turso. An event of one team with two problems in a real account. A whole event against an imitation of AWS | The links that create the role, one stack for a whole organization in AWS, the bill and the delay of the alarm in a real account |
 | Workers | A whole event in Cloudflare's local runtime | Real Cloudflare |
 | `cloud serve` | A whole event, 100 people at once, start and stop in a container | Behind a real load balancer |
 | Templates for ECS, Google Cloud, Azure and a server | Their syntax: `cfn-lint`, `terraform validate`, `bicep build`, `systemd-analyze verify` | Applying them |

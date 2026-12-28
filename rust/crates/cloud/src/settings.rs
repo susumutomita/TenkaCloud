@@ -8,6 +8,7 @@ use tenkacloud_core::fail;
 use tenkacloud_core::model::SimulatorAuthority;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::Transport;
+use url::Url;
 
 use crate::aws::{AwsApi, CredentialsProvider, Identity, OperatorSts};
 use crate::bootstrap::SIMULATOR_ACCOUNT;
@@ -93,6 +94,8 @@ pub struct AmazonSettings {
     account_id: String,
     region: String,
     operator: Identity,
+    /// Where the templates for the competitors' accounts are, if AWS can read them there.
+    templates: Option<Url>,
 }
 
 impl AmazonSettings {
@@ -136,7 +139,26 @@ impl AmazonSettings {
             account_id: account_id.to_owned(),
             region: region.to_owned(),
             operator,
+            templates: None,
         })
+    }
+
+    /// The templates for the competitors' accounts are below `address` in a private bucket of
+    /// Amazon S3, which the operator's user or role may read.
+    pub fn with_templates(self, address: &str) -> Result<Self> {
+        let templates = Url::parse(address).ok().filter(|url| {
+            let amazon = url
+                .host_str()
+                .is_some_and(|host| host.ends_with(&format!(".s3.{}.amazonaws.com", self.region)));
+            url.scheme() == "https" && amazon && url.path().ends_with('/') && url.query().is_none()
+        });
+        if templates.is_none() {
+            fail!(
+                "The templates are in a bucket of the same region, at https://<bucket>.s3.{}.amazonaws.com/<place>/.",
+                self.region
+            );
+        }
+        Ok(Self { templates, ..self })
     }
 
     pub fn region(&self) -> &str {
@@ -144,6 +166,9 @@ impl AmazonSettings {
     }
     pub(crate) fn account_id(&self) -> &str {
         &self.account_id
+    }
+    pub(crate) fn templates(&self) -> Option<&Url> {
+        self.templates.as_ref()
     }
     /// The operator, as whom roles are assumed.
     pub(crate) fn operator(

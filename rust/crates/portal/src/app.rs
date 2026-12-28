@@ -3,17 +3,17 @@
 use leptos::prelude::*;
 use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::i18n::{T, Texts, use_t};
-use tenkacloud_ui::parts::{Badge, Menu, Tone};
+use tenkacloud_ui::parts::Menu;
 use tenkacloud_ui::points::Points;
 use tenkacloud_ui::router::{Redirect, Router, use_router};
 use tenkacloud_ui::shell::{LanguageMenu, Place, Section, Shell, Tool};
-use tenkacloud_ui::time;
 
 use crate::access::{AccessPage, Console};
 use crate::config::Config;
 use crate::home::Home;
 use crate::login::Login;
 use crate::model::{Problem, TeamView};
+use crate::moments::Moments;
 use crate::news::NewsPage;
 use crate::problem::ProblemPage;
 use crate::problems::Problems;
@@ -130,31 +130,6 @@ fn places(portal: Portal) -> Vec<Section> {
         ));
     }
     places
-}
-
-/// The time left, and red in the last five minutes.
-#[component]
-fn Countdown() -> impl IntoView {
-    let t = use_t();
-    let portal = use_portal();
-    let now = tenkacloud_ui::browser::clock(1000);
-    let ends_at = Memo::new(move |_| {
-        portal.board.with(|board| {
-            let ends_at = board.as_ref()?.ends_at.as_deref()?;
-            tenkacloud_core::js::parse_date(ends_at)
-        })
-    });
-    let badge = move || {
-        let left = ends_at.get()? - now.get();
-        let (tone, label) = match left {
-            ..=0 => (Tone::Quiet, "countdown.ended_label"),
-            1..=300_000 => (Tone::Bad, "countdown.last_5_min"),
-            _ => (Tone::Info, "countdown.remaining_label"),
-        };
-        let left = time::countdown(left);
-        Some(view! { <Badge tone=tone>{t.text(label)} " " {left}</Badge> })
-    };
-    view! { <p class="countdown">{badge}</p> }
 }
 
 #[component]
@@ -347,8 +322,7 @@ fn Inside() -> impl IntoView {
             tools=|| view! { <Tools /> }
             speaks=true
         >
-            <Countdown />
-            {console.trouble(t)}
+            <Moments also=move || console.trouble(t) />
             {move || match shown.get() {
                 Screen::Home => view! { <Home /> }.into_any(),
                 Screen::Scoreboard => view! { <Scoreboard /> }.into_any(),
@@ -411,9 +385,6 @@ mod tests {
             "scoreboard.col_",
             "sso_credentials.cli.stage_",
             "sso_credentials.cli.simulator_",
-            "score_events.col_",
-            "score_events.reason_",
-            "score_events.coordination_",
         ];
         let wrong = check::problems(TEXTS.ja, TEXTS.en, &source, &composed);
         assert_eq!(wrong, Vec::<String>::new());

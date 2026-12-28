@@ -6,7 +6,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use tenkacloud_catalog::{CatalogLock, CatalogStore, Revision};
-use tenkacloud_cloud::{HostedStack, OwnAccount};
+use tenkacloud_cloud::{HostedStack, OwnAccount, templates};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::js::sha256_hex;
@@ -49,6 +49,8 @@ Outputs:
   Bucket:
     Value: !Ref Code
 ";
+/// Where the function finds what the owners of the competitors' accounts apply.
+const TEMPLATES: &str = "templates/";
 /// How many people a service is meant for, unless the operator says it.
 const PEOPLE: u32 = 100;
 /// How many more requests an address takes at once before it refuses them.
@@ -303,7 +305,7 @@ fn dollars_for(people: u32) -> u32 {
 /// What the operator should know before anything is created.
 fn plan(stack: &str, account: &OwnAccount, store: &Store, dollars: u32) -> String {
     format!(
-        "This creates or updates the stack {stack} in {}: one function on AWS Lambda, two HTTP APIs of Amazon API Gateway, a clock, an alarm, the roles for them, and a private bucket with this executable. The service's two secrets go into the Parameter Store.
+        "This creates or updates the stack {stack} in {}: one function on AWS Lambda, two HTTP APIs of Amazon API Gateway, a clock, an alarm, the roles for them, and a private bucket with this executable and the templates for the competitors' accounts. The service's two secrets go into the Parameter Store.
 {}
 AWS bills what is used. While nobody uses it, that is about 60 MB in the bucket and one short call each minute. A Battle of two hours with 100 people costs about one US dollar, by the list prices of 2026 and without the free amounts. What problems create in the competitors' accounts is billed there.
 Both addresses close when twelve hours cost more than {dollars} US dollars by the service's own estimate, until you deploy again. Name another amount with --dollars. AWS counts with a delay of some minutes, so an attack can cost more than that.",
@@ -482,6 +484,10 @@ pub async fn deploy(
         package.len().div_ceil(1_000_000)
     ));
     own.upload(&bucket, &name, package).await?;
+    for (template, content) in templates()? {
+        let place = format!("{TEMPLATES}{template}");
+        own.upload(&bucket, &place, content.into_bytes()).await?;
+    }
 
     let yes = |chosen: bool| Some(if chosen { "yes" } else { "no" }.to_owned());
     let practice = terms.practice.as_ref();
@@ -526,7 +532,7 @@ pub async fn deploy(
     let parameters = parameters.into_iter();
     let parameters = parameters.map(|(name, value)| (name.to_owned(), value));
     let made = own.host(&stack, TEMPLATE, parameters.collect()).await?;
-    own.clean(&bucket, Some(&name)).await?;
+    own.clean(&bucket, &[&name, TEMPLATES]).await?;
     // Events were created all the while, and another machine may have deployed what they got.
     let used = editions_in_use(&*database.remote).await?;
     let lost = |digest: &String| !packed.contains(digest) && !in_use.contains(digest);
@@ -581,7 +587,7 @@ pub async fn deploy(
 async fn empty(own: &OwnAccount, stack: &HostedStack) -> Result<()> {
     match output(stack, "Bucket") {
         "" => Ok(()),
-        bucket => own.clean(bucket, None).await,
+        bucket => own.clean(bucket, &[]).await,
     }
 }
 

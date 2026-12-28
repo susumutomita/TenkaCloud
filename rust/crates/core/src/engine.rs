@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::battle::HostPlugin;
 use crate::error::{Fault, Result, refuse};
+use crate::fail;
 use crate::js::Num;
 use crate::model::{
     Context, EngineResult, Job, JobStatus, LeftOut, Problem, RuntimePorts, SimulatorAuthority,
@@ -77,9 +78,12 @@ pub struct DeploymentLogOptions {
     pub next_token: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AwsAccessKind {
-    Console,
+    /// The start of the Console, or the page of it that one output of the environment names.
+    Console {
+        output: Option<String>,
+    },
     Cli,
 }
 
@@ -356,6 +360,16 @@ pub trait AccountConnection {
     fn region(&self) -> &str;
     fn operator_account_id(&self) -> &str;
     fn external_id(&self) -> &str;
+    /// Whether it knows a page of AWS where the owner of an account creates the role with a click.
+    fn opens_setup(&self) -> bool {
+        false
+    }
+    /// The address of that page with everything filled in. It works for an hour at most. With
+    /// `accounts` it creates the role in each of them, from the management account of their
+    /// organization in AWS.
+    async fn setup(&self, _role_name: &str, _accounts: Option<&[String]>) -> Result<String> {
+        fail!("This connection opens no page to create a role.")
+    }
     async fn verify(&self, account_id: &str, role_name: &str) -> Result<()>;
 }
 

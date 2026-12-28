@@ -475,7 +475,6 @@ pub mod textarea {
 }
 
 pub mod tiles {
-    pub const COLUMNS: &str = "awsui_columns_vj6p7_tdejm_276";
     pub const CONTROL: &str = "awsui_control_vj6p7_tdejm_340";
     pub const DISABLED: &str = "awsui_disabled_vj6p7_tdejm_251";
     pub const HAS_METADATA: &str = "awsui_has-metadata_vj6p7_tdejm_254";

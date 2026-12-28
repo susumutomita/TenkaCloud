@@ -313,7 +313,7 @@ fn a_team_that_changed_its_binding_stops_the_operation_under_way() {
         let refused = lanes.engine.recover(&job).await;
         assert_eq!(refusal(refused).0.1, UNAVAILABLE);
         assert_eq!(reset(), ["AssumeRole"]);
-        let console = AwsAccessKind::Console;
+        let console = AwsAccessKind::Console { output: None };
         let refused = lanes
             .engine
             .participant_aws_access(console, &job, i64::MAX, Rc::new(|| Ok(())))

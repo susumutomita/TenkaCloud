@@ -84,6 +84,9 @@ pub struct Problem {
     providers: Vec<String>,
     #[serde(default)]
     pub supports_divisions: bool,
+    /// CTFd can judge the answers instead of this server.
+    #[serde(default)]
+    pub supports_ctfd: bool,
     #[serde(default)]
     content: Content,
     #[serde(default)]

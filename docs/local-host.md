@@ -27,7 +27,7 @@ When only this computer takes part, AWS problems run on a Simulator of AWS insid
 
 It has IAM roles, STS, CloudFormation, the Parameter Store and Run Command of SSM, Lambda functions in Python, web pages on API Gateway, and EC2 instances in a VPC. A problem that needs nothing else can be chosen, such as Hello World. The organizer's **Problems** page lists the others with what is missing.
 
-To use it, connect the account `000000000000` with the role `TenkaCloud-SimulatorDeploy-Role` and choose **Verify**. TenkaCloud creates this role with only the rights that these problems need. The simulated account is kept in the directory `simulator` of the data directory.
+To use it, open **Cloud connections**, choose **Add connection** and **Add**, and then **Check**. This connects the simulated account `000000000000` with the role `TenkaCloud-SimulatorDeploy-Role`. TenkaCloud creates this role with only the rights that these problems need. The simulated account is kept in the directory `simulator` of the data directory.
 
 What participants get depends on the problem:
 

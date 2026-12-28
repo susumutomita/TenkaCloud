@@ -2,6 +2,7 @@
 
 pub mod brand;
 pub mod browser;
+pub mod changes;
 pub mod chart;
 #[rustfmt::skip]
 pub mod cloudscape;

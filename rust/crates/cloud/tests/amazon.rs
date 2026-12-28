@@ -56,7 +56,9 @@ fn a_team_plays_in_its_own_account() {
         assert!(shown.get("simulator").is_none());
         let verify = format!("{accounts}/{COMPETITOR}/verify");
         let before = stage.simulator.roles.take();
-        assert!(stage.admin("POST", &verify, Value::Null).await.is_err());
+        let ((status, kind), why) = refusal(stage.admin("POST", &verify, Value::Null).await);
+        assert_eq!((status, &*kind), (422, "role_refused"));
+        assert!(why.contains(COMPETITOR) && why.contains("TenkaCloud-CompetitorDeploy-Role"));
         *stage.simulator.roles.borrow_mut() = before;
         stage.simulator.take();
         stage.admin("POST", &verify, Value::Null).await?;
@@ -81,6 +83,17 @@ fn a_team_plays_in_its_own_account() {
         assert_eq!(own.field("ClientRequestToken"), job.job_id);
         assert_eq!(parameters(own)["TenkaCloudAccountId"], OPERATOR);
         assert_eq!(parameters(own)["ExternalId"], job.job_id);
+        // The organizer follows it where AWS shows it.
+        let path = format!("/events/{event}");
+        let shown =
+            stage.admin("GET", &path, Value::Null).await?.body["deploymentsByProblem"][ID].take();
+        let shown = shown.as_array().unwrap().iter();
+        let mut shown = shown.filter(|view| view["jobId"] == json!(job.job_id));
+        let console = shown.next().unwrap()["console"].as_str().unwrap();
+        let page = format!(
+            "https://{REGION}.console.aws.amazon.com/cloudformation/home?region={REGION}#/stacks/events?stackId=arn%3Aaws%3A"
+        );
+        assert!(console.starts_with(&page), "{console}");
 
         stage.simulator.take();
         let me = stage.get(&teams[0], "/portal/me").await?;
@@ -198,6 +211,29 @@ fn a_participants_session_is_narrow_and_ends_with_the_event() {
             session["sessionId"],
             viewer.unwrap().replace('/', ".").as_str()
         );
+
+        // A page that the environment names opens with the same session, and nothing else does.
+        let parameter = format!("{console}systems-manager/parameters/tc-x/hello/description");
+        stage.edit_unit(&job, |unit| {
+            unit["outputs"]["ParameterConsoleUrl"] = parameter.clone().into();
+            unit["outputs"]["Elsewhere"] = "https://console.aws.amazon.com.example/".into();
+        });
+        let page = |name: &str| format!("{path}&output={name}");
+        let answer = stage.get(&teams[0], &page("ParameterConsoleUrl")).await?;
+        let login = url::Url::parse(answer["loginUrl"].as_str().unwrap()).unwrap();
+        assert!(
+            login
+                .query_pairs()
+                .any(|it| it == ("Destination".into(), parameter.as_str().into()))
+        );
+        stage.simulator.take();
+        for name in ["Elsewhere", "ParameterName", "Unknown"] {
+            let refused = refusal(stage.get(&teams[0], &page(name)).await);
+            assert_eq!(refused.0, (400, "invalid_output".to_owned()));
+        }
+        let cli = access("cli-credentials", &job) + "&output=ParameterConsoleUrl";
+        assert_eq!(refusal(stage.get(&teams[0], &cli).await).0.0, 400);
+        assert!(stage.simulator.take().is_empty());
 
         // The other team's environment, and everything after the end.
         let foreign = access("cli-credentials", &stage.job(&teams[1], ID));

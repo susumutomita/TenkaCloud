@@ -19,10 +19,14 @@ use crate::definition::Features;
 use crate::disruption::{Authority, AwsDisruptions};
 use crate::guests::Guests;
 use crate::settings::{AmazonSettings, SimulatorSettings};
-use crate::sigv4::Credentials;
+use crate::setup;
+use crate::sigv4::{Credentials, presign};
 use tenkacloud_https::message::Transport;
+use url::Url;
 
 const SESSION_SECONDS: u32 = 900;
+/// How long the page of AWS that creates a role may stay open before somebody uses it.
+const SETUP_SECONDS: u32 = 3_600;
 
 fn role_arn(role: &str) -> String {
     format!("arn:aws:iam::{SIMULATOR_ACCOUNT}:role/{role}")
@@ -42,6 +46,8 @@ pub(crate) struct Connection {
     pub features: Features,
     pub guests: Option<Rc<dyn Guests>>,
     pub disruptions: Rc<AwsDisruptions>,
+    /// Where the templates for the competitors' accounts are, if AWS can read them there.
+    pub templates: Option<Url>,
 }
 
 impl Connection {
@@ -100,6 +106,7 @@ impl Connection {
                 external_id: external_id.clone(),
                 authority: command_role.map_or(Authority::Refused, Authority::CommandRole),
             }),
+            templates: None,
             external_id,
             sts,
         });
@@ -129,6 +136,7 @@ impl Connection {
                 external_id: external_id.clone(),
                 authority: Authority::DeployRole,
             }),
+            templates: settings.templates().cloned(),
             external_id,
             sts,
         }))
@@ -199,6 +207,25 @@ impl AccountConnection for Connection {
     }
     fn external_id(&self) -> &str {
         &self.external_id
+    }
+    fn opens_setup(&self) -> bool {
+        self.templates.is_some()
+    }
+    async fn setup(&self, role_name: &str, accounts: Option<&[String]>) -> Result<String> {
+        let Some(templates) = &self.templates else {
+            fail!("This connection has no templates for the accounts of others.")
+        };
+        let platform = &*self.sts.api.platform;
+        let credentials = self.sts.operator.credentials(platform).await?;
+        let wanted = setup::Role {
+            operator_account_id: &self.operator_account_id,
+            external_id: &self.external_id,
+            name: role_name,
+        };
+        let (region, now) = (&self.sts.region, platform.now());
+        wanted.page(templates, accounts, region, now, |template| {
+            presign(template, &credentials, region, now, SETUP_SECONDS)
+        })
     }
     async fn verify(&self, account_id: &str, role_name: &str) -> Result<()> {
         let role = format!("arn:aws:iam::{account_id}:role/{role_name}");

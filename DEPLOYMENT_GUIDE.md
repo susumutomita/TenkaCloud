@@ -264,9 +264,9 @@ the competitors' accounts:
    account of yours. Create an access key for its user `TenkaCloud-Operator`.
 2. Set `TENKACLOUD_AWS_ACCESS_KEY_ID` and `TENKACLOUD_AWS_SECRET_ACCESS_KEY`, and run
    `cloud deploy` or `cloud serve` with `--aws-account` and `--aws-region`.
-3. Organizers register each competitor account. Its owner deploys the
-   [competitor bootstrap](./infrastructure/templates/README.md) with the displayed operator
-   account, role name and ExternalId. Verify the account before you select it for a team.
+3. Organizers connect each competitor account. On AWS Lambda the console opens CloudFormation with
+   everything filled in, and elsewhere it shows the template and the values. See
+   [Set up an AWS account for the competition](./infrastructure/templates/README.md).
 
 Use a separate competitor account for events with third-party participants. Teams that share an
 account see and open only their own stack, but IAM and the quotas of the account are shared;

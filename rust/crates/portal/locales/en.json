@@ -173,42 +173,7 @@
     "cumulative_header": "Cumulative score trend",
     "cumulative_series_label": "Cumulative score",
     "chart_aria_label": "Cumulative score timeline",
-    "history_header": "History ({count})",
-    "col_occurred_at": "Occurred at",
-    "col_problem": "Problem",
-    "col_source": "Source",
-    "col_points": "Δ",
-    "empty_header": "No score events yet",
-    "empty_hint": "Once the competition starts, score changes from HealthCheck uptime / flag submissions / hint reveals etc. will appear here.",
-    "source_uptime": "Battle (uptime)",
-    "source_flag": "Challenge (flag)",
-    "source_flag_wrong": "Wrong flag",
-    "source_hint": "Hint reveal",
-    "source_gate_bonus": "Gate bonus",
-    "col_reason": "Reason",
-    "reason_uptime_up": "Uptime maintained (probe OK)",
-    "reason_uptime_down": "Downtime / disruption penalty (probe failed)",
-    "reason_flag": "Correct flag",
-    "reason_flag_wrong": "Wrong flag penalty",
-    "reason_hint": "Hint reveal cost",
-    "reason_gate_bonus": "Gate completion bonus (one-time)",
-    "source_coordination": "Battle scoring",
-    "reason_coordination": "Battle score change",
-    "coordination_prove": "PROVE scoring",
-    "coordination_cipher": "CIPHER scoring",
-    "coordination_leak": "LEAK scoring",
-    "coordination_fhe": "FHE scoring",
-    "coordination_mpc": "MPC scoring",
-    "coordination_duel": "DUEL scoring",
-    "coordination_hunt": "HUNT scoring",
-    "coordination_hunted": "Penalty from an opponent’s HUNT",
-    "coordination_rotate": "ROTATE penalty",
-    "coordination_hint": "Hint used",
-    "coordination_deadline": "Orders expired",
-    "coordination_coordination": "Battle score change",
-    "coordination_sync": "Score synchronized with match state",
-    "coordination_duel-hunt": "DUEL and HUNT settlement",
-    "coordination_duel-deadline": "DUEL forfeit win and expired Orders"
+    "history_header": "History ({count})"
   },
   "problem_detail": {
     "back_button": "Back to problems",
@@ -308,7 +273,10 @@
       "stage_competitor": "AssumeRole into the competitor account",
       "stage_participant_viewer": "AssumeRole into per-problem ParticipantViewerRole",
       "security_note": "* Credentials are never persisted off-screen. They disappear on reload / navigation. Be careful where you paste — leaks can't be revoked early."
-    }
+    },
+    "closed_before": "The competition has not started yet. AWS opens when it does.",
+    "closed_after": "The competition has ended, so AWS cannot be opened any more.",
+    "closed_locked": "The organizer has paused the competition. AWS opens again when it goes on."
   },
   "problem_panel": {
     "kind_flag": "Challenge (flag submission)",
@@ -408,7 +376,8 @@
     "terminal_connect_failed_error": "Failed to connect. Try again.",
     "terminal_error_header": "Terminal connection error",
     "network_open_web": "Open published Web",
-    "hint_predecessor_required_aria": "Reveal Hint {index} first before unlocking this one."
+    "hint_predecessor_required_aria": "Reveal Hint {index} first before unlocking this one.",
+    "open_in_aws": "Open in AWS"
   },
   "multi_flag": {
     "progress_header": "Flags solved: {solved} / {total}",
@@ -455,7 +424,8 @@
   "countdown": {
     "remaining_label": "Remaining",
     "last_5_min": "Last 5 min",
-    "ended_label": "Ended"
+    "ended_label": "Ended",
+    "starts_label": "Starts in"
   },
   "next_action": {
     "not_started_header": "Competition has not started yet",
@@ -589,5 +559,14 @@
     "failed": "The panel \"{name}\" of this problem failed",
     "reload_note": "Submitted answers are saved. Copy any unfinished input before reloading; unsent input will be lost.",
     "reload": "Discard input and reload"
+  },
+  "moments": {
+    "started_header": "The competition has started",
+    "started_body": "You can work on the problems now.",
+    "started_until": "You can work on the problems until {endsAt}.",
+    "late_header": "10 minutes left",
+    "late_body": "Submit what you have. After the end, answers no longer count, and the AWS console no longer opens.",
+    "over_header": "The competition has ended",
+    "over_body": "Your team has {score} pt. Answers no longer count."
   }
 }

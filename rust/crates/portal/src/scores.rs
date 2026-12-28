@@ -3,25 +3,22 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::de::DeserializeOwned;
-use tenkacloud_core::js::parse_date;
 use tenkacloud_ui::browser;
+use tenkacloud_ui::changes::Changes;
 use tenkacloud_ui::chart::{Line, Steps};
 use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{
-    Badge, Button, Cell, Loading, Nothing, Notice, Pages, Panel, Row, Segments, Table, Title,
-    Toggle, Tone,
+    Button, Cell, Loading, Notice, Panel, Row, Segments, Table, Title, Toggle, Tone,
 };
-use tenkacloud_ui::points::Points;
-use tenkacloud_ui::time::{local, now, since};
+use tenkacloud_ui::time::local;
 
 use crate::card::ResultCard;
-use crate::model::{Division, Leaderboard, Rank, ScoreEvent, ScoreEvents, TeamTimeline, Timelines};
+use crate::model::{Division, Leaderboard, Rank, ScoreEvents, TeamTimeline, Timelines};
 use crate::state::{Portal, use_portal};
 
 const REFRESH: u64 = 30_000;
-const PAGE: usize = 20;
 
 /// Something that is read once, and again when somebody asks for it.
 struct Reading<T: Send + Sync + 'static> {
@@ -190,98 +187,6 @@ pub fn Scoreboard() -> impl IntoView {
     }
 }
 
-fn changes(events: &[ScoreEvent]) -> Vec<(i64, Points)> {
-    let change = |event: &ScoreEvent| Some((parse_date(&event.occurred_at)?, event.points));
-    events.iter().filter_map(change).collect()
-}
-
-/// Where points came from, with its text and how good that is.
-fn source(event: &ScoreEvent) -> (Tone, &'static str) {
-    match &*event.source {
-        "uptime" => (Tone::Good, "score_events.source_uptime"),
-        "flag" => (Tone::Info, "score_events.source_flag"),
-        "flag-wrong" => (Tone::Bad, "score_events.source_flag_wrong"),
-        "hint" => (Tone::Quiet, "score_events.source_hint"),
-        "gate-bonus" => (Tone::Good, "score_events.source_gate_bonus"),
-        "coordination" => (Tone::Info, "score_events.source_coordination"),
-        "self-report" => (Tone::Quiet, "study.self_report"),
-        _ => (Tone::Quiet, ""),
-    }
-}
-
-fn reason(event: &ScoreEvent) -> String {
-    match (&*event.source, &event.reason) {
-        ("coordination", Some(reason)) => format!("score_events.coordination_{reason}"),
-        ("uptime", _) if event.points >= 0 => "score_events.reason_uptime_up".into(),
-        ("uptime", _) => "score_events.reason_uptime_down".into(),
-        ("self-report", _) => "study.assurance".into(),
-        (source, _) => format!("score_events.reason_{}", source.replace('-', "_")),
-    }
-}
-
-#[component]
-fn Events(entries: Vec<ScoreEvent>) -> impl IntoView {
-    let t = use_t();
-    let page = RwSignal::new(1);
-    let count = entries.len().div_ceil(PAGE).max(1);
-    let none = entries.is_empty().then(|| {
-        let (title, about) = ("score_events.empty_header", "score_events.empty_hint");
-        view! { <Nothing title=t.text(title) about=t.text(about) /> }.into_any()
-    });
-    let row = move |event: &ScoreEvent| {
-        let (tone, name) = source(event);
-        let name = if name.is_empty() {
-            event.source.clone()
-        } else {
-            t.text(name)
-        };
-        let key = reason(event);
-        // A battle may have reasons that these texts do not know.
-        let why = if t.has(&key) {
-            t.text(&key)
-        } else {
-            event.reason.clone().unwrap_or_default()
-        };
-        let points = if event.points < 0 {
-            "strong bad"
-        } else {
-            "strong good"
-        };
-        let when = since(Some(&event.occurred_at), now(), t.locale());
-        let at = local(&event.occurred_at);
-        let problem = event.problem_id.clone();
-        let change = format!("{:+} pt", event.points);
-        view! {
-            <Row>
-                <Cell>
-                    <span title=at>{when}</span>
-                </Cell>
-                <Cell>
-                    <code>{problem}</code>
-                </Cell>
-                <Cell>
-                    <Badge tone=tone>{name}</Badge>
-                </Cell>
-                <Cell>
-                    <span class=points>{change}</span>
-                </Cell>
-                <Cell><span class="faint small">{why}</span></Cell>
-            </Row>
-        }
-    };
-    let rows = move || {
-        let first = (page.get().clamp(1, count) - 1) * PAGE;
-        let shown = entries.iter().skip(first).take(PAGE);
-        shown.map(row).collect_view()
-    };
-    let heads = ["occurred_at", "problem", "source", "points", "reason"];
-    let heads = heads.map(|head| t.text(&format!("score_events.col_{head}")));
-    view! {
-        <Table heads=heads.to_vec() rows=rows none=none />
-        {(count > 1).then(|| view! { <Pages page=page count=count /> })}
-    }
-}
-
 #[component]
 pub fn Scores() -> impl IntoView {
     let t = use_t();
@@ -314,7 +219,7 @@ pub fn Scores() -> impl IntoView {
         let line = Line::of_changes(
             t.text("score_events.cumulative_series_label"),
             true,
-            changes(&found.entries),
+            found.entries.iter().rev(),
         );
         let chart = (!line.points.is_empty()).then(|| {
             view! {
@@ -326,7 +231,7 @@ pub fn Scores() -> impl IntoView {
         view! {
             {chart}
             <Panel title=t.fill("score_events.history_header", [("count", count)])>
-                <Events entries=found.entries />
+                <Changes changes=found.entries />
             </Panel>
         }
         .into_any()
@@ -358,7 +263,7 @@ fn lines(t: tenkacloud_ui::i18n::T, teams: &[TeamTimeline]) -> Vec<Line> {
         } else {
             team.team_name.clone()
         };
-        Line::of_changes(name, team.is_my_team, changes(&team.events))
+        Line::of_changes(name, team.is_my_team, team.events.iter())
     };
     teams.iter().map(line).collect()
 }
@@ -463,52 +368,6 @@ mod tests {
 
     use super::*;
     use crate::testing::{board, screen};
-
-    fn event(source: &str, reason: Option<&str>, points: i32) -> ScoreEvent {
-        ScoreEvent {
-            problem_id: "p".into(),
-            source: source.into(),
-            reason: reason.map(Into::into),
-            points: points.into(),
-            occurred_at: "2026-01-01T00:00:00Z".into(),
-        }
-    }
-
-    #[test]
-    fn has_a_text_for_every_reason() {
-        screen(json!({}), |shown| {
-            for source in [
-                "uptime",
-                "flag",
-                "flag-wrong",
-                "hint",
-                "gate-bonus",
-                "self-report",
-            ] {
-                for points in [1, -1] {
-                    let event = event(source, None, points);
-                    assert!(shown.t.has(super::source(&event).1), "{source}");
-                    assert!(shown.t.has(&reason(&event)), "{source}");
-                }
-            }
-            let html = view! { <Events entries=vec![event("coordination", Some("new"), -3)] /> };
-            let html = html.to_html();
-            assert!(html.contains("-3 pt") && html.contains(">new<"), "{html}");
-        });
-    }
-
-    #[test]
-    fn shows_a_page_of_the_history() {
-        screen(json!({}), |_| {
-            let entries = vec![event("flag", None, 5); 41];
-            let html = view! { <Events entries=entries /> }.to_html();
-            assert_eq!(html.matches("+5 pt").count(), 20);
-            assert!(
-                html.contains(">3</button>") && !html.contains(">4</button>"),
-                "{html}"
-            );
-        });
-    }
 
     #[test]
     fn ranks_each_division_for_itself() {

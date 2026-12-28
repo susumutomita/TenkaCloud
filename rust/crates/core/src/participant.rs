@@ -17,7 +17,7 @@ use crate::engine::{
 };
 use crate::error::{ASSUME_ROLE_MESSAGE, Fault, Result, refuse, refuse_as};
 use crate::front::Role;
-use crate::js::{decode_uri_component, insert_some, iso, length, sha256_hex};
+use crate::js::{Num, decode_uri_component, insert_some, iso, length, sha256_hex};
 use crate::members::is_member_session;
 use crate::model::{
     Context, DefinitionKind, DivisionActor, Job, JobStatus, Runtime, Team, Verdict, assert_playing,
@@ -25,7 +25,7 @@ use crate::model::{
 };
 use crate::ports::{empty_object, valid_problem_id};
 use crate::practice::TAKE_SEAT;
-use crate::score::{listed, projected_score};
+use crate::score::{listed, projected_score, projected_timeline};
 
 const PROBLEMS: &str = "/portal/me/problems/";
 /// Bytes accepted for one submitted answer.
@@ -291,14 +291,28 @@ impl HostingDomain {
             "/portal/me" => self.team_view(context, identity, None, true).await?,
             // Newest first, like the cloud endpoint.
             "/portal/me/score-events" => {
-                let entries = context.team.score_events.iter();
-                let entries = entries.filter(|entry| listed(entry)).take(100);
-                json!({ "entries": entries.collect::<Vec<_>>() })
+                let entries: Vec<_> = context.team.score_events.iter().rev().cloned().collect();
+                let totals = projected_timeline(&context.event, &entries)?;
+                let entries = entries.iter().zip(totals).rev();
+                let entries = entries.filter(|(entry, _)| listed(entry)).take(100);
+                let entries = entries.map(|(entry, total)| {
+                    let mut view = serde_json::to_value(entry)?;
+                    view["projectedTotal"] = Num(total).into();
+                    Ok(view)
+                });
+                json!({ "entries": entries.collect::<Result<Vec<_>>>()? })
             }
             "/portal/me/battle-attacks" => battle_attacks(&context, &request.query)?,
+            // The page asks this all the time, and all the rest again when the event has changed.
             "/portal/me/notifications" => json!({
                 "eventId": context.event.event_id,
                 "items": self.store.notifications(&context.event.event_id)?,
+                "event": {
+                    "status": context.event.status,
+                    "startsAt": context.event.starts_at,
+                    "endsAt": context.event.ends_at,
+                    "scoringLocked": context.event.scoring_locked,
+                },
             }),
             "/portal/leaderboard" => self.leaderboard(&context)?,
             "/portal/leaderboard/score-events" => self.leaderboard_timelines(&context)?,
@@ -618,7 +632,10 @@ enum AwsPlace<'a> {
 }
 
 const AWS_ACCESS: [(&str, AwsAccessKind); 2] = [
-    ("console-signin-url", AwsAccessKind::Console),
+    (
+        "console-signin-url",
+        AwsAccessKind::Console { output: None },
+    ),
     ("cli-credentials", AwsAccessKind::Cli),
 ];
 
@@ -626,9 +643,12 @@ fn aws_access_request(request: &ApiRequest) -> Option<(AwsPlace<'_>, AwsAccessKi
     let path = request.path.strip_prefix("/portal/me/")?;
     let (place, name) = path.rsplit_once('/').unwrap_or(("", path));
     let mut kinds = AWS_ACCESS.into_iter();
-    let (_, kind) = kinds.find(|(known, _)| *known == name)?;
+    let (_, mut kind) = kinds.find(|(known, _)| *known == name)?;
     if place.is_empty() {
         let job_id = request.query.get("jobId").unwrap_or("");
+        if let AwsAccessKind::Console { output } = &mut kind {
+            *output = request.query.get("output").map(str::to_owned);
+        }
         return Some((AwsPlace::Job(job_id), kind));
     }
     let (job_id, id) = place.strip_prefix("composite/")?.split_once("/targets/")?;
@@ -762,9 +782,14 @@ impl HostingDomain {
         let selected = match &parent {
             Some(_) => request.query.is_empty(),
             None => {
+                let is_console = matches!(kind, AwsAccessKind::Console { .. });
                 valid_identifier(&id)
                     && request.query.count("jobId") == 1
-                    && request.query.keys().all(|key| key == "jobId")
+                    && request.query.count("output") <= 1
+                    && request
+                        .query
+                        .keys()
+                        .all(|key| key == "jobId" || (is_console && key == "output"))
             }
         };
         if !selected {
