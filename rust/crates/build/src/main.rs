@@ -28,7 +28,7 @@ Usage: cargo run -p tenkacloud-build -- <command>, within rust/
   interfaces [--summary]             build the pages of organizers and participants
   cloudscape                         take the styles and icons that the pages name from Cloudscape
   service <directory>                build what the executable deploys to Cloudflare Workers
-  exercise <directory>               build one problem that runs inside of a web page
+  page <directory>                   build the host that runs inside of a web page
   simulator <directory>              get the TenkaCloudSimulator that simulator.json names
   simulator-update                   name its newest release in simulator.json
   package <executable> <directory>   pack the executable with its licenses and a checksum
@@ -59,7 +59,7 @@ fn main() -> Built<()> {
         ["cloudscape"] => cloudscape::write(&root)?,
         ["interfaces"] => interfaces::build(&root, false)?,
         ["interfaces", "--summary"] => interfaces::build(&root, true)?,
-        [name @ ("service" | "exercise"), output] => {
+        [name @ ("service" | "page"), output] => {
             let output = root.join(output);
             wasm::build(name, &output, false)?;
             println!("{}", output.display());

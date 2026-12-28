@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>TenkaCloud</title>
+    <link rel="stylesheet" href="./page.css" />
+    <script type="module" src="./page.js"></script>
+  </head>
+  <body>
+    <header>
+      <a id="home" href="./">TenkaCloud</a>
+      <nav role="tablist"></nav>
+      <span id="note" data-text="note"></span>
+      <button id="language" type="button"></button>
+      <a id="again" href="./" data-text="again" hidden></a>
+    </header>
+    <p id="invited" role="status" hidden>
+      <span data-text="invited"></span>
+      <button type="button" data-text="join"></button>
+    </p>
+    <main id="start">
+      <h1 data-text="title"></h1>
+      <p data-text="lead"></p>
+      <div id="choices"></div>
+      <p class="faint" data-text="limits"></p>
+    </main>
+    <main id="waiting" hidden>
+      <p role="status"></p>
+      <progress max="1"></progress>
+    </main>
+    <noscript>TenkaCloud needs JavaScript and WebAssembly.</noscript>
+  </body>
+</html>

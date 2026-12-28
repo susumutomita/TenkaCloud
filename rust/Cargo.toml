@@ -140,8 +140,3 @@ lto = "fat"
 codegen-units = 1
 opt-level = "s"
 strip = "debuginfo"
-
-# What a web page loads. It interprets the code of functions, so it is made fast.
-[profile.page]
-inherits = "worker"
-opt-level = 3

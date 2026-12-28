@@ -126,7 +126,7 @@ tenkacloud-service-acceptance: ## Hold it on the executable as the shared servic
 simulator-update: ## Name the newest release of TenkaCloudSimulator in simulator.json | 同梱するTenkaCloudSimulatorを最新の正式版に変更
 	$(BUILD) simulator-update
 
-.PHONY: local down local-reset local-clear
+.PHONY: local down local-reset local-clear page
 # The same host as in a released executable, with the interfaces and the problems of this checkout,
 # and with its state in .tenkacloud. LOCAL_ARGS=--no-build starts what was built last.
 LOCAL_HOST := TENKACLOUD_HOME="$(CURDIR)/.tenkacloud" $(LOCAL_EXECUTABLE)
@@ -150,6 +150,9 @@ local-reset: $(LOCAL_EXECUTABLE) ## Rotate the organizer key; preserve event and
 	@$(LOCAL_HOST) reset $(LOCAL_ARGS)
 local-clear: $(LOCAL_EXECUTABLE) ## Confirm and clear local event history and owned Docker data | 確認してローカル大会履歴と所有Dockerデータを消去
 	@$(LOCAL_HOST) clear $(LOCAL_ARGS)
+page: local-build ## Write a web page that holds an event inside the visitor's browser (OUTPUT=.cache/page PROBLEMS=id,…) | 訪問者のブラウザの中で大会を開くページを書き出す
+	@$(BUILD) page .tenkacloud/page
+	@$(LOCAL_HOST) cloud build --page .tenkacloud/page --problems "$(PROBLEMS)" --output "$(or $(OUTPUT),.cache/page)"
 
 # ===== Host in the cloud | クラウドで開催 =====
 .PHONY: deploy destroy

@@ -1,119 +1,105 @@
-//! What `js/worker.js` calls, and what this crate needs of the browser.
+//! What `web/worker.js` calls.
 
 use std::rc::Rc;
 
-use futures_util::future::LocalBoxFuture;
-use js_sys::{Function, Promise, Uint8Array};
-use tenkacloud_core::platform::Platform;
+use async_trait::async_trait;
+use tenkacloud_core::engine::{Probe, ProbeOptions, ProbeResult};
+use tenkacloud_core::error::{Result, refuse};
+use tenkacloud_https::message::Request;
+use tenkacloud_worker::wasm::{
+    Answer, DeployedPlugins, Exchange, Port, WorkerPlatform, answer, body, head, report_faults,
+    thrown,
+};
+use url::Url;
+use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::wasm_bindgen;
-use wasm_bindgen::{JsError, JsValue};
-use wasm_bindgen_futures::JsFuture;
 
-use crate::{Clock, Exercise};
+use crate::{CLOUD, Screen};
 
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(js_namespace = Date)]
-    fn now() -> f64;
-    #[wasm_bindgen(js_namespace = crypto, js_name = getRandomValues)]
-    fn random_values(out: &Uint8Array);
-    #[wasm_bindgen(js_namespace = console, js_name = info)]
-    fn log(message: &str);
-    #[wasm_bindgen(js_name = setTimeout)]
-    fn set_timeout(done: &Function, milliseconds: f64);
-}
+/// As much as a form of the console may have.
+const FORM_BYTES: usize = 1 << 16;
+const PAGE_BYTES: usize = 1 << 20;
 
-fn random(out: &mut [u8]) {
-    // As much as a browser gives at once.
-    for part in out.chunks_mut(65_536) {
-        let filled = Uint8Array::new_with_length(part.len() as u32);
-        random_values(&filled);
-        filled.copy_to(part);
-    }
-}
+/// Nobody runs a server for this page.
+struct NoServers;
 
-struct Page;
-
-impl Platform for Page {
-    fn now(&self) -> i64 {
-        now() as i64
+#[async_trait(?Send)]
+impl Probe for NoServers {
+    async fn probe(&self, _: &str, _: ProbeOptions) -> ProbeResult {
+        ProbeResult::default()
     }
-    fn random(&self, out: &mut [u8]) {
-        random(out);
-    }
-    fn log(&self, message: &str) {
-        log(message);
-    }
-    fn spawn(&self, task: LocalBoxFuture<'static, ()>) {
-        wasm_bindgen_futures::spawn_local(task);
-    }
-    fn sleep(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
-        let slept = Promise::new(&mut |resolve, _| set_timeout(&resolve, milliseconds as f64));
-        Box::pin(async move {
-            // A timer does not fail.
-            let _ = JsFuture::from(slept).await;
-        })
-    }
-    fn ports_free(&self, _ports: Vec<u16>, _host: String) -> LocalBoxFuture<'static, bool> {
-        // A page has no ports, so none is taken.
-        Box::pin(async { true })
-    }
-}
-
-fn shown(fault: tenkacloud_core::error::Fault) -> JsError {
-    JsError::new(&fault.to_string())
 }
 
 #[wasm_bindgen]
-pub struct Opened(Rc<Exercise>);
+pub struct Host(crate::Host);
 
-#[wasm_bindgen(getter_with_clone)]
-pub struct Answer {
-    pub status: u16,
-    pub kind: String,
-    pub body: String,
-}
-
-/// Deploys the problem with these files.
-#[wasm_bindgen]
-pub async fn open(metadata: String, template: String) -> Result<Opened, JsError> {
-    let clock = Clock {
-        now: || (now() * 1e6) as u64,
-        random,
+/// Opens a host with this catalog, which is JSON.
+#[wasm_bindgen(js_name = openHost)]
+pub async fn open(port: Port, catalog: String) -> std::result::Result<Host, JsValue> {
+    report_faults();
+    let port = Rc::new(port);
+    let platform = Rc::new(WorkerPlatform(Rc::clone(&port)));
+    let plugins = Rc::new(DeployedPlugins::new(port));
+    let host = async {
+        let catalog = serde_json::from_str(&catalog)?;
+        crate::Host::open(platform, plugins, Rc::new(NoServers), catalog).await
     };
-    let exercise = Exercise::open(Rc::new(Page), clock, &metadata, &template).await;
-    Ok(Opened(Rc::new(exercise.map_err(shown)?)))
+    host.await.map(Host).map_err(|fault| thrown(&fault))
+}
+
+async fn visit(host: &crate::Host, exchange: &Exchange) -> Result<Answer> {
+    let head = head(exchange)?;
+    let url = Url::parse(CLOUD).and_then(|cloud| cloud.join(&head.target));
+    let url = url.map_err(|_| refuse(400, "Malformed address."))?;
+    let mut request = if head.method == http::Method::POST {
+        Request::post(url, body(exchange, FORM_BYTES).await?)
+    } else {
+        Request::get(url)
+    };
+    for (name, value) in &head.headers {
+        let value = value
+            .to_str()
+            .map_err(|_| refuse(400, "Malformed header."))?;
+        request = request.header(name.as_str(), value);
+    }
+    let response = host.cloud(request).await?;
+    let headers = response.headers().iter();
+    let headers = headers.flat_map(|(name, value)| [name.clone(), value.clone()]);
+    Ok(Answer {
+        status: response.status,
+        headers: headers.collect(),
+        text: Some(String::from_utf8_lossy(&response.read(PAGE_BYTES).await?).into_owned()),
+        file: None,
+        guessed: false,
+        waiting: None,
+    })
 }
 
 #[wasm_bindgen]
-impl Opened {
-    /// Resolves to an [`Answer`].
-    pub fn ask(
-        &self,
-        method: &str,
-        query: Option<String>,
-        kind: Option<String>,
-        body: String,
-    ) -> Promise {
-        let exercise = Rc::clone(&self.0);
-        let method = match method {
-            "GET" => "GET",
-            "POST" => "POST",
-            _ => return Promise::reject(&JsError::new("The page has no such method.").into()),
-        };
-        wasm_bindgen_futures::future_to_promise(async move {
-            let answer = exercise.ask(method, query, kind, body.into_bytes()).await;
-            let answer = answer.map_err(shown)?;
-            Ok(JsValue::from(Answer {
-                status: answer.status,
-                kind: answer.content_type.to_owned(),
-                body: String::from_utf8_lossy(&answer.body).into_owned(),
-            }))
-        })
+impl Host {
+    #[wasm_bindgen(js_name = organizerKey)]
+    pub async fn organizer_key(&self) -> std::result::Result<String, JsValue> {
+        self.0.organizer_key().await.map_err(|fault| thrown(&fault))
     }
 
-    #[wasm_bindgen(js_name = solvedBy)]
-    pub fn solved_by(&self, submission: &str) -> bool {
-        self.0.solved_by(submission)
+    /// A request of the screen of the organizers or of the participants.
+    pub async fn answer(&self, organizer: bool, exchange: Exchange) -> Answer {
+        let screen = if organizer {
+            Screen::Organizer
+        } else {
+            Screen::Participant
+        };
+        answer(self.0.service(screen), &exchange).await
+    }
+
+    /// A request to the console of the simulated AWS.
+    pub async fn visit(&self, exchange: Exchange) -> std::result::Result<Answer, JsValue> {
+        let answer = visit(&self.0, &exchange).await;
+        answer.map_err(|fault| thrown(&fault))
+    }
+
+    /// Does what was accepted and is not finished.
+    pub async fn attend(&self) -> std::result::Result<(), JsValue> {
+        self.0.attend().await.map_err(|fault| thrown(&fault))
     }
 }

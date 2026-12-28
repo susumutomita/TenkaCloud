@@ -4,6 +4,7 @@
 mod hosting;
 mod lambda;
 mod moving;
+mod page;
 mod serving;
 mod terms;
 mod turso;
@@ -49,7 +50,7 @@ use crate::platform::LocalPlatform;
 pub use lambda::{RUNTIME, run as serve_function};
 use terms::{Aws, Terms, Wanted};
 
-const VALUES: [&str; 26] = [
+const VALUES: [&str; 28] = [
     "catalog",
     "input",
     "organization",
@@ -76,6 +77,8 @@ const VALUES: [&str; 26] = [
     "mail",
     "executable",
     "build",
+    "page",
+    "problems",
 ];
 const FLAGS: [&str; 9] = [
     "close",
@@ -859,6 +862,19 @@ pub async fn run(
     match command.as_str() {
         "build" => {
             let output = PathBuf::from(required("output")?);
+            if let Some(compiled) = options.value("page") {
+                if output.exists() {
+                    fail!("{} already exists. Name a new directory.", output.display());
+                }
+                let problems = options.value("problems").unwrap_or_default().split(',');
+                let problems: Vec<&str> = problems.filter(|id| !id.is_empty()).collect();
+                let Some(assets) = Assets::embedded() else {
+                    fail!("This executable was compiled without the web interfaces.");
+                };
+                let compiled = Path::new(compiled);
+                page::build(&assets, home, named, compiled, &problems, &output)?;
+                return Ok(true);
+            }
             build(home, named, &output, options.flag("other-clouds"))?;
         }
         "deploy" if to_aws(&options)? => {

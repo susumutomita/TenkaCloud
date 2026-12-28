@@ -1,8 +1,8 @@
-//! One problem of the catalog inside a web page, with nothing behind it.
+//! The whole competition host inside a web page: the services of both screens, their database, and
+//! the cloud in which the problems run.
 //!
-//! The problem, its deployment, the services of AWS and the code of its functions are those of the
-//! executable. Only the clock, the randomness and the way to the Simulator are those of the page,
-//! and everything ends with it.
+//! The rules and every HTTP contract are those of a shared service on Cloudflare Workers. Here one
+//! visitor has it alone, nothing leaves the page, and everything ends with it.
 
 #[cfg(target_arch = "wasm32")]
 mod wasm;
@@ -12,50 +12,56 @@ use std::rc::Rc;
 
 use async_trait::async_trait;
 use futures_util::future::LocalBoxFuture;
-use serde::Deserialize;
-use serde_json::{Map, Value};
-use tenkacloud_cloud::{
-    CloudFormation, Credentials, NewStack, RANDOM_PASSWORD, SimulatorApi, Stage, password,
-};
-use tenkacloud_core::engine::{SurfaceAnswer, SurfaceRequest};
+use serde_json::json;
+use tenkacloud_core::competition::PluginLoader;
+use tenkacloud_core::db::SqlDatabase as _;
+use tenkacloud_core::engine::Probe;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
-use tenkacloud_core::js::{same_digest, to_text, trim};
 use tenkacloud_core::platform::{Platform, random_token};
 use tenkacloud_https::message::{Request, Response, Transport};
-use tenkacloud_python::{INTERPRETER, LIBRARY, Means, Outcome, Program, Runtime};
+use tenkacloud_python::{Outcome, Program};
+use tenkacloud_replica::{Answer, Remote, RemoteFault, Statement, create_organization};
 use tenkacloud_simulator::{Ask, Forgetful, Runner, Simulator, Store};
+use tenkacloud_sqlite::LocalDatabase;
+use tenkacloud_worker::{Catalog, Machine, Service};
 
 /// Nobody listens there: every request stays in the page.
-const ORIGIN: &str = "http://127.0.0.1:1";
+pub const CLOUD: &str = "http://127.0.0.1:1";
 const REGION: &str = "ap-northeast-1";
-const TIMEOUT_MS: u64 = 60_000;
+/// The only organization.
+const VISITOR: &str = "visitor";
+/// How long unfinished work is looked after at a time.
+const SHIFT_MS: i64 = 25_000;
 
-/// What functions get of the page.
-#[derive(Clone, Copy)]
-pub struct Clock {
-    /// Nanoseconds since 1970.
-    pub now: fn() -> u64,
-    pub random: fn(&mut [u8]),
+/// Which of the two screens asks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    Organizer,
+    Participant,
 }
 
-/// Runs functions right here. A page has nobody else who would have to wait for it.
-struct Here {
-    runtime: Runtime,
-    clock: Clock,
-}
-
-#[async_trait(?Send)]
-impl Runner for Here {
-    async fn run(&self, program: Program, ask: &mut Ask<'_>) -> Result<Outcome> {
-        let means = Means {
-            now: Box::new(self.clock.now),
-            random: Box::new(self.clock.random),
-        };
-        self.runtime.call(&program, means, ask)
+impl Screen {
+    pub fn origin(self) -> &'static str {
+        match self {
+            Self::Organizer => "https://organizer.example",
+            Self::Participant => "https://participant.example",
+        }
     }
 }
 
+/// Python alone is larger than everything else in the page, so its catalog has no problems with
+/// functions.
+struct NoFunctions;
+
+#[async_trait(?Send)]
+impl Runner for NoFunctions {
+    async fn run(&self, _: Program, _: &mut Ask<'_>) -> Result<Outcome> {
+        fail!("There are no functions in this page.")
+    }
+}
+
+/// The way to the cloud, which is in the page as well.
 struct Inside {
     platform: Rc<dyn Platform>,
     simulator: Simulator,
@@ -71,132 +77,124 @@ impl Transport for Inside {
     }
 }
 
-/// What matters here of a problem's `metadata.json`.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Metadata {
-    id: String,
-    #[serde(default)]
-    cfn_parameters: Map<String, Value>,
-    exposed_ports: Vec<Port>,
-    scoring: Scoring,
+/// The longest value that SQLite keeps.
+const LARGEST: usize = 1_000_000_000;
+
+/// The database that a shared service would reach over the network.
+struct InPage(LocalDatabase);
+
+impl InPage {
+    fn transaction(&self, statements: &[Statement]) -> Result<Answer> {
+        self.0.exec("BEGIN")?;
+        let rows = statements.iter();
+        let rows = rows.map(|each| self.0.query(&each.sql, &each.values));
+        let answer = rows.collect::<Result<Answer>>();
+        self.0
+            .exec(if answer.is_ok() { "COMMIT" } else { "ROLLBACK" })?;
+        answer
+    }
 }
 
-#[derive(Deserialize)]
-struct Port {
-    /// The output of the stack with the address of the page.
-    name: String,
+#[async_trait(?Send)]
+impl Remote for InPage {
+    fn largest(&self) -> usize {
+        LARGEST
+    }
+
+    async fn batch_or(
+        &self,
+        statements: Vec<Statement>,
+        otherwise: Vec<Statement>,
+    ) -> std::result::Result<Answer, RemoteFault> {
+        self.transaction(&statements).map_err(|error| {
+            let instead = self.transaction(&otherwise).unwrap_or_default();
+            RemoteFault::Refused(error.to_string(), instead)
+        })
+    }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Scoring {
-    flag_output_key: String,
+pub struct Host {
+    organizer: Service,
+    participant: Service,
+    platform: Rc<dyn Platform>,
+    cloud: Rc<dyn Transport>,
 }
 
-/// A deployed problem whose stack serves a page.
-pub struct Exercise {
-    simulator: SimulatorApi,
-    token: String,
-    stage: Stage,
-    answer: String,
-}
-
-impl Exercise {
+impl Host {
+    /// `probe` asks what teams run outside of the simulated cloud. In a page nobody does.
     pub async fn open(
         platform: Rc<dyn Platform>,
-        clock: Clock,
-        metadata: &str,
-        template: &str,
+        plugins: Rc<dyn PluginLoader>,
+        probe: Rc<dyn Probe>,
+        catalog: Catalog,
     ) -> Result<Self> {
-        let metadata: Metadata = serde_json::from_str(metadata)?;
         let token = random_token(&*platform);
-        let runner = Here {
-            runtime: Runtime::new(INTERPRETER, LIBRARY)?,
-            clock,
-        };
         let store = Store::new(BTreeMap::new(), Box::new(Forgetful));
-        let inside = Inside {
+        let functions = Rc::new(NoFunctions);
+        let simulator = Simulator::new(Rc::clone(&platform), token.clone(), store, functions);
+        let cloud: Rc<dyn Transport> = Rc::new(Inside {
             platform: Rc::clone(&platform),
-            simulator: Simulator::new(Rc::clone(&platform), token.clone(), store, Rc::new(runner)),
+            simulator,
+        });
+        let machine = Machine {
+            remote: Rc::new(InPage(LocalDatabase::memory()?)),
+            platform: Rc::clone(&platform),
+            transport: Rc::clone(&cloud),
         };
-        let simulator = SimulatorApi::new(ORIGIN, Rc::new(inside), Rc::clone(&platform))?;
-        let credentials = Credentials {
-            access_key_id: "TCSIMOPERATOR".to_owned(),
-            secret_access_key: token.clone(),
-            session_token: None,
-            expiration: None,
-        };
-        let stacks = CloudFormation::fixed(simulator.services(), REGION.to_owned(), credentials);
-        let name = format!("tc-{}-visitor", metadata.id);
-        let mut parameters = vec![
-            ("NamePrefix".to_owned(), name.clone()),
-            ("TenkaCloudAccountId".to_owned(), "000000000000".to_owned()),
-            ("ExternalId".to_owned(), random_token(&*platform)),
-        ];
-        for (key, value) in metadata.cfn_parameters {
-            let value = match value.as_str() {
-                Some(RANDOM_PASSWORD) => password(&*platform),
-                _ => to_text(&value),
-            };
-            parameters.push((key, value));
-        }
-        let stack = NewStack {
-            name: &name,
-            template,
-            parameters,
-            tags: &[],
-            token: &name,
-        };
-        stacks.create(stack).await?;
-        let Some(stack) = stacks.describe(&name).await? else {
-            fail!("The stack is gone.");
-        };
-        if stack.status != "CREATE_COMPLETE" {
-            let reason = stack.reason.unwrap_or_default();
-            fail!("The stack is {}. {reason}", stack.status);
-        }
-        let output = |name: &str| {
-            let mut outputs = stack.outputs.iter();
-            let output = outputs.find(|(key, _)| key == name);
-            output.map(|(_, value)| value.as_str())
-        };
-        let page = metadata.exposed_ports.first();
-        let page = page.and_then(|port| output(&port.name));
-        let Some(answer) = output(&metadata.scoring.flag_output_key) else {
-            fail!("The stack has no answer.");
+        create_organization(&*machine.remote, VISITOR).await?;
+        let key = random_token(&*platform);
+        let service = |role: &str, screen: Screen| {
+            let deployment = serde_json::from_value(json!({
+                "role": role,
+                "origin": screen.origin(),
+                "participantOrigin": match screen {
+                    Screen::Organizer => Some(Screen::Participant.origin()),
+                    Screen::Participant => None,
+                },
+                "masterKey": key,
+                "simulator": { "endpoint": CLOUD, "token": token, "region": REGION },
+            }))?;
+            let probe = Rc::clone(&probe);
+            Service::new(
+                machine.clone(),
+                Rc::clone(&plugins),
+                Box::new(move || Rc::clone(&probe)),
+                deployment,
+                catalog.clone(),
+            )
         };
         Ok(Self {
-            stage: Stage::parse(page, REGION)?,
-            answer: answer.to_owned(),
-            simulator,
-            token,
+            organizer: service("admin", Screen::Organizer)?,
+            participant: service("participant", Screen::Participant)?,
+            platform,
+            cloud,
         })
     }
 
-    /// Asks the page of the problem.
-    pub async fn ask(
-        &self,
-        method: &'static str,
-        query: Option<String>,
-        content_type: Option<String>,
-        body: Vec<u8>,
-    ) -> Result<SurfaceAnswer> {
-        let request = SurfaceRequest {
-            method,
-            path: self.stage.path.clone(),
-            query,
-            content_type,
-            body,
-        };
-        let asked = self
-            .stage
-            .ask(&self.simulator, &self.token, request, TIMEOUT_MS);
-        asked.await
+    /// With this key the visitor signs in as the organizer.
+    pub async fn organizer_key(&self) -> Result<String> {
+        let organization = self.organizer.organization(VISITOR).await?;
+        organization
+            .run(async |host| host.rotate_organizer_key())
+            .await
     }
 
-    /// Whether this is what the problem asks for.
-    pub fn solved_by(&self, submission: &str) -> bool {
-        same_digest(trim(submission), &self.answer)
+    /// What answers the requests of a screen.
+    pub fn service(&self, screen: Screen) -> &Service {
+        match screen {
+            Screen::Organizer => &self.organizer,
+            Screen::Participant => &self.participant,
+        }
+    }
+
+    /// A request to the simulated AWS, such as one of its console.
+    pub async fn cloud(&self, request: Request) -> Result<Response> {
+        self.cloud.send(request).await
+    }
+
+    /// Does what was accepted and is not finished: deployments, scoring, the clock of the event.
+    pub async fn attend(&self) -> Result<()> {
+        let until = self.platform.now() + SHIFT_MS;
+        self.organizer.attend(VISITOR, until).await
     }
 }

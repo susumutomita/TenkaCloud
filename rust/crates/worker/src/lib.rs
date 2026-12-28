@@ -11,7 +11,7 @@ mod probe;
 mod service;
 mod signin;
 #[cfg(target_arch = "wasm32")]
-mod wasm;
+pub mod wasm;
 
 pub use containers::NoContainers;
 pub use deploy::{COMPATIBILITY_DATE, battle_module};

@@ -1,9 +1,8 @@
 //! Compiles crates that run outside of the executable into WebAssembly and the JavaScript around
 //! it.
 //!
-//! The service is what the executable deploys to Workers. The exercise is one problem of the
-//! catalog inside a web page. The portal is the page of participants, the console the one of
-//! organizers.
+//! The service is what the executable deploys to Workers. The page is a whole host that runs inside
+//! of a browser. The portal is the page of participants, the console the one of organizers.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -16,6 +15,8 @@ use crate::Built;
 
 struct Bundle {
     name: &'static str,
+    /// The file of the module, without its ending.
+    module: &'static str,
     package: &'static str,
     profile: &'static str,
     /// For a module that begins anew after a panic, because others use it as well.
@@ -30,6 +31,7 @@ struct Bundle {
 const BUNDLES: [Bundle; 4] = [
     Bundle {
         name: "service",
+        module: "service",
         package: "tenkacloud-worker",
         profile: "worker",
         resets: true,
@@ -41,15 +43,28 @@ const BUNDLES: [Bundle; 4] = [
         page: None,
     },
     Bundle {
-        name: "exercise",
+        name: "page",
+        // As `platform.js` calls it, which is that of the Workers.
+        module: "service",
         package: "tenkacloud-browser",
-        profile: "page",
+        profile: "worker",
         resets: false,
-        files: &["browser/js/worker.js", "browser/js/play.js"],
+        files: &[
+            "browser/web/cloud.js",
+            "browser/web/index.html",
+            "browser/web/page.css",
+            "browser/web/page.js",
+            "browser/web/players.js",
+            "browser/web/screen.js",
+            "browser/web/worker.js",
+            "worker/js/platform.js",
+            "battle/src/engine.js",
+        ],
         page: None,
     },
     Bundle {
         name: "portal",
+        module: "portal",
         package: "tenkacloud-portal",
         profile: "worker",
         resets: false,
@@ -67,6 +82,7 @@ const BUNDLES: [Bundle; 4] = [
     },
     Bundle {
         name: "console",
+        module: "console",
         package: "tenkacloud-console",
         profile: "worker",
         resets: false,
@@ -190,7 +206,7 @@ pub fn build(name: &str, output: &Path, quiet: bool) -> Built<()> {
     let mut bindings = Bindgen::new();
     bindings
         .input_path(module)
-        .out_name(bundle.name)
+        .out_name(bundle.module)
         .web(true)?
         .typescript(false)
         .remove_name_section(true)

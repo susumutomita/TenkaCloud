@@ -3378,15 +3378,20 @@ dependencies = [
  "async-trait",
  "futures-util",
  "getrandom 0.3.4",
- "js-sys",
- "serde",
+ "http",
  "serde_json",
+ "tenkacloud-battle",
+ "tenkacloud-catalog",
  "tenkacloud-cloud",
  "tenkacloud-core",
  "tenkacloud-https",
  "tenkacloud-python",
+ "tenkacloud-replica",
  "tenkacloud-simulator",
+ "tenkacloud-sqlite",
+ "tenkacloud-worker",
  "tokio",
+ "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]
@@ -3636,11 +3641,9 @@ name = "tenkacloud-python"
 version = "0.1.0"
 dependencies = [
  "flate2",
- "js-sys",
  "serde",
  "serde_json",
  "tenkacloud-core",
- "wasm-bindgen",
  "wasmi",
 ]
 

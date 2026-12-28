@@ -1,5 +1,6 @@
 //! The service inside a Worker. `worker.js` is the other half: it owns every object of the
-//! platform, and this side only sees the few members of it that are declared here.
+//! platform, and this side only sees the few members of it that are declared here. A host inside a
+//! web page shares the platform, the plugins and the way requests come in.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -98,7 +99,7 @@ fn failed(error: &JsValue) -> Fault {
     Fault::internal(format!("The request failed: {}", text_of(error)))
 }
 
-struct WorkerPlatform(Rc<Port>);
+pub struct WorkerPlatform(pub Rc<Port>);
 
 impl Platform for WorkerPlatform {
     fn now(&self) -> i64 {
@@ -195,9 +196,18 @@ impl Door for Bound {
     }
 }
 
-struct DeployedPlugins {
+pub struct DeployedPlugins {
     port: Rc<Port>,
     loaded: RefCell<HashMap<String, Rc<DeployedPlugin>>>,
+}
+
+impl DeployedPlugins {
+    pub fn new(port: Rc<Port>) -> Self {
+        Self {
+            port,
+            loaded: RefCell::default(),
+        }
+    }
 }
 
 impl PluginLoader for DeployedPlugins {
@@ -382,6 +392,14 @@ thread_local! {
     static STOPPED: Cell<bool> = const { Cell::new(false) };
 }
 
+/// Says a fault of the rules, and remembers it.
+pub fn report_faults() {
+    std::panic::set_hook(Box::new(|fault| {
+        STOPPED.set(true);
+        report(&format!("The rules stopped: {fault}"));
+    }));
+}
+
 /// Whether the rules ended with a fault. Nothing in this process may be used after that.
 #[wasm_bindgen]
 pub fn stopped() -> bool {
@@ -405,7 +423,7 @@ pub struct Answer {
     pub waiting: Option<String>,
 }
 
-fn head(exchange: &Exchange) -> Result<Head> {
+pub fn head(exchange: &Exchange) -> Result<Head> {
     let mut headers = HeaderMap::new();
     for pair in exchange.headers().as_chunks::<2>().0 {
         let name = HeaderName::from_bytes(pair[0].as_bytes());
@@ -423,8 +441,47 @@ fn head(exchange: &Exchange) -> Result<Head> {
     })
 }
 
-fn thrown(fault: &Fault) -> JsValue {
+pub fn thrown(fault: &Fault) -> JsValue {
     js_sys::Error::new(&fault.to_string()).into()
+}
+
+pub async fn body(exchange: &Exchange, limit: usize) -> Result<Vec<u8>> {
+    let limit = u32::try_from(limit).unwrap_or(u32::MAX);
+    let body = JsFuture::from(exchange.body(limit)).await;
+    let body = body.map_err(|_| refuse(400, "The request body was interrupted."))?;
+    match body.dyn_ref::<Uint8Array>() {
+        Some(body) => Ok(body.to_vec()),
+        None => Err(refuse(413, "Request body is too large.")),
+    }
+}
+
+/// Never fails: a request that cannot be served has an answer that says so.
+pub async fn answer(service: &Service, exchange: &Exchange) -> Answer {
+    let read = async |limit| {
+        let body = body(exchange, limit).await?;
+        Ok(String::from_utf8_lossy(&body).into_owned())
+    };
+    let reply = match head(exchange) {
+        Ok(head) => service.answer(&head, &exchange.remote(), read).await,
+        Err(error) => Reply::refused(&error),
+    };
+    let headers = reply.headers.iter();
+    let headers = headers.flat_map(|(name, value)| {
+        let value = String::from_utf8_lossy(value.as_bytes());
+        [name.as_str().to_owned(), value.into_owned()]
+    });
+    let (text, file) = match reply.body {
+        Body::Text(text) => (Some(text), None),
+        Body::File(file) => (None, Some(file)),
+    };
+    Answer {
+        status: reply.status,
+        headers: headers.collect(),
+        text,
+        file,
+        guessed: reply.guessed,
+        waiting: reply.waiting,
+    }
 }
 
 #[wasm_bindgen(js_class = Service)]
@@ -437,10 +494,7 @@ impl WorkerService {
         database: Option<String>,
         catalog: &str,
     ) -> std::result::Result<Self, JsValue> {
-        std::panic::set_hook(Box::new(|fault| {
-            STOPPED.set(true);
-            report(&format!("The rules stopped: {fault}"));
-        }));
+        report_faults();
         let create = || {
             let port = Rc::new(port);
             let transport = Rc::new(FetchTransport(Rc::clone(&port)));
@@ -462,10 +516,7 @@ impl WorkerService {
                 transport,
             };
             let (asked, clock) = (Rc::clone(&machine.transport), Rc::clone(&machine.platform));
-            let plugins = Rc::new(DeployedPlugins {
-                port,
-                loaded: RefCell::default(),
-            });
+            let plugins = Rc::new(DeployedPlugins::new(port));
             let probe = move || PublicProbe::new(Rc::clone(&asked), Rc::clone(&clock));
             let probes = Box::new(move || Rc::new(probe()) as _);
             Service::new(machine, plugins, probes, deployment, catalog)
@@ -475,38 +526,8 @@ impl WorkerService {
             .map_err(|fault: Fault| thrown(&fault))
     }
 
-    /// Never fails: a request that cannot be served has an answer that says so.
     pub async fn answer(&self, exchange: Exchange) -> Answer {
-        let body = async |limit: usize| {
-            let limit = u32::try_from(limit).unwrap_or(u32::MAX);
-            let body = JsFuture::from(exchange.body(limit)).await;
-            let body = body.map_err(|_| refuse(400, "The request body was interrupted."))?;
-            match body.dyn_ref::<Uint8Array>() {
-                Some(body) => Ok(String::from_utf8_lossy(&body.to_vec()).into_owned()),
-                None => Err(refuse(413, "Request body is too large.")),
-            }
-        };
-        let reply = match head(&exchange) {
-            Ok(head) => self.0.answer(&head, &exchange.remote(), body).await,
-            Err(error) => Reply::refused(&error),
-        };
-        let headers = reply.headers.iter();
-        let headers = headers.flat_map(|(name, value)| {
-            let value = String::from_utf8_lossy(value.as_bytes());
-            [name.as_str().to_owned(), value.into_owned()]
-        });
-        let (text, file) = match reply.body {
-            Body::Text(text) => (Some(text), None),
-            Body::File(file) => (None, Some(file)),
-        };
-        Answer {
-            status: reply.status,
-            headers: headers.collect(),
-            text,
-            file,
-            guessed: reply.guessed,
-            waiting: reply.waiting,
-        }
+        answer(&self.0, &exchange).await
     }
 
     pub async fn waiting(&self) -> std::result::Result<Vec<String>, JsValue> {
