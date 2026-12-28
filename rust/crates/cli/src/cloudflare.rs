@@ -1,7 +1,8 @@
-//! The part of Cloudflare's API with which a service is deployed.
+//! The part of Cloudflare's API with which a service is deployed, and its D1 database used.
 
 use std::rc::Rc;
 
+use async_trait::async_trait;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
@@ -10,17 +11,23 @@ use tenkacloud_core::fail;
 use tenkacloud_core::js::sha256_hex;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::{Request, Transport};
+use tenkacloud_replica::{Answer, Door, RemoteFault, d1_fault};
 use tenkacloud_worker::COMPATIBILITY_DATE;
 use url::Url;
 
 use crate::cloud::Bundle;
+use crate::output::warn;
 use crate::platform::LocalPlatform;
 
 const API: &str = "https://api.cloudflare.com/client/v4/";
-const ANSWER_LIMIT: usize = 4 << 20;
+const ANSWER_LIMIT: usize = 64 << 20;
+/// The class in `worker.js` whose one object answers for a service that uses D1.
+const HOST: &str = "Host";
+/// Names the step after which Cloudflare knows that class. A script takes it once.
+const HOST_STEP: &str = "host";
 
 pub struct Cloudflare {
-    transport: Rc<dyn Transport>,
+    pub transport: Rc<dyn Transport>,
     /// Ends with the account.
     account: Url,
     token: String,
@@ -41,7 +48,7 @@ impl Cloudflare {
             fail!("CLOUDFLARE_ACCOUNT_ID is not the 32-digit ID of an account.");
         }
         let account = Url::parse(api.unwrap_or(API))
-            .and_then(|api| api.join(&format!("accounts/{account}/workers/")));
+            .and_then(|api| api.join(&format!("accounts/{account}/")));
         let Ok(account) = account else {
             fail!("CLOUDFLARE_API_BASE_URL is not a URL.");
         };
@@ -100,7 +107,9 @@ impl Cloudflare {
 
     /// The name under which the account's services are reachable without a domain of their own.
     pub async fn subdomain(&self) -> Result<String> {
-        let answer = self.send("GET", "subdomain", &self.token, None).await?;
+        let answer = self
+            .send("GET", "workers/subdomain", &self.token, None)
+            .await?;
         match answer["result"]["subdomain"].as_str() {
             Some(name) if !name.is_empty() => Ok(name.to_owned()),
             _ => fail!(
@@ -127,7 +136,7 @@ impl Cloudflare {
                 (format!("/{name}"), entry)
             })
             .collect();
-        let path = format!("scripts/{script}/assets-upload-session");
+        let path = format!("workers/scripts/{script}/assets-upload-session");
         let manifest = json!({ "manifest": manifest });
         let session = self.json("POST", &path, &manifest).await?["result"].take();
         let mut receipt = session["jwt"].as_str().map(str::to_owned);
@@ -141,7 +150,7 @@ impl Cloudflare {
                 let encoded = STANDARD.encode(content).into_bytes();
                 parts.push((hash, "application/octet-stream", encoded));
             }
-            let path = "assets/upload?base64=true";
+            let path = "workers/assets/upload?base64=true";
             let answer = self.send("POST", path, &upload, Some(form(&parts))).await?;
             // Only the answer to the last one has it.
             if let Some(last) = answer["result"]["jwt"].as_str() {
@@ -159,7 +168,7 @@ impl Cloudflare {
         let assets = self.upload_assets(script, bundle).await?;
         let mut bindings = bindings.to_vec();
         bindings.push(json!({ "type": "assets", "name": "ASSETS" }));
-        let metadata = json!({
+        let mut metadata = json!({
             "main_module": "worker.js",
             "compatibility_date": COMPATIBILITY_DATE,
             "bindings": bindings,
@@ -177,6 +186,11 @@ impl Cloudflare {
                 "logs": { "enabled": true, "invocation_logs": false },
             },
         });
+        let hosted = bindings.iter().any(|binding| binding["class_name"] == HOST);
+        if hosted && !self.knows_the_host(script).await? {
+            let step = json!({ "new_tag": HOST_STEP, "new_sqlite_classes": [HOST] });
+            metadata["migrations"] = step;
+        }
         let metadata = metadata.to_string().into_bytes();
         let mut parts: Vec<Part> = vec![("metadata".to_owned(), "application/json", metadata)];
         for (name, content) in &bundle.modules {
@@ -187,15 +201,24 @@ impl Cloudflare {
             };
             parts.push((name.clone(), kind, content.clone()));
         }
-        let path = format!("scripts/{script}");
+        let path = format!("workers/scripts/{script}");
         self.send("PUT", &path, &self.token, Some(form(&parts)))
             .await?;
         Ok(())
     }
 
-    /// What `script` is told in its binding `name`, or nothing if it is not deployed.
-    pub async fn told(&self, script: &str, name: &str) -> Result<Option<Value>> {
-        let path = format!("scripts/{script}/settings");
+    /// Whether an earlier deployment of `script` has introduced the class [`HOST`].
+    async fn knows_the_host(&self, script: &str) -> Result<bool> {
+        let path = "workers/scripts";
+        let answer = self.send("GET", path, &self.token, None).await?;
+        let scripts = answer["result"].as_array().into_iter().flatten();
+        let mut own = scripts.filter(|known| known["id"] == script);
+        Ok(own.any(|known| known["migration_tag"] == HOST_STEP))
+    }
+
+    /// What `script` is told in its bindings, or nothing if it is not deployed.
+    pub async fn told(&self, script: &str) -> Result<Option<Told>> {
+        let path = format!("workers/scripts/{script}/settings");
         let settings = match self.ask("GET", &path, &self.token, None).await? {
             (_, Ok(answer)) => answer,
             (404, Err(_)) => return Ok(None),
@@ -203,34 +226,135 @@ impl Cloudflare {
                 fail!("Cloudflare refused GET {path} with status {status}. {reasons}")
             }
         };
-        let bindings = settings["result"]["bindings"].as_array().into_iter();
-        let mut bindings = bindings.flatten().filter(|binding| binding["name"] == name);
-        match bindings.next().map(|binding| &binding["json"]) {
-            Some(value) if !value.is_null() => Ok(Some(value.clone())),
-            _ => fail!("Cloudflare does not say how {script} is set up now."),
+        let bindings = settings["result"]["bindings"].as_array();
+        let told = Told(bindings.cloned().unwrap_or_default());
+        match told.binding("DEPLOYMENT")["json"].is_null() {
+            false => Ok(Some(told)),
+            true => fail!("Cloudflare does not say how {script} is set up now."),
+        }
+    }
+
+    /// The D1 database of this name in the account, if there is one.
+    pub async fn database(&self, name: &str) -> Result<Option<String>> {
+        let path = format!("d1/database?name={name}&per_page=100");
+        let answer = self.d1("GET", &path, None).await?;
+        // The name is what the API searches for, and others can contain it.
+        let databases = answer["result"].as_array().into_iter().flatten();
+        let mut own = databases.filter(|database| database["name"] == name);
+        Ok(own.find_map(|database| database["uuid"].as_str().map(str::to_owned)))
+    }
+    /// Creates it near this machine.
+    pub async fn create_database(&self, name: &str) -> Result<String> {
+        let wanted = json!({ "name": name });
+        let answer = self.d1("POST", "d1/database", Some(&wanted)).await?;
+        match answer["result"]["uuid"].as_str() {
+            Some(id) => Ok(id.to_owned()),
+            None => fail!("Cloudflare did not say which database it created."),
+        }
+    }
+    /// The region that the database runs in, as the location of a Durable Object, if Cloudflare says it.
+    pub async fn location(&self, database: &str) -> Result<Option<String>> {
+        let path = format!("d1/database/{database}");
+        let answer = self.d1("GET", &path, None).await?;
+        let region = answer["result"]["running_in_region"].as_str();
+        Ok(region.map(str::to_ascii_lowercase))
+    }
+    async fn d1(&self, method: &'static str, path: &str, body: Option<&Value>) -> Result<Value> {
+        let content = body.map(|body| ("application/json".to_owned(), body.to_string().into()));
+        match self.ask(method, path, &self.token, content).await? {
+            (_, Ok(answer)) => Ok(answer),
+            (401 | 403, Err(reasons)) => fail!(
+                "Cloudflare refused {method} {path}. The API token needs the permission to edit D1. {reasons}"
+            ),
+            (status, Err(reasons)) => {
+                fail!("Cloudflare refused {method} {path} with status {status}. {reasons}")
+            }
         }
     }
 
     pub async fn schedule(&self, script: &str) -> Result<()> {
-        let path = format!("scripts/{script}/schedules");
+        let path = format!("workers/scripts/{script}/schedules");
         let every_minute = json!([{ "cron": "* * * * *" }]);
         self.json("PUT", &path, &every_minute).await.map(drop)
     }
     /// Reachable by the account's workers.dev name, or not.
     pub async fn publish(&self, script: &str, enabled: bool) -> Result<()> {
-        let path = format!("scripts/{script}/subdomain");
+        let path = format!("workers/scripts/{script}/subdomain");
         let settings = json!({ "enabled": enabled, "previews_enabled": false });
         self.json("POST", &path, &settings).await.map(drop)
     }
     pub async fn attach(&self, script: &str, hostname: &str) -> Result<()> {
         let domain = json!({ "hostname": hostname, "service": script });
-        self.json("PUT", "domains", &domain).await.map(drop)
+        self.json("PUT", "workers/domains", &domain).await.map(drop)
     }
+    /// With the object that answered for it, which keeps nothing of its own.
     pub async fn delete(&self, script: &str) -> Result<()> {
-        let path = format!("scripts/{script}");
+        let path = format!("workers/scripts/{script}");
         self.send("DELETE", &path, &self.token, None)
             .await
             .map(drop)
+    }
+}
+
+/// The bindings of a deployed script. Cloudflare does not show the secrets among them.
+pub struct Told(Vec<Value>);
+
+impl Told {
+    pub fn binding(&self, name: &str) -> &Value {
+        let found = self.0.iter().find(|binding| binding["name"] == name);
+        found.unwrap_or(&Value::Null)
+    }
+}
+
+/// A D1 database as this machine reaches it.
+#[derive(Clone)]
+pub struct Outside {
+    pub cloudflare: Rc<Cloudflare>,
+    pub database: String,
+}
+
+impl Outside {
+    /// What a Worker needs to reach the same one, and to answer from one place near it.
+    pub async fn bindings(&self) -> Result<Vec<Value>> {
+        let mut bindings = vec![
+            json!({ "type": "d1", "name": "DB", "database_id": self.database }),
+            json!({ "type": "durable_object_namespace", "name": "HOST", "class_name": HOST }),
+        ];
+        if let Some(location) = self.cloudflare.location(&self.database).await? {
+            bindings.push(json!({ "type": "plain_text", "name": "LOCATION", "text": location }));
+        }
+        Ok(bindings)
+    }
+}
+
+#[async_trait(?Send)]
+impl Door for Outside {
+    async fn send(&self, batch: Vec<Value>) -> Result<Vec<Value>, RemoteFault> {
+        let path = format!("d1/database/{}/raw", self.database);
+        let batch = json!({ "batch": batch }).to_string().into_bytes();
+        let content = Some(("application/json".to_owned(), batch));
+        let Cloudflare { token, .. } = &*self.cloudflare;
+        let asked = self.cloudflare.ask("POST", &path, token, content).await;
+        let mut answer = match asked.map_err(|fault| RemoteFault::Unknown(fault.to_string()))? {
+            (_, Ok(answer)) => answer,
+            // Not the database said no, but whoever watches over it.
+            (status @ (401 | 403 | 404), Err(reasons)) => {
+                let reason = format!("HTTP {status} {reasons}");
+                return Err(RemoteFault::Refused(reason, Answer::new()));
+            }
+            (_, Err(reasons)) => {
+                let fault = d1_fault(&reasons);
+                if let RemoteFault::Unknown(reason) = &fault {
+                    // Whoever asked only hears that there was no answer.
+                    warn(format_args!("D1 did not answer: {reason}"));
+                }
+                return Err(fault);
+            }
+        };
+        let answers = answer["result"].as_array_mut().into_iter().flatten();
+        Ok(answers
+            .map(|answer| answer["results"]["rows"].take())
+            .collect())
     }
 }
 

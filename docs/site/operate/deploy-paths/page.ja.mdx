@@ -4,16 +4,16 @@ title: "自分のクラウドで動かす"
 
 # 自分のクラウドで動かす <MaturityBadge level="preview" />
 
-TenkaCloud は、自分のクラウドアカウントで動くサービスとして、1 つまたは複数の組織に提供できます。データは Turso の 1 つのデータベースに入ります。AWS の問題と、暗号バトルのような Battle が使えます。Docker の問題は[自分の PC](/docs/getting-started/) だけで動きます。
+TenkaCloud は、自分のクラウドアカウントで動くサービスとして、1 つまたは複数の組織に提供できます。データは 1 つのデータベースに入ります。置き場所は Turso です。Cloudflare では、Cloudflare のデータベース D1 も使えます。AWS の問題と、暗号バトルのような Battle が使えます。Docker の問題は[自分の PC](/docs/getting-started/) だけで動きます。
 
-これは**プレビュー**です。本物の AWS アカウントと Turso で、設置と削除を試しました。大会はまだ開いていません。Cloudflare とほかのクラウドは試していません。人を招く前に、大会を 1 回、最後まで試してください。使った分の料金は、各クラウドから請求されます。
+これは**プレビュー**です。本物の AWS アカウントと Turso で、設置と削除を試しました。1 チームの小さな大会も開きました。Cloudflare とほかのクラウドは試していません。人を招く前に、大会を 1 回、最後まで試してください。使った分の料金は、各クラウドから請求されます。
 
 <h2 id="shared-service">置く場所を選ぶ</h2>
 
 | 場所 | 方法 |
 | --- | --- |
 | AWS Lambda | [`make deploy`](#aws-lambda)。使わない間の料金はほとんどかからない |
-| Cloudflare Workers | [`make deploy TO=cloudflare`](#cloudflare-workers) |
+| Cloudflare Workers | [`make deploy TO=cloudflare`](#cloudflare-workers)。Cloudflare のアカウントだけで動き、無料プランに収まるように作ってある |
 | Google Cloud、Azure、Amazon ECS、自分のサーバー | [テンプレート](#shared-service-platforms) |
 
 詳しい手順は[配備ガイド](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md)（英語）に、だれが何に触れられるかは[アクセスの設計](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/cloud-access.md)（英語）にあります。
@@ -45,16 +45,20 @@ make deploy
 <h2 id="cloudflare-workers">Cloudflare に置く</h2>
 
 1. [`make local` に必要なもの](/docs/getting-started/#install)を入れる。Linux では `musl-tools` も入れる。
-2. Turso に、レプリカのない新しい空のデータベースを作る。
-3. ターミナルで `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN`、`TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN` を設定する。
-4. 配備して、組織を作る。2 つ目のコマンドが、組織の主催者キーを 1 回だけ表示する。
+2. Cloudflare で、自分のアカウント用の [API トークンを作る](https://dash.cloudflare.com/profile/api-tokens)。権限は **Workers Scripts: Edit** と **D1: Edit** の 2 つ。
+3. ターミナルで `CLOUDFLARE_ACCOUNT_ID` と `CLOUDFLARE_API_TOKEN` を設定する。
+4. 配備して、組織を作る。データベースも 1 つ目のコマンドが作る。2 つ目のコマンドが、組織の主催者キーを 1 回だけ表示する。
 
 ```sh
 make deploy TO=cloudflare
-rust/target/release/tenkacloud cloud create --organization main
+rust/target/release/tenkacloud cloud create --name main --organization main
 ```
 
 ここでも鍵のファイルをバックアップしてください。[AWS の問題を使うには、あと 2 つの指定が要ります](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#aws-exercises)（英語）。
+
+**無料プラン**で受け付けられる要求は、1 日に 10 万件までです。Battle なら、50 人で約 1 時間 40 分、100 人で約 50 分遊べます。使い切ると、日本時間の午前 9 時まで、だれも使えなくなります。この時間は 1 台のコンピューターでの試験から計算したもので、本物の無料アカウントではまだ試していません。[すべての上限](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan)（英語）
+
+**データを Turso に置くとき**は、Turso にレプリカのない新しい空のデータベースを作り、どのコマンドでも `TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` も設定します。
 
 <h2 id="shared-service-platforms">ほかのクラウドや自分のサーバーに置く</h2>
 
@@ -102,9 +106,9 @@ Google Cloud では、サービスアカウントを使うことを、チーム�
 tenkacloud cloud export --to aws --name main --organization main --output main.export
 ```
 
-ここでの `tenkacloud` は、macOS では `rust/target/local/tenkacloud`、Linux では `rust/target/release/tenkacloud` です。Cloudflare では `--to aws --name main` を外し、データベースの 2 つの変数を設定します。ファイルには組織のすべてのデータが入ります。使えるのは、同じ鍵を持つサービスだけです。
+ここでの `tenkacloud` は、macOS では `rust/target/local/tenkacloud`、Linux では `rust/target/release/tenkacloud` です。Cloudflare では `--to aws` を外し、上で使った 2 つの変数を設定します。Turso にデータがあるときは、代わりに Turso の 2 つの変数を設定します。ファイルには組織のすべてのデータが入ります。使えるのは、同じ鍵を持つサービスだけです。
 
-元に戻すときは、この鍵を使うサービスの空のデータベースを変数に設定して、次を実行します。
+元に戻すときは、この鍵を使うサービスの空のデータベースを上と同じ方法で指定して、次を実行します。AWS と D1 では、`--name main` なども上と同じように付けます。
 
 ```sh
 tenkacloud cloud restore --input main.export

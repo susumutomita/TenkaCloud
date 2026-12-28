@@ -28,6 +28,10 @@ pub enum Lost {
 
 #[async_trait(?Send)]
 impl Remote for Shared {
+    fn largest(&self) -> usize {
+        5_000_000
+    }
+
     async fn batch_or(
         &self,
         statements: Vec<Statement>,
