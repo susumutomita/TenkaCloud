@@ -88,7 +88,7 @@ impl Application<'_> {
     async fn run(&self, connections: &[SimulatorSettings]) -> Result<()> {
         let stop = self.lifecycle.stop();
         match &self.options.simulator {
-            SimulatorChoice::Managed { binary } => self.managed(binary.as_deref(), stop).await,
+            SimulatorChoice::Managed { binary, .. } => self.managed(binary.as_deref(), stop).await,
             SimulatorChoice::WithMachines { disk } => self.with_machines(disk, stop).await,
             _ => self.host(connections, None, stop).await,
         }
@@ -99,17 +99,37 @@ impl Application<'_> {
         self.lifecycle.directory().join("simulator")
     }
 
+    /// What the virtual machines of TenkaCloudSimulator are made of. The usual place counts only
+    /// when something is there.
+    fn battle_bundle(&self) -> Option<PathBuf> {
+        let SimulatorChoice::Managed { battle_bundle, .. } = &self.options.simulator else {
+            return None;
+        };
+        let usual = || Some(self.lifecycle.directory().join("battle-bundle"));
+        battle_bundle
+            .clone()
+            .or_else(|| usual().filter(|path| path.exists()))
+    }
+
     async fn managed(&self, binary: Option<&Path>, stop: &Stop) -> Result<()> {
         let binary = match binary {
             Some(binary) => binary.to_owned(),
             None => Simulator::embedded(&self.simulator_directory())?,
         };
+        let bundle = self.battle_bundle();
+        if let Some(bundle) = &bundle {
+            say(format_args!(
+                "Virtual machines are made of {}. TenkaCloudSimulator checks and unpacks it now, which can take a minute.",
+                bundle.display()
+            ));
+        }
         let launch = Launch {
             binary: &binary,
             data_directory: self.lifecycle.directory(),
+            battle_bundle: bundle.as_deref(),
             startup: None,
         };
-        let simulator = ManagedSimulator::start(launch, stop).await?;
+        let simulator = ManagedSimulator::start(launch, &self.platform, stop).await?;
         let connections = std::slice::from_ref(simulator.settings());
         simulator
             .host(stop, async |stop| self.host(connections, None, &stop).await)
@@ -327,7 +347,7 @@ impl Application<'_> {
                 simulator.endpoint, simulator.region
             ));
         }
-        if let SimulatorChoice::Managed { binary } = &options.simulator {
+        if let SimulatorChoice::Managed { binary, .. } = &options.simulator {
             let directory = self.simulator_directory();
             let token = directory.join(bundled::TOKEN);
             let version = match (binary, assets::simulator()) {
@@ -338,12 +358,10 @@ impl Application<'_> {
                 "It is TenkaCloudSimulator {version}. You see all of it at /_simulator/console/ there, with the token in {}. Give that token to nobody else.",
                 token.display()
             ));
-            let disk = options.data_directory.join(simulator::MACHINE_DISK);
-            if disk.is_file() {
-                say(format_args!(
-                    "It has no virtual machines yet. For exercises with a server, such as Hello World Battle, start with --machine-disk {}. The Simulator that runs then has an account of its own.",
-                    disk.display()
-                ));
+            if self.battle_bundle().is_none() {
+                say(
+                    "It has no virtual machines, so exercises with a server, such as Hello World Battle, cannot be chosen. How to prepare them once: https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#problems-with-a-server",
+                );
             }
         }
         if let Some(web) = &host.web_upstream {

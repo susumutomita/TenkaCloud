@@ -42,34 +42,50 @@ TenkaCloudSimulator は別のプロセスで動き、TenkaCloud が起動して�
 参加者が使えるものは、問題によって違います。
 
 - **AWS CLI の認証情報:** 問題の閲覧用ロールの権限を持つ。コピーした設定は、`--endpoint-url` を付ける `aws` 関数を定義する。AWS CLI v1 1.46.3、boto3 1.43.62、AWS SDK for JavaScript 3.1161.0 で確かめた。古い SDK は `AWS_ENDPOINT_URL` を無視することがある。コマンドはこの PC で実行する。
-- **Open Simulator Console:** TenkaCloudSimulator のコンソールで、自分のチームの SSM パラメーターを開く。権限は閲覧用ロールと同じ。AWS のコンソールではない。
+- **Open Simulator Console:** TenkaCloudSimulator のコンソールを、閲覧用ロールの権限で開く。最初に出るのは、自分のチームの SSM パラメーター。[サーバーを使う問題](#サーバーを使う問題)では、**Session Manager** から自分のインスタンスのシェルを開ける。AWS のコンソールではない。
 - **Web ページ:** 自分のチームの API Gateway のページを見る。
-- **ターミナル:** [サーバーを使う問題](#サーバーを使う問題)では、自分のチームのインスタンスのシェルを、参加者の画面で開く。権限は閲覧用ロールと同じ。
+- **ターミナル:** [サーバーを使う問題](#サーバーを使う問題)では、自分のチームのインスタンスのシェルを、参加者の画面で開く。権限は閲覧用ロールと同じ。TenkaCloudSimulator では、1 つのインスタンスで同時に開けるシェルは 1 つ。
 
 `tenkacloud simulator` は、TenkaCloudSimulator だけを起動します。この PC の AWS CLI と SDK から使え、TenkaCloudSimulator の指定をすべて受け取ります。Simulator で動いた問題が、AWS では失敗することもあります。
 
 ### サーバーを使う問題
 
-Hello World Battle などの問題では、チームごとに仮想マシンが 1 台動きます。この PC（Linux、macOS、WSL2。CPU は Intel、AMD、ARM）の QEMU で、Amazon Linux を動かします。一度だけ、次の準備をします。
+Hello World Battle などの問題では、チームごとに仮想マシンが 1 台動きます。この PC（Linux、macOS、WSL2。CPU は Intel、AMD、ARM）の QEMU で、Amazon Linux を動かします。方法は 2 つあります。TenkaCloudSimulator のほうができることが多く、小さい Simulator のほうが準備は簡単です。
+
+仮想マシンの起動には 3〜4 分かかります。メモリーは 1 台で 1〜1.5 GB 使います。仮想マシンからは、この PC にも、ほかの機器にも、インターネットにも届きません。ただし、QEMU 自体への攻撃は防げません。ここではハードウェア仮想化を使わないので、[QEMU の開発者も安全を保証していません](https://www.qemu.org/docs/master/system/security.html)（英語）。**この PC を使わせてもよい人とだけ開催してください。**
+
+参加者は、問題のページで「採点を始める」を押します。`http://<Ec2HostHint>` と `http://<Ec2HostHint>:8080` が登録されます。この名前は Simulator の中にだけあります。
+
+#### TenkaCloudSimulator で動かす
+
+仮想マシンの材料をまとめたもの（バンドル）を使います。中身は、QEMU、Amazon Linux のディスク、問題が使うソフトウェアです。TenkaCloudSimulator のリリースには入っていないので、一度だけ自分で作ります。Python 3 と Go、6 GB の空き容量が要り、約 10 分かかります。
+
+```sh
+sudo apt install qemu-system-x86 qemu-utils genisoimage   # macOS: brew install qemu
+git clone --branch v0.3.7 https://github.com/susumutomita/TenkaCloudSimulator ../TenkaCloudSimulator
+data="$PWD/.tenkacloud/host"                              # 単一の実行ファイルでは: そのデータのディレクトリの host
+mkdir -p -m 700 "$data"
+cd ../TenkaCloudSimulator
+PATH="$(GOTOOLCHAIN=go1.26.11 go env GOROOT)/bin:$PATH" python3 test/battle/image/build_bundle.py --out "$data/battle-bundle"
+```
+
+次に起動すると、データのディレクトリにあるバンドルが使われ、これらの問題を選べます。別の場所に置くときは `--battle-bundle <ディレクトリ>` で指定します。
+
+- 起動のたびに、バンドルを検査して、`/tmp` の下に展開する（約 2 GB。仮想マシン 1 台ごとに、さらに同じくらい）。これらの問題を使わないイベントでも同じ。TenkaCloud は止まるときにこれを消し、消せなかったときは場所を表示する。展開させたくないときは、バンドルをデータのディレクトリの外へ移す。
+- **TenkaCloud を止める前に、これらの環境を撤去する。** 仮想マシンは TenkaCloud と一緒に終わり、そのあと TenkaCloudSimulator は、起動し直すことも削除することもできない。環境は一覧に残るが、得点は入らず、撤去も失敗する。そのときは、新しいイベントを作る。
+- 仮想マシンを使えるのは、起動してから 23 時間まで。
+
+#### 小さい Simulator で動かす
 
 ```sh
 sudo apt install qemu-system-x86   # macOS: brew install qemu
 TENKACLOUD_HOME=.tenkacloud rust/target/local/tenkacloud simulator prepare   # 単一の実行ファイルでは: tenkacloud simulator prepare
-```
-
-2 行目は、Amazon が公開しているイメージ（1.8 GB）をダウンロードして検査し、データのディレクトリに `machine-disk.qcow2` を作ります。15 分以上かかります。そのあと、このファイルを指定して起動すると、これらの問題を選べます。
-
-```sh
 make local LOCAL_ARGS="--machine-disk $PWD/.tenkacloud/host/machine-disk.qcow2"
 ```
 
-TenkaCloud は、まだ TenkaCloudSimulator で仮想マシンを動かせません。`--machine-disk` を付けると、代わりに実行ファイルの中の小さい Simulator が動きます。アカウントは別で、`account.db` に残ります。使えるのは、IAM ロール、STS、CloudFormation、SSM の Parameter Store と Run Command、Python の Lambda 関数、API Gateway の Web ページ、VPC の中の EC2 インスタンスです。
+2 行目は、Amazon が公開しているイメージ（1.8 GB）をダウンロードして検査し、データのディレクトリに `machine-disk.qcow2` を作ります。15 分以上かかります。仮想マシンのディスクに加えた変更は、環境を撤去するまで残ります。
 
-仮想マシンの起動には約 3 分かかります。メモリーは 1 台で約 1 GB（最大 1.4 GB）使います。ディスクに加えた変更は、環境を撤去するまで残ります。
-
-仮想マシンからは、この PC にも、ほかの機器にも、インターネットにも届きません。ただし、QEMU 自体への攻撃は防げません。ここではハードウェア仮想化を使わないので、[QEMU の開発者も安全を保証していません](https://www.qemu.org/docs/master/system/security.html)（英語）。**この PC を使わせてもよい人とだけ開催してください。**
-
-参加者は、問題のページで「採点を始める」を押します。`http://<Ec2HostHint>` と `http://<Ec2HostHint>:8080` が登録されます。この名前は Simulator の中にだけあります。
+`--machine-disk` を付けると、TenkaCloudSimulator の代わりに、実行ファイルの中の小さい Simulator が動きます。アカウントは別で、`account.db` に残ります。使えるのは、IAM ロール、STS、CloudFormation、SSM の Parameter Store と Run Command、Python の Lambda 関数、API Gateway の Web ページ、VPC の中の EC2 インスタンスです。
 
 ### 別の Simulator
 
@@ -84,7 +100,7 @@ make local LOCAL_ARGS="--simulator-endpoint http://127.0.0.1:4566 --simulator-to
 - トークンのファイルは、TenkaCloud を起動するユーザーだけが読めるようにする（モード `0600`）。
 - `HTTPS_PROXY`、`AWS_REGION`、`AWS_ENDPOINT_URL` を設定しても、ここでは何も変わらない。
 - `--simulator-bootstrap` は、配備用のロールを作る。ほかのものが作ったスタックやロールは上書きしない。
-- TenkaCloud が起動する Simulator と同じ問題を選べる。サーバーを使う問題は選べない。
+- TenkaCloud が起動する Simulator と同じ問題を選べる。サーバーを使う問題を選ぶには、`--battle-runtime-config` を付けて起動した TenkaCloudSimulator が要る。
 
 ## 自分のアプリケーションを問題にする
 

@@ -16,8 +16,8 @@ use tenkacloud_core::model::{Job, Team};
 use crate::aws::{
     AssumeRole, CloudFormation, CredentialsProvider, OperatorSts, SimulatorApi, session_name,
 };
-use crate::console::ConsoleIssuer;
-use crate::guests::Guests;
+use crate::console::{ConsoleIssuer, ConsoleTarget};
+use crate::guests::Machines;
 use crate::sigv4::Credentials;
 use crate::validate;
 use tenkacloud_https::message::{Request, within};
@@ -341,13 +341,13 @@ impl Access<'_> {
     /// A shell in the team's own machine, with the rights of the participant's own session.
     pub(crate) async fn terminal(
         &self,
-        guests: &Rc<dyn Guests>,
+        machines: &dyn Machines,
         handlers: Rc<dyn TerminalHandlers>,
     ) -> Result<Rc<dyn TerminalProcess>> {
         let target = access_target(self.job, self.team)?;
         let viewer = self.viewer(&target).await?;
         let instance = target.instance.unwrap_or_default();
-        let shell = guests.terminal(&viewer, &target.region, &instance, handlers);
+        let shell = machines.terminal(&viewer, &target.region, &instance, handlers);
         let shell = shell.await?;
         (self.assert_current)().inspect_err(|_| shell.kill())?;
         Ok(shell)
@@ -378,11 +378,17 @@ impl Access<'_> {
             });
         }
         let parameter = target.parameter.filter(|name| !name.is_empty());
-        let Some((console, parameter)) = self.console.zip(parameter) else {
+        let console = self.console.and_then(|console| {
+            let instance = target.instance.as_deref();
+            let instance = instance.filter(|id| !id.is_empty() && console.instance);
+            let named = parameter.as_deref().map(ConsoleTarget::Parameter);
+            Some((console, named.or(instance.map(ConsoleTarget::Instance))?))
+        });
+        let Some((console, named)) = console else {
             bail!(409, "not_ready" => "This environment has no Simulator Console target.");
         };
         let login_url = console
-            .issue(&viewer, &parameter, &target.region, &self.assert_current)
+            .issue(&viewer, &named, &target.region, &self.assert_current)
             .await?;
         (self.assert_current)()?;
         Ok(ParticipantAwsAccess::Console { login_url })

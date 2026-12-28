@@ -515,12 +515,12 @@ fn every_problem_that_can_be_scored_is_offered() {
             (found.lacks.clone(), found.reason.clone())
         };
         let features = Features {
-            guests: false,
+            machines: false,
             ..simulated.hosting.features().clone()
         };
         let without = stack_offer(&[snapshot()], &features)?;
         let (lacks, says) = reason(&without, "sample-server");
-        assert!(lacks == "machine" && says.contains("--machine-disk"));
+        assert!(lacks == "machine" && says.contains("--battle-bundle"));
         // A host without any Simulator names the same problems, and says what it lacks.
         let none = stack_offer(&[snapshot()], &Features::default())?;
         let known = offer.problems.len() + offer.left_out.len();

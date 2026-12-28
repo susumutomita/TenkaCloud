@@ -91,6 +91,25 @@ pub struct HostTerminals {
     sessions: RefCell<HashMap<String, Rc<TerminalSession>>>,
 }
 
+/// The text at the start of `bytes`, which keeps a character that is not whole yet.
+pub fn decoded(bytes: &mut Vec<u8>) -> String {
+    let mut text = String::new();
+    let mut rest = 0;
+    for chunk in bytes.utf8_chunks() {
+        text.push_str(chunk.valid());
+        rest += chunk.valid().len() + chunk.invalid().len();
+        let cut = rest == bytes.len()
+            && std::str::from_utf8(chunk.invalid()).is_err_and(|error| error.error_len().is_none());
+        if cut {
+            rest -= chunk.invalid().len();
+        } else if !chunk.invalid().is_empty() {
+            text.push(char::REPLACEMENT_CHARACTER);
+        }
+    }
+    bytes.drain(..rest);
+    text
+}
+
 #[derive(Default)]
 struct Pending {
     input: Vec<String>,
@@ -499,6 +518,19 @@ impl HostingDomain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_character_waits_until_it_is_whole() {
+        let mut bytes = "あい".as_bytes()[..4].to_vec();
+        assert_eq!(decoded(&mut bytes), "あ");
+        bytes.extend(&"い".as_bytes()[1..]);
+        bytes.extend(b"\xff!\xe3");
+        assert_eq!(decoded(&mut bytes), "い\u{fffd}!");
+        assert_eq!(bytes, b"\xe3");
+        bytes.extend(b"!");
+        assert_eq!(decoded(&mut bytes), "\u{fffd}!");
+        assert_eq!(bytes, b"");
+    }
 
     #[test]
     fn frames_carry_exactly_their_own_members() {

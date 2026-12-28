@@ -42,34 +42,50 @@ TenkaCloudSimulator runs in a process of its own, which TenkaCloud starts and st
 What participants get depends on the problem:
 
 - **Credentials for the AWS CLI.** They have the rights of the problem's viewer role. The copied setup defines an `aws` function that adds `--endpoint-url`. It was tested with AWS CLI v1 1.46.3, boto3 1.43.62 and AWS SDK for JavaScript 3.1161.0. Older SDKs may ignore `AWS_ENDPOINT_URL`. The commands have to run on this computer.
-- **Open Simulator Console.** It opens the console of TenkaCloudSimulator at the team's own SSM parameter, with the rights of the viewer role. It is not the AWS console.
+- **Open Simulator Console.** It opens the console of TenkaCloudSimulator with the rights of the viewer role: at the team's own SSM parameter, or, for [problems with a server](#problems-with-a-server), for a shell on its instance in **Session Manager**. It is not the AWS console.
 - **A web page.** It shows the page on the team's own API Gateway.
-- **A terminal** in the portal, for [problems with a server](#problems-with-a-server). It opens a shell on the team's own instance, with the rights of the viewer role.
+- **A terminal** in the portal, for [problems with a server](#problems-with-a-server). It opens a shell on the team's own instance, with the rights of the viewer role. TenkaCloudSimulator allows one shell per instance at a time.
 
 `tenkacloud simulator` starts TenkaCloudSimulator alone, for the AWS CLI and SDKs of this computer, and takes all of its options. A problem that works on the Simulator can still fail on AWS.
 
 ### Problems with a server
 
-Some problems, such as Hello World Battle, give each team a virtual machine. It runs Amazon Linux in QEMU on this computer (Linux, macOS or WSL2, with an Intel, AMD or ARM processor). Prepare this once:
+Some problems, such as Hello World Battle, give each team a virtual machine. It runs Amazon Linux in QEMU on this computer (Linux, macOS or WSL2, with an Intel, AMD or ARM processor). There are two ways. TenkaCloudSimulator can do more, and a disk for the smaller Simulator is easier to make.
+
+A machine needs three to four minutes to start, and 1 to 1.5 GB of memory. It reaches neither this computer nor other devices nor the Internet. That does not protect against an attack on QEMU itself: without hardware virtualization, which is not used here, [its developers promise no safety](https://www.qemu.org/docs/master/system/security.html). **Hold such an event only with people whom you would let use this computer.**
+
+Participants press **Start scoring** on the page of the problem. This registers `http://<Ec2HostHint>` and `http://<Ec2HostHint>:8080`. The name exists only in the Simulator.
+
+#### With TenkaCloudSimulator
+
+It takes its machines from a bundle: QEMU, a disk with Amazon Linux, and what the problems install. Its releases do not contain one, so build it once. This needs Python 3, Go and 6 GB of free space, and takes about 10 minutes:
+
+```sh
+sudo apt install qemu-system-x86 qemu-utils genisoimage   # macOS: brew install qemu
+git clone --branch v0.3.7 https://github.com/susumutomita/TenkaCloudSimulator ../TenkaCloudSimulator
+data="$PWD/.tenkacloud/host"                              # the single executable: "host" in its data directory
+mkdir -p -m 700 "$data"
+cd ../TenkaCloudSimulator
+PATH="$(GOTOOLCHAIN=go1.26.11 go env GOROOT)/bin:$PATH" python3 test/battle/image/build_bundle.py --out "$data/battle-bundle"
+```
+
+The next start finds the bundle in the data directory, and these problems can be chosen. `--battle-bundle <directory>` names another place.
+
+- Every start checks the bundle and unpacks it below `/tmp` (about 2 GB, and as much again for each machine), also for an event without these problems. TenkaCloud deletes that when it stops, or says where it is. To avoid this, move the bundle out of the data directory.
+- **Tear down these environments before you stop TenkaCloud.** Their machines end with it, and TenkaCloudSimulator cannot start or delete them afterwards: they stay in the list, give no points, and their teardown fails. Create a new event then.
+- The machines work for 23 hours after a start.
+
+#### With the smaller Simulator
 
 ```sh
 sudo apt install qemu-system-x86   # macOS: brew install qemu
 TENKACLOUD_HOME=.tenkacloud rust/target/local/tenkacloud simulator prepare   # the single executable: tenkacloud simulator prepare
-```
-
-The second command downloads the image that Amazon publishes (1.8 GB), checks it, and writes `machine-disk.qcow2` into the data directory. That takes 15 minutes or longer. Then start TenkaCloud with this file, and these problems can be chosen:
-
-```sh
 make local LOCAL_ARGS="--machine-disk $PWD/.tenkacloud/host/machine-disk.qcow2"
 ```
 
-TenkaCloudSimulator does not get virtual machines from TenkaCloud yet. With `--machine-disk` a smaller Simulator inside the executable runs instead, with an account of its own in `account.db`. It has IAM roles, STS, CloudFormation, the Parameter Store and Run Command of SSM, Lambda functions in Python, web pages on API Gateway, and EC2 instances in a VPC.
+The second command downloads the image that Amazon publishes (1.8 GB), checks it, and writes `machine-disk.qcow2` into the data directory. That takes 15 minutes or longer. What a machine changes on its disk stays until the environment is torn down.
 
-A machine needs about three minutes to start, and about 1 GB of memory (up to 1.4 GB). What it changes on its disk stays until the environment is torn down.
-
-A machine reaches neither this computer nor other devices nor the Internet. That does not protect against an attack on QEMU itself: without hardware virtualization, which is not used here, [its developers promise no safety](https://www.qemu.org/docs/master/system/security.html). **Hold such an event only with people whom you would let use this computer.**
-
-Participants press **Start scoring** on the page of the problem. This registers `http://<Ec2HostHint>` and `http://<Ec2HostHint>:8080`. The name exists only in the Simulator.
+With `--machine-disk` a smaller Simulator inside the executable runs instead of TenkaCloudSimulator, with an account of its own in `account.db`. It has IAM roles, STS, CloudFormation, the Parameter Store and Run Command of SSM, Lambda functions in Python, web pages on API Gateway, and EC2 instances in a VPC.
 
 ### Another Simulator
 
@@ -84,7 +100,7 @@ make local LOCAL_ARGS="--simulator-endpoint http://127.0.0.1:4566 --simulator-to
 - Only the user who starts TenkaCloud may read the token file (mode `0600`).
 - `HTTPS_PROXY`, `AWS_REGION` and `AWS_ENDPOINT_URL` change nothing here.
 - `--simulator-bootstrap` creates the deployment role. It never overwrites a stack or role that something else created.
-- The same problems can be chosen as on the one that TenkaCloud starts. Problems with a server cannot be chosen there.
+- The same problems can be chosen as on the one that TenkaCloud starts. Problems with a server need a TenkaCloudSimulator that runs with `--battle-runtime-config`.
 
 ## An application of your own as a problem
 

@@ -12,7 +12,7 @@ use tenkacloud_core::ports::{ContainerLimits, DEFAULT_GATEWAY_PORTS, PortRange};
 use tenkacloud_network::parse_docker_network_pool;
 use url::Url;
 
-const VALUES: [&str; 27] = [
+const VALUES: [&str; 28] = [
     "data",
     "submission-catalog",
     "application",
@@ -37,6 +37,7 @@ const VALUES: [&str; 27] = [
     "simulator-token-file",
     "simulator-token",
     "simulator-binary",
+    "battle-bundle",
     "machine-disk",
     "simulator-region",
     "catalog",
@@ -152,6 +153,8 @@ pub enum SimulatorChoice {
     /// executable carries, or another executable.
     Managed {
         binary: Option<PathBuf>,
+        /// What its virtual machines are made of, if it is not in the data directory.
+        battle_bundle: Option<PathBuf>,
     },
     /// The small one in the process of this host. It has little of AWS, but the virtual machines
     /// that begin with this disk.
@@ -571,10 +574,17 @@ fn simulator_choice(arguments: &Arguments, loopback: bool) -> Result<SimulatorCh
         );
     }
     let binary = arguments.value("simulator-binary");
-    let starts_one = own && disk.is_none() || !arguments.all("application").is_empty();
+    let managed = own && disk.is_none();
+    let starts_one = managed || !arguments.all("application").is_empty();
     if binary.is_some_and(|binary| binary.trim().is_empty() || !starts_one) {
         fail!(
             "--simulator-binary names an executable that this host, or what --application names, starts as the Simulator."
+        );
+    }
+    let bundle = arguments.value("battle-bundle");
+    if bundle.is_some_and(|bundle| bundle.trim().is_empty() || !managed) {
+        fail!(
+            "--battle-bundle names a directory for the TenkaCloudSimulator that this host starts, which serves participants on this machine only."
         );
     }
     Ok(match (explicit, disk) {
@@ -585,6 +595,7 @@ fn simulator_choice(arguments: &Arguments, loopback: bool) -> Result<SimulatorCh
         },
         (None, None) => SimulatorChoice::Managed {
             binary: binary.map(absolute).transpose()?,
+            battle_bundle: bundle.map(absolute).transpose()?,
         },
     })
 }
@@ -831,7 +842,10 @@ mod tests {
         assert!(options.docker_network_pool.is_none() && !options.competition_network);
         assert!(matches!(
             options.simulator,
-            SimulatorChoice::Managed { binary: None }
+            SimulatorChoice::Managed {
+                binary: None,
+                battle_bundle: None
+            }
         ));
         assert!(parse("--help").help && parse("-h").help);
         assert_eq!(parse("--data=/x --data /y").data_directory, Path::new("/y"));
@@ -1071,8 +1085,16 @@ mod tests {
         let native = Path::new("/x/native");
         assert!(matches!(
             parse("--simulator-binary /x/native").simulator,
-            SimulatorChoice::Managed { binary: Some(binary) } if binary == native
+            SimulatorChoice::Managed { binary: Some(binary), .. } if binary == native
         ));
+        assert!(matches!(
+            parse("--battle-bundle /x/bundle").simulator,
+            SimulatorChoice::Managed { battle_bundle: Some(bundle), .. } if bundle == Path::new("/x/bundle")
+        ));
+        for host in ["--no-simulator", "--machine-disk /x/disk", SIMULATOR, LAN] {
+            let refused = refusal(&format!("{host} --battle-bundle /x/bundle"), &[]);
+            assert!(refused.contains("--battle-bundle names"), "{refused}");
+        }
         for host in ["", "--no-simulator", "--machine-disk /x/disk", SIMULATOR] {
             let desk = parse(&format!(
                 "{host} --simulator-binary /x/native --application /desk"

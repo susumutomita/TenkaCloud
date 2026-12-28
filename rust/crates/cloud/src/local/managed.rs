@@ -4,12 +4,14 @@
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{ExitStatus, Stdio};
+use std::rc::Rc;
 use std::time::Duration;
 
 use rustix::fs::{Access, access};
 use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
+use tenkacloud_core::platform::Platform;
 use tenkacloud_files::{Insecure, create_new, is_private_file, lstat, resolve, secure_directory};
 use tokio::io::AsyncReadExt;
 use tokio::process::{ChildStdout, Command};
@@ -17,14 +19,13 @@ use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
 
+use crate::local::battle_runtime::BattleRuntime;
 use crate::local::stop::Stop;
 use crate::settings::{SimulatorSettings, SimulatorToken};
 
 const NOT_STARTED: &str = "TenkaCloudSimulator could not start. Check the free space and the permissions of the data directory. No other Simulator was used, and no real AWS; its output is withheld, because it can name credentials.";
 const REGION: &str = "ap-northeast-1";
 const POLL: Duration = Duration::from_millis(25);
-const STARTUP: Duration = Duration::from_secs(120);
-const GRACE: Duration = Duration::from_millis(500);
 const MAX_LINE: usize = 128;
 
 /// How the direct child ended. Neither is known when it could not be observed.
@@ -46,6 +47,8 @@ impl From<Option<ExitStatus>> for Exit {
 pub struct Launch<'a> {
     pub binary: &'a Path,
     pub data_directory: &'a Path,
+    /// The directory with what virtual machines are made of. Without it there are none.
+    pub battle_bundle: Option<&'a Path>,
     /// Replaces the usual wait for readiness.
     pub startup: Option<Duration>,
 }
@@ -55,6 +58,7 @@ pub struct ManagedSimulator {
     group: Pid,
     exit: watch::Receiver<Option<Exit>>,
     output: JoinHandle<()>,
+    with_machines: bool,
 }
 
 /// Checks the retained state and token without changing them, and creates an empty private
@@ -130,7 +134,11 @@ async fn read_output(mut stdout: ChildStdout, ready: oneshot::Sender<String>) {
 impl ManagedSimulator {
     /// Returns once the Simulator accepts requests. A failed, timed-out or stopped startup leaves
     /// no process; retained state and token always stay. Must run inside a `LocalSet`.
-    pub async fn start(launch: Launch<'_>, stop: &Stop) -> Result<Self> {
+    pub async fn start(
+        launch: Launch<'_>,
+        platform: &Rc<dyn Platform>,
+        stop: &Stop,
+    ) -> Result<Self> {
         const CANCELLED: &str = "The start of TenkaCloudSimulator was cancelled.";
         if stop.requested() {
             fail!("{CANCELLED}");
@@ -144,7 +152,13 @@ impl ManagedSimulator {
         }
         let directory = resolve(launch.data_directory)?.join("simulator");
         prepare_state(&directory)?;
-        let (simulator, ready) = Self::spawn(&binary, &directory)?;
+        let battle = launch
+            .battle_bundle
+            .map(|bundle| BattleRuntime::prepare(bundle, &directory, &**platform))
+            .transpose()?;
+        // With a bundle it first checks and unpacks that.
+        let usual = Duration::from_secs(if battle.is_some() { 600 } else { 120 });
+        let (simulator, ready) = Self::spawn(&binary, &directory, battle, platform)?;
         let mut exited = simulator.exit.clone();
         let failure = tokio::select! {
             biased;
@@ -158,13 +172,18 @@ impl ManagedSimulator {
                 Err(_) => NOT_STARTED,
             },
             _ = exited.wait_for(Option::is_some) => NOT_STARTED,
-            () = sleep(launch.startup.unwrap_or(STARTUP)) => "TenkaCloudSimulator did not become ready in time and was stopped. Its state and token stay as they are. Try again when this computer is less busy.",
+            () = sleep(launch.startup.unwrap_or(usual)) => "TenkaCloudSimulator did not become ready in time and was stopped. Its state and token stay as they are. Try again when this computer is less busy.",
         };
         simulator.stop().await;
         fail!("{failure}")
     }
 
-    fn spawn(binary: &Path, directory: &Path) -> Result<(Self, oneshot::Receiver<String>)> {
+    fn spawn(
+        binary: &Path,
+        directory: &Path,
+        battle: Option<BattleRuntime>,
+        platform: &Rc<dyn Platform>,
+    ) -> Result<(Self, oneshot::Receiver<String>)> {
         let state = directory.join("practice.db");
         let token = directory.join("simulator-token");
         let argument = |name: &str, path: &Path| {
@@ -186,19 +205,30 @@ impl ManagedSimulator {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .process_group(0);
+        if let Some(battle) = &battle {
+            command.arg(argument("--battle-runtime-config=", &battle.config));
+        }
         let spawned = command.spawn();
         let child = spawned.ok().and_then(|mut child| {
             let group = Pid::from_raw(i32::try_from(child.id()?).ok()?)?;
             Some((group, child.stdout.take()?, child))
         });
         let Some((group, stdout, mut child)) = child else {
+            if let Some(battle) = battle {
+                battle.release(true, &**platform);
+            }
             return Err(Fault::internal(NOT_STARTED));
         };
         let (ready, readiness) = oneshot::channel();
         let output = tokio::task::spawn_local(read_output(stdout, ready));
         let (ended, exit) = watch::channel(None);
+        let with_machines = battle.is_some();
+        let platform = Rc::clone(platform);
         tokio::task::spawn_local(async move {
             let status = child.wait().await.ok();
+            if let Some(battle) = battle {
+                battle.release(status.is_some_and(|status| status.success()), &*platform);
+            }
             ended.send_replace(Some(status.into()));
         });
         let settings = SimulatorSettings {
@@ -213,6 +243,7 @@ impl ManagedSimulator {
             group,
             exit,
             output,
+            with_machines,
         };
         Ok((simulator, readiness))
     }
@@ -260,10 +291,16 @@ impl ManagedSimulator {
 
     /// Asks the whole group to stop, then kills what remains of it.
     pub async fn stop(&self) {
+        // One with virtual machines ends them first, and then says that they are gone.
+        let (grace, confirmation) = if self.with_machines {
+            (Duration::from_secs(30), Duration::from_secs(5))
+        } else {
+            (Duration::from_millis(500), Duration::from_millis(500))
+        };
         let running = || test_kill_process_group(self.group).is_ok();
         // A group that has already ended needs no signal.
         let _ = kill_process_group(self.group, Signal::TERM);
-        let ended = timeout(GRACE, async {
+        let ended = timeout(grace, async {
             while running() {
                 sleep(POLL).await;
             }
@@ -273,6 +310,6 @@ impl ManagedSimulator {
         }
         // Descendants could hold the output open even after the direct child has ended.
         self.output.abort();
-        let _ = timeout(GRACE, self.exited()).await;
+        let _ = timeout(confirmation, self.exited()).await;
     }
 }
