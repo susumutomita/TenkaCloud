@@ -81,8 +81,8 @@ struct Exclusions {
 impl Exclusions {
     fn new() -> Result<Self> {
         let credentials = [
-            r"(?i)^(?:credentials?|secrets?)(?:[._-]|$)",
-            r"(?i)\.(?:pem|key|p12|pfx|kdbx)$",
+            r"^(?i:credentials?|secrets?)(?:[._-]|$)",
+            r"\.(?i:pem|key|p12|pfx|kdbx)$",
             r"^id_(?:rsa|dsa|ecdsa|ed25519)(?:\.|$)",
         ];
         Ok(Self {
