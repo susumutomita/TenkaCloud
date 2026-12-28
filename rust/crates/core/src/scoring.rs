@@ -741,17 +741,23 @@ fn claimed_platform(body: &str) -> Option<String> {
     (!plain.is_empty() && js::length(plain) < 64).then(|| plain.to_owned())
 }
 
+/// How addresses of the managed services of AWS look: a part of the host, a domain of AWS at its
+/// end, and the hosting tier.
+const ADDRESSES: [(&str, &str, &str); 5] = [
+    (".lambda-url.", ".on.aws", "lambda"),
+    (".execute-api.", ".amazonaws.com", "lambda"),
+    (".ecs.", ".on.aws", "ecs"),
+    (".elb.", ".amazonaws.com", "ecs"),
+    (".", ".awsapprunner.com", "apprunner"),
+];
+
 /// The hosting tier that only a managed service of AWS can have an address in.
 fn managed_tier(base: &str) -> Option<&'static str> {
     let url = Url::parse(base).ok()?;
     let host = url.host_str()?.to_lowercase();
-    if host.contains(".lambda-url.") || host.contains(".execute-api.") {
-        return Some("lambda");
-    }
-    if host.ends_with(".awsapprunner.com") {
-        return Some("apprunner");
-    }
-    (host.contains(".elb.") && host.ends_with(".amazonaws.com")).then_some("ecs")
+    let mut known = ADDRESSES.iter();
+    let found = known.find(|(part, end, _)| host.contains(part) && host.ends_with(end));
+    found.map(|(_, _, tier)| *tier)
 }
 
 /// What a service says it runs on, where a hosting tier has to agree with its address. Names
@@ -1066,9 +1072,31 @@ mod tests {
             "http://a.elb.us-east-1.amazonaws.com",
             "https://a.awsapprunner.com",
         );
+        let express = "https://a.ecs.us-east-1.on.aws";
         for (claimed, base, verified) in [
             (Some("ec2"), elb, Some("ecs")),
+            (Some("ec2"), express, Some("ecs")),
+            (
+                None,
+                "https://a.lambda-url.us-east-1.on.aws",
+                Some("lambda"),
+            ),
+            (
+                None,
+                "https://a.execute-api.us-east-1.amazonaws.com/v1",
+                Some("lambda"),
+            ),
             (None, runner, Some("apprunner")),
+            (
+                Some("lambda"),
+                "https://a.lambda-url.example.com",
+                Some("ec2"),
+            ),
+            (
+                Some("ecs"),
+                "https://a.ecs.us-east-1.on.aws.example.com",
+                Some("ec2"),
+            ),
             (Some("ecs"), "http://1.2.3.4", Some("ec2")),
             (Some("posture-3"), elb, Some("posture-3")),
             (None, "http://1.2.3.4", None),
