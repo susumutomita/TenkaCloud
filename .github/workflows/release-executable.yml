@@ -191,28 +191,3 @@ jobs:
           previous="$(gh release view --json tagName --jq .tagName)"
           gh release create "$VERSION" --verify-tag --title "$VERSION" \
             --generate-notes --notes-start-tag "$previous" release/*
-
-  # `brew install` and `brew upgrade` get what was published. The key can write to that repository only.
-  homebrew:
-    needs: publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      VERSION: ${{ inputs.version }}
-    steps:
-      - name: Check out the formula
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: susumutomita/homebrew-tap
-          ssh-key: ${{ secrets.HOMEBREW_TAP_KEY }}
-      - name: Name the release in the formula
-        run: |
-          scripts/update-tenkacloud "$VERSION"
-          if git diff --quiet; then
-            echo "The formula names $VERSION already."
-            exit
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit --all --message "chore: tenkacloud formula を $VERSION へ更新"
-          git push

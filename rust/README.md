@@ -28,17 +28,18 @@ it contains, and with a checksum.
 ## Releases
 
 Start the workflow [*Release the executable*](https://github.com/susumutomita/TenkaCloud/actions/workflows/release-executable.yml)
-on `main` with the version, such as `v3.0.0`. Nothing else has to be done by hand. It takes the newest commit of `main` and
+on `main` with the version, such as `v3.0.0`. It takes the newest commit of `main` and
 
 1. runs every check of a pull request on it,
 2. builds the executable for Linux and macOS, on x64 and arm64, with the problems at one commit for all,
 3. holds a Battle on each, and on Linux every other [acceptance](#acceptance) run as well,
    and writes [the page that holds an event](#an-event-inside-a-web-page) with the same problems,
-4. tags the commit and publishes the release with the executables, the page and their checksums,
-5. names the release in the [formula of Homebrew](https://github.com/susumutomita/homebrew-tap/blob/main/Formula/tenkacloud.rb), so that `brew upgrade` finds it.
+4. tags the commit and publishes the release with the executables, the page and their checksums.
 
-If something fails before the fourth step, there is no tag and no release. When GitHub has no Mac free,
-it cancels that job after 15 minutes. Then, or if one of the last two steps fails, run the failed jobs of that
+Then [bring the release to Homebrew](#homebrew).
+
+If something fails before the last step, there is no tag and no release. When GitHub has no Mac free,
+it cancels that job after 15 minutes. Then, or if the last step itself fails, run the failed jobs of that
 run again: it goes on with what is built, and keeps a tag that it made.
 
 Pull requests do not build the executable. When a change may break what only this workflow
@@ -49,8 +50,21 @@ The macOS executables are not signed by an Apple developer account. macOS refuse
 file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud` clears that.
 Homebrew does not mark what a formula installs, so it starts at once.
 
-The fifth step writes to the other repository with a deploy key that is valid only there. Its private half is
-the secret `HOMEBREW_TAP_KEY` of this repository.
+### Homebrew
+
+`brew upgrade` finds a release once the [formula](https://github.com/susumutomita/homebrew-tap/blob/main/Formula/tenkacloud.rb)
+names it. After the release is published, run this in a checkout of
+[`homebrew-tap`](https://github.com/susumutomita/homebrew-tap), with the version of the release:
+
+```bash
+scripts/update-tenkacloud v3.0.0
+```
+
+Put the change into a pull request there. It may change only the version and the checksums, for each of the
+four executables. The checks of that pull request install and start each of them. A maintainer merges it.
+
+The release workflow does not do this itself: it would need a key that can write to the other repository, and
+whoever got hold of that key could change what `brew install` runs on other people's computers.
 
 ## Crates
 
