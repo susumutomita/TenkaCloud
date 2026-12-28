@@ -93,7 +93,7 @@ fn badge(t: T, phase: Phase, starts_at: Option<i64>, ends_at: Option<i64>, now: 
 }
 
 fn score(portal: Portal) -> String {
-    let sum = portal.view.with_untracked(|view| {
+    let sum = portal.view.with(|view| {
         let problems = view.iter().flat_map(|view| &view.problems);
         problems.map(|problem| problem.score).sum::<Points>()
     });
@@ -140,7 +140,8 @@ pub fn Moments(
         let starts_at = gate.with(|gate| starts_at(gate.as_ref()));
         badge(t, phase.get(), starts_at, ends_at.get(), now.get())
     };
-    let word = move || {
+    // The score changes with the refresh after the end. The same words again are no news.
+    let word = Memo::new(move |_| {
         let said = said.get()?;
         // The end was moved, so this is not true any more.
         let is_true = match said {
@@ -148,12 +149,12 @@ pub fn Moments(
             said => phase.get() == said,
         };
         is_true.then(|| word_for(t, said, ends_at.get(), portal))
-    };
+    });
     view! {
         <p class="countdown">{badge}</p>
         <div class="toasts">
             {move || {
-                word()
+                word.get()
                     .map(|(tone, title, about)| {
                         view! {
                             <Notice tone=tone title=title close=move |()| said.set(None)>
@@ -198,7 +199,7 @@ mod tests {
 
     use super::*;
     use crate::model::News;
-    use crate::testing::screen;
+    use crate::testing::{problem, screen};
 
     fn waiting(starts_at: Option<&str>) -> Gate {
         Gate::ScoringNotStarted {
@@ -273,9 +274,18 @@ mod tests {
             assert!(say(Phase::Playing, 60_000).contains("00:59:00"));
             assert!(say(Phase::Late, 3_500_000).contains("ラスト 5 分"));
             assert!(say(Phase::Over, 9_000_000).contains("00:00:00"));
-            let (_, title, about) = word_for(shown.t, Phase::Over, ends, shown.portal);
+            let word = Memo::new(move |_| word_for(shown.t, Phase::Over, ends, shown.portal));
+            let (_, title, about) = word.get_untracked();
             assert_eq!(title, "競技が終了しました");
-            assert!(about.contains("0 pt"), "{about}");
+            assert!(about.contains(" 0 pt"), "{about}");
+            // The last points come with the refresh after the end.
+            shown.portal.view.update(|view| {
+                let late = problem("a", json!({ "score": 300 }));
+                let late = serde_json::from_value(late).expect("a problem");
+                view.as_mut().expect("a view").problems.push(late);
+            });
+            let (_, _, about) = word.get_untracked();
+            assert!(about.contains(" 300 pt"), "{about}");
         });
     }
 }

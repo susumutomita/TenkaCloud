@@ -25,6 +25,8 @@ const TEXTS = {
     cloud: "AWS console",
     invited: "This invitation works only on this page.",
     join: "Join as this team",
+    left: "You signed out. Only this page has the key of this competition.",
+    enter: "Sign in again",
   },
   ja: {
     title: "このブラウザの中で、クラウド競技を遊ぶ",
@@ -45,6 +47,8 @@ const TEXTS = {
     cloud: "AWS コンソール",
     invited: "この招待リンクは、このページの中だけで使えます。",
     join: "このチームで参加する",
+    left: "サインアウトしました。この大会の鍵は、このページだけが持っています。",
+    enter: "もう一度サインインする",
   },
 };
 
@@ -95,13 +99,29 @@ worker.addEventListener("message", ({ data }) => {
   else resolve(data.value);
 });
 
+/** Says something about the screens, with a button to go on. */
+function say(about, label, press) {
+  const [text, button] = element("#notice").children;
+  text.textContent = words()[about];
+  button.textContent = words()[label];
+  button.onclick = press;
+  element("#notice").hidden = false;
+}
+
 const tabs = new Map();
+let signedOut = false;
 function show(name) {
-  element("#invited").hidden = true;
+  element("#notice").hidden = true;
+  if (name === "organizer" && signedOut) say("left", "enter", enter);
   for (const [each, { button, frame }] of tabs) {
     button.setAttribute("aria-selected", each === name);
     frame.hidden = each !== name;
   }
+}
+/** A screen of the competition, from its own directory. */
+function load(name, place = "") {
+  last += 1;
+  tabs.get(name).frame.src = `./${name}/?${last}${place}`;
 }
 function tab(name) {
   const button = document.createElement("button");
@@ -131,8 +151,7 @@ function open(address) {
   if (hostname === "participant.example") {
     if (hash) {
       localStorage.removeItem(KEPT.participant);
-      const { frame } = tabs.get("participant");
-      frame.src = `./participant/?${last}${hash}`;
+      load("participant", hash);
     }
     show("participant");
     return true;
@@ -144,8 +163,24 @@ function open(address) {
 function copied(text) {
   const [address, ...more] = text.match(/https:\/\/participant\.example\/\S*#invite=\S+/gu) ?? [];
   if (!address || more.length) return;
-  element("#invited").hidden = false;
-  element("#invited button").onclick = () => open(address);
+  say("invited", "join", () => open(address));
+}
+
+/** Whoever signs out goes to `/login` of a server, and there is none. */
+function leaves(frame) {
+  frame.addEventListener("load", () => {
+    const own = new URL("./organizer/", window.location.href).pathname;
+    if (frame.contentDocument?.location.pathname.startsWith(own)) return;
+    signedOut = true;
+    load("organizer");
+    show("organizer");
+  });
+}
+async function enter() {
+  sessionStorage.setItem(KEPT.organizer, JSON.stringify(await send("enter")));
+  signedOut = false;
+  load("organizer");
+  show("organizer");
 }
 
 window.tenkacloud = (frame) => {
@@ -168,7 +203,11 @@ async function begin(choice) {
     element("progress").hidden = true;
     return;
   }
-  for (const name of ["participant", "organizer"]) tab(name).src = `./${name}/`;
+  for (const name of ["participant", "organizer"]) {
+    tab(name);
+    load(name);
+  }
+  leaves(tabs.get("organizer").frame);
   element("#waiting").hidden = true;
   element("#language").hidden = true;
   element("#again").hidden = false;

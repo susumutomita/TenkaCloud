@@ -1,5 +1,7 @@
 //! Many AWS accounts at once.
 
+use std::collections::BTreeSet;
+
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::Deserialize;
@@ -154,8 +156,10 @@ impl Report {
     fn guided(&self) -> Option<Guided> {
         let is_there = |it: &&Outcome| ["created", "duplicate"].contains(&&*it.outcome);
         let there = self.results.iter().filter(is_there);
+        // The list may name an account twice.
+        let keys: BTreeSet<_> = there.map(|it| it.aws_account_id.clone()).collect();
         Some(Guided {
-            keys: there.map(|it| it.aws_account_id.clone()).collect(),
+            keys: keys.into_iter().collect(),
             handout: self.handout.clone()?.needed()?,
         })
     }
@@ -371,9 +375,10 @@ mod tests {
             let report = json!({
                 "results": [
                     { "awsAccountId": "222222222222", "outcome": "created" },
+                    { "awsAccountId": "222222222222", "outcome": "duplicate" },
                     { "awsAccountId": "333333333333", "outcome": "invalid", "message": "Why." },
                 ],
-                "created": 1, "duplicate": 0, "invalid": 1, "failed": 0,
+                "created": 1, "duplicate": 1, "invalid": 1, "failed": 0,
                 "tenkaCloudAccountId": "999999999999", "externalId": "secret",
                 "competitorRoleName": ROLE,
             });

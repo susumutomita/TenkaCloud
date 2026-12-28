@@ -93,13 +93,26 @@ impl Router {
     }
 
     pub fn go(self, path: &str) {
-        self.move_to(path, true);
+        let here = self.path.get_untracked();
+        match (part_of(&here, path), window()) {
+            // Only this way the browser tells the screen that another part of it is asked for.
+            (Some(part), Some(window)) => {
+                let _ = window.location().set_hash(part);
+            }
+            _ => self.move_to(path, true),
+        }
     }
 
     /// Goes there without leaving this place in the history.
     pub fn replace(self, path: &str) {
         self.move_to(path, false);
     }
+}
+
+/// The part of this screen that the path leads to, `#tab=teams`.
+fn part_of<'a>(here: &str, path: &'a str) -> Option<&'a str> {
+    let (screen, part) = path.split_once('#')?;
+    (screen == here).then_some(part)
 }
 
 fn parts(path: &str) -> Vec<String> {
@@ -173,6 +186,12 @@ mod tests {
         assert_eq!(within("/portal-demo", "/portal-demo"), "/");
         assert_eq!(within("", "/problems"), "/problems");
         assert_eq!(parts("/problems/a%20b/"), ["problems", "a b"]);
+        assert_eq!(
+            part_of("/events/a", "/events/a#tab=teams"),
+            Some("tab=teams")
+        );
+        assert_eq!(part_of("/events/b", "/events/a#tab=teams"), None);
+        assert_eq!(part_of("/events/a", "/events/a"), None);
         assert!(parts("/").is_empty());
     }
 

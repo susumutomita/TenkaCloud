@@ -12,6 +12,7 @@ const ORIGINS = {
 const PAUSE_MS = 2_000;
 
 let host;
+let key;
 let attending;
 /** Does what is waiting, one after the other. */
 const attend = () => {
@@ -71,6 +72,8 @@ async function call(screen, token, method, path, body) {
   return value;
 }
 
+const signIn = () => call("organizer", "", "POST", "host/login", { key });
+
 /** Fetches the compiled host and says how far it is. */
 async function download() {
   const answer = await fetch(new URL("./service_bg.wasm", import.meta.url));
@@ -95,12 +98,15 @@ const acts = {
     ]);
     await load({ module_or_path: module });
     host = await openHost(port, catalog);
+    key = await host.organizerKey();
     const world = { ask, attend, call, language };
-    const opened = await prepare(world, await host.organizerKey(), choice);
+    const organizer = await signIn();
+    const opened = await prepare(world, organizer, choice);
     setInterval(attend, PAUSE_MS);
     enter(world, opened.others).catch(report);
-    return { organizer: opened.organizer, participant: opened.participant };
+    return { organizer, participant: opened.participant };
   },
+  enter: signIn,
   ask,
 };
 
