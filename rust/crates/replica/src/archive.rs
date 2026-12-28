@@ -13,14 +13,16 @@ use tenkacloud_core::js::sha256_hex;
 use tenkacloud_core::{bail, fail, params};
 
 use crate::lease::Lease;
-use crate::remote::{CLOSED, HOST_SCHEMA, INCOMPLETE, Remote, Statement, schema};
-use crate::replica::{ROWS, Replica};
+use crate::remote::{CLOSED, HOST_SCHEMA, INCOMPLETE, Remote, Statement, VALUES, schema};
+use crate::replica::Replica;
 
 const FORMAT: &str = "tenkacloud-organization/1";
 /// Whoever is signed in right now signs in again.
 const LEFT_OUT: [&str; 2] = ["host_member_sessions", "host_sessions"];
 /// About how much one transaction writes.
 const PART: usize = 2_000_000;
+/// How many rows one statement writes, with five values for each.
+const ROWS: usize = VALUES / 5;
 /// How many rows one transaction deletes.
 const DELETED: i64 = 1000;
 
@@ -208,6 +210,11 @@ pub async fn reopen(remote: &dyn Remote, organization: &str) -> Result<bool> {
 /// nothing else. Until all of it is there nobody serves it.
 pub async fn restore(remote: &dyn Remote, archive: &Archive, attempt: &str) -> Result<()> {
     let organization = archive.organization();
+    for line in archive.lines() {
+        if line?.columns.len() > remote.largest() {
+            fail!("A part of {organization} is larger than this database can keep.");
+        }
+    }
     let mut statements = schema();
     statements.push(Statement::new(
         "INSERT INTO tenkacloud_organizations(

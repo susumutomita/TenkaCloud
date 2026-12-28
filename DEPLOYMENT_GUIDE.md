@@ -24,13 +24,13 @@ action removes its problem environments.
 ## Cloud hosting
 
 The host executable carries the shared service: the same rules, interfaces and HTTP contracts,
-with the data of every organization in one libSQL database such as Turso. AWS exercises and the
-Cryptography Battle run there. Docker/Compose exercises need local hosting.
+with the data of every organization in one database: Turso or another libSQL server, or on Workers
+also Cloudflare's own D1. AWS exercises and the Cryptography Battle run there. Docker/Compose exercises need local hosting.
 
 | Where it runs | How | Section |
 | --- | --- | --- |
 | AWS Lambda | `make deploy` puts it there. Costs next to nothing while nobody uses it | [Deploy to AWS Lambda](#deploy-to-aws-lambda) |
-| Cloudflare Workers | `make deploy TO=cloudflare` puts it there | [Deploy to Workers](#deploy-to-workers-and-add-an-organization) |
+| Cloudflare Workers | `make deploy TO=cloudflare` puts it there. Needs no other service, and is made to fit Cloudflare's free plan | [Deploy to Workers](#deploy-to-workers-and-add-an-organization) |
 | AWS (ECS), Google Cloud, Azure | A template that you apply with the platform's own tool | [Run it in another cloud](#run-it-in-another-cloud) |
 | Sakura Cloud, or any Linux machine | `cloud serve` behind a proxy that ends TLS | [Run it on a machine](#run-it-on-a-machine) |
 
@@ -137,15 +137,15 @@ store them in the repository.
 | Variable | Value |
 | --- | --- |
 | `CLOUDFLARE_ACCOUNT_ID` | The account to deploy to. Only for Workers |
-| `CLOUDFLARE_API_TOKEN` | A token that may edit Workers scripts of this account. Only for Workers |
-| `TURSO_DATABASE_URL` | A new, empty database with one primary and no read replica |
+| `CLOUDFLARE_API_TOKEN` | A token of this account with the permissions *Workers Scripts: Edit* and *D1: Edit*. With a database at Turso the first one is enough. Only for Workers |
+| `TURSO_DATABASE_URL` | A new, empty database with one primary and no read replica. On Workers leave it out to use D1 |
 | `TURSO_AUTH_TOKEN` | A token that may write to this database |
 
 ### Deploy to Workers and add an organization
 
 ```bash
 rust/target/release/tenkacloud cloud deploy --name my-service
-rust/target/release/tenkacloud cloud create --organization alpha
+rust/target/release/tenkacloud cloud create --name my-service --organization alpha
 ```
 
 `make deploy TO=cloudflare SERVICE=my-service` builds the executable and runs the first of these
@@ -169,7 +169,48 @@ earlier deployment again.
 | Practice without an invitation | `--practice-battle` and `--practice-seats`, and `--practice-minutes` if not 30 |
 | Exercises in Google Cloud, Azure and Sakura Cloud | `--other-clouds` |
 
-**What it costs.** By the list prices of December 2026 and without free amounts, 100 people who play for
+#### The database: D1 or Turso
+
+Without `TURSO_DATABASE_URL` the first deployment creates the D1 database `tenkacloud-my-service` in the
+same Cloudflare account, and every later command finds it by `--name my-service`. With
+`TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` the service uses that database, and every later command needs
+both variables. The rules, the addresses and the options are the same.
+
+A deployment that would change the database of a running service is refused. To move it, finish the
+events, write each organization into a file with `cloud export --close`, take the service out with
+`cloud remove`, deploy it again with the other database, and `cloud restore` the files there. The key
+file and the `workers.dev` addresses stay the same.
+
+With D1 one object of Cloudflare Durable Objects does the work of each address, near the database. It
+stays in memory while people use the service. Otherwise many requests would first have to start the
+rules and read the event, for which the free plan leaves no time.
+
+#### On Cloudflare's free plan
+
+Without the Turso variables the service needs a Cloudflare account and nothing else. **No event has been
+held on a real free account yet**, so rehearse with your own first. What is known so far comes from
+[Cloudflare's local runtime](./rust/README.md#what-was-measured):
+
+- The Worker itself stayed below 3 ms of processor time per request. The plan allows it 10 ms.
+- The object needs 1 to 8 ms for most requests, up to 25 ms to create an event for 20 teams, up to
+  70 ms to prepare it, and up to 90 ms for the first request after a pause. Cloudflare's pages do not
+  agree on whether an object may use 10 ms or 30 s on the free plan. If it is 10 ms, these can fail.
+
+| The free plan allows each day | How far that goes |
+| --- | --- |
+| 100,000 requests to Workers, and as many to Durable Objects | A Battle with 100 people for about 50 minutes, or with 50 people for about 1 hour 40 minutes |
+| 100,000 rows written to D1 | Such a Battle writes about 30,000 before its requests are used up |
+| 5,000,000 rows read from D1 | It reads about 600,000 |
+| 13,000 GB-seconds of Durable Objects | Both addresses in use for about 14 hours |
+
+Cloudflare counts for the whole account and begins again at 00:00 UTC. Once a limit is reached, requests
+fail until then. The paid plan of 5 dollars a month has no daily limits and bills what goes beyond
+its monthly amounts.
+
+A Battle keeps the state of a match in one row, which can hold 1.9 MB in D1 and 5 MB at Turso. A move
+that would make it larger is refused, and the match stays as it was.
+
+**What it costs.** On a paid plan, by the list prices of December 2026 and without free amounts, 100 people who play for
 30 minutes cost about 0.03 US dollars beyond the 5 dollars a month of the Workers plan. That is
 calculated from [what was measured](./rust/README.md#what-was-measured), not a bill.
 
@@ -290,7 +331,7 @@ rust/target/release/tenkacloud cloud remove --name my-service --yes
 
 This takes the Workers out of the account. `make destroy` deletes the service on AWS Lambda, and
 refuses while environments of its exercises are left. In another cloud, delete what the template created with
-the same tool. The database and the key file stay until you delete
+the same tool. The database, also one in D1, and the key file stay until you delete
 them. The bootstrap roles in the competitors' accounts belong to their owners, who delete them.
 Retained data and resources can continue to incur charges.
 

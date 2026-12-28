@@ -48,7 +48,7 @@ cd TenkaCloud
 make deploy
 ```
 
-The first time you sign in to Turso in the browser. It shows the AWS account and what it creates, asks once, and prints the two addresses and the organizer key. After you change problems or this checkout, `make deploy` again brings them there. `make destroy` deletes the service. With `make deploy TO=cloudflare` the same service runs on Cloudflare Workers.
+The first time you sign in to Turso in the browser. It shows the AWS account and what it creates, asks once, and prints the two addresses and the organizer key. After you change problems or this checkout, `make deploy` again brings them there. `make destroy` deletes the service. With `make deploy TO=cloudflare` the same service runs on Cloudflare Workers, with its data in Cloudflare's own database D1. It then needs no Turso and is made to fit the [free plan](./DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan).
 
 - **Back up the key file** that the first deployment names.
 - This is a **preview**. It has been set up and deleted in a real AWS account with Turso, but no event has been held there yet. Cloudflare has not been tried.

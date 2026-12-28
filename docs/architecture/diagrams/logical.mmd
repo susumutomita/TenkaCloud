@@ -10,7 +10,7 @@ flowchart TB
   end
   Catalog["Catalog, pinned for each event; participants see a safe part of it"]
   Local["Local: on-demand Docker / Compose, Battle, AWS exercises on a Simulator; SQLite"]
-  Cloud["Shared service: AWS exercises and Battle, other clouds where allowed; libSQL; no Docker"]
+  Cloud["Shared service: AWS exercises and Battle, other clouds where allowed; libSQL or D1; no Docker"]
   Organizer --> Auth
   Team --> Auth
   Auth --> Event

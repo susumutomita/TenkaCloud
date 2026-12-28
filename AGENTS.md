@@ -1,6 +1,6 @@
 # TenkaCloud
 
-One Rust executable (`rust/`) hosts events locally (SQLite), on Cloudflare Workers + Turso, and as one AWS Lambda function + Turso. All of them share the same rules. Do not bring back CDK, Cognito, DynamoDB, Step Functions, SaaS/SBT, Node or Bun.
+One Rust executable (`rust/`) hosts events locally (SQLite), on Cloudflare Workers + D1 or Turso, and as one AWS Lambda function + Turso. All of them share the same rules. Do not bring back CDK, Cognito, DynamoDB, Step Functions, SaaS/SBT, Node or Bun.
 
 `problems/` is generated. Problems belong to the repositories named in `catalog-sources.json`; change them there.
 
@@ -11,7 +11,7 @@ English is the default for docs, UI and code. `*.ja.*` files and `ja.json` are t
 - Isolation between events and teams, organizer and participant authentication, mandatory `ExternalId`, least-privilege IAM. One exception: `--lan --unsafe-lan --unsafe-docker-lan` together drop network isolation between teams' Docker exercises in new events. Never authentication or data isolation.
 - No `AdministratorAccess` for the app. Only `competitor-bootstrap.yaml` grants it, in a competitor's account.
 - Cloud state lives in the database, never in the process.
-- HTTP API, SQLite/Turso schema and `runtime-config.json` are contracts: change every producer and consumer in one PR.
+- HTTP API, SQLite/Turso/D1 schema and `runtime-config.json` are contracts: change every producer and consumer in one PR.
 - Data does not migrate by itself. Check the target and who owns a resource first.
 - Destructive operations, releases, shared environments and secrets need explicit approval.
 - Do not weaken tests, types, lint or config to pass. Do not hide errors behind empty values, mocks, fallbacks or fake success.

@@ -42,16 +42,27 @@ export const port = {
   },
 };
 
+/** The port of a Worker to which this D1 `database` is bound. */
+export const bound = (database) => ({
+  ...port,
+  async batch(statements) {
+    const prepare = ({ sql, params }) => database.prepare(sql).bind(...params);
+    const answers = await database.batch(JSON.parse(statements).map(prepare));
+    // No statement has two columns of one name.
+    const rows = answers.map(({ results }) => results.map((row) => Object.values(row)));
+    return JSON.stringify(rows);
+  },
+});
+
 export class Exchange {
   #request;
-  constructor(request) {
+  constructor(request, remote) {
     const url = new URL(request.url);
     this.#request = request;
     this.method = request.method;
     this.target = `${url.pathname}${url.search}`;
     this.headers = [...request.headers].flat();
-    // Set by the platform itself, whatever a client sends.
-    this.remote = request.headers.get("cf-connecting-ip") ?? "";
+    this.remote = remote;
   }
   async body(limit) {
     if (Number(this.#request.headers.get("content-length") ?? 0) > limit) return undefined;

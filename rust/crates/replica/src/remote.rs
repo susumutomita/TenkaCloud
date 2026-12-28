@@ -1,11 +1,21 @@
 //! What the shared database holds, and the one kind of access this crate needs to it.
 
+use std::ops::RangeInclusive;
+
 use async_trait::async_trait;
 use tenkacloud_core::db::{Row, SqlValue, text};
 use tenkacloud_core::error::{Fault, Result, refuse_as};
 use tenkacloud_core::params;
+use tenkacloud_https::message::Transport;
 
 use crate::replica::columns;
+
+/// A batch that did not answer until then is asked about again.
+pub(crate) const DEADLINE_MS: u64 = 10_000;
+/// How long a read waits that the server has no room for at the moment, each time twice as long.
+const PAUSES_MS: RangeInclusive<u64> = 100..=3_200;
+/// How many values one statement has at most. D1 takes no more.
+pub(crate) const VALUES: usize = 100;
 
 /// Every organization's rows, in the shape of the host's tables: `body` is the JSON array of the
 /// columns of the row `id` in the table `name`, or NULL once that row was deleted. A column that holds
@@ -89,6 +99,9 @@ impl From<RemoteFault> for Fault {
 
 #[async_trait(?Send)]
 pub trait Remote {
+    /// The longest `body` that it keeps, in bytes.
+    fn largest(&self) -> usize;
+
     /// Runs every statement in one transaction and answers with the rows of each. If the database
     /// refuses that, `otherwise` is read in another one: whoever is refused wants to know what
     /// holds instead, and asking again would take as long as the refusal did.
@@ -100,6 +113,31 @@ pub trait Remote {
 
     async fn batch(&self, statements: Vec<Statement>) -> Result<Answer, RemoteFault> {
         self.batch_or(statements, Vec::new()).await
+    }
+}
+
+pub(crate) fn only_reads(statements: &[Statement]) -> bool {
+    statements.iter().all(|each| each.sql.starts_with("SELECT"))
+}
+
+/// The answer to a batch that `ask` sends. One that only `reads` is sent again after a while if the
+/// server says that it cannot answer now. Whoever writes has to find out first what became of that.
+/// A failure of `ask` itself is final.
+pub(crate) async fn patiently(
+    transport: &dyn Transport,
+    reads: bool,
+    ask: impl AsyncFn() -> Result<Result<Answer, RemoteFault>, RemoteFault>,
+) -> Result<Answer, RemoteFault> {
+    let mut pause = *PAUSES_MS.start();
+    loop {
+        let answered = ask().await?;
+        let later =
+            reads && matches!(answered, Err(RemoteFault::Unknown(_))) && PAUSES_MS.contains(&pause);
+        if !later {
+            return answered;
+        }
+        transport.elapsed(pause).await;
+        pause *= 2;
     }
 }
 

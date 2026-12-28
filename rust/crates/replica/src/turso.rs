@@ -10,13 +10,11 @@ use tenkacloud_core::fail;
 use tenkacloud_https::message::{Request, Transport, within};
 use url::Url;
 
-use crate::remote::{Answer, Remote, RemoteFault, Statement};
+use crate::remote::{Answer, DEADLINE_MS, Remote, RemoteFault, Statement, only_reads, patiently};
 
-/// A batch that did not answer until then is asked about again.
-const DEADLINE_MS: u64 = 10_000;
 const MAX_ANSWER: usize = 64 * 1024 * 1024;
-/// How long a read waits that the server has no room for at the moment, each time twice as long.
-const PAUSES_MS: std::ops::RangeInclusive<u64> = 100..=3_200;
+/// It keeps no longer value.
+const LARGEST: usize = 5_000_000;
 
 pub struct Turso {
     transport: Rc<dyn Transport>,
@@ -101,10 +99,6 @@ fn step(sql: &str, values: &[SqlValue], condition: Option<Value>) -> Value {
         Some(condition) => json!({ "condition": condition, "stmt": statement }),
         None => json!({ "stmt": statement }),
     }
-}
-
-fn only_reads(statements: &[Statement]) -> bool {
-    statements.iter().all(|each| each.sql.starts_with("SELECT"))
 }
 
 /// `BEGIN`, every statement as long as the one before it succeeded, `COMMIT`, and `ROLLBACK`
@@ -205,36 +199,31 @@ fn outcome(answer: &[u8], count: usize, otherwise: usize) -> Result<Answer, Remo
 
 #[async_trait(?Send)]
 impl Remote for Turso {
+    fn largest(&self) -> usize {
+        LARGEST
+    }
+
     async fn batch_or(
         &self,
         statements: Vec<Statement>,
         otherwise: Vec<Statement>,
     ) -> Result<Answer, RemoteFault> {
         let refused = |reason: String| Err(RemoteFault::Refused(reason, Answer::new()));
-        let mut pause = *PAUSES_MS.start();
-        loop {
+        // It has no room when others lock it, or when it sends too much to all of them at once.
+        patiently(&*self.transport, only_reads(&statements), async || {
             let asked = self.ask(pipeline(&statements, &otherwise)).await;
             let (status, body) =
                 asked.map_err(|fault: Fault| RemoteFault::Unknown(fault.to_string()))?;
             let Some(body) = body else {
                 return refused("The answer is too large.".into());
             };
-            let answered = match status {
-                200 => outcome(&body, statements.len(), otherwise.len()),
+            match status {
+                200 => Ok(outcome(&body, statements.len(), otherwise.len())),
                 // The token or the address is wrong; trying again does not help.
-                400..=407 | 409..=428 => return refused(format!("HTTP {status}")),
-                _ => return Err(RemoteFault::Unknown(format!("HTTP {status}"))),
-            };
-            // It answers so when others lock it, or when it sends too much to all of them at once.
-            // Whoever writes has to find out first what became of that.
-            let later = matches!(answered, Err(RemoteFault::Unknown(_)))
-                && only_reads(&statements)
-                && PAUSES_MS.contains(&pause);
-            if !later {
-                return answered;
+                400..=407 | 409..=428 => refused(format!("HTTP {status}")),
+                _ => Err(RemoteFault::Unknown(format!("HTTP {status}"))),
             }
-            self.transport.elapsed(pause).await;
-            pause *= 2;
-        }
+        })
+        .await
     }
 }

@@ -13,10 +13,13 @@ use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
 use tenkacloud_host::http::transport::{Reply, Request, Server, bind, handler, json_reply};
 
+use crate::event::exchange;
 use crate::io;
 
 pub const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
 pub const TOKEN: &str = "deployment-token";
+/// The one D1 database that the account can have.
+pub const DATABASE: &str = "01234567-89ab-cdef-0123-456789abcdef";
 /// As much as Cloudflare itself accepts in one file.
 const LARGEST_FILE: u64 = 25 * 1024 * 1024;
 /// Files that one request may bring, so that a deployment needs several.
@@ -35,6 +38,50 @@ struct State {
     scripts: BTreeMap<String, Script>,
     /// The files that the current upload of each script still misses, by their hash.
     missing: BTreeMap<String, BTreeMap<String, (Vec<String>, u64)>>,
+    /// The step of each script after which its objects are known.
+    steps: BTreeMap<String, String>,
+    /// The name of the one D1 database, once it was created, and where its rows really are.
+    database: Option<String>,
+    d1: String,
+}
+
+/// How the operator's commands get into this account.
+pub fn environment(address: &str) -> Vec<(&str, &str)> {
+    vec![
+        ("CLOUDFLARE_API_BASE_URL", address),
+        ("CLOUDFLARE_ACCOUNT_ID", ACCOUNT),
+        ("CLOUDFLARE_API_TOKEN", TOKEN),
+    ]
+}
+
+/// The request that D1's API makes of one to `path`, and what it answers with.
+async fn query(d1: &str, path: &str, body: &[u8]) -> Result<Reply> {
+    let mut asked: Value = serde_json::from_slice(body).map_err(io)?;
+    if path != "raw" || !asked["batch"].is_array() {
+        fail!("Nothing here answers to {path}.");
+    }
+    let batch = asked["batch"].take();
+    for value in batch
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|it| it["params"].as_array())
+        .flatten()
+    {
+        if !value.is_string() {
+            fail!("A parameter is no text: {value}");
+        }
+    }
+    let path = "/query?resultsFormat=ROWS_AND_COLUMNS";
+    let (_, answered) = exchange(d1, "", "POST", path, batch).await?;
+    if answered.is_array() {
+        return Ok(answer(200, &answered));
+    }
+    let errors = json!([{ "code": 7500, "message": answered["error"] }]);
+    Ok(json_reply(
+        400,
+        &json!({ "success": false, "errors": errors }),
+    ))
 }
 
 pub struct Cloudflare {
@@ -112,12 +159,18 @@ impl State {
         body: &[u8],
     ) -> Result<Option<Reply>> {
         let (method, path, bearer) = request;
-        if path == "assets/upload?base64=true" {
+        if path == "workers/assets/upload?base64=true" {
             return self.assets(files, bearer, kind, body).map(Some);
         }
         if bearer != TOKEN {
             return Ok(None);
         }
+        if let Some(rest) = path.strip_prefix("d1/database") {
+            return self.databases(method, rest, body);
+        }
+        let Some(path) = path.strip_prefix("workers/") else {
+            return Ok(None);
+        };
         if (method, path) == ("GET", "subdomain") {
             return Ok(Some(answer(200, &json!({ "subdomain": "rehearsal" }))));
         }
@@ -125,6 +178,12 @@ impl State {
             let domain: Value = serde_json::from_slice(body).map_err(io)?;
             let script = domain["service"].as_str().unwrap_or_default().to_owned();
             return Ok(self.set(&script, "domain", domain));
+        }
+        if (method, path) == ("GET", "scripts") {
+            let known = self.scripts.keys();
+            let known =
+                known.map(|name| json!({ "id": name, "migration_tag": self.steps.get(name) }));
+            return Ok(Some(answer(200, &Value::from_iter(known))));
         }
         let Some(script) = path.strip_prefix("scripts/") else {
             return Ok(None);
@@ -136,6 +195,7 @@ impl State {
                 known.map(|script| answer(200, &json!({ "bindings": script.metadata["bindings"] })))
             }
             ("DELETE", None) => {
+                self.steps.remove(script);
                 let known = self.scripts.remove(script);
                 known.map(|_| answer(200, &Value::Null))
             }
@@ -151,6 +211,51 @@ impl State {
             }
             _ => None,
         })
+    }
+
+    fn databases(&mut self, method: &str, rest: &str, body: &[u8]) -> Result<Option<Reply>> {
+        let shown = |name: &String| json!({ "uuid": DATABASE, "name": name });
+        Ok(match (method, rest) {
+            ("GET", search) if search.starts_with("?name=") => {
+                let found = self.database.iter().map(shown);
+                Some(answer(200, &Value::from_iter(found)))
+            }
+            ("POST", "") if self.database.is_none() => {
+                let wanted: Value = serde_json::from_slice(body).map_err(io)?;
+                let name = wanted["name"].as_str().unwrap_or_default().to_owned();
+                let made = answer(200, &shown(&name));
+                self.database = Some(name);
+                Some(made)
+            }
+            ("GET", id) if id.strip_prefix('/') == Some(DATABASE) => {
+                let region = json!({ "uuid": DATABASE, "running_in_region": "APAC" });
+                Some(answer(200, &region))
+            }
+            _ => None,
+        })
+    }
+
+    /// A script can only bind objects of a class that one of its steps introduced, and no step is
+    /// taken twice.
+    fn step(&mut self, script: &str, metadata: &Value) -> Result<()> {
+        let step = &metadata["migrations"];
+        let known = self.steps.contains_key(script);
+        if !step.is_null() {
+            let (Some(tag), false) = (step["new_tag"].as_str(), known) else {
+                fail!("{script} cannot take the step {step}.");
+            };
+            self.steps.insert(script.to_owned(), tag.to_owned());
+        }
+        let bindings = metadata["bindings"].as_array().into_iter().flatten();
+        let mut objects = bindings.filter(|binding| binding["type"] == "durable_object_namespace");
+        let introduced = |object: &Value| {
+            let classes = step["new_sqlite_classes"].as_array();
+            known || classes.is_some_and(|classes| classes.contains(&object["class_name"]))
+        };
+        if !objects.all(introduced) {
+            fail!("{script} binds objects of an unknown class.");
+        }
+        Ok(())
     }
 
     fn set(&mut self, script: &str, what: &str, settings: Value) -> Option<Reply> {
@@ -224,6 +329,7 @@ impl State {
         if metadata["assets"]["jwt"] != format!("complete:{script}") {
             fail!("The files of {script} are not complete.");
         }
+        self.step(script, &metadata)?;
         let directory = files.join(script).join("modules");
         if directory.exists() {
             std::fs::remove_dir_all(&directory).map_err(io)?;
@@ -267,14 +373,23 @@ impl Cloudflare {
                             .and_then(|value| value.to_str().ok())
                             .unwrap_or_default()
                     };
-                    let prefix = format!("/client/v4/accounts/{ACCOUNT}/workers/");
+                    let prefix = format!("/client/v4/accounts/{ACCOUNT}/");
                     let path = request.target.strip_prefix(&prefix).unwrap_or_default();
                     let bearer = header("authorization").strip_prefix("Bearer ");
-                    let asked = (request.method.as_str(), path, bearer.unwrap_or_default());
-                    let received =
-                        state
-                            .borrow_mut()
-                            .receive(&files, asked, header("content-type"), &body);
+                    let bearer = bearer.unwrap_or_default();
+                    let asked = (request.method.as_str(), path, bearer);
+                    let batch = path.strip_prefix(&format!("d1/database/{DATABASE}/"));
+                    let received = match batch.filter(|_| bearer == TOKEN) {
+                        Some(path) => {
+                            let d1 = state.borrow().d1.clone();
+                            query(&d1, path, &body).await.map(Some)
+                        }
+                        None => {
+                            state
+                                .borrow_mut()
+                                .receive(&files, asked, header("content-type"), &body)
+                        }
+                    };
                     let refusal = |status, message: &str| {
                         let errors = json!([{ "code": 10_000, "message": message }]);
                         json_reply(status, &json!({ "success": false, "errors": errors }))
@@ -293,6 +408,11 @@ impl Cloudflare {
             state,
             _server: server,
         })
+    }
+
+    /// Has the account's D1 database keep its rows behind this address from now on.
+    pub fn keep_rows_at(&self, d1: &str) {
+        self.state.borrow_mut().d1 = d1.to_owned();
     }
 
     pub fn script(&self, name: &str) -> Result<Script> {

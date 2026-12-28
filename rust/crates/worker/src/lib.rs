@@ -1,4 +1,4 @@
-//! Hosting for many organizations on Cloudflare Workers and a shared libSQL database.
+//! Hosting for many organizations on Cloudflare Workers and a shared libSQL or D1 database.
 //!
 //! The rules, their SQLite tables and every HTTP contract are those of the local host. A request
 //! may be served by any isolate and an isolate may end at any time, so nothing here is kept only

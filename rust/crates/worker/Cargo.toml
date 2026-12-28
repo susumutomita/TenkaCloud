@@ -1,6 +1,6 @@
 [package]
 name = "tenkacloud-worker"
-description = "Hosting for many organizations on Cloudflare Workers and a shared libSQL database."
+description = "Hosting for many organizations on Cloudflare Workers and a shared libSQL or D1 database."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
