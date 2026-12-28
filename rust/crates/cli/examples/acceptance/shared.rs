@@ -962,6 +962,12 @@ async fn hold(
     }
     let mut environment = platform::environment(&platform.address);
     if let Some(address) = named {
+        // Without its address a command could only mean a database that the service does not use.
+        let arguments = ["cloud", "history", "--name", SERVICE].map(OsStr::new);
+        match setup.run_aside(&arguments, &environment).await {
+            Err(error) if error.to_string().contains(&expected) => {}
+            other => fail!("A command took another database than the service: {other:?}"),
+        }
         environment.push(("TURSO_DATABASE_URL", address));
         let arguments = ["cloud", "deploy", "--name", "another"].map(OsStr::new);
         match setup.run_aside(&arguments, &environment).await {

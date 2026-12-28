@@ -285,37 +285,48 @@ impl Deployed {
         deployed: &[Told],
         environment: impl Fn(&str) -> Option<String>,
     ) -> Result<Database> {
-        let named = set(&environment, "TURSO_DATABASE_URL");
-        let of = |binding: &str, field: &str| {
-            let told = deployed.iter().map(|told| told.binding(binding));
-            let mut told = told.filter_map(|told| told[field].as_str());
-            told.next().map(str::to_owned)
-        };
-        let bound = of("DB", "database_id").or_else(|| of("DB", "id"));
-        match (named, bound, of("DATABASE_URL", "text")) {
-            (Some(_), Some(_), _) => fail!(
-                "The service {} keeps its data in D1, and TURSO_DATABASE_URL names another database. Unset it to go on with D1. To move, export every organization, remove the service, deploy it with the other database, and restore them there.",
-                self.name
-            ),
-            (Some(_), None, _) => Database::connect(environment),
-            (None, Some(id), _) => Database::bound(&self.cloudflare, id),
-            (None, None, Some(address)) => fail!(
+        if set(&environment, "TURSO_DATABASE_URL").is_some() {
+            if bound(deployed).is_some() {
+                fail!(
+                    "The service {} keeps its data in D1, and TURSO_DATABASE_URL names another database. Unset it to go on with D1. To move, export every organization, remove the service, deploy it with the other database, and restore them there.",
+                    self.name
+                );
+            }
+            return Database::connect(environment);
+        }
+        if let Some(database) = self.d1(deployed).await? {
+            return Ok(database);
+        }
+        let name = self.database_name();
+        let id = self.cloudflare.create_database(&name).await?;
+        say(format_args!("Created the database {name} in D1."));
+        Database::bound(&self.cloudflare, id)
+    }
+
+    /// The D1 database of the service. While it is `deployed` that is the one that it uses: when a
+    /// service moves to a database elsewhere, the one of its name stays behind.
+    async fn d1(&self, deployed: &[Told]) -> Result<Option<Database>> {
+        let mut addresses = deployed.iter().map(|told| told.binding("DATABASE_URL"));
+        let address = addresses.find_map(|address| address["text"].as_str());
+        let id = match (bound(deployed), address) {
+            (Some(id), _) => Some(id.to_owned()),
+            (None, Some(address)) => fail!(
                 "The service {} keeps its data at {address}. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to that database.",
                 self.name
             ),
-            (None, None, None) => {
-                let name = self.database_name();
-                let id = match self.cloudflare.database(&name).await? {
-                    Some(id) => id,
-                    None => {
-                        let id = self.cloudflare.create_database(&name).await?;
-                        say(format_args!("Created the database {name} in D1."));
-                        id
-                    }
-                };
-                Database::bound(&self.cloudflare, id)
-            }
+            (None, None) => self.cloudflare.database(&self.database_name()).await?,
+        };
+        id.map(|id| Database::bound(&self.cloudflare, id))
+            .transpose()
+    }
+
+    /// What is deployed of the service.
+    async fn deployed(&self) -> Result<Vec<Told>> {
+        let mut deployed = Vec::new();
+        for role in [Role::Admin, Role::Participant] {
+            deployed.extend(self.deployment(role).await?);
         }
+        Ok(deployed)
     }
 
     /// Creates the service, or replaces its code and settings. What it stored stays.
@@ -506,6 +517,12 @@ fn set(environment: impl Fn(&str) -> Option<String>, name: &str) -> Option<Strin
     (!value.is_empty()).then_some(value)
 }
 
+/// The D1 database that a service uses.
+fn bound(deployed: &[Told]) -> Option<&str> {
+    let mut databases = deployed.iter().map(|told| told.binding("DB"));
+    databases.find_map(|database| database["database_id"].as_str().or(database["id"].as_str()))
+}
+
 /// The shared database.
 struct Database {
     kept: Kept,
@@ -615,12 +632,12 @@ impl Database {
                 "Say which database is meant: set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN, or set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN and name a service that uses D1 with --name, or name one on AWS Lambda with --to aws and --name."
             );
         };
-        let deployed = Deployed::new(service, environment)?;
-        let name = deployed.database_name();
-        match deployed.cloudflare.database(&name).await? {
-            Some(id) => Self::bound(&deployed.cloudflare, id),
+        let service = Deployed::new(service, environment)?;
+        match service.d1(&service.deployed().await?).await? {
+            Some(database) => Ok(database),
             None => fail!(
-                "The account has no D1 database {name}. A service that uses Turso needs TURSO_DATABASE_URL and TURSO_AUTH_TOKEN."
+                "The account has no D1 database {}. A service that uses Turso needs TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.",
+                service.database_name()
             ),
         }
     }
@@ -1111,12 +1128,11 @@ mod tests {
             .push("tenkacloud-new-too".to_owned());
         let chosen = async |name: &str, address: Option<&str>| {
             let service = account.service(name)?;
-            let deployed = service.deployment(Role::Admin).await?;
+            let deployed = service.deployed().await?;
             let environment = |name: &str| match name {
                 "TURSO_DATABASE_URL" => address.map(str::to_owned),
                 _ => None,
             };
-            let deployed = deployed.into_iter().collect::<Vec<_>>();
             let database = service.database(&deployed, environment).await?;
             Ok::<_, Fault>(database.address().to_owned())
         };
@@ -1134,6 +1150,30 @@ mod tests {
         assert!(
             moved.contains("keeps its data at https://rows.example"),
             "{moved}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_command_never_takes_the_database_that_a_moved_service_left_behind() -> Result<()> {
+        let account = Rc::<Account>::default();
+        let service = account.service("play")?;
+        let found = async || {
+            let database = service.d1(&service.deployed().await?).await?;
+            Ok::<_, Fault>(database.map(|database| database.address().to_owned()))
+        };
+        assert_eq!(found().await?, None);
+        account
+            .databases
+            .borrow_mut()
+            .push("tenkacloud-play".to_owned());
+        assert_eq!(found().await?.as_deref(), Some("id of tenkacloud-play"));
+        let turso = json!({ "name": "DATABASE_URL", "text": "https://rows.example" });
+        account.script("play-participant", "participant", &[turso]);
+        let refused = found().await.unwrap_err().to_string();
+        assert!(
+            refused.contains("keeps its data at https://rows.example"),
+            "{refused}"
         );
         Ok(())
     }
