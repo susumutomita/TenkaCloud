@@ -3,7 +3,6 @@
 //! Every path that is not absolute counts from the root of the repository.
 
 mod cloudscape;
-mod fixtures;
 mod interfaces;
 mod javascript;
 mod notices;
@@ -25,7 +24,6 @@ Usage: cargo run -p tenkacloud-build -- <command>, within rust/
   catalog download <sources.json>    fetch and select the problems that the file names
   catalog prepare                    write the selected problems into problems/
   catalog validate                   compare the selected problems with their digests
-  catalog fixtures                   select the problems of the tests, on a machine of CI
   interfaces [--summary]             build the pages of organizers and participants
   cloudscape                         take the styles and icons that the pages name from Cloudscape
   service <directory>                build what the executable deploys to Cloudflare Workers
@@ -55,7 +53,6 @@ fn main() -> Built<()> {
         }
         ["catalog", "prepare"] => store.materialize(&root)?,
         ["catalog", "validate"] => drop(store.selected()?),
-        ["catalog", "fixtures"] => fixtures::select(&root, &store)?,
         ["cloudscape"] => cloudscape::write(&root)?,
         ["interfaces"] => interfaces::build(&root, false)?,
         ["interfaces", "--summary"] => interfaces::build(&root, true)?,
