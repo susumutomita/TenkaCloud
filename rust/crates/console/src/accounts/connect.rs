@@ -2,14 +2,16 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use serde::Deserialize;
 use serde_json::{Value, json};
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Button, Choice, Field, Foot, Kind, Line, Notice, Pairs, Radios, Tone};
+use tenkacloud_ui::parts::{
+    Button, Choice, Field, Foot, Kind, Line, More, Notice, Pairs, Radios, Tone,
+};
 
 use super::credentials::Credentials;
-use super::handout::{Handout, ROLE, Trust};
+use super::handout::{Handout, ROLE};
+use super::setup::Guided;
 use super::{Cloud, PATH, Prepared, is_account};
 use crate::state::use_console;
 
@@ -47,14 +49,6 @@ fn body(cloud: &Cloud, chosen: &str, account: &str, role: &str, alias: &str) -> 
     }
     let account = body["awsAccountId"].as_str().is_some_and(is_account);
     (account && alias.chars().count() <= LONGEST_ALIAS).then_some(body)
-}
-
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Added {
-    competitor_role_name: String,
-    #[serde(flatten)]
-    trust: Trust,
 }
 
 /// What it means to play in the account that TenkaCloud itself runs in.
@@ -99,7 +93,7 @@ fn AwsForm(
     close: Callback<()>,
     /// Goes back to the choice of a cloud, where there is one.
     back: Option<Callback<()>>,
-    added: Callback<Option<Handout>>,
+    added: Callback<Option<Guided>>,
 ) -> impl IntoView {
     let t = use_t();
     let console = use_console();
@@ -129,10 +123,13 @@ fn AwsForm(
         failed.set(None);
         spawn_local(async move {
             let call = Call::post(PATH).json(body);
-            let made = console.send::<Added>(call).await;
+            let made = console.send::<Handout>(call).await;
             busy.try_set(false);
             match made {
-                Ok(made) => added.run(Handout::new(made.trust, made.competitor_role_name)),
+                Ok(made) => added.run(made.needed().map(|handout| Guided {
+                    keys: vec![asked],
+                    handout,
+                })),
                 Err(failure) if failure.reason() == Some("hosting_account") => {
                     drop(hosting.try_set(Some(asked)));
                 }
@@ -148,6 +145,24 @@ fn AwsForm(
         let region = view! { <code>{region}</code> }.into_any();
         vec![(t.text("competitor_accounts.add_modal_region_label"), region)]
     };
+    let named = move || {
+        view! {
+            <Field
+                label=t.at("competitor_accounts.add_modal_alias_label")
+                about=t.at("competitor_accounts.add_modal_alias_description")
+            >
+                <Line
+                    text=alias
+                    off=busy
+                    example=Signal::stored("Team Acme prod".to_owned())
+                    wrong=Signal::derive(move || {
+                        alias.with(|alias| alias.chars().count() > LONGEST_ALIAS)
+                    })
+                />
+            </Field>
+        }
+    };
+    let is_aws = cloud == Cloud::Aws;
     let fields = match cloud {
         Cloud::Aws => view! {
             <Field
@@ -157,16 +172,24 @@ fn AwsForm(
             >
                 <Line text=account off=busy example=Signal::stored("123456789012".to_owned()) />
             </Field>
-            <Field
-                label=t.at("competitor_accounts.add_modal_role_label")
-                about=t.at("competitor_accounts.add_modal_role_description")
-            >
-                <Line text=role off=busy />
-            </Field>
-            <Pairs items=region(console.config().region.unwrap_or_default()) />
+            // Nobody has to know any of this. What is there already works.
+            <More title=t.at("competitor_accounts.add_modal_more")>
+                {named()}
+                <Field
+                    label=t.at("competitor_accounts.add_modal_role_label")
+                    about=t.at("competitor_accounts.add_modal_role_description")
+                >
+                    <Line text=role off=busy />
+                </Field>
+                <Pairs items=region(console.config().region.unwrap_or_default()) />
+            </More>
         }
         .into_any(),
-        Cloud::Simulator(simulator) => view! { <AboutSimulator simulator=simulator /> }.into_any(),
+        Cloud::Simulator(simulator) => view! {
+            <AboutSimulator simulator=simulator />
+            {named()}
+        }
+        .into_any(),
         Cloud::Simulators(running) => {
             let option = |name: String| (name.clone(), name);
             let options: Vec<_> = running
@@ -183,6 +206,7 @@ fn AwsForm(
                         off=busy
                     />
                 </Field>
+                {named()}
             }
             .into_any()
         }
@@ -191,17 +215,6 @@ fn AwsForm(
         {move || failed.get().map(|why| view! { <Notice tone=Tone::Bad>{why}</Notice> })}
         {move || is_hosting.get().then(|| view! { <HostingAccount /> })}
         {fields}
-        <Field
-            label=t.at("competitor_accounts.add_modal_alias_label")
-            about=t.at("competitor_accounts.add_modal_alias_description")
-        >
-            <Line
-                text=alias
-                off=busy
-                example=Signal::stored("Team Acme prod".to_owned())
-                wrong=Signal::derive(move || alias.with(|alias| alias.chars().count() > LONGEST_ALIAS))
-            />
-        </Field>
         <Foot>
             {back
                 .map(|back| {
@@ -217,10 +230,10 @@ fn AwsForm(
             <Button kind=Kind::Primary off=Signal::derive(off) busy=busy press=send>
                 {move || {
                     t.text(
-                        if is_hosting.get() {
-                            "competitor_accounts.hosting_submit"
-                        } else {
-                            "competitor_accounts.add_modal_submit"
+                        match (is_hosting.get(), is_aws) {
+                            (true, _) => "competitor_accounts.hosting_submit",
+                            (false, true) => "competitor_accounts.add_modal_next",
+                            (false, false) => "competitor_accounts.add_modal_submit",
                         },
                     )
                 }}
@@ -235,22 +248,22 @@ pub fn Connect(
     cloud: Cloud,
     busy: RwSignal<bool>,
     close: Callback<()>,
-    added: Callback<Option<Handout>>,
+    /// Goes on with what the owner of the account has to do, if anything.
+    added: Callback<Option<Guided>>,
 ) -> impl IntoView {
     let t = use_t();
     let others = use_console().config().other_clouds;
-    if cloud != Cloud::Aws {
+    // There is nothing to choose between.
+    if cloud != Cloud::Aws || !others {
         return view! { <AwsForm cloud=cloud busy=busy close=close back=None added=added /> }
             .into_any();
     }
     let chosen = RwSignal::new(String::new());
     let goes_on = RwSignal::new(false);
-    let is_offered = move |cloud: &str| cloud == "aws" || (others && !cloud.is_empty());
     let options = move || {
-        let about = |cloud| match (cloud, others) {
-            ("aws", _) => "cloud_connections.aws_method",
-            (_, true) => "cloud_connections.registration_only",
-            _ => "cloud_connections.unavailable",
+        let about = |cloud| match cloud {
+            "aws" => "cloud_connections.aws_method",
+            _ => "cloud_connections.registration_only",
         };
         let clouds = ["aws", "gcp", "azure", "sakura"];
         let option = |cloud: &'static str| (cloud.to_owned(), name(t, cloud), t.text(about(cloud)));
@@ -258,7 +271,6 @@ pub fn Connect(
     };
     let back = Callback::new(move |()| goes_on.set(false));
     let choice = move || {
-        let is_missing = move || chosen.with(|cloud| !cloud.is_empty() && !is_offered(cloud));
         view! {
             <Field
                 label=t.at("cloud_connections.provider")
@@ -272,17 +284,11 @@ pub fn Connect(
                     choose=move |cloud| chosen.set(cloud)
                 />
             </Field>
-            {move || {
-                is_missing()
-                    .then(|| {
-                        view! { <Notice>{t.at("cloud_connections.local_unavailable")}</Notice> }
-                    })
-            }}
             <Foot>
                 <Button press=close>{t.at("competitor_accounts.add_modal_cancel")}</Button>
                 <Button
                     kind=Kind::Primary
-                    off=Signal::derive(move || !chosen.with(|cloud| is_offered(cloud)))
+                    off=Signal::derive(move || chosen.with(String::is_empty))
                     press=move |()| goes_on.set(true)
                 >
                     {t.at("cloud_connections.continue")}
@@ -377,14 +383,17 @@ mod tests {
             .to_html()
         };
         screen(|_| {
+            // Where there is only AWS, the first question is the account.
             let page = page(Cloud::Aws);
-            assert!(page.contains("Azure") && page.contains("この環境では未有効"));
+            assert!(!page.contains("Azure") && page.contains("AWS アカウント ID"));
+            // The rest is there for whoever looks for it.
+            let more = page.find("詳細設定").expect("more settings");
+            assert!(page.find("IAM ロール名").is_some_and(|role| role > more));
         });
         screen_of(
             |config| config.other_clouds = true,
             |_| {
-                assert!(!page(Cloud::Aws).contains("この環境では未有効"));
-                // There is nothing to choose between.
+                assert!(page(Cloud::Aws).contains("Azure"));
                 let page = page(simulators());
                 assert!(page.contains(">—<") && !page.contains("Azure"));
             },

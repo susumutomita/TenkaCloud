@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::api::{ApiRequest, ApiResponse, Query};
 use crate::auth::issue_organizer_session;
+use crate::cloud::StackUnit;
 use crate::clouds;
 use crate::connections::{self, TeamConnections};
 use crate::coordination::{assert_roster, coordinates, truthy};
@@ -28,8 +29,8 @@ use crate::score::{listed, projected_score, projected_timeline, public_entry};
 use crate::store::{OrganizerPermission, OrganizerPrincipal, competitor_account_key};
 use crate::{bail, fail};
 
-/// Existing bootstrap default; the form may propose a host-scoped name explicitly.
-const DEFAULT_COMPETITOR_ROLE: &str = "TenkaCloud-CompetitorDeploy-Role";
+/// The role in an account, unless somebody gave it another name. The template says the same.
+pub const COMPETITOR_ROLE: &str = "TenkaCloud-CompetitorDeploy-Role";
 const ACCOUNTS_PATH: &str = "/admin/competitor-accounts";
 const YEAR_SECONDS: i64 = 365 * 24 * 3600;
 
@@ -79,11 +80,10 @@ fn query_binding(query: &Query) -> Result<Option<SimulatorAuthority>> {
     ))
 }
 
-/// How the organizer prepares an account for `cloud`; the ExternalId only when asked for.
-fn connection_setup(
+/// Which Simulator the accounts of `cloud` are in, if it is not AWS.
+fn simulated(
     host: Option<&Rc<dyn AccountConnection>>,
     cloud: Option<&Rc<dyn AccountConnection>>,
-    disclose_external_id: bool,
 ) -> Map<String, Value> {
     let mut setup = Map::new();
     let Some(cloud) = cloud else { return setup };
@@ -93,8 +93,6 @@ fn connection_setup(
         return setup;
     } else if let Some(simulator) = cloud.simulator() {
         setup.insert("simulator".into(), json!(simulator));
-    } else if disclose_external_id {
-        setup.insert("externalId".into(), cloud.external_id().into());
     }
     setup
 }
@@ -240,6 +238,17 @@ impl HostingDomain {
         Ok(json!({ "flags": { "challengePrerequisiteGate": self.store.prerequisite_gate()? } }))
     }
 
+    /// Whether CTFd can ask this host if an answer to `problem` is right.
+    fn supports_ctfd(&self, problem: &Problem) -> Result<bool> {
+        if !self.engine.supports_on_demand() || !self.engine.supports_evaluate() {
+            return Ok(false);
+        }
+        let definition: Value = serde_json::from_str(&problem.definition)?;
+        let kind = definition.pointer("/problem/scoring/kind");
+        let is_docker = definition_kind(&problem.definition)? == DefinitionKind::Compose;
+        Ok(is_docker && kind.is_some_and(|kind| kind == "verify"))
+    }
+
     fn host_catalog(&self) -> Result<Value> {
         let mut items = Vec::new();
         for problem in self.engine.catalog().iter() {
@@ -254,6 +263,9 @@ impl HostingDomain {
             }
             if supports_divisions(problem)? {
                 item.insert("supportsDivisions".into(), true.into());
+            }
+            if self.supports_ctfd(problem)? {
+                item.insert("supportsCtfd".into(), true.into());
             }
             insert_some(&mut item, "content", problem.organizer_content.clone());
             insert_some(&mut item, "metadata", problem.organizer_metadata.clone());
@@ -304,7 +316,7 @@ impl HostingDomain {
         let host = self.settings.account_connection.as_ref();
         if rest.is_empty() && request.method == "GET" {
             let mut body = crate::object!({ "items": self.store.accounts()? });
-            body.extend(connection_setup(host, host, false));
+            body.extend(simulated(host, host));
             return Ok(ApiResponse::ok(Value::Object(body)));
         }
         principal.require(OrganizerPermission::ManageConnections)?;
@@ -313,15 +325,20 @@ impl HostingDomain {
             let cloud =
                 select_connection(self.connection()?, account.simulator_authority.as_ref())?;
             let mut body = json_map(&account)?;
-            body.extend(connection_setup(host, Some(&cloud), true));
-            body.insert(
-                "tenkaCloudAccountId".into(),
-                cloud.operator_account_id().into(),
-            );
+            body.extend(simulated(host, Some(&cloud)));
+            body.extend(self.handout(&*cloud, &account.competitor_role_name)?);
             return Ok(ApiResponse::new(201, Value::Object(body)));
         }
         if rest == "/bulk" && request.method == "POST" {
             return self.register_accounts(object(request.body.as_ref())?);
+        }
+        if rest == "/setup" && request.method == "GET" {
+            let role = request.query.get("role").filter(|role| role_name(role));
+            let Some(role) = role else {
+                bail!(400, "Name the role that the accounts are connected with.");
+            };
+            let handout = self.handout(&**self.connection()?, role)?;
+            return Ok(ApiResponse::ok(Value::Object(handout)));
         }
         let unknown = || refuse(404, "Unknown host endpoint.");
         let rest = rest.strip_prefix('/').ok_or_else(unknown)?;
@@ -390,7 +407,7 @@ impl HostingDomain {
         }
         let competitor_role_name = match body.get("competitorRoleName") {
             None => simulator.map_or_else(
-                || DEFAULT_COMPETITOR_ROLE.to_owned(),
+                || COMPETITOR_ROLE.to_owned(),
                 |simulator| simulator.bootstrap_role_name,
             ),
             role => text(role, "competitorRoleName", 64)?,
@@ -446,6 +463,7 @@ impl HostingDomain {
             ("failed", 0),
         ];
         let mut results = Vec::with_capacity(accounts.len());
+        let mut role = None;
         for value in accounts {
             let mut result = Map::new();
             let account_id = value
@@ -466,6 +484,7 @@ impl HostingDomain {
                 Err(_) => "failed",
             };
             if let Ok(account) = &registered {
+                role.get_or_insert_with(|| account.competitor_role_name.clone());
                 let authority = account.simulator_authority.as_ref().map(|each| json!(each));
                 insert_some(&mut result, "simulatorAuthority", authority);
             }
@@ -481,14 +500,13 @@ impl HostingDomain {
             results.push(Value::Object(result));
         }
         let cloud = self.connection()?;
-        let created = counts[0].1 > 0;
         let mut body = crate::object!({ "results": results });
         body.extend(counts.map(|(name, count)| (name.to_owned(), count.into())));
-        body.extend(connection_setup(Some(cloud), Some(cloud), created));
-        body.insert(
-            "tenkaCloudAccountId".into(),
-            cloud.operator_account_id().into(),
-        );
+        body.extend(simulated(Some(cloud), Some(cloud)));
+        // Only accounts that are new need something.
+        if let Some(role) = role {
+            body.extend(self.handout(&**cloud, &role)?);
+        }
         Ok(ApiResponse::ok(Value::Object(body)))
     }
 
@@ -528,7 +546,9 @@ impl HostingDomain {
         if verified.is_err() {
             bail!(
                 422,
-                "Could not verify the competitor role. Check the account, role, ExternalId, and operator trust."
+                "role_refused" => "AWS did not let TenkaCloud into {} as {}. Either the account has no role of that name, or the role trusts another ExternalId or another account.",
+                updated.aws_account_id,
+                updated.competitor_role_name
             );
         }
         Ok(ApiResponse::ok(serde_json::to_value(updated)?))
@@ -645,13 +665,9 @@ impl HostingDomain {
         if authority != "ctfd" {
             bail!(400, "Invalid scoring authority.");
         }
-        let mut supported = self.engine.supports_on_demand() && self.engine.supports_evaluate();
+        let mut supported = true;
         for problem in problems {
-            let definition: Value = serde_json::from_str(&problem.definition)?;
-            supported &= definition_kind(&problem.definition)? == DefinitionKind::Compose
-                && definition
-                    .pointer("/problem/scoring/kind")
-                    .is_some_and(|kind| kind == "verify");
+            supported &= self.supports_ctfd(problem)?;
         }
         if !supported {
             bail!(
@@ -944,6 +960,12 @@ impl HostingDomain {
         Ok(Value::Object(detail))
     }
 
+    /// Whether stacks are in AWS itself and not in a Simulator.
+    fn is_amazon(&self) -> bool {
+        let cloud = self.settings.account_connection.as_ref();
+        cloud.is_some_and(|cloud| cloud.simulator().is_none() && cloud.authorities().is_none())
+    }
+
     fn deployment_view(&self, job: &Job) -> Result<Value> {
         let mut view = crate::object!({
             "jobId": job.job_id,
@@ -968,6 +990,10 @@ impl HostingDomain {
             "operation",
             job.operation.map(|operation| json!(operation)),
         );
+        // CloudFormation itself tells how far a stack is and why it failed, better than this could.
+        if job.kind()? == DefinitionKind::Cloudformation && job.unit.is_some() && self.is_amazon() {
+            insert_some(&mut view, "console", StackUnit::of(job)?.console());
+        }
         if job.kind()? == DefinitionKind::Cloud {
             let targets = clouds::target_views(job, true)?;
             view.insert(

@@ -5,6 +5,7 @@ mod connect;
 mod credentials;
 mod handout;
 mod page;
+mod setup;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -47,6 +48,11 @@ pub struct Account {
     /// TenkaCloud itself runs in it too.
     #[serde(default)]
     pub hosting_account: bool,
+}
+
+/// Whether AWS did not let the server in, as long as nobody created the role as it has to be.
+fn is_refused(failure: &Failure) -> bool {
+    failure.reason() == Some("role_refused")
 }
 
 impl Account {

@@ -42,10 +42,11 @@ Options of start:
 
 AWS exercises on TenkaCloudSimulator, which this executable carries (same-machine hosting offers them automatically):
   --no-simulator          Offer only Docker/browser exercises
-  --machine-disk <file>   What the virtual machines of exercises begin with. A smaller Simulator runs then, which has them
+  --battle-bundle <directory>  What the virtual machines of exercises are made of (docs/local-host.md, "Problems with a server"). Default: <data>/battle-bundle when it exists
+  --machine-disk <file>   What they begin with in a smaller Simulator, which runs then instead (tenkacloud simulator prepare)
   --simulator-binary <executable>  Another version of TenkaCloudSimulator, also for what --application names
   --simulator-endpoint http://127.0.0.1:PORT --simulator-token-file <private-file> --simulator-region ap-northeast-1
-                          Another AWS Simulator on this machine, never real AWS. Its virtual machines cannot be reached
+                          Another AWS Simulator on this machine, never real AWS
   --simulator-token <token>  Alternative to --simulator-token-file; process arguments and shell history may expose it
   --simulator-bootstrap   Create/reuse this installation's limited local deployment role
   --simulator-connections <private-json>  Several such Simulators, each for the environments that it owns
@@ -118,6 +119,9 @@ AWS, Google Cloud, Azure or any other (serve):
                                   --name <service> names the key that is kept on this machine; TENKACLOUD_SERVICE_KEY
                                   holds the key itself. --aws-role <arn> is the role that the service becomes on Google
                                   Cloud, without any AWS key; on Amazon ECS it uses the role of its task.
+                                  --aws-templates <https address> is a private folder of Amazon S3 that has the templates
+                                  for the competitors' accounts. The console then opens AWS with everything filled in;
+                                  deploy --to aws arranges that by itself.
                                   The options of deploy apply too, except the domains. Every option can be a variable,
                                   such as TENKACLOUD_ADMIN_ORIGIN for --admin-origin
   key --name <service>            Create the key of a service on this machine, or find it, and say in which file it is

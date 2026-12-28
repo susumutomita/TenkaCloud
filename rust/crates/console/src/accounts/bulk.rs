@@ -7,10 +7,11 @@ use serde_json::{Map, Value, json};
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Area, Button, Cell, Field, Foot, Kind, Line, Notice, Pairs, Row, Status, Table, Tone,
+    Area, Button, Cell, Field, Foot, Kind, Line, More, Notice, Pairs, Row, Status, Table, Tone,
 };
 
-use super::handout::{Handed, Handout, ROLE, Trust};
+use super::handout::{Handout, ROLE};
+use super::setup::Guided;
 use super::{PATH, is_account};
 use crate::state::use_console;
 
@@ -143,12 +144,25 @@ struct Report {
     duplicate: u32,
     invalid: u32,
     failed: u32,
+    /// Only if there are accounts that need something.
     #[serde(flatten)]
-    trust: Trust,
+    handout: Option<Handout>,
+}
+
+impl Report {
+    /// The accounts that are there now, and what their owners have to do.
+    fn guided(&self) -> Option<Guided> {
+        let is_there = |it: &&Outcome| ["created", "duplicate"].contains(&&*it.outcome);
+        let there = self.results.iter().filter(is_there);
+        Some(Guided {
+            keys: there.map(|it| it.aws_account_id.clone()).collect(),
+            handout: self.handout.clone()?.needed()?,
+        })
+    }
 }
 
 #[component]
-fn Results(report: Report, role: String) -> impl IntoView {
+fn Results(report: Report) -> impl IntoView {
     let t = use_t();
     let row = move |result: Outcome| {
         let tone = match &*result.outcome {
@@ -183,28 +197,29 @@ fn Results(report: Report, role: String) -> impl IntoView {
         t.text("competitor_accounts.col_status"),
         t.text("competitor_accounts.bulk_col_detail"),
     ];
-    // Only accounts that are new need something.
-    let handout = (report.created > 0)
-        .then(|| Handout::new(report.trust, role))
-        .flatten();
     let results = report.results;
     view! {
         <Notice tone=tone title=t.at("competitor_accounts.bulk_result_header")>
             {t.fill("competitor_accounts.bulk_result_summary", counts)}
         </Notice>
         <Table heads=heads rows=move || results.clone().into_iter().map(row).collect_view() />
-        {handout.map(|handout| view! { <Handed handout=handout /> })}
     }
 }
 
 /// Registers what somebody pastes, and tells what became of each account.
 #[component]
-pub fn Import(busy: RwSignal<bool>, close: Callback<()>, added: Callback<()>) -> impl IntoView {
+pub fn Import(
+    busy: RwSignal<bool>,
+    close: Callback<()>,
+    added: Callback<()>,
+    /// Goes on with what the owners of the accounts have to do.
+    go_on: Callback<Guided>,
+) -> impl IntoView {
     let t = use_t();
     let console = use_console();
     let (text, role) = (RwSignal::new(String::new()), RwSignal::new(ROLE.to_owned()));
     let failed = RwSignal::new(None::<String>);
-    let done = RwSignal::new(None::<(Report, String)>);
+    let done = RwSignal::new(None::<Report>);
     let pasted = Memo::new(move |_| {
         let nothing = text.with(|text| text.trim().is_empty());
         (!nothing).then(|| text.with(|text| role.with(|role| read(t, text, role))))
@@ -226,7 +241,7 @@ pub fn Import(busy: RwSignal<bool>, close: Callback<()>, added: Callback<()>) ->
             let call = Call::post(format!("{PATH}/bulk")).json(pasted.body());
             match console.send::<Report>(call).await {
                 Ok(report) => {
-                    done.try_set(Some((report, pasted.role)));
+                    done.try_set(Some(report));
                     added.run(());
                 }
                 Err(failure) => drop(failed.try_set(Some(failure.to_string()))),
@@ -256,13 +271,15 @@ pub fn Import(busy: RwSignal<bool>, close: Callback<()>, added: Callback<()>) ->
                     example=Signal::stored("222222222222\n333333333333\n444444444444".to_owned())
                 />
             </Field>
-            <Field
-                label=t.at("competitor_accounts.add_modal_role_label")
-                about=t.at("competitor_accounts.bulk_modal_role_description")
-            >
-                <Line text=role off=busy />
-            </Field>
-            {region}
+            <More title=t.at("competitor_accounts.add_modal_more")>
+                <Field
+                    label=t.at("competitor_accounts.add_modal_role_label")
+                    about=t.at("competitor_accounts.bulk_modal_role_description")
+                >
+                    <Line text=role off=busy />
+                </Field>
+                {region()}
+            </More>
             <Foot>
                 <Button off=busy press=close>{t.at("competitor_accounts.bulk_modal_cancel")}</Button>
                 <Button kind=Kind::Primary off=Signal::derive(off) busy=busy press=send>
@@ -272,13 +289,27 @@ pub fn Import(busy: RwSignal<bool>, close: Callback<()>, added: Callback<()>) ->
         }
     };
     move || match done.get() {
-        Some((report, role)) => view! {
-            <Results report=report role=role />
-            <Foot>
-                <Button press=close>{t.at("competitor_accounts.bulk_modal_close")}</Button>
-            </Foot>
+        Some(report) => {
+            let guided = report.guided();
+            view! {
+                <Results report=report />
+                <Foot>
+                    <Button press=close>{t.at("competitor_accounts.bulk_modal_close")}</Button>
+                    {guided
+                        .map(|guided| {
+                            view! {
+                                <Button
+                                    kind=Kind::Primary
+                                    press=move |()| go_on.run(guided.clone())
+                                >
+                                    {t.at("competitor_accounts.bulk_modal_next")}
+                                </Button>
+                            }
+                        })}
+                </Foot>
+            }
+            .into_any()
         }
-        .into_any(),
         None => form().into_any(),
     }
 }
@@ -344,10 +375,20 @@ mod tests {
                 ],
                 "created": 1, "duplicate": 0, "invalid": 1, "failed": 0,
                 "tenkaCloudAccountId": "999999999999", "externalId": "secret",
+                "competitorRoleName": ROLE,
             });
             let report: Report = serde_json::from_value(report).expect("a report");
-            let page = view! { <Results report=report role=ROLE.to_owned() /> }.to_html();
-            assert!(page.contains("Why.") && page.contains("登録 1 件") && page.contains("secret"));
+            let guided = report.guided().expect("what comes next");
+            assert_eq!(guided.keys, ["222222222222"]);
+            let page = view! { <Results report=report /> }.to_html();
+            assert!(page.contains("Why.") && page.contains("登録 1 件"));
+            // Nobody has to do anything for accounts that were there before.
+            let known = json!({
+                "results": [{ "awsAccountId": "222222222222", "outcome": "duplicate" }],
+                "created": 0, "duplicate": 1, "invalid": 0, "failed": 0,
+            });
+            let known: Report = serde_json::from_value(known).expect("a report");
+            assert_eq!(known.guided(), None);
         });
     }
 }

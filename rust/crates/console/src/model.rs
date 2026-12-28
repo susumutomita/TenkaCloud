@@ -1,6 +1,8 @@
 //! Events as the server describes them.
 
 use std::collections::BTreeMap;
+use tenkacloud_ui::changes::Change;
+use tenkacloud_ui::parts::Tone;
 use tenkacloud_ui::points::Points;
 
 use serde::Deserialize;
@@ -128,10 +130,36 @@ pub struct Job {
     #[serde(default = "yes")]
     pub stop_supported: bool,
     pub gateway_port: Option<u16>,
+    /// Where AWS shows what it does for this environment.
+    pub console: Option<String>,
 }
 
 fn yes() -> bool {
     true
+}
+
+impl Job {
+    /// The text for what it does now, or else for what it is.
+    pub fn says(&self) -> String {
+        match &self.operation {
+            Some(operation) => format!("local_host.env_operation_{operation}"),
+            None => format!("local_host.env_status_{}", self.status.name()),
+        }
+    }
+
+    pub fn tone(&self) -> Tone {
+        match self.status {
+            _ if self.operation.is_some() => Tone::Info,
+            JobStatus::Complete => Tone::Good,
+            JobStatus::Failed => Tone::Bad,
+            JobStatus::Stopped | JobStatus::Deleted => Tone::Quiet,
+            _ => Tone::Info,
+        }
+    }
+
+    pub fn is_moving(&self) -> bool {
+        self.operation.is_some() || self.status.is_moving()
+    }
 }
 
 /// Where the log of the server tells more about a failure.
@@ -209,6 +237,19 @@ pub struct ScoreEvent {
     pub projected_total: Option<Points>,
 }
 
+impl From<&ScoreEvent> for Change {
+    fn from(event: &ScoreEvent) -> Self {
+        Self {
+            problem_id: event.problem_id.clone(),
+            source: event.source.clone(),
+            reason: event.reason.clone(),
+            points: event.points,
+            occurred_at: event.occurred_at.clone(),
+            projected_total: event.projected_total,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamScores {
@@ -219,6 +260,15 @@ pub struct TeamScores {
     /// The total after everything, also what is too long ago to be listed.
     pub projected_total: Option<Points>,
     pub projected_by_problem: Option<BTreeMap<String, Points>>,
+}
+
+impl TeamScores {
+    /// What the team is called, or else its identifier.
+    pub fn name(&self) -> &str {
+        Some(&*self.team_name)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(&self.team_id)
+    }
 }
 
 /// People and agents compete apart from each other.

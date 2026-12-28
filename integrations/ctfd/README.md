@@ -23,7 +23,8 @@ Set the non-secret `TENKACLOUD_EVENT_ID` to the intended event's ID. A valid key
 from another event is rejected even when that event assigns the same problem.
 
 Create a new local event with `scoringAuthority: "ctfd"` (the event creation
-checkbox). This fixed choice accepts only single-verdict Docker exercises.
+checkbox). This fixed choice accepts only single-verdict Docker exercises. A service
+in a cloud offers no such choice: it runs no Docker, and CTFd cannot reach it privately.
 Do not publish the TenkaCloud participant listener through a proxy or tunnel.
 Evaluation requires a private loopback bind, an actual loopback socket peer,
 no advertised/proxy listener configuration and no forwarding headers.

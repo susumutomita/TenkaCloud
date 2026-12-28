@@ -563,10 +563,12 @@ mod tests {
                 409,
                 json!({ "error": "feature_disabled", "message": "Off." }),
             );
-            assert!(why_not_saved(shown.t, &off).contains("OFF"));
+            assert!(why_not_saved(shown.t, &off).contains("進行ゲートが無効"));
             let unknown =
                 json!({ "error": "invalid_progression_gate", "message": "unknown_override_team" });
-            assert!(why_not_saved(shown.t, &refused(400, unknown)).contains("存在しないチーム"));
+            assert!(
+                why_not_saved(shown.t, &refused(400, unknown)).contains("このイベントにないチーム")
+            );
             let other = refused(500, json!({ "message": "Broken." }));
             assert!(why_not_saved(shown.t, &other).contains("Broken."));
         });
@@ -577,13 +579,13 @@ mod tests {
         detail(json!({}), |watched| {
             Offers::provide(watched.console);
             let page = view! { <Saved gate=saved() /> }.to_html();
-            assert!(page.contains("<code>p2") && page.contains("チーム上書き 2 件"));
+            assert!(page.contains("<code>p2") && page.contains("チームごとの設定 2 件"));
             let page = view! { <Editor saved=Some(saved()) done=RwSignal::new(false) /> };
             let page = page.to_html();
-            assert!(page.contains("Gate を削除") && page.contains("Gate 設定を保存"));
+            assert!(page.contains("設定を削除</") && page.contains("設定を保存"));
             let page = view! { <Editor saved=None done=RwSignal::new(false) /> }.to_html();
-            assert!(page.contains("Gate challenge を選択してください"));
-            assert!(!page.contains("Gate を削除"));
+            assert!(page.contains("ゲート問題を選択してください"));
+            assert!(!page.contains("設定を削除</"));
         });
     }
 }

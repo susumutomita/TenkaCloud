@@ -104,7 +104,8 @@ Resources:
         RestrictPublicBuckets: true
 
   # All that the function may do: assume the competitors' roles, each of which also asks for the
-  # organization's own ExternalId, read its two secrets, and close its own two addresses.
+  # organization's own ExternalId, let the owners of those accounts read the template of that role,
+  # read its two secrets, and close its own two addresses.
   Operator:
     Type: AWS::IAM::Role
     Properties:
@@ -129,6 +130,13 @@ Resources:
                 Condition:
                   "Null":
                     sts:ExternalId: "false"
+        - PolicyName: ReadTheTemplates
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub ${Code.Arn}/templates/*
         - PolicyName: ReadItsSecrets
           PolicyDocument:
             Version: "2012-10-17"
@@ -204,6 +212,7 @@ Resources:
           TENKACLOUD_APIS: !Sub ${Admin},${Participants}
           TENKACLOUD_AWS_ACCOUNT: !Ref AWS::AccountId
           TENKACLOUD_AWS_REGION: !Ref AWS::Region
+          TENKACLOUD_AWS_TEMPLATES: !Sub https://${Code}.s3.${AWS::Region}.amazonaws.com/templates/
           TURSO_DATABASE_URL: !Ref DatabaseUrl
           TENKACLOUD_OTHER_CLOUDS: !If [EntersOtherClouds, "true", !Ref AWS::NoValue]
           TENKACLOUD_REQUIRE_IDENTITY: !If [NeedsIdentity, "true", !Ref AWS::NoValue]

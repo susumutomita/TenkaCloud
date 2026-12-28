@@ -263,6 +263,13 @@ pub fn every(milliseconds: u64, task: impl Fn() + 'static) {
     }
 }
 
+/// Whether this page is in front. Tests have no page, and none that is hidden.
+pub fn is_seen() -> bool {
+    window()
+        .and_then(|window| window.document())
+        .is_none_or(|document| !document.hidden())
+}
+
 /// Runs `task` once, unless the part of the screen that asked for it is gone by then.
 pub fn after(milliseconds: i64, task: impl FnOnce() + 'static) {
     // A browser counts with 32 bits, and starts at once what is longer.

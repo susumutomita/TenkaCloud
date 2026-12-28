@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use tenkacloud_ui::changes::Change;
 use tenkacloud_ui::i18n::Locale;
 use tenkacloud_ui::points::Points;
 
@@ -58,6 +59,18 @@ pub enum Gate {
     },
     ScoringEnded,
     ScoringLocked,
+}
+
+impl Gate {
+    /// Why nobody gets into the environments, if so.
+    pub fn closed(&self) -> Option<&'static str> {
+        match self {
+            Self::Ok => None,
+            Self::ScoringNotStarted { .. } => Some("sso_credentials.closed_before"),
+            Self::ScoringEnded => Some("sso_credentials.closed_after"),
+            Self::ScoringLocked => Some("sso_credentials.closed_locked"),
+        }
+    }
 }
 
 /// One problem that has to be solved before the others open.
@@ -593,20 +606,10 @@ pub struct Rank {
     pub is_my_team: bool,
 }
 
-/// Why points came or went.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScoreEvent {
-    pub problem_id: String,
-    pub source: String,
-    pub reason: Option<String>,
-    pub points: Points,
-    pub occurred_at: String,
-}
-
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct ScoreEvents {
-    pub entries: Vec<ScoreEvent>,
+    /// The last one first.
+    pub entries: Vec<Change>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -615,7 +618,8 @@ pub struct TeamTimeline {
     pub team_id: String,
     pub team_name: String,
     pub is_my_team: bool,
-    pub events: Vec<ScoreEvent>,
+    /// The first one first.
+    pub events: Vec<Change>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -638,6 +642,25 @@ pub struct DivisionTimelines {
 pub struct News {
     pub event_id: String,
     pub items: Vec<NewsItem>,
+    pub event: Option<Course>,
+}
+
+impl News {
+    /// Whether the event started, ended or was changed since `before`, so that a page from then is
+    /// not true any more.
+    pub fn is_other_than(&self, before: &Self) -> bool {
+        self.event_id == before.event_id && self.event != before.event
+    }
+}
+
+/// How the event stands.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Course {
+    status: String,
+    starts_at: Option<String>,
+    ends_at: Option<String>,
+    scoring_locked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]

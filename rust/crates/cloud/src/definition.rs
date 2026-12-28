@@ -16,8 +16,8 @@ pub struct Features {
     pub resources: Vec<String>,
     /// The services that answer to a participant's own keys. Empty when it does not say.
     pub services: Vec<String>,
-    /// It runs virtual machines, in the process of this host.
-    pub guests: bool,
+    /// It runs virtual machines.
+    pub machines: bool,
     /// This host relays the pages that stacks on it serve.
     pub pages: bool,
     /// It is AWS.
@@ -57,7 +57,7 @@ pub struct StackDefinition {
 fn without_machines() -> Fault {
     refuse_as(
         409,
-        "it needs a virtual machine, which the Simulator only has with --machine-disk (tenkacloud simulator prepare makes the file)",
+        "it needs a virtual machine, which the Simulator only has with a guest bundle (--battle-bundle)",
         "machine",
     )
 }
@@ -77,16 +77,21 @@ impl StackDefinition {
         if features.amazon {
             return Ok(());
         }
-        let absent = |kind: &&String| !features.resources.contains(kind);
+        // TenkaCloudSimulator does not list a machine and the network around it. That it has
+        // machines says it.
+        let along = |kind: &str| self.is_about_a_machine() && kind.starts_with("AWS::EC2::");
+        let absent = |kind: &&String| !features.resources.contains(kind) && !along(kind);
+        // Whoever has a machine works in it, and the host opens it. Their keys only tell more.
         let mute = |service: &&String| {
-            !features.services.is_empty() && !features.services.contains(service)
+            !self.is_about_a_machine()
+                && !features.services.is_empty()
+                && !features.services.contains(service)
         };
         let has_machine = self.resource_types.iter().any(|kind| kind == MACHINE);
         if features.resources.is_empty() && !self.resource_types.is_empty() {
             bail!(409, "amazon" => "this host has neither AWS nor a Simulator that says what it can create");
         }
-        // Not only the machine is missing then, but also its network. It brings that along.
-        if self.is_about_a_machine() && !features.guests {
+        if self.is_about_a_machine() && !features.machines {
             return Err(without_machines());
         }
         if let Some(kind) = self.resource_types.iter().find(absent) {
@@ -99,7 +104,7 @@ impl StackDefinition {
             let kind = self.exercise.kind();
             bail!(409, "amazon" => "only AWS can answer for its scoring ({kind})");
         }
-        if has_machine && !features.guests {
+        if has_machine && !features.machines {
             return Err(without_machines());
         }
         if self.web_output_key.is_some() && !features.pages {

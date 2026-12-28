@@ -77,14 +77,19 @@ impl<A: DeserializeOwned + PartialEq + Send + Sync + 'static> Source<A> {
 
     /// Does `work`, one at a time, and shows what became of it.
     pub fn attempt(self, work: impl Future<Output = Result<(), Failure>> + 'static) {
+        self.attempt_or(async { work.await.map_err(|failure| failure.to_string()) });
+    }
+
+    /// The same for work that explains itself what went wrong.
+    pub fn attempt_or(self, work: impl Future<Output = Result<(), String>> + 'static) {
         if self.busy.get_untracked() {
             return;
         }
         self.busy.set(true);
         self.refused.set(None);
         spawn_local(async move {
-            if let Err(failure) = work.await {
-                self.refused.try_set(Some(failure.to_string()));
+            if let Err(why) = work.await {
+                self.refused.try_set(Some(why));
             }
             self.renew().await;
             self.busy.try_set(false);

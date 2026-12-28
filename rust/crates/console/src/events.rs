@@ -8,11 +8,12 @@ use tenkacloud_ui::browser;
 use tenkacloud_ui::http::{Call, Failure, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Badge, Button, Cell, Check, Confirm, Empty, Kind, Loading, Notice, Panel, Row, Table, Title,
-    Tone,
+    Badge, Button, Cell, Check, Confirm, Empty, Kind, Loading, Notice, Panel, Row, Status as Mark,
+    Table, Title, Tone,
 };
 use tenkacloud_ui::router::{Link, use_router};
 
+use crate::accounts::Accounts;
 use crate::model::{Event, Status, Teardown};
 use crate::state::{Console, use_console};
 
@@ -41,6 +42,16 @@ pub fn status_badge(t: T, event: &Event) -> impl IntoView + use<> {
     view! { <Badge tone=tone>{t.text(&key)}</Badge> }
 }
 
+/// The name of a status that the server answered with.
+pub fn status_name(t: T, status: &str) -> String {
+    let key = format!("event_list.status_label.{status}");
+    if t.has(&key) {
+        t.text(&key)
+    } else {
+        status.to_owned()
+    }
+}
+
 /// Whether the event can be put away: nothing of it may still be there.
 fn can_archive(event: &Event) -> bool {
     match event.status {
@@ -67,10 +78,96 @@ pub fn why_not_archived(t: T, name: &str, failure: &Failure) -> String {
     }
     match failure.detail("currentStatus").and_then(Value::as_str) {
         Some(current) => {
-            let current = ("current", current.to_owned());
+            let current = ("current", status_name(t, current));
             t.fill("event_list.archive_conflict_known", [name, current])
         }
         None => t.fill("event_list.archive_conflict_unknown", [name]),
+    }
+}
+
+/// What somebody does who has just signed in and has no event yet.
+#[component]
+fn FirstSteps() -> impl IntoView {
+    let t = use_t();
+    let console = use_console();
+    let router = use_router();
+    let config = console.config();
+    // Without a region, nothing runs on AWS here.
+    let is_aws = config.region.is_some();
+    let connected = RwSignal::new(0);
+    Effect::new(move || {
+        if is_aws && console.is_owner() {
+            spawn_local(async move {
+                // The step only stays open if this is not known. The page of the accounts says why.
+                if let Ok(accounts) = Accounts::ask(console).await {
+                    connected.try_set(accounts.usable().len());
+                }
+            });
+        }
+    });
+    let is_connected = Signal::derive(move || connected.get() > 0);
+    let step = move |key: &'static str, done: Signal<bool>, more: AnyView| {
+        let about = [("portal", config.portal.clone())];
+        view! {
+            <li data-done=move || done.get().then_some("true")>
+                <div class="stack xs">
+                    <p class="strong">{t.at(key)}</p>
+                    <p class="small">{t.fill(&format!("{key}_about"), about)}</p>
+                    {more}
+                </div>
+            </li>
+        }
+        .into_any()
+    };
+    let open = Signal::stored(false);
+    let connect = move || {
+        let count = [("count", connected.get().to_string())];
+        let is_first = !is_connected.get();
+        view! {
+            <div class="row">
+                <Button
+                    kind=if is_first { Kind::Primary } else { Kind::Normal }
+                    off=Signal::derive(move || !console.is_owner())
+                    press=move |()| router.go("/competitor-accounts")
+                >
+                    {t.at("first_steps.connect_open")}
+                </Button>
+                {(!is_first)
+                    .then(|| {
+                        view! {
+                            <Mark tone=Tone::Good>
+                                {t.fill("first_steps.connect_done", count)}
+                            </Mark>
+                        }
+                    })}
+            </div>
+        }
+    };
+    let create = move || {
+        let kind = match is_aws && !is_connected.get() {
+            true => Kind::Normal,
+            false => Kind::Primary,
+        };
+        view! {
+            <div>
+                <Button
+                    kind=kind
+                    off=console.read_only()
+                    press=move |()| router.go("/events/new")
+                >
+                    {t.at("event_list.create_button")}
+                </Button>
+            </div>
+        }
+    };
+    view! {
+        <Panel title=t.at("first_steps.header") about=t.at("first_steps.about")>
+            <ol class="steps">
+                {is_aws.then(|| step("first_steps.connect", is_connected, connect.into_any()))}
+                {step("first_steps.create", open, create.into_any())}
+                {step("first_steps.hand", open, ().into_any())}
+            </ol>
+        </Panel>
     }
 }
 
@@ -179,18 +276,22 @@ pub fn Events() -> impl IntoView {
             Some(events.iter().filter(is_shown).cloned().collect::<Vec<_>>())
         })
     });
+    // Somebody who may change something and has nothing yet needs the way, not an empty list.
+    let is_new = Memo::new(move |_| {
+        let is_empty = events.with(|events| events.as_ref().is_some_and(Vec::is_empty));
+        is_empty && console.may_change()
+    });
     let list = move || match shown.get() {
         None if unread.with(Option::is_some) => ().into_any(),
         None => view! { <Loading /> }.into_any(),
         Some(shown) if shown.is_empty() => {
             let all_away = count.get() > 0 && !archived.get();
-            let title = if all_away {
-                "event_list.empty_all_archived"
-            } else {
-                "event_list.empty_no_event"
-            };
-            let create = (!all_away && console.may_change()).then(create);
-            view! { <Empty title=t.text(title)>{create}</Empty> }.into_any()
+            match all_away {
+                true => {
+                    view! { <Empty title=t.text("event_list.empty_all_archived") /> }.into_any()
+                }
+                false => view! { <Empty title=t.text("event_list.empty_no_event") /> }.into_any(),
+            }
         }
         Some(shown) => {
             let heads = [
@@ -238,7 +339,8 @@ pub fn Events() -> impl IntoView {
                     }
                 })
         }}
-        <Panel bare=true>{list}</Panel>
+        {move || is_new.get().then(|| view! { <FirstSteps /> })}
+        {move || (!is_new.get()).then(|| view! { <Panel bare=true>{list}</Panel> })}
         <Confirm
             title=t.at("event_list.archive_modal_header")
             open=asking
@@ -262,7 +364,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::testing::{event, screen};
+    use crate::testing::{event, screen, screen_of};
 
     #[test]
     fn puts_away_only_what_is_gone() {
@@ -281,9 +383,25 @@ mod tests {
                 why_not_archived(shown.t, "Cup", &Failure::Refused { status, body, text })
             };
             assert!(say(409, json!({ "error": "environments_remain" })).starts_with("Cup"));
-            assert!(say(409, json!({ "currentStatus": "READY" })).contains("READY"));
+            assert!(say(409, json!({ "currentStatus": "READY" })).contains("「準備完了」"));
             assert_eq!(say(500, json!({ "message": "no" })), "API 500: no");
         });
+    }
+
+    #[test]
+    fn a_new_organizer_sees_the_way_to_the_first_event() {
+        let page = |change: fn(&mut crate::config::Config)| {
+            let mut page = String::new();
+            screen_of(change, |_| page = view! { <FirstSteps /> }.to_html());
+            page
+        };
+        let steps = page(|_| ());
+        let place = |text: &str| steps.find(text).expect(text);
+        assert!(place("AWS アカウントを接続する") < place("イベントを作成する"));
+        assert!(place("イベントを作成する") < place("チームに鍵を配る"));
+        assert!(steps.contains("http://127.0.0.1:4320"));
+        // Where nothing runs on AWS, no account is needed.
+        assert!(!page(|config| config.region = None).contains("AWS アカウント"));
     }
 
     #[test]
@@ -291,7 +409,7 @@ mod tests {
         screen(|_| {
             let page = view! { <Events /> }.to_html();
             assert!(
-                page.contains("Event 一覧")
+                page.contains("イベント一覧")
                     && page.contains(tenkacloud_ui::cloudscape::spinner::ROOT)
             );
         });

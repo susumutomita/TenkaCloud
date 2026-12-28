@@ -3,17 +3,31 @@
 use leptos::prelude::*;
 use tenkacloud_ui::browser;
 use tenkacloud_ui::cloudscape::svg;
+use tenkacloud_ui::http::path;
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Badge, Button, Confirm, Notice, Pairs, Panel, Status as Mark, Subtitle, Tone,
+    Badge, Button, Cell, Confirm, External, Notice, Pairs, Panel, Row, Status as Mark, Subtitle,
+    Table, Tone,
 };
+use tenkacloud_ui::router::Link;
 use tenkacloud_ui::time::{ago, countdown, local, now};
 
 use super::{Watched, phase_badge, use_watched};
 use crate::events;
-use crate::model::{Counts, Event, Job, JobStatus, Phase, Status};
+use crate::model::{Counts, Event, Job, JobStatus, Phase, Status, Team};
 
-/// Whether this is before, during or after the competition, and how long it has been running.
+/// What comes next for the organizers before the start: how the texts of it begin, and the tab in
+/// which it is done.
+fn before_the_start(status: Status, is_scheduled: bool) -> (&'static str, &'static str) {
+    match status {
+        Status::Draft => ("draft", "schedule"),
+        Status::Deploying => ("deploying", "teams"),
+        _ if is_scheduled => ("waiting", "teams"),
+        _ => ("ready", "schedule"),
+    }
+}
+
+/// What comes next, and during the competition how long it has been running.
 #[component]
 fn PhaseNotice() -> impl IntoView {
     let t = use_t();
@@ -23,6 +37,14 @@ fn PhaseNotice() -> impl IntoView {
     let running = move || {
         let passed = clock.get() - starts.get().unwrap_or_else(now);
         countdown(passed)
+    };
+    let next = watched.of(|event| {
+        let starts = event.starts_at.clone();
+        (before_the_start(event.status, starts.is_some()), starts)
+    });
+    let go = move |tab: &'static str| {
+        let place = format!("/{}#tab={tab}", path(["events", &watched.id()]));
+        view! { <Link to=place>{t.text(&format!("next_step.to_{tab}"))}</Link> }
     };
     move || match watched.phase.get() {
         Phase::Running => view! {
@@ -35,17 +57,23 @@ fn PhaseNotice() -> impl IntoView {
         }
         .into_any(),
         phase if phase.is_over() => view! {
-            <Notice title=t.at("event_detail.phase_banner_teardown_header")>
-                {t.at("event_detail.phase_banner_teardown_body")}
+            <Notice title=t.at("next_step.over_header")>
+                <p>{t.at("next_step.over_body")}</p>
+                <p>{go("schedule")}</p>
             </Notice>
         }
         .into_any(),
-        _ => view! {
-            <Notice tone=Tone::Warning title=t.at("event_detail.phase_banner_setup_header")>
-                {t.at("event_detail.phase_banner_setup_body")}
-            </Notice>
+        _ => {
+            let ((name, tab), starts) = next.get();
+            let at = [("at", starts.as_deref().map(local).unwrap_or_default())];
+            view! {
+                <Notice title=t.fill(&format!("next_step.{name}_header"), at)>
+                    <p>{t.text(&format!("next_step.{name}_body"))}</p>
+                    <p>{go(tab)}</p>
+                </Notice>
+            }
+            .into_any()
         }
-        .into_any(),
     }
 }
 
@@ -195,9 +223,7 @@ impl Readiness {
         let settled = jobs.iter().filter(is_settled).copied();
         let failed = Counts::of(settled).failed;
         let all = event.problems.len() * event.teams.len();
-        let moving = jobs
-            .iter()
-            .any(|job| job.operation.is_some() || job.status.is_moving());
+        let moving = jobs.iter().any(|job| job.is_moving());
         let (tone, says, next) = if is_over {
             (
                 Tone::Quiet,
@@ -247,6 +273,98 @@ fn readiness(watched: Watched) -> Memo<Readiness> {
         let is_over = watched.phase.get().is_over();
         watched.event.with(|event| Readiness::of(event, is_over))
     })
+}
+
+/// How many environments are listed here. "Teams" has all of them.
+const LISTED: usize = 10;
+
+/// An environment that AWS is working on or that failed there.
+#[derive(Clone, Debug, PartialEq)]
+struct Stack {
+    team: String,
+    account: Option<String>,
+    problem: String,
+    tone: Tone,
+    state: String,
+    console: String,
+}
+
+fn stacks(event: &Event) -> Vec<Stack> {
+    let each = event.deployments_by_problem.iter();
+    let each = each.flat_map(|(problem, jobs)| jobs.iter().map(move |job| (problem, job)));
+    let is_open = |(_, job): &(&String, &Job)| job.is_moving() || job.status == JobStatus::Failed;
+    let stacks = each.filter(is_open).filter_map(|(problem, job)| {
+        let team = event.teams.iter().find(|team| team.team_id == job.team_id);
+        Some(Stack {
+            team: team.map_or(&*job.team_id, Team::name).to_owned(),
+            account: team.and_then(|team| team.aws_account_id.clone()),
+            problem: problem.clone(),
+            tone: job.tone(),
+            state: job.says(),
+            console: job.console.clone()?,
+        })
+    });
+    stacks.collect()
+}
+
+/// Leads to where AWS shows what it does. It is not shown a second time here.
+#[component]
+fn Stacks() -> impl IntoView {
+    let t = use_t();
+    let stacks = use_watched().of(stacks);
+    let row = move |stack: Stack| {
+        let account = stack.account.map(|account| {
+            view! {
+                <div class="faint small">
+                    <code>{account}</code>
+                </div>
+            }
+        });
+        view! {
+            <Row>
+                <Cell>{stack.team} {account}</Cell>
+                <Cell>
+                    <code>{stack.problem}</code>
+                </Cell>
+                <Cell>
+                    <Mark tone=stack.tone moving={stack.tone == Tone::Info}>
+                        {t.text(&stack.state)}
+                    </Mark>
+                </Cell>
+                <Cell>
+                    <External to=stack
+                        .console>{t.text("local_host.stacks_open")}</External>
+                </Cell>
+            </Row>
+        }
+    };
+    let heads = [
+        "local_host.env_col_team",
+        "local_host.env_col_problem",
+        "local_host.env_col_status",
+        "local_host.env_col_aws",
+    ];
+    move || {
+        let all = stacks.get();
+        let more = all.len().saturating_sub(LISTED);
+        (!all.is_empty()).then(|| {
+            let listed: Vec<_> = all.into_iter().take(LISTED).collect();
+            view! {
+                <p class="small">{t.text("local_host.stacks_about")}</p>
+                <Table
+                    heads=heads.map(|key| t.text(key)).to_vec()
+                    rows=move || listed.iter().cloned().map(row).collect_view()
+                />
+                {(more > 0)
+                    .then(|| {
+                        let count = [("count", more.to_string())];
+                        view! {
+                            <p class="faint small">{t.fill("local_host.stacks_more", count)}</p>
+                        }
+                    })}
+            }
+        })
+    }
 }
 
 #[component]
@@ -305,7 +423,7 @@ pub fn Progress() -> impl IntoView {
     };
     view! {
         <Panel title=t.at("local_host.progress_header") about=about actions=actions>
-            <div class="stack xs">{shown}</div>
+            <div class="stack xs">{shown} <Stacks /></div>
         </Panel>
     }
 }
@@ -457,10 +575,81 @@ mod tests {
     }
 
     #[test]
+    fn says_what_comes_next() {
+        let next = |added: Value, texts: &[&str]| {
+            detail(added, |_| {
+                let page = view! { <Overview /> }.to_html();
+                for text in texts {
+                    assert!(page.contains(text), "{text}");
+                }
+            });
+        };
+        let empty = json!({ "status": "DRAFT", "deploymentsByProblem": {} });
+        next(empty, &["次は: 問題の環境を用意する", "#tab=schedule"]);
+        let begun = json!({ "status": "DEPLOYING" });
+        next(begun, &["問題の環境を作っています", "#tab=teams"]);
+        next(json!({}), &["次は: 競技を開始する", "#tab=schedule"]);
+        let later = json!({ "startsAt": "2999-01-01T00:00:00Z" });
+        next(later, &["2999", "に自動で始まります"]);
+    }
+
+    #[test]
+    fn what_aws_does_is_seen_in_its_own_console() {
+        let job = |id: &str, team: &str, status: &str, console: Option<&str>| json!({ "jobId": id, "teamId": team, "status": status, "console": console });
+        let at = |jobs: Value| json!({ "deploymentsByProblem": { "p1": jobs } });
+        let jobs = json!([
+            job(
+                "a",
+                "t1",
+                "IN_PROGRESS",
+                Some("https://console.aws.amazon.com/one")
+            ),
+            job(
+                "b",
+                "t2",
+                "FAILED",
+                Some("https://console.aws.amazon.com/two")
+            ),
+        ]);
+        detail(at(jobs), |_| {
+            let page = view! { <Progress /> }.to_html();
+            assert!(page.contains("amazon.com/one") && page.contains("amazon.com/two"));
+            assert!(page.contains("Red") && page.contains("team-2"));
+            assert!(page.contains("起動中") && page.contains("失敗"));
+        });
+        // What is ready, or runs elsewhere, needs no look into AWS.
+        let jobs = json!([
+            job(
+                "a",
+                "t1",
+                "COMPLETE",
+                Some("https://console.aws.amazon.com/one")
+            ),
+            job("b", "t2", "IN_PROGRESS", None),
+        ]);
+        detail(at(jobs), |_| {
+            assert!(!view! { <Progress /> }.to_html().contains("CloudFormation"));
+        });
+        let many: Vec<_> = (0..12)
+            .map(|_| {
+                job(
+                    "a",
+                    "t1",
+                    "PENDING",
+                    Some("https://console.aws.amazon.com/"),
+                )
+            })
+            .collect();
+        detail(at(json!(many)), |_| {
+            assert!(view! { <Progress /> }.to_html().contains("ほか 2 件"));
+        });
+    }
+
+    #[test]
     fn shows_where_the_event_is() {
         detail(json!({ "startsAt": "2026-01-01T00:00:00Z" }), |watched| {
             let page = view! { <Overview /> }.to_html();
-            assert!(page.contains("競技中 (Live)") && page.contains("RUNNING"));
+            assert!(page.contains("採点しています") && page.contains("競技中"));
             assert!(page.contains("準備済み 2 / 2 件"));
             assert!(!page.contains("CTFd"));
             let badge = scoring_badge(watched.t, watched).into_view();
@@ -469,11 +658,11 @@ mod tests {
         let over = json!({ "status": "TEARDOWN", "teardownStatus": "incomplete", "scoringAuthority": "ctfd" });
         detail(over, |_| {
             let page = view! { <Overview /> }.to_html();
-            assert!(page.contains("終了 / teardown") && page.contains("CTFd"));
+            assert!(page.contains("競技は終了しました") && page.contains("CTFd"));
             assert!(
                 view! { <Operations /> }
                     .to_html()
-                    .contains("operator rescue")
+                    .contains("環境の削除が進まない場合")
             );
         });
     }

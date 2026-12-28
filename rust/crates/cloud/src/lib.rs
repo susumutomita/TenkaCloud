@@ -20,6 +20,7 @@ mod page;
 mod participant;
 mod reader;
 mod settings;
+mod setup;
 mod validate;
 
 pub use aws::{AwsApi, CloudFormation, CredentialsProvider, Identity, NewStack, SimulatorApi};
@@ -31,6 +32,8 @@ pub use guests::Guests;
 pub use page::Stage;
 pub use reader::{ReadStack, StackReader, stack_timeline};
 pub use settings::{AmazonSettings, OPERATOR_TEMPLATE, SimulatorSettings, SimulatorToken};
+#[cfg(not(target_arch = "wasm32"))]
+pub use setup::templates;
 use tenkacloud_https::sigv4;
 pub use tenkacloud_https::sigv4::{Credentials, sign};
 

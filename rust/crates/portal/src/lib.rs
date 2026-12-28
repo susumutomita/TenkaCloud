@@ -18,6 +18,7 @@ mod home;
 mod links;
 mod login;
 mod model;
+mod moments;
 mod news;
 mod panels;
 mod played;

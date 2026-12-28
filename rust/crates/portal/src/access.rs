@@ -61,6 +61,9 @@ fn explain(t: T, failure: &Failure) -> String {
             }
         }
         Some("not_ready") => t.text("sso_credentials.error_not_ready"),
+        Some("scoring_not_started") => t.text("sso_credentials.closed_before"),
+        Some("scoring_ended") => t.text("sso_credentials.closed_after"),
+        Some("scoring_locked") => t.text("sso_credentials.closed_locked"),
         Some("console_unavailable") => t.text("sso_credentials.error_unsupported"),
         _ => t.text("sso_credentials.error_generic"),
     }
@@ -70,8 +73,8 @@ fn explain(t: T, failure: &Failure) -> String {
 #[derive(Clone, Copy)]
 pub struct Console {
     portal: Portal,
-    /// The job whose console is being opened.
-    opening: RwSignal<Option<String>>,
+    /// The job whose console is being opened, and the output that names the page.
+    opening: RwSignal<Option<(String, Option<String>)>>,
     pub error: RwSignal<Option<String>>,
 }
 
@@ -85,12 +88,22 @@ impl Console {
     }
 
     pub fn open(self, t: T, job: &str) {
+        self.open_at(t, job, None);
+    }
+
+    /// Opens the page that an output of the environment names, with the rights of its problem.
+    /// The browser may be signed in for another one.
+    pub fn open_at(self, t: T, job: &str, output: Option<String>) {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct SignIn {
             login_url: String,
         }
         if self.opening.with_untracked(Option::is_some) {
+            return;
+        }
+        if let Some(why) = self.portal.closed() {
+            self.error.set(Some(t.text(why)));
             return;
         }
         let problem = self.portal.problem(job);
@@ -110,9 +123,14 @@ impl Console {
             }
         }
         self.error.set(None);
-        self.opening.set(Some(problem.job_id.clone()));
+        self.opening
+            .set(Some((problem.job_id.clone(), output.clone())));
         spawn_local(async move {
             let call = Call::get("portal/me/console-signin-url").query("jobId", &problem.job_id);
+            let call = match output {
+                Some(output) => call.query("output", &output),
+                None => call,
+            };
             let answer = self.portal.api().send::<SignIn>(call).await;
             match self.portal.check(answer) {
                 Ok(SignIn { login_url }) => match tab {
@@ -145,6 +163,25 @@ impl Console {
     }
 }
 
+/// A page of the console of AWS that somebody else's problem named.
+#[component]
+pub fn ConsolePage(console: Console, job: String, output: String) -> impl IntoView {
+    let t = use_t();
+    let page = StoredValue::new((job.clone(), Some(output.clone())));
+    let busy = Signal::derive(move || {
+        console
+            .opening
+            .with(|opening| *opening == Some(page.get_value()))
+    });
+    let off = Signal::derive(move || console.opening.with(Option::is_some) && !busy.get());
+    let press = move |()| console.open_at(t, &job, Some(output.clone()));
+    view! {
+        <Button icon=svg::EXTERNAL off=off busy=busy press=press>
+            {t.at("problem_panel.open_in_aws")}
+        </Button>
+    }
+}
+
 fn console_text(problem: &Problem) -> &'static str {
     if problem.in_simulator() {
         "sso_credentials.open_simulator_console_button"
@@ -158,12 +195,14 @@ fn Aws(problem: Problem, console: Console) -> impl IntoView {
     let t = use_t();
     let (opens, commands) = (problem.allows("console"), problem.allows("cli-credentials"));
     let job = StoredValue::new(problem.job_id.clone());
-    let opening = move || console.opening.with(|opening| opening.clone());
-    let busy = Signal::derive(move || opening() == Some(job.get_value()));
-    let off = Signal::derive(move || opening().is_some_and(|other| other != job.get_value()));
+    let opening = move || console.opening.get();
+    let busy = Signal::derive(move || opening() == Some((job.get_value(), None)));
+    let off = Signal::derive(move || opening().is_some() && !busy.get());
     let text = console_text(&problem);
+    let portal = use_portal();
+    let closed = Memo::new(move |_| portal.closed());
     let button = move || {
-        opens.then(|| {
+        (opens && closed.get().is_none()).then(|| {
             let press = move |()| console.open(t, &job.read_value());
             view! {
                 <Button kind=Kind::Primary icon=svg::EXTERNAL off=off busy=busy press=press>
@@ -194,7 +233,10 @@ fn Aws(problem: Problem, console: Console) -> impl IntoView {
             {(!opens && !commands)
                 .then(|| view! { <p>{t.at("sso_credentials.aws_access_unavailable")}</p> })}
             {move || view! { <Pairs items=items() columns=2 /> }}
-            {commands.then(|| view! { <Commands job=job.get_value() /> })}
+            {move || match closed.get() {
+                Some(why) => view! { <p>{t.text(why)}</p> }.into_any(),
+                None => commands.then(|| view! { <Commands job=job.get_value() /> }).into_any(),
+            }}
             </div>
         </Panel>
     }

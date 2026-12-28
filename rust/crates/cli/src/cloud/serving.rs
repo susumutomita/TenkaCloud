@@ -41,7 +41,7 @@ use crate::options::{Arguments, simulator_connection};
 use crate::output::{say, warn};
 use crate::platform::LocalPlatform;
 
-const VALUES: [&str; 21] = [
+const VALUES: [&str; 22] = [
     "name",
     "role",
     "bind",
@@ -53,6 +53,7 @@ const VALUES: [&str; 21] = [
     "aws-account",
     "aws-region",
     "aws-role",
+    "aws-templates",
     "access-team",
     "access-admin",
     "access-participant",
@@ -465,7 +466,8 @@ impl<'a> Wished<'a> {
     ) -> Result<Self> {
         let role = given(options, "aws-role");
         let terms = Terms::new(options, |account, region| {
-            Aws::of_this_process(account, region, role, environment)
+            let aws = Aws::of_this_process(account, region, role, environment)?;
+            Ok(aws.with_templates(given(options, "aws-templates")))
         })?;
         if role.is_some() && terms.aws.is_none() {
             fail!("Name both --aws-account and --aws-region with --aws-role.");

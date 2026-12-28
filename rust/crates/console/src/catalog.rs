@@ -31,7 +31,6 @@ struct Translations {
 #[serde(default)]
 struct Runtime {
     provider: Option<String>,
-    engine: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -84,6 +83,9 @@ pub struct Problem {
     providers: Vec<String>,
     #[serde(default)]
     pub supports_divisions: bool,
+    /// CTFd can judge the answers instead of this server.
+    #[serde(default)]
+    pub supports_ctfd: bool,
     #[serde(default)]
     content: Content,
     #[serde(default)]
@@ -137,8 +139,11 @@ impl Problem {
         self.metadata.difficulty
     }
 
-    pub fn duration(&self) -> &str {
-        &self.metadata.estimated_duration
+    /// How long it takes. The catalog says it in Japanese only.
+    pub fn duration(&self, t: T) -> String {
+        let duration = &self.metadata.estimated_duration;
+        let english = (!t.ja()).then(|| in_english(duration)).flatten();
+        english.unwrap_or_else(|| duration.clone())
     }
 
     pub fn authors(&self) -> Vec<(String, Option<String>)> {
@@ -176,16 +181,21 @@ impl Problem {
         }
     }
 
-    /// Where it runs and by what means, for people.
-    pub fn environment(&self) -> String {
-        let places = self.places();
-        let engine = match (&*places, &self.metadata.runtime.engine) {
-            ([_], Some(engine)) => engine,
-            // What a problem that says nothing else is made of.
-            ([place], None) if place == "aws" => "cloudformation",
-            _ => return places.join(" + "),
+    /// Where it runs, for people.
+    pub fn environment(&self, t: T) -> String {
+        let name = |place: &String| match &**place {
+            "aws" => "AWS".to_owned(),
+            "gcp" => "Google Cloud".to_owned(),
+            "azure" => "Azure".to_owned(),
+            "sakura" => t.text("cloud_connections.sakura"),
+            "docker" => "Docker".to_owned(),
+            _ => t.text("problems.place_local"),
         };
-        format!("{} · {engine}", places[0])
+        self.places()
+            .iter()
+            .map(name)
+            .collect::<Vec<_>>()
+            .join(" / ")
     }
 
     pub fn tags(&self) -> Vec<String> {
@@ -209,6 +219,15 @@ pub struct Catalog {
     pub warnings: Vec<String>,
     #[serde(default, rename = "leftOut")]
     pub left_out: Vec<LeftOut>,
+}
+
+/// A duration such as `約90〜120 分（目安）` without its remark, unless it says more than a time.
+fn in_english(duration: &str) -> Option<String> {
+    let time = duration.split('（').next()?;
+    let time = time.replace('約', "about ").replace('〜', "–");
+    let time = time.replace('分', " minutes").replace("  ", " ");
+    let plain = |letter: char| letter.is_ascii() || letter == '–';
+    time.chars().all(plain).then_some(time)
 }
 
 /// A problem that cannot be chosen here.
@@ -433,6 +452,19 @@ mod tests {
     }
 
     #[test]
+    fn says_how_long_a_problem_takes_in_english() {
+        let known = [
+            ("90 分", "90 minutes"),
+            ("約40分", "about 40 minutes"),
+            ("5〜240 分（開始時に主催者が選択）", "5–240 minutes"),
+        ];
+        for (duration, english) in known {
+            assert_eq!(in_english(duration).as_deref(), Some(english));
+        }
+        assert_eq!(in_english("半日"), None);
+    }
+
+    #[test]
     fn finds_problems() {
         screen(|shown| {
             let t = shown.t;
@@ -467,18 +499,19 @@ mod tests {
 
     #[test]
     fn knows_the_clouds_a_team_needs() {
-        let of = |added| {
-            let known = catalog(vec![problem("p", added)]);
-            let problem = &known.items[0];
-            (problem.clouds(), problem.environment())
-        };
-        assert_eq!(of(json!({})), (vec![], "docker · compose".into()));
-        let aws = json!({ "runtime": "cloudformation", "metadata": { "runtime": { "provider": "aws", "engine": "cloudformation" } } });
-        assert_eq!(of(aws), (vec!["aws".into()], "aws · cloudformation".into()));
-        let both = json!({ "runtime": "composite", "providers": ["aws", "gcp"], "metadata": {} });
-        assert_eq!(
-            of(both),
-            (vec!["aws".into(), "gcp".into()], "aws + gcp".into())
-        );
+        screen(|shown| {
+            let of = |added| {
+                let known = catalog(vec![problem("p", added)]);
+                let problem = &known.items[0];
+                (problem.clouds(), problem.environment(shown.t))
+            };
+            assert_eq!(of(json!({})), (vec![], "Docker".into()));
+            let aws = json!({ "runtime": "cloudformation", "metadata": { "runtime": { "provider": "aws" } } });
+            assert_eq!(of(aws), (vec!["aws".into()], "AWS".into()));
+            let both =
+                json!({ "runtime": "composite", "providers": ["aws", "gcp"], "metadata": {} });
+            let clouds = vec!["aws".into(), "gcp".into()];
+            assert_eq!(of(both), (clouds, "AWS / Google Cloud".into()));
+        });
     }
 }

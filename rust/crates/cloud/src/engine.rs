@@ -29,7 +29,7 @@ use crate::connection::{CloudHosting, Connection, select};
 use crate::definition::{Features, StackDefinition};
 use crate::disruption::{AwsDisruptions, RoutedDisruptions};
 use crate::exercise::{hint, submit};
-use crate::guests::{GuestProbe, Guests};
+use crate::guests::Machines;
 use crate::logs::{Cursor, LogView, page};
 use crate::page::{PageRelay, Stage};
 use crate::participant::Access;
@@ -346,13 +346,13 @@ impl CloudFormationEngine {
     }
 
     /// The machines of the Simulator, for a job that is about one of them.
-    fn guests(connection: &Connection, job: &Job) -> Result<Option<Rc<dyn Guests>>> {
-        let Some(guests) = &connection.guests else {
+    fn machines(connection: &Connection, job: &Job) -> Result<Option<Rc<dyn Machines>>> {
+        let Some(machines) = &connection.machines else {
             return Ok(None);
         };
         let definition = StackDefinition::parse(&job.definition)?;
         let probed = definition.is_about_a_machine();
-        Ok(probed.then(|| Rc::clone(guests)))
+        Ok(probed.then(|| Rc::clone(machines)))
     }
 
     fn problem_view(&self, context: &Context, problem: &Problem) -> Result<Map<String, Value>> {
@@ -396,7 +396,7 @@ fn access_capabilities(
         value.is_some_and(|value| !value.is_empty())
     };
     let console = match &connection.console {
-        Some(_) => output("ParameterName"),
+        Some(console) => output("ParameterName") || (console.instance && output("InstanceId")),
         None => connection.simulator.is_none() && output("ParticipantViewerRoleArn"),
     };
     match (definition.runs_on(&connection.features).is_ok(), console) {
@@ -551,6 +551,16 @@ impl RuntimeEngine for CloudFormationEngine {
         let Some(found) = stack.updated(begun).await? else {
             return Ok(());
         };
+        // The description was awaited; the seal is a new operator request.
+        self.routes.guard(&connection, job)()?;
+        if let Some(machines) = Self::machines(&connection, job)?
+            && let Err(error) = machines.seal(job).await
+        {
+            // The deletion still releases the machine, which is the stronger cleanup.
+            let id = &job.job_id;
+            let message = format!("The probes of job {id} could not be ended: {error}");
+            stack.client.platform().log(&message);
+        }
         let Some(stack_id) = found.id.filter(|id| !id.is_empty()) else {
             fail!(
                 "Stack {} has no ID; refusing deletion.",
@@ -670,20 +680,18 @@ impl RuntimeEngine for CloudFormationEngine {
 
     fn requires_guest_readiness(&self, job: &Job) -> Result<bool> {
         let (connection, _) = self.routes.of_job(job)?;
-        Ok(Self::guests(&connection, job)?.is_some())
+        Ok(Self::machines(&connection, job)?.is_some())
     }
 
     fn uptime_probe(&self, job: &Job) -> Result<Option<Rc<dyn Probe>>> {
         let (connection, _) = self.routes.of_job(job)?;
         let guard = self.routes.guard(&connection, job);
-        let platform = &connection.sts.api.platform;
-        Ok(Self::guests(&connection, job)?
-            .and_then(|guests| GuestProbe::of(job, &guests, platform, guard)))
+        Ok(Self::machines(&connection, job)?.and_then(|machines| machines.probe(job, guard)))
     }
 
     fn terminal_supported(&self, job: &Job) -> Result<bool> {
         let (connection, _) = self.routes.of_job(job)?;
-        Ok(job.status == JobStatus::Complete && Self::guests(&connection, job)?.is_some())
+        Ok(job.status == JobStatus::Complete && Self::machines(&connection, job)?.is_some())
     }
 
     async fn open_terminal(
@@ -693,7 +701,7 @@ impl RuntimeEngine for CloudFormationEngine {
         assert_current: AssertCurrent,
     ) -> Result<Rc<dyn TerminalProcess>> {
         let (connection, team) = self.routes.of_job(job)?;
-        let Some(guests) = Self::guests(&connection, job)? else {
+        let Some(machines) = Self::machines(&connection, job)? else {
             fail!("This environment has no terminal.");
         };
         let guard = self.routes.guard(&connection, job);
@@ -711,7 +719,7 @@ impl RuntimeEngine for CloudFormationEngine {
                 guard()
             }),
         };
-        access.terminal(&guests, handlers).await
+        access.terminal(&*machines, handlers).await
     }
 
     async fn current_output(&self, job: &Job, key: &str) -> Result<Option<String>> {

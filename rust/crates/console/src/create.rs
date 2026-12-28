@@ -91,6 +91,10 @@ struct Plan {
     shared: usize,
     /// Names of problems that people and agents cannot play apart.
     undividable: Vec<String>,
+    /// Some problem of this server can be judged by CTFd.
+    offers_ctfd: bool,
+    /// Names of problems that CTFd cannot judge.
+    not_for_ctfd: Vec<String>,
 }
 
 impl Plan {
@@ -99,6 +103,7 @@ impl Plan {
         let mut clouds: BTreeSet<_> = problems.iter().flat_map(|one| one.clouds()).collect();
         let limits = catalog.limits;
         let undividable = problems.iter().filter(|one| !one.supports_divisions);
+        let not_for_ctfd = problems.iter().filter(|one| !one.supports_ctfd);
         Self {
             max_teams: limits
                 .max_teams
@@ -112,6 +117,8 @@ impl Plan {
             clouds: clouds.into_iter().collect(),
             shared: problems.iter().filter(|one| one.is_shared()).count(),
             undividable: undividable.map(|one| one.name(t)).collect(),
+            offers_ctfd: catalog.items.iter().any(|one| one.supports_ctfd),
+            not_for_ctfd: not_for_ctfd.map(|one| one.name(t)).collect(),
         }
     }
 }
@@ -189,6 +196,7 @@ impl Draft {
             && placed
             && !self.has_twins()
             && self.is_divided_well(plan)
+            && (!self.ctfd.get() || plan.not_for_ctfd.is_empty())
     }
 
     /// Whether a team would play in the account that TenkaCloud itself runs in.
@@ -343,10 +351,10 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     });
     let theme = |theme: String| view! { <Badge tone=Tone::Quiet>{theme}</Badge> };
     let themes = problem.tags().into_iter().map(theme).collect_view();
-    let environment = problem.environment();
+    let environment = problem.environment(t);
     let category = problem.category().to_owned();
     let difficulty = t.difficulty(problem.difficulty());
-    let duration = problem.duration().to_owned();
+    let duration = problem.duration(t);
     let details = t.fill("event_create.problem_details", [("name", name.clone())]);
     view! {
         <article class="card choice" class:chosen=on>
@@ -1029,6 +1037,38 @@ fn Created(created: RwSignal<Option<Event>>) -> impl IntoView {
     }
 }
 
+/// Lets CTFd judge the answers, where this server has problems for that at all.
+#[component]
+fn Outside(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
+    let t = use_t();
+    let offers = Memo::new(move |_| plan.with(|plan| plan.offers_ctfd));
+    let wrong = Memo::new(move |_| {
+        let names = plan.with(|plan| plan.not_for_ctfd.join(", "));
+        (draft.ctfd.get() && !names.is_empty()).then_some(names)
+    });
+    let warning = move || {
+        let names = [("problems", wrong.get()?)];
+        let text = t.fill("local_host.ctfd_scoring_wrong", names);
+        Some(view! { <Notice tone=Tone::Warning>{text}</Notice> })
+    };
+    move || {
+        offers.get().then(|| {
+            view! {
+                <More title=t.at("event_create.advanced_scoring") look=Fold::Frame>
+                    <Check
+                        on=draft.ctfd
+                        change=move |on| draft.ctfd.set(on)
+                        about=t.at("local_host.ctfd_scoring_description")
+                    >
+                        {t.at("local_host.ctfd_scoring")}
+                    </Check>
+                    {warning}
+                </More>
+            }
+        })
+    }
+}
+
 #[component]
 pub fn NewEvent() -> impl IntoView {
     let t = use_t();
@@ -1089,15 +1129,7 @@ pub fn NewEvent() -> impl IntoView {
         <Conflicts draft=draft plan=plan />
         <Divided draft=draft plan=plan />
         <Teams draft=draft plan=plan choices=choices />
-        <More title=t.at("event_create.advanced_scoring") look=Fold::Frame>
-            <Check
-                on=draft.ctfd
-                change=move |on| draft.ctfd.set(on)
-                about=t.at("local_host.ctfd_scoring_description")
-            >
-                {t.at("local_host.ctfd_scoring")}
-            </Check>
-        </More>
+        <Outside draft=draft plan=plan />
         {move || {
             error
                 .get()
@@ -1135,7 +1167,7 @@ mod tests {
 
     fn known() -> Catalog {
         catalog(vec![
-            problem("web", json!({})),
+            problem("web", json!({ "supportsCtfd": true })),
             problem("aws", json!({ "runtime": "cloudformation" })),
             problem(
                 "both",
@@ -1214,6 +1246,8 @@ mod tests {
             accounts[0].hosting_account = true;
             assert!(draft.is_beside_the_host(&accounts));
             draft.ctfd.set(true);
+            // CTFd cannot judge problems of a cloud.
+            assert!(!draft.is_ready(&made));
             assert_eq!(
                 draft.body(&made, &[account]),
                 json!({
@@ -1225,6 +1259,35 @@ mod tests {
                     }],
                     "problems": [{ "problemId": "both" }, { "problemId": "web" }],
                 })
+            );
+        });
+    }
+
+    #[test]
+    fn ctfd_is_offered_only_where_it_can_judge() {
+        screen(|shown| {
+            let draft = Draft::new();
+            draft.name.set("Cup".into());
+            draft.problems.set(vec!["web".into()]);
+            draft.ctfd.set(true);
+            assert!(draft.is_ready(&plan(shown.t, draft)));
+            draft.problems.set(vec!["web".into(), "race".into()]);
+            let wrong = plan(shown.t, draft);
+            assert!(!draft.is_ready(&wrong));
+            let page = |plan: Plan| {
+                let plan = Memo::new(move |_| plan.clone());
+                view! { <Outside draft=draft plan=plan /> }.to_html()
+            };
+            assert!(page(wrong).contains("CTFd では採点できません: Problem race"));
+            draft.ctfd.set(false);
+            assert!(draft.is_ready(&plan(shown.t, draft)));
+            // A server on a cloud runs no Docker, and CTFd could not reach it.
+            let none = catalog(vec![problem("aws", json!({ "runtime": "cloudformation" }))]);
+            assert_eq!(
+                page(Plan::of(shown.t, &none, &[], 1))
+                    .matches("CTFd")
+                    .count(),
+                0
             );
         });
     }

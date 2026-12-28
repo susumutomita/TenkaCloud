@@ -51,7 +51,7 @@ make deploy
 初回だけ、ブラウザーで Turso にサインインします。配置先の AWS アカウントと作るものを表示し、1 回だけ確認してから配置します。最後に 2 つの URL と主催者キーが出ます。問題や TenkaCloud を更新したら、もう一度 `make deploy` で反映します。`make destroy` で削除できます。`make deploy TO=cloudflare` なら、同じサービスが Cloudflare Workers で動き、データは Cloudflare のデータベース D1 に入ります。Turso は要らず、[無料プラン](./DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan)（英語）に収まるように作ってあります。
 
 - 最初の配置で表示される**鍵ファイルは、必ずバックアップする**。
-- **プレビュー**である。実際の AWS と Turso で、配置と削除は確かめた。大会はまだ開いていない。Cloudflare は未検証である。
+- **プレビュー**である。実際の AWS と Turso で、配置と削除は確かめた。1 チームの小さな大会も開いた。Cloudflare は未検証である。
 - クラウドの利用料金がかかる。
 
 AWS の問題、サインイン、ほかのクラウド、バックアップ、撤収の手順は、[配置ガイド](./DEPLOYMENT_GUIDE.md)（英語）にあります。

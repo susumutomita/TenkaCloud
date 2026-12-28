@@ -298,6 +298,37 @@
     padding: 0;
     list-style: none;
   }
+  /* What has to be done one after the other. */
+  ol.steps {
+    display: grid;
+    gap: 20px;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+    & > li {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr);
+      gap: 12px;
+      counter-increment: step;
+      &::before {
+        content: counter(step);
+        display: grid;
+        place-items: center;
+        height: 28px;
+        font-weight: 700;
+        color: #ffffff;
+        background: var(--link);
+        border-radius: 50%;
+      }
+      &[data-done]::before {
+        content: "✓" / "";
+        background: #00802f;
+      }
+      & > div {
+        padding-block-start: 4px;
+      }
+    }
+  }
   button.bare {
     padding: 0;
     text-align: start;
@@ -407,8 +438,10 @@
     &::backdrop {
       background: none;
     }
-    /* A list that opens inside has its place in the window, not in the sheet. */
+    /* A list that opens inside has its place in the window, not in the sheet. Any transform, even
+       one that moves nothing, would make the sheet its frame. */
     & .sheet {
+      transform: none !important;
       animation-fill-mode: none !important;
     }
   }
@@ -422,6 +455,21 @@
     font-size: 12px;
     line-height: 16px;
     border-block-end: 1px solid var(--edge);
+  }
+
+  /* What has to be seen wherever somebody has scrolled to. */
+  .toasts {
+    position: fixed;
+    inset-block-end: 20px;
+    inset-inline-end: 20px;
+    z-index: 1200;
+    display: grid;
+    gap: 12px;
+    inline-size: min(420px, calc(100vw - 40px));
+    & > * {
+      border-radius: 12px;
+      box-shadow: 0 4px 20px 1px rgb(0 7 22 / 30%);
+    }
   }
 
   /* ---------- the frame around every screen ---------- */

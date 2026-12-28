@@ -162,19 +162,14 @@ fn Environment(
     let about = StoredValue::new(problem.clone());
     let state = move || {
         let job = job.get()?;
-        let (text, tone) = match &job.operation {
-            Some(operation) => (format!("local_host.env_operation_{operation}"), Tone::Info),
-            None => {
-                let tone = match job.status {
-                    JobStatus::Complete => Tone::Good,
-                    JobStatus::Failed => Tone::Bad,
-                    JobStatus::Stopped | JobStatus::Deleted => Tone::Quiet,
-                    _ => Tone::Info,
-                };
-                (format!("local_host.env_status_{}", job.status.name()), tone)
+        let (text, tone, is_moving) = (job.says(), job.tone(), job.is_moving());
+        let stack = job.console.clone().map(|stack| {
+            view! {
+                <span class="small">
+                    <External to=stack>{t.text("local_host.stacks_open")}</External>
+                </span>
             }
-        };
-        let is_moving = job.operation.is_some() || job.status.is_moving();
+        });
         let place = job.diagnostic.map(|diagnostic| {
             let problem = about.get_value();
             let place = format!(
@@ -193,6 +188,7 @@ fn Environment(
                 <Status tone=tone moving=is_moving>
                     {t.text(&text)}
                 </Status>
+                {stack}
                 {job.progress.map(|step| view! { <span class="faint small">{step}</span> })}
                 {place}
                 {job.error.map(|error| view! { <span class="bad small">{error}</span> })}
