@@ -55,6 +55,16 @@ make local
 
 主催者キーは起動のたびに新しくなり、1 回だけ表示されます。前のキーは使えなくなります。なくしたときは、別のターミナルで `make local-reset` を実行してください。
 
+<h3 id="port-in-use">ポートが使われているとき</h3>
+
+`Cannot listen on 127.0.0.1:5175: Address already in use` と出たら、ほかのプログラムがそのポートを使っています。そのプログラムを止めるか、別のポートを指定してください。指定は片方だけでもかまいません。
+
+```sh
+tenkacloud start --admin-port 5184 --participant-port 5185
+```
+
+ターミナルには、指定したポートの URL が出ます。ソースから起動するときは `make local LOCAL_ARGS="--admin-port 5184 --participant-port 5185"` です。
+
 <h2 id="first-event">最初の大会を開く</h2>
 
 1. 主催者としてサインインし、**新規 Event 作成**を選ぶ。チームを追加し、**暗号バトル**を選ぶ。この問題には Docker も AWS アカウントも要らない。

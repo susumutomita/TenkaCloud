@@ -34,6 +34,8 @@ brew install susumutomita/tap/tenkacloud
 tenkacloud
 ```
 
+`Cannot listen on 127.0.0.1:5175` と出たら、ほかのプログラムがそのポートを使っています。`tenkacloud start --participant-port 5176` で起動してください。
+
 [最初の大会の開き方と、ソースからビルドする方法](./docs/site/getting-started/page.ja.mdx)
 
 ## クラウドで開催する

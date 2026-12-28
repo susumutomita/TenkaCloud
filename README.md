@@ -34,6 +34,8 @@ brew install susumutomita/tap/tenkacloud
 tenkacloud
 ```
 
+If it says `Cannot listen on 127.0.0.1:5175`, another program uses that port: start it with `tenkacloud start --participant-port 5176`.
+
 No AWS account is needed. [How to run the first event, and how to build it from the source](https://tenkacloud.com/docs/getting-started/)
 
 ## Host in the cloud

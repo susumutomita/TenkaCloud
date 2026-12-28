@@ -55,6 +55,16 @@ After the start the terminal shows two addresses and the organizer key.
 
 Every start shows a new organizer key, once, and the earlier one stops working. If you lose it, run `make local-reset` in a second terminal.
 
+<h3 id="port-in-use">When a port is in use</h3>
+
+`Cannot listen on 127.0.0.1:5175: Address already in use` means that another program uses the port. Stop that program, or choose other ports, with one or both of these options:
+
+```sh
+tenkacloud start --admin-port 5184 --participant-port 5185
+```
+
+The terminal then shows the addresses with these ports. In a checkout: `make local LOCAL_ARGS="--admin-port 5184 --participant-port 5185"`.
+
 <h2 id="first-event">Play a first event</h2>
 
 1. Sign in as the organizer and choose **Create event**. Add a team, and choose **Cryptography Battle**: it needs neither Docker nor an AWS account.
