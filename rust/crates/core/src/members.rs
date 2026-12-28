@@ -45,7 +45,7 @@ impl MemberId {
         if value.len() != 32 {
             return None;
         }
-        for (slot, pair) in id.iter_mut().zip(value.as_bytes().chunks_exact(2)) {
+        for (slot, pair) in id.iter_mut().zip(value.as_bytes().as_chunks::<2>().0) {
             *slot = digit(pair[0])? << 4 | digit(pair[1])?;
         }
         Some(Self(id))

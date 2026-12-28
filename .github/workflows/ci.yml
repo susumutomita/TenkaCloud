@@ -57,6 +57,20 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked
+      # Whether a package of Cargo.lock is known to be malicious or vulnerable, was withdrawn, or
+      # comes from elsewhere than crates.io.
+      - name: Check the packages of the Rust workspace
+        working-directory: rust
+        env:
+          VERSION: 0.22.3
+          DIGEST: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+        run: |
+          name="cargo-deny-$VERSION-x86_64-unknown-linux-musl"
+          releases=https://github.com/EmbarkStudios/cargo-deny/releases/download
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/deny.tar.gz" "$releases/$VERSION/$name.tar.gz"
+          echo "$DIGEST  $RUNNER_TEMP/deny.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/cargo-deny" --locked check advisories bans sources
       # These also run on Workers or in a browser, without files, processes or sockets. Nothing else
       # compiles them for that before a release.
       - name: Check what runs on Workers and in browsers

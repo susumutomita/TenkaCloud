@@ -11,7 +11,10 @@ TenkaCloud is a self-hostable, Apache-2.0 platform. Security fixes land on `main
 
 If you host TenkaCloud, follow `main` and deploy again to get fixes. The versions of all
 dependencies are pinned: Rust crates in `rust/Cargo.lock`, downloaded tools by digest in
-`rust/crates/build/parts.json`, and GitHub Actions in `.github/workflows/actions.lock`.
+`rust/crates/build/parts.json`, and GitHub Actions in `.github/workflows/actions.lock`. A new
+version of a crate is used once it has been public for two days (`rust/.cargo/config.toml`). Every
+pull request checks that no crate is known to be malicious or vulnerable, and that all come from
+crates.io (`rust/deny.toml`).
 
 ## Reporting a vulnerability
 

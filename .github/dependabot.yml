@@ -5,6 +5,18 @@
 
 version: 2
 updates:
+  # One pull request a week for all packages of the Rust workspace. Fixes for vulnerabilities come
+  # at once.
+  - package-ecosystem: "cargo"
+    directory: "/rust"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 2
+    groups:
+      rust:
+        patterns: ["*"]
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
