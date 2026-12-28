@@ -30,6 +30,12 @@ pub fn import_catalog(
     })?;
     for item in &imported {
         log(&format!("Catalog imported: {}", description(item)));
+        if !item.withheld.is_empty() {
+            log(&format!(
+                "Not copied, because the name looks like a credential's: {}. If a problem needs it, give it another name.",
+                item.withheld.join(", ")
+            ));
+        }
     }
     let total: usize = imported.iter().map(|item| item.problem_count).sum();
     log(&format!(

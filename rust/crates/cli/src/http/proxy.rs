@@ -124,6 +124,7 @@ fn upstream_headers(
     // buffered under a 2 MiB cap anyway, so a full 200 is the only answer the proxy keeps intact.
     for name in [
         header::ACCEPT,
+        header::ACCEPT_LANGUAGE,
         header::CONTENT_TYPE,
         header::IF_NONE_MATCH,
         header::IF_MODIFIED_SINCE,

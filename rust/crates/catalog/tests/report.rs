@@ -57,6 +57,29 @@ fn every_accepted_source_is_reported_with_exact_counts() {
 }
 
 #[test]
+fn files_that_stay_behind_because_of_their_name_are_reported() {
+    let author = directory();
+    let app = problem(author.path(), "alpha");
+    for name in ["secrets.mjs", "server.key", ".env"] {
+        fs::write(app.join(name), "synthetic").unwrap();
+    }
+    let settings = json!({ "schemaVersion": 1, "sources": [{ "path": author.path() }] });
+    let (lines, result) = import(&Fixture::new(), &settings, &Remote::named());
+    let names = [
+        "challenges/alpha/secrets.mjs",
+        "challenges/alpha/server.key",
+    ];
+    assert_eq!(result.unwrap()[0].withheld, names);
+    assert_eq!(
+        lines[2],
+        format!(
+            "Not copied, because the name looks like a credential's: {}. If a problem needs it, give it another name.",
+            names.join(", ")
+        )
+    );
+}
+
+#[test]
 fn a_failure_names_the_source_but_no_secret() {
     let f = Fixture::new();
     for url in [

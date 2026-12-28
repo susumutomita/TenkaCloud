@@ -11,12 +11,19 @@ use crate::io_fault;
 use crate::permissions::executable_files;
 use crate::source::pattern;
 
-/// Copies author content below `source` and returns the executable files among it.
+/// What the copy of a directory holds and lacks.
+pub(crate) struct Copied {
+    pub executables: Vec<String>,
+    /// Files and directories that stayed behind because of a name like a credential's.
+    pub withheld: Vec<String>,
+}
+
+/// Copies author content below `source`.
 pub(crate) fn copy_local_catalog(
     source: &Path,
     destination: &Path,
     store: &Path,
-) -> Result<Vec<String>> {
+) -> Result<Copied> {
     let root = fs::symlink_metadata(source).map_err(io_fault("inspect", source))?;
     if !root.is_dir() {
         fail!("Local catalog path must be an unlinked directory");
@@ -24,7 +31,8 @@ pub(crate) fn copy_local_catalog(
     let canonical = fs::canonicalize(source).map_err(io_fault("resolve", source))?;
     let store = fs::canonicalize(store).map_err(io_fault("resolve", store))?;
     let excluded = Exclusions::new()?;
-    let mut pending = vec![(canonical, destination.to_owned())];
+    let mut withheld = Vec::new();
+    let mut pending = vec![(canonical.clone(), destination.to_owned())];
     while let Some((from, to)) = pending.pop() {
         if from == store {
             fail!("Local catalog path must not contain the catalog store");
@@ -35,7 +43,12 @@ pub(crate) fn copy_local_catalog(
             let Ok(name) = entry.file_name().into_string() else {
                 fail!("Catalog file name is not UTF-8: {}", path.display());
             };
-            if excluded.matches(&name) {
+            if excluded.trees.is_match(&name) {
+                continue;
+            }
+            if excluded.credentials.is_match(&name) {
+                let below = path.strip_prefix(&canonical).unwrap_or(&path);
+                withheld.push(below.display().to_string());
                 continue;
             }
             let kind = entry.file_type().map_err(io_fault("inspect", &path))?;
@@ -52,28 +65,29 @@ pub(crate) fn copy_local_catalog(
             }
         }
     }
-    executable_files(&crate::digest::source_files(destination)?)
+    withheld.sort();
+    Ok(Copied {
+        executables: executable_files(&crate::digest::source_files(destination)?)?,
+        withheld,
+    })
 }
 
 /// Local configuration, credentials and build or dependency trees stay on the author's disk.
-struct Exclusions(Vec<Regex>);
+struct Exclusions {
+    trees: Regex,
+    credentials: Regex,
+}
 
 impl Exclusions {
     fn new() -> Result<Self> {
-        let expressions = [
-            r"^\.",
-            r"^(?:node_modules|dist|coverage)$",
+        let credentials = [
             r"(?i)^(?:credentials?|secrets?)(?:[._-]|$)",
             r"(?i)\.(?:pem|key|p12|pfx|kdbx)$",
             r"^id_(?:rsa|dsa|ecdsa|ed25519)(?:\.|$)",
         ];
-        expressions
-            .map(pattern)
-            .into_iter()
-            .collect::<Result<_>>()
-            .map(Self)
-    }
-    fn matches(&self, name: &str) -> bool {
-        self.0.iter().any(|expression| expression.is_match(name))
+        Ok(Self {
+            trees: pattern(r"^\.|^(?:node_modules|dist|coverage)$")?,
+            credentials: pattern(&credentials.join("|"))?,
+        })
     }
 }

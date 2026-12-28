@@ -45,7 +45,7 @@ TenkaCloud は、`catalog-sources.json` に書かれた問題を出します。�
 
 ディレクトリには、[問題パック、または `challenges/<id>/` と `battles/<id>/`](/docs/manual/problem-author/#choose-the-form) を置きます。同じ ID の問題は 2 つ置けません。2 つ目の取得元で、1 つ目の問題を置き換えることはできません。
 
-隠しファイル、`node_modules`、`dist`、`coverage`、`secret.txt` や `server.pem` のような名前のファイルはコピーされません。そのほかのファイルに秘密の値が入っていても、TenkaCloud は調べません。自分で確かめてください。
+隠しファイル、`node_modules`、`dist`、`coverage`、`secret.txt` や `server.pem` のような名前のファイルはコピーされません。このような名前のために外したファイルは、取り込みのときに表示されます。問題に必要なファイルなら、別の名前にしてください。そのほかのファイルに秘密の値が入っていても、TenkaCloud は調べません。自分で確かめてください。
 
 <h2 id="use-the-sources">使う</h2>
 
