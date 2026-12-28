@@ -230,9 +230,10 @@ impl Application<'_> {
         let editions = &catalogs.editions;
         let teams = Rc::clone(store);
         let mut warnings: Vec<String> = Vec::new();
-        warnings.extend(docker.unavailable.map(str::to_owned));
         if self.options.public.is_some() {
-            warnings.push(NO_PUBLIC_DOCKER.into());
+            warnings.push("docker_public".into());
+        } else if docker.unavailable.is_some() {
+            warnings.push("docker_unreachable".into());
         }
         let without = Features::default();
         let features = simulators.map_or(&without, CloudHosting::features);

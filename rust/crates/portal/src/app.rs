@@ -212,7 +212,9 @@ fn Tools() -> impl IntoView {
         />
         <Tool
             icon=svg::STATUS_POSITIVE
-            text=Signal::derive(move || format!("Score: {} / Rank: {}", score(), rank()))
+            text=Signal::derive(move || {
+                t.fill("nav.score_and_rank", [("score", score()), ("rank", rank())])
+            })
             press=move |()| router.go("/scoreboard")
         />
         <Menu icon=svg::USER_PROFILE text=team about=member items=items />
@@ -317,7 +319,7 @@ fn Inside() -> impl IntoView {
     let shown = Memo::new(move |_| screen(&router.parts()));
     view! {
         <Shell
-            title=portal.config().title()
+            title=t.at(portal.config().title())
             places=Signal::derive(move || places(portal))
             tools=|| view! { <Tools /> }
             speaks=true

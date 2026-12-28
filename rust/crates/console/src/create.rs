@@ -351,10 +351,10 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     });
     let theme = |theme: String| view! { <Badge tone=Tone::Quiet>{theme}</Badge> };
     let themes = problem.tags().into_iter().map(theme).collect_view();
-    let environment = problem.environment();
+    let environment = problem.environment(t);
     let category = problem.category().to_owned();
     let difficulty = t.difficulty(problem.difficulty());
-    let duration = problem.duration().to_owned();
+    let duration = problem.duration(t);
     let details = t.fill("event_create.problem_details", [("name", name.clone())]);
     view! {
         <article class="card choice" class:chosen=on>

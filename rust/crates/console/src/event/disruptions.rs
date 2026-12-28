@@ -924,9 +924,9 @@ mod tests {
             assert_eq!(
                 texts,
                 [
-                    "deploy 5 分後",
+                    "デプロイの 5 分後",
                     "チームスコア > 200",
-                    "phase「second」進入時"
+                    "段階「second」に入ったとき"
                 ]
             );
         });

@@ -50,11 +50,12 @@ impl Config {
         })
     }
 
+    /// The name of the competition in the texts.
     pub fn title(&self) -> &'static str {
         if self.organizations {
-            "TenkaCloud"
+            "app.title"
         } else {
-            "TenkaCloud Local Competition"
+            "app.title_local"
         }
     }
 }
@@ -79,7 +80,7 @@ mod tests {
     fn accepts_only_its_own_server() {
         let config = read(serde_json::json!({})).expect("config");
         assert!(config.has_aws && config.keys && !config.organizations);
-        assert_eq!(config.title(), "TenkaCloud Local Competition");
+        assert_eq!(config.title(), "app.title_local");
         for wrong in [
             serde_json::json!({ "mode": "dev-mock" }),
             serde_json::json!({ "role": "admin" }),
