@@ -43,6 +43,8 @@ tenkacloud pack test ./my-pack
 
 1 つ目はファイルを、2 つ目は得点を確かめます。どちらも環境は作りません。
 
+URL で採点する Battle は、チームが始めるまで得点が入らないようにします。`endpoints[].default.key` が指す出力は空にし、チームのサーバーの URL は、同じ名前の後ろに `Hint` を付けた出力に入れてください(例: `BaseUrl` と `BaseUrlHint`)。すると、問題のページに「採点を始める」が出ます。1 回押すとすべてのサービスの URL が登録されるので、参加者が書き写す必要はありません。URL を探すことも問題の一部なら、`Hint` の出力は作らないでください。
+
 <h2 id="docker-problem">Docker の問題を作る</h2>
 
 ディレクトリ `challenges/<id>/` を作り、次のファイルを入れます。[sqli-demo](https://github.com/susumutomita/TenkaCloudChallenge/tree/main/challenges/sqli-demo) は、まねをしやすい小さな問題です。

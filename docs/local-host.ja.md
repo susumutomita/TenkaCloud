@@ -53,7 +53,7 @@ TENKACLOUD_HOME=.tenkacloud rust/target/local/tenkacloud simulator prepare   # �
 
 仮想マシンからは、この PC にも、ほかの機器にも、インターネットにも届きません。ただし、QEMU 自体への攻撃は防げません。ここではハードウェア仮想化を使わないので、[QEMU の開発者も安全を保証していません](https://www.qemu.org/docs/master/system/security.html)（英語）。**この PC を使わせてもよい人とだけ開催してください。**
 
-参加者は、問題文のとおりに `http://<Ec2HostHint>` と `http://<Ec2HostHint>:8080` を登録します。この名前は Simulator の中にだけあります。
+参加者は、問題のページで「採点を始める」を押します。`http://<Ec2HostHint>` と `http://<Ec2HostHint>:8080` が登録されます。この名前は Simulator の中にだけあります。
 
 ### 別の Simulator
 

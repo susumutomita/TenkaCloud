@@ -43,6 +43,8 @@ tenkacloud pack test ./my-pack
 
 The first command checks the files, the second the points. Neither creates an environment.
 
+A Battle that is scored through URLs should not score before the team starts. Leave the output that `endpoints[].default.key` names empty, and put the URL of the team's server into an output of the same name with `Hint` behind it, for example `BaseUrl` and `BaseUrlHint`. The page of the problem then shows **Start scoring**. One press registers the URLs of all services, so nobody has to copy them. Leave the `Hint` output out if finding the URL is part of the problem.
+
 <h2 id="docker-problem">Create a Docker problem</h2>
 
 Make a directory `challenges/<id>/` with these files. [sqli-demo](https://github.com/susumutomita/TenkaCloudChallenge/tree/main/challenges/sqli-demo) is a small one to copy.

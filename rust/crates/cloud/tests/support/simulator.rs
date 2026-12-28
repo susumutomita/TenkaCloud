@@ -395,6 +395,7 @@ impl Simulator {
         }
         if name.starts_with("tc-sample-board") {
             output("BaseUrl", String::new());
+            output("BaseUrlHint", format!("http://{}", host_hint(index)));
             return outputs;
         }
         if name.starts_with("tc-sample-questions") {
