@@ -3,7 +3,7 @@
 mod support;
 
 use std::cell::Cell;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt, symlink};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -158,6 +158,22 @@ fn a_failed_shutdown_is_reported_to_the_terminal_that_asked() {
             "Local shutdown reported a failure. Retained data was not reset.\n1 owned Docker jobs are not confirmed stopped"
         );
         Ok(())
+    });
+}
+
+#[test]
+fn a_link_on_the_way_to_the_data_is_followed_once() {
+    block_on(async {
+        let place = temporary()?;
+        let real = place.path().canonicalize().map_err(io)?.join("real");
+        std::fs::create_dir(&real).map_err(io)?;
+        let link = place.path().join("link");
+        symlink(&real, &link).map_err(io)?;
+        manage(&link.join("host"), async |lifecycle| {
+            assert_eq!(lifecycle.directory(), real.join("host"));
+            Ok(())
+        })
+        .await
     });
 }
 

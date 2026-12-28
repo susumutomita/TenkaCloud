@@ -96,7 +96,7 @@ impl Application<'_> {
 
     /// Where every Simulator of this host keeps its state.
     fn simulator_directory(&self) -> PathBuf {
-        self.options.data_directory.join("simulator")
+        self.lifecycle.directory().join("simulator")
     }
 
     async fn managed(&self, binary: Option<&Path>, stop: &Stop) -> Result<()> {
@@ -106,7 +106,7 @@ impl Application<'_> {
         };
         let launch = Launch {
             binary: &binary,
-            data_directory: &self.options.data_directory,
+            data_directory: self.lifecycle.directory(),
             startup: None,
         };
         let simulator = ManagedSimulator::start(launch, stop).await?;
