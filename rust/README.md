@@ -33,7 +33,8 @@ on `main` with the version, such as `v3.0.0`. It takes the newest commit of `mai
 1. runs every check of a pull request on it,
 2. builds the executable for Linux and macOS, on x64 and arm64, with the problems at one commit for all,
 3. holds a Battle on each, and on Linux every other [acceptance](#acceptance) run as well,
-4. tags the commit and publishes the release with the executables and their checksums.
+   and writes [the page that holds an event](#an-event-inside-a-web-page) with the same problems,
+4. tags the commit and publishes the release with the executables, the page and their checksums.
 
 Then [bring the release to Homebrew](#homebrew).
 
@@ -105,6 +106,9 @@ million cost the operator the same: the files. It first builds what `make local`
 ```bash
 make page OUTPUT=.cache/page PROBLEMS=hello-world,crypto-battle
 ```
+
+Every release has it as `tenkacloud-<version>-page.tar.gz`, for a website that offers it without building it.
+The licenses of what it is built from are in it.
 
 - `worker.js` runs `crates/browser` on a thread of the page: the service of `crates/worker`, SQLite in
   memory and the Simulator. A visitor downloads less than 6 MB, compressed.

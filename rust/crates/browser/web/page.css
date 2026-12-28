@@ -118,7 +118,7 @@ h1 {
   background: #006ce0;
   border-radius: 20px;
 }
-#invited {
+#notice {
   display: flex;
   flex: none;
   flex-wrap: wrap;
@@ -130,7 +130,7 @@ h1 {
   color: #fff;
   background: #006ce0;
 }
-#invited button {
+#notice button {
   padding: 4px 16px;
   font: inherit;
   font-weight: 700;
@@ -155,7 +155,7 @@ progress {
   outline-offset: 2px;
 }
 header :focus-visible,
-#invited :focus-visible {
+#notice :focus-visible {
   outline-color: #fff;
   outline-offset: -4px;
 }

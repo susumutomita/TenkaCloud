@@ -299,6 +299,8 @@ fn a_local_copy_leaves_credentials_and_dependency_trees_behind() {
         write(author.path().join(name), "do not include");
     }
     write(path.join("run.sh"), "#!/bin/sh\n");
+    // Only the names that `ssh-keygen` gives are keys.
+    write(path.join("ID_RSA.txt"), "part of the exercise");
     fs::set_permissions(path.join("run.sh"), fs::Permissions::from_mode(0o700)).unwrap();
     let f = Fixture::new();
     f.select(&local(&[author.path()]), &Remote::named())
@@ -307,6 +309,12 @@ fn a_local_copy_leaves_credentials_and_dependency_trees_behind() {
     for name in private {
         assert!(!snapshot.directory.join(name).exists(), "{name}");
     }
+    assert!(
+        snapshot
+            .directory
+            .join("challenges/safe/ID_RSA.txt")
+            .exists()
+    );
     assert_eq!(
         mode(snapshot.directory.join("challenges/safe/run.sh")),
         0o755

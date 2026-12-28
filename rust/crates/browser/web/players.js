@@ -20,9 +20,8 @@ const TEXTS = {
 const wait = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds));
 
 /** Creates the event of the visitor's choice and starts it. */
-export async function prepare({ attend, call, language }, key, choice) {
+export async function prepare({ attend, call, language }, organizer, choice) {
   const texts = TEXTS[language];
-  const organizer = await call("organizer", "", "POST", "host/login", { key });
   const admin = (...asked) => call("organizer", organizer.idToken, ...asked);
   await admin("POST", "admin/competitor-accounts", {
     awsAccountId: ACCOUNT,
@@ -53,7 +52,7 @@ export async function prepare({ attend, call, language }, key, choice) {
     endsAt: new Date(start + 60 * MINUTE).toISOString(),
   });
   const [participant, ...others] = teams;
-  return { organizer, participant, others };
+  return { participant, others };
 }
 
 /** Finds the answer as a visitor does: in the console of the team's own account. */

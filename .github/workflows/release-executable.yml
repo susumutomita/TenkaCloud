@@ -121,8 +121,39 @@ jobs:
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
 
+  # The files with which a website lets its visitors hold an event in their own browser.
+  page:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SOURCES: ${{ needs.plan.outputs.catalog }}
+      TENKACLOUD_RELEASE: ${{ inputs.version }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/executable-tools
+      - name: Write the page with the pinned problems
+        run: |
+          printf '%s' "$SOURCES" > "$RUNNER_TEMP/catalog-sources.json"
+          make page CATALOG_SOURCES="$RUNNER_TEMP/catalog-sources.json" OUTPUT="$RUNNER_TEMP/page"
+      - name: Pack the page
+        run: |
+          archive="tenkacloud-$TENKACLOUD_RELEASE-page.tar.gz"
+          mkdir "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          tar --create --gzip --file "$archive" --directory "$RUNNER_TEMP" page
+          sha256sum "$archive" > "$archive.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
   publish:
-    needs: [checks, build]
+    needs: [checks, build, page]
     if: inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -134,7 +165,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ inputs.version }}
     steps:
-      - name: Collect the executables
+      - name: Collect the executables and the page
         run: |
           gh run download "$GITHUB_RUN_ID" --dir built
           mkdir release
@@ -143,7 +174,7 @@ jobs:
           cat -- *.sha256 > SHA256SUMS
           rm -- *.sha256
           sha256sum --check SHA256SUMS
-          [ "$(wc -l < SHA256SUMS)" -eq 4 ]
+          [ "$(wc -l < SHA256SUMS)" -eq 5 ]
       # When this job is run again, the tag may be there. It is used only if it names this commit.
       - name: Tag the commit
         run: |
