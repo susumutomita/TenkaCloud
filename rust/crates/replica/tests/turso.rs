@@ -1,6 +1,8 @@
 //! The HTTP protocol of a libSQL server, against a double of one and, on demand, a real one:
 //! `TENKACLOUD_SQLD=/path/to/sqld cargo test -p tenkacloud-replica --test turso -- --ignored`
 
+mod contract;
+
 use std::cell::{Cell, RefCell};
 use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
@@ -8,18 +10,17 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use futures_util::future::{LocalBoxFuture, join_all};
+use futures_util::future::LocalBoxFuture;
 use serde_json::{Value, json};
-use tenkacloud_core::db::{SqlDatabase, SqlValue, integer, text};
+use tenkacloud_core::db::{SqlDatabase, SqlValue};
 use tenkacloud_core::error::Result;
-use tenkacloud_core::platform::Platform;
-use tenkacloud_core::{fail, params};
+use tenkacloud_core::fail;
 use tenkacloud_https::http::DirectTransport;
 use tenkacloud_https::message::{Request, Response, Transport};
-use tenkacloud_replica::{
-    Effects, Remote, RemoteFault, Replica, Statement, Turso, Work, create_organization, serve,
-};
+use tenkacloud_replica::{Remote, RemoteFault, Statement, Turso};
 use tenkacloud_sqlite::LocalDatabase;
+
+use contract::contract;
 
 const TOKEN: &str = "fixture-token";
 
@@ -224,183 +225,17 @@ impl Sqld {
     }
 }
 
-struct Machine;
-
-impl Platform for Machine {
-    fn now(&self) -> i64 {
-        0
-    }
-    fn random(&self, out: &mut [u8]) {
-        getrandom::fill(out).expect("random bytes");
-    }
-    fn log(&self, _message: &str) {}
-    fn spawn(&self, _task: LocalBoxFuture<'static, ()>) {}
-    fn sleep(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
-        Box::pin(tokio::time::sleep(Duration::from_millis(milliseconds)))
-    }
-    fn ports_free(&self, _ports: Vec<u16>, _host: String) -> LocalBoxFuture<'static, bool> {
-        Box::pin(async { true })
-    }
-}
-
-fn host(remote: Turso) -> Result<Work> {
-    let replica = Replica::new(Rc::new(remote), Rc::new(Machine), "acme", |database| {
-        database.exec("CREATE TABLE host_notes(id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT")
-    })?;
-    Ok(Work {
-        replica: Rc::new(replica),
-        effects: Rc::new(Effects::default()),
-        lease: None,
-        start: Rc::new(|_| panic!("nothing to start")),
-    })
-}
-
-async fn run(work: &Work, sql: &str, values: &[SqlValue]) -> Result<Vec<Vec<SqlValue>>> {
-    let make = || -> LocalBoxFuture<'_, _> {
-        Box::pin(async { work.replica.database().query(sql, values) })
-    };
-    serve(work, false, make).await?
-}
-
-const COUNT: &str = "SELECT count(*),sum(length(body)) FROM host_notes";
-
-/// What the replica relies on, whichever server answers.
-async fn contract(connect: impl Fn() -> Result<Turso>) -> Result<()> {
-    let remote = connect()?;
-    let ask = async |sql: &str, values: &[SqlValue]| {
-        remote.batch(vec![Statement::new(sql, values)]).await
-    };
-    let odd = "引用 \" ' \\ \n \u{1f600}";
-    let values = params![i64::MIN, i64::MAX, odd, SqlValue::Null];
-    let answer = ask("SELECT ?,?,?,?", values)
-        .await
-        .map_err(tenkacloud_core::error::Fault::from)?;
-    assert_eq!(answer, [[values.to_vec()]]);
-
-    create_organization(&remote, "acme").await?;
-    let organizations = "SELECT count(*) FROM tenkacloud_organizations";
-    let refused = remote
-        .batch(vec![
-            Statement::new(
-                "INSERT INTO tenkacloud_organizations(id,schema,base,generation,writers,due,holder,held_until)
-                 VALUES('other',5,0,0,'',0,'',0)",
-                &[],
-            ),
-            Statement::new("UPDATE tenkacloud_organizations SET generation=NULL", &[]),
-        ])
-        .await;
-    assert!(
-        matches!(&refused, Err(RemoteFault::Refused(_, instead)) if instead.is_empty()),
-        "{refused:?}"
-    );
-    let count = ask(organizations, &[]).await.expect("count");
-    assert_eq!(count[0][0], params![1_i64]);
-    // With the refusal comes what holds instead, and nothing otherwise.
-    for (own, answered) in [(None, false), (Some(0), true)] {
-        let own = own.map_or(SqlValue::Null, SqlValue::Integer);
-        let write = "UPDATE tenkacloud_organizations SET generation=? RETURNING generation";
-        let write = vec![Statement::new(write, &[own])];
-        let read = vec![
-            Statement::new(organizations, &[]),
-            Statement::new("SELECT 'read'", &[]),
-        ];
-        let found = match remote.batch_or(write, read).await {
-            Ok(rows) => (true, rows),
-            Err(RemoteFault::Refused(_, rows)) => (false, rows),
-            Err(unknown) => return Err(unknown.into()),
-        };
-        let expected = if answered {
-            vec![vec![params![0_i64].to_vec()]]
-        } else {
-            vec![
-                vec![params![1_i64].to_vec()],
-                vec![params!["read"].to_vec()],
-            ]
-        };
-        assert_eq!(found, (answered, expected));
-    }
-
-    // Several processes write at once; everything is kept, and larger than any single answer.
-    let first = host(connect()?)?;
-    let second = host(connect()?)?;
-    let insert = "INSERT INTO host_notes VALUES(?,?)";
-    // A Battle's state may be this large (4 MiB), and mostly quotes.
-    let large = format!("[{}0]", "\"x\",".repeat(1024 * 1024 - 1));
-    for index in 0..4_i64 {
-        run(&first, insert, params![format!("large-{index}"), &large]).await?;
-    }
-    let small = (0..20_i64).map(|index| {
-        let work = if index % 2 == 0 { &first } else { &second };
-        async move { run(work, insert, params![format!("small-{index}"), "note"]).await }
-    });
-    for written in join_all(small).await {
-        written?;
-    }
-    run(&second, "DELETE FROM host_notes WHERE id='large-0'", &[]).await?;
-    let third = host(connect()?)?;
-    for work in [&first, &second, &third] {
-        let row = &run(work, COUNT, &[]).await?[0];
-        assert_eq!(integer(row, 0)?, 23);
-        assert_eq!(integer(row, 1)?, 3 * large.len() as i64 + 80);
-    }
-    let last = run(
-        &third,
-        "SELECT body FROM host_notes WHERE id='large-3'",
-        &[],
-    )
-    .await?;
-    assert!(text(&last[0], 0)? == large);
-
-    // What cannot be stored is refused whole.
-    let huge = format!("[{}0]", "\"x\",".repeat(1_250_000));
-    let refused = run(&third, "UPDATE host_notes SET body=?", params![huge]).await;
-    let refused = refused.expect_err("too large");
-    let refused = refused.host_error().expect("a refusal");
-    assert_eq!((refused.status, &*refused.kind), (507, "state_over_budget"));
-    assert_eq!(integer(&run(&third, COUNT, &[]).await?[0], 0)?, 23);
-
-    // Text comes back as it was, whether it looks like JSON or not.
-    let texts = [
-        "",
-        "null",
-        "1",
-        "\"quoted\"",
-        "{",
-        "{}",
-        " {}",
-        "{} ",
-        "[1,2.50]",
-        "{\"a\": 1e2 }",
-        "[1],2",
-        "{\"\u{e9}\":\"\\u00e9\\n\"}",
-        "[\n]",
-    ];
-    for (index, each) in texts.iter().enumerate() {
-        run(&first, insert, params![format!("text-{index}"), *each]).await?;
-    }
-    let read = "SELECT body FROM host_notes WHERE id LIKE 'text-%' ORDER BY rowid";
-    for work in [&second, &host(connect()?)?] {
-        let rows = run(work, read, &[]).await?;
-        let found = rows
-            .iter()
-            .map(|row| text(row, 0))
-            .collect::<Result<Vec<_>>>()?;
-        assert_eq!(found, texts);
-    }
-    Ok(())
-}
-
 #[tokio::test]
 async fn organizations_live_behind_the_protocol() -> Result<()> {
     let server = Server::new()?;
-    contract(|| double(&server)).await
+    contract(|| Ok(Rc::new(double(&server)?))).await
 }
 
 #[tokio::test]
 #[ignore = "needs TENKACLOUD_SQLD, the path of an sqld"]
 async fn organizations_live_on_a_real_server() -> Result<()> {
     let server = Sqld::start().await;
-    contract(|| Ok(server.remote())).await
+    contract(|| Ok(Rc::new(server.remote()))).await
 }
 
 /// What a real server says when nobody lets go of the lock is not a refusal.

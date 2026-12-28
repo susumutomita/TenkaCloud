@@ -2,8 +2,8 @@
 
 The competition host is one executable. It carries the organizer and participant
 interfaces and a problem catalog, and hosts on this machine with SQLite or, through
-`tenkacloud cloud`, on Cloudflare Workers, on AWS Lambda or as a process in any other cloud, with a libSQL database
-such as Turso.
+`tenkacloud cloud`, on Cloudflare Workers, on AWS Lambda or as a process in any other cloud, with its data in a
+libSQL database such as Turso or, on Workers, in Cloudflare's D1.
 The same rules decide in both.
 
 ```bash
@@ -57,7 +57,7 @@ the secret `HOMEBREW_TAP_KEY` of this repository.
 | --- | --- |
 | `core` | Competition rules, HTTP contracts and their SQL; no network, driver, process or system clock |
 | `cli` | The executable: listeners, exercise gateways, commands, embedded files |
-| `sqlite`, `replica` | The database of the rules: a private file, or a copy of an organization's rows on libSQL |
+| `sqlite`, `replica` | The database of the rules: a private file, or a copy of an organization's rows on libSQL or D1 |
 | `worker` | The service for many organizations on Workers |
 | `browser` | The whole host inside a web page: the service for both screens, its database and the Simulator, with nothing behind it |
 | `console`, `portal` | What organizers and participants see, in their browser |
@@ -126,7 +126,7 @@ make tenkacloud-acceptance ARGS="--simulator --docker"
 `--simulator` adds a problem with a parameter, an application and two problems with functions on
 the TenkaCloudSimulator that the executable carries, and `--docker` starts real exercise containers on this machine.
 `make tenkacloud-workers-acceptance` holds the event on the Workers instead, in Cloudflare's
-local runtime (Linux x64), and `make tenkacloud-service-acceptance` on `tenkacloud cloud serve`, as a
+local runtime (Linux x64), first with a libSQL server and then with the D1 of that runtime, and `make tenkacloud-service-acceptance` on `tenkacloud cloud serve`, as a
 container platform runs it. With `ARGS=--lambda` the latter has the executable deploy itself as a
 function, into a stand-in for an AWS account that unpacks what it gets, reads the template and starts
 as many processes as AWS Lambda would. None of them uses AWS, Cloudflare or Turso accounts.
@@ -151,6 +151,22 @@ In each run the Workers answered about 55,000 requests, read up to 420,000 rows,
 exchanged up to 409 MB with the database. A second organization of 50 people did not slow down the first one. Answers to one Battle
 wait for each other, so they take longer the more processes write at once. Real Workers, a hosted database and a
 real bill have not been measured.
+
+With D1 in the same runtime and 20 ms to it, 100 people played for one minute. Reading took 28 / 49 and
+answering 129 / 153 milliseconds. The 1,940 requests read 10,700 rows and wrote 550, and no request failed.
+
+This is the processor time of one request with D1 and 20 teams, in milliseconds, with nothing else going on:
+
+| Request | Median | Highest |
+| --- | --- | --- |
+| Reading in the portal or the console | 1.3 to 2.8 | 8 |
+| Answering in a Battle | 3.6 | 6 |
+| Creating the event | 10 to 25 | |
+| Asking for its preparation | 11 to 16 | |
+| Preparing it afterwards | 53 to 69 | |
+| The first request after a pause | 69 to 86 | 91 |
+| The schedule, with nothing to do | 1.2 | 5 |
+| What the Worker needs of that, before the object | 0.6 | 2.6 |
 
 #### On a deployed service
 

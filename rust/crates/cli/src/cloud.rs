@@ -32,8 +32,8 @@ use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_https::message::Transport;
 use tenkacloud_oidc::Client;
 use tenkacloud_replica::{
-    Remote, State, Turso, battles_in_use, claim_database, create_organization, note, operations,
-    organizations, stacks_in_use, state,
+    D1, Remote, State, Turso, battles_in_use, claim_database, create_organization, note,
+    operations, organizations, stacks_in_use, state,
 };
 use tenkacloud_worker::{
     CALLBACK, Catalog, Machine, NoContainers, Organization, Parts, Runtimes, battle_module, derive,
@@ -41,7 +41,7 @@ use tenkacloud_worker::{
 
 use crate::assets::Assets;
 use crate::catalogs::Catalogs;
-use crate::cloudflare::Cloudflare;
+use crate::cloudflare::{Cloudflare, Outside, Told};
 use crate::http::web::{WebFiles, read};
 use crate::local::KeyDisplay;
 use crate::options::Arguments;
@@ -251,7 +251,7 @@ pub fn transport_to(address: &str) -> Rc<dyn Transport> {
 /// The service with this name in the operator's account.
 struct Deployed {
     name: String,
-    cloudflare: Cloudflare,
+    cloudflare: Rc<Cloudflare>,
 }
 
 impl Deployed {
@@ -269,15 +269,76 @@ impl Deployed {
         let transport = transport_to(api.as_deref().unwrap_or_default());
         Ok(Self {
             name: name.to_owned(),
-            cloudflare: Cloudflare::new(transport, api.as_deref(), &account, token)?,
+            cloudflare: Rc::new(Cloudflare::new(transport, api.as_deref(), &account, token)?),
         })
     }
     fn script(&self, role: Role) -> String {
         format!("{}-{}", self.name, role.as_str())
     }
 
+    /// The name of its D1 database.
+    fn database_name(&self) -> String {
+        format!("tenkacloud-{}", self.name)
+    }
+
+    /// Where the service keeps what it stores: what the environment names, or else D1, which is
+    /// created the first time. Never another one than before, where its organizations are not.
+    async fn database(
+        &self,
+        deployed: &[Told],
+        environment: impl Fn(&str) -> Option<String>,
+    ) -> Result<Database> {
+        if set(&environment, "TURSO_DATABASE_URL").is_some() {
+            if bound(deployed).is_some() {
+                fail!(
+                    "The service {} keeps its data in D1, and TURSO_DATABASE_URL names another database. Unset it to go on with D1. To move, export every organization, remove the service, deploy it with the other database, and restore them there.",
+                    self.name
+                );
+            }
+            return Database::connect(environment);
+        }
+        if let Some(database) = self.d1(deployed).await? {
+            return Ok(database);
+        }
+        let name = self.database_name();
+        let id = self.cloudflare.create_database(&name).await?;
+        say(format_args!("Created the database {name} in D1."));
+        Database::bound(&self.cloudflare, id)
+    }
+
+    /// The D1 database of the service. While it is `deployed` that is the one that it uses: when a
+    /// service moves to a database elsewhere, the one of its name stays behind.
+    async fn d1(&self, deployed: &[Told]) -> Result<Option<Database>> {
+        let mut addresses = deployed.iter().map(|told| told.binding("DATABASE_URL"));
+        let address = addresses.find_map(|address| address["text"].as_str());
+        let id = match (bound(deployed), address) {
+            (Some(id), _) => Some(id.to_owned()),
+            (None, Some(address)) => fail!(
+                "The service {} keeps its data at {address}. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to that database.",
+                self.name
+            ),
+            (None, None) => self.cloudflare.database(&self.database_name()).await?,
+        };
+        id.map(|id| Database::bound(&self.cloudflare, id))
+            .transpose()
+    }
+
+    /// What is deployed of the service.
+    async fn deployed(&self) -> Result<Vec<Told>> {
+        let mut deployed = Vec::new();
+        for role in [Role::Admin, Role::Participant] {
+            deployed.extend(self.deployment(role).await?);
+        }
+        Ok(deployed)
+    }
+
     /// Creates the service, or replaces its code and settings. What it stored stays.
-    async fn deploy(&self, home: &Path, database: &Database, wanted: &Wanted<'_>) -> Result<()> {
+    async fn deploy(
+        &self,
+        home: &Path,
+        environment: impl Fn(&str) -> Option<String>,
+        wanted: &Wanted<'_>,
+    ) -> Result<()> {
         let Wanted { domains, terms, .. } = wanted;
         let Terms {
             aws, protection, ..
@@ -286,11 +347,14 @@ impl Deployed {
             aws.check().await?;
         }
         let mut replaced = None;
+        let mut before = Vec::new();
         for role in [Role::Admin, Role::Participant] {
             let script = self.script(role);
-            let Some(deployed) = self.deployment(role).await? else {
+            let Some(told) = self.deployment(role).await? else {
                 continue;
             };
+            let deployed = told.binding("DEPLOYMENT")["json"].clone();
+            before.push(told);
             if !wanted.may_drop && protection.is_less_than(role, &deployed) {
                 fail!(
                     "{script} is deployed with --require-identity or behind Cloudflare Access, and this deployment names less. Name the same options again, or confirm with --drop-protection."
@@ -300,6 +364,7 @@ impl Deployed {
                 replaced = Some(account.to_owned());
             }
         }
+        let database = &self.database(&before, environment).await?;
         let key = database.claim(home, &self.name).await?;
         if let Some(account) = replaced
             && stacks_in_use(&*database.remote).await?
@@ -327,6 +392,7 @@ impl Deployed {
             }
         };
         let origin = |host: &str| format!("https://{host}");
+        let bound = database.bindings().await?;
         for (role, bundle) in &bundles {
             let script = self.script(*role);
             let deployment = terms.deployment(*role, &origin(&admin), &origin(&participant));
@@ -335,18 +401,13 @@ impl Deployed {
             let mut bindings = vec![
                 json!({ "type": "json", "name": "DEPLOYMENT", "json": deployment }),
                 json!({ "type": "secret_text", "name": "MASTER_KEY", "text": key }),
-                json!({ "type": "plain_text", "name": "DATABASE_URL", "text": database.address }),
                 json!({
                     "type": "ratelimit", "name": "GUESSES",
                     "namespace_id": (guesses + 1).to_string(),
                     "simple": { "limit": 10, "period": 60 },
                 }),
             ];
-            if let Some(token) = &database.token {
-                bindings.push(
-                    json!({ "type": "secret_text", "name": "DATABASE_TOKEN", "text": token }),
-                );
-            }
+            bindings.extend_from_slice(&bound);
             if let Some(secret) = aws.as_ref().and_then(Aws::secret) {
                 bindings
                     .push(json!({ "type": "secret_text", "name": "AWS_SECRET", "text": secret }));
@@ -385,27 +446,28 @@ impl Deployed {
                 "Everybody who signs in through Cloudflare Access takes a seat of your Cloudflare One subscription. Compare its seats with the people you expect before the event.",
             );
         }
-        let identity = if protection.identity_required {
-            format!(
-                " --name {} --issuer <https address> --client-id <id>",
-                self.name
-            )
-        } else {
-            String::new()
+        let in_d1 = matches!(database.kept, Kept::D1(_));
+        let service = match protection.identity_required || in_d1 {
+            true => format!(" --name {}", self.name),
+            false => String::new(),
+        };
+        let identity = match protection.identity_required {
+            true => " --issuer <https address> --client-id <id>",
+            false => "",
         };
         say(format_args!(
-            "A new address can take a few minutes to answer. Add an organization with: tenkacloud cloud create --organization <name>{identity}"
+            "A new address can take a few minutes to answer. Add an organization with: tenkacloud cloud create --organization <name>{service}{identity}"
         ));
         Ok(())
     }
 
     /// What is deployed as this part of the service, if anything. A script of the same name that is
     /// something else is neither replaced nor removed.
-    async fn deployment(&self, role: Role) -> Result<Option<Value>> {
+    async fn deployment(&self, role: Role) -> Result<Option<Told>> {
         let script = self.script(role);
-        let deployed = self.cloudflare.told(&script, "DEPLOYMENT").await?;
+        let deployed = self.cloudflare.told(&script).await?;
         if let Some(deployed) = &deployed
-            && deployed["role"] != role.as_str()
+            && deployed.binding("DEPLOYMENT")["json"]["role"] != role.as_str()
         {
             fail!("{script} is another service of the account. Choose another --name.");
         }
@@ -458,12 +520,27 @@ fn set(environment: impl Fn(&str) -> Option<String>, name: &str) -> Option<Strin
     (!value.is_empty()).then_some(value)
 }
 
-/// The shared database, as the environment names it.
+/// The D1 database that a service uses.
+fn bound(deployed: &[Told]) -> Option<&str> {
+    let mut databases = deployed.iter().map(|told| told.binding("DB"));
+    databases.find_map(|database| database["database_id"].as_str().or(database["id"].as_str()))
+}
+
+/// The shared database.
 struct Database {
-    address: String,
-    token: Option<String>,
+    kept: Kept,
     remote: Rc<dyn Remote>,
     transport: Rc<dyn Transport>,
+}
+
+/// Where the database is.
+enum Kept {
+    /// A libSQL server, such as Turso's.
+    Server {
+        address: String,
+        token: Option<String>,
+    },
+    D1(Outside),
 }
 
 impl Database {
@@ -476,19 +553,59 @@ impl Database {
     ) -> Result<Self> {
         let set = |name| set(&environment, name);
         let Some(address) = set("TURSO_DATABASE_URL") else {
-            fail!(
-                "Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to the service's database, or name a service on AWS Lambda with --to aws and --name."
-            );
+            fail!("Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to the service's database.");
         };
         let transport = transport(&address)?;
         let token = set("TURSO_AUTH_TOKEN");
         let remote = Turso::new(Rc::clone(&transport), &address, token.as_deref())?;
         Ok(Self {
-            address,
-            token,
+            kept: Kept::Server { address, token },
             remote: Rc::new(remote),
             transport,
         })
+    }
+
+    /// The D1 database `id` of the account.
+    fn bound(cloudflare: &Rc<Cloudflare>, id: String) -> Result<Self> {
+        let outside = Outside {
+            cloudflare: Rc::clone(cloudflare),
+            database: id,
+        };
+        let transport = Rc::clone(&cloudflare.transport);
+        Ok(Self {
+            kept: Kept::D1(outside.clone()),
+            remote: Rc::new(D1::new(outside, Rc::clone(&transport))),
+            transport,
+        })
+    }
+
+    /// By what its provider knows it.
+    fn address(&self) -> &str {
+        match &self.kept {
+            Kept::Server { address, .. } => address,
+            Kept::D1(outside) => &outside.database,
+        }
+    }
+    fn token(&self) -> Option<&str> {
+        match &self.kept {
+            Kept::Server { token, .. } => token.as_deref(),
+            Kept::D1(_) => None,
+        }
+    }
+
+    /// What a Worker is told to reach it.
+    async fn bindings(&self) -> Result<Vec<Value>> {
+        let (address, token) = match &self.kept {
+            Kept::Server { address, token } => (address, token),
+            Kept::D1(outside) => return outside.bindings().await,
+        };
+        let mut bindings =
+            vec![json!({ "type": "plain_text", "name": "DATABASE_URL", "text": address })];
+        if let Some(token) = token {
+            bindings
+                .push(json!({ "type": "secret_text", "name": "DATABASE_TOKEN", "text": token }));
+        }
+        Ok(bindings)
     }
 
     fn at(address: &str, token: &str) -> Result<Self> {
@@ -499,15 +616,33 @@ impl Database {
         })
     }
 
-    /// The one that the environment names, or that the service uses which `--to aws` means.
+    /// The one that the environment names, or that the service of `--name` uses.
     async fn of(options: &Arguments, environment: impl Fn(&str) -> Option<String>) -> Result<Self> {
-        if !to_aws(options)? || set(&environment, "TURSO_DATABASE_URL").is_some() {
+        let aws = to_aws(options)?;
+        if set(&environment, "TURSO_DATABASE_URL").is_some() {
             return Self::connect(environment);
         }
-        let Some(service) = terms::given(options, "name") else {
-            fail!("Name the service with --name.");
+        let service = terms::given(options, "name");
+        if aws {
+            let Some(service) = service else {
+                fail!("Name the service with --name.");
+            };
+            return hosting::database(service, options, environment).await;
+        }
+        let account = set(&environment, "CLOUDFLARE_ACCOUNT_ID");
+        let (Some(service), Some(_)) = (service, account) else {
+            fail!(
+                "Say which database is meant: set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN, or set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN and name a service that uses D1 with --name, or name one on AWS Lambda with --to aws and --name."
+            );
         };
-        hosting::database(service, options, environment).await
+        let service = Deployed::new(service, environment)?;
+        match service.d1(&service.deployed().await?).await? {
+            Some(database) => Ok(database),
+            None => fail!(
+                "The account has no D1 database {}. A service that uses Turso needs TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.",
+                service.database_name()
+            ),
+        }
     }
 
     /// Everything the service signs and seals depends on this key. It is written down here before
@@ -691,14 +826,11 @@ async fn add_organization(
 /// What issues the next key, or the next invitation where a service's organization needs one, for
 /// whoever gave these options.
 fn again(options: &Arguments, service: Option<&str>, organization: &str) -> String {
-    let (command, mut named) = match service {
-        Some(_) => ("invite-owner", vec!["name"]),
-        None => ("reset", Vec::new()),
+    let command = match service {
+        Some(_) => "invite-owner",
+        None => "reset",
     };
-    if options.value("to") == Some("aws") {
-        named = vec!["to", "name", "region"];
-    }
-    let named = named.iter().filter_map(|name| {
+    let named = ["to", "name", "region"].iter().filter_map(|name| {
         let value = terms::given(options, name)?;
         Some(format!(" --{name} {value}"))
     });
@@ -754,8 +886,7 @@ pub async fn run(
         "deploy" => {
             let wanted = Wanted::new(&options, &environment)?;
             let deployed = Deployed::new(required("name")?, &environment)?;
-            let database = Database::connect(&environment)?;
-            deployed.deploy(home, &database, &wanted).await?;
+            deployed.deploy(home, &environment, &wanted).await?;
         }
         "key" => {
             let service = required("name")?;
@@ -902,24 +1033,57 @@ mod tests {
 
     use async_trait::async_trait;
     use futures_util::future::LocalBoxFuture;
+    use tenkacloud_core::error::Fault;
     use tenkacloud_https::message::{Request, Response};
 
     use super::*;
 
-    /// The scripts of an account, with what each is told.
-    struct Account(RefCell<BTreeMap<String, Value>>);
+    /// The scripts of an account with their bindings, and the names of its D1 databases.
+    #[derive(Default)]
+    struct Account {
+        scripts: RefCell<BTreeMap<String, Value>>,
+        databases: RefCell<Vec<String>>,
+    }
+
+    impl Account {
+        fn service(self: &Rc<Self>, name: &str) -> Result<Deployed> {
+            let transport = Rc::clone(self) as Rc<dyn Transport>;
+            let cloudflare = Cloudflare::new(transport, None, &"a".repeat(32), "t".to_owned())?;
+            Ok(Deployed {
+                name: name.to_owned(),
+                cloudflare: Rc::new(cloudflare),
+            })
+        }
+        fn script(&self, name: &str, role: &str, database: &[Value]) {
+            let deployment = json!({ "name": "DEPLOYMENT", "json": { "role": role } });
+            let bindings = [&[deployment], database].concat();
+            let mut scripts = self.scripts.borrow_mut();
+            scripts.insert(name.to_owned(), json!({ "bindings": bindings }));
+        }
+        /// Finds every database, as the search does with a name that others contain.
+        fn d1(&self, request: &Request) -> Value {
+            let known = |name: &String| json!({ "uuid": format!("id of {name}"), "name": name });
+            let mut databases = self.databases.borrow_mut();
+            if request.method == "GET" {
+                return databases.iter().map(known).collect();
+            }
+            let wanted: Value = serde_json::from_slice(&request.body).expect("JSON");
+            databases.push(wanted["name"].as_str().expect("a name").to_owned());
+            databases.last().map(known).into()
+        }
+    }
 
     #[async_trait(?Send)]
     impl Transport for Account {
         async fn send(&self, request: Request) -> Result<Response> {
-            let path = request.url.path().rsplit_once("/scripts/");
-            let path = path.map_or("", |(_, path)| path);
-            let mut scripts = self.0.borrow_mut();
+            let path = request.url.path();
+            let script = path.rsplit_once("/scripts/").map_or("", |(_, path)| path);
             let found = match request.method {
-                "DELETE" => scripts.remove(path),
+                _ if path.ends_with("/d1/database") => Some(self.d1(&request)),
+                "DELETE" => self.scripts.borrow_mut().remove(script),
                 _ => {
-                    let told = scripts.get(path.trim_end_matches("/settings"));
-                    told.map(|told| json!({ "bindings": [{ "name": "DEPLOYMENT", "json": told }] }))
+                    let scripts = self.scripts.borrow();
+                    scripts.get(script.trim_end_matches("/settings")).cloned()
                 }
             };
             Ok(match found {
@@ -937,30 +1101,96 @@ mod tests {
 
     #[tokio::test]
     async fn a_removal_goes_on_where_it_ended_and_touches_no_other_script() -> Result<()> {
-        let part = |name: &str, role: &str| (name.to_owned(), json!({ "role": role }));
-        let account = Rc::new(Account(RefCell::new(BTreeMap::from([
-            part("play-participant", "participant"),
-            part("shop-admin", "clerk"),
-            part("shop-participant", "participant"),
-        ]))));
-        let service = |name: &str| -> Result<Deployed> {
-            let transport = Rc::clone(&account) as Rc<dyn Transport>;
-            Ok(Deployed {
-                name: name.to_owned(),
-                cloudflare: Cloudflare::new(transport, None, &"a".repeat(32), "t".to_owned())?,
-            })
-        };
+        let account = Rc::<Account>::default();
+        account.script("play-participant", "participant", &[]);
+        account.script("shop-admin", "clerk", &[]);
+        account.script("shop-participant", "participant", &[]);
         // An earlier one ended after the organizers' part.
-        service("play")?.remove().await?;
-        assert!(!account.0.borrow().contains_key("play-participant"));
-        let gone = service("play")?.remove().await.unwrap_err().to_string();
+        account.service("play")?.remove().await?;
+        assert!(!account.scripts.borrow().contains_key("play-participant"));
+        let gone = account
+            .service("play")?
+            .remove()
+            .await
+            .unwrap_err()
+            .to_string();
         assert!(gone.contains("No service play is deployed"), "{gone}");
-        let foreign = service("shop")?.remove().await.unwrap_err().to_string();
+        let foreign = account
+            .service("shop")?
+            .remove()
+            .await
+            .unwrap_err()
+            .to_string();
         assert!(
             foreign.contains("shop-admin is another service"),
             "{foreign}"
         );
-        assert_eq!(account.0.borrow().len(), 2);
+        assert_eq!(account.scripts.borrow().len(), 2);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_service_keeps_the_database_that_it_began_with() -> Result<()> {
+        const TURSO: &str = "https://rows.example";
+        let account = Rc::<Account>::default();
+        let d1 = json!({ "name": "DB", "type": "d1", "database_id": "its own" });
+        account.script("d1-admin", "admin", &[d1]);
+        let turso = json!({ "name": "DATABASE_URL", "type": "plain_text", "text": TURSO });
+        account.script("turso-admin", "admin", &[turso]);
+        // Another service, whose name contains the one that is looked for.
+        account
+            .databases
+            .borrow_mut()
+            .push("tenkacloud-new-too".to_owned());
+        let chosen = async |name: &str, address: Option<&str>| {
+            let service = account.service(name)?;
+            let deployed = service.deployed().await?;
+            let environment = |name: &str| match name {
+                "TURSO_DATABASE_URL" => address.map(str::to_owned),
+                _ => None,
+            };
+            let database = service.database(&deployed, environment).await?;
+            Ok::<_, Fault>(database.address().to_owned())
+        };
+        assert_eq!(chosen("d1", None).await?, "its own");
+        assert_eq!(chosen("turso", Some(TURSO)).await?, TURSO);
+        assert_eq!(chosen("new", Some(TURSO)).await?, TURSO);
+        assert_eq!(account.databases.borrow().len(), 1);
+        // The second time it is there already.
+        assert_eq!(chosen("new", None).await?, "id of tenkacloud-new");
+        assert_eq!(chosen("new", None).await?, "id of tenkacloud-new");
+        assert_eq!(account.databases.borrow().len(), 2);
+        let moved = chosen("d1", Some(TURSO)).await.unwrap_err().to_string();
+        assert!(moved.contains("keeps its data in D1"), "{moved}");
+        let moved = chosen("turso", None).await.unwrap_err().to_string();
+        assert!(
+            moved.contains("keeps its data at https://rows.example"),
+            "{moved}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_command_never_takes_the_database_that_a_moved_service_left_behind() -> Result<()> {
+        let account = Rc::<Account>::default();
+        let service = account.service("play")?;
+        let found = async || {
+            let database = service.d1(&service.deployed().await?).await?;
+            Ok::<_, Fault>(database.map(|database| database.address().to_owned()))
+        };
+        assert_eq!(found().await?, None);
+        account
+            .databases
+            .borrow_mut()
+            .push("tenkacloud-play".to_owned());
+        assert_eq!(found().await?.as_deref(), Some("id of tenkacloud-play"));
+        let turso = json!({ "name": "DATABASE_URL", "text": "https://rows.example" });
+        account.script("play-participant", "participant", &[turso]);
+        let refused = found().await.unwrap_err().to_string();
+        assert!(
+            refused.contains("keeps its data at https://rows.example"),
+            "{refused}"
+        );
         Ok(())
     }
 }

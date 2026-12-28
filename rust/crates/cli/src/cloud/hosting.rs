@@ -202,7 +202,7 @@ impl Store {
 
     fn plan(&self) -> String {
         let (turso, name, at) = match self {
-            Self::Known(database) => return format!("The database is {}.", database.address),
+            Self::Known(database) => return format!("The database is {}.", database.address()),
             Self::Own { turso, name, at } => (turso, name, at),
         };
         let account = format!("in the account {} on Turso", turso.owner);
@@ -253,7 +253,7 @@ async fn known(
 ) -> Result<Option<Database>> {
     if set(&environment, "TURSO_DATABASE_URL").is_some() {
         let database = Database::connect(&environment)?;
-        if database.token.is_none() {
+        if database.token().is_none() {
             fail!("Set TURSO_AUTH_TOKEN to a token of the database.");
         }
         return Ok(Some(database));
@@ -419,7 +419,7 @@ pub async fn deploy(
     }
 
     let database = store.open()?;
-    let token = database.token.as_deref().unwrap_or_default();
+    let token = database.token().unwrap_or_default();
     let path = key_file(home, service)?;
     // Another machine may have deployed it.
     if !path.exists()
@@ -489,7 +489,7 @@ pub async fn deploy(
         ("Service", Some(service.to_owned())),
         ("Package", Some(name.clone())),
         ("Architecture", Some(architecture.to_owned())),
-        ("DatabaseUrl", Some(database.address.clone())),
+        ("DatabaseUrl", Some(database.address().to_owned())),
         ("Editions", Some(digests(&editions.sources).join(","))),
         ("Secrets", Some(secrets)),
         ("Memory", given(options, "memory").map(str::to_owned)),

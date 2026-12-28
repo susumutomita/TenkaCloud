@@ -16,6 +16,7 @@ use url::Url;
 
 use crate::event::{expect, field};
 use crate::provider::{CLIENT, IdentityProvider, SECRET};
+use crate::shared::Operator;
 use crate::terminal::Terminal;
 use crate::{Setup, io};
 
@@ -49,7 +50,12 @@ impl Company {
     }
 
     /// Has the operator add the company. Returns the invitation of its first owner.
-    pub async fn create(&self, setup: &Setup, service: &str, database: &str) -> Result<String> {
+    pub async fn create(
+        &self,
+        setup: &Setup,
+        service: &str,
+        operator: &Operator,
+    ) -> Result<String> {
         let arguments = [
             "cloud",
             "create",
@@ -62,10 +68,8 @@ impl Company {
             "--client-id",
             CLIENT,
         ];
-        let environment = [
-            ("TURSO_DATABASE_URL", database),
-            ("TENKACLOUD_OIDC_CLIENT_SECRET", SECRET),
-        ];
+        let mut environment = operator.environment();
+        environment.push(("TENKACLOUD_OIDC_CLIENT_SECRET", SECRET));
         let mut terminal = Terminal::open(setup, &arguments.map(OsStr::new), &environment)?;
         terminal.wait_for("Created the organization").await?;
         if terminal.shown().contains("Organizer key") {

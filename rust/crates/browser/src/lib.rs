@@ -77,6 +77,9 @@ impl Transport for Inside {
     }
 }
 
+/// The longest value that SQLite keeps.
+const LARGEST: usize = 1_000_000_000;
+
 /// The database that a shared service would reach over the network.
 struct InPage(LocalDatabase);
 
@@ -94,6 +97,10 @@ impl InPage {
 
 #[async_trait(?Send)]
 impl Remote for InPage {
+    fn largest(&self) -> usize {
+        LARGEST
+    }
+
     async fn batch_or(
         &self,
         statements: Vec<Statement>,

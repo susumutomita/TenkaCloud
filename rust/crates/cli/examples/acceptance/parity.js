@@ -49,7 +49,8 @@ export default {
       headers,
       body,
     });
-    const answer = await service.answer(new Exchange(asked));
+    const remote = asked.headers.get("cf-connecting-ip") ?? "";
+    const answer = await service.answer(new Exchange(asked, remote));
     const { status, text, file, guessed, waiting } = answer;
     const known = { status, headers: answer.headers, text, file, guessed, waiting };
     return Response.json({ ...known, log });

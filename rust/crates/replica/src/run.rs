@@ -15,7 +15,7 @@ use std::future::poll_fn;
 use tenkacloud_core::error::{Fault, Result};
 
 use crate::lease::Lease;
-use crate::replica::{Change, Place, Rejected, Replica, fits, outdated};
+use crate::replica::{Change, Place, Rejected, Replica, outdated};
 
 /// For how long a request starts over because others changed the organization first. Each time one
 /// of the others is done, so only a crowd that keeps growing can hold it up until then.
@@ -204,7 +204,7 @@ pub async fn serve<'a, T>(
                 Some(begun) => begun,
                 None => begin(&under)?,
             };
-            fits(&begins.0.changes)?;
+            replica.fits(&begins.0.changes)?;
             group.add(std::mem::take(&mut begins.0.changes));
             begun = Some(begins);
             let committed = match place {

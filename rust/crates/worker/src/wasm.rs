@@ -23,7 +23,7 @@ use tenkacloud_core::pinned::Definition;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::{fail, js};
 use tenkacloud_https::message::{Chunks, Request, Response, Transport};
-use tenkacloud_replica::Turso;
+use tenkacloud_replica::{D1, Door, Remote, RemoteFault, Turso, d1_fault};
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -53,6 +53,9 @@ extern "C" {
         headers: Vec<String>,
         body: Vec<u8>,
     ) -> std::result::Result<Promise, JsValue>;
+    /// Resolves to the rows of each statement of a batch in D1. Both are JSON, as [`Door`] says.
+    #[wasm_bindgen(method, catch)]
+    fn batch(this: &Port, statements: &str) -> std::result::Result<Promise, JsValue>;
     /// The hooks of the Battle plugin with this digest, or nothing if it was not deployed.
     #[wasm_bindgen(method, catch)]
     fn plugin(this: &Port, digest: &str) -> std::result::Result<Option<Object>, JsValue>;
@@ -165,6 +168,31 @@ impl Transport for FetchTransport {
     }
     fn elapsed(&self, milliseconds: u64) -> LocalBoxFuture<'static, ()> {
         WorkerPlatform(Rc::clone(&self.0)).sleep(milliseconds)
+    }
+}
+
+/// The database that is bound to this Worker.
+struct Bound(Rc<Port>);
+
+#[async_trait(?Send)]
+impl Door for Bound {
+    async fn send(&self, batch: Vec<Value>) -> Result<Vec<Value>, RemoteFault> {
+        let asked = self.0.batch(&Value::Array(batch).to_string());
+        let answer = match asked {
+            Ok(asked) => JsFuture::from(asked).await,
+            Err(error) => Err(error),
+        };
+        let answer = answer.map_err(|error| {
+            let fault = d1_fault(&text_of(&error));
+            // Whoever asked only hears that there was no answer. The operator needs the reason: it
+            // can be that the account has used up what it may read or write in a day.
+            if let RemoteFault::Unknown(reason) = &fault {
+                report(&format!("D1 did not answer: {reason}"));
+            }
+            fault
+        })?;
+        let answer = answer.as_string().unwrap_or_default();
+        serde_json::from_str(&answer).map_err(|error| RemoteFault::Unknown(error.to_string()))
     }
 }
 
@@ -345,9 +373,10 @@ pub fn compare(left: &str, right: &str) -> i32 {
     js::locale_compare(left, right) as i32
 }
 
+/// Where the shared database is, if it is not bound to this Worker.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Database {
+struct Address {
     url: String,
     #[serde(default)]
     token: Option<String>,
@@ -457,12 +486,12 @@ pub async fn answer(service: &Service, exchange: &Exchange) -> Answer {
 
 #[wasm_bindgen(js_class = Service)]
 impl WorkerService {
-    /// `deployment`, `database` and `catalog` are JSON.
+    /// `deployment`, `database` and `catalog` are JSON. Without a `database` it is D1.
     #[wasm_bindgen(constructor)]
     pub fn new(
         port: Port,
         deployment: &str,
-        database: &str,
+        database: Option<String>,
         catalog: &str,
     ) -> std::result::Result<Self, JsValue> {
         report_faults();
@@ -471,16 +500,18 @@ impl WorkerService {
             let transport = Rc::new(FetchTransport(Rc::clone(&port)));
             // Quoting the reason could quote a secret.
             let invalid = |_| Fault::internal("The service's settings are invalid.");
-            let database: Database = serde_json::from_str(database).map_err(invalid)?;
             let deployment: Deployment = serde_json::from_str(deployment).map_err(invalid)?;
             let catalog: Catalog = serde_json::from_str(catalog)?;
-            let remote = Turso::new(
-                Rc::clone(&transport) as _,
-                &database.url,
-                database.token.as_deref(),
-            )?;
+            let clock = Rc::clone(&transport) as Rc<dyn Transport>;
+            let remote: Rc<dyn Remote> = match database {
+                None => Rc::new(D1::new(Bound(Rc::clone(&port)), clock)),
+                Some(address) => {
+                    let Address { url, token } = serde_json::from_str(&address).map_err(invalid)?;
+                    Rc::new(Turso::new(clock, &url, token.as_deref())?)
+                }
+            };
             let machine = Machine {
-                remote: Rc::new(remote),
+                remote,
                 platform: Rc::new(WorkerPlatform(Rc::clone(&port))),
                 transport,
             };

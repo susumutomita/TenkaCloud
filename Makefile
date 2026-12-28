@@ -117,6 +117,7 @@ tenkacloud-workers-acceptance: ## Hold it on the Workers that the executable wri
 	scripts/workers-runtime.sh $(WORKERS_RUNTIME)
 	cd rust && TENKACLOUD_SQLD=$(WORKERS_RUNTIME)/sqld cargo test --locked --package tenkacloud-replica --test turso -- --include-ignored
 	$(MAKE) tenkacloud-acceptance ARGS="--workerd $(WORKERS_RUNTIME)/workerd --sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"
+	$(MAKE) tenkacloud-acceptance ARGS="--workerd $(WORKERS_RUNTIME)/workerd $(ARGS)"
 tenkacloud-service-acceptance: ## Hold it on the executable as the shared service of a container (Linux x64, uses Docker) | 単一実行ファイルを共有サービスとして起動して試験大会を開く
 	scripts/workers-runtime.sh $(WORKERS_RUNTIME)
 	$(MAKE) tenkacloud-acceptance ARGS="--sqld $(WORKERS_RUNTIME)/sqld $(ARGS)"

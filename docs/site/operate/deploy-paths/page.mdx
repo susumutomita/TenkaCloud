@@ -4,7 +4,7 @@ title: "Run it in your own cloud"
 
 # Run it in your own cloud <MaturityBadge level="preview" />
 
-TenkaCloud can run as a service in your cloud account, for one or many organizations. Its data is in one database at Turso. AWS problems and Battles like Cryptography Battle run there. Docker problems run only [on your computer](/docs/getting-started/).
+TenkaCloud can run as a service in your cloud account, for one or many organizations. Its data is in one database, at Turso or, on Cloudflare, in Cloudflare's own D1. AWS problems and Battles like Cryptography Battle run there. Docker problems run only [on your computer](/docs/getting-started/).
 
 This is a **preview**. It has been set up and deleted in a real AWS account with Turso, but no event has been held there yet. Cloudflare and the other clouds have not been tried. Rehearse one event before you invite people. The cloud services charge you for what you use.
 
@@ -13,7 +13,7 @@ This is a **preview**. It has been set up and deleted in a real AWS account with
 | Where | How |
 | --- | --- |
 | AWS Lambda | [`make deploy`](#aws-lambda). It costs next to nothing while nobody uses it |
-| Cloudflare Workers | [`make deploy TO=cloudflare`](#cloudflare-workers) |
+| Cloudflare Workers | [`make deploy TO=cloudflare`](#cloudflare-workers). It needs only a Cloudflare account, and is made to fit the free plan |
 | Google Cloud, Azure, Amazon ECS or your own server | [A template](#shared-service-platforms) |
 
 The [deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md) has the details, and the [access design](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/cloud-access.md) says who can reach what.
@@ -45,16 +45,20 @@ Next, [connect the AWS accounts of the teams](/docs/operate/run-an-event/#connec
 <h2 id="cloudflare-workers">Put it on Cloudflare</h2>
 
 1. Install [what `make local` needs](/docs/getting-started/#install) and, on Linux, `musl-tools`.
-2. Create a new, empty database at Turso, without replicas.
-3. Set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in your terminal.
-4. Deploy, and create an organization. The second command shows its organizer key once.
+2. At Cloudflare, [create an API token](https://dash.cloudflare.com/profile/api-tokens) for your account with the permissions **Workers Scripts: Edit** and **D1: Edit**.
+3. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in your terminal.
+4. Deploy, and create an organization. The first command also creates the database. The second one shows the organizer key once.
 
 ```sh
 make deploy TO=cloudflare
-rust/target/release/tenkacloud cloud create --organization main
+rust/target/release/tenkacloud cloud create --name main --organization main
 ```
 
 Back up the key file here, too. [AWS problems need two more options](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#aws-exercises).
+
+**The free plan** allows 100,000 requests a day. That is enough for a Battle with 50 people for about 1 hour 40 minutes, or with 100 people for about 50 minutes. After that the service answers nobody until 00:00 UTC. This was calculated from a rehearsal on one computer, not tried on a real free account. [All limits](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan)
+
+**To keep the data at Turso instead**, create a new, empty database there without replicas, and also set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for each command.
 
 <h2 id="shared-service-platforms">Use another cloud or your own server</h2>
 
@@ -102,9 +106,9 @@ For Google Cloud, the team allows your organization to use a service account:
 tenkacloud cloud export --to aws --name main --organization main --output main.export
 ```
 
-Here `tenkacloud` is `rust/target/local/tenkacloud` on macOS and `rust/target/release/tenkacloud` on Linux. On Cloudflare leave out `--to aws --name main`, and set the two variables of the database. The file contains everything of the organization. Only a service with the same key can use it.
+Here `tenkacloud` is `rust/target/local/tenkacloud` on macOS and `rust/target/release/tenkacloud` on Linux. On Cloudflare leave out `--to aws`, and set the two variables from above. With a database at Turso, set its two variables instead. The file contains everything of the organization. Only a service with the same key can use it.
 
-To restore it, set the variables to an empty database of a service with this key:
+To restore it, name an empty database of a service with this key in the same way, on AWS and with D1 with the same options, such as `--name main`:
 
 ```sh
 tenkacloud cloud restore --input main.export
