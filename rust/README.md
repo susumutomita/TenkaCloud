@@ -53,7 +53,7 @@ the secret `HOMEBREW_TAP_KEY` of this repository.
 | `cli` | The executable: listeners, exercise gateways, commands, embedded files |
 | `sqlite`, `replica` | The database of the rules: a private file, or a copy of an organization's rows on libSQL |
 | `worker` | The service for many organizations on Workers |
-| `browser` | One problem of the catalog inside a web page, with the Simulator and nothing behind it |
+| `browser` | The whole host inside a web page: the service for both screens, its database and the Simulator, with nothing behind it |
 | `console`, `portal` | What organizers and participants see, in their browser |
 | `ui` | The parts, languages and sign-in of the interfaces, with the styles and icons of Cloudscape |
 | `build` | What `make` runs to select problems, to build the interfaces and the service into WebAssembly, JavaScript and pages, and to pack a release |
@@ -76,29 +76,30 @@ package and writes `ui/src/cloudscape.rs` and the two style sheets in `ui/web`; 
 another one. A test compares what is committed. `ui/web/base.css` and the sheets of `console` and `portal` only
 say how the parts stand to each other.
 
-### A problem inside a web page
+### An event inside a web page
 
-`cargo run -p tenkacloud-build -- exercise <directory>` writes the files that a web page needs
-to run a problem by itself. `play.js` there deploys the problem's own `template.yaml` on a Simulator
-in a thread of the page and shows the page of its stack in a frame:
+`make page` writes a directory that any static web server can offer, below any address. Whoever
+opens its `index.html` holds an event in their own browser. Nothing answers behind it, so one visitor or a
+million cost the operator the same: the files. It first builds what `make local` builds.
 
-```js
-import { play } from "./exercise/play.js";
-const played = await play(document.querySelector("iframe"), {
-  metadata,
-  template,
-  language: "ja", // Optional: the language that the problem's page sees as the browser's.
-  onAnswer: (ms) => console.log(ms), // Optional: after each request that the function answered.
-});
-await played.solvedBy("TC{…}");
+```bash
+make page OUTPUT=.cache/page PROBLEMS=hello-world,crypto-battle
 ```
 
-The frame takes the height of the problem's page.
+- `worker.js` runs `crates/browser` on a thread of the page: the service of `crates/worker`, SQLite in
+  memory and the Simulator. A visitor downloads less than 6 MB, compressed.
+- `organizer/` and `participant/` are the same screens that the executable has, in frames.
+  `screen.js` runs before each of them and carries its requests to the page around it.
+- `cloud.js` shows the console of the Simulator in a third frame.
+- `players.js` prepares an event through the same API as the screens. Three practice teams, named as such,
+  play against the visitor.
 
-It takes problems whose stack serves a web page and that ask for one flag, such as the sample `sample-page`.
-A Content Security Policy of the page also holds for the frame. It has to allow `wasm-unsafe-eval`
-and the inline scripts and styles of the problem. The answer is in the visitor's browser as well, so
-this is for trying a problem, not for a competition.
+The page offers problems that need neither Docker nor a virtual machine nor a function: the Simulator there
+has parameters and roles, and leaves out Python, which is larger than all the rest. Without `PROBLEMS` it
+offers every such problem of the catalog and says why the others are missing. The answers are in the visitor's
+browser too, and every visitor is alone, so the page is for trying TenkaCloud, not for a competition. A
+Content Security Policy around it has to allow scripts, workers and frames of the same site,
+`wasm-unsafe-eval`, inline styles, and fonts and images from `data:`.
 
 ## Checks
 

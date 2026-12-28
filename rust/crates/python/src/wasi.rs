@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
+use crate::interpreted::{Means, START_NS};
 use crate::tree::{Files, Node};
-use crate::{Means, START_NS};
 
 const ROOT: u32 = 3;
 pub(crate) const BRIDGE: &str = "simulator/bridge";

@@ -130,6 +130,8 @@ Azure or any other (serve):
                                   function and all that belongs to it, and asks first unless --yes is given
   build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
                                   --catalog and --other-clouds choose the problems, as for deploy
+                                  With --page <directory of tenkacloud-build page> write a web page instead that holds
+                                  a whole event inside of the visitor's browser. --problems <id,…> names its problems
   create --organization <name>    Add an organization, and issue its organizer key in this terminal
                                   With --name <service> --issuer <https address> --client-id <id> it signs in with this
                                   OpenID Connect provider instead, and its first owner's invitation is shown.
