@@ -27,19 +27,24 @@ TenkaCloud is an open-source platform for hands-on cloud competitions, from Game
 
 ## Quickstart
 
+With [Homebrew](https://brew.sh), on macOS or Linux:
+
 ```bash
-git clone https://github.com/susumutomita/TenkaCloud.git
-cd TenkaCloud
-make local
+brew install susumutomita/tap/tenkacloud
+tenkacloud
 ```
 
-No AWS account is needed. [What to install first, and how to run the first event](https://tenkacloud.com/docs/getting-started/)
+If it says `Cannot listen on 127.0.0.1:5175`, another program uses that port: start it with `tenkacloud start --participant-port 5176`.
+
+No AWS account is needed. [How to run the first event, and how to build it from the source](https://tenkacloud.com/docs/getting-started/)
 
 ## Host in the cloud
 
 Install what `make local` needs and the [command of Turso](https://docs.turso.tech/cli/installation), and sign in with the AWS CLI. On macOS start Docker too; on Linux install `musl-tools`. Then:
 
 ```bash
+git clone https://github.com/susumutomita/TenkaCloud.git
+cd TenkaCloud
 make deploy
 ```
 

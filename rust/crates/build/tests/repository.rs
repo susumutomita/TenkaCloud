@@ -323,7 +323,8 @@ fn the_pinned_actions_are_verified_and_never_repaired() {
     }
 }
 
-/// A tag and a release stay for good, so nothing makes them before all the rest has succeeded.
+/// A tag and a release stay for good, so nothing makes them before all the rest has succeeded. Only
+/// the formula of Homebrew comes after them, because it names the published files.
 #[test]
 fn a_release_is_tagged_and_published_last() {
     let release = workflow("release-executable.yml");
@@ -344,7 +345,9 @@ fn a_release_is_tagged_and_published_last() {
         }
     }
     let others = jobs.keys().map(String::as_str);
-    assert_eq!(before, others.filter(|job| *job != "publish").collect());
+    let after = ["publish", "homebrew"];
+    assert_eq!(before, others.filter(|job| !after.contains(job)).collect());
+    assert_eq!(jobs["homebrew"]["needs"], "publish");
     assert_eq!(jobs["publish"]["if"], "inputs.publish");
     for (name, job) in jobs {
         let writes = job["permissions"]["contents"] == "write";
