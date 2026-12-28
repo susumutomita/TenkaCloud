@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -55,6 +55,14 @@ impl Attempt {
         }
     }
 }
+
+/// What a client's id and secret spell with `%`. Some providers do not undo it, so whatever may stay
+/// as it is does.
+const RESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 
 #[derive(Clone)]
 struct Endpoints {
@@ -291,7 +299,7 @@ impl Client {
         let mut request = Request::post(endpoints.token, form.finish())
             .header("content-type", "application/x-www-form-urlencoded");
         if let Some(secret) = secret.filter(|_| !endpoints.secret_in_form) {
-            let encode = |part| utf8_percent_encode(part, NON_ALPHANUMERIC);
+            let encode = |part| utf8_percent_encode(part, RESERVED);
             let pair = format!("{}:{}", encode(&provider.client_id), encode(secret));
             request = request.header("authorization", format!("Basic {}", STANDARD.encode(pair)));
         }

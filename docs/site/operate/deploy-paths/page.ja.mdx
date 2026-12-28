@@ -37,7 +37,7 @@ make deploy
 | 最新の問題や新しい版を使う | もう一度 `make deploy`。データとアドレスは残り、終わっていない大会の問題は変わらない |
 | 100 人を超えて使う | `make deploy ARGS="--people 300"` |
 | 料金の上限を変える | `make deploy ARGS="--dollars 20"` |
-| 会社のアカウントでサインインする | [`--require-identity`](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#deploy-to-workers-and-add-an-organization)（英語） |
+| 会社のアカウントでサインインする | [Google、Microsoft Entra ID、Okta、SAML をつなぐ](/docs/operate/company-sign-in/) |
 | 削除する | `make destroy`。データベースと鍵のファイルは残る |
 
 **料金の上限**は、初めは 12 時間で 5 米ドルです。見積もりがこれを超えると、もう一度 `make deploy` を実行するまで、両方のアドレスが閉じます。AWS からの報告は数分遅れるので、攻撃を受けたときは上限より多くかかることがあります。AWS Budgets でも予算を設定してください。

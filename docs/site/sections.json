@@ -11,7 +11,12 @@
       "en": "Run an event",
       "ja": "大会を開く"
     },
-    "pages": ["operate/run-an-event", "operate/deploy-paths", "operate/use-existing-pack"]
+    "pages": [
+      "operate/run-an-event",
+      "operate/deploy-paths",
+      "operate/company-sign-in",
+      "operate/use-existing-pack"
+    ]
   },
   {
     "title": {

@@ -21,7 +21,9 @@ use url::Url;
 
 pub const ISSUER: &str = "https://login.customer.example/tenant";
 pub const CLIENT: &str = "tenkacloud client";
-pub const SECRET: &str = "s/ecret:with+signs";
+pub const SECRET: &str = "s/ecret:with+signs-._~";
+/// Both, as they belong into the `Authorization` header.
+const BASIC: &str = "tenkacloud%20client:s%2Fecret%3Awith%2Bsigns-._~";
 
 type Forgery = Box<dyn Fn(&mut Value)>;
 
@@ -121,11 +123,7 @@ impl IdentityProvider {
 
     fn token(&self, request: &Request) -> Response {
         let refused = |reason: &str| Response::new(400, json!({ "error": reason }).to_string());
-        let encoded = |part| {
-            let encode = percent_encoding::NON_ALPHANUMERIC;
-            percent_encoding::utf8_percent_encode(part, encode).to_string()
-        };
-        let pair = STANDARD.encode(format!("{}:{}", encoded(CLIENT), encoded(SECRET)));
+        let pair = STANDARD.encode(BASIC);
         if request.header_value("authorization") != Some(&*format!("Basic {pair}")) {
             return refused("invalid_client");
         }
