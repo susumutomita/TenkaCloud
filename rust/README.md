@@ -29,8 +29,9 @@ on `main` with the version, such as `v3.0.0`. Nothing else has to be done by han
 3. holds a Battle on each, and on Linux every other [acceptance](#acceptance) run as well,
 4. tags the commit and publishes the release with the executables and their checksums.
 
-If something fails before the last step, there is no tag and no release. If the last step itself fails,
-run the failed jobs of that run again: it keeps the tag that it made.
+If something fails before the last step, there is no tag and no release. When GitHub has no Mac free,
+it cancels that job after 15 minutes. Then, or if the last step itself fails, run the failed jobs of that
+run again: it goes on with what is built, and keeps a tag that it made.
 
 Pull requests do not build the executable. When a change may break what only this workflow
 tries, such as the built pages, the static linking or an event on Workers or AWS Lambda, start it on the branch
