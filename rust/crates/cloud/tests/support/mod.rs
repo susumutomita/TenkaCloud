@@ -325,6 +325,10 @@ impl Stage {
         let platform = platform();
         Self::start(Simulator::with_battle(platform.clone()), platform).await
     }
+    pub async fn runtime() -> Result<Self> {
+        let platform = platform();
+        Self::start(Simulator::with_runtime(platform.clone()), platform).await
+    }
 
     /// A host of competitors' accounts in AWS. Their owners created the role with the ExternalId.
     pub async fn amazon() -> Result<Self> {

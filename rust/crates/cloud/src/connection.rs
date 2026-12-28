@@ -17,7 +17,7 @@ use crate::bootstrap::{
 use crate::console::{Capabilities, ConsoleIssuer};
 use crate::definition::Features;
 use crate::disruption::{Authority, AwsDisruptions};
-use crate::guests::Guests;
+use crate::guests::{Guests, InProcess, Machines};
 use crate::settings::{AmazonSettings, SimulatorSettings};
 use crate::setup;
 use crate::sigv4::{Credentials, presign};
@@ -44,10 +44,31 @@ pub(crate) struct Connection {
     pub external_id: String,
     pub console: Option<Rc<ConsoleIssuer>>,
     pub features: Features,
-    pub guests: Option<Rc<dyn Guests>>,
+    pub machines: Option<Rc<dyn Machines>>,
     pub disruptions: Rc<AwsDisruptions>,
     /// Where the templates for the competitors' accounts are, if AWS can read them there.
     pub templates: Option<Url>,
+}
+
+/// Those of the Simulator in this process, or of one that says that it has a runtime for them.
+async fn machines(
+    parts: &ConnectParts<'_>,
+    api: &SimulatorApi,
+    token: &str,
+) -> Result<Option<Rc<dyn Machines>>> {
+    if let Some(guests) = &parts.guests {
+        return Ok(Some(Rc::new(InProcess {
+            guests: Rc::clone(guests),
+            platform: Rc::clone(&parts.platform),
+        })));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(battle) = crate::local::battle::SimulatorBattle::connect(api, token).await? {
+        return Ok(Some(battle));
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = (api, token);
+    Ok(None)
 }
 
 impl Connection {
@@ -64,7 +85,7 @@ impl Connection {
             Rc::clone(platform),
         )?;
         let capabilities = Capabilities::read(&api, &token).await?;
-        let guests = parts.guests.clone();
+        let machines = machines(parts, &api, &token).await?;
         let external_id = (parts.external_id)()?;
         let sts = OperatorSts {
             api: api.services(),
@@ -86,7 +107,7 @@ impl Connection {
         if operator_account_id.is_empty() {
             fail!("STS GetCallerIdentity returned no account ID.")
         }
-        let command_role = guests.as_ref().map(|_| role_arn(SIMULATOR_COMMAND_ROLE));
+        let command_role = machines.as_ref().map(|_| role_arn(SIMULATOR_COMMAND_ROLE));
         let connection = Rc::new(Self {
             simulator: Some(api),
             operator_token: token,
@@ -96,12 +117,12 @@ impl Connection {
             features: Features {
                 resources: capabilities.resources,
                 services: capabilities.services,
-                guests: guests.is_some(),
+                machines: machines.is_some(),
                 pages: parts.relays_pages,
                 amazon: false,
                 other_clouds: false,
             },
-            guests,
+            machines,
             disruptions: Rc::new(AwsDisruptions {
                 sts: sts.clone(),
                 external_id: external_id.clone(),
@@ -131,7 +152,7 @@ impl Connection {
                 amazon: true,
                 ..Features::default()
             },
-            guests: None,
+            machines: None,
             disruptions: Rc::new(AwsDisruptions {
                 sts: sts.clone(),
                 external_id: external_id.clone(),
@@ -160,10 +181,10 @@ impl Connection {
                     && self.session(&role, name, &self.external_id).await.is_ok()
             })
         };
-        bootstrap_roles(&client, &trust, self.features.guests, &admits).await?;
+        bootstrap_roles(&client, &trust, self.features.machines, &admits).await?;
         self.verify(SIMULATOR_ACCOUNT, SIMULATOR_DEPLOY_ROLE)
             .await?;
-        if self.features.guests {
+        if self.features.machines {
             self.verify(SIMULATOR_ACCOUNT, SIMULATOR_COMMAND_ROLE)
                 .await?;
         }

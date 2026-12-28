@@ -8,12 +8,15 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use support::{fault, run};
+use serde_json::{Value, json};
+use support::{TestPlatform, fault, platform, run};
 use tempfile::TempDir;
 use tenkacloud_cloud::{Exit, Launch, ManagedSimulator, SimulatorToken, Stop};
 use tenkacloud_core::error::{Fault, Result};
+use tenkacloud_core::platform::Platform;
 use tokio::time::sleep;
 
 const READY: &str = r#"printf 'AWS simulation endpoint http://127.0.0.1:43210\n'"#;
@@ -26,6 +29,7 @@ const CLEAN: Exit = Exit {
 struct Machine {
     data: PathBuf,
     binary: PathBuf,
+    platform: Rc<TestPlatform>,
     _directory: TempDir,
 }
 
@@ -46,6 +50,7 @@ impl Machine {
         Self {
             data: root,
             binary,
+            platform: platform(),
             _directory: directory,
         }
     }
@@ -53,12 +58,16 @@ impl Machine {
         Launch {
             binary: &self.binary,
             data_directory: &self.data,
+            battle_bundle: None,
             startup: Some(Duration::from_secs(5)),
         }
     }
     async fn started(&self, launch: Launch<'_>) -> Result<ManagedSimulator> {
         let (_running, stop) = Stop::channel();
-        ManagedSimulator::start(launch, &stop).await
+        ManagedSimulator::start(launch, &self.platform(), &stop).await
+    }
+    fn platform(&self) -> Rc<dyn Platform> {
+        Rc::clone(&self.platform) as _
     }
     async fn start(&self) -> Result<ManagedSimulator> {
         self.started(self.launch()).await
@@ -70,13 +79,40 @@ impl Machine {
         fs::read_to_string(self.file(name)).unwrap()
     }
     async fn session(&self, stop: &Stop, run: impl AsyncFnOnce(Stop) -> Result<()>) -> Result<()> {
-        let simulator = ManagedSimulator::start(self.launch(), stop).await?;
+        let simulator = ManagedSimulator::start(self.launch(), &self.platform(), stop).await?;
         simulator.host(stop, run).await
     }
 }
 
 fn mode(path: &Path) -> u32 {
     fs::symlink_metadata(path).unwrap().mode() & 0o777
+}
+
+fn bundle(machine: &Machine, name: &str) -> PathBuf {
+    let directory = machine.data.join(name);
+    fs::create_dir(&directory).unwrap();
+    let os = if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        "linux"
+    };
+    let arch = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "amd64"
+    };
+    let file = |path: &str, executable: bool| json!({ "path": path, "size": 1, "sha256": "b".repeat(64), "executable": executable });
+    let manifest = json!({
+        "os": os, "arch": arch, "archiveSha256": "a".repeat(64),
+        "files": [
+            file("bin/qemu-system-x86_64", true),
+            file("firmware/bios-256k.bin", false),
+            file("images/al2023-battle.qcow2", false),
+        ],
+    });
+    fs::write(directory.join("manifest.json"), manifest.to_string()).unwrap();
+    fs::write(directory.join("guest-bundle.tar.gz"), "archive").unwrap();
+    directory
 }
 
 #[test]
@@ -113,6 +149,38 @@ fn the_simulator_gets_a_loopback_port_and_private_retained_state() {
         machine.start().await?.stop().await;
         assert_eq!(machine.text("practice.db"), "retained state");
         assert_eq!(machine.text("simulator-token"), "retained token");
+        Ok(())
+    });
+}
+
+#[test]
+fn guest_files_live_exactly_as_long_as_a_battle_simulator() {
+    run(async {
+        for (end, kept) in [("exit 0", false), ("exit 9", true)] {
+            let record = r#"printf '%s\n' "$@" > "$START_STATE.args""#;
+            let machine = Machine::new(&format!("trap '{end}' TERM\n{record}\n{READY}\n{HOLD}"));
+            let bundle = bundle(&machine, "bundle");
+            let launch = Launch {
+                battle_bundle: Some(&bundle),
+                ..machine.launch()
+            };
+            let simulator = machine.started(launch).await?;
+            let config = machine.file("battle-runtime.json");
+            let expected = format!("--battle-runtime-config={}", config.display());
+            assert_eq!(
+                machine.text("practice.db.args").lines().last(),
+                Some(expected.as_str())
+            );
+            let content: Value = serde_json::from_str(&machine.text("battle-runtime.json"))?;
+            let guests = PathBuf::from(content["runtimeDirectory"].as_str().unwrap());
+            assert!(guests.is_dir());
+            simulator.stop().await;
+            assert_eq!(guests.exists(), kept);
+            assert_eq!(machine.platform.log.borrow().len(), usize::from(kept));
+            if kept {
+                fs::remove_dir(guests).unwrap();
+            }
+        }
         Ok(())
     });
 }
@@ -172,7 +240,8 @@ fn a_stop_request_ends_the_startup() {
     run(async {
         let machine = Machine::new(&format!("echo $$ > \"$START_STATE.pid\"\n{HOLD}"));
         let (stopping, stop) = Stop::channel();
-        let start = || ManagedSimulator::start(machine.launch(), &stop);
+        let platform = machine.platform();
+        let start = || ManagedSimulator::start(machine.launch(), &platform, &stop);
         let (refused, ()) = futures_util::future::join(start(), async {
             sleep(Duration::from_millis(100)).await;
             stopping.stop();

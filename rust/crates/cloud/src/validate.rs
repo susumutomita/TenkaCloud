@@ -11,6 +11,11 @@ fn digits(value: &str, sizes: std::ops::RangeInclusive<usize>) -> bool {
     sizes.contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+pub(crate) fn hex(value: &str, sizes: std::ops::RangeInclusive<usize>) -> bool {
+    let digit = |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    sizes.contains(&value.len()) && value.bytes().all(digit)
+}
+
 pub(crate) fn account(value: &str) -> bool {
     digits(value, 12..=12)
 }
@@ -41,6 +46,12 @@ pub(crate) fn role_arn(value: &str) -> bool {
                     .strip_prefix("role/")
                     .is_some_and(|name| made_of(name, 1..=usize::MAX, "+=,.@_/-"))
         })
+}
+
+/// The ID of a virtual machine.
+pub(crate) fn instance(value: &str) -> bool {
+    let id = value.strip_prefix("i-");
+    id.is_some_and(|id| hex(id, 8..=32))
 }
 
 pub(crate) fn operator_token(value: &str) -> bool {
