@@ -27,19 +27,24 @@ TenkaCloud は、GameDay 型のチーム戦や CTF 型の問題で、ハンズ�
 
 ## ローカルで試す (AWS 不要)
 
+macOS か Linux で、[Homebrew](https://brew.sh/ja/) を使って入れます。
+
 ```bash
-git clone https://github.com/susumutomita/TenkaCloud.git
-cd TenkaCloud
-make local
+brew install susumutomita/tap/tenkacloud
+tenkacloud
 ```
 
-[先に入れておくものと、最初の大会の開き方](./docs/site/getting-started/page.ja.mdx)
+`Cannot listen on 127.0.0.1:5175` と出たら、ほかのプログラムがそのポートを使っています。`tenkacloud start --participant-port 5176` で起動してください。
+
+[最初の大会の開き方と、ソースからビルドする方法](./docs/site/getting-started/page.ja.mdx)
 
 ## クラウドで開催する
 
 `make local` に必要なものと [Turso のコマンド](https://docs.turso.tech/cli/installation)を入れ、AWS CLI でサインインします。macOS では Docker も起動し、Linux では `musl-tools` も入れます。それから次を実行します。
 
 ```bash
+git clone https://github.com/susumutomita/TenkaCloud.git
+cd TenkaCloud
 make deploy
 ```
 

@@ -3,12 +3,12 @@
 //! Every path that is not absolute counts from the root of the repository.
 
 mod cloudscape;
-mod fixtures;
 mod interfaces;
 mod javascript;
 mod notices;
 mod package;
 mod parts;
+mod simulator;
 mod wasm;
 
 use std::error::Error;
@@ -25,11 +25,12 @@ Usage: cargo run -p tenkacloud-build -- <command>, within rust/
   catalog download <sources.json>    fetch and select the problems that the file names
   catalog prepare                    write the selected problems into problems/
   catalog validate                   compare the selected problems with their digests
-  catalog fixtures                   select the problems of the tests, on a machine of CI
   interfaces [--summary]             build the pages of organizers and participants
   cloudscape                         take the styles and icons that the pages name from Cloudscape
   service <directory>                build what the executable deploys to Cloudflare Workers
   exercise <directory>               build one problem that runs inside of a web page
+  simulator <directory>              get the TenkaCloudSimulator that simulator.json names
+  simulator-update                   name its newest release in simulator.json
   package <executable> <directory>   pack the executable with its licenses and a checksum
   tool <biome | rumdl> [<arguments>] run a program that checks this repository";
 
@@ -55,7 +56,6 @@ fn main() -> Built<()> {
         }
         ["catalog", "prepare"] => store.materialize(&root)?,
         ["catalog", "validate"] => drop(store.selected()?),
-        ["catalog", "fixtures"] => fixtures::select(&root, &store)?,
         ["cloudscape"] => cloudscape::write(&root)?,
         ["interfaces"] => interfaces::build(&root, false)?,
         ["interfaces", "--summary"] => interfaces::build(&root, true)?,
@@ -64,6 +64,11 @@ fn main() -> Built<()> {
             wasm::build(name, &output, false)?;
             println!("{}", output.display());
         }
+        ["simulator", output] => {
+            let output = simulator::provide(&root, &root.join(output))?;
+            println!("{}", output.display());
+        }
+        ["simulator-update"] => println!("{}", simulator::update(&root)?),
         ["package", executable, output] => {
             let archive = package::pack(&root, &root.join(executable), &root.join(output))?;
             println!("{}", archive.display());

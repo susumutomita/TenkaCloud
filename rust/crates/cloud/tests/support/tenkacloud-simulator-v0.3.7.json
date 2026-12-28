@@ -1,0 +1,53 @@
+{
+  "protocolVersion": "2026-11-03",
+  "simulatorVersion": "0.1.0",
+  "consoleHandoff": {
+    "services": ["ssm-parameter", "ec2-instance"],
+    "version": 1
+  },
+  "nativeSdk": {
+    "services": [
+      "sts",
+      "iam",
+      "cloudformation",
+      "ssm",
+      "lambda",
+      "cognito-idp",
+      "kms",
+      "s3",
+      "cloudtrail"
+    ],
+    "version": 1
+  },
+  "services": {
+    "cloudformation": {
+      "operations": [
+        "CreateStack",
+        "DescribeStacks",
+        "DescribeStackEvents",
+        "GetTemplate",
+        "DeleteStack",
+        "ValidateTemplate"
+      ],
+      "resourceLimitPerStack": 100,
+      "resourceTypes": [
+        "AWS::CloudFront::VpcOrigin",
+        "AWS::SSM::Parameter",
+        "AWS::IAM::Role",
+        "AWS::IAM::InstanceProfile",
+        "AWS::S3::Bucket",
+        "AWS::Lambda::Function",
+        "AWS::ECS::TaskDefinition",
+        "AWS::ApiGateway::RestApi",
+        "AWS::ApiGateway::Resource",
+        "AWS::ApiGateway::Method",
+        "AWS::ApiGateway::Deployment",
+        "AWS::ApiGateway::Stage",
+        "AWS::Lambda::Permission",
+        "AWS::WAFv2::WebACL",
+        "AWS::WAFv2::WebACLAssociation"
+      ],
+      "stackLimit": 100
+    }
+  }
+}

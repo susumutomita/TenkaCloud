@@ -26,7 +26,7 @@ use url::Url;
 const STS_TIMEOUT_MS: u64 = 4000;
 const SIGN_IN_TIMEOUT_MS: u64 = 10_000;
 /// The role of every problem template that participants use.
-const VIEWER_ROLE: &str = "ParticipantViewerRole";
+pub(crate) const VIEWER_ROLE: &str = "ParticipantViewerRole";
 
 struct AccessTarget {
     session_name: String,

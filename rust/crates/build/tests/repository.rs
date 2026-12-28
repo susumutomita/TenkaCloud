@@ -323,12 +323,71 @@ fn the_pinned_actions_are_verified_and_never_repaired() {
     }
 }
 
+/// A tag and a release stay for good, so nothing makes them before all the rest has succeeded. Only
+/// the formula of Homebrew comes after them, because it names the published files.
+#[test]
+fn a_release_is_tagged_and_published_last() {
+    let release = workflow("release-executable.yml");
+    let jobs = release["jobs"].as_object().unwrap();
+    assert_eq!(jobs["checks"]["uses"], "./.github/workflows/ci.yml");
+    assert!(workflow("ci.yml")["on"].get("workflow_call").is_some());
+
+    let mut before = BTreeSet::new();
+    let mut waiting = vec!["publish"];
+    while let Some(job) = waiting.pop() {
+        let needs = &jobs[job]["needs"];
+        let one = needs.as_str().into_iter();
+        let several = needs.as_array().into_iter().flatten();
+        for need in one.chain(several.filter_map(Value::as_str)) {
+            if before.insert(need) {
+                waiting.push(need);
+            }
+        }
+    }
+    let others = jobs.keys().map(String::as_str);
+    let after = ["publish", "homebrew"];
+    assert_eq!(before, others.filter(|job| !after.contains(job)).collect());
+    assert_eq!(jobs["homebrew"]["needs"], "publish");
+    assert_eq!(jobs["publish"]["if"], "inputs.publish");
+    for (name, job) in jobs {
+        let writes = job["permissions"]["contents"] == "write";
+        assert_eq!(writes, name == "publish", "{name}");
+    }
+    assert_eq!(
+        release["permissions"],
+        serde_json::json!({ "contents": "read" })
+    );
+
+    let (_, check) = step(&jobs["plan"], "name", "Check the version").unwrap();
+    let script = check["run"].as_str().unwrap();
+    let (main, branch) = ("refs/heads/main", "refs/heads/change");
+    for (version, publish, reference, accepted) in [
+        ("v3.0.0", "true", main, true),
+        ("v3.0.0", "true", branch, false),
+        ("v3.0.0", "false", branch, true),
+        ("3.0.0", "true", main, false),
+        ("v3.0", "false", main, false),
+        ("v3.0.0; true", "true", main, false),
+    ] {
+        let environment = [
+            ("VERSION", version),
+            ("PUBLISH", publish),
+            ("GITHUB_REF", reference),
+        ];
+        let accepts = bash(script, &environment).status.success();
+        assert_eq!(accepts, accepted, "{version} {publish} {reference}");
+    }
+}
+
 /// The definition of a shared step and the code that it installs belong to one revision.
 #[test]
 fn shared_steps_come_from_the_revision_that_is_checked_out() {
-    let ci = workflow("ci.yml");
+    let release = workflow("release-executable.yml");
     let mut uses = 0;
-    for job in ci["jobs"].as_object().unwrap().values() {
+    for job in release["jobs"].as_object().unwrap().values() {
+        if job.get("uses").is_some() {
+            continue;
+        }
         let Some((shared, _)) = step(job, "uses", "$/.github/actions/") else {
             continue;
         };
