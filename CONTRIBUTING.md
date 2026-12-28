@@ -47,8 +47,9 @@ No change needs a cloud account to be developed and tested. Only problems that r
 2. Create a branch, read the code and its tests, and make the change with everything that it needs:
    screens, API, tests and documents. English is the default; change a Japanese translation with it.
 3. Commit. The hook runs the checks.
-4. Open a pull request with a title that says what works after the merge. The check `ci` runs every test, and builds
-   the executable and holds an event on it.
+4. Open a pull request with a title that says what works after the merge. The check `ci` runs `make lint`
+   and `make test`. The executable is built, and events are held on it, only for a
+   [release](./rust/README.md#releases).
 
 ## Issues and pull requests
 

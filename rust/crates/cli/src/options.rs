@@ -148,9 +148,15 @@ pub struct ConsoleAppliance {
 #[derive(Clone)]
 pub enum SimulatorChoice {
     Off,
-    /// The one that is part of this executable. Its virtual machines need a disk to begin with.
-    BuiltIn {
-        disk: Option<PathBuf>,
+    /// TenkaCloudSimulator in a process that this host starts and stops: the one that this
+    /// executable carries, or another executable.
+    Managed {
+        binary: Option<PathBuf>,
+    },
+    /// The small one in the process of this host. It has little of AWS, but the virtual machines
+    /// that begin with this disk.
+    WithMachines {
+        disk: PathBuf,
     },
     /// One the organizer runs on this machine.
     Connection(SimulatorSettings),
@@ -179,6 +185,7 @@ pub struct Options {
     pub simulator: SimulatorChoice,
     /// Applications of this machine, or problem directories that name one.
     pub applications: Vec<PathBuf>,
+    /// The executable that they start as the Simulator, if it is not the one of this executable.
     pub application_simulator: Option<PathBuf>,
 }
 
@@ -557,15 +564,29 @@ fn simulator_choice(arguments: &Arguments, loopback: bool) -> Result<SimulatorCh
         fail!("--no-simulator cannot be combined with simulator connection options.");
     }
     let disk = arguments.value("machine-disk");
-    let built_in = explicit.is_none() && !off && loopback;
-    if disk.is_some_and(|disk| disk.trim().is_empty() || !built_in) {
+    let own = explicit.is_none() && !off && loopback;
+    if disk.is_some_and(|disk| disk.trim().is_empty() || !own) {
         fail!(
             "--machine-disk names a file for the Simulator of this executable, which serves participants on this machine only."
         );
     }
-    let disk = disk.map(absolute).transpose()?;
-    let own = built_in.then_some(SimulatorChoice::BuiltIn { disk });
-    Ok(explicit.or(own).unwrap_or(SimulatorChoice::Off))
+    let binary = arguments.value("simulator-binary");
+    let starts_one = own && disk.is_none() || !arguments.all("application").is_empty();
+    if binary.is_some_and(|binary| binary.trim().is_empty() || !starts_one) {
+        fail!(
+            "--simulator-binary names an executable that this host, or what --application names, starts as the Simulator."
+        );
+    }
+    Ok(match (explicit, disk) {
+        (Some(explicit), _) => explicit,
+        (None, _) if !own => SimulatorChoice::Off,
+        (None, Some(disk)) => SimulatorChoice::WithMachines {
+            disk: absolute(disk)?,
+        },
+        (None, None) => SimulatorChoice::Managed {
+            binary: binary.map(absolute).transpose()?,
+        },
+    })
 }
 
 /// An application runs with the organizer's own rights and listens on this machine's loopback.
@@ -577,17 +598,6 @@ fn applications(arguments: &Arguments, same_machine: bool) -> Result<Vec<PathBuf
         );
     }
     paths.iter().map(|path| absolute(path)).collect()
-}
-
-/// A Simulator that applications start instead of the one of this executable.
-fn application_simulator(arguments: &Arguments) -> Result<Option<PathBuf>> {
-    let binary = arguments.value("simulator-binary");
-    if binary.is_some_and(|binary| binary.trim().is_empty())
-        || (binary.is_some() && arguments.all("application").is_empty())
-    {
-        fail!("--simulator-binary names an executable for what --application names.");
-    }
-    binary.map(absolute).transpose()
 }
 
 impl Options {
@@ -709,7 +719,10 @@ impl Options {
             vpn_peer_path: vpn.map(absolute).transpose()?,
             simulator,
             applications,
-            application_simulator: application_simulator(arguments)?,
+            application_simulator: arguments
+                .value("simulator-binary")
+                .map(absolute)
+                .transpose()?,
         })
     }
 }
@@ -818,7 +831,7 @@ mod tests {
         assert!(options.docker_network_pool.is_none() && !options.competition_network);
         assert!(matches!(
             options.simulator,
-            SimulatorChoice::BuiltIn { disk: None }
+            SimulatorChoice::Managed { binary: None }
         ));
         assert!(parse("--help").help && parse("-h").help);
         assert_eq!(parse("--data=/x --data /y").data_directory, Path::new("/y"));
@@ -1053,13 +1066,19 @@ mod tests {
         ));
         assert!(matches!(
             parse("--machine-disk /x/disk").simulator,
-            SimulatorChoice::BuiltIn { disk: Some(disk) } if disk == Path::new("/x/disk")
+            SimulatorChoice::WithMachines { disk } if disk == Path::new("/x/disk")
         ));
-        let desk = parse("--simulator-binary /x/native --application /desk");
-        assert_eq!(
-            desk.application_simulator.as_deref(),
-            Some(Path::new("/x/native"))
-        );
+        let native = Path::new("/x/native");
+        assert!(matches!(
+            parse("--simulator-binary /x/native").simulator,
+            SimulatorChoice::Managed { binary: Some(binary) } if binary == native
+        ));
+        for host in ["", "--no-simulator", "--machine-disk /x/disk", SIMULATOR] {
+            let desk = parse(&format!(
+                "{host} --simulator-binary /x/native --application /desk"
+            ));
+            assert_eq!(desk.application_simulator.as_deref(), Some(native));
+        }
         let connected = parse(&format!("{SIMULATOR} --simulator-bootstrap")).simulator;
         let SimulatorChoice::Connection(connected) = connected else {
             panic!("expected a connection");
@@ -1103,7 +1122,22 @@ mod tests {
             (format!("{SIMULATOR} {LAN}"), "same-machine loopback"),
             (format!("{SIMULATOR} {PUBLIC}"), "same-machine loopback"),
             (format!("{SIMULATOR} {APPLIANCE}"), "same-machine loopback"),
-            ("--simulator-binary /x/native".into(), "--application names"),
+            (
+                "--no-simulator --simulator-binary /x/native".into(),
+                "--application names",
+            ),
+            (
+                "--machine-disk /x/disk --simulator-binary /x/native".into(),
+                "--application names",
+            ),
+            (
+                format!("{SIMULATOR} --simulator-binary /x/native"),
+                "--application names",
+            ),
+            (
+                format!("{LAN} --simulator-binary /x/native"),
+                "--application names",
+            ),
             (format!("{SIMULATOR} --no-simulator"), "cannot be combined"),
             (
                 "--no-simulator --machine-disk /x/disk".into(),

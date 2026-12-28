@@ -14,6 +14,12 @@ rust/target/release/tenkacloud help
 `make local` builds the same host faster, without the Workers and with less optimization,
 and keeps its state in `.tenkacloud` of the checkout.
 
+Both put a release of [TenkaCloudSimulator](https://github.com/susumutomita/TenkaCloudSimulator) into the
+executable, for AWS problems. [`simulator.json`](../simulator.json) names it with the digest of its
+executable for each platform; the build downloads the one for this machine once and compares it. To
+move to its newest release, run `make simulator-update`, then `make tenkacloud` and
+`make tenkacloud-acceptance ARGS="--simulator"`, and put the changed file into a pull request.
+
 On Linux `make tenkacloud` links the C library in, for which it needs `musl-gcc` (Debian and
 Ubuntu: `sudo apt install musl-tools`). The result starts on any distribution of the same
 processor. `make tenkacloud-package` packs it for others: with the licenses of everything that
@@ -21,15 +27,29 @@ it contains, and with a checksum.
 
 ## Releases
 
-The workflow *Release the executable* builds it for Linux and macOS, on x64 and arm64, holds a
-Battle on each and prepares a draft of the release with their checksums:
+Start the workflow [*Release the executable*](https://github.com/susumutomita/TenkaCloud/actions/workflows/release-executable.yml)
+on `main` with the version, such as `v3.0.0`. Nothing else has to be done by hand. It takes the newest commit of `main` and
 
-1. Push the tag of the release, such as `v3.0.0`.
-2. Start the workflow on that tag, not on a branch. It takes the problems at one commit for all.
-3. Read the draft, try an executable, and publish the draft. Until then nothing is public.
+1. runs every check of a pull request on it,
+2. builds the executable for Linux and macOS, on x64 and arm64, with the problems at one commit for all,
+3. holds a Battle on each, and on Linux every other [acceptance](#acceptance) run as well,
+4. tags the commit and publishes the release with the executables and their checksums,
+5. names the release in the [formula of Homebrew](https://github.com/susumutomita/homebrew-tap/blob/main/Formula/tenkacloud.rb), so that `brew upgrade` finds it.
+
+If something fails before the fourth step, there is no tag and no release. When GitHub has no Mac free,
+it cancels that job after 15 minutes. Then, or if one of the last two steps fails, run the failed jobs of that
+run again: it goes on with what is built, and keeps a tag that it made.
+
+Pull requests do not build the executable. When a change may break what only this workflow
+tries, such as the built pages, the static linking or an event on Workers or AWS Lambda, start it on the branch
+with *publish* turned off. Then it stops after the third step.
 
 The macOS executables are not signed by an Apple developer account. macOS refuses to open such a
 file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud` clears that.
+Homebrew does not mark what a formula installs, so it starts at once.
+
+The fifth step writes to the other repository with a deploy key that is valid only there. Its private half is
+the secret `HOMEBREW_TAP_KEY` of this repository.
 
 ## Crates
 
@@ -47,8 +67,8 @@ file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud
 | `catalog`, `yaml`, `files` | Problem acquisition and validation, the reviewed Compose subset, private files |
 | `docker`, `network` | Compose exercises, team networks, the Linux firewall guard and WireGuard ingress |
 | `cloud`, `https` | CloudFormation exercises on the Simulator and AWS; outbound requests |
-| `simulator` | The AWS services that problems use, simulated without network, file or clock of its own, so that it also runs in a browser |
-| `guest` | The virtual machines of that Simulator: QEMU, a network that ends in this process, commands and terminals |
+| `simulator` | A smaller Simulator than TenkaCloudSimulator, without network, file or clock of its own. The host uses it only with `--machine-disk`, and `browser` in a web page |
+| `guest` | The virtual machines of that smaller Simulator: QEMU, a network that ends in this process, commands and terminals |
 | `python` | CPython for the simulated functions, interpreted without file, network or process access |
 | `battle` | Coordination Battles in an embedded JavaScript engine without file, network or process access |
 | `application` | Applications of the same machine as problems |
@@ -102,8 +122,8 @@ executable was built with. Without arguments it plays their Battle and changes n
 make tenkacloud-acceptance ARGS="--simulator --docker"
 ```
 
-`--simulator` adds a problem with a parameter, an application and two problems with functions on the
-AWS Simulator inside the executable, and `--docker` starts real exercise containers on this machine.
+`--simulator` adds a problem with a parameter, an application and two problems with functions on
+the TenkaCloudSimulator that the executable carries, and `--docker` starts real exercise containers on this machine.
 `make tenkacloud-workers-acceptance` holds the event on the Workers instead, in Cloudflare's
 local runtime (Linux x64), and `make tenkacloud-service-acceptance` on `tenkacloud cloud serve`, as a
 container platform runs it. With `ARGS=--lambda` the latter has the executable deploy itself as a

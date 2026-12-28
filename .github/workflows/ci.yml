@@ -7,8 +7,6 @@ name: ci
 
 permissions:
   contents: read
-  packages: read
-  actions: read
 
 on:
   # Also after a merge, for a result of the commit on main.
@@ -16,11 +14,13 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # "Release the executable" runs the same checks on the commit that it releases.
+  workflow_call:
 
 # A newer commit of a pull request replaces the run of the one before. Runs on main are never
-# cancelled: each is the record of its commit.
+# cancelled: each is the record of its commit. Within a release, the name is the one of its workflow.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Independent jobs run concurrently; the final ci job requires every surviving gate to succeed.
@@ -42,7 +42,9 @@ jobs:
         run: gh actions-lock --verify --no-interactive
 
   # The Rust host (Issue #3650). rustup reads the pinned toolchain from rust/rust-toolchain.toml.
-  rust:
+  # Clippy and the tests share almost nothing that they compile, so neither waits for the other.
+  # The executable is built, and events are held on it, only by "Release the executable".
+  rust-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -50,65 +52,31 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Format, lint and test the Rust workspace
+      - name: Check the format and the rules of the Rust workspace
         working-directory: rust
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked
-          cargo test --workspace --locked
-      # The rules and the Simulator client also run on Workers, without files, processes or sockets.
-      - name: Check what runs on Workers
+      # These also run on Workers or in a browser, without files, processes or sockets. Nothing else
+      # compiles them for that before a release.
+      - name: Check what runs on Workers and in browsers
         working-directory: rust
-        run: cargo clippy --target wasm32-unknown-unknown --package tenkacloud-cloud --package tenkacloud-replica --package tenkacloud-worker --locked
+        run: >-
+          cargo clippy --locked --target wasm32-unknown-unknown
+          --package tenkacloud-cloud --package tenkacloud-replica --package tenkacloud-worker
+          --package tenkacloud-console --package tenkacloud-portal --package tenkacloud-browser
 
-  # The single executable that operators run, with its interfaces and the offline fixture catalog.
-  # The acceptance command holds a competition on it: no Git or Rust is used by the host.
-  # macOS is not checked here. "Release the executable" holds a Battle there before a release.
-  executable:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+  rust-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Check out the code
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Select the problems of the tests
+      - name: Test the Rust workspace
         working-directory: rust
-        run: cargo run --locked --package tenkacloud-build -- catalog fixtures
-      - uses: $/.github/actions/executable-tools
-      - name: Build the executable
-        run: make tenkacloud
-      - name: Hold a Battle on the executable
-        run: make tenkacloud-acceptance
-      # As a release does it, which also refuses an executable that needs shared libraries.
-      - name: Pack the executable
-        run: make tenkacloud-package
-      # The same rules on the runtime that Cloudflare uses and the database server that Turso uses.
-      - name: Hold a Battle on Workers
-        if: matrix.os == 'ubuntu-latest'
-        run: make tenkacloud-workers-acceptance
-      # And as the process that a container platform runs, with the same database server.
-      - name: Hold a Battle on the shared service
-        if: matrix.os == 'ubuntu-latest'
-        run: make tenkacloud-service-acceptance
-      # And as the function that `make deploy` makes of it, in a stand-in for an AWS account.
-      - name: Hold a Battle on the function
-        if: matrix.os == 'ubuntu-latest'
-        run: make tenkacloud-service-acceptance ARGS="--lambda"
-      # Needs Docker Hub, so an outage there must not block a merge.
-      - name: Rehearse with the Simulator and Docker
-        id: rehearsal
-        if: runner.os == 'Linux'
-        continue-on-error: true
-        run: make tenkacloud-acceptance ARGS="--simulator --docker"
-      # The step above is shown as passed either way.
-      - name: Say that the rehearsal failed
-        if: steps.rehearsal.outcome == 'failure'
-        run: echo "::warning title=The rehearsal failed::This executable did not hold the competition with its Simulator and Docker. See the log of the step before."
+        run: cargo test --workspace --locked
 
   gates:
     runs-on: ubuntu-latest
@@ -123,7 +91,7 @@ jobs:
 
   # Stable required check: fail when any surviving gate fails or is skipped.
   ci:
-    needs: [gates, rust, executable, actions-lock]
+    needs: [gates, rust-lint, rust-tests, actions-lock]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -132,8 +100,8 @@ jobs:
           failed=""
           for entry in \
             "gates:${{ needs.gates.result }}" \
-            "rust:${{ needs.rust.result }}" \
-            "executable:${{ needs.executable.result }}" \
+            "rust-lint:${{ needs.rust-lint.result }}" \
+            "rust-tests:${{ needs.rust-tests.result }}" \
             "actions-lock:${{ needs.actions-lock.result }}"; do
             if [ "${entry#*:}" != "success" ]; then
               failed="$failed ${entry%%:*}(${entry#*:})"
