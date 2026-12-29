@@ -132,6 +132,17 @@ pub struct Job {
     pub gateway_port: Option<u16>,
     /// Where AWS shows what it does for this environment.
     pub console: Option<String>,
+    pub remaining_stack: Option<RemainingStack>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemainingStack {
+    pub account_id: String,
+    pub region: String,
+    pub name: String,
+    pub id: Option<String>,
+    pub simulator: bool,
 }
 
 fn yes() -> bool {

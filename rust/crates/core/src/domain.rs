@@ -425,9 +425,9 @@ impl HostingDomain {
             ("POST", ["problems", problem_id, "coordination", "reset"]) => {
                 answered(self.restart_match(event, problem_id)?)
             }
-            ("POST", ["archive"]) => self
-                .store
-                .transaction(|| answered(self.archive_event(event)?)),
+            ("POST", ["archive"]) => self.store.transaction(|| {
+                answered(self.archive_event(event, present_body(request.body.as_ref()))?)
+            }),
             ("POST", ["deploy"]) => {
                 self.deploy_event(event, body()?, Some(&request.token))
                     .await

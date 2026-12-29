@@ -945,7 +945,7 @@ impl HostingDomain {
                 .iter()
                 .filter(|job| job.problem_id == problem.problem_id);
             let views = own
-                .map(|job| self.deployment_view(job))
+                .map(|job| self.deployment_view(job, event.status))
                 .collect::<Result<Value>>()?;
             deployments.insert(problem.problem_id.clone(), views);
         }
@@ -966,7 +966,7 @@ impl HostingDomain {
         cloud.is_some_and(|cloud| cloud.simulator().is_none() && cloud.authorities().is_none())
     }
 
-    fn deployment_view(&self, job: &Job) -> Result<Value> {
+    fn deployment_view(&self, job: &Job, status: EventStatus) -> Result<Value> {
         let mut view = crate::object!({
             "jobId": job.job_id,
             "teamId": job.team_id,
@@ -991,8 +991,28 @@ impl HostingDomain {
             job.operation.map(|operation| json!(operation)),
         );
         // CloudFormation itself tells how far a stack is and why it failed, better than this could.
-        if job.kind()? == DefinitionKind::Cloudformation && job.unit.is_some() && self.is_amazon() {
-            insert_some(&mut view, "console", StackUnit::of(job)?.console());
+        if job.kind()? == DefinitionKind::Cloudformation && job.unit.is_some() {
+            let unit = StackUnit::of(job)?;
+            let simulator = unit.simulator_authority.is_some()
+                || self
+                    .settings
+                    .account_connection
+                    .as_ref()
+                    .and_then(|connection| connection.simulator())
+                    .is_some_and(|local| local.aws_account_id == unit.account_id);
+            if !simulator && self.is_amazon() {
+                insert_some(&mut view, "console", unit.console());
+            }
+            if matches!(status, EventStatus::Teardown | EventStatus::Archived) {
+                // Only the identifiers needed for cleanup. Outputs can contain credentials.
+                view.insert(
+                    "remainingStack".into(),
+                    json!({
+                        "accountId": unit.account_id, "region": unit.region,
+                        "name": unit.stack_name, "id": unit.stack_id, "simulator": simulator,
+                    }),
+                );
+            }
         }
         if job.kind()? == DefinitionKind::Cloud {
             let targets = clouds::target_views(job, true)?;
@@ -1232,14 +1252,33 @@ impl HostingDomain {
         Ok(Value::Object(view))
     }
 
-    pub(crate) fn archive_event(&self, event: &mut HostedEvent) -> Result<Value> {
+    pub(crate) fn archive_event(
+        &self,
+        event: &mut HostedEvent,
+        request: Option<&Value>,
+    ) -> Result<Value> {
         use EventStatus::{Draft, Ended, Teardown};
         if !matches!(event.status, Draft | Ended | Teardown) {
             bail!(409, "Event is not archivable.");
         }
-        for job in self.store.event_jobs(&event.event_id)? {
-            if job.unit.is_some() && !job.is_native()? {
-                bail!(409, "environments_remain" => "Tear down all environments before archiving.");
+        let force = match request
+            .map(|value| object(Some(value)))
+            .transpose()?
+            .and_then(|body| body.get("force"))
+        {
+            None => false,
+            Some(Value::Bool(force)) => *force,
+            Some(_) => bail!(400, "force must be a boolean."),
+        };
+        if force {
+            if event.status != Teardown || self.teardown_status(&event.event_id)? != "incomplete" {
+                bail!(409, "Only an incomplete teardown can be force archived.");
+            }
+        } else {
+            for job in self.store.event_jobs(&event.event_id)? {
+                if job.unit.is_some() && !job.is_native()? {
+                    bail!(409, "environments_remain" => "Tear down all environments before archiving.");
+                }
             }
         }
         event.status = EventStatus::Archived;
