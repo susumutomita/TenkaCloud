@@ -17,3 +17,18 @@ tenkacloud-core.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wasmi = { version = "2.0.6", default-features = false, features = ["auto-dispatch", "std", "validate"] }
+
+[features]
+# Only the separate WASI module, never the host or either screen.
+browser = ["dep:js-sys", "dep:wasm-bindgen"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { workspace = true, optional = true }
+wasm-bindgen = { workspace = true, optional = true }
+
+[dev-dependencies]
+walrus = "0.27"
+
+[[example]]
+name = "prepare_browser"
+test = true

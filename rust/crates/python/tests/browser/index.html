@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Python worker check</title>
+<output>Starting…</output>
+<script type="module">
+  const output = document.querySelector("output");
+  const worker = new Worker("./check.js", { type: "module" });
+  const finish = (message) => {
+    worker.terminate();
+    output.textContent = message;
+  };
+  worker.onerror = (error) => finish(error.message || "Could not start the worker.");
+  worker.onmessage = ({ data }) => {
+    if (data.python) output.textContent = `Loaded ${data.python.received} bytes…`;
+    else finish(data.done ? "Passed" : data.error);
+  };
+  setTimeout(() => {
+    if (output.textContent.endsWith("…")) finish("Timed out");
+  }, 30000);
+</script>

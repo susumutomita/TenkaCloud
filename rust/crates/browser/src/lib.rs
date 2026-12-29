@@ -17,7 +17,6 @@ use tenkacloud_core::competition::PluginLoader;
 use tenkacloud_core::db::SqlDatabase as _;
 use tenkacloud_core::engine::Probe;
 use tenkacloud_core::error::Result;
-use tenkacloud_core::fail;
 use tenkacloud_core::platform::{Platform, random_token};
 use tenkacloud_https::message::{Request, Response, Transport};
 use tenkacloud_python::{Outcome, Program};
@@ -50,14 +49,55 @@ impl Screen {
     }
 }
 
-/// Python alone is larger than everything else in the page, so its catalog has no problems with
-/// functions.
-struct NoFunctions;
+/// The worker loads the runtime on the first invocation, never when it opens the catalog.
+struct Functions;
 
 #[async_trait(?Send)]
-impl Runner for NoFunctions {
+impl Runner for Functions {
+    #[cfg(target_arch = "wasm32")]
+    async fn run(&self, program: Program, ask: &mut Ask<'_>) -> Result<Outcome> {
+        use tenkacloud_core::error::Fault;
+        use wasm_bindgen::prelude::*;
+
+        #[wasm_bindgen(inline_js = r#"
+            export async function python() {
+                const runtime = await import(new URL("./python/run.js", self.location.href));
+                return runtime.load();
+            }
+        "#)]
+        extern "C" {
+            type Python;
+            #[wasm_bindgen(catch)]
+            async fn python() -> Result<Python, JsValue>;
+            #[wasm_bindgen(method, catch)]
+            fn call(
+                this: &Python,
+                code: Vec<u8>,
+                event: Vec<u8>,
+                settings: &str,
+                ask: &ScopedClosure<dyn FnMut(String) -> String>,
+            ) -> Result<String, JsValue>;
+        }
+
+        let failed = |error: JsValue| Fault::internal(format!("Could not run Python: {error:?}"));
+        let python = python().await.map_err(failed)?;
+        let settings = serde_json::to_string(&(
+            program.handler,
+            program.environment,
+            program.context,
+            program.timeout_seconds,
+        ))?;
+        // The borrow lasts only for this synchronous call. Each SDK request goes through
+        // the Simulator's own checks with the role of the current function.
+        let mut answer = |line: String| ask(&line);
+        let callback = ScopedClosure::borrow_mut(&mut answer);
+        let result = python.call(program.code, program.event, &settings, &callback);
+        Ok(serde_json::from_str(&result.map_err(failed)?)?)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     async fn run(&self, _: Program, _: &mut Ask<'_>) -> Result<Outcome> {
-        fail!("There are no functions in this page.")
+        tenkacloud_core::fail!("The browser runtime needs a Web Worker.")
     }
 }
 
@@ -130,7 +170,7 @@ impl Host {
     ) -> Result<Self> {
         let token = random_token(&*platform);
         let store = Store::new(BTreeMap::new(), Box::new(Forgetful));
-        let functions = Rc::new(NoFunctions);
+        let functions = Rc::new(Functions);
         let simulator = Simulator::new(Rc::clone(&platform), token.clone(), store, functions);
         let cloud: Rc<dyn Transport> = Rc::new(Inside {
             platform: Rc::clone(&platform),

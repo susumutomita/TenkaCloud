@@ -3641,9 +3641,12 @@ name = "tenkacloud-python"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "js-sys",
  "serde",
  "serde_json",
  "tenkacloud-core",
+ "walrus",
+ "wasm-bindgen",
  "wasmi",
 ]
 

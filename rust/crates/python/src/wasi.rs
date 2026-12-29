@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::interpreted::{Means, START_NS};
+use crate::runtime::{Means, START_NS};
 use crate::tree::{Files, Node};
 
 const ROOT: u32 = 3;
@@ -16,7 +16,7 @@ const TOO_LARGE: i32 = 22;
 const INVALID: i32 = 28;
 const TOO_MANY: i32 = 33;
 const NO_ENTRY: i32 = 44;
-const NOT_SUPPORTED: i32 = 52;
+pub(crate) const NOT_SUPPORTED: i32 = 52;
 const NOT_A_DIRECTORY: i32 = 54;
 const READ_ONLY: i32 = 69;
 const NO_SEEK: i32 = 70;
