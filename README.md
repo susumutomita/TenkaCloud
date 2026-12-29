@@ -8,8 +8,8 @@
 **Make your team's cloud training hands-on.**<br>
 People learn by doing, and the results show up as scores.
 
-<a href="https://tenkacloud.com/videos/lp/tenkacloud-60s.mp4">
-  <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="61-second TenkaCloud introduction: solve and score in the participant portal, host an event from one PC, then solve the same problem on the local Simulator" width="800">
+<a href="https://tenkacloud.com/videos/lp/tenkacloud-60s.en.mp4">
+  <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.en.gif" alt="Watch the 61-second TenkaCloud introduction in English. Solve a challenge, earn points, host an event on one PC and practice with the local Simulator." width="800">
 </a>
 
 [Website](https://tenkacloud.com/) · [Demo](https://tenkacloud.com/portal-demo/?demo=1) · [Manuals](https://tenkacloud.com/docs/)

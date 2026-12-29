@@ -9,7 +9,7 @@
 手を動かして、成果は点数で見える。
 
 <a href="https://tenkacloud.com/videos/lp/tenkacloud-60s.mp4">
-  <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="1 分でわかる TenkaCloud: 参加者ポータルで解いて得点する → PC 1 台で大会を開く → 同じ問題をローカルの Simulator で解く" width="800">
+  <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="TenkaCloud の日本語の紹介動画を再生（61 秒）。参加者ポータルで問題を解いて得点し、PC 1 台で大会を開き、同じ問題をローカルの Simulator で解きます。" width="800">
 </a>
 
 [Web サイト](https://tenkacloud.com) · [デモ](https://tenkacloud.com/portal-demo/?demo=1) · [マニュアル](https://tenkacloud.com/docs/index.ja.html)
