@@ -10,7 +10,7 @@ use crate::db::{SqlValue, text};
 use crate::domain::HostingDomain;
 use crate::error::{Result, refuse_as};
 use crate::js::iso;
-use crate::model::{EventStatus, HostedEvent, Runtime, ScoreEvent, Team, Verdict};
+use crate::model::{HostedEvent, ScoreEvent, Team, Verdict};
 use crate::score::projected_score;
 use crate::{bail, params};
 
@@ -173,29 +173,13 @@ impl HostingDomain {
         raw: Option<&Value>,
         remove: bool,
     ) -> Result<Value> {
-        if !remove
-            && event
-                .problems
-                .iter()
-                .any(|p| p.runtime == Some(Runtime::Submission))
-        {
-            bail!(
-                400,
-                "Submission-only competitions do not support progression gates."
-            );
-        }
-        if !self.store.prerequisite_gate()? {
-            bail!(409, "feature_disabled" => "Progression gate is disabled.");
-        }
-        if event.status == EventStatus::Archived {
-            bail!(409, "An archived event cannot be edited.");
-        }
-        if !remove && event.scored_by_ctfd() {
-            bail!(
-                409,
-                "Configure prerequisites in CTFd for CTFd-scored events."
-            );
-        }
+        crate::rules::progression::supports_gate(remove, &event.problems)?;
+        crate::rules::progression::edit_gate(
+            self.store.prerequisite_gate()?,
+            event.status,
+            event.scored_by_ctfd(),
+            remove,
+        )?;
         let config = if remove {
             None
         } else {
