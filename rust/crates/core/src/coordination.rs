@@ -12,8 +12,7 @@ use crate::domain::HostingDomain;
 use crate::error::{Result, refuse_as};
 use crate::js::{Num, iso, sha256_hex};
 use crate::model::{
-    EventStatus, Gate, HostedEvent, JobStatus, Problem, Runtime, ScoreEvent, Team, Verdict, gate,
-    object,
+    EventStatus, HostedEvent, JobStatus, Problem, Runtime, ScoreEvent, Team, Verdict, gate, object,
 };
 use crate::score::projected_score;
 use crate::store::decode;
@@ -25,8 +24,6 @@ const FLUSH_INTERVAL_MS: i64 = 5_000;
 /// On a shared service every tick is written, and reads advance the clock at most this often.
 const SHARED_TICK_MS: i64 = 2_000;
 
-/// How many matches of a Battle are kept, with the current one.
-const KEPT_RUNS: usize = 3;
 /// What the match is called that began with the event.
 const FIRST_RUN: &str = "default";
 /// What a move is told that was meant for a match that ended.
@@ -427,13 +424,7 @@ impl HostingDomain {
             return refused(409, "event_ended");
         }
         let jobs = self.store.event_jobs(&event.event_id)?;
-        let deployed = jobs
-            .iter()
-            .any(|job| job.problem_id == problem_id && job.status == JobStatus::Complete);
-        let problem = battle(event).filter(|each| deployed && each.problem_id == problem_id);
-        let Some(problem) = problem else {
-            return refused(404, "not_found");
-        };
+        let problem = crate::rules::matches::deployed(event, &jobs, problem_id)?;
         let current = self.load_match(event, problem)?;
         let mut ended = serde_json::to_string(&current)?;
         if self.match_runs(event) {
@@ -461,9 +452,8 @@ impl HostingDomain {
         let run = format!("r{}", crate::js::hex(&name));
         let earlier = event.coordination_runs.first();
         let previous = earlier.map_or(FIRST_RUN, String::as_str);
-        let mut runs = vec![run.clone(), previous.to_owned()];
-        runs.extend(event.coordination_runs.iter().skip(1).cloned());
-        let retired = runs.split_off(runs.len().min(KEPT_RUNS));
+        let (runs, retired) =
+            crate::rules::matches::history(&event.coordination_runs, &run, previous);
         let mut next = HostedEvent {
             coordination_runs: runs,
             ..event.clone()
@@ -645,19 +635,7 @@ impl HostingDomain {
             bail!(409, "This team's Battle is not running.");
         };
         let playing = gate(&event, self.now());
-        if moves {
-            // A move outside the scoring window is a 422, not the 409 of flag submission.
-            let reason = match playing {
-                Gate::Ok => None,
-                Gate::Locked => Some("scoring_locked"),
-                Gate::NotStarted { .. } | Gate::Ended { .. } => Some("event_ended"),
-            };
-            if let Some(reason) = reason {
-                return Err(refuse_as(422, reason, reason));
-            }
-        } else if matches!(playing, Gate::NotStarted { .. }) {
-            bail!(409, "The event has not started.");
-        }
+        crate::rules::matches::window(playing, moves)?;
         // The first run is this authenticated team's deployment. Old portal requests are refused
         // before receipt lookup or any tick; the supplied ID never selects another match.
         let current = event.coordination_runs.first().unwrap_or(&job.job_id);
