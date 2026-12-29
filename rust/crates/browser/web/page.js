@@ -189,12 +189,12 @@ window.tenkacloud = (frame) => {
   return { answer, copied, open, screen };
 };
 
-async function begin(choice) {
+async function begin({ problemId, organize }) {
   element("#start").hidden = true;
   element("#waiting").hidden = false;
   element("#waiting p").textContent = words().downloading(0);
   try {
-    const { organizer, participant } = await send("open", { choice, language });
+    const { organizer, participant } = await send("open", { problemId, language });
     sessionStorage.setItem(KEPT.organizer, JSON.stringify(organizer));
     const { token: sessionToken, ...session } = participant;
     localStorage.setItem(KEPT.participant, JSON.stringify({ sessionToken, ...session }));
@@ -211,10 +211,10 @@ async function begin(choice) {
   element("#waiting").hidden = true;
   element("#language").hidden = true;
   element("#again").hidden = false;
-  show(choice.organize ? "organizer" : "participant");
+  show(organize ? "organizer" : "participant");
 }
 
-function offer(catalog) {
+function offer(problems) {
   const named = ({ publicCatalog: { i18n, ...own } }) => ({ ...own, ...i18n?.[language] });
   const choice = (name, about, label, chosen) => {
     const button = document.createElement("button");
@@ -227,31 +227,25 @@ function offer(catalog) {
     button.addEventListener("click", () => begin(chosen));
     return button;
   };
-  const problems = [
-    ...catalog.stacks.map((problem) => ({ problem, alone: false })),
-    ...catalog.battles.map((problem) => ({ problem, alone: true })),
-  ];
-  const cards = problems.map(({ problem, alone }) => {
+  const cards = problems.map((problem) => {
     const { name, shortDescription } = named(problem);
     const [about] = shortDescription.split("\n");
-    return choice(name, about, words().play, { problem: problem.problemId, alone });
+    return choice(name, about, words().play, { problemId: problem.problemId });
   });
-  const { problemId } = problems[0].problem;
-  const organize = { problem: problemId, alone: false, organize: true };
+  const organize = { problemId: problems[0].problemId, organize: true };
   cards.push(choice(words().organize, words().organizeAbout, words().open, organize));
   element("#choices").replaceChildren(...cards);
 }
 
 speak();
 const catalog = await (await fetch("./catalog.txt")).json();
+const problems = [...catalog.stacks, ...catalog.battles];
 ({ size } = await (await fetch("./size.json")).json());
-offer(catalog);
+offer(problems);
 element("#language").addEventListener("click", () => {
   language = language === "ja" ? "en" : "ja";
   speak();
-  offer(catalog);
+  offer(problems);
 });
-const wanted = [...catalog.stacks, ...catalog.battles].find(
-  ({ problemId }) => problemId === asked.get("play"),
-);
-if (wanted) begin({ problem: wanted.problemId, alone: catalog.battles.includes(wanted) });
+const wanted = problems.find(({ problemId }) => problemId === asked.get("play"));
+if (wanted) begin({ problemId: wanted.problemId });

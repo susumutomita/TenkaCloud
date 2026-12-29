@@ -130,8 +130,8 @@ The licenses of what it is built from are in it.
 - `organizer/` and `participant/` are the same screens that the executable has, in frames.
   `screen.js` runs before each of them and carries its requests to the page around it.
 - `cloud.js` shows the console of the Simulator in a third frame.
-- `players.js` prepares an event through the same API as the screens. Three practice teams, named as such,
-  play against the visitor.
+- `players.js` prepares an event with one team through the same API as the screens. The visitor plays
+  alone. The page never submits answers on behalf of computer teams.
 
 The page offers problems that need neither Docker nor a virtual machine nor a function: the Simulator there
 has parameters and roles, and leaves out Python, which is larger than all the rest. Without `PROBLEMS` it
