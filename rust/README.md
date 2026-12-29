@@ -130,12 +130,15 @@ The licenses of what it is built from are in it.
 - `organizer/` and `participant/` are the same screens that the executable has, in frames.
   `screen.js` runs before each of them and carries its requests to the page around it.
 - `cloud.js` shows the console of the Simulator in a third frame.
-- `players.js` prepares an event with one team through the same API as the screens. The visitor plays
-  alone. The page never submits answers on behalf of computer teams.
+- `players.js` prepares an event with one team and all problems of the page through the same API as the
+  screens. The visitor plays alone. The page never submits answers on behalf of computer teams.
+- `page.js` shows the participants' own list of problems as soon as the host runs, and the organizers'
+  screen in a second tab. It has no choice of its own.
 
 The page offers problems that need neither Docker nor a virtual machine nor a function: the Simulator there
 has parameters and roles, and leaves out Python, which is larger than all the rest. Without `PROBLEMS` it
-offers every such problem of the catalog and says why the others are missing. The answers are in the visitor's
+offers every such problem of the catalog, but only one coordination Battle because all are in one event, and
+says why the others are missing. The answers are in the visitor's
 browser too, and every visitor is alone, so the page is for trying TenkaCloud, not for a competition. A
 Content Security Policy around it has to allow scripts, workers and frames of the same site,
 `wasm-unsafe-eval`, inline styles, and fonts and images from `data:`.

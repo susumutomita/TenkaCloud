@@ -5,9 +5,10 @@ use std::path::Path;
 use serde_json::json;
 use tenkacloud_battle::{coordination_catalog, keep_playable};
 use tenkacloud_cloud::{Features, stack_offer};
-use tenkacloud_core::error::Result;
+use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
+use tenkacloud_core::model::LeftOut;
 use tenkacloud_files::io_fault;
 use tenkacloud_worker::{Catalog, battle_module};
 
@@ -31,7 +32,8 @@ fn directory(role: Role) -> &'static str {
     }
 }
 
-/// The problems that need nothing but the page.
+/// The problems that need nothing but the page. All of them are in one event there, and an event has
+/// at most one coordination Battle.
 fn catalog(catalogs: &Catalogs, wanted: &[&str]) -> Result<Catalog> {
     let features = Features {
         resources: RESOURCES.map(str::to_owned).to_vec(),
@@ -42,6 +44,10 @@ fn catalog(catalogs: &Catalogs, wanted: &[&str]) -> Result<Catalog> {
     let (mut battles, left_out) = coordination_catalog(&catalogs.editions)?;
     if wanted.is_empty() {
         offer.left_out.iter().chain(&left_out).for_each(say);
+        let reason = Fault::internal("the event of the page already has a coordination Battle");
+        for other in battles.drain(battles.len().min(1)..) {
+            say(LeftOut::new(&other.problem_id, &reason));
+        }
     } else {
         let named = |id: &str| wanted.contains(&id);
         offer.problems.retain(|problem| named(&problem.problem_id));
@@ -51,6 +57,9 @@ fn catalog(catalogs: &Catalogs, wanted: &[&str]) -> Result<Catalog> {
             if !offered.any(|problem| problem.problem_id == **id) {
                 fail!("{id} cannot be played inside of a page.");
             }
+        }
+        if battles.len() > 1 {
+            fail!("Name at most one coordination Battle. The page has one event with all problems.");
         }
     }
     if offer.problems.is_empty() && battles.is_empty() {
@@ -218,6 +227,17 @@ mod tests {
         let offered = catalog["stacks"].as_array().unwrap().iter();
         let offered: Vec<_> = offered.map(|problem| &problem["problemId"]).collect();
         assert_eq!(offered, ["sample-parameter"]);
+        assert_eq!(catalog["battles"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_page_has_one_coordination_battle() {
+        let error = Trial::new().build(&["sample-duel", "sample-board"]);
+        let error = error.unwrap_err().to_string();
+        assert!(
+            error.starts_with("Name at most one coordination Battle."),
+            "{error}"
+        );
     }
 
     #[test]

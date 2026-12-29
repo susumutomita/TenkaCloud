@@ -5,18 +5,10 @@ import { cloud } from "./cloud.js";
 
 const TEXTS = {
   en: {
-    title: "Play a cloud competition in this browser",
-    lead: "Choose one. The whole competition runs on this page: the server, the screens and a simulated AWS. No account and no installation.",
     limits:
       "Nothing that you enter leaves your browser, and everything ends when you close the page.",
     note: "Runs only in this browser",
     again: "Start over",
-    language: "日本語",
-    organize: "Organize an event",
-    organizeAbout:
-      "Create an event, watch the scores and see each team's environment on the organizers' screen.",
-    play: "Play",
-    open: "Open",
     preparing: "Preparing the competition…",
     downloading: (percent) => `Downloading… ${percent}%`,
     failed: "The competition could not start:",
@@ -29,16 +21,9 @@ const TEXTS = {
     enter: "Sign in again",
   },
   ja: {
-    title: "このブラウザの中で、クラウド競技を遊ぶ",
-    lead: "1 つ選んでください。サーバーも、画面も、模擬の AWS も、すべてこのページの中で動きます。登録もインストールも要りません。",
     limits: "入力した内容はブラウザの外へ出ません。ページを閉じると、すべて消えます。",
     note: "このブラウザの中だけで動いています",
     again: "最初からやり直す",
-    language: "English",
-    organize: "大会を開く",
-    organizeAbout: "主催者の画面で、イベントを作り、得点とチームごとの環境を見ます。",
-    play: "遊ぶ",
-    open: "開く",
     preparing: "大会を準備しています…",
     downloading: (percent) => `読み込んでいます… ${percent}%`,
     failed: "大会を始められませんでした:",
@@ -69,8 +54,6 @@ function speak() {
   document.documentElement.lang = language;
   for (const each of document.querySelectorAll("[data-text]"))
     each.textContent = words()[each.dataset.text];
-  element("#language").textContent = words().language;
-  for (const key of KEPT.language) localStorage.setItem(key, language);
 }
 
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -118,7 +101,7 @@ function show(name) {
     frame.hidden = each !== name;
   }
 }
-/** A screen of the competition, from its own directory. */
+/** A screen of the competition, from its own directory. `place` is what it shows first. */
 function load(name, place = "") {
   last += 1;
   tabs.get(name).frame.src = `./${name}/?${last}${place}`;
@@ -151,7 +134,7 @@ function open(address) {
   if (hostname === "participant.example") {
     if (hash) {
       localStorage.removeItem(KEPT.participant);
-      load("participant", hash);
+      load("participant", `#/login${hash}`);
     }
     show("participant");
     return true;
@@ -189,63 +172,33 @@ window.tenkacloud = (frame) => {
   return { answer, copied, open, screen };
 };
 
-async function begin({ problemId, organize }) {
-  element("#start").hidden = true;
-  element("#waiting").hidden = false;
-  element("#waiting p").textContent = words().downloading(0);
-  try {
-    const { organizer, participant } = await send("open", { problemId, language });
-    sessionStorage.setItem(KEPT.organizer, JSON.stringify(organizer));
-    const { token: sessionToken, ...session } = participant;
-    localStorage.setItem(KEPT.participant, JSON.stringify({ sessionToken, ...session }));
-  } catch (error) {
-    element("#waiting p").textContent = `${words().failed} ${error.message}`;
-    element("progress").hidden = true;
-    return;
-  }
-  for (const name of ["participant", "organizer"]) {
-    tab(name);
-    load(name);
-  }
+async function begin() {
+  ({ size } = await (await fetch("./size.json")).json());
+  const { organizer, participant } = await send("open", { language });
+  sessionStorage.setItem(KEPT.organizer, JSON.stringify(organizer));
+  const { token: sessionToken, ...session } = participant;
+  localStorage.setItem(KEPT.participant, JSON.stringify({ sessionToken, ...session }));
+  tab("participant");
+  load("participant", "#/problems");
+  tab("organizer");
+  load("organizer");
   leaves(tabs.get("organizer").frame);
   element("#waiting").hidden = true;
-  element("#language").hidden = true;
   element("#again").hidden = false;
-  show(organize ? "organizer" : "participant");
-}
-
-function offer(problems) {
-  const named = ({ publicCatalog: { i18n, ...own } }) => ({ ...own, ...i18n?.[language] });
-  const choice = (name, about, label, chosen) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    for (const [tag, text] of Object.entries({ strong: name, span: about, em: label })) {
-      const part = document.createElement(tag);
-      part.textContent = text;
-      button.append(part);
-    }
-    button.addEventListener("click", () => begin(chosen));
-    return button;
-  };
-  const cards = problems.map((problem) => {
-    const { name, shortDescription } = named(problem);
-    const [about] = shortDescription.split("\n");
-    return choice(name, about, words().play, { problemId: problem.problemId });
-  });
-  const organize = { problemId: problems[0].problemId, organize: true };
-  cards.push(choice(words().organize, words().organizeAbout, words().open, organize));
-  element("#choices").replaceChildren(...cards);
+  show("participant");
 }
 
 speak();
-const catalog = await (await fetch("./catalog.txt")).json();
-const problems = [...catalog.stacks, ...catalog.battles];
-({ size } = await (await fetch("./size.json")).json());
-offer(problems);
-element("#language").addEventListener("click", () => {
-  language = language === "ja" ? "en" : "ja";
+for (const key of KEPT.language) localStorage.setItem(key, language);
+// Each screen has a menu for its language. The words around the screens follow it.
+window.addEventListener("storage", ({ key, newValue }) => {
+  if (!KEPT.language.includes(key) || !(newValue in TEXTS)) return;
+  language = newValue;
   speak();
-  offer(problems);
+  for (const { frame, button } of tabs.values()) frame.title = button.textContent;
 });
-const wanted = problems.find(({ problemId }) => problemId === asked.get("play"));
-if (wanted) begin({ problemId: wanted.problemId });
+element("#waiting p").textContent = words().downloading(0);
+begin().catch((error) => {
+  element("#waiting p").textContent = `${words().failed} ${error.message}`;
+  element("progress").hidden = true;
+});

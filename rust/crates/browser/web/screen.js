@@ -6,9 +6,9 @@
   const base = document.createElement("base");
   base.href = directory;
   document.head.prepend(base);
-  // An invitation belongs to the sign-in, and there is only this one file for all addresses.
+  // There is only this one file for all addresses of the screen. The page names one after `#/`.
   const { hash } = window.location;
-  if (hash.startsWith("#invite=")) window.history.replaceState(null, "", `login${hash}`);
+  if (hash.startsWith("#/")) window.history.replaceState(null, "", hash.slice(2));
 
   // What the server says of its own address and of its files is about this directory.
   const placed = (text) =>
