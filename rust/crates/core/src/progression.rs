@@ -118,15 +118,12 @@ impl HostingDomain {
         event: &HostedEvent,
         config: &GateConfig,
     ) -> Result<Option<&'static str>> {
-        if event.problem(&config.gate_problem_id).is_none() {
-            return Ok(Some("gate_problem_not_in_event"));
-        }
-        if config
-            .unlock_target_ids
-            .iter()
-            .any(|id| event.problem(id).is_none())
-        {
-            return Ok(Some("unlock_target_not_in_event"));
+        if let Some(reason) = crate::rules::progression::invalid_problems(
+            &config.gate_problem_id,
+            &config.unlock_target_ids,
+            &event.problems,
+        ) {
+            return Ok(Some(reason));
         }
         if let Some(overrides) = &config.team_overrides {
             let teams = self.store.teams(&event.event_id)?;

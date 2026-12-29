@@ -40,6 +40,21 @@ pub(crate) fn edit_gate(
     Ok(())
 }
 
+pub(crate) fn invalid_problems(
+    gate: &str,
+    targets: &[String],
+    problems: &[Problem],
+) -> Option<&'static str> {
+    let missing = |id: &str| !problems.iter().any(|problem| problem.problem_id == id);
+    if missing(gate) {
+        return Some("gate_problem_not_in_event");
+    }
+    if targets.iter().any(|id| missing(id)) {
+        return Some("unlock_target_not_in_event");
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
