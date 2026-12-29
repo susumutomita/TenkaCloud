@@ -77,7 +77,7 @@ const signIn = () => call("organizer", "", "POST", "host/login", { key });
 /** Fetches the compiled host and says how far it is. */
 async function download() {
   const answer = await fetch(new URL("./service_bg.wasm", import.meta.url));
-  if (!answer.ok) throw new Error(`The host is missing: ${answer.status}.`);
+  if (!answer.ok) throw new Error(`service_bg.wasm (HTTP ${answer.status})`);
   let received = 0;
   const count = new TransformStream({
     transform(part, controller) {

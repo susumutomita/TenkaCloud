@@ -10,7 +10,7 @@
   </head>
   <body>
     <header>
-      <a id="home" href="./">TenkaCloud</a>
+      <a id="home" href="https://tenkacloud.com/?lang=en" data-text="home">← Home page</a>
       <nav role="tablist"></nav>
       <span id="note" data-text="note"></span>
       <a id="again" href="./" data-text="again" hidden></a>
@@ -20,8 +20,8 @@
       <button type="button"></button>
     </p>
     <main id="waiting">
-      <p role="status"></p>
-      <progress max="1"></progress>
+      <p id="progress" role="status"></p>
+      <progress max="1" aria-labelledby="progress"></progress>
       <p class="faint" data-text="limits"></p>
     </main>
     <noscript>TenkaCloud needs JavaScript and WebAssembly.</noscript>

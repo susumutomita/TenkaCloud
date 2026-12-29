@@ -21,28 +21,34 @@ header {
   flex: none;
   align-items: center;
   gap: 4px 16px;
-  min-height: 44px;
   padding: 0 16px;
   color: #424650;
   background: #f6f6f9;
   border-bottom: 1px solid #c6c6cd;
 }
-#home {
-  font-size: 16px;
-  font-weight: 700;
-  color: #0f141a;
+#home,
+#again {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
   text-decoration: none;
+}
+#home {
+  font-weight: 700;
+  color: #006ce0;
+}
+#again {
+  color: inherit;
 }
 nav {
   display: flex;
   align-self: stretch;
 }
-nav button,
-#again {
+nav button {
   padding: 0 12px;
   font: inherit;
   color: inherit;
-  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   background: none;
@@ -55,13 +61,12 @@ nav button[aria-selected="true"] {
   border-bottom-color: #006ce0;
 }
 nav button:hover,
-#home:hover,
 #again:hover {
   color: #006ce0;
 }
-/* The screens have the name in their own bar. */
-header:has(nav:not(:empty)) #home {
-  display: none;
+#home:hover,
+#again:hover {
+  text-decoration: underline;
 }
 #note {
   flex: 1;
@@ -126,13 +131,22 @@ header :focus-visible {
 }
 @media (max-width: 760px) {
   header {
+    flex-wrap: wrap;
     gap: 0;
-    padding: 0 8px;
-    overflow-x: auto;
+    padding: 0 12px;
   }
-  nav:not(:empty) button,
   #again {
-    padding: 0 8px;
+    margin-inline-start: auto;
+  }
+  nav:not(:empty) {
+    order: 1;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+  nav button {
+    flex: 1;
+    min-height: 40px;
+    padding: 0 4px;
   }
   #note {
     display: none;

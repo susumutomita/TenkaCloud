@@ -5,13 +5,15 @@ import { cloud } from "./cloud.js";
 
 const TEXTS = {
   en: {
+    home: "← Home page",
+    homeUrl: "https://tenkacloud.com/?lang=en",
     limits:
       "Nothing that you enter leaves your browser, and everything ends when you close the page.",
     note: "Runs only in this browser",
     again: "Start over",
     preparing: "Preparing the competition…",
     downloading: (percent) => `Downloading… ${percent}%`,
-    failed: "The competition could not start:",
+    failed: "The competition could not start.",
     participant: "Participant",
     organizer: "Organizer",
     cloud: "AWS console",
@@ -21,12 +23,14 @@ const TEXTS = {
     enter: "Sign in again",
   },
   ja: {
+    home: "← トップページ",
+    homeUrl: "https://tenkacloud.com/index.ja.html",
     limits: "入力した内容はブラウザの外へ出ません。ページを閉じると、すべて消えます。",
     note: "このブラウザの中だけで動いています",
     again: "最初からやり直す",
     preparing: "大会を準備しています…",
     downloading: (percent) => `読み込んでいます… ${percent}%`,
-    failed: "大会を始められませんでした:",
+    failed: "大会を始められませんでした。",
     participant: "参加者の画面",
     organizer: "主催者の画面",
     cloud: "AWS コンソール",
@@ -50,13 +54,19 @@ const spoken = asked.get("lang") ?? localStorage.getItem(LANGUAGE) ?? navigator.
 let language = spoken.startsWith("ja") ? "ja" : "en";
 
 const words = () => TEXTS[language];
+function label(element, key) {
+  element.dataset.text = key;
+  element.textContent = words()[key];
+}
 function speak() {
   document.documentElement.lang = language;
+  element("#home").href = words().homeUrl;
   for (const each of document.querySelectorAll("[data-text]"))
     each.textContent = words()[each.dataset.text];
+  for (const { frame, button } of tabs.values()) frame.title = button.textContent;
 }
 
-const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+let worker;
 const waiting = new Map();
 let last = 0;
 const send = (act, given) =>
@@ -68,25 +78,25 @@ const send = (act, given) =>
 const answer = (given) => send("ask", given);
 
 let size;
-worker.addEventListener("message", ({ data }) => {
+function receive({ data }) {
   if (data.received) {
     const part = Math.min(data.received / size, 1);
     element("progress").value = part;
     const text = part < 1 ? words().downloading(Math.floor(part * 100)) : words().preparing;
-    element("#waiting p").textContent = text;
+    element("#progress").textContent = text;
     return;
   }
   const { resolve, reject } = waiting.get(data.id);
   waiting.delete(data.id);
   if (data.error) reject(new Error(data.error));
   else resolve(data.value);
-});
+}
 
 /** Says something about the screens, with a button to go on. */
-function say(about, label, press) {
+function say(about, action, press) {
   const [text, button] = element("#notice").children;
-  text.textContent = words()[about];
-  button.textContent = words()[label];
+  label(text, about);
+  label(button, action);
   button.onclick = press;
   element("#notice").hidden = false;
 }
@@ -109,8 +119,7 @@ function load(name, place = "") {
 function tab(name) {
   const button = document.createElement("button");
   Object.assign(button, { type: "button", role: "tab" });
-  button.dataset.text = name;
-  button.textContent = words()[name];
+  label(button, name);
   button.addEventListener("click", () => show(name));
   const frame = document.createElement("iframe");
   frame.title = words()[name];
@@ -173,7 +182,14 @@ window.tenkacloud = (frame) => {
 };
 
 async function begin() {
+  for (const key of KEPT.language) localStorage.setItem(key, language);
   ({ size } = await (await fetch("./size.json")).json());
+  worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+  worker.addEventListener("message", receive);
+  worker.addEventListener("error", (error) => {
+    for (const { reject } of waiting.values()) reject(error);
+    waiting.clear();
+  });
   const { organizer, participant } = await send("open", { language });
   sessionStorage.setItem(KEPT.organizer, JSON.stringify(organizer));
   const { token: sessionToken, ...session } = participant;
@@ -189,16 +205,14 @@ async function begin() {
 }
 
 speak();
-for (const key of KEPT.language) localStorage.setItem(key, language);
 // Each screen has a menu for its language. The words around the screens follow it.
 window.addEventListener("storage", ({ key, newValue }) => {
-  if (!KEPT.language.includes(key) || !(newValue in TEXTS)) return;
+  if (!KEPT.language.includes(key) || !Object.hasOwn(TEXTS, newValue)) return;
   language = newValue;
   speak();
-  for (const { frame, button } of tabs.values()) frame.title = button.textContent;
 });
-element("#waiting p").textContent = words().downloading(0);
-begin().catch((error) => {
-  element("#waiting p").textContent = `${words().failed} ${error.message}`;
+element("#progress").textContent = words().downloading(0);
+begin().catch(({ message }) => {
+  element("#progress").textContent = message ? `${words().failed} ${message}` : words().failed;
   element("progress").hidden = true;
 });
