@@ -5,6 +5,9 @@ use serde::Deserialize;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub base: String,
+    /// The host offers the private local play presentation.
+    pub local_play: bool,
+    pub in_page: bool,
     /// Where participants go, without the last slash.
     pub portal: String,
     /// Where the server puts what runs on AWS. Without one it offers none.
@@ -14,8 +17,6 @@ pub struct Config {
     pub keys: bool,
     /// Teams can connect clouds other than AWS.
     pub other_clouds: bool,
-    /// Only the native computer's host enables durable local Play.
-    pub local_play: bool,
 }
 
 #[derive(Deserialize)]
@@ -28,6 +29,10 @@ struct Runtime {
     #[serde(default)]
     api_base_url: String,
     #[serde(default)]
+    local_play: bool,
+    #[serde(default)]
+    in_page: bool,
+    #[serde(default)]
     participant_portal_url: String,
     aws_region: Option<String>,
     #[serde(default)]
@@ -35,8 +40,6 @@ struct Runtime {
     keys: Option<bool>,
     #[serde(default)]
     other_clouds: bool,
-    #[serde(default)]
-    local_play: bool,
 }
 
 /// `https://play.example`, with nothing behind it.
@@ -62,12 +65,14 @@ impl Config {
         }
         let local_play = runtime.local_play
             && !runtime.organizations
-            && origin.starts_with("http://127.0.0.1:")
-            && runtime
-                .participant_portal_url
-                .starts_with("http://127.0.0.1:");
+            && (runtime.in_page
+                || (origin.starts_with("http://127.0.0.1:")
+                    && runtime
+                        .participant_portal_url
+                        .starts_with("http://127.0.0.1:")));
         Ok(Self {
             base,
+            in_page: local_play && runtime.in_page,
             portal: runtime.participant_portal_url,
             region: runtime.aws_region.filter(|region| !region.is_empty()),
             organizations: runtime.organizations,
@@ -105,6 +110,20 @@ mod tests {
         let changed = changed.as_object().expect("object").clone();
         runtime.as_object_mut().expect("object").extend(changed);
         Config::read(&runtime.to_string(), ORIGIN)
+    }
+
+    #[test]
+    fn local_play_is_declared_not_inferred_from_an_address() {
+        assert!(!read(json!({})).expect("config").local_play);
+        assert!(read(json!({"localPlay": true})).expect("config").local_play);
+    }
+
+    #[test]
+    fn in_page_only_applies_to_declared_local_play() {
+        let ordinary = read(serde_json::json!({"inPage": true})).expect("config");
+        assert!(!ordinary.in_page);
+        let preview = read(serde_json::json!({"inPage": true, "localPlay": true})).expect("config");
+        assert!(preview.in_page && preview.local_play);
     }
 
     #[test]

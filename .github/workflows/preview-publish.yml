@@ -1,0 +1,56 @@
+name: PR preview publication
+
+on:
+  workflow_run:
+    workflows: [PR preview build]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pr-preview-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/preview-build.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # workflow_run runs on the default branch; never check out the upstream PR.
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Assemble pages using trusted code and untrusted artifact data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m unittest discover -s scripts -p test_preview_selection.py
+          python scripts/publish_pr_previews.py assemble --output "$RUNNER_TEMP/site" --manifest "$RUNNER_TEMP/preview-manifest.json"
+      - name: Upload static site
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+      - name: Publish assembled site
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Update the single PR preview comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED: ${{ steps.deployment.outcome == 'success' }}
+          PAGE_BASE: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          python scripts/publish_pr_previews.py report --output "$RUNNER_TEMP/site" --manifest "$RUNNER_TEMP/preview-manifest.json" --published "$PUBLISHED" --page-base "$PAGE_BASE"

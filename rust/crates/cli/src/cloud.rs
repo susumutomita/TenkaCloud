@@ -80,7 +80,7 @@ const VALUES: [&str; 28] = [
     "page",
     "problems",
 ];
-const FLAGS: [&str; 9] = [
+const FLAGS: [&str; 10] = [
     "close",
     "moved",
     "take-over",
@@ -90,6 +90,7 @@ const FLAGS: [&str; 9] = [
     "drop-protection",
     "participants-with-keys",
     "other-clouds",
+    "preview",
 ];
 /// How long the first owner of an organization has got to sign in.
 const INVITATION_HOURS: i64 = 72;
@@ -874,8 +875,19 @@ pub async fn run(
                     fail!("This executable was compiled without the web interfaces.");
                 };
                 let compiled = Path::new(compiled);
-                page::build(&assets, home, named, compiled, &problems, &output)?;
+                page::build(
+                    &assets,
+                    home,
+                    named,
+                    compiled,
+                    &problems,
+                    &output,
+                    options.flag("preview"),
+                )?;
                 return Ok(true);
+            }
+            if options.flag("preview") {
+                fail!("--preview requires --page.");
             }
             build(home, named, &output, options.flag("other-clouds"))?;
         }

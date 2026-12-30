@@ -1,5 +1,15 @@
 {
+  "preview": {
+    "cleanup_failed": "片づけが完了していません。大会の状態を確認してください。",
+    "title": "今すぐ遊ぶ",
+    "play": "この問題で遊ぶ",
+    "preparing": "問題を準備しています…",
+    "retry": "もう一度",
+    "failed": "問題の準備ができませんでした。",
+    "unavailable": "大会の設定で必要なアカウントを接続してください。"
+  },
   "solo": {
+    "playing": "プレイ中",
     "connected": "利用できます",
     "not_connected": "確認が必要です",
     "checking": "確認しています",

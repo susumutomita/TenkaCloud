@@ -48,7 +48,7 @@ fn screen(parts: &[String], config: &Config) -> Screen {
     let parts: Vec<_> = parts.iter().map(String::as_str).collect();
     match *parts {
         [] => Screen::Start,
-        ["play"] if config.local_play => Screen::Play,
+        ["play"] if config.local_play && !config.in_page => Screen::Play,
         ["events"] => Screen::Events,
         ["events", "new", "ctfd"] if config.keys && !config.organizations => Screen::Ctfd,
         ["events", "new"] => Screen::NewEvent,
@@ -118,7 +118,7 @@ fn App() -> impl IntoView {
 }
 
 fn landing(config: &Config) -> &'static str {
-    if config.local_play {
+    if config.local_play && !config.in_page {
         "/play"
     } else {
         "/events"
@@ -126,7 +126,7 @@ fn landing(config: &Config) -> &'static str {
 }
 
 fn places(config: &Config) -> Vec<Section> {
-    if config.local_play {
+    if config.local_play && !config.in_page {
         return vec![(
             "",
             vec![
@@ -178,7 +178,7 @@ fn Inside() -> impl IntoView {
     let router = use_router();
     let config = console.config();
     let offers = Offers::provide(console);
-    if config.local_play {
+    if config.local_play && !config.in_page {
         crate::solo::PlayConnection::provide(console);
     }
     Effect::new(move || offers.load());
@@ -188,7 +188,7 @@ fn Inside() -> impl IntoView {
         offers.load();
         renewed.update(|renewed| *renewed += 1);
     };
-    let title = if config.organizations {
+    let title = if config.organizations || (config.local_play && !config.in_page) {
         "members.app_title"
     } else {
         "local_host.app_title"
@@ -205,7 +205,7 @@ fn Inside() -> impl IntoView {
         None => view! { <Tool text=t.at("auth.sign_out") press=leave /> }.into_any(),
     };
     let sections = places(&config);
-    let local_play = config.local_play;
+    let local_play = config.local_play && !config.in_page;
     let start = landing(&config);
     let shown = Memo::new(move |_| screen(&router.parts(), &config));
     view! {

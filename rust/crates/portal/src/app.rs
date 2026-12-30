@@ -90,12 +90,16 @@ fn App() -> impl IntoView {
     let portal = use_portal();
     let router = use_router();
     if let Some(ticket) = tenkacloud_ui::sign_in::take_fragment("local-play")
+        && portal.config().local_play
+        && portal.config().keys
+        && !portal.config().in_page
         && portal.config().base.starts_with("http://127.0.0.1:")
     {
         return view! {<crate::play::Starting ticket=ticket local_play=true />}.into_any();
     }
     if let Some(ticket) = tenkacloud_ui::sign_in::take_fragment("play")
-        && portal.config().base.starts_with("http://127.0.0.1:")
+        && portal.config().local_play
+        && portal.config().keys
     {
         return view! {<crate::play::Starting ticket=ticket />}.into_any();
     }
@@ -120,7 +124,18 @@ fn places(portal: Portal) -> Vec<Section> {
         .view
         .with(|view| view.as_ref().is_some_and(|view| view.local_play))
     {
-        return Vec::new();
+        let Some(address) = crate::play::local_return(portal) else {
+            return Vec::new();
+        };
+        let origin = address.trim_end_matches("/play");
+        let place = |path, name| Place {
+            origin: Some(origin.to_owned()),
+            ..Place::new(path, name)
+        };
+        return vec![(
+            "",
+            vec![place("/play", "play.nav"), place("/events", "play.host")],
+        )];
     }
     let news = Place {
         waiting: portal.unread(),
@@ -160,10 +175,13 @@ fn Tools() -> impl IntoView {
             .with(|view| view.as_ref().is_some_and(|view| view.local_play))
         {
             if let Some(address) = crate::play::local_return(portal) {
-                let host = address.trim_end_matches("/play").to_owned() + "/events";
+                let settings =
+                    address.trim_end_matches("/play").to_owned() + "/competitor-accounts";
+                let open = Callback::new(move |()| browser::open_here(&settings));
+                let items =
+                    Signal::derive(move || vec![(t.text("play.connection_settings"), open)]);
                 return view! {
-                    <Tool text=t.at("play.nav") press=move |()|browser::open_here(&address) />
-                    <Tool text=t.at("play.host") press=move |()|browser::open_here(&host) />
+                    <Menu icon=svg::GLOBE text=t.at("play.runs_on") about=t.at("play.connected") items=items />
                     <LanguageMenu />
                 }
                 .into_any();
@@ -364,19 +382,19 @@ fn Inside() -> impl IntoView {
             view.as_ref()
                 .is_some_and(|view| view.local_play && view.local_play_finished)
         });
-        if finished && let Some(address) = crate::play::local_return(portal) {
-            if let Some(event) = portal
+        if finished
+            && let Some(address) = crate::play::local_return(portal)
+            && let Some(event) = portal
                 .session
                 .with(|session| session.as_ref().map(|session| session.event_id.clone()))
-            {
-                let event = tenkacloud_core::js::encode_uri_component(&event);
-                browser::open_here(&format!("{address}?result={event}"));
-            }
+        {
+            let event = tenkacloud_core::js::encode_uri_component(&event);
+            browser::open_here(&format!("{address}?result={event}"));
         }
     });
     view! {
         <Shell
-            title=t.at(portal.config().title())
+            title=Signal::derive(move ||t.text(if portal.view.with(|v|v.as_ref().is_some_and(|v|v.local_play)) {"app.title"} else {portal.config().title()}))
             places=Signal::derive(move || places(portal))
             tools=|| view! { <Tools /> }
             speaks=true

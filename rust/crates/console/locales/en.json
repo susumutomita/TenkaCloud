@@ -1,5 +1,15 @@
 {
+  "preview": {
+    "cleanup_failed": "Cleanup is incomplete. Check the event before trying again.",
+    "title": "Play a problem",
+    "play": "Play this problem",
+    "preparing": "Preparing your exercise…",
+    "retry": "Try again",
+    "failed": "Could not prepare the exercise.",
+    "unavailable": "Connect the required account in event settings."
+  },
   "solo": {
+    "playing": "You are playing",
     "connected": "Ready",
     "not_connected": "Needs attention",
     "checking": "Checking",
@@ -25,7 +35,7 @@
     "score": "points",
     "unavailable_here": "This challenge cannot run here. Open connection settings.",
     "long": "Still setting up. You can leave this page; preparation continues.",
-    "play": "Play this problem",
+    "play": "Play",
     "preparing": "Preparing your exercise…",
     "retry": "Try again",
     "time_up": "Time is up",

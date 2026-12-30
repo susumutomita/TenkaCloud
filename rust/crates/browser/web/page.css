@@ -151,4 +151,16 @@ header :focus-visible {
   #note {
     display: none;
   }
+  #note.preview {
+    display: block;
+    flex-basis: 100%;
+    order: 1;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0055ae;
+  }
+  header:has(#note.preview) nav {
+    order: 2;
+  }
 }

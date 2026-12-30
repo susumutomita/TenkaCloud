@@ -865,3 +865,20 @@
   min-width: 0;
   min-height: 44px;
 }
+
+.play-tabs {
+  display: flex;
+  width: 100%;
+  justify-content: space-around;
+  align-items: center;
+}
+.play-tabs a {
+  font-weight: 700;
+  padding: 9px 12px;
+}
+.play-tabs a[aria-current="page"] {
+  border-bottom: 3px solid currentColor;
+}
+.play-list .play-hero strong {
+  font-size: 2rem;
+}

@@ -55,6 +55,7 @@ const BUNDLES: [Bundle; 4] = [
             "browser/web/page.css",
             "browser/web/page.js",
             "browser/web/players.js",
+            "browser/web/preview.js",
             "browser/web/screen.js",
             "browser/web/worker.js",
             "worker/js/platform.js",

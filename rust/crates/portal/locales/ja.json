@@ -579,6 +579,10 @@
     "over_body": "チームの得点は {score} pt です。これ以降の答えは採点されません。"
   },
   "play": {
+    "runs_on": "動かす場所：この PC",
+    "connected": "利用できます",
+    "connection_settings": "動かす場所の設定",
+
     "step_lab": "1. 環境を開く",
     "step_answer": "2. 見つけた値を入れる",
     "step_activity": "2. 問題に取り組む",

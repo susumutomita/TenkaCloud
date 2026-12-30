@@ -1514,3 +1514,13 @@ mod tests {
         assert_eq!(classes([""]), "");
     }
 }
+
+/// The same challenge surface for choosing, hosting and playing.
+#[component]
+pub fn ChallengeCard(
+    #[prop(optional)] layout: &'static str,
+    #[prop(optional, into)] chosen: Signal<bool>,
+    children: Children,
+) -> impl IntoView {
+    view! { <article class=classes(["card",layout]) class:chosen=move ||chosen.get()>{children()}</article> }
+}

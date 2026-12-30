@@ -579,6 +579,10 @@
     "over_body": "Your team has {score} pt. Answers no longer count."
   },
   "play": {
+    "runs_on": "Runs on: This computer",
+    "connected": "Ready",
+    "connection_settings": "Open connection settings",
+
     "step_lab": "1. Open the lab",
     "step_answer": "2. Enter the value you found",
     "step_activity": "2. Play the challenge",
@@ -593,12 +597,12 @@
     "all_challenges": "All challenges",
     "activity": "Go to the exercise",
     "failed": "The exercise page could not start.",
-    "preparing": "Preparing your problem…",
+    "preparing": "Preparing your challenge…",
     "timeout": "Preparation is taking longer than expected.",
     "retry": "Try again",
     "clean": "Clean up",
     "aws": "Open AWS Console",
-    "page": "Open problem page",
-    "unavailable": "The problem could not be opened."
+    "page": "Open challenge page",
+    "unavailable": "The challenge could not be opened."
   }
 }

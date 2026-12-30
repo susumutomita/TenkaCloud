@@ -365,7 +365,7 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     let duration = problem.duration(t);
     let details = t.fill("event_create.problem_details", [("name", name.clone())]);
     view! {
-        <article class="card choice" class:chosen=on>
+        <tenkacloud_ui::parts::ChallengeCard layout="choice" chosen=on>
             <div class="row">
                 <Badge tone=Tone::Quiet>{category}</Badge>
                 <span>{difficulty}</span>
@@ -381,7 +381,7 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
             </p>
             <div class="row">{themes}</div>
             <More title=Signal::stored(details)>{goals} <Markdown source=description /></More>
-        </article>
+        </tenkacloud_ui::parts::ChallengeCard>
     }
 }
 

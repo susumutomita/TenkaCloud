@@ -5,7 +5,9 @@ with the generated catalog. Requires Playwright for Python, pexpect and Docker.
 Uses private, temporary host data and the two real exercise runtimes.
 """
 
+import json
 import os
+import subprocess
 import re
 import shutil
 import sys
@@ -29,9 +31,26 @@ def start(executable, directory):
     for source in (HERE.parents[1] / "problems/challenges/hello-world",
                    HERE / "samples/challenges/sample-container"):
         shutil.copytree(source, exercises / source.name)
-    battles = directory / "catalog" / "battles"
-    battles.mkdir()
-    shutil.copytree(HERE.parents[1] / "problems/battles/crypto-battle", battles / "crypto-battle")
+    # For an offline run use a Python 3.13 base already built by the tester.
+    if os.environ.get("TEST_LOCAL_PYTHON"):
+        image = "local/tc3828-python:3.13"
+        subprocess.run(["docker", "image", "inspect", image], check=True, stdout=subprocess.DEVNULL)
+        recipe = exercises / "sample-container/local/Dockerfile"
+        recipe.write_text(recipe.read_text().replace("FROM python:3.13-alpine", f"FROM {image}"))
+
+    # Only the separately selected, trusted Battle may execute its coordination code.
+    store = HERE.parents[1] / ".tenkacloud/catalog-store"
+    selected = json.loads((store / "selected.json").read_text())["sources"]
+    trusted = next(source for source in selected if source.get("code") is True and
+                   source.get("url") == "https://github.com/susumutomita/TenkaCloudChallenge.git")
+    source = store / "snapshots" / trusted["digest"] / trusted["problemsRoot"]
+    battles = directory / "competition" / "battles"
+    battles.mkdir(parents=True)
+    shutil.copytree(source / "battles/crypto-battle", battles / "crypto-battle")
+    catalog = directory / "catalog-sources.json"
+    catalog.write_text(json.dumps({"schemaVersion": 1, "sources": [
+        {"path": str(exercises.parent)}, {"path": str(battles.parent), "code": trusted["code"]},
+    ]}))
     link = directory / "opened"
     opener = directory / ("open" if sys.platform == "darwin" else "xdg-open")
     opener.write_text('#!/bin/sh\numask 077\nprintf "%s" "$1" > "$TEST_LINK"\n')
@@ -39,7 +58,7 @@ def start(executable, directory):
     env = dict(os.environ, TENKACLOUD_HOME=str(directory / "host"), PATH=f"{directory}:{os.environ['PATH']}", TEST_LINK=str(link))
     env.pop("SSH_CONNECTION", None)
     env.pop("CODESPACES", None)
-    args = ["start", "--data", str(directory / "data"), "--catalog", str(exercises.parent)]
+    args = ["start", "--data", str(directory / "data"), "--catalog", str(catalog)]
     if binary := env.get("TEST_SIMULATOR"):
         args.extend(["--simulator-binary", binary])
     terminal = pexpect.spawn(executable, args, env=env, encoding="utf-8")

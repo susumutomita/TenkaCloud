@@ -195,6 +195,7 @@ pub fn Events() -> impl IntoView {
     let console = use_console();
     let router = use_router();
     let local = console.config().local_play;
+    let preview = console.config().in_page && crate::preview::local(console);
     let events = RwSignal::new(None::<Vec<Event>>);
     // What failed because of the organizer stays until it is read, whatever is asked meanwhile.
     let refused = RwSignal::new(None::<String>);
@@ -241,7 +242,7 @@ pub fn Events() -> impl IntoView {
     };
     let create = move || {
         view! {
-            <Button kind=Kind::Primary off=console.read_only() press=move |()| router.go("/events/new")>
+            <Button kind=if preview {Kind::Normal} else {Kind::Primary} off=console.read_only() press=move |()| router.go("/events/new")>
                 {t.at("event_list.create_button")}
             </Button>
         }
@@ -356,6 +357,7 @@ pub fn Events() -> impl IntoView {
                     }
                 })
         }}
+        {move || (preview && console.may_change() && events.with(Option::is_some)).then(||view!{<crate::preview::Play />})}
         {move || (!local && is_new.get()).then(|| view! { <FirstSteps /> })}
         {move || (!is_new.get()).then(|| view! { <Panel bare=true>{list}</Panel> })}
         <Confirm

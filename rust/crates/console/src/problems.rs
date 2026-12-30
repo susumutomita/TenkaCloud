@@ -336,7 +336,7 @@ pub fn Problems() -> impl IntoView {
         let summary = problem.summary(t).to_owned();
         let themes = problem.tags().into_iter().map(theme).collect_view();
         view! {
-            <article class="card">
+            <tenkacloud_ui::parts::ChallengeCard >
                 <div class="stack xs">
                     <h3>
                         <Link to=problem_page(&problem.id) class=heading_link()>
@@ -353,7 +353,7 @@ pub fn Problems() -> impl IntoView {
                     <div class="strong">{t.at("problems.tags_header")}</div>
                     <div class="row">{themes}</div>
                 </div>
-            </article>
+            </tenkacloud_ui::parts::ChallengeCard>
         }
     };
     let cards = move |_: &Catalog| {

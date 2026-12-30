@@ -1,0 +1,386 @@
+//! Prepare a private exercise with the same calls as an organizer.
+use crate::next::{Action, Step, next as primary};
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use serde_json::json;
+use tenkacloud_ui::browser::{self, Kept};
+use tenkacloud_ui::http::{Call, path};
+use tenkacloud_ui::i18n::use_t;
+use tenkacloud_ui::parts::{Button, Kind, Loading, More, Panel};
+
+use crate::accounts::Accounts;
+use crate::catalog::{Problem, use_offers};
+use crate::model::{Event, Status, Teardown};
+use crate::state::{Console, use_console};
+
+pub fn local(console: Console) -> bool {
+    let config = console.config();
+    config.local_play && config.keys
+}
+
+const RETURN: &str = "TenkaCloud.solo.return";
+
+fn slot(problem: &Problem) -> String {
+    format!("TenkaCloud.practice.{}", problem.id)
+}
+
+/// Remember only the event identifier. The organizer must still be signed in.
+/// Never tear down an event based on a URL or a participant request.
+async fn previous(console: Console, problem: &Problem) -> Result<Option<Event>, String> {
+    let Some(id) = Kept::Always.get(&slot(problem)) else {
+        return Ok(None);
+    };
+    let call = Call::get(path(["events", &id])).query("withTeamLoginKeys", "true");
+    let event: Event = match console.send(call).await {
+        Ok(event) => event,
+        Err(error) if error.status() == 404 => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+    if event.status == Status::Archived || event.teardown_status == Some(Teardown::Complete) {
+        return Ok(None);
+    }
+    if event.teams.len() != 1
+        || event.teams[0].internal_slug != "solo"
+        || event.problems.len() != 1
+        || event.problems[0].problem_id != problem.id
+    {
+        return Ok(None);
+    }
+    Ok(Some(event))
+}
+
+async fn cleanup(console: Console, problem: &Problem, failed: &str) -> Result<(), String> {
+    if let Some(event) = previous(console, problem).await? {
+        let id = event.event_id.clone();
+        if event.teardown_status != Some(Teardown::InProgress) {
+            console
+                .tell(Call::delete(path(["events", &event.event_id])))
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        for _ in 0..180 {
+            browser::sleep(1000).await;
+            match previous(console, problem).await? {
+                None => break,
+                Some(event) if event.teardown_status == Some(Teardown::Incomplete) => {
+                    return Err(failed.to_owned());
+                }
+                _ => (),
+            }
+        }
+        if previous(console, problem).await?.is_some() {
+            return Err(failed.to_owned());
+        }
+        crate::events::archive(console, &id, false)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Kept::Always.remove(&slot(problem));
+    Ok(())
+}
+
+async fn prepare(
+    console: Console,
+    problem: &Problem,
+    name: String,
+    request: &str,
+    failed: &str,
+) -> Result<String, String> {
+    let mut team = json!({"internalSlug":"solo"});
+    if !problem.clouds().is_empty() {
+        let accounts = Accounts::ask(console).await.map_err(|e| e.to_string())?;
+        let Some(account) = accounts.practice() else {
+            return Err(failed.to_owned());
+        };
+        team["awsAccountId"] = json!(account);
+    }
+    let body = json!({"name":name,"teams":[team],"problems":[{"problemId":problem.id}]});
+    let create = Call::post("events")
+        .json(body)
+        .operation(request.to_owned());
+    let event: Event = match previous(console, problem).await? {
+        Some(event) => event,
+        None => {
+            let created: Event = console.send(create).await.map_err(|e| e.to_string())?;
+            Kept::Always.set(&slot(problem), &created.event_id);
+            created
+        }
+    };
+    let id = &event.event_id;
+    let key = event
+        .teams
+        .first()
+        .and_then(|team| team.team_login_key.as_deref())
+        .ok_or(failed)?;
+    let retry = event.jobs().any(|job| job.status.failed());
+    if event.status == Status::Draft || retry {
+        let deploy = Call::post(path(["events", id, "deploy"]))
+            .json(if retry {
+                json!({"retryFailedOnly":true})
+            } else {
+                json!({})
+            })
+            .operation(format!("prepare-{request}"));
+        console.tell(deploy).await.map_err(|e| e.to_string())?;
+    }
+    for _ in 0..180 {
+        let state: Event = console
+            .send(Call::get(path(["events", id])))
+            .await
+            .map_err(|e| e.to_string())?;
+        if let Some(job) = state.jobs().find(|job| job.status.failed()) {
+            return Err(job.error.clone().unwrap_or_else(|| failed.to_owned()));
+        }
+        // Ready includes on-demand containers, started by the participant after sign-in.
+        if state.status == Status::Ready {
+            if state.starts_at.is_none() {
+                let start =
+                    Call::patch(path(["events", id, "schedule"])).json(json!({"startNow":true}));
+                console.tell(start).await.map_err(|e| e.to_string())?;
+            }
+            let config = console.config();
+            let port = if config.in_page {
+                "page"
+            } else {
+                config
+                    .base
+                    .trim_end_matches("/api")
+                    .rsplit(':')
+                    .next()
+                    .ok_or(failed)?
+            };
+            let nonce = browser::random_hex(16);
+            Kept::Tab.set(RETURN, &format!("{nonce} {id} {}", problem.id));
+            // The receiver removes the fragment before exchanging the participant key.
+            return Ok(format!("{}/#play={port}.{nonce}.{key}", config.portal));
+        }
+        browser::sleep(1000).await;
+    }
+    Err(failed.to_owned())
+}
+
+#[component]
+pub fn Play() -> impl IntoView {
+    let t = use_t();
+    let console = use_console();
+    let offers = use_offers();
+    let busy = RwSignal::new(false);
+    let cleaning = RwSignal::new(false);
+    let error = RwSignal::new(None::<(String, String)>);
+    // A return from the participant tab selects no event by itself. Require both the
+    // original tab's nonce and the still-current slot, even after a concurrent replay.
+    let returning = tenkacloud_ui::sign_in::take_fragment("finish").and_then(|nonce| {
+        let kept = Kept::Tab.get(RETURN)?;
+        let (expected, rest) = kept.split_once(' ')?;
+        (nonce == expected).then(|| rest.to_owned())
+    });
+    if let Some(rest) = returning {
+        let once = RwSignal::new(false);
+        busy.set(true);
+        cleaning.set(true);
+        Effect::new(move |_| {
+            let Some(catalog) = offers.catalog.get() else {
+                return;
+            };
+            if once.get_untracked() {
+                return;
+            }
+            once.set(true);
+            Kept::Tab.remove(RETURN);
+            let current = rest.split_once(' ').and_then(|(event, id)| {
+                let problem = catalog.find(id)?;
+                (Kept::Always.get(&slot(problem)).as_deref() == Some(event))
+                    .then(|| problem.clone())
+            });
+            spawn_local(async move {
+                if let Some(problem) = current
+                    && let Err(why) =
+                        cleanup(console, &problem, &t.text("preview.cleanup_failed")).await
+                {
+                    error.try_set(Some((problem.id, why)));
+                    busy.try_set(false);
+                    return;
+                }
+                browser::open_here("/events");
+            });
+        });
+    }
+    let practice = RwSignal::new(false);
+    Effect::new(move || {
+        if console.config().region.is_some() {
+            spawn_local(async move {
+                if let Ok(accounts) = Accounts::ask(console).await {
+                    practice.try_set(accounts.practice().is_some());
+                }
+            });
+        }
+    });
+    let cards = move || {
+        if busy.get() {
+            let task = if cleaning.get() {
+                "solo.cleaning"
+            } else {
+                "preview.preparing"
+            };
+            return view! {<Loading text=t.at(task) />}.into_any();
+        }
+        let Some(catalog) = offers.catalog.get() else {
+            return view! {<p>{move ||offers.error.get()}</p><Loading />}.into_any();
+        };
+        let docker = catalog
+            .warnings
+            .iter()
+            .any(|warning| warning == "docker_unreachable");
+        let excluded = (!catalog.left_out.is_empty()).then(|| {
+            let title = t.fill(
+                "problems.left_out_title",
+                [("count", catalog.left_out.len().to_string())],
+            );
+            let reasons = catalog
+                .left_out(t)
+                .into_iter()
+                .map(|(advice, ids)| {
+                    view! {
+                        <p>{ids.join(", ")}" · "{advice}</p>
+                    }
+                })
+                .collect_view();
+            view! {<More title=title>{reasons}</More>}
+        });
+        let mut items = catalog.items;
+        let playable =
+            |p: &Problem| p.clouds().is_empty() || (practice.get() && p.clouds() == ["aws"]);
+        items.sort_by_key(|p| (!playable(p), p.id != "hello-world", p.difficulty()));
+        let failure = error.get();
+        let choice = primary(Step::Problems {
+            available: items.first().is_some_and(playable),
+            retry: failure.is_some(),
+        });
+        let card = move |(index, problem): (usize, Problem)| {
+            let name = problem.name(t);
+            let retry = failure.as_ref().filter(|(id, _)| id == &problem.id);
+            let primary = if choice == Action::Retry {
+                retry.is_some()
+            } else {
+                choice == Action::Play && index == 0
+            };
+            let kind = if primary { Kind::Primary } else { Kind::Normal };
+            let action = if retry.is_some() {
+                "preview.retry"
+            } else {
+                "preview.play"
+            };
+            let ready = playable(&problem);
+            let exists = Kept::Always.get(&slot(&problem)).is_some();
+            let problem = StoredValue::new(problem);
+            let remove = move |()| {
+                if busy.get_untracked() {
+                    return;
+                }
+                let problem = problem.get_value();
+                cleaning.set(true);
+                busy.set(true);
+                error.set(None);
+                spawn_local(async move {
+                    if let Err(why) =
+                        cleanup(console, &problem, &t.text("preview.cleanup_failed")).await
+                    {
+                        error.try_set(Some((problem.id, why)));
+                    }
+                    busy.try_set(false);
+                });
+            };
+            let play = move |()| {
+                if busy.get_untracked() {
+                    return;
+                }
+                let problem = problem.get_value();
+                cleaning.set(false);
+                busy.set(true);
+                error.set(None);
+                spawn_local(async move {
+                    let result = prepare(
+                        console,
+                        &problem,
+                        problem.name(t),
+                        &browser::random_hex(16),
+                        &t.text("preview.failed"),
+                    )
+                    .await;
+                    match result {
+                        Ok(url) => browser::open_here(&url),
+                        Err(why) => {
+                            error.try_set(Some((problem.id, why)));
+                            busy.try_set(false);
+                        }
+                    }
+                });
+            };
+            let action = if ready {
+                view! {<Button kind=kind press=play>{t.at(action)}</Button>}.into_any()
+            } else {
+                view! {<span>{t.at("preview.unavailable")}</span>}.into_any()
+            };
+            view! {<article class="card stack s"><strong>{name}</strong>{retry.map(|(_,why)|view!{<p role="alert">{why.clone()}</p>})}{action}
+               {exists.then(||view!{<Button press=remove>{t.at("event_create.clean_up")}</Button>})}
+            </article>}
+        };
+        let rows = items.into_iter().enumerate().map(card).collect_view();
+        view! {
+            <div class="cards">{rows}</div>{excluded}
+            {docker.then(|| view!{<p>{t.at("problems.warning_docker_unreachable")}</p>})}
+        }
+        .into_any()
+    };
+    view! {<Panel title=t.at("preview.title")><div class="stack">{cards}</div></Panel>}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::Offers;
+    use crate::testing::{catalog, problem, screen, screen_of};
+
+    #[test]
+    fn local_play_starts_with_the_introductory_problem() {
+        screen(|shown| {
+            let offers = Offers::provide(shown.console);
+            offers.catalog.set(Some(catalog(vec![
+                problem("another", json!({})),
+                problem("hello-world", json!({})),
+            ])));
+            let page = view! {<Play />}.to_html();
+            assert!(
+                page.find("Problem hello-world").expect("intro")
+                    < page.find("Problem another").expect("another")
+            );
+            assert!(page.contains("この問題で遊ぶ"));
+            for word in [
+                "接続",
+                "アカウント",
+                "リージョン",
+                "ロール",
+                "デプロイ",
+                "シミュレーター",
+                "キー",
+            ] {
+                assert!(!page.contains(word), "{word}");
+            }
+        });
+        screen_of(
+            |config| {
+                config.portal = "https://play.example".into();
+                config.local_play = false;
+            },
+            |shown| assert!(!local(shown.console)),
+        );
+        screen_of(
+            |config| {
+                config.base = "https://preview.example/api".into();
+                config.portal = "https://participant.example".into();
+                config.local_play = true;
+            },
+            |shown| assert!(local(shown.console)),
+        );
+    }
+}

@@ -277,9 +277,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "attempts"
-                  ],
+                  "required": ["attempts"],
                   "properties": {
                     "attempts": {
                       "type": "array",
@@ -376,9 +374,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "problemId"
-                ],
+                "required": ["problemId"],
                 "additionalProperties": false,
                 "properties": {
                   "problemId": {

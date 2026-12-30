@@ -19,6 +19,7 @@ pub struct Screen {
 /// Gives `test` everything a screen needs, on a server that `change` describes.
 pub fn screen_of(change: impl FnOnce(&mut Config), test: impl FnOnce(Screen)) {
     let mut config = Config {
+        in_page: false,
         base: "http://127.0.0.1:4310/api".into(),
         portal: "http://127.0.0.1:4320".into(),
         region: Some("ap-northeast-1".into()),

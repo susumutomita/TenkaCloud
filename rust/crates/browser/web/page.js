@@ -2,6 +2,7 @@
 // screens ask to it.
 
 import { cloud } from "./cloud.js";
+import { clearOldPlays, previewLabel, previewRoute } from "./preview.js";
 
 const TEXTS = {
   en: {
@@ -52,6 +53,8 @@ const element = (selector) => document.querySelector(selector);
 const asked = new URLSearchParams(window.location.search);
 const spoken = asked.get("lang") ?? localStorage.getItem(LANGUAGE) ?? navigator.language;
 let language = spoken.startsWith("ja") ? "ja" : "en";
+let preview = false;
+let previewInfo = null;
 
 const words = () => TEXTS[language];
 function label(element, key) {
@@ -63,6 +66,7 @@ function speak() {
   element("#home").href = words().homeUrl;
   for (const each of document.querySelectorAll("[data-text]"))
     each.textContent = words()[each.dataset.text];
+  if (preview) element("#note").textContent = previewLabel(previewInfo, language);
   for (const { frame, button } of tabs.values()) frame.title = button.textContent;
 }
 
@@ -122,6 +126,7 @@ function tab(name) {
   label(button, name);
   button.addEventListener("click", () => show(name));
   const frame = document.createElement("iframe");
+  if (preview && (name === "organizer" || name === "participant")) frame.allow = "clipboard-write";
   frame.title = words()[name];
   frame.hidden = true;
   element("nav").append(button);
@@ -178,30 +183,56 @@ async function enter() {
 window.tenkacloud = (frame) => {
   const named = ([, each]) => each.frame.contentWindow === frame;
   const [screen] = [...tabs].find(named);
-  return { answer, copied, open, screen };
+  return {
+    answer,
+    copied,
+    open,
+    openHere(address) {
+      if (!preview) return false;
+      const route = previewRoute(address, screen, window.location.origin);
+      if (!route) return false;
+      if (route.clearParticipant) localStorage.removeItem(KEPT.participant);
+      load(route.screen, route.place);
+      show(route.screen);
+      return true;
+    },
+    screen,
+    preview,
+  };
 };
 
 async function begin() {
   for (const key of KEPT.language) localStorage.setItem(key, language);
-  ({ size } = await (await fetch("./size.json")).json());
+  ({ size, preview = false } = await (await fetch("./size.json")).json());
   worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
   worker.addEventListener("message", receive);
   worker.addEventListener("error", (error) => {
     for (const { reject } of waiting.values()) reject(error);
     waiting.clear();
   });
-  const { organizer, participant } = await send("open", { language });
+  const { organizer, participant } = await send("open", { language, preview });
   sessionStorage.setItem(KEPT.organizer, JSON.stringify(organizer));
-  const { token: sessionToken, ...session } = participant;
-  localStorage.setItem(KEPT.participant, JSON.stringify({ sessionToken, ...session }));
+  if (preview) {
+    element("#note").classList.add("preview");
+    clearOldPlays(localStorage);
+    localStorage.removeItem(KEPT.participant);
+    sessionStorage.removeItem("TenkaCloud.solo.return");
+    // The publisher supplies the exact PR number and commit. A local build has neither.
+    const metadata = await fetch("./preview.json").catch(() => null);
+    if (metadata?.ok) previewInfo = await metadata.json().catch(() => null);
+    speak();
+  } else {
+    const { token: sessionToken, ...session } = participant;
+    localStorage.setItem(KEPT.participant, JSON.stringify({ sessionToken, ...session }));
+  }
   tab("participant");
-  load("participant", "#/problems");
+  load("participant", preview ? "#/login" : "#/problems");
   tab("organizer");
   load("organizer");
   leaves(tabs.get("organizer").frame);
   element("#waiting").hidden = true;
   element("#again").hidden = false;
-  show("participant");
+  show(preview ? "organizer" : "participant");
 }
 
 speak();

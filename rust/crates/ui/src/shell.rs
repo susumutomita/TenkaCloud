@@ -18,6 +18,7 @@ pub struct Place {
     pub name: &'static str,
     /// How much is waiting there.
     pub waiting: usize,
+    pub origin: Option<String>,
 }
 
 impl Place {
@@ -26,6 +27,7 @@ impl Place {
             path,
             name,
             waiting: 0,
+            origin: None,
         }
     }
 }
@@ -237,6 +239,11 @@ pub fn Shell(
             };
             classes([cs::side_navigation::LINK, active])
         };
+        if let Some(origin) = place.origin {
+            let href = format!("{origin}{}", place.path);
+            return view! { <a href=href class=class>{entry(t.text(place.name).into_any())}</a> }
+                .into_any();
+        }
         let link = view! {
             <Link
                 to=place.path
@@ -312,7 +319,16 @@ pub fn Shell(
                     </div>
                 </header>
             </div>
-            <div class="phone-bar">{opener("bare opener")}</div>
+            <div class="phone-bar">{move || {
+                let sections = places.get();
+                if let [("", links)] = sections.as_slice() {
+                    view! { <nav class="play-tabs" aria-label=t.at("parts.menu")>
+                        {links.iter().cloned().map(place).collect_view()}
+                    </nav> }.into_any()
+                } else {
+                    opener("bare opener").into_any()
+                }
+            }}</div>
             <div class="body">
                 {opener("opener reopener")} <nav class="side" aria-label=t.at("parts.menu")>
                     <div class="shut">

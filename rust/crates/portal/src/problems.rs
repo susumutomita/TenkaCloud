@@ -188,7 +188,7 @@ fn card(
     let (kind, state) = (kind(problem, entry, t), state(problem, t));
     let people = authors(problem, entry);
     view! {
-        <article class="card">
+        <tenkacloud_ui::parts::ChallengeCard >
             <div class="row">
                 <strong>
                     <Link class=heading_link() to=to>
@@ -204,7 +204,7 @@ fn card(
             </div>
             <Authors people=people />
             {unlock}
-        </article>
+        </tenkacloud_ui::parts::ChallengeCard>
     }
     .into_any()
 }

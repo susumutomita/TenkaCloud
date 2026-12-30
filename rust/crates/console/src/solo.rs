@@ -246,8 +246,8 @@ fn ChallengeCard(
     let action = primary(Step::LocalPlay { phase, available });
     let id = problem.id.clone();
     let router = use_router();
-    let label = button_label(action, completed);
-    view! { <article class=if featured {"card stack play-hero"} else {"card stack s play-card"}>
+    let label = button_label(action, completed || phase == Some(PlayPhase::Ended));
+    view! { <tenkacloud_ui::parts::ChallengeCard layout=if featured {"stack play-hero"} else {"stack s play-card"}>
         <h3>{name}</h3><p>{summary}</p>
         <div class="row"><span>{details}</span>
         {(problem.category()=="Battle").then(||view!{<Badge tone=Tone::Quiet>{t.at("solo.battle")}</Badge>})}
@@ -256,7 +256,7 @@ fn ChallengeCard(
         {if available || phase.is_some_and(|p| matches!(p,PlayPhase::Playing | PlayPhase::Preparing | PlayPhase::Cleaning | PlayPhase::Interrupted | PlayPhase::CleanupFailed)) {
             view!{<div><Button kind=if featured {Kind::Primary} else {Kind::Normal} off=busy press=move |()| choose.run(id.clone())>{t.at(label)}</Button></div>}.into_any()
         } else {view!{<p>{t.at("solo.unavailable_here")}</p><Button kind=Kind::Plain press=move |()|router.go("/competitor-accounts")>{t.at("solo.connection_settings")}</Button>}.into_any()}}
-    </article> }
+    </tenkacloud_ui::parts::ChallengeCard> }
 }
 
 #[component]
@@ -305,7 +305,9 @@ pub fn Play() -> impl IntoView {
     let refresh = move || async move {
         match attempts(console).await {
             Ok(attempts) => {
-                rows.try_set(attempts);
+                if rows.try_with_untracked(|current| current != &attempts) == Some(true) {
+                    rows.set(attempts);
+                }
             }
             Err(why) => {
                 error.try_set(Some(why));
@@ -441,6 +443,10 @@ pub fn Play() -> impl IntoView {
             } else {
                 "solo.time_up"
             };
+            let again = (!result.solved).then(|| {
+                let id = result.problem_id.clone();
+                view!{<Button off=busy press=move |()|choose.run(id.clone())>{t.at("solo.again")}</Button>}
+            });
             let next = next_problem.map(|problem| {
                 let id=problem.id.clone();
                 let label=t.fill("solo.play_next",[("name",problem.name(t))]);
@@ -448,14 +454,18 @@ pub fn Play() -> impl IntoView {
             });
             view!{<article class="card stack play-hero"><h2>{t.at(result_title)}</h2><strong>{score}</strong>
                 {if result.active {view!{<p>{t.at("solo.cleaning")}</p>}.into_any()}
-                    else{view!{<div class="stack s"><p>{t.at("solo.cleaned")}</p>{next}</div>}.into_any()}}
+                    else{view!{<div class="stack s"><p>{t.at("solo.cleaned")}</p>{next}{again}</div>}.into_any()}}
             </article>}.into_any()
         } else {
             featured.clone().map(|p| card(p, true)).into_any()
         };
+        let showing_result = result_id.get_value().is_some();
         let rest = items
             .into_iter()
-            .filter(|p| featured.as_ref().is_none_or(|hero| hero.id != p.id) && search.finds(t, p))
+            .filter(|p| {
+                (showing_result || featured.as_ref().is_none_or(|hero| hero.id != p.id))
+                    && search.finds(t, p)
+            })
             .map(|p| card(p, false))
             .collect_view();
         let left=catalog.left_out.iter().filter(|omitted| active.is_none_or(|active| active.problem_id!=omitted.problem_id)).map(|omitted| {
@@ -469,7 +479,9 @@ pub fn Play() -> impl IntoView {
             view!{<article class="card stack play-hero"><h2>{a.name.clone()}</h2><p>{a.reason.clone().unwrap_or_else(||t.text("solo.wait_connection"))}</p>
                 <Button kind=Kind::Primary off=busy press=move |()|choose.run(id.clone())>{t.at("solo.continue")}</Button></article>}
         });
-        let label = if attempts.is_empty() {
+        let label = if active.is_some() {
+            "solo.playing"
+        } else if attempts.is_empty() {
             "solo.first"
         } else {
             "solo.next"
@@ -500,6 +512,28 @@ mod tests {
     use super::*;
     use crate::catalog::Offers;
     use crate::testing::{catalog, problem, screen};
+
+    #[test]
+    fn one_featured_challenge_and_one_search_at_each_catalog_size() {
+        for count in [9, 30, 100] {
+            screen(|shown| {
+                let offers = Offers::provide(shown.console);
+                let mut items: Vec<_> = (1..count)
+                    .map(|i| problem(&format!("item-{i}"), json!({})))
+                    .collect();
+                items.push(problem("hello-world", json!({})));
+                offers.catalog.set(Some(catalog(items)));
+                let page = view! {<Play />}.to_html();
+                assert_eq!(page.matches("<article").count(), count);
+                assert_eq!(page.matches("play-hero").count(), 1);
+                assert_eq!(page.matches("type=\"search\"").count(), 1);
+                assert!(
+                    page.find("Problem hello-world").unwrap()
+                        < page.find("Problem item-1").unwrap()
+                );
+            });
+        }
+    }
 
     #[test]
     fn local_play_starts_with_the_introductory_problem() {

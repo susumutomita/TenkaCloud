@@ -1,7 +1,7 @@
 // The thread of the host, so that the page around it never waits.
 
 import { port, report } from "./platform.js";
-import { prepare } from "./players.js";
+import { prepare, register } from "./players.js";
 import load, { openHost } from "./service.js";
 
 const ORIGINS = {
@@ -91,18 +91,20 @@ async function download() {
 }
 
 const acts = {
-  async open({ language }) {
+  async open({ language, preview = false }) {
     const [module, catalog] = await Promise.all([
       download(),
       fetch(new URL("./catalog.txt", import.meta.url)).then((answer) => answer.text()),
     ]);
     await load({ module_or_path: module });
-    host = await openHost(port, catalog);
+    host = await openHost(port, catalog, preview);
     key = await host.organizerKey();
     const organizer = await signIn();
     const { stacks, battles } = JSON.parse(catalog);
     const problems = [...stacks, ...battles];
-    const participant = await prepare({ attend, call, language }, organizer, problems);
+    let participant = null;
+    if (preview) await register(call, organizer);
+    else participant = await prepare({ attend, call, language }, organizer, problems);
     setInterval(attend, PAUSE_MS);
     return { organizer, participant };
   },
