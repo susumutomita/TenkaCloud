@@ -152,7 +152,7 @@ local-clear: $(LOCAL_EXECUTABLE) ## Confirm and clear local events, owned Docker
 	@$(LOCAL_HOST) clear $(LOCAL_ARGS)
 page: local-build ## Write a web page that holds an event inside the visitor's browser (OUTPUT=.cache/page PROBLEMS=id,…) | 訪問者のブラウザの中で大会を開くページを書き出す
 	@$(BUILD) page .tenkacloud/page
-	@$(LOCAL_HOST) cloud build --page .tenkacloud/page --problems "$(PROBLEMS)" --output "$(or $(OUTPUT),.cache/page)"
+	@$(LOCAL_HOST) cloud build --page .tenkacloud/page --problems "$(PROBLEMS)" --output "$(or $(OUTPUT),.cache/page)" $(if $(filter 1,$(PREVIEW)),--preview,)
 
 # ===== Host in the cloud | クラウドで開催 =====
 .PHONY: deploy destroy

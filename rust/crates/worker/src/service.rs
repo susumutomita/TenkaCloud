@@ -82,6 +82,9 @@ pub struct Deployment {
     /// in place of a key.
     #[serde(skip)]
     pub operator_role: Option<CredentialsProvider>,
+    /// Set only by the trusted in-page host for the local UI preview.
+    #[serde(skip)]
+    pub local_play: bool,
 }
 
 /// The application that Cloudflare Access protects. It decides who reaches this service, and
@@ -305,8 +308,11 @@ impl Service {
                 let simulator = simulator.map(|simulator| &*simulator.region);
                 let aws = self.amazon.as_ref().map(AmazonSettings::region);
                 let region = aws.or(simulator);
-                let mut configuration = self.site.configuration(region.is_some(), region);
-                configuration["organizations"] = true.into();
+                let mut configuration =
+                    self.site
+                        .configuration(region.is_some(), region, self.deployment.local_play);
+                configuration["organizations"] = (!self.deployment.local_play).into();
+                configuration["inPage"] = self.deployment.local_play.into();
                 configuration["otherClouds"] = self.deployment.other_clouds.into();
                 configuration["keys"] = (!self.deployment.identity_required).into();
                 let practice = self.deployment.practice.as_ref().filter(|_| {

@@ -89,7 +89,8 @@ fn App() -> impl IntoView {
     let portal = use_portal();
     let router = use_router();
     if let Some(ticket) = tenkacloud_ui::sign_in::take_fragment("play")
-        && portal.config().base.starts_with("http://127.0.0.1:")
+        && portal.config().local_play
+        && portal.config().keys
     {
         return view! {<crate::play::Starting ticket=ticket />}.into_any();
     }

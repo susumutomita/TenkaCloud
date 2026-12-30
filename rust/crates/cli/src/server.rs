@@ -425,6 +425,8 @@ impl LocalHost {
             settings.public.as_ref(),
             settings.console_appliance.as_ref(),
         );
+        let local_play =
+            settings.hostname == "127.0.0.1" && public.is_none() && appliance.is_none();
         let participant = HttpHost::start(
             participant,
             ListenerOptions {
@@ -440,6 +442,7 @@ impl LocalHost {
                 vpn: self.vpn.clone().map(|vpn| vpn as Rc<dyn VpnAuthorizer>),
                 files: Rc::clone(&files),
                 participant_origin: None,
+                local_play,
             },
             Rc::clone(domain),
         )?;
@@ -455,6 +458,7 @@ impl LocalHost {
                 vpn: None,
                 files,
                 participant_origin: Some(self.participant_origin.clone()),
+                local_play,
             },
             Rc::clone(domain),
         )?;

@@ -16,6 +16,7 @@ fn public_configuration_has_no_credentials_and_nobody_is_signed_in_automatically
         for origin in [&f.host.admin_origin, &f.host.participant_origin] {
             let config = call(origin, "GET", "/runtime-config.json", &[], "").await?;
             assert_eq!(config.status, 200);
+            assert_eq!(config.json()["localPlay"], true);
             assert!(!config.text().contains(&f.host.master_key));
             assert!(
                 event

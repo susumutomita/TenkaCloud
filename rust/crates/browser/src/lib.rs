@@ -170,6 +170,17 @@ impl Host {
         probe: Rc<dyn Probe>,
         catalog: Catalog,
     ) -> Result<Self> {
+        Self::open_for_page(platform, plugins, probe, catalog, false).await
+    }
+
+    /// A preview uses the same in-page host and database, without pre-creating a competition.
+    pub async fn open_for_page(
+        platform: Rc<dyn Platform>,
+        plugins: Rc<dyn PluginLoader>,
+        probe: Rc<dyn Probe>,
+        catalog: Catalog,
+        preview: bool,
+    ) -> Result<Self> {
         let token = random_token(&*platform);
         let store = Store::new(BTreeMap::new(), Box::new(Forgetful));
         let functions = Rc::new(Functions);
@@ -186,7 +197,7 @@ impl Host {
         create_organization(&*machine.remote, VISITOR).await?;
         let key = random_token(&*platform);
         let service = |role: &str, screen: Screen| {
-            let deployment = serde_json::from_value(json!({
+            let mut deployment: tenkacloud_worker::Deployment = serde_json::from_value(json!({
                 "role": role,
                 "origin": screen.origin(),
                 "participantOrigin": match screen {
@@ -196,6 +207,7 @@ impl Host {
                 "masterKey": key,
                 "simulator": { "endpoint": CLOUD, "token": token, "region": REGION, "browserOnly": true },
             }))?;
+            deployment.local_play = preview;
             let probe = Rc::clone(&probe);
             Service::new(
                 machine.clone(),
