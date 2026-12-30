@@ -132,8 +132,11 @@ The licenses of what it is built from are in it.
 - `cloud.js` shows the console of the Simulator in a third frame.
 - `players.js` prepares an event with one team and all problems of the page through the same API as the
   screens. The visitor plays alone. The page never submits answers on behalf of computer teams.
-- `page.js` opens the participants' list of problems as soon as the host is ready. The second tab
-  shows the organizers' screen. Copy an invitation there and choose **Join as this team** on the same
+- `page.js` opens the participants' list of problems as soon as the host is ready. A link such
+  as `/play/?play=hello-world&lang=en` opens that problem directly. Use `play=crypto-battle` for
+  the Battle, or `lang=ja` for Japanese. An unavailable problem opens the list and explains that
+  the requested problem is not on the page; all the included problems still share one event.
+  The second tab shows the organizers' screen. Copy an invitation there and choose **Join as this team** on the same
   page. The event exists only in that tab of the browser.
 - The bar above the screens follows the language selected in either screen. **Home page** returns to
   tenkacloud.com in that language, including while the host loads or if it fails to start.

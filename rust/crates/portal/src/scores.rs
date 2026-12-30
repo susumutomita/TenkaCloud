@@ -213,8 +213,10 @@ pub fn Scores() -> impl IntoView {
             view! { <Notice tone=Tone::Bad title=t.text("app.fetch_status_failed")>{error}</Notice> }
         })
     };
+    // Keep the page the reader chose until the history actually changes.
+    let history = Memo::new(move |_| scores.value.get());
     let shown = move || {
-        let Some(found) = scores.value.get() else {
+        let Some(found) = history.get() else {
             let waits = scores.error.with(Option::is_none);
             return waits
                 .then(|| view! { <Loading text=t.at("app.loading") /> })

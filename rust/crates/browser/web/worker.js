@@ -1,7 +1,7 @@
 // The thread of the host, so that the page around it never waits.
 
 import { port, report } from "./platform.js";
-import { prepare, register } from "./players.js";
+import { initialPlace, prepare, register } from "./players.js";
 import load, { openHost } from "./service.js";
 
 const ORIGINS = {
@@ -91,7 +91,7 @@ async function download() {
 }
 
 const acts = {
-  async open({ language, preview = false }) {
+  async open({ language, preview = false, problemId = null }) {
     const [module, catalog] = await Promise.all([
       download(),
       fetch(new URL("./catalog.txt", import.meta.url)).then((answer) => answer.text()),
@@ -103,10 +103,17 @@ const acts = {
     const { stacks, battles } = JSON.parse(catalog);
     const problems = [...stacks, ...battles];
     let participant = null;
-    if (preview) await register(call, organizer);
+    // A direct link in a preview follows the same public-page path and still
+    // prepares the entire catalog in one competition.
+    if (preview && problemId === null) await register(call, organizer);
     else participant = await prepare({ attend, call, language }, organizer, problems);
+    const view =
+      participant && problemId !== null
+        ? await call("participant", participant.token, "GET", "portal/me")
+        : { problems: [] };
+    const destination = initialPlace(problemId, view.problems);
     setInterval(attend, PAUSE_MS);
-    return { organizer, participant };
+    return { organizer, participant, ...destination };
   },
   enter: signIn,
   ask,
