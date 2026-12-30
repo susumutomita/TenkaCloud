@@ -41,7 +41,7 @@ fn status_precedes_invalid_deployment_options_and_missing_match() {
                 "",
                 409,
                 "request_failed",
-                "An archived event has no environments to remove.",
+                "Teardown is disabled for archived events.",
             ),
             (
                 EventStatus::Teardown,

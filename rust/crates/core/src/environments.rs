@@ -77,7 +77,7 @@ fn assert_job_operation(event: &HostedEvent, job: &Job, operation: JobOperation)
     match operation {
         JobOperation::Teardown => {
             if event.status == Archived {
-                bail!(409, "An archived event has no environments to remove.");
+                bail!(409, "Teardown is disabled for archived events.");
             }
             if job.status == JobStatus::Deleted {
                 bail!(409, "This environment has already been removed.");
@@ -1193,8 +1193,20 @@ impl HostingDomain {
         self.validate_runtime_reservations()?;
         self.store.transaction(|| self.capture_all_events())?;
         self.recover_disruptions()?;
+        // A forced archive keeps the failed operation and the original
+        // ownership evidence. Re-adoption would overwrite them on startup.
+        let archived: HashSet<_> = self
+            .store
+            .events()?
+            .into_iter()
+            .filter(|event| event.status == EventStatus::Archived)
+            .map(|event| event.event_id)
+            .collect();
         let jobs = self.store.all_jobs()?;
-        let recovered = jobs.into_iter().map(|job| self.recover_job(job));
+        let recovered = jobs
+            .into_iter()
+            .filter(|job| !archived.contains(&job.event_id))
+            .map(|job| self.recover_job(job));
         futures_util::future::join_all(recovered)
             .await
             .into_iter()
