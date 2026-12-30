@@ -24,7 +24,7 @@ use crate::model::{
 };
 use crate::platform::identifier;
 use crate::ports::{MAX_EVENT_JOBS, MAX_JOBS, SLOT_STRIDE, gateway_offset};
-use crate::rules::event as rules;
+use crate::rules::{accounts, event as rules};
 use crate::schedule;
 use crate::score::{listed, projected_score, projected_timeline, public_entry};
 use crate::store::{OrganizerPermission, OrganizerPrincipal, competitor_account_key};
@@ -35,15 +35,7 @@ pub const COMPETITOR_ROLE: &str = "TenkaCloud-CompetitorDeploy-Role";
 const ACCOUNTS_PATH: &str = "/admin/competitor-accounts";
 const YEAR_SECONDS: i64 = 365 * 24 * 3600;
 
-fn aws_account(value: &str) -> bool {
-    value.len() == 12 && value.bytes().all(|byte| byte.is_ascii_digit())
-}
-fn role_name(value: &str) -> bool {
-    (1..=64).contains(&value.len())
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"_+=,.@-".contains(&byte))
-}
+use crate::rules::accounts::{aws_account, role_name};
 fn team_slug(value: &str) -> bool {
     let edge = |byte: &u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
     let bytes = value.as_bytes();
@@ -377,9 +369,7 @@ impl HostingDomain {
         let binding = authority_binding(body.get("simulatorAuthority"))?;
         let connection = select_connection(self.connection()?, binding.as_ref())?;
         let account_id = text(body.get("awsAccountId"), "awsAccountId", 12)?;
-        if !aws_account(&account_id) {
-            bail!(422, "Use a 12-digit AWS account ID.");
-        }
+        accounts::valid_id(&account_id)?;
         let simulator = connection.simulator();
         if simulator
             .as_ref()
@@ -390,11 +380,11 @@ impl HostingDomain {
                 "This simulator connection supports only its local competitor account."
             );
         }
-        // What a problem runs there reaches the keys and the data of this service.
-        let hosting_account = account_id == connection.operator_account_id();
-        if hosting_account && body.get("hostingAccount") != Some(&Value::Bool(true)) {
-            bail!(422, "hosting_account" => "TenkaCloud itself runs in this AWS account. Whoever enters a problem's environment there may read its keys and data. Add this account on its own and accept that, or use a separate account.");
-        }
+        let hosting_account = accounts::hosting(
+            &account_id,
+            connection.operator_account_id(),
+            body.get("hostingAccount") == Some(&Value::Bool(true)),
+        )?;
         let region = match body.get("region") {
             None => connection.region().to_owned(),
             region => text(region, "region", 32)?,
@@ -413,19 +403,12 @@ impl HostingDomain {
             ),
             role => text(role, "competitorRoleName", 64)?,
         };
-        if !role_name(&competitor_role_name) {
-            bail!(422, "Invalid competitor IAM role name.");
-        }
+        accounts::valid_role(&competitor_role_name)?;
         let alias = match body.get("alias") {
             None => None,
             alias => Some(text(alias, "alias", 120)?),
         };
-        let registered = self.store.accounts()?.iter().any(|account| {
-            account.aws_account_id == account_id && account.simulator_authority == binding
-        });
-        if registered {
-            bail!(409, "Competitor account is already registered.");
-        }
+        accounts::available(&self.store.accounts()?, &account_id, binding.as_ref())?;
         let now = iso(self.now());
         let account = CompetitorAccount {
             registration_id: binding

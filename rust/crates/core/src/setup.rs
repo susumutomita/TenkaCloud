@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::Sha256;
 
-use crate::bail;
 use crate::domain::HostingDomain;
 use crate::engine::AccountConnection;
 use crate::error::{Fault, Result, refuse_as};
@@ -123,17 +122,10 @@ impl HostingDomain {
             Whose::Account => return cloud.setup(&link.role, None).await,
             // The account of this service may be the management account, where AWS creates nothing
             // this way.
-            Whose::Organization => self.store.accounts()?.into_iter().filter(|account| {
-                !account.verified
-                    && !account.hosting_account
-                    && account.simulator_authority.is_none()
-                    && account.competitor_role_name == link.role
-            }),
+            Whose::Organization => {
+                crate::rules::accounts::pending(self.store.accounts()?, &link.role)?
+            }
         };
-        let accounts: Vec<_> = accounts.map(|account| account.aws_account_id).collect();
-        if accounts.is_empty() {
-            bail!(409, "setup_done" => "Every registered account is connected already.");
-        }
         cloud.setup(&link.role, Some(&accounts)).await
     }
 }
