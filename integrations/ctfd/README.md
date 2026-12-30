@@ -22,8 +22,9 @@ upstream, team ID, event ID, job ID or arbitrary API route.
 Set the non-secret `TENKACLOUD_EVENT_ID` to the intended event's ID. A valid key
 from another event is rejected even when that event assigns the same problem.
 
-Create a new local event with `scoringAuthority: "ctfd"` (the event creation
-checkbox). This fixed choice accepts only single-verdict Docker exercises. A service
+Sign in to the organizer console, then open [/events/new/ctfd](http://127.0.0.1:5174/events/new/ctfd)
+on that same origin. Select a supported Docker problem, expand **Other settings**
+and **Advanced: external scoring (CTFd)**, then check the CTFd option before creating the event (`scoringAuthority: "ctfd"`). This fixed choice accepts only single-verdict Docker exercises. A service
 in a cloud offers no such choice: it runs no Docker, and CTFd cannot reach it privately.
 Do not publish the TenkaCloud participant listener through a proxy or tunnel.
 Evaluation requires a private loopback bind, an actual loopback socket peer,
@@ -40,8 +41,7 @@ Existing events and omitted settings retain native scoring and cannot use
 before runtime calls or receipt reuse. Configure prerequisites in CTFd; host
 progression gates cannot be configured for these events.
 
-Use the TenkaCloud organizer console to create an event with the desired Docker
-problems and teams, prepare its environments and start the event. Give each
+Use the organizer console to prepare the environments and start that event. Give each
 CTFd team its corresponding existing TenkaCloud team login key. No automatic
 registration or persistent identity mapping is introduced. Possession of that
 key remains the existing TenkaCloud authorization boundary; CTFd login alone

@@ -13,6 +13,21 @@ fn lines(teams: &[Team], key: impl Fn(&Team) -> Option<&String>) -> String {
     teams.iter().filter_map(line).collect::<Vec<_>>().join("\n")
 }
 
+/// One link for a single team, or private rows for the organizer to distribute separately.
+pub fn invitation_text(console: crate::state::Console, teams: &[Team]) -> Option<String> {
+    let config = console.config();
+    let line = |team: &Team| {
+        let link = config.invite(team.team_login_key.as_deref()?);
+        Some(if teams.len() == 1 {
+            link
+        } else {
+            format!("{}\t{link}", team.internal_slug)
+        })
+    };
+    let rows = teams.iter().map(line).collect::<Option<Vec<_>>>()?;
+    (!rows.is_empty()).then(|| rows.join("\n"))
+}
+
 /// The keys of people, each also as an address to open.
 #[component]
 pub fn LoginKeys(teams: Vec<Team>) -> impl IntoView {

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::next::{Action, Step, next as primary};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde_json::{Map, Value, json};
@@ -1003,22 +1004,103 @@ fn Created(created: RwSignal<Option<Event>>, automatic: RwSignal<bool>) -> impl 
         let teams = created.with(|event| event.as_ref().map(|event| event.teams.clone()));
         teams.unwrap_or_default()
     };
-    let keys = move || {
-        if console.team_keys() {
-            view! { <LoginKeys teams=teams() /> }.into_any()
-        } else {
-            view! {
+    let copied = RwSignal::new(false);
+    let copying = RwSignal::new(false);
+    let invitation = move || {
+        let teams = teams();
+        if !console.team_keys() {
+            return view! {
                 <Notice title=t.at("members.invite_next_header")>
                     {t.at("members.invite_next_body")}
                 </Notice>
             }
-            .into_any()
+            .into_any();
         }
+        let access = teams.clone();
+        let details = view! {
+            <More title=t.at("event_create.access_details")>
+                <LoginKeys teams=access.clone() />
+                <AgentKeys teams=access />
+            </More>
+        };
+        let single = teams.len() == 1;
+        let copy = move |()| {
+            if copying.get_untracked() {
+                return;
+            }
+            let Some(text) = crate::keys::invitation_text(console, &teams) else {
+                error.set(Some(t.text("event_create.copy_failed")));
+                return;
+            };
+            copying.set(true);
+            spawn_local(async move {
+                if browser::copy(&text).await {
+                    copied.try_set(true);
+                    error.try_set(None);
+                } else {
+                    error.try_set(Some(t.text("event_create.copy_failed")));
+                }
+                copying.try_set(false);
+            });
+        };
+        let text = if single {
+            "event_create.copy_link"
+        } else {
+            "event_create.copy_links"
+        };
+        view! {
+            {move || if copied.get() {
+                view! { <p role="status">{t.at("event_create.links_copied")}</p> }.into_any()
+            } else {
+                view! { <Button kind=Kind::Primary busy=copying press=copy.clone()>{t.at(text)}</Button> }.into_any()
+            }}
+            {details}
+        }.into_any()
+    };
+    let proceed = move |()| {
+        if invited.get_untracked() {
+            leave()
+        } else {
+            invited.set(true)
+        }
+    };
+    let actions = move || {
+        let choice = primary(Step::Created {
+            needs_confirmation: !preparing.get()
+                && (!automatic.get() || error.with(Option::is_some)),
+            invited: invited.get(),
+            needs_copy: console.team_keys() && !copied.get(),
+        });
+        if choice == Action::Prepare {
+            return view! {
+                <Button kind=Kind::Primary off=console.read_only() busy=busy press=deploy>
+                    {t.at("event_create.deploy_modal_now")}
+                </Button>
+            }
+            .into_any();
+        }
+        let copying_links = choice == Action::Copy;
+        let kind = if copying_links {
+            Kind::Normal
+        } else {
+            Kind::Primary
+        };
+        let label = if choice != Action::Invite {
+            "event_create.continue_event"
+        } else {
+            "event_create.invite_people"
+        };
+        view! { <Button kind=kind press=proceed>{t.at(label)}</Button> }.into_any()
     };
     let failed = move || {
         error.get().map(|error| {
+            let title = if invited.get() {
+                "event_create.access_details"
+            } else {
+                "event_create.deploy_failed_header"
+            };
             view! {
-                <Notice tone=Tone::Bad title=t.at("event_create.deploy_failed_header")>
+                <Notice tone=Tone::Bad title=t.at(title)>
                     {error}
                 </Notice>
             }
@@ -1036,28 +1118,20 @@ fn Created(created: RwSignal<Option<Event>>, automatic: RwSignal<bool>) -> impl 
             wide=true
         >
             <div class="stack">
-                {move || invited.get().then(||view!{
-                    {keys} {move || view! { <AgentKeys teams=teams() /> }}
-                })}
-                {move || (!automatic.get() && !preparing.get()).then(||view!{
+                {move || invited.get().then(invitation)}
+                {move || (!automatic.get() && !preparing.get()).then(|| view! {
                     <Notice title=t.at("event_create.deploy_modal_alert_header")>
                         {t.at("event_create.deploy_modal_alert_body")}
                     </Notice>
                 })}
                 {failed}
                 <Foot>
-                    <Button off=busy press=move |()| leave()>
-                        {t.at("event_create.deploy_modal_later")}
-                    </Button>
-                    {move || if preparing.get() || (automatic.get() && error.with(Option::is_none)) {
-                        view!{<Button kind=Kind::Primary press=move |()| if invited.get_untracked(){leave()}else{invited.set(true)}>
-                            {move || if invited.get(){t.text("event_create.continue_event")}else{t.text("event_create.invite_people")}}
-                        </Button>}.into_any()
-                    }else{
-                        view!{<Button kind=Kind::Primary off=console.read_only() busy=busy press=deploy>
-                            {t.at("event_create.deploy_modal_now")}
-                        </Button>}.into_any()
-                    }}
+                    {move || (!invited.get()).then(|| view! {
+                        <Button off=busy press=move |()| leave()>
+                            {t.at("event_create.deploy_modal_later")}
+                        </Button>
+                    })}
+                    {actions}
                 </Foot>
             </div>
         </Dialog>
@@ -1097,7 +1171,7 @@ fn Outside(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
 }
 
 #[component]
-pub fn NewEvent() -> impl IntoView {
+pub fn NewEvent(#[prop(optional)] ctfd_setup: bool) -> impl IntoView {
     let t = use_t();
     let console = use_console();
     let router = use_router();
@@ -1214,12 +1288,12 @@ pub fn NewEvent() -> impl IntoView {
         <Basics draft=draft />
         <ProblemSet draft=draft plan=plan />
         <Conflicts draft=draft plan=plan />
-        {move || connect.get().then(|| view! { <crate::accounts::AccountsPage /> })}
+        {move || (primary(Step::Form{needs_account:connect.get()})==Action::Connect).then(|| view! { <crate::accounts::AccountsPage /> })}
         <More title=t.at("event_create.more_settings")>
             <TeamCount draft=draft plan=plan />
             {move || can_divide().then(|| view! { <Divided draft=draft plan=plan /> })}
             <Teams draft=draft plan=plan choices=choices />
-            {move || can_use_ctfd().then(|| view! { <Outside draft=draft plan=plan /> })}
+            {move || (ctfd_setup && can_use_ctfd()).then(|| view! { <Outside draft=draft plan=plan /> })}
         </More>
         {move || {
             error
@@ -1236,14 +1310,14 @@ pub fn NewEvent() -> impl IntoView {
             <span class="small">{next}</span>
             <div class="row">
                 <Button press=move |()| router.go("/events")>{t.at("event_create.cancel")}</Button>
-                <Button
-                    kind=Kind::Primary
+                {move || view! { <Button
+                    kind=if primary(Step::Form{needs_account:connect.get()})==Action::Connect {Kind::Normal} else {Kind::Primary}
                     off=Signal::derive(move || !ready.get() || created.with(Option::is_some))
                     busy=busy
                     press=submit
                 >
                     {t.at("event_create.submit")}
-                </Button>
+                </Button> }}
             </div>
         </div>
         <Created created=created automatic=automatic />

@@ -1,4 +1,5 @@
 //! Prepare a private exercise with the same calls as an organizer.
+use crate::next::{Action, Step, next as primary};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde_json::json;
@@ -147,6 +148,7 @@ pub fn Play() -> impl IntoView {
     let console = use_console();
     let offers = use_offers();
     let busy = RwSignal::new(false);
+    let cleaning = RwSignal::new(false);
     let error = RwSignal::new(None::<(String, String)>);
     let practice = RwSignal::new(false);
     Effect::new(move || {
@@ -160,7 +162,12 @@ pub fn Play() -> impl IntoView {
     });
     let cards = move || {
         if busy.get() {
-            return view! {<Loading text=t.at("solo.preparing") />}.into_any();
+            let task = if cleaning.get() {
+                "event_create.cleaning"
+            } else {
+                "solo.preparing"
+            };
+            return view! {<Loading text=t.at(task) />}.into_any();
         }
         let Some(catalog) = offers.catalog.get() else {
             return view! {<p>{move ||offers.error.get()}</p><Loading />}.into_any();
@@ -174,13 +181,17 @@ pub fn Play() -> impl IntoView {
             |p: &Problem| p.clouds().is_empty() || (practice.get() && p.clouds() == ["aws"]);
         items.sort_by_key(|p| (!playable(p), p.id != "hello-world", p.difficulty()));
         let failure = error.get();
+        let choice = primary(Step::Problems {
+            available: items.first().is_some_and(playable),
+            retry: failure.is_some(),
+        });
         let card = move |(index, problem): (usize, Problem)| {
             let name = problem.name(t);
             let retry = failure.as_ref().filter(|(id, _)| id == &problem.id);
-            let primary = if failure.is_some() {
+            let primary = if choice == Action::Retry {
                 retry.is_some()
             } else {
-                index == 0
+                choice == Action::Play && index == 0
             };
             let kind = if primary { Kind::Primary } else { Kind::Normal };
             let action = if retry.is_some() {
@@ -196,6 +207,7 @@ pub fn Play() -> impl IntoView {
                     return;
                 }
                 let problem = problem.get_value();
+                cleaning.set(true);
                 busy.set(true);
                 error.set(None);
                 spawn_local(async move {
@@ -212,6 +224,7 @@ pub fn Play() -> impl IntoView {
                     return;
                 }
                 let problem = problem.get_value();
+                cleaning.set(false);
                 busy.set(true);
                 error.set(None);
                 spawn_local(async move {

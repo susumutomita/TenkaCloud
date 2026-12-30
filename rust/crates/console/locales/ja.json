@@ -122,6 +122,12 @@
     "search_placeholder": "問題名 / ID / 説明 / タグから検索"
   },
   "event_create": {
+    "access_details": "キーと個別のリンク",
+    "copy_failed": "コピーできませんでした。個別のリンクを開いてください。",
+    "copy_link": "招待リンクをコピーする",
+    "copy_links": "チーム別のリンクをコピーする",
+    "links_copied": "コピーしました。各チームにはそのチームのリンクだけを送ってください。",
+    "cleaning": "片づけています…",
     "invite_people": "参加者を招待する",
     "continue_event": "大会に戻る",
     "start_event": "開始する",
@@ -1034,13 +1040,9 @@
   },
   "next_step": {
     "draft_header": "次は: 問題の環境を用意する",
-    "draft_body": "「スケジュール」で「即座にデプロイ」を押すと、チームごとに各問題の環境を作ります。",
     "deploying_header": "問題の環境を作っています",
-    "deploying_body": "AWS の環境は数分かかります。待っている間に、「チーム」から鍵を配れます。",
     "ready_header": "次は: 競技を開始する",
-    "ready_body": "「チーム」から鍵を配ってください。そのあと「スケジュール」で、すぐに開始するか、開始時刻を決めます。",
     "waiting_header": "{at} に自動で始まります",
-    "waiting_body": "それまで参加者はサインインできますが、問題は見えません。鍵は「チーム」にあります。",
     "to_schedule": "スケジュールを開く",
     "to_teams": "チームを開く",
     "over_header": "競技は終了しました",

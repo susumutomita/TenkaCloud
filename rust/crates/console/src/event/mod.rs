@@ -9,6 +9,7 @@ mod schedule;
 mod scoreboard;
 mod teams;
 
+use crate::next::{Action, Step, next as primary};
 use leptos::ev;
 use leptos::leptos_dom::helpers::window_event_listener;
 use leptos::prelude::*;
@@ -514,28 +515,75 @@ fn NextAction() -> impl IntoView {
             .json(json!({"startNow":true}));
         watched.make("start", call, plainly, || ());
     };
-    let action = move || {
-        match watched.phase.get(){
-        Phase::Ready if watched.event.with(|e|e.starts_at.is_none())=>view!{
-            <Button kind=Kind::Primary off=watched.off() busy=watched.is_busy("start") press=start>{t.at("event_create.start_event")}</Button>
-        }.into_any(),
-        Phase::Deploying=> {
-            let counts=watched.event.with(Event::counts);
-            view!{<div class="row"><span>{format!("{} / {}",counts.ready,counts.all)}</span>
-                <Button kind=Kind::Primary off=Signal::stored(true) press=start>{t.at("event_create.start_event")}</Button></div>}.into_any()
-        },
-        Phase::Draft=>view!{<Button kind=Kind::Primary off=watched.off() press=move |()|prepare.set(true)>{t.at("event_create.deploy_modal_now")}</Button>}.into_any(),
-        Phase::Ended=>view!{<Button kind=Kind::Primary off=watched.off() press=move |()|removing.set(true)>{t.at("event_create.clean_up")}</Button>}.into_any(),
-        _=>().into_any(),
-    }
+    let choice = move || {
+        watched.event.with(|event| {
+            let counts = event.counts();
+            primary(Step::Event {
+                phase: watched.phase.get(),
+                scheduled: event.starts_at.is_some(),
+                failed: counts.failed > 0 && counts.moving == 0,
+            })
+        })
+    };
+    let action = move || match choice() {
+        Action::Start => view! {
+            <Button kind=Kind::Primary off=watched.off() busy=watched.is_busy("start") press=start>
+                {t.at("event_create.start_event")}
+            </Button>
+        }
+        .into_any(),
+        Action::Wait | Action::Retry => {
+            let counts = watched.event.with(Event::counts);
+            if choice() == Action::Retry {
+                return view! {
+                    <Button kind=Kind::Primary off=watched.off() press=move |()| environments.deploy(true)>
+                        {t.at("solo.retry")}
+                    </Button>
+                }.into_any();
+            }
+            view! {
+                <div class="row">
+                    <span>{format!("{} / {}", counts.ready, counts.all)}</span>
+                    <Button kind=Kind::Primary off=Signal::stored(true) press=start>
+                        {t.at("event_create.start_event")}
+                    </Button>
+                </div>
+            }
+            .into_any()
+        }
+        Action::Prepare => view! {
+            <Button kind=Kind::Primary off=watched.off() press=move |()| prepare.set(true)>
+                {t.at("event_create.deploy_modal_now")}
+            </Button>
+        }
+        .into_any(),
+        Action::Clean => view! {
+            <Button kind=Kind::Primary off=watched.off() press=move |()| removing.set(true)>
+                {t.at("event_create.clean_up")}
+            </Button>
+        }
+        .into_any(),
+        _ => ().into_any(),
     };
     view! {
         {action}
-        <Confirm title=t.at("event_create.deploy_modal_alert_header") open=prepare action=t.at("event_create.deploy_modal_now") off=watched.off()
-            act=move |()|{prepare.set(false);environments.deploy(false)}>
+        <Confirm
+            title=t.at("event_create.deploy_modal_alert_header")
+            open=prepare
+            action=t.at("event_create.deploy_modal_now")
+            off=watched.off()
+            act=move |()| {
+                prepare.set(false);
+                environments.deploy(false);
+            }
+        >
             {t.at("event_create.deploy_modal_alert_body")}
         </Confirm>
-        <Dialog title=t.at("event_detail.modal_teardown_header") open=removing close=move |()| removing.set(false)>
+        <Dialog
+            title=t.at("event_detail.modal_teardown_header")
+            open=removing
+            close=move |()| removing.set(false)
+        >
             <schedule::Removal open=removing />
         </Dialog>
     }

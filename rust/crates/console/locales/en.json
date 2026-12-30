@@ -122,6 +122,12 @@
     "search_placeholder": "Search by name / ID / description / tags"
   },
   "event_create": {
+    "access_details": "Keys and individual links",
+    "copy_failed": "Copy failed. Open the individual links.",
+    "copy_link": "Copy invitation link",
+    "copy_links": "Copy private links by team",
+    "links_copied": "Copied. Send each team only its own link.",
+    "cleaning": "Cleaning up…",
     "invite_people": "Invite participants",
     "continue_event": "Return to event",
     "start_event": "Start event",
@@ -1034,13 +1040,9 @@
   },
   "next_step": {
     "draft_header": "Next: set up the environments",
-    "draft_body": "Choose \"Deploy now\" in \"Schedule\". TenkaCloud then creates the environment of each problem for each team.",
     "deploying_header": "The environments are being created",
-    "deploying_body": "On AWS this takes some minutes. Meanwhile you can give the teams their keys from \"Teams\".",
     "ready_header": "Next: start the competition",
-    "ready_body": "Give the teams their keys from \"Teams\". Then start now, or set a time, in \"Schedule\".",
     "waiting_header": "Starts by itself at {at}",
-    "waiting_body": "Until then the teams can sign in, but they do not see the problems. The keys are in \"Teams\".",
     "to_schedule": "Open Schedule",
     "to_teams": "Open Teams",
     "over_header": "The competition is over",
