@@ -27,7 +27,7 @@ fn slot(problem: &Problem) -> String {
 /// Remember only the event identifier. The organizer must still be signed in.
 /// Never tear down an event based on a URL or a participant request.
 async fn previous(console: Console, problem: &Problem) -> Result<Option<Event>, String> {
-    let Some(id) = Kept::Always.get(&slot(problem)) else {
+    let Some(id) = Kept::for_host(console.config().in_page).get(&slot(problem)) else {
         return Ok(None);
     };
     let call = Call::get(path(["events", &id])).query("withTeamLoginKeys", "true");
@@ -75,7 +75,7 @@ async fn cleanup(console: Console, problem: &Problem, failed: &str) -> Result<()
             .await
             .map_err(|e| e.to_string())?;
     }
-    Kept::Always.remove(&slot(problem));
+    Kept::for_host(console.config().in_page).remove(&slot(problem));
     Ok(())
 }
 
@@ -102,7 +102,7 @@ async fn prepare(
         Some(event) => event,
         None => {
             let created: Event = console.send(create).await.map_err(|e| e.to_string())?;
-            Kept::Always.set(&slot(problem), &created.event_id);
+            Kept::for_host(console.config().in_page).set(&slot(problem), &created.event_id);
             created
         }
     };
@@ -189,8 +189,11 @@ pub fn Play() -> impl IntoView {
             Kept::Tab.remove(RETURN);
             let current = rest.split_once(' ').and_then(|(event, id)| {
                 let problem = catalog.find(id)?;
-                (Kept::Always.get(&slot(problem)).as_deref() == Some(event))
-                    .then(|| problem.clone())
+                (Kept::for_host(console.config().in_page)
+                    .get(&slot(problem))
+                    .as_deref()
+                    == Some(event))
+                .then(|| problem.clone())
             });
             spawn_local(async move {
                 if let Some(problem) = current
@@ -271,7 +274,9 @@ pub fn Play() -> impl IntoView {
                 "solo.play"
             };
             let ready = playable(&problem);
-            let exists = Kept::Always.get(&slot(&problem)).is_some();
+            let exists = Kept::for_host(console.config().in_page)
+                .get(&slot(&problem))
+                .is_some();
             let problem = StoredValue::new(problem);
             let remove = move |()| {
                 if busy.get_untracked() {

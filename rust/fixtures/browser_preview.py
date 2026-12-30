@@ -9,6 +9,7 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,26 +20,10 @@ from playwright.sync_api import expect, sync_playwright
 COMMIT = "1234abcd" * 5
 
 
-def check(browser, url, lang):
-    context = browser.new_context(
-        locale=lang, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
-    )
+def play(context, url, lang, errors):
     page = context.new_page()
     page.set_default_timeout(10000)
-    errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-
-    def respond(route):
-        if route.request.url == url + "preview.json":
-            # Only the metadata normally added by the trusted publisher.
-            route.fulfill(json={"number": 1, "commit": COMMIT})
-        elif route.request.url.startswith(url):
-            route.continue_()
-        else:
-            errors.append("unexpected request outside the preview")
-            route.abort()
-
-    context.route("**/*", respond)
     page.goto(f"{url}?lang={lang}")
     organizer = page.frame_locator("iframe").nth(1)
     participant = page.frame_locator("iframe").first
@@ -64,11 +49,52 @@ def check(browser, url, lang):
     field.fill(flag)
     field.press("Enter")
     participant.get_by_text(re.compile("total score is 100 pt|合計スコアは 100 pt")).first.wait_for()
+    assert page.evaluate("!!sessionStorage.getItem('TenkaCloud.practice.hello-world')")
+    assert page.evaluate("!!sessionStorage.getItem('TenkaCloud.participant.portalSession')")
+    return page, organizer, participant, solo
+
+
+def clean(tab, lang):
+    page, organizer, participant, solo = tab
     participant.get_by_role("button", name="片づける" if lang == "ja" else "Clean up").first.click()
     solo.wait_for()
     assert not page.evaluate("localStorage.getItem('TenkaCloud.practice.hello-world')")
     print(lang, "Hello World, 100 points, cleaned up")
     organizer.get_by_text(re.compile(r"Show archived \(1\)|アーカイブ済み \(1\)")).wait_for()
+    assert not page.evaluate("sessionStorage.getItem('TenkaCloud.practice.hello-world')")
+
+
+def check(browser, url, lang, other=None):
+    context = browser.new_context(
+        locale=lang, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+    )
+    errors = []
+    roots = (url, other) if other else (url,)
+
+    def respond(route):
+        if route.request.url in (root + "preview.json" for root in roots):
+            # Only the metadata normally added by the trusted publisher.
+            route.fulfill(json={"number": 1, "commit": COMMIT})
+        elif route.request.url.startswith(roots):
+            route.continue_()
+        else:
+            errors.append("unexpected request outside the preview")
+            route.abort()
+
+    context.route("**/*", respond)
+
+    first = play(context, url, lang, errors)
+    if other:
+        second = play(context, other, lang, errors)
+        clean(first, lang)
+        assert second[0].evaluate("!!sessionStorage.getItem('TenkaCloud.practice.hello-world')")
+        clean(second, lang)
+        assert not errors and len(context.pages) == 2, errors
+        context.close()
+        return
+    clean(first, lang)
+
+    page, organizer, participant, solo = first
 
     def press(en, ja):
         organizer.get_by_role("button", name=ja if lang == "ja" else en, exact=True).click()
@@ -95,10 +121,13 @@ def check(browser, url, lang):
     organizer.get_by_text("終了" if lang == "ja" else "Ended", exact=True).first.wait_for()
     assert not errors and len(context.pages) == 1, errors
     print(lang, "created, invited, joined, started and ended")
-    page.evaluate("localStorage.setItem('TenkaCloud.practice.hello-world', 'old-event')")
+    page.evaluate("sessionStorage.setItem('TenkaCloud.practice.hello-world', 'old-event')")
+    page.evaluate("localStorage.setItem('TenkaCloud.practice.other', 'other-host')")
     page.reload()
     solo.wait_for()
     assert not page.evaluate("localStorage.getItem('TenkaCloud.practice.hello-world')")
+    assert not page.evaluate("sessionStorage.getItem('TenkaCloud.practice.hello-world')")
+    assert page.evaluate("localStorage.getItem('TenkaCloud.practice.other')") == "other-host"
     expect(organizer.get_by_text("Practice Cup", exact=True)).to_have_count(0)
     context.close()
 
@@ -114,5 +143,10 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
         for lang in ("en", "ja"):
             check(browser, url, lang)
+        check(browser, url, "ja", url)
+        with tempfile.TemporaryDirectory(dir=folder.parent) as another:
+            other = Path(another) / "pr-2"
+            shutil.copytree(folder, other)
+            check(browser, url, "en", f"http://localhost:{server.server_port}/{other.parent.name}/pr-2/")
         browser.close()
         server.shutdown()
