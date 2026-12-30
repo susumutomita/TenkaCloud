@@ -82,7 +82,7 @@ pub fn issue_organizer_session(
             "exp": expires_at.div_euclid(1000),
         }))
     );
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(master_key.as_bytes())
+    let mut mac = Hmac::<Sha256>::new_from_slice(master_key.as_bytes())
         .map_err(|error| Fault::internal(error.to_string()))?;
     mac.update(payload.as_bytes());
     let token = format!(
@@ -137,8 +137,9 @@ impl Sealer {
         let (key, rest) = keys.split_at(32);
         let cipher =
             Aes256Gcm::new_from_slice(key).map_err(|error| Fault::internal(error.to_string()))?;
-        let mut nonces = [0_u8; 32];
-        nonces.copy_from_slice(rest);
+        let nonces = rest
+            .try_into()
+            .map_err(|_| Fault::internal("Invalid derived nonce key length."))?;
         Ok(Self {
             cipher,
             nonces,
@@ -154,7 +155,7 @@ impl Sealer {
     /// The same for the same message, so that a row that nobody changed stays the same row.
     pub fn seal_alike(&self, message: &[u8]) -> Result<String> {
         let mut nonce = [0_u8; NONCE_BYTES];
-        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&self.nonces)
+        let mut mac = Hmac::<Sha256>::new_from_slice(&self.nonces)
             .map_err(|error| Fault::internal(error.to_string()))?;
         mac.update(message);
         nonce.copy_from_slice(&mac.finalize().into_bytes()[..NONCE_BYTES]);
@@ -165,7 +166,7 @@ impl Sealer {
             msg: message,
             aad: self.purpose,
         };
-        let sealed = self.cipher.encrypt(Nonce::from_slice(&nonce), payload);
+        let sealed = self.cipher.encrypt(&Nonce::from(nonce), payload);
         let sealed = sealed.map_err(|_| Fault::internal("A secret could not be sealed."))?;
         let mut frame = nonce.to_vec();
         frame.extend_from_slice(&sealed);
@@ -181,7 +182,7 @@ impl Sealer {
             msg: sealed,
             aad: self.purpose,
         };
-        self.cipher.decrypt(Nonce::from_slice(nonce), payload).ok()
+        self.cipher.decrypt(nonce.try_into().ok()?, payload).ok()
     }
 }
 

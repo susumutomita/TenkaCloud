@@ -220,6 +220,28 @@ fn setup_selects_only_unverified_competitors_with_the_requested_role() {
     });
 }
 
+// Captured from the synthetic shared host on 74d44a67, before the RustCrypto update.
+#[test]
+fn a_pre_upgrade_setup_link_still_opens() {
+    run(async {
+        let f = shared().await?;
+        let path = "/admin/competitor-accounts";
+        let add = |body| {
+            f.host
+                .admin(request("POST", path, &f.organizer, Some(body)))
+        };
+        let response = add(json!({"awsAccountId":"111111111111","hostingAccount":true})).await?;
+        let link = "/setup/cup--XUHWiFOIidhOps6mSCoN5sJAytCuofP0qtsz8_dCbZ7Indob3NlIjoib3JnYW5pemF0aW9uIiwicm9sZSI6IlRlbmthQ2xvdWQtQ29tcGV0aXRvckRlcGxveS1Sb2xlIiwidW50aWwiOjE3OTM1Nzc2MDAwMDB9";
+        assert_eq!(response.body["setup"]["organization"], link);
+        add(json!({"awsAccountId":"333333333333"})).await?;
+        let token = link.strip_prefix("/setup/").expect("setup path");
+        assert_eq!(f.host.open_setup(token).await?, "333333333333");
+        let changed = token.replacen("cup--", "cup-A", 1);
+        assert!(f.host.open_setup(&changed).await.is_err());
+        Ok(())
+    });
+}
+
 #[test]
 fn a_used_invitation_and_the_last_owner_are_protected() {
     run(async {

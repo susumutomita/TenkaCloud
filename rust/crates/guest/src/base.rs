@@ -1,7 +1,7 @@
 //! What all machines have in common: the QEMU of this computer, and the disk that they begin with.
 
 use std::fs::File;
-use std::io::copy;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -56,7 +56,33 @@ impl Base {
 
 pub fn digest(path: &Path) -> Result<String> {
     let mut digest = Sha256::new();
-    let read = File::open(path).and_then(|mut file| copy(&mut file, &mut digest));
-    read.map_err(at(path))?;
+    let mut file = File::open(path).map_err(at(path))?;
+    let mut buffer = [0_u8; 8192];
+    loop {
+        match file.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(count) => digest.update(&buffer[..count]),
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) => return Err(at(path)(error)),
+        }
+    }
     Ok(hex(&digest.finalize()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::digest;
+    use tenkacloud_core::js::sha256_hex;
+
+    #[test]
+    fn a_disk_digest_includes_the_last_partial_block() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let disk = directory.path().join("disk");
+        for length in [0, 8192, 16385] {
+            let bytes = vec![0x5a; length];
+            std::fs::write(&disk, &bytes).expect("write sample disk");
+            assert_eq!(digest(&disk).expect("read sample disk"), sha256_hex(bytes));
+        }
+        assert!(digest(&directory.path().join("missing")).is_err());
+    }
 }

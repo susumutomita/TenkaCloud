@@ -223,3 +223,75 @@ fn no_account_or_session_of_a_retired_sign_in_opens_the_console() {
         Ok(())
     });
 }
+
+// Captured once at 74d44a67 with support::MASTER_KEY and the synthetic test clock.
+// Do not recreate the inputs with the version under test.
+#[test]
+fn secrets_and_portal_logins_issued_before_the_upgrade_still_open() -> Result<()> {
+    use tenkacloud_core::auth::{PortalSession, PortalSessionSealer, Sealer};
+
+    let secrets = Sealer::new(
+        support::MASTER_KEY,
+        b"TenkaCloud identity provider secret v1",
+    )?;
+    let stable = "Nci4roNzY6AFmntcUW_WZ83FeeMEjfV6rMBiILjLWtbIBfXSnOcYmbE";
+    let random = "SjLfxmO19qwwygyIPZHwihbpT0gVOZD2evpuomjHHY6qnnIdDQUsWtk";
+    let value = b"fixture-value";
+    assert_eq!(secrets.seal_alike(value)?, stable);
+    let other_key = Sealer::new(
+        &sha256_hex(support::MASTER_KEY),
+        b"TenkaCloud identity provider secret v1",
+    )?;
+    // The first 16 base64url characters encode the 12-byte nonce.
+    assert_ne!(&other_key.seal_alike(value)?[..16], &stable[..16]);
+    for ciphertext in [stable, random] {
+        assert!(other_key.open(ciphertext).is_none());
+        assert_eq!(secrets.open(ciphertext).as_deref(), Some(value.as_slice()));
+        assert!(
+            Sealer::new(support::MASTER_KEY, b"other purpose")?
+                .open(ciphertext)
+                .is_none()
+        );
+    }
+
+    let login = PortalSessionSealer::new(support::MASTER_KEY, Some("cup"))?;
+    let ticket = "tcps1.cup-8JkZIzOagknfy7b8VusB-X0tSwSpwf-IBBbBzfMSTDK9vYCQP_Jq2HQkUfDxOWR2MHeDRA";
+    assert_eq!(
+        login.open(ticket, support::START),
+        PortalSession::Active {
+            login_key: "sample-login-key".into()
+        }
+    );
+    assert_eq!(
+        login.open(ticket, 1_791_028_800_000),
+        PortalSession::Expired
+    );
+    let other = PortalSessionSealer::new(support::MASTER_KEY, Some("other"))?;
+    assert_eq!(other.open(ticket, support::START), PortalSession::Invalid);
+    Ok(())
+}
+
+#[test]
+fn a_pre_upgrade_organizer_login_authenticates_and_can_be_revoked() -> Result<()> {
+    let database = Rc::new(LocalDatabase::memory()?);
+    let store = opened(&database)?;
+    store.rotate_organizer_key([7; 32])?;
+    // token_hash and refresh_hash are the actual values read from the old host_sessions row.
+    database.exec("INSERT INTO host_sessions
+        (token_hash,refresh_hash,user_id,identity_id,auth_method,auth_version,issued_at,last_seen,expires)
+        VALUES ('bee5e6b999eb38fc4ccf430d822d369690b3c7db2410b47e946ddb7bac269f83',
+                'ba60c0ab8e37d231474d3e34d8f865bcd3202754908636c01fcb9e987543330b',
+                NULL,NULL,'host-key',1,1790985600000,1790985600000,1791014400000)")?;
+    let session = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJsb2NhbC1ob3N0IiwianRpIjoiT01VVnRpLW02R245N0U2ejM0am1wcXlPVXhWcVRheVFFNEQwSEIxb2ZJbyIsImlzcyI6InRlbmthY2xvdWQtbG9jYWwtaG9zdCIsImF1ZCI6Imhvc3QtY29uc29sZSIsImN1c3RvbTp1c2VyUm9sZSI6IlRlbmFudEFkbWluIiwiY3VzdG9tOm9yZ2FuaXplclJvbGUiOiJBZG1pbiIsImN1c3RvbTp0ZW5hbnRJZCI6ImN1cCIsImN1c3RvbTp0ZW5hbnROYW1lIjoiY3VwIiwiaWF0IjoxNzkwOTg1NjAwLCJleHAiOjE3OTEwMTQ0MDB9.iHjT_IYQvN-J7UEiAZFYbYBpXbJBdbiGch5kOtVX3AY";
+    let refresh = "cup-AppIWwP2jmJeV22rt7KQgGq_LKSX-WLtgU2x89PfClQ";
+    let principal = store.authenticate_admin(session, support::START)?;
+    assert_eq!(principal.auth_method(), "host-key");
+    assert!(
+        store
+            .authenticate_admin(session, 1_791_014_400_000)
+            .is_err()
+    );
+    store.revoke_session(refresh)?;
+    assert!(store.authenticate_admin(session, support::START).is_err());
+    Ok(())
+}

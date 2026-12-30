@@ -5,7 +5,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit as _, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::Sha256;
@@ -50,7 +50,7 @@ fn over() -> Fault {
 
 impl HostingDomain {
     fn setup_mac(&self, link: &[u8]) -> Result<Hmac<Sha256>> {
-        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.settings.master_key.as_bytes())
+        let mut mac = Hmac::<Sha256>::new_from_slice(self.settings.master_key.as_bytes())
             .map_err(|error| Fault::internal(error.to_string()))?;
         mac.update(PURPOSE);
         mac.update(link);
