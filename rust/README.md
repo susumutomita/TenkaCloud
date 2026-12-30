@@ -33,9 +33,12 @@ on `main` with the version, such as `v3.0.0`. It takes the newest commit of `mai
 1. runs every check of a pull request on it,
 2. builds the executable for Linux and macOS, on x64 and arm64, with the problems at one commit for all,
 3. holds a Battle on each, and on Linux every other [acceptance](#acceptance) run as well,
-   and writes [the page that holds an event](#an-event-inside-a-web-page) with the same problems,
+   builds one Linux x64 image from the tested executable with the [Dockerfile](crates/cli/src/cloud/templates/Dockerfile),
+   plays another Battle on that image and writes [the page that holds an event](#an-event-inside-a-web-page) with the same problems,
 4. waits until the owner of the repository [approves the release](#the-approval),
-5. tags the commit and publishes the release with the executables, the page and their checksums.
+5. tags the commit, sends that image to `ghcr.io/susumutomita/tenkacloud` with the version as its
+   only tag, pulls it without signing in and publishes the release with the executables, the page
+   and their checksums.
 
 Then [bring the release to Homebrew](#homebrew).
 
@@ -45,11 +48,26 @@ run again: it goes on with what is built, and keeps a tag that it made.
 
 Pull requests do not build the executable. When a change may break what only this workflow
 tries, such as the built pages, the static linking or an event on Workers or AWS Lambda, start it on the branch
-with *publish* turned off. Then it stops after the third step.
+with *publish* turned off. Then it stops after the third step. The image stays in the run's artifacts.
+Compare its digest in the run summary with the one in the publish step on a release. If the version
+already exists, only the same digest can proceed. A mismatch stops the release. Keep the old image
+and investigate before choosing another version. There is no `latest` tag.
 
 The macOS executables are not signed by an Apple developer account. macOS refuses to open such a
 file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud` clears that.
 Homebrew does not mark what a formula installs, so it starts at once.
+
+### First image release
+
+GitHub starts a new package as private. The anonymous pull will then stop the release before the
+executables go public. The owner should check the version, source and digest in the run summary.
+On GitHub, open the owner's *Packages*, choose *tenkacloud*, open *Package settings*, then
+*Danger Zone* and *Change visibility*. Choose *Public* and confirm only after checking the package.
+[This cannot be undone](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility).
+Re-run the failed job in the same run so it reuses the tested image and tag. GitHub may ask for
+approval again on a retry. For example, after releasing `v3.0.0`, on a machine signed out of GHCR,
+run `docker pull --platform linux/amd64 ghcr.io/susumutomita/tenkacloud:v3.0.0` and compare the
+printed digest with the summary. Use the actual release version.
 
 ### The approval
 
@@ -61,9 +79,11 @@ This needs one setting: in *Settings*, *Environments*, the environment `release`
 *required reviewer*. *Prevent self-review* stays off, because the owner starts the run as well. Without that
 setting, the workflow refuses to publish.
 
-The approval guards this workflow and nothing else. Whoever may write to the repository can still make a tag and a
-release directly, past it. And a program that is signed in as the owner with full access, such as `gh` on the
-owner's own computer, can approve a run.
+Only the existing publish job can write packages in this workflow. It uses the run's `GITHUB_TOKEN`.
+There is no separate image approval or registry key. The approval guards this workflow alone.
+Anyone with the corresponding permissions can still make a tag, publish a release or push an image
+outside it. A program signed in as the owner with full access, such as `gh` on the owner's computer,
+can approve a run.
 
 ### Homebrew
 
