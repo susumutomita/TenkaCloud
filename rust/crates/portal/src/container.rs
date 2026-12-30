@@ -123,7 +123,7 @@ pub fn Container() -> impl IntoView {
             ("start", "host_container.start")
         };
         view! {
-            <Button off=changes busy=busy press=move |()| run(action)>
+            <Button kind=if action=="start"{Kind::Primary}else{Kind::Normal} off=changes busy=busy press=move |()| run(action)>
                 {t.text(key)}
             </Button>
         }

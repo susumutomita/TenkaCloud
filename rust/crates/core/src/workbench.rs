@@ -124,9 +124,7 @@ impl HostingDomain {
         }
         let result = self.engine.workbench(&initial, action, body.as_ref()).await;
         let current = self.workbench_job(request, &problem_id)?;
-        if current.job_id != initial.job_id || !current.same_generation(&initial) {
-            bail!(409, "not_ready" => "This environment changed. Reopen the workbench.");
-        }
+        crate::rules::access::same_workbench(&initial, &current)?;
         match result {
             Ok(view) => {
                 if action == WorkbenchAction::Config

@@ -1,25 +1,33 @@
-//! `tenkacloud clear`: removes every event with its history and its containers, and keeps the
+//! `tenkacloud clear`: removes local history, containers and Simulator state, and keeps the
 //! organizer's access, settings and account connections.
 
 use std::io::{BufRead, IsTerminal};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::SystemTime;
 
+use rustix::fs::{AtFlags, unlinkat};
 use serde_json::json;
+use tenkacloud_cloud::CloudFormationEngine;
 use tenkacloud_core::db::{SqlDatabase, integer, text};
 use tenkacloud_core::engine::{InternetAccessGrant, NetworkRetention, NetworkState, RuntimeEngine};
 use tenkacloud_core::error::Result;
-use tenkacloud_core::fail;
 use tenkacloud_core::js::sha256_hex;
-use tenkacloud_core::model::{DefinitionKind, HostedEvent, Job, JobStatus, definition_kind};
+use tenkacloud_core::model::{DefinitionKind, HostedEvent, Job, JobStatus, Team};
 use tenkacloud_core::store::HostStore;
+use tenkacloud_core::{fail, params};
 use tenkacloud_docker::{
     DockerCli, DockerHosting, DockerHostingEngine, RuntimeDirectory, runtime_directories,
 };
-use tenkacloud_files::{has_database_state, prepare_database};
+use tenkacloud_files::{
+    has_database_state, io_fault, is_private_directory, is_private_file, lstat, open_read,
+    prepare_database, same_file,
+};
 use tenkacloud_network::NetworkGuard;
 use tenkacloud_sqlite::LocalDatabase;
 
+use crate::bundled::STATE;
 use crate::options::{Arguments, data_directory};
 use crate::platform::LocalPlatform;
 use crate::server::{local_job_description, local_runtime_failure};
@@ -62,7 +70,7 @@ const RETAINED: [&str; 12] = [
     "sqlite_sequence",
 ];
 
-const QUESTION: &str = "Clear this local history and owned Docker data? [y/N] ";
+const QUESTION: &str = "Clear this local history and the listed Docker and Simulator data? [y/N] ";
 
 #[derive(Debug)]
 pub struct ClearOptions {
@@ -129,16 +137,141 @@ fn tables(database: &dyn SqlDatabase) -> Result<Vec<String>> {
     Ok(present)
 }
 
+/// Only the live database and its SQLite sidecars. Never follow a link, open the
+/// database for recovery or glob for files that could include backups.
+#[derive(PartialEq, Eq)]
+struct PracticeFile {
+    name: String,
+    device: u64,
+    inode: u64,
+    size: u64,
+    modified: SystemTime,
+}
+
+fn practice_files(data: &Path) -> Result<Vec<PracticeFile>> {
+    let directory = data.join("simulator");
+    let Some(stat) = lstat(&directory)? else {
+        return Ok(Vec::new());
+    };
+    if !is_private_directory(&stat) {
+        fail!("Unsafe Simulator data directory. History retained.");
+    }
+    let mut files = Vec::new();
+    for suffix in ["-journal", "-wal", "-shm", ""] {
+        let name = format!("{STATE}{suffix}");
+        let path = directory.join(&name);
+        let Some(stat) = lstat(&path)? else { continue };
+        if !is_private_file(&stat) {
+            fail!("Unsafe Simulator file {STATE}{suffix}. History retained.");
+        }
+        files.push(PracticeFile {
+            modified: stat.modified().map_err(|error| io_fault(&path, &error))?,
+            name,
+            device: stat.dev(),
+            inode: stat.ino(),
+            size: stat.len(),
+        });
+    }
+    Ok(files)
+}
+
+/// Docker cleanup may take time. Check all targets again, then unlink only by
+/// name in the checked directory, even if the path is replaced with a link.
+fn remove_practice(data: &Path, reviewed: &[PracticeFile]) -> Result<()> {
+    let path = data.join("simulator");
+    let fault = |error| io_fault(&path, &error);
+    let directory = (!reviewed.is_empty())
+        .then(|| open_read(&path))
+        .transpose()
+        .map_err(fault)?;
+    if practice_files(data)? != reviewed {
+        fail!("Simulator data changed during cleanup. History retained.");
+    }
+    let Some(directory) = directory else {
+        return Ok(());
+    };
+    let Some(stat) = lstat(&path)? else {
+        fail!("Simulator directory disappeared.")
+    };
+    if !is_private_directory(&stat) || !same_file(&stat, &directory).map_err(fault)? {
+        fail!("Simulator directory changed during cleanup. History retained.");
+    }
+    for file in reviewed {
+        unlinkat(&directory, &file.name, AtFlags::empty())
+            .map_err(|error| io_fault(&path.join(&file.name), &error.into()))?;
+    }
+    Ok(())
+}
+
+/// Check every retained unit, including failed jobs and archived events. Only the
+/// identifiers of a known Simulator stack belong in the plan, never its outputs.
+fn check_ownership(
+    database: &dyn SqlDatabase,
+    events: &[HostedEvent],
+    job: &Job,
+) -> Result<Option<String>> {
+    let kind = job.kind()?;
+    if job.unit.is_none() {
+        return Ok(None);
+    }
+    let place = match kind {
+        DefinitionKind::Application => fail!(
+            "The application of job {} may still run; start the host with its --application option and tear the environment down before clearing local history.",
+            json!(job.job_id)
+        ),
+        DefinitionKind::Cloudformation => {
+            let rows = database.query(
+                "SELECT body FROM host_teams WHERE id=?",
+                params![&job.team_id],
+            )?;
+            if let Some(row) = rows.first()
+                && let Ok(team) = serde_json::from_str::<Team>(text(row, 0)?)
+                && let Some(unit) = CloudFormationEngine::simulator_stack(job, &team)
+            {
+                let scope = if unit.simulator_authority.is_some() {
+                    "External Simulator record (environment retained)"
+                } else {
+                    "Simulator environment"
+                };
+                return Ok(Some(format!(
+                    "{scope}: event={} team={} problem={} job={} stack={}",
+                    json!(job.event_id),
+                    json!(job.team_id),
+                    json!(job.problem_id),
+                    json!(job.job_id),
+                    json!(unit.stack_name)
+                )));
+            }
+            "AWS"
+        }
+        DefinitionKind::Cloud => "Cloud",
+        DefinitionKind::Compose | DefinitionKind::Coordination | DefinitionKind::Submission => {
+            return Ok(None);
+        }
+    };
+    let event = events.iter().find(|event| event.event_id == job.event_id);
+    let name = event
+        .map(|event| format!(" ({})", json!(event.name)))
+        .unwrap_or_default();
+    fail!(
+        "{place} ownership remains for job {} in event {}{name}. This environment could not be verified as simulated. Use the reviewed cloud cleanup workflow before clearing local history.",
+        json!(job.job_id),
+        json!(job.event_id)
+    )
+}
+
 struct Plan {
     events: Vec<HostedEvent>,
     jobs: Vec<Job>,
+    simulated: Vec<String>,
+    practice: Vec<PracticeFile>,
     teams: i64,
     /// Of every row that would be deleted.
     fingerprint: String,
 }
 
 impl Plan {
-    fn read(database: &dyn SqlDatabase) -> Result<Self> {
+    fn read(database: &dyn SqlDatabase, data: &Path) -> Result<Self> {
         let present = tables(database)?;
         let mut content = String::new();
         for table in HISTORY {
@@ -156,28 +289,13 @@ impl Plan {
         };
         let parse = |body: String| Ok(serde_json::from_str(&body)?);
         let events = bodies("host_events")?.into_iter().map(parse);
-        let events = events.collect::<Result<_>>()?;
+        let events = events.collect::<Result<Vec<HostedEvent>>>()?;
         let mut jobs = Vec::new();
+        let mut simulated = Vec::new();
         for body in bodies("host_jobs")? {
             let job: Job = serde_json::from_str(&body)?;
-            let owned = job.unit.is_some();
-            let kind = definition_kind(&job.definition)?;
-            if kind == DefinitionKind::Application && owned {
-                fail!(
-                    "The application of job {} may still run; start the host with its --application option and tear the environment down before clearing local history.",
-                    json!(job.job_id)
-                );
-            }
-            let place = match kind {
-                DefinitionKind::Cloudformation => "AWS",
-                DefinitionKind::Cloud => "Cloud",
-                _ => "",
-            };
-            if !place.is_empty() && owned {
-                fail!(
-                    "{place} ownership remains for job {}; use the reviewed cloud cleanup workflow before clearing local history.",
-                    json!(job.job_id)
-                );
+            if let Some(environment) = check_ownership(database, &events, &job)? {
+                simulated.push(environment);
             }
             let plain = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-');
             if job.job_id.is_empty() || !job.job_id.bytes().all(plain) {
@@ -189,6 +307,8 @@ impl Plan {
         Ok(Self {
             events,
             jobs,
+            simulated,
+            practice: practice_files(data)?,
             teams: teams.first().map_or(Ok(0), |row| integer(row, 0))?,
             fingerprint: sha256_hex(content),
         })
@@ -198,7 +318,7 @@ impl Plan {
     fn owned(&self) -> Result<Vec<&Job>> {
         let mut owned = Vec::new();
         for job in self.jobs.iter().filter(|job| job.unit.is_some()) {
-            if definition_kind(&job.definition)? == DefinitionKind::Compose {
+            if job.kind()? == DefinitionKind::Compose {
                 owned.push(job);
             }
         }
@@ -228,6 +348,27 @@ impl Plan {
                 json!(event.event_id),
                 json!(event.name)
             ));
+        }
+        for environment in &self.simulated {
+            write(environment.clone());
+        }
+        if !self.practice.is_empty() {
+            write(
+                "Delete all environments in the bundled Simulator, including unfinished work."
+                    .to_owned(),
+            );
+            let directory = data.join("simulator");
+            for file in &self.practice {
+                write(format!(
+                    "  Remove file: {}",
+                    quoted(directory.join(&file.name))
+                ));
+            }
+        } else if !self.simulated.is_empty() {
+            write("No bundled Simulator database was found. Only local records will be cleared for these environments.".to_owned());
+        }
+        if !self.simulated.is_empty() || !self.practice.is_empty() {
+            write("External Simulator environments (--simulator-endpoint or --simulator-connections) remain on their servers. Only their local history is cleared.".to_owned());
         }
         for job in self.owned()? {
             write(format!(
@@ -286,7 +427,7 @@ pub async fn clear_history(
         fail!("No existing local host database to clear.");
     }
     let preview = LocalDatabase::open_read_only(&path)?;
-    let plan = Plan::read(&preview);
+    let plan = Plan::read(&preview, data);
     preview.close()?;
     let plan = plan?;
     let directories = runtime_directories(data, &plan.jobs)?;
@@ -295,7 +436,7 @@ pub async fn clear_history(
         return Ok(());
     }
     if !options.yes && !confirm(QUESTION)? {
-        write("Cancelled; local history and Docker data are unchanged.".to_owned());
+        write("Cancelled. Local history, Docker data and Simulator data are unchanged.".to_owned());
         return Ok(());
     }
     prepare_database(&path)?;
@@ -309,7 +450,7 @@ pub async fn clear_history(
     let cleared = target.clear((&plan, &directories), write, engine).await;
     store.close()?;
     cleared?;
-    write("Local event history and owned Docker work data cleared. Organizer access and settings retained. Run tenkacloud start to create a new event.".to_owned());
+    write("Local event history and the listed Docker and Simulator data cleared. Organizer access and settings retained. Run tenkacloud start to create a new event.".to_owned());
     Ok(())
 }
 
@@ -327,10 +468,15 @@ impl Target<'_> {
         write: &mut dyn FnMut(String),
         engine: impl FnOnce(&Path, &Rc<HostStore>) -> Result<Rc<dyn RuntimeEngine>>,
     ) -> Result<()> {
-        let current = Plan::read(self.database)?;
+        let current = Plan::read(self.database, self.data)?;
         if current.fingerprint != reviewed.fingerprint {
             fail!(
                 "Local state changed while confirming; inspect the new plan and retry. History retained."
+            );
+        }
+        if current.practice != reviewed.practice {
+            fail!(
+                "Simulator data changed while confirming. Review the new plan and retry. History retained."
             );
         }
         if runtime_directories(self.data, &current.jobs)? != directories {
@@ -346,14 +492,20 @@ impl Target<'_> {
         for directory in directories {
             directory.remove(self.data, &self.store.job(&directory.job_id)?)?;
         }
-        let present = tables(self.database)?;
         self.store.transaction(|| {
+            // Check with the database write lock held too. A new cloud record must
+            // never be swept up by the table-wide deletes after Docker has run.
+            let present = tables(self.database)?;
+            for job in self.store.all_jobs()? {
+                check_ownership(self.database, &current.events, &job)?;
+            }
             for table in HISTORY {
                 if present.iter().any(|name| name == table) {
                     self.database.exec(&format!("DELETE FROM {table}"))?;
                 }
             }
-            Ok(())
+            // A failed file removal rolls back the history deletion.
+            remove_practice(self.data, &reviewed.practice)
         })
     }
 

@@ -47,8 +47,52 @@ pub async fn open(port: Port, catalog: String) -> std::result::Result<Host, JsVa
     host.await.map(Host).map_err(|fault| thrown(&fault))
 }
 
+/// Only the selected stage receives the operator-authorized request. No caller headers or cookies.
+async fn exercise(
+    host: &crate::Host,
+    exchange: &Exchange,
+    target: &str,
+    method: http::Method,
+) -> Result<Answer> {
+    use tenkacloud_cloud::{SimulatorApi, Stage};
+    use tenkacloud_core::engine::SurfaceRequest;
+
+    let stage = Stage::parse(Some(target), crate::REGION)?;
+    let simulator = SimulatorApi::new(CLOUD, Rc::clone(&host.cloud), Rc::clone(&host.platform))?;
+    let (method, body, content_type) = match method {
+        http::Method::GET => ("GET", Vec::new(), None),
+        http::Method::POST => (
+            "POST",
+            body(exchange, FORM_BYTES).await?,
+            Some("application/json".to_owned()),
+        ),
+        _ => return Err(refuse(405, "Only GET and POST are supported.")),
+    };
+    let request = SurfaceRequest {
+        method,
+        path: stage.path.clone(),
+        query: None,
+        content_type,
+        body,
+    };
+    let response = stage
+        .ask(&simulator, &host.operator, request, 60_000)
+        .await?;
+    Ok(Answer {
+        status: response.status,
+        headers: vec!["content-type".to_owned(), response.content_type.to_owned()],
+        text: Some(String::from_utf8_lossy(&response.body).into_owned()),
+        file: None,
+        guessed: false,
+        waiting: None,
+    })
+}
+
 async fn visit(host: &crate::Host, exchange: &Exchange) -> Result<Answer> {
     let head = head(exchange)?;
+    if head.target.starts_with("https://") {
+        return exercise(host, exchange, &head.target, head.method).await;
+    }
     let url = Url::parse(CLOUD).and_then(|cloud| cloud.join(&head.target));
     let url = url.map_err(|_| refuse(400, "Malformed address."))?;
     let mut request = if head.method == http::Method::POST {

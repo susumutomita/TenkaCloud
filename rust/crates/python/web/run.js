@@ -2,7 +2,11 @@
 import init, { Library } from "./wasi.js";
 
 async function prepare() {
+  const sizes = await fetch(new URL("size.json", import.meta.url));
+  if (!sizes.ok) throw new Error(`Could not load Python size (${sizes.status}).`);
+  const total = await sizes.json();
   let received = 0;
+  self.postMessage({ python: { received, total } });
   const controller = new AbortController();
   const download = async (file) => {
     const response = await fetch(new URL(file, import.meta.url), { signal: controller.signal });
@@ -11,7 +15,7 @@ async function prepare() {
       new TransformStream({
         transform(part, stream) {
           received += part.byteLength;
-          self.postMessage({ python: { received } });
+          self.postMessage({ python: { received, total } });
           stream.enqueue(part);
         },
       }),

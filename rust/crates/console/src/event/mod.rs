@@ -9,6 +9,7 @@ mod schedule;
 mod scoreboard;
 mod teams;
 
+use crate::next::{Action, Step, next as primary};
 use leptos::ev;
 use leptos::leptos_dom::helpers::window_event_listener;
 use leptos::prelude::*;
@@ -21,7 +22,7 @@ use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, Failure, Pending, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Badge, Button, Confirm, ErrorNotice, Loading, Notice, Tabs, Title, Tone,
+    Badge, Button, Confirm, Dialog, ErrorNotice, Kind, Loading, Notice, Tabs, Title, Tone,
 };
 use tenkacloud_ui::router::{Redirect, use_router};
 
@@ -502,6 +503,93 @@ fn AcceptedNotice() -> impl IntoView {
 }
 
 #[component]
+fn NextAction() -> impl IntoView {
+    let t = use_t();
+    let watched = use_watched();
+    let environments = use_environments();
+    let removing = RwSignal::new(false);
+    let prepare = RwSignal::new(false);
+    let start = move |()| {
+        let call = watched
+            .call(Call::patch, "schedule")
+            .json(json!({"startNow":true}));
+        watched.make("start", call, plainly, || ());
+    };
+    let choice = move || {
+        watched.event.with(|event| {
+            let counts = event.counts();
+            primary(Step::Event {
+                phase: watched.phase.get(),
+                scheduled: event.starts_at.is_some(),
+                failed: counts.failed > 0 && counts.moving == 0,
+            })
+        })
+    };
+    let action = move || match choice() {
+        Action::Start => view! {
+            <Button kind=Kind::Primary off=watched.off() busy=watched.is_busy("start") press=start>
+                {t.at("event_create.start_event")}
+            </Button>
+        }
+        .into_any(),
+        Action::Wait | Action::Retry => {
+            let counts = watched.event.with(Event::counts);
+            if choice() == Action::Retry {
+                return view! {
+                    <Button kind=Kind::Primary off=watched.off() press=move |()| environments.deploy(true)>
+                        {t.at("solo.retry")}
+                    </Button>
+                }.into_any();
+            }
+            view! {
+                <div class="row">
+                    <span>{format!("{} / {}", counts.ready, counts.all)}</span>
+                    <Button kind=Kind::Primary off=Signal::stored(true) press=start>
+                        {t.at("event_create.start_event")}
+                    </Button>
+                </div>
+            }
+            .into_any()
+        }
+        Action::Prepare => view! {
+            <Button kind=Kind::Primary off=watched.off() press=move |()| prepare.set(true)>
+                {t.at("event_create.deploy_modal_now")}
+            </Button>
+        }
+        .into_any(),
+        Action::Clean => view! {
+            <Button kind=Kind::Primary off=watched.off() press=move |()| removing.set(true)>
+                {t.at("event_create.clean_up")}
+            </Button>
+        }
+        .into_any(),
+        _ => ().into_any(),
+    };
+    view! {
+        {action}
+        <Confirm
+            title=t.at("event_create.deploy_modal_alert_header")
+            open=prepare
+            action=t.at("event_create.deploy_modal_now")
+            off=watched.off()
+            act=move |()| {
+                prepare.set(false);
+                environments.deploy(false);
+            }
+        >
+            {t.at("event_create.deploy_modal_alert_body")}
+        </Confirm>
+        <Dialog
+            title=t.at("event_detail.modal_teardown_header")
+            open=removing
+            close=move |()| removing.set(false)
+        >
+            <schedule::Removal open=removing />
+        </Dialog>
+    }
+}
+
+#[component]
 fn Detail(event: Event) -> impl IntoView {
     let t = use_t();
     let watched = Watched::provide(use_console(), t, event);
@@ -525,6 +613,7 @@ fn Detail(event: Event) -> impl IntoView {
     };
     view! {
         <Title text=name about=about>
+            <NextAction />
             <Actions />
         </Title>
         {failed}

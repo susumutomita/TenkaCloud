@@ -14,7 +14,7 @@ use tenkacloud_ui::time::{ago, countdown, local, now};
 
 use super::{Watched, phase_badge, use_watched};
 use crate::events;
-use crate::model::{Counts, Event, Job, JobStatus, Phase, Status, Team};
+use crate::model::{Counts, Event, Job, JobStatus, Phase, RemainingStack, Status, Team, Teardown};
 
 /// What comes next for the organizers before the start: how the texts of it begin, and the tab in
 /// which it is done.
@@ -47,6 +47,7 @@ fn PhaseNotice() -> impl IntoView {
         view! { <Link to=place>{t.text(&format!("next_step.to_{tab}"))}</Link> }
     };
     move || match watched.phase.get() {
+        Phase::Ended => ().into_any(),
         Phase::Running => view! {
             <Notice tone=Tone::Good title=t.at("event_detail.phase_banner_live_header")>
                 <p>{t.at("event_detail.phase_banner_live_body")}</p>
@@ -68,8 +69,10 @@ fn PhaseNotice() -> impl IntoView {
             let at = [("at", starts.as_deref().map(local).unwrap_or_default())];
             view! {
                 <Notice title=t.fill(&format!("next_step.{name}_header"), at)>
-                    <p>{t.text(&format!("next_step.{name}_body"))}</p>
-                    <p>{go(tab)}</p>
+                    <details>
+                        <summary>{t.at("event_create.more_settings")}</summary>
+                        {go(tab)}
+                    </details>
                 </Notice>
             }
             .into_any()
@@ -278,7 +281,7 @@ fn readiness(watched: Watched) -> Memo<Readiness> {
 /// How many environments are listed here. "Teams" has all of them.
 const LISTED: usize = 10;
 
-/// An environment that AWS is working on or that failed there.
+/// A stack in progress, failed or still recorded after teardown.
 #[derive(Clone, Debug, PartialEq)]
 struct Stack {
     team: String,
@@ -286,28 +289,40 @@ struct Stack {
     problem: String,
     tone: Tone,
     state: String,
-    console: String,
+    console: Option<String>,
+    remaining: Option<RemainingStack>,
+    error: Option<String>,
 }
 
 fn stacks(event: &Event) -> Vec<Stack> {
     let each = event.deployments_by_problem.iter();
     let each = each.flat_map(|(problem, jobs)| jobs.iter().map(move |job| (problem, job)));
-    let is_open = |(_, job): &(&String, &Job)| job.is_moving() || job.status == JobStatus::Failed;
-    let stacks = each.filter(is_open).filter_map(|(problem, job)| {
-        let team = event.teams.iter().find(|team| team.team_id == job.team_id);
-        Some(Stack {
-            team: team.map_or(&*job.team_id, Team::name).to_owned(),
-            account: team.and_then(|team| team.aws_account_id.clone()),
-            problem: problem.clone(),
-            tone: job.tone(),
-            state: job.says(),
-            console: job.console.clone()?,
+    let stacks = each
+        .filter(|(_, job)| {
+            let open = job.is_moving() || job.status == JobStatus::Failed;
+            job.remaining_stack.is_some() || (open && job.console.is_some())
         })
-    });
+        .map(|(problem, job)| {
+            let team = event.teams.iter().find(|team| team.team_id == job.team_id);
+            Stack {
+                team: team.map_or(&*job.team_id, Team::name).to_owned(),
+                account: job
+                    .remaining_stack
+                    .as_ref()
+                    .map(|stack| stack.account_id.clone())
+                    .or_else(|| team.and_then(|team| team.aws_account_id.clone())),
+                problem: problem.clone(),
+                tone: job.tone(),
+                state: job.says(),
+                console: job.console.clone(),
+                remaining: job.remaining_stack.clone(),
+                error: job.error.clone(),
+            }
+        });
     stacks.collect()
 }
 
-/// Leads to where AWS shows what it does. It is not shown a second time here.
+/// Show every remaining stack, including those without an AWS console link.
 #[component]
 fn Stacks() -> impl IntoView {
     let t = use_t();
@@ -330,10 +345,15 @@ fn Stacks() -> impl IntoView {
                     <Mark tone=stack.tone moving={stack.tone == Tone::Info}>
                         {t.text(&stack.state)}
                     </Mark>
+                    {stack.error.map(|error| view! { <div class="bad small">{error}</div> })}
                 </Cell>
                 <Cell>
-                    <External to=stack
-                        .console>{t.text("local_host.stacks_open")}</External>
+                    {stack.remaining.map(|record| view! {
+                        <div><code>{record.name}</code></div>
+                        <div>{record.region}</div>
+                        {record.id.map(|id| view! { <code class="small">{id}</code> })}
+                    })}
+                    {stack.console.map(|url| view! { <External to=url>{t.text("local_host.stacks_open")}</External> })}
                 </Cell>
             </Row>
         }
@@ -346,11 +366,20 @@ fn Stacks() -> impl IntoView {
     ];
     move || {
         let all = stacks.get();
-        let more = all.len().saturating_sub(LISTED);
+        let remaining = all.iter().any(|stack| stack.remaining.is_some());
+        let limit = if remaining { all.len() } else { LISTED };
+        let more = all.len().saturating_sub(limit);
         (!all.is_empty()).then(|| {
-            let listed: Vec<_> = all.into_iter().take(LISTED).collect();
+            let listed: Vec<_> = all.into_iter().take(limit).collect();
+            let mut heads = heads;
+            let about = if remaining {
+                heads[3] = "local_host.stack";
+                "local_host.remaining_stacks"
+            } else {
+                "local_host.stacks_about"
+            };
             view! {
-                <p class="small">{t.text("local_host.stacks_about")}</p>
+                <p class="small">{t.text(about)}</p>
                 <Table
                     heads=heads.map(|key| t.text(key)).to_vec()
                     rows=move || listed.iter().cloned().map(row).collect_view()
@@ -430,6 +459,7 @@ pub fn Progress() -> impl IntoView {
 
 #[component]
 pub fn Overview() -> impl IntoView {
+    let phase = use_watched().phase;
     let t = use_t();
     let elsewhere = use_watched().of(|event| event.scoring_authority.as_deref() == Some("ctfd"));
     view! {
@@ -439,8 +469,9 @@ pub fn Overview() -> impl IntoView {
                 .get()
                 .then(|| view! { <Notice>{t.at("local_host.ctfd_scoring_detail")}</Notice> })
         }}
+        {move || (phase.get() == Phase::Running).then(|| view! { <super::Scoreboard /> })}
         <Summary />
-        <Way />
+        {move || (phase.get() != Phase::Running).then(|| view! { <Way /> })}
         <Progress />
     }
 }
@@ -450,7 +481,26 @@ pub fn Overview() -> impl IntoView {
 pub fn Operations() -> impl IntoView {
     let t = use_t();
     let watched = use_watched();
-    let status = watched.of(|event| event.status);
+    let incomplete = watched.of(|event| {
+        event.status == Status::Teardown && event.teardown_status == Some(Teardown::Incomplete)
+    });
+    let simulator = watched.of(|event| {
+        let mut remaining = event
+            .deployments_by_problem
+            .values()
+            .flatten()
+            .filter(|job| job.status != JobStatus::Deleted || job.remaining_stack.is_some())
+            .peekable();
+        remaining.peek().is_some()
+            && remaining.all(|job| {
+                job.remaining_stack
+                    .as_ref()
+                    .is_some_and(|stack| stack.simulator)
+            })
+    });
+    let warning = move |aws: &'static str, simulated: &'static str| {
+        Signal::derive(move || t.text(if simulator.get() { simulated } else { aws }))
+    };
     let local = !watched.console.config().organizations;
     let asking = RwSignal::new(false);
     let put_away = move |()| {
@@ -458,7 +508,7 @@ pub fn Operations() -> impl IntoView {
         leptos::task::spawn_local(async move {
             watched.busy.set(Some("archive"));
             watched.failed.set(None);
-            match events::archive(watched.console, &watched.id()).await {
+            match events::archive(watched.console, &watched.id(), true).await {
                 Ok(()) => watched.renew().await,
                 Err(failure) => {
                     let name = watched.event.try_with_untracked(|event| event.name.clone());
@@ -470,10 +520,10 @@ pub fn Operations() -> impl IntoView {
         });
     };
     let rescue = move || {
-        (status.get() == Status::Teardown).then(|| {
+        incomplete.get().then(|| {
             view! {
                 <Notice tone=Tone::Warning title=t.at("event_detail.rescue_header")>
-                    <p>{t.at("event_detail.rescue_body")}</p>
+                    <p>{warning("event_detail.rescue_body", "event_detail.rescue_body_simulator")}</p>
                     <div>
                         <Button
                             off=watched.off()
@@ -484,6 +534,21 @@ pub fn Operations() -> impl IntoView {
                         </Button>
                     </div>
                 </Notice>
+                <Confirm
+                    title=t.at("event_detail.modal_force_archive_header")
+                    open=asking
+                    action=t.at("event_detail.modal_force_archive_confirm_label")
+                    off=watched.off()
+                    act=put_away
+                >
+                    <p>{t.at("event_detail.modal_force_archive_body")}</p>
+                    <Notice
+                        tone=Tone::Warning
+                        title=warning("event_detail.modal_force_archive_alert_header", "event_detail.modal_force_archive_alert_header_simulator")
+                    >
+                        {warning("event_detail.modal_force_archive_alert_body", "event_detail.modal_force_archive_alert_body_simulator")}
+                    </Notice>
+                </Confirm>
             }
         })
     };
@@ -500,21 +565,6 @@ pub fn Operations() -> impl IntoView {
                     </Notice>
                 }
             })}
-        <Confirm
-            title=t.at("event_detail.modal_force_archive_header")
-            open=asking
-            action=t.at("event_detail.modal_force_archive_confirm_label")
-            off=watched.off()
-            act=put_away
-        >
-            <p>{t.at("event_detail.modal_force_archive_body")}</p>
-            <Notice
-                tone=Tone::Warning
-                title=t.at("event_detail.modal_force_archive_alert_header")
-            >
-                {t.at("event_detail.modal_force_archive_alert_body")}
-            </Notice>
-        </Confirm>
     }
 }
 
@@ -643,6 +693,54 @@ mod tests {
         detail(at(json!(many)), |_| {
             assert!(view! { <Progress /> }.to_html().contains("ほか 2 件"));
         });
+    }
+
+    #[test]
+    fn shows_remaining_stacks_and_only_warns_about_charges_where_applicable() {
+        use tenkacloud_ui::i18n::Locale;
+        for simulator in [true, false] {
+            let mut event = json!({
+                "status": "TEARDOWN", "teardownStatus": "incomplete",
+                "deploymentsByProblem": {"p1": [{
+                    "jobId":"j", "teamId":"t1", "status":"FAILED", "error":"DeleteStack failed",
+                    "remainingStack":{"name":"left-over","region":"us-east-1","accountId":"012345678901","simulator":simulator}
+                }]}
+            });
+            detail(event.clone(), |watched| {
+                for (locale, action, free, aws) in [
+                    (
+                        Locale::Ja,
+                        "強制的にアーカイブ",
+                        "料金もかかりません",
+                        "CloudFormation",
+                    ),
+                    (
+                        Locale::En,
+                        "Archive anyway",
+                        "no AWS charges",
+                        "CloudFormation",
+                    ),
+                ] {
+                    watched.t.speak(locale);
+                    let page = view! { <Operations /> }.to_html();
+                    assert!(page.contains(action) && page.contains("DeleteStack failed"));
+                    assert_eq!(page.contains(free), simulator);
+                    assert_eq!(page.contains(aws), !simulator);
+                }
+            });
+            event["status"] = json!("ARCHIVED");
+            detail(event, |_| {
+                let page = view! { <Overview /> }.to_html();
+                for field in ["012345678901", "left-over", "us-east-1"] {
+                    assert!(page.contains(field));
+                }
+                assert!(
+                    !view! { <Operations /> }
+                        .to_html()
+                        .contains("強制的にアーカイブ")
+                );
+            });
+        }
     }
 
     #[test]

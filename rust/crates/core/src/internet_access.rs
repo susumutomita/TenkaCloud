@@ -306,29 +306,14 @@ impl HostingDomain {
             .filter(|body| body.len() == 1)
             .and_then(|body| body.get("requestIds"))
             .and_then(Value::as_array)
-            .and_then(|ids| ids.iter().map(Value::as_str).collect::<Option<Vec<_>>>())
-            .filter(|ids| {
-                (1..=8).contains(&ids.len())
-                    && ids.iter().collect::<HashSet<_>>().len() == ids.len()
-                    && ids
-                        .iter()
-                        .all(|id| problem.requests.iter().any(|request| request.id == *id))
-            });
-        let Some(mut selected) = selected else {
-            bail!(400, "Select unique declared Internet requests.");
-        };
-        let Some(digest) = &problem.digest else {
-            bail!(409, "Internet approval requires a pinned catalog snapshot.");
-        };
-        selected.sort_unstable();
-        let addresses: Vec<String> = problem
-            .requests
-            .iter()
-            .filter(|request| selected.contains(&request.id.as_str()))
-            .map(|request| request.destination.clone())
-            .collect();
+            .and_then(|ids| ids.iter().map(Value::as_str).collect::<Option<Vec<_>>>());
+        let approval = crate::rules::network::approval(
+            selected,
+            &problem.requests,
+            problem.digest.as_deref(),
+        )?;
         self.engine
-            .check_internet_access(&addresses)
+            .check_internet_access(&approval.addresses)
             .map_err(|error| refuse(409, error.to_string()))?;
         if !self.engine.supports_internet_updates() {
             bail!(409, "{UNAVAILABLE}");
@@ -336,8 +321,8 @@ impl HostingDomain {
         let grant = InternetAccessGrant {
             event_id: event.event_id.clone(),
             problem_id: problem.problem_id.clone(),
-            definition_digest: digest.clone(),
-            request_ids: selected.into_iter().map(str::to_owned).collect(),
+            definition_digest: approval.digest.to_owned(),
+            request_ids: approval.ids.into_iter().map(str::to_owned).collect(),
             granted_at: iso(self.now()),
         };
         let persist = || put_grant(&self.store, &grant);

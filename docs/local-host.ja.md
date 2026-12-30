@@ -4,6 +4,8 @@
 
 起動、停止、バックアップ、ほかの端末からの参加は[自分の PC で始める](./site/getting-started/page.ja.mdx)に、大会の進め方は[大会を開く](./site/operate/run-an-event/page.ja.mdx)にあります。この文書には、そこにないことだけを載せます。すべての指定は `tenkacloud help` で確認できます（英語）。
 
+ブラウザーでサインイン済みの主催者画面が開きます。開かないときは、ターミナルの Organizer リンクを開いてください。10 分以内に 1 回だけ使えます。その後は主催者キーで入れます。自分でリンクを開く場合は `tenkacloud start --no-browser` で起動します。
+
 ## `make local` に必要なもの
 
 | PC | 入れるもの |

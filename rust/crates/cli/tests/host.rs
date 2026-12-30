@@ -315,3 +315,23 @@ fn state_is_private_and_has_one_writer() {
         Ok(())
     });
 }
+
+#[test]
+fn startup_codes_expire_are_consumed_once_and_share_the_key_limit() {
+    run(async |f| {
+        let admin = &f.host.admin_origin;
+        let login = |body| f.bearer(admin, "POST", "/api/host/login", "", body);
+        let code = json!({"code": f.host.startup_code()?});
+        assert_eq!(login(code.clone()).await?.status, 200);
+        assert_eq!(login(code).await?.status, 401);
+        let stale = json!({"code": f.host.startup_code()?});
+        f.advance(600_000);
+        assert_eq!(login(stale).await?.status, 401);
+        f.advance(60_001);
+        for _ in 0..10 {
+            assert_eq!(login(json!({"code":UNKNOWN_KEY})).await?.status, 401);
+        }
+        assert_eq!(login(json!({"key": UNKNOWN_KEY})).await?.status, 429);
+        Ok(())
+    });
+}

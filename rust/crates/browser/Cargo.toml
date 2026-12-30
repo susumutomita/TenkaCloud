@@ -17,6 +17,7 @@ async-trait.workspace = true
 futures-util.workspace = true
 http.workspace = true
 serde_json.workspace = true
+tenkacloud-cloud.workspace = true
 tenkacloud-core.workspace = true
 tenkacloud-https.workspace = true
 tenkacloud-python.workspace = true
@@ -34,5 +35,4 @@ wasm-bindgen-futures = "0.4"
 getrandom.workspace = true
 tenkacloud-battle.workspace = true
 tenkacloud-catalog.workspace = true
-tenkacloud-cloud.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "time"] }

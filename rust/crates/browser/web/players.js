@@ -8,8 +8,8 @@ const TEXTS = {
   ja: { event: "天下クラウド杯", teamName: "あなたのチーム" },
 };
 
-/** Creates the visitor's event through the same API as the screens. */
-export async function prepare({ attend, call, language }, organizer, problemId) {
+/** Creates the visitor's event, with all of `problems`, through the same API as the screens. */
+export async function prepare({ attend, call, language }, organizer, problems) {
   const { event, teamName } = TEXTS[language];
   const admin = (...asked) => call("organizer", organizer.idToken, ...asked);
   await admin("POST", "admin/competitor-accounts", {
@@ -20,7 +20,7 @@ export async function prepare({ attend, call, language }, organizer, problemId) 
   await admin("POST", `admin/competitor-accounts/${ACCOUNT}/verify`, {});
   const { eventId, teams } = await admin("POST", "events", {
     name: event,
-    problems: [{ problemId }],
+    problems: problems.map(({ problemId }) => ({ problemId })),
     teams: [{ internalSlug: "team-1", awsAccountId: ACCOUNT }],
   });
   await admin("POST", `events/${eventId}/deploy`, {});

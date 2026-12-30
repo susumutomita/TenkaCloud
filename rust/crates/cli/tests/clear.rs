@@ -1,7 +1,7 @@
 //! `tenkacloud clear` against a stopped host's data.
 
 use std::fs::{self, Permissions};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::rc::Rc;
@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use tenkacloud_core::db::SqlDatabase;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
-use tenkacloud_core::model::{HostedEvent, Job, JobStatus, Team};
+use tenkacloud_core::model::{AwsTarget, EventStatus, HostedEvent, Job, JobStatus, Team};
 use tenkacloud_core::store::HostStore;
 use tenkacloud_host::clear::{ClearOptions, clear_history};
 use tenkacloud_sqlite::LocalDatabase;
@@ -25,7 +25,7 @@ exit 0
 "#;
 const JOBS: [&str; 2] = ["first", "second"];
 
-/// A stopped host with one event, one team, two halted environments and an organizer's settings.
+/// A stopped host with one event, one team and an organizer's settings.
 struct Stopped {
     home: TempDir,
 }
@@ -36,7 +36,7 @@ fn private(path: &Path) -> std::io::Result<()> {
 }
 
 impl Stopped {
-    fn new() -> Self {
+    fn without_containers() -> Self {
         let stopped = Self {
             home: tempfile::tempdir().expect("home"),
         };
@@ -55,6 +55,13 @@ impl Stopped {
             store.put_event(&event("Synthetic clear"))?;
             store.put_team(&team())?;
             store.ensure_organizer_key([7; 32])?;
+            Ok(())
+        });
+        stopped
+    }
+    fn new() -> Self {
+        let stopped = Self::without_containers();
+        stopped.with_store(|store| {
             JOBS.iter()
                 .try_for_each(|id| store.put_job(&stopped.job(id)))
         });
@@ -67,6 +74,38 @@ impl Stopped {
             fs::write(runtime.join("problem-secrets.key"), seed).expect("seed");
         }
         stopped
+    }
+    fn add_stack(&self, id: &str) {
+        self.with_store(|store| {
+            let mut team = store.team("team")?;
+            team.aws = Some(AwsTarget {
+                account_id: "000000000000".into(),
+                role_name: "TenkaCloud-SimulatorDeploy-Role".into(),
+                simulator_authority: None,
+            });
+            store.put_team(&team)?;
+            let unit = json!({
+                "kind": "cloudformation", "accountId": "000000000000",
+                "roleArn": "arn:aws:iam::000000000000:role/TenkaCloud-SimulatorDeploy-Role",
+                "region": "ap-northeast-1", "stackName": format!("tc-{id}"),
+                "stackId": format!("arn:aws:cloudformation:ap-northeast-1:000000000000:stack/tc-{id}/123"),
+                "outputs": { "Flag": "fixture-stack-secret" },
+            });
+            let job = serde_json::from_value(json!({
+                "jobId": id, "eventId": "event", "teamId": "team", "problemId": id,
+                "definition": r#"{"kind":"cloudformation"}"#, "offset": 0,
+                "status": "COMPLETE", "unit": unit.to_string(),
+            }))?;
+            store.put_job(&job)
+        });
+    }
+    fn simulator_file(&self, name: &str) -> PathBuf {
+        let directory = self.data().join("simulator");
+        private(&directory).expect("simulator");
+        let file = directory.join(name);
+        fs::write(&file, name).expect("state");
+        fs::set_permissions(&file, Permissions::from_mode(0o600)).expect("private");
+        file
     }
     fn data(&self) -> PathBuf {
         self.home.path().join("data")
@@ -220,7 +259,10 @@ fn a_plan_or_a_refusal_changes_nothing() {
         "{refused}"
     );
     let (result, lines) = host.confirm(false, || {});
-    assert!(result.is_ok() && lines.ends_with("local history and Docker data are unchanged."));
+    assert!(
+        result.is_ok()
+            && lines.ends_with("Local history, Docker data and Simulator data are unchanged.")
+    );
     assert!(!host.clear(&["--purge"]).0);
     assert_eq!(host.bytes(), before);
     assert!(host.calls().is_empty() && host.runtime("first").exists());
@@ -245,8 +287,297 @@ fn a_confirmed_clear_removes_history_and_environments_and_keeps_organizer_access
 }
 
 #[test]
+fn one_clear_removes_the_bundled_account_and_keeps_settings_and_connections() {
+    let host = Stopped::without_containers();
+    host.add_stack("playing");
+    host.add_stack("creating");
+    let account: tenkacloud_core::model::CompetitorAccount = serde_json::from_value(json!({
+        "awsAccountId": "000000000000", "region": "ap-northeast-1",
+        "competitorRoleName": "TenkaCloud-SimulatorDeploy-Role", "verified": true,
+        "createdAt": "2026-01-01", "updatedAt": "2026-01-01",
+    }))
+    .expect("account");
+    let mut other = account.clone();
+    other.aws_account_id = "123456789012".into();
+    other.competitor_role_name = "CompetitorDeployRole".into();
+    host.with_store(|store| {
+        store.put_account(&account)?;
+        store.put_account(&other)?;
+        let mut job = store.job("creating")?;
+        let mut unit = tenkacloud_core::cloud::StackUnit::of(&job)?;
+        unit.stack_id = None;
+        unit.outputs = None;
+        job.unit = Some(serde_json::to_string(&unit)?);
+        job.status = JobStatus::InProgress;
+        store.put_job(&job)
+    });
+    host.exec("INSERT INTO host_settings VALUES ('custom','fixture-setting')");
+    let settings = host.settings();
+    let removed = [
+        "practice.db",
+        "practice.db-wal",
+        "practice.db-shm",
+        "practice.db-journal",
+    ]
+    .map(|name| host.simulator_file(name));
+    let kept = ["simulator-token", "practice.db.v1.bak", "practice.db.notes"]
+        .map(|name| host.simulator_file(name));
+    let before = host.bytes();
+    let (done, plan) = host.clear(&["--plan", "--yes"]);
+    assert!(done, "{plan}");
+    let (result, preview) = host.confirm(false, || {});
+    result.expect("cancelled");
+    for text in [&plan, &preview] {
+        for expected in [
+            r#"Simulator environment: event="event" team="team" problem="playing" job="playing" stack="tc-playing""#,
+            r#"stack="tc-creating""#,
+            "bundled Simulator",
+            "simulator/practice.db",
+            "--simulator-endpoint",
+        ] {
+            assert!(text.contains(expected), "{text}");
+        }
+        assert!(!text.contains("fixture-") && !text.contains("simulator-token"));
+    }
+    assert_eq!(before, host.bytes());
+    assert!(removed.iter().all(|path| path.exists()));
+    let (result, _) = host.confirm(true, || {});
+    result.expect("clear");
+    assert!(removed.iter().all(|path| !path.exists()));
+    for file in kept {
+        assert_eq!(
+            fs::read_to_string(&file).expect("kept"),
+            file.file_name().unwrap().to_string_lossy()
+        );
+    }
+    assert_eq!(host.settings(), settings);
+    host.with_store(|store| {
+        assert!(store.events()?.is_empty() && store.all_jobs()?.is_empty());
+        assert_eq!(store.account("000000000000", None)?, account);
+        assert_eq!(store.account("123456789012", None)?, other);
+        Ok(())
+    });
+}
+
+#[test]
+fn failed_teardown_even_after_forced_archive_needs_no_running_simulator() {
+    for status in [EventStatus::Teardown, EventStatus::Archived] {
+        let host = Stopped::without_containers();
+        let state = host.simulator_file("practice.db");
+        host.add_stack("stuck");
+        host.with_store(|store| {
+            let mut event = store.event("event")?;
+            event.status = status;
+            store.put_event(&event)?;
+            let mut job = store.job("stuck")?;
+            job.status = JobStatus::Failed;
+            job.error = Some("DeleteStack refused".into());
+            store.put_job(&job)
+        });
+        let (done, text) = host.clear(&["--yes"]);
+        assert!(done && text.contains("tc-stuck"), "{text}");
+        assert!(!state.exists());
+        assert_eq!(host.events(), 0);
+        assert!(host.calls().is_empty());
+    }
+}
+
+#[test]
+fn external_simulators_keep_their_data_and_the_organizer_is_told() {
+    let host = Stopped::without_containers();
+    host.add_stack("elsewhere");
+    host.with_store(|store| {
+        let authority = tenkacloud_core::model::SimulatorAuthority {
+            authority_id: "practice-server".into(),
+            generation: 1,
+        };
+        let mut team = store.team("team")?;
+        team.aws.as_mut().expect("target").simulator_authority = Some(authority.clone());
+        store.put_team(&team)?;
+        let mut job = store.job("elsewhere")?;
+        let mut unit = tenkacloud_core::cloud::StackUnit::of(&job)?;
+        unit.simulator_authority = Some(authority);
+        job.unit = Some(serde_json::to_string(&unit)?);
+        store.put_job(&job)
+    });
+    let external = host.home.path().join("practice.db");
+    fs::write(&external, "external").expect("external");
+    for option in ["--plan", "--yes"] {
+        let (done, text) = host.clear(&[option]);
+        assert!(
+            done && text.contains("External Simulator record (environment retained)")
+                && text.contains("tc-elsewhere")
+                && text.contains("remain on their servers"),
+            "{text}"
+        );
+        assert!(!text.contains("Remove file:") && !text.contains("Delete all environments"));
+        assert!(!host.data().join("simulator").exists());
+        assert_eq!(fs::read_to_string(&external).expect("kept"), "external");
+    }
+    assert_eq!(host.events(), 0);
+}
+
+#[test]
+fn a_single_real_or_uncertain_stack_blocks_every_removal_and_identifies_its_event() {
+    let host = Stopped::new();
+    host.add_stack("practice");
+    let state = host.simulator_file("practice.db");
+    let mut other = event("Archived cloud event");
+    other.event_id = "another".into();
+    other.status = EventStatus::Archived;
+    let mut owner = host.with_store(|store| store.team("team"));
+    owner.event_id = other.event_id.clone();
+    owner.team_id = "owner".into();
+    owner.login_key = "different-key".into();
+    host.with_store(|store| {
+        store.put_event(&other)?;
+        store.put_team(&owner)
+    });
+    let mut job = host.with_store(|store| store.job("practice"));
+    job.job_id = "remote".into();
+    job.team_id = owner.team_id.clone();
+    job.event_id = other.event_id;
+    let unit = job.unit.clone().expect("stack");
+    let real = unit.replace("000000000000", "123456789012");
+    for (kind, raw) in [
+        ("cloud", unit.clone()),
+        ("cloudformation", real.clone()),
+        (
+            "cloudformation",
+            unit.replace(r#""000000000000""#, r#""123456789012""#),
+        ),
+        (
+            "cloudformation",
+            unit.replace("iam::000000000000", "iam::123456789012"),
+        ),
+        (
+            "cloudformation",
+            unit.replace("000000000000:stack", "123456789012:stack"),
+        ),
+        ("cloudformation", unit.replace("accountId", "unknown")),
+        ("cloudformation", unit.replace(r#""000000000000""#, "0")),
+        ("cloudformation", unit.replace("cloudformation", "cloud")),
+        (
+            "cloudformation",
+            unit.replace(r#""outputs":"#, r#""simulatorAuthority":null,"outputs":"#),
+        ),
+        (
+            "cloudformation",
+            unit.replace(
+                r#""outputs":"#,
+                r#""simulatorAuthority":{"authorityId":"another","generation":1},"outputs":"#,
+            ),
+        ),
+        (
+            "cloudformation",
+            unit.replace("outputs", "simulatorAuthority"),
+        ),
+        (
+            "cloudformation",
+            r#"{"accountId":"000000000000"}"#.to_owned(),
+        ),
+        ("cloudformation", "invalid JSON".to_owned()),
+    ] {
+        let account = if raw == real {
+            "123456789012"
+        } else {
+            "000000000000"
+        };
+        owner.aws.as_mut().expect("target").account_id = account.into();
+        job.definition = json!({ "kind": kind }).to_string().into();
+        job.unit = Some(raw);
+        host.with_store(|store| {
+            store.put_team(&owner)?;
+            store.put_job(&job)
+        });
+        let before = host.bytes();
+        for option in ["--plan", "--yes"] {
+            let (done, text) = host.clear(&[option]);
+            assert!(
+                !done
+                    && text.contains(r#"job "remote" in event "another" ("Archived cloud event")"#),
+                "{text}"
+            );
+            assert!(!text.contains("fixture-stack-secret"));
+            assert_eq!(host.bytes(), before);
+            assert!(host.calls().is_empty() && host.runtime("first").exists());
+            assert_eq!(fs::read_to_string(&state).expect("kept"), "practice.db");
+        }
+    }
+}
+
+#[test]
+fn simulator_files_must_be_private_and_still_match_the_reviewed_plan() {
+    let host = Stopped::new();
+    host.add_stack("practice");
+    let state = host.simulator_file("practice.db");
+    let (result, _) = host.confirm(true, || {
+        fs::write(&state, "new contents").expect("modified");
+    });
+    assert!(
+        result
+            .expect_err("changed")
+            .to_string()
+            .contains("Simulator data changed")
+    );
+    let external = host.home.path().join("other");
+    fs::write(&external, "other").expect("external");
+    let sidecar = state.with_file_name("practice.db-wal");
+    symlink(&external, &sidecar).expect("link");
+    let before = host.bytes();
+    let (done, text) = host.clear(&["--yes"]);
+    assert!(!done && text.contains("Unsafe Simulator file"), "{text}");
+    assert_eq!(host.bytes(), before);
+    assert!(host.calls().is_empty() && state.exists());
+    assert_eq!(fs::read_to_string(&external).expect("kept"), "other");
+}
+
+#[test]
+fn a_link_to_another_simulators_directory_is_never_followed() {
+    let host = Stopped::without_containers();
+    host.add_stack("practice");
+    let external = host.home.path().join("external");
+    private(&external).expect("external");
+    let state = external.join("practice.db");
+    fs::write(&state, "keep").expect("external state");
+    fs::set_permissions(&state, Permissions::from_mode(0o600)).expect("private");
+    symlink(&external, host.data().join("simulator")).expect("link");
+    let before = host.bytes();
+    let (done, text) = host.clear(&["--yes"]);
+    assert!(
+        !done && text.contains("Unsafe Simulator data directory"),
+        "{text}"
+    );
+    assert_eq!(host.bytes(), before);
+    assert_eq!(fs::read_to_string(&state).expect("kept"), "keep");
+}
+
+#[test]
+fn a_real_account_discovered_during_confirmation_also_stops_clear() {
+    let host = Stopped::new();
+    host.add_stack("practice");
+    let state = host.simulator_file("practice.db");
+    let (result, _) = host.confirm(true, || {
+        host.with_store(|store| {
+            let mut owner = store.team("team")?;
+            owner.aws.as_mut().expect("target").account_id = "123456789012".into();
+            store.put_team(&owner)
+        });
+    });
+    let message = result.expect_err("refused").to_string();
+    assert!(
+        message.contains(r#"AWS ownership remains for job "practice" in event "event""#),
+        "{message}"
+    );
+    assert!(state.exists() && host.runtime("first").exists());
+    assert_eq!(host.events(), 1);
+}
+
+#[test]
 fn a_failed_removal_keeps_history_and_a_retry_continues() {
     let host = Stopped::new();
+    host.add_stack("practice");
+    let state = host.simulator_file("practice.db");
     let failure = host.home.path().join("failure");
     fs::write(&failure, "").expect("failure");
     let (done, text) = host.clear(&["--yes"]);
@@ -256,6 +587,7 @@ fn a_failed_removal_keeps_history_and_a_retry_continues() {
         "{text}"
     );
     assert!(!text.contains("sensitive-value"));
+    assert!(state.exists());
     assert_eq!(host.events(), 1);
     host.with_store(|store| {
         assert!(store.job("first")?.unit.is_some());
@@ -269,6 +601,7 @@ fn a_failed_removal_keeps_history_and_a_retry_continues() {
     assert!(done, "{text}");
     assert_eq!(host.calls().len(), 1);
     assert_eq!(host.events(), 0);
+    assert!(!state.exists());
     assert!(!host.runtime("second").exists());
 }
 
@@ -333,6 +666,7 @@ fn what_changed_while_confirming_is_not_cleared() {
 #[test]
 fn a_failed_deletion_keeps_every_row_and_remembers_removed_environments() {
     let host = Stopped::new();
+    let state = host.simulator_file("practice.db");
     host.exec(
         "ALTER TABLE host_accounts ADD COLUMN protected TEXT REFERENCES host_events(id); \
          INSERT INTO host_accounts VALUES('account', '{}', 'event')",
@@ -342,6 +676,7 @@ fn a_failed_deletion_keeps_every_row_and_remembers_removed_environments() {
         !done && text.contains("FOREIGN KEY constraint failed"),
         "{text}"
     );
+    assert!(state.exists());
     host.with_store(|store| {
         assert_eq!(store.events()?.len(), 1);
         assert_eq!(store.team("team")?.score.0, 9.0);
@@ -358,4 +693,5 @@ fn a_failed_deletion_keeps_every_row_and_remembers_removed_environments() {
     assert!(done, "{text}");
     assert_eq!(host.calls().len(), 2);
     assert_eq!(host.events(), 0);
+    assert!(!state.exists());
 }

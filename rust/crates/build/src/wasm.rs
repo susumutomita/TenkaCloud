@@ -28,7 +28,7 @@ struct Bundle {
     page: Option<&'static str>,
 }
 
-const BUNDLES: [Bundle; 4] = [
+const BUNDLES: [Bundle; 5] = [
     Bundle {
         name: "service",
         module: "service",
@@ -43,6 +43,15 @@ const BUNDLES: [Bundle; 4] = [
         page: None,
     },
     Bundle {
+        name: "python",
+        module: "wasi",
+        package: "tenkacloud-python",
+        profile: "worker",
+        resets: false,
+        files: &[],
+        page: None,
+    },
+    Bundle {
         name: "page",
         // As `platform.js` calls it, which is that of the Workers.
         module: "service",
@@ -51,6 +60,7 @@ const BUNDLES: [Bundle; 4] = [
         resets: false,
         files: &[
             "browser/web/cloud.js",
+            "browser/web/exercise.js",
             "browser/web/index.html",
             "browser/web/page.css",
             "browser/web/page.js",
@@ -126,8 +136,14 @@ fn compiler() -> Built<Option<PathBuf>> {
 
 /// Compiles the crate and answers with the path of its WebAssembly module.
 fn compile(workspace: &Path, bundle: &Bundle, quiet: bool) -> Built<PathBuf> {
-    let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
-        .args(["rustc", "--locked", "--package", bundle.package, "--lib"])
+    let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    if bundle.name == "python" {
+        cargo.args(["rustc", "--features", "browser"]);
+    } else {
+        cargo.arg("rustc");
+    }
+    let output = cargo
+        .args(["--locked", "--package", bundle.package, "--lib"])
         .args(["--crate-type", "cdylib", "--profile", bundle.profile])
         .args(["--target", "wasm32-unknown-unknown"])
         .arg("--message-format=json-render-diagnostics")
@@ -218,6 +234,26 @@ pub fn build(name: &str, output: &Path, quiet: bool) -> Built<()> {
         let source = crates.join(own);
         let name = source.file_name().ok_or("A source has no name.")?;
         std::fs::copy(&source, output.join(name))?;
+    }
+    if name == "page" {
+        let directory = output.join("python");
+        build("python", &directory, quiet)?;
+        let status = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+            .args([
+                "run",
+                "--locked",
+                "-p",
+                "tenkacloud-python",
+                "--example",
+                "prepare_browser",
+                "--",
+            ])
+            .arg(directory.canonicalize()?)
+            .current_dir(workspace)
+            .status()?;
+        if !status.success() {
+            return Err("Could not prepare the browser interpreter.".into());
+        }
     }
     if let Some(page) = bundle.page {
         wrap(output, &crates.join(page))?;

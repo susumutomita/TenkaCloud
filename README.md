@@ -12,7 +12,7 @@ People learn by doing, and the results show up as scores.
   <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="61-second TenkaCloud introduction: solve and score in the participant portal, host an event from one PC, then solve the same problem on the local Simulator" width="800">
 </a>
 
-[Website](https://tenkacloud.com/) · [Demo](https://tenkacloud.com/portal-demo/?demo=1) · [Manuals](https://tenkacloud.com/docs/)
+[Website](https://tenkacloud.com/?lang=en) · [Demo](https://tenkacloud.com/play/?lang=en) · [Manuals](https://tenkacloud.com/docs/)
 
 [![CI](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml/badge.svg)](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
@@ -33,6 +33,8 @@ With [Homebrew](https://brew.sh), on macOS or Linux:
 brew install susumutomita/tap/tenkacloud
 tenkacloud
 ```
+
+Your browser opens the organizer screen signed in. If it stays closed, open the private Organizer link in the terminal once within ten minutes. After that, use the organizer key. To open the link yourself, run `tenkacloud start --no-browser`.
 
 If it says `Cannot listen on 127.0.0.1:5175`, another program uses that port: start it with `tenkacloud start --participant-port 5176`.
 

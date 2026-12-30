@@ -86,6 +86,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         directory.join("notices.txt.gz"),
         include_bytes!("../assets/notices.txt.gz"),
     )?;
+    let mut size = 0;
+    for file in ["python.wasm.gz", "library.zip", "wasi_bg.wasm"] {
+        size += directory.join(file).metadata()?.len();
+    }
+    std::fs::write(directory.join("size.json"), size.to_string())?;
     Ok(())
 }
 

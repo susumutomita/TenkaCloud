@@ -21,28 +21,34 @@ header {
   flex: none;
   align-items: center;
   gap: 4px 16px;
-  min-height: 44px;
   padding: 0 16px;
-  color: #dedee3;
-  background: #161d26;
+  color: #424650;
+  background: #f6f6f9;
+  border-bottom: 1px solid #c6c6cd;
+}
+#home,
+#again {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+  text-decoration: none;
 }
 #home {
-  font-size: 16px;
   font-weight: 700;
-  color: #fff;
-  text-decoration: none;
+  color: #006ce0;
+}
+#again {
+  color: inherit;
 }
 nav {
   display: flex;
   align-self: stretch;
 }
-nav button,
-#language,
-#again {
+nav button {
   padding: 0 12px;
   font: inherit;
   color: inherit;
-  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   background: none;
@@ -51,14 +57,16 @@ nav button,
 }
 nav button[aria-selected="true"] {
   font-weight: 700;
-  color: #fff;
-  border-bottom-color: #ff9900;
+  color: #006ce0;
+  border-bottom-color: #006ce0;
 }
 nav button:hover,
-#home:hover,
-#language:hover,
 #again:hover {
-  color: #fff;
+  color: #006ce0;
+}
+#home:hover,
+#again:hover {
+  text-decoration: underline;
 }
 #note {
   flex: 1;
@@ -77,46 +85,6 @@ main {
   padding: 48px 24px;
   margin: 0 auto;
   overflow: auto;
-}
-h1 {
-  margin: 0 0 8px;
-  font-size: 28px;
-  line-height: 1.25;
-}
-#choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
-  margin: 24px 0;
-}
-#choices button {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 8px;
-  padding: 20px;
-  font: inherit;
-  color: inherit;
-  text-align: start;
-  cursor: pointer;
-  background: #fff;
-  border: 1px solid #b4b4bb;
-  border-radius: 16px;
-}
-#choices button:hover {
-  border-color: #006ce0;
-  box-shadow: 0 0 0 1px #006ce0;
-}
-#choices strong {
-  font-size: 18px;
-}
-#choices em {
-  justify-self: start;
-  padding: 4px 20px;
-  font-style: normal;
-  font-weight: 700;
-  color: #fff;
-  background: #006ce0;
-  border-radius: 20px;
 }
 #notice {
   display: flex;
@@ -154,25 +122,32 @@ progress {
   outline: 2px solid #006ce0;
   outline-offset: 2px;
 }
-header :focus-visible,
+header :focus-visible {
+  outline-offset: -4px;
+}
 #notice :focus-visible {
   outline-color: #fff;
   outline-offset: -4px;
 }
 @media (max-width: 760px) {
   header {
+    flex-wrap: wrap;
     gap: 0;
-    padding: 0 8px;
-    overflow-x: auto;
+    padding: 0 12px;
   }
-  #home {
-    margin-inline-end: auto;
-  }
-  nav:not(:empty) button,
   #again {
-    padding: 0 8px;
+    margin-inline-start: auto;
   }
-  header:has(nav:not(:empty)) #home,
+  nav:not(:empty) {
+    order: 1;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+  nav button {
+    flex: 1;
+    min-height: 40px;
+    padding: 0 4px;
+  }
   #note {
     display: none;
   }

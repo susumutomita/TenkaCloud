@@ -154,6 +154,8 @@ impl Remote for InPage {
 }
 
 pub struct Host {
+    #[cfg(target_arch = "wasm32")]
+    operator: String,
     organizer: Service,
     participant: Service,
     platform: Rc<dyn Platform>,
@@ -206,6 +208,8 @@ impl Host {
         Ok(Self {
             organizer: service("admin", Screen::Organizer)?,
             participant: service("participant", Screen::Participant)?,
+            #[cfg(target_arch = "wasm32")]
+            operator: token,
             platform,
             cloud,
         })

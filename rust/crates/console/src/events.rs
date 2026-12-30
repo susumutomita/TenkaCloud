@@ -63,9 +63,23 @@ fn can_archive(event: &Event) -> bool {
     }
 }
 
-pub async fn archive(console: Console, event: &str) -> Result<(), Failure> {
+fn archive_help(t: T, event: &Event, to: &str) -> Option<impl IntoView + use<>> {
+    (event.status == Status::Teardown && event.teardown_status == Some(Teardown::Incomplete))
+        .then(|| {
+            let operations = format!("{to}#tab=operations");
+            view! { <div class="small"><Link to=operations>{t.at("event_list.archive_help")}</Link></div> }
+        })
+}
+
+fn visible(event: &Event, include_archived: bool) -> bool {
+    include_archived || event.status != Status::Archived
+}
+
+pub async fn archive(console: Console, event: &str, force: bool) -> Result<(), Failure> {
     let call = Call::post(path(["events", event, "archive"]));
-    console.tell(call.json(serde_json::json!({}))).await
+    console
+        .tell(call.json(serde_json::json!({ "force": force })))
+        .await
 }
 
 pub fn why_not_archived(t: T, name: &str, failure: &Failure) -> String {
@@ -180,6 +194,7 @@ pub fn Events() -> impl IntoView {
     let t = use_t();
     let console = use_console();
     let router = use_router();
+    let local = crate::solo::local(console);
     let events = RwSignal::new(None::<Vec<Event>>);
     // What failed because of the organizer stays until it is read, whatever is asked meanwhile.
     let refused = RwSignal::new(None::<String>);
@@ -214,7 +229,7 @@ pub fn Events() -> impl IntoView {
         refused.set(None);
         busy.set(Some(event.event_id.clone()));
         spawn_local(async move {
-            match archive(console, &event.event_id).await {
+            match archive(console, &event.event_id, false).await {
                 Ok(()) => ask().await,
                 Err(failure) => {
                     refused.try_set(Some(why_not_archived(t, &event.name, &failure)));
@@ -225,7 +240,7 @@ pub fn Events() -> impl IntoView {
     };
     let create = move || {
         view! {
-            <Button kind=Kind::Primary off=console.read_only() press=move |()| router.go("/events/new")>
+            <Button kind=if local {Kind::Normal} else {Kind::Primary} off=console.read_only() press=move |()| router.go("/events/new")>
                 {t.at("event_list.create_button")}
             </Button>
         }
@@ -243,12 +258,13 @@ pub fn Events() -> impl IntoView {
         let removable = can_archive(&event);
         let to = format!("/{}", path(["events", &event.event_id]));
         let state = status_badge(t, &event);
+        let help = archive_help(t, &event, &to);
         view! {
             <Row>
                 <Cell>
                     <Link to=to>{title}</Link>
                 </Cell>
-                <Cell>{state}</Cell>
+                <Cell>{state} {help}</Cell>
                 <Cell>{event.team_count}</Cell>
                 <Cell>{event.problem_count}</Cell>
                 <Cell>{event.created_at}</Cell>
@@ -270,7 +286,7 @@ pub fn Events() -> impl IntoView {
         }
     };
     let shown = Memo::new(move |_| {
-        let is_shown = |event: &&Event| archived.get() || event.status != Status::Archived;
+        let is_shown = |event: &&Event| visible(event, archived.get());
         events.with(|events| {
             let events = events.as_ref()?;
             Some(events.iter().filter(is_shown).cloned().collect::<Vec<_>>())
@@ -309,7 +325,7 @@ pub fn Events() -> impl IntoView {
         }
     };
     view! {
-        <Title text=t.at("event_list.header") about=t.at("event_list.description")>
+        <Title text=t.at("event_list.header") about=Signal::derive(move ||if local {String::new()} else {t.text("event_list.description")})>
             {create()}
         </Title>
         {move || {
@@ -339,7 +355,8 @@ pub fn Events() -> impl IntoView {
                     }
                 })
         }}
-        {move || is_new.get().then(|| view! { <FirstSteps /> })}
+        {move || (local && console.may_change() && events.with(Option::is_some)).then(||view!{<crate::solo::Play />})}
+        {move || (!local && is_new.get()).then(|| view! { <FirstSteps /> })}
         {move || (!is_new.get()).then(|| view! { <Panel bare=true>{list}</Panel> })}
         <Confirm
             title=t.at("event_list.archive_modal_header")
@@ -373,6 +390,22 @@ mod tests {
         assert!(!can(json!({ "status": "READY" })) && !can(json!({ "status": "ARCHIVED" })));
         let removed = |state| can(json!({ "status": "TEARDOWN", "teardownStatus": state }));
         assert!(removed("complete") && !removed("in_progress") && !removed("incomplete"));
+    }
+
+    #[test]
+    fn an_incomplete_teardown_links_to_operations() {
+        screen(|shown| {
+            let mut event = event(json!({ "status":"TEARDOWN","teardownStatus":"incomplete" }));
+            let page = archive_help(shown.t, &event, "/events/a")
+                .expect("link")
+                .into_view()
+                .to_html();
+            assert!(page.contains("/events/a#tab=operations") && page.contains("高度操作"));
+            assert!(visible(&event, false));
+            event.status = Status::Archived;
+            assert!(!visible(&event, false) && visible(&event, true));
+            assert!(archive_help(shown.t, &event, "/events/a").is_none());
+        });
     }
 
     #[test]

@@ -205,7 +205,7 @@
     "/host/login": {
       "post": {
         "operationId": "loginHost",
-        "summary": "Exchange local organizer key for an eight-hour session",
+        "summary": "Exchange a local organizer key or one-time startup code for an eight-hour session",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -218,9 +218,15 @@
                     "type": "string",
                     "format": "password",
                     "writeOnly": true
+                  },
+                  "code": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
                   }
                 },
-                "required": ["key"]
+                "additionalProperties": false,
+                "oneOf": [{ "required": ["key"] }, { "required": ["code"] }]
               }
             }
           }

@@ -323,11 +323,50 @@ impl Application<'_> {
         connections: &[SimulatorSettings],
         stop: &Stop,
     ) -> Result<()> {
+        if matches!(
+            self.options.simulator,
+            SimulatorChoice::Managed { .. } | SimulatorChoice::WithMachines { .. }
+        ) && let Some(domain) = host.domain()
+            && let Err(error) = domain.prepare_owned_simulator().await
+        {
+            warn(format_args!(
+                "Local exercises could not be prepared: {error}"
+            ));
+        }
         self.lifecycle.ready(host);
+        let options = self.options;
+        let lan = options.public.is_none()
+            && options.console_appliance.is_none()
+            && options.vpn_peer_path.is_none()
+            && options.hostname != "127.0.0.1";
+        if lan {
+            warn(format_args!(
+                "WARNING: LAN HTTP is unencrypted. Use a trusted isolated network only. Never port-forward these listeners to the Internet.\nAllow TCP {} and {} on {} in the firewall; keep {} closed.",
+                options.participant_port,
+                options.gateway_ports,
+                options.hostname,
+                options.admin_port
+            ));
+        }
+        if options.unsafe_docker_lan {
+            warn(
+                "WARNING: --unsafe-docker-lan gives Docker exercises no network isolation. Each team's exercises can reach other teams' exercises, this host and the LAN. Use it only with participants you trust.",
+            );
+        }
+        say(format_args!(
+            "TenkaCloud {} is running.",
+            env!("CARGO_PKG_VERSION")
+        ));
         // Public hosts recover keys only through a separate private terminal.
         if self.options.public.is_none() {
-            display_organizer_key(host)?;
+            display_organizer_key(host, options)?;
+        } else {
+            say(format_args!(
+                "Organizer      {}\nParticipants   {}",
+                host.admin_origin, host.participant_origin
+            ));
         }
+        say("Your own problem: tenkacloud pack init my-problems\nStop: Ctrl+C\n\nDetails");
         self.announce(host, connections);
         stop.wait().await;
         say("Closing listeners; waiting for in-flight environment operations to finish.");
@@ -343,7 +382,7 @@ impl Application<'_> {
             matches!(options.simulator, SimulatorChoice::Connections(_)),
         ) {
             say(format_args!(
-                "AWS Simulator: {} ({}), which never reaches AWS. Register the account 000000000000 with the role TenkaCloud-SimulatorDeploy-Role.",
+                "AWS Simulator: {} ({}), which never reaches AWS.",
                 simulator.endpoint, simulator.region
             ));
         }
@@ -383,34 +422,17 @@ impl Application<'_> {
                 ));
             }
         }
-        let lan = options.public.is_none()
-            && options.console_appliance.is_none()
-            && options.vpn_peer_path.is_none()
-            && options.hostname != "127.0.0.1";
-        if lan {
-            warn(format_args!(
-                "WARNING: LAN HTTP is unencrypted. Use a trusted isolated network only. Never port-forward these listeners to the Internet.\nAllow TCP {} and {} on {} in the firewall; keep {} closed.",
-                options.participant_port,
-                options.gateway_ports,
-                options.hostname,
-                options.admin_port
-            ));
-        }
-        if options.unsafe_docker_lan {
-            warn(
-                "WARNING: --unsafe-docker-lan gives Docker exercises no network isolation. Each team's exercises can reach other teams' exercises, this host and the LAN. Use it only with participants you trust.",
-            );
-        }
-        say(
-            "Create an event, prepare its environments, distribute team keys, then start the event. Participants start/resume local problems as needed.\nCtrl+C or tenkacloud down stops owned local environments and retains their data. Use Teardown to delete environments.",
-        );
     }
 }
 
 /// Acquires the private terminal before rotating an existing key. A headless start keeps the
 /// current key and sends no secret to captured logs.
-fn display_organizer_key(host: &LocalHost) -> Result<()> {
+fn display_organizer_key(host: &LocalHost, options: &Options) -> Result<()> {
     let Ok(mut display) = KeyDisplay::open("tenkacloud reset".to_owned()) else {
+        say(format_args!(
+            "Organizer      {}\nParticipants   {}",
+            host.admin_origin, host.participant_origin
+        ));
         let state = match host.organizer_key {
             Some(_) => "initialized",
             None => "retained",
@@ -420,10 +442,60 @@ fn display_organizer_key(host: &LocalHost) -> Result<()> {
         ));
         return Ok(());
     };
-    match &host.organizer_key {
-        Some(key) => display.show(key),
-        None => display.show(&host.rotate_organizer_key()?),
+    let key = match &host.organizer_key {
+        Some(key) => key.clone(),
+        None => host.rotate_organizer_key()?,
+    };
+    let remote =
+        std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("CODESPACES").is_some();
+    let local = options.startup_link(&host.admin_origin, remote);
+    let link = if local {
+        Some(format!(
+            "{}/#open={}",
+            host.admin_origin,
+            host.startup_code()?
+        ))
+    } else {
+        None
+    };
+    let organizer = link.as_ref().map_or_else(
+        || host.admin_origin.clone(),
+        |url| format!("{url} (signs in once within 10 minutes)"),
+    );
+    display.write(&format!(
+        "Organizer      {organizer}\nParticipants   {}\n",
+        host.participant_origin
+    ))?;
+    display.show(&key)?;
+    if !options.no_browser
+        && let Some(url) = link
+    {
+        open_browser(url);
     }
+    Ok(())
+}
+
+fn open_browser(url: String) {
+    let program = match std::env::consts::OS {
+        "macos" => "open",
+        "linux" => "xdg-open",
+        _ => return,
+    };
+    // Local users may see argv. Only expose the single-use ten-minute code, never the key.
+    // Suppress helper diagnostics since some echo their arguments.
+    let _ = std::thread::Builder::new().spawn(move || {
+        use std::process::{Command, Stdio};
+        if !Command::new(program)
+            .arg(url)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+        {
+            warn("Open the Organizer link above to sign in.");
+        }
+    });
 }
 
 /// The container exercises' connections to this machine.

@@ -43,11 +43,11 @@ Python 3 for ZIP creation and a local static server. From the repository root ru
 ```sh
 cd rust
 out=target/python-check
-cargo run --locked -p tenkacloud-python --example prepare_browser -- "$out/python"
 cargo rustc --locked -p tenkacloud-python --lib --crate-type cdylib --features browser \
   --profile worker --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section \
   --out-dir "$out/python" --out-name wasi target/wasm32-unknown-unknown/worker/tenkacloud_python.wasm
+cargo run --locked -p tenkacloud-python --example prepare_browser -- "$out/python"
 cp crates/python/tests/browser/index.html crates/python/tests/browser/check.js "$out/"
 python3 -m zipfile -c "$out/guest.zip" crates/python/tests/browser/guest.py
 python3 -m http.server 4319 --bind 127.0.0.1 --directory "$out"

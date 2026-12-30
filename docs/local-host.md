@@ -4,6 +4,8 @@
 
 [Start on your computer](./site/getting-started/page.mdx) shows how to start, stop, back up and let other devices join, and [Run an event](./site/operate/run-an-event/page.mdx) how to hold an event. This page has only what they leave out. `tenkacloud help` lists every option.
 
+Your browser opens the organizer screen signed in. If it stays closed, open the private Organizer link in the terminal once within ten minutes. After that, use the organizer key. To open the link yourself, run `tenkacloud start --no-browser`.
+
 ## What `make local` needs
 
 | Computer | Install |
