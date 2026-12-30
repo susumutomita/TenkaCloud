@@ -90,7 +90,8 @@ def run(browser, url, lang, width, problem, preview, screenshots):
                         full_page=True)
     home = page.locator("#home")
     expect(home).to_be_visible()
-    assert "tenkacloud.com" in home.get_attribute("href")
+    target = "https://tenkacloud.com/index.ja.html" if lang == "ja" else "https://tenkacloud.com/?lang=en"
+    expect(home).to_have_attribute("href", target)
 
     if problem == "hello-world":
         participant.get_by_role("button", name=re.compile("AWS の画面を開く|Open AWS Console", re.I)).first.click()
@@ -105,13 +106,21 @@ def run(browser, url, lang, width, problem, preview, screenshots):
         participant.get_by_text(re.compile("total score is 100 pt|合計スコアは 100 pt")).first.wait_for()
         print(f"{lang} {width}px: Hello World reached 100 points")
     if problem in NAMES:
-        participant.get_by_role("link", name="問題一覧" if lang == "ja" else "Problems",
-                                exact=True).first.click()
+        # The sidebar is collapsed on phones. Use the control on the problem itself.
+        back = "問題一覧へ戻る" if lang == "ja" else "Back to problems"
+        participant.get_by_role("button", name=back, exact=True).click()
+        if problem == "hello-world":
+            # Once scored, this card moves to the collapsed Cleared section.
+            participant.get_by_role("button", name=re.compile(r"^(Cleared|解決済み) \(1\)")).click()
         for name in NAMES.values():
             participant.get_by_role("link", name=name).first.wait_for()
     elif not preview or problem is not None:
         for name in NAMES.values():
             participant.get_by_role("link", name=name).first.wait_for()
+    # Observe the real link navigation without contacting the live site.
+    page.route(target, lambda route: route.fulfill(status=200, body="Home", content_type="text/plain"))
+    home.click()
+    expect(page).to_have_url(target)
     assert not errors and len(context.pages) == 1, errors
     context.close()
 
