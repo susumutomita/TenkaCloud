@@ -188,6 +188,27 @@
     gap: 20px;
   }
 
+  .chip {
+    padding: 4px 12px;
+    font: inherit;
+    color: #0972d3;
+    background: transparent;
+    border: 1px solid #0972d3;
+    border-radius: 16px;
+    cursor: pointer;
+    &:hover {
+      box-shadow: inset 0 0 0 1px currentcolor;
+    }
+    &[aria-pressed="true"] {
+      color: #ffffff;
+      background: #0972d3;
+    }
+    &:focus-visible {
+      outline: 3px solid #0972d3;
+      outline-offset: 3px;
+    }
+  }
+
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
@@ -848,24 +869,6 @@
 }
 
 /* Local Play: keep the recommended challenge prominent, with secondary cards below. */
-.play-list .play-hero {
-  background: #eaf2ff;
-  border-radius: 18px;
-  padding: 20px;
-}
-.play-list .play-hero h3 {
-  font-size: 1.6rem;
-}
-.play-list .play-card {
-  border-radius: 14px;
-  padding: 14px;
-}
-.play-list input[type="search"] {
-  flex: 1 1 180px;
-  min-width: 0;
-  min-height: 44px;
-}
-
 .play-tabs {
   display: flex;
   width: 100%;
@@ -879,17 +882,34 @@
 .play-tabs a[aria-current="page"] {
   border-bottom: 3px solid currentColor;
 }
-.play-list .play-hero strong {
-  font-size: 2rem;
-}
-.play-search h1 {
+.play-list h1 {
   line-height: 1.2;
   margin-bottom: 16px;
 }
-.play-search input {
-  border: 1px solid #7d8998;
-  border-radius: 8px;
-  padding-inline: 12px;
+.play-list .play-hero h3 {
+  font-size: 1.6rem;
+}
+.play-search .row > :first-child {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.filter-toggle {
+  display: none;
+}
+@media (max-width: 620px) {
+  .filter-toggle {
+    display: block;
+  }
+  .play-search .catalog-filters:not(.expanded) {
+    display: none;
+  }
+  .play-list .play-hero {
+    gap: 10px;
+  }
+  .play-hero .catalog-tags .row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
 }
 .play-location {
   margin-inline-start: auto;

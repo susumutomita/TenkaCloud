@@ -48,9 +48,14 @@ def check(browser, url, lang):
     assert note.evaluate("e => e.scrollWidth <= e.clientWidth")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     solo = organizer.locator("article").filter(has_text="Hello World").get_by_role(
-        "button", name="この問題で遊ぶ" if lang == "ja" else "Play this problem",
+        "button", name="この問題で遊ぶ" if lang == "ja" else "Play", exact=True,
     )
     solo.wait_for()
+    hero = organizer.locator("article.play-hero")
+    expect(hero.get_by_role("link", name=re.compile(r"^Hello World"))).to_be_visible()
+    expect(hero.locator("p").first).to_have_text(re.compile(r".{10,}"))
+    expect(hero.locator(".catalog-tags button").first).to_be_visible()
+    expect(organizer.locator(".play-search").get_by_role("searchbox")).to_be_visible()
     expect(page.get_by_role("tab").nth(1)).to_have_attribute("aria-selected", "true")
     assert not organizer.get_by_text(re.compile(r"Show archived|アーカイブ済み")).count()
     solo.click()

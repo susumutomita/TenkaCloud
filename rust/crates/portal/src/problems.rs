@@ -5,10 +5,10 @@ use tenkacloud_ui::cloudscape as cs;
 use tenkacloud_ui::http::path;
 use tenkacloud_ui::i18n::{Locale, T, use_t};
 use tenkacloud_ui::parts::{
-    Authors, Badge, Choice, Fold, Line, Loading, More, Nothing, Panel, Segments, Status, Title,
-    Tone, classes, heading_link,
+    Badge, Button, Challenge, ChallengeCard, Choice, Fold, Kind, Line, Loading, More, Nothing,
+    Panel, Segments, Status, Title, Tone, classes,
 };
-use tenkacloud_ui::router::Link;
+use tenkacloud_ui::router::use_router;
 
 use crate::model::{Author, Deployment, Entry, Problem, Progression};
 use crate::state::{trouble, use_portal};
@@ -156,6 +156,128 @@ pub fn kind(problem: &Problem, entry: Option<&Entry>, t: T) -> AnyView {
     .into_any()
 }
 
+fn challenge(problem: &Problem, entry: Option<&Entry>, t: T) -> Challenge {
+    let mut badges = Vec::new();
+    if problem.is_battle(entry) == Some(true) {
+        badges.push((Tone::Bad, "Battle".into()));
+    }
+    if let Some(entry) = entry {
+        let local = t.text("quests.place_local");
+        let (tone, platform) = match entry.provider() {
+            "aws" => (Tone::Quiet, "AWS"),
+            "docker" => (Tone::Good, "Docker"),
+            "gcp" => (Tone::Good, "Google Cloud"),
+            "azure" => (Tone::Good, "Azure"),
+            "local" => (Tone::Good, local.as_str()),
+            other => (Tone::Good, other),
+        };
+        badges.push((tone, platform.into()));
+        let duration = &entry.estimated_duration;
+        let english = (!t.ja())
+            .then(|| tenkacloud_ui::catalog::in_english(duration))
+            .flatten();
+        badges.extend(tenkacloud_ui::catalog::difficulty_and_time(
+            t,
+            entry.difficulty,
+            english.unwrap_or_else(|| duration.clone()),
+        ));
+    }
+    if problem.cleared() {
+        badges.push((Tone::Good, t.text(tenkacloud_ui::catalog::SOLVED)));
+    }
+    Challenge {
+        name: name(problem, entry, t.locale()),
+        to: address(&problem.job_id),
+        authors: authors(problem, entry),
+        badges,
+        tags: entry.map(|e| e.tags.clone()).unwrap_or_default(),
+        summary: entry
+            .map(|e| e.about(t.locale()).to_owned())
+            .unwrap_or_default(),
+    }
+}
+
+type ProblemsWithEntries = Memo<Option<Vec<(Problem, Option<Entry>)>>>;
+
+/// The public page has already prepared these jobs. Play opens the same job as the title.
+#[component]
+fn BrowserCatalog(known: ProblemsWithEntries) -> impl IntoView {
+    use tenkacloud_ui::catalog::{PlayFilters, play_search};
+    use tenkacloud_ui::next::{Action, Step, next};
+    let t = use_t();
+    let router = use_router();
+    let search = play_search();
+    let themes = Signal::derive(move || {
+        known.with(|rows| {
+            let mut counts = std::collections::BTreeMap::new();
+            for tag in rows
+                .iter()
+                .flatten()
+                .filter_map(|(_, entry)| entry.as_ref())
+                .flat_map(|e| &e.tags)
+            {
+                *counts.entry(tag.clone()).or_default() += 1;
+            }
+            counts.into_iter().collect()
+        })
+    });
+    let rows = move || {
+        let Some(mut rows) = known.get() else {
+            return view! {<Loading />}.into_any();
+        };
+        rows.sort_by_key(|(p, e)| {
+            (
+                p.cleared(),
+                p.problem_id != "hello-world",
+                e.as_ref().map(|e| e.difficulty),
+            )
+        });
+        let card = |(index, (problem, entry)): (usize, (Problem, Option<Entry>))| {
+            let entry = entry.as_ref();
+            let data = challenge(&problem, entry, t);
+            let first = index == 0;
+            let item = tenkacloud_ui::catalog::SearchItem {
+                id: &problem.problem_id,
+                name: &data.name,
+                summary: &data.summary,
+                tags: &data.tags,
+                category: entry.map_or("", |entry| &entry.category),
+                difficulty: entry.map_or(0, |entry| entry.difficulty),
+                scoring: "",
+            };
+            if !first && !search.matches(item) {
+                return None;
+            }
+            let to = data.to.clone();
+            let action = next(Step::Problems {
+                available: true,
+                retry: false,
+            });
+            let kind = if first && action == Action::Play {
+                Kind::Primary
+            } else {
+                Kind::Normal
+            };
+            let layout = if first { "play-hero" } else { "" };
+            Some(view! {
+                <ChallengeCard challenge=data selected=search.themes layout=layout>
+                    <div>
+                        <Button kind=kind press=move |()| router.go(&to)>{t.at(tenkacloud_ui::catalog::PLAY)}</Button>
+                    </div>
+                </ChallengeCard>
+            })
+        };
+        let mut cards = rows.into_iter().enumerate().filter_map(card);
+        let first = cards.next();
+        view! {{first}<div class="cards">{cards.collect_view()}</div>}.into_any()
+    };
+    view! {<section class="stack play-list">
+        <h1>{t.at("quests.browser_header")}</h1>
+        <PlayFilters search=search themes=themes />
+        {rows}
+    </section>}
+}
+
 fn card(
     problem: &Problem,
     entry: Option<&Entry>,
@@ -168,10 +290,6 @@ fn card(
     let locked = is(Progression::locks);
     let report = problem.submission.as_ref().is_some_and(|it| it.is_report());
     let badge = |tone, text| view! { <Badge tone=tone>{text}</Badge> };
-    let level = entry.map(|entry| {
-        let label = [("label", t.difficulty(entry.difficulty))];
-        badge(Tone::Quiet, t.fill("quests.difficulty_label", label))
-    });
     let bonus = progression
         .filter(|_| is(Progression::has_bonus))
         .map(|it| {
@@ -183,28 +301,18 @@ fn card(
         view! { <p class="faint small">{t.fill("quests.locked_unlock_condition", gate)}</p> }
     });
     let opens = is(Progression::opens_others);
-    let to = address(&problem.job_id);
-    let title = name(problem, entry, t.locale());
-    let (kind, state) = (kind(problem, entry, t), state(problem, t));
-    let people = authors(problem, entry);
+    let data = challenge(problem, entry, t);
+    let status = state(problem, t);
     view! {
-        <tenkacloud_ui::parts::ChallengeCard >
+        <ChallengeCard challenge=data>
             <div class="row">
-                <strong>
-                    <Link class=heading_link() to=to>
-                        {title}
-                    </Link>
-                </strong>
-                {kind}
-                {report.then(|| badge(Tone::Quiet, t.text("study.self_report")))} {level}
-                {opens
-                    .then(|| badge(Tone::Good, t.text("quests.gate_start_here")))} {bonus}
+                {report.then(|| badge(Tone::Quiet, t.text("study.self_report")))}
+                {opens.then(|| badge(Tone::Good, t.text("quests.gate_start_here")))} {bonus}
                 {locked.then(|| badge(Tone::Quiet, t.text("quests.locked_badge")))}
-                {state}
+                {status}
             </div>
-            <Authors people=people />
             {unlock}
-        </tenkacloud_ui::parts::ChallengeCard>
+        </ChallengeCard>
     }
     .into_any()
 }
@@ -251,6 +359,9 @@ pub fn Problems() -> impl IntoView {
             Some(view.problems.iter().map(with_entry).collect::<Vec<_>>())
         })
     });
+    if portal.config().browser_catalog {
+        return view! {{trouble(portal,t)}<BrowserCatalog known=known />}.into_any();
+    }
     let progression =
         Memo::new(move |_| portal.view.with(|view| view.as_ref()?.progression.clone()));
     let count = move |battle: Option<bool>| {
@@ -427,6 +538,7 @@ pub fn Problems() -> impl IntoView {
         </div>
         {results}
     }
+    .into_any()
 }
 
 #[cfg(test)]
@@ -452,6 +564,42 @@ mod tests {
                 "tags": ["http"], "i18n": { "en": { "name": "The web" } },
             }],
         })
+    }
+
+    #[test]
+    fn browser_and_tournament_cards_keep_the_catalog_description() {
+        let mut data = view();
+        data["problemCatalog"][0]["shortDescription"] = json!("Start with a web server.");
+        data["problemCatalog"][0]["estimatedDuration"] = json!("15 min");
+        screen(data, |shown| {
+            let portal = shown.portal;
+            let known = Memo::new(move |_| {
+                let problems = portal.view.get()?.problems;
+                Some(
+                    problems
+                        .into_iter()
+                        .map(|problem| {
+                            let entry = portal.entry(&problem.problem_id);
+                            (problem, entry)
+                        })
+                        .collect(),
+                )
+            });
+            let browser = view! {<BrowserCatalog known=known />}.to_html();
+            let participant = view! {<Problems />}.to_html();
+            assert_eq!(browser.matches("play-hero").count(), 1);
+            for html in [browser, participant] {
+                for expected in [
+                    "Start with a web server.",
+                    "15 min",
+                    "http",
+                    "/problems/job-web",
+                ] {
+                    assert!(html.contains(expected), "{expected}");
+                }
+                assert!(!html.contains(">Challenge<"));
+            }
+        });
     }
 
     #[test]

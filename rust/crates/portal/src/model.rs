@@ -483,6 +483,8 @@ pub struct Entry {
     #[serde(default)]
     pub short_description: String,
     #[serde(default)]
+    pub estimated_duration: String,
+    #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
     pub endpoints: Vec<serde_json::Value>,

@@ -99,6 +99,7 @@
     "err_char": "使えない文字が含まれています。 英数字 / 半角スペース / _ / - / 日本語のみ使用できます。"
   },
   "quests": {
+    "place_local": "TenkaCloud の中",
     "header": "問題一覧",
     "header_description": "あなたのチームに用意された問題です。各カードから、アクセス先の URL を開けます。",
     "filter_all": "すべて",
@@ -142,7 +143,7 @@
     "locked_unlock_condition": "「{gateName}」を完了すると解放",
     "gate_start_here": "最初にここから",
     "gate_completion_bonus": "完了ボーナス +{points} pt",
-    "difficulty_label": "難易度: {label}"
+    "browser_header": "問題を選んで遊ぶ"
   },
   "notifications": {
     "header": "お知らせ",
@@ -587,7 +588,6 @@
     "runs_on": "動かす場所：この PC",
     "connected": "利用できます",
     "connection_settings": "動かす場所の設定",
-
     "step_lab": "1. 環境を開く",
     "step_answer": "2. 見つけた値を入れる",
     "step_activity": "2. 問題に取り組む",

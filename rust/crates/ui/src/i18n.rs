@@ -334,13 +334,14 @@ mod play_vocabulary {
                 ],
             ),
         ] {
-            let console = &parse(console)["solo"];
+            let texts = parse(console);
+            let console = &texts["solo"];
             let portal = &parse(portal)["play"];
             for key in ["nav", "host", "runs_on", "connected", "connection_settings"] {
                 assert!(console[key].is_string());
                 assert_eq!(console[key], portal[key], "{key}");
             }
-            for section in [console, portal] {
+            for section in [console, portal, &texts["preview"]] {
                 for line in section.as_object().unwrap().values() {
                     let text = line.as_str().unwrap().to_lowercase();
                     for word in avoid {

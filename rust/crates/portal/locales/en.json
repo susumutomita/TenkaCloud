@@ -99,6 +99,7 @@
     "err_char": "Contains unsupported characters. Only letters, digits, space, _ , - and Japanese are allowed."
   },
   "quests": {
+    "place_local": "Inside TenkaCloud",
     "header": "Problems",
     "header_description": "The problems prepared for your team. Each card links to its access URL.",
     "filter_all": "All",
@@ -142,7 +143,7 @@
     "locked_unlock_condition": "Unlocks after completing \"{gateName}\"",
     "gate_start_here": "Start here",
     "gate_completion_bonus": "Completion bonus +{points} pt",
-    "difficulty_label": "Difficulty: {label}"
+    "browser_header": "Pick a challenge and play"
   },
   "notifications": {
     "header": "Notifications",
@@ -587,7 +588,6 @@
     "runs_on": "Runs on: This computer",
     "connected": "Ready",
     "connection_settings": "Open connection settings",
-
     "step_lab": "1. Open the lab",
     "step_answer": "2. Enter the value you found",
     "step_activity": "2. Play the challenge",

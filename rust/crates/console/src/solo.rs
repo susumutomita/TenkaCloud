@@ -2,18 +2,20 @@
 use crate::next::{Action, Step, next as primary};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::json;
 use tenkacloud_core::PlayPhase;
-use tenkacloud_ui::browser::{self, Kept};
+use tenkacloud_ui::browser;
 use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Badge, Button, Confirm, External, Kind, Loading, Menu, Notice, Tone};
+use tenkacloud_ui::parts::{
+    Button, ChallengeCard, Confirm, External, Kind, Loading, Menu, Notice, Tone,
+};
 use tenkacloud_ui::router::use_router;
 
 use crate::accounts::Accounts;
-use crate::catalog::{Problem, Search, use_offers};
+use crate::catalog::{FindProblem, Problem, Search, use_offers};
 use crate::model::Event;
 use crate::state::{Console, use_console};
 
@@ -36,13 +38,6 @@ struct Attempt {
 struct Listed {
     attempts: Vec<Attempt>,
 }
-
-#[derive(Clone, Default, Deserialize, Serialize)]
-struct Filters {
-    text: String,
-    battle: bool,
-}
-const FILTERS: &str = "TenkaCloud.play.filters";
 
 #[derive(Clone, Copy)]
 pub struct PlayConnection {
@@ -220,12 +215,28 @@ fn button_label(action: Action, completed: bool) -> &'static str {
         Action::Connect => "solo.continue",
         Action::Wait => "solo.continue",
         _ if completed => "solo.again",
-        _ => "solo.play",
+        _ => tenkacloud_ui::catalog::PLAY,
     }
 }
 
+pub use tenkacloud_ui::catalog::play_search;
+
 #[component]
-fn ChallengeCard(
+pub fn PlayFilters(search: Search) -> impl IntoView {
+    let offers = use_offers();
+    let themes = Signal::derive(move || {
+        offers.catalog.with(|c| {
+            c.as_ref()
+                .map(crate::catalog::Catalog::themes)
+                .unwrap_or_default()
+        })
+    });
+    view! {<tenkacloud_ui::catalog::PlayFilters search=search themes=themes />}
+}
+
+#[component]
+fn PlayCard(
+    search: Search,
     problem: Problem,
     featured: bool,
     completed: bool,
@@ -235,33 +246,60 @@ fn ChallengeCard(
     busy: Signal<bool>,
 ) -> impl IntoView {
     let t = use_t();
-    let name = problem.name(t);
-    let summary = problem.summary(t).to_owned();
-    let details = format!(
-        "{} · {}",
-        t.difficulty(problem.difficulty()),
-        problem.duration(t)
-    );
+    let mut challenge = crate::problems::challenge(t, &problem);
+    if completed {
+        challenge
+            .badges
+            .push((Tone::Good, t.text(tenkacloud_ui::catalog::SOLVED)));
+    }
     let phase = attempt.as_ref().map(|a| a.phase);
     let action = primary(Step::LocalPlay { phase, available });
     let id = problem.id.clone();
     let router = use_router();
     let label = button_label(action, completed || phase == Some(PlayPhase::Ended));
-    view! { <tenkacloud_ui::parts::ChallengeCard layout=if featured {"stack play-hero"} else {"stack s play-card"}>
-        <h3>{name}</h3><p>{summary}</p>
-        <div class="row"><span>{details}</span>
-        {(problem.category()=="Battle").then(||view!{<Badge tone=Tone::Quiet>{t.at("solo.battle")}</Badge>})}
-        {completed.then(||view!{<Badge tone=Tone::Good>{t.at("solo.solved")}</Badge>})}</div>
-        {attempt.and_then(|a|match a.phase {
-            PlayPhase::Failed=>Some(t.text("solo.failure")),
-            PlayPhase::Interrupted=>Some(t.text("solo.interrupted")),
-            PlayPhase::CleanupFailed=>Some(t.text("solo.cleanup_failed")),
-            _=>a.reason,
-        }).map(|reason|view!{<p role="alert">{reason}</p>})}
-        {if available || phase.is_some_and(|p| matches!(p,PlayPhase::Playing | PlayPhase::Preparing | PlayPhase::Cleaning | PlayPhase::Interrupted | PlayPhase::CleanupFailed)) {
-            view!{<div><Button kind=if featured {Kind::Primary} else {Kind::Normal} off=busy press=move |()| choose.run(id.clone())>{t.at(label)}</Button></div>}.into_any()
-        } else {view!{<p>{t.at("solo.unavailable_here")}</p><Button kind=Kind::Plain press=move |()|router.go("/competitor-accounts")>{t.at("solo.connection_settings")}</Button>}.into_any()}}
-    </tenkacloud_ui::parts::ChallengeCard> }
+    let reason = attempt.and_then(|attempt| match attempt.phase {
+        PlayPhase::Failed => {
+            let docker = problem.places().iter().any(|place| place == "docker");
+            Some(t.text(if docker {
+                "solo.docker_failure"
+            } else {
+                "solo.failure"
+            }))
+        }
+        PlayPhase::Interrupted => Some(t.text("solo.interrupted")),
+        PlayPhase::CleanupFailed => Some(t.text("solo.cleanup_failed")),
+        _ => attempt.reason,
+    });
+    let control = if action == Action::None {
+        view! {
+            <p>{t.at("solo.unavailable_here")}</p>
+            <Button kind=Kind::Plain press=move |()|router.go("/competitor-accounts")>
+                {t.at("solo.connection_settings")}
+            </Button>
+        }
+        .into_any()
+    } else {
+        let kind = if featured {
+            Kind::Primary
+        } else {
+            Kind::Normal
+        };
+        view! {
+            <div>
+                <Button kind=kind off=busy press=move |()| choose.run(id.clone())>
+                    {t.at(label)}
+                </Button>
+            </div>
+        }
+        .into_any()
+    };
+    let layout = if featured { "play-hero" } else { "" };
+    view! {
+        <ChallengeCard challenge=challenge selected=search.themes layout=layout>
+            {reason.map(|why|view!{<p role="alert">{why}</p>})}
+            {control}
+        </ChallengeCard>
+    }
 }
 
 #[component]
@@ -288,26 +326,7 @@ pub fn Play() -> impl IntoView {
     });
     let switch = RwSignal::new(false);
     let selected = RwSignal::new(None::<String>);
-    let search = Search::new();
-    let saved = Kept::Tab
-        .get(FILTERS)
-        .and_then(|saved| serde_json::from_str::<Filters>(&saved).ok())
-        .unwrap_or_default();
-    search.text.set(saved.text);
-    search.category.set(if saved.battle {
-        "Battle".into()
-    } else {
-        String::new()
-    });
-    Effect::new(move |_| {
-        let data = Filters {
-            text: search.text.get(),
-            battle: search.category.with(|category| category == "Battle"),
-        };
-        if let Ok(data) = serde_json::to_string(&data) {
-            Kept::Tab.set(FILTERS, &data);
-        }
-    });
+    let search = play_search();
     let refresh = move || async move {
         match attempts(console).await {
             Ok(attempts) => {
@@ -344,25 +363,32 @@ pub fn Play() -> impl IntoView {
                 let current = attempts(console).await?;
                 if let Some(active) = current.iter().find(|a| a.active && a.problem_id == id) {
                     if matches!(active.phase, PlayPhase::Playing | PlayPhase::Preparing) {
-                        return wait_ready(console, &active.event_id, pending, rows).await;
+                        return wait_ready(console, &active.event_id, pending, rows)
+                            .await
+                            .map(Some);
                     }
                     if active.phase == PlayPhase::Interrupted {
-                        return open(console, &active.event_id).await;
+                        return open(console, &active.event_id).await.map(Some);
                     }
                     if active.phase == PlayPhase::CleanupFailed {
                         end(console, &active.event_id).await?;
+                        return Ok(None);
                     } else {
                         return Err(active.reason.clone().unwrap_or_else(|| t.text("solo.long")));
                     }
                 }
-                begin(console, &id, pending, rows).await
+                begin(console, &id, pending, rows).await.map(Some)
             }
             .await;
             if generation.try_get_untracked() != Some(run) {
                 return;
             }
             match result {
-                Ok(url) => browser::open_here(&url),
+                Ok(Some(url)) => browser::open_here(&url),
+                Ok(None) => {
+                    busy.try_set(false);
+                    refresh().await;
+                }
                 Err(why) => {
                     error.try_set(Some(why));
                     busy.try_set(false);
@@ -442,7 +468,7 @@ pub fn Play() -> impl IntoView {
             let attempt = latest(&attempts, &problem.id).cloned();
             let completed = solved(&attempts, &problem.id);
             let ready = available(&problem);
-            view! {<ChallengeCard problem=problem featured=featured completed=completed attempt=attempt available=ready choose=choose busy=busy.into() />}
+            view! {<PlayCard search=search problem=problem featured=featured completed=completed attempt=attempt available=ready choose=choose busy=busy.into() />}
         };
         let result = result_id
             .get_value()
@@ -458,9 +484,16 @@ pub fn Play() -> impl IntoView {
         let hero = if let Some(result) = result {
             let score = format!("{} {}", result.score, t.text("solo.score"));
             let result_title = if result.solved {
-                "solo.solved"
-            } else {
+                tenkacloud_ui::catalog::SOLVED
+            } else if result
+                .ends_at
+                .as_deref()
+                .and_then(tenkacloud_core::js::parse_date)
+                .is_some_and(|end| end <= tenkacloud_ui::time::now())
+            {
                 "solo.time_up"
+            } else {
+                "solo.finished"
             };
             let again = (!result.solved).then(|| {
                 let id = result.problem_id.clone();
@@ -501,7 +534,7 @@ pub fn Play() -> impl IntoView {
         let label = if active.is_some() {
             "solo.playing"
         } else if failed.is_some() {
-            "solo.retry"
+            "solo.start_failed"
         } else if attempts.is_empty() {
             "solo.first"
         } else {
@@ -515,16 +548,14 @@ pub fn Play() -> impl IntoView {
     };
     view! { <section class="stack play-list">
         <div hidden=move ||pending.get().is_some() class="play-search"><h1>{t.at("solo.pick")}</h1>
-        <div class="row"><input type="search" aria-label=t.at("solo.search") placeholder=t.at("solo.search") prop:value=move ||search.text.get() on:input=move |ev|search.text.set(event_target_value(&ev)) />
-        <Button kind=Kind::Plain press=move |()|search.category.set(String::new())>{t.at("solo.all_filter")}</Button>
-        <Button kind=Kind::Plain press=move |()|search.category.set("Battle".into())>{t.at("solo.battle")}</Button></div></div>
+        <PlayFilters search=search /></div>
         {move ||error.get().map(|why|view!{<Notice tone=Tone::Bad>{why}</Notice>})}
         {move || if pending.get().is_some() {
             view!{<article class="card stack play-hero"><h2>{t.at("solo.preparing")}</h2><Loading /><p>{move ||t.text(if slow.get() {"solo.long"}else{"solo.automatic"})}</p>
                 <Button kind=Kind::Plain press=move |()|{generation.update(|value|*value+=1);pending.set(None);busy.set(false);}>{t.at("solo.all")}</Button>
             </article>}.into_any()
         } else { cards() }}
-        <Confirm title=t.at("solo.switch") action=t.at("solo.play") open=switch act=confirm><p>{t.at("solo.switch")}</p></Confirm>
+        <Confirm title=t.at("solo.switch") action=t.at(tenkacloud_ui::catalog::PLAY) open=switch act=confirm><p>{t.at("solo.switch")}</p></Confirm>
     </section> }
 }
 
@@ -569,6 +600,10 @@ mod tests {
                 page.find("Problem hello-world").expect("intro")
                     < page.find("Problem another").expect("another")
             );
+            assert_eq!(page.matches("Short.").count(), 2);
+            assert_eq!(page.matches("class=\"chip\"").count(), 4);
+            assert!(page.contains("/problems/hello-world"));
+            assert!(!page.contains(">Challenge<"));
             assert!(page.contains("この問題で遊ぶ"));
             for word in [
                 "接続",

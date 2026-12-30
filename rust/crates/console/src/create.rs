@@ -11,13 +11,13 @@ use tenkacloud_ui::http::{Call, Pending, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Badge, Button, Cell, Check, Choice, Dialog, Empty, Field, Fold, Foot, Kind, Line, Loading,
-    More, Notice, Pages, Panel, Row, Table, Title, Tokens, Tone,
+    Button, Cell, Check, Choice, Dialog, Empty, Field, Fold, Foot, Kind, Line, Loading, More,
+    Notice, Pages, Panel, Row, Table, Title, Tokens, Tone,
 };
 use tenkacloud_ui::router::{Link, use_router};
 
 use crate::accounts::{Account, Accounts, HostingAccount};
-use crate::catalog::{Catalog, Problem, Search, use_offers};
+use crate::catalog::{Catalog, FindProblem, Problem, Search, use_offers};
 use crate::keys::{AgentKeys, LoginKeys};
 use crate::model::{Event, Team};
 use crate::problems::{Difficulties, LeftOut, MoreFilters, Themes, WithCatalog};
@@ -338,7 +338,7 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     };
     let name = problem.name(t);
     let goals = problem.goals(t).to_vec();
-    let summary = problem.summary(t).to_owned();
+
     let description = problem.description(t).to_owned();
     let first = goals.first().cloned().map(|goal| {
         view! {
@@ -357,29 +357,14 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
             </div>
         }
     });
-    let theme = |theme: String| view! { <Badge tone=Tone::Quiet>{theme}</Badge> };
-    let themes = problem.tags().into_iter().map(theme).collect_view();
-    let environment = problem.environment(t);
-    let category = problem.category().to_owned();
-    let difficulty = t.difficulty(problem.difficulty());
-    let duration = problem.duration(t);
     let details = t.fill("event_create.problem_details", [("name", name.clone())]);
+    let select = t.fill("event_create.select_challenge", [("name", name)]);
     view! {
-        <tenkacloud_ui::parts::ChallengeCard layout="choice" chosen=on>
-            <div class="row">
-                <Badge tone=Tone::Quiet>{category}</Badge>
-                <span>{difficulty}</span>
-                <span>{duration}</span>
-            </div>
-            <Check on=on change=change off_limits=off>
-                <strong>{name}</strong>
-            </Check>
-            <p class="short">{summary}</p>
+        <tenkacloud_ui::parts::ChallengeCard challenge=crate::problems::challenge(t,&problem) layout="choice" chosen=on>
             {first}
-            <p class="faint small">
-                {t.at("event_create.execution_environment")} ": " {environment}
-            </p>
-            <div class="row">{themes}</div>
+            <Check on=on change=change off_limits=off>
+                <strong>{select}</strong>
+            </Check>
             <More title=Signal::stored(details)>{goals} <Markdown source=description /></More>
         </tenkacloud_ui::parts::ChallengeCard>
     }
@@ -413,7 +398,7 @@ fn Chosen(draft: Draft) -> impl IntoView {
 fn ProblemSet(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     let t = use_t();
     let offers = use_offers();
-    let search = Search::new();
+    let search = Search::default();
     // What the search by purpose has found. It narrows the list down further.
     let meant = RwSignal::new(None::<Vec<String>>);
     let page = RwSignal::new(1);
@@ -504,10 +489,10 @@ fn ProblemSet(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
                         example=t.at("problem_search.search_placeholder")
                     />
                     <div class="fields">
-                        <Field label=t.at("problems.theme_label")>
+                        <Field label=t.at("card.theme_label")>
                             <Themes search=search empty=t.at("problem_search.tag_placeholder") />
                         </Field>
-                        <Field label=t.at("problems.difficulty_label")>
+                        <Field label=t.at("card.difficulty_label")>
                             <Difficulties
                                 search=search
                                 empty=t.at("problem_search.difficulty_placeholder")

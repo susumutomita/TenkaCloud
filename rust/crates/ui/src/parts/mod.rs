@@ -1515,12 +1515,88 @@ mod tests {
     }
 }
 
-/// The same challenge surface for choosing, hosting and playing.
+/// Catalog data shared by organizers and participants.
+pub struct Challenge {
+    pub name: String,
+    pub to: String,
+    pub summary: String,
+    pub badges: Vec<(Tone, String)>,
+    pub authors: Vec<(String, Option<String>)>,
+    pub tags: Vec<String>,
+}
+
 #[component]
 pub fn ChallengeCard(
+    challenge: Challenge,
+    #[prop(optional)] selected: Option<RwSignal<Vec<String>>>,
     #[prop(optional)] layout: &'static str,
     #[prop(optional, into)] chosen: Signal<bool>,
-    children: Children,
+    #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
-    view! { <article class=classes(["card",layout]) class:chosen=move ||chosen.get()>{children()}</article> }
+    use crate::router::Link;
+    let t = use_t();
+    let theme = move |theme: String| {
+        let Some(selected) = selected else {
+            return view! {<Badge tone=Tone::Quiet>{theme}</Badge>}.into_any();
+        };
+        let (name, mine) = (theme.clone(), theme.clone());
+        let on = Memo::new(move |_| selected.with(|themes| themes.contains(&mine)));
+        let says = [("tag", name.clone())];
+        let label = move || {
+            let key = if on.get() {
+                "card.tag_active_aria"
+            } else {
+                "card.tag_inactive_aria"
+            };
+            t.fill(key, says.clone())
+        };
+        let change = move |_| {
+            selected.update(|themes| {
+                let before = themes.len();
+                themes.retain(|other| *other != theme);
+                if themes.len() == before {
+                    themes.push(theme.clone());
+                }
+            });
+        };
+        view! {
+            <button
+                type="button"
+                class="chip"
+                aria-pressed=move || if on.get() { "true" } else { "false" }
+                aria-label=label
+                on:click=change
+            >
+                {name}
+            </button>
+        }
+        .into_any()
+    };
+    let badges = challenge
+        .badges
+        .into_iter()
+        .map(|(tone, text)| view! {<Badge tone=tone>{text}</Badge>})
+        .collect_view();
+    let tags = (!challenge.tags.is_empty()).then(|| {
+        view! {
+            <div class="catalog-tags">
+                <div class="strong">{t.at("card.tags_header")}</div>
+                <div class="row">{challenge.tags.into_iter().map(theme).collect_view()}</div>
+            </div>
+        }
+    });
+    view! {
+        <article class=classes(["card",layout]) class:chosen=move ||chosen.get()>
+            <div class="stack xs">
+                <h3><Link to=challenge.to class=heading_link()>{challenge.name}</Link></h3>
+                <div class="row">{badges}</div>
+            </div>
+            <div>
+                <p>{challenge.summary}</p>
+                <Authors people=challenge.authors />
+            </div>
+            {tags}
+            {children.map(|render|render())}
+        </article>
+    }
 }

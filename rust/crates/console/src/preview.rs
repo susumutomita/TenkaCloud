@@ -9,9 +9,11 @@ use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{Button, Kind, Loading, More, Panel};
 
 use crate::accounts::Accounts;
-use crate::catalog::{Problem, use_offers};
+use crate::catalog::{FindProblem, Problem, use_offers};
 use crate::model::{Event, Status, Teardown};
+use crate::solo::{PlayFilters, play_search};
 use crate::state::{Console, use_console};
+use tenkacloud_ui::parts::ChallengeCard;
 
 pub fn local(console: Console) -> bool {
     let config = console.config();
@@ -215,6 +217,7 @@ pub fn Play() -> impl IntoView {
             });
         }
     });
+    let search = play_search();
     let cards = move || {
         if busy.get() {
             let task = if cleaning.get() {
@@ -257,8 +260,11 @@ pub fn Play() -> impl IntoView {
             retry: failure.is_some(),
         });
         let card = move |(index, problem): (usize, Problem)| {
-            let name = problem.name(t);
-            let retry = failure.as_ref().filter(|(id, _)| id == &problem.id);
+            let challenge = crate::problems::challenge(t, &problem);
+            let retry = failure
+                .as_ref()
+                .filter(|(id, _)| id == &problem.id)
+                .cloned();
             let primary = if choice == Action::Retry {
                 retry.is_some()
             } else {
@@ -268,7 +274,7 @@ pub fn Play() -> impl IntoView {
             let action = if retry.is_some() {
                 "preview.retry"
             } else {
-                "preview.play"
+                tenkacloud_ui::catalog::PLAY
             };
             let ready = playable(&problem);
             let exists = Kept::Always.get(&slot(&problem)).is_some();
@@ -321,18 +327,37 @@ pub fn Play() -> impl IntoView {
             } else {
                 view! {<span>{t.at("preview.unavailable")}</span>}.into_any()
             };
-            view! {<article class="card stack s"><strong>{name}</strong>{retry.map(|(_,why)|view!{<p role="alert">{why.clone()}</p>})}{action}
-               {exists.then(||view!{<Button press=remove>{t.at("event_create.clean_up")}</Button>})}
-            </article>}
+            let layout = if primary { "play-hero" } else { "" };
+            view! {
+                <ChallengeCard challenge=challenge selected=search.themes layout=layout>
+                    {retry.map(|(_,why)|view!{<p role="alert">{why}</p>})}
+                    <div class="row">
+                        {action}
+                        {exists.then(||view!{<Button press=remove>{t.at("event_create.clean_up")}</Button>})}
+                    </div>
+                </ChallengeCard>
+            }
         };
-        let rows = items.into_iter().enumerate().map(card).collect_view();
+        let mut rows = items.into_iter().enumerate();
+        let hero = rows.next().map(&card);
+        let rows = rows
+            .filter(|(_, p)| search.finds(t, p))
+            .map(card)
+            .collect_view();
         view! {
-            <div class="cards">{rows}</div>{excluded}
+            {hero}<div class="cards">{rows}</div>{excluded}
             {docker.then(|| view!{<p>{t.at("problems.warning_docker_unreachable")}</p>})}
         }
         .into_any()
     };
-    view! {<Panel title=t.at("preview.title")><div class="stack">{cards}</div></Panel>}
+    view! {
+        <Panel title=t.at("solo.pick")>
+            <div class="stack play-list">
+                <div hidden=move || busy.get()><PlayFilters search=search /></div>
+                {cards}
+            </div>
+        </Panel>
+    }
 }
 
 #[cfg(test)]
@@ -354,6 +379,10 @@ mod tests {
                 page.find("Problem hello-world").expect("intro")
                     < page.find("Problem another").expect("another")
             );
+            assert_eq!(page.matches("Short.").count(), 2);
+            assert_eq!(page.matches("class=\"chip\"").count(), 4);
+            assert!(page.contains("/problems/hello-world"));
+            assert!(!page.contains(">Challenge<"));
             assert!(page.contains("この問題で遊ぶ"));
             for word in [
                 "接続",

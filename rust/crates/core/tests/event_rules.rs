@@ -542,3 +542,69 @@ fn ending_while_preparation_is_queued_never_opens_the_challenge_again() {
         Ok(())
     });
 }
+
+#[test]
+fn overdue_local_play_is_removed_on_the_first_tick_after_a_pause() {
+    run(async {
+        let f = Host::start_local_play(FakeEngine::with(&["alpha"])).await?;
+        let created = f
+            .admin(
+                "POST",
+                "/host/local-play",
+                Some(json!({"problemId":"alpha"})),
+            )
+            .await?;
+        let id = created.body["eventId"].as_str().expect("event id");
+        f.host.local_play_tick()?;
+        f.host.drain().await?;
+        f.host.local_play_tick()?;
+        // No browser, no scheduler ticks until the host comes back.
+        f.advance(31 * 60_000);
+        f.host.local_play_tick()?;
+        f.host.drain().await?;
+        f.host.local_play_tick()?;
+        assert_eq!(
+            f.store.event(id)?.status,
+            tenkacloud_core::model::EventStatus::Archived
+        );
+        let listed = f.admin("GET", "/host/local-play", None).await?.body;
+        assert_eq!(listed["attempts"][0]["phase"], "ended");
+        assert_eq!(listed["attempts"][0]["active"], false);
+        Ok(())
+    });
+}
+
+#[test]
+fn cleanup_failure_stays_visible_and_retry_removes_the_same_lab() {
+    run(async {
+        let f = Host::start_local_play(FakeEngine::with(&["alpha"])).await?;
+        let created = f
+            .admin(
+                "POST",
+                "/host/local-play",
+                Some(json!({"problemId":"alpha"})),
+            )
+            .await?;
+        let id = created.body["eventId"].as_str().expect("event id");
+        f.host.local_play_tick()?;
+        f.host.drain().await?;
+        f.host.local_play_tick()?;
+        let end = format!("/events/{id}/local-play/end");
+        f.engine.failing.borrow_mut().insert("stop".into());
+        f.admin("POST", &end, None).await?;
+        f.host.drain().await?;
+        f.host.local_play_tick()?;
+        let listed = f.admin("GET", "/host/local-play", None).await?.body;
+        assert_eq!(listed["attempts"][0]["phase"], "cleanup_failed");
+        assert_eq!(listed["attempts"][0]["active"], true);
+        f.engine.failing.borrow_mut().clear();
+        f.admin("POST", &end, None).await?;
+        f.host.drain().await?;
+        f.host.local_play_tick()?;
+        assert_eq!(
+            f.store.event(id)?.status,
+            tenkacloud_core::model::EventStatus::Archived
+        );
+        Ok(())
+    });
+}

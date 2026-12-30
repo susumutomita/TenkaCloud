@@ -722,7 +722,7 @@ fn asked(problem: &Problem) -> Asked {
 
 /// Everything that needs the environment to run.
 #[component]
-fn Running() -> impl IntoView {
+fn Running(#[prop(optional)] local: bool) -> impl IntoView {
     let played = use_played();
     let network = played.part(|problem| problem.competition_network);
     let terminal =
@@ -735,7 +735,7 @@ fn Running() -> impl IntoView {
         <Show when=move || terminal.get()>
             <Terminal problem=played.id.get_value() />
         </Show>
-        <Outputs />
+        {(!local).then(||view!{<Outputs />})}
         {move || match asked.get() {
             Asked::Study => view! { <Study /> }.into_any(),
             Asked::Flag => view! { <OneAnswer /> }.into_any(),
@@ -778,9 +778,12 @@ fn Play() -> impl IntoView {
             <Panel title=title>
                 <div class="stack m">
                     <Alerts now=now />
-                    <Container />
-                    <Show when=move || running.get()><Running /></Show>
-                    <More title=t.at("play.details")><Writeup /><Facts now=now /><Attacks /></More>
+                    <Show when=move || !running.get()><Container /></Show>
+                    <Show when=move || running.get()><Running local=true /></Show>
+                    <More title=t.at("play.details")>
+                        <Show when=move || running.get()><Container /><Outputs /></Show>
+                        <Writeup /><Facts now=now /><Attacks />
+                    </More>
                 </div>
             </Panel>
         }
