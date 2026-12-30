@@ -11,13 +11,17 @@ title: "コマンドと設定"
 | `make local` | TenkaCloud をビルドし、この PC で起動する。`LOCAL_ARGS="…"` で指定を渡す |
 | `make down` | 止める。すべて残る |
 | `make local-reset` | 新しい主催者キーを表示する |
-| `make local-clear` | すべての大会と環境を、確認してから消す |
+| `make local-clear` | `make down` の後、ローカルのすべての大会とその Docker 環境、同梱の Simulator のデータを、確認してから消す |
 | `make deploy`、`make destroy` | [自分のクラウドに置く、そこから消す](/docs/operate/deploy-paths/)。`ARGS="…"` で指定を渡す |
 | `make catalog-download` | [問題](/docs/operate/use-existing-pack/)を読み込んで確かめる。起動はしない |
 | `make tenkacloud` | [単一の実行ファイル](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#単一の実行ファイル)を作る |
 | `make help` | すべてのコマンドを表示する。`HELP_LANG=ja` で日本語になる |
 
 `make local LOCAL_ARGS="--no-build"` は、最後にビルドしたものを起動します。
+
+`make local-clear LOCAL_ARGS="--plan"` または `tenkacloud clear --plan` で、消えるものを先に確認できます。撤収に失敗した環境や、アーカイブした大会に残る Simulator の環境も表示されます。実行すると同梱の Simulator の `simulator/practice.db` と SQLite の付随ファイルが消え、次の起動時に空の模擬アカウントができます。主催者キー、設定、登録したアカウント、バックアップは残ります。
+
+外部の Simulator（`--simulator-endpoint` または `--simulator-connections`）では、ローカルの履歴だけが消え、接続先の環境は残ります。実際のクラウドの環境や、Simulator のものか判別できない環境が 1 つでも残っているときは、大会を示して何も消さずに止まります。
 
 <h2 id="tenkacloud">実行ファイル</h2>
 

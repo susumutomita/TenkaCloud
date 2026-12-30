@@ -81,7 +81,7 @@ The terminal then shows the addresses with these ports. In a checkout: `make loc
 | `make down` | Stops TenkaCloud and its Docker environments. Events, scores, keys and files stay. The clock of a running event goes on |
 | `make local` | Continues. Participants start their Docker environments again |
 | `make local-reset` | Shows a new organizer key and signs all organizers out |
-| `make local-clear` | After `make down`: deletes all events with their environments. It asks first |
+| `make local-clear` | After `make down`, asks before deleting all local events, their Docker environments and the bundled Simulator's data |
 
 Events, scores and keys are in `.tenkacloud/host`, and the problems that they use in `.tenkacloud/catalog-store`. To back them up, run `make down` and copy both directories. The copy contains keys, so keep it private. What participants changed inside Docker environments is not in it.
 
