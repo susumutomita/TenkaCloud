@@ -155,6 +155,34 @@ class PreviewSelectionTests(unittest.TestCase):
                 self.assertTrue(all(method == "PATCH" for _, method, _ in updates))
                 self.assertEqual(sum("Open this commit" in body["body"] for _, _, body in updates), 1)
 
+    def test_report_rechecks_head_and_only_creates_or_edits_when_needed(self):
+        with tempfile.TemporaryDirectory() as root:
+            manifest = Path(root) / "manifest.json"
+            item = {"pr": pull(), "run": run(1), "ready": True}
+            manifest.write_text(json.dumps([item]))
+            updated = pull()
+            updated["head"]["sha"] = "b" * 40
+            for current in (updated, pull(state="closed"), pull("fork/project")):
+                with patch.object(publisher, "request", return_value=current) as api:
+                    publisher.report(REPO, manifest, True, "https://example.invalid/")
+                    api.assert_called_once_with(f"repos/{REPO}/pulls/1")
+
+            comments = []
+            with patch.object(publisher, "request", return_value=pull()) as api, patch.object(
+                publisher, "pages", return_value=comments
+            ):
+                publisher.report(REPO, manifest, True, "https://example.invalid/")
+                self.assertEqual(api.call_args.kwargs["method"], "POST")
+                body = api.call_args.kwargs["body"]["body"]
+                self.assertIn("https://example.invalid/pr-1/", body)
+                comments.append({"id": 7, "user": {"login": "github-actions[bot]"}, "body": body})
+                api.reset_mock()
+                publisher.report(REPO, manifest, True, "https://example.invalid/")
+                api.assert_called_once_with(f"repos/{REPO}/pulls/1")
+                publisher.report(REPO, manifest, False, "")
+                self.assertEqual(api.call_args.kwargs["method"], "PATCH")
+                self.assertNotIn("Open this commit", api.call_args.kwargs["body"]["body"])
+
     def test_reject_reserved_metadata_and_non_regular_entries(self):
         from zipfile import ZipInfo
         import stat
