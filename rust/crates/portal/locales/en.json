@@ -603,6 +603,7 @@
     "all_challenges": "All challenges",
     "activity": "Go to the challenge",
     "failed": "The challenge page could not start.",
+    "resume_failed": "Docker could not confirm that your lab is running. Check that Docker is ready, then choose Try again.",
     "preparing": "Preparing your challenge…",
     "timeout": "Preparation is taking longer than expected.",
     "retry": "Try again",

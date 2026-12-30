@@ -23,11 +23,16 @@ async fn prepare(portal: Portal, t: T, back: &str) -> Result<String, Failure> {
             return Err(Failure::Unreadable(t.text("play.unavailable")));
         };
         if let Some(session) = &problem.container_session
-            && session.status != "running"
+            && (session.status != "running" || (view.local_play && !requested))
         {
-            if !requested && matches!(session.status.as_str(), "stopped" | "error") {
+            if !requested && matches!(session.status.as_str(), "stopped" | "error" | "running") {
                 let start = about(&problem.problem_id, "container/start");
-                portal.api().send::<Value>(Call::post(start)).await?;
+                if let Err(error) = portal.api().send::<Value>(Call::post(start)).await {
+                    if view.local_play && session.status == "running" {
+                        return Err(Failure::Unreadable(t.text("play.resume_failed")));
+                    }
+                    return Err(error);
+                }
                 requested = true;
             } else if session.status == "error" && view.local_play {
                 // The host removes a failed first start. A retained lab stays available for resume.

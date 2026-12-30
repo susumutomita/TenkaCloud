@@ -177,6 +177,9 @@ pub struct HostedEvent {
     /// Omission keeps older records and explicitly created tournaments ordinary events.
     #[serde(default, skip_serializing_if = "is_false")]
     pub local_play: bool,
+    /// Teardown shortens ends_at even on a voluntary exit.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub ended_by_player: bool,
     pub created_at: String,
     pub updated_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

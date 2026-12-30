@@ -411,6 +411,11 @@ fn web_origin(problem: &ContainerProblem) -> Result<Url> {
 
 #[async_trait(?Send)]
 impl RuntimeEngine for DockerHostingEngine {
+    /// Check a retained local container on Continue. Engines without Docker do not offer it.
+    async fn container_running(&self, job: &Job) -> Result<bool> {
+        let unit = self.0.recorded_unit(job)?;
+        self.0.containers.is_running(&unit).await
+    }
     /// Report a live outage only for an active local container challenge.
     async fn docker_unreachable(&self) -> bool {
         self.0.containers.unreachable().await

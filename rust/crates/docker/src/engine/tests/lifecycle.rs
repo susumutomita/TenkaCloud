@@ -291,6 +291,11 @@ fn a_local_docker_outage_does_not_replace_the_running_job() {
         let job = f.pending("alpha", Extra::default());
         f.start(&job).await.0.unwrap();
         let port = f.web_port(&job);
+        let retained = f.ledger.job("alpha");
+        assert!(f.engine.container_running(&retained).await.unwrap());
+        f.machine.stopped.set(true);
+        assert!(!f.engine.container_running(&retained).await.unwrap());
+        f.machine.stopped.set(false);
         f.machine.fail("probe", crate::compose::DAEMON_UNAVAILABLE);
         assert!(f.engine.docker_unreachable().await);
         f.machine.succeed("probe");

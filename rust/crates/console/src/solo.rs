@@ -15,7 +15,7 @@ use tenkacloud_ui::parts::{
 use tenkacloud_ui::router::use_router;
 
 use crate::accounts::Accounts;
-use crate::catalog::{FindProblem, Problem, Search, use_offers};
+use crate::catalog::{Catalog, FindProblem, LeftOut, Problem, Search, use_offers};
 use crate::model::Event;
 use crate::state::{Console, use_console};
 
@@ -34,6 +34,8 @@ struct Attempt {
     score: f64,
     reason: Option<String>,
     ends_at: Option<String>,
+    #[serde(default)]
+    ended_by_player: bool,
 }
 
 #[derive(Deserialize)]
@@ -229,11 +231,64 @@ pub fn PlayFilters(search: Search) -> impl IntoView {
     let themes = Signal::derive(move || {
         offers.catalog.with(|c| {
             c.as_ref()
-                .map(crate::catalog::Catalog::themes)
+                .map(crate::catalog::Catalog::play_themes)
                 .unwrap_or_default()
         })
     });
     view! {<tenkacloud_ui::catalog::PlayFilters search=search themes=themes />}
+}
+
+pub fn advice(entry: &LeftOut) -> impl IntoView + use<> {
+    let t = use_t();
+    let message = match entry.lacks.as_str() {
+        "machine" => "solo.needs_machine",
+        "amazon" => "solo.needs_aws",
+        "docker" => "solo.needs_docker",
+        "clouds" => "solo.needs_cloud",
+        _ => "solo.missing",
+    };
+    let guide = if t.ja() {
+        "https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md"
+    } else {
+        "https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md"
+    };
+    let link = if entry.lacks == "machine" {
+        format!(
+            "{guide}#{}",
+            if t.ja() {
+                "サーバーを使う問題"
+            } else {
+                "problems-with-a-server"
+            }
+        )
+    } else {
+        guide.to_owned()
+    };
+    view! {<p>{t.at(message)}</p><External to=link>{t.at("solo.how")}</External>}
+}
+
+pub fn unavailable(
+    catalog: &Catalog,
+    search: Search,
+    active: Option<&str>,
+) -> Vec<impl IntoView + use<>> {
+    let t = use_t();
+    catalog
+        .left_out
+        .iter()
+        .filter(|o| active != Some(&o.problem_id))
+        .filter_map(|entry| {
+            let problem = entry.problem(t);
+            if !search.finds(t, &problem) {
+                return None;
+            }
+            let challenge = crate::problems::challenge(t, &problem);
+            let help = advice(entry);
+            Some(view! {
+                <ChallengeCard challenge=challenge selected=search.themes>{help}</ChallengeCard>
+            })
+        })
+        .collect()
 }
 
 #[component]
@@ -306,7 +361,8 @@ fn PlayCard(
 }
 
 #[component]
-pub fn Play() -> impl IntoView {
+pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
+    let detail = StoredValue::new(detail);
     let t = use_t();
     let console = use_console();
     let offers = use_offers();
@@ -344,7 +400,18 @@ pub fn Play() -> impl IntoView {
     };
     Effect::new(move |_| {
         spawn_local(refresh());
-        browser::every(1000, move || spawn_local(refresh()));
+        browser::every(1000, move || {
+            let playing =
+                rows.with_untracked(|items| items.iter().any(|a| a.phase == PlayPhase::Playing));
+            if !playing {
+                spawn_local(refresh());
+            }
+        });
+        browser::every(10_000, move || {
+            if rows.with_untracked(|items| items.iter().any(|a| a.phase == PlayPhase::Playing)) {
+                spawn_local(refresh());
+            }
+        });
     });
     let launch = move |id: String, replace: Option<String>| {
         busy.set(true);
@@ -449,20 +516,31 @@ pub fn Play() -> impl IntoView {
         let available = |p: &Problem| {
             p.clouds().is_empty() || (connection.ready.get() == Some(true) && p.clouds() == ["aws"])
         };
-        let mut items = catalog.items.clone();
+        if let Some(p) = detail.get_value() {
+            let id = p.id.clone();
+            if !available(&p) {
+                return view! {<p>{t.at("solo.unavailable_here")}</p>}.into_any();
+            }
+            let label = button_label(
+                primary(Step::LocalPlay {
+                    phase: latest(&attempts, &id).map(|a| a.phase),
+                    available: true,
+                }),
+                solved(&attempts, &id),
+            );
+            return view!{<Button kind=Kind::Primary off=busy press=move |()|choose.run(id.clone())>{t.at(label)}</Button>}.into_any();
+        }
         let recent = attempts.iter().max_by_key(|a| (&a.created_at, &a.event_id));
         let failed = recent.filter(|a| a.phase == PlayPhase::Failed);
-        items.sort_by_key(|p| {
-            (
-                active.is_none_or(|a| a.problem_id != p.id),
-                !available(p),
-                failed.is_none_or(|a| a.problem_id != p.id),
-                solved(&attempts, &p.id),
-                p.id != "hello-world",
-                p.difficulty(),
-                p.category() == "Battle",
-            )
-        });
+        let pinned = active.map(|a| a.problem_id.as_str());
+        let items = catalog.play_list(
+            t,
+            search,
+            pinned,
+            failed.map(|a| a.problem_id.as_str()),
+            available,
+            |id| solved(&attempts, id),
+        );
         let featured = items
             .first()
             .cloned()
@@ -488,11 +566,12 @@ pub fn Play() -> impl IntoView {
             let score = format!("{} {}", result.score, t.text("solo.score"));
             let result_title = if result.solved {
                 tenkacloud_ui::catalog::SOLVED
-            } else if result
-                .ends_at
-                .as_deref()
-                .and_then(tenkacloud_core::js::parse_date)
-                .is_some_and(|end| end <= tenkacloud_ui::time::now())
+            } else if !result.ended_by_player
+                && result
+                    .ends_at
+                    .as_deref()
+                    .and_then(tenkacloud_core::js::parse_date)
+                    .is_some_and(|end| end <= tenkacloud_ui::time::now())
             {
                 "solo.time_up"
             } else {
@@ -517,23 +596,17 @@ pub fn Play() -> impl IntoView {
         let showing_result = result_id.get_value().is_some();
         let rest = items
             .into_iter()
-            .filter(|p| {
-                (showing_result || featured.as_ref().is_none_or(|hero| hero.id != p.id))
-                    && search.finds(t, p)
-            })
+            .filter(|p| showing_result || featured.as_ref().is_none_or(|hero| hero.id != p.id))
             .map(|p| card(p, false))
             .collect_view();
-        let left=catalog.left_out.iter().filter(|omitted| active.is_none_or(|active| active.problem_id!=omitted.problem_id)).map(|omitted| {
-            let name=omitted.name(t);
-            let advice=if omitted.lacks=="docker"{t.text("solo.docker")}else{omitted.says(t)};
-            view!{<article class="card stack s play-card"><strong>{name}</strong><p>{advice}</p>
-                <External to="https://tenkacloud.com/docs/getting-started/">{t.at("solo.how")}</External></article>}
-        }).collect_view();
+        let left = unavailable(&catalog, search, pinned);
         let active_missing=active.filter(|a|!catalog.items.iter().any(|p|p.id==a.problem_id)).map(|a| {
             let id=a.problem_id.clone();
             view!{<article class="card stack play-hero"><h2>{a.name.clone()}</h2><p>{if a.docker_unreachable { t.text("solo.docker_stopped") } else { a.reason.clone().unwrap_or_else(||t.text("solo.wait_connection")) }}</p>
                 <Button kind=Kind::Primary off=busy press=move |()|choose.run(id.clone())>{t.at("solo.continue")}</Button></article>}
         });
+        let has_hero = active_missing.is_some() || featured.is_some() || showing_result;
+        let has_more = !rest.is_empty() || !left.is_empty();
         let label = if active.is_some() {
             "solo.playing"
         } else if failed.is_some() {
@@ -544,13 +617,14 @@ pub fn Play() -> impl IntoView {
             "solo.next"
         };
         view!{<div class="stack">
-            <h2>{t.at(label)}</h2>{active_missing}{hero}
+            {has_hero.then(||view!{<h2>{t.at(label)}</h2>})}{active_missing}{hero}
             {active.map(|_|view!{<div><Button kind=Kind::Plain off=busy press=end_current>{t.at("solo.end")}</Button></div>})}
-            <h2>{t.at("solo.all")}</h2><div class="cards">{rest}</div><div class="cards">{left}</div>
+            {has_more.then(||view!{<h2>{t.at("solo.all")}</h2><div class="cards">{rest}{left}</div>})}
+            {(!has_hero && !has_more).then(||view!{<p>{t.at("solo.empty")}</p>})}
         </div>}.into_any()
     };
     view! { <section class="stack play-list">
-        <div hidden=move ||pending.get().is_some() class="play-search"><h1>{t.at("solo.pick")}</h1>
+        <div hidden=move ||detail.with_value(Option::is_some)||pending.get().is_some() class="play-search"><h1>{t.at("solo.pick")}</h1>
         <PlayFilters search=search /></div>
         {move ||error.get().map(|why|view!{<Notice tone=Tone::Bad>{why}</Notice>})}
         {move || if pending.get().is_some() {
@@ -567,6 +641,56 @@ mod tests {
     use super::*;
     use crate::catalog::Offers;
     use crate::testing::{catalog, problem, screen};
+
+    #[test]
+    fn omitted_cards_share_search_details_and_filters_without_a_play_button() {
+        screen(|shown| {
+            let mut known = catalog(vec![problem("intro", json!({}))]);
+            let mut battle = problem("omitted", json!({}));
+            battle["metadata"]["category"] = json!("Battle");
+            battle["metadata"]["tags"] = json!(["unique-tag"]);
+            battle["metadata"]["authors"] = json!([{"name":"Sample Author"}]);
+            known.left_out.push(
+                serde_json::from_value(json!({
+                    "problemId":"omitted","details":battle,"lacks":"machine","reason":"missing"
+                }))
+                .unwrap(),
+            );
+            let search = play_search();
+            search.category.set("Battle".into());
+            search.themes.set(vec!["unique-tag".into()]);
+            assert!(known.play_themes().contains(&("unique-tag".into(), 1)));
+            let html = unavailable(&known, search, None).to_html();
+            for value in [
+                "Sample Author",
+                "Short.",
+                "unique-tag",
+                "/problems/omitted",
+                "local-host.ja.md",
+                "Battle",
+            ] {
+                assert!(html.contains(value), "{html}");
+            }
+            assert!(!html.contains("この問題で遊ぶ"));
+            assert!(
+                known
+                    .play_list(shown.t, search, None, None, |_| true, |_| false)
+                    .is_empty()
+            );
+            assert_eq!(
+                known
+                    .play_list(shown.t, search, Some("intro"), None, |_| true, |_| false)
+                    .len(),
+                1
+            );
+            search.text.set("absent".into());
+            assert!(
+                !unavailable(&known, search, None)
+                    .to_html()
+                    .contains("<article")
+            );
+        });
+    }
 
     #[test]
     fn one_featured_challenge_and_one_search_at_each_catalog_size() {

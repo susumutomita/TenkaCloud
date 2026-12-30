@@ -48,7 +48,7 @@ fn screen(parts: &[String], config: &Config) -> Screen {
     let parts: Vec<_> = parts.iter().map(String::as_str).collect();
     match *parts {
         [] => Screen::Start,
-        ["play"] if config.local_play && !config.in_page => Screen::Play,
+        ["play"] if config.local_play => Screen::Play,
         ["events"] => Screen::Events,
         ["events", "new", "ctfd"] if config.keys && !config.organizations => Screen::Ctfd,
         ["events", "new"] => Screen::NewEvent,
@@ -118,7 +118,7 @@ fn App() -> impl IntoView {
 }
 
 fn landing(config: &Config) -> &'static str {
-    if config.local_play && !config.in_page {
+    if config.local_play {
         "/play"
     } else {
         "/events"
@@ -126,7 +126,7 @@ fn landing(config: &Config) -> &'static str {
 }
 
 fn places(config: &Config) -> Vec<Section> {
-    if config.local_play && !config.in_page {
+    if config.local_play {
         return vec![(
             "",
             vec![
@@ -188,7 +188,7 @@ fn Inside() -> impl IntoView {
         offers.load();
         renewed.update(|renewed| *renewed += 1);
     };
-    let title = if config.organizations || (config.local_play && !config.in_page) {
+    let title = if config.organizations || (config.local_play) {
         "members.app_title"
     } else {
         "local_host.app_title"
@@ -206,6 +206,7 @@ fn Inside() -> impl IntoView {
     };
     let sections = places(&config);
     let local_play = config.local_play && !config.in_page;
+    let preview = config.in_page && crate::preview::local(console);
     let start = landing(&config);
     let shown = Memo::new(move |_| screen(&router.parts(), &config));
     view! {
@@ -225,6 +226,7 @@ fn Inside() -> impl IntoView {
                 renewed.track();
                 match shown.get() {
                     Screen::Start => view! { <Redirect to=start /> }.into_any(),
+                    Screen::Play if preview => view! { <crate::preview::Play /> }.into_any(),
                     Screen::Play => view! { <crate::solo::Play /> }.into_any(),
                     Screen::Events => view! { <Events /> }.into_any(),
                     Screen::Ctfd => view! { <NewEvent ctfd_setup=true /> }.into_any(),

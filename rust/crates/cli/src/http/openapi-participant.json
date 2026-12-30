@@ -413,7 +413,7 @@
             "description": "Request rejected; JSON error, kind and message."
           }
         },
-        "description": "During an active event, start the authenticated team's prepared Docker environment. No target selectors or options are accepted. 202 is acceptance: poll GET /portal/me until this problem's containerSession.status is running, or inspect error. An already running environment returns 200 without another start. Other runtime kinds return 404; their preparation already starts environments."
+        "description": "For local play, a repeated start checks the retained Docker environment and resumes it if it stopped while the host was running. During an active event, start the authenticated team's prepared Docker environment. No target selectors or options are accepted. 202 is acceptance: poll GET /portal/me until this problem's containerSession.status is running, or inspect error. An already running environment returns 200 without another start. Other runtime kinds return 404; their preparation already starts environments."
       }
     },
     "/portal/me/problems/{problemId}/endpoints": {

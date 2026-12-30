@@ -330,9 +330,7 @@ pub fn Problems() -> impl IntoView {
 
 fn back_to_list() -> &'static str {
     let config = crate::state::use_console().config();
-    if config.in_page {
-        "/events"
-    } else if config.local_play {
+    if config.local_play {
         "/play"
     } else {
         "/problems"
@@ -340,7 +338,10 @@ fn back_to_list() -> &'static str {
 }
 
 #[component]
-fn Known(problem: Problem) -> impl IntoView {
+fn Known(
+    problem: Problem,
+    #[prop(optional)] omitted: Option<crate::catalog::LeftOut>,
+) -> impl IntoView {
     let t = use_t();
     let router = use_router();
     let back = back_to_list();
@@ -351,11 +352,17 @@ fn Known(problem: Problem) -> impl IntoView {
     };
     let status = t.text(&format!("problems.status_{}", problem.status()));
     let status = view! { <Badge tone=ready>{status}</Badge> };
-    let facts = vec![
-        (
-            t.text("problem_detail.label_category"),
-            category_badge(&problem).into_any(),
-        ),
+    let config = crate::state::use_console().config();
+    let action = if let Some(entry) = omitted {
+        crate::solo::advice(&entry).into_any()
+    } else if !config.local_play {
+        ().into_any()
+    } else if config.in_page {
+        view! {<crate::preview::Play detail=problem.clone() />}.into_any()
+    } else {
+        view! {<crate::solo::Play detail=problem.clone() />}.into_any()
+    };
+    let mut facts = vec![
         (
             t.text("problem_detail.label_difficulty"),
             t.difficulty(problem.difficulty()).into_any(),
@@ -366,6 +373,15 @@ fn Known(problem: Problem) -> impl IntoView {
         ),
         (t.text("problem_detail.label_status"), status.into_any()),
     ];
+    if problem.category() == "Battle" {
+        facts.insert(
+            0,
+            (
+                t.text("problem_detail.label_category"),
+                category_badge(&problem).into_any(),
+            ),
+        );
+    }
     let goals = problem.goals(t).to_vec();
     let goals = (!goals.is_empty()).then(|| {
         let goal = |goal: String| view! { <li>{goal}</li> };
@@ -386,6 +402,7 @@ fn Known(problem: Problem) -> impl IntoView {
             }>{t.at("problem_detail.back_short")}</Button>
         </Title>
         <Authors people=problem.authors() />
+        {action}
         <Panel title=t.at("problem_detail.section_overview")>
             <Pairs items=facts columns=4 apart=true />
         </Panel>
@@ -408,6 +425,14 @@ pub fn ProblemPage(id: String) -> impl IntoView {
     let show = move |catalog: &Catalog| {
         if let Some(problem) = catalog.find(&id.get_value()) {
             return view! { <Known problem=problem.clone() /> }.into_any();
+        }
+        if let Some(entry) = catalog
+            .left_out
+            .iter()
+            .find(|entry| entry.problem_id == id.get_value())
+            && entry.details.is_some()
+        {
+            return view! {<Known problem=entry.problem(t) omitted=entry.clone() />}.into_any();
         }
         let missing = ("problemId", id.get_value());
         view! {
@@ -442,6 +467,7 @@ mod tests {
                     problem_id: id.into(),
                     name: None,
                     english_name: None,
+                    details: None,
                     lacks: lacks.into(),
                     reason: "it has no name".into(),
                 });

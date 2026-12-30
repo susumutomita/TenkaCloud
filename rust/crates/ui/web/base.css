@@ -886,8 +886,47 @@
   line-height: 1.2;
   margin-bottom: 16px;
 }
+/* Local and browser Play share the featured card and the compact header. */
+.play-list .play-hero {
+  min-width: 0;
+  padding: 22px;
+  border: 2px solid #0972d3;
+}
 .play-list .play-hero h3 {
-  font-size: 1.6rem;
+  font-size: 24px;
+  line-height: 1.25;
+}
+.play-list .play-hero h3 a {
+  font-size: inherit;
+  line-height: inherit;
+}
+.play-hero .catalog-tags {
+  min-width: 0;
+  max-width: 100%;
+}
+.play-hero .catalog-tags .row {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-block: 4px;
+}
+.play-hero .catalog-tags .chip {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 620px) {
+  .play-list .play-hero {
+    padding: 14px;
+  }
+  .play-list .play-hero h3 {
+    font-size: 21px;
+  }
+  .bar header:has(.play-location) > div > :first-child {
+    flex-shrink: 0;
+  }
+  .bar header:has(.play-location) a > span {
+    font-size: 16px !important;
+    white-space: nowrap;
+  }
 }
 .play-search .row > :first-child {
   flex: 1 1 180px;
@@ -905,10 +944,6 @@
   }
   .play-list .play-hero {
     gap: 10px;
-  }
-  .play-hero .catalog-tags .row {
-    flex-wrap: nowrap;
-    overflow-x: auto;
   }
 }
 .play-location {
@@ -932,7 +967,20 @@
     font-size: 12px !important;
     padding-inline: 4px !important;
   }
-  .play-location button[aria-haspopup="menu"] svg {
-    display: none;
+  .play-location button[aria-haspopup="menu"] :is(svg, span:has(> svg)) {
+    display: none !important;
+  }
+}
+@media (max-width: 465px) {
+  .shell > .bar header:has(.play-location) > div {
+    padding-inline: 8px !important;
+    padding-inline-start: 8px !important;
+    gap: 4px;
+  }
+  .shell > .bar header:has(.play-location) .tools-opener {
+    padding-inline: 6px;
+  }
+  .play-location button[aria-haspopup="menu"] {
+    gap: 2px;
   }
 }

@@ -195,7 +195,12 @@ pub fn Events() -> impl IntoView {
     let console = use_console();
     let router = use_router();
     let local = console.config().local_play;
-    let preview = console.config().in_page && crate::preview::local(console);
+    // The participant returns to the existing /events#finish handoff.
+    let preview = console.config().in_page
+        && crate::preview::local(console)
+        && tenkacloud_ui::browser::window()
+            .and_then(|w| w.location().hash().ok())
+            .is_some_and(|h| h.starts_with("#finish="));
     let events = RwSignal::new(None::<Vec<Event>>);
     // What failed because of the organizer stays until it is read, whatever is asked meanwhile.
     let refused = RwSignal::new(None::<String>);

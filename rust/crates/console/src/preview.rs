@@ -6,10 +6,10 @@ use serde_json::json;
 use tenkacloud_ui::browser::{self, Kept};
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, Kind, Loading, More, Panel};
+use tenkacloud_ui::parts::{Button, Kind, Loading, Panel};
 
 use crate::accounts::Accounts;
-use crate::catalog::{FindProblem, Problem, use_offers};
+use crate::catalog::{Problem, use_offers};
 use crate::model::{Event, Status, Teardown};
 use crate::solo::{PlayFilters, play_search};
 use crate::state::{Console, use_console};
@@ -162,7 +162,9 @@ async fn prepare(
 }
 
 #[component]
-pub fn Play() -> impl IntoView {
+pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
+    let detail = StoredValue::new(detail);
+    let router = tenkacloud_ui::router::use_router();
     let t = use_t();
     let console = use_console();
     let offers = use_offers();
@@ -203,7 +205,7 @@ pub fn Play() -> impl IntoView {
                     busy.try_set(false);
                     return;
                 }
-                browser::open_here("/events");
+                router.go("/play");
             });
         });
     }
@@ -230,31 +232,20 @@ pub fn Play() -> impl IntoView {
         let Some(catalog) = offers.catalog.get() else {
             return view! {<p>{move ||offers.error.get()}</p><Loading />}.into_any();
         };
-        let docker = catalog
-            .warnings
-            .iter()
-            .any(|warning| warning == "docker_unreachable");
-        let excluded = (!catalog.left_out.is_empty()).then(|| {
-            let title = t.fill(
-                "problems.left_out_title",
-                [("count", catalog.left_out.len().to_string())],
-            );
-            let reasons = catalog
-                .left_out(t)
-                .into_iter()
-                .map(|(advice, ids)| {
-                    view! {
-                        <p>{ids.join(", ")}" · "{advice}</p>
-                    }
-                })
-                .collect_view();
-            view! {<More title=title>{reasons}</More>}
-        });
-        let mut items = catalog.items;
+        let excluded = crate::solo::unavailable(&catalog, search, None);
         let playable =
             |p: &Problem| p.clouds().is_empty() || (practice.get() && p.clouds() == ["aws"]);
-        items.sort_by_key(|p| (!playable(p), p.id != "hello-world", p.difficulty()));
         let failure = error.get();
+        let items = detail.get_value().map(|p| vec![p]).unwrap_or_else(|| {
+            catalog.play_list(
+                t,
+                search,
+                None,
+                failure.as_ref().map(|(id, _)| id.as_str()),
+                playable,
+                |_| false,
+            )
+        });
         let choice = primary(Step::Problems {
             available: items.first().is_some_and(playable),
             retry: failure.is_some(),
@@ -327,6 +318,9 @@ pub fn Play() -> impl IntoView {
             } else {
                 view! {<span>{t.at("preview.unavailable")}</span>}.into_any()
             };
+            if detail.with_value(Option::is_some) {
+                return view!{<div>{retry.map(|(_,why)|view!{<p role="alert">{why}</p>})}{action}</div>}.into_any();
+            }
             let layout = if primary { "play-hero" } else { "" };
             view! {
                 <ChallengeCard challenge=challenge selected=search.themes layout=layout>
@@ -336,20 +330,23 @@ pub fn Play() -> impl IntoView {
                         {exists.then(||view!{<Button press=remove>{t.at("event_create.clean_up")}</Button>})}
                     </div>
                 </ChallengeCard>
-            }
+            }.into_any()
         };
         let mut rows = items.into_iter().enumerate();
         let hero = rows.next().map(&card);
-        let rows = rows
-            .filter(|(_, p)| search.finds(t, p))
-            .map(card)
-            .collect_view();
+        if detail.with_value(Option::is_some) {
+            return hero.into_any();
+        }
+        let rows = rows.map(card).collect_view();
         view! {
-            {hero}<div class="cards">{rows}</div>{excluded}
-            {docker.then(|| view!{<p>{t.at("problems.warning_docker_unreachable")}</p>})}
+            {(hero.is_none() && excluded.is_empty()).then(||view!{<p>{t.at("solo.empty")}</p>})}
+            {hero}<div class="cards">{rows}{excluded}</div>
         }
         .into_any()
     };
+    if detail.with_value(Option::is_some) {
+        return cards.into_any();
+    }
     view! {
         <Panel title=t.at("solo.pick")>
             <div class="stack play-list">
@@ -358,6 +355,7 @@ pub fn Play() -> impl IntoView {
             </div>
         </Panel>
     }
+    .into_any()
 }
 
 #[cfg(test)]

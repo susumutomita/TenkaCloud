@@ -160,6 +160,7 @@ def battle(page):
     assert ended.value.ok
     page.wait_for_url("**/play?result=*", timeout=90_000)
     page.get_by_text("環境は片づけました。得点は残っています。", exact=True).wait_for(timeout=90_000)
+    assert page.locator("article.play-hero h2").inner_text() == "終わりました"
     print("Crypto Battle  1 click, ended, cleaned up")
 
 

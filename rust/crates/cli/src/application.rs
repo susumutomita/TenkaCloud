@@ -307,7 +307,7 @@ impl Application<'_> {
             }
             Vec::new()
         };
-        // A local list shows the name, not just the identifier, even for unavailable challenges.
+        let mut details = std::collections::HashMap::new();
         if self.options.hostname == "127.0.0.1" && self.options.public.is_none() {
             for source in editions {
                 for directory in tenkacloud_catalog::problem_directories(&source.problem_root)? {
@@ -323,6 +323,23 @@ impl Application<'_> {
                         continue;
                     }
                     let metadata = tenkacloud_catalog::read_metadata(&directory)?;
+                    let shown = source.shown(&directory);
+                    let public = tenkacloud_catalog::public_metadata(&metadata, &shown);
+                    let runtime = if omitted.lacks == "docker" {
+                        "docker"
+                    } else {
+                        "cloudformation"
+                    };
+                    let mut card = tenkacloud_core::object!({
+                        "problemId":id, "name":metadata.get("name").and_then(serde_json::Value::as_str).unwrap_or(id),
+                        "runtime": runtime, "metadata":public,
+                    });
+                    if let Some(content) =
+                        tenkacloud_core::model::organizer_problem_content(&metadata)
+                    {
+                        card.insert("content".into(), content);
+                    }
+                    details.insert(id.to_owned(), serde_json::Value::Object(card));
                     omitted.name = metadata
                         .get("name")
                         .and_then(serde_json::Value::as_str)
@@ -350,7 +367,7 @@ impl Application<'_> {
             warnings,
             left_out,
         })?;
-        Ok(Rc::new(engine))
+        Ok(Rc::new(engine.with_omitted_details(details)))
     }
 
     async fn serve(

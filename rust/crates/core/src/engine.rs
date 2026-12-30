@@ -383,6 +383,10 @@ pub trait VpnAuthorizer {
 /// `supports_*`/`Option` answer is negative is never called by the rules.
 #[async_trait(?Send)]
 pub trait RuntimeEngine {
+    /// Check a retained local container on Continue. Engines without Docker do not offer it.
+    async fn container_running(&self, _job: &Job) -> Result<bool> {
+        Ok(true)
+    }
     /// Report a live outage only for an active local container challenge.
     async fn docker_unreachable(&self) -> bool {
         false
@@ -392,6 +396,9 @@ pub trait RuntimeEngine {
         Vec::new()
     }
     /// The problems of its catalog that cannot be chosen here.
+    fn omitted_details(&self, _id: &str) -> Option<&Value> {
+        None
+    }
     fn left_out(&self) -> Vec<LeftOut> {
         Vec::new()
     }

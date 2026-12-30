@@ -292,10 +292,20 @@ impl HostingDomain {
             insert_some(&mut item, "metadata", problem.organizer_metadata.clone());
             items.push(Value::Object(item));
         }
+        let mut omitted = Vec::new();
+        for entry in self.engine.left_out() {
+            let mut row = json!(entry);
+            if self.settings.local_play
+                && let Some(details) = self.engine.omitted_details(&entry.problem_id)
+            {
+                row["details"] = details.clone();
+            }
+            omitted.push(row);
+        }
         let demand = self.engine.supports_on_demand();
         Ok(json!({
             "warnings": self.engine.catalog_warnings(),
-            "leftOut": self.engine.left_out(),
+            "leftOut": omitted,
             "limits": {
                 "maxTeams": MAX_JOBS,
                 "maxEventJobs": if demand { MAX_EVENT_JOBS } else { MAX_JOBS },
@@ -796,6 +806,9 @@ impl HostingDomain {
                 "createdAt": event.created_at, "phase":phase, "score":team.score, "solved":solved,
                 "active":event.status != EventStatus::Archived,
             });
+            if event.ended_by_player {
+                attempt.insert("endedByPlayer".into(), Value::Bool(true));
+            }
             insert_some(&mut attempt, "endsAt", event.ends_at.clone());
             insert_some(
                 &mut attempt,
@@ -843,6 +856,7 @@ impl HostingDomain {
         if event.status == EventStatus::Archived {
             bail!(409, "This challenge has already ended.");
         }
+        event.ended_by_player = event.ends().is_some_and(|end| end > self.now());
         event.teardown_at = Some(iso(self.now()));
         self.save_event(event)?;
         if self.event_work(&event.event_id)?.is_some() {
@@ -945,6 +959,7 @@ impl HostingDomain {
             name,
             status: EventStatus::Draft,
             local_play,
+            ended_by_player: false,
             created_at: iso(now),
             updated_at: iso(now),
             starts_at: None,

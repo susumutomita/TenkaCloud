@@ -232,10 +232,9 @@ fn BrowserCatalog(known: ProblemsWithEntries) -> impl IntoView {
                 e.as_ref().map(|e| e.difficulty),
             )
         });
-        let card = |(index, (problem, entry)): (usize, (Problem, Option<Entry>))| {
+        let matching = |(problem, entry): (Problem, Option<Entry>)| {
             let entry = entry.as_ref();
             let data = challenge(&problem, entry, t);
-            let first = index == 0;
             let item = tenkacloud_ui::catalog::SearchItem {
                 id: &problem.problem_id,
                 name: &data.name,
@@ -245,9 +244,10 @@ fn BrowserCatalog(known: ProblemsWithEntries) -> impl IntoView {
                 difficulty: entry.map_or(0, |entry| entry.difficulty),
                 scoring: "",
             };
-            if !first && !search.matches(item) {
-                return None;
-            }
+            search.matches(item).then_some(data)
+        };
+        let card = |(index, data): (usize, tenkacloud_ui::parts::Challenge)| {
+            let first = index == 0;
             let to = data.to.clone();
             let action = next(Step::Problems {
                 available: true,
@@ -259,15 +259,15 @@ fn BrowserCatalog(known: ProblemsWithEntries) -> impl IntoView {
                 Kind::Normal
             };
             let layout = if first { "play-hero" } else { "" };
-            Some(view! {
+            view! {
                 <ChallengeCard challenge=data selected=search.themes layout=layout>
                     <div>
                         <Button kind=kind press=move |()| router.go(&to)>{t.at(tenkacloud_ui::catalog::PLAY)}</Button>
                     </div>
                 </ChallengeCard>
-            })
+            }
         };
-        let mut cards = rows.into_iter().enumerate().filter_map(card);
+        let mut cards = rows.into_iter().filter_map(matching).enumerate().map(card);
         let first = cards.next();
         view! {{first}<div class="cards">{cards.collect_view()}</div>}.into_any()
     };

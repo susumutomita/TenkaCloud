@@ -70,7 +70,7 @@ struct Content {
     authors: Vec<Author>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Problem {
     #[serde(rename = "problemId")]
@@ -233,11 +233,20 @@ pub struct LeftOut {
     pub name: Option<String>,
     #[serde(default)]
     pub english_name: Option<String>,
+    pub details: Option<Problem>,
     pub lacks: String,
     pub reason: String,
 }
 
 impl LeftOut {
+    pub fn problem(&self, t: T) -> Problem {
+        self.details.clone().unwrap_or_else(|| Problem {
+            id: self.problem_id.clone(),
+            name: self.name(t),
+            runtime: self.lacks.clone(),
+            ..Problem::default()
+        })
+    }
     pub fn name(&self, t: T) -> String {
         let name = self.name.as_deref().unwrap_or(&self.problem_id);
         either(t, name, self.english_name.as_ref()).to_owned()
@@ -285,6 +294,43 @@ impl Catalog {
         counts
     }
 
+    /// Filter first, keeping only a live attempt pinned above the matches.
+    pub fn play_list(
+        &self,
+        t: T,
+        search: Search,
+        active: Option<&str>,
+        retry: Option<&str>,
+        ready: impl Fn(&Problem) -> bool,
+        solved: impl Fn(&str) -> bool,
+    ) -> Vec<Problem> {
+        let mut items: Vec<_> = self
+            .items
+            .iter()
+            .filter(|p| active == Some(&p.id) || search.finds(t, p))
+            .cloned()
+            .collect();
+        items.sort_by_key(|p| {
+            (
+                active != Some(&p.id),
+                !ready(p),
+                retry != Some(&p.id),
+                solved(&p.id),
+                p.id != "hello-world",
+                p.difficulty(),
+                p.category() == "Battle",
+            )
+        });
+        items
+    }
+
+    pub fn play_themes(&self) -> Vec<(String, usize)> {
+        let missing = self
+            .left_out
+            .iter()
+            .filter_map(|entry| entry.details.as_ref());
+        Self::count(self.items.iter().chain(missing).flat_map(Problem::tags))
+    }
     pub fn themes(&self) -> Vec<(String, usize)> {
         Self::count(self.items.iter().flat_map(Problem::tags))
     }

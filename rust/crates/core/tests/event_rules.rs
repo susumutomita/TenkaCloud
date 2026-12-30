@@ -286,6 +286,7 @@ fn local_play_is_started_by_host_and_ordinary_events_are_left_alone() {
         assert_eq!(event.ends().unwrap() - event.starts().unwrap(), 30 * 60_000);
         f.advance(30 * 60_000);
         f.host.local_play_tick()?;
+        assert!(!f.store.event(id)?.ended_by_player);
         f.host.drain().await?;
         f.host.local_play_tick()?;
         assert_eq!(
@@ -302,6 +303,32 @@ fn local_play_is_started_by_host_and_ordinary_events_are_left_alone() {
                 .status,
             201
         );
+        Ok(())
+    });
+}
+
+#[test]
+fn ending_a_local_game_is_distinct_from_reaching_the_deadline() {
+    run(async {
+        let f = Host::start_local_play(FakeEngine::with(&["alpha"])).await?;
+        let created = f
+            .admin(
+                "POST",
+                "/host/local-play",
+                Some(json!({"problemId":"alpha"})),
+            )
+            .await?;
+        let id = created.body["eventId"].as_str().unwrap();
+        f.host.local_play_tick()?;
+        f.host.drain().await?;
+        f.host.local_play_tick()?;
+        f.advance(5_000);
+        f.admin("POST", &format!("/events/{id}/local-play/end"), None)
+            .await?;
+        f.host.drain().await?;
+        f.host.local_play_tick()?;
+        let read = f.admin("GET", "/host/local-play", None).await?;
+        assert_eq!(read.body["attempts"][0]["endedByPlayer"], true);
         Ok(())
     });
 }
