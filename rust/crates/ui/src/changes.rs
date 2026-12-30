@@ -19,8 +19,8 @@ pub struct Change {
     pub reason: Option<String>,
     pub points: Points,
     pub occurred_at: String,
-    /// The score of the team after it. A problem has a lowest score, so all changes together can
-    /// be less than this.
+    /// The score of the team after it. A pinned floor in an older event can make this
+    /// higher than the sum of the changes.
     pub projected_total: Option<Points>,
 }
 
@@ -66,7 +66,7 @@ fn is_held(changes: &[Change]) -> bool {
     })
 }
 
-/// The changes of one team, or of several with their names. The last one comes first.
+/// Accepts newest first. Show a single team in order so each total follows the previous one.
 #[component]
 pub fn Changes(
     changes: Vec<Change>,
@@ -75,10 +75,15 @@ pub fn Changes(
     teams: Vec<String>,
 ) -> impl IntoView {
     let t = use_t();
-    let page = RwSignal::new(1);
     let count = changes.len().div_ceil(PAGE).max(1);
     let is_several = !teams.is_empty();
+    // The newest change is last for a team and first for the organizer.
+    let page = RwSignal::new(if is_several { 1 } else { count });
     let is_held = !is_several && is_held(&changes);
+    let mut changes = changes;
+    if !is_several {
+        changes.reverse();
+    }
     let none = changes.is_empty().then(|| {
         let (title, about) = ("score_changes.empty_header", "score_changes.empty_hint");
         view! { <Nothing title=t.text(title) about=t.text(about) /> }.into_any()
@@ -86,10 +91,10 @@ pub fn Changes(
     let heads = [
         "score_changes.col_occurred_at",
         "score_changes.col_team",
-        "score_changes.col_problem",
-        "score_changes.col_source",
         "score_changes.col_points",
         "score_changes.col_total",
+        "score_changes.col_problem",
+        "score_changes.col_source",
         "score_changes.col_reason",
     ];
     let heads = heads.into_iter();
@@ -142,15 +147,15 @@ fn row(t: T, change: &Change, team: Option<&String>) -> impl IntoView + use<> {
             </Cell>
             {team}
             <Cell>
+                <span class=points>{change}</span>
+            </Cell>
+            <Cell>{total}</Cell>
+            <Cell>
                 <code>{problem}</code>
             </Cell>
             <Cell>
                 <Badge tone=tone>{name}</Badge>
             </Cell>
-            <Cell>
-                <span class=points>{change}</span>
-            </Cell>
-            <Cell>{total}</Cell>
             <Cell>
                 <span class="faint small">{why}</span>
             </Cell>
@@ -212,11 +217,19 @@ mod tests {
     }
 
     #[test]
-    fn shows_one_page_of_many() {
+    fn opens_on_the_page_with_the_newest_change() {
         Owner::new().with(|| {
             T::provide(&TEXTS);
+            for (len, rows) in [(20, 20), (21, 1), (40, 20), (41, 1)] {
+                let mut changes = vec![change("flag", None, 5); len];
+                changes[0] = change("flag", None, 7);
+                let page = view! { <Changes changes=changes /> }.to_html();
+                assert!(page.contains("+7 pt"), "{page}");
+                assert_eq!(page.matches("+5 pt").count(), rows - 1);
+            }
             let changes = vec![change("flag", None, 5); 41];
-            let page = view! { <Changes changes=changes /> }.to_html();
+            let teams = vec![String::from("red"); 41];
+            let page = view! { <Changes changes=changes teams=teams /> }.to_html();
             assert_eq!(page.matches("+5 pt").count(), 20);
             let is_there = |number: u8| page.contains(&format!(">{number}</button>"));
             assert!(is_there(3) && !is_there(4), "{page}");
@@ -224,8 +237,22 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_teams_totals_in_chronological_order() {
+        Owner::new().with(|| {
+            T::provide(&TEXTS);
+            let changes = vec![after(100, 50), after(-30, -50), after(-20, -20)];
+            assert!(!is_held(&changes));
+            let page = view! { <Changes changes=changes /> }.to_html();
+            let first = page.find("-20 pt").expect("first hint");
+            let second = page.find("-50 pt").expect("second total");
+            let award = page.find("+100 pt").expect("award");
+            assert!(first < second && second < award);
+        });
+    }
+
+    #[test]
     fn explains_a_score_that_did_not_fall() {
-        // The last change comes first. Nobody pays for a hint with points that they do not have.
+        // Older events can still limit the penalty to the points already earned.
         assert!(is_held(&[after(-30, 0), after(-20, 0)]));
         assert!(is_held(&[after(-30, 100), after(100, 100)]));
         assert!(!is_held(&[after(-30, 70), after(100, 100)]));

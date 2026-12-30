@@ -4,7 +4,6 @@ use leptos::prelude::*;
 use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::i18n::{T, Texts, use_t};
 use tenkacloud_ui::parts::Menu;
-use tenkacloud_ui::points::Points;
 use tenkacloud_ui::router::{Redirect, Router, use_router};
 use tenkacloud_ui::shell::{LanguageMenu, Place, Section, Shell, Tool};
 
@@ -146,14 +145,8 @@ fn Tools() -> impl IntoView {
     let router = use_router();
     let score = move || {
         portal.view.with(|view| {
-            let sum = |view: &TeamView| {
-                view.problems
-                    .iter()
-                    .map(|problem| problem.score)
-                    .sum::<Points>()
-            };
             view.as_ref()
-                .map_or("…".into(), |view| format!("{} pt", sum(view)))
+                .map_or("…".into(), |view| format!("{} pt", view.total_score))
         })
     };
     let rank = move || {

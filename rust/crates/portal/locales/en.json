@@ -170,7 +170,7 @@
   },
   "score_events": {
     "title": "Score events",
-    "description": "Your team's score history (newest first, up to 100)",
+    "description": "Your team's last 100 score changes, oldest first",
     "refresh_latest": "Refresh latest",
     "auto_refresh_label": "Auto refresh every {intervalSec} s",
     "cumulative_header": "Cumulative score trend",
@@ -337,7 +337,7 @@
     "ok_alert_body": "Congratulations. Your total score is {total} pt.",
     "wrong_with_penalty_header": "Wrong ({delta} pt) — total {total} pt",
     "wrong_header": "Wrong",
-    "wrong_with_penalty_body": "You've made {count} wrong attempts. Check the value and try again. Penalty per wrong attempt is {penalty} pt; total never drops below 0 pt.",
+    "wrong_with_penalty_body": "You've made {count} wrong attempts. Check the value and try again. Each wrong attempt costs {penalty} pt.",
     "wrong_body": "Check the value and try again.",
     "wrong_verifier_message": "Reason from the verifier: {message}",
     "already_scored_header": "Already submitted",

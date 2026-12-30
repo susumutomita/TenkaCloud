@@ -82,6 +82,11 @@ fn Ranking(#[prop(into)] title: String, entries: Vec<Rank>) -> impl IntoView {
     let t = use_t();
     let row = move |rank: Rank| {
         let mine = rank.is_my_team;
+        let score = if rank.score < 0 {
+            "strong bad"
+        } else {
+            "strong good"
+        };
         let place = if mine { "strong good" } else { "strong" };
         let you = mine.then(|| {
             view! { <span class="you">" " {t.text("scoreboard.you_suffix")}</span> }
@@ -95,7 +100,7 @@ fn Ranking(#[prop(into)] title: String, entries: Vec<Rank>) -> impl IntoView {
                     <span class:strong=mine>{rank.team_name} {you}</span>
                 </Cell>
                 <Cell>
-                    <span class="strong good">{rank.score.to_string()} " pt"</span>
+                    <span class=score>{rank.score.to_string()} " pt"</span>
                 </Cell>
                 <Cell>{rank.completed_problems} " / " {rank.total_problems}</Cell>
             </Row>
@@ -208,8 +213,10 @@ pub fn Scores() -> impl IntoView {
             view! { <Notice tone=Tone::Bad title=t.text("app.fetch_status_failed")>{error}</Notice> }
         })
     };
+    // Keep the page the reader chose until the history actually changes.
+    let history = Memo::new(move |_| scores.value.get());
     let shown = move || {
-        let Some(found) = scores.value.get() else {
+        let Some(found) = history.get() else {
             let waits = scores.error.with(Option::is_none);
             return waits
                 .then(|| view! { <Loading text=t.at("app.loading") /> })
@@ -383,6 +390,17 @@ mod tests {
             shown.portal.board.set(Some(divided));
             let html = view! { <Scoreboard /> }.to_html();
             assert_eq!(html.matches("<table").count(), 2);
+        });
+    }
+
+    #[test]
+    fn negative_scores_are_not_green() {
+        screen(json!({}), |shown| {
+            let mut ranks = board(json!({}));
+            ranks.entries[1].score = (-50).into();
+            shown.portal.board.set(Some(ranks));
+            let html = view! { <Scoreboard /> }.to_html();
+            assert!(html.contains(r#"class="strong bad">-50"#), "{html}");
         });
     }
 

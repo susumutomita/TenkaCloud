@@ -25,6 +25,7 @@ fn written(text: Option<&String>) -> Option<&String> {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamView {
+    pub total_score: Points,
     pub team: Team,
     pub problems: Vec<Problem>,
     #[serde(default)]

@@ -270,6 +270,7 @@ impl HostingDomain {
                 "teamNameSetByCompetitor": true,
             }),
         );
+        result.insert("totalScore".into(), Num(screen.projected.total).into());
         result.insert("problems".into(), views.into());
         let mut gate = latest_gate.to_json();
         if context.event.held_start.is_some() {
