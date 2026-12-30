@@ -46,6 +46,8 @@ This puts TenkaCloud into your own AWS account. Its data goes into a database of
 
 ### 1. Install what you need
 
+Both macOS and Linux need [Homebrew](https://brew.sh), the `brew` command below. If you do not have it, install it first, and run the commands it shows at the end.
+
 On macOS, run this. At the end Docker opens: follow it until Docker runs.
 
 ```bash

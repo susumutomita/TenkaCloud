@@ -46,6 +46,8 @@ tenkacloud
 
 ### 1. 必要なものを入れる
 
+macOS でも Linux でも [Homebrew](https://brew.sh/ja/) (下の `brew` コマンド) を使います。入っていなければ先に入れ、最後に表示されるコマンドも実行してください。
+
 macOS では、次を実行します。最後に Docker の画面が開くので、案内に従って起動します。
 
 ```bash
