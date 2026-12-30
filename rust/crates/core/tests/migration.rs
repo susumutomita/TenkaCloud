@@ -238,7 +238,14 @@ fn secrets_and_portal_logins_issued_before_the_upgrade_still_open() -> Result<()
     let random = "SjLfxmO19qwwygyIPZHwihbpT0gVOZD2evpuomjHHY6qnnIdDQUsWtk";
     let value = b"fixture-value";
     assert_eq!(secrets.seal_alike(value)?, stable);
+    let other_key = Sealer::new(
+        &sha256_hex(support::MASTER_KEY),
+        b"TenkaCloud identity provider secret v1",
+    )?;
+    // The first 16 base64url characters encode the 12-byte nonce.
+    assert_ne!(&other_key.seal_alike(value)?[..16], &stable[..16]);
     for ciphertext in [stable, random] {
+        assert!(other_key.open(ciphertext).is_none());
         assert_eq!(secrets.open(ciphertext).as_deref(), Some(value.as_slice()));
         assert!(
             Sealer::new(support::MASTER_KEY, b"other purpose")?

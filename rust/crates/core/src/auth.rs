@@ -137,8 +137,9 @@ impl Sealer {
         let (key, rest) = keys.split_at(32);
         let cipher =
             Aes256Gcm::new_from_slice(key).map_err(|error| Fault::internal(error.to_string()))?;
-        let mut nonces = [0_u8; 32];
-        nonces.copy_from_slice(rest);
+        let nonces = rest
+            .try_into()
+            .map_err(|_| Fault::internal("Invalid derived nonce key length."))?;
         Ok(Self {
             cipher,
             nonces,
