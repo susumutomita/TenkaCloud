@@ -9,7 +9,7 @@ use crate::error::Result;
 use crate::js::{self, insert_some, iso};
 use crate::model::{
     DivisionActor, EventDivisions, Gate, HostedEvent, Problem, TEAM_DIVISIONS, Team, TeamDivision,
-    assert_playing, gate, has_started, object, scoring_ended, text,
+    assert_playing, gate, has_started, object, text,
 };
 use crate::ports::valid_problem_id;
 use crate::recovery::{Judgement, Observation, finished_minutes, judge};
@@ -184,9 +184,7 @@ impl HostingDomain {
             }
             (Some(TeamDivision::Ai), DivisionActor::Human) => {
                 let instructs = request.method == "POST" && request.path == INSTRUCTION_PATH;
-                if !reads(request) && !instructs {
-                    bail!(403, "division_read_only" => "In the AI division people only watch. Only the AI agent operates this team.");
-                }
+                crate::rules::division::spectator(reads(request), instructs)?;
                 true
             }
         };
@@ -218,12 +216,7 @@ impl HostingDomain {
 
     fn instruct(&self, identity: &ParticipantIdentity, body: Option<&Value>) -> Result<()> {
         let team = &identity.team;
-        if team.division != Some(TeamDivision::Ai) {
-            bail!(404, "Only the AI division has an instruction.");
-        }
-        if identity.actor != DivisionActor::Human {
-            bail!(403, "division_forbidden" => "Only a person can send the instruction.");
-        }
+        crate::rules::division::instructor(team.division, identity.actor)?;
         let instruction = instruction_text(object(body)?.get("text"))?;
         self.store.transaction(|| {
             // Decide inside the transaction: the start or another send may have come first.
@@ -239,7 +232,7 @@ impl HostingDomain {
     }
 
     fn before_start(&self, event: &HostedEvent) -> bool {
-        !has_started(event, self.now()) && !scoring_ended(event)
+        crate::rules::division::before_start(event, self.now())
     }
 
     fn instruction_view(

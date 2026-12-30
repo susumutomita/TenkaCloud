@@ -228,30 +228,13 @@ impl HostingDomain {
         value: Option<&Value>,
     ) -> Result<Value> {
         let (job, definition) = self.registry_job(team, problem_id)?;
-        let Some(declared) = definition.endpoints.iter().find(|entry| entry.slot == slot) else {
-            bail!(404, "unknown_slot" => "Unknown endpoint slot.");
-        };
-        if !declared.overridable && value.is_some() {
-            bail!(409, "slot_not_overridable" => "This endpoint cannot be overridden.");
+        let url = value.map(|v| v.as_str().unwrap_or(""));
+        let address = crate::rules::network::endpoint(&definition.endpoints, slot, url)?;
+        if address && !self.public_probe.reaches_addresses() {
+            bail!(422, "host_name_required" => "This service reaches an endpoint by its host name, not by an IP address.");
         }
-        let url = match value {
-            None => None,
-            Some(value) => {
-                let value = value.as_str().unwrap_or("");
-                let Some(public) = public_endpoint_url(value) else {
-                    bail!(400, "invalid_url" => "A public HTTP(S) URL is required.");
-                };
-                // Scoring would find it down, whatever answers there.
-                if public.domain().is_none() && !self.public_probe.reaches_addresses() {
-                    bail!(422, "host_name_required" => "This service reaches an endpoint by its host name, not by an IP address.");
-                }
-                Some(value)
-            }
-        };
         let event = self.store.event(&team.event_id)?;
-        if gate(&event, self.now()) != Gate::Ok {
-            bail!(409, "scoring_not_active" => "Scoring is not active.");
-        }
+        crate::rules::network::scoring_active(gate(&event, self.now()))?;
         // Divisions compare who recovered the same server, so nothing else may answer for it.
         if let Some(url) = url
             && event.divisions.is_some()

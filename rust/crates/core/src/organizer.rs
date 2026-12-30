@@ -10,7 +10,7 @@ use crate::auth::issue_organizer_session;
 use crate::cloud::StackUnit;
 use crate::clouds;
 use crate::connections::{self, TeamConnections};
-use crate::coordination::{assert_roster, coordinates, truthy};
+use crate::coordination::{assert_roster, truthy};
 use crate::divisions::{event_divisions, supports_divisions, team_division};
 use crate::domain::HostingDomain;
 use crate::engine::AccountConnection;
@@ -24,6 +24,7 @@ use crate::model::{
 };
 use crate::platform::identifier;
 use crate::ports::{MAX_EVENT_JOBS, MAX_JOBS, SLOT_STRIDE, gateway_offset};
+use crate::rules::{accounts, event as rules};
 use crate::schedule;
 use crate::score::{listed, projected_score, projected_timeline, public_entry};
 use crate::store::{OrganizerPermission, OrganizerPrincipal, competitor_account_key};
@@ -34,15 +35,7 @@ pub const COMPETITOR_ROLE: &str = "TenkaCloud-CompetitorDeploy-Role";
 const ACCOUNTS_PATH: &str = "/admin/competitor-accounts";
 const YEAR_SECONDS: i64 = 365 * 24 * 3600;
 
-fn aws_account(value: &str) -> bool {
-    value.len() == 12 && value.bytes().all(|byte| byte.is_ascii_digit())
-}
-fn role_name(value: &str) -> bool {
-    (1..=64).contains(&value.len())
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"_+=,.@-".contains(&byte))
-}
+use crate::rules::accounts::{aws_account, role_name};
 fn team_slug(value: &str) -> bool {
     let edge = |byte: &u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
     let bytes = value.as_bytes();
@@ -376,9 +369,7 @@ impl HostingDomain {
         let binding = authority_binding(body.get("simulatorAuthority"))?;
         let connection = select_connection(self.connection()?, binding.as_ref())?;
         let account_id = text(body.get("awsAccountId"), "awsAccountId", 12)?;
-        if !aws_account(&account_id) {
-            bail!(422, "Use a 12-digit AWS account ID.");
-        }
+        accounts::valid_id(&account_id)?;
         let simulator = connection.simulator();
         if simulator
             .as_ref()
@@ -389,11 +380,11 @@ impl HostingDomain {
                 "This simulator connection supports only its local competitor account."
             );
         }
-        // What a problem runs there reaches the keys and the data of this service.
-        let hosting_account = account_id == connection.operator_account_id();
-        if hosting_account && body.get("hostingAccount") != Some(&Value::Bool(true)) {
-            bail!(422, "hosting_account" => "TenkaCloud itself runs in this AWS account. Whoever enters a problem's environment there may read its keys and data. Add this account on its own and accept that, or use a separate account.");
-        }
+        let hosting_account = accounts::hosting(
+            &account_id,
+            connection.operator_account_id(),
+            body.get("hostingAccount") == Some(&Value::Bool(true)),
+        )?;
         let region = match body.get("region") {
             None => connection.region().to_owned(),
             region => text(region, "region", 32)?,
@@ -412,19 +403,12 @@ impl HostingDomain {
             ),
             role => text(role, "competitorRoleName", 64)?,
         };
-        if !role_name(&competitor_role_name) {
-            bail!(422, "Invalid competitor IAM role name.");
-        }
+        accounts::valid_role(&competitor_role_name)?;
         let alias = match body.get("alias") {
             None => None,
             alias => Some(text(alias, "alias", 120)?),
         };
-        let registered = self.store.accounts()?.iter().any(|account| {
-            account.aws_account_id == account_id && account.simulator_authority == binding
-        });
-        if registered {
-            bail!(409, "Competitor account is already registered.");
-        }
+        accounts::available(&self.store.accounts()?, &account_id, binding.as_ref())?;
         let now = iso(self.now());
         let account = CompetitorAccount {
             registration_id: binding
@@ -723,15 +707,7 @@ impl HostingDomain {
             bail!(400, "Choose 1–40 teams.");
         };
         let problems = self.selected_problems(body)?;
-        let battles = problems.iter().filter(|each| coordinates(each));
-        if battles.count() > 1 {
-            bail!(422, "Choose at most one coordination Battle per event.");
-        }
-        assert_roster(&problems, requested.len())?;
-        let distinct: HashSet<&String> = problems.iter().map(|each| &each.problem_id).collect();
-        if distinct.len() != problems.len() {
-            bail!(400, "Duplicate problem.");
-        }
+        rules::roster(&problems, requested.len())?;
         let demand = self.engine.supports_on_demand();
         let authority = body.get("scoringAuthority");
         self.validate_scoring_authority(
@@ -740,19 +716,7 @@ impl HostingDomain {
             body.contains_key("progressionGate"),
         )?;
         let divisions = event_divisions(body.get("divisions"), &problems)?;
-        let max_jobs = if demand { MAX_EVENT_JOBS } else { MAX_JOBS };
-        if requested.len() * problems.len() > max_jobs {
-            if demand {
-                bail!(
-                    422,
-                    "Choose at most {MAX_EVENT_JOBS} team/problem entries per event."
-                );
-            }
-            bail!(
-                422,
-                "Local hosting supports at most 40 simultaneous team/problem environments."
-            );
-        }
+        rules::capacity(demand, requested.len() * problems.len())?;
         let mut gateways = 0;
         for problem in &problems {
             let later = demand && definition_kind(&problem.definition)? == DefinitionKind::Compose;
@@ -1040,30 +1004,15 @@ fn score_timeline(event: &HostedEvent, team: &Team) -> Result<Value> {
 /// The end a chosen match length sets. That end follows the host clock, so a match length
 /// accompanies only `startNow` alone.
 fn match_length_end(body: &Map<String, Value>, now: i64) -> Result<Option<String>> {
-    let starts_now = match body.get("startNow") {
-        None => false,
-        Some(Value::Bool(true)) => true,
-        Some(_) => bail!(400, "startNow must be true."),
-    };
-    if starts_now && body.contains_key("startsAt") {
-        bail!(400, "Choose startNow or startsAt, not both.");
-    }
-    let Some(minutes) = body.get("durationMinutes") else {
-        return Ok(None);
-    };
-    let Some(minutes) = safe_integer(minutes).filter(|minutes| (5..=240).contains(minutes)) else {
-        bail!(
-            400,
-            "The match length must be a whole number of minutes from 5 to 240."
-        );
-    };
-    if !starts_now {
-        bail!(400, "A match length can only be chosen when starting now.");
-    }
-    if body.contains_key("endsAt") {
-        bail!(400, "Choose a match length or an end time, not both.");
-    }
-    Ok(Some(iso(now + minutes * 60_000)))
+    let end = rules::match_end(
+        body.get("startNow")
+            .map(|value| matches!(value, Value::Bool(true))),
+        body.contains_key("startsAt"),
+        body.get("durationMinutes").map(safe_integer),
+        body.contains_key("endsAt"),
+        now,
+    )?;
+    Ok(end.map(iso))
 }
 
 fn timestamp(value: &Value) -> Result<String> {
@@ -1097,31 +1046,8 @@ impl HostingDomain {
         event: &mut HostedEvent,
         body: &Map<String, Value>,
     ) -> Result<Value> {
-        const KEYS: [&str; 5] = [
-            "startNow",
-            "startsAt",
-            "endsAt",
-            "durationMinutes",
-            "scoreboardFreezeMinutes",
-        ];
-        use EventStatus::{Deploying, Draft, Ended, Ready};
         let shared = self.shared();
-        let plannable = match event.status {
-            Ready => true,
-            Draft | Deploying => shared && !body.contains_key("startNow"),
-            Ended => shared && body.keys().all(|key| schedule::KEYS.contains(&&**key)),
-            _ => false,
-        };
-        if !plannable {
-            bail!(409, "Deploy the event before scheduling it.");
-        }
-        let known = |key: &str| KEYS.contains(&key) || (shared && schedule::KEYS.contains(&key));
-        if body.keys().any(|key| !known(key)) {
-            bail!(
-                422,
-                "Automatic deploy/teardown schedules are not supported locally."
-            );
-        }
+        rules::schedule_allowed(event.status, shared, body.keys().map(String::as_str))?;
         // One clock reading: a 10-minute start must end exactly 10 minutes after it began.
         let now = self.now();
         let length_end = match_length_end(body, now)?;
@@ -1166,18 +1092,11 @@ impl HostingDomain {
         if shared {
             schedule::assert_order(event, body, now)?;
         }
-        if event
-            .starts()
-            .zip(event.ends())
-            .is_some_and(|(starts, ends)| ends <= starts)
-        {
-            bail!(400, "The end must be after the start.");
-        }
-        if let Some(minutes) = body.get("scoreboardFreezeMinutes") {
-            let minutes = safe_integer(minutes).filter(|minutes| (0..=180).contains(minutes));
-            let Some(minutes) = minutes else {
-                bail!(400, "Freeze minutes must be an integer from 0 to 180.");
-            };
+        if let Some(minutes) = rules::freeze(
+            event.starts(),
+            event.ends(),
+            body.get("scoreboardFreezeMinutes").map(safe_integer),
+        )? {
             event.scoreboard_freeze_minutes = minutes;
         }
         self.save_event(event)?;
@@ -1191,12 +1110,9 @@ impl HostingDomain {
     }
 
     pub(crate) fn end_event(&self, event: &mut HostedEvent) -> Result<Value> {
-        if !matches!(event.status, EventStatus::Ready | EventStatus::Ended) {
-            bail!(409, "Only a ready or ended event can end.");
-        }
+        let running = rules::ending(event.status)?;
         // Fix one server cutoff before settling. Retries, including after a scheduled end, keep
         // it, so pending scoring can settle without extending or reopening the match.
-        let running = event.status == EventStatus::Ready;
         if running {
             event.ends_at = Some(iso(self.now()));
         }
@@ -1213,10 +1129,7 @@ impl HostingDomain {
     }
 
     pub(crate) fn lock_scoring(&self, event: &mut HostedEvent, locked: bool) -> Result<Value> {
-        if !matches!(event.status, EventStatus::Ready | EventStatus::Ended) {
-            bail!(409, "Event is not lockable.");
-        }
-        if event.scoring_locked != locked {
+        if rules::lock_changes(event.status, event.scoring_locked, locked)? {
             self.tick_match(event, true)?;
             self.account_unlock(event, locked);
             event.scoring_locked = locked;
@@ -1233,10 +1146,7 @@ impl HostingDomain {
     }
 
     pub(crate) fn archive_event(&self, event: &mut HostedEvent) -> Result<Value> {
-        use EventStatus::{Draft, Ended, Teardown};
-        if !matches!(event.status, Draft | Ended | Teardown) {
-            bail!(409, "Event is not archivable.");
-        }
+        rules::archivable(event.status)?;
         for job in self.store.event_jobs(&event.event_id)? {
             if job.unit.is_some() && !job.is_native()? {
                 bail!(409, "environments_remain" => "Tear down all environments before archiving.");
