@@ -1,14 +1,15 @@
 // Runs inside the screen of the organizers or of the participants, before the screen itself. What
 // the screen asks of its server goes to the host in the page around it.
 {
-  const { answer, copied, open, screen } = window.parent.tenkacloud(window);
+  const { answer, copied, open, openHere, screen, preview } = window.parent.tenkacloud(window);
+  if (preview) window.tenkacloudOpenHere = openHere;
   const directory = new URL(".", window.location.href).pathname;
   const base = document.createElement("base");
   base.href = directory;
   document.head.prepend(base);
-  // An invitation belongs to the sign-in, and there is only this one file for all addresses.
+  // There is only this one file for all addresses of the screen. The page names one after `#/`.
   const { hash } = window.location;
-  if (hash.startsWith("#invite=")) window.history.replaceState(null, "", `login${hash}`);
+  if (hash.startsWith("#/")) window.history.replaceState(null, "", hash.slice(2));
 
   // What the server says of its own address and of its files is about this directory.
   const placed = (text) =>

@@ -18,7 +18,7 @@ An event has 1 to 40 teams. A problem that is on the list can still need more th
 
 Only AWS problems need this. Problems like Cryptography Battle and Docker problems do not.
 
-**On your computer** AWS problems run on a built-in Simulator and never reach AWS. Open **Cloud connections**, choose **Add connection** and **Add**, and then **Check**. The account `000000000000` is a part of the Simulator.
+**On your computer**, TenkaCloud connects to the Simulator it starts. This never reaches AWS. If you supply an external Simulator, add and verify its account in **Cloud connections**.
 
 **In your cloud** they run in real AWS accounts, which their owners pay for:
 
@@ -34,10 +34,10 @@ To try things yourself, you can also register the AWS account that TenkaCloud it
 
 <h2 id="deploy-a-problem">Create and start the event</h2>
 
-1. Choose **Create event**. Enter a name, the teams and the problems. For AWS problems, choose a connected account for each team.
-2. Choose **Deploy now**, and wait until every team is ready. Docker environments stay stopped until a participant starts them. While AWS works on an environment, **Overview** names the team and the problem and links to the stack in CloudFormation. If one fails, prepare it again.
-3. Open **Teams**, copy each team's key, and send every team its own key and the participants' address. An invitation link contains the key, so treat it like one.
-4. Open **Schedule** and choose **Start now**, or pick a start time.
+1. Choose **Create event**, enter a name and select a problem. Change the team count in **Other settings** if needed.
+2. Preparation starts automatically on your computer. For real AWS resources, review the cost warning first.
+3. Choose **Invite participants**. Send each invitation link only to the team it belongs to. It contains that team's key.
+4. Choose **Return to event**. Once preparation finishes, choose **Start event** at the top. Use **Schedule** to set a start time instead.
 
 The page of a participant refreshes itself at the start and at the end. It announces the start, the last 10 minutes and the end at the bottom right.
 

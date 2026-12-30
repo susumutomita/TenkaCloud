@@ -9,7 +9,7 @@ use std::rc::Rc;
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures_util::future::LocalBoxFuture;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit as _, Mac};
 use http::{HeaderMap, HeaderName, HeaderValue, Method};
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
 use serde::Deserialize;

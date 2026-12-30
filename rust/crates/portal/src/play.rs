@@ -1,0 +1,116 @@
+//! Local, single-problem handoff. This side receives only the same credential as an invitation.
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use serde_json::Value;
+use tenkacloud_ui::browser::{self, Kept};
+use tenkacloud_ui::http::{Call, Failure, path};
+use tenkacloud_ui::i18n::{T, use_t};
+use tenkacloud_ui::parts::{Button, Kind, Loading, Notice, Panel, Tone};
+
+use crate::model::TeamView;
+use crate::state::{Portal, about, use_portal};
+
+const RETURN: &str = "TenkaCloud.return";
+
+async fn prepare(portal: Portal, t: T, back: &str) -> Result<String, Failure> {
+    let mut requested = false;
+    for _ in 0..300 {
+        let view: TeamView = portal.api().send(Call::get("portal/me")).await?;
+        let [problem] = view.problems.as_slice() else {
+            return Err(Failure::Unreadable(t.text("play.unavailable")));
+        };
+        if let Some(session) = &problem.container_session
+            && session.status != "running"
+        {
+            if !requested && matches!(session.status.as_str(), "stopped" | "error") {
+                let start = about(&problem.problem_id, "container/start");
+                portal.api().send::<Value>(Call::post(start)).await?;
+                requested = true;
+            } else if session.status == "error" {
+                return Err(Failure::Unreadable(t.text("play.failed")));
+            }
+            browser::sleep(500).await;
+            continue;
+        }
+        if let Some(event) = view.team.event_id {
+            Kept::Tab.set(RETURN, &format!("{event} {back}"));
+        }
+        return Ok(format!("/{}", path(["problems", &problem.job_id])));
+    }
+    Err(Failure::Unreadable(t.text("play.timeout")))
+}
+
+#[component]
+pub fn Starting(ticket: String) -> impl IntoView {
+    let portal = use_portal();
+    let t = use_t();
+    let error = RwSignal::new(None::<String>);
+    let Some((port, rest)) = ticket.split_once('.') else {
+        return ().into_any();
+    };
+    let Some((nonce, key)) = rest.split_once('.') else {
+        return ().into_any();
+    };
+    if !nonce.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return ().into_any();
+    }
+    let back = if port == "page" && portal.config().in_page {
+        format!("https://organizer.example/events#finish={nonce}")
+    } else if port.parse::<u16>().is_ok() && !portal.config().in_page {
+        format!("http://127.0.0.1:{port}/events#finish={nonce}")
+    } else {
+        return ().into_any();
+    };
+    let back = StoredValue::new(back);
+    let key = StoredValue::new(Some(key.to_owned()));
+    let run = move || {
+        error.set(None);
+        spawn_local(async move {
+            if let Some(login) = key.get_value() {
+                if let Err(failure) = portal.sign_in(&login).await {
+                    error.try_set(Some(failure.to_string()));
+                    return;
+                }
+                key.set_value(None);
+            }
+            match prepare(portal, t, &back.get_value()).await {
+                Ok(place) => browser::open_here(&place),
+                Err(failure) => drop(error.try_set(Some(failure.to_string()))),
+            }
+        });
+    };
+    Effect::new(move |_| run());
+    view!{<main class="stack"><Panel title=t.at("play.preparing")>
+        {move ||match error.get(){
+            None=>view!{<Loading />}.into_any(),
+            Some(why)=>view!{<Notice tone=Tone::Bad>{why}</Notice>
+                <Button kind=Kind::Primary press=move |()|run()>{t.at("play.retry")}</Button>
+                <Button press=move |()|browser::open_here(&back.get_value())>{t.at("play.clean")}</Button>}.into_any()
+        }}
+    </Panel></main>}.into_any()
+}
+
+#[component]
+pub fn Finish() -> impl IntoView {
+    let portal = use_portal();
+    let t = use_t();
+    let Some(link) = Kept::Tab.get(RETURN) else {
+        return ().into_any();
+    };
+    let Some((event, address)) = link.split_once(' ') else {
+        return ().into_any();
+    };
+    let current = portal
+        .session
+        .with_untracked(|s| s.as_ref().is_some_and(|s| s.event_id == event));
+    let own = if portal.config().in_page {
+        address.starts_with("https://organizer.example/events#finish=")
+    } else {
+        address.starts_with("http://127.0.0.1:")
+    };
+    if !portal.config().local_play || !current || !own {
+        return ().into_any();
+    }
+    let address = address.to_owned();
+    view!{<Button press=move |()|{portal.leave(); browser::open_here(&address);}>{t.at("play.clean")}</Button>}.into_any()
+}

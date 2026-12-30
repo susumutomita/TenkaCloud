@@ -844,7 +844,7 @@ fn each_answer_of_a_problem_is_found_and_scored_by_itself() {
         let first = flags[0]["id"].as_str().unwrap();
         // The answer to another question is no answer to this one.
         let other = answer(flags[1]["flagOutputKey"].as_str().unwrap());
-        let wrong = json!({ "kind": "wrong", "scoreDelta": -3, "wrongCount": 1, "totalScore": 0 });
+        let wrong = json!({ "kind": "wrong", "scoreDelta": -3, "wrongCount": 1, "totalScore": -3 });
         assert_eq!(submit(&other, Some(first)).await?, wrong);
         let hint = format!("/portal/me/problems/{RESPONSE}/hints/{first}-1/reveal");
         assert_eq!(stage.post(red, &hint, json!({})).await?["kind"], "ok");
@@ -880,6 +880,67 @@ fn each_answer_of_a_problem_is_found_and_scored_by_itself() {
         assert!(!board.to_string().contains(first));
         let board = stage.get(&teams[1], "/portal/leaderboard").await?;
         assert_eq!(board["entries"][0]["completedProblems"], 1);
+        Ok(())
+    });
+}
+
+#[test]
+fn force_archive_keeps_the_failed_stack_in_the_organizer_view() {
+    run(async {
+        for (stage, simulated) in [
+            (Stage::plain().await?, true),
+            (Stage::amazon().await?, false),
+        ] {
+            let (event, teams) = stage.play(&[ID], &["red"]).await?;
+            let path = format!("/events/{event}");
+            let archive = format!("{path}/archive");
+            let force = json!({"force":true});
+            assert_eq!(
+                refusal(stage.admin("POST", &archive, force.clone()).await)
+                    .0
+                    .0,
+                409
+            );
+            stage.simulator.on(|call| {
+                let refused = call.operation == "DeleteStack";
+                async move { refused.then(|| Ok(failure(403, "AccessDenied", "No."))) }
+            });
+            stage.remove(&event).await?;
+            let before = stage.admin("GET", &path, Value::Null).await?.body;
+            assert_eq!(before["teardownStatus"], "incomplete");
+            let retained = stage.job(&teams[0], ID).unit.unwrap();
+            let unit: Value = serde_json::from_str(&retained)?;
+            for body in [json!({}), json!({"force":false})] {
+                let refused = refusal(stage.admin("POST", &archive, body).await);
+                assert_eq!(refused.0, (409, "environments_remain".to_owned()));
+            }
+            assert_eq!(
+                refusal(stage.admin("POST", &archive, json!({"force":"true"})).await)
+                    .0
+                    .0,
+                400
+            );
+            stage.simulator.take();
+            stage.admin("POST", &archive, force).await?;
+            assert!(stage.simulator.take().is_empty());
+            let stage = stage.restart().await?;
+            let after = stage.admin("GET", &path, Value::Null).await?.body;
+            assert_eq!(after["status"], "ARCHIVED");
+            assert_eq!(
+                before["deploymentsByProblem"],
+                after["deploymentsByProblem"]
+            );
+            let job = &after["deploymentsByProblem"][ID][0];
+            assert_eq!(
+                job["remainingStack"],
+                json!({
+                    "accountId": unit["accountId"], "id": unit["stackId"], "region": REGION,
+                    "name": unit["stackName"], "simulator": simulated,
+                })
+            );
+            assert_eq!(job["console"].is_string(), !simulated);
+            assert_eq!(stage.job(&teams[0], ID).unit, Some(retained));
+        }
         Ok(())
     });
 }

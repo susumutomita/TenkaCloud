@@ -140,14 +140,25 @@ The licenses of what it is built from are in it.
 - `organizer/` and `participant/` are the same screens that the executable has, in frames.
   `screen.js` runs before each of them and carries its requests to the page around it.
 - `cloud.js` shows the console of the Simulator in a third frame.
-- `players.js` prepares an event through the same API as the screens. Three practice teams, named as such,
-  play against the visitor.
+- `players.js` prepares an event with one team and all problems of the page through the same API as the
+  screens. The visitor plays alone. The page never submits answers on behalf of computer teams.
+- `page.js` opens the participants' list of problems as soon as the host is ready. A link such
+  as `/play/?play=hello-world&lang=en` opens that problem directly. Use `play=crypto-battle` for
+  the Battle, or `lang=ja` for Japanese. An unavailable problem opens the list and explains that
+  the requested problem is not on the page; all the included problems still share one event.
+  The second tab shows the organizers' screen. Copy an invitation there and choose **Join as this team** on the same
+  page. The event exists only in that tab of the browser.
+- The bar above the screens follows the language selected in either screen. **Home page** returns to
+  tenkacloud.com in that language, including while the host loads or if it fails to start.
 
 The page offers problems that need neither Docker nor a virtual machine nor a function: the Simulator there
-has parameters and roles, and leaves out Python, which is larger than all the rest. Without `PROBLEMS` it
-offers every such problem of the catalog and says why the others are missing. The answers are in the visitor's
-browser too, and every visitor is alone, so the page is for trying TenkaCloud, not for a competition. A
-Content Security Policy around it has to allow scripts, workers and frames of the same site,
+has parameters and roles, and leaves out Python, which is larger than all the rest. All problems share
+one event, which allows at most one coordination Battle. By default `make page` keeps the first playable
+one and reports why it omitted the others. To choose a different one, list the problems you want in
+`PROBLEMS`. Naming two coordination Battles fails the build.
+
+The answers are in the visitor's browser too, so use this page only to try TenkaCloud.
+A Content Security Policy around it has to allow scripts, workers and frames of the same site,
 `wasm-unsafe-eval`, inline styles, and fonts and images from `data:`.
 
 ## Checks

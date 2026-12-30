@@ -12,7 +12,7 @@
   <img src="./docs/assets/lp-60s/tenkacloud-60s-preview.gif" alt="1 分でわかる TenkaCloud: 参加者ポータルで解いて得点する → PC 1 台で大会を開く → 同じ問題をローカルの Simulator で解く" width="800">
 </a>
 
-[Web サイト](https://tenkacloud.com) · [デモ](https://tenkacloud.com/portal-demo/?demo=1) · [マニュアル](https://tenkacloud.com/docs/index.ja.html)
+[Web サイト](https://tenkacloud.com/?lang=ja) · [デモ](https://tenkacloud.com/play/?lang=ja) · [マニュアル](https://tenkacloud.com/docs/index.ja.html)
 
 [![CI](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml/badge.svg)](https://github.com/susumutomita/TenkaCloud/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
@@ -33,6 +33,8 @@ macOS か Linux で、[Homebrew](https://brew.sh/ja/) を使って入れます�
 brew install susumutomita/tap/tenkacloud
 tenkacloud
 ```
+
+ブラウザーでサインイン済みの主催者画面が開きます。開かないときは、ターミナルの Organizer リンクを開いてください。10 分以内に 1 回だけ使えます。その後は主催者キーで入れます。自分でリンクを開く場合は `tenkacloud start --no-browser` で起動します。
 
 `Cannot listen on 127.0.0.1:5175` と出たら、ほかのプログラムがそのポートを使っています。`tenkacloud start --participant-port 5176` で起動してください。
 

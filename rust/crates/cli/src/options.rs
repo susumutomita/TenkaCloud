@@ -42,7 +42,8 @@ const VALUES: [&str; 28] = [
     "simulator-region",
     "catalog",
 ];
-const FLAGS: [&str; 9] = [
+const FLAGS: [&str; 10] = [
+    "no-browser",
     "unsafe-lan",
     "unsafe-docker-lan",
     "competition-network",
@@ -183,6 +184,7 @@ pub struct Options {
     pub container_limits: ContainerLimits,
     pub docker_network_pool: Option<String>,
     pub competition_network: bool,
+    pub no_browser: bool,
     pub unsafe_docker_lan: bool,
     pub vpn_peer_path: Option<PathBuf>,
     pub simulator: SimulatorChoice,
@@ -612,6 +614,14 @@ fn applications(arguments: &Arguments, same_machine: bool) -> Result<Vec<PathBuf
 }
 
 impl Options {
+    /// The caller must also hold a private terminal before issuing a link.
+    pub(crate) fn startup_link(&self, origin: &str, remote: bool) -> bool {
+        !remote
+            && self.public.is_none()
+            && self.console_appliance.is_none()
+            && origin == format!("http://127.0.0.1:{}", self.admin_port)
+    }
+
     /// `home` holds the state of an installation that did not name its own directories.
     pub fn parse(arguments: &[String], home: &Path, environment: Environment<'_>) -> Result<Self> {
         let parsed = Arguments::parse(arguments, &VALUES, &FLAGS).map_err(|error| {
@@ -726,6 +736,7 @@ impl Options {
             },
             docker_network_pool: pool.map(parse_docker_network_pool).transpose()?,
             competition_network,
+            no_browser: arguments.flag("no-browser"),
             unsafe_docker_lan: arguments.flag("unsafe-docker-lan"),
             vpn_peer_path: vpn.map(absolute).transpose()?,
             simulator,
@@ -834,6 +845,7 @@ mod tests {
     #[test]
     fn the_defaults_serve_this_machine_only() {
         let options = parse("");
+        assert!(!options.no_browser && parse("--no-browser").no_browser);
         assert_eq!(options.hostname, "127.0.0.1");
         assert_eq!((options.admin_port, options.participant_port), (5174, 5175));
         assert_eq!(options.gateway_ports.start, 5200);
@@ -849,6 +861,19 @@ mod tests {
         ));
         assert!(parse("--help").help && parse("-h").help);
         assert_eq!(parse("--data=/x --data /y").data_directory, Path::new("/y"));
+    }
+
+    #[test]
+    fn only_a_local_organizer_can_receive_a_startup_link() {
+        let here = "http://127.0.0.1:5174";
+        assert!(parse("").startup_link(here, false));
+        assert!(parse("--no-browser").startup_link(here, false));
+        assert!(!parse("").startup_link(here, true));
+        assert!(!parse("").startup_link("https://admin.example.test", false));
+        assert!(!parse(&format!("{PUBLIC} --behind-proxy")).startup_link(here, false));
+        assert!(!parse(&format!("{APPLIANCE} --behind-proxy")).startup_link(here, false));
+        let hosted = parse_in("", &CODESPACE).expect("codespace");
+        assert!(!hosted.startup_link(here, false));
     }
 
     #[test]

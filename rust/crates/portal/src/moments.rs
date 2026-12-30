@@ -5,7 +5,6 @@ use tenkacloud_core::js::parse_date;
 use tenkacloud_ui::browser::{self, clock};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{Badge, Notice, Tone};
-use tenkacloud_ui::points::Points;
 use tenkacloud_ui::time::{self, local};
 
 use crate::model::Gate;
@@ -93,11 +92,10 @@ fn badge(t: T, phase: Phase, starts_at: Option<i64>, ends_at: Option<i64>, now: 
 }
 
 fn score(portal: Portal) -> String {
-    let sum = portal.view.with(|view| {
-        let problems = view.iter().flat_map(|view| &view.problems);
-        problems.map(|problem| problem.score).sum::<Points>()
-    });
-    sum.to_string()
+    portal.view.with(|view| {
+        view.as_ref()
+            .map_or("…".into(), |view| view.total_score.to_string())
+    })
 }
 
 /// The time until the start or the end, at the top of every screen.
@@ -199,7 +197,7 @@ mod tests {
 
     use super::*;
     use crate::model::News;
-    use crate::testing::{problem, screen};
+    use crate::testing::screen;
 
     fn waiting(starts_at: Option<&str>) -> Gate {
         Gate::ScoringNotStarted {
@@ -280,12 +278,10 @@ mod tests {
             assert!(about.contains(" 0 pt"), "{about}");
             // The last points come with the refresh after the end.
             shown.portal.view.update(|view| {
-                let late = problem("a", json!({ "score": 300 }));
-                let late = serde_json::from_value(late).expect("a problem");
-                view.as_mut().expect("a view").problems.push(late);
+                view.as_mut().expect("a view").total_score = (-50).into();
             });
             let (_, _, about) = word.get_untracked();
-            assert!(about.contains(" 300 pt"), "{about}");
+            assert!(about.contains(" -50 pt"), "{about}");
         });
     }
 }

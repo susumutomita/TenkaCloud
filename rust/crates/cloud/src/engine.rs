@@ -307,6 +307,38 @@ impl CloudHosting {
 }
 
 impl CloudFormationEngine {
+    /// Before discarding the only record of a stack, require an explicit Simulator
+    /// account on the unit and a matching team. Routing can infer a missing account.
+    pub fn simulator_stack(job: &Job, team: &Team) -> Option<StackUnit> {
+        let target = team.aws.as_ref()?;
+        let (binding, account) = retained(job).ok()??;
+        if account.as_deref() != Some(SIMULATOR_ACCOUNT)
+            || target.account_id != SIMULATOR_ACCOUNT
+            || binding != checked_authority(target.simulator_authority.as_ref()).ok()?
+        {
+            return None;
+        }
+        let unit = StackUnit::of(job).ok()?;
+        let stack = format!(
+            "arn:aws:cloudformation:{}:{SIMULATOR_ACCOUNT}:stack/{}/",
+            unit.region, unit.stack_name
+        );
+        // The host records ownership before CreateStack, so the ID can still be absent.
+        let known_id = unit.stack_id.as_ref().is_none_or(|id| {
+            id.strip_prefix(&stack)
+                .is_some_and(|suffix| made_of(suffix, 1..=128, "-"))
+        });
+        let matches = team.team_id == job.team_id
+            && team.event_id == job.event_id
+            && unit.kind == "cloudformation"
+            && unit.role_arn == deploy_role(target)
+            && crate::validate::role_arn(&unit.role_arn)
+            && crate::validate::region(&unit.region)
+            && made_of(&unit.stack_name, 1..=128, "-")
+            && known_id;
+        matches.then_some(unit)
+    }
+
     /// Saved jobs bypass the current catalog, including the cleanup before a retry.
     fn supported(connection: &Connection, job: &Job) -> Result<StackDefinition> {
         let definition = StackDefinition::parse(&job.definition)?;
@@ -399,10 +431,15 @@ fn access_capabilities(
         Some(console) => output("ParameterName") || (console.instance && output("InstanceId")),
         None => connection.simulator.is_none() && output("ParticipantViewerRoleArn"),
     };
-    match (definition.runs_on(&connection.features).is_ok(), console) {
-        (false, _) => &[],
-        (true, true) => &["console", "cli-credentials"],
-        (true, false) => &["cli-credentials"],
+    match (
+        definition.runs_on(&connection.features).is_ok(),
+        console,
+        connection.participant_cli,
+    ) {
+        (false, _, _) | (true, false, false) => &[],
+        (true, true, true) => &["console", "cli-credentials"],
+        (true, true, false) => &["console"],
+        (true, false, true) => &["cli-credentials"],
     }
 }
 
@@ -755,6 +792,9 @@ impl RuntimeEngine for CloudFormationEngine {
     ) -> Result<ParticipantAwsAccess> {
         let (connection, team) = self.routes.of_job(job)?;
         Self::supported(&connection, job)?;
+        if kind == AwsAccessKind::Cli && !connection.participant_cli {
+            bail!(422, "console_unavailable" => "This environment has no external CLI access.");
+        }
         let guard = self.routes.guard(&connection, job);
         let access = Access {
             simulator: connection.simulator.as_ref(),

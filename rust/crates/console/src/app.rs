@@ -35,6 +35,7 @@ enum Screen {
     Start,
     Events,
     NewEvent,
+    Ctfd,
     Event(String),
     Report(String),
     Problems,
@@ -49,6 +50,7 @@ fn screen(parts: &[String], config: &Config) -> Screen {
     match *parts {
         [] => Screen::Start,
         ["events"] => Screen::Events,
+        ["events", "new", "ctfd"] if config.keys && !config.organizations => Screen::Ctfd,
         ["events", "new"] => Screen::NewEvent,
         ["events", event] => Screen::Event(event.to_owned()),
         ["events", event, "report"] => Screen::Report(event.to_owned()),
@@ -163,6 +165,10 @@ struct AvailableUpdate {
 #[component]
 fn UpdateMessage(notice: AvailableUpdate) -> impl IntoView {
     let t = use_t();
+    let release = format!(
+        "https://github.com/susumutomita/TenkaCloud/releases/tag/{}",
+        notice.available
+    );
     view! {
         <Notice tone=Tone::Info>
             <p>{move || t.fill("update.available", [
@@ -174,7 +180,7 @@ fn UpdateMessage(notice: AvailableUpdate) -> impl IntoView {
                 view! { <p><code>"brew update && brew upgrade tenkacloud"</code></p> }.into_any()
             } else {
                 view! {
-                    <p><a href="https://github.com/susumutomita/TenkaCloud/releases/latest"
+                    <p><a href=release
                         target="_blank" rel="noopener noreferrer">{t.at("update.release")}</a></p>
                 }.into_any()
             }}
@@ -255,6 +261,7 @@ fn Inside() -> impl IntoView {
                 match shown.get() {
                     Screen::Start => view! { <Redirect to="/events" /> }.into_any(),
                     Screen::Events => view! { <Events /> }.into_any(),
+                    Screen::Ctfd => view! { <NewEvent ctfd_setup=true /> }.into_any(),
                     Screen::NewEvent => view! { <NewEvent /> }.into_any(),
                     Screen::Event(id) => view! { <EventPage id=id /> }.into_any(),
                     Screen::Report(id) => view! { <ReportPage id=id /> }.into_any(),
@@ -312,7 +319,7 @@ mod tests {
             let download = view! { <UpdateMessage notice=notice(false) /> }
                 .into_view()
                 .to_html();
-            assert!(download.contains("github.com/susumutomita/TenkaCloud/releases/latest"));
+            assert!(download.contains("github.com/susumutomita/TenkaCloud/releases/tag/v3.3.0"));
             assert!(!download.contains("brew upgrade tenkacloud"));
         });
     }

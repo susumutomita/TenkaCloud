@@ -170,7 +170,7 @@
   },
   "score_events": {
     "title": "Score events",
-    "description": "Your team's score history (newest first, up to 100)",
+    "description": "Your team's last 100 score changes, oldest first",
     "refresh_latest": "Refresh latest",
     "auto_refresh_label": "Auto refresh every {intervalSec} s",
     "cumulative_header": "Cumulative score trend",
@@ -246,7 +246,8 @@
     "error_unsupported": "The current simulator cannot do this. Ask the organizer about updating the simulator.",
     "error_generic": "That did not work. Wait a moment and try again. If it keeps failing, tell the organizer.",
     "howto_header": "How to use",
-    "howto_body": "Use the controls shown for each problem. Console opens a new tab when enabled. CLI credentials are valid until the displayed expiry; do not commit or share the keys.",
+    "howto_body": "Use the controls shown for each problem. Console opens a new tab when enabled.",
+    "howto_cli": "CLI credentials are valid until the displayed expiry; do not commit or share the keys.",
     "empty_problems": "No problems",
     "open_console_button": "Open AWS Console",
     "label_aws_account": "AWS Account",
@@ -336,7 +337,7 @@
     "ok_alert_body": "Congratulations. Your total score is {total} pt.",
     "wrong_with_penalty_header": "Wrong ({delta} pt) — total {total} pt",
     "wrong_header": "Wrong",
-    "wrong_with_penalty_body": "You've made {count} wrong attempts. Check the value and try again. Penalty per wrong attempt is {penalty} pt; total never drops below 0 pt.",
+    "wrong_with_penalty_body": "You've made {count} wrong attempts. Check the value and try again. Each wrong attempt costs {penalty} pt.",
     "wrong_body": "Check the value and try again.",
     "wrong_verifier_message": "Reason from the verifier: {message}",
     "already_scored_header": "Already submitted",
@@ -576,5 +577,16 @@
     "late_body": "Submit what you have. After the end, answers no longer count, and the AWS console no longer opens.",
     "over_header": "The competition has ended",
     "over_body": "Your team has {score} pt. Answers no longer count."
+  },
+  "play": {
+    "activity": "Go to the exercise",
+    "failed": "The exercise page could not start.",
+    "preparing": "Preparing your problem…",
+    "timeout": "Preparation is taking longer than expected.",
+    "retry": "Try again",
+    "clean": "Clean up",
+    "aws": "Open AWS Console",
+    "page": "Open problem page",
+    "unavailable": "The problem could not be opened."
   }
 }

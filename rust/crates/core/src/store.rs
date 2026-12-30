@@ -139,6 +139,7 @@ pub struct HostStore {
     pub database: Rc<dyn SqlDatabase>,
     closed: Cell<bool>,
     depth: Cell<u32>,
+    startup: RefCell<Option<crate::rules::local::Opening>>,
     /// Definitions by reference, where rows only refer to them.
     pinned: Option<RefCell<HashMap<String, Definition>>>,
     /// Seals the keys of teams, where others keep the rows.
@@ -213,6 +214,7 @@ impl HostStore {
             database,
             closed: Cell::new(false),
             depth: Cell::new(0),
+            startup: RefCell::default(),
             pinned,
             keys,
         };
@@ -950,6 +952,33 @@ impl HostStore {
             self.run("DELETE FROM host_sessions", &[])
         })
     }
+    /// Only the native host issues this capability, after opening its private terminal.
+    pub fn startup_code(&self, fresh: [u8; 32], now: i64) -> Result<String> {
+        let Some(key) = self.organizer_key()? else {
+            bail!(401, "Invalid organizer key.")
+        };
+        let code = URL_SAFE_NO_PAD.encode(fresh);
+        self.startup.replace(Some(crate::rules::local::Opening {
+            digest: sha256_hex(&code),
+            until: now + 600_000,
+            version: key.version,
+        }));
+        Ok(code)
+    }
+
+    pub(crate) fn consume_startup_code(&self, code: &str, now: i64) -> Result<i64> {
+        let mut pending = self.startup.borrow_mut();
+        if let Some(version) = pending
+            .as_ref()
+            .and_then(|pending| pending.redeem(&sha256_hex(code), now))
+        {
+            // add_session also requires the key version to still be current.
+            pending.take();
+            return Ok(version);
+        }
+        Err(refuse(401, "Invalid organizer key."))
+    }
+
     pub fn verify_organizer_key(&self, key: &str) -> Result<i64> {
         match self.organizer_key()? {
             Some(current) if same_digest(&sha256_hex(key), &current.hash) => Ok(current.version),

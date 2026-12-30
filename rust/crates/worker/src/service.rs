@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit as _, Mac};
 use http::header::{self, HeaderValue};
 use http::{HeaderMap, Method};
 use serde::{Deserialize, Serialize};
@@ -82,6 +82,9 @@ pub struct Deployment {
     /// in place of a key.
     #[serde(skip)]
     pub operator_role: Option<CredentialsProvider>,
+    /// Set only by the trusted in-page host for the local UI preview.
+    #[serde(skip)]
+    pub local_play: bool,
 }
 
 /// The application that Cloudflare Access protects. It decides who reaches this service, and
@@ -133,6 +136,8 @@ pub struct Simulated {
     endpoint: String,
     token: String,
     region: String,
+    #[serde(default)]
+    browser_only: bool,
 }
 
 /// The problems of the catalogs this service was set up with.
@@ -303,8 +308,11 @@ impl Service {
                 let simulator = simulator.map(|simulator| &*simulator.region);
                 let aws = self.amazon.as_ref().map(AmazonSettings::region);
                 let region = aws.or(simulator);
-                let mut configuration = self.site.configuration(region.is_some(), region);
-                configuration["organizations"] = true.into();
+                let mut configuration =
+                    self.site
+                        .configuration(region.is_some(), region, self.deployment.local_play);
+                configuration["organizations"] = (!self.deployment.local_play).into();
+                configuration["inPage"] = self.deployment.local_play.into();
                 configuration["otherClouds"] = self.deployment.other_clouds.into();
                 configuration["keys"] = (!self.deployment.identity_required).into();
                 let practice = self.deployment.practice.as_ref().filter(|_| {
@@ -566,8 +574,9 @@ impl Service {
             None => Ok(None),
             Some(simulator) => {
                 let token = SimulatorToken::Direct(simulator.token.clone());
-                let settings =
+                let mut settings =
                     SimulatorSettings::new(&simulator.endpoint, token, &simulator.region, true)?;
+                settings.browser_only = simulator.browser_only;
                 // The Simulator is one account with one role, whichever organization uses it.
                 let external_id = || {
                     let shared = self.derive("external-id", "simulator")?;

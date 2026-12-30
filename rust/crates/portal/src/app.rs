@@ -4,7 +4,6 @@ use leptos::prelude::*;
 use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::i18n::{T, Texts, use_t};
 use tenkacloud_ui::parts::Menu;
-use tenkacloud_ui::points::Points;
 use tenkacloud_ui::router::{Redirect, Router, use_router};
 use tenkacloud_ui::shell::{LanguageMenu, Place, Section, Shell, Tool};
 
@@ -88,19 +87,26 @@ fn step(portal: Portal, router: Router) -> Step {
 fn App() -> impl IntoView {
     let portal = use_portal();
     let router = use_router();
+    if let Some(ticket) = tenkacloud_ui::sign_in::take_fragment("play")
+        && portal.config().local_play
+        && portal.config().keys
+    {
+        return view! {<crate::play::Starting ticket=ticket />}.into_any();
+    }
     let step = Memo::new(move |_| step(portal, router));
     Effect::new(move || {
         if !portal.ready.get_untracked() {
             leptos::task::spawn_local(portal.resume());
         }
     });
-    move || match step.get() {
+    (move || match step.get() {
         Step::Wait => ().into_any(),
         Step::Login => view! { <Login /> }.into_any(),
         Step::Setup => view! { <Setup /> }.into_any(),
         Step::Inside => view! { <Inside /> }.into_any(),
         Step::Go(path) => view! { <Redirect to=path /> }.into_any(),
-    }
+    })
+    .into_any()
 }
 
 fn places(portal: Portal) -> Vec<Section> {
@@ -139,14 +145,8 @@ fn Tools() -> impl IntoView {
     let router = use_router();
     let score = move || {
         portal.view.with(|view| {
-            let sum = |view: &TeamView| {
-                view.problems
-                    .iter()
-                    .map(|problem| problem.score)
-                    .sum::<Points>()
-            };
             view.as_ref()
-                .map_or("…".into(), |view| format!("{} pt", sum(view)))
+                .map_or("…".into(), |view| format!("{} pt", view.total_score))
         })
     };
     let rank = move || {
@@ -198,7 +198,7 @@ fn Tools() -> impl IntoView {
     });
     view! {
         <LanguageMenu />
-        {portal.offers_aws().then(|| view! { <Consoles /> })}
+        {(portal.offers_aws() && !use_router().path().starts_with("/problems/")).then(|| view! { <Consoles /> })}
         <Tool
             icon=svg::REFRESH
             text=t.at("nav.refresh_latest")

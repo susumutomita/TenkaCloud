@@ -77,7 +77,7 @@ fn assert_job_operation(event: &HostedEvent, job: &Job, operation: JobOperation)
     match operation {
         JobOperation::Teardown => {
             if event.status == Archived {
-                bail!(409, "An archived event has no environments to remove.");
+                bail!(409, "Teardown is disabled for archived events.");
             }
             if job.status == JobStatus::Deleted {
                 bail!(409, "This environment has already been removed.");
@@ -430,25 +430,10 @@ impl HostingDomain {
             if !on_demand_container(&event, &job.definition)? {
                 return Err(no_demand_environment());
             }
-            if self.event_work(&event.event_id)?.is_some()
+            let busy = self.event_work(&event.event_id)?.is_some()
                 || self.changing(&job)
-                || job.operation.is_some()
-            {
-                bail!(409, "container_busy" => "An environment operation is still in progress.");
-            }
-            if matches!(job.status, JobStatus::Deleted | JobStatus::Deleting) {
-                bail!(
-                    409,
-                    "The organizer removed this environment. It cannot be reset from the portal."
-                );
-            }
-            if job.status
-                == (if start {
-                    JobStatus::Complete
-                } else {
-                    JobStatus::Stopped
-                })
-            {
+                || job.operation.is_some();
+            if crate::rules::hosting::already_in_state(job.status, busy, start)? {
                 return Ok(ApiResponse::ok(json!({
                     "jobId": job.job_id,
                     "containerSession": container_session(&job),
@@ -698,19 +683,7 @@ impl HostingDomain {
         // None for what an organizer scheduled.
         token: Option<&str>,
     ) -> Result<ApiResponse> {
-        // A torn-down event that never started (for example after a failed first deployment) can
-        // be prepared again; an event that already ran is final and needs a new event instead.
-        let torn_down = event.status == EventStatus::Teardown;
-        let redeployable = torn_down && event.starts_at.is_none();
-        if !matches!(event.status, EventStatus::Draft | EventStatus::Deploying) && !redeployable {
-            if torn_down {
-                bail!(
-                    409,
-                    "This event already ran and was torn down. Create a new event to host again."
-                );
-            }
-            bail!(409, "This event has already been deployed.");
-        }
+        let redeployable = crate::rules::hosting::deploying(event)?;
         if self.event_busy(&event.event_id)? {
             bail!(409, "A team environment operation is still in progress.");
         }
@@ -972,19 +945,11 @@ fn unsupported_deployment() -> Fault {
 /// Removing an event's environments, and operations on one environment.
 impl HostingDomain {
     pub(crate) fn teardown_event(&self, event: &mut HostedEvent) -> Result<ApiResponse> {
-        if event.status == EventStatus::Archived {
-            bail!(409, "An archived event has no environments to remove.");
-        }
+        crate::rules::hosting::removing(event.status)?;
         let mut jobs = self.store.event_jobs(&event.event_id)?;
         let total = jobs.len();
         jobs.retain(|job| job.status != JobStatus::Deleted);
-        // A torn-down event only accepts a retry while some cleanup is still owed.
-        if event.status == EventStatus::Teardown && jobs.is_empty() {
-            bail!(
-                409,
-                "Every environment of this event has already been removed."
-            );
-        }
+        crate::rules::hosting::retry_removal(event.status, jobs.is_empty())?;
         if self.event_busy(&event.event_id)? {
             bail!(409, "A team environment operation is still in progress.");
         }
@@ -1228,8 +1193,20 @@ impl HostingDomain {
         self.validate_runtime_reservations()?;
         self.store.transaction(|| self.capture_all_events())?;
         self.recover_disruptions()?;
+        // A forced archive keeps the failed operation and the original
+        // ownership evidence. Re-adoption would overwrite them on startup.
+        let archived: HashSet<_> = self
+            .store
+            .events()?
+            .into_iter()
+            .filter(|event| event.status == EventStatus::Archived)
+            .map(|event| event.event_id)
+            .collect();
         let jobs = self.store.all_jobs()?;
-        let recovered = jobs.into_iter().map(|job| self.recover_job(job));
+        let recovered = jobs
+            .into_iter()
+            .filter(|job| !archived.contains(&job.event_id))
+            .map(|job| self.recover_job(job));
         futures_util::future::join_all(recovered)
             .await
             .into_iter()

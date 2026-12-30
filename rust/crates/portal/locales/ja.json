@@ -170,7 +170,7 @@
   },
   "score_events": {
     "title": "スコアイベント",
-    "description": "自チームのスコア変動履歴 (新しい順 100 件まで)",
+    "description": "自チームの直近 100 件のスコア変動を古い順に表示します",
     "refresh_latest": "最新の履歴に更新",
     "auto_refresh_label": "{intervalSec} 秒ごとに自動更新",
     "cumulative_header": "累計スコアの推移",
@@ -246,7 +246,8 @@
     "error_unsupported": "いまのシミュレーターでは、この操作はできません。主催者にシミュレーターの更新を相談してください。",
     "error_generic": "うまくいきませんでした。少し待ってからもう一度お試しください。続く場合は主催者に伝えてください。",
     "howto_header": "使い方",
-    "howto_body": "問題ごとに表示される方法を使ってください。AWS Console は新しいタブで開きます。CLI の資格情報は、表示された期限まで使えます。鍵をリポジトリに保存したり、ほかの人へ渡したりしないでください。",
+    "howto_body": "問題ごとに表示される方法を使ってください。コンソールは新しいタブで開きます。",
+    "howto_cli": "CLI の資格情報は、表示された期限まで使えます。鍵をリポジトリに保存したり、ほかの人へ渡したりしないでください。",
     "empty_problems": "問題がありません",
     "open_console_button": "AWS Console を開く",
     "label_aws_account": "AWS アカウント",
@@ -336,7 +337,7 @@
     "ok_alert_body": "おめでとうございます。 合計スコアは {total} pt です。",
     "wrong_with_penalty_header": "不正解 ({delta} pt) — 累計 {total} pt",
     "wrong_header": "不正解",
-    "wrong_with_penalty_body": "これまで {count} 回 不正解です。 値を確認して再度提出してください。 ペナルティは不正解 1 回あたり {penalty} pt で、 累計スコアは 0 pt 未満になりません。",
+    "wrong_with_penalty_body": "これまでに {count} 回間違えました。不正解 1 回につき {penalty} pt 引かれます。値を確認して再度提出してください。",
     "wrong_body": "値を確認して再度提出してください。",
     "wrong_verifier_message": "検証からの理由: {message}",
     "already_scored_header": "提出済み",
@@ -576,5 +577,16 @@
     "late_body": "答えの提出を忘れずに。終了後の答えは採点されません。AWS の画面も開けなくなります。",
     "over_header": "競技が終了しました",
     "over_body": "チームの得点は {score} pt です。これ以降の答えは採点されません。"
+  },
+  "play": {
+    "activity": "問題に取り組む",
+    "failed": "問題のページを起動できませんでした。",
+    "preparing": "問題を準備しています…",
+    "timeout": "準備に時間がかかっています。",
+    "retry": "もう一度",
+    "clean": "片づける",
+    "aws": "AWS の画面を開く",
+    "page": "問題のページを開く",
+    "unavailable": "問題を開けませんでした。"
   }
 }

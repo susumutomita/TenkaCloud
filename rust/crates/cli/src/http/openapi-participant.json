@@ -591,7 +591,7 @@
             "description": "Request rejected; JSON error, kind and message."
           }
         },
-        "description": "jobId is problems[].jobId of the authenticated team. Credentials are limited to the participant viewer role of that environment and expire; use endpointUrl for a Simulator."
+        "description": "jobId is problems[].jobId of the authenticated team. Credentials are available only when the problem lists cli-credentials in accessCapabilities. They are limited to the participant viewer role and expire; use endpointUrl for an externally reachable Simulator. An in-page Simulator rejects external CLI access."
       }
     },
     "/portal/me/score-events": {

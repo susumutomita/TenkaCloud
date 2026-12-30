@@ -51,14 +51,18 @@ fn version(tag: &str) -> Option<[u64; 3]> {
     parts.next().is_none().then_some(numbers)
 }
 
-fn in_homebrew(executable: &Path) -> bool {
-    let parts: Vec<_> = executable.components().collect();
-    parts.windows(5).any(|parts| {
-        ["Cellar", "tenkacloud", "", "bin", "tenkacloud"]
-            .into_iter()
-            .zip(parts)
-            .all(|(expected, actual)| expected.is_empty() || actual.as_os_str() == expected)
-    })
+/// Only the official release build has a version tag. A different formula in the
+/// Cellar must not be offered an upgrade of the tenkacloud formula.
+fn in_homebrew(executable: &Path) -> Option<bool> {
+    if !executable
+        .components()
+        .any(|part| part.as_os_str() == "Cellar")
+    {
+        return Some(false);
+    }
+    let formula = executable.ancestors().nth(3)?;
+    (executable.ends_with("bin/tenkacloud") && formula.ends_with("Cellar/tenkacloud"))
+        .then_some(true)
 }
 
 fn platform() -> Option<&'static str> {
@@ -159,7 +163,7 @@ pub(crate) fn start(installed: &'static str) -> Option<watch::Receiver<State>> {
     version(installed)?;
     let target = platform()?;
     let executable = std::env::current_exe().ok()?.canonicalize().ok()?;
-    let homebrew = in_homebrew(&executable);
+    let homebrew = in_homebrew(&executable)?;
     let source = if homebrew { FORMULA } else { RELEASES };
     let (finished, state) = watch::channel(State::Pending);
     // This thread cannot hold up host startup or shutdown, even if system DNS stalls.
@@ -242,10 +246,20 @@ mod tests {
             assess(installed, platform, true, &format!("{newer}\n{newer}")),
             None
         );
-        assert!(in_homebrew(Path::new(
-            "/opt/homebrew/Cellar/tenkacloud/3.2.0/bin/tenkacloud"
-        )));
-        assert!(!in_homebrew(Path::new("/usr/local/bin/tenkacloud")));
+        assert_eq!(
+            in_homebrew(Path::new(
+                "/opt/homebrew/Cellar/tenkacloud/3.2.0/bin/tenkacloud"
+            )),
+            Some(true)
+        );
+        assert_eq!(
+            in_homebrew(Path::new("/usr/local/bin/tenkacloud")),
+            Some(false)
+        );
+        assert_eq!(
+            in_homebrew(Path::new("/opt/homebrew/Cellar/other/3.2.0/bin/tenkacloud")),
+            None
+        );
     }
 
     #[tokio::test]

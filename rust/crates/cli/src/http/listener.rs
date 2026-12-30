@@ -34,6 +34,8 @@ pub struct ListenerOptions {
     pub vpn: Option<Rc<dyn VpnAuthorizer>>,
     pub files: Rc<dyn WebFiles>,
     pub participant_origin: Option<String>,
+    /// Presentation only; never changes role, origin checks, or authorization.
+    pub local_play: bool,
 }
 
 /// Behind a proxy every socket is the proxy's, so one attacker's failures would lock out everyone.
@@ -71,7 +73,9 @@ impl Listener {
         let connection = &self.domain.settings.account_connection;
         let region = connection.as_ref().map(|connection| connection.region());
         let has_aws = self.domain.engine.has_aws();
-        let mut config = self.site.configuration(has_aws, region);
+        let mut config = self
+            .site
+            .configuration(has_aws, region, self.options.local_play);
         if self.updates.borrow().is_some() {
             config["updateCheck"] = true.into();
         }

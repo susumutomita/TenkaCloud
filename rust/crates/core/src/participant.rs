@@ -25,7 +25,7 @@ use crate::model::{
 };
 use crate::ports::{empty_object, valid_problem_id};
 use crate::practice::TAKE_SEAT;
-use crate::score::{listed, projected_score, projected_timeline};
+use crate::score::{listed, projected_timeline};
 
 const PROBLEMS: &str = "/portal/me/problems/";
 /// Bytes accepted for one submitted answer.
@@ -450,12 +450,10 @@ impl HostingDomain {
 
     /// Runs inside the event's queue: one submission or hint reveal, awarded at most once.
     async fn score(&self, request: &ApiRequest, action: &Action<'_>) -> Result<ApiResponse> {
-        let in_ctfd = || refuse(409, "Submit answers and request hints in CTFd.");
+        use crate::rules::play;
         let fresh = self.store.authenticate_team(&request.token)?;
         let current = self.context(fresh.clone())?;
-        if current.event.scored_by_ctfd() {
-            return Err(in_ctfd());
-        }
+        play::local_score(&current.event)?;
         self.assert_progress(&fresh, &action.problem_id)?;
         let fingerprint = request_fingerprint(&request.path, Some(action.body));
         if let Some(nonce) = &request.nonce {
@@ -484,13 +482,9 @@ impl HostingDomain {
             }
         };
         let latest = self.store.authenticate_team(&request.token)?;
-        if self.current_event(&latest.event_id)?.scored_by_ctfd() {
-            return Err(in_ctfd());
-        }
+        play::local_score(&self.current_event(&latest.event_id)?)?;
         self.assert_progress(&latest, &action.problem_id)?;
-        if latest.snapshot != fresh.snapshot || latest.score_events != fresh.score_events {
-            bail!(409, "scoring_state_changed" => "The score changed while this action was checked. Try again.");
-        }
+        play::unchanged(&fresh, &latest)?;
         let jobs = self.store.jobs_of(&latest.event_id, &latest.team_id)?;
         if !jobs
             .iter()
@@ -507,11 +501,13 @@ impl HostingDomain {
         // A verifier finishing after the server deadline must not award points. The engine works
         // on a disposable snapshot, so rejecting here discards its mutation.
         assert_playing(&self.current_event(&fresh.event_id)?, self.now())?;
-        let mut team = latest;
-        team.score.0 = projected_score(&current.event, &result.score_events)?.total;
-        team.snapshot = result.snapshot;
-        team.completed_problems = result.completed_problems;
-        team.score_events = result.score_events;
+        let team = play::scored(
+            &current.event,
+            latest,
+            result.score_events,
+            result.snapshot,
+            result.completed_problems,
+        )?;
         let mut body = result.body;
         self.store.transaction(|| {
             self.store.put_team(&team)?;
@@ -556,19 +552,11 @@ impl HostingDomain {
         let resolve = || {
             let team = self.store.authenticate_team(&request.token)?;
             let event = self.current_event(&team.event_id)?;
-            if !event.scored_by_ctfd() {
-                bail!(409, "External evaluation requires a CTFd-scored event.");
-            }
+            crate::rules::play::external_score(&event)?;
             assert_playing(&event, self.now())?;
             self.assert_progress(&team, problem_id)?;
             let jobs = self.store.jobs_of(&team.event_id, &team.team_id)?;
-            match jobs.into_iter().find(|job| job.problem_id == problem_id) {
-                Some(job) if job.linkable() && job.kind()? == DefinitionKind::Compose => Ok(job),
-                _ => Err(refuse(
-                    409,
-                    "This team has no running Docker environment for this problem.",
-                )),
-            }
+            crate::rules::play::evaluation_job(jobs, problem_id)
         };
         let job = resolve()?;
         if !self.engine.supports_evaluate() {

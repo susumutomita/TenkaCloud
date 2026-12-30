@@ -249,7 +249,12 @@ impl Site {
     }
 
     /// What the application learns before anybody signs in.
-    pub fn configuration(&self, has_aws: bool, aws_region: Option<&str>) -> Value {
+    pub fn configuration(
+        &self,
+        has_aws: bool,
+        aws_region: Option<&str>,
+        local_play: bool,
+    ) -> Value {
         let origin = self.origin.origin().ascii_serialization();
         let mut body = object!({ "mode": "local-host", "apiBaseUrl": format!("{origin}/api") });
         if let Some(portal) = &self.participant_origin {
@@ -257,6 +262,8 @@ impl Site {
         }
         body.insert("role".into(), self.role.as_str().into());
         body.insert("hasAws".into(), has_aws.into());
+        body.insert("localPlay".into(), local_play.into());
+        body.insert("inPage".into(), false.into());
         if let Some(region) = aws_region.filter(|_| self.role == Role::Admin) {
             body.insert("awsRegion".into(), region.into());
         }

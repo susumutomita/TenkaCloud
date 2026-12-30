@@ -36,6 +36,7 @@ pub mod presentation;
 pub mod progression;
 pub mod reconcile;
 pub mod recovery;
+mod rules;
 pub mod schedule;
 pub mod score;
 pub mod scoring;
