@@ -30,6 +30,24 @@ use crate::score::{listed, projected_score, projected_timeline, public_entry};
 use crate::store::{OrganizerPermission, OrganizerPrincipal, competitor_account_key};
 use crate::{bail, fail};
 
+/// The same organizer-visible fields for runnable and unavailable problems.
+pub fn catalog_card(
+    id: &str,
+    name: &str,
+    runtime: Runtime,
+    providers: Vec<String>,
+    content: Option<Value>,
+    metadata: Option<Value>,
+) -> Map<String, Value> {
+    let mut item = crate::object!({"problemId": id, "name": name, "runtime": runtime});
+    if !providers.is_empty() {
+        item.insert("providers".into(), json!(providers));
+    }
+    insert_some(&mut item, "content", content);
+    insert_some(&mut item, "metadata", metadata);
+    item
+}
+
 /// The role in an account, unless somebody gave it another name. The template says the same.
 pub const COMPETITOR_ROLE: &str = "TenkaCloud-CompetitorDeploy-Role";
 const ACCOUNTS_PATH: &str = "/admin/competitor-accounts";
@@ -273,23 +291,20 @@ impl HostingDomain {
     fn host_catalog(&self) -> Result<Value> {
         let mut items = Vec::new();
         for problem in self.engine.catalog().iter() {
-            let mut item = crate::object!({
-                "problemId": problem.problem_id,
-                "name": problem.name,
-                "runtime": problem.runtime(),
-            });
-            let providers = clouds::providers(&problem.definition)?;
-            if !providers.is_empty() {
-                item.insert("providers".into(), json!(providers));
-            }
+            let mut item = catalog_card(
+                &problem.problem_id,
+                &problem.name,
+                problem.runtime(),
+                clouds::providers(&problem.definition)?,
+                problem.organizer_content.clone(),
+                problem.organizer_metadata.clone(),
+            );
             if supports_divisions(problem)? {
                 item.insert("supportsDivisions".into(), true.into());
             }
             if self.supports_ctfd(problem)? {
                 item.insert("supportsCtfd".into(), true.into());
             }
-            insert_some(&mut item, "content", problem.organizer_content.clone());
-            insert_some(&mut item, "metadata", problem.organizer_metadata.clone());
             items.push(Value::Object(item));
         }
         let mut omitted = Vec::new();

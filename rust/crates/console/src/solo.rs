@@ -252,7 +252,12 @@ pub fn advice(entry: &LeftOut) -> impl IntoView + use<> {
     } else {
         "https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md"
     };
-    let link = if entry.lacks == "machine" {
+    let link = if entry.lacks == "amazon" {
+        let page = if t.ja() { "page.ja.mdx" } else { "page.mdx" };
+        format!(
+            "https://github.com/susumutomita/TenkaCloud/blob/main/docs/site/operate/deploy-paths/{page}"
+        )
+    } else if entry.lacks == "machine" {
         format!(
             "{guide}#{}",
             if t.ja() {
@@ -641,6 +646,29 @@ mod tests {
     use super::*;
     use crate::catalog::Offers;
     use crate::testing::{catalog, problem, screen};
+
+    #[test]
+    fn unavailable_aws_card_names_its_provider_and_links_to_hosting() {
+        screen(|_| {
+            let mut known = catalog(vec![]);
+            let mut aws = problem("needs-cloud", json!({}));
+            aws["runtime"] = json!("cloudformation");
+            aws["providers"] = json!(["aws"]);
+            known.left_out.push(
+                serde_json::from_value(json!({
+                    "problemId":"needs-cloud","details":aws,"lacks":"amazon","reason":"missing"
+                }))
+                .unwrap(),
+            );
+            let html = unavailable(&known, play_search(), None).to_html();
+            assert!(html.contains(">AWS<"), "{html}");
+            assert!(
+                html.contains("docs/site/operate/deploy-paths/page.ja.mdx"),
+                "{html}"
+            );
+            assert!(!html.contains("docs/local-host"), "{html}");
+        });
+    }
 
     #[test]
     fn omitted_cards_share_search_details_and_filters_without_a_play_button() {

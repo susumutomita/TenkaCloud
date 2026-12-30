@@ -13,7 +13,7 @@ use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::engine::RuntimeEngine;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
-use tenkacloud_core::model::{Job, Problem};
+use tenkacloud_core::model::{Job, Problem, Runtime};
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::ports::gateway_offset;
 use tenkacloud_core::store::HostStore;
@@ -325,25 +325,37 @@ impl Application<'_> {
                     let metadata = tenkacloud_catalog::read_metadata(&directory)?;
                     let shown = source.shown(&directory);
                     let public = tenkacloud_catalog::public_metadata(&metadata, &shown);
-                    let runtime = if omitted.lacks == "docker" {
-                        "docker"
-                    } else {
-                        "cloudformation"
-                    };
-                    let mut card = tenkacloud_core::object!({
-                        "problemId":id, "name":metadata.get("name").and_then(serde_json::Value::as_str).unwrap_or(id),
-                        "runtime": runtime, "metadata":public,
-                    });
-                    if let Some(content) =
-                        tenkacloud_core::model::organizer_problem_content(&metadata)
-                    {
-                        card.insert("content".into(), content);
-                    }
-                    details.insert(id.to_owned(), serde_json::Value::Object(card));
                     omitted.name = metadata
                         .get("name")
                         .and_then(serde_json::Value::as_str)
                         .map(str::to_owned);
+                    let (runtime, providers) = match omitted.lacks.as_str() {
+                        "docker" => (Runtime::Docker, Vec::new()),
+                        "amazon" | "machine" | "clouds" => {
+                            let targets = tenkacloud_catalog::runtime_targets(&metadata)
+                                .map_err(tenkacloud_core::error::Fault::internal)?;
+                            let runtime = if matches!(targets.as_slice(), [one] if one.provider == tenkacloud_core::clouds::AMAZON && one.engine == "cloudformation")
+                            {
+                                Runtime::Cloudformation
+                            } else {
+                                Runtime::Cloud
+                            };
+                            let providers = tenkacloud_core::clouds::distinct_providers(
+                                targets.into_iter().map(|target| target.provider),
+                            );
+                            (runtime, providers)
+                        }
+                        _ => (Runtime::Cloudformation, Vec::new()),
+                    };
+                    let card = tenkacloud_core::organizer::catalog_card(
+                        id,
+                        omitted.name.as_deref().unwrap_or(id),
+                        runtime,
+                        providers,
+                        tenkacloud_core::model::organizer_problem_content(&metadata),
+                        Some(serde_json::Value::Object(public)),
+                    );
+                    details.insert(id.to_owned(), serde_json::Value::Object(card));
                     omitted.english_name = metadata
                         .get("i18n")
                         .and_then(|value| value.get("en"))
