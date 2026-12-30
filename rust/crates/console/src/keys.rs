@@ -1,8 +1,8 @@
-//! Keys that teams sign in with. The server shows each only once.
+//! Keys that teams sign in with, right after an event is created. Its Teams tab shows them again.
 
 use leptos::prelude::*;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Cell, Copy, Notice, Row, Table, Tone};
+use tenkacloud_ui::parts::{Cell, Copy, Notice, Row, Table};
 
 use crate::model::Team;
 use crate::state::use_console;
@@ -11,6 +11,21 @@ use crate::state::use_console;
 fn lines(teams: &[Team], key: impl Fn(&Team) -> Option<&String>) -> String {
     let line = |team: &Team| Some(format!("{}\t{}", team.internal_slug, key(team)?));
     teams.iter().filter_map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// One link for a single team, or private rows for the organizer to distribute separately.
+pub fn invitation_text(console: crate::state::Console, teams: &[Team]) -> Option<String> {
+    let config = console.config();
+    let line = |team: &Team| {
+        let link = config.invite(team.team_login_key.as_deref()?);
+        Some(if teams.len() == 1 {
+            link
+        } else {
+            format!("{}\t{link}", team.internal_slug)
+        })
+    };
+    let rows = teams.iter().map(line).collect::<Option<Vec<_>>>()?;
+    (!rows.is_empty()).then(|| rows.join("\n"))
 }
 
 /// The keys of people, each also as an address to open.
@@ -48,7 +63,7 @@ pub fn LoginKeys(teams: Vec<Team>) -> impl IntoView {
     ];
     let rows = move || teams.clone().into_iter().map(row).collect_view();
     view! {
-        <Notice tone=Tone::Warning title=t.at("event_create.login_keys_header")>
+        <Notice title=t.at("event_create.login_keys_header")>
             {t.at("event_create.login_keys_body")}
         </Notice>
         <Table heads=heads.map(|key| t.text(key)).to_vec() rows=rows />

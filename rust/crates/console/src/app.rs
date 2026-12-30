@@ -33,6 +33,7 @@ enum Screen {
     Start,
     Events,
     NewEvent,
+    Ctfd,
     Event(String),
     Report(String),
     Problems,
@@ -47,6 +48,7 @@ fn screen(parts: &[String], config: &Config) -> Screen {
     match *parts {
         [] => Screen::Start,
         ["events"] => Screen::Events,
+        ["events", "new", "ctfd"] if config.keys && !config.organizations => Screen::Ctfd,
         ["events", "new"] => Screen::NewEvent,
         ["events", event] => Screen::Event(event.to_owned()),
         ["events", event, "report"] => Screen::Report(event.to_owned()),
@@ -199,6 +201,7 @@ fn Inside() -> impl IntoView {
                 match shown.get() {
                     Screen::Start => view! { <Redirect to="/events" /> }.into_any(),
                     Screen::Events => view! { <Events /> }.into_any(),
+                    Screen::Ctfd => view! { <NewEvent ctfd_setup=true /> }.into_any(),
                     Screen::NewEvent => view! { <NewEvent /> }.into_any(),
                     Screen::Event(id) => view! { <EventPage id=id /> }.into_any(),
                     Screen::Report(id) => view! { <ReportPage id=id /> }.into_any(),

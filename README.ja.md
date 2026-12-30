@@ -34,6 +34,8 @@ brew install susumutomita/tap/tenkacloud
 tenkacloud
 ```
 
+ブラウザーでサインイン済みの主催者画面が開きます。開かないときは、ターミナルの Organizer リンクを開いてください。10 分以内に 1 回だけ使えます。その後は主催者キーで入れます。自分でリンクを開く場合は `tenkacloud start --no-browser` で起動します。
+
 `Cannot listen on 127.0.0.1:5175` と出たら、ほかのプログラムがそのポートを使っています。`tenkacloud start --participant-port 5176` で起動してください。
 
 [最初の大会の開き方と、ソースからビルドする方法](./docs/site/getting-started/page.ja.mdx)

@@ -4,6 +4,7 @@ pub(crate) mod disruption;
 pub(crate) mod division;
 pub(crate) mod event;
 pub(crate) mod hosting;
+pub(crate) mod local;
 pub(crate) mod matches;
 pub(crate) mod membership;
 pub(crate) mod network;

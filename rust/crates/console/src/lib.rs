@@ -15,10 +15,12 @@ mod keys;
 mod login;
 mod members;
 mod model;
+use tenkacloud_ui::next;
 mod problems;
 mod purpose;
 mod report;
 mod scores;
+mod solo;
 mod source;
 mod state;
 #[cfg(test)]

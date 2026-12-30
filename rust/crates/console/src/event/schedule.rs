@@ -490,7 +490,7 @@ fn is_removable(event: &Event) -> bool {
 const TYPED: &str = "DELETE";
 
 #[component]
-fn Removal(open: RwSignal<bool>) -> impl IntoView {
+pub(super) fn Removal(open: RwSignal<bool>) -> impl IntoView {
     let t = use_t();
     let watched = use_watched();
     let environments = use_environments();

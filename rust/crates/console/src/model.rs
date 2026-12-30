@@ -57,23 +57,7 @@ impl Teardown {
     }
 }
 
-/// What an event is at a moment: one that is ready runs from its start to its end.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Phase {
-    Draft,
-    Deploying,
-    Ready,
-    Running,
-    Ended,
-    Teardown,
-    Archived,
-}
-
-impl Phase {
-    pub fn is_over(self) -> bool {
-        matches!(self, Self::Ended | Self::Teardown | Self::Archived)
-    }
-}
+pub use tenkacloud_ui::next::Phase;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
