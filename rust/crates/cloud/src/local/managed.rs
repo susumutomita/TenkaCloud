@@ -236,6 +236,7 @@ impl ManagedSimulator {
             token: SimulatorToken::File(token),
             region: REGION.to_owned(),
             bootstrap: true,
+            browser_only: false,
             authority: None,
         };
         let simulator = Self {

@@ -133,6 +133,8 @@ pub struct Simulated {
     endpoint: String,
     token: String,
     region: String,
+    #[serde(default)]
+    browser_only: bool,
 }
 
 /// The problems of the catalogs this service was set up with.
@@ -566,8 +568,9 @@ impl Service {
             None => Ok(None),
             Some(simulator) => {
                 let token = SimulatorToken::Direct(simulator.token.clone());
-                let settings =
+                let mut settings =
                     SimulatorSettings::new(&simulator.endpoint, token, &simulator.region, true)?;
+                settings.browser_only = simulator.browser_only;
                 // The Simulator is one account with one role, whichever organization uses it.
                 let external_id = || {
                     let shared = self.derive("external-id", "simulator")?;

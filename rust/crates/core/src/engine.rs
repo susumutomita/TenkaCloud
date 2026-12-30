@@ -324,7 +324,8 @@ pub trait DisruptionAdapter {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SimulatorDescriptor {
-    pub endpoint: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub endpoint: Option<String>,
     pub aws_account_id: String,
     pub bootstrap_role_name: String,
     pub region: String,
