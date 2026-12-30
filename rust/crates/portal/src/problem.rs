@@ -232,7 +232,7 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
     if local {
         let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
         return view! {
-            {move ||instructions.get().map(|text|view!{<Markdown source=text />})}
+            {move ||instructions.get().map(|text|view!{<More title=t.at("play.instructions")><Markdown source=text /></More>})}
             <Panel title=t.at("play.step_lab")>
                 <crate::links::Launch />
                 {endpoints.map(|endpoints|view!{<Start endpoints=endpoints />})}
@@ -637,6 +637,10 @@ fn is_address(value: &str) -> bool {
 fn Outputs() -> impl IntoView {
     let t = use_t();
     let played = use_played();
+    let local = played
+        .portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|v| v.local_play));
     let outputs = played.part(|problem| problem.stack_outputs.clone());
     let page = window().and_then(|window| window.location().hostname().ok());
     let page = page.unwrap_or_default();
@@ -681,7 +685,7 @@ fn Outputs() -> impl IntoView {
                 |(name, value): (String, String)| (name, view! { <code>{value}</code> }.into_any());
             let items = rest.into_iter().map(item).collect();
             view! {
-                <More title=t.text("problem_panel.stack_outputs_detail_header")>
+                <More title=t.text(if local {"play.lab_details"}else{"problem_panel.stack_outputs_detail_header"})>
                     <Pairs items=items columns=1 />
                 </More>
             }

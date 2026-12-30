@@ -179,6 +179,7 @@ pub fn Shell(
     #[prop(into)] title: Signal<String>,
     #[prop(into)] places: Signal<Vec<Section>>,
     #[prop(optional, into)] tools: ViewFn,
+    #[prop(optional, into)] location: ViewFn,
     /// The languages are also at the end of the menu.
     #[prop(optional)]
     speaks: bool,
@@ -306,6 +307,7 @@ pub fn Shell(
                                 <span class=cs::top_navigation::TITLE>{title}</span>
                             </Link>
                         </div>
+                        {location.run()}
                         <button
                             type="button"
                             class="bare tools-opener"

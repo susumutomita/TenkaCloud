@@ -579,6 +579,11 @@
     "over_body": "チームの得点は {score} pt です。これ以降の答えは採点されません。"
   },
   "play": {
+    "value": "見つけた値",
+    "check": "答え合わせ",
+    "lab_details": "環境の詳細",
+    "disconnected": "この PC で TenkaCloud が動いているか確認してください。",
+    "instructions": "詳しい手順を読む",
     "runs_on": "動かす場所：この PC",
     "connected": "利用できます",
     "connection_settings": "動かす場所の設定",

@@ -9,6 +9,11 @@
     "unavailable": "大会の設定で必要なアカウントを接続してください。"
   },
   "solo": {
+    "failure": "環境を開けませんでした。必要なソフトが動いているか確認してください。",
+    "interrupted": "Docker を起動し直してから続けてください。",
+    "cleanup_failed": "環境を片づけられませんでした。動かす場所を確認してからもう一度お試しください。",
+    "automatic": "準備が終わると自動で問題が開きます。",
+    "docker": "この PC で Docker を起動してから TenkaCloud を起動し直してください。",
     "playing": "プレイ中",
     "connected": "利用できます",
     "not_connected": "確認が必要です",

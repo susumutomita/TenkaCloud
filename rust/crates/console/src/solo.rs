@@ -92,7 +92,7 @@ pub fn RunPlace() -> impl IntoView {
         None => t.text("solo.checking"),
     });
     let items = Signal::derive(move || vec![(t.text("solo.connection_settings"), open)]);
-    view! {<Menu icon=svg::GLOBE text=t.at("solo.runs_on") about=status items=items />}
+    view! {<div class="play-location" class:ready=move ||connection.ready.get()==Some(true)><Menu icon=svg::GLOBE text=t.at("solo.runs_on") about=status items=items /></div>}
 }
 
 fn latest<'a>(attempts: &'a [Attempt], id: &str) -> Option<&'a Attempt> {
@@ -252,7 +252,12 @@ fn ChallengeCard(
         <div class="row"><span>{details}</span>
         {(problem.category()=="Battle").then(||view!{<Badge tone=Tone::Quiet>{t.at("solo.battle")}</Badge>})}
         {completed.then(||view!{<Badge tone=Tone::Good>{t.at("solo.solved")}</Badge>})}</div>
-        {attempt.and_then(|a| a.reason).map(|reason|view!{<p role="alert">{reason}</p>})}
+        {attempt.and_then(|a|match a.phase {
+            PlayPhase::Failed=>Some(t.text("solo.failure")),
+            PlayPhase::Interrupted=>Some(t.text("solo.interrupted")),
+            PlayPhase::CleanupFailed=>Some(t.text("solo.cleanup_failed")),
+            _=>a.reason,
+        }).map(|reason|view!{<p role="alert">{reason}</p>})}
         {if available || phase.is_some_and(|p| matches!(p,PlayPhase::Playing | PlayPhase::Preparing | PlayPhase::Cleaning | PlayPhase::Interrupted | PlayPhase::CleanupFailed)) {
             view!{<div><Button kind=if featured {Kind::Primary} else {Kind::Normal} off=busy press=move |()| choose.run(id.clone())>{t.at(label)}</Button></div>}.into_any()
         } else {view!{<p>{t.at("solo.unavailable_here")}</p><Button kind=Kind::Plain press=move |()|router.go("/competitor-accounts")>{t.at("solo.connection_settings")}</Button>}.into_any()}}
@@ -267,6 +272,7 @@ pub fn Play() -> impl IntoView {
     let rows = RwSignal::new(Vec::<Attempt>::new());
     let busy = RwSignal::new(false);
     let pending = RwSignal::new(None::<String>);
+    let slow = RwSignal::new(false);
     let generation = RwSignal::new(0_u64);
     let result_id = StoredValue::new(
         browser::window()
@@ -323,6 +329,13 @@ pub fn Play() -> impl IntoView {
         error.set(None);
         generation.update(|value| *value += 1);
         let run = generation.get_untracked();
+        slow.set(false);
+        spawn_local(async move {
+            browser::sleep(60_000).await;
+            if generation.try_get_untracked() == Some(run) {
+                slow.try_set(true);
+            }
+        });
         spawn_local(async move {
             let result = async {
                 if let Some(active) = replace {
@@ -332,6 +345,9 @@ pub fn Play() -> impl IntoView {
                 if let Some(active) = current.iter().find(|a| a.active && a.problem_id == id) {
                     if matches!(active.phase, PlayPhase::Playing | PlayPhase::Preparing) {
                         return wait_ready(console, &active.event_id, pending, rows).await;
+                    }
+                    if active.phase == PlayPhase::Interrupted {
+                        return open(console, &active.event_id).await;
                     }
                     if active.phase == PlayPhase::CleanupFailed {
                         end(console, &active.event_id).await?;
@@ -405,10 +421,13 @@ pub fn Play() -> impl IntoView {
             p.clouds().is_empty() || (connection.ready.get() == Some(true) && p.clouds() == ["aws"])
         };
         let mut items = catalog.items.clone();
+        let recent = attempts.iter().max_by_key(|a| (&a.created_at, &a.event_id));
+        let failed = recent.filter(|a| a.phase == PlayPhase::Failed);
         items.sort_by_key(|p| {
             (
                 active.is_none_or(|a| a.problem_id != p.id),
                 !available(p),
+                failed.is_none_or(|a| a.problem_id != p.id),
                 solved(&attempts, &p.id),
                 p.id != "hello-world",
                 p.difficulty(),
@@ -470,7 +489,7 @@ pub fn Play() -> impl IntoView {
             .collect_view();
         let left=catalog.left_out.iter().filter(|omitted| active.is_none_or(|active| active.problem_id!=omitted.problem_id)).map(|omitted| {
             let name=omitted.name(t);
-            let advice=omitted.says(t);
+            let advice=if omitted.lacks=="docker"{t.text("solo.docker")}else{omitted.says(t)};
             view!{<article class="card stack s play-card"><strong>{name}</strong><p>{advice}</p>
                 <External to="https://tenkacloud.com/docs/getting-started/">{t.at("solo.how")}</External></article>}
         }).collect_view();
@@ -481,6 +500,8 @@ pub fn Play() -> impl IntoView {
         });
         let label = if active.is_some() {
             "solo.playing"
+        } else if failed.is_some() {
+            "solo.retry"
         } else if attempts.is_empty() {
             "solo.first"
         } else {
@@ -493,13 +514,13 @@ pub fn Play() -> impl IntoView {
         </div>}.into_any()
     };
     view! { <section class="stack play-list">
-        <h1>{t.at("solo.pick")}</h1>
+        <div hidden=move ||pending.get().is_some() class="play-search"><h1>{t.at("solo.pick")}</h1>
         <div class="row"><input type="search" aria-label=t.at("solo.search") placeholder=t.at("solo.search") prop:value=move ||search.text.get() on:input=move |ev|search.text.set(event_target_value(&ev)) />
         <Button kind=Kind::Plain press=move |()|search.category.set(String::new())>{t.at("solo.all_filter")}</Button>
-        <Button kind=Kind::Plain press=move |()|search.category.set("Battle".into())>{t.at("solo.battle")}</Button></div>
+        <Button kind=Kind::Plain press=move |()|search.category.set("Battle".into())>{t.at("solo.battle")}</Button></div></div>
         {move ||error.get().map(|why|view!{<Notice tone=Tone::Bad>{why}</Notice>})}
         {move || if pending.get().is_some() {
-            view!{<article class="card stack play-hero"><h2>{t.at("solo.preparing")}</h2><Loading /><p>{t.at("solo.long")}</p>
+            view!{<article class="card stack play-hero"><h2>{t.at("solo.preparing")}</h2><Loading /><p>{move ||t.text(if slow.get() {"solo.long"}else{"solo.automatic"})}</p>
                 <Button kind=Kind::Plain press=move |()|{generation.update(|value|*value+=1);pending.set(None);busy.set(false);}>{t.at("solo.all")}</Button>
             </article>}.into_any()
         } else { cards() }}

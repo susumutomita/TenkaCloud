@@ -16,6 +16,9 @@ async fn prepare(portal: Portal, t: T, back: &str) -> Result<String, Failure> {
     let mut requested = false;
     for _ in 0..300 {
         let view: TeamView = portal.api().send(Call::get("portal/me")).await?;
+        if view.local_play && view.local_play_finished {
+            return Ok(back.to_owned());
+        }
         let [problem] = view.problems.as_slice() else {
             return Err(Failure::Unreadable(t.text("play.unavailable")));
         };
@@ -26,6 +29,9 @@ async fn prepare(portal: Portal, t: T, back: &str) -> Result<String, Failure> {
                 let start = about(&problem.problem_id, "container/start");
                 portal.api().send::<Value>(Call::post(start)).await?;
                 requested = true;
+            } else if session.status == "error" && view.local_play {
+                // The host removes a failed first start. A retained lab stays available for resume.
+                return Ok(back.to_owned());
             } else if session.status == "error" {
                 return Err(Failure::Unreadable(t.text("play.failed")));
             }
@@ -83,15 +89,32 @@ pub fn Starting(ticket: String, #[prop(optional)] local_play: bool) -> impl Into
             }
         });
     };
+    let leave = move |()| {
+        if local_play && key.get_value().is_none() {
+            spawn_local(async move {
+                match portal
+                    .api()
+                    .send::<Value>(Call::post("portal/me/local-play/end"))
+                    .await
+                {
+                    Ok(_) => browser::open_here(&back.get_value()),
+                    Err(failure) => drop(error.try_set(Some(failure.to_string()))),
+                }
+            });
+        } else {
+            browser::open_here(&back.get_value());
+        }
+    };
     Effect::new(move |_| run());
-    view!{<main class="stack"><Panel title=t.at("play.preparing")>
+    view! {<main class="stack"><Panel title=t.at("play.preparing")>
         {move ||match error.get(){
             None=>view!{<Loading />}.into_any(),
             Some(why)=>view!{<Notice tone=Tone::Bad>{why}</Notice>
                 <Button kind=Kind::Primary press=move |()|run()>{t.at("play.retry")}</Button>
-                <Button press=move |()|browser::open_here(&back.get_value())>{t.at("play.clean")}</Button>}.into_any()
+                <Button press=leave>{t.at("play.clean")}</Button>}.into_any()
         }}
-    </Panel></main>}.into_any()
+    </Panel></main>}
+    .into_any()
 }
 
 /// The earlier handoff binds the return address to this participant session. It is navigation

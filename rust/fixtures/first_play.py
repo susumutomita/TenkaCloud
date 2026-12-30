@@ -49,7 +49,7 @@ def start(executable, directory):
     shutil.copytree(source / "battles/crypto-battle", battles / "crypto-battle")
     catalog = directory / "catalog-sources.json"
     catalog.write_text(json.dumps({"schemaVersion": 1, "sources": [
-        {"path": str(exercises.parent)}, {"path": str(battles.parent), "code": trusted["code"]},
+        {"path": "catalog"}, {"path": "competition", "code": True},
     ]}))
     link = directory / "opened"
     opener = directory / ("open" if sys.platform == "darwin" else "xdg-open")

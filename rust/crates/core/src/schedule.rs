@@ -118,8 +118,10 @@ impl HostingDomain {
             }
             let mut event = self.current_event(&record.event_id)?;
             // A failure before the clock starts must not strand a partially prepared lab.
-            if matches!(event.status, EventStatus::Draft | EventStatus::Deploying)
-                && self.event_work(&event.event_id)?.is_none()
+            if matches!(
+                event.status,
+                EventStatus::Draft | EventStatus::Deploying | EventStatus::Ready
+            ) && self.event_work(&event.event_id)?.is_none()
             {
                 let jobs = self.store.event_jobs(&event.event_id)?;
                 let failure = event
@@ -129,7 +131,13 @@ impl HostingDomain {
                     .map(|error| error.message.clone())
                     .or_else(|| {
                         jobs.iter()
-                            .find(|job| job.status == JobStatus::Failed)
+                            .find(|job| {
+                                // A failed resume must keep its existing environment and score.
+                                job.status == JobStatus::Failed
+                                    && (event.status != EventStatus::Ready
+                                        || (job.runtime_ports.is_some()
+                                            && job.deployed_at.is_none()))
+                            })
                             .map(|job| {
                                 job.error.clone().unwrap_or_else(|| {
                                     "The challenge could not be prepared.".into()

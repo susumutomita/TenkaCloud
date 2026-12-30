@@ -166,26 +166,40 @@ fn places(portal: Portal) -> Vec<Section> {
 }
 
 #[component]
-fn Tools() -> impl IntoView {
+fn RunPlace() -> impl IntoView {
+    let portal = use_portal();
     let t = use_t();
+    move || {
+        if portal
+            .view
+            .with(|view| view.as_ref().is_some_and(|v| v.local_play))
+            && let Some(address) = crate::play::local_return(portal)
+        {
+            let settings = address.trim_end_matches("/play").to_owned() + "/competitor-accounts";
+            let open = Callback::new(move |()| browser::open_here(&settings));
+            let items = Signal::derive(move || vec![(t.text("play.connection_settings"), open)]);
+            let ready = move || portal.error.with(Option::is_none);
+            let about = Signal::derive(move || {
+                t.text(if ready() {
+                    "play.connected"
+                } else {
+                    "play.disconnected"
+                })
+            });
+            return view!{<div class="play-location" class:ready=ready><Menu icon=svg::GLOBE text=t.at("play.runs_on") about=about items=items /></div>}.into_any();
+        }
+        ().into_any()
+    }
+}
+
+#[component]
+fn Tools() -> impl IntoView {
     let portal = use_portal();
     move || {
         if portal
             .view
             .with(|view| view.as_ref().is_some_and(|view| view.local_play))
         {
-            if let Some(address) = crate::play::local_return(portal) {
-                let settings =
-                    address.trim_end_matches("/play").to_owned() + "/competitor-accounts";
-                let open = Callback::new(move |()| browser::open_here(&settings));
-                let items =
-                    Signal::derive(move || vec![(t.text("play.connection_settings"), open)]);
-                return view! {
-                    <Menu icon=svg::GLOBE text=t.at("play.runs_on") about=t.at("play.connected") items=items />
-                    <LanguageMenu />
-                }
-                .into_any();
-            }
             return view! {<LanguageMenu />}.into_any();
         }
         view! {<EventTools />}.into_any()
@@ -396,6 +410,7 @@ fn Inside() -> impl IntoView {
         <Shell
             title=Signal::derive(move ||t.text(if portal.view.with(|v|v.as_ref().is_some_and(|v|v.local_play)) {"app.title"} else {portal.config().title()}))
             places=Signal::derive(move || places(portal))
+            location=|| view! { <RunPlace /> }
             tools=|| view! { <Tools /> }
             speaks=true
         >

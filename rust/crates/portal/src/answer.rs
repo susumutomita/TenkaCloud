@@ -475,9 +475,15 @@ pub fn OneAnswer() -> impl IntoView {
     let answer = RwSignal::new(String::new());
     let solved = Memo::new(move |_| submitted.get() || sender.is_right());
     let in_container = played.part(|problem| problem.container_session.is_some());
+    let local = played
+        .portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|v| v.local_play));
     // Only a deployed environment has outputs.
     let field = Signal::derive(move || {
-        t.text(if in_container.get() {
+        t.text(if local {
+            "play.value"
+        } else if in_container.get() {
             "problem_panel.answer_field_label"
         } else {
             "problem_panel.flag_field_label"
@@ -529,7 +535,7 @@ pub fn OneAnswer() -> impl IntoView {
                 </Field>
                 <div class="row end">
                     <Button submits=true busy=sender.busy>
-                        {move || t.fill("problem_panel.submit_button", points())}
+                        {move || if local {t.text("play.check")}else{t.fill("problem_panel.submit_button", points())}}
                     </Button>
                 </div>
             </form>
@@ -538,8 +544,9 @@ pub fn OneAnswer() -> impl IntoView {
     };
     view! {
         {move || solved.get().then(cleared)}
+        {move || (local && !solved.get()).then(form)}
         <Hints hints=hints any_order=any_order solved=solved />
-        {move || (!solved.get()).then(form)}
+        {move || (!local && !solved.get()).then(form)}
     }
 }
 

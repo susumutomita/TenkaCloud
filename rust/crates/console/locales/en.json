@@ -9,6 +9,11 @@
     "unavailable": "Connect the required account in event settings."
   },
   "solo": {
+    "failure": "The lab could not start. Check that the required software is running.",
+    "interrupted": "Start Docker again to continue this lab.",
+    "cleanup_failed": "The lab could not be removed. Restore its connection and try again.",
+    "automatic": "Your lab will open automatically.",
+    "docker": "Start Docker on this computer and restart TenkaCloud.",
     "playing": "You are playing",
     "connected": "Ready",
     "not_connected": "Needs attention",

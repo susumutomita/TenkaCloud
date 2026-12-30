@@ -212,10 +212,10 @@ fn Inside() -> impl IntoView {
         <Shell
             title=t.at(title)
             places=Signal::stored(sections)
+            location=move || local_play.then(|| view! { <crate::solo::RunPlace /> })
             tools=move || {
                 view! {
                     <Tool icon=svg::REFRESH text=t.at("nav.refresh_latest") press=refresh />
-                    {local_play.then(|| view! { <crate::solo::RunPlace /> })}
                     <LanguageMenu />
                     {who}
                 }

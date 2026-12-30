@@ -882,3 +882,37 @@
 .play-list .play-hero strong {
   font-size: 2rem;
 }
+.play-search h1 {
+  line-height: 1.2;
+  margin-bottom: 16px;
+}
+.play-search input {
+  border: 1px solid #7d8998;
+  border-radius: 8px;
+  padding-inline: 12px;
+}
+.play-location {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.play-location button[aria-haspopup="menu"]::before {
+  content: "";
+  background: #ffb852;
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+}
+.play-location.ready button[aria-haspopup="menu"]::before {
+  background: #56d88a;
+}
+@media (max-width: 688px) {
+  .play-location button[aria-haspopup="menu"] {
+    font-size: 12px !important;
+    padding-inline: 4px !important;
+  }
+  .play-location button[aria-haspopup="menu"] svg {
+    display: none;
+  }
+}
