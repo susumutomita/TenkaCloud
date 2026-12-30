@@ -11,13 +11,17 @@ title: "Commands and settings"
 | `make local` | Builds and starts TenkaCloud on this computer. `LOCAL_ARGS="…"` passes options |
 | `make down` | Stops it and keeps everything |
 | `make local-reset` | Shows a new organizer key |
-| `make local-clear` | Deletes all events and their environments, after a question |
+| `make local-clear` | After `make down`, asks before deleting all local events, their Docker environments and the bundled Simulator's data |
 | `make deploy`, `make destroy` | [Puts it into your cloud, and deletes it there](/docs/operate/deploy-paths/). `ARGS="…"` passes options |
 | `make catalog-download` | Loads and checks the [problems](/docs/operate/use-existing-pack/) without a start |
 | `make tenkacloud` | Builds the [single executable](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#the-single-executable) |
 | `make help` | Lists all of them |
 
 `make local LOCAL_ARGS="--no-build"` starts what was built last.
+
+Preview the deletion with `make local-clear LOCAL_ARGS="--plan"` or `tenkacloud clear --plan`. The plan lists Simulator environments even if teardown failed or the event was archived. Clearing removes the bundled Simulator's `simulator/practice.db` and its SQLite sidecar files. The next start creates a fresh practice account. The organizer key, settings, registered accounts and backups stay.
+
+Environments on an external Simulator (`--simulator-endpoint` or `--simulator-connections`) stay there. Clearing removes their local history. If any environment belongs to a real cloud or cannot be identified as simulated, the command names the event and deletes nothing.
 
 <h2 id="tenkacloud">The executable</h2>
 

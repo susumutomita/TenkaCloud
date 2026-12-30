@@ -148,7 +148,7 @@ down: $(LOCAL_EXECUTABLE) ## Stop owned local runtimes and preserve event data |
 	@$(LOCAL_HOST) down $(LOCAL_ARGS)
 local-reset: $(LOCAL_EXECUTABLE) ## Rotate the organizer key; preserve event and participant data | 主催者キーを再発行し大会・参加者データを保持
 	@$(LOCAL_HOST) reset $(LOCAL_ARGS)
-local-clear: $(LOCAL_EXECUTABLE) ## Confirm and clear local event history and owned Docker data | 確認してローカル大会履歴と所有Dockerデータを消去
+local-clear: $(LOCAL_EXECUTABLE) ## Confirm and clear local events, owned Docker data and the bundled Simulator | 確認後にローカルの大会と所有するDocker環境、同梱Simulatorのデータを消去
 	@$(LOCAL_HOST) clear $(LOCAL_ARGS)
 page: local-build ## Write a web page that holds an event inside the visitor's browser (OUTPUT=.cache/page PROBLEMS=id,…) | 訪問者のブラウザの中で大会を開くページを書き出す
 	@$(BUILD) page .tenkacloud/page

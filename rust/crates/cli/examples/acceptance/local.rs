@@ -3,11 +3,15 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use tenkacloud_cloud::{Credentials, SimulatorToken, StackReader};
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
+use tenkacloud_host::platform::LocalPlatform;
+use tenkacloud_https::http::DirectTransport;
 
 use crate::event::{
     DOCKER, Event, PAGE, STACK, Site, VIEWER, application, battle, docker, expect, hello, page,
@@ -99,6 +103,37 @@ impl Host {
         .await?;
         println!("host ready after {:.1} s", began.elapsed().as_secs_f64());
         Ok(Self { terminal, site })
+    }
+
+    /// Ask the running Simulator itself, independent of the host's event history.
+    async fn practice_stacks(&self) -> Result<Vec<String>> {
+        let shown = self.terminal.shown();
+        let state = shown.lines().find_map(|line| line.strip_prefix("State: "));
+        let Some(state) = state else {
+            fail!("The host did not show its data directory.")
+        };
+        let token = Path::new(state)
+            .with_file_name("simulator")
+            .join("simulator-token");
+        let reader = StackReader {
+            origin: self.terminal.after("AWS Simulator: ")?,
+            region: "ap-northeast-1".into(),
+            credentials: Credentials {
+                access_key_id: "TCSIMOPERATOR".into(),
+                secret_access_key: SimulatorToken::File(token).read()?,
+                session_token: None,
+                expiration: None,
+            },
+            transport: Rc::new(DirectTransport::new()),
+            platform: Rc::new(LocalPlatform),
+        };
+        Ok(reader
+            .list(&[])
+            .await?
+            .into_iter()
+            .map(|stack| stack.name)
+            .filter(|name| name.starts_with("tc-sample-"))
+            .collect())
     }
 
     /// The host's own terminal tells more about a failure than its answers do.
@@ -232,7 +267,24 @@ pub async fn compete(setup: &Setup) -> Result<()> {
     };
     let finished = finished.await;
     host.explain(finished).await?;
+    if setup.simulator {
+        // Go straight from a successful deployment to down and clear, without teardown.
+        Event::create(&host.site, VIEWER).await?;
+        let stacks = host.practice_stacks().await?;
+        if !matches!(stacks.as_slice(), [stack] if stack.starts_with(&format!("tc-{VIEWER}-"))) {
+            fail!("Expected one {VIEWER} stack before clear, found {stacks:?}.");
+        }
+    }
     host.stop(setup)?;
     println!("{}", setup.run(&["clear".as_ref(), "--yes".as_ref()])?);
+    if setup.simulator {
+        let host = Host::start(setup, None).await?;
+        if !host.site.events().await?.is_empty() || !host.practice_stacks().await?.is_empty() {
+            fail!("An event or a practice stack survived clear.");
+        }
+        // The registered account must still work without registering it again.
+        hello(&host.site).await?.tear_down(&host.site).await?;
+        host.stop(setup)?;
+    }
     Ok(())
 }

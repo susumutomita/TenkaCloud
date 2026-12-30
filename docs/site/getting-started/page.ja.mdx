@@ -81,7 +81,7 @@ tenkacloud start --admin-port 5184 --participant-port 5185
 | `make down` | TenkaCloud と Docker の環境を止める。大会、得点、キー、ファイルは残る。開催中の大会の時計は進み続ける |
 | `make local` | 続きから始める。Docker の環境は、参加者がもう一度起動する |
 | `make local-reset` | 新しい主催者キーを表示し、サインイン中の主催者を全員サインアウトさせる |
-| `make local-clear` | `make down` の後に使う。すべての大会と環境を、確認してから消す |
+| `make local-clear` | `make down` の後に使う。ローカルのすべての大会とその Docker 環境、同梱の Simulator のデータを、確認してから消す |
 
 大会、得点、キーは `.tenkacloud/host` に、大会で使う問題は `.tenkacloud/catalog-store` にあります。バックアップするときは、`make down` の後に両方のディレクトリをコピーします。キーが入っているので、ほかの人に渡さないでください。参加者が Docker の環境の中で変えた内容は、ここには入りません。
 
