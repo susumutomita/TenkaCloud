@@ -18,7 +18,7 @@ use tenkacloud_core::front::Head;
 use tenkacloud_core::js::iso;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_https::message::Request;
-use tenkacloud_worker::{Body, Catalog};
+use tenkacloud_worker::{Body, Catalog, Reply};
 
 struct Machine;
 
@@ -90,7 +90,7 @@ struct Visitor<'a> {
 }
 
 impl Visitor<'_> {
-    async fn ask(&self, method: &str, path: &str, body: Value) -> Value {
+    async fn reply(&self, method: &str, path: &str, body: Value) -> Reply {
         let mut headers = HeaderMap::new();
         let own = self.screen.origin().trim_start_matches("https://");
         headers.insert("host", own.parse().unwrap());
@@ -104,7 +104,11 @@ impl Visitor<'_> {
         };
         let service = self.host.service(self.screen);
         let read = async |_| Ok(body.to_string());
-        let reply = service.answer(&head, "visitor", read).await;
+        service.answer(&head, "visitor", read).await
+    }
+
+    async fn ask(&self, method: &str, path: &str, body: Value) -> Value {
+        let reply = self.reply(method, path, body).await;
         let Body::Text(text) = reply.body else {
             panic!("{path} answered with a file")
         };
@@ -144,6 +148,9 @@ async fn a_visitor_holds_an_event() {
     let key = json!({ "key": host.organizer_key().await.unwrap() });
     let session = organizer.ask("POST", "host/login", key).await;
     organizer.token = session["idToken"].as_str().unwrap().into();
+    let accounts = organizer.sees("admin/competitor-accounts").await;
+    assert!(accounts["simulator"].is_object());
+    assert!(accounts["simulator"].get("endpoint").is_none());
     let account = json!({
         "awsAccountId": "000000000000",
         "competitorRoleName": "TenkaCloud-SimulatorDeploy-Role",
@@ -182,7 +189,19 @@ async fn a_visitor_holds_an_event() {
     organizer.ask("PATCH", &path, time).await;
 
     let problems = team.sees("portal/me").await;
+    assert_eq!(
+        problems["problems"][0]["accessCapabilities"],
+        json!(["console"])
+    );
     let job = problems["problems"][0]["jobId"].as_str().unwrap();
+    let no_cli = team
+        .reply(
+            "GET",
+            &format!("portal/me/cli-credentials?jobId={job}"),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(no_cli.status, 422);
     let path = format!("portal/me/console-signin-url?jobId={job}");
     let link = team.sees(&path).await;
     let page = parameter(&host, link["loginUrl"].as_str().unwrap()).await;

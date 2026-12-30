@@ -54,6 +54,8 @@ pub struct SimulatorSettings {
     pub region: String,
     /// Create or reuse this installation's own roles in the Simulator.
     pub bootstrap: bool,
+    /// The participant cannot reach this in-page Simulator from an external CLI.
+    pub browser_only: bool,
     /// An explicit binding, never inferred from a token, endpoint or account.
     pub authority: Option<SimulatorAuthority>,
 }
@@ -77,6 +79,7 @@ impl SimulatorSettings {
             token,
             region: region.to_owned(),
             bootstrap,
+            browser_only: false,
             authority: None,
         })
     }

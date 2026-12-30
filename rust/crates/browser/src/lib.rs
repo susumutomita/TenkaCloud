@@ -194,7 +194,7 @@ impl Host {
                     Screen::Participant => None,
                 },
                 "masterKey": key,
-                "simulator": { "endpoint": CLOUD, "token": token, "region": REGION },
+                "simulator": { "endpoint": CLOUD, "token": token, "region": REGION, "browserOnly": true },
             }))?;
             let probe = Rc::clone(&probe);
             Service::new(

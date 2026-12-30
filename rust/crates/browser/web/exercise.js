@@ -39,7 +39,9 @@ function connect(language) {
 // Keep a separate frame, state and fixed destination for each stage. A message cannot name a URL,
 // supply headers, or ask the host to act as the organizer or a participant.
 export function exercise(frame, answer, language, status) {
-  frame.setAttribute("sandbox", "allow-scripts");
+  // Let the exercise confirm a restart and copy a result without granting origin access.
+  frame.setAttribute("sandbox", "allow-scripts allow-modals");
+  frame.allow = "clipboard-write";
   frame.referrerPolicy = "no-referrer";
   let current;
   let generation = 0;

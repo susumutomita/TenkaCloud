@@ -32,6 +32,9 @@ def check(browser):
         const {exercise} = await import("./exercise.js");
         window.openStage = exercise(document.querySelector("iframe"), answer, () => "ja", () => {});
     }""")
+    frame_element = page.locator("iframe")
+    assert frame_element.get_attribute("sandbox") == "allow-scripts allow-modals"
+    assert frame_element.get_attribute("allow") == "clipboard-write"
     for name in ("first", "second"):
         target = f"https://0123456789.execute-api.ap-northeast-1.amazonaws.com/{name}/"
         page.evaluate("target => openStage(target)", target)

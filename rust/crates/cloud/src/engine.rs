@@ -431,10 +431,15 @@ fn access_capabilities(
         Some(console) => output("ParameterName") || (console.instance && output("InstanceId")),
         None => connection.simulator.is_none() && output("ParticipantViewerRoleArn"),
     };
-    match (definition.runs_on(&connection.features).is_ok(), console) {
-        (false, _) => &[],
-        (true, true) => &["console", "cli-credentials"],
-        (true, false) => &["cli-credentials"],
+    match (
+        definition.runs_on(&connection.features).is_ok(),
+        console,
+        connection.participant_cli,
+    ) {
+        (false, _, _) | (true, false, false) => &[],
+        (true, true, true) => &["console", "cli-credentials"],
+        (true, true, false) => &["console"],
+        (true, false, true) => &["cli-credentials"],
     }
 }
 
@@ -787,6 +792,9 @@ impl RuntimeEngine for CloudFormationEngine {
     ) -> Result<ParticipantAwsAccess> {
         let (connection, team) = self.routes.of_job(job)?;
         Self::supported(&connection, job)?;
+        if kind == AwsAccessKind::Cli && !connection.participant_cli {
+            bail!(422, "console_unavailable" => "This environment has no external CLI access.");
+        }
         let guard = self.routes.guard(&connection, job);
         let access = Access {
             simulator: connection.simulator.as_ref(),

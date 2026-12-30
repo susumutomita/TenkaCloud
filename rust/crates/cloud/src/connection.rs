@@ -35,6 +35,7 @@ fn role_arn(role: &str) -> String {
 pub(crate) struct Connection {
     /// The Simulator that stands in for AWS.
     pub simulator: Option<SimulatorApi>,
+    pub participant_cli: bool,
     /// How the Simulator recognizes its operator. AWS itself has none.
     pub operator_token: String,
     pub authority: Option<SimulatorAuthority>,
@@ -110,6 +111,7 @@ impl Connection {
         let command_role = machines.as_ref().map(|_| role_arn(SIMULATOR_COMMAND_ROLE));
         let connection = Rc::new(Self {
             simulator: Some(api),
+            participant_cli: !settings.browser_only,
             operator_token: token,
             authority: checked_authority(settings.authority.as_ref())?,
             operator_account_id,
@@ -144,6 +146,7 @@ impl Connection {
         let external_id = (parts.external_id)()?;
         Ok(Rc::new(Self {
             simulator: None,
+            participant_cli: true,
             operator_token: String::new(),
             authority: None,
             operator_account_id: settings.account_id().to_owned(),
@@ -215,7 +218,7 @@ impl AccountConnection for Connection {
     fn simulator(&self) -> Option<SimulatorDescriptor> {
         let simulator = self.simulator.as_ref()?;
         Some(SimulatorDescriptor {
-            endpoint: simulator.origin().to_owned(),
+            endpoint: self.participant_cli.then(|| simulator.origin().to_owned()),
             aws_account_id: SIMULATOR_ACCOUNT.to_owned(),
             bootstrap_role_name: SIMULATOR_DEPLOY_ROLE.to_owned(),
             region: self.sts.region.clone(),
