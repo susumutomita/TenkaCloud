@@ -77,7 +77,7 @@ const signIn = () => call("organizer", "", "POST", "host/login", { key });
 /** Fetches the compiled host and says how far it is. */
 async function download() {
   const answer = await fetch(new URL("./service_bg.wasm", import.meta.url));
-  if (!answer.ok) throw new Error(`The host is missing: ${answer.status}.`);
+  if (!answer.ok) throw new Error(`service_bg.wasm (HTTP ${answer.status})`);
   let received = 0;
   const count = new TransformStream({
     transform(part, controller) {
@@ -91,7 +91,7 @@ async function download() {
 }
 
 const acts = {
-  async open({ problemId, language }) {
+  async open({ language }) {
     const [module, catalog] = await Promise.all([
       download(),
       fetch(new URL("./catalog.txt", import.meta.url)).then((answer) => answer.text()),
@@ -100,7 +100,9 @@ const acts = {
     host = await openHost(port, catalog);
     key = await host.organizerKey();
     const organizer = await signIn();
-    const participant = await prepare({ attend, call, language }, organizer, problemId);
+    const { stacks, battles } = JSON.parse(catalog);
+    const problems = [...stacks, ...battles];
+    const participant = await prepare({ attend, call, language }, organizer, problems);
     setInterval(attend, PAUSE_MS);
     return { organizer, participant };
   },
