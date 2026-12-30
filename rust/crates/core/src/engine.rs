@@ -383,6 +383,10 @@ pub trait VpnAuthorizer {
 /// `supports_*`/`Option` answer is negative is never called by the rules.
 #[async_trait(?Send)]
 pub trait RuntimeEngine {
+    /// Report a live outage only for an active local container challenge.
+    async fn docker_unreachable(&self) -> bool {
+        false
+    }
     fn catalog(&self) -> Rc<Vec<Problem>>;
     fn catalog_warnings(&self) -> Vec<String> {
         Vec::new()

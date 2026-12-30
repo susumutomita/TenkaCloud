@@ -411,6 +411,10 @@ fn web_origin(problem: &ContainerProblem) -> Result<Url> {
 
 #[async_trait(?Send)]
 impl RuntimeEngine for DockerHostingEngine {
+    /// Report a live outage only for an active local container challenge.
+    async fn docker_unreachable(&self) -> bool {
+        self.0.containers.unreachable().await
+    }
     fn catalog(&self) -> Rc<Vec<Problem>> {
         Rc::clone(&self.0.problems)
     }

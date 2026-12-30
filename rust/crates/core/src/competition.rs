@@ -254,6 +254,10 @@ impl CompetitionEngine {
 
 #[async_trait(?Send)]
 impl RuntimeEngine for CompetitionEngine {
+    /// Report a live outage only for an active local container challenge.
+    async fn docker_unreachable(&self) -> bool {
+        self.docker().docker_unreachable().await
+    }
     fn catalog(&self) -> Rc<Vec<Problem>> {
         Rc::clone(&self.catalog)
     }

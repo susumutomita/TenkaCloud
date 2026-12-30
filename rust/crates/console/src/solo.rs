@@ -28,6 +28,8 @@ struct Attempt {
     created_at: String,
     phase: PlayPhase,
     active: bool,
+    #[serde(default)]
+    docker_unreachable: bool,
     solved: bool,
     score: f64,
     reason: Option<String>,
@@ -258,6 +260,7 @@ fn PlayCard(
     let router = use_router();
     let label = button_label(action, completed || phase == Some(PlayPhase::Ended));
     let reason = attempt.and_then(|attempt| match attempt.phase {
+        PlayPhase::Playing if attempt.docker_unreachable => Some(t.text("solo.docker_stopped")),
         PlayPhase::Failed => {
             let docker = problem.places().iter().any(|place| place == "docker");
             Some(t.text(if docker {
@@ -528,7 +531,7 @@ pub fn Play() -> impl IntoView {
         }).collect_view();
         let active_missing=active.filter(|a|!catalog.items.iter().any(|p|p.id==a.problem_id)).map(|a| {
             let id=a.problem_id.clone();
-            view!{<article class="card stack play-hero"><h2>{a.name.clone()}</h2><p>{a.reason.clone().unwrap_or_else(||t.text("solo.wait_connection"))}</p>
+            view!{<article class="card stack play-hero"><h2>{a.name.clone()}</h2><p>{if a.docker_unreachable { t.text("solo.docker_stopped") } else { a.reason.clone().unwrap_or_else(||t.text("solo.wait_connection")) }}</p>
                 <Button kind=Kind::Primary off=busy press=move |()|choose.run(id.clone())>{t.at("solo.continue")}</Button></article>}
         });
         let label = if active.is_some() {

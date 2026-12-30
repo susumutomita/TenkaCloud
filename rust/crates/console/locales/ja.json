@@ -9,6 +9,7 @@
   "solo": {
     "finished": "終了しました",
     "start_failed": "環境を開けませんでした",
+    "docker_stopped": "Docker に接続できません。続けるには、この PC で Docker を起動してください。",
     "docker_failure": "Docker でこの環境を起動できませんでした。Docker が動いているか確認してから、もう一度お試しください。",
     "failure": "環境を開けませんでした。必要なソフトが動いているか確認してください。",
     "interrupted": "Docker を起動し直してから続けてください。",

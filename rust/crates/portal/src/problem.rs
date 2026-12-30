@@ -503,7 +503,7 @@ fn Writeup() -> impl IntoView {
 }
 
 #[component]
-fn Facts(now: ReadSignal<i64>) -> impl IntoView {
+fn Facts(now: ReadSignal<i64>, #[prop(optional)] local: bool) -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let facts = played.part(|problem| {
@@ -519,7 +519,12 @@ fn Facts(now: ReadSignal<i64>) -> impl IntoView {
         let mut items = vec![];
         if let Some(region) = region {
             let region = view! { <code>{region}</code> }.into_any();
-            items.push((t.text("problem_panel.region_label"), region));
+            let label = if local {
+                "play.lab_location"
+            } else {
+                "problem_panel.region_label"
+            };
+            items.push((t.text(label), region));
         }
         let score = format!("{score} pt").into_any();
         items.push((t.text("problem_panel.current_score_label"), score));
@@ -782,7 +787,7 @@ fn Play() -> impl IntoView {
                     <Show when=move || running.get()><Running local=true /></Show>
                     <More title=t.at("play.details")>
                         <Show when=move || running.get()><Container /><Outputs /></Show>
-                        <Writeup /><Facts now=now /><Attacks />
+                        <Writeup /><Facts now=now local=true /><Attacks />
                     </More>
                 </div>
             </Panel>
@@ -833,6 +838,21 @@ mod tests {
             let html = view! { <ProblemPage job="job-p".to_owned() /> }.to_html();
             test(&html, shown.t);
         });
+    }
+
+    #[test]
+    fn only_local_play_labels_the_location_in_plain_language() {
+        for local in [true, false] {
+            shown(
+                json!({"region": "test-location"}),
+                json!({"localPlay": local}),
+                |html, t| {
+                    assert!(html.contains("test-location"));
+                    assert_eq!(html.contains(&t.text("play.lab_location")), local);
+                    assert_eq!(html.contains(&t.text("problem_panel.region_label")), !local);
+                },
+            );
+        }
     }
 
     #[test]

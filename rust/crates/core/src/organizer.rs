@@ -234,7 +234,7 @@ impl HostingDomain {
             }
             ("GET", "/host/local-play") => {
                 principal.require(OrganizerPermission::Read)?;
-                self.local_play_attempts()?
+                self.local_play_attempts().await?
             }
             ("POST", "/host/local-play") => {
                 principal.require(OrganizerPermission::RunEvents)?;
@@ -755,7 +755,7 @@ impl HostingDomain {
         Ok(())
     }
 
-    fn local_play_attempts(&self) -> Result<Value> {
+    async fn local_play_attempts(&self) -> Result<Value> {
         if !self.settings.local_play || self.shared() {
             bail!(403, "Local Play is only available on this computer.");
         }
@@ -804,6 +804,13 @@ impl HostingDomain {
                     .map(|error| error.message.clone())
                     .or_else(|| broken.and_then(|job| job.error.clone())),
             );
+            // A temporary outage must not change the phase or start another attempt.
+            if phase == crate::PlayPhase::Playing
+                && definition_kind(&problem.definition)? == DefinitionKind::Compose
+                && self.engine.docker_unreachable().await
+            {
+                attempt.insert("dockerUnreachable".into(), Value::Bool(true));
+            }
             attempts.push(Value::Object(attempt));
         }
         Ok(json!({"attempts": attempts}))

@@ -1,14 +1,15 @@
 {
   "preview": {
     "cleanup_failed": "Cleanup is incomplete. Check the event before trying again.",
-    "preparing": "Preparing your exercise…",
+    "preparing": "Preparing your challenge…",
     "retry": "Try again",
-    "failed": "Could not prepare the exercise.",
+    "failed": "Could not prepare the challenge.",
     "unavailable": "Connect the required account in event settings."
   },
   "solo": {
     "finished": "Finished",
     "start_failed": "The lab did not start",
+    "docker_stopped": "Docker is unavailable. Start Docker on this computer to continue.",
     "docker_failure": "Docker could not start this lab. Check that Docker is running, then try again.",
     "failure": "The lab could not start. Check that the required software is running.",
     "interrupted": "Start Docker again to continue this lab.",
@@ -37,7 +38,7 @@
     "score": "points",
     "unavailable_here": "This challenge cannot run here. Open connection settings.",
     "long": "Still setting up. You can leave this page; preparation continues.",
-    "preparing": "Preparing your exercise…",
+    "preparing": "Preparing your challenge…",
     "retry": "Try again",
     "time_up": "Time is up",
     "cleaned": "Your lab is closed and cleaned up.",

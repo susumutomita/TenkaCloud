@@ -312,6 +312,7 @@ mod play_vocabulary {
                 include_str!("../../portal/locales/en.json"),
                 [
                     "problem",
+                    "exercise",
                     "verify",
                     "simulator",
                     "deploy",
@@ -326,6 +327,7 @@ mod play_vocabulary {
                 [
                     "イベント",
                     "競技",
+                    "検証",
                     "シミュレーター",
                     "デプロイ",
                     "ロール",

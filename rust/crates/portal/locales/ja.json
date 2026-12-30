@@ -582,6 +582,7 @@
   "play": {
     "value": "見つけた値",
     "check": "答え合わせ",
+    "lab_location": "環境の場所",
     "lab_details": "環境の詳細",
     "disconnected": "この PC で TenkaCloud が動いているか確認してください。",
     "instructions": "詳しい手順を読む",

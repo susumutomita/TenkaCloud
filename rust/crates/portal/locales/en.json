@@ -582,6 +582,7 @@
   "play": {
     "value": "The value",
     "check": "Check my answer",
+    "lab_location": "Lab location",
     "lab_details": "Lab details",
     "disconnected": "Check that TenkaCloud is running on this computer.",
     "instructions": "Read the full instructions",
@@ -600,8 +601,8 @@
     "nav": "Play",
     "host": "Host an event",
     "all_challenges": "All challenges",
-    "activity": "Go to the exercise",
-    "failed": "The exercise page could not start.",
+    "activity": "Go to the challenge",
+    "failed": "The challenge page could not start.",
     "preparing": "Preparing your challenge…",
     "timeout": "Preparation is taking longer than expected.",
     "retry": "Try again",

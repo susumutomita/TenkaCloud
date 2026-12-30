@@ -320,6 +320,10 @@
                               "interrupted"
                             ]
                           },
+                          "dockerUnreachable": {
+                            "type": "boolean",
+                            "description": "True when the playing challenge currently cannot reach Docker. Its session remains active."
+                          },
                           "active": {
                             "type": "boolean"
                           },
